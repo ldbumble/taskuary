@@ -14,31 +14,13 @@ class ForScreenTests(unittest.TestCase):
         self.assertEqual(selfclose.for_screen(SAID), 'Looked it up.\n\n2 + 2 is 4.')
         self.assertEqual(selfclose.for_screen('[[TASKUARY-REPLY to="erin@northwind.example"]]\n2 + 2 is 4.\n[[/TASKUARY-REPLY]]'), '2 + 2 is 4.')
 
-    def test_the_ask_marker_still_goes_and_plain_words_stay(self):
-        self.assertEqual(selfclose.for_screen('The page is open.\n[[TASKUARY-ASK]] Signed in? | Yes | No'), 'The page is open.')
-        self.assertEqual(selfclose.for_screen('nothing to strip'), 'nothing to strip')
 
     def test_the_show_line_leaves_the_progress_line(self):
         """Left in, the trail's last paragraph never matched the filed answer and the whole answer showed twice (2026-11-02)."""
         said = 'I drew the picture.\nC:/work/outputs/TQ-0001/desk.svg\n[[TASKUARY-SHOW: C:/work/outputs/TQ-0001/desk.svg]]\n'
         self.assertEqual(selfclose.for_screen(said), 'I drew the picture.\nC:/work/outputs/TQ-0001/desk.svg')
 
-    def test_an_answer_the_agent_also_wrote_out_is_said_once(self):
-        """It wrote the answer, then the same words in the reply block; taking the markers out left both (2026-10-15)."""
-        said = '3 + 3 is 6.\n\n[[TASKUARY-REPLY]]\n3 + 3 is 6.\n[[/TASKUARY-REPLY]]'
-        self.assertEqual(selfclose.reply_marker(said), ('3 + 3 is 6.', '3 + 3 is 6.'))
-        self.assertEqual(selfclose.reply_marker('Here is the draft:\n[[TASKUARY-REPLY]]\nHi Erin, done.\n[[/TASKUARY-REPLY]]'),
-                         ('Here is the draft:\n\nHi Erin, done.', 'Hi Erin, done.'))
-        # ...glued to the words before it, the letter still stands as its own paragraph
-        text, said = selfclose.reply_marker("Ray's reply is drafted.[[TASKUARY-REPLY]]Hi Ray - yes, 24 months.[[/TASKUARY-REPLY]]")
-        self.assertEqual(text, "Ray's reply is drafted.\n\nHi Ray - yes, 24 months.")
 
-    def test_the_done_line_leaves_the_progress_line(self):
-        """[[TASKUARY-DONE]] stayed in the box, and with it the last paragraph no longer matched the answer, so the answer was
-        drawn twice (walk 2026-10-29). Its sentence is the task's comment, never progress."""
-        self.assertEqual(selfclose.for_screen('Booked the room for Thursday.\n[[TASKUARY-DONE]] Booked the room.'), 'Booked the room for Thursday.')
-        self.assertEqual(selfclose.for_screen('[[TASKUARY-DONE]]: Booked the room.'), '')
-        self.assertEqual(selfclose.chat_marker('Booked it.\n[[TASKUARY-DONE]] Booked the room.'), ('Booked it.', 'Booked the room.'))
 
 
 if __name__ == '__main__': unittest.main()

@@ -187,16 +187,7 @@ class TheConversationWorks(unittest.TestCase):
 
 
 class ItClosesAndSaysSo(_Trusted, unittest.TestCase):
-    def test_the_agent_can_end_it_from_inside_the_conversation(self):
-        """A chat has no shell to run `taskuary --done` in, so it says it in the reply."""
-        clean, said = selfclose.chat_marker(
-            'Second quote, it covers install.\n[[TASKUARY-DONE]] Recommended the second quote.')
-        self.assertEqual(said, 'Recommended the second quote.')
-        self.assertNotIn('TASKUARY-DONE', clean)
 
-    def test_an_ordinary_reply_never_closes_anything(self):
-        """Most turns are not endings. Guessing here closes tasks out from under someone."""
-        self.assertEqual(selfclose.chat_marker('Which budget is this coming from?')[1], None)
 
     def test_a_non_coding_hand_off_carries_the_brain_and_the_model(self):
         """Brain and model are the session's own pick, saved where a session already saves them - and nobody is stamped on the task:

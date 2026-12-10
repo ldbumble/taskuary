@@ -130,7 +130,7 @@ def _added(store, frm: int, tid: int, text: str) -> dict:
 def stuck_why(store, tid: int) -> str:
     "Why task `tid`'s agent cannot start now - its engine waits on a press (harness.WAITING) - else ''."
     from . import harness
-    return 'its AI is not ready' if int(tid) in harness.WAITING else ''
+    return (harness.WHY.get(int(tid)) or 'its AI is not ready') if int(tid) in harness.WAITING else ''
 
 
 def stuck(store, tid: int) -> None:

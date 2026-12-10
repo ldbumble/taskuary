@@ -114,17 +114,6 @@ class PromiseStaysOnItsTaskTests(unittest.TestCase):
 
     def judge(self, s): judged(s, {'revised budget Friday': {'promise': True, 'what': 'send the revised budget', 'due': _day(2)}})
 
-    def test_a_reply_sent_from_an_open_task_keeps_its_promise_there(self):
-        s = _store(); tid, m1 = self.on(s, 'c7'); self.judge(s)
-        self.assertIsNone(s.promise_task(m1)); self.assertEqual([t['TaskId'] for t in s.list_tasks()], [tid])
-        t = s.get_task(tid)
-        self.assertEqual((t['DueAt'], t['CheckBackAt'][:10]), (_day(2), _day(2)))
-        self.assertIn('the promise to Gail Moreno to send the revised budget', t['CheckBackWhat'])
-        self.assertEqual(assistant.followups(s, 24, want=('promise',)), [])       # one thing, one place: it is that task's row
-        # ...and sending it leaves the agent nothing to look for that morning
-        _mine(s, 'Here is the revised budget, attached.', 1, 'c7')
-        judged(s, {'attached': {'delivers': [f'm{m1}']}})
-        self.assertFalse(s.get_task(tid).get('CheckBackAt'))
 
     def test_a_promise_kept_on_a_task_that_then_closed_is_raised_with_that_task_and_its_status(self):
         """A promise kept on the open task it was answered from; the task did the work and was closed, and no mail of his said so. The

@@ -8,10 +8,8 @@ Branch `gap-turns` on `origin/card-row`. The owner (2026-12-10): "yes remove bot
 - **The marker road is gone**: `general.marker_lines` (the how-to told to tool-less sessions), `_file`'s prose->cards (reply, draft, withdraw,
   attach, show, tick, propose, done), every `selfclose` marker parser and `*_LINE`, `asks_in_words` (Codex's ASK seed line and its Stop hook
   read), `acp`'s `carried`, `codingchat._worded`'s marker read.
-- **No side-model reply draft**: `responder.draft_reply`, `draft_for_review`, `draft_for_message` and what only they used; a stale Send says
-  nothing went and the way on, and rewrites nothing.
 - **`retry_turn` is gone**: no clock starts a turn on Taskuary's own words. A chat turn that waits on his setup says so once; the press that
-  mends it (Set up, Install, Try again) starts it by the one road (`general.again`). `taskstate.retrying`, the rail's and header's retry
+  mends it (Set up, Install, Try again) starts it by the one road (`general.again`); a coding start still waits in the start queue. `taskstate.retrying`, the rail's and header's retry
   branches, `retryTurn` in the payload, `RETRY_TURN`/`RETRY_ASK` deleted; old `Turn='retry'` queue rows are dropped at start.
 - **No check-back the agent never set** (`sentjudge.keep_on`): a promise kept on a task sets its due day and a note, nothing wakes its agent.
 - **The report is the agent's last words** (`wrapup.report_from_transcript`): no model writes it or judges the outcome; the two prompts and
@@ -27,6 +25,11 @@ Branch `gap-turns` on `origin/card-row`. The owner (2026-12-10): "yes remove bot
 - Tests that pinned the deleted roads were deleted or cut with them (see the commit).
 
 ## Left (not done here - honest list)
+- **BLOCKED, needs the owner: the side-model reply draft stays.** `responder.draft_reply` / `draft_for_review` / `draft_for_message` have one
+  product caller, the stale Send's refresh (`server.press_review`), and the locked
+  `tests/contract/test_his_edit_is_what_goes_contract.py::test_a_draft_refreshed_under_his_send_...` pins that refresh ("I refreshed it",
+  the new draft beside his). Removing it means changing that test and LOCK - his to OK. The removal itself is -330 lines, tried and reverted.
+- `GeneralSession._file` keeps an unused `paths` argument and `queue_retry` a default `agent`: two locked contract tests call them so.
 - **One `chatlog_task.State`** read by every surface, and deleting `chatlog.rest`'s close of a live turn and the ~ten "at work" functions.
 - `handraise.tick`'s screen question -> request, and `browserview.left_on_signin` (no product caller now; `tests/contract/` still calls it, so
   it stays until the owner OKs that file's change).

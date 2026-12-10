@@ -20,7 +20,7 @@ PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
 def _api(s, tid, said, woken):
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
     sess.send_prompt = lambda *a, **k: woken.append(a)          # ...a turn Taskuary would start after this one
-    try: sess._file(said, time.time())
+    try: sess._file(said, [], time.time())
     finally: sess.close()
     return sess.sid
 

@@ -225,7 +225,7 @@ def wait_for_setup(store, tid: int, e) -> None:
     "A CHAT'S TURN THAT WAITS ON HIS SETUP (waits_for_setup): kept as waiting on it, so the press that mends it starts it (harness.ready_again, sandboxsetup.ready_again -> again)."
     from . import harness, sandboxsetup
     if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
-        new = int(tid) not in harness.WAITING; harness.WAITING[int(tid)] = card.cid
+        new = int(tid) not in harness.WAITING; harness.WAITING[int(tid)] = card.cid; harness.WHY[int(tid)] = str(card)
         if new:
             from . import peers
             peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
@@ -233,7 +233,7 @@ def wait_for_setup(store, tid: int, e) -> None:
 def again(store, tid: int, actor: str = 'owner') -> str:
     "HIS PRESS THAT TRIES A STOPPED TURN AGAIN - Try again under it, or the Set up / Install it waited on: told to its agent on the one road a press takes (to_agent). -> how it went, '' where nothing started."
     return to_agent(store, tid, AGAIN_PRESS + ' ' + made_line(tid), actor, start=True)
-def queue_retry(store, tid: int, e, why: str, agent: str) -> str:
+def queue_retry(store, tid: int, e, why: str, agent: str = 'assistant') -> str:
     """A CODING SESSION'S START THAT WAITS FOR ITS WALL, kept in the start queue, which starts it again (terminal.start_on_task) on the clock
     and at once at his Set up (sandboxsetup.ready_again) -> the one line the chat holds. `agent`: its role."""
     from datetime import datetime, timedelta
@@ -2999,7 +2999,7 @@ class GeneralSession(Session):
             # ...A TURN STOPPED WHILE ITS BRAIN WAS ANSWERING IS STOPPED: a CLI is killed under it, an AI card's one call cannot be - its answer
             # came back after the x or Remind me and was filed as the turn (the audit, 2026-11-10). Stopped, as the CLI's is
             if cancel.is_set(): raise Stopped('stopped')
-            return self._file(reply, t0, browser_tools, browser_offer)
+            return self._file(reply, paths, t0, browser_tools, browser_offer)
         except Exception as e:
             stopped = cancel.is_set() or getattr(self, 'closing', False)
             from .clipool import PartWay, TimedOut
@@ -3111,7 +3111,7 @@ class GeneralSession(Session):
         self.ending = True
         threading.Timer(0.1, self.close, kwargs=kw).start()
 
-    def _file(self, reply: str, t0: float, browser_tools: bool = False, browser_offer: bool = False) -> str:
+    def _file(self, reply: str, paths: list, t0: float, browser_tools: bool = False, browser_offer: bool = False) -> str:
         """File one turn's answer - its words, as it said them - and its end as every road's (turnend.file)."""
         # ...AND THE ANSWER IS FILED WHATEVER ONE OF ITS ACTS DOES (the agent audit, 2026-11-22): each act runs under `act`, and one that fails is
         # said on the task as its own line, where it happened

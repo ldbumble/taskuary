@@ -5777,19 +5777,35 @@ def press_review(st, rid: int, body: DecideBody):
                 st.hold_review_edit(rid, {**his_edit(rv), 'text': yours})
             if mine and rv.get('TaskId'):
                 st.add_comment(rv['TaskId'], ACTOR, 'human', f'Your edited reply, kept for comparison - the thread moved before it was sent:\n{yours[:4000]}')
+            # ...only a reply no agent wrote, on a task no agent worked, is ever here (an agent's went on the press, above)
+            draft = None
+            try:
+                draft = (responder.draft_for_review(st, rv['TaskId'], rid, pressed=True)
+                         if rv.get('TaskId') else responder.draft_for_message(st, latest, rid))
+            except Exception as e:
+                logger.warning(f'could not refresh stale review {rid}: {e}')
+            now = st.get_review(rid) or rv
+            # ...and said truthfully: nothing went, and - where the refreshed draft answers someone else now - to whom it goes
+            them = lambda r: str((st.get_message(r.get('MessageId')) or {}).get('FromEmail') or '').lower() if r.get('MessageId') else ''
+            nm = st.get_message(now.get('MessageId')) if now.get('MessageId') else None
+            moved_to = (nm.get('FromName') or nm.get('FromEmail') or '') if nm and them(now) != them(rv) else ''
             triage = ''
             if rv.get('TaskId'):
                 notes = [c for c in st.list_comments(rv['TaskId']) if str(c.get('Actor') or '').lower() == 'triage']
                 triage = str(notes[-1].get('Body') or '')[:600] if notes else ''
-            # ...NO SIDE MODEL REWRITES IT (the owner, 2026-12-10: the task's own agent writes replies): what arrived went to its agent as it
-            # arrived, whose new card is the rewrite; here nothing went, and the card says why and the way on
-            return {'ok': False, 'status': 'pending', 'sent': None, 'stale': True, 'draft': None,
+            return {'ok': False, 'status': 'pending', 'sent': None, 'stale': True,
+                    'draft': draft,
                     'interrupt': {'title': 'A new message arrived. Review it before sending.',
                                   'latest': ({'MessageId': latest.get('MessageId'), 'FromName': latest.get('FromName'), 'FromEmail': latest.get('FromEmail'),
                                               'SentAt': latest.get('SentAt'), 'preview': str(latest.get('BodyText') or '')[:1500]} if latest else None),
-                                  'triage': triage, 'yours': yours or None, 'refreshed': None},
+                                  'triage': triage, 'yours': yours or None, 'refreshed': draft},
                     'send_error': ('New messages arrived after this draft. Nothing was sent. '
-                                   + ('Your words are kept as you wrote them; review and approve again.' if mine
+                                      # ...his own words stay in the box: the draft written for what arrived is offered beside them, never over them
+                                   + ('Your words are kept as you wrote them' + (' - a draft for what arrived is shown beside them' if draft else '')
+                                      + '; review and approve again.' if mine
+                                      # ...said only where a draft was written over the old one: a refresh that did not land is not one
+                                      else 'I refreshed it with the latest context' + (f' - it now answers {moved_to}' if moved_to else '')
+                                      + '; review it and approve again.' if draft and str(now.get('DraftText') or '') != str(rv.get('DraftText') or '')
                                       else f"Press {buttons.label('redraft')} to write it with the latest context before approving."))}
     # ...ITS CARD DRAWN ONCE, AS THE PRESS LEFT IT (chatlog.filing): its claim, its send and its settle each moved the card, and the chat's worker
     # drew it once, twice or three times between them - a Send cost 315 to 377 statements, run to run

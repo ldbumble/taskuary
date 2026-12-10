@@ -42,7 +42,8 @@ test("the pull draws a first-ever open from the task's read - held, on its way o
 test("a row named while a move or the Assistant's turn is out goes at once, beside it - only the walk's own steps wait", () => {
   assert.equal(moveGoes({ key: "task:18", out: true }), "beside", "a rail click, a link, a name: behind nothing");
   assert.equal(moveGoes({ key: "task:18", out: false }), "holds", "alone, it is the move that is out");
-  assert.equal(moveGoes({ key: null, out: true }), null, "Next and a close are one at a time");
+  assert.equal(moveGoes({ key: null, out: true }), null, "the walk's own step takes none of the Assistant's turn");
+  assert.equal(moveGoes({ key: null, out: true, walk: true }), "queued", "behind a walk move it is queued and sent after it, never refused (movesInstant.test.mjs)");
   assert.equal(moveGoes({ key: null, out: false }), "holds");
   assert.equal(moveGoes({ key: "task:18", out: true, resetting: true }), null, "a chat being swapped has no table to open on");
 });
@@ -52,10 +53,11 @@ test("nothing on the open's road queues it, and two moves out at once each fill 
   assert.doesNotMatch(view, /openLater/, "no open is kept for later: the queue is gone");
   assert.doesNotMatch(pull, /\bbusy\b|turnFlight/, "the pull asks nobody whether it may go");
   assert.doesNotMatch(between("const openTaskCard = ", "browseRef.current = browse;") + between("const openMsgCard = ", "openMsgRef.current"), /\bbusy\b|turnFlight/, "nor a task or a message opened by name");
-  assert.match(surface, /const goes = moveGoes\(\{ key, out: busy \|\| turnFlight\.current, resetting \}\), beside = goes === "beside";\s+if \(!goes\) return BUSY;/, "the one gate is moveGoes'");
+  assert.match(surface, /const goes = moveGoes\(\{ key, out: !mine && \(busy \|\| turnFlight\.current\), walk: walkOut\.current, resetting \}\), beside = goes === "beside";\s+if \(!goes\) return BUSY;/, "the one gate is moveGoes'");
   // ...the move beside another takes no interlock and gives none back: the one that held it still does
-  assert.match(surface, /if \(!beside\) \{ turnFlight\.current = true; setBusy\(true\);/);
-  assert.match(surface, /if \(!beside\) \{ turnFlight\.current = false; setBusy\(false\);/);
+  assert.match(surface, /if \(!beside\) \{ turnFlight\.current = walkOut\.current = true; setBusy\(true\);/);
+  assert.match(surface, /if \(!beside\) walkEnd\(\);/);
+  assert.match(view, /const walkEnd = \(\) => \{ turnFlight\.current = walkOut\.current = false; if \(!walkQ\.current\.next\(\)\) \{ setBusy\(false\);/);
   // ...every answer still out is off the table once a later move begins: it never takes him back to the task he left
   assert.match(surface, /const drawn0 = \(rowsDrawn\.current \+= 1\);/);
   assert.match(surface, /landed\(data, off\(\), drew, extra\)/, "its own line and its own start ride the move, not a ref two moves share");

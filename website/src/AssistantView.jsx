@@ -35,7 +35,6 @@ import { loadGeneral } from "./lazyGeneral.js";
 // the static demo's guided journey: nothing outside the demo build ever draws it, so nothing there fetches it
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
-import { useBeat } from "./pressResult.js";
 import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, keepOpen, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
@@ -76,7 +75,7 @@ import { AttachImage, ImageTray, usePromptImages, useSendWhenUp } from "./prompt
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, notStarted, proposalSay } from "./proposalCard.js";
-import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
+import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, earlyRail, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
 import { railStatus, rowWhy } from "./railStatus.js";
 import { UndoLine } from "./Removed.jsx";
@@ -100,7 +99,7 @@ import { summarize } from "./walkSummary.js";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
-import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, moveGoes, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
+import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, moveGoes, moveQueue, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
 import { STAYS, dropHeld, ghostsOf, keepHeld, movedEntry } from "./movedFyi.js";
 import { isImportant, urgentMark } from "./priority.js";
 import { age, ago, band, bandUntil, plural } from "./timeWords.js";
@@ -427,8 +426,10 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   const nextKey = nextMarkerKey(pile);
   // ...and its task is read ahead first, so Next opens it whole (taskDetail.js, G8), then every row's behind it, in the rail's order: a row
   // pressed draws from what is held (taskDetail.warmTasks) - one road, once what the screen itself asked is back
-  const nextTid = items.find((i) => i.key === nextKey)?.tid || 0;
-  useEffect(() => { warmTasks([nextTid, ...items.filter((i) => !i.settling).map((i) => i.tid)]); }, [nextTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...AND THE ROW BACK BRINGS, second (walk.above; the owner, 2026-12-10: "next and back buttons on tasks still takes a good 5 seconds"): its
+  // chat is in hand at the press too, whatever its place on the rail
+  const nextTid = items.find((i) => i.key === nextKey)?.tid || 0, backTid = items.find((i) => i.key === backMarkerKey(pile))?.tid || 0;
+  useEffect(() => { warmTasks([nextTid, backTid, ...items.filter((i) => !i.settling).map((i) => i.tid)]); }, [nextTid, backTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the ranked tail, when a connector is in bulk mode ───────────────────────────────────────
   // The server says WHICH row wears the pill and how many wait behind it; on an install that ranks
@@ -1073,7 +1074,7 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
     <div className="tq-canvas-live">
       {moves && <ItemMoves />}
       <CanvasItem card={c} height={canvas.height} expanded={canvas.expanded} onExpand={canvas.toggle} phone={canvas.phone}
-        onNext={() => actions.next()} busy={actions.busy} onFold={() => canvas.fold(c.key)} onWalkLeave={(how, x) => actions.leave(c.key, how, x)}
+        onNext={() => actions.next()} busy={actions.busy} nextOff={actions.nextOff} onFold={() => canvas.fold(c.key)} onWalkLeave={(how, x) => actions.leave(c.key, how, x)}
         onLeave={() => canvas.putDown(c.key, c.tid)} onStay={(why) => canvas.pickUp(c.key, why)} onReminded={(out) => actions.reminded(out, c)}
         onListChanged={actions.reload} onChanged={actions.changed} onOpenTask={actions.openTask} lit={canvas.lit} advice={canvas.advice}
  />
@@ -2105,6 +2106,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // THE ANSWER, DRAWN (railwalk, 2026-10-30): every walk move comes back as one Answer - the row, its words and chips, the rail as the
   // move left it - and this is the one place it is drawn. ONE COPY PER ITEM (2026-10-19 UI walk): an item opened again - from search, the
   // Board, the rail - moves its line to the end (placeLine), never a second
+  const walkQ = useRef(null); walkQ.current ||= moveQueue();   // the presses waiting behind the walk move that is out (surface)
+  const walkOut = useRef(false), walkTurn = useRef(false);     // a walk move is out; the queued press whose turn has come
+  // ...a holding move is over: the press that waited behind it goes now, in the order pressed - the flight its own from here - else the walk rests
+  const walkEnd = () => { turnFlight.current = walkOut.current = false; if (!walkQ.current.next()) { setBusy(false); setFlight(null); setNextComing(false); } };
   const drawnAhead = useRef(null);      // ...the line pull drew this beat, before the messages hold it (surface's `pre`)
   // `off`: the owner has drawn another row since this move went out (pull) - its answer fills the line it drew where it stands, the rail with it,
   // and never takes the table back from the row the owner is on now
@@ -2172,11 +2177,20 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // `beside` whatever is out - a move, a close, the Assistant's turn - holding no interlock of its own, and every answer still out is `off`
   // the table from the moment a later move begins (rowsDrawn), so it fills its own line and never takes him back
   const surface = useCallback(async (key = null, asUser = null, leaving = null, blind = false, how = "next", left = null, extra = null) => {
-    const goes = moveGoes({ key, out: busy || turnFlight.current, resetting }), beside = goes === "beside";
+    // ...AND A PRESS MADE WHILE A WALK MOVE IS OUT IS QUEUED AND SENT AFTER IT, NEVER REFUSED (funnelPile.moveGoes, the owner 2026-12-10): it
+    // waits its turn (walkQ) and runs as the move before it ends - `mine`: that turn come, the move it waited on over whatever this render's
+    // `busy` still says. A chat swapped meanwhile was the old chat's press: it moves nothing on the new one
+    const mine = walkTurn.current; walkTurn.current = false;
+    const goes = moveGoes({ key, out: !mine && (busy || turnFlight.current), walk: walkOut.current, resetting }), beside = goes === "beside";
     if (!goes) return BUSY;
+    if (goes === "queued") { const epoch0 = chatEpoch.current;
+      return walkQ.current.wait(() => { if (epoch0 !== chatEpoch.current) { walkEnd(); return BUSY; }
+        walkTurn.current = true;
+        // ...one a swap of the chat turned away at its turn ends the flight it was handed, so nothing stays greyed behind it
+        return Promise.resolve(surfaceRef.current?.(key, asUser, leaving, blind, how, left, extra)).then((r) => { if (r === BUSY) walkEnd(); return r; }); }); }
     const drawn0 = (rowsDrawn.current += 1);
     setErr("");
-    if (!beside) { turnFlight.current = true; setBusy(true); setFlight({ from: key && key === currentRef.current?.key ? null : currentRef.current?.key || null }); }
+    if (!beside) { turnFlight.current = walkOut.current = true; setBusy(true); setFlight({ from: key && key === currentRef.current?.key ? null : currentRef.current?.key || null }); }
     pickedRef.current = !!key;
     navHow.current = "push";                         // every move is a step of the one list both Backs walk (appLinks.navBack), Next too
     if (!byUrl.current) { urlWant.current = ""; popped.current = false; }    // ...a move of his own: no address request waits any more
@@ -2291,7 +2305,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       undraw();
       if (epoch === chatEpoch.current) setErr(errText(e));
     }
-    if (!beside) { turnFlight.current = false; setBusy(false); setFlight(null); setNextComing(false); }
+    if (!beside) walkEnd();
     return { error: failed, data };
   }, [busy, landed, resetting, turn]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { surfaceRef.current = surface; }, [surface]);
@@ -2749,7 +2763,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // and puts down what it left. An OPTIONS choice is not a verb at all: it goes back as the owner's words.
   // `at`: the button pressed, where a question of its own opens (Not for me's how far)
   const runChip = async (c, anchor, at = null) => {
-    if (busy || resetting || !c || (c.verb === "next" && deferredChat.current.size)) return;   // ...one move at a time: a press over one does nothing
+    // ...one move at a time: a press over the Assistant's turn does nothing - but Next over a walk move that is out is queued behind it (surface)
+    if ((busy && !(c.verb === "next" && walkOut.current)) || resetting || !c || (c.verb === "next" && deferredChat.current.size)) return;
     if (c.ask) { send(c.ask); return; }
     if (c.verb === "newtask") { browseRef.current?.("new", {}); return; }
     // THE PLACE THAT FIXES IT (concierge.recover, outbound.Fixable): an app link, opened on the canvas like any other
@@ -3275,7 +3290,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     browseClose: (id) => setMsgs((m) => m.filter((x) => x.id !== id)),    // the New card, closed: its line goes
     // ...and pressed: the line that wrote it says what it started, as the server now has it (a reload reads the same words)
     openCard,
-    walk: walkTo, walkSaved, walkRestart, chip: runChip, busy: busy || deferring || resetting,
+    walk: walkTo, walkSaved, walkRestart, chip: runChip, busy: busy || deferring || resetting, nextOff: (busy && !flight) || deferring || resetting,
     confirm: confirmProposal, cancel: cancelProposal, propose: proposeDirect, preview: previewProposal, agent: startOnItem,
     surface: (key, note) => {
       if (note) setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", text: note }]);
@@ -3355,12 +3370,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const [, setStepped] = useState(0);                 // ...a step of history moves what a page's Back returns to
   useEffect(() => onStep(() => setStepped((n) => n + 1)), []);
   const backNav = navTarget(viewIs);
-  // ...and through a press's beat (pressResult): its result is on its button, the move comes after it - one move at a time
-  const beat = useBeat(), moving = busy || deferring || resetting || beat;
-  // ...greyed, and refused, while a move is out (the owner, 2026-11-03): a row's Back draws its row at its press as Next does; it reads nothing
-  // and passes nothing, the row it leaves stays exactly as it was
+  // ...lit through a walk move that is out (`flight`): Back or Next pressed then is queued and sent after it (surface; the owner, 2026-12-10:
+  // "next and back buttons on tasks still takes a good 5 seconds") - greyed only for the Assistant's own turn, a chat deferred or swapped
+  const moving = (busy && !flight) || deferring || resetting;
+  // ...a row's Back draws its row at its press as Next does; it reads nothing and passes nothing, the row it leaves stays exactly as it was
   const goBack = () => {
-    if (backNav.disabled || moving || turnFlight.current) return undefined;
+    if (backNav.disabled || moving || (turnFlight.current && !walkOut.current)) return undefined;
     if (backNav.to === "place") return navBack();
     if (deferredChat.current.size) return undefined;
     setRailOpen(false); browseDown();

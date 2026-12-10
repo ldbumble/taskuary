@@ -1,4 +1,4 @@
-// WHAT A PRESS DID, ON WHAT WAS PRESSED, BEFORE THE WALK MOVES (the owner, 2026-11-23, walk 11 F6: "Not for me" and "Send and close" left the
+// WHAT A PRESS DID, ON WHAT WAS PRESSED, AS THE WALK MOVES (the owner, 2026-11-23, walk 11 F6: "Not for me" and "Send and close" left the
 // screen at once with nothing saying what the press did) - and ONE TOOLBAR for every task state (F7: held for a stranger the row read "Close with
 // a note / Find a time / Share / ▾", at work "Change ▾" and none of those). Drawn through the real row components, server-rendered.
 import test, { mock } from "node:test";
@@ -28,40 +28,34 @@ const page_ = async () => {
 let P_; const P = { then: (a, b) => (P_ ||= page()).then(a, b) };
 const words = { label: (k, s) => `${k}${s ? `:${s}` : ""}`, hint: () => "", doneHint: "", natTitle: "", repo: "Pick", repoHint: "" };
 const noop = () => {};
-// ...only setTimeout is mocked: Node 22 reads enable({apis}) and took the old array form as "every timer" - setImmediate too, so the awaited
-// beat never came; Node 20.10 knows only the array
-const onlyTimeouts = () => { try { mock.timers.enable({ apis: ["setTimeout"] }); } catch { mock.timers.enable(["setTimeout"]); } };
 const run = { reopen: noop, done: noop, note: noop, nat: noop, remind: noop, watch: noop, hand: noop, reshape: noop, kind: noop, priority: noop, repo: noop };
 
-test("each press that moves the walk on shows what it did on its own button first, then moves - Back and Next greyed through the beat", async () => {
+test("each press that moves the walk on shows what it did on its own button and moves in the same beat - no wait before it asks", async () => {
+  // the owner, 2026-12-10: "hitting done should be instant as well, basically like hitting next.." - the word stood 900 ms before the press asked
   const m = await P;
-  onlyTimeouts();
+  assert.equal(m.PRESS_BEAT, undefined, "no beat is kept"); assert.equal(m.useBeat, undefined, "and nothing greys for one");
+  mock.timers.enable();            // ...every timer held still: a move that waited on one would never come
   try {
     for (const [verb, label, word] of [["nat", "Not for me", "Not for you - filed"], ["done", "Mark done", "Done"], ["close-note", "Close with a note", "Done · note kept"],
       ["watch", "Watch it", "Watching"]]) {
       const moved = [];
-      m.put(`task:${verb}`, [{ id: verb, group: "more", label, run: async () => { await m.pressBeat(verb); moved.push(verb); } }], "TQ-0001", `task:${verb}`);
+      m.put(`task:${verb}`, [{ id: verb, group: "more", label, run: () => { m.pressSaid(verb); moved.push(verb); } }], "TQ-0001", `task:${verb}`);
       m.rowTable(`task:${verb}`);
       m.press(verb);
+      assert.deepEqual(moved, [verb], `${verb}: the move is asked at the press`);
       assert.equal(m.pressNow().word, word, verb);
-      assert.equal(moved.length, 0, `${verb}: no move before the result is shown`);
       assert.match(m.row(), new RegExp(`data-tq-verb="${verb}"[^>]*><span data-tq-press-result="" role="status">${word}</span>`), `${verb}: on the button pressed`);
-      assert.equal(m.pressNow().beating, true, "Back and Next stand greyed (useBeat)");
-      mock.timers.tick(m.PRESS_BEAT);
-      await new Promise((r) => setImmediate(r));
-      assert.deepEqual(moved, [verb], `${verb}: then the move`);
-      assert.equal(m.pressNow().beating, false);
       m.put(`task:${verb}`, null);
     }
     // ...the same verb on the next item is not the one pressed: its button keeps its own word
-    m.put("task:a", [{ id: "nat", group: "more", label: "Not for me", run: () => m.pressBeat("nat") }], "TQ-0002", "task:a"); m.rowTable("task:a"); m.press("nat");
+    m.put("task:a", [{ id: "nat", group: "more", label: "Not for me", run: () => m.pressSaid("nat") }], "TQ-0002", "task:a"); m.rowTable("task:a"); m.press("nat");
     m.put("task:a", null); m.put("task:b", [{ id: "nat", group: "more", label: "Not for me", run: noop }], "TQ-0003", "task:b"); m.rowTable("task:b");
     assert.doesNotMatch(m.row(), /data-tq-press-result/, "the next task's Not for me is not the one pressed");
-    mock.timers.tick(m.PRESS_BEAT); m.put("task:b", null);
+    m.put("task:b", null);
     // ...a press that failed takes its word back (the error says why) - and Remind me says the day it put the task off to
     assert.equal(m.pressWord("remind", { day: "tomorrow" }), "Back tomorrow");
     assert.equal(m.pressWord("r12:send_close"), "Sent · closed");
-    m.pressOver(); assert.equal(m.pressNow(), null);
+    m.pressSaid("done"); m.pressOver(); assert.equal(m.pressNow(), null);
   } finally { mock.timers.reset(); }
 });
 

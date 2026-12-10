@@ -1108,21 +1108,38 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=(), said=None) -
     from . import landing
     # ...which of them his own line alone greyed is kept (`line`); one a message on its own thread passed is answered by that message
     mail = _older(store, tid, [(at, m, None) for at, m in mails or () if at])
-    his = said and {'at': said[0], 'words': said[1]}
-    line = {r: (x, (before, None, his)) for r, (x, _) in (_older(store, tid, [(before, None, None)]) if before else {}).items() if r not in mail}
+    # ...HIS LINE GREYS WHAT STOOD WHEN HE TYPED IT, NEVER A CARD RAISED AFTER IT (the owner, 2026-12-10; seed 40: a line heard late - at a
+    # restart - greyed the card lit under it): by when he typed it and its place in the chat (`said`), `before` only where no line is named
+    his = said and {'at': said[0], 'words': said[1], **({'CommentId': said[2]} if len(said) > 2 and said[2] else {})}
+    line = {r: (x, (before, None, his)) for r, (x, _) in (_older(store, tid, [(his['at'] if his else before, None, his)]) if before else {}).items() if r not in mail}
+    out = _set_aside(store, tid, {**mail, **line})
+    if before and landing.pass_over(store, int(tid), before, his): out.append(LAND)
+    return out
+
+
+def pass_cards(store, tid: int) -> list:
+    """HIS LINE SETS ASIDE THE CARD THAT WAITED, IN THE LINE'S OWN WRITE (locked rules 4 and 10; the owner, 2026-12-10: "yes if card waits it
+    needs you" - so one his line moved past must not wait): every card an input of his no agent has heard yet stands after and bears on
+    (_written_past - the one rule; a mail of his own is heard as before) is set aside for good now, its page step closed - never left pending until an agent hears the line, the
+    header reading blocked with nothing lit (seed 50). One a call of this process waits at is that call's to hear, with his words
+    (general.take_line lets it go a write later). -> the review ids."""
+    from . import cardrow
+    return _set_aside(store, tid, {r: v for r, v in _written_past(store, tid).items() if v[1][1] is None and not cardrow.holding(store, tid, r)})
+def _set_aside(store, tid: int, picked: dict) -> list:
+    "Set aside the cards `picked` ({review id: (its row, the input that passed it)}), each keeping why (aside) - the one write of both moments."
+    if not picked: return []
     # ...written down first: each card's own event reads it as the card is settled (events.card)
-    if mail or line: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': [*mail, *line], 'line': [*line]})
+    store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': [*picked], 'line': [r for r, (_, i) in picked.items() if i[1] is None]})
     # ...ALL AT ONCE (chatlog.filing): set aside one by one, the card queued behind the first came up to his screen between the two, and
     # stood greyed where he never saw it waiting
     from .chatlog import filing
-    with filing(store, tid): out = store.set_aside_reviews({r: aside(store, x, *i) for r, (x, i) in {**mail, **line}.items()}, 'taskuary', SET_ASIDE)
+    with filing(store, tid): out = store.set_aside_reviews({r: aside(store, x, *i) for r, (x, i) in picked.items()}, 'taskuary', SET_ASIDE)
     # ...A STEP HANDED TO HIM ON A PAGE TOO (task 1514's shape, 2026-12-02: exempt, it stood under his line, the call held on it never let go,
     # and his line was nobody's): its request is closed as the card is set aside - in Taskuary's words, never as his no
     for rid in out:
         if _action(rv := store.get_review(rid) or {}) == 'page_step':
             from . import browsergate
             browsergate._close(store, tid, str(json.loads(rv.get('DraftText') or '{}').get('request') or ''), STEP_PASSED, by='taskuary')
-    if before and landing.pass_over(store, int(tid), before, his): out.append(LAND)
     return out
 
 

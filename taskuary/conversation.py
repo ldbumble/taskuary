@@ -327,7 +327,7 @@ def _line_heard(store, tid: int, rows, lid: str, said: str, now: float) -> tuple
     "His line `lid` a hand-over heard, as (when he typed it, its words) - its row, else the words of one sent this moment, not kept yet (`said`)."
     from .general import line_words
     x = next((x for x in rows if str(x.get('LineId')) == lid), None) or store._one('SELECT * FROM comment WHERE TaskId=? AND LineId=?', (tid, lid))
-    return (ep(x['CreatedAt']), line_words(x)) if x else (now, said)
+    return (ep(x['CreatedAt']), line_words(x), x.get('CommentId')) if x else (now, said)
 
 
 def heard(store, tid: int, kind: str, refs) -> bool:

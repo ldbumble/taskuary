@@ -80,7 +80,9 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
     # ...ONE RUN AT A TIME, however many presses (a double click, the phone and the desk): checked and marked at work as one step - two runs each
     # found the other's row in hand, counted it failed, and its agent heard the run twice, half of it "failed"
     with _CLAIM:
-        todo = [r for r in rows(store, key) if r['Status'] == 'pending']
+        every = rows(store, key); todo = [r for r in every if r['Status'] == 'pending']
+        # ...one his line set aside (in the line's own write, proposals.pass_cards) says so, as its own press would
+        if not todo and (past := next((r for r in every if proposals.passed(r)), None)): raise ValueError(proposals.passed_why(store, past))
         if not todo: raise ValueError('nothing on this card waits any more')
         if running(store, key): return state(store, key)
         tid, skip = todo[0]['TaskId'], {int(x) for x in skip or ()}

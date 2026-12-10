@@ -875,9 +875,11 @@ class TheChatMovedOn(unittest.TestCase):
         general.wait_line(self.s, self.tid, 'hold both - the numbers changed', line_id='l-hold')
         after = self.closeout()
         self.s._exec("UPDATE comment SET CreatedAt='2026-11-16 09:00:00' WHERE TaskId=?", (self.tid,))      # ...all three in one second
-        self.assertEqual(proposals.written_past(self.s, self.tid), {before}, 'the one raised before his line greys; the one after stands')
-        conversation.hear(self.s, self.tid, ['l-hold'])
-        self.assertTrue(proposals.passed(self.s.get_review(before)), 'set aside for good as its agent hears the line')
+        general.wait_line(self.s, self.tid, 'and tell Gail', line_id='l-gail')                         # ...his next line's write reads the tied stamps
+        self.assertTrue(proposals.passed(self.s.get_review(before)), 'the one raised before his line is set aside in the line\'s own write')
+        self.assertEqual(self.s.get_review(after)['Status'], 'superseded', 'and the one between his two lines by the second')
+        conversation.hear(self.s, self.tid, ['l-hold', 'l-gail'])
+        self.assertTrue(proposals.passed(self.s.get_review(before)), 'for good: hearing the line changes nothing')
 
     def test_a_close_out_greys_the_moment_his_line_comes_and_presses_nothing(self):
         from taskuary import conversation
@@ -885,14 +887,14 @@ class TheChatMovedOn(unittest.TestCase):
         self.assertEqual(proposals.written_past(self.s, self.tid), set())
         self.assertIn(rid, [r['ReviewId'] for r in self.s.waiting_reviews()])
         general.wait_line(self.s, self.tid, 'what needs to deploy?', line_id='l-deploy')          # ...typed while its agent works: not heard yet
-        self.assertEqual(proposals.written_past(self.s, self.tid), {rid}, 'greyed at once, before any agent hears the line')
+        self.assertTrue(proposals.passed(self.s.get_review(rid)), 'set aside at once, in the line\'s own write, before any agent hears it')
         self.assertNotIn(rid, [r['ReviewId'] for r in self.s.waiting_reviews()]); self.assertIsNone(self.s.waiting_on_owner(self.tid))
         out = verdicts.decide(self.s, self.s.get_review(rid), 'approve')
         self.assertTrue(out.get('passed') and not out['ok'], out)
-        self.assertEqual(self.s.get_review(rid)['Status'], 'pending', 'never pressed - and never gone: it is still its card, greyed')
+        self.assertTrue(proposals.passed(self.s.get_review(rid)) and not self.s.get_review(rid).get('FinalText'), 'never pressed - and never gone: it is still its card, greyed')
         conversation.hear(self.s, self.tid, ['l-deploy'])                                          # ...its agent takes the line
         r = self.s.get_review(rid)
-        self.assertTrue(proposals.passed(r), 'set aside for good as the agent hears it')
+        self.assertTrue(proposals.passed(r), 'and it stays so as the agent hears it')
         # ...and the agent is told, by what it is (a card of one is named, never numbered - walk 11)
         said = next(l for l in map(str, cardqueue.cards(self.s, self.tid)) if "'state': 'set_aside'" in l)
         self.assertIn('finishing it', said)
@@ -923,7 +925,7 @@ class TheChatMovedOn(unittest.TestCase):
                             'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Hold it until Friday.', 'Status': 'routed'})
         self.assertEqual(proposals.written_past(self.s, self.tid), set(), "Gail wrote again on her thread: nothing moves past while it waits (2026-12-06)")
         general.wait_line(self.s, self.tid, 'hold everything', line_id='l-hold')                    # ...his own line redirects the whole task
-        self.assertEqual(proposals.written_past(self.s, self.tid), {rid, act})
+        self.assertTrue(all(proposals.passed(self.s.get_review(x)) for x in (rid, act)), 'both set aside in his line\'s own write')
 
     def test_the_senders_newer_mail_waits_by_the_box_while_her_reply_waits_for_his_press(self):
         """Walk 42 set a reply aside under the sender's newer mail; the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
@@ -987,11 +989,12 @@ class TheChatMovedOn(unittest.TestCase):
             landing.propose(self.s, self.tid, 'pr', 'the pull request was refused - asking again')
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, self.tid)['units']], [[cardqueue.LAND], [note]])
 
-    def test_a_draft_the_working_turn_wrote_after_his_line_says_it_was_written_before_the_agent_read_it(self):
+    def test_a_draft_the_working_turn_wrote_after_his_line_stands_when_the_line_is_heard(self):
         """The owner's live task, 2026-11-16 ("there was no earlier draft. This is broken?"): an ask came in on WhatsApp, the agent started, he
         typed "Do it for the Hillside school" at 15:29:22 while it worked, and the turn - which never read his line - finished its draft at
         15:30:31. The next turn heard his line and set that draft aside, and it read "set aside when you moved on" as if he had done something
-        to a draft he never saw. Greyed it stays; its line says what happened."""
+        to a draft he never saw. THE OWNER'S STORED TASK, 2026-12-10 (seed 40 of tests/test_card_invariants.py: the same shape heard at a restart
+        put out a card that was lit): his line greys what stood when he typed it, never a card raised after it - the draft stands, his to press."""
         from taskuary import conversation
         general.wait_line(self.s, self.tid, 'Do it for the Hillside school', line_id='l-school')
         self.s._exec("UPDATE comment SET CreatedAt='2026-11-16 15:29:22' WHERE LineId='l-school'")
@@ -1000,9 +1003,7 @@ class TheChatMovedOn(unittest.TestCase):
         self.s._exec("UPDATE review SET CreatedAt='2026-11-16 15:30:31' WHERE ReviewId=?", (rid,))
         self.assertEqual(proposals.written_past(self.s, self.tid), set(), 'written after his line: nothing moved past it before it is heard')
         conversation.hear(self.s, self.tid, ['l-school'])                                     # ...the next turn takes his line
-        r = self.s.get_review(rid)
-        self.assertTrue(proposals.passed(r))
-        self.assertEqual(proposals.passed_why(self.s, r), 'Not sent - written before the agent read your line "Do it for the Hillside school"')
+        self.assertEqual(self.s.get_review(rid)['Status'], 'pending', 'newer than his line: hearing the line greys nothing raised after it')
 
     def test_a_card_a_line_came_after_says_he_wrote_after_it(self):
         rid = self.closeout()

@@ -36,6 +36,7 @@ Narrower than the spec: I2 flags only the agent's rows under a waiting card; I8 
 - `test_a_second_call_waits_at_its_own_call`: waits on `presswait.holding(rid)` (was `presswait.held_keys()`).
 - `test_a_sql_card_runs_what_it_shows`, `test_agent_job`, `test_cards_stay`, `test_connector_writes`, `test_his_edit_is_what_goes`: `general._WOKEN.clear()` removed from fixtures.
 - `test_his_typed_answer_whole`: the hold is given its task (`'at': (s, tid)`).
+- `test_a_card_is_drawn_once_where_its_turn_raised_it_and_never_moves_after` (LOCK rehashed a second time, `python tests/test_contract_lock.py`): one assertion and its message - beside a pending card whose turn is at work the read was asserted `got['working']` ("...and the chat says the agent is at work"); it is now `not got['working']` ("...and the chat says it needs him"). The owner's written OK, 2026-12-10: "yes if card waits it needs you." Rule 6 in its order - a card waits -> needs-him, before a turn at work - is one line in `chatlog._serve` (`cardrow.waiting`, whatever its `Held`).
 - **Outside `tests/contract/` but in LOCK**: `website/test/rowsAppendOnly.test.mjs` - the steps fed to the test carry the served `held` (the page no longer derives it); its title and assertion are unchanged. The written OK names `tests/contract/`; this one line needs the owner's eye.
 
 ## Left

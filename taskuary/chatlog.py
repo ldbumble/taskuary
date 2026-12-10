@@ -1985,9 +1985,9 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # (cardrow.waiting - the one state every surface reads), never worked out again from what this process holds - the turn stays one row,
     # drawn and said as waiting; its call's answer puts it back at work in place
     from . import cardrow
-    # ...a call waits at it - here, or in a process that is gone (its session's memory then says nothing true); one whose call was answered
-    # or let go here leaves its turn working on beside it
-    if at_work and (c := cardrow.waiting(store, tid)) and c.get('Held') and (c['Held'] == cardrow.WAITS or c.get('Boot') != cardrow.BOOT[0]):
+    # ...RULE 6 IN ITS ORDER (the owner, 2026-12-10: "yes if card waits it needs you"): a card waits -> needs-him, before a turn at work -
+    # whether a call waits at it here, in a process that is gone, or none does (let go, a standing card beside a turn)
+    if at_work and cardrow.waiting(store, tid):
         out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
         at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))

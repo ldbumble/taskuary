@@ -291,7 +291,7 @@ def test_a_card_is_drawn_once_where_its_turn_raised_it_and_never_moves_after(w):
     a = w.post()
     with mock.patch.object(general, 'working', return_value=True): got = w.read()
     turn = next(x for x in got['items'] if x['id'] == 't:9')
-    assert rows(got)[-1] == ('card', a, 'pending') and got['working'], 'while its turn works: drawn at once, and the chat says the agent is at work'
+    assert rows(got)[-1] == ('card', a, 'pending') and not got['working'], 'while its turn works: drawn at once, and the chat says it needs him'
     assert [(k['review'], k['after']) for k in turn['cards']] == [(a, 's:run1:m-1')], 'after what the turn said before raising it'
     place = [r[:2] for r in rows(got)]
     w.press(a)

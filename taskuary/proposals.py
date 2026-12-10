@@ -830,7 +830,6 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     """ONE proposal through the gate: a pending review when it validates, a recorded refusal (None) when not - its reason appended to
     `refused`, so the agent that proposed it is told why and can fix it (refusal_line). `unheard`: no answer goes back to it now (collect)."""
     from . import cardqueue, trackers
-    p = {k: v for k, v in p.items() if k != 'then'}        # ...never part of what is run or compared
     # ...A SKILL IT CARRIES is read again from what it holds (skillshare.again) - only on a card whose press saves it, never from work a
     # stranger started (what their mail said may be what wrote it)
     skill_why = ''
@@ -889,7 +888,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # ...and on an account of another profile it is the move card that goes up, never that account's own (workstreams.may_use, the one wall)
     if ok and actor == 'agent' and p.get('action') == 'run_tool' and str(p.get('connector_id') or '').isdigit():
         from . import workstreams
-        if (m := workstreams.move_card(store, task_id, int(p['connector_id']), tool_words(store, p))):
+        if (m := workstreams.move_card(store, task_id, int(p['connector_id']))):
             if not m['review']: ok, why = False, m['says']
             else: return {'reviewId': m['review'], 'action': 'move_profile', 'says': m['says']}
     # ...and a write its system can check is read against it now (reports.checked): the card says each thing by name, and one that cannot

@@ -61,7 +61,7 @@ def wall(store, tid, m: dict, act: str):
     "Raise Walled, its move card up on the task with `act` as the agent's next act, when message `m` is not `tid`'s to read (mine)."
     if mine(store, tid, m): return
     from .workstreams import move_card
-    mv = move_card(store, tid, m.get('SourceName'), act, m.get('Channel') or 'email')
+    mv = move_card(store, tid, m.get('SourceName'), m.get('Channel') or 'email')
     raise Walled(mv['says'] if mv else 'that mail is in an account of another profile: nothing was read')
 
 

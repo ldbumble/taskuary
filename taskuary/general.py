@@ -381,18 +381,12 @@ def waiting_lines(store, tid: int) -> list:
     "The owner's lines no turn has taken yet, oldest first: [{id, text, files, at}]."
     return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {})}
             for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE]
-HIS_TITLE = 'title_his_words'          # the audit row that says a task's title is his own words, as made (title_of)
 def title_of(words: str, n: int = 120) -> str:
     "THE ONE TITLE MADE FROM HIS WORDS - New's, the Assistant's set-up, a hand-off's: one line, cut at a word, its first letter a capital."
     from .concierge import _title_cut
-    from .redact import shown                   # ...said as the store keeps it (store._shown_title), so own_title still knows it for his
+    from .redact import shown
     t = _title_cut(shown(' '.join(str(words or '').split())), n)
     return t[:1].upper() + t[1:]
-def own_title(store, tid: int, words: str) -> bool:
-    "Record, once at its making, that task `tid` is called by his words (its title is title_of them) - a name he gave it is not marked."
-    title = str((store.get_task(tid) or {}).get('Title') or '')
-    if not title or title != title_of(words): return False
-    store.audit('task', tid, HIS_TITLE, 'owner', 'owner', {'title': title}); return True
 def take_kept(store, tid: int, ids=None, told: bool = True, **how) -> list:
     """The owner's kept lines (`ids`, else all) taken as his lines of the conversation (store.take_lines) - by the turn that takes them, any
     agent's. `how`: what else this hand-over is (conversation.hear's `turn`, `sid`) - ONE hand-over is written down once, so what it took

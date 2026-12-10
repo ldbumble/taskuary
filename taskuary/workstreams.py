@@ -177,9 +177,9 @@ def sees(store, tid, other) -> bool:
     return is_dock(store.get_task(int(tid)))
 
 
-def move_card(store, tid, account, then: str = '', channel: str = 'email') -> dict | None:
+def move_card(store, tid, account, channel: str = 'email') -> dict | None:
     """An agent's call on an account its task may not use is never run and never a flat no: ONE card on the task, "Move this task to
-    <profile>" - his press is the move the task's own picker makes, and the call is the card's `then`. None when the task may use the
+    <profile>" - his press is the move the task's own picker makes. None when the task may use the
     account; else {review, says} - the facts the call is answered with."""
     if may_use(store, tid, account, channel): return None
     slug = of_account(store, account, channel)
@@ -189,8 +189,7 @@ def move_card(store, tid, account, then: str = '', channel: str = 'email') -> di
     fact = f"{what} is an account of the profile {name}, and this task is " + (f"under {mine}" if mine else 'under no profile') + ': nothing was run'
     from . import proposals
     from .selfclose import CARD_TAIL
-    q = proposals.queue(store, int(tid), {'action': 'move_profile', 'profile': slug, 'name': name, 'why': f"it needs {what}"[:200],
-                                          **({'then': then} if then else {})}, 'taskuary', refused=(miss := []))
+    q = proposals.queue(store, int(tid), {'action': 'move_profile', 'profile': slug, 'name': name, 'why': f"it needs {what}"[:200]}, 'taskuary', refused=(miss := []))
     if not q: return {'review': None, 'says': f"{fact} - {miss[0] if miss else 'the move was not put to him'}."}
     return {'review': q['reviewId'], 'says': f"{fact}. Moving this task to {name}: {CARD_TAIL}"}
 

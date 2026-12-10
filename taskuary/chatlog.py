@@ -849,14 +849,6 @@ def left_note(store, tid: int, at_work: bool) -> None:
     put(store, tid, 'note', f"n:left:{t['Key'] if t else 'run'}", {'text': idle['line']}, src='idle')
 
 
-@_safe
-def made_late(store, tid: int, text: str) -> None:
-    """WHAT TASKUARY DID FOR A TURN'S CALL THAT NEVER REACHED IT IS SAID UNDER THAT TURN (walk 18, L4b): restarted mid-turn, the agent wrote its
-    check-back was "not scheduled" while the chip beside it read "Checks back Thu 7 AM" - the call was made as the turn filed
-    (agenttools.made_late). The app's fact stands under the agent's words, once a turn - written once its answer has ended it."""
-    t = _newest_turn(store, tid)
-    put(store, tid, 'note', f"n:late:{t['Key'].split('+')[0] if t else 'run'}", {'text': text}, src='late')
-
 
 @_safe
 def at_work(store, tid: int, sid: str = '') -> None:
@@ -1101,9 +1093,6 @@ def flush(store, tid: int) -> None:
             for r in list(f.get('dirty') or ()): _put(store, tid, sid, f, r)
 
 
-def opened_only(store, tid: int) -> bool:
-    "Did the newest turn of task `tid` say its words only BEFORE its work (turnend.opening)?"
-    return turnend.opening(_newest_steps(store, tid))
 def _newest_steps(store, tid: int) -> list:
     "The steps of task `tid`'s newest turn, its held-back words written first (flush)."
     if not store or not tid: return []

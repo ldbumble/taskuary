@@ -1569,7 +1569,7 @@ def create_task(body: TaskBody):
     if 'Files' in fields: fields['Files'] = prompt_images(fields['Files'])
     # A TITLE IS A LINE, NOT THE ASK (TQ-1215, the owner: "task name is 300 words. it should be limited"): + New filed its whole request
     # as the title. Cut at a word the way the assistant's own tasks are; the words as typed stay the Summary.
-    # ...and a title that is his words is made by the one road (general.title_of) and marked his, so its agent may name it (take_name)
+    # ...and a title that is his words is made by the one road (general.title_of)
     from . import general
     words = fields.get('Summary') or fields['Title']
     his = general.title_of(fields['Title']) == general.title_of(words)
@@ -1577,7 +1577,6 @@ def create_task(body: TaskBody):
         fields = {**fields, 'Title': general.title_of(fields['Title']), **({'Summary': words} if len(fields['Title']) > 120 else {})}
     # made by the owner on the page: an ask from the desktop once an agent works it (asks.py)
     tid = store.create_task({**fields, 'AskedVia': 'desktop', 'OriginBase': 'owner'}, ACTOR)
-    if his: general.own_title(store, tid, words)
     # ...and a file attached in New is the task's own, in its folder - named under attachments/, its agent's Read was refused (2026-11-17)
     from . import outputs
     outputs.take_in_ask(store, tid, ACTOR)
@@ -9685,7 +9684,7 @@ def tool_run(body: dict, request: Request):
                                          "work it with your session's own tools, or on one of his systems", see=('list_systems', 'lists them')))
     # ...AND ON AN ACCOUNT OF ANOTHER PROFILE, the one card that moves the task there (workstreams.may_use, the one wall): nothing runs
     if (wtid := guard.session_tid(cfg['server'], request.headers)) and (
-            m := hub_ws.move_card(store, wtid, conn['ConnectorId'], proposals_words(t, conn, body))):
+            m := hub_ws.move_card(store, wtid, conn['ConnectorId'])):
         if not m['review']: raise HTTPException(403, m['says'])
         return JSONResponse({'ok': True, 'queued': True, 'review': m['review'], 'says': m['says']}, status_code=202)
     # ...AN AGENT'S POST ON A NETWORK NOT CONNECTED is its card all the same, Connect where Post would be (outbound.review_connect): "the

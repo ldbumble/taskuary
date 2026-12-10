@@ -707,12 +707,6 @@ def no_found_tools_left_over():
     agenttools.FOUND.clear(); yield
 
 
-@pytest.fixture(autouse=True)
-def no_turn_marks_left_over():
-    """A turn's end_turn and ask_owner marks wait by task number for its answer to be filed (selfclose._MARKS): a test that asked and filed
-    nothing left its question standing on the next test's task 1, and that task's cards were held behind it."""
-    from taskuary import selfclose
-    selfclose._MARKS.clear(); yield
 
 
 @pytest.fixture(scope='session', autouse=True)
@@ -885,13 +879,6 @@ def no_lookout_on_the_advisors_clock():
     lookout.CLOCK = False; yield; lookout.CLOCK = True
 
 
-@pytest.fixture(autouse=True)
-def no_turn_end_judge_in_the_background():
-    """A general agent's finished turn is read by the turn-end judge on a daemon thread (hooks.judge_ended) - one more model call
-    behind every turn, which a test counting its brain's calls would see at random. A test that wants the verdict asks for it
-    inline (`wait=True`)."""
-    from taskuary import hooks
-    hooks.BACKGROUND = False; yield; hooks.BACKGROUND = True
 
 
 @pytest.fixture(autouse=True)

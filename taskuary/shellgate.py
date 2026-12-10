@@ -1124,7 +1124,7 @@ def listens(store, m: dict, url: str) -> None:
 
 def ran_out(store, m: dict, st: dict) -> None:
     """A command his press started that ran on (serve.watch) has ended: its card settled and its agent told what came of it - the call that
-    waits for the card hears it as its answer; else one wake, a failure by the failed-press road (general.failed). His Stop wakes nobody."""
+    waits for the card hears it as its answer; else one wake (general.wake_on_press). His Stop wakes nobody."""
     from . import general, presswait, proposals
     p, tid, rid = (m.get('job') or {}).get('p') or {}, m.get('tid'), m['run']
     cmd, rc, said, log = str(p.get('command') or m.get('command') or ''), st.get('exit'), str(st.get('tail') or ''), os.path.basename(str(m.get('log') or ''))
@@ -1160,7 +1160,7 @@ def ran_out(store, m: dict, st: dict) -> None:
     why = failed(said, rc if rc is not None else -1, p.get('what'))
     if presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {why}"): return
     if str(p.get('review') or '').isdigit() and store.review_unhanded(int(p['review']), 'superseded', f'{why} - its output is in {log}'[:300], proposals.FAILED_NOTE):
-        general.failed(store, tid, int(p['review']))
+        general.wake_on_press(store, tid, int(p['review']))
     else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}`. It failed: {why}. Its whole output is in {log} in this task's files.", wake=True)
 
 

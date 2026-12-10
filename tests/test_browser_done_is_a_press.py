@@ -767,3 +767,24 @@ class ThePageOfAStepIsThere(unittest.TestCase):
         self.assertEqual(no.exception.status_code, 409); self.assertIn('No AI', no.exception.detail)
         with mock.patch.object(pagestep, 'open_page', return_value={'ok': True, 'url': self.CAMP}):
             self.assertEqual(server.task_page_open(self.tid)['url'], self.CAMP)
+
+
+def _once_after_a_restart(self, live: bool):
+    """Locked rules 5 and 7: a step handed to him, its call held at the step's card (the row's Held: waits), then the app restarts - no
+    thread waits any more (gone). His I'm done wakes the agent exactly once: the row's Held is the once, on whichever road tells it."""
+    from taskuary import card, cardrow, chatlog, pagestep
+    rid = self.turn(); pagestep.sync(self.s, self.tid)
+    step, woke = pagestep.card_of(self.s, self.tid, rid)['ReviewId'], []
+    chatlog.advance(self.s, self.tid)
+    self.assertTrue(cardrow.raised(self.s, self.tid, step), 'the step card stands on its row, a call held at it')
+    cardrow.reboot(self.s); self.addCleanup(cardrow.reboot)
+    self.assertEqual(cardrow.held(self.s, self.tid, step), cardrow.GONE)
+    def to_agent(s, t, w, *a, **kw): woke.append(w); return 'woke'
+    with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': self.sess} if live else {}, clear=True), mock.patch.object(general, 'to_agent', to_agent):
+        got = card.press(self.s, step, 'approve')
+        self.assertTrue(got['ok'], got)
+        stays(lambda: False, 0.5)
+    self.assertEqual(len(woke) + len(self.told), 1, (woke, self.told))
+    self.assertEqual(cardrow.held(self.s, self.tid, step), cardrow.ANSWERED, 'and the row says it was told')
+DoneIsAPress.test_his_im_done_after_a_restart_wakes_a_live_agent_exactly_once = lambda self: _once_after_a_restart(self, True)
+DoneIsAPress.test_his_im_done_after_a_restart_wakes_a_resting_agent_exactly_once = lambda self: _once_after_a_restart(self, False)

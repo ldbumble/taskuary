@@ -253,8 +253,8 @@ def broken(r: Core, c: dict) -> list:
     # between two reads, and the log's own poll (chatlog.serve) is the transcript alone
     def read(x):
         if isinstance(ses := (x.get('chat') or {}).get('session'), dict): x = {**x, 'chat': {**x['chat'], 'session': {k: v for k, v in ses.items() if k != 'idle'}}}
-        return x
-    was, again = read(_plain(c)), read(_plain(r.conv())); chatlog.settled(5); poll = _plain(chatlog.serve(r.s, r.tid, None, 'x'))
+        return {k: v for k, v in x.items() if k != 'n'}       # ...and `n` is an answer's own place among the answers (chatlog.nth): never the same twice
+    was, again = read(_plain(c)), read(_plain(r.conv())); chatlog.settled(5); poll = read(_plain(chatlog.serve(r.s, r.tid, None, 'x')))
     log = {k: v for k, v in again.items() if k != 'chat'}
     # ...a turn at work moves between two reads: held to it once it rests - and one that BEGAN between them (a wake after his press) too
     if c.get('working') or again.get('working') or poll.get('working'): pass

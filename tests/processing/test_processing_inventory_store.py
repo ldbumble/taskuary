@@ -282,6 +282,9 @@ def test_inventory_uses_one_read_transaction_and_preserves_every_owner_table(tmp
                              'Path': '/synthetic/owner.txt', 'CreatedBy': 'owner'})
     store.save_doc('counsel', 'Owner custom counsel', 'owner')
     store.set_setting('owner-inventory-fixture', 'keep exactly', 'owner')
+    # ...backfilled once the chat log's worker has judged the task its writes queued (origin.judge writes it a beat later)
+    from taskuary import chatlog
+    assert chatlog.settled(30)
     store.backfill_processing('inventory-v1', fixed_now=NOW, evaluator=legacy_stub)
     item_id = store.resolve_processing_target('legacy_funnel', f'msg:{message_id}')['item_id']
     live = [{'taskId': task_id, 'agent': 'fixture-worker', 'waiting': True}]

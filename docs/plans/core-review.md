@@ -100,9 +100,11 @@ more cases and not crazy design that will make things load slowly. Keep the appe
 - **(3) YES - this is the real fix for the false issue.** A call that waited behind a card that was dismissed, failed or set aside is
   answered "not done: the card before it was dismissed - call again if it still applies", and is never filed.
 - **(4) YES.** A raise never reads `done`/`ok: true` on any door; "waits for his press" is its own answer shape.
-- **(5) NO.** The owner, verbatim, to "stopped, did not say it finished" with Continue lit: "we should never ever have that. It's a f***
-  assistant ... that's bad design." Delete the judge; add no stopped state. A turn that ends on intent is a symptom of what pushed it
-  off its loop (a hold, a refusal, coaching); the walk will show any left and they get fixed at that cause.
+- **(5) CORRECTED by the owner:** "i didn't say stopped state never. If it restarts we might need it, but it should in general not just stop
+  until finished. If AI tokens run out or other errors buttons can appear.." So: a turn CUT by a real cause - a restart, the process
+  dying, the AI's tokens/quota out, an error from the road - reads stopped with the right button (Continue / Try again / the fix), from
+  that fact alone, no model. No judge and no stopped state for a turn the model simply ended: in general it keeps going until finished,
+  and an agent that ends early is pushed off its loop by something the walk will show (a hold, a refusal, coaching) - fixed there.
 - **(6) YES**, (7) YES, (10) YES, (13) YES.
 - **(8) NO** (machinery). One command with many targets is already one act; agents get a bulk-capable write tool.
 - **(9) NO.** While a card waits nothing runs (rule 3 stands); the waiting call blocks, it is not refused.

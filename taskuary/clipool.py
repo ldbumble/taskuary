@@ -394,7 +394,8 @@ def ahead(key: str, start) -> bool:
         try:
             if _keep(key, start(), done): logger.info(f'clipool: {key} started ahead in {time.time() - t0:.1f}s - the next start takes it ready')
         except Exception as e:
-            logger.info(f'clipool: nothing started ahead for {key} - {e}')
+            # ...with where it broke: said in one line only, a start that failed on one OS alone could not be traced from its log
+            logger.opt(exception=e).info(f'clipool: nothing started ahead for {key} - {e}')
             with _LOCK:
                 if _AHEAD.get(key) is done: _AHEAD.pop(key)
         finally: done.set()

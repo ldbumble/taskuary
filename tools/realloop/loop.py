@@ -57,7 +57,9 @@ def rm(p):
         for q in p.iterdir(): rm(q)
         try: os.rmdir(p)
         except OSError: rw.rm(p)
-    else: rw.rm(p)
+    else:
+        try: rw.rm(p)
+        except PermissionError: os.chmod(p, 0o666); rw.rm(p)    # ...a clone's .git objects are read-only: a run that cloned left them
 
 def junction(dst: Path, src: Path):
     "dst made a link to the folder src - in this process, never a cmd.exe per link (r004: 14 forks of 25 lost to cmd failing to start under load)."

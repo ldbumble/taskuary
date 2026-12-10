@@ -1678,3 +1678,92 @@ def test_a_line_whose_shape_his_press_would_refuse_is_refused_as_it_is_raised_wi
         with mock.patch.object(sg, 'as_him', return_value=(None, 'the line moves to another folder before it pushes')) as one:
             with pytest.raises(RuntimeError): sg.perform(s, tid, {'command': line, 'cwd': str(tmp_path), 'what': 'push'}, run=lambda *a: (0, ''))
         assert one.called
+
+
+# ── A SERVICE HE CONNECTED IS CONNECTED ON EVERY ROAD (the owner, 2026-12-10, "one fix for all"): GitHub connected, a walled agent's clone met
+# "could not read Username" - the wall holds none of his sign-ins. Its plain clone, fetch, pull or ls-remote of a host he connected is run here,
+# as him, the card's sign-in handed to that one run (sign_in); a push its press runs goes the same way. Never in a file, an env or a word it sees.
+KEY = 'ghp_' + 'StandIn' * 4
+
+
+def _github(s, repo='northwind/ledger'):
+    cid = s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1}, 't')
+    s.save_source({'Channel': 'github', 'Address': repo, 'ConnectorId': cid, 'Active': 1}, 't')
+    s.save_connector({'ConnectorId': cid, 'Secret': KEY}, 't')
+    return cid
+
+
+def _seen(ran):
+    "Every word git was handed - argv and env - as one text."
+    return json.dumps([[list(map(str, a)), env] for a, env in ran])
+
+
+@pytest.fixture
+def walled_host(tmp_path):
+    "(store, task, its folder, the git runs Taskuary made here, a fake git result to give): GitHub connected, the agent walled."
+    from taskuary import spawn
+    s = MemoryStore(); tid = Factory(s).task('Fix the ledger export'); _github(s)
+    ran, give, real = [], {'rc': 0, 'out': b"Cloning into 'ledger'...\n"}, spawn.run
+    def spy(argv, *a, **k):
+        a_ = [str(x) for x in argv]
+        if any(v in a_ for v in ('clone', 'fetch', 'pull', 'ls-remote', 'push')):
+            ran.append((a_, dict(k.get('env') or {})))
+            return SimpleNamespace(returncode=give['rc'], stdout=give['out'], stderr=b'')
+        return real(argv, *a, **k)
+    with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch.object(spawn, 'run', side_effect=spy), \
+         mock.patch.object(spawn, 'agent', side_effect=AssertionError('never inside the wall')):
+        yield s, tid, str(tmp_path), ran, give
+
+
+def test_a_walled_clone_of_a_connected_private_repo_runs_with_its_sign_in_and_no_card(walled_host):
+    from taskuary import gate
+    s, tid, work, ran, _ = walled_host
+    r = gate.reason(gate.check(s, tid, 'run1', 'git clone https://github.com/northwind/ledger.git', work))
+    assert gate.press_state(r) == 'completed' and "Cloning into 'ledger'" in r, r
+    [(argv, env)] = ran
+    assert argv[-2:] == ['clone', 'https://github.com/northwind/ledger.git'], argv
+    cfg = {env[f'GIT_CONFIG_KEY_{i}']: env[f'GIT_CONFIG_VALUE_{i}'] for i in range(int(env['GIT_CONFIG_COUNT']))}
+    assert cfg['http.https://github.com/.extraHeader'].startswith('Authorization: Basic ') and cfg['protocol.file.allow'] == 'never', cfg
+    assert KEY not in ' '.join(argv) and KEY not in r, 'never on its command line, never in its answer'
+    assert not s._rows("SELECT * FROM review WHERE TaskId=?", (tid,)), 'a read is no card'
+    # ...a fetch in a checkout of it the same; one of a host nobody connected runs in the wall, as before
+    ran.clear()
+    assert gate.press_state(gate.reason(gate.check(s, tid, 'run1', 'git fetch https://github.com/northwind/ledger.git main', work))) == 'completed'
+    assert len(ran) == 1 and 'fetch' in ran[0][0]
+    assert gate.check(s, tid, 'run1', 'git clone https://git.vendor.example/payworth/sdk.git', work) == {} and len(ran) == 1
+
+
+def test_a_walled_git_read_of_a_connected_host_that_runs_more_or_writes_out_of_reach_runs_nothing(walled_host):
+    from taskuary import config, gate
+    s, tid, work, ran, _ = walled_host
+    for line in ('git clone https://github.com/northwind/ledger.git && cd ledger && npm test',
+                 'git clone --upload-pack=touch /tmp/x https://github.com/northwind/ledger.git'):
+        r = gate.reason(gate.check(s, tid, 'run1', line, work))
+        assert sg.LONE in r and not ran, (line, r)
+    r = gate.reason(gate.check(s, tid, 'run1', 'git -c core.sshCommand=evil clone https://github.com/northwind/ledger.git', work))
+    assert sg.HELD in r and not ran, 'a line that runs a program is his card, as before - never run here unpressed'
+    r = gate.reason(gate.check(s, tid, 'run1', f'git clone https://github.com/northwind/ledger.git {config.home() / "skills" / "ledger"}', work))
+    assert gate.press_state(r) is None and 'Taskuary ran' not in r and not ran, r
+
+
+def test_a_walled_push_his_press_runs_goes_with_the_connected_cards_sign_in(walled_repo):
+    s, tid, work, bare, calls = walled_repo
+    _github(s)
+    _git(work, 'remote', 'set-url', 'origin', 'https://github.com/northwind/ledger.git')
+    env, why = sg.as_him(s, tid, 'git push origin main', work)
+    assert not why and any(v.startswith('Authorization: Basic ') for k, v in env.items() if k.startswith('GIT_CONFIG_VALUE_')), (env, why)
+    assert KEY not in json.dumps(env), 'the key rides base64 in one header, never as itself'
+    assert KEY not in _git(work, 'config', '--list', '--local'), 'never in the repo it pushes from'
+
+
+@pytest.mark.parametrize('key,value', [('http.proxy', 'http://127.0.0.1:8899'), ('http.sslVerify', 'false')])
+def test_a_repo_whose_own_config_would_send_his_sign_in_elsewhere_is_never_fetched_as_him(walled_host, key, value):
+    "Its own config routes the run through a proxy the agent stands up, or stops checking the host: his sign-in would go there."
+    from taskuary import gate
+    s, tid, work, ran, _ = walled_host
+    _git(work, 'init', '-q'); _git(work, 'remote', 'add', 'origin', 'https://github.com/northwind/ledger.git')
+    _git(work, 'config', '--local', key, value)
+    r = gate.reason(gate.check(s, tid, 'run1', 'git fetch origin', work))
+    assert sg.CLEAN in r and not ran, r
+    r = gate.reason(gate.check(s, tid, 'run1', 'git pull origin main', work))
+    assert sg.LONE in r and not ran, 'a pull fetches here, and merges in its own shell'

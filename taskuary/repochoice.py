@@ -172,27 +172,20 @@ def remote(card: dict, repo: str) -> str:
 def fetch(store, tid, repo: str) -> str:
     """A CONNECTED CODE HOST'S REPOSITORY IS A CHECKOUT FOR THE ASKING (the dev walk, 2026-12-10: GitHub connected, and a repository no folder
     here held could not be had at all - the wall holds none of his sign-ins, so the agent's own clone met "could not read Username"): cloned
-    into the task's own folder with the card's sign-in - the one its `gh` runs with (shellgate.host_card), handed to git for this run alone, so
-    it is never in the checkout's config or anything said. -> the checkout, '' where no card of the task's is a code host's."""
-    import base64, subprocess
-    from . import config, connectorcatalog as cat, redact, shellgate, spawn
-    from .workstreams import wall
-    ok, types, own = wall(store, tid), {c['type'] for c in cat.clis().values()}, (shellgate.repo_card(store, repo) or {}).get('ConnectorId')
-    got = sorted((c for c in cat.connected(store, failing=True) if c['Type'] in types and ok(c['ConnectorId'])), key=lambda c: c['ConnectorId'] != own)
-    said = ''
-    for c in (store.get_connector(c['ConnectorId'], with_secret=True) for c in got):
-        if not (key := c.get('Secret')): continue
+    into the task's own folder with the card's sign-in, by the one door every git run as him takes (shellgate.sign_in). -> the checkout, ''
+    where no card of the task's is a code host's."""
+    import subprocess
+    from . import redact, shellgate, spawn
+    own, said = (shellgate.repo_card(store, repo) or {}).get('ConnectorId'), ''
+    for c in sorted(shellgate.hosts(store, tid), key=lambda c: c['ConnectorId'] != own):
         url, dest = remote(c, repo), os.path.join(scratch(tid), repo.split('/')[-1])
         if is_checkout(dest) and remote_of(dest)[1] == url: return dest
-        (none := config.home() / 'nohooks').mkdir(parents=True, exist_ok=True)
-        kv = [('core.hooksPath', str(none)), ('credential.helper', ''),
-              (f'http.{url.split(repo)[0]}.extraHeader', 'Authorization: Basic ' + base64.b64encode(f'x-access-token:{key}'.encode()).decode())]
-        env = {**shellgate._no_git_env(), 'GIT_TERMINAL_PROMPT': '0', 'GIT_CONFIG_COUNT': str(len(kv)),
-               **{f'GIT_CONFIG_{w}_{i}': x for i, (k, v) in enumerate(kv) for w, x in (('KEY', k), ('VALUE', v))}}
-        try: r = spawn.run(['git', 'clone', '-q', url, dest], env=env, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+        if not (auth := shellgate.sign_in(store, tid, f'https://{shellgate.card_host(c)}/{repo}', c)): continue
+        env = shellgate.his_git('', scratch(tid), auth)[0] or {}
+        try: r = spawn.run(['git', 'clone', '-q', url, dest], env={**env, 'GIT_TERMINAL_PROMPT': '0'}, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError) as e: said = f'{c.get("Name") or c["Type"]}: {type(e).__name__}'; continue
         if r.returncode == 0 and is_checkout(dest): return dest
-        said = f"{c.get('Name') or c['Type']}: {redact.secrets(str(r.stderr or '').replace(key, '[token]')).strip()[-300:] or f'git exited {r.returncode}'}"
+        said = f"{c.get('Name') or c['Type']}: {redact.secrets(str(r.stderr or '')).strip()[-300:] or f'git exited {r.returncode}'}"
     if said:
         from .agenttools import refusal
         raise ValueError(refusal(f'{repo} was not fetched - {said}', 'name a repository that connection reaches, or the folder of a checkout',

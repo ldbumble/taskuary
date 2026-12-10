@@ -2179,14 +2179,11 @@ def routine_act(store, a: dict, tid=None) -> dict:
 # A SKILL AN AGENT BRINGS IS READ AS AN IMPORT IS (skillshare.pack): from where it may read (the read gate's own judge - never Taskuary's data or
 # a sign-in place, and what This computer keeps out, kept out), a SKILL.md, a skill's folder whole or a .zip - or its SKILL.md given as words
 def skill_at(store, tid, raw):
-    "The file or folder `raw` names that task `tid`'s agent may read - a bare name read against its work folder - or None."
-    from pathlib import Path
+    "The file or folder `raw` names that task `tid`'s agent may read (outputs.at) - or None."
     from . import outputs, readgate
     try:
-        q = Path(str(raw or '').strip().strip('"\'')).expanduser()
-        p = (q if q.is_absolute() else outputs.work_folder(int(tid)) / q).resolve()
-        if not str(raw or '').strip() or not p.exists() or any(readgate.judge(store, tid, [str(p)])): return None
-        return p
+        p = outputs.at(store, tid, raw)
+        return p if str(raw or '').strip() and p.exists() and not any(readgate.judge(store, tid, [str(p)])) else None
     except (OSError, ValueError): return None
 
 
@@ -2196,7 +2193,7 @@ def skill_pack(store, tid, raw: str = '', text: str = '', into: str = '') -> dic
     files = [(skillshare.skills.FILE, str(text).encode('utf-8'))] if str(text or '').strip() else None
     if files is None:
         if (p := skill_at(store, tid, raw)) is None:
-            raise ValueError(refusal(f'{echo(raw)!r} is no file or folder this task may read - no card was raised',
+            raise ValueError(refusal(f'no card was raised: {__import__("taskuary.outputs", fromlist=["not_taken"]).not_taken(store, tid, raw)}',
                                      "give the full path of the skill's SKILL.md, its folder or a .zip, or its SKILL.md whole in `text`"))
         if p.is_dir():
             got = [f for f in sorted(p.rglob('*')) if f.is_file() and not f.is_symlink()][:skillshare.MAX_FILES + 1]
@@ -2472,8 +2469,7 @@ def attached(store, tid: int, names) -> list:
     for raw in ([names] if isinstance(names, (str, int)) else names or []):
         p = outputs.take(store, tid, str(raw))
         if not p and (m := _AID.match(str(raw))): out.append({'name': mail_file(store, tid, m[1])[0], 'attachment': int(m[1])}); continue
-        if not p: raise ValueError(f'{raw} is no file this task may read - nothing was saved. Name a file you made by its full path, '
-                                   'or a file on this task\'s mail by its attachment id, and call it again')
+        if not p: raise ValueError(refusal(f'nothing was saved: {outputs.not_taken(store, tid, raw)}', "a file on this task's mail goes by its attachment id"))
         out.append({'name': p.name, 'data': base64.b64encode(p.read_bytes()).decode()})
     return out
 

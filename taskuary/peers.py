@@ -90,7 +90,7 @@ def send(store, frm: int, to: str, text: str, files=(), wake: bool = False) -> d
     if files:
         from . import outputs
         got = [(f, outputs.take(store, frm, f)) for f in files]
-        if (miss := [str(f) for f, p in got if not p]): raise ValueError(f"nothing was added: {', '.join(miss)} is no file this task may read")
+        if (miss := [outputs.not_taken(store, frm, f) for f, p in got if not p]): raise ValueError(f"nothing was added: {'; '.join(miss)}")
         text += ' Files: ' + '; '.join(str(outputs._copy_in(tids[0], p)) for _, p in got)
     sent = []
     for t in tids:

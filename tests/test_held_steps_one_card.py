@@ -319,7 +319,7 @@ def test_a_long_command_his_press_runs_answers_at_once_and_its_card_reads_runnin
             out, took, res = _press(s, rv)
             assert out['ok'] and took < serve.GRACE + 5, (out, took)
             st = serve.state(res['run'])
-            assert st['running'] and st['since'] and 'part 1 of 3' in st['tail'] and 'Started at' in res['said'], (res, st)
+            assert st['running'] and st['since'] and 'part 1 of 3' in st['tail'] and '.log' not in json.dumps(res), (res, st)
             assert os.path.dirname(st['log']) == str(outputs.folder(tid)), 'its output streams to a log in the task\'s files'
             assert not told, 'nothing is told while it runs'
             _over(res['run'], flag)
@@ -439,7 +439,7 @@ def test_a_long_run_makes_no_task_its_pressed_card_stays_as_pressed_and_its_run_
         try:
             with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)), mock.patch.object(verdicts, 'told', lambda *a, **k: told.append('failed')):
                 _, _, res = _press(s, rv)
-                assert 'task' not in res and 'TQ-' not in res['said'], res
+                assert 'task' not in res and 'TQ-' not in json.dumps(res), res
                 _until(lambda: (serve.state(res['run'])['progress'] or {}).get('done') == 3)
                 assert [t['TaskId'] for t in s.list_tasks()] == tasks, 'no task is made for a run'
                 assert 'task' not in serve._meta(res['run']) and 'task' not in serve.state(res['run']), 'its record links no task'

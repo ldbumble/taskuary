@@ -1664,6 +1664,89 @@ def test_a_command_card_with_no_folder_runs_in_its_agents_own_folder_and_says_wh
     assert p['cwd'] == sub and ran == [sub] and sub in got['done'], (p['cwd'], ran, got)
 
 
+# ── THE OWNER, 2026-12-10: "is this bug, that it prints under a card that is still working? the agent result while running should put on the
+# card." He approved a held `python run_report.py`; its run card read "Running · 19 s" with Stop, and under it the agent's own steps drew - it
+# had been answered at his press with the run's log name, and tailed that log in its shell. A pressed command is settled when its run ends:
+# its call waits at the card while it runs, nothing is drawn under it, and it is answered once - exit code and what it printed ──
+REPORT = '''import pathlib, sys, time
+print("report: sheet 1 of 2", flush=True)
+flag = pathlib.Path("go")
+while not flag.exists(): time.sleep(0.05)
+print("report: sheet 2 of 2 written", flush=True)
+sys.exit(int(flag.read_text() or 0))
+'''
+
+
+def _running(s, tid, tmp_path, monkeypatch):
+    "A held `python run_report.py` of task `tid` his press started, still running: (its call, its card, the run, what was told)."
+    import sys
+    from tests.contract.test_five_deletes_are_one_card_one_press_contract import Held, OWNER, c
+    from taskuary import card, presswait, serve
+    told = []
+    (tmp_path / 'run_report.py').write_text(REPORT)
+    monkeypatch.setattr(serve, 'GRACE', 0.3)
+    monkeypatch.setattr(sg, 'replay', lambda p: [sys.executable, '-I', str(tmp_path / 'run_report.py')])     # ...the line as the suite may run it
+    from taskuary import general
+    to_agent = general.to_agent                                          # ...every wake and every word to an agent not held at a call
+    monkeypatch.setattr(general, 'to_agent', lambda st, t, text, *a, **k: (told.append(text or 'woke'), to_agent(st, t, text, *a, **k))[1])
+    call = Held(s, tid, 'propose', {'kind': 'command', 'text': f'"{sys.executable}" run_report.py', 'cwd': str(tmp_path)})
+    [rv] = call.rows(1)
+    assert c.post(f"/api/reviews/{rv['ReviewId']}/decide", headers=OWNER, json={'verb': 'approve'}).status_code == 200
+    run = until(lambda: (card.run_of(s.get_review(rv['ReviewId'])) or {}).get('run'))
+    assert run and until(lambda: 'sheet 1 of 2' in serve.state(run)['tail']), 'its card streams what it prints'
+    # ...and while it runs its call still waits at the card: nothing answered, nothing told, nothing drawn under it
+    assert stays(lambda: call.t.is_alive() and presswait.holding(rv['ReviewId']) and not told, 0.6), (call.out, told)
+    return call, rv, run, told
+
+
+@pytest.fixture
+def report_task(tmp_path):
+    from tests.contract.test_five_deletes_are_one_card_one_press_contract import live
+    from test_bulk_card import world
+    from taskuary import serve
+    s, tid = world('coding')
+    try:
+        with live(s, tid): yield s, tid
+    finally: (tmp_path / 'go').exists() or (tmp_path / 'go').write_text('0'); serve.stop_task(tid)
+
+
+@pytest.mark.timeout(90)
+@pytest.mark.parametrize('code', (0, 3))
+def test_a_pressed_command_holds_its_call_at_the_card_until_its_run_ends_then_answers_once(report_task, tmp_path, monkeypatch, code):
+    from taskuary import serve
+    s, tid = report_task
+    call, rv, run, told = _running(s, tid, tmp_path, monkeypatch)
+    (tmp_path / 'go').write_text(str(code))
+    got = call.answer(); said = json.dumps(got)
+    assert until(lambda: serve._meta(run).get('done')) and stays(lambda: not told, 0.6), f'answered at the card, nobody woken: {told}'
+    assert 'sheet 2 of 2 written' in said and 'sheet 1 of 2' in said and f'exit {code}' in said, got
+    assert 'Started at' not in said and '.log' not in said, f'no log to tail - what it printed is its answer: {got}'
+    assert ('done' in got) == (code == 0) and ('not_done' in got) == (code != 0), got
+
+
+@pytest.mark.timeout(90)
+def test_stop_on_a_running_commands_card_answers_its_call_stopped_by_him(report_task, tmp_path, monkeypatch):
+    from tests.contract.test_five_deletes_are_one_card_one_press_contract import OWNER, c
+    s, tid = report_task
+    call, rv, run, told = _running(s, tid, tmp_path, monkeypatch)
+    assert c.post(f'/api/tasks/{tid}/runs/{run}/stop', headers=OWNER).json()['stopped_now']
+    got = call.answer()
+    said = json.dumps(got)
+    assert 'pressed Stop' in said and 'sheet 1 of 2' in said and 'sheet 2 of 2' not in said and '.log' not in said and not told, (got, told)
+
+
+@pytest.mark.timeout(90)
+def test_a_run_that_outlives_its_call_wakes_the_agent_once_with_what_it_printed(report_task, tmp_path, monkeypatch):
+    from taskuary import serve, terminal as term
+    s, tid = report_task
+    call, rv, run, told = _running(s, tid, tmp_path, monkeypatch)
+    term.SESSIONS['run1'].alive = False                                   # ...its session gone mid-run (a restart, the agent ended)
+    call.t.join(10); assert not call.t.is_alive()
+    (tmp_path / 'go').write_text('0')
+    assert until(lambda: serve._meta(run).get('done')) and until(lambda: told) and stays(lambda: len(told) == 1, 0.6), told
+    assert 'sheet 2 of 2 written' in told[0] and 'exit 0' in told[0] and 'Started at' not in told[0], told
+
+
 def test_a_line_whose_shape_his_press_would_refuse_is_refused_as_it_is_raised_with_what_to_call_instead(tmp_path):
     "Locked rule 1: a bad card is never shown - the agent is answered with the exact fix. The check at the raise is the press's own (as_him)."
     from taskuary import agenttools

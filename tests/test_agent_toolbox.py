@@ -558,6 +558,18 @@ class TheServer(unittest.TestCase):
         self.assertFalse(err, text); self.assertIn('Renewal paperwork', text)
         self.assertNotIn('Brief Alex before the renewal call', text, "never the asking task's own")
 
+    def test_search_tasks_finds_a_task_by_its_ref_however_it_is_typed_and_first(self):
+        "The walk, 2026-12-10: search_tasks 'TQ-1518' answered \"Nothing has every word of 'TQ-1518'\", then unrelated mail."
+        b = self.s.create_task({'Title': 'Renewal paperwork', 'Kind': 'general', 'Status': 'done', 'OriginBase': 'owner'}, 'owner')
+        self.s.create_task({'Title': f'Batch {b} of the ledger', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        for q in (f'TQ-{b:04d}', f'TQ-{b}', f'tq{b}', f'#{b}', str(b), f'TQ-{b:04d},', f'what is TQ-{b:04d} about'):
+            text, err = tool(self.tid, 'search_tasks', query=q)
+            self.assertFalse(err, text); self.assertNotIn('Nothing has every word', text, q)
+            self.assertEqual(json.loads(text[text.index('['):text.rindex(']') + 1])[0]['title'], 'Renewal paperwork', q)
+        # ...and its own, asked for by its ref, is that task - never "nothing" and his mail
+        text, _ = tool(self.tid, 'search_tasks', query=f'TQ-{self.tid:04d}')
+        self.assertIn('Brief Alex before the renewal call', text)
+
     def test_person_knowledge_and_calendar_answer_in_words(self):
         text, err = tool(self.tid, 'person', name='gail@northwind.example')
         self.assertFalse(err, text); self.assertIn('Renewal terms', text)

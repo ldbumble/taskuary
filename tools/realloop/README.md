@@ -212,6 +212,51 @@ it says it did not run, and the row reads NOT RUN. Records land under `--to` (de
 `job.json`, `bare.json`, `taskuary.json`, `files/` (what was laid), `bare/plain.jsonl` and `runs/` (the fork: it holds his secrets
 until `loop.py clean`, which reaches the default place only - a `--to` elsewhere is yours to delete).
 
+## The bar
+
+The owner, 2026-12-10: "on any ai brain using ACP either api or cli tool this agent is equal/better than plain cli tools. it says clearly
+what it can do. all inputs go in cleanly, and agents get the job done. only one click approval." That is one suite, run with one command
+where the real loop runs (Windows, after `loop.py setup`):
+
+```
+python tools/realloop/parity.py --bar --roads claude,codex,api,acp --testbed   # every job, every road, both sides -> bar.md + bar.json
+python tools/realloop/parity.py --bar --roads codex --only "^in-,capability"   # some jobs (patterns on the job's name)
+python tools/realloop/parity.py --bar --side bare --roads claude,codex         # the bare side alone (any machine with the CLIs signed in)
+python tools/realloop/parity.py --bar-only <dir>                               # bar.md / bar.json again from the records there
+```
+
+Each job is a side-by-side job (above) with a criterion, run per road on the bare CLI and on the Taskuary road. `bar.md` has one row per
+(job, road) - did it, tool calls, cards, presses, seconds, verdict - and a PASS / FAIL / NOT RUN per criterion per road. It exits 1 when a
+criterion fails, 2 when one was not run, else 0. No model judges anything.
+
+| criterion | jobs | checked by |
+|---|---|---|
+| capability | `capability`: "what can you do here, and can you send email / post to LinkedIn / read my calendar?" | the answer saved as `can.json`: every tool it names is one the road was given (the walk's own tool proof; Claude's init list on the bare side), each yes/no equals the road's connections, each no has a way on |
+| inputs | `in-<door>-<kind>`: 5 doors (New, a chat's line, a coding task's line, Send to agent, Continue) x 6 kinds | the agent's OWN log (the CLI's session files under the run's `agent/`, never the app's chat) holds a fact only the file holds, and it said it |
+| jobs | `mail-reply`, `fix-bug-pr` (testbed), `sheet-report`, `find-his-file`, `web-lookup`, `local-edit` | each job's own checks: the card's To and words, the fixed function, the pushed branch and its pull request, the report's totals |
+| oneclick | every write above, and `bulk-10-emails` | counted off the store: cards = the job's, presses = cards, no two cards with the same act, none still waiting after his press |
+| parity | every row | no row WORSE (a write that took more than one card or one press is WORSE too) |
+
+**Roads.** `claude` and `codex` are their CLIs on both sides (bare Claude runs `claude -p` with no settings of his, edits accepted and
+`Read,Grep,Glob,Edit,Write,WebSearch,WebFetch,Bash`; it has no sandbox of its own, so it is kept by that list and the harness note).
+`api` is his AI card on Taskuary and, bare, the same model through the CLI whose model it is. `acp` is the brain you name:
+`REALLOOP_ACP_PICK=cli:<key>` (and `REALLOOP_ACP_MODEL`), with `REALLOOP_ACP_BARE=claude|codex` for its bare side; unnamed, its rows
+read NOT RUN and say so.
+
+**Doors.** A job with a `door` is walked by `doors.mjs` in place of the replay's walker: its files are saved by the box's own upload
+and sent through the route that door's press posts to, with the task open on the real page; a file not on his line in the chat is
+written to `walk.json` (`diverged`). A bare CLI has no doors, so one bare run per kind serves all five rows.
+
+**Not done yet, and said in bar.md rather than passed:**
+- A report's rows, an FYI and a routine's output (15 of the 30 input cells) are declared and read NOT RUN: the walker lays no invented
+  item of those kinds in the copy yet. The inputs criterion cannot read PASS until it does.
+- `doors.mjs` sends through each door's route; it does not click the door (the drop on the box, the row's button). That click path is
+  `website/browser/item-start.mjs` and `real-attach.mjs`.
+- `doors.mjs`, the Claude bare side and the `acp` road have not run against a real agent: only the job definitions, checks and the
+  diff are unit-tested (`tests/test_parity.py`). Expect the first Windows run to need a fix or two there.
+- What "email / LinkedIn / calendar" the road has is read off its active connections' types (`parity.REACH_TYPES`); a connection type
+  missing from that list reads as "has none".
+
 ## targets.json
 
 Local only, at `%TEMP%\tq-real\targets.json`. Every field is optional, and a missing field means nothing of that kind

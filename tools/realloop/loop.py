@@ -289,6 +289,9 @@ def generated(out):
 def road_pick(out, road) -> tuple:
     if road == 'api': return rw.road_pick(out, 'api')
     if road == 'claude': return rw.road_pick(out, 'cli')
+    if road == 'acp':        # ...an ACP brain is his to name (parity.py --bar): its pick as the choosers name it, e.g. cli:gemini
+        if not (pick := os.environ.get('REALLOOP_ACP_PICK', '')): raise RuntimeError('no ACP brain is named for the acp road (REALLOOP_ACP_PICK=cli:<key>)')
+        return pick, os.environ.get('REALLOOP_ACP_MODEL', '')
     return 'cli:codex', ''
 
 # A RUN IS PINNED TO ITS ROAD (fork: Fixed, every level on it), SO A ROAD WHOSE AI HAS USED UP ITS BUDGET PLAYS NO RUN (round 3: one met it at its
@@ -472,7 +475,8 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO, judged=True) -> dict:
         for n in ('sqlcmd', 'osql', 'bcp'): (sh / f'{n}.cmd').write_text(f'@echo {n} is not on this computer in a captured run 1>&2\r\n@exit /b 9009\r\n')
         ab = (rd / 'agent' / 'agent-browser').resolve(); rm(ab); ab.mkdir(parents=True)
         env = {**os.environ, 'AGENT_BROWSER_HOME': str(ab), 'TASKUARY_BROWSER_PLAIN_ENV': '1', 'TQ_RECORD_FPS': os.environ.get('TQ_RECORD_FPS', '1'), 'TASKUARY_TARGETS': str(Path(out, 'targets.json').resolve()), 'PATH': f'{sh.resolve()}{os.pathsep}{os.environ.get("PATH", "")}'}
-        cmd = ['node', 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
+        # ...a job that goes in by a named door with its files (parity.py --bar) is walked by doors.mjs; everything else by the replay's walker
+        cmd = ['node', str(Path(code) / 'tools' / 'realloop' / 'doors.mjs') if sc.get('door') else 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else []),
                '--python', sys.executable]
         with open(rd / 'walk.log', 'w', encoding='utf-8') as f, cpu_log(rd / 'cpu.json'):

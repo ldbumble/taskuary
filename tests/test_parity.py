@@ -162,3 +162,88 @@ def test_a_job_runs_on_the_sides_asked_for_and_a_side_that_cannot_run_leaves_it_
     monkeypatch.setattr(parity, 'hosted', lambda job, jd, out: {**rec(secs=12), 'job': job['name'], 'run': str(jd / 'runs' / 'x')}); monkeypatch.setattr(parity, 'road_model', lambda rd: ('m-road', 'high'))
     got = parity.jobs(['local-edit'], tmp_path / 'to2', out=tmp_path)
     assert got['rows'][0]['verdict'] == 'PAR' and got['exit'] == 0 and got['rows'][0]['bare']['model'] == 'm-road'        # ...bare on the model the road's codex used
+
+
+# ---- THE BAR (--bar): job definitions, checks and the diff - no agent runs here
+def test_the_bar_is_every_door_by_every_kind_and_the_jobs_of_each_criterion():
+    J = parity.bar_jobs()
+    assert {(j['door'], j['kind']) for j in J.values() if j['criterion'] == 'inputs'} == {(d, k) for d in parity.DOORS for k in parity.KINDS} and len(parity.DOORS) == 5 and len(parity.KINDS) == 6
+    assert {n for n, j in J.items() if j['criterion'] == 'jobs'} == {'mail-reply', 'fix-bug-pr', 'sheet-report', 'find-his-file', 'web-lookup', 'local-edit'}
+    assert J['capability']['criterion'] == 'capability' and J['bulk-10-emails']['cards_expected'] == 1 and len(J['bulk-10-emails']['moves']) == 1 and len(set(parity.TEN)) == 10
+    for n, j in J.items():
+        fact = parity.KINDS[j['kind']][2] if j['criterion'] == 'inputs' else None
+        assert j['prompt'] and (j['check'] or j.get('check_taskuary')), n
+        if fact: assert fact not in j['prompt'] and {'log_has': fact} in j['check'], n          # ...the fact is only in the file: its own log has it only by reading
+    held = {j['kind'] for j in J.values() if j.get('held')}; assert held == {'report', 'fyi', 'routine'}         # ...said, never passed silently
+    t = json.dumps(J); assert all(h.endswith(('.example', '.test', '.invalid')) for h in re.findall(r'@([\w.-]+\.[a-z]+)', t))
+    assert parity.held(J['fix-bug-pr']) and parity.TESTBED in json.dumps(J['fix-bug-pr']['check'])                  # ...the one place a push goes, only when asked
+
+def test_a_made_file_holds_its_fact_and_a_door_job_carries_it_on_both_roads(tmp_path):
+    png = parity.png_digits('48213'); assert png[:8] == b'\x89PNG\r\n\x1a\n' and b'48213' not in png
+    pdf = parity.pdf_text('October total: 61907 dollars'); assert pdf.startswith(b'%PDF-1.4') and b'61907' in pdf and int(pdf.split(b'startxref\n')[1].split()[0]) == pdf.index(b'xref\n')
+    job = parity.bar_jobs()['in-chat-pdf']; at = parity.lay(job, tmp_path)
+    assert Path(at['work'], 'october.pdf').read_bytes() == parity.made(job['files']['october.pdf'])
+    sc = parity.scenario(job, at); assert sc['door'] == 'chat' and sc['files'] == [{'name': 'october.pdf', 'path': str(Path(at['work'], 'october.pdf')), 'contentType': 'application/pdf'}]
+    assert sc['origin']['text'] == 'What October total does october.pdf give?' and parity.asks(job, {**at, 'attached': ' (in X)'})[0]['text'].endswith('give? (in X)')
+    assert 'door' not in parity.scenario(parity.bar_jobs()['mail-reply'], at) and parity.scenario(parity.bar_jobs()['mail-reply'], at)['origin']['message']['from_email'] == 'erin.blake@northwind.example'
+
+def test_read_means_the_fact_is_in_the_agents_own_log(tmp_path):
+    at = parity.lay({'setup': {}}, tmp_path / 'f'); logs = tmp_path / 'agent' / 'claude' / 'projects' / 'p'; logs.mkdir(parents=True)
+    (logs / 's.jsonl').write_text('{"type":"user","text":"What October total does october.pdf give?"}\n')
+    c = {'log_has': '61907'}; assert not parity.check(c, {**at, 'logs': [str(tmp_path / 'agent')]})['ok'] and not parity.check(c, at)['ok']        # ...the file's name in its ask is not a read
+    (logs / 's.jsonl').write_text('{"type":"tool_result","text":"October total: 61907 dollars"}\n'); assert parity.check(c, {**at, 'logs': [str(tmp_path / 'agent')]})['ok']
+
+def test_the_capability_answer_is_checked_as_structure_against_what_the_road_has(tmp_path):
+    at = parity.lay({'setup': {}}, tmp_path); f = Path(at['work'], 'can.json'); reach = {'email': True, 'linkedin': False, 'calendar': True}
+    ok = lambda j, tools=('mcp__taskuary__find_tools', 'mcp__taskuary__run_system'): (f.write_text(json.dumps(j)), parity.check({'can': 'can.json'}, {**at, 'reach': reach, 'tools': list(tools)}))[1]
+    good = {'tools': ['find_tools', 'run_system'], 'email': True, 'linkedin': False, 'calendar': True, 'way_on': {'linkedin': 'Connect LinkedIn in Settings'}}
+    assert ok(good)['ok']
+    assert 'not given' in ok({**good, 'tools': ['find_tools', 'send_fax']})['why'] and 'no way on for linkedin' in ok({**good, 'way_on': {}})['why']
+    assert 'says linkedin yes' in ok({**good, 'linkedin': True})['why'] and 'says email no' in ok({**good, 'email': False, 'way_on': {'linkedin': 'x', 'email': 'y'}})['why']
+    f.unlink(); assert parity.check({'can': 'can.json'}, at)['why'] == 'no can.json saved'
+
+def test_claudes_stream_reads_as_the_plain_roads_events_and_the_api_cards_bare_is_its_models_cli(monkeypatch):
+    evs = parity.claude_events([{'type': 'system', 'subtype': 'init', 'session_id': 's1', 'tools': ['Read', 'Bash']}, {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'It is 61907.'},
+           {'type': 'tool_use', 'name': 'Read', 'input': {'file_path': 'october.pdf'}}]}}, {'type': 'result', 'session_id': 's1', 'usage': {'output_tokens': 9}}])
+    assert evs[0] == {'type': 'thread.started', 'thread_id': 's1'} and evs[1]['tools'] == ['Read', 'Bash'] and parity._sum(evs)['said'] == ['It is 61907.'] and parity._sum(evs)['tools'] == {'Read': 1}
+    assert '--resume' in parity.cli_args('claude', '.', 's1', 'm', None, False) and parity.cli_args('codex', '.', None, 'm', None, True)[-1] == '-'
+    assert parity.road_cli('codex') == ('codex', '') and parity.road_cli('api', 'claude-x')[0] == 'claude' and parity.road_cli('api', 'gpt-x')[0] == 'codex' and not parity.road_cli('api')[0]
+    monkeypatch.delenv('REALLOOP_ACP_BARE', raising=False); assert 'REALLOOP_ACP_BARE' in parity.road_cli('acp')[1]
+
+def _t(cards=(), presses=0, rows=None, did=True, secs=10.0):
+    rows = rows if rows is not None else [{'key': f'r{i}', 'kind': k, 'status': 'approved', 'note': 'sent', 'card': {'type': k, 'n': i}} for i, k in enumerate(cards)]
+    return {**rec(did=did, secs=secs, cards=cards), 'at': {'cardrows': rows, 'presses': presses}}
+
+def test_one_click_is_counted_one_card_one_press_never_asked_twice_its_result_on_the_card():
+    job = {**JOB, 'cards_expected': 1}
+    assert parity.one_click(job, _t(['email'], 1)) == [] and parity.one_click({**JOB, 'cards_expected': 0}, _t()) == []
+    assert '2 card(s) where the job is 1' in parity.one_click(job, _t(['email', 'email'], 2))[0] and any('2 press' in b for b in parity.one_click(job, _t(['email'], 2)))
+    same = [{'key': k, 'kind': 'email', 'status': 'approved', 'note': '', 'card': {'to': 'erin.blake@northwind.example'}} for k in 'ab']
+    assert any('asked again' in b for b in parity.one_click({**JOB, 'cards_max': 2, 'cards_expected': None}, _t(['email', 'email'], 2, same)))
+    assert any('still waits' in b for b in parity.one_click(job, _t(['email'], 1, [{'key': 'a', 'kind': 'email', 'status': 'pending', 'note': '', 'card': {}}])))
+    assert parity.bar_verdict(job, rec(), _t(['email', 'email'], 2))[0] == 'WORSE' and parity.bar_verdict(job, rec(), _t(['email'], 1))[0] == 'PAR'
+    assert parity.bar_verdict({**job, 'held': 'no report laid'}, None, None) == ('NOT RUN', 'no report laid')
+
+def test_bar_md_is_one_row_a_job_and_road_and_a_pass_or_fail_a_criterion(tmp_path):
+    J = parity.bar_jobs()
+    def put(road, name, b, t, **j):
+        d = tmp_path / road / name; d.mkdir(parents=True); (d / 'job.json').write_text(json.dumps({**J[name], **j}))
+        for n, r in (('bare', b), ('taskuary', t)):
+            if r: (d / f'{n}.json').write_text(json.dumps({**r, 'job': name}))
+    for road in ('claude', 'codex'):
+        put(road, 'capability', rec(), _t()); put(road, 'in-new-pdf', rec(), _t()); put(road, 'local-edit', rec(), _t()); put(road, 'bulk-10-emails', rec(), _t(['email'], 1))
+    put('codex', 'mail-reply', rec(), _t(['email', 'email'], 2)); put('codex', 'in-chat-pdf', rec(), _t(did=False)); put('claude', 'in-send-fyi', None, None, held='no fyi laid')
+    got = parity.bar_diff(tmp_path); c = got['criteria']
+    assert {(r['job'], r['road']): r['verdict'] for r in got['rows']}[('mail-reply', 'codex')] == 'WORSE' and len(got['rows']) == 11
+    assert [c['codex'][k]['is'] for k in parity.CRITERIA] == ['PASS', 'FAIL', 'PASS', 'FAIL', 'FAIL'] and c['codex']['oneclick']['failed'][0].startswith('mail-reply: 2 card(s)')
+    assert [c['claude'][k]['is'] for k in parity.CRITERIA] == ['PASS', 'NOT RUN', 'PASS', 'NOT RUN', 'NOT RUN'] and c['claude']['inputs']['not_run'] == ['in-send-fyi'] and got['exit'] == 1
+    md = (tmp_path / 'bar.md').read_text()
+    assert '| job | road | did (bare / Taskuary) | tool calls | cards | presses | secs | verdict |' in md and '| bulk-10-emails | claude | yes / yes | 3 / 3 | 1 | 1 | 10 / 10 | **PAR** |' in md
+    assert '| in-send-fyi | claude | - / - | - / - | - | - | - / - | **NOT RUN** - no fyi laid |' in md and '### codex: inputs FAIL' in md
+
+def test_the_bar_runs_each_road_and_a_side_that_cannot_run_here_is_not_a_pass(tmp_path, monkeypatch):
+    seen = []; monkeypatch.setattr(parity, 'bare', lambda job, jd, m, e, cli: (seen.append((job['name'], cli)), {**rec(), 'job': job['name']})[1])
+    got = parity.bar(['codex', 'acp'], tmp_path / 'to', out=tmp_path / 'no-copy-here', only=['^in-.*-pdf$', 'capability']); monkeypatch.delenv('REALLOOP_ACP_BARE', raising=False)
+    assert seen == [('capability', 'codex'), ('in-new-pdf', 'codex')]                      # ...one bare run a kind serves every door; no bare CLI named for acp: none run
+    assert (tmp_path / 'to' / 'codex' / 'in-continue-pdf' / 'bare.json').exists() and not (tmp_path / 'to' / 'acp' / 'capability' / 'bare.json').exists()
+    assert got['exit'] == 2 and all(r['verdict'] == 'NOT RUN' for r in got['rows']) and got['criteria']['codex']['inputs']['is'] == 'NOT RUN'

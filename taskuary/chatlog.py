@@ -99,7 +99,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 moved = _update(store, tid, old, state, body); store.cx.commit(); n = old['Id']
             else:
                 n = cur.lastrowid
-                # ...nor does the note of a run that LEFT (left_note, written only with nothing at work): it went on a turn a gone process left
+                # ...nor does a note written with nothing at work (src idle): it went on a turn a gone process left
                 # 'starting', and the turn it went on in was the next note's newest turn - a note and a turn more on every read, for good
                 if kind != 'turn' and parent is None and src != 'idle' and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
                 store.cx.commit()
@@ -828,29 +828,6 @@ def ran(store, tid: int) -> None:
     turnend.begin(store, tid, key, {**head, 'road': 'run', 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else {**head, 'road': 'run'}, state=ft['state'], src=f'run:{tid}')
     for i, s in enumerate(ft['steps'][skip:], skip): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
     if ft['state'] == 'done' and (t := _row(store, tid, key)): said_rest(store, tid, t['Id'], ft['text'], ft['ended'])
-
-
-@_safe
-def left_note(store, tid: int, at_work: bool) -> None:
-    """A CODING RUN THAT FAILED OR WAS STOPPED SAYS SO IN ITS CHAT, WHERE IT HAPPENED (no dead ends - the owner's rule 4): the task's own idle
-    sentence (funnel.idle_state, the one its rail row reads) appended once under the turn it left after, and kept there when the run is taken up
-    again - a later leaving is a line of its own under its own turn."""
-    from . import codingchat, funnel, general, taskstate, terminal
-    task = store.get_task(int(tid)) or {}
-    if at_work or codingchat._live(int(tid)) or general.handles(task) or task.get('Status') in ('done', 'dropped'): return
-    # ...NOR A TURN ITS RELEASE HAS STILL TO SAY (terminal.release_task: still in progress, its run's last word `working`): a restart cut it, and
-    # its release says so under it (general.say_cut) - read before that, it said "left without finishing" there too, the cut said twice (CI)
-    if task.get('Status') == 'in_progress' and terminal._turn_cut(store, int(tid)): return
-    # ...A TURN THE RESTART CUT SAYS IT ALREADY (general.say_cut, its quiet line under it): a second note under it told the same twice (CI,
-    # 2026-12-09: the pass at rest a release queues now runs after the cut is filed)
-    said = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == general.ASSISTANT_TYPE), None)
-    if str((said or {}).get('Body') or '').rstrip('_ ').endswith(tuple(x.strip('_') for x in (general.CUT, general.CUT_ON))): return
-    t = _newest_turn(store, tid)
-    st = taskstate.task_state(store, tid=int(tid))
-    if st.finished or not any(r.get('Status') in ('stopped', 'failed', 'error') for r in st.runs): return            # ...a fact of its run, never a reading of its job
-    if (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return
-    # ...and a run the log holds no turn of (its session's own record only - a CLI it never read) says it too, at the foot: never silent
-    put(store, tid, 'note', f"n:left:{t['Key'] if t else 'run'}", {'text': idle['line']}, src='idle')
 
 
 @_safe
@@ -1901,8 +1878,8 @@ def _job(store, tid: int, whole: int) -> None:
 
 def rest(store, tid: int) -> None:
     """THE CHAT AT REST, WRITTEN BY THE WORKER (catch_up), never by a read of it (one transcript, pass 2): with nothing at work, the words a road
-    still held back (a coding turn files no answer) are written, a turn the log holds at work - left by a process that is gone - is over in
-    place, and a coding run that left without finishing says so under it (left_note)."""
+    still held back (a coding turn files no answer) are written and a turn the log holds at work - left by a process that is gone - is over in
+    place. A run that ended is over: Taskuary says nothing of its job under it (the owner, 2026-12-09)."""
     from . import origin
     if _at_work(store, tid, origin.hold(store, int(tid)), True)[0]: return
     # ...NOR WHILE A TURN'S END IS BEING FILED (ending): its end is recorded a beat before its words are, and the turn at work, read over in that
@@ -1914,7 +1891,6 @@ def rest(store, tid: int) -> None:
         if n or json.loads(t['Body'] or '{}').get('text'): turnend.close_row(store, tid, t['Key'], 'done')
         # ...and one still starting with no start behind it - its turn never came, or its process went - is over too (turnend.unowned)
         else: turnend.unowned(store, tid)
-    left_note(store, tid, False)
 
 
 def _unput(store, tid: int) -> bool:

@@ -93,6 +93,16 @@ class OwnerWordsLeadThePrompt(unittest.TestCase):
         # ...and once (walk 9, 2026-11-23: the lead said again as the conversation's last line - a reply's job twice in every first turn)
         self.assertEqual(user.count('the total on page two'), 1, user)
 
+    def test_his_line_reaches_the_agent_whole(self):
+        "His words are the turn, never cut (they were, at 2,000 characters): the last thing he typed in a long line is in what the agent reads."
+        s = MemoryStore()
+        t = s.create_task({'Title': 'March invoice batch', 'Summary': 'Gail sent the batch', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        s.add_message({'TaskId': t, 'Channel': 'email', 'Subject': 'March invoice batch', 'FromName': 'Gail Moreno',
+                       'FromEmail': 'gail@northwind.example', 'BodyText': 'Attached is the March batch.', 'Status': 'routed'})
+        words = ' '.join(f'row {i} of the sheet is off' for i in range(400)) + ' and send Gail the corrected total last'
+        s.add_comment(t, 'owner', general.USER_TYPE, words)
+        self.assertTrue(general._prompt(s, t)[1].rstrip().endswith(words))
+
     def test_a_turn_taskuary_started_is_headed_as_taskuarys_never_the_owners(self):
         s = MemoryStore()
         t = s.create_task({'Title': 'March invoice batch', 'Kind': 'general', 'Status': 'open'}, 'owner')

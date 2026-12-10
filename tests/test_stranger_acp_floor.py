@@ -213,7 +213,7 @@ def floor_of(w, d, cwd):
     env, p = d['environ'], d['params']
     assert not [k for k, v in SECRETS.items() if k in env or v in json.dumps(env)], 'none of his secrets'
     tok, srv = guard.stranger_token(config.load()['server'], w.t), config.load()['server']
-    assert env[guard.AGENT_ENV] == tok != srv.get('agent_token') and guard.TASK_ENV not in env and env[terminal.SCRUB] == '1'
+    assert env[guard.AGENT_ENV] == tok != srv.get('agent_token') and guard.TASK_HDR not in json.dumps(env) and env[terminal.SCRUB] == '1'
     assert guard.stranger_token(srv, w.mine) != tok, 'bound to this task alone'
     assert [m['name'] for m in p['mcpServers']] == [agenttools.SERVER] and f'task={w.t}' in p['mcpServers'][0]['url']
     assert {h['name']: h['value'] for h in p['mcpServers'][0]['headers']} == {'X-Taskuary-Token': tok}

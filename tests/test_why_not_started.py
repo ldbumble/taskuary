@@ -66,8 +66,8 @@ class WhyNotStartedTests(unittest.TestCase):
         s.enqueue_dispatch(t, None, 'coder', 'x'); s.dispatch_failed(t, 'unknown agent: coder', permanent=True)
         st = funnel.idle_state(s, t)
         self.assertEqual(st['kind'], 'failed'); self.assertEqual(st['row'], "couldn't start: unknown agent: coder")
-        self.assertTrue(st['line'].startswith("Couldn't start: unknown agent: coder. This is a setup problem"), st['line'])
-        self.assertNotIn('try again', st['line']); self.assertNotIn('coder could not', st['line'])
+        self.assertTrue(st['line'].startswith("Couldn't start: unknown agent: coder."), st['line'])
+        self.assertNotIn('now to try again', st['line']); self.assertNotIn('coder could not', st['line'])
 
     def test_a_retrying_start_says_when_and_a_ranked_wait_is_its_turn_not_a_full_house(self):
         s = MemoryStore(); t = handed(s)

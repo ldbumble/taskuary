@@ -191,7 +191,7 @@ class WorkerTests(unittest.TestCase):
         tid = s.create_task({'Title': 'board meeting', 'Summary': ASK, 'Kind': 'general'}, 'triage')
         with mock.patch.object(general, 'start_session', side_effect=RuntimeError('no CLI login')):
             ingest._auto_general(s, tid)
-        self.assertTrue(any("The assistant couldn't start: no CLI login - trying again at" in c for c in comments(s, tid)))
+        self.assertTrue(any(c.startswith("Couldn't start: no CLI login") for c in comments(s, tid)))
         self.assertEqual(s.get_task(tid)['Status'], 'open')
 
     def test_a_full_house_queues_the_general_task_like_a_coding_one(self):

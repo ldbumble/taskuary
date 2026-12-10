@@ -672,7 +672,7 @@ async def token_gate(request: Request, call_next):
     tok = cfg['server'].get('token')
     presented = request.headers.get('X-Taskuary-Token')
     if tok and request.url.path.startswith('/api') and not guard.token_matches(presented, tok, cfg['server'].get('agent_token')) \
-            and guard.stranger_tid(cfg['server'], presented) is None and not (request.method == 'POST' and request.url.path in OWN_STARTS):
+            and not guard.known(cfg['server'], presented) and not (request.method == 'POST' and request.url.path in OWN_STARTS):
         # an <img src> cannot carry a header, so a file READ is the owner's by the cookie his own page was handed (FILE_COOKIE) - never
         # a token in its address, where history, a referer and a log kept it (the red team, 2026-11-24, T8c)
         # ...and an OAuth callback is a redirect from the provider's site: no header can ride on it.
@@ -1464,8 +1464,6 @@ def _queued_info(q):
             # the retry budget (PW-085..087): waiting | retrying | failed, how many tries, the last error and the next one
             # ...its last error in his words (say.plain): the raw text stays on the queue row, where the start and its retries read it
             'state': q.get('State') or 'waiting', 'attempts': int(q.get('Attempts') or 0), 'lastError': _sayer().plain(q.get('LastError'), 'start'), 'nextAt': q.get('NextAt'),
-            # a setup error fails every Start the same way, so the card must not offer Start as the fix (blackboard.failed_line)
-            'permanent': q.get('State') == 'failed' and blackboard.is_permanent(q.get('LastError')),
             # ...a turn Taskuary tries again by itself (general.queue_retry): its failed turn's own line in the chat says it, with Cancel there
             'retryTurn': q.get('Turn') == RETRY_TURN,
             # ...and every start here waits on Setup's Agent sandbox step while the wall is not up: the page lights the move to that step
@@ -7881,7 +7879,7 @@ async def concierge_stream(body: ConciergeStreamBody):
 def report_rerun(sid: int, request: Request):
     """Run one report now and hand back what it produced - the assistant's door (an agent token may
     not touch /api/sources, and should not: this changes no configuration). The report lands on the
-    Timeline exactly as a scheduled run would. The Assistant's alone among sessions (concierge.tools_block): any task's agent could
+    Timeline exactly as a scheduled run would. The Assistant's alone among sessions: any task's agent could
     run the Advisor or any report by it (the red team, 2026-11-24, T7)."""
     dock = store.get_setting('assistant_dock_task_id')
     if guard.scope_of(cfg['server'], request.headers) != guard.OWNER and not (str(dock or '').isdigit() and guard.owns_task(cfg['server'], request.headers, int(dock))):

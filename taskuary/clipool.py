@@ -303,9 +303,9 @@ def _take(key: str, cmd: list, cwd, env, resume, sig: tuple, swap: bool = False)
 
 
 def _sig(cmd, cwd, env) -> tuple:
-    # ...and the environment's NAMES: a session whose token changed kind (a task that became a stranger's: no task proof,
-    # its own token - terminal.stranger_env) must not carry on in a process started with the other one
-    return (tuple(cmd), str(cwd or ''), hash(tuple(sorted(env or {}))))
+    # ...and the environment's NAMES, and its token's kind: a session whose token changed kind (a task that became a stranger's -
+    # terminal.stranger_env) must not carry on in a process started with the other one
+    return (tuple(cmd), str(cwd or ''), hash((tuple(sorted(env or {})), str((env or {}).get('TASKUARY_TOKEN') or '')[:3])))
 
 
 def warm(key: str, cmd: list, *, cwd=None, env=None, resume=None, swap: bool = False) -> bool:

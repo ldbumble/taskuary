@@ -640,7 +640,7 @@ def idle_state(store, tid, st=None) -> dict:
     `st`: the task's record (taskstate.TaskState), when the caller holds one. The facts are its own - this words them, in this order.
     """
     from . import taskstate
-    from .blackboard import is_permanent, failed_line
+    from .blackboard import failed_line
     st = st or taskstate.task_state(store, tid=tid)
     t = st.t
     agent = agent_word(t.get('Kind'))
@@ -669,7 +669,7 @@ def idle_state(store, tid, st=None) -> dict:
         err = ' '.join(str(q.get('LastError') or '').split()).rstrip('.')[:160]
         short = err.split(': ', 1)[0] if len(err) > 60 else err
         if q.get('State') == 'failed':
-            return out('failed', failed_line(err or 'the start failed', is_permanent(err), int(q.get('Attempts') or 0)) + old,
+            return out('failed', failed_line(err or 'the start failed') + old,
                        f"couldn't start: {short or 'the start failed'}")
         # ...the AI's own try again (general.queue_retry): what is wrong and when, as the newest failed try's line says it
         if q.get('Turn') == general.RETRY_TURN:

@@ -12,11 +12,8 @@ except ImportError: _winreg = None
 
 def _session_headers(srv: dict) -> dict:
     """The token - a session's TASKUARY_TOKEN overlays it (config._env_server), so inside one this is the
-    agent's - and the session's proof that the task it names is its own (guard.owns_task)."""
-    import os
-    from .guard import TASK_ENV, TASK_HDR
-    return {**({'X-Taskuary-Token': srv['token']} if srv.get('token') else {}),
-            **({TASK_HDR: os.environ[TASK_ENV]} if os.environ.get(TASK_ENV) else {})}
+    agent's, bound to its task (guard.task_proof)."""
+    return {'X-Taskuary-Token': srv['token']} if srv.get('token') else {}
 
 def _port(value):
     try: return config.port_number(value)
@@ -149,20 +146,17 @@ def session() -> tuple:
     """(is this an agent's session, the stranger's task it works - 0 when it names none - or None when it is the owner's).
 
     Any one marker Taskuary put in the environment makes it a session (launchkey.in_session). It is the OWNER's only when it
-    proves so: the shared agent token, which a stranger's session never holds (R28), and a task that is not a stranger's.
+    proves so: a token bound to a task (guard.task_proof), which a stranger's session never holds (R28), and that task not a stranger's.
     Anything less is a stranger's - a session that unset its task or its token is not taken at its word. The CLI's own
     markers (CLAUDECODE and kin) are not used: the owner's own Claude Code in a terminal sets them too."""
     import os
-    from .guard import token_matches
     tok, tid = os.environ.get('TASKUARY_TOKEN') or '', os.environ.get('TASKUARY_TASK') or ''
     if m := launchkey.STRANGER_TOKEN.fullmatch(tok): return True, int(m[1])
     if not launchkey.in_session(): return False, None
     # ...INSIDE THE WALL the home is shut to it (sandbox.inside), so no token there was readable: the one it holds is the one it was handed,
     # every act goes over HTTP where the server's scope decides, and an in-process read of the home is the OS's to refuse
     if inside(): return True, (None if tok else int(tid) if tid.isdigit() else 0)
-    try: shared = (config._read().get('server') or {}).get('agent_token')
-    except Exception: shared = None
-    if token_matches(tok, shared) and (not tid or tid.isdigit() and not _stranger_task(int(tid))): return True, None
+    if (m := launchkey.TASK_TOKEN.fullmatch(tok)) and tid in ('', m[1]) and not _stranger_task(int(m[1])): return True, None
     return True, int(tid) if tid.isdigit() else 0
 
 def _acts(args) -> list:

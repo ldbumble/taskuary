@@ -33,23 +33,21 @@ def drafted(s, tid, mid):
 
 
 def own(s, ext='ME1', at='2026-11-09 12:07:00', body="up to you but I'm good with it"):
-    with mock.patch.object(channels, 'reread', return_value=('covered', '')):
+    with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('a side read')):
         channels.ingest_own_message(s, {'external_id': ext, 'channel': 'whatsapp', 'conversation_id': CONV, 'sent_at': at, 'body': body,
                                         'from_email': 'me'}, 'your line in the chat')
 
 
-def test_the_owners_reply_stands_after_the_agent_turn_and_the_one_line_rethink_retires_the_draft():
+def test_the_owners_reply_stands_after_the_agent_turn_and_no_side_model_touches_the_draft():
     s = MemoryStore(); tid, mid = room(s); rid = drafted(s, tid, mid)
     own(s)
-    assert s.get_review(rid)['Status'] == 'superseded' and s.pending_review(tid) is None        # no card, no Send
+    assert (s.get_review(rid)['Status'], s.get_review(rid)['DraftText']) == ('pending', 'Hi Erin, yes - come over for the meeting.')   # his to press
     msgs = general.shown_history(s, tid)
     turn = next(i for i, m in enumerate(msgs) if m['role'] == 'assistant')
     mine = next(i for i, m in enumerate(msgs) if any(x['own'] for x in m.get('mail') or []))
     assert turn < mine, 'the owner\'s line lands below the agent turn it came after'
     x = next(x for x in msgs[mine]['mail'] if x['own'])
     assert (x['who'], x['channel'], x['words']) == ('You', 'whatsapp', "up to you but I'm good with it")
-    said = [m['content'][0]['text'] for m in msgs[mine + 1:] if m['role'] == 'assistant']
-    assert said == ['You answered Erin Blake yourself - no new response needed.'], said        # one line, their words not said twice
 
 
 def test_a_reply_filed_on_the_other_task_in_the_room_is_drawn_here_too():

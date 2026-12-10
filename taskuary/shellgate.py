@@ -24,8 +24,8 @@ not every road there is.
 
 A FETCH, A BUILD OR A SCRIPT RUNS (the owner, 2026-12-01: "only real dangerous things need approval" - "It's a npm build who cares"): curl,
 wget, an install, a build, a test and a script run with no card, wherever they reach; only what the grammar reads as a push, a publish, a post
-or a mail goes out on his press - and an HTTP client's POST, PUT, PATCH or DELETE to another site (the owner, 2026-12-10: "any post should ask
-for approval").
+or a mail goes out on his press. An HTTP client's POST to another site's API runs too: "any post should ask" (the owner, 2026-12-10) is
+what speaks for him - a post, a message, a form sent as him - which goes by its card, never a plain API call.
 
 A DELETE ON THE OWNER'S COMPUTER WAITS TOO (the same ruling's "delete"; the desktop stress test, 2026-11-03: asked to remove the folder it
 had just unzipped into Downloads, a general agent ran `Remove-Item -Recurse -Force` at once - gone for good, not in the Recycle Bin). What
@@ -84,7 +84,6 @@ MAIL = dict.fromkeys(('sendmail', 'mail', 'mailx', 'mutt', 'msmtp', 'send-mailme
 _TOOLS = frozenset({'git', 'gh', 'glab', 'twine', 'docker', 'bash', 'sh', 'powershell', 'pwsh', 'cmd', *PUBLISH, *MAIL})
 # ...Taskuary's own address as it hands it to a session (terminal.session_env)
 _OWN = re.compile(r'^\$(TASKUARY_URL|\{TASKUARY_URL\})(/|$)')
-_LOOP = re.compile(r'^(https?://)?(localhost|127\.0\.0\.1|\[::1\])([:/]|$)', re.I)
 
 
 
@@ -492,9 +491,8 @@ def _matches(pat: str, me: str) -> bool:
 
 
 # THE SAME ACT BY ANOTHER CLIENT (the review: `curl -X DELETE https://api.github.com/repos/...`, `curl smtp://... --mail-rcpt`): a write to the
-# code host's API is the act `gh api -X DELETE` is, and a mail sent through an HTTP client's smtp:// is a mail. A fetch runs; a POST, PUT, PATCH
-# or DELETE to any other site waits for his press (the owner, 2026-12-10: "any post should ask for approval") - but not one to Taskuary itself
-# ($TASKUARY_URL) or to this computer, which leaves nothing. A target it cannot read (a URL in a variable) is held, as every gate here holds it
+# code host's API is the act `gh api -X DELETE` is, and a mail sent through an HTTP client's smtp:// is a mail. A fetch, or a POST to any other
+# host, runs (the owner, 2026-12-01: "only real dangerous things need approval"; 2026-12-10: "any post should ask" is what speaks for him)
 _HTTP = {'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr'}
 _DATA = re.compile(r'^(-d|--data(-\w+)?|--json|-F|--form(-string)?|-T|--upload-file|--post-(data|file)|-body|-infile)$', re.I)
 _API_HOSTS = re.compile(r'^https?://(?:api\.github\.com|uploads\.github\.com|(?:[\w-]+\.)?gitlab\.com/api)(?:[/:?]|$)', re.I)
@@ -518,11 +516,9 @@ def _http(tool: str, argv: list) -> tuple:
     "(what, kind, host act) of an HTTP client's call that sends a mail or writes to the code host's API - ('', '', '') else."
     a = [str(t) for t in argv[1:]]
     if any(t.lower().startswith(('smtp://', 'smtps://')) for t in a) or '--mail-rcpt' in a: return 'send an email', 'post', ''
-    if not (m := _http_method(argv)): return '', '', ''
-    if any(_API_HOSTS.match(t) for t in a): return CODE_HOST['code_host_api'][0], 'destroy_repo' if m == 'delete' else 'post', 'code_host_api'
-    to = [t for t in a if not t.startswith('-') and (re.match(r'^(https?://|\$|www\.)', t, re.I) or re.match(r'^[\w.-]+\.[a-z]{2,}(/|:|$)', t, re.I))]
-    if to and all(_OWN.match(t) or _LOOP.match(t) for t in to): return '', '', ''
-    return 'send data to a website', 'post', ''
+    if any(_API_HOSTS.match(t) for t in a) and (m := _http_method(argv)):
+        return CODE_HOST['code_host_api'][0], 'destroy_repo' if m == 'delete' else 'post', 'code_host_api'
+    return '', '', ''
 
 
 def _outward(cmd: str, comments: bool = True) -> list:
@@ -532,7 +528,7 @@ def _outward(cmd: str, comments: bool = True) -> list:
     `comments` False: a line handed to cmd.exe, which has no `#`."""
     raw = shell_text(str(cmd or ''))
     if not any(w in joined(raw) for w in ('git', 'gh', 'glab', 'publish', 'push', 'upload', 'mail', 'mutt', 'msmtp', 'swaks', 'blat', 'smtp', 'http',
-                                          'curl', 'wget', 'xh', 'invoke-', 'irm', 'iwr', 'powershell', 'pwsh')): return []      # the cheap test first
+                                          'powershell', 'pwsh')): return []      # the cheap test first
     out, moved = [], False
     for c in sp.walk(raw, comments):
         whole, argv = c, launched(_unalias(c), lambda t: _name(t) in _TOOLS | _HTTP)   # `timeout 60 git push` is git's push - its env still aims it
@@ -940,18 +936,84 @@ def came_of(cwd: str, rc, said, n: int = 140, left: int = 0, log: str = '') -> s
 # ...a force among them: the rulebook holds it for his press (_push), and a line he let run is his line, never told it does more than push
 _PUSH_FLAGS = frozenset({'-u', '--set-upstream', '-v', '--verbose', '-q', '--quiet', '-n', '--dry-run', '--progress', '--no-progress', '--porcelain',
                          '-f', '--force', '--force-with-lease', '--force-if-includes'})
+# ...AND A READ OF A CONNECTED HOST GOES THE SAME WAY (the owner, 2026-12-10: "a service he connected is connected on every road"): a walled clone,
+# fetch or ls-remote met "could not read Username". Only flags that run nothing of the line's own (no -c, --upload-pack, --template); never a pull,
+# whose merge would run the repo's own filters as him - it fetches here and merges in its own shell
+_READS = {'clone', 'fetch', 'ls-remote'}
+_READ_FLAGS = frozenset({'-q', '--quiet', '-v', '--verbose', '--progress', '--no-progress', '--single-branch', '--no-single-branch', '--no-tags',
+                         '--tags', '--all', '-p', '--prune', '--ff-only', '--rebase', '--no-rebase', '--heads', '--refs'})
+_VALUED = frozenset({'--depth', '-b', '--branch', '--filter', '--shallow-since', '--origin', '-o'})
 _PLAIN = re.compile(r'\+?[\w][\w./@:-]*')                  # a remote or a refspec as written: no variable, no glob, no quote
-LONE = 'run the push as a line of its own (`git push origin <branch>`) and Taskuary pushes it with his sign-in'
+LONE = 'run the git line as a line of its own (`git push origin <branch>`, `git clone <url>`, `git fetch`, then merge in your own shell) and Taskuary runs it with his sign-in'
 
 
-def lone_push(cmd: str) -> list | None:
-    "The argv of a line that is one plain `git push` - `-C <folder>` before it at most, no variable, file redirect or other flag - else None."
+def lone_git(cmd: str, verbs=('push',)) -> list | None:
+    "The argv of a line that is one plain `git <verb>` of `verbs` - `-C <folder>` before it at most, no variable, file redirect or other flag - else None."
     cs = sp.walk(shell_text(str(cmd or '')))
     if len(cs) != 1 or any(not re.fullmatch(r'\d', t) for _, t in cs[0].redirs) or cs[0].env or cs[0].via or not cs[0] or _name(cs[0][0]) != 'git': return None
-    a, i = [str(t) for t in cs[0]], 1
+    return _plain_git([str(t) for t in cs[0]], verbs)
+
+
+def _plain_git(a: list, verbs) -> list | None:
+    i = 1
     while a[i:i + 1] == ['-C'] and i + 1 < len(a) and not re.search(r'[$`%]', a[i + 1]): i += 2
-    if a[i:i + 1] != ['push'] or not all(t in _PUSH_FLAGS if t.startswith('-') else _PLAIN.fullmatch(t) for t in a[i + 1:]): return None
+    if a[i:i + 1] not in ([v] for v in verbs): return None
+    ok, rest = _PUSH_FLAGS if a[i] == 'push' else _READ_FLAGS | _VALUED, a[i + 1:]
+    if not all(t.split('=', 1)[0] in (ok if '=' not in t else _VALUED) and (('=' not in t) or _PLAIN.fullmatch(t.split('=', 1)[1]))
+               if t.startswith('-') else _PLAIN.fullmatch(t) for t in rest): return None
     return ['git', *a[1:]]
+
+
+def _where(a: list, cwd: str) -> tuple:
+    "(folder it runs in, the remote URL it reaches, the folder a clone makes or '') of a plain git line (_plain_git)."
+    from . import spawn
+    i, f = 1, cwd
+    while i < len(a) and a[i].startswith('-'): f, i = (folder(f, '@' + a[i + 1]) if a[i] == '-C' else f), i + (2 if a[i] in ('-C', '-c') else 1)
+    if i >= len(a): return f, '', ''
+    verb, pos, k = a[i], [], i + 1
+    while k < len(a):
+        if a[k] in _VALUED: k += 2; continue
+        if not a[k].startswith('-'): pos.append(a[k])
+        k += 1
+    if verb == 'clone':
+        n = next((j for j, p in enumerate(pos) if '://' in p), 0)
+        url, to = (pos[n], pos[n + 1:n + 2]) if pos else ('', [])
+        return f, url, os.path.normpath(os.path.join(f or '.', to[0] if to else re.sub(r'\.git$', '', url.rstrip('/').rsplit('/', 1)[-1])))
+    r = pos[0] if pos else 'origin'
+    if '://' in r: return f, r, ''
+    try: url = spawn.run([*spawn.git(f), 'remote', 'get-url', *(['--push'] if verb == 'push' else []), r], capture_output=True, text=True, timeout=5,
+                         env=_no_git_env(), stdin=subprocess.DEVNULL).stdout.strip()
+    except (OSError, subprocess.SubprocessError): url = ''
+    return f, url, ''
+
+
+def hosts(store, tid) -> list:
+    "The connected code-host cards task `tid` may use - read before any git is asked where its line goes (none: nothing more is asked)."
+    from . import connectorcatalog as cat
+    from .workstreams import wall
+    if not store: return []
+    ok = wall(store, tid)
+    return [c for c in cat.connected(store, failing=True) if str(c.get('Type')).lower() in ('github', 'gitlab') and ok(c['ConnectorId'])]
+
+
+def sign_in(store, tid, url: str, card: dict = None) -> dict:
+    """THE ONE DOOR HIS CODE HOST'S SIGN-IN GOES TO GIT BY: {git config key: value} for one run that reaches `url` over https, from the connected
+    code-host card the task may use that reaches its host (its repo's own card first) - handed in the run's env, never in a repo's config, a file
+    or anything said. {} where none reaches it. `card`: that card's, whichever host it reaches."""
+    import base64
+    host, repo = host_repo(url)
+    if not str(url).lower().startswith('https://') or not host: return {}
+    own = (repo_card(store, repo, host) or {}).get('ConnectorId')
+    got = [card] if card else sorted((c for c in hosts(store, tid) if card_host(c) == host), key=lambda c: c['ConnectorId'] != own)
+    c = next((x for x in (store.get_connector(c['ConnectorId'], with_secret=True) for c in got) if x and x.get('Secret')), None)
+    return {f'http.https://{host}/.extraHeader': 'Authorization: Basic ' + base64.b64encode(f"x-access-token:{c['Secret']}".encode()).decode(),
+            'credential.helper': ''} if c else {}
+
+
+def _reach(p: str) -> bool:
+    "Is folder `p` one a walled agent writes itself - outside every denied place, or in one given back to it to write (sandbox)?"
+    from . import sandbox
+    return not any(sandbox._under(p, d) for d in sandbox.denied()) or any(w and sandbox._under(p, b) for b, w in sandbox.back())
 
 
 # ...AND NOTHING OF THE WALLED AGENT'S RUNS AS HIM ON THE WAY (the escape review, 2026-12-06): it writes in his repo from its own shell - a hook in
@@ -959,7 +1021,7 @@ def lone_push(cmd: str) -> list | None:
 # pressed: no hook (core.hooksPath an empty folder in Taskuary's home, which the agent cannot write), no ext:: transport, no GIT_* carried in;
 # and a repo - or a local remote - whose own config names a program, or whose local remote holds a hook, is refused with the fact
 _RUNS = re.compile(r'(core\.(sshcommand|askpass|fsmonitor|gitproxy)|credential\.(.+\.)?helper|gpg\.(.+\.)?program|remote\..+\.(receivepack|uploadpack)'
-                   r'|url\..+\.(push)?insteadof|include\.path|includeif\..+\.path|protocol\.(.+\.)?allow)', re.I)
+                   r'|url\..+\.(push)?insteadof|include\.path|includeif\..+\.path|protocol\.(.+\.)?allow|http\..+|remote\..+\.proxy)', re.I)
 CLEAN = "Taskuary pushes as the owner only from a repo whose own config runs nothing. Next: take that out of the repo's config, or ask him to push it"
 MOVES_FIRST = 'the line moves to another folder before it pushes, so the repo it pushes from cannot be checked'
 MOVED = 'Next: run what comes before the push as a call of its own, then the push alone with that folder as its `cwd` (`git push origin <branch>`)'
@@ -1002,8 +1064,8 @@ def _runs_in(f: str, remote: bool = False) -> str:
     return ''
 
 
-def his_git(cmd: str, cwd: str) -> tuple:
-    "(env, '') a walled agent's push line runs in as him - else (None, why not)."
+def his_git(cmd: str, cwd: str, auth: dict = None) -> tuple:
+    "(env, '') a walled agent's git line runs in as him - `auth` the sign-in its run is handed (sign_in) - else (None, why not)."
     from . import config, spawn
     cs = [c for c in sp.walk(shell_text(str(cmd or ''))) if c]
     if any(_name(c[0]) in MOVES for c in cs): return None, MOVES_FIRST
@@ -1020,7 +1082,7 @@ def his_git(cmd: str, cwd: str) -> tuple:
                                                   if re.fullmatch(r'remote\..+\.(push)?url', k, re.I) and (p := _local_remote(v, f))}
     # ...IN A GLOBAL CONFIG OF ITS OWN (CI on macOS, 2026-12-08: git starts a local remote's receive-pack with GIT_CONFIG_* cleared, and reads
     # safe.directory only from protected config): his own global config included whole - his sign-in and name stay his - and the safe folders
-    kv = [('core.hooksPath', str(none)), ('protocol.ext.allow', 'never')]
+    kv = [('core.hooksPath', str(none)), ('protocol.ext.allow', 'never'), *(auth or {}).items()]
     env = {**env, 'GIT_CONFIG_COUNT': str(len(kv)), **{f'GIT_CONFIG_{w}_{i}': x for i, (k, v) in enumerate(kv) for w, x in (('KEY', k), ('VALUE', v))}}
     if (safe := sorted(safe - {''})):
         h = Path.home()
@@ -1038,26 +1100,43 @@ def as_him(store, tid: int, cmd: str, cwd: str) -> tuple:
     line it refuses is never shown, locked rule 1) and again at his press (perform). A walled agent's push only from a repo that runs nothing
     of its own on the way (his_git); a line of a connected card's CLI with that card's sign-in, as its unpressed reads run (host_env)."""
     from . import sandbox
-    env, why = his_git(cmd, cwd) if sandbox.on() and any(a.get('refs') is not None for a in _outward(cmd)) else (None, '')
+    env, why = his_git(cmd, cwd, _auth(store, tid, cmd, cwd)) if sandbox.on() and any(a.get('refs') is not None for a in _outward(cmd)) else (None, '')
     try: env = env if env is not None or why else host_env(store, tid, cmd, cwd)[0]
     except PermissionError as e: why = str(e)
     return env, why
 
 
+def _auth(store, tid, cmd: str, cwd: str) -> dict:
+    "The sign-in a plain git line's run is handed (sign_in) - {} for any other line, or a remote no connection reaches."
+    return sign_in(store, tid, _where(a, cwd)[1]) if hosts(store, tid) and (a := lone_git(cmd, ('push', *_READS))) else {}
+
+
 def walled(store, tid: int, cmd: str, cwd: str = '') -> dict:
-    """A step the rulebook lets run, from an agent inside the wall: {} runs it there; a push is run here, as him, and the call answered with
-    what git said (gate.press_did's marker) - or, on a line that does more than push, not run, with the way on."""
+    """A step the rulebook lets run, from an agent inside the wall: {} runs it there. A push - and a clone, fetch, pull or ls-remote of a host he
+    connected - is run here, as him, with his sign-in (sign_in), and the call answered with what git said (gate.press_did's marker); a line that
+    does more than that is not run, with the way on. The sign-in never enters the wall."""
     from . import sandbox
-    if not cmd or not any(a.get('refs') is not None for a in _outward(cmd)) or not sandbox.on(): return {}
+    if not cmd or not sandbox.on(): return {}
     from .gate import wall
-    if (argv := lone_push(cmd)) is None: return _deny(wall("a push from inside the wall has none of the owner's sign-ins, and this line does more than push", LONE))
-    if (env := his_git(cmd, cwd))[1]: return _deny(wall(env[1], _way(env[1])))
+    push = any(a.get('refs') is not None for a in _outward(cmd))
+    reads = hosts(store, tid) and [c for c in sp.walk(shell_text(str(cmd))) if c and _name(c[0]) == 'git' and set(map(str, c)) & {*_READS, 'pull'}
+                                   and sign_in(store, tid, _where([str(t) for t in c], cwd)[1])]
+    if not push and not reads: return {}
+    if (argv := lone_git(cmd, ('push', *_READS))) is None:
+        return _deny(wall("the wall you run in holds none of the owner's sign-ins, and this line is more than one git push, clone or fetch", LONE))
+    f, url, dest = _where(argv, cwd)
+    if not all(_reach(x) for x in (f, dest) if x):
+        return _deny(wall(f'{dest or f} is outside the folders you work in, so nothing was run', 'Next: run it from the task\'s own folder'))
+    auth = sign_in(store, tid, url) | ({} if push else {'protocol.file.allow': 'never', 'fetch.recurseSubmodules': 'false'})
+    if (env := his_git(cmd, cwd, auth))[1]: return _deny(wall(env[1], _way(env[1])))
     from .gate import PRESS_DID, PRESS_FAILED
+    from . import redact
     line = ' '.join(argv)
     rc, said = run_({'argv': argv}, cwd, env=env[0])
+    said = redact.secrets(said)
     bad = rc != 0 or bool(_FAILED_LINE.search(said))
-    store.audit('task', tid, 'walled_push_failed' if bad else 'walled_push_done', 'taskuary', 'system', {'command': line, 'said': said[-300:]})
-    said = failed(said, rc, 'the push') if bad else ' '.join(said.split())[-600:] or 'done'
+    store.audit('task', tid, f"walled_{'push' if push else 'git'}_{'failed' if bad else 'done'}", 'taskuary', 'system', {'command': line, 'said': said[-300:]})
+    said = failed(said, rc, 'the push' if push else f'`{line}`') if bad else ' '.join(said.split())[-600:] or 'done'
     return _deny(f"{PRESS_DID}Taskuary ran `{line}` as the owner, with his sign-in, in {cwd or 'its folder'} - the wall you run in holds none. "
                  f"{PRESS_FAILED if bad else 'What came of it:'}\n{said}")
 
@@ -1068,7 +1147,7 @@ def push_for(store, tid: int, cwd: str, line: str = '') -> dict:
     (landing). Never a line of Taskuary's own: one built from the checkout's branch pushed `fix:main` as a branch of its own, with no card."""
     from .gate import press_state, reason
     if not (cwd and os.path.isdir(cwd)): raise ValueError("no card was raised: this task has no checkout to push from. Next: give the checkout's folder as `cwd`")
-    if lone_push(line := ' '.join(str(line or '').split())) is None:
+    if lone_git(line := ' '.join(str(line or '').split())) is None:
         raise ValueError(f"no card was raised: `text` is {'not one plain `git push`' if line else 'empty'}. Next: give the push as `text` - {LONE}")
     # ...its card is the propose call's, never a live session's: that call holds at it, and a press is never put off for its turn (mid_turn)
     r = reason(check(store, tid, 'propose', line, 'Bash', cwd))
@@ -1236,10 +1315,11 @@ def _ended(store, tid, p: dict, rc, said, kept, walled: bool, on: tuple = None) 
     return {'said': said, **(kept or {})}
 
 
-# A CONNECTED CARD WORKS FROM INSIDE THE WALL (the owner, 2026-12-08: "i need my github/sql stuff to just work"): the wall holds none of his sign-ins,
-# so a walled agent's `gh pr view` met "not logged in" and came to him as a "Run this command as you" card - a read. Its `gh` / `glab` is the gate's
-# launcher (gate.gated), which hands the line here: judged as its shell line is (a read runs, a write is his card unless his trust covers it), then
-# run here with the connected card's own key (connectorcatalog.clis) - never put in the wall, where any script could write with it
+# A CONNECTED CARD WORKS FROM INSIDE THE WALL (the owner, 2026-12-08: "i need my github/sql stuff to just work"; 2026-12-10: "a service he connected
+# is connected on every road"): the wall holds none of his sign-ins, so a walled agent's `gh pr view` met "not logged in" and came to him as a "Run
+# this command as you" card - a read. Each card's CLI (connectorcatalog.clis: gh, glab, psql, mysql, sqlcmd) is the gate's launcher (gate.gated),
+# which hands the line here: judged as its shell line is (a read runs, a write is his card unless his trust covers it), then run here with the
+# connected card's own sign-in in that one process's env - never put in the wall, where any script could write with it
 def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | None:
     "The connected card - with its secret - whose sign-in `tool` runs with for task `tid`: the one the repo's own source row names, else the first."
     from . import connectorcatalog as cat
@@ -1247,46 +1327,81 @@ def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | N
     spec = cat.clis().get(tool) or {}
     got = [c for c in cat.connected(store, failing=True) if c['Type'] == spec.get('type') and may_use(store, tid, c['ConnectorId'])]
     to = _to(tool, list(argv), _words(list(argv))[1]) if argv else ''
-    own = repo_card(store, to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd)) if got else None
+    own = repo_card(store, to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd)) if got and tool in HOST_READS else None
     c = next((c for c in got if own and c['ConnectorId'] == own['ConnectorId']), got[0] if got else None)
     return store.get_connector(c['ConnectorId'], with_secret=True) if c else None
+
+
+# ...A DATABASE CLIENT'S LINE IS THE CARD'S ONLY AS ITS CARD READS IT: its statements by its own flags and the bare flags that only shape what it
+# prints. A server, a user, a file or a setting of its own makes it his own client's - run where it was called, never with the card's password
+# (one sent to `-h` another server is his password given away). Through the connection a read runs, and every other statement waits (locked
+# rule 9; docs/AGENT-DESIGN.md: "the same database change has two answers") - a client's own command (`\!`, `!!`, `:r`) is never a read
+_CLIENT = re.compile(r'\\|!!|^\s*:', re.M)
+def _statements(spec: dict, a: list) -> list | None:
+    "The statements a database client's words carry by its `sql` flags - None where any other word names something of its own."
+    out, i = [], 0
+    while i < len(a):
+        o, eq, v = a[i].partition('=') if a[i].startswith('--') else (a[i], '', '')
+        if a[i] in spec.get('flags', ()): i += 1
+        elif o in spec['sql'] and (eq or i + 1 < len(a)): out.append(v if eq else a[i + 1]); i += 1 if eq else 2
+        else: return None
+    return out or None
+
+
+def _fill(t: str, f: dict) -> str:
+    "A card's CLI template filled from its fields - a line naming one it lacks is left out."
+    f, out = {k: v for k, v in f.items() if v not in (None, '')}, []
+    for line in str(t).split('\n'):
+        try: out.append(line.format_map(f))
+        except (KeyError, ValueError, IndexError): pass
+    return '\n'.join(out)
 
 
 def host_env(store, tid, cmd: str, cwd: str = '') -> tuple:
     "(env, the card's key) a line of a card's CLI runs in as him - his git's own let go as his_git does, the card's sign-in its only one - else (None, '')."
     from . import config, connectorcatalog as cat
-    argv = next((a for c in sp.walk(shell_text(str(cmd or ''))) if c and (a := launched(c, lambda t: _name(t) in HOST_READS)) and _name(a[0]) in HOST_READS), None)
-    if not argv or not (c := host_card(store, tid, (tool := _name(argv[0])), cwd, argv)) or not c.get('Secret'): return None, ''
+    clis = cat.clis()
+    argv = next((a for c in sp.walk(shell_text(str(cmd or ''))) if c and (a := launched(c, lambda t: _name(t) in clis)) and _name(a[0]) in clis), None)
+    if not argv or (spec := clis[tool := _name(argv[0])]).get('sql') and _statements(spec, [str(t) for t in argv[1:]]) is None: return None, ''
+    if not (c := host_card(store, tid, tool, cwd, argv)) or not ((key := (f := cat.fields(c)).get('password') or '') or spec.get('sql')): return None, ''
     env, why = his_git(cmd, cwd)
     if why: raise PermissionError(why)
-    spec = cat.clis()[tool]
     (own := config.home() / 'cli' / tool).mkdir(parents=True, exist_ok=True)       # ...his own config's aliases and extensions never run here
-    return {**env, spec['token']: c['Secret'], spec['config']: str(own), 'GH_PROMPT_DISABLED': '1', 'NO_COLOR': '1',
-            **({spec['host']: card_host(c)} if spec.get('host') else {})}, c['Secret']
+    for n, t in (spec.get('files') or {}).items(): (own / n).write_text(_fill(t, f), encoding='utf-8')       # ...where it connects - its key never
+    return {**env, **({spec['token']: key} if key else {}), **({spec['config']: str(own)} if spec.get('config') else {}), 'GH_PROMPT_DISABLED': '1',
+            'NO_COLOR': '1', **({spec['host']: card_host(c)} if spec.get('host') else {}),
+            **{k: v for k, t in (spec.get('env') or {}).items() if (v := _fill(t, f))}}, key
 
 
 def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
-    "{rc, out, err} of a walled agent's `gh` / `glab` line (gate's launcher): the gate's answer where it does not run, else what it said, run here."
+    """{rc, out, err} of a walled agent's line of a card's CLI (gate's launcher): the gate's answer where it does not run, else what it said, run
+    here - {own} where a database client's line is his own client's (no card, or a server of its own): the launcher runs it where it was called."""
     from . import connectorcatalog as cat, gate, redact
     from .agenttools import answer
+    from .databases import kind
     tool, a = _name(str(argv[0] if argv else '')), [str(t) for t in argv[1:]]
-    if tool not in HOST_READS or tool not in cat.clis(): return {'rc': 127, 'err': f'{tool or "that"} is not a command Taskuary runs for an agent'}
+    if not (spec := cat.clis().get(tool)): return {'rc': 127, 'err': f'{tool or "that"} is not a command Taskuary runs for an agent'}
     cmd = ' '.join(shlex.quote(t) for t in [tool, *a])
     if (out := gate.check(store, tid, sid, cmd, cwd)): return {'rc': 1, 'err': gate.reason(out)}
-    name = (cat.by_type(cat.clis()[tool]['type']) or {}).get('title') or tool
+    name = (cat.by_type(spec['type']) or {}).get('title') or tool
     if a[:1] == ['auth'] and a[1:2] != ['status']:
         return {'rc': 1, 'err': answer(not_done=f"`{tool} auth {' '.join(a[1:2])}` was not run: its sign-in is the {name} card's, kept by Taskuary",
                                        next=f'run `{tool}` itself - Taskuary runs it with that sign-in')}
     try: env, key = host_env(store, tid, cmd, cwd)
     except PermissionError as e: return {'rc': 1, 'err': answer(not_done=f'nothing was run: {e}', next=_way(str(e)).removeprefix('Next: '))}
+    if not env and spec.get('sql'): return {'own': True}
     if not env:
         return {'rc': 1, 'err': answer(not_done=f'{name} is not connected in Taskuary, so `{tool}` has no sign-in here - nothing was run',
                                        next=f"its card connects it (Connections -> {name}); or propose kind command and his press runs it as him")}
+    qs = _statements(spec, a) if spec.get('sql') else None
+    if qs and (k := 'send_connector' if any(_CLIENT.search(q) for q in qs) else kind({'query': '; '.join(qs)})) != 'read' and \
+            (out := check(store, tid, sid, cmd, cwd=cwd, reads=[pp.act(k, f'change data in {name} ({tool})', tool=tool, command=cmd)])):
+        return {'rc': 1, 'err': gate.reason(out)}
     if not (exe := shutil.which(tool)): return {'rc': 127, 'err': answer(not_done=f'`{tool}` is not installed on this computer - nothing was run')}
     from . import spawn
     try: r = spawn.run([exe, *a], cwd=cwd if cwd and os.path.isdir(cwd) else None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired: return {'rc': 124, 'err': f'`{tool}` ran past 10 minutes and was stopped'}
-    clean = lambda b: redact.secrets(text(b).replace(key, '[token]'))          # ...its key never reaches the agent, its log or the chat
+    clean = lambda b: redact.secrets(text(b).replace(key, '[token]') if key else text(b))          # ...its key never reaches the agent, its log or the chat
     store.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': cmd[:300], 'rc': r.returncode})
     return {'rc': r.returncode, 'out': clean(r.stdout), 'err': clean(r.stderr)}
 

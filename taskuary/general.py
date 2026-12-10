@@ -188,10 +188,9 @@ def failed_line(body: str) -> tuple:
     return (head.strip(), tail[len(FAILED_MARK):].strip()) if tail.startswith(FAILED_MARK) and '\n' not in tail.strip() else (str(body or ''), '')
 
 
-# A PROVIDER THAT CANNOT ANSWER NOW IS ONE STATE, QUEUED AND RETRIED (design round 4, H3; rule 4): on the API walk a 429 stood twice with
-# nothing to press, "Hipaa_ai: the model ran out of room ... (finish_reason length)" reached him raw, and a task stayed dead until he typed.
-# Read off the failure's type, never its words: the turn waits in the start queue (blackboard.drain -> retry_turn) and each try that fails says
-# one plain line of its own - its time of the next try, the newest with its Try again (say_failure). Waits grow; a limit's own reset is waited out.
+# A PROVIDER THAT CANNOT ANSWER NOW IS ONE STATE, SAID ONCE (rule 4; locked rule 3: Taskuary starts no turn by itself): read off the failure's
+# type, never its words, the failed turn says one plain line where it failed, with its Try again. Only a start that waits on his setup (its
+# wall, its AI card's harness) is kept in the start queue (queue_retry; blackboard.drain -> retry_turn) and goes once that is up.
 RETRY_TURN = 'retry'
 RETRY_WAITS = (60, 120, 300, 600, 600, 600)
 AGAIN_PRESS = 'The owner pressed Try again under your last turn, which stopped part-way.'
@@ -219,28 +218,25 @@ def provider_down(e) -> str:
         if isinstance(e, (requests.Timeout, llm.ProviderDown)): return DOWN[2]
         if isinstance(e, requests.ConnectionError): return DOWN[3]
     return ''
-def _until(e): return next((x.until for x in _chain(e) if getattr(x, 'until', None) is not None), None)
-def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = False, turn: str = RETRY_TURN, agent: str = 'assistant') -> str:
-    """The turn queued for its next try (the start queue's row, Turn RETRY_TURN) -> the one line the chat holds. `fresh`: his own line or Try
-    again failed - a new round of tries. Past RETRY_WAITS the queue lets go, and the line says Try again is his. `soon`: tried at once - another
-    AI stands in for the one that failed (GeneralSession._moved_off). `turn` None: a coding session's start, which the drain starts again
-    (terminal.start_on_task) - its row the start queue's own, `agent` its role."""
+def waits_for_setup(e) -> str:
+    "Why a start waits on something his setup clears - its wall (sandboxsetup.held) or its AI card's harness (harness.NotReady) - else ''."
+    from . import harness, sandboxsetup
+    return sandboxsetup.held(e) or next((str(x) for x in _chain(e) if isinstance(x, harness.NotReady)), '')
+def queue_retry(store, tid: int, e, why: str, turn: str = RETRY_TURN, agent: str = 'assistant') -> str:
+    """A START THAT WAITS FOR HIS SETUP (waits_for_setup), kept in the start queue (Turn RETRY_TURN) -> the one line the chat holds. Only that
+    waits: an AI that could not answer is never tried again by Taskuary (locked rule 3) - its line stands with Try again. `turn` None: a
+    coding session's start, which the drain starts again (terminal.start_on_task) - its row the start queue's own, `agent` its role."""
     from datetime import datetime, timedelta
-    from . import blackboard
-    from . import harness
+    from . import blackboard, harness, sandboxsetup
     q = store.get_dispatch(tid) or {}
-    n = 1 if fresh or q.get('Turn') != turn or q.get('State') != 'retrying' else int(q.get('Attempts') or 0) + 1
-    # ...A TASK WAITING ON ITS CARD'S HARNESS never stops waiting: its press on the card starts it (harness.ready_again), and its line says so
+    n = min(1 if q.get('Turn') != turn or q.get('State') != 'retrying' else int(q.get('Attempts') or 0) + 1, len(RETRY_WAITS))
+    # ...A TASK WAITING ON ITS CARD'S HARNESS: its press on the card starts it (harness.ready_again), and its line says so
+    new = False
     if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
-        new = int(tid) not in harness.WAITING; harness.WAITING[int(tid)] = card.cid; n = min(n, len(RETRY_WAITS))
-    # ...nor one that waits for its wall: tried on the clock, and at once at his Set up (sandboxsetup.ready_again)
-    from . import sandboxsetup
-    if sandboxsetup.held(e): sandboxsetup.WAITING.add(int(tid)); n = min(n, len(RETRY_WAITS))
-    if n > len(RETRY_WAITS):
-        store.clear_dispatch(tid)
-        return f'{why} - it was tried {n} times. Try again when you want one more try.'
-    wait = 1 if soon else RETRY_WAITS[n - 1]
-    if not soon and (until := _until(e)): wait = max(wait, (until - datetime.now()).total_seconds())
+        new = int(tid) not in harness.WAITING; harness.WAITING[int(tid)] = card.cid
+    # ...one that waits for its wall: tried on the clock, and at once at his Set up (sandboxsetup.ready_again)
+    if sandboxsetup.held(e): sandboxsetup.WAITING.add(int(tid))
+    wait = RETRY_WAITS[n - 1]
     at = datetime.now() + timedelta(seconds=wait)
     store.enqueue_dispatch(tid, None, agent, why, turn=turn)
     store._exec("UPDATE dispatchq SET Turn=?, Attempts=?, LastError=?, NextAt=?, State='retrying' WHERE TaskId=?",
@@ -249,7 +245,7 @@ def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = 
     if card and new:
         from . import peers
         peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
-    return retry_said(why, None if soon else at, tid)
+    return retry_said(why, at, tid)
 def retry_said(why: str, at, tid=None) -> str:
     """One line, every surface: what is wrong and when it is tried again - or, for a task waiting on its AI card's harness (harness.WAITING),
     what is wrong and the press that starts it, which its line already says."""
@@ -449,7 +445,6 @@ SOURCE_MAILS, SOURCE_CHARS = 8, 4_000
 STRANGER_CHARS = 30_000          # one message in a stranger's file, read whole by a session with no read_message to open the rest (2026-11-17)
 TURNS, TURN_CHARS = 30, 4_000
 READ_WHOLE = 'read_message (or `taskuary --message ID`) reads any mail in full, search_messages (`taskuary --search`) finds the rest'
-OWNER_ASK_CHARS = 2_000          # the owner's words at the head of the prompt (_prompt): the whole of them, short of a pasted essay
 MAX_REPLY_TOKENS = 8_000
 DOCK_REPLY_TOKENS = 3_000       # a one-item walkthrough should answer quickly, not write an essay
 # NO WAIT LIMIT ON A TURN BEHIND A TURN (the owner, 2026-11-05: talking to the agent while it works, several messages at once): a message
@@ -2116,7 +2111,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     k = next((i for i in range(len(rows) - 1, -1, -1) if rows[i].get('ActorType') == ASSISTANT_TYPE), -1)
     at = next((i for i in range(len(rows) - 1, k, -1) if rows[i].get('ActorType') == USER_TYPE and not is_brief(rows[i])), len(rows) - 1)
     last = rows[at] if rows else {}
-    ask = _cut(line(last), OWNER_ASK_CHARS) if sources and not dock and last.get('ActorType') == USER_TYPE else ''
+    ask = line(last) if sources and not dock and last.get('ActorType') == USER_TYPE else ''
     # ...and a turn Taskuary started - a sender's new line, a press, a check-back come due - is headed as Taskuary's, never the owner's (the
     # agent map, 2026-11-10: "THE OWNER'S ASK" stood over "These are their words, not the owner's")
     lead = ("TASKUARY'S WORDS ON THIS TURN - not the owner's" if is_brief(last) else "THE OWNER'S ASK - what they want done") + ' about the task and the material below'
@@ -2483,16 +2478,6 @@ class GeneralSession(Session):
         from . import harness, relay
         cid = harness.card_id(self.road())
         return (relay.failure(cid, since) if cid is not None else None) or e
-
-    def _moved_off(self, e) -> str:
-        """The line for a turn whose AI went off under it - its budget spent, out of reach (llm._Cooling rests it) - when another stands in: the
-        turn is tried again at once on that one (queue_retry soon), once a round. '' otherwise."""
-        import requests
-        from . import agents as hub_agents, brainroute
-        if not any(hub_agents.availability_failure(x) or isinstance(x, requests.ConnectionError) for x in _chain(e)): return ''
-        if (self.store.get_dispatch(self.task_id) or {}).get('Turn') == RETRY_TURN or not (no := brainroute.down(self.store, self.pick)): return ''
-        r = brainroute.choose(self.store, 'general', self.store.get_task(self.task_id), want_pick=self.pick)
-        return f'{brainroute._said(self.store, self.pick)} {no}, so {brainroute._said(self.store, r.pick)} takes this turn' if r.off == self.pick else ''
 
     def asks(self, connector_id=None, model=None, pick=None) -> tuple:
         "(pick, provider, model) a line or press asks this session for: the model it names only where it is his (his_model), else what it holds on its AI."
@@ -3128,8 +3113,6 @@ class GeneralSession(Session):
             # stopped: the agent stopped in the middle of its turn ... type to carry on" of a task its owner had just closed
             # ...ONE WORD FOR HIS STOP ON EVERY ROAD: a turn ended by it (clipool.Cancelled) read "cancelled" - error, trace and worker event alike
             if stopped and _unfinished(e): said = 'stopped'
-            # ...AN AI THAT COULD NOT ANSWER NOW is queued to try again (queue_retry) and said in its one line
-            # ...and one whose AI went off under it (its budget, its address) is tried again at once where another AI stands in (_moved_off)
             # ...A TURN THAT DIES WHILE ITS CARD WAITS ON HIM (the walk of 0.4.6.43: the call held at its card cut, "It stopped without saying why"
             # and Try again drawn UNDER the card): the card is the way on - his press wakes the agent once (locked rules 3, 10) - so nothing more
             # is drawn under it or tried again; the agent hears why it stopped (file_turn's event) at that wake
@@ -3140,14 +3123,15 @@ class GeneralSession(Session):
             from . import harness
             if is_dock(self.store.get_task(self.task_id)) and (nr := next((x for x in _chain(e) if isinstance(x, harness.NotReady) and not isinstance(x.cid, str)), None)):
                 said = harness.said(self.store, nr.cid, nr.why, harness.CHAT)
-            moved = '' if quiet else self._moved_off(cause)
-            down = moved or ('' if quiet else provider_down(cause))
+            # ...AN AI THAT COULD NOT ANSWER NOW says so once, in plain words, with Try again - Taskuary starts no turn by itself (locked rule 3);
+            # only a start that waits on his setup (its wall, its card's harness) is kept in the queue (queue_retry)
+            down = '' if quiet else provider_down(cause)
             try:
-                if down:
+                if down and waits_for_setup(cause): said = queue_retry(self.store, self.task_id, cause, down)
+                else:
+                    let_go_retry(self.store, self.task_id)
                     # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
-                    q = None if moved else next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), None)
-                    said = queue_retry(self.store, self.task_id, cause, str(q) if q else down, fresh=getattr(self, 'owned', False), soon=bool(moved))
-                else: let_go_retry(self.store, self.task_id)
+                    if down: said = str(next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), '') or down)
             except Exception as skipped: logger.warning(f'task {self.task_id}: the try again was not queued - {skipped}')
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
             self._remember_trace('error', 'assistant', {'result': said, 'is_error': True, **({'stop': True} if stopped or waits else {})})

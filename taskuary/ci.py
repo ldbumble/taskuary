@@ -170,7 +170,7 @@ def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner', rev
     from . import github, landing
     repo, branch, base = plan['repo'], plan['branch'], plan['base']
     c = _conn(store, repo)
-    rc, out, err = landing._push_as_agent(plan['cwd'], 'push', '-u', 'origin', branch)
+    rc, out, err = landing._push_as_agent(store, task_id, plan['cwd'], 'push', '-u', 'origin', branch)
     if rc: raise RuntimeError(f"the push of {branch} was refused: {TOKEN_URL.sub('https://', (err or out))[:300]} - no pull request opened")
     try: pr = github.open_pr(c['Secret'], repo, branch, base, plan['title'], body)
     except Exception as e: raise RuntimeError(f'{branch} was pushed, but no pull request was opened: {str(e)[:300]}') from e

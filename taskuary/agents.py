@@ -1842,7 +1842,6 @@ def _acp_gears(client, profile: dict, name: str, trace):
 
 
 STOP_GRACE = 2.0                 # seconds a stopped turn has to honour session/cancel before its process is closed
-NO_GOES_ON = 8                   # turns one prompt may go on for after a no of ours ended its turn (run_acp) - a loop of nos ends, as Cancelled
 
 
 # A NO OF OURS IS AN ANSWER, NEVER THE END OF THE TURN (the HIPAA walk, 2026-11-21): codex-acp offers Codex's "cancel" as its only reject, so
@@ -1852,8 +1851,7 @@ NO_GOES_ON = 8                   # turns one prompt may go on for after a no of 
 # would have said on an adapter that goes on. Only his own stop (`stopped`) ends it there
 def goes_on(client, stop, said, told: list, stopped, trace=None) -> tuple:
     "(stop, said) of the turn once every no of ours that cancelled it has been answered by going on, told why."
-    for _ in range(NO_GOES_ON):
-        if stop != 'cancelled' or stopped() or not told: break
+    while stop == 'cancelled' and told and not stopped():
         words, told[:] = '\n\n'.join(t['words'] for t in told), []
         if trace: trace('progress', 'acp', 'a step it asked for was not run - it goes on, told why')
         stop, said = client.prompt(words)
@@ -1873,7 +1871,7 @@ def tell_rest(store, task_id, told: list) -> None:
 # nothing could connect, and the agent told him to run `node server.js` in his own PowerShell): what it lacks - his sign-in, the network, a port
 # to listen on - is read off the operating system's and the sandbox's own codes, a message format, never words judged: Windows' SEC_E_NO_CREDENTIALS
 # (0x8009030E) and WSAEACCES (10013, a socket the sandbox forbids), a runtime's `listen EACCES` / `connect EPERM`, Codex's "sandbox denied".
-# The agent hears what happened and the way on, as it hears a no of ours (NO_GOES_ON): the same command asked outside the sandbox is his one
+# The agent hears what happened and the way on, as it hears a no of ours (goes_on): the same command asked outside the sandbox is his one
 # card (gate.outside - the command is remembered on its task here), whose press runs it in its folder and keeps a server up (serve.py)
 SANDBOX = re.compile(r'No credentials are available in the security package|SEC_E_NO_CREDENTIALS|0x8009030E|WSAEACCES|(?:WinError|os error) 10013\b'
                      r'|\b(?:listen|bind|connect) E(?:ACCES|PERM)\b|sandbox denied', re.I)
@@ -2510,8 +2508,8 @@ def task_context(store, task_id: int) -> str:
              f"Summary: {t.get('Summary') or ''}", '', 'Messages:']
     for m in d['messages']:
         lines += [f"- [{m.get('SentAt')}] {m.get('FromName') or m.get('FromEmail')}: {m.get('Subject') or ''}",
-                  f"  {str(m.get('BodyText') or '')[:1500]}"]
-    lines += ['', 'Thread:'] + [f"- {c.get('Actor')}: {str(c.get('Body'))[:300]}" for c in d['comments']]
+                  f"  {m.get('BodyText') or ''}"]
+    lines += ['', 'Thread:'] + [f"- {c.get('Actor')}: {c.get('Body')}" for c in d['comments']]
     mem = memory_block(store, d['messages'])
     if mem: lines += ['', mem]
     from . import knowledge

@@ -9,7 +9,7 @@ from unittest import mock
 from taskuary import agenttools, channels, config, general, hooks, ingest, outputs, proposals, server, wrapup, turnend
 from taskuary.store import MemoryStore
 from test_carry_on import ingested, mail, store
-from test_freshness_walk import reads, stamp, teams_task
+from test_freshness_walk import stamp, teams_task
 from test_own_ask_no_reply import own_task
 from test_withdraw_any_unsent import call
 
@@ -46,30 +46,16 @@ def test_a_carry_on_turn_is_never_resume():
     assert turn.endswith(ingest.CARRY_ON_PROMPT) and 'Resume' not in turn
 
 
-# ── F3: the owner's chat line re-reads the draft where no agent may take it (a reply task nothing works) ──────────────────────────────────
+# ── F3: the owner's chat line where no agent may take it (a reply task nothing works) ──────────────────────────────────
 def own_line(text): return {'ConversationId': 'teams:robin', 'SentAt': stamp(), 'Channel': 'teams', 'BodyText': text}
 
 
-def test_a_line_that_covers_the_draft_retires_it_with_why():
+def test_his_line_where_no_agent_takes_it_leaves_the_draft_as_it_was_and_asks_no_model():
+    # core-strip, 2026-12-10: a second model read the waiting draft against his line and retired or cut it; now nothing but his press touches it
     s = MemoryStore(); tid, _first, rid = teams_task(s)
-    with reads('covered'): channels.owner_line(s, tid, {'channel': 'teams'}, None, own_line('reset it, try now'))
-    assert s.get_review(rid)['Status'] == 'superseded'
-    assert any('yourself - no new response needed.' in c['Body'] and 'reset it' not in c['Body'] for c in s.list_comments(tid))
-
-
-def test_a_line_that_covers_part_cuts_the_draft_to_what_is_left():
-    s = MemoryStore(); tid, _first, rid = teams_task(s)
-    before = s.get_review(rid)
-    with reads('partly', 'The export fix lands tomorrow.'): channels.owner_line(s, tid, {'channel': 'teams'}, None, own_line('voice to text is fixed in 18'))
-    rv = s.get_review(rid)
-    assert (rv['Status'], rv['DraftText'], rv['MessageId']) == ('pending', 'The export fix lands tomorrow.', before['MessageId'])
-
-
-def test_an_unread_line_keeps_the_draft_and_says_check_it():
-    s = MemoryStore(); tid, _first, rid = teams_task(s)
-    with mock.patch('taskuary.llm.build_llm', return_value=None): channels.owner_line(s, tid, {'channel': 'teams'}, None, own_line('on it'))
+    with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('a side read')):
+        channels.owner_line(s, tid, {'channel': 'teams'}, None, own_line('voice to text is fixed in 18'))
     assert (s.get_review(rid)['Status'], s.get_review(rid)['DraftText']) == ('pending', 'ok give me 5 mins')
-    assert any(channels.CHECK_IT in c['Body'] for c in s.list_comments(tid))
 
 
 def test_email_keeps_its_retire():
@@ -215,7 +201,7 @@ def chat_task(s, live=False):
 
 
 def say_on_chat(s, text='yes 3pm, same room', at=None):
-    with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(channels, 'reread', side_effect=AssertionError('a side read')), \
+    with mock.patch('taskuary.ingest._spawn') as spawn, \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]):
         channels.ingest_own_message(s, {'external_id': 'me1', 'channel': 'whatsapp', 'conversation_id': CONV, 'sent_at': at or stamp(-60), 'body': text,
                                         'from_email': 'me'}, 'your line in the chat')
@@ -252,12 +238,12 @@ def test_a_line_with_no_draft_and_no_turn_at_work_stays_context_for_the_next_tur
     assert say_on_chat(s) == [] and 'yes 3pm, same room' in events.take(s, tid)[0]
 
 
-def test_where_no_agent_may_take_the_line_the_one_read_still_settles_the_draft():
+def test_where_no_agent_may_take_the_line_no_model_settles_the_draft_for_it():
     s = MemoryStore(); s.set_setting('answer_to_agent', 'off', 't'); tid, rid = chat_task(s)
-    with reads('covered'), mock.patch('taskuary.ingest._spawn') as spawn:
+    with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('a side read')), mock.patch('taskuary.ingest._spawn') as spawn:
         channels.ingest_own_message(s, {'external_id': 'me1', 'channel': 'whatsapp', 'conversation_id': CONV, 'sent_at': stamp(-60),
                                         'body': 'yes 3pm, same room', 'from_email': 'me'}, 'your line in the chat')
-    assert not spawn.called and s.get_review(rid)['Status'] == 'superseded'
+    assert not spawn.called and s.get_review(rid)['Status'] == 'pending'
 
 
 def test_a_draft_rewritten_in_a_later_turn_is_that_turns_card_and_the_old_one_its_record():
@@ -329,6 +315,30 @@ def test_after_a_restart_the_owners_outside_answer_and_the_next_line_reach_the_c
     assert len(reopened) == 2 and 'keep testing the site build' in reopened[1]
     assert sum('keep testing the site build' in x for x in reopened) == 1
     assert not s.pending_review(tid, kind='draft')
+
+
+def test_a_persons_line_triage_read_as_nothing_new_still_reaches_the_agent_and_a_notices_repeat_does_not():
+    # rule 1 (core-strip, 2026-12-10): triage's `repeat: same` kept a person's second line from the task's agent; only a machine's repeat is quiet
+    from taskuary import acpcoding, origin, senders, waitroom
+    s, conv = MemoryStore(), 'whatsapp:ray@c.us'
+    tid = s.create_task({'Title': 'Website build feedback', 'Kind': 'coding', 'Status': 'open', 'Source': 'whatsapp'}, 'router')
+    s.add_message({'TaskId': tid, 'ExternalId': 'wa:1', 'ConversationId': conv, 'Channel': 'whatsapp', 'FromName': 'Ray Colton',
+                   'SentAt': '2026-11-12 21:10:38', 'BodyText': 'The menu is cut off on my phone, can you look?', 'Status': 'routed'})
+    s.add_transcript(tid, 'sid-1', 'looked at the menu', agent='coding', cwd='.', ext_id='conv-1', brain='claude')
+    general.IDLED.pop(tid, None); acpcoding.IDLED.pop(tid, None)
+    reopened, run = [], lambda f, *a, **k: f(*a, **k)
+    line = lambda ext, body, cls: ingest.ingest_message(
+        s, {'external_id': ext, 'conversation_id': conv, 'channel': 'whatsapp', 'from_name': 'Ray Colton', 'from_email': 'ray@c.us', 'source_name': 'Ray Colton',
+            'sent_at': '2026-11-12 21:53:41', 'body': body, 'mail_meta': {'dm': True}},
+        llm=lambda *a, **k: json.dumps({'intent': 'fyi', 'kind': 'coding', 'why': 'the same again', 'repeat': 'same', 'sender_class': cls,
+                                        'relationship': 'continues', 'existing_task_id': tid}))
+    with mock.patch('taskuary.ingest._spawn', side_effect=run), mock.patch.object(senders, 'known', return_value=(True, '')), \
+         mock.patch.object(senders, 'wrote_to', return_value=True), mock.patch('taskuary.ingest.has_room', return_value=True), \
+         mock.patch.object(origin, 'hold', return_value=None), mock.patch.object(waitroom, 'reopen_coding', side_effect=lambda store, t, notes, said, actor='router': reopened.append(said) or 'resumed'):
+        line('wa:2', 'It is still cut off on my phone.', 'person')
+        assert len(reopened) == 1 and 'still cut off' in reopened[0]
+        line('wa:3', 'Build 41 failed again.', 'automated')
+    assert len(reopened) == 1
 
 
 # ── ...and where NO agent may take that line yet - the switch off, no AI, every slot taken - the draft's row still reads pending: its agent

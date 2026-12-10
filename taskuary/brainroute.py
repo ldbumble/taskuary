@@ -805,11 +805,11 @@ def cap(store):
     return int(v) if v.isdigit() else None
 
 
-# A DAY'S CEILING FOR WHAT NOBODY ASKED FOR (the owner, 2026-11-10: "client claims he barely used it. are we leaking tokens?"): a leak - a
-# start on every arrival, a wake that wakes again, a pass on a clock - ran a whole day unseen and spent what a month should. Past this many
-# calls in a day, agents do not start or wake by themselves and the clocks' passes wait for tomorrow; the bell says why while it holds
-# (problems.collect). What the owner asks for still runs. Generous by default: an ordinary busy day is a few hundred calls; 0 is no ceiling
-AUTO_CAP_KEY, AUTO_CAP = 'auto_ai_daily_calls', 1500
+# A DAY'S CEILING FOR WHAT NOBODY ASKED FOR, WHERE HE SET ONE (the owner, 2026-11-10: "client claims he barely used it. are we leaking tokens?"):
+# past the number he set under Settings → Today, agents do not start or wake by themselves and the clocks' passes wait for tomorrow; the bell
+# says why while it holds (problems.collect). What he asks for still runs. None set (0, the default): no ceiling - work never stops for a
+# number he did not choose (core-strip, 2026-12-10); what a task may spend is his spend limit (presspolicy.over)
+AUTO_CAP_KEY, AUTO_CAP = 'auto_ai_daily_calls', 0
 
 
 def calls_today(store, now: datetime = None) -> int:

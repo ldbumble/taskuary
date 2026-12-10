@@ -179,7 +179,7 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     # curl, and the shell gate held it as data sent to a web address - an Approve card for a read of the owner's own database)
     call = ('Each is a tool by that name, with its fields' if tooled else
             'Call one: curl -s -X POST "$TASKUARY_URL/api/tools/run" -H "X-Taskuary-Token: $TASKUARY_TOKEN" '
-            '-H "X-Taskuary-Task-Token: $TASKUARY_TASK_TOKEN" -H "Content-Type: application/json" '
+            '-H "Content-Type: application/json" '
             '-d \'{"type": "<one of its tools>", "connector_id": <id>, "task_id": \'"$TASKUARY_TASK"\', ...}\'')
     return ('YOUR SYSTEMS (the owner\'s connections you may use)\n' + '\n'.join(lines) + '\n' + (mail + '\n' if mail else '') +
             call + ' - saved credentials are filled in for you.\n'

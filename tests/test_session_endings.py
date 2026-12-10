@@ -45,7 +45,7 @@ class RealReasonTests(unittest.TestCase):
         s.enqueue_dispatch(tid, None, 'coding', 'all slots busy')
         self.assertIn('Waiting its turn. Every agent slot is busy', funnel.not_started_why(s, tid))
         s.dispatch_failed(tid, 'coding is not installed', permanent=True)
-        self.assertIn("Couldn't start: coding is not installed. This is a setup problem", funnel.not_started_why(s, tid))
+        self.assertIn("Couldn't start: coding is not installed.", funnel.not_started_why(s, tid))
 
 
 class CancelTakesTheAgentOffTests(unittest.TestCase):

@@ -578,14 +578,10 @@ def find(store, tid, query, skip=()) -> str:
         from .docsync import agent_systems
         try: parts.append(agent_systems(store, tid=tid) or connected_now(store, tid))
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
-    # ...and words are answered with where the rest of the job is done too (the dev walk, 2026-12-10: "create branch commit push" found an issue
-    # tool and a repo list, and nothing said a branch, a commit and a push are its own shell's): one fact, the same with hits or with none
-    if (parts := [x for x in parts if x]): return '\n\n'.join([*parts, *([] if q.lower() in own or q.lower() in named else [SHELLS])])
+    if (parts := [x for x in parts if x]): return '\n\n'.join(parts)
     if q.lower() in skip: return f"{q} is not offered on this task - tools/list names the ones it has."
-    return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need. {SHELLS}"
+    return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need."
             + (f' {connected_now(store, tid)}' if store is not None else ''))
-SHELLS = ("Work no tool of Taskuary's does (a file to make, a page to read, code to run, a git branch, commit or push) is your session's own tools'; "
-          "a file for the owner is kept in your outputs folder.")
 def _kept(store, tid, q: str, skip=()) -> list:
     "His skills and routines that `q` names (that one whole) or asks for by its words (their lines) - [] for none."
     if store is None or not q: return []
@@ -2140,31 +2136,6 @@ def _folder_row(store, tid: int, p, title: str = '') -> dict | None:
                       for k in kids if not k.name.startswith('.')]}
 
 
-# A DRAFT OF A SEND IS ITS CARD, NEVER A FILE (a replay, 2026-12-09: revised post and letter drafts were handed over by `show` as files - nothing
-# to press, the card he could send left as it was): a file shown that holds the words of one of this task's post or letter cards is that card's
-# draft, by the words it shares with it (most of each) - not shown, and its agent answered with the propose call that makes it the card
-def drafted(store, tid: int, p) -> str:
-    "'' - or why file `p` is not shown: it is a draft of a send of task `tid`, with the propose call that raises it."
-    from difflib import SequenceMatcher
-    from . import attachtext, proposals
-    text = next((str(e.get('text') or '') for e in attachtext.of_paths([p])), '')
-    if len(mine := text.split()) < 3: return ''
-    for rv in store._rows("SELECT * FROM review WHERE TaskId=? AND IFNULL(DraftText,'')<>'' ORDER BY ReviewId DESC", (int(tid),)):
-        d, env = proposals._draft(rv), json.loads(rv.get('Deliver') or '{}') if rv.get('Kind') != 'action' else {}
-        if rv.get('Kind') == 'action' and proposals.is_post(d):
-            words, call = d.get('text'), {'kind': 'post', 'networks': [{'network': d['type'].removesuffix('_post')}], **({'media': d['image']} if d.get('image') else {})}
-        elif rv.get('Kind') in ('draft', 'draft_reply', 'slot'):
-            words, call = rv['DraftText'], {'kind': 'email', **{x: env[x] for x in ('to', 'subject') if env.get(x)}} if rv['Kind'] == 'slot' else {'kind': 'reply'}
-        else: continue
-        theirs = str(words or '').split()
-        same = sum(b.size for b in SequenceMatcher(None, theirs, mine, autojunk=False).get_matching_blocks())
-        if same < HALF * len(theirs) or same < HALF * len(mine): continue
-        live = rv.get('Status') in ('pending', 'held')
-        call = {**call, 'text': text.strip()[:4000], **({'replaces': f"rv{rv['ReviewId']}"} if live else {})}
-        return (f"a draft of rv{rv['ReviewId']}'s words, and a draft of something to send is its card, never a file - call propose "
-                f"{json.dumps(call, ensure_ascii=False)}")
-    return ''
-HALF = 0.5
 
 
 def own_roots(tid: int) -> list:
@@ -2221,7 +2192,6 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
         # "212" in it went to the board after "update everything")
         reads.append(p); ok.append((n, p, title))
     for n, p, title in ok:
-        if (d := drafted(store, tid, p)): why.append((n, d)); reads.remove(p); continue
         # ...ONE OF ITS TASK'S FOLDER IS THE FILE OF THE FOLDER (a workbook or a deck previewed as it is - the walks, 2026-11-21: ".xlsx cannot be
         # shown" while the chat drew the sheet): its row, drawn at this step like every file shown - never also as a copy, never at the turn's foot
         if p.is_relative_to(outputs.folder(tid).resolve()):
@@ -2618,9 +2588,10 @@ def url(task_id) -> str:
 
 
 def headers(env: dict) -> dict:
-    "What a call to our server carries, read off a session's environment (terminal.session_env): its token, and its task's proof where it has one."
+    "What a call to our server carries, read off a session's environment (terminal.session_env): its token, bound to its task."
     from . import guard
-    return {'X-Taskuary-Token': env.get(guard.AGENT_ENV, ''), **({guard.TASK_HDR: env[guard.TASK_ENV]} if env.get(guard.TASK_ENV) else {})}
+    return {'X-Taskuary-Token': env.get(guard.AGENT_ENV, '')}
+HDRS = {'X-Taskuary-Token': '${TASKUARY_TOKEN}'}      # ...named by env var where a CLI expands ${VAR}s, so no secret is written
 
 
 def acp_servers(env: dict) -> list:
@@ -2655,8 +2626,7 @@ def acp_only(cli: str) -> bool:
 # entry: the folder's first session puts it there, its last takes it away, and the file is left as it was found.
 _OWN, _OWN_LOCK = {}, __import__('threading').Lock()          # path -> [sessions open on it, the bytes it held before]
 def own_entry() -> dict:
-    from . import guard
-    return {'type': 'http', 'url': url('${TASKUARY_TASK}'), 'headers': {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV, guard.TASK_HDR: '${%s}' % guard.TASK_ENV}}
+    return {'type': 'http', 'url': url('${TASKUARY_TASK}'), 'headers': HDRS}
 def own_file(cli: str, cwd):
     "Our entry written into `cli`'s own server file in `cwd`; the undo to run as the session closes - None where it reads none."
     from pathlib import Path
@@ -2689,13 +2659,11 @@ def own_file(cli: str, cwd):
 
 
 def claude_config(task_id, via=()) -> str:
-    """The session's --mcp-config file: our server over HTTP, the token and task proof named by env var (Claude expands ${VAR} in an
-    MCP config), so no secret is written - and each vendor server `via` Taskuary, at our door (relayed). In Taskuary's home, one per task,
-    rewritten only when it changes."""
-    from . import config, guard
+    """The session's --mcp-config file: our server over HTTP, the token named by env var (HDRS) - and each vendor server `via` Taskuary,
+    at our door (relayed). In Taskuary's home, one per task, rewritten only when it changes."""
+    from . import config
     d = config.home() / 'agent-tools'; d.mkdir(parents=True, exist_ok=True)
-    f = d / f'TQ-{int(task_id)}.mcp.json'
-    return _config(f, {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV, guard.TASK_HDR: '${%s}' % guard.TASK_ENV}, task_id, via)
+    return _config(d / f'TQ-{int(task_id)}.mcp.json', HDRS, task_id, via)
 def relayed(task_id, t: str) -> str:
     "A vendor's MCP server Taskuary holds the sign-in to, as task `task_id`'s agent reaches it: at our door, never at the vendor's (remotemcp.rpc)."
     return f'{url(task_id)}&via={t}'
@@ -2704,10 +2672,10 @@ def relays(store, task_id) -> list:
     from . import remotemcp
     return [c['Type'] for c in remotemcp.held(store, int(task_id))] if store is not None and str(task_id or '').isdigit() else []
 def stranger_config(task_id) -> str:
-    "A stranger's session's: its token alone, which is bound to this task and is its proof (terminal.stranger_env) - STRANGER_TOOLS only."
-    from . import config, guard
+    "A stranger's session's: its token, bound to this task (terminal.stranger_env) - STRANGER_TOOLS only."
+    from . import config
     d = config.home() / 'agent-tools'; d.mkdir(parents=True, exist_ok=True)
-    return _config(d / f'TQ-{int(task_id)}.stranger.mcp.json', {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV}, task_id)
+    return _config(d / f'TQ-{int(task_id)}.stranger.mcp.json', HDRS, task_id)
 def _config(f, headers: dict, task_id, via=()) -> str:
     body = json.dumps({'mcpServers': {SERVER: {'type': 'http', 'url': url(task_id), 'headers': headers},
                                       **{t: {'type': 'http', 'url': relayed(task_id, t), 'headers': headers} for t in via}}}, indent=1)
@@ -2749,7 +2717,7 @@ def codex_args(task_id, via=()) -> list:
     post card, was "Access to the path is denied" - Codex writes only its cwd, the task's work folder, so nothing it made could reach the task)."""
     from . import guard, harness, outputs
     from .agents import codex_roots
-    hdrs = '{"X-Taskuary-Token"="%s","%s"="%s"}' % (guard.AGENT_ENV, guard.TASK_HDR, guard.TASK_ENV)
+    hdrs = '{"X-Taskuary-Token"="%s"}' % guard.AGENT_ENV
     # ...and a tool find_tools names is listed at once (FOUND): Codex's tool keys, one table for every Codex (harness.TOOL_KEYS)
     # ...AND NO WINDOWS SANDBOX OF ITS OWN INSIDE TASKUARY'S WALL (the owner, 2026-12-07: "It should work like normal"): its MXC one let a
     # command change only into its writable roots, so git - which changes to its top folder first - failed in his checkout ("this operation

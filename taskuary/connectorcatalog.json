@@ -379,6 +379,8 @@
     },
     {
       "type": "mssql",
+      "cli": {"name": "sqlcmd", "token": "SQLCMDPASSWORD", "env": {"SQLCMDSERVER": "{server}", "SQLCMDDBNAME": "{database}", "SQLCMDUSER": "{username}"},
+              "sql": ["-Q"], "flags": ["-W", "-X", "-b"]},
       "title": "Microsoft SQL Server",
       "group": "Databases",
       "planned": false,
@@ -2563,6 +2565,9 @@
     },
     {
       "type": "postgresql",
+      "cli": {"name": "psql", "token": "PGPASSWORD", "env": {"PGHOST": "{host}", "PGPORT": "{port}", "PGUSER": "{user}", "PGDATABASE": "{database}"},
+              "sql": ["-c", "--command"], "flags": ["-A", "--no-align", "-t", "--tuples-only", "-x", "--expanded", "-q", "--quiet", "-X", "--no-psqlrc",
+                                                    "-w", "--no-password", "--csv", "-H", "--html"]},
       "title": "PostgreSQL",
       "group": "Databases",
       "planned": false,
@@ -2574,6 +2579,9 @@
     },
     {
       "type": "mysql",
+      "cli": {"name": "mysql", "token": "MYSQL_PWD", "config": "HOME", "files": {".my.cnf": "[client]\nhost={host}\nport={port}\nuser={user}\n[mysql]\ndatabase={database}\n"},
+              "sql": ["-e", "--execute"], "flags": ["-B", "--batch", "-N", "--skip-column-names", "-t", "--table", "-E", "--vertical", "-r", "--raw",
+                                                    "-s", "--silent", "-H", "--html", "-X", "--xml"]},
       "title": "MySQL / MariaDB",
       "group": "Databases",
       "planned": false,

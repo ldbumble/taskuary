@@ -1468,7 +1468,7 @@ class TheList(unittest.TestCase):
 
     def test_trust_where_no_agent_can_start_says_why_on_the_task_with_the_way_on(self):
         """A Trust whose start cannot run (no AI here) is never "You trusted the sender" over nothing: on a coding task the press's own start broke
-        in a bare thread and nothing said so. Every kind starts as an arrival's does, and a start that fails is said with its retry."""
+        in a bare thread and nothing said so. Every kind starts as an arrival's does, and a start that fails is said once, with Start the way on (no retry on a clock: core-strip)."""
         for kind in ('general', 'coding'):
             tid = self.tid = self.s.create_task({'Title': f'Fix the totals {kind}', 'Kind': kind, 'Status': 'open'}, 'router')
             self.s.add_message({'TaskId': tid, 'ExternalId': f'c-{kind}', 'ConversationId': f'conv-{kind}', 'Channel': 'email', 'Subject': 'Totals',
@@ -1478,7 +1478,7 @@ class TheList(unittest.TestCase):
                  mock.patch('taskuary.agents.ready_brains', return_value=[]), mock.patch('taskuary.agents.cli_ready', return_value=False), \
                  mock.patch('taskuary.agents.coding_ready', return_value=False):
                 said = lambda: [c['Body'] for c in self.s.list_comments(tid) if c.get('Actor') in ('router', 'assistant')]
-                self._trust(tid, inline=False, then=lambda: any("couldn't start" in x and 'connect' in x and 'trying again' in x for x in said()))   # why, and the way on
+                self._trust(tid, inline=False, then=lambda: any("Couldn't start" in x and 'connect' in x and 'Start tries again' in x for x in said()))   # why, and the way on
             self.assertFalse(general.working(self.s, tid), (kind, self.kinds()))
 
     def test_a_start_nothing_took_is_over_at_the_pass_at_rest_and_never_by_a_read(self):

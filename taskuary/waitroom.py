@@ -427,6 +427,10 @@ def tick(store) -> int:
     except Exception as e: logger.warning(f'idle sweep failed: {e}')
     try: handraise.tick(store)
     except Exception as e: logger.warning(f'hand raise tick failed: {e}')
+    # ...and a start queued for room: agents that stop at their cards end no turn, so no event says a desk came free - the clock asks
+    from . import blackboard
+    try: blackboard.freed(store)
+    except Exception as e: logger.warning(f'queued starts were not looked at: {e}')
     n = 0
     from .general import WAITING_TYPE      # ...and the owner's lines kept for a coding agent (_lines): a chat's own turn takes its own
     kept = [r['TaskId'] for r in store._rows('SELECT DISTINCT TaskId FROM comment WHERE ActorType=?', (WAITING_TYPE,))]

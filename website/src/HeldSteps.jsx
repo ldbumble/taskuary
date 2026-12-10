@@ -34,7 +34,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
     const o = await pressSteps(api, c.waiting, verb), data = o.data;
     if (data?.failed) setErr(`Step ${c.steps.findIndex((s) => s.id === data.failed.review) + 1} failed: ${data.failed.error}${data.left?.length ? ` - ${data.left.length === 1 ? "the step after it was" : "the steps after it were"} not run` : ""}`);
     else if (data?.busy) setErr(data.busy);             // the agent is mid-turn in that folder: nothing ran (shellgate.mid_turn)
-    else if (!data) setErr(failLine(o, "run"));        // no answer in time is "it may still be going", never "nothing was run" (press.js)
+    else if (!data) setErr(failLine(o, "run"));        // no answer in time is "still going", never "nothing was run" (press.js); one answered `working` is drawn from its steps' own rows
     // ...A PRESS THAT LANDED STAYS PRESSED until the re-read has the steps decided (walk 9, 2026-11-23: "running…", Approve lit again 2-7 s, then ✓)
     if (!(landed(o) && !data?.failed && !data?.busy)) setBusy("");
     onChanged?.();

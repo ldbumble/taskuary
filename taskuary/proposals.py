@@ -1043,11 +1043,12 @@ SKILLS_LEARN = 'skills learn from the work now - this card is not needed'
 def retire_skill_cards(store) -> int:
     """At startup: each skill card still waiting (and one of the names before it) greyed where it stands, and the mark that once held its task
     open taken off. How many."""
+    from .verdicts import settle
     n = 0
     for r in store._rows("SELECT ReviewId, TaskId FROM review WHERE Kind='action' AND Status IN ('pending','held') AND (DraftText LIKE '%save_skill%' "
                          "OR DraftText LIKE '%write_playbook%' OR DraftText LIKE '%amend_playbook%')"):
         if _action(store.get_review(r['ReviewId']) or {}) not in (SKILL, 'write_playbook', 'amend_playbook'): continue
-        n += bool(store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=SKILLS_LEARN))
+        n += settle(store, r['ReviewId'], 'superseded', None, 'taskuary', note=SKILLS_LEARN)
     for t in store._rows("SELECT TaskId, Tags FROM task WHERE Tags LIKE ?", (f'%{HELD}%',)):
         store.update_task(t['TaskId'], {'Tags': ','.join(x for x in str(t['Tags']).split(',') if x.strip() and x != HELD)}, 'taskuary')
     return n
@@ -1090,14 +1091,14 @@ def finished_without(store, tid: int, card: int = None) -> list:
     the way to a post, the agent went on without it, the post went up on its own Approve - and the look stayed pending on a card that read
     "Posted", with no button anywhere and the task "waiting for your input" for good). -> the review ids."""
     from .shellgate import turn_of
-    from .verdicts import pressing
+    from .verdicts import pressing, settle
     turn, out = turn_of(store, int(tid)), []
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)):
         try: p = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): p = {}
         if pressing(r['ReviewId']): continue
         if isinstance(p, dict) and p.get('action') in HELD_ACTS and (p.get('turn') == turn if card is None else p.get('card') == card) \
-                and store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=NOT_NEEDED):
+                and settle(store, r['ReviewId'], 'superseded', None, 'taskuary', note=NOT_NEEDED):
             out.append(r['ReviewId'])
     if out: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': out, 'why': NOT_NEEDED})
     return out

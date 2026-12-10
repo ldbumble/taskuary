@@ -26,7 +26,7 @@ test("the server's answer is read one way", () => {
 
 test("no answer in time is never 'nothing was sent', and a press that never arrived says the server's sentence or that nothing was done", async () => {
   const slow = await press(api({ code: "ECONNABORTED" }), 7, { verb: "approve" });
-  assert.equal(slow.kind, "unknown"); assert.equal(failLine(slow, "posted"), STILL); assert.doesNotMatch(STILL, /nothing was|try again/i);
+  assert.equal(slow.kind, "working"); assert.equal(failLine(slow, "posted"), STILL); assert.doesNotMatch(STILL, /nothing was|try again/i);
   const refused = await press(api({ response: { status: 409, data: { detail: "That draft is from an earlier session of the agent." } } }), 7, { verb: "approve" });
   assert.deepEqual([refused.kind, failLine(refused)], ["error", "That draft is from an earlier session of the agent."]);
   const down = await press(api(new Error("Network Error")), 7, { verb: "approve" });
@@ -36,10 +36,10 @@ test("no answer in time is never 'nothing was sent', and a press that never arri
 test("every press is the one post, with the one patience", async () => {
   const a = api({ ok: true, result: { url: "https://social.example/p/1" } });
   const o = await press(a, 7, { verb: "approve", final_text: "We shipped the export." }, 2);
-  assert.deepEqual(a.calls[0], { url: "/api/reviews/7/decide", body: { final_text: "We shipped the export.", note: null, verb: "approve" }, opts: { timeout: DECIDE_TIMEOUT * 2 } });
+  assert.deepEqual(a.calls[0], { url: "/api/reviews/7/decide", body: { final_text: "We shipped the export.", note: null, verb: "approve" }, opts: { timeout: DECIDE_TIMEOUT * 2, headers: { Prefer: "respond-async" } } });
   assert.equal(o.data.result.url, "https://social.example/p/1");
   await press(a, 8, { verb: "reject" });
-  assert.deepEqual(a.calls[1], { url: "/api/reviews/8/decide", body: { final_text: null, note: null, verb: "reject" }, opts: { timeout: DECIDE_TIMEOUT } });
+  assert.deepEqual(a.calls[1], { url: "/api/reviews/8/decide", body: { final_text: null, note: null, verb: "reject" }, opts: { timeout: DECIDE_TIMEOUT, headers: { Prefer: "respond-async" } } });
 });
 
 test("a turn's held steps go together through the one decide door, and the step that stopped them is the reason", async () => {
@@ -71,4 +71,17 @@ test("the page moves on from a Send only once the server says it went, and the w
   assert.ok(!landedSend({ ok: true, status: "pending", send_error: "delivery unknown" }));
   assert.ok(!landedSend({ ok: false, status: "approved" }));
   assert.match(read("ReviewDecision.jsx"), /verb === "approve" \? landedSend\(data\)/);
+});
+
+// A PRESS WHOSE ACT RUNS ON IS ANSWERED WITH ITS CARD'S ROW, RUNNING (server decide; the plan check, 2026-12-10: it was a 202 with a press's id,
+// its result kept in the server's memory and waited for here by push or poll - `unknown` when neither came). The page says it reads rows
+// (`Prefer`), and a `working` answer is the card as it reads now: nothing landed yet, nothing failed, and the card reads its own row
+test("a press answered working is its card's row, running - never landed, never 'nothing was sent', and no id to ask about", async () => {
+  const a = api({ ok: false, working: true, status: "pending", view: { state: "pressed" }, row: { id: "r:7", kind: "card" }, rev: 12 });
+  const o = await press(a, 7, { verb: "approve" });
+  assert.equal(a.calls[0].opts.headers.Prefer, "respond-async");
+  assert.deepEqual([o.kind, landed(o), o.data.view.state, failLine(o, "sent")], ["working", false, "pressed", STILL]);
+  assert.equal(outcomeOf(null, { code: "ETIMEDOUT" }).kind, "working", "no answer in time reads the card's row too");
+  assert.doesNotMatch(read("press.js") + read("api.js"), /pressRoad|api\/presses|"unknown"/);
+  assert.ok(!readdirSync(SRC).includes("pressRoad.js"));
 });

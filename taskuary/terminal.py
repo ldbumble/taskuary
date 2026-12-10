@@ -3024,10 +3024,11 @@ def release_held(store, task_id, actor='terminal') -> int:
     rows = store._rows('SELECT * FROM review WHERE TaskId=?', (task_id,))
     held = [r for r in rows if r.get('Status') == 'held']
     if not held: return 0
+    from . import verdicts
     n = len(held)
     newer = [r for r in rows if r.get('Status') == 'pending' and r['ReviewId'] > max(h['ReviewId'] for h in held)]
     for h in held:
-        if newer: store.decide_review(h['ReviewId'], 'closed_unsent', None, actor, note="superseded by the agent's newer reply")
+        if newer: verdicts.settle(store, h['ReviewId'], 'closed_unsent', None, actor, note="superseded by the agent's newer reply")
         else: store.unhold_review(h['ReviewId'], 'the agent session ended - the reply is back for your yes')
     return n
 

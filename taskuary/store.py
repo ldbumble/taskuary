@@ -305,9 +305,6 @@ _HELD = threading.local()        # held_settings(): (the store, {name: its row})
 # table a write touches, a trigger's too) and for at most READ_KEPT seconds - another process's write is
 # seen after that, as before. Never inside a transaction open on the writer: what it read may yet be rolled back, or be from before its commit.
 _REQ = contextvars.ContextVar('taskuary_request_reads', default=None)
-# A PRESS WHOSE ACT LEAVES THE COMPUTER MAY ANSWER ONCE ITS CLAIM IS WRITTEN (server.decide `behind`): the Event its thread set here is set
-# as the act begins (SQLiteStore.outside), and the far side's answer lands on the card
-LEFT = contextvars.ContextVar('taskuary_press_left', default=None)
 READ_KEPT = 1.0
 _VOLATILE = re.compile(r"\b(?:now|random|changes|last_insert_rowid|total_changes)\b|'now'", re.I)
 
@@ -2715,7 +2712,6 @@ class SQLiteStore:
         if not (d.get('held') and self.lock._is_owned()) or d.get('sps') or self.lock._depth != 1: yield; return
         after, d['held'] = d.get('after', []), False
         if self.cx.in_transaction: self.cx.commit(); self._writes += 1
-        if (left := LEFT.get()) is not None: left.set()          # ...the claim is on the record: a press that answers at it answers now
         self._soon()
         if (held := getattr(self, '_poke_held', None)):
             self._poke_held = {}

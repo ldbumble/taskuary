@@ -35,7 +35,7 @@ class ChatFreshnessTests(unittest.TestCase):
                               'FromName': 'Robin', 'SentAt': stamp(),
                               'BodyText': 'Actually, the account works now. No need to reset it.', 'Status': 'routed'})
 
-    def test_approve_refreshes_stale_draft_and_requires_another_yes(self):
+    def test_approve_on_a_chat_that_moved_sends_nothing_writes_nothing_and_requires_another_yes(self):
         s, tid, _first, rid = self.thread()
         later = self.add_later(s, tid)
         with mock.patch.object(server, 'store', s), \
@@ -47,8 +47,8 @@ class ChatFreshnessTests(unittest.TestCase):
         self.assertTrue(data['stale'])
         self.assertFalse(data['ok'])
         self.assertFalse(send.called)
-        self.assertEqual(s.get_review(rid)['MessageId'], later)
-        self.assertIn('Glad it is working', s.get_review(rid)['DraftText'])
+        self.assertEqual(data['latest']['MessageId'], later)
+        self.assertEqual(s.get_review(rid)['DraftText'], 'ok give me 5 mins', 'no side model writes inside his press')
 
     def test_action_refresh_detects_a_message_that_lands_during_the_sync(self):
         s, tid, first, _rid = self.thread()

@@ -3,7 +3,7 @@
 A click on Approve sent whatever the draft said, or was refused with a line of text. Now a material
 change - a new inbound message on the thread, a triage update that rewrote the task - stops the
 click with an interruption the owner can act on: the new message and the triage change are shown,
-the owner's own edited text is kept for comparison rather than discarded, the draft is refreshed and
+the owner's own edited text is kept on the card, nothing is written in its place and the card
 needs a fresh yes. An unrelated arrival - an FYI triage filed with nothing to do - does not stop
 anything: invalidation follows the draft's pinned context revision and the material state of the
 thread, never a polling timestamp. A reply the owner sent outside is the missing verdict: the draft
@@ -43,21 +43,23 @@ class InterruptTests(unittest.TestCase):
             data = TestClient(server.app).post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': text, 'note': None}).json()
         return data, send
 
-    def test_a_material_new_message_interrupts_the_click_and_keeps_the_owners_edit(self):
+    def test_a_material_new_message_stops_the_click_and_no_side_model_writes_in_its_place(self):
+        """The plan check, 2026-12-10: the press on a reply the thread had moved under called a model to redraft it, its errors swallowed -
+        a second voice inside his press. It answers what changed from the store alone, sends nothing and writes nothing: the draft, the
+        message it answers and his own words stand, and what is written for what arrived is a new card."""
         s = MemoryStore(); tid, first, rid = thread(s)
         later = arrives(s, tid)
-        s.add_comment(tid, 'triage', 'agent', 'Triage: the ask now covers September as well - checklist updated.')
-        data, send = self.approve(s, rid, 'Here it is - my edited version.')
+        with mock.patch('taskuary.responder.draft_for_review', side_effect=AssertionError('a side model drafted inside his press')), \
+             mock.patch('taskuary.responder.draft_for_message', side_effect=AssertionError('a side model drafted inside his press')):
+            data, send = self.approve(s, rid, 'Here it is - my edited version.')
         self.assertFalse(data['ok']); self.assertTrue(data['stale']); send.assert_not_called()
-        it = data['interrupt']
-        self.assertEqual(it['title'], 'A new message arrived. Review it before sending.')
-        self.assertEqual(it['latest']['MessageId'], later); self.assertIn('September too', it['latest']['preview'])
-        self.assertIn('covers September', it['triage'])                                  # the relevant triage change, shown
-        self.assertEqual(it['yours'], 'Here it is - my edited version.')                  # the owner's edit, kept for comparison
-        self.assertIn('Both months', it['refreshed'])                                     # the refreshed draft, needing its own yes
+        self.assertIn('Nothing was sent', data['send_error']); self.assertIn('Your words are kept', data['send_error'])
+        self.assertEqual(data['latest']['MessageId'], later); self.assertIn('September too', data['latest']['preview'])   # what changed, from the store
+        self.assertNotIn('draft', data); self.assertNotIn('interrupt', data)
         rv = s.get_review(rid)
-        self.assertEqual((rv['Status'], rv['MessageId']), ('pending', later))
-        self.assertTrue(any('my edited version' in (c['Body'] or '') for c in s.list_comments(tid)))   # not discarded
+        self.assertEqual((rv['Status'], rv['MessageId'], rv['DraftText']), ('pending', first, 'Here it is.'), 'nothing was written over the card')
+        data2, send2 = self.approve(s, rid, None)                    # ...and his next press, what arrived shown, sends his own words
+        self.assertTrue(data2['ok'], data2); send2.assert_called_once(); self.assertEqual(s.get_review(rid)['FinalText'], 'Here it is - my edited version.')
 
     def test_on_a_task_an_agent_worked_nothing_is_rewritten_and_the_agent_is_never_told_he_pressed_redraft(self):
         """The owner, 2026-11-27: "side model should never work in agent canvas". On a task its agent worked, Send after a new message
@@ -90,25 +92,25 @@ class InterruptTests(unittest.TestCase):
             out = verdicts.decide(s, s.get_review(rid), 'approve', 'Here it is.')
         self.assertEqual((out['ok'], out.get('stale')), (False, True)); send.assert_not_called()
 
-    def test_the_previous_approval_is_never_applied_to_a_changed_draft(self):
+    def test_the_previous_approval_is_never_applied_to_a_thread_that_moved_again(self):
         s = MemoryStore(); tid, first, rid = thread(s)
         arrives(s, tid)
         data, _ = self.approve(s, rid, 'Here it is.')
         self.assertTrue(data['stale'])
         arrives(s, tid, body='And October.', at='2026-09-06 10:45:00')                     # it moved again before the second look
-        data2, send = self.approve(s, rid, data['interrupt']['refreshed'])
-        self.assertTrue(data2['stale']); send.assert_not_called()
-        data3, send3 = self.approve(s, rid, data2['interrupt']['refreshed'])               # the reviewed, current draft goes out
+        data2, send = self.approve(s, rid, 'Here it is.')
+        self.assertTrue(data2['stale']); send.assert_not_called(); self.assertIn('And October', data2['latest']['preview'])
+        data3, send3 = self.approve(s, rid, 'Here it is.')                                 # what he has now seen all of goes out, as shown
         self.assertTrue(data3['ok']); send3.assert_called_once()
 
     def test_the_reviewed_draft_goes_out_on_a_machine_whose_clock_moves_between_presses(self):
-        """The same three presses where each stamp lands a second after the last (Windows CI, 2026-11-25): the refresh's withdrawn Redraft
-        press freed its audit Id, the next press took it, and its line was refused as the first one's record changed - the Send stood unsent."""
+        """The same three presses where each stamp lands a second after the last (Windows CI, 2026-11-25): a press's audit Id was freed and
+        taken by the next press, and its line was refused as the first one's record changed - the Send stood unsent."""
         import itertools
         from datetime import datetime, timedelta
         tick = itertools.count()
         with mock.patch('taskuary.store._now', lambda: str(datetime(2026, 9, 6, 12) + timedelta(seconds=next(tick)))):
-            self.test_the_previous_approval_is_never_applied_to_a_changed_draft()
+            self.test_the_previous_approval_is_never_applied_to_a_thread_that_moved_again()
 
     def test_a_reply_the_owner_sent_outside_supersedes_the_draft_and_the_click_says_so(self):
         s = MemoryStore(); tid, first, rid = thread(s)

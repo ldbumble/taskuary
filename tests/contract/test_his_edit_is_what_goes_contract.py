@@ -409,7 +409,7 @@ def test_a_draft_refreshed_under_his_send_is_said_only_where_one_was_written_and
         if edited:
             assert rv['DraftText'] == 'Here they are.' and his_words(rv) == HIS, 'no draft was written over his words'
             assert 'Your words are kept' in out['send_error'] and 'refreshed it' not in out['send_error'], out['send_error']
-            assert out['interrupt']['yours'] == HIS and 'Both months' in out['interrupt']['refreshed'], 'the new draft is offered beside his, his to take'
+            assert 'September too' in out['latest']['preview'] and 'draft' not in out, 'what arrived is said; no draft is written inside his press'
             assert press().get('ok') and HIS.split('\n')[0] in sent[0], sent
         else:
-            assert 'Both months' in rv['DraftText'] and 'I refreshed it' in out['send_error'], (rv['DraftText'], out['send_error'])
+            assert rv['DraftText'] == 'Here they are.' and 'refreshed it' not in out['send_error'], (rv['DraftText'], out['send_error'])

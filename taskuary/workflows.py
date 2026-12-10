@@ -751,11 +751,11 @@ def land(store, t: dict, trigger: str) -> list:
     """A NEW RUN ARRIVES ON THE ROUTINE'S TASK: the last run's cards that still wait are greyed where they stand (proposals.RUN_REPLACED - his
     edits kept on them, nothing taken off), its agent told so by each card's event; a closed task is opened again by the one reopen; and the run
     is the row's arrival (store.reopened_at), as new mail on a task is. -> the review ids greyed."""
-    from . import general
+    from . import general, verdicts
     from .proposals import RUN_REPLACED
     tid = int(t['TaskId'])
     rids = [r['ReviewId'] for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (tid,))
-            if store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=RUN_REPLACED)]
+            if verdicts.settle(store, r['ReviewId'], 'superseded', None, 'taskuary', note=RUN_REPLACED)]
     if rids: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': rids, 'why': RUN_REPLACED})
     if t.get('Status') in ('done', 'dropped'): general.reopen(store, tid, 'workflow', RAN, {'trigger': trigger})
     else: store.audit('task', tid, RAN, 'workflow', 'agent', {'trigger': trigger})

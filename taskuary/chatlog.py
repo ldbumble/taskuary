@@ -1661,7 +1661,9 @@ def settle_rows(store, tid: int, line: bool = False) -> None:
         from .proposals import pass_cards
         pass_cards(store, int(tid))
     with store.lock:
-        cs = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL AND Key LIKE 'r:%'", (int(tid),)).fetchall()
+        # ...read by the store's one read (store._rows): a press settles through here three or four times, and until its log is written the
+        # cards that wait are the rows it read
+        cs = store._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL AND Key LIKE 'r:%'", (int(tid),))
         if not cs: return _promote(store, tid)
         for c in cs:
             b = json.loads(c['Body'] or '{}')

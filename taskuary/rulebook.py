@@ -448,17 +448,13 @@ NOTHING_LEFT = 'Its agent said nothing is left to do'
 
 def agent_word(store, tid) -> str | None:
     """What the agent's newest turn summary (general.SUMMARY_TYPE) leaves the owner: 'on_you' while the task waits for his input, 'nothing_left'
-    where it said so and nobody's input is awaited, '' otherwise - and None with no summary (no agent ran, or one that writes none). Where it
+    where its newest turn said so (card.met, the one reading) and nobody's input is awaited, '' otherwise - and None with no summary (no agent ran, or one that writes none). Where it
     stands is the task's one reading (taskstate.standing): Mark done is never lit over an answer still awaited (walks 14-16)."""
-    from . import general
+    from . import card, general
     from .taskstate import standing
-    try:
-        last = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == general.SUMMARY_TYPE), None)
-        summ = json.loads(last['Body']) if last else None
-    except (TypeError, ValueError, KeyError): summ = None
-    if not isinstance(summ, dict): return None
+    if not any(c.get('ActorType') == general.SUMMARY_TYPE for c in store.list_comments(int(tid), internal=True)): return None
     waits = standing(store, tid)['waits_on']
-    return 'on_you' if waits == 'you' else 'nothing_left' if summ.get('nothing_left') and waits is None else ''
+    return 'on_you' if waits == 'you' else 'nothing_left' if card.met(store, tid) and waits is None else ''
 
 
 def _recommended(store, it: dict, verbs: list | None, f: dict | None, unlit: bool = False) -> dict | None:

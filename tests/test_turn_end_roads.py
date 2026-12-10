@@ -321,3 +321,40 @@ def test_an_input_handed_to_the_agent_reads_starting_on_its_turn_row_before_the_
         assert until(lambda: seen, 10) and seen == [['starting']], f'starting before the agent has it: {seen}'
         go.set(); assert until(lambda: not turnend.starting(s, tid), 10)
     assert row(s) == ['done'], 'a hand-over no turn took is over, never left starting'
+
+
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turn_that_ended_without_its_end_turn_never_reads_as_the_turn_befores(road):
+    """The audit, 2026-12-10 (the owner: "It says things but doesn't do them"): a turn ended its job met, he asked for more, and the next turn
+    stopped on "I'll now delete..." with no end_turn. Every reader of where the job stands read the turn BEFORE's nothing_left - on the coding
+    roads all of them, on a chat the row's recommendation - so the task read "nothing is left to do", Mark done lit, over work nobody did."""
+    from taskuary import card, rulebook
+    s = MemoryStore(); tid = Factory(s).task(title='Clear the stale exports for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    with mock.patch.object(general, 'is_dock', return_value=False):
+        selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'did': 'Listed the stale exports.', 'nothing_left': True}))
+        ROADS[road](s, tid, 'The three stale exports are listed.', [])
+        assert card.met(s, tid) is True and rulebook.agent_word(s, tid) == 'nothing_left', 'its own end is read'
+        for t in ('comment', 'worker_event'): s.cx.execute(f"UPDATE {t} SET CreatedAt='2026-12-01 09:00:00' WHERE TaskId=?", (tid,))
+        ROADS[road](s, tid, "I'll now delete the three stale exports, then write to Erin.", [])
+    assert card.met(s, tid) is None, 'a turn that did not say where its job stands said nothing of it'
+    assert rulebook.agent_word(s, tid) == '', 'and nothing recommends closing on the turn before'
+
+
+def test_an_end_that_said_its_job_unmet_wakes_its_agent_once_by_the_records_alone():
+    """The same audit: end_turn said nothing_left false with nothing in front of him. The turn judge read that end and woke the agent ("still
+    waiting on..."), and turnend.owes woke it again with the fact - two prompts for one end, two answers in his chat, and a model asked what
+    the records already said. An end that says its job unmet is moved by the records, once (locked rule 3: an unmet job is one wake, never two)."""
+    s = MemoryStore(); tid = Factory(s).task(title='Clear the stale exports for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
+    woken, asked, real = [], [], hooks.judge_ended
+    sess.owned, sess.wake = True, lambda why, said='', back='': woken.append('judge') or True
+    selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'did': 'Deleted one of three.', 'nothing_left': False}))
+    try:
+        with mock.patch.object(hooks, 'judge_ended', lambda *a, **k: real(*a, **{**k, 'wait': True, 'brain': object()})), \
+             mock.patch('taskuary.llm.ask_json', lambda *a, **k: asked.append(a) or SimpleNamespace(data={'unfinished': True, 'why': 'the other two exports'})), \
+             mock.patch.object(general, 'is_dock', return_value=False), mock.patch.object(general, 'to_agent', lambda *a, **k: woken.append('records') or True):
+            sess._file('I deleted one. Next I will delete the other two.', [], time.time())
+    finally: sess.close()
+    assert woken == ['records'] and not asked, (woken, len(asked))

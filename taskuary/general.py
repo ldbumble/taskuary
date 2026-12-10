@@ -1089,11 +1089,16 @@ _WOKEN: set = set()
 # "No agent is running on this task to tell" while one was starting, and the turn that started answered past the press, so it was never said
 _STARTING: dict = {}                     # task -> [(words, heard)] for the wake now starting
 _WAKE_LOCK = threading.Lock()
+# ...AND A SUMMARY IS ITS OWN TURN'S WORD ONLY (the audit, 2026-12-10: a turn that stopped on "I'll now delete..." with no end_turn read as the
+# turn before's "nothing left" - only a chat files an answer over it, so on every coding road each reader of the job took the old end for the
+# new one): a turn that ended after it (its turn_end, filed before its own summary - turnend.file) said nothing of its job
 def _last_said(store, tid) -> tuple:
-    "The agent's newest answer or summary comment on task `tid`, and the summary itself when that is what it is: (comment|None, dict|None)."
+    "The agent's newest answer or summary comment on task `tid`, and the summary itself when that is what it is and no turn ended since: (comment|None, dict|None)."
     try:
         last = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') in (SUMMARY_TYPE, ASSISTANT_TYPE)), None)
-        return last, (json.loads(last['Body']) if last and last.get('ActorType') == SUMMARY_TYPE else None)
+        if not last or last.get('ActorType') != SUMMARY_TYPE: return last, None
+        since = store._one("SELECT 1 AS x FROM worker_event WHERE TaskId=? AND Kind='turn_end' AND CreatedAt>? LIMIT 1", (int(tid), str(last.get('CreatedAt') or '')))
+        return last, (None if since else json.loads(last['Body']))
     except (TypeError, ValueError): return last, None
 
 

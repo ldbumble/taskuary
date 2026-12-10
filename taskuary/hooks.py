@@ -628,7 +628,9 @@ def judge_ended(store, tid: int, sid: str, said: str, brain=None, wait: bool = F
     # to answer "Only you can send the email. Nothing else is needed from me"
     # ...NOR ONE WHOSE SUMMARY LEFT A STEP ON HIM (its on_you): he moves next, by the turn's own record - on the Codex road each such read was a
     # whole `codex` session of its own, started beside the turn (the walk, 2026-11-21)
-    if jobs is None and (left_for_send(summ) or on_him(summ) or checks_back(store, tid) or waits_on_him(store, tid)): return
+    # ...NOR ONE THAT SAID ITS JOB IS NOT MET (its nothing_left false): what moves it is read from the records, once (turnend.owes) - never a
+    # second wake by a reading of the same end
+    if jobs is None and (left_for_send(summ) or on_him(summ) or (summ or {}).get('nothing_left') is False or checks_back(store, tid) or waits_on_him(store, tid)): return
     key = (str(sid), hashlib.sha1(said.encode('utf-8', 'replace')).hexdigest())
     def go():
         from . import workerstate as ws

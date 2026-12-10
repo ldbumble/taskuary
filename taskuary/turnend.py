@@ -42,17 +42,18 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
             try: browserview.hand_over(store, tid, '', '', sid, sign_in=True, ended=True)
             except Exception as e: logger.warning(f'task {tid}: the sign-in it left was not raised - {e}')
         # ...A TURN THAT SAID NOTHING, OR ENDED SHORT, IS WOKEN ONCE (general.SILENT, WAKE) - never one that asks, hands him a step, or is the dock
-        woke = False
-        if (not failed and callable(getattr(s, 'wake', None)) and not asks and not signing and closing is None
-                and not general.is_dock(store.get_task(tid)) and not browserview.handing(store, tid)):
-            woke = general.woke_for_silence(s, reply, getattr(s, 'owned', False))
-            if not woke and judge:
-                general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
+        can = not (failed or asks or signing or closing is not None)
+        wakes = can and callable(getattr(s, 'wake', None)) and not general.is_dock(store.get_task(tid)) and not browserview.handing(store, tid)
+        woke = bool(wakes and general.woke_for_silence(s, reply, getattr(s, 'owned', False)))
         rid = general.file_summary(store, tid, summ, reply if answer else None)      # ...its answer and its summary, one step
         # ...AND WHAT IT OWES WAKES IT IN THE SAME FILING (CI, 2026-12-09): woken after, the chat at rest was read between its end and the wake's
         # start - over an arrival owed an answer, nothing at work
         cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
-        woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)
+        woke = woke or can and not cards and owes(store, tid, summ)
+        # ...ONE DECIDER OF AN END THAT CAME SHORT, THE RECORDS FIRST (the audit, 2026-12-10: an end that said its job unmet was read by the judge
+        # and by owes, each waking its agent - two prompts for one end, and two answers): the model reads only an end the records left unsaid
+        if wakes and judge and not woke:
+            general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     end_ = 'needs_him' if asks or signing or cards else 'working' if woke else 'done'
     ran_on(store, tid, sid, wire or road)

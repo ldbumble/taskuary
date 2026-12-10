@@ -1,5 +1,4 @@
 # gap-turns: design gaps 5 and 8 (2026-12-10)
-
 Branch `gap-turns` on `origin/card-row`. The owner (2026-12-10): "yes remove both and fix all the 7/8 items".
 
 ## Fixed (gap 5: Taskuary no longer speaks, asks or starts for a turn)
@@ -22,7 +21,7 @@ Branch `gap-turns` on `origin/card-row`. The owner (2026-12-10): "yes remove bot
 ## Tests
 - `tests/test_turn_end_roads.py::test_a_turn_ending_on_marker_text_or_a_password_page_raises_nothing_and_reads_done` (every road).
 - `tests/test_chatlog.py::test_a_cli_log_killed_mid_way_and_replayed_is_the_unbroken_run_and_a_call_is_keyed_by_its_own_id`.
-- Tests that pinned the deleted roads were deleted or cut with them (see the commit).
+- Tests that pinned the deleted roads were deleted with them (82 tests in 31 files); the wait-for-setup, peers and failure tests adapted.
 
 ## Left (not done here - honest list)
 - **BLOCKED, needs the owner: the side-model reply draft stays.** `responder.draft_reply` / `draft_for_review` / `draft_for_message` have one
@@ -31,9 +30,9 @@ Branch `gap-turns` on `origin/card-row`. The owner (2026-12-10): "yes remove bot
   the new draft beside his). Removing it means changing that test and LOCK - his to OK. The removal itself is -330 lines, tried and reverted.
 - `GeneralSession._file` keeps an unused `paths` argument and `queue_retry` a default `agent`: two locked contract tests call them so.
 - **One `chatlog_task.State`** read by every surface, and deleting `chatlog.rest`'s close of a live turn and the ~ten "at work" functions.
-- `handraise.tick`'s screen question -> request, and `browserview.left_on_signin` (no product caller now; `tests/contract/` still calls it, so
-  it stays until the owner OKs that file's change).
+- `handraise.tick`'s screen question -> request; `browserview.left_on_signin` (no product caller now, but `tests/contract/` calls it).
 - Gap 8's stored cursor per session, the card finding its call by id (`_call_of` is still "the newest open one"), and the second writer of
   the agent's words (the filed answer and its text diff).
-- Website: `TaskPage.jsx` still reads `queuedRow.retryTurn` / `setupWait` / `stopTries` (always falsy now) and the stale-send `refreshed`
-  draft; `promptmap._blocks_reply` still shows the deleted reply writer's prompt.
+- Website (no src touched, no build): `TaskPage.jsx` still reads `queuedRow.retryTurn` / `setupWait` / `stopTries`, always falsy now.
+## Net
+`git diff --shortstat origin/card-row...HEAD`: 57 files, +217 -1621 (product: 22 files, +84 -585; the rest is tests of the deleted roads).

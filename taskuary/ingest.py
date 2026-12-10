@@ -1683,10 +1683,7 @@ def same_work(store, words: str, who: str = OWNER_WORDS, skip=(), llm=None) -> i
     if fail or intent.get('degraded'): return None
     try: tid = int(intent.get('same_as'))
     except (TypeError, ValueError): return None
-    # ...and never one its agent finished (round 4, 2026-11-22: an ask to get a course approved joined the task that had only kept a fact, its
-    # turn saying nothing was left - the owner: "a new job is a new job"): what its last turn said, read off the stored summary
-    from . import general
-    if tid in skip or not joinable(store, tid, shut=False) or (isinstance(sm := general._last_said(store, tid)[1], dict) and sm.get('nothing_left')): return None
+    if tid in skip or not joinable(store, tid, shut=False): return None
     return tid
 
 
@@ -3055,7 +3052,7 @@ def _replan_pass(store, tid, msg: dict, turn: str):
     if general.handles(store.get_task(tid) or {}): _pass_general(store, tid, msg, turn)
     else:
         if isinstance(mid := msg.get('message_id'), int): _typing_turn(tid, mid)
-        general.to_agent(store, tid, turn)
+        general.to_agent(store, tid, turn, arrived=True)
 
 
 def _replan_general(store, tid, turn: str, mails=()):
@@ -3123,7 +3120,7 @@ def _continue_coding(store, tid, said: str = ''):
         row, why = _resumable_coding(store, tid)
         if not row: raise RuntimeError(why)
         if (store.get_task(tid) or {}).get('Status') not in ('open', 'waiting', 'in_progress'): store.update_task(tid, {'Status': 'in_progress'}, 'router')
-        general.to_agent(store, tid, '\n\n---\n\n'.join(x for x in (carry_on_turn(store, tid), said) if x), 'router')
+        general.to_agent(store, tid, '\n\n---\n\n'.join(x for x in (carry_on_turn(store, tid), said) if x), 'router', arrived=True)
     except Exception as e:
         logger.warning(f'coding carry-on failed for task {tid}: {e}')
         store.add_comment(tid, 'router', 'agent', f"The coding agent couldn't reopen its session by itself: {_said(e)} - Continue picks it up.")

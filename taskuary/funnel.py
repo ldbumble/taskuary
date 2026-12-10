@@ -708,20 +708,11 @@ def idle_state(store, tid, st=None) -> dict:
     if (f := st.failed): return out('failed', f"Failed - {f['sentence']}", f"failed - {f['sentence'][:1].lower()}{f['sentence'][1:]}")
     if any(r.get('Status') in ('stopped', 'failed', 'error') for r in st.runs):
         return out('left', f'{_cap(agent)} ran on this and stopped without finishing it.' + old)
-    # ...and a pty worker leaves NO run row at all - it writes a transcript on the way out, which is
-    # the very thing the task card reads to offer "Continue previous work". Only runs were consulted
-    # here, so two tasks an agent had actually worked and walked away from reported "it was handed to
-    # an agent and nothing has started it" for six hours (TQ-0588/0589, 2026-09-16: transcripts from
-    # copilot and from the coding profile, no run rows, no live session). A transcript IS proof that it ran.
-    # ...but a session that FINISHED did not leave anything: it said it was done and wrote its report, and the task came
-    # back only because somebody wrote again (TQ-1040, 2026-10-12: an agent closed its task, the reply went out, the sender
-    # answered, and the step said the agent "left without finishing" over its own finished record)
-    # ...and nothing came in since, or news_since_agent would have said so above: "Nothing has started on what came in since" was
-    # said over a batch whose session closed with nothing new on it at all (TQ-1112 shape) - the task is simply still open
-    if st.finished:
+    # ...and a pty worker leaves NO run row at all - it writes a transcript on the way out (TQ-0588/0589, 2026-09-16): a transcript IS proof
+    # that it ran. A SESSION THAT ENDED IS OVER, WHATEVER IT SAID OF ITS JOB (the owner, 2026-12-09, of "left without finishing it": "we
+    # should never ever have that"): its record is below, and the task is simply still open
+    if st.finished or st.transcript:
         return out('left', f'{_cap(agent)} finished its work - its record is below. The task is still open.' + old)
-    if st.transcript:
-        return out('left', f'{_cap(agent)} ran on this and left without finishing it.' + old)
     msg, lifted = st.inbound, False
     for r in reversed(store.message_routes(msg.get('MessageId')) or []) if msg.get('MessageId') else []:
         said = held_clause(r.get('Reason'))

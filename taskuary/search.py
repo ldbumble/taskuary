@@ -476,24 +476,21 @@ def _everything(store, q: str) -> dict:
 
 # ── WHAT EARLIER TASKS SETTLED (the owner, 2026-11-05, from Hermes' session_search: search before asking) ─────────────────────────────
 # An agent asked the owner for a vendor id, a login route or the account they prefer that an earlier task had already found. Each task's
-# ENDING is kept already - its turn summaries' `did` (general.SUMMARY_TYPE) and an agent's filed report (wrapup.REPORTS) - so this reads
+# ENDING is kept already - its turns' answers (general.ASSISTANT_TYPE) and an agent's filed report (wrapup.REPORTS) - so this reads
 # those; nothing new is stored. `loose`: the words of a task's title (any two of its longer words), not words an agent typed (all of them).
 N_OUTCOMES, OUTCOME_CHARS = 8, 320
 
 
 def _settled(row) -> str:
-    from .general import SUMMARY_TYPE
+    from .general import ASSISTANT_TYPE
     from .wrapup import report_body
-    if row['ActorType'] != SUMMARY_TYPE: return report_body(row['Body']).split('\n\nLAST MESSAGE', 1)[0]
-    try: j = json.loads(row['Body'] or '{}') or {}
-    except ValueError: return ''
-    return str(j.get('did') or j.get('about') or '') if isinstance(j, dict) else ''
+    return str(row['Body'] or '') if row['ActorType'] == ASSISTANT_TYPE else report_body(row['Body']).split('\n\nLAST MESSAGE', 1)[0]
 
 
 def outcomes(store, words, skip=None, limit: int = N_OUTCOMES, loose: bool = False) -> list:
     """Earlier tasks whose own words or ending match `words`, each with what it settled - its newest ending. Best match first, then newest;
     never the task asking (`skip`) nor one dropped as no task at all."""
-    from .general import SUMMARY_TYPE
+    from .general import ASSISTANT_TYPE
     from .routing import tokens
     ws = list(dict.fromkeys(w for w in tokens(' '.join(words) if isinstance(words, (list, tuple)) else words) if not loose or len(w) >= 4))[:8]
     if not ws: return []
@@ -502,7 +499,7 @@ def outcomes(store, words, skip=None, limit: int = N_OUTCOMES, loose: bool = Fal
     rows = store._rows(f"SELECT c.CommentId, c.TaskId, c.ActorType, c.Body, c.CreatedAt, t.Title, t.Summary, t.Status, t.ClosedAt FROM comment c "
                        f"JOIN task t ON t.TaskId=c.TaskId WHERE (c.ActorType=? OR c.Body LIKE 'AGENT REPORT%') "
                        f"AND t.Status<>'dropped' AND c.TaskId<>? AND ({' OR '.join(f'{hay} LIKE ?' for _ in ws)}) ORDER BY c.CommentId DESC LIMIT 400",
-                       (SUMMARY_TYPE, int(skip or 0), *[f'%{w}%' for w in ws]))
+                       (ASSISTANT_TYPE, int(skip or 0), *[f'%{w}%' for w in ws]))
     best = {}
     for r in rows:
         if r['TaskId'] in best: continue

@@ -501,10 +501,7 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             from .conversation import _said
             x['steps'] = _said(x['steps'])          # ...each message's opener said once
             x.pop('text', None)
-            # ...and one taken back (took_back) says so as its step: its words and their summary are no answer
-            if any(s.get('took') for s in x['steps']): x.pop('summary', None)
-            # ...nor one filed under a card that waits (its words kept with it, waits_from): its summary would say them beside the card
-            if kept.get(r['Id']): x.pop('summary', None)
+            x.pop('summary', None); x.pop('on_you_kept', None)     # ...what a turn kept from before 2026-12-09 said of its own end: never drawn
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
             # after alike: each after the step it came after in the log (`after`, None before them all) - nothing moves when the turn ends or
             # goes on writing under it after his press
@@ -514,15 +511,13 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # is written under it (step), and what the turn does after his press comes under it
             # ...each where its row says it was raised (`after`, written once as it was put: put)
             x['cards'] = [_item(k) for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
-            # ...and the gist of how the turn ended (`summary`, filed with its answer) is held with its words while its own card waits
-            if any(k['Id'] == w for k in ks): x.pop('summary', None)
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
                 if not x.get('ended') and (last := max((float(k['At']) for k in ks if k['Kind'] == 'step' and k.get('At')), default=0.)): x['ended'] = last
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything) - nor yet one whose
             # every word was written under a card that waits: it stands once he settles it (waits_from)
-            if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
+            if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('fail')): continue
         out.append(x)
     moved_past(store, out, tid)
     from .origin import QUIET_LINE, quiet
@@ -837,48 +832,8 @@ def ran(store, tid: int) -> None:
 
 
 @_safe
-def summarized(store, tid: int, body: str) -> None:
-    "A turn's summary (what it was about, what it did, what is left on him) filed after its answer: kept on that turn's own row."
-    try: sm = json.loads(body or '')
-    except ValueError: return
-    with store.lock:
-        t = store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND Body LIKE '%\"answer\"%' ORDER BY Id DESC LIMIT 1",
-                             (int(tid),)).fetchone()
-    if t: update(store, tid, t['Key'], summary=sm)
-
-
-KEPT_WAITS = 'w'                 # left_on_him's mark: settled as waiting, not yet said
-def left_on_him(store, tid: int, out: list, ask: dict = None, letters: str = None) -> None:
-    """"FOR YOU TO DO" IS THE TURN'S OWN, SAID ONCE AND KEPT (design round 5, I3, the owner's): whether a finished turn says what it left on him
-    (its summary's `on_you`) is settled the first read that can - its summary filed, its own question, letters and cards pressed, or his line
-    under it - and written on THAT turn's row (`on_you_kept`), never changed after: never grown above his reply, never moved to a later turn,
-    not said again where the turn before said the same. It stands at that turn's foot, under its cards."""
-    said = None
-    for i, x in enumerate(out):
-        if x['kind'] != 'turn' or x.get('state') in LIVE: continue
-        sm = x.get('summary') or {}
-        # ...A TURN THAT RAISED CARDS HAS THEM SAY WHAT IS ON HIM (DESIGN-FINAL 4b, facts from the app): each card, its "1 of 2" and its "Sent"
-        # are the app's, true as they stand - the agent's "Press Send on the notes" outlived both presses (the real-Claude walk, 2026-11-19)
-        mine = [str(s) for s in sm.get('on_you') or [] if str(s).strip()] if not sm.get('nothing_left') and not x.get('cards') else []
-        was = x.get('on_you_kept')
-        if was in (None, KEPT_WAITS):
-            waits = (ask and ask.get('turn') == x['id']) or letters == x['id'] or any(c.get('status') == 'pending' for c in x.get('cards') or [])
-            under = any(y['kind'] in ('line', 'arrival') for y in out[i + 1:])
-            if waits and not under:
-                if was is None: update(store, tid, x['id'], on_you_kept=KEPT_WAITS); x['on_you_kept'] = KEPT_WAITS      # ...this read's item as the next read's
-                continue
-            if not sm and len(out) == i + 1: continue
-            # ...SETTLED FROM WHAT IS STILL OWED (the real walk, 2026-11-19: "Press Send on the notes to Erin and Marcus" drawn under one sent and
-            # one not-sent card): a turn that waited on his press or answer left THAT on him - its cards and question say it, and once they are
-            # settled nothing of it is owed; its to-do is never drawn late over what is done
-            was = '1' if mine and mine != said and not waits and was != KEPT_WAITS else ''
-            update(store, tid, x['id'], on_you_kept=was); x['on_you_kept'] = was
-        if was and was != KEPT_WAITS: x['on_you'], said = True, mine
-
-
-@_safe
 def left_note(store, tid: int, at_work: bool) -> None:
-    """A CODING RUN THAT LEFT WITHOUT FINISHING SAYS SO IN ITS CHAT, WHERE IT HAPPENED (no dead ends - the owner's rule 4): the task's own idle
+    """A CODING RUN THAT FAILED OR WAS STOPPED SAYS SO IN ITS CHAT, WHERE IT HAPPENED (no dead ends - the owner's rule 4): the task's own idle
     sentence (funnel.idle_state, the one its rail row reads) appended once under the turn it left after, and kept there when the run is taken up
     again - a later leaving is a line of its own under its own turn."""
     from . import codingchat, funnel, general, taskstate, terminal
@@ -889,18 +844,9 @@ def left_note(store, tid: int, at_work: bool) -> None:
     if task.get('Status') == 'in_progress' and terminal._turn_cut(store, int(tid)): return
     t = _newest_turn(store, tid)
     st = taskstate.task_state(store, tid=int(tid))
-    if st.finished or (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return
+    if not st.left or st.finished or (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return
     # ...and a run the log holds no turn of (its session's own record only - a CLI it never read) says it too, at the foot: never silent
     put(store, tid, 'note', f"n:left:{t['Key'] if t else 'run'}", {'text': idle['line']}, src='idle')
-
-
-@_safe
-def made_late(store, tid: int, text: str) -> None:
-    """WHAT TASKUARY DID FOR A TURN'S CALL THAT NEVER REACHED IT IS SAID UNDER THAT TURN (walk 18, L4b): restarted mid-turn, the agent wrote its
-    check-back was "not scheduled" while the chip beside it read "Checks back Thu 7 AM" - the call was made as the turn filed
-    (agenttools.made_late). The app's fact stands under the agent's words, once a turn - written once its answer has ended it."""
-    t = _newest_turn(store, tid)
-    put(store, tid, 'note', f"n:late:{t['Key'].split('+')[0] if t else 'run'}", {'text': text}, src='late')
 
 
 @_safe
@@ -1146,19 +1092,6 @@ def flush(store, tid: int) -> None:
             for r in list(f.get('dirty') or ()): _put(store, tid, sid, f, r)
 
 
-def opened_only(store, tid: int) -> bool:
-    "Did the newest turn of task `tid` say its words only BEFORE its work (turnend.opening)?"
-    return turnend.opening(_newest_steps(store, tid))
-def _newest_steps(store, tid: int) -> list:
-    "The steps of task `tid`'s newest turn, its held-back words written first (flush)."
-    if not store or not tid: return []
-    flush(store, tid)
-    with store.lock:
-        t = _newest_turn(store, tid)
-        return [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id", (t['Id'],))] if t else []
-
-
-# ── HOW MUCH OF THE WORK IS SHOWN: the one place the detail setting is applied ──────────────────────────────────────────────────────────
 LEVELS = ('summary', 'steps', 'everything')
 SETTING = {'coding': 'chat_detail_coding', 'other': 'chat_detail_other'}
 SHIPPED = {'coding': 'everything', 'other': 'summary'}
@@ -2246,21 +2179,9 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         # ...a plain question only: a chooser's picks and a sign-in's or a hand-over's own line are drawn whatever the turn said
         mine = not ask.get('choices') and ask.get('ask', 'question') == 'question' and said(on)
         ask = {**ask, 'turn': on['id'], **({'said': True} if at or mine else {})}
-    # ...A SUMMARY KEPT UNDER A CARD THAT WAITED DRAWS NOTHING (agenttools end_turn, `held`): its facts stay on the turn's row, its words off the chat
-    for t in turns:
-        if isinstance(t.get('summary'), dict) and t['summary'].get('held'): t['summary'] = {k: v for k, v in t['summary'].items() if k not in ('about', 'did', 'on_you', 'name')}
-    # ...AND WHAT WAITS ON HIM IS THE MOVE, ONE RULE: no Try again a turn's summary asked for stands where the move is his - under its own
-    # question (the walk, 2026-11-21: a two-way question with only "Try again" under it, which answered neither), beside a card that waits, a
-    # failed one's own Try again too (walk 28: a turn's Try again stood under a failed post, and re-ran the turn, never the post), or under a
-    # turn that left steps on him (a replay, 2026-12-09: it ended on "once you apply it, I go on", and Try again would run the blocked work again)
-    for t in turns:
-        if isinstance(sm := t.get('summary'), dict) and sm.get('retry') and ((ask or {}).get('turn') == t['id'] or any(str(o).strip() for o in sm.get('on_you') or [])
-                                                                             or card.waiting(store, tid, asks=False)):
-            t['summary'] = {k: v for k, v in sm.items() if k != 'retry'}
     # ...the turn whose letter waits for his Send (the page hangs the letters' block there), never one at work
     letters = next((x['id'] for x in reversed(turns) if x.get('state') not in LIVE
                     and any(c.get('status') == 'pending' and c.get('what') in (*DRAFTS, 'slot') for c in x.get('cards') or [])), None)
-    left_on_him(store, tid, out, ask, letters)
     lv = codingchat._live(tid)
     now = bool(at_work and pend and lv is not None and getattr(lv, 'steerable', lambda: False)())
     later = LATER if at_work and any(p['kind'] == 'line' for p in pend) and not getattr(live, 'hears_mid_turn', lambda: True)() else ''

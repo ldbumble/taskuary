@@ -1,6 +1,6 @@
 """HOW A TURN ENDS, ON EVERY ROAD (the owner, 2026-12-02: "let's fix the core duplicates"). A chat (general._file), a coding session over ACP
 (acpcoding._idle says its Stop) and a CLI in a pane (its Stop hook) each filed a turn's end its own way: the chat read its question and its
-sign-in, a coding turn neither, a pane not its end_turn. They are adapters now: `file` its end, `cut` a stopped or failed turn, `stop` his x,
+sign-in, a coding turn neither. They are adapters now: `file` its end, `cut` a stopped or failed turn, `stop` his x,
 `close_row` the end of its row in the chat."""
 import json, threading, time, weakref
 from loguru import logger
@@ -10,23 +10,21 @@ STOPPED_AT: dict = {}      # task id -> when his Stop was heard on the turn at w
 _STOP_LOCK = threading.Lock()
 
 
-def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None, *, s=None, drafted: str = '', worded: bool = False,
-         none_said: str = '', closing=None, answer: bool = False, judge: bool = False, failed: bool = False, t0: float = None, jobs=None, wire: str = '') -> dict:
-    """File one turn's end on task `tid` - the same rows whatever `road` ('api', 'acp', 'hook') ran it. `s`: its session (else by `sid`);
-    `drafted`: a letter this answer wrote; `worded`: it asks with the marker; `none_said`: its words where it said none; `closing`: its close
-    marker's sentence; `answer`: its words are filed as the task's answer (a chat's - a coding road's are its record); `judge`: one that ended
-    short is read by the turn judge; `failed`: said, never woken; `wire`: the wire it ran on where `road` names its kind of session (a chat's 'api' on ACP or a kept CLI: ran_on).
-    -> {end: needs_him|done|working, filed, cards, reply, summ}."""
-    from . import browserview, card, chatlog, general, hooks, selfclose, terminal, workerstate as ws
-    s = s if s is not None else terminal.SESSIONS.get(sid)
-    reply, summ = general.read_summary(store, tid, general.with_marks(tid, reply), drafted)        # its marks: end_turn's summary
-    reply = general.could_not(s, reply or none_said) if s is not None else reply or none_said     # its silence's question, after a wake
+def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None, *, s=None, worded: bool = False,
+         none_said: str = '', closing=None, answer: bool = False, t0: float = None, wire: str = '') -> dict:
+    """File one turn's end on task `tid` - the same rows whatever `road` ('api', 'acp', 'hook') ran it. THE AGENT'S OWN LOOP RAN THE TURN (the
+    owner, 2026-12-09): it ended when its model stopped, its last words are its answer, and nothing here reads whether its job is met or
+    starts another turn. `s`: its session (else by `sid`); `worded`: it asks with the marker; `none_said`: its words where it said none;
+    `closing`: its close marker's sentence; `answer`: its words are filed as the task's answer (a chat's - a coding road's are its record);
+    `wire`: the wire it ran on where `road` names its kind of session (a chat's 'api' on ACP or a kept CLI: ran_on).
+    -> {end: needs_him|done, filed, cards, reply}: needs_him where a question, a sign-in or a card waits on him - a fact - else done."""
+    from . import browserview, card, chatlog, general, selfclose, workerstate as ws
+    reply = selfclose.without_summary(reply).strip() or none_said
     reply, asks = selfclose.asked_inline(reply) if worded else (reply, [])
     reply = selfclose.unmark(reply) or closing or ''
     # ...ITS END AND ITS WORDS ARE ONE FILING (chatlog.ending): the chat is not at rest between the two, so its turn is never closed without them
     with chatlog.ending(store, tid):
         try:
-            general.summary_ends(store, tid, summ, asks)
             ws.record(store, tid, sid, 'turn_end', text=reply[:4000], source=road, asks=bool(asks))
             # ...each question one group, a button each for the choices it offered (walk 13): his press is his answer as his next line
             g = ws.group_key(f'{sid}:' + '|'.join(q for q, _ in asks)) if len(asks) > 1 else None
@@ -41,55 +39,13 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
         if signing:
             try: browserview.hand_over(store, tid, '', '', sid, sign_in=True, ended=True)
             except Exception as e: logger.warning(f'task {tid}: the sign-in it left was not raised - {e}')
-        # ...A TURN THAT SAID NOTHING, OR ENDED SHORT, IS WOKEN ONCE (general.SILENT, WAKE) - never one that asks, hands him a step, or is the dock
-        woke = False
-        if (not failed and callable(getattr(s, 'wake', None)) and not asks and not signing and closing is None
-                and not general.is_dock(store.get_task(tid)) and not browserview.handing(store, tid)):
-            woke = general.woke_for_silence(s, reply, getattr(s, 'owned', False))
-            if not woke and judge:
-                general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
-        rid = general.file_summary(store, tid, summ, reply if answer else None)      # ...its answer and its summary, one step
-        # ...AND WHAT IT OWES WAKES IT IN THE SAME FILING (CI, 2026-12-09): woken after, the chat at rest was read between its end and the wake's
-        # start - over an arrival owed an answer, nothing at work
+        rid = general.file_answer(store, tid, reply) if answer else None
         cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
-        woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
-    end_ = 'needs_him' if asks or signing or cards else 'working' if woke else 'done'
     ran_on(store, tid, sid, wire or road)
-    return {'end': end_, 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
+    return {'end': 'needs_him' if asks or signing or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
 
 
-def owes(store, tid: int, summ) -> bool:
-    """A TURN THAT ENDED OVER WHAT IT OWES IS WOKEN ONCE WITH IT (walk 2, 2026-12-07: his line set the reply aside, end_turn failed with the fact
-    and the way on, and the agent stopped - the reply never went, and nothing moved): with nothing waiting on him, what agenttools.owed reads
-    goes to its agent as a press's word does (events.note `wake`, general.to_agent) - each set of facts once, so a turn that ends over the same
-    again wakes nobody, and the task reads waiting on him with it (taskstate._left). `summ`: its end_turn's, whose job met excuses a set-aside card."""
-    import hashlib
-    from . import agenttools, events, general
-    # ...AND A JOB IT SAID IS UNMET WITH NOTHING THAT MOVES IT (the replay of real tasks, 2026-12-09: nothing_left false, its steps left on him
-    # only as words - no card, question or check-back - and its turn read done, nothing lit and nothing running): agenttools.unlit's fact, the
-    # same way - once for the steps it left him, so the same end again wakes nobody and the task reads waiting on him (taskstate._left)
-    summ = summ if isinstance(summ, dict) else {}
-    o = [x['fact'] for x in agenttools.owed(store, tid, met=summ.get('nothing_left') is True)]
-    said = '\n'.join(o) or (summ.get('nothing_left') is False and agenttools.unlit(store, tid).strip())
-    if general.is_dock(store.get_task(tid)) or not said: return False
-    key = said + ('' if o else json.dumps(summ.get('on_you') or [], ensure_ascii=False))
-    if events.add(store, tid, 'note', key=f"owed:{hashlib.sha1(key.encode('utf-8')).hexdigest()[:16]}", text=said, wake=True) is None: return False
-    start(store, tid)               # ...its turn's row goes straight on to the wake's, starting: never a beat at rest between the two, on any road
-    try: ok = bool(general.to_agent(store, tid, '', 'taskuary', pressed=True))
-    except Exception as e: ok = logger.warning(f'task {tid}: what it owes did not wake its agent - {e}') or False
-    if not ok: unstart(store, tid)
-    return ok
-
-
-def opening(steps: list) -> bool:
-    """Did a turn of `steps` say its words only BEFORE its work - nothing after its first step (its own plumbing, conversation.machinery, is no
-    step)? Then those words are its opening - "I'll check..." - and no answer. Words after work began are what it found, wherever its card
-    and its end_turn come after them (words first, the card at the turn's end). False for a turn that did no work: its words are all of it."""
-    from .conversation import machinery
-    began = next((i for i, s in enumerate(steps) if s.get('k') == 'tool' and not machinery(s)), None)
-    return began is not None and not any(_spoken(s) for s in steps[began + 1:])
-def _spoken(s: dict) -> bool: return s.get('k') == 'said' and bool(str(s.get('text') or '').strip())
 def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:
     "The files the turn filed as answer `rid` wrote, kept as it left them; the tasks sharing them told; its steps kept under it."
     from . import outputs, sessionrecord, sharedfiles

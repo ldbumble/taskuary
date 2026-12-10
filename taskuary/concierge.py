@@ -4392,7 +4392,6 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
     # ...and a file he attached is the task's own, in its folder, named there (outputs.take_in_ask - New's own road too)
     from . import outputs
     files = outputs.take_in_ask(store, tid, actor)
-    general.own_title(store, tid, words)            # ...called by his words, until its agent names it (general.take_name)
     # A task the owner creates in the Assistant deserves the same concrete list surface as work
     # triage creates from an incoming ask. With no checklist the card rendered Summary as a banner,
     # then rendered the identical own-message below it; there was no box and the ask appeared three
@@ -4633,7 +4632,7 @@ _OPS = {'coding_agent': ('task.create_from_message', True), 'regular_agent': ('t
         # ...ending the session SETTLES the table, as AUTO below already says it does: it stayed False, so the walk held the same
         # item with the same button after it ran and the owner was stuck on it (2026-09-28: "it should just move to next")
         'stop_agent': ('agent.stop', True), 'rerun': ('report.rerun', True), 'report_off': ('report.pause', True), 'continue': ('agent.continue', False),
-        # the slipped card's answers (spec 2026-10-12): each settles the item - a chase is the task's agent's, woken by lateness (checkback.late)
+        # the slipped card's answers (spec 2026-10-12): each settles the item - a chase is the task's agent's card
         'let_go': ('task.let_go', True), 'elsewhere': ('task.elsewhere', True),
         'test_connection': ('connection.test', False), 'split': ('task.split', False),
         # a meeting's Prepare: a researcher on its people and subject, reading the saved mail - the meeting stays on the table

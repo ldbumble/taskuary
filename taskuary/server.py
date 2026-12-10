@@ -1569,7 +1569,7 @@ def create_task(body: TaskBody):
     if 'Files' in fields: fields['Files'] = prompt_images(fields['Files'])
     # A TITLE IS A LINE, NOT THE ASK (TQ-1215, the owner: "task name is 300 words. it should be limited"): + New filed its whole request
     # as the title. Cut at a word the way the assistant's own tasks are; the words as typed stay the Summary.
-    # ...and a title that is his words is made by the one road (general.title_of) and marked his, so its agent may name it (take_name)
+    # ...and a title that is his words is made by the one road (general.title_of)
     from . import general
     words = fields.get('Summary') or fields['Title']
     his = general.title_of(fields['Title']) == general.title_of(words)
@@ -1577,7 +1577,6 @@ def create_task(body: TaskBody):
         fields = {**fields, 'Title': general.title_of(fields['Title']), **({'Summary': words} if len(fields['Title']) > 120 else {})}
     # made by the owner on the page: an ask from the desktop once an agent works it (asks.py)
     tid = store.create_task({**fields, 'AskedVia': 'desktop', 'OriginBase': 'owner'}, ACTOR)
-    if his: general.own_title(store, tid, words)
     # ...and a file attached in New is the task's own, in its folder - named under attachments/, its agent's Read was refused (2026-11-17)
     from . import outputs
     outputs.take_in_ask(store, tid, ACTOR)
@@ -2112,7 +2111,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
         except ValueError as e: raise HTTPException(422, str(e))
     if kind in ('task.let_go', 'task.elsewhere'):
         # THE SLIPPED ANSWERS (spec 2026-10-12): each is an outcome. The item is the rail's card (a person's step, or a thread with a follow-up
-        # on it); the person is its `who_email`, the ledger's key. A chase is no answer here: lateness wakes the task's agent (checkback.late),
+        # on it); the person is its `who_email`, the ledger's key. A chase is no answer here: the nudge is the task's agent's card,
         # and the agent raises the nudge as its card (the owner, 2026-11-27: "side model should never work in agent canvas")
         # ...never `assistant` here: imported in this function it is a local name of all of it (the button stress, 2026-11-02)
         from . import funnel, outcomes, rulebook

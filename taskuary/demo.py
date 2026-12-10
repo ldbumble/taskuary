@@ -770,10 +770,9 @@ def seed_set_ups(store, f):
     from .ingest import INVITE_JOB
     def say(tid, mins, actor, typ, body):
         cid = store.add_comment(tid, actor, typ, body); store._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (_at(mins), cid)); return cid
-    # A TURN WHOSE CARD WAITS HAS SAID NOTHING YET, as a real one stands (agenttools end_turn: its summary kept `held`, its words off the chat) -
-    # the screen rules' first run, 2026-12-06: two seeded turns stood with their words beside a card that waited, which no agent's turn does
-    def held(tid, mins, summ):
-        cid = say(tid, mins, 'assistant', general.ASSISTANT_TYPE, ''); say(tid, mins - .01, 'assistant', general.SUMMARY_TYPE, json.dumps({**summ, 'held': True})); return cid
+    # A TURN WHOSE CARD WAITS HAS SAID NOTHING YET, as a real one stands (its call is held at the card) - the screen rules' first run,
+    # 2026-12-06: two seeded turns stood with their words beside a card that waited, which no agent's turn does
+    held = lambda tid, mins: say(tid, mins, 'assistant', general.ASSISTANT_TYPE, '')
     if (iv := SET_UPS.pop('invite', None)):
         t, mid, c, (who, email) = iv['task'], iv['mid'], iv['cal'], iv['who']
         free = calwrite.free_slots(store, 60, date.fromisoformat(c['start'][:10]), None, avoid=(c['start'], c['end']), events=agenda())[0]
@@ -789,24 +788,18 @@ def seed_set_ups(store, f):
         came = (datetime.now() - datetime.strptime(str(store.get_message(mid)['SentAt']), '%Y-%m-%d %H:%M:%S')).total_seconds() / 60
         store._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (_at(came), mid)); store._exec('UPDATE route SET CreatedAt=? WHERE MessageId=?', (_at(came), mid))
         say(t, came - 1, general.BRIEF_ACTOR, general.USER_TYPE, INVITE_JOB.format(line=f"{who} invited you to {c['subject']}, {iv['at']}"))
-        summ = {'about': f"{who} invited you to the {c['subject']}, {iv['at']}.",
-                'did': f"Checked your calendar: it {iv['clash']}. The first free hour after it is **{at}**, so I set up a new time with a short note - "
-                       'or accept or decline it instead.', 'drafted': [{'review': rv}]}
-        cid = held(t, came - 2, summ)
+        cid = held(t, came - 2)
         store.snap_draft(rv, cid)
     if (sh := SET_UPS.pop('share', None)):
         t = sh['task']; gail = store.list_messages(t)[0]
         # ...his word after the dashboard was built, and the turn it started: its card, nothing said yet
         say(t, 285.2, 'owner', general.USER_TYPE, 'Share it with Gail on Teams.')
-        summ = {'about': 'Gail asked for vendor spend as a dashboard; you asked to share it with her on Teams.', 'did': 'Set up the dashboard to share with Gail on Teams.'}
-        cid = held(t, 285.1, summ)
+        cid = held(t, 285.1)
         rv = f.review(t, gail['MessageId'], kind='draft_reply', reason='the dashboard Gail asked for, to share with her',
                       Deliver=json.dumps({'share': {'report': sh['report'], 'title': sh['title'], 'to': 'Gail Moreno'}}),
                       draft=f"Hi Gail - vendor spend is a dashboard now, refreshed every Monday at 7:00. The last 7 days came to ${sh['last']:,.0f}; "
                             f"Alvarez Supply is the biggest vendor at {sh['alvarez']:.0%} of all spend. Top vendors and categories are on it too.")
         store._exec('UPDATE review SET CreatedAt=? WHERE ReviewId=?', (_at(285.0), rv))
-        turn = next(x for x in reversed(store.list_comments(t, internal=True)) if x.get('ActorType') == general.SUMMARY_TYPE)
-        store._exec('UPDATE comment SET Body=? WHERE CommentId=?', (json.dumps({**json.loads(turn['Body']), 'drafted': [{'review': rv}]}), turn['CommentId']))
         store.snap_draft(rv, cid)
 
 
@@ -1061,7 +1054,7 @@ def seed(store) -> int:
 # ── a day of the general agent's work, finished (the owner, 2026-11-05: "make the general agent fake data showing results like LinkedIn
 # posts, all false data but showing what Taskuary can do") ──────────────────────────────────────────────────────────────────────────────
 # The demo has no AI, so nothing here runs: every turn is written out as the chat files it - the mail that came in on the right, the
-# agent's answer on the left with its three parts (general.SUMMARY_TYPE), and what it set up for one press: a LinkedIn post with its chart,
+# agent's answer on the left with its words, and what it set up for one press: a LinkedIn post with its chart,
 # a reply with a workbook on it, a dashboard, an invoice paid on a vendor's site. Each thread is a believable morning's ask with figures that add up.
 SITES_OT = (('Lakeview', 412, 14830, 380, 13680), ('Riverside', 288, 10080, 301, 10540), ('Fairhaven', 596, 22350, 452, 16950),
             ('Oak Ridge', 174, 5920, 190, 6460), ('Millbrook', 351, 12640, 333, 11990))      # site, Sep hours, Sep cost, Aug hours, Aug cost
@@ -1145,11 +1138,9 @@ def seed_scripts(store, f) -> int:
                          'low? Save them somewhere I can pick them up.', sent_at=_at(95), conversation_id='email:demo-scripts')
     store._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (_at(95), mid))
     store._exec('UPDATE route SET CreatedAt=? WHERE RouteId=?', (_at(95), f.route(mid, tid, 'create', 'an ask an agent can work through')))
-    summ = {'about': 'Ray wants a nightly copy of the shared drives and a check for volumes running low.',
-            'did': 'Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup '
-                   'volume; `check-disk.ps1` lists any volume under 15% free.'}
-    for actor, typ, body, mins in ((general.BRIEF_ACTOR, general.USER_TYPE, AGENT_BRIEF, 94.5), ('assistant', general.ASSISTANT_TYPE, summ['did'], 80),
-                                   ('assistant', general.SUMMARY_TYPE, json.dumps(summ), 79.99)):
+    did = ('Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup '
+           'volume; `check-disk.ps1` lists any volume under 15% free.')
+    for actor, typ, body, mins in ((general.BRIEF_ACTOR, general.USER_TYPE, AGENT_BRIEF, 94.5), ('assistant', general.ASSISTANT_TYPE, did, 80)):
         cid = store.add_comment(tid, actor, typ, body); store._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (_at(mins), cid))
     return 1
 
@@ -1169,15 +1160,12 @@ def seed_agent_day(store, f) -> int:
         stamp('message', 'MessageId', mid, mins)
         stamp('route', 'RouteId', f.route(mid, tid, 'attach' if why == 'same' else 'create', why or 'an ask an agent can work through'), mins)
         made += 1; return mid
-    def said(tid, mins, kind, body, summary=None):
-        # a turn that ended in its summary IS that summary on the chat (GeneralWorkspace AssistantMessage): its words are the summary's
-        # `did`, as general._file files a reply that was only its summary block - the agent's longer prose is not drawn twice
-        if body is None: body = summary['did']
+    def said(tid, mins, kind, body, turn=None):
+        # a turn's last words are its answer (`turn`: what it did, then what it leaves on him - in words)
+        if body is None: body = '\n\n'.join([turn['did'], *turn.get('on_you', [])])
         actor, typ = {'brief': (general.BRIEF_ACTOR, general.USER_TYPE), 'owner': ('owner', general.USER_TYPE),
                       'turn': ('assistant', general.ASSISTANT_TYPE)}[kind]
         cid = store.add_comment(tid, actor, typ, body); stamp('comment', 'CommentId', cid, mins)
-        if summary is not None:
-            stamp('comment', 'CommentId', store.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary)), mins - .01)
         return cid
     for key, (who, email, channel, subject, body, mins) in AGENT_DAY.items():
         tid = tids[key] = f.task(title=subject, status='in_progress', kind='general', source=channel, Assignee='agent:general')
@@ -1278,7 +1266,6 @@ def seed_agent_day(store, f) -> int:
                  '(about $8,100 a year at half take-up). [spendly.example/pay](https://spendly.example/pay)\n'
                  '- **ShiftCash** - a pay card, free to both sides, but it needs a new bank file every pay run. '
                  '[vendor.example/shiftcash](https://vendor.example/shiftcash)', 'on_you': [ask]})
-    store.set_on_you(t, [ask], 'assistant')
 
     # 5. THE OWNER ANSWERED THE THREAD THEMSELVES: the agent sees it, and recommends closing - it never closes the task
     t = tids['renewal']

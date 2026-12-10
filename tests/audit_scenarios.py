@@ -528,16 +528,11 @@ def on(*backends):
 ASK = '[[TASKUARY-ASK]]'
 
 
-# ...a turn whose card's Send is all that is left says so as it ends (agenttools end_turn): his Send wakes nobody (general.approved), and the
-# agent's own "nothing left" is what lights Mark done once it went (rulebook._recommended, the owner 2026-11-15) - never his reply alone
-DONE_AT_SEND = ('end_turn', {'did': 'The reply waits for your Send.', 'nothing_left': True})
-
-
 def a_question_answered(r: Run):
     "(a) A colleague asks a question -> the agent's reply card -> Send -> its card says it went, and no turn says it again (general.approved)."
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'title': 'Erin asks if you are free Tuesday'}, body='Are you free Tuesday at 3 for the budget review?')
     r.turn('I checked your calendar: Tuesday 3pm is free. The reply to Erin waits for your Send.',
-           ('propose_reply', {'text': 'Hi Erin - yes, Tuesday at 3 works.'}), DONE_AT_SEND)
+           ('propose_reply', {'text': 'Hi Erin - yes, Tuesday at 3 works.'}))
     r.send()
     assert r.quiet(label='sent: its card says it went'), 'a Send of his words with no step after it wakes nobody'
 
@@ -555,7 +550,7 @@ def b_email_rewritten(r: Run):
     r.type('make it shorter and say the totals are up 4%')
     r.turn("Shorter, with the totals - it takes the first one's place and waits for your Send.",
            ('propose_email', {'to': PAULA, 'subject': 'October report', 'text': 'Paula - October report attached; totals are up 4%. Alex',
-                              'attach': ['october-report.pdf'], 'replaces': str(first)}), DONE_AT_SEND)
+                              'attach': ['october-report.pdf'], 'replaces': str(first)}))
     r.send()
     assert r.quiet(label='sent: its card says it went'), 'a Send of his words with no step after it wakes nobody'
 
@@ -576,7 +571,7 @@ def c_bug_pushed(r: Run):
     r.at_work(fix, ('propose_land', {'how': 'push', 'why': 'the refund fix, one commit on master'}))
     assert 'your own `git push`' in r.results[-1], r.results[-1]
     r.turn('Fixed in totals.py: a refund no longer adds tax. The reply to Ray waits for your Send.',
-           ('propose_reply', {'text': 'Hi Ray - fixed: refunds no longer add tax. It is live on master.'}), DONE_AT_SEND)
+           ('propose_reply', {'text': 'Hi Ray - fixed: refunds no longer add tax. It is live on master.'}))
     r.send()
     assert r.quiet(label='sent: its card says it went'), 'a Send of his words with no step after it wakes nobody'
 
@@ -606,7 +601,7 @@ def e_three_asks(r: Run):
            ('todos', {'add': ['Send Gail the Q3 totals', 'Book room 4 for Thursday', 'Pick the vendor']}))
     r.type('Payworth')
     r.turn('The reply to Gail with all three answers waits for your Send.',
-           ('propose_reply', {'text': 'Hi Gail - Q3 totals: 1.2M. Room 4 is booked for Thursday. We go with Payworth. Alex'}), DONE_AT_SEND)
+           ('propose_reply', {'text': 'Hi Gail - Q3 totals: 1.2M. Room 4 is booked for Thursday. We go with Payworth. Alex'}))
     r.send()
     assert r.quiet(label='sent: its card says it went'), 'a Send of his words with no step after it wakes nobody'
 
@@ -626,7 +621,7 @@ def g_invite_clash(r: Run):
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'title': 'Budget sync invite'}, subject='Invitation: Budget sync', body='Join us',
              invite=True, cal=r.invite, mail_meta={'invite': True, 'cal': r.invite})
     r.turn('It clashes with the Budget review at 2pm; the card proposes 4pm instead and waits for your press.',
-           ('answer_invite', {'answer': 'propose', 'note': 'I am in the budget review then - would 4pm work?'}), DONE_AT_SEND)
+           ('answer_invite', {'answer': 'propose', 'note': 'I am in the budget review then - would 4pm work?'}))
     r.send()
     assert r.quiet(label='sent: its card says it went'), 'a Send of his words with no step after it wakes nobody'
 
@@ -713,7 +708,7 @@ def j_answered_outside(r: Run):
     assert [(c['passed'], c['turn']) for c in r.cards()] == [(True, 0)], r.cards()
     r.turn('I see you answered Erin yourself - nothing left on the venue.')
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'refines': False}, body='Great - and what time does it open?', label='Erin writes again')
-    r.turn('The reply about the opening time waits for your Send.', ('propose_reply', {'text': 'It opens at 9am.'}), DONE_AT_SEND)
+    r.turn('The reply about the opening time waits for your Send.', ('propose_reply', {'text': 'It opens at 9am.'}))
     r.send()
     assert r.quiet(label='sent: its card says it went'), 'a Send of his words with no step after it wakes nobody'
 
@@ -726,7 +721,7 @@ def k_send_fails(r: Run):
     r.send(label='send - it fails')
     # ...ITS AGENT IS WOKEN WITH THE FAILURE AT ONCE (general.failed, the owner 2026-11-16: "at least hand back to agent so we are not left
     # hanging"): no line of his is needed to move it. A send that did not go still waits for its Send (general.NOT_GONE), so it says why
-    r.turn('It did not go: the mail server refused it (550 relay denied). The reply still waits above - press Send once the mailbox is fixed.', DONE_AT_SEND)
+    r.turn('It did not go: the mail server refused it (550 relay denied). The reply still waits above - press Send once the mailbox is fixed.')
     r.send(label='send again - it goes')
     assert r.quiet(label='sent: its card says it went'), 'a Send of his words with no step after it wakes nobody'
 
@@ -862,7 +857,7 @@ def w_owed_answer(r: Run):
     assert r.quiet(label='her mail waits by the box while the reply waits'), f'{r.backend}: nothing wakes the agent while its card waits'
     assert r.s.get_review(old)['Status'] == 'pending', f"{r.backend}: her mail moves nothing past the reply: {r.s.get_review(old)['Status']}"
     r.send(old)
-    prompt = r.at_work(('propose_reply', {'text': 'Hi Gail - none of the caterers has written back yet.'}), DONE_AT_SEND)
+    prompt = r.at_work(('propose_reply', {'text': 'Hi Gail - none of the caterers has written back yet.'}))
     assert 'did you hear back' in prompt, f'{r.backend}: the turn after his Send hears her second mail: {prompt[-1500:]!r}'
     r.answer('The options went; one more reply to Gail: no caterer has answered yet.')
     r.send()

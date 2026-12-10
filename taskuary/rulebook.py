@@ -20,7 +20,7 @@ from loguru import logger
 from . import buttons, concierge, words
 
 RULES = words.ADVICE_RULE
-CHASE_DAYS = 3           # a wait past 3 working days is late (waiting_late): its agent is woken to chase (checkback.late)
+CHASE_DAYS = 3           # a wait past 3 working days is late (waiting_late)
 # a failure is the fact whatever is lit: its sentence stands on the strip beside it (decide)
 FAILED = frozenset({'failed', 'failed_cause', 'report_failed'})
 EV = '_evidence'         # a fact's own ids (usual.py), carried beside the line's facts and handed on as the decision's evidence
@@ -441,25 +441,6 @@ def facts(store, item: dict, verbs: list) -> dict:
 # is left (or, for an agent that writes no summary, where its own last word ended the work). Everything else - a late wait, work unpushed, a stopped agent, an ask nobody took, a duplicate - fills nothing: what to do
 # next is the task's agent's to suggest, on its own card.
 QUIET = frozenset({'closed', 'working', 'agent_asking'})
-# an answer owed to the owner gone late: its agent is woken once to draft the chase (checkback.late)
-LATE = frozenset({'waiting_late', 'waiting_overdue', 'waiting_late_usual', 'goal_late', 'watch_quiet'})
-NOTHING_LEFT = 'Its agent said nothing is left to do'
-
-
-def agent_word(store, tid) -> str | None:
-    """What the agent's newest turn summary (general.SUMMARY_TYPE) leaves the owner: 'on_you' while the task waits for his input, 'nothing_left'
-    where it said so and nobody's input is awaited, '' otherwise - and None with no summary (no agent ran, or one that writes none). Where it
-    stands is the task's one reading (taskstate.standing): Mark done is never lit over an answer still awaited (walks 14-16)."""
-    from . import general
-    from .taskstate import standing
-    try:
-        last = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == general.SUMMARY_TYPE), None)
-        summ = json.loads(last['Body']) if last else None
-    except (TypeError, ValueError, KeyError): summ = None
-    if not isinstance(summ, dict): return None
-    waits = standing(store, tid)['waits_on']
-    return 'on_you' if waits == 'you' else 'nothing_left' if summ.get('nothing_left') and waits is None else ''
-
 
 def _recommended(store, it: dict, verbs: list | None, f: dict | None, unlit: bool = False) -> dict | None:
     if it.get('kind') == 'idea': return None                # an Advisor idea's row fills nothing (the owner, 2026-11-15)
@@ -471,8 +452,7 @@ def _recommended(store, it: dict, verbs: list | None, f: dict | None, unlit: boo
     elif st == 'action_held': v = None if unconnected(store, it) else pick('approve', 'send_close')
     elif st == 'draft_ready' or ((w := waiting_row(store, int(tid)) if tid else None) and (w.get('FinalText') or w.get('DraftText'))):
         v = None if unconnected(store, it) else pick('send_close', 'approve')
-    elif tid and (said := agent_word(store, tid)) is not None: v, why = (pick('close'), NOTHING_LEFT) if said == 'nothing_left' else (None, why)
-    # ...an agent that writes no summary (a coding agent's terminal) says it by ending its work: its own last word, never the owner's reply
+    # ...an agent says its work is over by ending it: its own last word, never the owner's reply
     else: v = pick('close') if st == 'agent_done' and why.startswith('Finished') else None
     if v: return {'verb': v, 'label': _label(verbs, v, it), 'why': why, 'state': st}
     # ...and A ROW WITH NOTHING LIT SAYS WHY, on the desk as on the phone (the owner, 2026-11-10): `unlit` asks for the state's own sentence
@@ -518,7 +498,7 @@ def quiet_watch(store, item: dict) -> bool:
 
 def adds(store, item: dict) -> list:
     """The verbs the row draws only when they are its move: Let it go on a watch back after a quiet week. A late wait lights nothing here:
-    it wakes the task's agent (checkback.late), which raises the nudge as its card (the owner, 2026-11-27)."""
+    the nudge is the task's agent's card (the owner, 2026-11-27)."""
     it = item or {}
     return ['let_go'] if it.get('tid') and quiet_watch(store, it) else []
 

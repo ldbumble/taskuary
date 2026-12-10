@@ -80,7 +80,7 @@
       "role": "working",
       "mark": "⏹",
       "section": "task", "on_you": true,
-      "hint": "an agent worked this and left without finishing - its work so far is kept"
+      "hint": "an agent's run on this failed or was stopped - its work so far is kept"
     },
     {
       "key": "saved",
@@ -150,6 +150,7 @@
   "kinds": [
     {
       "key": "agentdone",
+      "on_you": false,
       "word": "agent finished",
       "role": "done",
       "mark": "✅",
@@ -207,6 +208,7 @@
     },
     {
       "key": "chat_done",
+      "on_you": false,
       "word": "agent done",
       "role": "done",
       "mark": "✅",

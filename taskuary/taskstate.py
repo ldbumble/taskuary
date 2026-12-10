@@ -64,32 +64,7 @@ def went(store, tid: int) -> dict:
     return {'at': a, 'reply': bool(sent.get('MessageId') or sent.get('AnswersMid'))} if a >= b else {'at': b, 'reply': bool(own['re'])}
 
 
-def job(store, tid: int, told: str = '') -> str:
-    """WHERE THE TASK'S JOB STANDS, AS ONE FACT FROM THE RECORDS (the owner, 2026-12-03: his agent "should see the TASK's status at all times"
-    - job met or not, the reply sent or not; his live task: he asked about a reply that waited, his line set its card aside, and its agent
-    answered him and raised nothing - he had to ask for the email again). The task's, never a card's: the chat is a transcript, and a card it
-    moved past has no status to follow. Whatever the job is - a reply, a post, a hand-off, a to-do - the same three reads: what went back to
-    whoever wrote (`went`, the rail's own read), what his presses did (the ledger's done cards, in the card's one sentence), and the to-dos
-    still open. '' on a closed task."""
-    import json
-    from .ingest import is_ours
-    from .wrapup import reads_reply_row
-    tid = int(tid)
-    if (store.get_task(tid) or {}).get('Status') in (None, 'done', 'dropped'): return ''
-    at, out = lambda m: str(m.get('SentAt') or m.get('CreatedAt') or '').replace('T', ' ')[:19], []
-    if (rows := [m for m in store.list_messages(tid) if not is_ours(m) and reads_reply_row(store, m)]):
-        m, w = max(rows, key=at), went(store, tid)
-        who = m.get('FromName') or m.get('FromEmail') or 'the person who wrote'
-        out.append(f"a reply went from it ({w['at'][5:16]}), after {who}'s newest message" if w.get('reply') and w['at'] >= at(m) else
-                   f"no reply to {who}'s newest message ({at(m)[5:16]}) has gone from it")
-    done = [b for r in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' ORDER BY Id", (tid,)) if (b := json.loads(r['Body'] or '{}')).get('state') == 'done']
-    # ...a press whose card's own line is in what this turn is told already (`told`) is said there, once: read twice, a press reads as done twice
-    if (said := [x for b in done[-JOB_DONE:] if (x := str(b.get('said') or '').strip()) and x not in told]): out.append('his presses did: ' + ' '.join(said))
-    elif not done: out.append('no press of his has done anything on it yet')
-    if (todo := [i['text'] for i in store.task_checklist(tid) if not i.get('done')]):
-        out.append(f"{len(todo)} to-do{'s' if len(todo) > 1 else ''} open: " + '; '.join(' '.join(str(x).split())[:120] for x in todo[:JOB_DONE]))
-    return 'WHERE THIS TASK STANDS: ' + '. '.join(x.rstrip('.') for x in out) + '.'
-JOB_DONE = 3                    # ...the newest of what was done, and the first of what is open: the task's own record holds the rest
+def job(*a, **k): return ''       # ...gone with the turn's ritual (2026-12-09); events.take's call goes at the merge, and this line with it
 
 
 def open_question(store, tid: int) -> dict | None:
@@ -163,39 +138,12 @@ def _standing(store, tid, key: str = None) -> dict:
     if what: return {**out, 'waits_on': 'you', 'what': what, 'since': min((str(c['at']) for c in mine if c.get('at')), default=None),
                      'rids': [r for c in mine for r in c['rids'] if isinstance(r, int)], 'trust': bool(mine) and mine[0]['kind'] == card.TRUST,
                      'ask': next((c['what'] for c in mine if c['kind'] == card.ANSWER), '')}
-    # ...AND A TURN THAT ENDED WITH ITS JOB UNMET, OR WITH SOMETHING OWED, IS NEVER "agent done" (the Codex walk, 2026-12-06: end_turn said
-    # nothing_left false over a reply never answered, and the header read "agent done", the rail "Finished at 10:01 PM; nothing since"): its
-    # stored end (card.met) and what is owed (agenttools.owed) - his move, with its fact. ITS STEPS IN WORDS ARE HIS ONLY WHERE NOTHING ELSE
-    # MOVES IT (the replay of real tasks, 2026-12-09: "waiting for your input" beside "Checks back Fri 9 AM", nothing asked and nothing to
-    # press): a check-back set or somebody's answer awaited is what it waits for, said below - what agenttools.unlit tells its agent
-    if base == 'agentdone' and (left := _left(store, int(tid), moves=bool(cb or w))): return {**out, 'waits_on': 'you', 'what': left}
     if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):
         return {**out, 'waits_on': 'agent', 'what': [f"{a['who']}'s reply to read"], 'since': a['answered'].get('CreatedAt')}
     if w: return {**out, 'waits_on': 'them', 'who': w[0]['who'], 'what': [x['what'] for x in w], 'since': w[0]['since']}
     return out
-
-
-def _left(store, tid: int, moves: bool = False) -> list:
-    """What an ended turn left on him: each thing owed - else, where it said its job is not met and nothing `moves` it (a check-back, an answer
-    awaited from somebody else), the steps it left him (on_you) or that fact."""
-    from . import card, general
-    from .agenttools import owed
-    unmet = not moves and card.met(store, tid) is False and not _settled_since(store, tid)
-    if (o := owed(store, tid, met=card.met(store, tid) is True)): return [x['what'] for x in o]
-    return ([str(x) for x in general._last_said(store, tid)[1].get('on_you') or [] if str(x).strip()] or ['the agent said its job is not met']) if unmet else []
-
-
-def _settled_since(store, tid: int) -> bool:
-    """Did his press or Dismiss settle a card after the turn that left its job unmet ended (walk 13: he declined the card its turn named, and
-    every surface still read the post as waiting on him)? Pressed, its agent is woken where its job is not met; dismissed, his no is told to
-    it - neither is his move any more. A card raised before that end and settled before it is not this."""
-    from . import general
-    last, _ = general._last_said(store, tid)
-    at = str((last or {}).get('CreatedAt') or '')
-    return bool(at) and bool(store._one("SELECT 1 AS x FROM review WHERE TaskId=? AND DecidedAt IS NOT NULL AND (DecidedAt>? OR CreatedAt>=?) LIMIT 1",
-                                         (int(tid), at, at)))
 
 
 def said(st: dict) -> str:
@@ -320,17 +268,14 @@ class TaskState:
     @cached_property
     def left(self) -> str:
         """'saved' | 'stopped' when an agent HAD this and is gone, else '': the interrupted tag, a session the owner saved, a run that
-        stopped (funnel.left_by_facts - what All can read of it), the run's own last word that it failed or was stopped
-        (workerstate.ended - the reading `key` takes, G7), or a transcript with nothing live behind it and no finished session over it.
+        stopped (funnel.left_by_facts - what All can read of it), or the run's own last word that it failed or was stopped
+        (workerstate.ended - the reading `key` takes, G7). A FACT, NEVER A READING OF AN UNFINISHED JOB (the owner, 2026-12-09: "we should
+        never ever have that"): a session that ended without saying it finished is a session that ended - its task reads done.
         The lane word for that is `stopped`, never `queued`: a restart killed the agent's session on TQ-0616, the task list said
         interrupted / needs you, and the rail said "handed to an agent, not started yet" (2026-09-17). Never over news: what is open
         then is the message, not the session that went before it."""
         if self.news or self.live: return ''
-        # ...but a transcript filed by a session that IDLED OUT is no walk-out (recorded on the real CLI, 2026-11-16: a coding agent answered,
-        # idled out, and read "ran on this and left without finishing it" under its answer): its run's newest word is that quiet close
-        return funnel.left_by_facts(self.t.get('Tags'), self.runs) or (
-            'stopped' if self.end in workerstate.TERMINAL or (bool(self.transcript) and not self.finished
-                                                              and (self.last() or {}).get('Kind') != 'idled') else '')
+        return funnel.left_by_facts(self.t.get('Tags'), self.runs) or ('stopped' if self.end in workerstate.TERMINAL else '')
 
     @cached_property
     def idle(self) -> dict:
@@ -417,8 +362,9 @@ class TaskState:
         end = None if left else self.end
         if end == 'finished': return 'approve' if waiting_row(store, tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
         if end: left = 'stopped'
-        if not left and str(t.get('Assignee') or '').startswith('agent:') and self.transcript: left = 'stopped'
         if left: return left
+        # ...and an agent's session that ended, its record kept, is done - whatever it said or did not say of its job (the owner, 2026-12-09)
+        if str(t.get('Assignee') or '').startswith('agent:') and self.transcript: return turn_outcome(store, tid) or 'agentdone'
         # A CHAT AGENT NOT RUNNING - idled out, or the server restarted - reads as it did live (the owner, 2026-11-07): its open question still
         # waits on you, and a turn that asked nothing is done for now. Read off the task's saved record, never the in-memory IDLED
         if (chat := _chat_resting(store, t)): return chat

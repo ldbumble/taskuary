@@ -447,7 +447,7 @@ _NOT_ORPHAN = '(rv.TaskId IS NULL OR t.TaskId IS NOT NULL)'
 # his Send went to both)
 _REVIEW_ROW = f'SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject {_REVIEW_FROM}'
 # ...the comment kinds that are prompt machinery, not something said on the task (Store.list_comments): a kept line, a line put back in the
-# owner's box, a turn's summary JSON, and a brief - a user turn filed by Taskuary (general.BRIEF_ACTOR) - each its own ActorType already
+# owner's box, a turn's summary JSON (filed until 2026-12-09; a task from before holds them), and a brief - a user turn filed by Taskuary (general.BRIEF_ACTOR) - each its own ActorType already
 INTERNAL_TYPES = ('assistant_waiting', 'assistant_box', 'assistant_summary')
 def is_internal(c) -> bool: return c.get('ActorType') in INTERNAL_TYPES or (c.get('ActorType') == 'assistant_user' and c.get('Actor') == 'taskuary')
 
@@ -571,8 +571,7 @@ def agent_tick(store, tid, item, done: bool = True, actor: str = 'agent') -> tup
     (None, (status, why)) - 404 for an id not on this task, 422 for a box that ticks itself. Only the box's state, never its words."""
     hit = next((i for i in store.task_checklist(tid) if i['id'] == str(item or '').strip()), None)
     # ...said so the agent does not carry it to the owner (recorded on the real CLI, 2026-11-15: "I could not tick the checklist item:
-    # Taskuary does not recognise the to-do id" in his chat): the steps a turn leaves on him are rewritten from each turn's summary
-    # (set_on_you), so an id from an earlier turn is simply gone with its step
+    # Taskuary does not recognise the to-do id" in his chat): an id from an earlier turn may be gone with its step
     if not hit: return None, (404, f'no to-do {item} on this task now - the ids are in brackets in your checklist as it stands. A step from an '
                                    'earlier turn that is no longer listed needs no tick')
     if not agent_tickable(hit): return None, (422, f"\"{hit['text']}\" ticks itself - when its email goes, or its task closes")
@@ -2961,25 +2960,8 @@ class SQLiteStore:
         else: hit[0].pop('note', None)
         self._write_checklist(task_id, items, actor)
         return True
-    def set_on_you(self, task_id, texts, actor: str) -> list:
-        """The steps left on the owner (`on_you` items) as these words - from an agent's turn summary or, where no agent works, triage's
-        reading (Task 3.5). Every other box stays, and so does an On you step the owner ticked; the unticked ones are replaced - a step
-        said again keeps its place, id, note and source, a new one goes at the end. Returns the list as written.
-        Read and written under the writer's lock, as tick_checklist_item is: an owner's tick landing between the two was lost."""
-        clean = self.clean_checklist(texts)
-        with self.lock:
-            items, want = self.task_checklist(task_id), set(clean)
-            out = [i for i in items if not (i.get('on_you') and not i.get('done') and i['text'] not in want)]
-            have, used_ids = {i['text'] for i in out}, {i.get('id') for i in out}
-            for text in clean:
-                if text in have: continue
-                digest = hashlib.sha1(text.encode()).hexdigest()
-                item_id = next((digest[:n] for n in range(8, len(digest) + 1) if digest[:n] not in used_ids), digest)
-                out.append({'id': item_id, 'text': text, 'done': False, 'on_you': True}); have.add(text); used_ids.add(item_id)
-            if out != items: self._write_checklist(task_id, out, actor)
-        return out
     def tick_checklist_item(self, task_id, item_id: str, done: bool, actor: str) -> bool:
-        with self.lock:          # one read-and-write: a set_on_you between them lost the tick, or the tick its steps
+        with self.lock:          # one read-and-write: a write between them lost the tick
             items = self.task_checklist(task_id)
             hit = [i for i in items if i['id'] == item_id]
             if not hit: return False
@@ -5928,9 +5910,6 @@ class SQLiteStore:
         if actor_type == 'assistant_agent' and task_id:
             from . import chatlog
             chatlog.answered(self, task_id, cid, actor, body, at)
-        elif actor_type == 'assistant_summary' and task_id:
-            from . import chatlog                    # ...and its summary goes with the turn whose answer it sums up, in place
-            chatlog.summarized(self, task_id, body)
         elif line_id and task_id:
             from . import chatlog
             chatlog.filed(self, task_id, line_id, {'Body': body, 'ActorType': actor_type, 'CreatedAt': at, 'Files': fj})

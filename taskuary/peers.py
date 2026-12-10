@@ -111,16 +111,16 @@ def send(store, frm: int, to: str, text: str, files=(), wake: bool = False) -> d
 
 def _added(store, frm: int, tid: int, text: str) -> dict:
     """The note `text` on task `tid`, from the agent of task `frm`: in its chat as an arrival, and with its agent - a pane at its next stop
-    (deliver, tick), any other agent by the one road an input takes (general.to_agent): told, woken at rest, or kept for its next turn."""
+    (deliver, tick), any other agent as an event its next turn reads (events.note). No turn is started for it: only his line, his press, a
+    message or its own check-back starts one (the owner, 2026-12-09)."""
     import time
-    from . import chatlog, general
+    from . import chatlog, events
     from .conversation import stamp
     head = f'From the agent of {task_ref(frm)}'
     chatlog.put(store, tid, 'arrival', f'g:{time.time_ns()}', {'who': head, 'head': head, 'channel': 'agent', 'own': False,
                                                                'at': stamp(time.time()), 'files': 0, 'words': text}, src=f'peer:{frm}')
-    how = '' if not store.peer_notes(tid) or any(t.task_id == tid for t in _cli_sessions()) else general.to_agent(store, tid, take(store, tid))
-    said = {'told': 'its agent has it now', 'woke': 'its agent was woken on it', 'started': 'its agent was started on it'}.get(how, 'its agent reads it at its next turn')
-    return {'sent': 1, 'to': [task_ref(tid)], 'says': f'Added to {task_ref(tid)}: {said}.'}
+    if store.peer_notes(tid) and not any(t.task_id == tid for t in _cli_sessions()): events.note(store, tid, take(store, tid))
+    return {'sent': 1, 'to': [task_ref(tid)], 'says': f'Added to {task_ref(tid)}: its agent reads it at its next turn.'}
 
 
 def framed(rows: list, store=None) -> str:

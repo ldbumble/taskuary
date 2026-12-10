@@ -1822,10 +1822,6 @@ SIGNIN_LINE = ("A SIGN-IN needs no password of yours: hand_over with its `site`,
                "what it keeps, else the owner. A password, or where one is kept, is not asked of him here; a sign-in worked from a shell has none. "
                # ...AND A SIGN-UP (signin.signup, 2026-11-16): nine forms were handed back for him to type a password into
                + SIGNUP_LINE)
-# ...AND AN ANSWER THAT ASKED FOR ONE ALL THE SAME IS TAKEN BACK BY ITS AGENT (hooks.judge_ended; five recorded walks, 2026-11-11: with the
-# line above in its prompt an agent still fetched the form from its shell and asked the owner to paste the password, four times of five)
-ASKED_SECRET = ('TASKUARY: your last answer asked the owner for a password or other sign-in details; it is no longer shown as your answer, and '
-                'he does not paste one here. ' + SIGNIN_LINE)
 
 def guide() -> str: return "TASKUARY'S BROWSER - how to drive it\n" + how()
 

@@ -1318,7 +1318,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     if len(items) > 500: raise ValueError(f'{len(items)} items is past what one card holds (500) - split them, or narrow the list')
     key, top = bulkcard.new_key(), (store._one('SELECT MAX(ReviewId) AS m FROM review') or {}).get('m') or 0
     said_top = (store._one('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
-    refused, went, held, mine, says, roads, tags, came = [], [], [], [], [], [], {}, AS_TYPED.get()
+    refused, went, mine, tags, came = [], [], [], {}, AS_TYPED.get()
     # ...AN ACT WHOSE PRESS NEEDS ITS AGENT AFTER IT IS ITS OWN CARD (cardqueue.needs_agent; the owner's written OK, 2026-12-04): the acts that
     # finish on the card are filed first - they are the set - and each one his press hands on is filed after them, its own card queued behind
     from . import cardqueue, proposals
@@ -1342,16 +1342,10 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
         # "they stand as ONE card" over emails that already left
         who = str({**base, **it}.get('to') or 'them')
         if isinstance(got, dict) and got.get('sent'): went.append(who)
-        elif isinstance(got, dict) and got.get('send_error'): held.append(f"{who} ({str(got['send_error']).rstrip(' .')})")
         # ...the card EACH item filed, by its own answer - never every card raised on the task meanwhile: a reply drafted for a mail that came
         # in as the items were filed, or the agent's own call beside this one, joined the card and went with its one press
         if isinstance(got, dict) and isinstance(rid := got.get('review_id', got.get('review')), int):
             mine.append(rid); tags[rid] = tag
-        # ...and what the files on each say (read_back), once a block: several mails with the same deck answered with no read-back at all
-        if isinstance(got, dict) and got.get('files_say'): says.append(got['files_say'])
-        # ...and HOW EACH ONE'S PRESS GOES, as one card's does (card_roads; walk 35, D9: a set's X tab, not connected, was never said to go up through
-        # the browser at his press, and the agent told him to connect X or post it by hand)
-        if isinstance(got, dict): roads += [r for r in got.get('cards_stand_as') or () if r not in roads]
     # ...ONE CALL IS ONE CARD, WHATEVER ITS COUNT (the owner, 2026-11-25: "if it's 3 of the same email to different people then it goes in a bulk
     # card because it's one action to multiple people. If separate emails need to be sent they should come one after another ... this is something
     # the agent should decide which tool to use"): how it calls is its choice - `items` is one act to many, separate calls are separate cards.
@@ -1381,28 +1375,8 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     alone = [r for r in mine if cardqueue.needs_agent(store, cardqueue._p(store.get_review(r) or {}))]
     mine = [r for r in mine if r not in alone]
     if len(mine) > 1: store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(mine))})", (key, *mine))
-    bulk = len(mine) > 1 and not cardqueue.is_set(bulkcard.rows(store, key))
-    n = len(stand) - len(alone)
-    card = ('They stand as ONE card: the owner does them all with one press.' if bulk
-            else f'ONE card stands of the {k} items given: each wrote that same card, and its words are those of the last item - versions of one '
-                 'thing for him to pick from go in `versions`.' if n == 1 and (k := len(items) - len(refused) - len(alone)) > 1
-            else 'It stands as one card; the rest were refused.' if n == 1 and refused
-            else 'It stands as one card.' if n == 1
-            else f'They stand as one card with a tab each, {n} of them: the owner sees and presses each, in any order.')
-    if alone:
-        own = ', then '.join(tags[r] for r in alone)
-        card = ((f"{', '.join(tags[r] for r in mine)}: {card} " if n else '')
-                + f"{own}: {'its' if len(alone) == 1 else 'each'} press needs you to carry on after it (through the browser), so "
-                + ('it stands as its own card' if len(alone) == 1 else f'each stands as its own card, in this order: {own}')
-                + (', queued behind that one' if n else '') + ' - each shown once the card before it is settled; its press hands that one to you.')
-        n += len(alone)
-    shown = ((f"{len(went)} of {len(items)} sent at once - a routine's email to what its owner saved into it goes without a press."
-              + (f" Not sent: {'; '.join(held)}." if held else '') + (f" The {n} unsent stand for the owner's Send{' as ONE card' if bulk else ', one at a time'}." if n else '')) if went
-             else card if n else 'Nothing was filed, so no card stands - fix what each item was refused for and call it again.')
-    return _j({'ok': n > 0 or bool(went), 'reviews': each, **({'on_the_card': n} if n else {}), **({'batch': key} if len(mine) > 1 else {}),
-               **({'own_cards': [tags[r] for r in alone]} if alone else {}), **({'sent': len(went)} if went else {}),
-               **({'refused': refused} if refused else {}), 'shown': shown, **({'files_say': '\n\n'.join(dict.fromkeys(says))} if says else {}),
-               **({'cards_stand_as': roads} if roads and n else {})})
+    # ...answered by each item's card, in the order given (raised_says); what was refused of them is said beside them
+    return _j({'ok': bool(stand) or bool(went), 'reviews': each, **({'refused': refused} if refused else {})})
 
 
 # THE ARGUMENTS AS THE SCHEMA HAS THEM (the tools stress round, 2026-11-18): a model writes `cc: "paula@..."` where a list is asked, `answers:
@@ -1918,7 +1892,6 @@ def _versioned(store, tid: int, a: dict, doors: dict) -> str:
     except (TypeError, ValueError): return out
     if isinstance(got, dict) and got.get('ok') and isinstance(rid := got.get('review_id', got.get('review')), int):
         store.set_review_versions(rid, vs)
-        return _j({**got, 'versions': f"ONE card holding {len(vs)} versions: the owner picks one, changes it if he likes, and only that one goes."})
     return out
 
 
@@ -1944,7 +1917,6 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if str(a.get('why_to') or '').strip(): a = {**{x: v for x, v in a.items() if x != 'why_to'}, 'why': ' - '.join(x for x in (str(a.get('why') or '').strip(), str(a['why_to']).strip()) if x)}
     if k == 'act': a, k = old_act(a); fit('propose', {**a, 'kind': k})       # ...its kind's needed fields, as a call by its kind has them checked
     if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(KINDS)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
-    idle = unused(k, a)
     # ...THE MAIL A REPLY ANSWERS JOINS ITS TASK, AND THE REPLY GOES ON ITS THREAD (the HIPAA walk, 2026-12-06: on his own ask "tell Gail yes"
     # the reply to Gail's mail went as a fresh email "Re: ..." with no thread, and her mail stood "to go" on the rail): a mail no task holds,
     # that this task may read, is placed on it as the owner's other items are (server._bring) - then it is the reply road's like any other
@@ -1968,13 +1940,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         from . import chatlog
         with chatlog.filing(store, tid):
             out = doors['reply'](tid, str(a.get('text') or ''), to[0] if to else '', files, **who)
-            out = whyd(store, read_back(json.loads(out.body) if hasattr(out, 'body') else out, files), a)
-        # ...A CARD THAT WAITED FOR ITS WORDS IS FILLED, NOT REPLACED (walk 8, 2026-11-20): told nothing, the agent took the reply raised empty for
-        # "the earlier draft" and withdrew it - its own new letter, the same card
-        if isinstance(out, dict) and out.get('ok') and (rid := out.get('review_id')) in {r['rid'] for r in was}:
-            out = {**out, 'filled': 'This is the reply that waited for your words - it now holds this letter and is the card that stands. '
-                                    'Nothing was replaced: withdraw nothing.'}
-        return _j(card_roads(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"), files), {}))
+            out = whyd(store, json.loads(out.body) if hasattr(out, 'body') else out, a)
+        return _j(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"))
     if k == 'email':
         was, files = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...`replaces` naming an email of this task's rewrites THAT card (slots.draft): a letter is new unless it says what it replaces
@@ -1988,11 +1955,11 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         # ...its line is added, then written: drawn once it is written whole (chatlog.filing) - drawn between, it stood a beat as a blank to-do
         from . import chatlog
         with chatlog.filing(store, tid):
-            out = read_back(doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
+            out = doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
                                            a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
-                                           **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {})), files)
+                                           **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {}))
             out = whyd(store, out, a)                   # ...its note inside the filing: the card is drawn once, with it
-        return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"), files)), {}))
+        return _j(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"))
     if k == 'post' and not post_type(a.get('network')):
         # ...a post that names none says so (walk 2026-12-05: "no post card for 'None'" read as a network called None)
         raise ValueError(refusal(f"there is no post card for {echo(a['network'])!r}" if a.get('network') else 'a post names no network',
@@ -2002,10 +1969,10 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     # (proposals.closing marks it); anywhere else a merge is the landing card's
     if k == 'git' and (how := str(a.get('how') or '').strip().lower()) in ('merge', 'close') and (o := proposals.owed_closeout(store, tid)) and o['how'] == how:
         was, p = verdicts.unsent(store, tid), {'action': o['action'], **{x: str(a[x]) for x in ('text', 'why') if a.get(x)}}
-        return _j(idle(card_roads(store, replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'), p)))
+        return _j(replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'))
     if k == 'git' and not GIT_HOW.get(how := str(a.get('how') or '').strip().lower()):
         if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', a, 'how'))
-        return _j(idle(doors['propose_land'](tid, how, str(a.get('why') or ''))))
+        return _j(doors['propose_land'](tid, how, str(a.get('why') or '')))
     if k == 'command':
         from . import landing, shellgate
         return _j(shellgate.command_for(store, tid, str(a.get('text') or ''), str(a.get('cwd') or '') or landing.checkout(store, tid), str(a.get('why') or '')))
@@ -2017,7 +1984,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if k == 'break_out': rest = {'action': 'break_out', **{x: a[x] for x in ('title', 'summary', 'messages', 'why') if a.get(x)}, 'items': a.get('todos') or []}
     old, was, p = a.get('replaces'), verdicts.unsent(store, tid), post_of(rest) if k == 'post' else rest
     out = doors['propose'](tid, p)
-    return _j(idle(card_roads(store, replaced(store, doors, tid, was, out, old, 'a new proposal takes its place'), p)))
+    return _j(replaced(store, doors, tid, was, out, old, 'a new proposal takes its place'))
 
 
 # AN OLD SESSION'S `kind: act` IS THE KIND ITS ACTION IS NOW (the design audit, 2026-11-27): a saved session goes on calling it so - each act an
@@ -2110,15 +2077,7 @@ def _takes(k):
     more = [x for x in USES.get(k, ()) if x not in own and x not in need] if k != 'routine' else []
     return ' '.join(filter(None, [k, ', '.join(need), f"({', '.join(more)})" if more else '']))
 TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join(_takes(k) for k in KINDS if k in BY_KIND['propose'] or k in USES)
-NOT_DRAWN = {'reply': {'subject': "a reply's subject is its thread's", 'title': 'a reply has no title', 'bcc': 'a reply takes no bcc - an email does'}}
-COMMON = ('kind', 'replaces', 'attach', 'items')
-def unused(k: str, a: dict):
-    "What adds to a card call's answer the fields it was given and did not use - with why, where one is known."
-    got = [x for x in a if a.get(x) not in (None, '', []) and x not in COMMON]
-    idle = [f"`{x}` ({NOT_DRAWN[k][x]})" for x in got if x in NOT_DRAWN.get(k, {})] + [f'`{x}`' for x in got if k in USES and x not in USES[k]]
-    line = (f"{', '.join(idle)} {'is' if len(idle) == 1 else 'are'} not a field of a {k} card - not used; the card stands without "
-            f"{'it' if len(idle) == 1 else 'them'}") if idle else ''
-    return lambda o: {**o, 'not_used': line} if line and isinstance(o, dict) and o.get('ok') else o
+
 
 
 # A PICTURE THE AGENT MADE, SHOWN IN ITS CHAT (the owner, 2026-11-09: a coding agent "opened the three screenshots in the image viewer" on a
@@ -2261,57 +2220,12 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
     return f'{said} {FILES_MARK}{json.dumps(rows, ensure_ascii=False, separators=(",", ":"))}' if rows else said
 
 
-# WHICH BUTTON EACH CARD STANDS WITH, AS ITS CARD DRAWS IT (walk 8, 2026-11-20: the agent said "I can't post to LinkedIn directly" over a card
-# lit Post to LinkedIn, and another's press failed "not signed in"): one answer for the card and the agent - outbound.connect_fix, the function
-# the card's Connect is drawn from - so what it says of its cards is what he sees on them
-def card_roads(store, o, a: dict):
-    if not (isinstance(o, dict) and o.get('ok')): return o
-    from . import connectorcatalog, outbound, proposals, signatures
-    roads = []
-    # ...what its card holds of his post signature, read off the card raised (signatures.post_said) - never the setting
-    rid = o.get('review', o.get('review_id'))
-    try: raised = json.loads((store.get_review(rid) or {}).get('DraftText') or '{}') if isinstance(rid, int) else {}
-    except ValueError: raised = {}
-    for p in (a.get('items') if isinstance(a.get('items'), list) else [a]):
-        act = connectorcatalog.action_for(p.get('type')) if isinstance(p, dict) and p.get('action') == 'run_tool' else None
-        if not act: continue
-        fix = outbound.connect_fix(store, act['card'])
-        roads.append(f"{p['type']}: " + ((f"{fix['says']} - the card shows Post via the browser, {fix['label']} and the words to copy; his Post via "
-                                          "the browser hands the post to you to put up on the site" if proposals.is_post(p) else
-                                          f"{fix['says']} - the card shows {fix['label']} and the words to copy; nothing goes from it until he connects")
-                                         if fix else f"its press ({act.get('press') or 'Approve'}) runs it on his connected account")
-                     + (f'; {sig}' if proposals.is_post(p) and (sig := signatures.post_said(raised)) else ''))
-    # ...and A REPLY OR AN EMAIL whose card stands with Connect, not Send (the walk, 2026-11-21: "press Send" told him over a card that said
-    # "Connect email")
-    rv = store.get_review(int(o['review_id'])) if isinstance(o.get('review_id'), int) else None
-    if rv and (fix := outbound.review_connect(store, rv)):
-        roads.append(f"{fix['says']} - its card shows {fix['label']}, not Send; it waits there until he connects")
-    return {**o, 'cards_stand_as': roads} if roads else o
-
-
 # WHAT HE NEEDS TO KNOW TO PRESS IS ON THE CARD (the owner, 2026-11-27: "only say things if it needs me in the card" - the turn that raises a card
 # shows only the card): a letter's `why` is kept on its review (DraftWhy) and drawn on its card, as an act's rides in what it proposes. The
 # newest call's, or none: a rewrite never keeps the last one's reason
 def whyd(store, out, a: dict):
     if isinstance(out, dict) and out.get('ok') and out.get('review_id'): store.set_review_why(out['review_id'], str(a.get('why') or ''))
     return out
-
-
-# ...AND WHO SEES WHOM ON IT, AS A FACT (walk 29, B: one letter to eight outside customers, all in To, with `bcc` there and unused): an email's
-# To and Cc are on the letter every one of them gets - the card's own envelope says how many that is; Bcc is nobody's to see
-def seen_by(store, o):
-    if not (isinstance(o, dict) and o.get('ok') and o.get('review_id')): return o
-    try: d = json.loads((store.get_review(o['review_id']) or {}).get('Deliver') or '{}') or {}
-    except (TypeError, ValueError): d = {}
-    from .slots import split
-    n = len({split(x)[1].casefold() for x in [*(d.get('to') or []), *(d.get('cc') or [])] if str(x).strip()})
-    return {**o, 'shown': f"{o.get('shown') or ''} Each of its {n} recipients in To and Cc will see the others' addresses.".strip()} if n > 1 else o
-
-
-def said_once(o, files=()):
-    "A draft that stands, with how it is spoken of (selfclose.card_said): the owner sees it as a card - its words are never said again."
-    from .selfclose import card_said
-    return {**o, 'shown': o.get('says') or card_said(o, files)} if isinstance(o, dict) and o.get('ok') else o
 
 
 def replaced(store, doors, tid: int, was: list, out, old, why: str):
@@ -2366,19 +2280,7 @@ def attached(store, tid: int, names) -> list:
     return out
 
 
-# A FILE ON A CARD IS ONE ITS AGENT HAS READ (the HIPAA walk, 2026-11-21): a script's quoting ate every `$` in the board pack - ",820,000" for
-# revenue - and the agent, which never looked at what it made, put all three files on a Send card to the board. The card's answer hands it
-# what each file it made says, read as the person will read it; a picture it is told to look at
-LOOK = 'WHAT THE FILES ON THIS CARD SAY, as the person will read them'
-def read_back(out, files):
-    "`out` with `files_say` - what each file the agent made says (attachtext) - where the card took any."
-    import base64, mimetypes
-    from . import attachtext
-    made = [f for f in files or [] if f.get('data')]
-    if not isinstance(out, dict) or not out.get('ok') or not made: return out
-    es = [{'name': f['name'], 'note': 'a picture - open it and look at it'} if str(mimetypes.guess_type(f['name'])[0] or '').startswith('image/')
-          else attachtext.read(f['name'], base64.b64decode(f['data'])) for f in made]
-    return {**out, 'files_say': attachtext.block(es, LOOK)}
+
 
 
 # ...and ONE THAT WAS NEVER KEPT is said as a fact with its way past it: "open the original message" asked of an agent that cannot open a

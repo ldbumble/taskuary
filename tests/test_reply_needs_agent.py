@@ -182,16 +182,18 @@ def test_a_strangers_reply_is_held_with_the_reason():
 
 
 # ── the stress run, 2026-11-10: what the hand-over at arrival let through or left unsaid ───────────────────────────────────
-def arrived(s, m, llm, wrote=True):
-    "Ingested with the hand-over run where it is set going, as its thread runs it: (the result, everything set going in order)."
+def arrived(s, m, llm, wrote=True, keep=False):
+    """Ingested with the hand-over run where it is set going, as its thread runs it: (the result, everything set going in order).
+    `keep`: the start stays in flight, as its thread still coming up holds it - else it is through, no thread having run it."""
     went = []
     def spawn(fn, *a):
         went.append(getattr(fn, '__name__', ''))
         if fn is ingest.reply_to_agent: fn(*a)
+        if fn in (ingest._auto_general, ingest._auto_code): turnend.start(*a[:2])      # ...in flight from here, as the real _spawn sets it
     with mock.patch('taskuary.ingest._spawn', spawn), mock.patch.object(senders, 'wrote_to', return_value=wrote), \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
         out = ingest_message(s, m, llm=llm)
-    turnend.unstart(s, out.get('task_id'))               # no thread ran the start that lets it go
+    if not keep: turnend.unstart(s, out.get('task_id'))               # no thread ran the start that lets it go
     return out, went
 
 
@@ -283,10 +285,33 @@ def test_a_question_on_a_coding_task_whose_agent_stopped_carries_that_agent_on()
 def test_a_second_line_while_the_first_start_is_on_its_way_starts_no_second_agent():
     "A general task's agent was set going a beat ago and has nothing to show yet: a question right behind it is not a second start."
     s = store()
-    out, went = arrived(s, mail(body='Can you draft a pilot plan for the new site?'), says(intent='task', kind='general')); tid = out['task_id']
+    out, went = arrived(s, mail(body='Can you draft a pilot plan for the new site?'), says(intent='task', kind='general'), keep=True); tid = out['task_id']
     assert went == ['_auto_general']
     _o, went = arrived(s, mail(**{**WORK, 'body': 'And when can it start?'}), says(intent='reply_only', kind='task', refines=False))
-    assert went == ['reply_to_agent'] and not any(x.startswith('No agent started:') for x in lines(s, tid))
+    assert '_auto_general' not in went and not any(x.startswith('No agent started:') for x in lines(s, tid))      # ...it hears it, as its next turn
+
+
+@pytest.mark.parametrize('verdict', [dict(intent='reply_only', kind='task'), dict(intent='task', kind='general')])
+def test_a_trusted_senders_next_mail_after_the_first_start_ended_goes_to_an_agent(verdict):
+    """The burst walk, 2026-12-10: a stranger's mail was held, his Trust started its agent, that start ended with no conversation kept - and
+    each later mail from the sender he trusted, on that thread, got its row and nothing else: no agent, nothing said. An audit row that a start
+    was once set going read as an agent still on its way. Only a start in flight is one (live_agent)."""
+    from taskuary import server
+    s = store()
+    out, _ = arrived(s, mail(from_email='rep@vendor.example', from_name='Sam Rook', body='Can you send the signed form?'),
+                     says(intent='reply_only', kind='task'), wrote=False); tid = out['task_id']
+    assert s.task_has_tag(tid, ingest.HOLD_TAG)
+    with mock.patch.object(server, 'store', s), mock.patch('taskuary.ingest._spawn'), \
+         mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+        assert server.task_trust(tid)['started']
+    turnend.unstart(s, tid)                                   # ...that start is through, and left no conversation
+    _o, went = arrived(s, mail(external_id='m2', from_email='rep@vendor.example', from_name='Sam Rook', body='Also, can you check the invoice total?'),
+                       says(**verdict), wrote=False)
+    assert _o['task_id'] == tid and went[-1] == '_auto_general', (went, lines(s, tid))
+    # ...and a new thread from them is trusted as well: the trust is the person's, not the task's
+    o3, went = arrived(s, mail(external_id='m3', conversation_id='AAQk-new', subject='Room for Friday', from_email='rep@vendor.example',
+                               from_name='Sam Rook', body='Could you book the room for Friday?'), says(intent='task', kind='general'), wrote=False)
+    assert o3['task_id'] != tid and went == ['_auto_general'] and not s.task_has_tag(o3['task_id'], ingest.HOLD_TAG)
 
 
 # ── the add-on: a webinar invite and its banter are one task under one title ─────────────────────────────────────────────

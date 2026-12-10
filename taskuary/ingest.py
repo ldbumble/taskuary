@@ -2492,7 +2492,7 @@ def start_lifted(store, tid, msg: dict, mid, actor: str) -> bool | None:
     "True when the lifted task's agent was set going, False when it may not start (said on the task), None when this is no such task."
     from . import origin
     t = store.get_task(tid) or {}
-    if not store.task_has_tag(tid, HOLD_TAG) or live_agent(store, tid) or started(store, tid): return None
+    if not store.task_has_tag(tid, HOLD_TAG) or live_agent(store, tid): return None
     origin.judge(store, tid)                    # ...what her line makes the task, written by this arrival: a trusted line drops the hold
     if origin.of_task(store, tid)[0] == 'stranger' or (kind := t.get('Kind')) not in task_kinds.AGENT: return None
     ok, who = auto_start_ok(store, msg, mid, kind)
@@ -2576,20 +2576,13 @@ FIRST_AGENT = ('no_carry', 'own_task', 'no_coding_session')
 REPLY_TAG = 'reply-owed'
 
 
-# ...a start already set going on an open task counts as an agent on it: a burst's second line lands before that start has a conversation
-STARTS = ('auto_start', 'first_agent')
-def started(store, tid) -> bool:
-    "A start set going since the task last (re)opened - the newest of the two in its audit, which lists newest first."
-    return next((r['Action'] in STARTS for r in store.list_audit('task', tid) if r['Action'] in (*STARTS, 'reopen', 'reopened')), False)
-
-
 def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str, opening: bool = False) -> bool | None:
     """Start an agent on a task that has no conversation to carry on (FIRST_AGENT). True when one was set going, False when it may not start by
     itself (said on the task), None when an agent is on it or on its way. `opening`: the assistant counts as live from here, not from its
     thread's start a beat later (turnend.start, let go by _start_general), so a second hand-over meanwhile starts nothing."""
     from . import general
     v, t = follow or {}, store.get_task(tid) or {}
-    if v.get('degraded') or v.get('intent') != 'task' or live_agent(store, tid) or started(store, tid): return None
+    if v.get('degraded') or v.get('intent') != 'task' or live_agent(store, tid): return None
     kind = next(k for k in (str(v.get('kind') or '').lower(), t.get('Kind'), 'general') if k in task_kinds.AGENT)
     ok, who = (False, channel_hold(store, msg)) if msg.get('no_auto') else auto_start_ok(store, msg, mid, kind)
     if not ok: not_started(store, tid, who); return False
@@ -2718,9 +2711,10 @@ def reply_to_agent(store, tid, mid=None, msg: dict = None) -> bool:
         # was: the review is no longer moved onto it (land_on), so the message it was raised for may be an earlier one from somebody else
         mid = msg.get('message_id') or m['MessageId']
         ran = bool(general.history(store, tid) or store.list_runs(tid) or store.resumable_session(tid))
-        if t.get('Kind') not in ('reply', 'task') and (ran or started(store, tid) or not general.handles(t)):
-            # ...a start set going a beat ago with nothing to show yet is that agent on its way: a burst's second line starts no second
-            if not ran and started(store, tid): return False
+        # ...a start set going a beat ago is that agent on its way (live_agent: turnend.starting, from the moment _spawn set it going), so a burst's
+        # second line starts no second - and only while it is: an audit row saying one was once set going kept every later arrival from any agent
+        # once that start had ended with no conversation (the burst walk, 2026-12-10: a trusted sender's next mails, silent)
+        if t.get('Kind') not in ('reply', 'task') and (ran or not general.handles(t)):
             # ...AND A TASK ANOTHER KIND OF AGENT WORKS - a coding task whose agent has stopped - CARRIES THAT AGENT ON (the owner,
             # 2026-11-10: "job of agent is to be helpful and do as much as possible"): "is this live yet?" on a fixed bug sat with no
             # reply and nobody writing one until the owner pressed Continue. The question is that agent's next turn, by the road new

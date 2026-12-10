@@ -1035,7 +1035,6 @@ def push_for(store, tid: int, cwd: str, line: str = '') -> dict:
     # ...its card is the propose call's, never a live session's: that call holds at it, and a press is never put off for its turn (mid_turn)
     r = reason(check(store, tid, 'propose', line, 'Bash', cwd))
     if (st := press_state(r)): return {'ok': st == 'completed', 'queued': False, 'done' if st == 'completed' else 'not_done': r}
-    # ...and it names the card it filed, as every propose door does: `items` of lines read "Nothing was filed, so no card stands" over five cards
     if r.startswith(HELD): return {'ok': True, 'says': r, **({'review': c['ReviewId']} if (c := _pending(store, tid, 'propose', line)) else {})}
     raise ValueError(r)
 

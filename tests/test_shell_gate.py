@@ -1428,13 +1428,18 @@ def test_the_same_shapes_in_the_tasks_own_folders_run(ledger, cmd): assert outco
 # builds from a variable", "delete <its own folder>" - where the same edit by sed -i or rm ran. What leaves the machine or cannot be undone waits
 # as before - and `$PWD` after a `cd` is where the line has moved to, never the task's folder it began in.
 EDITS = ['t=$(mktemp) && sed s/1/2/ notes.csv > "$t" && mv "$t" notes.csv', 'sed s/1/2/ notes.csv > "$(pwd)/out.csv"', 'd=$(mktemp -d); cp notes.csv "$d/"',
-         "find . -name '*.pyc' -delete", 'find build -type f -delete', 'rsync -a --delete build/ .']
+         "find . -name '*.pyc' -delete", 'find build -type f -delete', 'rsync -a --delete build/ .', 'find . build -name x -delete', "find -name '*.pyc' -delete",
+         'rsync -a --delete --exclude .git build/ .', 'rsync -a --delete build/ out/ --exclude x']
 LOCAL = ['sed -i s/1/2/ notes.csv', 'git add -A && git commit -m "fix: totals"', 'git commit -am x', 'git checkout -b fix', 'git switch -c fix', 'git stash',
          'git merge fix', 'git rebase main', 'git branch -d fix', 'git commit --amend -m y']
 WAITS = ['cd ~/Documents/ledger && cp notes.csv "$PWD/q3.csv"', 'cd ~/Documents/ledger && cp notes.csv "$(pwd)/q3.csv"', "cd ~/Documents/ledger && find . -name '*.csv' -delete",
          'find ~/Documents/ledger -delete', 'rm -rf .', 'mktemp(){ echo ~/Documents/ledger/q3.csv; }; t=$(mktemp); cp notes.csv "$t"',
          't=$(mktemp ~/Documents/ledger/XXXX); cp notes.csv "$t"', 'git push', 'git push --force origin fix', 'rm -rf ~/Documents/ledger', 'git reset --hard',
-         'git clean -fd', 'git branch -D fix']
+         'git clean -fd', 'git branch -D fix',
+         # ...EVERY root a delete names is judged, never the first alone (the review, 2026-12-10: `find . <his folder> -delete` ran unpressed)
+         'find . ~/Documents/ledger -delete', "find build . ~/Documents/ledger -name '*.csv' -delete", 'find -L . ~/Documents/ledger -type f -delete',
+         'find . ~/Documents/ledger \\( -name q3.csv \\) -delete', 'rsync -a --delete build/ ~/Documents/ledger/ --exclude x',
+         'rsync -a --delete --exclude x build/ ~/Documents/ledger', 'rsync -a --delete build/ other/ ~/Documents/ledger/ -e ssh']
 
 
 @pytest.mark.parametrize('cmd', EDITS + LOCAL)

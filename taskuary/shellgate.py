@@ -262,8 +262,20 @@ def _mirrored(tool: str, w: list) -> list:
     "The folder a mirror empties of what its source lacks - robocopy /MIR or /PURGE, rsync --delete - else []."
     pos = [x for x in w[1:] if not x.startswith(('-', '/')) or os.path.isabs(_path(x)) and len(x) > 2]
     if tool == 'robocopy' and {x.lower() for x in w[1:]} & {'/mir', '/purge'}: return pos[1:2]
-    if tool == 'rsync' and any(x == '--del' or x.startswith('--delete') for x in w[1:]): return pos[-1:]
+    # ...EVERY FOLDER THAT MAY BE THE ONE EMPTIED (the review, 2026-12-10: the last word was taken for the destination, so `--exclude x` after it had
+    # `x` judged and his folder emptied unpressed): an option's own value is no folder, and every word after the first source is judged
+    if tool == 'rsync' and any(x == '--del' or x.startswith('--delete') for x in w[1:]):
+        return [x for i, x in enumerate(w[1:], 1) if x in pos and w[i - 1] not in _RSYNC_VALUED][1:]
     return []
+_RSYNC_VALUED = frozenset('-e --rsh --exclude --include -f --filter --exclude-from --include-from --files-from --rsync-path --backup-dir --suffix --link-dest '
+                          '--compare-dest --copy-dest -T --temp-dir --partial-dir --log-file --password-file --bwlimit --max-size --min-size --timeout --port '
+                          '--chmod --chown -B --block-size --out-format --info --debug -M --remote-option --max-delete --modify-window'.split())
+def _find_roots(w: list) -> list:
+    "Every folder a find line starts in - its words before its first test or action, its own leading options skipped; `.` where it names none."
+    i = 1
+    while i < len(w) and (w[i] in ('-H', '-L', '-P', '-D') or re.fullmatch(r'-O\d?', w[i])): i += 2 if w[i] == '-D' else 1
+    j = next((k for k in range(i, len(w)) if w[k].startswith(('-', '(', '!', ',', ')'))), len(w))
+    return w[i:j] or ['.']
 
 
 def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
@@ -296,7 +308,7 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
             if x.lower() in _VALUED_DEL: skip = True; continue
             if x.startswith('-') or (tool in ('del', 'erase', 'rd', 'rmdir') and re.match(r'^/\w$', x)): continue
             args.append(x)
-        if finds: args = args[:1] or ['.']
+        if finds: args = _find_roots(w)               # ...EVERY root it deletes in, never the first alone (`find . <his folder> -delete`)
         if mirror: args = mirror
         if not args:
             if tool in ('remove-item', 'ri'): blind = True; tools.append(tool)  # piped in: what it deletes is not on the line

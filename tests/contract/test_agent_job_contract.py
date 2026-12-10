@@ -447,7 +447,7 @@ def test_a_step_handed_to_him_on_a_page_shows_his_step_and_his_done_wakes_the_ag
     page = {'open': True, 'url': 'https://pay.vendor.example/checkout'}
     with mock.patch.object(browserview, 'state', return_value=page), mock.patch.object(browsergate, 'page_error', return_value=''):
         said, err = w.agent('hand_over', what='tick the "I am not a robot" box')
-        assert not err and json.loads(said)['ok'], said
+        assert not err and json.loads(said)['review'], said
         step = browserview.handing(w.s, w.tid)
         assert 'tick the "I am not a robot" box' in step['Text'] and 'vendor.example' in step['Text']
         assert w.waits_on() == 'you'
@@ -477,7 +477,7 @@ def test_a_connected_services_sign_in_is_his_step_where_reading_needs_it(w):
     page = {'open': True, 'url': 'https://www.linkedin.com/uas/login'}
     with mock.patch.object(browserview, 'state', return_value=page), mock.patch.object(browsergate, 'page_error', return_value=''):
         said, _ = w.agent('hand_over', what='sign in to LinkedIn so I can read your recent posts')
-    assert json.loads(said)['ok'], said
+    assert json.loads(said)['review'], said
     assert browserview.handing(w.s, w.tid)
 
 
@@ -513,7 +513,7 @@ def test_where_a_network_is_not_connected_its_card_comes_first_and_its_sign_in_a
         rid, _ = w.post('x', 'Invoices in one place - live Monday.')
         with w.wakes(): assert c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()['ok']
         said, _ = w.agent('hand_over', what='sign in to X', site='x.com')
-        assert json.loads(said)['ok'], f'after his press the sign-in is his step: {said}'
+        assert json.loads(said)['review'], f'after his press the sign-in is his step: {said}'
         assert browserview.handing(w.s, w.tid)
         # ...ON THAT CARD, as its next step (the owner, 2026-11-27: "yes do all 10"), never a card of its own in the line
         pagestep.sync(w.s, w.tid)

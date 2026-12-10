@@ -10,6 +10,7 @@ HIS NO NEVER WAKES IT (the owner, 2026-11-26): it is recorded on its card and is
 Plain code, read wherever a card is drawn, listed or told: the chat's list (chatlog.advance), the page's detail (server.task_detail), what
 waits on the owner (card.waiting), and what its agent hears (agenttools, events.py, verdicts.told)."""
 import json, time, weakref
+from . import cardrow
 
 LAND = 'land'                   # the landing question (landing.record): a card with no review row
 FRESH = 1.0                     # seconds one read of a task's line serves the reads beside it, while nothing was written
@@ -245,7 +246,7 @@ def own(r: dict) -> bool:
 def called(store, r: dict) -> str:
     "Card `r` as its agent is told it and names it back: what it is, and a tab of a set by its tab as well - its tabs can read alike."
     w = what(store, {'rids': [r['ReviewId']], 'rows': [r]}, True)
-    if not r.get('Batch') or not is_set(store._rows('SELECT * FROM review WHERE Batch=?', (r['Batch'],))): return w
+    if not cardrow.tabs([r]): return w
     return w if (t := tab(store, r)).casefold() in w.casefold() else f'{w} (its {t} tab)'
 
 
@@ -302,22 +303,17 @@ def head(q: dict) -> dict | None:
 # WHAT IS ONE CARD, AND WHAT IS A TAB (the owner, 2026-11-26, taking back 11-25's "a run of cards is one card with tabs" - a routine change and
 # a post stood as two tabs of one card): THE AGENT'S CALL DECIDES, never a count and never what the cards are about.
 # - separate calls are separate cards, one after another (each call held at its card until he settles it) - never tabs of one another;
-# - ONE call carrying a set (`items`, bulkcard.py - its rows share a Batch) is ONE card: where its items are the same act (one letter to many,
+# - ONE call carrying a set (`items`, bulkcard.py - its rows share a Batch) is ONE card: where the call gave `items` (one letter to many,
 #   forty issues closed) the list card, one press doing them all with its progress on it; where they are DIFFERENT acts - the same post for
 #   X, for Reddit and for LinkedIn - one card with a tab each (`sets`), each tab the card of its own act with its own press.
-def is_set(rows: list) -> bool:
-    "Are the rows of one call's card different acts (a tab each), not one act to many (the list)? By each row's own act, as it was filed."
-    return all(r.get('Kind') == 'action' for r in rows) and len({_p(r).get('type') or _p(r).get('action') for r in rows}) > 1
-
-
 def sets(store, tid: int) -> dict:
     """{its Batch: [{'key', 'rid', 'name', 'done', 'no'}]} for each card on task `tid` that is a set under tabs (is_set), its tabs in the order
-    they were raised: `name` where it goes ('LinkedIn'), `done` once settled, `no` settled without going - his no, or a press that failed."""
+    they were raised (cardrow.tabs): `name` where it goes ('LinkedIn'), `done` once settled, `no` settled without going - his no, or a press that failed."""
     by = {}
     for r in store._rows('SELECT * FROM review WHERE TaskId=? AND Batch IS NOT NULL ORDER BY ReviewId', (int(tid),)): by.setdefault(r['Batch'], []).append(r)
     went = ('approved', 'edited', 'sent')
     return {k: [{'key': str(r['ReviewId']), 'rid': r['ReviewId'], 'name': tab(store, r), 'done': r['Status'] != 'pending' and not handed(r),
-                 **({'no': True} if r['Status'] not in ('pending', *went) else {})} for r in rs] for k, rs in by.items() if is_set(rs)}
+                 **({'no': True} if r['Status'] not in ('pending', *went) else {})} for r in rs] for k, rs in by.items() if cardrow.tabs(rs)}
 
 
 # AN ACT THAT NEEDS ITS AGENT AFTER HIS PRESS IS ALWAYS ITS OWN CARD (the owner's written OK, 2026-12-04: "logic is more general. If it needs
@@ -363,8 +359,8 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
 # the same as the regular rule that it's one action card that you do not move on until all 3 are either posted or errored or dismissed"): a
 # press on one tab - posted or failed - wakes nobody while another tab of it still waits; the agent hears the whole set once it is settled
 def is_tab(store, rv: dict) -> bool:
-    "Is review `rv` a tab of a set (is_set)?"
-    return bool(rv and rv.get('Batch')) and is_set(store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],)))
+    "Is review `rv` a tab of a set (cardrow.tabs: as its call filed it)?"
+    return bool(rv) and cardrow.tabs([rv])
 
 
 def _told(store, r: dict) -> bool:
@@ -494,7 +490,7 @@ def _each(u: dict) -> list:
     from .card import VERBS, state_of
     from .conversation import ep
     by = {}
-    for r in rows: by.setdefault(r['ReviewId'] if is_set(rows) else 'waits' if r['Status'] == 'pending' or handed(r) else (state_of(r), VERBS.get(r['Status'])), []).append(r)
+    for r in rows: by.setdefault(r['ReviewId'] if cardrow.tabs(rows) else 'waits' if r['Status'] == 'pending' or handed(r) else (state_of(r), VERBS.get(r['Status'])), []).append(r)
     out = []
     for g in by.values():
         ids = {r['ReviewId'] for r in g}

@@ -1638,6 +1638,14 @@ class SQLiteStore:
             if 'NotNeeded' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN NotNeeded TEXT')
             # ...and the BULK CARD it is one row of (bulkcard.py): many of the same act raised together, one card, one press for them all
             if 'Batch' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Batch TEXT')
+            # ...WHICH CARD OF MANY ITS CALL CHOSE (`Form`: tabs, else the list - cardrow.tabs) and WHAT ITS RUN DID WITH THIS ROW (`Went`: ok | left |
+            # why not - bulkcard.run), each on the row itself. Rows filed before the form was kept read as they were drawn then, written once
+            if 'Form' not in rvcols:
+                self.cx.execute('ALTER TABLE review ADD COLUMN Form TEXT'); self.cx.execute('ALTER TABLE review ADD COLUMN Went TEXT')
+                self.cx.execute("""UPDATE review SET Form='tabs' WHERE Batch IN (SELECT Batch FROM review WHERE Batch IS NOT NULL GROUP BY Batch
+                    HAVING MIN(Kind)='action' AND MAX(Kind)='action' AND COUNT(DISTINCT CASE WHEN json_valid(DraftText) THEN
+                    IFNULL(json_extract(DraftText, '$.type'), json_extract(DraftText, '$.action')) END) > 1)""")
+                self.cx.execute("DELETE FROM setting WHERE Name LIKE 'batch:%'")       # ...the run's old home, one blob a card
             # ...and THE VERSIONS OF ITS WORDS its agent gave for him to pick from (one call's `items` for one letter): one card, a pick on it
             if 'Versions' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Versions TEXT')
             # ...and WHY THE CHAT MOVED PAST IT, said once as it is set aside, from the one input that did it (proposals.aside)

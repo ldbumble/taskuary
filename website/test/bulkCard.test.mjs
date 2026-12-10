@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { countOf, drawnRow, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
+import { countOf, drawnRow, newest, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
 
 // ONE CARD FOR A BULK JOB (taskuary/bulkcard.py; the owner, 2026-11-16). Invented people and a stand-in repository.
 const mail = (id, to, extra = {}) => ({ ReviewId: id, Kind: "slot", Status: "pending", Batch: "b1", DraftText: "Hello - about Market St.",
@@ -33,8 +33,9 @@ test("the press says what it does, by the act's own words", () => {
 });
 
 test("each row stands where its run left it, and the bar counts what is over", () => {
-  const run = { state: "running", total: 4, done: 1, failed: 1, left: 0, rows: { 1: "ok", 2: "issue was deleted" } };
-  assert.deepEqual([1, 2, 3].map((id) => rowState(close(id), run)), [{ done: true }, { failed: "issue was deleted" }, { waiting: true }]);
+  // ...what the run did with a row is on the row itself (`Went`, taskuary/bulkcard.run), where it stands on its card's row
+  const run = { state: "running", total: 4, done: 1, failed: 1, left: 0 }, went = { 1: "ok", 2: "issue was deleted" };
+  assert.deepEqual([1, 2, 3].map((id) => rowState({ ...close(id), Went: went[id] }, run)), [{ done: true }, { failed: "issue was deleted" }, { waiting: true }]);
   assert.equal(progress(run), 50); assert.ok(running(run)); assert.ok(!running({ state: "finished" }));
   assert.deepEqual(rowState({ ...close(4), Status: "superseded", DecideNote: "set aside when you moved on" }, null), { aside: true });
 });
@@ -42,16 +43,17 @@ test("each row stands where its run left it, and the bar counts what is over", (
 // A SEND THAT DID NOT GO STILL WAITS ON THE CARD (taskuary/bulkcard.summary): its row was drawn failed, with no tick box, and with every other
 // row done the press was gone - the card stood in front of the line with nothing to press, the card behind it held for good.
 test("a row whose send did not go still waits for the press, its error said beside it", () => {
-  const run = { state: "finished", total: 3, done: 2, failed: 1, left: 0, rows: { 1: "ok", 2: "ok", 3: "mailbox refused: over quota" } };
-  const rows = [{ ...mail(1, "a@cedar.example"), Status: "approved" }, { ...mail(2, "b@cedar.example"), Status: "approved" }, mail(3, "c@cedar.example")];
+  const run = { state: "finished", total: 3, done: 2, failed: 1, left: 0 };
+  const rows = [{ ...mail(1, "a@cedar.example"), Status: "approved", Went: "ok" }, { ...mail(2, "b@cedar.example"), Status: "approved", Went: "ok" },
+    { ...mail(3, "c@cedar.example"), Went: "mailbox refused: over quota" }];
   assert.deepEqual(rows.map((r) => rowState(r, run)), [{ done: true }, { done: true }, { waiting: true, failed: "mailbox refused: over quota" }]);
-  assert.deepEqual(rowState({ ...close(4), Status: "superseded", ActError: "issue was deleted" }, { rows: { 4: "issue was deleted" } }), { failed: "issue was deleted" },
+  assert.deepEqual(rowState({ ...close(4), Status: "superseded", ActError: "issue was deleted", Went: "issue was deleted" }, {}), { failed: "issue was deleted" },
     "an act that failed is off the card");
 });
 
-// THE CARD READS ITS RUN WHILE THE PAGE AROUND IT REDRAWS (2026-11-17: the bar read "0 of 25" until the run ended and Stop the rest stayed lit).
-// Each row the run does pokes task-changed, the task page redraws and hands the card a fresh onChanged - and the poll, keyed on it, was torn
-// down before its one second came. Rendered here with a stand-in React (hooks with their deps, no DOM) so the effect's deps are what is tested.
+// THE BAR IS PUSHED, NEVER POLLED (design-gaps 6: the card read its run every second and had the page read the whole task again each tick).
+// How far the run is rides each item's wake-up (taskuary/bulkcard._push) and the card draws from it; what its card's row serves is where it
+// starts. Rendered here with a stand-in React (hooks with their deps, no DOM) and a stand-in socket.
 const R = (() => {
   let slots = [], at = 0, props = null, Comp = null, effects = [], tree = null;
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
@@ -85,7 +87,7 @@ const build = async () => {
   const stub = { "react": "export const { useState, useRef, useCallback, useMemo, useEffect } = globalThis.__R; export default globalThis.__R;",
     "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;",
     "@mui/material": "const C = (n) => n; export const Box = C('Box'), LinearProgress = C('LinearProgress'), Typography = C('Typography');",
-    "./api": "export default globalThis.__api;", "./theme.jsx": "export const DIM = '', FAINT = '';",
+    "./api": "export default globalThis.__api;", "./live.js": "export const onLive = (k, fn) => { globalThis.__live = fn; return () => {}; };", "./theme.jsx": "export const DIM = '', FAINT = '';",
     "./ReviewDecision.jsx": "export default 'ReviewDecision'; export const ActReview = 'ActReview'; export const useNewestViews = () => 0;", "./Artifact.jsx": "export const ReviewCard = 'ReviewCard', CardLine = 'CardLine', CardWhy = 'CardWhy', InBulk = { Provider: 'InBulk' };",
     "./PassedCard.jsx": "export const MovedPast = ({ children }) => children;" };
   const out = await esb({ entryPoints: [fileURLToPath(new URL("../src/BulkCard.jsx", import.meta.url))], bundle: true, write: false, format: "esm",
@@ -95,52 +97,43 @@ const build = async () => {
   return (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)).default;
 };
 
-test("the bar follows the run while every row it does redraws the page with a fresh onChanged", async (t) => {
-  // ...node 22 takes {apis}; its array form mocks every timer, setImmediate too, and the flush below never resolves (node 20 takes the array)
+test("the bar follows each pushed count with no read of its own and no timer, while the page redraws around it", async (t) => {
   try { t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] }); } catch { t.mock.timers.enable(["setInterval", "setTimeout"]); }
   const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
   const rows = Array.from({ length: 25 }, (_, i) => mail(i + 1, `owner${i + 1}@cedar.example`));
-  let reads = 0, run = { key: "b1", state: "running", total: 25, done: 0, failed: 0, left: 0, rows: {} };
+  let reads = 0, changed = 0;
+  const run = { key: "b1", state: "running", total: 25, done: 0, failed: 0, left: 0 };
   globalThis.__R = R;
-  globalThis.__api = { get: async () => { reads += 1; run = { ...run, done: Math.min(run.done + 3, 25) }; return { data: run }; }, post: async () => ({ data: run }) };
+  globalThis.__api = { get: async () => { reads += 1; return { data: run }; }, post: async () => ({ data: run }) };
   const BulkCard = await build();
-  const page = () => R.render(BulkCard, { rows, tid: 7, onChanged: () => {} });     // the task page: a new arrow on every render
+  const page = () => R.render(BulkCard, { rows, run, tid: 7, onChanged: () => { changed += 1; } });     // the task page: a new arrow on every render
   page(); await flush();
-  const first = reads;
-  for (let ms = 0; ms < 3000; ms += 300) { t.mock.timers.tick(300); page(); await flush(); }
-  assert.ok(reads >= first + 2, `read ${reads - first} more times in 3 s while the page redrew`);
-  assert.doesNotMatch(R.text(), /\b3 of 25\b/, "the bar moved past its first read");
-  assert.match(R.text(), /(\d+) of 25/);
+  assert.match(R.text(), /0 of 25/, "drawn from what its card's row serves");
+  for (let done = 3; done <= 9; done += 3) { globalThis.__live({ type: "task-changed", task_id: 7, batch: { ...run, done } }); await flush(); t.mock.timers.tick(1000); page(); await flush(); }
+  assert.match(R.text(), /9 of 25 · 9 done/, "the bar is where the last push put it");
+  globalThis.__live({ type: "task-changed", task_id: 7, batch: { ...run, key: "another", done: 20 } }); await flush();
+  assert.match(R.text(), /9 of 25/, "another card's run is not this one's");
+  assert.deepEqual([reads, changed], [0, 0], "no read of the run and no re-read of the task: 3 s, three pushes, three redraws");
 });
 
-// THE BAR COUNTS WHAT THE ROWS SHOW (recorded, browser/bulk-card-queue): every row stood ✓ while the bar still read "0 of 30 · 0 done" and
-// Stop the rest stood lit - the rows come with the page's redraw on each row done, the bar only with its own poll a second later.
-test("the bar is read again as the rows it counts change, never a second behind them", async () => {
-  const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
-  const rows = Array.from({ length: 3 }, (_, i) => mail(i + 1, `owner${i + 1}@cedar.example`));
-  let reads = 0, run = { key: "b1", state: "running", total: 3, done: 0, failed: 0, left: 0, rows: {} };
-  globalThis.__R = R; R.reset();
-  // ...the card is built once per run (its bundle is cached), holding the api it was built with: its calls are swapped in place
-  Object.assign(globalThis.__api ||= {}, { get: async () => { reads += 1; return { data: run }; }, post: async () => ({ data: run }) });
-  const BulkCard = await build();
-  R.render(BulkCard, { rows, tid: 7, onChanged: () => {} }); await flush();
-  const first = reads;
-  run = { ...run, state: "finished", done: 3, rows: { 1: "ok", 2: "ok", 3: "ok" } };
-  R.render(BulkCard, { rows: rows.map((r) => ({ ...r, Status: "approved" })), tid: 7, onChanged: () => {} }); await flush();
-  assert.ok(reads > first, "the rows changed and the bar was not read again");
-  assert.match(R.text(), /3 of 3 · 3 done/);
+test("what is served wins once it has gone further than the last push, and a push is never set back by an older read", () => {
+  const at = (done, state = "running") => ({ key: "b1", state, total: 5, done, failed: 0, left: 0 });
+  assert.equal(newest(at(2), null).done, 2);
+  assert.equal(newest(at(2), at(4)).done, 4, "a read that began before the push never draws the bar back");
+  assert.equal(newest(at(5, "finished"), at(4)).state, "finished");
+  assert.equal(newest(at(2, "stopped"), at(2)).state, "running", "his second press: the run it started is newer than the read that says stopped");
 });
 
 // A STOPPED RUN HE THEN WROTE PAST: the rest was set aside, greyed, and the bar still said "stopped - the rest still waits"
 test("a stopped run whose rest the chat moved past never says the rest still waits", async () => {
   const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
   const aside = { Status: "superseded", DecideNote: "set aside when you moved on" };
-  const rows = [1, 2, 3, 4].map((i) => ({ ...mail(i, `owner${i}@cedar.example`), ...(i <= 2 ? { Status: "approved" } : aside) }));
-  const run = { key: "b1", state: "stopped", total: 4, done: 2, failed: 0, left: 0, rows: { 1: "ok", 2: "ok" } };
+  const rows = [1, 2, 3, 4].map((i) => ({ ...mail(i, `owner${i}@cedar.example`), ...(i <= 2 ? { Status: "approved", Went: "ok" } : aside) }));
+  const run = { key: "b1", state: "stopped", total: 4, done: 2, failed: 0, left: 0 };
   globalThis.__R = R; R.reset();
   Object.assign(globalThis.__api ||= {}, { get: async () => ({ data: run }), post: async () => ({ data: run }) });
   const BulkCard = await build();
-  R.render(BulkCard, { rows, tid: 7, onChanged: () => {} }); await flush();
+  R.render(BulkCard, { rows, run, tid: 7, onChanged: () => {} }); await flush();
   assert.match(R.text(), /2 of 4 · 2 done/);
   assert.doesNotMatch(R.text(), /the rest still waits/);
 });

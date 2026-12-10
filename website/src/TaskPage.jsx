@@ -2339,7 +2339,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const drawCard = (c) => { const rs = [...(c.row ? [{ ...c.row, view: c.view }] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
     // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
     const set = rs.filter((r) => r.Batch);
-    if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} tid={t?.TaskId} onChanged={decided} /> }] : [];
+    if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} run={c.run} tid={t?.TaskId} onChanged={decided} /> }] : [];
     // ...A CARD THE SERVER SERVES AS WAITING IS DRAWN WITH ITS PRESS (its row's State, the one copy: `status`) - the page asks nothing again
     const waits = c.status === "pending", reply = (waits && rs.find((r) => r.Kind !== "action" && r.Kind !== "slot")) || null;
     const asks = waits ? rs.filter((p) => p.Kind === "action" && !(reply && closeoutOf(p)) && !isCardReview(p)) : [];

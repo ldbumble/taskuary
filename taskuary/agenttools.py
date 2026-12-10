@@ -1181,7 +1181,7 @@ def _ref(store):
 # A POST IS ONE THING THAT GOES TO ONE OR MORE NETWORKS (the owner, 2026-11-27: "if it's one thing 3 times on different systems they should be
 # in one card where you can switch between them" - a routine's post for LinkedIn, X and Reddit stood as three cards, as `network` took one):
 # `networks` is the post's set, each entry a name or its own {network, text, media ...} over what stands beside it - ONE call, so ONE card
-# with a tab per network (_many, cardqueue.is_set), each tab its own card with its own press. One network is a list of one, and `network` (one) goes as it did
+# with a tab per network (_many, cardrow.tabs), each tab its own card with its own press. One network is a list of one, and `network` (one) goes as it did
 def _networks(a: dict) -> dict:
     ns = a['networks']
     es = [x if isinstance(x, dict) else {'network': x} for x in (ns if isinstance(ns, list) else [ns])]
@@ -1325,7 +1325,7 @@ def _take_back(store, tid: int, doors: dict, old, stand: list) -> None:
     hit = [r['rid'] for r in verdicts.unsent(store, tid) if r['rid'] not in stand and _names(old, r)]
     if len(hit) == 1: doors['withdraw'](tid, 'a new proposal takes its place', str(hit[0]))
 def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
-    from . import bulkcard
+    from . import bulkcard, cardrow
     base, items = {k: v for k, v in args.items() if k not in ('items', 'replaces')}, [x for x in args['items'] if isinstance(x, dict)]
     if not items: raise ValueError('`items` holds no objects - give each item its own fields')
     # ...ITS `replaces` IS THE CALL'S, TAKEN BACK ONCE, AFTER (a real Codex run, 2026-11-25): shared by every item, the card one item had just
@@ -1386,11 +1386,14 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     if old and stand: _take_back(store, tid, doors, old, stand)
     # ...ONE CALL IS ONE CARD (the owner, 2026-11-26: what the agent raised together stands together - and two calls are never tabs of one card):
     # its rows share a Batch. Many of the SAME act is the list card, one press doing them all; DIFFERENT acts - posts for different networks,
-    # each with its own picture - are that one card with a tab each, each pressed by itself (cardqueue.is_set, the one answer)
+    # each with its own picture - are that one card with a tab each, each pressed by itself (cardrow.tabs, the one answer)
     # ...only the acts that finish on the card share it; each the agent carries on after his press stands alone, in the order filed
     alone = [r for r in mine if cardqueue.needs_agent(store, cardqueue._p(store.get_review(r) or {}))]
     mine = [r for r in mine if r not in alone]
-    if len(mine) > 1: store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(mine))})", (key, *mine))
+    # ...LIST OR TABS IS THE CALL'S CHOICE, WRITTEN ONCE WITH ITS ROWS (cardrow.tabs): a post that names a network for each entry (`networks`, _networks)
+    # is a tab each; anything else given as `items` is the list - never read again off what the rows hold (a list of two kinds of act stood as tabs)
+    form = cardrow.TABS if str(base.get('kind') or '').strip().lower() == 'post' and all(it.get('network') for it in items) else None
+    if len(mine) > 1: store._exec(f"UPDATE review SET Batch=?, Form=? WHERE ReviewId IN ({','.join('?' * len(mine))})", (key, form, *mine))
     # ...answered by each item's card, in the order given (raised_says); what was refused of them is said beside them
     return _j({'ok': bool(stand) or bool(went), 'reviews': each, **({'refused': refused} if refused else {})})
 

@@ -824,13 +824,13 @@ class OneCardAtATime(unittest.TestCase):
         """The owner, 2026-11-26 (taking back 11-25's "a run of cards is one card with tabs"): a routine change and a post stood as two tabs of
         one card. Separate calls are separate cards, one after another - never tabs; one call carrying the same post for three networks is
         ONE card with a tab each, a press on a tab settling that one alone; one act to many is the list card, never tabs."""
-        from taskuary import bulkcard
+        from taskuary import bulkcard, cardrow
         tid = Factory(self.s).task('Announce the release'); self.answered(tid, 'It is set up.', '2000-01-01 00:00:00')
         post = lambda t, key=None: self.s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the post you asked for',
                                                       'DraftText': json.dumps({'action': 'run_tool', 'type': t, 'text': 'We shipped the ledger export.'})})
-        def call(*types):
+        def call(*types, form=cardrow.TABS):        # ...list or tabs is filed once, at the call (agenttools._many)
             key, ids = bulkcard.new_key(), [post(t) for t in types]
-            for i in ids: self.s._exec("UPDATE review SET Batch=?, Form='tabs' WHERE ReviewId=?", (key, i))
+            for i in ids: self.s._exec('UPDATE review SET Batch=?, Form=? WHERE ReviewId=?', (key, form, i))
             return ids
         a, b = post('x_post'), post('linkedin_post')                      # ...two calls: two cards, each where it was raised
         self.assertEqual(([u['rids'] for u in cardqueue.state(self.s, tid)['units']], cardqueue.sets(self.s, tid)), ([[a], [b]], {}))
@@ -842,7 +842,7 @@ class OneCardAtATime(unittest.TestCase):
         self.assertEqual(tabs(), [('X', False, False), ('LinkedIn', False, False), ('Reddit', True, True)], 'a press on a tab settles that one alone')
         for i in ids[:2]: self.s.decide_review(i, 'rejected', None, 'owner')
         self.assertEqual(len(tabs()), 3, 'settled, it is still the one card with its three tabs')
-        many = call('linkedin_post', 'linkedin_post', 'linkedin_post')   # ...one act to many: the list card, never tabs
+        many = call('linkedin_post', 'linkedin_post', 'linkedin_post', form=None)   # ...one act to many: the list card, never tabs
         self.assertEqual(([u['rids'] for u in cardqueue.state(self.s, tid)['units']], len(cardqueue.sets(self.s, tid))), ([many], 1))
 
     def test_a_no_to_the_only_card_that_waits_wakes_nobody(self):

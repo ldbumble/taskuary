@@ -29,7 +29,7 @@ def test_a_late_wait_lights_no_chase_and_no_road_drafts_one():
     with mock.patch.object(server, 'store', s):
         op = TestClient(server.app).post('/api/operations', json={'kind': 'task.chase', 'target': t, 'params': {'key': it['key']}})
     assert op.status_code >= 400, op.text
-    assert callable(checkback.late), "the one road left: lateness wakes the task's agent"
+    assert not hasattr(checkback, 'late'), 'nor does Taskuary set a check-back its agent never asked for (the owner, 2026-12-09)'
 
 
 def test_a_sent_chase_is_a_chase_in_the_ledger_whatever_its_reason_reads_by_then():

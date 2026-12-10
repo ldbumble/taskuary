@@ -14,7 +14,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import agenttools, checkback, config, general, guard, skills, remind, search, selfclose, server
 from taskuary.store import MemoryStore
-from tests.test_general_turn_ends_short import a_claude, turn
+from tests.general_turns import a_claude, turn
 
 BILL = """# Post a card transaction as an AP bill
 when:      a transaction line from the card feed
@@ -339,7 +339,7 @@ class CheckBackTests(unittest.TestCase):
         with mock.patch.object(server, 'store', s):
             r = c.post(f'/api/mcp?task={tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
                         'params': {'name': 'check_back', 'arguments': {'when': 'in 2 days', 'what': 'the W-9 came back signed'}}})
-            self.assertIn('"ok": true', r.json()['result']['content'][0]['text'])
+            self.assertIn('The check-back is set for', r.json()['result']['content'][0]['text'])
             bad = c.post('/api/agent/check-back', headers=hdr, json={'task_id': tid, 'when': 'whenever', 'what': 'x'})
             self.assertEqual(bad.status_code, 422)
         self.assertEqual(s.get_task(tid)['CheckBackWhat'], 'the W-9 came back signed')

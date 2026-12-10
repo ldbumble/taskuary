@@ -49,19 +49,15 @@ class LandingTests(unittest.TestCase):
         self.assertIsNone(landing.mark_start(self.s, self.tid, self.cwd))
         self.assertEqual(landing.record(self.s, self.tid)['start'], first)
 
-    def test_no_landing_card_stands_until_its_agent_raises_it_and_its_turn_end_says_the_work_is_not_landed(self):
-        """The checkout's question stood by itself - a card no agent raised. Work not landed is a fact the agent is told as its turn ends;
-        the card is its own ask, and nothing lands before his press on it."""
-        from taskuary import agenttools
+    def test_no_landing_card_stands_until_its_agent_raises_it(self):
+        """The checkout's question stood by itself - a card no agent raised. The card is the agent's own ask, and nothing lands before his
+        press on it."""
         self.branch(ask=False)
         s = landing.state(self.s, self.tid)
         self.assertTrue(s['owed']); self.assertFalse(s['ask'])
         with self.assertRaises(ValueError): landing.land(self.s, self.tid, 'rebase')          # ...nothing stands for his press
-        said = agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Fixed the rounding.', 'nothing_left': False}, {})
-        self.assertIn('fix-rounding', said)
         landing.propose(self.s, self.tid, 'rebase')
         self.assertTrue(landing.state(self.s, self.tid)['ask'])
-        self.assertNotIn('fix-rounding', agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Asked how it lands.', 'nothing_left': False}, {}), 'its card asks it now')
 
     def test_an_own_branch_shows_its_diff_and_all_four_answers(self):
         self.branch()

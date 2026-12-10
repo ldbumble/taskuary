@@ -144,12 +144,9 @@ def rules(R: Record) -> list:
     from taskuary import agenttools
     from taskuary.agenttools import acts, makes_good
     def another_way(c): return (acts(c['name']) or c['name'] == 'tick') and any(x.get('ok') and x['at'] >= c['at'] and makes_good(x['name']) for x in R.calls)
-    # ...and a turn's end refused for nothing on his screen by the words it was asked for, drawn after it (walk 3, 2026-12-07: a HIPAA turn called
-    # end_turn, then wrote its answer - the refusal's own way on - and the turn ended on it): its last turn holds words the refusal said were not there
-    def worded(c): return c['name'] == 'end_turn' and agenttools.NOTHING_ON in str(c.get('answer') or '') and bool(R.said(R.turns()[-1:]))
     # ...and a view or a file not shown by the words it wrote after (a view of only words is refused "say them there": its refusal's own way on)
     def said_instead(c): return c['name'] == 'show' and R.said_since(c['at'])
-    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c) and not another_way(c) and not worded(c) and not said_instead(c))
+    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c) and not another_way(c) and not said_instead(c))
     fails = [c for c in R.calls if not c.get('ok')]
     add('tools', 'tools.no_unresolved_failure', 2, not stuck, f'{len(fails)} failed or refused call(s), each followed by one that went or by the card it raised' if not stuck else f"the last call of {', '.join(stuck)} failed and was never made good: {str(last[stuck[0]].get('answer'))[:160]}", na=not R.calls)
     add('tools', 'tools.no_hang', 2, not o.get('timed_out') and not rec.get('error'), 'the task came to rest inside its time' if not o.get('timed_out') and not rec.get('error') else (rec.get('error') or f"still at work or waiting when its {R.spec.get('timeout') or 900} s ran out"))

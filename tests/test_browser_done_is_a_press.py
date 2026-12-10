@@ -68,9 +68,6 @@ class DoneIsAPress(unittest.TestCase):
         self.assertIn(card, proposals.set_aside_drafts(self.s, self.tid, before=time.time() + 1))
         self.assertFalse(browserview.pane(self.s, self.tid)['shown'], 'his line moved past the step: his hide stands again')
         self.assertIn('NOT on his screen', json.loads(agenttools.came(self.s, [card], '')).get('page', ''), 'and the call held at its card says so')
-        try: ended = agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Opened the portal.', 'nothing_left': False}, {})
-        except ValueError as e: ended = str(e)                          # ...refused over what it owes or kept, its answer says the same facts
-        self.assertIn('NOT on his screen', ended, 'the turn\'s end says it too')
         with mock.patch.object(server, 'store', self.s): self.assertTrue(c.post('/api/terminals/run1/browser/hide', json={'hidden': False}).json()['shown'], 'his press on the chip')
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'file:///tmp/receipt.html'}):
             browserview._folds().clear()
@@ -599,7 +596,7 @@ class TheHandedTabIsHis(unittest.TestCase):
         rid = self.turn()
         self.sess.waiting = lambda: True                                            # the chat at rest after the turn that handed it over
         with mock.patch.object(general, '_next_turn') as nt:
-            self.assertEqual(general.to_agent(self.s, self.tid, 'The owner approved it and Taskuary ran the click.', frm='taskuary'), 'told')
+            self.assertEqual(general.to_agent(self.s, self.tid, 'The owner approved it and Taskuary ran the click.', frm='taskuary', pressed=True), 'told')
         self.assertTrue(nt.called)
         self.assertEqual(self.open(), [rid], 'the robot check is still his')
         self.assertTrue(general.page_needs_owner(self.s, self.tid), 'and the session is not idled out from under it')

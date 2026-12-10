@@ -10,7 +10,7 @@ from unittest import mock
 
 from taskuary import general, selfclose, terminal
 from taskuary.store import MemoryStore
-from tests.test_general_turn_ends_short import a_claude, researcher, turn
+from tests.general_turns import a_claude, researcher, turn
 
 
 class ANewTurnMayCloseAgainTests(unittest.TestCase):

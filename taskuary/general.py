@@ -1122,7 +1122,8 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
       `heard(how)` runs once the words are with the agent - for a wake, only once its turn began: marked told before the start, a wake that
       failed (no AI connected) hid the press from every later turn (the stress round, 2026-11-18).
       WHILE A CARD OF THE TASK WAITS FOR HIS PRESS NOTHING OF TASKUARY'S STARTS A TURN (the owner, 2026-12-09): its words are an event the
-      agent's next turn reads - 'kept'. `event`: a message that came in, or its own check-back come due - heard as his line is."""
+      agent's next turn reads - 'kept'. `event`: a message that came in, or its own check-back come due - heard as his line is, as his
+      press (`pressed`) on a card no call waits at is."""
     from . import acpcoding, waitroom, workerstate as ws
     if frm not in FROM: raise ValueError(f"an input to an agent is the owner's, Taskuary's or a sender's - not {frm!r}")
     tid = int(tid)
@@ -1145,7 +1146,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     # itself there, by its card's event: `said` '' wakes the agent on what happened alone
     if said: events.note(store, tid, said)
     from .agenttools import front
-    if not event and front(store, tid): return 'kept'
+    if not (event or pressed) and front(store, tid): return 'kept'
     # ...a task a stranger STARTED keeps them by the box with the rest (waitroom: held_stranger), never in a turn it would refuse - on his own
     # task one who joined never holds back Taskuary's word of his own press (the Codex walk, 2026-11-19: Push's hand-back sat unheard)
     if sess is not None and hasattr(sess, 'send_prompt') and not _asking(store, sess) and not origin.keeps_him(store, tid):
@@ -2244,7 +2245,7 @@ def compacted_turns(store, tid: int, rows) -> str:
     """The conversation turns the brief had no room for, compacted: one line each - the owner's words (their asks, their decisions), and
     each answer as the agent gave it. '' with none cut."""
     if not rows: return ''
-    lines = [f"- you answered: {_flat(c.get('Body'))}" if c.get('ActorType') == ASSISTANT_TYPE else
+    lines = [f"- you answered: {_flat(c.get('Body'), COMPACT_LINE // 2)}" if c.get('ActorType') == ASSISTANT_TYPE else
              f"- {'Taskuary' if is_brief(c) else 'the owner'} ({_md(c.get('CreatedAt'), True)}): {_flat(c.get('Body'))}" for c in rows]
     return _lines_fit(f'EARLIER IN THIS CONVERSATION, COMPACTED - {len(rows)} older turns, one line each (the full turns are kept on the '
                       'task; a resumed session still holds them):', lines)

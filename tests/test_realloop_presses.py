@@ -68,17 +68,6 @@ def test_a_replay_presses_each_card_with_each_answer_and_the_chat_is_read_once_p
     assert not got['findings'], json.dumps(got['findings'], indent=1)
 
 
-def test_a_job_left_unmet_is_woken_once_by_the_press_that_settles_its_last_card_and_never_by_his_no(tmp_path):
-    "Locked rule 3, as the round reads it: no wake while another card of the task waits; the last card's yes wakes once; his no never."
-    db = tmp_path / 'moment.db'
-    s = SQLiteStore(str(db))
-    with mock.patch.object(server, 'store', s): tid, (a, b) = _world(s, met=False)
-    got = presses.Round(db, tmp_path / 'work', ('approve', 'dismiss', 'fails')).run()
-    woke = {(p['card'], p['answer']): len(p['woken']) for p in got['presses']}
-    assert woke == {(a, 'approve'): 0, (a, 'dismiss'): 0, (a, 'fails'): 0, (b, 'approve'): 1, (b, 'dismiss'): 0, (b, 'fails'): 1}, woke
-    assert not got['findings'], json.dumps(got['findings'], indent=1)
-
-
 def test_the_round_says_what_a_bad_press_did():
     "A settled card still lit, two wakes for one press, three reads, a second press that went again, an edit that did not go: each a finding."
     rec = {'answer': 'twice', 'card': 5, 'act': 'run_tool', 'view': {'state': 'done', 'mark': 'approved', 'words': 'Approved.', 'error': '', 'waits': True, 'lit': True,

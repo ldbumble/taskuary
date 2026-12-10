@@ -844,7 +844,8 @@ def left_note(store, tid: int, at_work: bool) -> None:
     if task.get('Status') == 'in_progress' and terminal._turn_cut(store, int(tid)): return
     t = _newest_turn(store, tid)
     st = taskstate.task_state(store, tid=int(tid))
-    if not st.left or st.finished or (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return
+    if st.finished or not any(r.get('Status') in ('stopped', 'failed', 'error') for r in st.runs): return            # ...a fact of its run, never a reading of its job
+    if (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return
     # ...and a run the log holds no turn of (its session's own record only - a CLI it never read) says it too, at the foot: never silent
     put(store, tid, 'note', f"n:left:{t['Key'] if t else 'run'}", {'text': idle['line']}, src='idle')
 

@@ -600,7 +600,7 @@ def _hand_back(store, tid, text):
     call of its agent is held at the card, they are that call's answer (agenttools.wait_for), never steered or prompted beside it."""
     from . import events, general, presswait
     if presswait.holds_task(store, tid): return events.note(store, int(tid), text)
-    try: told = general.to_agent(store, tid, text, 'router')
+    try: told = general.to_agent(store, tid, text, 'router', pressed=True)        # ...what came of his press to land it
     except Exception as e: told = logger.warning(f'{task_ref(tid)}: the landing was not handed back to the agent - {e}')
     if not told: store.add_comment_once(tid, 'taskuary', 'agent', 'No agent has worked this task, so none was told what landed.')
 

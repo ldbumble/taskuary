@@ -136,12 +136,12 @@ class SigningASlip(Base):
         self.assertEqual([a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown'], [])
         # ...HIS STEP IS HIS CARD, RAISED BY THE DOOR (the owner, 2026-11-30: the agent could only ask in words): one, whose move opens Settings at
         # Your signature, and the task waits on him while it stands
-        from taskuary import card, hooks, outbound
+        from taskuary import card, outbound, taskstate
         [rv] = handsign.waiting(self.s, self.tid)
         self.assertIn('stands in this chat', text); self.assertIn('slip.pdf needs your saved signature', rv['Reason'])
         self.assertEqual(outbound.review_connect(self.s, rv)['href'], handsign.where())
         self.assertEqual(card.presses(self.s, rv), ('connect:Add your signature',))
-        self.assertTrue(hooks.waits_on_him(self.s, self.tid))
+        self.assertEqual(taskstate.standing(self.s, self.tid)['waits_on'], 'you')
         self.tool(attachment=self.att, sign={'field': 'parent_signature'})
         self.assertEqual(len(handsign.waiting(self.s, self.tid)), 1, 'asked again, it is the same card - never a second')
 

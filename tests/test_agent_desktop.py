@@ -166,9 +166,7 @@ class Holding(unittest.TestCase):
             self.assertEqual(self.pending(), [])
             [req] = [r for r in ws.open_requests(ws.events(self.s, self.tid, 'run1')) if r['RequestId'].startswith(ad.READY)]
             self.assertEqual(req['Text'], "It's ready in Northwind Mail; press it there.")
-            self.assertTrue(hooks.held_for(self.s, self.tid, 'run1'))               # waiting on the owner, not a turn that ended short
             ws.record(self.s, self.tid, 'run1', 'working', source='api')           # the owner's next typed line
-            self.assertFalse(hooks.held_for(self.s, self.tid, 'run1'))
 
     def test_the_apps_own_flag_names_it(self):
         self.assertEqual(ad._app({'args': ['click', '@s1:e2', '--app', 'Ledger']}, {'app': 'Other'}), 'Ledger')

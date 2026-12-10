@@ -68,10 +68,9 @@ def run(store, cid=None, models=None, say=print) -> list:
             return f"intent={v['intent']}"
         def agent_call(m=m):
             brain = llm.make_llm('hipaa_ai', {**cfg, 'model': m}, key)
-            said = str(brain(f'You are a general agent working for Alex at Northwind.\n\n{selfclose.SUMMARY_LINE}', AGENT_ASK, max_tokens=8000) or '')
-            text, summ = selfclose.summary_marker(said, [])
-            if not (text or summ): raise RuntimeError('an empty answer')
-            return 'summary block read' if summ else 'answered, but wrote no summary block'
+            said = str(brain('You are a general agent working for Alex at Northwind.', AGENT_ASK, max_tokens=8000) or '')
+            if not selfclose.unmark(said).strip(): raise RuntimeError('an empty answer')
+            return 'answered'
         for kind, call in (('triage', triage_call), ('agent', agent_call)):
             llm._NO_EFFORT.clear(); llm._FORMAT_FROM.clear()
             out, use, secs, walk = _metered(call)

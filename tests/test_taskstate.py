@@ -335,11 +335,6 @@ class StandingTests(unittest.TestCase):
         self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'agent')
         turn()
         self.assertEqual((taskstate.standing(s, tid)['waits_on'], s.get_task(tid)['WaitingOn']), ('them', ERIN))
-        # ...and only a turn whose end says nothing is left ends it
-        erin_writes('2026-01-01 13:00:00', 'That is all of it.')
-        ws.record(s, tid, 'sid1', 'working', text=ws.WAKE, source='api'); waiton.settle(s, tid, over=True)
-        ws.record(s, tid, 'sid1', 'turn_end', text='Read it.', source='api')
-        self.assertEqual((taskstate.standing(s, tid)['them'], s.get_task(tid)['WaitingOn']), ([], None))
         s._exec("UPDATE task SET CheckBackAt='2000-01-01 09:00:00' WHERE TaskId=?", (tid,))
         self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'agent')
 

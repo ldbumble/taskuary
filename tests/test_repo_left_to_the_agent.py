@@ -173,6 +173,39 @@ class UseRepoTests(unittest.TestCase):
         with self.assertRaises(ValueError): repochoice.use(self.s, self.tid, 'northwind/nowhere', 'a guess')
         self.assertFalse(any(x.startswith('agent-repo:') for x in str(self.s.get_task(self.tid).get('Tags') or '').split(',')))
 
+    def test_a_repository_the_connection_reaches_is_fetched_into_the_tasks_folder_with_its_sign_in(self):
+        """The dev walk, 2026-12-10: GitHub connected, and use_repo of a repository no folder here held answered "neither a repository
+        Taskuary knows nor a folder"; the walled agent's own clone met "could not read Username". A repository the connection reaches is
+        cloned into the task's own folder with that card's sign-in - handed to git for that one run, never kept in the checkout or said."""
+        from taskuary import spawn
+        bare, key = os.path.join(self.tmp.name, 'origin.git'), 'ghp_' + 'StandIn' * 4
+        git(self.tmp.name, 'clone', '-q', '--bare', self.outside, bare)
+        with self.assertRaises(ValueError) as e: repochoice.use(self.s, self.tid, 'northwind/vault', 'the fix lives there')
+        self.assertIn('neither a repository', str(e.exception), 'nothing connected reaches it')
+        cid = self.s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1}, 't')
+        self.s.save_source({'Channel': 'github', 'Address': 'northwind/vault', 'ConnectorId': cid, 'Active': 1}, 't')
+        self.s.save_connector({'ConnectorId': cid, 'Secret': key}, 't')
+        self.assertEqual(repochoice.remote({'Type': 'github'}, 'northwind/vault'), 'https://github.com/northwind/vault.git')
+        ran, real = [], spawn.run
+        with mock.patch.object(repochoice, 'remote', return_value=bare), \
+             mock.patch.object(spawn, 'run', side_effect=lambda argv, **k: ran.append((argv, k.get('env') or {})) or real(argv, **k)):
+            out = repochoice.use(self.s, self.tid, 'northwind/vault', 'the fix lives there')
+            again = repochoice.use(self.s, self.tid, 'northwind/vault', 'still there')
+        self.assertTrue(out['ok'] and out['repo'] == 'northwind/vault' and repochoice.inside(out['path'], repochoice.scratch(self.tid)), out)
+        self.assertTrue(os.path.isfile(os.path.join(out['path'], 'README.md')), 'a real checkout, its files there')
+        self.assertEqual(again['path'], out['path'], 'asked again, the same checkout')
+        clones = [(a, env) for a, env in ran if 'clone' in a]
+        self.assertEqual(len(clones), 1, 'cloned once')
+        self.assertTrue(any('Authorization' in str(v) for v in clones[0][1].values()), 'git was handed the card\'s sign-in')
+        self.assertNotIn(key, ' '.join(map(str, clones[0][0])), 'never on its command line')
+        kept = git(out['path'], 'config', '--list', '--local')
+        self.assertFalse(key in kept or 'authorization' in kept.lower() or key in json.dumps(out), 'never in the checkout\'s config, never said')
+        terminal.remember_path.assert_not_called()          # ...a task's own clone is no place another task is sent to
+        # ...and one the connection cannot reach is said so, with what git answered - its key never in it
+        with mock.patch.object(repochoice, 'remote', return_value=os.path.join(self.tmp.name, 'nowhere.git')):
+            with self.assertRaises(ValueError) as e: repochoice.use(self.s, self.tid, 'northwind/gone', 'a guess')
+        self.assertTrue('GitHub' in str(e.exception) and key not in str(e.exception), str(e.exception))
+
     def test_a_checkout_outside_the_allowed_folders_is_his_card_to_allow(self):
         # the owner, 2026-11-25: "for security issues, wouldn't you ask the user to allow it?" - it was a refusal naming a setting
         with self.assertRaises(repochoice.Asks) as e: repochoice.use(self.s, self.tid, self.outside, 'found it')

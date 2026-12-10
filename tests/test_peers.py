@@ -168,6 +168,60 @@ class AddToTask(unittest.TestCase):
         [row] = self.s._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='arrival'", (self.b,))
         self.assertIn(f'From the agent of {task_ref(self.a)}', row['Body']); self.assertIn('Payworth sent the signed quote', row['Body'])
 
+    def test_a_note_handed_to_a_task_whose_card_waits_is_kept_and_drawn_once_the_card_is_settled(self):
+        """The walk of twenty arrivals, 2026-12-10: a reply card waited on a task, another task's agent handed it a draft, and "From the agent
+        of TQ-…" was drawn under the waiting card (locked rule 10). It arrives as a mail does: kept, heard by the next turn, drawn at the
+        foot once the card is settled - never under it."""
+        from taskuary import chatlog, events
+        rid = self.s.add_review({'TaskId': self.b, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'DraftText': 'Hi Erin - the 14th works. Alex'})
+        chatlog.advance(self.s, self.b)
+        arrivals = lambda: [r['Body'] for r in self.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='arrival' ORDER BY Id", (self.b,))]
+        with mock.patch('taskuary.general.to_agent'):
+            out = peers.send(self.s, self.a, task_ref(self.b), 'Please put this unsent reply on a card', wake=True)
+        self.assertEqual(out['sent'], 1)
+        chatlog.catch_up(self.s, self.b, ending=False)
+        self.assertEqual(arrivals(), [], 'nothing is drawn under a card that waits')
+        got = chatlog.serve(self.s, self.b)
+        self.assertEqual([x['kind'] for x in got['items'] if x['kind'] != 'note'][-1], 'card')
+        self.assertEqual([p['words'] for p in got['pending']], ['Please put this unsent reply on a card'], 'by the box, as a mail under a card is')
+        self.assertIn('Please put this unsent reply on a card', events.take(self.s, self.b)[0], 'kept for its next turn, never lost')
+        self.s.decide_review(rid, 'rejected', None, 'owner'); chatlog.advance(self.s, self.b)
+        chatlog.catch_up(self.s, self.b, ending=False); chatlog.catch_up(self.s, self.b, ending=False)
+        [row] = arrivals()
+        self.assertIn(f'From the agent of {task_ref(self.a)}', row); self.assertIn('Please put this unsent reply on a card', row)
+        self.assertEqual(chatlog.serve(self.s, self.b)['pending'], [], 'in the chat or by the box, never both')
+
+    def test_a_note_handed_to_a_task_held_at_its_question_never_cuts_the_turn_that_asked(self):
+        """The same walk: the note was written at the foot while the turn was held at its question, so the turn was cut there - the part
+        that asked read over, and an empty turn under the note read "needs him" with no step and no card (locked rule 6), then "working"
+        once he answered. The turn stays one row, held at what it asked; the note waits by the box."""
+        import json
+        from taskuary import chatlog, conversation, general, proposals, turnend
+        general.wait_line(self.s, self.b, 'Ask Erin to move the renewal call', line_id='l-1'); conversation.hear(self.s, self.b, ['l-1'], turn=True)
+        chatlog.at_work(self.s, self.b, 'sid1')
+        proposals.queue(self.s, self.b, proposals.asks_card('', [{'question': 'Which day suits Erin?'}])[0], 'agent')
+        rid = self.s._one('SELECT MAX(ReviewId) AS r FROM review')['r']
+        chatlog.advance(self.s, self.b); turnend.hold(self.s, self.b, rid)
+        with mock.patch('taskuary.general.to_agent'):
+            peers.send(self.s, self.a, task_ref(self.b), 'Please put this unsent reply on a card', wake=True)
+        turns = lambda: [(r['State'], json.loads(r['Body']).get('waits_on'), self.s._one('SELECT COUNT(*) AS n FROM chatlog WHERE Parent=?', (r['Id'],))['n'])
+                         for r in self.s._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (self.b,))]
+        self.assertEqual(turns(), [('needs_him', rid, 1)], 'one turn, held at the question it holds')
+        self.s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(self.s, self.b); turnend.release(self.s, self.b)
+        self.assertEqual(turns(), [('working', None, 1)], 'his answer puts that same turn back at work')
+
+    def test_a_note_handed_to_a_task_at_work_stands_above_the_turn_that_hears_it(self):
+        "...and under a turn at work it waits as a mail does: drawn where the next turn is heard, right above it, once."
+        import time
+        from taskuary import chatlog
+        chatlog.heard(self.s, self.b, [('turn', 'one')], time.time())
+        with mock.patch('taskuary.general.to_agent'):
+            peers.send(self.s, self.a, task_ref(self.b), 'The 14th works for Marcus', wake=True)
+        kinds = lambda: [r['Kind'] for r in self.s._rows('SELECT Kind FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id', (self.b,))]
+        self.assertEqual(kinds(), ['turn'])
+        chatlog.heard(self.s, self.b, [('turn', 'two')], time.time()); chatlog.heard(self.s, self.b, [('turn', 'two')], time.time())
+        self.assertEqual(kinds(), ['turn', 'arrival', 'turn'])
+
     def test_words_handed_to_a_task_held_for_a_stranger_wait_with_its_hold_and_its_agent_reads_them_at_his_trust(self):
         """The second walk, 2026-12-10: his opening task's agent handed its reply to the task that holds the thread - "carries a message from
         someone the owner has not vouched for - nothing was added to it" - and raised its own letter to that person, a second reply beside

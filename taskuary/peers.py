@@ -78,7 +78,8 @@ def send(store, frm: int, to: str, text: str, files=(), wake: bool = False) -> d
     """One note from the agent on task `frm`. A stranger's task writes to nobody (its agent's words are the stranger's, carried on), and
     what the owner's agents know is handed to no task that runs as a stranger's (take).
     `wake` - the add_to_task tool, "put this on TQ-0008" (the owner, 2026-11-25): one task, the note drawn in its chat as an arrival from this
-    task's agent, `files` copied into its folder and named in the note, and its agent reached as by work that arrives (_added)."""
+    task's agent (chatlog.handed - never under a card that waits), `files` copied into its folder and named in the note, and its agent
+    reached as by work that arrives (_added)."""
     text = ' '.join(str(text or '').split())[:MAX]
     if not text: raise ValueError('a note with no words is not a note')
     if _stranger(store, frm): raise PermissionError("a stranger's task does not write to other agents")
@@ -91,8 +92,9 @@ def send(store, frm: int, to: str, text: str, files=(), wake: bool = False) -> d
         if (miss := [outputs.not_taken(store, frm, f) for f, p in got if not p]): raise ValueError(f"nothing was added: {'; '.join(miss)}")
         text += ' Files: ' + '; '.join(str(outputs._copy_in(tids[0], p)) for _, p in got)
     sent = []
+    from . import chatlog
     for t in tids:
-        store.add_peer_note(frm, t, scope, repo, text)
+        store.add_peer_note(frm, t, chatlog.HANDED if wake else scope, repo, text)
         store.add_comment(t, 'peer', 'agent', f'Note from {task_ref(frm)}: {text}')
         sent.append(task_ref(t))
     who = (', '.join(sent) if scope == 'task' else f"{plural(len(sent), 'agent')} in {repo or 'this checkout'}" if scope == 'repo'
@@ -112,12 +114,8 @@ def _added(store, frm: int, tid: int, text: str) -> dict:
     (deliver, tick), any other agent as an event its next turn reads (events.note), by the one road Taskuary's words take (general.to_agent:
     a closed task comes back, a stopped agent carries on, none yet is started; under a card that waits they are kept). On a task that runs
     as a stranger's they wait with its hold - the asking agent's words, never the stranger's - and the turn his Trust starts reads them."""
-    import time
     from . import chatlog, events, general, origin
-    from .conversation import stamp
-    head = f'From the agent of {task_ref(frm)}'
-    chatlog.put(store, tid, 'arrival', f'g:{time.time_ns()}', {'who': head, 'head': head, 'channel': 'agent', 'own': False,
-                                                               'at': stamp(time.time()), 'files': 0, 'words': text}, src=f'peer:{frm}')
+    chatlog.came_in(store, tid)
     if origin.stranger(store, tid): return {'sent': 1, 'to': [task_ref(tid)], 'says': f'Added to {task_ref(tid)}: its agent reads it once the owner trusts its sender.'}
     if store.peer_notes(tid) and not any(t.task_id == tid for t in _cli_sessions()): events.note(store, tid, take(store, tid))
     general.reopen(store, tid, 'agent', 'reopen', {'why': f'work handed over from {task_ref(frm)}'})

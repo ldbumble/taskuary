@@ -67,11 +67,11 @@ test("his line greys a card of several emails above it from the same frame", () 
 });
 
 test("what came in waits as a count on its sender's chip, his outside replies as their own, each naming the items it stands for", () => {
-  const p = [{ id: "m:5", kind: "arrival", who: "Cat Priem", channel: "email" }, { id: "m:6", kind: "arrival", who: "Cat Priem", channel: "email" },
+  const p = [{ id: "m:5", kind: "arrival", who: "Erin Blake", channel: "email" }, { id: "m:6", kind: "arrival", who: "Erin Blake", channel: "email" },
     { id: "m:7", kind: "arrival", who: "Gail Moreno", channel: "email" }, { id: "m:8", kind: "arrival", own: true, who: "You", channel: "whatsapp" },
     { id: "l-9", kind: "line", text: "and the dates" }];
-  assert.deepEqual(waitingChips(p, "From Cat Priem"), [
-    { key: "From Cat Priem", came: true, ids: ["m:5", "m:6"], label: "From Cat Priem · 2 new" },
+  assert.deepEqual(waitingChips(p, "From Erin Blake"), [
+    { key: "From Erin Blake", came: true, ids: ["m:5", "m:6"], label: "From Erin Blake · 2 new" },
     { key: "From Gail Moreno", came: false, ids: ["m:7"], label: "From Gail Moreno · 1 new" },
     { key: "You on WhatsApp", came: false, ids: ["m:8"], label: "You on WhatsApp · 1" }]);
 });

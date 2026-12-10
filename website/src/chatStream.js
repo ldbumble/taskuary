@@ -500,7 +500,7 @@ export const flowBreaks = (now, was = null) => {
   old.forEach((i) => { const x = was.items.find((y) => y.id === i); if (!ids.includes(i) && !(live(x) && !x.text && !(x.steps || []).length)) out.push(`c: ${i} was on the canvas and is gone`); });
   return out;
 };
-// THE WAITING ROOM'S MESSAGES ARE COUNTS ON THEIR SENDER'S CHIP (the owner, 2026-11-12: "From Cat Priem · 2 new"): what came in and the agent
+// THE WAITING ROOM'S MESSAGES ARE COUNTS ON THEIR SENDER'S CHIP (the owner, 2026-11-12: "From Erin Blake · 2 new"): what came in and the agent
 // has not heard yet, one chip per sender - his own replies on another channel one per channel ("You on WhatsApp · 1") - each naming the
 // items it stands for (`ids`), so one item is in one place. `came`: the label of the chip the box already wears for where the task came
 // from - a sender's count joins it rather than stand beside it

@@ -2163,6 +2163,7 @@ def test_the_agents_words_are_written_once_and_a_step_is_never_its_prose_said_ag
 from tests.processing.test_presses_count_statements import OWNER, c as _client, desk, home, restarted  # noqa: E402,F401 - the shared home
 
 
+@pytest.mark.timeout(300)              # ...the press-count file's filled home, as its own tests mark it (~20-60 s on Windows)
 @pytest.mark.parametrize('verb', ['send', 'approve'])
 def test_a_card_press_is_one_pass_of_the_chat_log_worker(desk, monkeypatch, verb):
     """His press writes its card three times (the claim, the settle, the filing's end): each queued the chat log's worker as it landed, so the

@@ -3,7 +3,7 @@
 // and only those are links.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPath, linkPaths, lookup, forget, pathOf, pathsIn } from "../src/localPaths.js";
+import { isPath, lookup, forget, pathOf, pathsIn } from "../src/localPaths.js";
 
 test("a home folder written as Downloads\\x, its closing stop left out, is a path", () => {
   assert.deepEqual(pathsIn("Saved and verified both scripts in Downloads\\night-scripts."), ["Downloads\\night-scripts"]);
@@ -22,14 +22,9 @@ test("a web address, a fraction and words are no path", () => {
   assert.ok(!isPath("hello world") && !isPath("//server/share") && !isPath("/"));
 });
 
-test("each path becomes a link whose words are the path exactly as written", () => {
-  const out = linkPaths("Saved in Downloads\\night_scripts. Done.");
-  assert.equal(out, "Saved in [Downloads\\\\night\\_scripts](<tq-path:Downloads%5Cnight_scripts>). Done.");
+test("a path link's address carries the path exactly as written", () => {
   assert.equal(pathOf("tq-path:Downloads%5Cnight_scripts"), "Downloads\\night_scripts");
   assert.equal(pathOf("https://example.com"), null);
-  // ...a link already written is left alone, and so is a code span
-  assert.equal(linkPaths("[the plan](<C:/x/plan.docx>) and `~/a.txt`"), "[the plan](<C:/x/plan.docx>) and `~/a.txt`");
-  assert.equal(linkPaths('in "C:\\My Files\\a.txt".'), 'in "[C:\\\\My Files\\\\a.txt](<tq-path:C%3A%5CMy%20Files%5Ca.txt>)".');
 });
 
 test("the paths a chat draws at once are asked in one request, and a path not there is nothing", async () => {
@@ -41,4 +36,42 @@ test("the paths a chat draws at once are asked in one request, and a path not th
   assert.equal(a.name, "a"); assert.equal(b, null);
   await lookup(post, 7, "Downloads\\a");
   assert.equal(asked.length, 1);                      // ...and never asked twice
+});
+
+// THE AGENT'S WORDS ARE DRAWN AS IT WROTE THEM (the owner, 2026-12-10: "You can add links ... but never change the agent output"): through the
+// real Md, server-rendered - its paths, links, address and repeated sentences read exactly as written, links added around them, and a path in a
+// code block is the code block's, byte for byte (rewritten in the source, a fence drew `[C:\\...](<tq-path:...>)`). Invented people.
+const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
+  b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: "const a = { get: async () => ({ data: {} }), post: async () => ({ data: {} }), interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } } }; export default { ...a, create: () => a };" })); } };
+const page = async () => {
+  const hold = setInterval(() => {}, 1000);
+  try {
+    const { build } = await import("esbuild");
+    const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
+      import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser"; import { LocalFiles, Md } from "./src/md.jsx";
+      export const mdIn = (text, tid) => renderToStaticMarkup(<LocalFiles.Provider value={{ tid }}><Md text={text} onTask={() => {}} /></LocalFiles.Provider>);` },
+      bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
+      loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
+    const { writeFileSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
+    const f = join((await import("../browser/tempdirs.mjs")).ownTemp("tq-md-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
+    return import(pathToFileURL(f).href);
+  } finally { clearInterval(hold); }
+};
+
+test("a task's chat draws the agent's words as written, links added, a code block byte for byte", async () => {
+  const { mdIn } = await page();
+  const nix = "/home/alex/.taskuary/scratch/outputs/TQ-0001/Costs.xlsx";
+  const fence = "& 'C:\\Users\\alex\\scratch\\outputs\\TQ-0001\\run_once.ps1'\n    \ncat /home/alex/notes.md   # [x](y) TQ-0002";
+  const said = [`The brief is at C:\\work\\plan.md and the sheet at ${nix}.`, "Everything else is under /home/alex/notes.md, see TQ-0002.",
+    "Read https://payworth.example/pricing?plan=team#tiers and [the plan](https://vendor.example/plan).", "```powershell\n" + fence + "\n```",
+    "Payworth is cheaper. Payworth is cheaper."].join("\n\n");
+  const html = mdIn(said, 1);
+  const unhtml = (h) => h.replace(/<br\/?>/g, "\n").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const code = /<pre[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>/.exec(html);
+  assert.equal(unhtml(code[1]), `${fence}\n`, "the fence's text, byte for byte");
+  const prose = unhtml(html.replace(code[0], ""));
+  for (const p of said.split("\n\n").filter((p) => !p.startsWith("```"))) assert.ok(prose.includes(p.replace(/\[the plan\]\((.*?)\)/, "the plan")), p);
+  assert.match(html, /<a href="\/api\/task-outputs\/1\/Costs\.xlsx[^>]*><code[^>]*>\/home\/alex\/\.taskuary\/scratch\/outputs\/TQ-0001\/Costs\.xlsx<\/code><\/a>/, "the task's file is a link, its path whole");
+  assert.match(html, /<a href="#task=2"[^>]*>TQ-0002<\/a>/, "a task it names is a link, its ref as written");
+  assert.match(html, /href="https:\/\/payworth\.example\/pricing\?plan=team#tiers"/);
 });

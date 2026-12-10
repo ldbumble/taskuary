@@ -201,13 +201,9 @@ test("a look whose non-zero exit is its answer reads 'found none'; a look that b
   assert.equal(st("Bash", "grep -r invoice-4471 docs", "Exit code 2\ngrep: docs: Permission denied"), "error");
 });
 
-test("a quick answer's raw object is never the agent's words, whichever line of the trace carries it", () => {
-  // the owner's pane, 2026-11-03: a CLI's readable `live` line was the object itself, cut at 300 characters, drawn under Taskuary
-  const raw = JSON.stringify({ report: "Gail Moreno asks what it costs.", draft: "Tell Gail the first month is free.", question: null }).slice(0, 60);
-  for (const trace of [[{ type: "live", name: "claude", detail: raw }], [{ type: "progress", name: "text", detail: "```json\n" + raw }]]) {
-    assert.deepEqual(stepsOf(trace, { keepStart: false }).filter((s) => s.kind === "said"), []);
-  }
-  assert.equal(stepsOf([{ type: "live", name: "claude", detail: "Looking up the price list." }], { keepStart: false })[0].summary, "Looking up the price list.");
+test("words the agent wrote as an object stand as it wrote them (the owner, 2026-12-10: never change the agent output)", () => {
+  const raw = "```json\n" + JSON.stringify({ report: "Gail Moreno asks what it costs.", question: null });
+  assert.equal(stepsOf([{ type: "progress", name: "text", detail: raw }], { keepStart: false }).find((s) => s.kind === "said").summary, raw);
 });
 
 test("Claude's retries while it cannot reach its servers are one line, the newest try's", () => {

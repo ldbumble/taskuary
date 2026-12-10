@@ -102,20 +102,6 @@ def test_the_thread_a_task_was_built_from_is_in_its_material():
     assert '50,114.55' not in '\n'.join(wrote.call_args[0][2])
 
 
-# ── the draft filter takes only the draft ───────────────────────────────────────────────────
-LETTER = 'Hi Gail,\n\nThe three-year term works for us at a 6% uplift. I will send the signed copy on Friday.\n\nThanks, Gail.'
-
-def test_a_short_line_that_is_also_in_the_draft_stays():
-    said = 'I read the thread.\n\nThanks, Gail.'
-    assert selfclose.without_draft(said, LETTER) == said
-
-
-def test_the_draft_written_out_whole_goes():
-    said = f'I drafted your yes.\n\n---\n\n{LETTER}\n\n---\n\nSend it when ready.'
-    assert selfclose.without_draft(said, LETTER) == 'I drafted your yes.\n\nSend it when ready.'
-    assert selfclose.without_draft(LETTER, LETTER) == ''
-
-
 # ── the agent says whether its words are the result ─────────────────────────────────────────
 # ── a nothing-new turn is one line (the owner, 2026-11-06) ────────────────────────────────────
 # ── a refusal says why, and what to do next ─────────────────────────────────────────────────

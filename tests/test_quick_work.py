@@ -187,41 +187,13 @@ def test_an_owner_started_quick_job_is_its_one_agent():
 # ── WHAT A TURN FILES (one road for every turn, GeneralSession._file) ─────────────────────────────────────────────────────────
 
 LETTER = "Hi Erin,\n\nYes - let us go on Friday.\n\nBest,\nAlex Doyle"
-def test_a_report_that_writes_the_draft_out_keeps_only_its_own_words():
-    "The overnight run, 2026-11-03: the report carried the whole letter, ruled off, over the same letter in Close out."
+def test_a_report_that_writes_the_draft_out_keeps_its_words_whole():
+    "The owner, 2026-12-10: \"never reinterpret or mess with agent output\" - an answer that writes its letter out stands as it was written, beside the card."
     s = home(); tid, _ = arrived(s)
-    words = "I drafted your yes to Erin.\n\n" + LETTER.replace('\n\nYes', '\n\n---\n\nYes').replace('\n\nBest', '\n\n---\n\nBest') + "\n\nAdd the time if you know it."
+    words = "I drafted your yes to Erin.\n\n" + LETTER + "\n\nAdd the time if you know it."
     filed(s, tid, {**ANSWER, 'report': words, 'draft': LETTER})
-    shown = general.history(s, tid)[1]['content'][0]['text']
-    assert shown == 'I drafted your yes to Erin.\n\nAdd the time if you know it.'
-    assert 'Yes - let us go on Friday.' in s.pending_review(tid, 'draft_reply')['DraftText']       # the letter is Close out's, whole
-
-def test_without_draft_leaves_an_answer_that_never_quotes_it():
-    assert selfclose.without_draft('Worth going.\n\n---\n\nSee you.', 'Yes, let us go.') == 'Worth going.\n\n---\n\nSee you.'
-
-def test_a_turn_stored_with_its_letter_reads_without_it():
-    "A turn filed before _file took the letter out still had it, in the owner's voice under Taskuary: it reads back without it everywhere."
-    s = home(); tid, _ = arrived(s)
-    s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, ASK)
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I drafted your yes to Erin.\n\n' + LETTER + '\n\nShould I add the time?')
-    s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'DraftText': LETTER, 'Status': 'pending', 'Reason': 'the agent drafted it'})
-    got = general.history(s, tid)[-1]['content'][0]['text']
-    assert got == 'I drafted your yes to Erin.\n\nShould I add the time?'
-    assert general.chat_rows(s, tid)[-1]['Body'] == got                     # ...and the next turn's history, the close-out
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, LETTER)
-    assert general.history(s, tid)[-1]['content'][0]['text'] == general.DRAFTED
-
-def test_each_answer_is_read_against_the_letters_once_not_on_every_poll():
-    """Every read of the chat took each answer out of each letter again (300 turns x 60 letters: 0.3 s of the owner's every poll, 2026-12-01).
-    The same answer and the same letters read the same: kept, the next read does none of that work - and a new letter is read at once."""
-    s = home(); tid, _ = arrived(s)
-    s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, ASK)
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I drafted your yes to Erin.\n\n' + LETTER + '\n\nShould I add the time?')
-    s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'DraftText': 'Something else entirely.', 'Status': 'pending', 'Reason': 'drafted'})
-    first = general.history(s, tid)
-    with mock.patch.object(selfclose, 'without_draft', side_effect=AssertionError('read again')): assert general.history(s, tid) == first
-    s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'DraftText': LETTER, 'Status': 'pending', 'Reason': 'the agent drafted it'})
-    assert general.history(s, tid)[-1]['content'][0]['text'] == 'I drafted your yes to Erin.\n\nShould I add the time?'
+    assert general.history(s, tid)[1]['content'][0]['text'] == words
+    assert 'Yes - let us go on Friday.' in s.pending_review(tid, 'draft_reply')['DraftText']
 
 @mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
 def test_a_question_waits_on_the_owner():
@@ -261,13 +233,13 @@ def test_raw_answers_are_told_from_text():
 
 DRAFT = 'great, tell Gail the first month is free while we set her up - send me her email'
 
-def test_a_draft_is_not_said_inside_the_agents_turn():
-    """The draft is a reply in the owner's voice; left in the turn it read as the owner's own words in Taskuary's column. It waits in
-    Close out, and the pane's notice says it was drafted (agentDraftAsk.noticeLine)."""
+def test_a_draft_the_turn_wrote_out_stands_in_its_words_and_waits_as_its_card():
+    """The owner, 2026-12-10: "never reinterpret or mess with agent output" - a letter the turn wrote out stays in its words, as it wrote it;
+    the card holds it for his Send."""
     s = home(); tid, _ = arrived(s)
     filed(s, tid, {**ANSWER, 'report': 'Gail Moreno asks what it costs.', 'draft': DRAFT, 'question': 'First month free, or a price now?'})
     got = general.history(s, tid)[-1]['content'][0]['text']
-    assert got.startswith('Gail Moreno asks') and DRAFT not in got
+    assert got.startswith('Gail Moreno asks') and DRAFT in got
     rv = s.pending_review(tid, 'draft_reply', live_only=False) or s.pending_review(tid, 'draft', live_only=False)
     assert rv and DRAFT in rv['DraftText']
 

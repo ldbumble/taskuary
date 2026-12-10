@@ -498,7 +498,7 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # what that did not say, written as its own step at the turn's foot when it was filed (said_rest) - never worked out again here. The
             # turn's `text` is its record (what the agent is told it said), never drawn: it is not served
             from .conversation import _said
-            x['steps'] = _said(x['steps'])          # ...each message's opener said once
+            x['steps'] = _said(x['steps'])
             x.pop('text', None)
             x.pop('summary', None); x.pop('on_you_kept', None)     # ...what a turn kept from before 2026-12-09 said of its own end: never drawn
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
@@ -1295,10 +1295,7 @@ def pushed(store, tid: int, n: int) -> dict:
     x = _item(dict(r))
     if x.get('k') == 'tool': x = tool_row(x)
     else:
-        # ...read with what its turn said before it, as a read of the turn reads it (walk 21: an opener said again drew twice in the open chat)
-        before = [_item(k) for k in store._rows("SELECT * FROM chatlog WHERE Parent=? AND Kind='step' AND Id<? ORDER BY Id", (r['Parent'], int(n)))]
-        _said(before, seen=(seen := set()))
-        if not (x := next(iter(_said([x], seen=seen)), None)): return {}
+        if not (x := next(iter(_said([x])), None)): return {}
     return {'tid': int(tid), 'turn': r['TurnKey'], 'step': x}
 
 

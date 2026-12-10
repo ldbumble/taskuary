@@ -614,7 +614,7 @@ class TheList(unittest.TestCase):
         drew "[[TASKUARY-DONE]] Fixed the build" and the letter above its card - and wiped a question written on its marker's own line."""
         t = ('[[TASKUARY-DONE]] Fixed the build\n[[TASKUARY-SHOW: C:/x/chart.png]]\n[[TASKUARY-TICK: 3]]\nHere it is.\n'
              '[[TASKUARY-REPLY]]Hi Ray - done.[[/TASKUARY-REPLY]]\nWhich branch?\n[[TASKUARY-ASK]]')
-        self.assertEqual(conversation.clean(t), 'Here it is.\n\nWhich branch?')
+        self.assertEqual(conversation.clean(t), 'Here it is.\nHi Ray - done.\nWhich branch?')     # ...a reply block's letter is its words (2026-12-10)
         self.assertEqual(conversation.clean('[[TASKUARY-ASK]] Which day? | Mon | Tue'), 'Which day?', 'its choices are its buttons, not its words')
 
     def test_a_models_own_citation_markers_never_reach_his_screen(self):
@@ -1749,35 +1749,16 @@ def test_a_tick_is_machinery_on_the_server_as_on_the_page():
     assert not machinery({'k': 'tool', 'name': 'Bash', 'args': {'command': 'git status'}})
 
 
-def test_a_turn_says_each_messages_opener_once():
-    """Design round 5, I3 (the Codex walk): every follow-up turn opened two messages with the same sentence - "Paula says the meeting moved up.
-    I'll update the draft." then "Paula says the meeting moved up. The summary and deck are ready." - and both were drawn. The opener once; a
-    message that is only that sentence stays whole."""
-    from taskuary.conversation import _said, said_once
-    lead = 'Paula says the leadership meeting moved up.'
-    steps = [{'k': 'said', 'text': f"{lead} I'll update the draft."}, {'k': 'tool', 'name': 'Read'}, {'k': 'said', 'text': f'{lead}  Checking the deck.'}]
-    st = _said(steps, seen := set())
-    assert [x.get('text') for x in st] == [f"{lead} I'll update the draft.", None, 'Checking the deck.']
-    assert said_once(f'{lead} The summary and deck are ready.', seen) == 'The summary and deck are ready.'
-    assert said_once(lead, seen) == lead, 'nothing else to say: kept whole'
-    assert said_once('No sentence end here', set()) == 'No sentence end here'
-    # ...and a message the turn already said whole is drawn once (walk 11: the same sentence sent twice around end_turn, drawn twice in a row)
-    same = 'Erin\'s reply only said "dict" and gave us nothing to act on.'
-    assert [x['text'] for x in _said([{'k': 'said', 'text': same}, {'k': 'said', 'text': same}, {'k': 'said', 'text': 'No sentence end'},
-                                      {'k': 'said', 'text': 'No sentence end'}])] == [same, 'No sentence end']
-
-
-def test_a_message_said_again_with_more_after_a_call_is_drawn_once_with_no_fragment_and_no_answer_under_it():
-    """Walk 18, Codex: "I see you already told Erin that Friday at 2 p.m. works." / a call / the same sentence again with the rest. The opener
-    rule cut the second at "p.m." - "works. I marked the reply..." - and the answer, matching neither, was drawn whole under both: the turn
-    read three times. The second goes on from where the first ended, and the answer adds nothing under them."""
+def test_a_turns_messages_are_drawn_as_said_a_repeat_kept():
+    """Design round 5 and walks 11, 18 (Codex): a message opening on the sentence the one before it said was cut to its rest, and one said twice
+    drawn once. The owner, 2026-12-10: "never reinterpret or mess with agent output" - each message stands as the agent wrote it, and the
+    answer that only says them again adds nothing under them."""
     from taskuary.conversation import _said, unsaid
     a = 'I see you already told Erin that Friday at 2 p.m. works.'
-    b = f'{a} I marked the reply as no longer needed and kept the draft under Not sent. Nothing else is needed.'
-    st = _said([{'k': 'said', 'text': a}, {'k': 'tool', 'name': 'mcp__taskuary__reply_not_needed'}, {'k': 'said', 'text': b}])
-    assert [x.get('text') for x in st] == [a, None, b[len(a) + 1:]]
+    b = f'{a} I marked the reply as no longer needed.\n\n1. Totalled the hours.\n2. Shown above.'
+    st = _said([{'k': 'said', 'text': a}, {'k': 'tool', 'name': 'mcp__taskuary__reply_not_needed'}, {'k': 'said', 'text': b}, {'k': 'said', 'text': a}])
+    assert [x.get('text') for x in st] == [a, None, b, a]
     assert unsaid(b, st) == ''
-
 
 def test_a_refusal_of_a_plumbing_call_reaches_the_agent_only():
     """The walk, 2026-11-19: after a press, a tick refused for a missing argument stood in the chat as "⚠ ``` `item` was not given Next: call
@@ -1790,14 +1771,6 @@ def test_a_refusal_of_a_plumbing_call_reaches_the_agent_only():
         {'type': 'tool_call', 'name': 'mcp__taskuary__tick', 'detail': {'tool_call_id': 'c2', 'args': {'item': '1'}}}])
     assert all(machinery(s) for s in steps) and _said(steps) == [], steps
     assert not machinery({'k': 'error', 'text': 'the turn failed'})
-
-
-def test_a_lists_number_is_no_sentence_said_twice():
-    """The goal walk, 2026-11-22: a turn's second message opened "1." as its first had; the "1." was cut as said already and the ten results
-    drew as one run-on paragraph (Markdown starts no list at "2.")."""
-    seen = set()
-    conversation.said_once('1. Totalled the hours.', seen)
-    assert conversation.said_once('1. **Timesheet total** - 34.75 hours.\n2. **Bar chart** - shown above.', seen).startswith('1. **Timesheet')
 
 
 def test_a_turn_whose_cli_is_up_reads_thinking_never_waiting_for_its_agent_to_start():

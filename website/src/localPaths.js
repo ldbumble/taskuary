@@ -25,8 +25,8 @@ export function pathsIn(text) {
   outsideCode(String(text ?? ""), (bit) => { for (const [, , raw] of links(bit)) out.push(raw); return bit; });
   return [...new Set(out)];
 }
-// ...each with where it stands: [start, end, raw] - quoted first (its spaces belong to it), then bare ones not inside a quoted one
-function links(bit) {
+// ...each with where it stands: [start, end, raw] - quoted first (its spaces belong to it), then bare ones not inside a quoted one (md.jsx links them)
+export function links(bit) {
   const got = [];
   for (const m of bit.matchAll(QUOTED)) { const [p] = trimmed(m[2]); if (isPath(p)) got.push([m.index + 1, m.index + 1 + p.length, p]); }
   for (const m of bit.matchAll(BARE)) {
@@ -35,20 +35,10 @@ function links(bit) {
   }
   return got.sort((a, b) => a[0] - b[0]);
 }
-// a markdown link's text is the path exactly as written: every character markdown would read as its own is escaped
-const esc = (s) => s.replace(/[\\`*_[\]<>~]/g, "\\$&");
 export const PATH_SCHEME = "tq-path:";
-// the words with each bare or quoted path made a `tq-path:` link (md.jsx draws it: a link where it is there, its words where it is not)
-export const linkPaths = (text) => outsideCode(String(text ?? ""), (bit) => bit.split(LINKED).map((x, i) => {
-  if (i % 2) return x;
-  let out = "", from = 0;
-  for (const [a, b, raw] of links(x)) { out += x.slice(from, a) + `[${esc(raw)}](<${PATH_SCHEME}${encodeURIComponent(raw)}>)`; from = b; }
-  return out + x.slice(from);
-}).join(""));
 export const pathOf = (href) => { const h = String(href ?? ""); if (!h.startsWith(PATH_SCHEME)) return null;
   try { return decodeURIComponent(h.slice(PATH_SCHEME.length)); } catch { return null; } };
 
-const LINKED = /(\]\(<[^>\n]*>\)|\]\([^)\s]*\))/;
 const outsideCode = (s, f) => s.split(/(\x60[^\x60\n]*\x60)/).map((x, i) => (i % 2 ? x : f(x))).join("");
 
 // THE SERVER'S WORD ON EACH, asked once per task and path: the paths a chat draws in one beat go in one request

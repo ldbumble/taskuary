@@ -16,7 +16,7 @@ export const skillOf = (name, skills) => {
 // a fence, a link or a web address
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SKIP = /(```[\s\S]*?(?:```|$)|\[[^\]\n]*\]\([^)\n]*\)|<?https?:\/\/[^\s>)]+>?)/;
-const named = (skills) => {
+export const named = (skills) => {
   const all = (skills || []).map((b) => b.slug).filter(Boolean).sort((a, b) => b.length - a.length);
   if (!all.length) return null;
   const any = all.map(esc).join("|"), joined = all.filter((x) => x.includes("-")).map(esc).join("|");
@@ -32,9 +32,6 @@ const each = (text, skills, f) => {
 };
 // the slugs of his skills a text names, each once, in order
 export const skillsNamed = (text, skills) => { const out = []; each(text, skills, (slug, all) => { if (!out.includes(slug)) out.push(slug); return all; }); return out; };
-// ...and the text with each one a link to it
-export const linkSkills = (text, skills) => each(text, skills, (slug, all, { code, q1, q2 }) => (code ? `[${all}](${skillHref(slug)})`
-  : q1 ? `${q1}[${slug}](${skillHref(slug)})${q2}` : `[${slug}](${skillHref(slug)})`));
 
 // A TURN'S SKILLS, AS IT USED THEM: a skill row of his (the `skills` tool, or another door the server reads as it - skills.read_by) carries the
 // slug it links to; one asking for a skill he has none of says so; and once the turn is over, each skill its words name that it never opened is a

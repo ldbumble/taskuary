@@ -9,11 +9,10 @@ SAID = 'Looked it up.\n[[TASKUARY-REPLY]]\n2 + 2 is 4.\n[[/TASKUARY-REPLY]]\n[[T
 
 
 class ForScreenTests(unittest.TestCase):
-    def test_the_reply_block_and_attach_lines_leave_the_progress_line(self):
-        self.assertEqual(selfclose.for_screen(SAID), 'Looked it up.')
-
-    def test_a_progress_line_that_was_only_the_reply_is_empty(self):
-        self.assertEqual(selfclose.for_screen('[[TASKUARY-REPLY]]\n2 + 2 is 4.\n[[/TASKUARY-REPLY]]'), '')
+    def test_the_reply_blocks_tags_and_attach_lines_leave_the_progress_line_its_letter_stays(self):
+        "The owner, 2026-12-10: never change the agent output - the letter is its words; only Taskuary's tags go."
+        self.assertEqual(selfclose.for_screen(SAID), 'Looked it up.\n\n2 + 2 is 4.')
+        self.assertEqual(selfclose.for_screen('[[TASKUARY-REPLY to="erin@northwind.example"]]\n2 + 2 is 4.\n[[/TASKUARY-REPLY]]'), '2 + 2 is 4.')
 
     def test_the_ask_marker_still_goes_and_plain_words_stay(self):
         self.assertEqual(selfclose.for_screen('The page is open.\n[[TASKUARY-ASK]] Signed in? | Yes | No'), 'The page is open.')
@@ -30,10 +29,9 @@ class ForScreenTests(unittest.TestCase):
         self.assertEqual(selfclose.reply_marker(said), ('3 + 3 is 6.', '3 + 3 is 6.'))
         self.assertEqual(selfclose.reply_marker('Here is the draft:\n[[TASKUARY-REPLY]]\nHi Erin, done.\n[[/TASKUARY-REPLY]]'),
                          ('Here is the draft:\n\nHi Erin, done.', 'Hi Erin, done.'))
-        # ...glued to the words before it, the letter still stands as its own paragraph - the one without_draft takes out of the chat
+        # ...glued to the words before it, the letter still stands as its own paragraph
         text, said = selfclose.reply_marker("Ray's reply is drafted.[[TASKUARY-REPLY]]Hi Ray - yes, 24 months.[[/TASKUARY-REPLY]]")
         self.assertEqual(text, "Ray's reply is drafted.\n\nHi Ray - yes, 24 months.")
-        self.assertEqual(selfclose.without_draft(text, said), "Ray's reply is drafted.")
 
     def test_the_done_line_leaves_the_progress_line(self):
         """[[TASKUARY-DONE]] stayed in the box, and with it the last paragraph no longer matched the answer, so the answer was

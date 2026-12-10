@@ -322,7 +322,6 @@ NEVER_CLOSES = ('Taskuary did not close the task - closing it is the owner\'s, w
 # the markers become the task's pending reply as written (wrapup.agent_reply) and stay in the chat too.
 REPLY_OPEN, REPLY_CLOSE = '[[TASKUARY-REPLY]]', '[[/TASKUARY-REPLY]]'
 # ...its opening may say who hears it (2026-11-06): [[TASKUARY-REPLY answers=12 only=yes cc="a@x.example, b@y.example" why="..."]] (reply_who)
-_REPLY_UNCLOSED = re.compile(r'\[\[\s*TASKUARY[-_ ]?REPLY\b.*', re.I | re.S)
 _REPLY_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?REPLY(?:\s+(?P<who>[^\]]*?))?\s*\]\](?P<said>.*?)\[\[\s*/\s*TASKUARY[-_ ]?REPLY\s*\]\]', re.I | re.S)
 _WHO_RE = re.compile(r'(to|answers|only|cc|why)\s*=\s*(?:"([^"]*)"|(\S+))', re.I)
 REPLY_LINE = (f'REPLYING FOR THE OWNER: the answer the person who asked will get goes exactly between {REPLY_OPEN} and {REPLY_CLOSE} - '
@@ -353,8 +352,7 @@ def reply_marker(text: str) -> tuple:
     # ...said once: an agent that wrote the answer out and then marked the same words had both left on screen (2026-10-15)
     flat = lambda s: ' '.join(s.split())
     if said and flat(said) in flat(rest): return rest.strip(), said
-    # ...and a paragraph of its own where it stood: glued to the words before it ("Drafted.Hi Ray - ..."), the letter was no paragraph
-    # without_draft could find, and the chat drew it in the answer AND as its card (the scenario run, 2026-11-06)
+    # ...and a paragraph of its own where it stood, never glued to the words before it ("Drafted.Hi Ray - ...", the scenario run, 2026-11-06)
     return '\n\n'.join(x for x in (text[:m.start()].rstrip(), said, text[m.end():].lstrip()) if x).strip(), said or None
 
 
@@ -369,28 +367,6 @@ def reply_who(text: str) -> dict:
     if str(a.get('only') or '').lower() in ('yes', 'true', '1'): out['only'] = True
     if a.get('cc'): out['cc'] = [c.strip() for c in re.split(r'[,;]', a['cc']) if c.strip()]
     return out
-
-
-# ...and said in ONE place: the draft is Close out's to show (the owner, 2026-11-02: "in agent we should just say 'agent drafted a message'").
-# A model that wrote the reply out in its answer as well as filing it left the whole letter in the agent's pane over the same letter in
-# Close out (the overnight run, 2026-11-03) - its words around the letter stay, the letter's own paragraphs and their rules go
-_RULE = re.compile(r'^\s*([-*_=~])(\s*\1){2,}\s*$')
-# ...only the letter itself: a run of paragraphs that together are substantially the whole draft. Any paragraph found anywhere in a draft
-# used to go, so "Thanks, Gail." - the agent's own line, and the draft's sign-off too - vanished from its answer (the owner, 2026-11-05)
-DRAFT_WHOLE = 0.6
-def without_draft(text: str, draft: str) -> str:
-    "`text` with the run of paragraphs that IS `draft` (with the rules inside it) taken out - '' when it was nothing else."
-    flat = lambda s: ' '.join(str(s or '').split()).lower()
-    d, paras = flat(draft), [p for p in re.split(r'\n\s*\n', str(text or '')) if flat(p)]
-    if not d: return str(text or '').strip()
-    runs, cur = [], []
-    for i, p in enumerate(paras):
-        if _RULE.match(p) or flat(p) in d: cur.append(i)
-        elif cur: runs.append(cur); cur = []
-    if cur: runs.append(cur)
-    gone = {i for r in runs if sum(len(flat(paras[i])) for i in r if not _RULE.match(paras[i])) >= DRAFT_WHOLE * len(d) for i in r}
-    if not gone: return str(text or '').strip()
-    return '\n\n'.join(p.strip('\r\n') for i, p in enumerate(paras) if i not in gone and not _RULE.match(p)).strip()
 
 
 # ...and the files that go with it. A chat brain has no `taskuary --attach` it can use: an API provider has no shell, and a
@@ -549,14 +525,12 @@ def report_of(text) -> str:
 
 
 def for_screen(text: str) -> str:
-    """A progress line as the owner reads it: no ask marker, no attach lines, no done line, and no reply block - the reply is shown
-    once, as the answer. A CLI's final text streams in as a progress line too, so the box drew the markers and the answer twice
-    (2026-10-15); a done line left in kept the last paragraph from matching the answer, so it was drawn twice again (walk 2026-10-29)."""
-    # ...and no show line: its file is drawn under the answer, and left in it kept the answer drawn twice again (stress test 2026-11-02)
-    # ...and no summary block: it is the turn's three parts, drawn under the answer from the row it is filed as (Task 3.5)
-    # ...and a reply block still open - its close not streamed yet, or never written - to the end of the text, as a summary's is (walk 8,
-    # 2026-12-03: "[[TASKUARY-REPLY answers=6 only=yes ..." stood in the chat): the letter is its card's, never the chat's
-    return unmark(show_markers(attach_markers(_DONE_LINE.sub('', without_summary(_REPLY_UNCLOSED.sub('', _REPLY_RE.sub('', without_ask(text))))))[0])[0])
+    """A progress line as the owner reads it: Taskuary's markers out - an ask marker, attach, show and done lines, a summary block, a reply
+    block's tags (2026-10-15, walk 2026-10-29, stress test 2026-11-02). THE LETTER IN A REPLY BLOCK IS THE AGENT'S WORDS (the owner, 2026-12-10:
+    "never reinterpret or mess with agent output"): its tags go - an opening one still streaming too (walk 8, 2026-12-03) - its words stay, as
+    the filed answer keeps them (reply_marker), so what streamed and what was filed are one text."""
+    return unmark(show_markers(attach_markers(_DONE_LINE.sub('', without_summary(_REPLY_TAG.sub('', without_ask(text)))))[0])[0])
+_REPLY_TAG = re.compile(r'\[\[\s*/?\s*TASKUARY[-_ ]?REPLY\b[^\]\n]*(?:\]\])?', re.I)
 
 
 _ASK_ONE = re.compile(r'\[\[\s*TASKUARY[-_ ]?ASK\s*\]\]\s*:?', re.I)

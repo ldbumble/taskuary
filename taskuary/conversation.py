@@ -88,28 +88,6 @@ def machinery(s: dict) -> bool:
                                      or bool(_OWN_LINE.search(_line(a.get('command') or a.get('cmd')))))
 
 
-# ...A SENTENCE A TURN ALREADY SAID IS NOT SAID AGAIN AS THE NEXT MESSAGE'S OPENER (design round 5, I3: on Codex every follow-up turn read
-# "Paula says the meeting moved up. I'll update the draft..." and then "Paula says the meeting moved up. The summary is ready." - the model
-# opens each message of a turn with the same sentence, and both were drawn). Structure, not meaning: the same first sentence, word for word
-# ...a sentence ends where the next begins with a capital or the text ends: "at 2 p.m. works." is one (walk 18: cut at "p.m.", its "works." was left)
-_LEAD = re.compile(r"""\s*(.+?[.!?])(?=\s+["'(\[*_]*[A-Z]|\s*$)""", re.S)
-def _lead(t: str) -> tuple:
-    "(its first sentence with its spaces made one, where that sentence ends) - ('', 0) where it has none."
-    m = _LEAD.match(t or '')
-    # ...and a sentence has words: a list's "1." is none (the goal walk, 2026-11-22: a turn's second message opened "1." as its first had, the
-    # "1." was cut as said already, and the list drew as one run-on paragraph - Markdown starts no list at "2.")
-    return (' '.join(m.group(1).split()), m.end()) if m and re.search(r'[^\W\d_]{2}', m.group(1)) else ('', 0)
-def said_once(t: str, seen: set) -> str:
-    """`t` without its opening sentence where `seen` holds it already - and that sentence added to `seen`. A message that opens with a whole
-    message said before it goes on from that one's end (walk 18, Codex: one sentence, a tool call, then that sentence again with the rest)."""
-    w = t.split()
-    if k := max((len(x) for x in map(str.split, seen) if len(x) < len(w) and w[:len(x)] == x), default=0): t = t[re.match(r'(?:\s*\S+){%d}' % k, t).end():].strip()
-    lead, end = _lead(t)
-    if not lead: return t
-    if lead in seen and t[end:].strip(): return t[end:].strip()
-    seen.add(lead); return t
-
-
 _PARA = re.compile(r'\n\s*\n')
 _OPEN = re.compile(r'\[\[\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
 _CLOSE = re.compile(r'\[\[\s*/\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
@@ -145,10 +123,11 @@ def unsaid(text: str, steps: list) -> str:
     return text if len(ps) == len(all_) else '\n\n'.join(ps)
 
 
-def _said(steps: list, seen: set = None) -> list:
-    """A turn's steps with its words cleaned (clean) - and a step that says nothing, or is machinery, left out; each message's opener once
-    (said_once, `seen`: the openers the turn has said)."""
-    out, seen = [], set() if seen is None else seen
+def _said(steps: list) -> list:
+    """A turn's steps with its words as it said them, without what it wrote for the app (clean) - a step that says nothing, its machinery and
+    its private reasoning left out. Nothing it said is trimmed, deduplicated or reflowed (the owner, 2026-12-10: "never reinterpret or mess with
+    agent output"): a sentence it said twice stands twice."""
+    out = []
     for s in _unsummarized(steps):
         if machinery(s): continue
         # ...A MODEL'S PRIVATE REASONING IS NO STEP (the owner, 2026-11-23: "it has to say what is actually going on" - "Locating account menu",
@@ -156,10 +135,7 @@ def _said(steps: list, seen: set = None) -> list:
         # its record (sessionrecord), and the one being written is the working line's while it is the newest thing (chatlog._now `thinking`)
         if s.get('k') == 'thought': continue
         if s.get('k') != 'said': out.append(s); continue
-        if not (w := '\n\n'.join(p for p in _PARA.split(clean(s.get('text'))) if _flat(p))): continue
-        # ...and a message the turn already said, word for word, is drawn once (walk 11: one sentence sent as two messages around end_turn)
-        if (f := ' '.join(w.split())) in seen: continue
-        out.append({**s, 'text': said_once(w, seen)}); seen.add(f)
+        if (w := clean(s.get('text'))).strip(): out.append({**s, 'text': w})
     return out
 
 
@@ -577,7 +553,7 @@ def acp_steps(updates: list) -> list:
 _OWN_EDIT = {'file_write': ('', 'text'), 'file_edit': ('old', 'new')}
 def acp_of_trace(e: dict, n: int = 0) -> list:
     "A trace event (agents.py's vocabulary) as ACP session/updates; `n` numbers what has no id of its own. [] for what is no step."
-    from .sessionrecord import _FILE_TOOLS, _cut, _cut_said, _edit, _parsed, hide_draft, EDIT_N, SAID_N, THOUGHT_N
+    from .sessionrecord import _FILE_TOOLS, _cut, _cut_said, _edit, _parsed, hide_draft, EDIT_N, THOUGHT_N
     k, name, d = e.get('type'), str(e.get('name') or ''), e.get('detail')
     d = d if isinstance(d, dict) else {}
     if k == 'tool_call':
@@ -602,7 +578,7 @@ def acp_of_trace(e: dict, n: int = 0) -> list:
                  **({'content': [{'type': 'content', 'content': {'type': 'text', 'text': _cut_said(out) if bad else out}}]} if out.strip() else {})}]
     t = str(e.get('detail') or '').strip() if not isinstance(e.get('detail'), dict) else ''
     if k == 'progress' and name in ('text', 'agent_message') and t:
-        return [{'sessionUpdate': 'agent_message_chunk', 'messageId': f't{n}', 'content': {'type': 'text', 'text': _cut(t, SAID_N)}}]
+        return [{'sessionUpdate': 'agent_message_chunk', 'messageId': f't{n}', 'content': {'type': 'text', 'text': t}}]
     if k == 'progress' and name in ('thinking', 'reasoning') and t:
         return [{'sessionUpdate': 'agent_thought_chunk', 'messageId': f't{n}', 'content': {'type': 'text', 'text': _cut(t, THOUGHT_N)}}]
     if k == 'error':

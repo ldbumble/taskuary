@@ -2,23 +2,13 @@
 // it and the words that name it link to Reports -> Skills, by its exact name; a skill the words name that the turn never opened says so.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { linkSkills, skillsNamed, skillTurn } from "../src/skillLinks.js";
+import { skillsNamed, skillTurn } from "../src/skillLinks.js";
 import { describeCall } from "../src/agentSteps.js";
 import { canvasRequestFromHash } from "../src/canvasLinks.js";
 
 const SKILLS = [{ slug: "vendor-payment-question", title: "Vendor payment question" }, { slug: "website", title: "Website" }];
 
 test("a skill named in the agent's words is a link to it - by its exact name, never a word that only looks like one", () => {
-  assert.equal(linkSkills("I'll use the vendor-payment-question skill.", SKILLS),
-    "I'll use the [vendor-payment-question](#skill=vendor-payment-question) skill.");
-  assert.equal(linkSkills("Following `website` and 'vendor-payment-question'.", SKILLS),
-    "Following [`website`](#skill=website) and '[vendor-payment-question](#skill=vendor-payment-question)'.");
-  // ...one word alone is a word of the sentence unless marked as a name
-  assert.equal(linkSkills("I updated the website copy.", SKILLS), "I updated the website copy.");
-  // ...never inside a link, an address, a path or a fence, and never one he has no skill of
-  for (const s of ["[the guide](https://x.example/vendor-payment-question)", "see https://x.example/vendor-payment-question now",
-    "`skills/vendor-payment-question/SKILL.md`", "```\nvendor-payment-question\n```", "the `payroll-close` skill", "my-vendor-payment-question-2"])
-    assert.equal(linkSkills(s, SKILLS), s, s);
   assert.deepEqual(skillsNamed("`website`, then vendor-payment-question, then `website` again", SKILLS), ["website", "vendor-payment-question"]);
   // ...and the link is a place of the app: Reports -> Skills, that one open
   assert.deepEqual(canvasRequestFromHash("#skill=vendor-payment-question").state, { section: "skills", open: "pb:vendor-payment-question" });

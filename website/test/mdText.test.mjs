@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cellLines, linkRefs, looksMd, refNumber, refParts } from "../src/mdText.js";
+import { cellLines, looksMd, refNumber, refParts } from "../src/mdText.js";
 
 test("a fence, inline code or a link is markdown; plain prose and an email's asterisk are not", () => {
   for (const s of ["```\n┌──┐\n│ a │\n└──┘\n```", "Run `Get-ChildItem -Recurse` there", "Start at [the portal](https://entra.example/users)",

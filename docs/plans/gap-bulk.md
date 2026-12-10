@@ -22,6 +22,9 @@ Base `origin/card-row` b4d28ce. Branch `gap-bulk`.
 The `batch:<key>` setting (and old ones, at migration), `bulkcard.BOOT` / `KEY` / `_save` / `running`, `cardqueue.is_set` and its three
 per-call `SELECT ... WHERE Batch=?`, the page's poll (`read`, `marks`, `changedRef`, `setInterval`), `run.rows` on the page.
 
+Net lines: **the goal was missed.** Source (`taskuary/*.py`, `website/src`): +174 -83, net **+91** (the cut event, the run's id guard and
+the migration cost more than the blob freed); with tests and this note +322 -144.
+
 ## Tests
 - `tests/test_bulk_card.py`: 5 letters, the app going down in the third -> stopped, one event naming the 2 that went and the 3 that did
   not, the next press sends the 3, "5 of 5" and the answer names all 5; statements per item equal for 10 and 200; a list whose first row was

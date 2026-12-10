@@ -638,6 +638,17 @@ def test_a_bulk_run_no_call_waits_at_wakes_its_agent_once_all_gone_or_one_failed
     assert len(woke) == 1 and '1 failed' in woke[0] and 'issue was deleted' in woke[0], woke
 
 
+def test_a_name_given_beside_the_items_and_on_each_of_them_is_ignored_where_the_card_draws_none(tmp_path):
+    """The dev walk, 2026-12-10: five deletes in one call, a `title` beside them and one on each - refused "`title` is given beside `items` and
+    again, differently, in every item", so five cards stood where his one press was asked. A command's card draws no title (agenttools.USES):
+    a field the card does not draw is ignored (locked rule 1), beside the items as inside them - one card of five."""
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        out = call(tid, 'propose', kind='command', cwd=str(tmp_path), title='Delete the five stale branches',
+                   items=[{'title': f'Delete old-{i}', 'text': f'git push origin --delete old-{i}'} for i in range(5)])
+    assert out['ok'] and out['on_the_card'] == 5 and out['batch'], out
+
+
 def test_words_given_beside_items_that_every_item_gives_again_are_answered_with_the_fix_never_dropped():
     """The same walk's other shape: one version written beside `items` and the other inside it. What stands beside `items` is shared by every
     item; where every item gives its own, the one beside them would go nowhere - one card, one version, and "both" said. Answered with the

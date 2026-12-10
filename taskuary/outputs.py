@@ -333,12 +333,6 @@ def turns_folder(tid: int) -> Path: return config.home() / 'scratch' / 'output-t
 def turn_folder(tid: int, turn: int) -> Path: return turns_folder(tid) / str(int(turn))
 
 
-def _kept_copy(tid: int, path: str, made: list):
-    "The newest copy an earlier turn kept of `path`, from turns_made's list - None where none was kept."
-    turn = next((t for t, ks in reversed(made) for k in ks if k['path'] == path and k.get('kept')), None)
-    return resolve(tid, path, turn_folder(tid, turn)) if turn is not None else None
-
-
 def _same(a, b) -> bool:
     "Do the two files say the same - compared once per pair as they stand (their sizes and stamps in the key), never again on a reopen."
     try: return bool(a and b) and _same_as_they_stand(str(a), *_stamp(a), str(b), *_stamp(b))
@@ -350,22 +344,38 @@ def _same_as_they_stand(a, sa, ta, b, sb, tb) -> bool:
     return sa == sb and filecmp.cmp(a, b, shallow=False)
 
 
-def keep_turn(tid: int, turn: int, since: float) -> list:
-    """The files turn `turn` (its answer's CommentId) wrote - changed at or after `since`, its start - kept as it left them: [{path, size, mtime,
-    kept}]. A FILE WRITTEN BACK AS IT WAS IS NO CHANGE (the walk, 2026-11-18: an agent saved its posts file again each turn, word for word, and
-    the chat drew the whole file under every answer): its turn stays the one that last changed what it says."""
-    got, made = [], [(t, ks) for t, ks in turns_made(tid) if t != int(turn)]
+def _hash(p) -> str:
+    import hashlib
+    h = hashlib.sha1()
+    with open(p, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+    return h.hexdigest()
+
+
+def keep_turn(store, tid: int, turn: int, since: float) -> list:
+    """The files turn `turn` (its answer's CommentId) wrote, kept as it left them: [{path, size, mtime, kept}], and ONE ROW EACH (task_file) -
+    the stored fact of which turn made a file, read by every surface (turns_made). A file is the turn's where WHAT IT SAYS differs from what
+    the last turn to write it left (its row's Hash) - never by when it was last touched: touched later, or WRITTEN BACK AS IT WAS (the walk,
+    2026-11-18: an agent saved its posts file again each turn, word for word, and the chat drew the whole file under every answer), it stays
+    its turn's. One no turn ever recorded is this turn's only if written since its start (`since`)."""
+    got, was = [], {k['path']: (t, k) for t, ks in turns_made(store, tid) if t != int(turn) for k in ks}
     for r in listing(tid):
-        p = resolve(tid, r['path'])
-        if not p or (st := p.stat()).st_mtime < since or _same(_kept_copy(tid, r['path'], made), p): continue
+        if not (p := resolve(tid, r['path'])): continue
+        st, (t, k) = p.stat(), was.get(r['path'], (None, None))
+        if k and (k['size'], k['mtime']) == (st.st_size, st.st_mtime): continue
+        if not k and st.st_mtime < since: continue
+        h = _hash(p)
+        # ...an older build's record carries no Hash: its kept copy says whether the file changed
+        if k and (k['hash'] == h if k.get('hash') else _same(resolve(tid, r['path'], turn_folder(tid, t)) if k.get('kept') else None, p)):
+            store._exec('UPDATE task_file SET Size=?, Mtime=?, Hash=? WHERE TaskId=? AND Path=? AND Turn=?', (st.st_size, st.st_mtime, h, int(tid), r['path'], t))
+            continue
         kept = st.st_size <= TURN_COPY_MAX
         if kept:
             (dest := turn_folder(tid, turn).joinpath(*r['path'].split('/'))).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, dest)
+        store._exec('INSERT OR REPLACE INTO task_file (TaskId, Path, Turn, Size, Mtime, Hash, Kept) VALUES (?,?,?,?,?,?,?)',
+                    (int(tid), r['path'], int(turn), st.st_size, st.st_mtime, h, int(kept)))
         got.append({'path': r['path'], 'size': st.st_size, 'mtime': st.st_mtime, 'kept': kept})
-    if got:
-        turns_folder(tid).mkdir(parents=True, exist_ok=True)
-        (turns_folder(tid) / f'{int(turn)}.json').write_text(json.dumps(got), encoding='utf-8')
     return got
 
 
@@ -403,30 +413,37 @@ def sent(store, tid: int) -> set:
     return out
 
 
-def turns_made(tid: int) -> list:
-    "[(turn, [what keep_turn kept])], oldest turn first - [] for a task none kept. Read once for a whole page read (readonce)."
-    from .readonce import kept
-    return kept(('output-turns', int(tid)), lambda: _turns_made(tid))
-def _turns_made(tid: int) -> list:
-    base, out = turns_folder(tid), []
-    try: turns = sorted(int(f.stem) for f in base.glob('*.json') if f.stem.isdigit()) if base.is_dir() else []
+def turns_made(store, tid: int) -> list:
+    "[(turn, [{path, size, mtime, hash, kept}])], oldest turn first, off the task's task_file rows - [] for a task no turn wrote a file for."
+    out = {}
+    for r in store._rows('SELECT * FROM task_file WHERE TaskId=? ORDER BY Turn, Path', (int(tid),)) or _from_before(store, tid):
+        out.setdefault(r['Turn'], []).append({'path': r['Path'], 'size': r['Size'], 'mtime': r['Mtime'], 'hash': r['Hash'], 'kept': bool(r['Kept'])})
+    return list(out.items())
+def _from_before(store, tid: int) -> list:
+    "An older build kept each turn's files in a <turn>.json beside its copies: read once into the task's rows, and the files gone."
+    base = turns_folder(tid)
+    try: fs = sorted((f for f in base.glob('*.json') if f.stem.isdigit()), key=lambda f: int(f.stem)) if base.is_dir() else []
     except OSError: return []
-    for turn in turns:
-        try: out.append((turn, json.loads((base / f'{turn}.json').read_text(encoding='utf-8'))))
-        except (OSError, ValueError): continue
-    return out
+    for f in fs:
+        try: ks = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError): ks = []
+        for k in ks if isinstance(ks, list) else []:
+            store._exec('INSERT OR IGNORE INTO task_file (TaskId, Path, Turn, Size, Mtime, Kept) VALUES (?,?,?,?,?,?)',
+                        (int(tid), k['path'], int(f.stem), k.get('size'), k.get('mtime'), int(bool(k.get('kept')))))
+        f.unlink(missing_ok=True)
+    return store._rows('SELECT * FROM task_file WHERE TaskId=? ORDER BY Turn, Path', (int(tid),)) if fs else []
 
 
-def made_by(tid: int) -> dict:
+def made_by(store, tid: int) -> dict:
     "Each file's newest turn that wrote it: {path: 'comment-<id>'} - the turn the file as it is now belongs to."
-    return {k['path']: f'comment-{turn}' for turn, made in turns_made(tid) for k in made}
+    return {k['path']: f'comment-{turn}' for turn, made in turns_made(store, tid) for k in made}
 
 
-def turn_versions(tid: int) -> list:
+def turn_versions(store, tid: int) -> list:
     """Each turn's own version of a file a LATER turn changed, as `row` draws it, `turn` its answer ('comment-<id>'): its copy (`url` with
     ?turn=), else - too big to copy - the file as it is now, marked `later`. A file no turn changed since is its turn's version: no row."""
     from urllib.parse import quote
-    made_ = turns_made(tid)
+    made_ = turns_made(store, tid)
     if not made_: return []
     # ...OFF THE FOLDER'S ONE LISTING (the owner's live app, 2026-12-09: a reopen resolved every file's path twice for every turn and compared each
     # kept copy whole, 5-24 s): a file listing found is resolve's answer already (a walk that never follows a link), so it is a stat; a turn's
@@ -464,7 +481,7 @@ def his(store, tid: int) -> set:
 
 def made(store, tid: int) -> list:
     "listing(tid) without what the owner attached (his) - unless a turn wrote it since (made_by): the files the work made."
-    mine, wrote = his(store, tid), made_by(tid)
+    mine, wrote = his(store, tid), made_by(store, tid)
     return [r for r in listing(tid) if r['path'] not in mine or r['path'] in wrote]
 
 

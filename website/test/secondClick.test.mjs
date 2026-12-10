@@ -85,6 +85,23 @@ test("a control that came under the pressed spot takes no press for its first mo
   t = 41100; assert.ok(!click(second, 300, 200).stopped);
 });
 
+// A RAIL ROW IS NEVER HELD (a real walk, 2026-12-10): a row scrolled to the middle of the rail lands where the last row he pressed stood, and
+// the click a beat after it came there was swallowed as a repeat - every rail click after it went nowhere and the canvas stayed on the old task.
+// A row pressed is him naming the item: it opens, as the rail's own click always does, and nothing on the page acts on it
+test("a rail row that came under the pressed spot a beat ago opens at the first press", () => {
+  const on = {}; let t = 0, under = null, check = null;
+  const doc = { addEventListener: (k, f) => { on[k] = f; }, removeEventListener: (k) => { delete on[k]; }, elementFromPoint: () => under };
+  installSecondClick(doc, { now: () => t, watch: (f) => { check = f; return () => { check = null; }; } });
+  const row = () => { const c = { matches: (sel) => sel === "[data-tq-rail] .tq-pile-row *", contains: (x) => x === c, disabled: false }; c.closest = () => c; return c; };
+  const click = (target) => { const e = { target, timeStamp: t, clientX: 209, clientY: 597, isTrusted: true, stopped: false,
+    preventDefault() {}, stopImmediatePropagation() { this.stopped = true; } }; on.click(e); return e; };
+  const a = row(), b = row();
+  under = a; t = 1000; click(a);
+  t = 4000; under = b; check();                            // ...the rail scrolled the next row under the still pointer
+  t = 4300; assert.ok(!click(b).stopped, "the row he pressed opens");
+  t = 4400; assert.ok(!click(a).stopped, "...and any other row, however soon");
+});
+
 // THE HYDROGEN WALK, 2026-11-19: Send on Gail's letter, and the next letter's card was drawn in the same element - its Send one button at
 // 477,702 then 477,703 - and the second press of his double-click sent Erin's letter. The card a control presses is part of what it is
 test("the next card drawn in the same button takes no press for its first moment: one double-click never sends two letters", () => {

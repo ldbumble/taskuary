@@ -21,6 +21,9 @@ export const GRACE_MS = 450, MOMENT_MS = 1000;
 const SPOT_PX = 6;
 // ...a dialog is shut by a click on its container (MUI Dialog), a menu or pop-over by one on its invisible backdrop
 const BACKDROP = ".MuiBackdrop-root, .MuiModal-backdrop, .MuiDialog-container";
+// ...and A RAIL ROW IS NEVER HELD: a row pressed is him naming the item, which opens and acts on nothing (a real walk, 2026-12-10: a row scrolled
+// under the spot of his last press was swallowed as its repeat, and the canvas stayed on the old task)
+const RAIL = "[data-tq-rail] .tq-pile-row *";
 const CONTROL = "button, a[href], input, select, textarea, label, [role=button], [role=menuitem], [role=checkbox], [role=option], [role=tab], [role=switch]";
 const controlOf = (el) => el?.closest?.(CONTROL) || null;
 // ...and WHAT IT PRESSES: the card a control stands in (data-tq-review) - the next letter's card can be drawn in the same element as the one
@@ -74,7 +77,7 @@ export const installSecondClick = (doc = globalThis.document, { grace = GRACE_MS
     // ...the same spot, another control: what the first click drew under the pointer a moment ago, or what came there since and is still new
     if (at && e.isTrusted !== false && near(e, at)) {
       const c = controlOf(el);
-      const other = c && (!same(c, at.control) || cardOf(c) !== at.pressed);
+      const other = c && !c.matches?.(RAIL) && (!same(c, at.control) || cardOf(c) !== at.pressed);
       if (other && (soon || (moved ? d.fresh : (look(), same(c, at.under) && now() - at.since < moment)))) { swallow(e); return; }
     }
     last = e.timeStamp;

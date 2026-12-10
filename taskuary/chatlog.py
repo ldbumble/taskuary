@@ -398,7 +398,7 @@ def catch_up(store, tid: int, ending: bool = None) -> None:
     with request_reads():                   # ...one pass: each fact read once while it writes nothing (store._REQ), as an answer's
         reconcile(store, tid)
         if not (getattr(general._live_of(int(tid)), 'busy', False) if ending is None else ending): came_in(store, tid)
-        advance(store, tid)
+        with store.one_write(): advance(store, tid)
 
 
 def reconcile(store, tid: int) -> None:
@@ -413,7 +413,7 @@ def reconcile(store, tid: int) -> None:
     # ...READ AND SET IN ONE STEP under the store's lock (CI, 2026-12-04): an answer filed between the read of "starting" and the write of
     # "working" ended the turn, and this write lit it again - the next answer then wrote over the one it had
     with store.lock:
-        if (t := _live(store, tid)) and t['State'] == 'starting' and getattr(general._live_of(int(tid)), 'busy', False) and \
+        if getattr(general._live_of(int(tid)), 'busy', False) and (t := _live(store, tid)) and t['State'] == 'starting' and \
                 store._one("SELECT 1 AS x FROM heard WHERE TaskId=? AND Kind='turn' AND At>=? LIMIT 1", (int(tid), t['At'])) and turnend.working_(store, t):
             store.cx.commit(); _poke(store, tid)
     logged(store, tid)
@@ -1512,17 +1512,17 @@ def came_in(store, tid: int) -> None:
     it waits by the box), each message as every input is (_chain)."""
     from .conversation import _mail
     tid = int(tid)
-    # ...read on one reader snapshot, never the writer's lock, and only a chain's body (the load run, 2026-11-24: a 2,000-line chat's every
-    # arrival read and parsed under the lock on each poll - 66 s of it in 15 min)
-    with store.pinned_read():
-        rows = store._rows(f"SELECT Key, CASE WHEN Key LIKE 'j:%' OR {CARRIES} THEN Body END AS Body FROM chatlog WHERE TaskId=? AND Kind='arrival'", (tid,))
-        foot = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
+    # ...read in one statement - one snapshot, never the writer's lock - and only a chain's body (the load run, 2026-11-24: a 2,000-line chat's
+    # every arrival read and parsed under the lock on each poll - 66 s of it in 15 min); the foot rides on every row, and on one with no Key
+    rows = store._rows(f"SELECT c.Key, CASE WHEN c.Key LIKE 'j:%' OR c.{CARRIES} THEN c.Body END AS Body, f.a FROM (SELECT MAX(At) AS a FROM chatlog "
+                       "WHERE TaskId=? AND Parent IS NULL) f LEFT JOIN chatlog c ON c.TaskId=? AND c.Kind='arrival'", (tid, tid))
+    foot, rows = rows[0]['a'] or 0, [r for r in rows if r['Key'] is not None]
     if (js := [r for r in rows if r['Key'][:2] == 'j:']): _unjoin(store, tid, js); return came_in(store, tid)
     if _live(store, tid): return
     have = {r['Key'] for r in rows} | _carried(rows)
     # ...AND WHAT A STRANGER WROTE TOO, the moment it is held (the Codex walk's judge, 2026-11-19: a failing CI build hidden 13 minutes behind
     # Trust, then drawn out of order): in its place, in time order - the hold's line and its Trust stand beside it; no agent hears it until then
-    new = [x for x in _mail(store, tid) if (x.get('Channel') or '') != OWN and f"m:{x['MessageId']}" not in have]
+    if not (new := [x for x in _mail(store, tid) if (x.get('Channel') or '') != OWN and f"m:{x['MessageId']}" not in have]): return
     # ...AND NEVER WHAT CAME AFTER A LINE OF HIS THAT STILL WAITS (the recorded flood, 2026-11-11 - "34, 31, 46"): from his oldest waiting line on,
     # what comes in waits by the box with it, and the hand-over that takes them writes each in the order it came
     if (first := _waits_from(store, tid)) is not None: new = [x for x in new if _when(x.get('CreatedAt') or x.get('SentAt')) < first]      # ...by when it CAME, never its Date
@@ -1824,8 +1824,14 @@ def advance_soon(store, tid: int, whole: int = False) -> None:
         if (k := (id(store), int(tid))) in _FILING: _FILED[k] = max(int(whole), _FILED.get(k, 0)); return
     try: ref = weakref.ref(store)
     except TypeError: return _job(store, tid, whole)          # ...a store that cannot be held weakly is advanced where it was written
+    # ...queued once what the write is part of has landed (store.after_write): inside his one press the worker read it half-written, then
+    # waited on its lock, then passed over it again
+    go = lambda: _queue(ref, (id(store), int(tid)), whole)
+    if (after := getattr(store, 'after_write', None)): return after(go)
+    go()
+def _queue(ref, k: tuple, whole: int) -> None:
     with _SOON_LOCK:
-        k = (id(store), int(tid)); _SOON[k] = (ref, int(tid), max(int(whole), int(_SOON[k][2]) if k in _SOON else 0))
+        tid = k[1]; _SOON[k] = (ref, int(tid), max(int(whole), int(_SOON[k][2]) if k in _SOON else 0))
         if not (_SOON_T[0] and _SOON_T[0].is_alive()):
             _SOON_T[0] = threading.Thread(target=_soon_loop, daemon=True, name='chatlog-cards'); _SOON_T[0].start()
     _SOON_GO.set()
@@ -1837,7 +1843,9 @@ _SOON_LEFT = set()                                # (store id, task) of the jobs
 def _soon_loop() -> None:
     while True:
         _SOON_GO.wait(); _SOON_GO.clear()
-        with _SOON_LOCK, _SOON_RUN: jobs = list(_SOON.items()); _SOON.clear(); _SOON_LEFT.update(k for k, _ in jobs)
+        # ...a task whose card one call is still filing is left queued: its end (filing) wakes this, and its pass is the press's one pass
+        with _SOON_LOCK, _SOON_RUN:
+            jobs = [(k, _SOON.pop(k)) for k in list(_SOON) if k not in _FILING]; _SOON_LEFT.update(k for k, _ in jobs)
         for k, (ref, tid, whole) in jobs:
             st = ref()
             try:

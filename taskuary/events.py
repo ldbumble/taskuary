@@ -246,7 +246,7 @@ def card(store, r: dict) -> None:
     """A card's state as the store just wrote it (store._poke_review - every road that raises, presses, sends, greys or fails a card goes
     through there): one event per state it reaches, a state being what its event says (_state) - a draft rewritten in place, or a line added
     under its error, is the same state. A send still going out is no state yet."""
-    if not r or not r.get('TaskId') or not r.get('ReviewId') or not (r := store.get_review(r['ReviewId']) or r) or not (body := _state(store, r)): return
+    if not r or not r.get('TaskId') or not r.get('ReviewId') or not (body := _state(store, r)): return
     from . import general, proposals
     tid, rid = int(r['TaskId']), int(r['ReviewId'])
     olds = [json.loads(x['Body']) for x in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' AND Key LIKE ? ORDER BY Id", (tid, f'card:{rid}:%'))]

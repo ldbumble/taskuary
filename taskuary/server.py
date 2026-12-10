@@ -533,8 +533,8 @@ async def owner_presence(request: Request, call_next):
     pressed = request.method != 'GET' and p.startswith('/api') and p not in PRESENCE_SKIP and resp.status_code < 400
     if pressed and guard.scope_of(cfg['server'], request.headers) == guard.OWNER:
         from . import welcome
-        # never waits: not on the thread pool (to_thread hung under a patched threading.Thread), nor on store.lock while a sync
-        # holds it - kept in memory, written when the lock is free (welcome.pressed)
+        # never waits: not on the thread pool (to_thread hung under a patched threading.Thread), nor on store.lock - kept in memory,
+        # written by the next tick (welcome.pressed)
         try: welcome.pressed(store)
         except Exception as e: logger.debug(f'presence not kept - {e}')
     return resp
@@ -11593,7 +11593,7 @@ def quick_forever():
         if spawn.closing(): time.sleep(QUICK_TICK); continue      # quit is final: no poll, no read once it is asked
         try:
             from . import remote_assistant, welcome
-            welcome.flush(store, wait=False)              # a press kept while the store was busy (welcome.pressed)
+            welcome.flush(store, wait=False)              # the presses kept since the last tick (welcome.pressed)
             try: remote_assistant.push_alerts(store)
             except Exception as e: logger.warning(f'could not send an interruption to the chat: {e}')
             if poll_minutes() > 0:

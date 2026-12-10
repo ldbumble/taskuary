@@ -1,10 +1,10 @@
 # Core rebuild: an independent check of the diagnosis
 
-Read on `origin/merge-1209`, 2026-12-10, by five separate readers of the code; every line cited was opened. Code only - no live run.
+Read on `origin/merge-1209`, 2026-12-10, by five separate readers of the code; every line cited was opened. Code only - no live run:
+the source of the 3 s, whether a CLI runs one response's calls concurrently, and any adapter's live behaviour are not confirmed.
 
 **Verdict: AGREE WITH ADDITIONS.** The diagnosis is right about what it names. It is not complete: "says it can't when it can" has roots
-it does not touch, deleting the judge leaves one "says but doesn't do" root worse, one symptom is not traced, and the fix as worded breaks
-locked rules 3, 7 and 8 unless the points in (d) are built in.
+it does not touch, deleting the judge makes one root worse, one symptom is not traced, and the fix breaks locked rules 3, 7, 8 without (d).
 
 ## (a) Is it right? Each symptom, to its code
 
@@ -63,39 +63,27 @@ locked rules 3, 7 and 8 unless the points in (d) are built in.
   only if the cut turn's press wakes the agent to raise it again.
 - **Cards with no call to block.** Triage drafts, a routine's step, close-out, the skill card and his own email are in the line
   (`cardqueue.py:161-170`). The one-head rule stays for them; only the agent-call bypass (`agenttools.py:767`) goes.
-- **Rule 8's shapes are not one list.** Tabs are a press each, `versions` is a pick, a mixed call queues its browser acts
-  (`agenttools.py:1337-1353`). "One list = one press" holds for one act to many targets only.
-- **Rule 11 (his edit) is safe** - it lives on the review row (`store.py:6688-6700`) - provided a call retried after a restart
-  re-attaches to the standing card (`presswait.py:22-29`) and never files a twin.
-- **Rule 10.** "Never drawn if set aside while queued" reads the queued record (`cardqueue.py:293-302`); the check-back gate while a
-  card waits (`checkback.py:126`) must stay on fix (5)'s wake.
-- **Time limits.** The card call sits inside a 120 s deadline (`agenttools.py:729`); keepalive beats go only to a client that accepts
-  an event stream (`server.py:7102-7121`); each blocked call holds one of 64 threads (`server.py:6011`).
-- **The lock.** `agents.md` line 9 ("End your turn with end_turn"), CLAUDE.md rules 2, 3 and 8 and about seven contract files change:
-  his written OK first. 91 test files of 937 name what is deleted.
+- **Rule 8's shapes are not one list.** Tabs are a press each, `versions` a pick, a mixed call queues its browser acts (`agenttools.py:1337-1353`).
+- **Rule 11 (his edit) is safe** (the review row, `store.py:6688-6700`) if a retried call re-attaches to its card (`presswait.py:22-29`), never a twin.
+- **Rule 10.** The check-back gate while a card waits (`checkback.py:126`) must stay on fix (5)'s wake.
+- **Time limits.** A 120 s deadline on the card call (`agenttools.py:729`); beats only on an event stream (`server.py:7102-7121`); 64 threads (`server.py:6011`).
+- **The lock.** `agents.md` line 9, CLAUDE.md rules 2, 3 and 8 and about seven contract files change: his written OK first.
 
 ## (d) The additions
 
 1. **Merge `audit-cant-but-can` first** (b1). Done, tested, independent of the rebuild.
 2. **One lock per task around check-and-file** (`agenttools.py:723` to the filing), or two calls of one response still race.
-3. **A sibling call that waited is answered "not done" when the card ahead is dismissed, fails or is set aside** - "the card before it
-   was dismissed; call again if it still applies" - and runs only after an approve that went. This, not blocking, stops the false issue (b9).
+3. **A sibling call that waited is answered "not done" when the card ahead is dismissed, fails or is set aside**, and runs only after
+   an approve that went. This, not blocking, stops the false issue (b9).
 4. **A raise never reads `done`** on any door - the tool, the shell's `run_system`, the gate: "waits for his press" is its own answer (b10).
-5. **A turn that ends on intent needs a fact, not a judge** (b11): a turn whose last step is words after no work, or which was cut, reads
-   "stopped" with Continue lit - a state and a button, no model and no wake. Asked first: it changes what he sees.
+5. **A turn that ends on intent needs a fact, not a judge** (b11): a state and a lit Continue, no model, no wake. Asked first.
 6. **A found tool runs by its name on every road**, with no "not listed yet" and no reopened conversation (b2).
 7. **Search gives writes their place**: no reads-first cut, and a named service answers with all of its tools (b3).
 8. **Held acts get a list too**: the shell lines, page acts or outside calls of one response are one card, one press. Asked first (b5).
 9. **A read is not held** - or its answer says when it will run. That edits rule 3's words: his ruling (b4).
 10. **A gate that breaks says so** - the reason and the way on, never a bare refusal (b6).
 11. **`found` goes, or becomes the card's only words.** One place per fact.
-12. **Every surviving start gets a ruling** (b13), each gated on "no card waits" inside `to_agent` itself (`general.py:1175-1176` has
-    no check of its own).
+12. **Every surviving start gets a ruling** (b13), each gated on "no card waits" inside `to_agent` itself (`general.py:1175-1176`).
 13. **Reproduce "agent done over a question" as a failing test before calling it fixed.** It was not traced.
 14. **Keep the line for cards no call raised, keep `then`, keep the owed fact as state** - what the locked rules still stand on.
-15. **Blocking needs its plumbing first**: the wait outside the 120 s deadline, a keepalive on the plain road and for OpenCode, and a
-    test with twenty calls held at once.
-
-## Not confirmed
-
-The source of the 3 s; whether each CLI runs one response's calls concurrently; the "agent done" path; any adapter's live behaviour.
+15. **Blocking needs its plumbing first**: the wait outside the 120 s deadline, a keepalive on every road, twenty calls held at once.

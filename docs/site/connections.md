@@ -782,5 +782,6 @@ Content-Type: application/json
 
 A file rides along as `"attachments": [{"name": "trace.png", "contentType": "image/png", "contentBytes": "<base64>"}]`.
 
-It goes through triage exactly like anything else. The full interactive API reference is at
+It is on the timeline at once and goes through triage exactly like anything else; the answer carries its `message_id`.
+Add `"wait": true` to have the answer wait for triage and carry the task it was put on. The full interactive API reference is at
 `/api/docs` while Taskuary is running.

@@ -234,7 +234,7 @@ async function filesOf(m) {
   }
   return got;
 }
-const push = async (m, tag) => api("/api/ingest/push", { ...m, files: undefined, attachments: await filesOf(m), external_id: `replay:${tag}:${Date.now()}:${m.external_id || ""}`, sent_at: undefined });
+const push = async (m, tag) => api("/api/ingest/push", { ...m, wait: true, files: undefined, attachments: await filesOf(m), external_id: `replay:${tag}:${Date.now()}:${m.external_id || ""}`, sent_at: undefined });
 async function startOf(o) {
   if (o.kind === "line") { const s = await api("/api/start", { text: o.text, ...pickArgs() }); return { tid: s.taskId, said: s.taskId ? "" : `New did not start a task: ${JSON.stringify(s).slice(0, 300)}` }; }
   const r = await push(o.message, "origin");

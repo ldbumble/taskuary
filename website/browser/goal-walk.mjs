@@ -124,7 +124,7 @@ const STEPS = {
   async go(s) { if (s.to === "rail") { await page.evaluate(() => { location.hash = ""; }); await sleep(1500); return {}; }
     const b = await button(`^${s.to}$`); if (!b?.x) return { problem: `no "${s.to}" to go to` }; await page.mouse.click(b.x, b.y); await sleep(1500); return {}; },
   async mail(s) {                                  // a message arriving by itself, as the mailbox would bring it (invented people only)
-    const r = await api("/api/ingest/push", { channel: "email", external_id: `goal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, ...s.msg });
+    const r = await api("/api/ingest/push", { wait: true, channel: "email", external_id: `goal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, ...s.msg });
     await sleep(s.settle ?? 3000); return { pushed: !!r, problem: r && r.ok === false ? `the push was refused: ${JSON.stringify(r).slice(0, 200)}` : "" };
   },
   async quiet(s) { const t0 = Date.now(), ok = await untilQuiet((s.max || 600) * 1000); return { took_ms: Date.now() - t0, problem: ok ? "" : `still working after ${s.max || 600} s` }; },

@@ -461,7 +461,7 @@ def test_a_triaged_message_that_asks_for_emails_gets_no_slots():
                 'subject': 'Tab updates', 'body': 'Could you let Erin and Gail know where each tab stands?',
                 'sent_at': datetime.now().isoformat(sep=' ', timespec='seconds')}
         with mock.patch('taskuary.server._llm', return_value=lambda sys_, usr_, **kw: verdict):
-            TestClient(server.app).post('/api/ingest/push', json=body)
+            TestClient(server.app).post('/api/ingest/push', json={**body, 'wait': True})
         tid = next(t['TaskId'] for t in st.list_tasks(active_only=True))
         assert slots.all_(st, tid) == [], 'the agent decides who else is written to'
     finally: server.store = prev

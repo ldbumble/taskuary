@@ -869,7 +869,7 @@ class ApiTests(unittest.TestCase):
 
     def test_skip_policy_applies_to_history_through_the_api(self):
         for i in range(2):
-            c.post('/api/ingest/push', json={'external_id': f'flood{i}', 'subject': 'Provisioning notice',
+            c.post('/api/ingest/push', json={'wait': True, 'external_id': f'flood{i}', 'subject': 'Provisioning notice',
                                              'body': 'automated, no action required', 'from_email': 'flood@vendor.com',
                                              'channel': 'email'})
         seen = lambda: [m for m in c.get('/api/feed').json()['data'] if m['FromEmail'] == 'flood@vendor.com']
@@ -890,7 +890,7 @@ class ApiTests(unittest.TestCase):
             seen.append(images)
             return json.dumps({'intent': 'task' if images else 'fyi', 'why': 'the picture shows the export failing' if images else 'no words, no file'})
         with mock.patch('taskuary.server._llm', return_value=brain):
-            out = c.post('/api/ingest/push', json={'external_id': 'pic-only-1', 'channel': 'whatsapp', 'subject': '', 'body': '(no text - see the attachment)',
+            out = c.post('/api/ingest/push', json={'wait': True, 'external_id': 'pic-only-1', 'channel': 'whatsapp', 'subject': '', 'body': '(no text - see the attachment)',
                                                    'from_name': 'Gail Moreno', 'from_email': 'whatsapp:15550100', 'conversation_id': 'whatsapp:room-pic',
                                                    'attachments': [{'name': 'export.png', 'contentType': 'image/png', 'contentBytes': png, 'isInline': True}]}).json()
         self.assertTrue(any(i and i[0][0] == 'image/png' for i in seen), seen)            # triage was handed the picture
@@ -903,7 +903,7 @@ class ApiTests(unittest.TestCase):
         searched the thread, the task and the chat app for a file Taskuary never had. Said as the pollers say a file they could not read."""
         brain = lambda *a, **kw: json.dumps({'intent': 'fyi', 'why': 'nothing to do'})
         with mock.patch('taskuary.server._llm', return_value=brain):
-            out = c.post('/api/ingest/push', json={'external_id': 'pic-gone-1', 'channel': 'whatsapp', 'subject': '', 'body': '(no text - see the attachment)',
+            out = c.post('/api/ingest/push', json={'wait': True, 'external_id': 'pic-gone-1', 'channel': 'whatsapp', 'subject': '', 'body': '(no text - see the attachment)',
                                                    'from_name': 'Gail Moreno', 'from_email': 'whatsapp:15550100', 'conversation_id': 'whatsapp:room-gone'}).json()
         row = server.store.get_message(out['message_id'])
         self.assertEqual(server.store.list_attachments(out['message_id']), [])
@@ -921,7 +921,7 @@ class ApiTests(unittest.TestCase):
         button that says "not a task" (owner, 2026-08-30). Silencing a sender is its own
         button, "Skip this sender", where it is undoable and says what it does."""
         with mock.patch('taskuary.server._llm', return_value=lambda s_, u_: '{"intent": "task", "why": "x"}'):
-            out = c.post('/api/ingest/push', json={'subject': 'please fix the export', 'body': 'please fix the export job',
+            out = c.post('/api/ingest/push', json={'wait': True, 'subject': 'please fix the export', 'body': 'please fix the export job',
                                                    'from_email': 'noise@vendor.com', 'channel': 'api'}).json()
         tid = out['task_id']
         before = len(c.get('/api/policies').json()['data'])
@@ -937,8 +937,26 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(c.get('/api/policies').json()['data']), before)      # nobody was muted
         self.assertFalse(any(p['Pattern'] == 'noise@vendor.com' for p in c.get('/api/policies').json()['data']))
 
+    def test_a_pushed_arrival_lands_before_triage_reads_it_and_never_holds_the_next(self):
+        """Twenty arrivals pushed back to back each held their request on the triage call (4-9 s apiece, two and a half minutes to
+        land). The mail poll's road now: stored and on the timeline at once, judged by the store's drain beside the others."""
+        import threading
+        hold, asked = threading.Event(), []
+        def brain(s_, u_, **kw):
+            asked.append(u_); hold.wait(10)
+            return json.dumps({'intent': 'task', 'why': 'asks for the rota'})
+        self.addCleanup(hold.set)
+        with mock.patch('taskuary.server._llm', return_value=brain):
+            outs = [c.post('/api/ingest/push', json={'external_id': f'landfirst{i}', 'subject': f'the rota, part {i}', 'body': 'can you send the rota?',
+                                                     'from_email': f'erin{i}@northwind.example', 'channel': 'email'}).json() for i in (1, 2)]
+            rows = [server.store.get_message(o['message_id']) for o in outs]
+            self.assertEqual([(o['status'], o['task_id'], r['Status']) for o, r in zip(outs, rows)], [('queued', None, 'triaging')] * 2)   # both landed, the model still held
+            hold.set(); self.assertTrue(server.join_drains(timeout=10))
+        self.assertTrue(all(server.store.get_message(o['message_id'])['TaskId'] for o in outs))            # ...and each was read, and put on its task
+        self.assertEqual(len(asked), 2)
+
     def test_push_without_ai_files(self):
-        out = c.post('/api/ingest/push', json={'subject': 'automated provisioning notice 77', 'body': 'please add the new user',
+        out = c.post('/api/ingest/push', json={'wait': True, 'subject': 'automated provisioning notice 77', 'body': 'please add the new user',
                                                'from_email': 'apinotify@vendor.com', 'channel': 'api'}).json()
         # no brain is an explicit awaiting-triage error with a retry, not a filed 'nothing to do' (PW-040)
         self.assertEqual((out['status'], out['task_id']), ('error', None))
@@ -951,7 +969,7 @@ class ApiTests(unittest.TestCase):
     def test_message_dispatch_promotes_and_runs(self):
         """'Send to coding agent' from the timeline: a filed message (report/ignored mail)
         becomes a task carrying the message, then the agent runs on it."""
-        out = c.post('/api/ingest/push', json={'subject': 'Process Check - FAILED', 'body': 'Spendly export failed: LedgerBalance',
+        out = c.post('/api/ingest/push', json={'wait': True, 'subject': 'Process Check - FAILED', 'body': 'Spendly export failed: LedgerBalance',
                                                'from_email': 'reports@vendor.com', 'channel': 'report'}).json()
         mid = out['message_id']
         self.assertIsNone(out['task_id'])
@@ -975,7 +993,7 @@ class ApiTests(unittest.TestCase):
     def test_not_mine_writes_memory_and_triage_reads_it(self):
         """'Not our task' has to TEACH, not just hide: the note lands in memory and the next
         message from that sender is classified with it in hand."""
-        push = lambda i: c.post('/api/ingest/push', json={
+        push = lambda i: c.post('/api/ingest/push', json={'wait': True, 
             'external_id': f'notmine{i}', 'subject': 'Resident refund request - Roe, Sam',
             'body': 'Attached is the check. Cash correction needs to be done.',
             'from_email': 'michelle.soto@example.org', 'channel': 'email'}).json()
@@ -1112,7 +1130,7 @@ class ApiTests(unittest.TestCase):
     def test_reviews_say_whether_the_channel_can_carry_a_reply(self):
         """A github draft with replies off offered Approve & send that could only bounce - the
         rows now carry CanSend, and the UI turns that button into 'No response required'."""
-        push = c.post('/api/ingest/push', json={'external_id': 'cansend1', 'subject': 'o/app#9 q',
+        push = c.post('/api/ingest/push', json={'wait': True, 'external_id': 'cansend1', 'subject': 'o/app#9 q',
                                                 'body': '[issue by kai - association: NONE]\ncan you explain this?',
                                                 'from_email': 'kai@users.noreply.github.com', 'channel': 'github'}).json()
         mid = push['message_id']
@@ -1120,7 +1138,7 @@ class ApiTests(unittest.TestCase):
         row = next(r for r in c.get('/api/reviews', params={'status': 'pending'}).json()['data'] if r['MessageId'] == mid)
         # github: his Send is the say-so (the owner, 2026-11-25) - no card switch over it; with no GitHub card set up, its Connect stands instead
         self.assertNotIn('replies are off', row['SendBlock']); self.assertTrue(row['CanSend'] or 'connected' in row['SendBlock'], row)
-        push2 = c.post('/api/ingest/push', json={'external_id': 'cansend2', 'subject': 'rota',
+        push2 = c.post('/api/ingest/push', json={'wait': True, 'external_id': 'cansend2', 'subject': 'rota',
                                                  'body': 'can you explain the rota?', 'from_email': 'a@b.example',
                                                  'channel': 'email'}).json()
         c.post(f"/api/messages/{push2['message_id']}/reply", json={'write': True})
@@ -1202,7 +1220,7 @@ class ApiTests(unittest.TestCase):
         """The Image-#5 bug: a Teams send died on permissions but the card read 'approved' and
         the task closed - an answer that never left the machine, dressed as finished. Now the
         review comes back pending wearing the error, and approving again retries the send."""
-        push = c.post('/api/ingest/push', json={'external_id': 'sendfail1', 'subject': 'security app help',
+        push = c.post('/api/ingest/push', json={'wait': True, 'external_id': 'sendfail1', 'subject': 'security app help',
                                                 'body': 'can you check her accounts?', 'from_email': 'hr@work.example',
                                                 'channel': 'whatsapp'}).json()
         mid = push['message_id']
@@ -1229,7 +1247,7 @@ class ApiTests(unittest.TestCase):
     def test_a_failed_send_keeps_the_way_to_fix_it(self):
         """"add one under Connections" with nothing to press (the walk click-through, 2026-10-17): a failure the owner can fix
         carries the place that fixes it, on the answer and in the envelope a reload reads."""
-        mid = c.post('/api/ingest/push', json={'external_id': 'sendfix1', 'subject': 'the cutover', 'body': 'still Thursday?',
+        mid = c.post('/api/ingest/push', json={'wait': True, 'external_id': 'sendfix1', 'subject': 'the cutover', 'body': 'still Thursday?',
                                                'from_email': 'ray@northwind.example', 'channel': 'whatsapp'}).json()['message_id']
         c.post(f'/api/messages/{mid}/reply', json={'write': True})
         rid = next(r['ReviewId'] for r in c.get('/api/reviews', params={'status': 'pending'}).json()['data'] if r['MessageId'] == mid)

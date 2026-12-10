@@ -66,7 +66,7 @@ def push(i, conv=CHAT, sent_at=None, intent='task', calls=None, about='northwind
     body = {'external_id': f'vp-{conv}-{i}', 'channel': 'teams', 'conversation_id': conv, 'from_name': 'Marcus Reed',
             'subject': subject, 'body': text, 'sent_at': sent_at or stamp(), **over}
     with mock.patch('taskuary.server._llm', return_value=llm_saying(intent, calls, kind)):
-        return c.post('/api/ingest/push', json=body).json()
+        return c.post('/api/ingest/push', json={**body, 'wait': True}).json()
 
 
 def feed_row(mid): return next(r for r in c.get('/api/feed').json()['data'] if r['MessageId'] == mid)

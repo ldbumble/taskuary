@@ -1158,11 +1158,9 @@ def test_a_held_press_says_what_the_page_holds_and_his_yes_runs_only_while_it_st
     assert f'the page holds {bg.holds(p)}' in cardqueue.screen(s, tid) and cardqueue.step_says(s.get_review(held)) == bg.held_says(p)
 
 
-def test_his_yes_to_the_last_press_of_a_card_he_pressed_wakes_its_agent_only_for_its_then_or_a_page_that_broke():
-    """Walk 23 (Codex): "Post via the browser" on the X card, the site's final Post held and approved - the card read posted, and its agent was
-    woken to say "Verified that the announcement and image were published". That press is the card's own end: it wakes the agent only where
-    the card carries its `then`, or where the page it left is not a working one. A step held in the middle of the agent's own work on a page
-    is no card's end - the work goes on from it, woken as ever."""
+def test_his_yes_to_a_held_step_no_call_waits_at_tells_its_agent_once_what_it_ran():
+    """The owner, 2026-12-09: a press is its call's answer; where no call waits at the held step (here), its agent is told once what his press
+    ran - the last press of a card he pressed for the browser as a step in the middle of the agent's own work, a step named after it or none."""
     from taskuary import cardqueue, events, general, signin
     def world(then=''):
         s = MemoryStore(); tid = Factory(s).task('Post the four-day close')
@@ -1183,15 +1181,11 @@ def test_his_yes_to_the_last_press_of_a_card_he_pressed_wakes_its_agent_only_for
                                                                        'what': 'Publish your post on X', 'site': 'x.example', 'url': 'https://x.example/home'})['reviewId'])['DraftText'])
     s, tid, card = world()
     out, woken = press(s, tid, step(s, tid))
-    assert out['performed'] and woken == [], f'the last press of the card he pressed woke its agent: {woken}'
+    assert out['performed'] and len(woken) == 1 and 'Taskuary ran `agent-browser click @e6`' in woken[0], woken
     # ...a post is posted only once its page shows it (the code judge, 2026-12-02): pressed, its card reads sent, and its agent's check settles it
     assert cardqueue.handed(s.get_review(card)) and json.loads(s.get_review(card)['FinalText'])['result']['acted'], 'its card reads sent, not yet seen'
-    assert 'Taskuary ran `agent-browser click @e6`' in events.take(s, tid)[0], 'its agent hears it with its next turn'
     s, tid, card = world(then='reply to Gail that it is posted')
-    assert len(press(s, tid, step(s, tid))[1]) == 1, 'the card carries its own next step: woken once'
-    s, tid, card = world()
-    out, woken = press(s, tid, step(s, tid), bad='TASKUARY: https://x.example/home answered with a server error (HTTP 500).')
-    assert len(woken) == 1 and 'HTTP 500' in woken[0], 'the page it left broke: its agent is woken with what the page said'
+    assert len(press(s, tid, step(s, tid))[1]) == 1, 'a step named after it changes nothing: told once'
     s = MemoryStore(); tid = Factory(s).task('Renew the listing')                     # ...no card of his behind it: a step of the agent's own work
     assert len(press(s, tid, step(s, tid))[1]) == 1
 
@@ -1342,11 +1336,11 @@ def test_a_post_that_went_up_is_never_read_stopped_without_finishing_whichever_r
         bg._PAGES.pop('run1', None)
 
 
-def test_a_card_is_done_when_its_agent_ends_with_the_goal_met_never_when_it_leaves_the_page():
+def test_a_card_is_done_when_its_agents_turn_ends_never_when_it_leaves_the_page_and_failed_where_its_run_failed():
     """The same live failure: the agent clicked the composer's Video button, then opened another page - the words left the box with it, and the
     card read posted. The owner, 2026-12-02: "the agent should check that in backend and if something errored it it should continue. otherwise
-    just end yes". Leaving the page settles nothing; after the Post his press covered, the card reads posted and checking, and the agent's own
-    end decides: its goal met, done; not met, failed on its card. A connection's receipt is its own proof (below)."""
+    just end yes". Leaving the page settles nothing; after the Post his press covered, the card reads posted and checking, and its turn's
+    end settles it: ended, done; its run failed or stopped (`ended`), failed on its card. A connection's receipt is its own proof (below)."""
     from taskuary import card, cardqueue, general
     s = MemoryStore(); tid = Factory(s).task('Post the new opening hours')
     words = 'Harbor Bakery now opens at 6 am on weekdays.'
@@ -1357,7 +1351,7 @@ def test_a_card_is_done_when_its_agent_ends_with_the_goal_met_never_when_it_leav
     def ends(rid, met):
         next_second()                                    # ...its end comes after the act, by the clock the store keeps (seconds)
         s.audit('review', rid, general.TOLD, 'taskuary')
-        cardqueue.turn_over(s, tid)
+        cardqueue.turn_over(s, tid, ended=not met)
     for met in (True, False):
         rid, post = _x_card(s, tid, words); _pressed(s, rid, post)
         assert _composer(s, tid, '@e10', box) == ''

@@ -2584,14 +2584,12 @@ def started(store, tid) -> bool:
 
 
 def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str, opening: bool = False) -> bool | None:
-    """Start its first agent on a task none has worked yet (FIRST_AGENT). True when one was set going, False when it may not start by
-    itself (said on the task), None when an agent is on it or has been. `opening`: the assistant counts as live from here, not from its
+    """Start an agent on a task that has no conversation to carry on (FIRST_AGENT). True when one was set going, False when it may not start by
+    itself (said on the task), None when an agent is on it or on its way. `opening`: the assistant counts as live from here, not from its
     thread's start a beat later (turnend.start, let go by _start_general), so a second hand-over meanwhile starts nothing."""
     from . import general
     v, t = follow or {}, store.get_task(tid) or {}
-    if v.get('degraded') or v.get('intent') != 'task' or live_agent(store, tid): return None
-    if t.get('Kind') in task_kinds.AGENT and (general.history(store, tid) or store.list_runs(tid) or store.resumable_session(tid)
-                                              or started(store, tid)): return None
+    if v.get('degraded') or v.get('intent') != 'task' or live_agent(store, tid) or started(store, tid): return None
     kind = next(k for k in (str(v.get('kind') or '').lower(), t.get('Kind'), 'general') if k in task_kinds.AGENT)
     ok, who = (False, channel_hold(store, msg)) if msg.get('no_auto') else auto_start_ok(store, msg, mid, kind)
     if not ok: not_started(store, tid, who); return False
@@ -2616,15 +2614,16 @@ def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str, ope
 # Silent only where nothing was asked of an agent, the owner switched it off, one is already on it or another road is its own (the line
 # went nowhere an agent was ever going to be): ONE list for carrying on, passing in and waking - three had drifted apart
 QUIET_WHY = ('not_new', 'live', 'queued', 'closed', 'asked', 'card', 'off', 'no_session', 'not_assistant', 'no_conversation', 'degraded')
-NOT_STARTED = 'No agent started:'
+NOT_STARTED, REOPENED = 'No agent started:', 'Reopened'
 
 
 def not_started(store, tid, why) -> None:
-    """'No agent started: <why>' on the task's agent line - once: the same reason on the next line of the thread is not said again.
+    """'No agent started: <why>' on the task's agent line - once: the same reason on the next line of the thread is not said again,
+    until the task comes back (_reopen's line).
     A stranger's words hold the task as well (HOLD_TAG: the feed row and the release both read it)."""
     if getattr(why, 'stranger', False): store.tag_task(tid, HOLD_TAG)
     line = f"{NOT_STARTED} {' '.join(str(why).split()).rstrip('.')}."
-    last = next((c for c in reversed(store.list_comments(tid)) if str(c.get('Body') or '').startswith(NOT_STARTED)), None)
+    last = next((c for c in reversed(store.list_comments(tid)) if str(c.get('Body') or '').startswith((NOT_STARTED, REOPENED))), None)
     if (last or {}).get('Body') != line: store.add_comment(tid, 'router', 'agent', line)
 
 
@@ -2726,7 +2725,8 @@ def reply_to_agent(store, tid, mid=None, msg: dict = None) -> bool:
             # 2026-11-10: "job of agent is to be helpful and do as much as possible"): "is this live yet?" on a fixed bug sat with no
             # reply and nobody writing one until the owner pressed Continue. The question is that agent's next turn, by the road new
             # work takes (_carry_on: its session reopened, or a first start, where one may start by itself - else the task says why)
-            if not general.handles(t):
+            # ...and the assistant's the same where it has no conversation here to wake (the second walk, 2026-12-10)
+            if not general.handles(t) or not general.history(store, tid):
                 return _carry_on(store, tid, msg, mid, {'intent': 'task', 'kind': t.get('Kind'), 'why': why}, 'triage')
             # ...its conversation's own road said why where it refused (thread_moved); only what that road keeps quiet is said here
             quiet = w if code_of(w := wake_why(store, tid, msg, mid, None)) in QUIET_WHY else ''
@@ -3256,7 +3256,7 @@ def _reopen(store, tid, msg: dict, actor: str, intent: dict = None, mid: int = N
     asked = (intent or {}).get('intent') == 'reply_only'
     general.reopen(store, tid, actor, 'reopen', {'why': 'a question to you on its thread' if asked else 'new work on its thread', 'by': who,
                                                  **({'mid': mid} if mid else {})})
-    store.add_comment(tid, actor, 'agent', f"Reopened - {who} {'has a question for you' if asked else 'asked for something new'}: "
+    store.add_comment(tid, actor, 'agent', f"{REOPENED} - {who} {'has a question for you' if asked else 'asked for something new'}: "
                       f"{msg.get('subject') or (msg.get('body') or '')[:80]}")
     logger.info(f"ingest: {task_ref(tid)} reopened - {'a question to you' if asked else 'new work'} on its thread")
     return True

@@ -68,12 +68,28 @@ _NAMES = {'', '=', 'head', 'tail', 'sort', 'uniq', 'wc', 'grep', 'egrep', 'fgrep
 _RUNS_ON = ('-exec', '-execdir', '-ok', '-okdir')            # find's own way of reading what it found
 # ...AND THE SEARCHERS' OWN WAYS OF LISTING NAMES (the side-by-side, 2026-12-10: the plain CLI found his file with `rg --files ~ | rg -i budget`;
 # here that line was refused as a read of his sign-ins, the home folder holding them): `rg --files` prints names and opens no file, and `fd`
-# finds by name - but for its own -x, which runs a program on what it found
-_FD_RUNS = ('-x', '--exec', '-X', '--exec-batch')
+# finds by name - but for its own -x, which runs a program on what it found.
+# ...BY THE COMMAND'S OWN GRAMMAR, never a word found anywhere on it (the review, 2026-12-10: `rg --hidden -e --files -e . ~` - `--files` there
+# is the PATTERN -e takes - read every file of his home, a key among them; `fd --exec=cat`, `-Xcat` ran a reader on what was found): rg lists
+# only where `--files` stands as a flag among the few flags a listing takes - any other (a pattern's -e, --pre's program) is a search, read as one;
+# fd runs with -x / -X in any cluster or spelling
+_RG_PLAIN = {'--files', '--hidden', '-.', '--no-ignore', '--no-ignore-vcs', '--no-ignore-parent', '-u', '-uu', '-uuu', '-L', '--follow', '-0', '--null', '-i', '-S', '-s'}
+_RG_VALUED = {'-g', '--glob', '--iglob', '-t', '--type', '-T', '--type-not', '-d', '--max-depth', '--sort', '--sortr'}
+_FD_RUNS = re.compile(r'-[A-Za-z0-9]*[xX]|--exec(-batch)?(=.*)?', re.S)
+def _rg_lists(w: list) -> bool:
+    it, got = iter(w[1:]), False
+    for x in it:
+        if x == '--': break
+        if not x.startswith('-') or len(x) == 1: continue
+        if x.split('=', 1)[0] in _RG_VALUED: '=' in x or next(it, None)
+        elif x not in _RG_PLAIN: return False
+        got = got or x == '--files'
+    return got
 def _lists(tool: str, w: list) -> bool:
     "Does this program, called with words `w`, only list names - never open what it names?"
-    if tool == 'rg': return '--files' in w
-    return tool in _LISTS and not any(x in (_FD_RUNS if tool in ('fd', 'fdfind') else _RUNS_ON) for x in w)
+    if tool == 'rg': return _rg_lists(w)
+    if tool in ('fd', 'fdfind'): return not any(_FD_RUNS.match(x) for x in w[1:])
+    return tool in _LISTS and not any(x in _RUNS_ON for x in w)
 WROTE: dict = {}
 def wrote(tid, paths) -> None:
     "Note the folders task `tid`'s agent wrote files in (its file tools' own paths)."

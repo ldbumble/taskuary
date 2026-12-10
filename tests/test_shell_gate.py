@@ -704,6 +704,16 @@ class ReadingOutside(unittest.TestCase):
                     'tar czf - ~', f'tar czf "{self.work}/a.tgz" "{home.parent}"', 'grep -r token ~', f'cd "{home.parent}" && grep -r token .',
                     'find ~ -name config.toml | xargs cat', 'ls ~ && cat ~/notes.txt ~', 'rg token ~', 'rg --files ~ | xargs cat', 'fd toml ~ -x cat'):
             self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work, every=True), ([], rg.NEVER), cmd)
+        # ...AND A LISTING IS ONE BY THE COMMAND'S GRAMMAR, never by a word on its line (the review, 2026-12-10: `--files` as the pattern -e takes
+        # read a key out of his home as "a listing"; fd's -x spelled `--exec=cat`, `-Xcat` or in a cluster ran a reader the same way)
+        for cmd in ('rg --hidden -e --files -e . ~', 'rg -e --files ~', 'rg --regexp --files ~', 'rg -f --files ~', 'rg -- --files ~', 'rg --files --pre cat ~',
+                    'rg --pre=cat --files ~', 'rg --files -e . ~', 'rg -uuu -e--files . ~',
+                    'fd --exec=cat . ~', 'fd -Xcat . ~', 'fd . ~ -X cat', 'fd . ~ --exec cat', 'fd . ~ --exec-batch cat', 'fd --exec-batch=cat . ~',
+                    'fd -xcat . ~', 'fd -Hx cat . ~', 'fd -HIX cat . ~', 'fdfind . ~ -x cat'):
+            self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work, every=True), ([], rg.NEVER), cmd)
+        for cmd in ('rg --hidden --files ~', 'rg --files -g "*.xlsx" ~', 'rg -uu --files --glob=*.pdf ~', 'fd -H -e pdf . ~', 'fd --hidden --type f budget ~'):
+            held, never = rg.of_command(self.s, self.tid, cmd, self.work, every=True)
+            self.assertEqual((bool(held), never), (True, ''), cmd)
         # ...but a line that only LISTS names there reads no file: his card, as before - never a flat no he could not say yes to
         # ...by a searcher's own way of listing too (the side-by-side, 2026-12-10: the plain CLI found his file with `rg --files ~ | rg -i budget`,
         # and here that line was refused as a read of his sign-ins)

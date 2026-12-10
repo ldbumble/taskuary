@@ -1,14 +1,12 @@
 # fix-reads: nothing waits by asking, nothing is read that the screen did not ask for
 
-Branch `fix-reads`, cut from `walk-1210`: the three design flaws `fix-rail` left. No cache or prefetch added; each fix has a test that
-fails on the old code. NOT walked in real Chrome or recorded from here - the counts are the tests' own, the next walk is the proof.
+Cut from `walk-1210`: the three flaws `fix-rail` left. No cache or prefetch; each fix has a test failing on the old code. NOT walked in Chrome.
 ## 1. A held call is woken; it no longer looks (presswait, agenttools.in_line, store._poke)
 A call held at or behind a card asked twice a second whether it was settled, each ask reading the task's whole card line: twenty held
 calls made **390 looks a second**. Every road that settles a card already says so where it is written - `store._poke('task-changed')`,
 the page's own wake: his press, his no, his line, a card set aside, the turn's end. A hold waits on that now (`presswait.moved`); a
 press's run ending says it too, and a token's press wakes its own waiter.
-- `tests/test_every_card_kind.py::test_twenty_held_calls_read_nothing...`: 20 calls behind one card make 0 looks and 0 reads in a second;
-  with the beat at 45 s his press answers all 21 at once.
+- `tests/test_every_card_kind.py::test_twenty_held_calls_read_nothing...`: 0 looks and 0 reads in a second; a 45 s beat, and his press answers all 21.
 - **Still ticks:** every 0.5 s a held call asks only whether its own turn is on - two attribute reads, no store. A session that dies
   says so nowhere a wait can listen, and the locked contract tests end a turn by flipping that flag.
 - **The line's key was NOT narrowed to the card tables, on purpose.** Measured, the line reads `review`, `chatlog`, `setting`, `message`,

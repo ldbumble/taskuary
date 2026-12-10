@@ -163,7 +163,8 @@ recommendations, build it":
 - **The same database change has two answers, on purpose** (the owner, 2026-12-06: "keep both"): from the shell, an UPDATE with its WHERE,
   an INSERT or a GRANT he asked for runs - the shell is his machine and his own client; through a connection it waits, because a
   connection is his saved sign-in to a system, and rule 9 says every write there waits. A write by `curl` to any site but a code host's
-  API runs for the same reason.
+  API runs for the same reason (the owner, 2026-12-10: "any post should ask" is content that speaks for him - a post, a message, a form
+  sent as him - never a plain HTTP API call).
 - **Never, with the way on:** a payment - he pays on the page himself (#5, hand_over); his secrets and Taskuary's own data (a value AWS's
   own API model marks sensitive is kept out of every answer of the AWS connection, the rest of the answer read as before); another
   profile's; a stranger's task driving his browser or desktop; his saved scripts from an agent's call.
@@ -368,8 +369,8 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
 
 - "fix the card thing, make sure it's not waiting until end of turn. Tell the agent to ask when it needs something and
   don't ask in words or type anywhere while it needs approval."
-  - agents.md: "When you need their yes or something only they have, ask through its card and stop there - never ask in
-    words, and write nothing while it waits."
+  - agents.md says only "Ask with a card" (cut to the one sentence, accuracy and this on 2026-12-10, his written OK); that nothing is
+    written while a card waits is the hold at the call (locked rule 3), in code, not a sentence.
   - A question is his card the moment it is asked, on every road (ask_owner raises its questions card at the call, and
     the call holds there).
 

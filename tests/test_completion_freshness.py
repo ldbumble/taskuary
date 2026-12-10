@@ -194,6 +194,7 @@ class CompletionScopeTests(NoHook):
         task_with(owned)  # Deliberately collide the two stores' local task/message IDs.
         tid, mid = task_with(foreign); owed(foreign, tid, mid)
         foreign.set_setting('notify_level', 'off', 'test')
+        from taskuary import chatlog; chatlog.settled()     # ...the chat log's worker writes the arrival on its own time: done before the dump
         before = list(owned.cx.iterdump())
         wrapup.REFRESH = server._refresh_for_finish
         with mock.patch.object(server, 'store', owned), \

@@ -128,7 +128,7 @@ class LiveSocketTests(unittest.TestCase):
 
     def test_a_feed_or_task_write_invalidates_the_expensive_assistant_pile(self):
         s = MemoryStore()
-        funnel._CACHE.update(at=time.time(), pile={'rev': 'old'})
+        funnel._CACHE.update(at=time.time(), pile={'rev': 'old'}, store=s)
         s.create_task({'Title': 'new work', 'Status': 'open'}, 't')
         self.assertIsNone(funnel._CACHE['pile'])
 
@@ -138,10 +138,10 @@ class LiveSocketTests(unittest.TestCase):
         New chat (2026-09-10 audit). The ephemeral clocks are exempt: they are written constantly and
         no projection reads them."""
         s = MemoryStore()
-        funnel._CACHE.update(at=time.time(), pile={'rev': 'old'})
+        funnel._CACHE.update(at=time.time(), pile={'rev': 'old'}, store=s)
         s.set_setting('feed_days', '30', 'owner')
         self.assertIsNone(funnel._CACHE['pile'])
-        funnel._CACHE.update(at=time.time(), pile={'rev': 'old'})
+        funnel._CACHE.update(at=time.time(), pile={'rev': 'old'}, store=s)
         s.set_setting('ingest_status', '{"stage": "reading Outlook"}', 'owner')
         self.assertEqual(funnel._CACHE['pile'], {'rev': 'old'})       # a progress clock rebuilds nothing
 

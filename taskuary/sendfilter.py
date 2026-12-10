@@ -52,10 +52,10 @@ def claude_servers() -> dict:
 
 def codex_servers() -> dict:
     "The owner's Codex MCP servers ([mcp_servers.*] in CODEX_HOME/config.toml). name -> its config."
-    try: import tomllib
-    except ImportError: import tomli as tomllib       # py3.10
+    from .config import toml_of
     p = Path(os.getenv('CODEX_HOME') or Path.home() / '.codex') / 'config.toml'
-    try: return {k: v for k, v in (tomllib.loads(p.read_text(encoding='utf-8')).get('mcp_servers') or {}).items() if isinstance(v, dict)}
+    # ...parsed once per text (config.toml_of): the send filter's card read it whole on every read of its route (macOS CI)
+    try: return {k: v for k, v in (toml_of(p).get('mcp_servers') or {}).items() if isinstance(v, dict)}
     except (OSError, ValueError) as e:
         if p.exists(): logger.info(f'codex config not read for the send filter: {e}')
         return {}

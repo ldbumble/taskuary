@@ -78,13 +78,16 @@ def _read() -> dict:
     of a task's reopen, its conversation and the rail's polls (the real-data replay, 2026-12-09). So a file whose stamp stands is not
     opened again; one just written (by anyone) is read and compared as before, so a write is seen at once."""
     if (w := _walled()) is not None: return w
-    f = home() / 'config.toml'
-    try:
-        got, stamp = _PARSED.get(str(f)), _stamp(f)
-        if not got or stamp is None or got[2] != stamp:
-            text = f.read_text(encoding='utf-8')
-            got = _PARSED[str(f)] = (text, got[1] if got and got[0] == text else tomllib.loads(text), stamp)
+    try: return toml_of(home() / 'config.toml')
     except FileNotFoundError: return {}
+
+def toml_of(f) -> dict:
+    """The TOML file `f` parsed, read again only where its stamp moved (_read's rule) - any TOML a read route serves from (Codex's config for
+    the send filter). Raises what reading or parsing it raises."""
+    got, stamp = _PARSED.get(str(f)), _stamp(f)
+    if not got or stamp is None or got[2] != stamp:
+        text = Path(f).read_text(encoding='utf-8')
+        got = _PARSED[str(f)] = (text, got[1] if got and got[0] == text else tomllib.loads(text), stamp)
     return copy.deepcopy(got[1])
 
 def _put(text: str):

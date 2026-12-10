@@ -35,3 +35,5 @@ Removed: the tests that pinned the deleted roads by name (see the final report f
 - The lines "Passed X's message to the agent" / "wrote on the thread - the assistant looks again" are gone: the mail stands in the chat and
   its turn starts under it. That changes what he reads in the chat; say if a line should come back.
 - `terminal.say_to_task(new=True)` has no caller left.
+- STILL RED: 59 tests in about 25 other files fail here and not on the base (card invariants seeds among them, flaky on the base too) -
+  most pin the deleted roads by name or by their chat lines; none was triaged one by one in the time. Not ready to merge as it stands.

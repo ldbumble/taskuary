@@ -2086,3 +2086,24 @@ def test_a_card_press_is_one_pass_of_the_chat_log_worker(desk, monkeypatch, verb
     _client.post(f'/api/reviews/{rids[verb]}/decide', headers=OWNER, json=body).raise_for_status()
     assert chatlog.settled(30)
     assert [p for p in passes if p[0] == tid] == [(tid, True)], f'one press ran the worker {passes}'
+
+
+def test_the_status_and_the_drawn_cards_agree_on_a_task_a_strangers_words_hold():
+    """A chat line from a number he never wrote to: its agent drafted a reply, the chat drew no card (a stranger's hold draws none until
+    Trust, by origin's judgement) and the header read "waiting for your input" (the state asked the hold tag instead) - a status with nothing
+    of his to press under it. Both read the one fact now: held."""
+    from taskuary import agenttools, capabilities, origin, taskstate, wrapup
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'How you feeling?', 'Kind': 'general', 'Status': 'in_progress'}, 'triage')
+    s.add_message({'ExternalId': 'w-1', 'ConversationId': 'whatsapp:15550100100@s.whatsapp.net', 'Channel': 'whatsapp', 'SourceName': 'WhatsApp',
+                   'FromName': 'Erin Blake', 'FromEmail': '15550100100@s.whatsapp.net', 'SentAt': '2026-12-09 09:00:00', 'BodyText': 'How you feeling?',
+                   'Status': 'routed', 'TaskId': tid})
+    doors = {'reply': lambda t, text, to='', files=(), **who: wrapup.agent_reply(s, t, text, files=files, to=to, **who)}
+    agenttools.call(s, tid, 'propose', {'kind': 'reply', 'text': 'Doing well, thanks - you?'}, doors)
+    chatlog.advance(s, tid)
+    assert origin.keeps_him(s, tid) and not s.get_task(tid).get('Tags')             # held by who wrote, with no tag saying so
+    drawn = [c for x in chatlog.serve(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])
+             if (c.get('status') or c.get('state')) in ('pending', 'offer')]
+    with mock.patch.object(capabilities, 'can_send_draft', lambda *a: True): key = taskstate.status(s, s.get_task(tid))['key']
+    assert (drawn, key) == ([], 'held'), (drawn, key)

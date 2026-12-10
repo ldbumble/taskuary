@@ -46,7 +46,7 @@ for (const a of [...day.arrivals].sort((x, y) => x.at - y.at)) {
   if (wait > 0) await sleep(wait);
   const [, name, email] = /^(.*?)\s*<(.+)>$/.exec(a.from) || [, a.from, ""];
   const body = (a.attach && day.files?.[a.attach] ? `${a.body}\n\n--- ${a.attach} ---\n${day.files[a.attach]}` : a.body).replaceAll("127.0.0.1:18791", `127.0.0.1:${SITE}`);
-  const got = await api("/api/ingest/push", { channel: a.channel, subject: a.subject || "", body, from_name: name, ...(email ? { from_email: email } : {}),
+  const got = await api("/api/ingest/push", { wait: true, channel: a.channel, subject: a.subject || "", body, from_name: name, ...(email ? { from_email: email } : {}),
     conversation_id: `day-${a.channel}-${thread(a.subject) || name}` });
   console.log(`[${((Date.now() - t0) / 60000).toFixed(1)}m] ${a.channel} from ${name}: ${a.subject || a.body.slice(0, 40)} -> ${JSON.stringify(got).slice(0, 120)}`);
 }

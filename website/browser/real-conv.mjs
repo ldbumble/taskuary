@@ -246,7 +246,7 @@ if (process.argv[1]?.endsWith("real-conv.mjs")) {
     // ...TOPIC_CHANNEL: the entry as a chat message (whatsapp, teams) - no subject, the sender's words alone
     // ...TOPIC_SOURCE / TOPIC_LINK: where a tracker's item came from (a GitHub issue of `northwind/ledger`, a Monday board) - the walk of every
     // source (the owner, 2026-11-13: "task coming in via email/chat/github/monday"); such an item has a subject, a chat message none
-    const got = await api("/api/ingest/push", { channel: CH, subject: CHAT ? "" : process.env.TOPIC_SUBJECT || "Offsite venue", ...who, ...FROM, conversation_id: `conv-${name}`,
+    const got = await api("/api/ingest/push", { wait: true, channel: CH, subject: CHAT ? "" : process.env.TOPIC_SUBJECT || "Offsite venue", ...who, ...FROM, conversation_id: `conv-${name}`,
       body: (process.env.TOPIC_BODY || "Hi Alex,\n\nCan you suggest two venues for the March offsite, about 40 people, and tell me which one you would pick? A short answer is fine.\n\nThanks,\nGail").replace(/\\n/g, "\n") });
     console.log("push", JSON.stringify(got).slice(0, 200)); tid = got.task_id;
   // ...`new`: a task he made himself with New - no mail, no typed line: its ask is the task's own words, and its agent is started as the page starts it

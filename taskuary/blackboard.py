@@ -393,8 +393,15 @@ def live_count() -> int:
     return len([t for t in list(term.SESSIONS.values()) if t.alive and _working(t)])
 
 def _working(t) -> bool:
-    try: return t.phase() != 'parked'
+    try:
+        if t.phase() == 'parked': return False
     except Exception: return True              # a session that cannot say counts, as before
+    # ...AND A TURN HELD AT THE CARD IT RAISED IS NOT AT WORK - the one reading every surface draws (general.needs_him): it is busy until his
+    # press, and counted by its process four agents that had drafted their replies filled the house; every arrival after them queued behind
+    # turns that no end would ever free
+    from .general import needs_him
+    try: return not (getattr(t, 'store', None) is not None and needs_him(t.store, t.task_id))
+    except Exception: return True
 
 def _at_work(tid) -> bool:
     from . import terminal as term

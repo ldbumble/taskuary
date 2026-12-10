@@ -246,7 +246,15 @@ async function filesOf(m) {
   return got;
 }
 let npush = 0;      // ...a burst pushes inside one millisecond: the counter keeps each arrival its own
-const push = async (m, tag) => api("/api/ingest/push", { ...m, files: undefined, attachments: await filesOf(m), external_id: `replay:${tag}:${Date.now()}-${++npush}:${m.external_id || ""}`, sent_at: undefined });
+// `wait`: the verdict in the answer (the task it was put on). A burst lands without it, as the poll does, and reads its task once triage has
+const push = async (m, tag, wait = true) => api("/api/ingest/push", { ...m, wait, files: undefined, attachments: await filesOf(m), external_id: `replay:${tag}:${Date.now()}-${++npush}:${m.external_id || ""}`, sent_at: undefined });
+async function placed(mid, ms = 240000) {
+  for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(500)) {
+    const m = await api(`/api/messages/${mid}`).catch(() => ({}));
+    if (m.Status && m.Status !== "triaging") return { task_id: m.TaskId ?? null, status: m.Status };
+  }
+  return { task_id: null, said: `still triaging after ${ms / 1000}s` };
+}
 async function startOf(o) {
   if (o.kind === "line") { const s = await api("/api/start", { text: o.text, ...pickArgs() }); return { tid: s.taskId, said: s.taskId ? "" : `New did not start a task: ${JSON.stringify(s).slice(0, 300)}` }; }
   const r = await push(o.message, "origin");
@@ -372,8 +380,10 @@ async function replay(t, ev) {
   ev.origin = s; if (!s.tid) { ev.note = s.said; return; }
   const tid = ev.task = s.tid; console.log(`replay ${t.replay.id}: task ${tid}`);
   const om = t.replay.origin.message; ev.convs = om?.conversation_id ? { [om.conversation_id]: String(tid) } : {}; ev.burst = [];
-  for (const m of t.replay.burst || []) { const a = Date.now(), x = await push(m, "burst");
-    ev.burst.push({ conversation: m.conversation_id, channel: m.channel, subject: m.subject, task: x.task_id ?? null, ms: Date.now() - a, ...(!x.task_id && { said: JSON.stringify(x).slice(0, 200) }) });
+  const landed = [];   // ...all land first, each answered the moment it is stored; then where triage put each
+  for (const m of t.replay.burst || []) { const a = Date.now(), x = await push(m, "burst", false); landed.push({ m, x, ms: Date.now() - a }); }
+  for (const { m, x: y, ms } of landed) { const x = y.task_id || !y.message_id ? y : { ...y, ...await placed(y.message_id) };
+    ev.burst.push({ conversation: m.conversation_id, channel: m.channel, subject: m.subject, task: x.task_id ?? null, landed_ms: ms, ...(!x.task_id && { said: JSON.stringify(x).slice(0, 200) }) });
     if (x.task_id && m.conversation_id) ev.convs[m.conversation_id] = String(x.task_id); }
   await save();
   await open(tid);

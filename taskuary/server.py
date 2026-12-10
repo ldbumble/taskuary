@@ -765,6 +765,7 @@ class MsgBody(BaseModel):
     body: str | None = None; from_name: str | None = None; from_email: str | None = None
     conversation_id: str | None = None; sent_at: str | None = None
     source_link: str | None = None; source_name: str | None = None
+    wait: bool = False               # answer with triage's verdict (its status and task), not the moment it is stored
 class TextBody(BaseModel): body: str
 class AssistantSessionBody(BaseModel):
     connector_id: int | None = None; pick: str | None = None; model: str | None = None
@@ -8272,12 +8273,22 @@ def _llm(target_store=None):
 
 @app.post('/api/ingest/push')
 def push(body: MsgBody):
+    """AN ARRIVAL LANDS AT ONCE, AND TRIAGE READS IT NEXT - the mail poll's own road (ingest.deferred, then the store's drain): stored
+    and on the timeline wearing "triaging" before any model is asked, judged beside the others in the drain's lanes. Judged inside the
+    request, every push held its caller 4-9 s on the model, and twenty pushed back to back took two and a half minutes to land.
+    `wait` is a caller that needs the verdict in its answer (the task it was put on): judged in its own request, as a poll outside deferred() is."""
     m = body.model_dump()
+    wait = m.pop('wait')
     m['external_id'] = m.get('external_id') or f'api:{datetime.now().isoformat()}'
     m['sent_at'] = m.get('sent_at') or datetime.now().isoformat(sep=' ', timespec='seconds')
     atts = [{**a, 'id': i, 'size': a['size'] or len(a['contentBytes']) * 3 // 4} for i, a in enumerate(m.pop('attachments'))]
     from .channels import arrive, att_marks
-    out = arrive(store, {**m, **({'mail_meta': att_marks(atts)} if atts else {})}, atts, llm=_llm())
+    from . import ingest as ingest_mod
+    msg = {**m, **({'mail_meta': att_marks(atts)} if atts else {})}
+    if wait: out = arrive(store, msg, atts, llm=_llm())
+    else:
+        with ingest_mod.deferred(): out = arrive(store, msg, atts)
+        if out['status'] == 'queued': _drain_worker(store).submit(fresh=[m['channel']], only_fresh=True)
     return {**out, 'ref': task_ref(out['task_id']) if out.get('task_id') else None}
 
 @app.post('/api/messages/retriage-failed')

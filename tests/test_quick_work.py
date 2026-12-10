@@ -105,6 +105,25 @@ def test_a_quick_task_holds_a_desk_like_any_agent():
         assert bb.live_count() == 1
         ses.busy = False; assert bb.live_count() == 0                    # ...parked, waiting on the owner, it holds none
 
+def test_an_agent_held_at_its_card_holds_no_desk_and_the_next_arrival_starts():
+    """Twenty arrivals pushed back to back: the first agents drafted their replies and stood at their cards - each turn busy until his press -
+    and were counted as working, so a colleague's notice was queued behind a full house that no turn's end would ever free: its start row
+    opened and closed, and nothing ran on it. A turn that waits on him is not at work, here as in the chat (general._at_work)."""
+    from taskuary import blackboard as bb
+    s = home(auto_sessions='1'); tid, _ = arrived(s)
+    with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(general, 'provider_options', return_value=CLAUDE):
+        ses = opened(s, tid); ses.busy = True
+        assert not ingest.has_room(s)                                    # at work, it fills the one desk
+        held = lambda st, t: {'kind': 'approval_needed', 'ask': 'approve'} if t == tid else None      # its turn stands at the card it raised, still busy
+        with mock.patch.object(general, 'needs_him', side_effect=held), mock.patch.object(ingest, '_start_general') as start, \
+             mock.patch.object(senders, 'wrote_to', return_value=True):
+            assert bb.live_count() == 0 and ingest.has_room(s)
+            out = ingest.ingest_message(s, mail(external_id='q9', conversation_id='conv-notice', subject='the meeting', from_email='gail@northwind.example',
+                                                from_name='Gail Moreno', body='Gail Moreno: the meeting starts at 10:30, can you confirm you are in?'),
+                                        llm=lambda sy, u, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'w', 'priority': 'urgent'}))
+            assert until(lambda: start.called), s.queued_dispatches()    # ...so the next arrival's agent starts, never "waiting its turn"
+        assert out['task_id'] != tid and not s.queued_dispatches()
+
 def test_more_mail_on_a_live_task_is_the_same_agents_next_turn():
     s = home(); tid, _ = arrived(s)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(general, 'start_session', side_effect=opened), \

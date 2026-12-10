@@ -8,7 +8,7 @@ import { record } from "./recorder.mjs";
 import { NAMES, sampler, check, rest } from "./real-conv.mjs";
 
 const [name, site, user = "", pw = ""] = process.argv.slice(2);
-const mail = (conv, body, who = ["Gail Moreno", "gail@northwind.example", "Payworth numbers"]) => api("/api/ingest/push", { channel: "email", subject: who[2], from_name: who[0], from_email: who[1], conversation_id: conv, body });
+const mail = (conv, body, who = ["Gail Moreno", "gail@northwind.example", "Payworth numbers"]) => api("/api/ingest/push", { wait: true, channel: "email", subject: who[2], from_name: who[0], from_email: who[1], conversation_id: conv, body });
 // ...the layout, sampled beside the frames: where the pane and the chat stand, and the box inside its page
 const layout = (page) => page.evaluate(() => { const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)] : null; };
   const pg = document.querySelector("[data-tq-task-page]"), box = pg?.querySelector(".tq-aui-input"), b = box?.getBoundingClientRect();

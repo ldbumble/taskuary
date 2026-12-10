@@ -31,7 +31,7 @@ MSGS = [
 ]
 out = []
 for m in MSGS:
-    tag = m.pop('tag'); m['external_id'] = f'probe:{tag}'; m['source_name'] = 'probe@northwind.example'
+    tag = m.pop('tag'); m['wait'] = True; m['external_id'] = f'probe:{tag}'; m['source_name'] = 'probe@northwind.example'
     t0 = time.time(); st, r = call('POST', '/api/ingest/push', m)
     row = {'tag': tag, 'status': st, 'secs': round(time.time() - t0, 1), 'out': r}; out.append(row)
     print(json.dumps(row, default=str)[:300], flush=True)

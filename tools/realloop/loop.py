@@ -449,8 +449,8 @@ def fork(out, rd: Path, sc, road, code=REPO, P: Path = None):
     cx.close()
     jw(rd / 'marks.json', marks); return pick, model
 
-def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
-    "One scenario on one road, on the code checkout `code`: forked, replayed through the real page, judged. -> its result row."
+def run(out, rnd: Path, sc, road, probe=False, code=REPO, judged=True) -> dict:
+    "One scenario on one road, on the code checkout `code`: forked, replayed through the real page, judged (not a parity job: its own checks say). -> its result row."
     rd = rnd / 'runs' / f"{sc['id']}-{road}"
     row, P = {'scenario': sc['id'], 'road': road, 'cards': sc['cards'], 'run': str(rd.relative_to(rnd))}, None
     try:
@@ -496,8 +496,7 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
         if not (rd / 'walk.json').exists():
             tail = [l for l in (rd / 'walk.log').read_text(encoding='utf-8', errors='replace').splitlines() if l.strip()][-3:] if (rd / 'walk.log').exists() else []
             raise Harness(f"the walk left no record: {' / '.join(tail)[-300:]}")
-        row['presses'] = press_round(rd, code)
-        row.update(judge(rd, sc, road, code=code))
+        if judged: row['presses'] = press_round(rd, code); row.update(judge(rd, sc, road, code=code))
     except RoadOff as e: row['error'] = NOT_JUDGED.format(why=e)
     except Harness as e: row.update({'error': f'harness: {e}', 'harness': True})
     except Exception as e: row.update({'error': f'{type(e).__name__}: {e}', 'trace': traceback.format_exc()[-1500:]})
@@ -1233,7 +1232,7 @@ def clean(out, all_=False):
     "Every copy that holds his secrets deleted: the home, the agents' home, the base, every run's fork. --all: the scenarios, boards and screens too."
     out = Path(out)
     for n in SECRET_HOLDERS: rm(out / n)
-    for rd in out.glob('r[0-9]*/runs/*'):
+    for rd in (*out.glob('r[0-9]*/runs/*'), *out.glob('parity/*/*/runs/*')):          # ...a round's forks, and a side-by-side job's (parity.py)
         for n in ('home', 'agent', 'repos', '.curlrc', 'tasks.json', 'judge_in.json', 'turns', 'press-record'): rm(rd / n)     # ...turns: his store at each turn (presses.py)
     if all_:
         for p in out.iterdir():

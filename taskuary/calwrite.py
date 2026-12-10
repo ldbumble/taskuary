@@ -505,7 +505,8 @@ def draft(store, mid: int, act: str, start: str = None, end: str = None, actor: 
     old = next((r for r in store.reviews_for_message(int(mid)) if r.get('Status') == 'pending' and env_of(r).get('kind') == 'calendar'), None)
     # ...REPLACED, never turned down (the stress round, 2026-11-10): marked rejected, its agent heard "turned down rv1" over an answer the owner
     # only changed - a no that nobody said
-    if old: store.decide_review(old['ReviewId'], 'superseded', old.get('DraftText'), actor, 'replaced by another calendar answer')
+    from . import verdicts
+    if old: verdicts.settle(store, old['ReviewId'], 'superseded', old.get('DraftText'), actor, 'replaced by another calendar answer')
     text = NOTE[act].format(when=when(start, end) if start else '') if note is None else str(note).strip()[:4000]
     # ...his own press's card is his (Origin 'owner'): never set in a turn of the agent's as if it had raised it (chatlog._own_turn)
     rid = _card(store, {'TaskId': msg.get('TaskId'), 'MessageId': int(mid), 'DraftText': text, **({'Origin': 'owner'} if actor == 'owner' else {})},

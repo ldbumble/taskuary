@@ -147,8 +147,9 @@ def drop(store, tid: int, slot_id: str, actor: str) -> bool:
     chat, heard by the task's agent with their next one (general.PRESSES) - drafted or not, by who it was to."""
     hit = next((i for i in all_(store, tid) if i['id'] == slot_id), None)
     if not hit: return False
+    from . import verdicts
     rv = store.get_review(hit['rid']) if hit.get('rid') else None
-    if rv and rv.get('Status') == 'pending': store.decide_review(rv['ReviewId'], 'rejected', None, actor, DROPPED)
+    if rv and rv.get('Status') == 'pending': verdicts.settle(store, rv['ReviewId'], 'rejected', None, actor, DROPPED)
     mark(store, tid, slot_id, done=True, actor=actor)
     # ...one drafted is said by its card, "Not sent - you said don't send" (general.presses: a card's own act), never a line under the next card too
     store.audit('task', tid, 'slot_dropped', actor, detail={'to': hit['out'].get('name') or hit['out'].get('to'), 'kind': hit['out'].get('kind') or 'email',
@@ -344,7 +345,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     # him - his version is closed as replaced with his words on it, the agent's letter is a new card, and the agent is told what he had left
     his, stands = '', False
     if rv and rv.get('Status') == 'pending' and agent != 'owner':
-        from . import wrapup
+        from . import verdicts, wrapup
         from .store import his_words
         # ...only where the agent wrote OTHER words (the owner, 2026-11-26): the same letter saved again is no rewrite - his version stands
         from .signatures import agent_signed
@@ -354,7 +355,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         mine = wrapup.his_hand(store, rv)
         his, stands = '' if same else his_words(rv), mine and same
         if (mine and not same) or wrapup._turn_after(store, tid, rv):
-            store.decide_review(rv['ReviewId'], 'closed_unsent', his or None, agent, note=wrapup.REPLACED); rv = stands = None
+            verdicts.settle(store, rv['ReviewId'], 'closed_unsent', his or None, agent, note=wrapup.REPLACED); rv = stands = None
     # ...THE CARD IS FILED WHOLE, ITS ROW AND ITS WORDS ONE WRITE (the black-box spec, 2026-12-10: a press that read the row between the two
     # found a card that waited with no words, and was answered "there is no draft to send" - his press lost, its call held for good)
     with store.one_write():

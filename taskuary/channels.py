@@ -1122,9 +1122,10 @@ def retire_draft_answered_elsewhere(store, tid: int | None, sent: dict) -> list:
     # ...SET ASIDE BY THE ONE RULE A CARD THE CHAT MOVED PAST IS (proposals.passed): under a note of its own no surface read it as passed, so
     # the chat had no words to draw greyed and the card went from it. Now it stays where it stood, greyed, and says why (passed_why: "Not
     # sent - you answered Erin yourself") - on the chat, the task page and a press alike
+    from . import verdicts
     from .proposals import SET_ASIDE, aside
     for rv in stale:
-        store.decide_review(rv['ReviewId'], 'superseded', None, 'you', SET_ASIDE, why=aside(store, rv, time.time(), {**sent, 'Own': True}))
+        verdicts.settle(store, rv['ReviewId'], 'superseded', None, 'you', SET_ASIDE, why=aside(store, rv, time.time(), {**sent, 'Own': True}))
 
     # Treat this exactly like a successful send through Review - which closes nothing (the owner, 2026-10-18: "sending and
     # closing are two steps"): the task stays open for Mark done.
@@ -1898,13 +1899,14 @@ def close_upstream_ended(store, tid: int, said: str, actor: str = 'router'):
     "was merged on GitHub" a few seconds after showing it (2026-10-12). A task that never had a
     session has nothing to wrap ('nothing to wrap up') - that refusal is expected, and must not
     leave the dead task sitting in the work list."""
-    from . import wrapup, proposals, concierge, terminal as term
+    from . import wrapup, proposals, concierge, terminal as term, verdicts
     # said once: a task kept open below for its unsent reply meets this ending again on a later poll
     if not any(c.get('Body') == said for c in store.list_comments(tid)): store.add_comment(tid, 'router', 'agent', said)
     # a close-out waiting on the owner (close the issue, merge) is answered by the upstream ending itself
     from .card import pending as pending_card
     rv = pending_card(store, tid, 'closeout')
-    if rv: store.decide_review(rv['ReviewId'], 'no_reply', None, actor, 'the item ended upstream')
+    ended = lambda r: verdicts.settle(store, r['ReviewId'], 'no_reply', None, actor, 'the item ended upstream')
+    if rv: ended(rv)
     # ...but NOT UNDER WORK STILL LIVE ON IT (the owner, 2026-11-01: "If anything still working never close the task automatically"): an
     # agent at its prompt, a routine - the task stays open, and a later poll meets this ending again once nothing is
     from . import workerstate as ws
@@ -1917,7 +1919,7 @@ def close_upstream_ended(store, tid: int, said: str, actor: str = 'router'):
     if term.SAVED in str((store.get_task(tid) or {}).get('Tags') or '') and not live:
         for r in store.list_reviews('pending'):
             if r.get('TaskId') == tid and r.get('Kind') not in ('action', 'slot'):
-                store.decide_review(r['ReviewId'], 'no_reply', None, actor, 'the item ended upstream')
+                ended(r)
         concierge.close_task(store, tid, actor, save=False)
         return
     # ...and a wrap that cannot run closes through the one close all the same, so nothing it left waits on a closed task

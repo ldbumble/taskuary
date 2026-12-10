@@ -5,7 +5,7 @@
 //   as sessionrecord reads it, an ACP session's updates as conversation.acp_steps does), read into trace events (eventsOf).
 // Trace events are the one currency: turnParts reads them into a turn's parts - its words, its work (agentSteps.stepsOf, one line a step),
 // each edit its own row with its diff ("Edited budget.py (+12 −3)"), its plan a checklist. Whatever drew them, a turn is those parts.
-import { baseName, describeCall, isWork, present, raisesCard, stepsOf } from "./agentSteps.js";
+import { baseName, describeCall, isWork, present, stepsOf } from "./agentSteps.js";
 import { editHunks, stat } from "./diffView.js";
 import { isSignin } from "./browserSplit.js";
 import { liveTerminal } from "./taskLayout.js";
@@ -45,19 +45,10 @@ export const withCards = (steps, cards) => {
   const after = (id) => cards.filter((c) => (id === undefined ? c.after !== null && !at.has(c.after) : c.after === id)).map(mark);
   return [...after(null), ...(steps || []).flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
 };
-// ...AND ONE HELD AT ITS CARD IS NEITHER RUNNING NOR OVER (the visual check, 2026-12-01: "could not ask you" over every card that waited, and a
-// "Running ... push --force" spinner over a force-push still held): EVERY call still open - its answer not come - when a card of its turn waits
-// is held at that card (locked rule 3), not only the one right over it (the design judge, 2026-12-07: a second `propose` of the same message read
-// "asked for your yes" as done over the card it was held at, nothing asked yet). The one that raised the card reads as what it raised - the first
-// of them that is a card's own call: calls are answered in the order made - and every other as held for his press. -> Map(step -> "raised" | "held")
-const heldAt = (steps) => { const out = new Map(); let open = [];
-  for (const s of steps) {
-    if (s.k === "tool" && !OVER.includes(s.status) && !String(s.output || "").trim()) open.push(s);
-    else if (s.k === "card" && s.card?.status === "pending") { const by = open.find((x) => raisesCard(x.name)); open.forEach((x) => out.set(x, x === by ? "raised" : "held")); open = []; }
-  }
-  return out; };
+// ...AND ONE HELD AT ITS CARD IS NEITHER RUNNING NOR OVER (locked rule 3): the server says it on the step while its card waits (`held`:
+// "raised" - the call that raised the card; "held" - another open call waiting behind it), and the page reads that, deciding nothing
 // ...and a log's newest call is the last STEP: the card it is held at, drawn after it, is no step that came after
-export const eventsOf = (steps, running, tail = true, held = heldAt(steps), last = steps.findLastIndex((s) => s.k !== "card")) => steps.flatMap((s, i) => {
+export const eventsOf = (steps, running, tail = true, last = steps.findLastIndex((s) => s.k !== "card")) => steps.flatMap((s, i) => {
   const id = s.id || `t${i}`, output = String(s.output || "").trim();
   if (s.k === "tool") return [{ type: "tool_call", name: s.name, detail: { tool_call_id: id, args: argsOf(s), output,
       ...(s.parent ? { parent: s.parent } : {}), ...(s.edit ? { edit: s.edit } : {}), ...(s.file ? { file: s.file } : {}),
@@ -66,7 +57,7 @@ export const eventsOf = (steps, running, tail = true, held = heldAt(steps), last
       ...(s.title ? { title: s.title } : {}), ...(s.tool_kind ? { tool_kind: s.tool_kind } : {}), ...(s.paths?.length ? { paths: s.paths } : {}), ...(s.call ? { call: s.call } : {}),
       // ...and when it began, its row's own time on the server (chatlog._item `at`): a call at work says how long it has waited (workingLine)
       ...(Number(s.at) > 0 ? { at: Number(s.at) } : {}), ...(s.cut ? { cut: s.cut, more: s.more } : {}) } },
-    ...(held.has(s) ? [{ type: "tool_result", name: id, detail: { tool_call_id: id, result: "", held: held.get(s) } }]
+    ...(s.held ? [{ type: "tool_result", name: id, detail: { tool_call_id: id, result: "", held: s.held } }]
       : runs(s, running, tail && i === last) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output), ...(s.count !== undefined ? { count: s.count } : {}) } }])];
   if (s.k === "plan") return [{ type: "tool_call", name: "TodoWrite", detail: { tool_call_id: id, args: { todos: s.items || [] } } },
     { type: "tool_result", name: id, detail: { tool_call_id: id, result: "" } }];

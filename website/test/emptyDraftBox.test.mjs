@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { editAfterRefile } from "../src/replyDraft.js";
-import { draftState, EMPTY_LINE, replyCardShown } from "../src/sendState.js";
+import { draftState, EMPTY_LINE } from "../src/sendState.js";
 
 test("a draft filed under an open card replaces the edit made on the one before it", () => {
   assert.equal(editAfterRefile({ text: "", held: null, keep: false }), null);                 // the emptied box shows the rewrite

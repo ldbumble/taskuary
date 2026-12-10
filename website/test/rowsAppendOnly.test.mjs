@@ -72,7 +72,7 @@ test("a call still open under a waiting card reads held, the card's own call rea
   const { stepsOf, HELD_SAY } = await import("../src/agentSteps.js");
   const steps = [{ k: "tool", id: "p1", name: P, args: email }, { k: "tool", id: "p2", name: P, args: { kind: "system" } }, { k: "tool", id: "b1", name: "Bash", args: { command: "git status" } }];
   const said = (ss, status) => stepsOf(cs.eventsOf(cs.withCards(ss, [{ id: "r:1", review: 1, status, after: "b1" }]), true)).map((s) => [s.id, s.status, s.summary]);
-  assert.deepEqual(said(steps, "pending"), [["p1", "done", "Drafted an email"], ["p2", "held", HELD_SAY], ["b1", "held", HELD_SAY]]);
+  assert.deepEqual(said(steps.map((x, i) => ({ ...x, held: i ? "held" : "raised" })), "pending"), [["p1", "done", "Drafted an email"], ["p2", "held", HELD_SAY], ["b1", "held", HELD_SAY]]);
   const after = [{ ...steps[0], output: '{"ok": true}' }, { ...steps[1], output: '{"ok": false, "not_done": "run_tool needs type"}' }, steps[2]];
   assert.deepEqual(said(after, "approved"), [["p1", "done", "Drafted an email"], ["p2", "refused", "Asking for your yes"], ["b1", "running", "Ran git status"]]);
   assert.match(cs.foldLine(cs.turnParts(cs.eventsOf(after, false))), /^3 steps - drafted an email, 1 not run, /, "the fold's line never says a refused call asked");

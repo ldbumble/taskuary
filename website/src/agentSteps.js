@@ -403,9 +403,6 @@ const API_HANDS = {
 // refused after his press and vanished, and the card moved up 26 px). One of Taskuary's own tools that answered with a refusal - {ok: false}, an
 // error - did nothing, and its row says so where it stands, quietly (`refused`: "not run"): never "failed", never the act it would have been
 // (HIPAA walk 6: a refused `show` read "showed you 'Print Run Cost Comparison'"). The exact fix is the agent's. One never answered is no refusal
-const CARD_CALLS = new Set(["propose", "proposereply", "proposeemail", "proposepost", "askowner", "handover"]);
-// ...the calls whose answer is a card (chatStream.eventsOf: the one of a turn's open calls that raised the card they are held at)
-export const raisesCard = (name) => CARD_CALLS.has(key(String(name || "").split("__").pop()));
 // ...in the present, never the past of an act that did not happen: "Showing you 'Run sheet'" beside "not run"
 const failedAs = (s) => { if (!s.own || s.never) return "error"; s.summary = s.doing || present(s.summary); return "refused"; };
 const idle = (s) => s.status === "notdone" || s.status === "refused";

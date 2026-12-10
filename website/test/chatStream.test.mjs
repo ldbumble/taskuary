@@ -373,19 +373,24 @@ test("the card his press brings forward is scrolled into the view, and nothing a
 });
 
 // A HELD CALL IS NEITHER FAILED NOR DONE NOR RUNNING (the visual check, 2026-12-01): "could not ask you" over every card that waited, at work or
-// at rest, and a "Running ... push --force" spinner over a force-push still held. A call whose card stands right after it, waiting, its answer
-// not come, reads as waiting for his press - on every road (a log's step with no status, ACP's in_progress); answered, it reads as it went.
-test("a call held at its card reads as waiting for his press, never failed or running, and as it went once answered", async () => {
+// at rest, and a "Running ... push --force" spinner over a force-push still held. The server says which call is held at a waiting card (the
+// step's `held`) and the page reads it, deciding nothing - on every road (a log's step with no status, ACP's in_progress); answered, as it went.
+test("a call the server serves as held reads as waiting for his press, never failed or running, and as it went once answered", async () => {
   const { withCards, eventsOf } = await import("../src/chatStream.js");
   const { stepsOf, HELD_SAY } = await import("../src/agentSteps.js");
-  const card = { id: "r:7", review: 7, status: "pending", after: "s:call" };
+  const card = { id: "r:7", review: 7, status: "pending", after: "s:call" }, ask = { id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "in_progress" };
   // ...and a call that raised the card itself did what it says - a question asked, never "held for your press" (walk 38)
-  for (const [call, want] of [[{ id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "in_progress" }, ["done", "Asked you a question"]],
-    [{ id: "s:call", k: "tool", name: "Bash", args: { command: "git push --force origin fix:main" } }, ["held", HELD_SAY]]])
+  for (const [call, want] of [[{ ...ask, held: "raised" }, ["done", "Asked you a question"]],
+    [{ id: "s:call", k: "tool", name: "Bash", args: { command: "git push --force origin fix:main" }, held: "held" }, ["held", HELD_SAY]]])
     for (const live of [true, false]) {
-      const [st] = stepsOf(eventsOf(withCards([call], [card]), live)).filter((s) => s.tool);
+      const evs = eventsOf(withCards([call], [card]), live), [st] = stepsOf(evs).filter((s) => s.tool);
       assert.deepEqual([st.status, st.summary], want, `${call.name} live=${live}`);
+      assert.deepEqual(evs.find((e) => e.type === "tool_result").detail, { tool_call_id: "s:call", result: "", held: call.held });
     }
+  // ...one the server does not serve as held, open in a turn that is over, never finished - whatever card the page sees near it
+  assert.equal(eventsOf(withCards([ask], [card]), false).find((e) => e.type === "tool_result").detail.result, "It never finished.");
+  // ...and a card served in the turn's `cards` stands after its step: no gate of the page's own is asked (GeneralWorkspace.ConvTurn)
+  assert.deepEqual(eventsOf(withCards([{ ...ask, held: "raised" }], [card]), false).map((e) => e.type), ["tool_call", "tool_result", "card"]);
   const done = stepsOf(eventsOf(withCards([{ id: "s:call", k: "tool", name: "mcp__taskuary__ask_owner", status: "completed", output: "his answer: 9-11" }], [{ ...card, status: "approved" }]), false));
   assert.equal(done.find((s) => s.tool).status, "done");
 });

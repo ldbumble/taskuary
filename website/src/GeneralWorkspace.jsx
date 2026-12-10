@@ -424,8 +424,8 @@ export { DotsSlot, WorkCtx, LevelCtx, ChatCtx };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
 export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, asked = null, onAnswer = null, later = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
-  // ...its cards among its steps, where it raised them (chatStream.withCards) - only those drawn, so a card held back splits no fold
-  const marks = (t.cards || []).filter((c) => cards?.get(c.id)?.length), mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
+  // ...its cards among its steps, where it raised them (chatStream.withCards): every one the server served, no second opinion
+  const marks = t.cards || [], mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
   const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }), [t.steps, t.fail, live, mk]);
   const key = t.answer || t.id, at = React.useContext(OutputsCtx), step = useMemo(() => ({ skip, turn: key }), [skip, key]);
   const copy = saidOf(t);

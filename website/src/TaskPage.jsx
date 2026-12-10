@@ -81,7 +81,7 @@ import AttachFileIcon from "@mui/icons-material/AttachFile";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import SendIcon from "@mui/icons-material/Send";
 import { ListItemText } from "@mui/material";
-import { chatReplyShown, replyCardShown } from "./sendState.js";
+import { chatReplyShown } from "./sendState.js";
 import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -101,7 +101,7 @@ import { waitingEmails, wentOut,
 } from "./taskLifecycle.js";
 import { closeoutOf } from "./reviewProposal.js";
 import { cardNodes } from "./cardNodes.js";
-import { isOpen, noteRead } from "./cardView.js";
+import { noteRead } from "./cardView.js";
 import { sentStands } from "./sentLine.js";
 import { FullText } from "./assistantCards.jsx";
 import { isCardReview } from "./actionCard.js";
@@ -2324,9 +2324,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const letterOf = Object.fromEntries((detail?.checklist || []).filter((i) => i.out).map((i) => [i.rid, i]));
   const sentBox = sentStands(sentHere, inTurns);
   const asks = proposals.filter((p) => !isCardReview(p));
-  const cards = cardNodes({ reviews: allReviews, reply: inTurns && pendingReview && replyCardShown(pendingReview) ? pendingReview : null,
-    asks, inTurns, sentId: sentBox?.id });
-  const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : [])).filter((r) => !isOpen(r));
+  const cards = cardNodes({ reviews: allReviews, asks, inTurns, sentId: sentBox?.id });
+  const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : []));
   const cardNode = (c) => { const r = c.reviews[0], live = c.past ? {} : { onChanged: decided };
     return c.type === "held" ? <HeldSteps reviews={c.reviews} {...(c.past ? { past: true } : live)} {...(c.waits ? { toRow: inRow && !pendingReview && liveAsks === 1 } : {})} />
       : c.type === "letter" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} {...(c.past ? { past: true } : live)} />
@@ -2341,14 +2340,14 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
     const set = rs.filter((r) => r.Batch);
     if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} tid={t?.TaskId} onChanged={decided} /> }] : [];
-    const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && isOpen(r) && replyCardShown(r)) || null : null;
-    const asks = pendingProposals(rs).filter((p) => !(reply && closeoutOf(p)) && !isCardReview(p));
-    return cardNodes({ reviews: rs.filter((r) => !r.Batch), reply, asks, inTurns, sentId: sentBox?.id }).filter((n) => inTurns || !n.ask)
+    // ...A CARD THE SERVER SERVES AS WAITING IS DRAWN WITH ITS PRESS (its row's State, the one copy: `status`) - the page asks nothing again
+    const waits = c.status === "pending", reply = (waits && rs.find((r) => r.Kind !== "action" && r.Kind !== "slot")) || null;
+    const asks = waits ? rs.filter((p) => p.Kind === "action" && !(reply && closeoutOf(p)) && !isCardReview(p)) : [];
+    return cardNodes({ reviews: rs.filter((r) => !r.Batch), reply, asks, sentId: sentBox?.id })
       .map((n) => ({ key: n.key, rid: n.rid, node: cardNode(n) })); };
   // ...the reply that went is that card in its turn, so the chat's cards say it no second time - no "What was sent", no To over it
   const sentCarded = !!sentReview && inTurns && cards.some((c) => c.key === `rv:${sentReview.ReviewId}`);
-  // ...the reply in it only once it is written (replyCardShown): a reply owed that nobody wrote is the agent's to draft - never an empty box
-  // in the chat. A to-do no agent has touched (no turns) keeps its card over its box: there it is the way in
+  // ...a to-do no agent has touched (no turns) keeps its card over its box: there it is the way in
   const chatReview = !inTurns ? pendingReview : null;        // ...in a chat with turns the reply is its turn's card (replyNode)
   const chatBody = (pendingReview = chatReview) => <>
       {((pendingReview || proposals.length || kept.length || replyMessage || owesEmails || ended || sentOutside.length) ? (

@@ -3062,20 +3062,28 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
     if demo.enabled(): demo.scene_opened(store, task_id)          # ...the one scripted scene, where it was asked for: it starts once its chat is open
     return _chat_read(task_id, level, rev)
 
+CHAT_KEPT = 15.          # seconds a chat's name answers its poll on the stamp alone (_chat_read)
+
 def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
     """WHAT THE TASK'S CHAT IS DRAWN FROM, ONE READ OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not
     be?"): its transcript as the log keeps it (chatlog.serve) and everything the chat stands on beside it - the agent's state, its pick, the
     card it holds, its session (`chat`, _assistant_payload) - under one name, `rev`: the log's (chatlog.stamp) and the state's. A poll naming
-    it while both still stand gets that name alone; changed, only what moved from the list it held (funnel_presentation.since)."""
+    it while both still stand gets that name alone; changed, only what moved from the list it held (funnel_presentation.since).
+    THE POLL THAT MOVED NOTHING IS THE STAMP'S ONE STATEMENT (design-gaps 3: it built the whole state, 28 statements, to compare a name):
+    the name this read answered is kept by the stamp it was read under (`_chat_names`), and a poll naming it while that stamp stands is
+    `same` with nothing else read. What no table and no session holds (a file on disk, an installed CLI) is read again after CHAT_KEPT s."""
     from . import chatlog, funnel_presentation
     from .readonce import once
     if (name := chatlog.stamp(store, task_id, level)) is None: raise HTTPException(404, 'task not found')
+    names = store.__dict__.setdefault('_chat_names', {})
+    if rev and (kept := names.get((task_id, level))) and kept[:2] == (name, rev) and time.monotonic() - kept[2] < CHAT_KEPT: return {'rev': rev, 'same': True}
     with once():
         # ...a poll's name checked first; a first read waits for the pass the writes before it queued (chatlog.serve), then reads the state
         chat = rev and _revisioned(_assistant_payload(task_id))
         if chat and rev == f"{name}~{chat['rev']}": return {'rev': rev, 'same': True}
         got = chatlog.serve(store, task_id, level or None, rev.split('~')[0])
         chat = chat or _revisioned(_assistant_payload(task_id))
+        if got['rev'] == name: names[(task_id, level)] = (name, f"{name}~{chat['rev']}", time.monotonic())
         got = {**got, 'chat': chat, 'rev': f"{got['rev']}~{chat['rev']}"}
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
@@ -7720,7 +7728,12 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
         except Exception as e: logger.debug(f'the walk peek did not ride along: {e}')
     # ...AND THE TASK THE MOVE PUT ON THE TABLE IS ON SCREEN (assistant_seen, `seen` saying so): a row the rail read ahead is opened by this
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
-    if str(tid := (out.get('item') or {}).get('tid') or '').isdigit(): assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
+    # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload, as a start's answer carries it - execute_operation): the page asked
+    # for it as a request of its own behind every move, 81 statements beside the move's own (design-gaps 3)
+    if str(tid := (out.get('item') or {}).get('tid') or '').isdigit():
+        assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
+        try: out['open'] = _open_read(int(tid))
+        except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
     # ...and with none, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
     return _encoded({**out, 'pile': pile, **({} if pile else {'wrote': live_bus.wrote()})})
 

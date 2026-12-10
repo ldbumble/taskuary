@@ -212,6 +212,49 @@ class Live:
     def status_tail(self, n): return ['> ']
 
 
+class CodingCarryOnTests(unittest.TestCase):
+    """The owner, 2026-10-28: "coding should be the same as general agents if triage decides it needs that"."""
+    def setUp(self): self.cwd = tempfile.mkdtemp()
+
+    def arrives(self, s, room=True, tick=False):
+        "A colleague's new work lands on the stopped coding task (or, `tick`, the waiting room's clock comes round) -> the session start asked for."
+        from taskuary import waitroom
+        with mock.patch.object(terminal, 'start_on_task', return_value={}) as start, mock.patch.object(ingest, 'has_room', return_value=room):
+            waitroom.tick(s) if tick else ingested(s, mail(**AGAIN))
+        return start
+
+    def test_a_stopped_coding_task_reopens_its_own_session_told_what_came_in(self):
+        "By the one road (general.to_agent -> the waiting room -> waitroom.reopen_coding), as a typed line and an approval reach it."
+        s = store(); tid = coding_task(s, self.cwd)
+        args, kw = self.arrives(s).call_args
+        self.assertEqual((args[1], args[2], kw['actor']), (tid, 'coder', 'router'))
+        self.assertEqual((kw['resume'], kw['cwd'], kw['brain']), ('cli-conv-1', self.cwd, 'cli:claude'))      # its own session, not a fresh one
+        self.assertIn(AGAIN['body'], kw['instruction'])
+        self.assertFalse(s.waiting_notes(tid))                                                      # handed over, once
+        self.assertTrue(s._rows("SELECT 1 FROM heard WHERE TaskId=? AND Kind='turn'", (tid,)))      # ...and the hand-over is the ledger's
+        self.assertIsNone(s.get_dispatch(tid)); self.assertFalse(turnend.starting(s, tid))
+
+    def test_a_reopen_that_finds_no_room_keeps_its_turn_and_takes_it_when_there_is(self):
+        s = store(); tid = coding_task(s, self.cwd)
+        self.assertFalse(self.arrives(s, room=False).called)
+        self.assertEqual(len(s.waiting_notes(tid)), 1)                                              # kept, never "Continue picks it up" over nothing
+        self.assertFalse([c for c in s.list_comments(tid) if 'Continue picks it up' in c['Body']])
+        start = self.arrives(s, tick=True)
+        self.assertEqual(start.call_args.kwargs['resume'], 'cli-conv-1'); self.assertIn(AGAIN['body'], start.call_args.kwargs['instruction'])
+        self.assertFalse(s.waiting_notes(tid))
+
+    def test_not_when_coding_starts_are_switched_off_and_the_task_says_why_once(self):
+        s = store(coding_auto_enabled='0'); tid = coding_task(s, self.cwd)
+        self.assertFalse(self.arrives(s).called); self.assertFalse(s.waiting_notes(tid))
+        self.assertEqual(len([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)]), 1)
+
+    def test_a_checkout_that_is_gone_starts_a_fresh_session_on_the_handover_never_nothing(self):
+        s = store(); tid = coding_task(s, self.cwd + '-gone')
+        kw = self.arrives(s).call_args.kwargs
+        self.assertIsNone(kw.get('resume')); self.assertIn(AGAIN['body'], kw['instruction'])
+        self.assertFalse(s.waiting_notes(tid))
+
+
 class PassInTests(unittest.TestCase):
     """New related work on a task whose agent is LIVE goes into that session as its next turn - never sent, never a stranger's."""
 

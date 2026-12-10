@@ -52,7 +52,7 @@ TABLE = {
     # a command its sandbox refused for want of the network, a port or his sign-in (agents.sandbox_fact), asked again outside it: his press
     # runs it in its folder, and one that keeps listening stays up for its task (serve.py) - never a command handed to him to type
     'outside_sandbox':   Rule(PRESS, "its sandbox refused it (no network, no port, none of your sign-in), so it runs outside the sandbox on your press", _ASK),
-    'outside_folders':   Rule(PRESS, "it works outside this task's folders, and you keep agents in them (This computer, under Connections)", _ASK),
+    'outside_folders':   Rule(PRESS, "it writes outside this task's folders, and you keep agents in them (This computer, under Connections)", _ASK),
     # a folder of his the wall agents run in does not reach - the operating system refused the agent there (readgate.refused): his yes opens
     # it to every agent from then on (sandboxsetup.let_in)
     'outside_wall':      Rule(PRESS, "the wall agents run in doesn't reach it - your yes opens it to every agent from then on", _ASK),
@@ -83,9 +83,10 @@ FLOOR = {'cli_safety_ask': PRESS}
 
 
 # ── THIS COMPUTER (the owner, 2026-12-01: "we should have card for local machine where you can turn off so it can't access ... but on by
-# default"): one switch, on by default - agents may read anything on this computer and work in their task's folders. Off, they stay in their
-# task's own folders: a read or a write outside them is his card (outside_folders). Secrets stay never, and what destroys, sends, pays or ships
-# waits, either way.
+# default"): one switch, on by default - agents may read anything on this computer and work in their task's folders. Off, they WRITE only in
+# their task's own folders: a write outside them is his card (outside_folders). A read is never a card, on or off (the owner, 2026-12-10, of
+# the same agent alone in a terminal finding his file where Taskuary's did not; readgate.judge). Secrets stay never, and what destroys, sends,
+# pays or ships waits, either way.
 THIS_COMPUTER = 'agents_this_computer'
 
 
@@ -180,7 +181,7 @@ def unpress(store, key: dict, actor: str) -> bool:
 
 
 def outside(store, kind: str) -> str:
-    "The kind a step outside the task's own folders is: itself while This computer is on, else his card (outside_folders)."
+    "The kind a WRITE outside the task's own folders is: itself while This computer is on, else his card (outside_folders). A read is never asked this."
     return kind if this_computer(store) else 'outside_folders'
 
 

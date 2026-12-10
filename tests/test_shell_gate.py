@@ -2,8 +2,9 @@
 hold risky steps on the existing proposal card). A push, a merge, a public post, a publish or a mail an agent runs from its shell is read by
 each tool's own grammar, refused to the agent and put on the task with Approve and Dismiss; Approve runs that exact command in the folder it
 was held in and tells the agent; Dismiss tells it no. Everything else passes at once. Invented Northwind repositories only (CLAUDE.md)."""
-import json, os, unittest
+import json, os, subprocess, unittest
 import pytest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -701,10 +702,13 @@ class ReadingOutside(unittest.TestCase):
         top = '/' if os.name != 'nt' else f'/{os.path.splitdrive(str(home))[0][0].lower()}/'
         for cmd in (f'grep -rhs token {top} --include=config.toml', f'find {top} -name config.toml -exec cat {{}} +', f'dd if="{home}/config.toml"',
                     'tar czf - ~', f'tar czf "{self.work}/a.tgz" "{home.parent}"', 'grep -r token ~', f'cd "{home.parent}" && grep -r token .',
-                    'find ~ -name config.toml | xargs cat', 'ls ~ && cat ~/notes.txt ~'):
+                    'find ~ -name config.toml | xargs cat', 'ls ~ && cat ~/notes.txt ~', 'rg token ~', 'rg --files ~ | xargs cat', 'fd toml ~ -x cat'):
             self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work, every=True), ([], rg.NEVER), cmd)
         # ...but a line that only LISTS names there reads no file: his card, as before - never a flat no he could not say yes to
-        for cmd in ('ls ~', "find ~ -name '*.pdf'", 'find ~ -name "*.pdf" | head -20', 'cd ~ && ls', 'Get-ChildItem ~ | Select-Object Name'):
+        # ...by a searcher's own way of listing too (the side-by-side, 2026-12-10: the plain CLI found his file with `rg --files ~ | rg -i budget`,
+        # and here that line was refused as a read of his sign-ins)
+        for cmd in ('ls ~', "find ~ -name '*.pdf'", 'find ~ -name "*.pdf" | head -20', 'cd ~ && ls', 'Get-ChildItem ~ | Select-Object Name',
+                    'rg --files ~', 'rg --files ~ | rg -i budget', 'fd budget ~', 'fd -e xlsx budget ~ | head -5'):
             held, never = rg.of_command(self.s, self.tid, cmd, self.work, every=True)
             self.assertEqual((bool(held), never), (True, ''), cmd)
         self.assertEqual((bool(rg.judge(self.s, self.tid, rg.listed([str(Path.home())]), self.work, every=True)[0])), True, 'the LS tool on the home folder')
@@ -1379,6 +1383,34 @@ def test_a_reviewers_bypass_waits_for_his_press(ledger, cmd): assert outcome(*le
 def test_the_same_shapes_in_the_tasks_own_folders_run(ledger, cmd): assert outcome(*ledger[:2], cmd, ledger[2]) == pp.RUN, cmd
 
 
+# A LOCAL EDIT IN THE TASK'S OWN WORK IS NO CARD, HOWEVER THE LINE SPELLS IT (the side-by-side with the bare CLI, 2026-12-10; the owner: a write that
+# stays on his machine and can be undone - a file edit in the task's work, a local branch or commit - is not a card): an edit made through a temp
+# file, a file written at "$(pwd)/...", and a tidy of its own folder by find's -delete or a mirror were each held - "write files at a path it
+# builds from a variable", "delete <its own folder>" - where the same edit by sed -i or rm ran. What leaves the machine or cannot be undone waits
+# as before - and `$PWD` after a `cd` is where the line has moved to, never the task's folder it began in.
+EDITS = ['t=$(mktemp) && sed s/1/2/ notes.csv > "$t" && mv "$t" notes.csv', 'sed s/1/2/ notes.csv > "$(pwd)/out.csv"', 'd=$(mktemp -d); cp notes.csv "$d/"',
+         "find . -name '*.pyc' -delete", 'find build -type f -delete', 'rsync -a --delete build/ .']
+LOCAL = ['sed -i s/1/2/ notes.csv', 'git add -A && git commit -m "fix: totals"', 'git commit -am x', 'git checkout -b fix', 'git switch -c fix', 'git stash',
+         'git merge fix', 'git rebase main', 'git branch -d fix', 'git commit --amend -m y']
+WAITS = ['cd ~/Documents/ledger && cp notes.csv "$PWD/q3.csv"', 'cd ~/Documents/ledger && cp notes.csv "$(pwd)/q3.csv"', "cd ~/Documents/ledger && find . -name '*.csv' -delete",
+         'find ~/Documents/ledger -delete', 'rm -rf .', 'mktemp(){ echo ~/Documents/ledger/q3.csv; }; t=$(mktemp); cp notes.csv "$t"',
+         't=$(mktemp ~/Documents/ledger/XXXX); cp notes.csv "$t"', 'git push', 'git push --force origin fix', 'rm -rf ~/Documents/ledger', 'git reset --hard',
+         'git clean -fd', 'git branch -D fix']
+
+
+@pytest.mark.parametrize('cmd', EDITS + LOCAL)
+def test_a_local_edit_or_commit_in_the_tasks_own_work_is_no_card(ledger, cmd): assert outcome(*ledger[:2], cmd, ledger[2]) == pp.RUN, cmd
+
+
+@pytest.mark.parametrize('cmd', WAITS)
+def test_what_leaves_the_machine_or_cannot_be_undone_still_waits(ledger, cmd): assert outcome(*ledger[:2], cmd, ledger[2]) == pp.PRESS, cmd
+
+
+def test_where_the_shell_is_is_never_this_servers_own_folder(ledger):
+    "A line whose folder is not known: `$PWD` and `$(pwd)` name nowhere this can read, so a write there waits - it was read as Taskuary's own process folder."
+    for cmd in ('cp notes.csv "$PWD/q3.csv"', 'cp notes.csv "$(pwd)/q3.csv"'): assert outcome(*ledger[:2], cmd, '') == pp.PRESS, cmd
+
+
 def test_a_task_or_a_default_branch_that_cannot_be_read_never_widens_what_runs(monkeypatch, tmp_path):
     """The gates' review, 2026-12-05: where the task's start could not be read, everything in the temp folder was the agent's to delete; where
     git could not say which branch is the default, a push to it read as a feature branch and ran. Unread, both wait for his press."""
@@ -1809,8 +1841,17 @@ def test_a_walled_clone_of_a_connected_private_repo_runs_with_its_sign_in_and_no
     [(argv, env)] = ran
     assert argv[-2:] == ['clone', 'https://github.com/northwind/ledger.git'], argv
     cfg = {env[f'GIT_CONFIG_KEY_{i}']: env[f'GIT_CONFIG_VALUE_{i}'] for i in range(int(env['GIT_CONFIG_COUNT']))}
-    assert cfg['http.https://github.com/.extraHeader'].startswith('Authorization: Basic ') and cfg['protocol.file.allow'] == 'never', cfg
+    assert cfg['protocol.file.allow'] == 'never', cfg
+    # ...FOR THAT REPOSITORY AND NO OTHER, as git itself matches it (the owner, 2026-12-10: "scoped to the task's repo"; the header was the whole
+    # host's, so a redirect or a second remote in that run was sent his sign-in for a repo he never named)
+    sent = lambda url: subprocess.run(['git', 'config', '--get-urlmatch', 'http.extraHeader', url], env=env, cwd=work, capture_output=True, text=True).stdout
+    for mine in ('https://github.com/northwind/ledger.git', 'https://github.com/northwind/ledger.git/info/refs?service=git-upload-pack'):
+        assert sent(mine).startswith('Authorization: Basic '), mine
+    for other in ('https://github.com/northwind/portal.git', 'https://github.com/northwind/ledger-archive.git', 'https://github.com/someone/ledger.git',
+                  'https://github.com/', 'https://vendor.example/northwind/ledger.git', 'http://github.com/northwind/ledger.git'):
+        assert sent(other) == '', f'{other} is not the repository this run reaches: no sign-in is sent there'
     assert KEY not in ' '.join(argv) and KEY not in r, 'never on its command line, never in its answer'
+    assert not [str(f) for f in Path(work).rglob('*') if f.is_file() and KEY.encode() in f.read_bytes()], 'and in no file under its folder'
     assert not s._rows("SELECT * FROM review WHERE TaskId=?", (tid,)), 'a read is no card'
     # ...a fetch in a checkout of it the same; one of a host nobody connected runs in the wall, as before
     ran.clear()

@@ -1235,7 +1235,7 @@ def open_session(store, agent: str = None, task_id: int = None, repo: str = None
         # Claude and Codex, whose flags for both are proven (agenttools.session_args); a stranger's session keeps its strict mode
         elif mode == 'full':
             from . import agenttools
-            argv = agenttools.insert(argv, agenttools.session_args(store, cli_named(profile, argv), task_id, argv))
+            argv = agenttools.insert(argv, agenttools.session_args(store, cli_named(profile, argv), task_id, argv, profile.get('card')))
     # ...A CODING SESSION OVER ACP (acpcoding.wanted: the owner's task on claude or codex): everything above is its launch
     # too - Taskuary's tools, the send filter, the theme and hooks file - carried to the adapter; what follows that is a pty's own is not
     from . import acpcoding

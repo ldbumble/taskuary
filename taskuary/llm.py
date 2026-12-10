@@ -591,7 +591,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
     if trusted:
         from . import agenttools
         args = prof['args']
-        prof['args'] = agenttools.insert(['', *args], agenttools.session_args(store, cli, task_id, args))[1:]
+        prof['args'] = agenttools.insert(['', *args], agenttools.session_args(store, cli, task_id, args, prof.get('card')))[1:]
         # ...and A GENERAL TASK'S AGENT ON A CARD'S CODEX IS NOT CODEX'S CODING PERSONA (harness.general_args)
         if cli == 'codex' and prof.get('card') and _general(store, task_id):
             from . import harness

@@ -70,8 +70,14 @@ def job(*a, **k): return ''       # ...gone with the turn's ritual (2026-12-09);
 def open_question(store, tid: int) -> dict | None:
     """THE AGENT'S OPEN QUESTION, AS SAVED WITH THE TASK (the owner, 2026-11-07: an idled-out agent's question vanished from the chip, the rail
     and the Assistant though nobody answered it): its run's own recorded ask, open until the owner speaks - whether its process is alive or
-    not. None when none is open."""
-    return workerstate.shown_ask([r for r in workerstate.status(store, tid)['requests'] if workerstate.own_question(r)])
+    not. None when none is open.
+    ...READ OFF THE TASK'S WHOLE RECORD, NEVER ITS NEWEST RUN'S ALONE (the review, 2026-12-10, "agent done" over a question): asked on a run
+    that then idled out, and mail woke a new one - a new run, and not him speaking - whose own events held no question: it was gone, and the
+    task read done. A question in the agent's words (workerstate.in_words) stands across runs; a step on a page is its own run's."""
+    sid = workerstate.current_sid(store, tid)
+    evs = [e for e in store.worker_events(tid) or [] if e['Kind'] not in workerstate.REQUESTS or str(e['Sid']) == sid or workerstate.in_words(e)]
+    reqs = {r['request_id']: r for r in map(workerstate._public_request, workerstate.open_requests(evs))}        # ...one carried to a new run, once
+    return workerstate.shown_ask([r for r in reqs.values() if workerstate.own_question(r)])
 
 
 def asking(store, task: dict, session=None) -> dict | None:
@@ -80,8 +86,9 @@ def asking(store, task: dict, session=None) -> dict | None:
     its saved question, `resting`: typing answers it as the next turn. A step handed over on a page that has closed since says so (browsergate)."""
     from . import acpcoding, browsergate, general
     tid = task['TaskId']
-    if (s := session or workerstate._live(tid)): return browsergate.shown_ask(workerstate.asking_of(store, s))
-    rests = general.handles(task) or acpcoding.idled(tid, store)
+    # ...a chat's live run that asks nothing of its own leaves the question its task still holds standing (open_question); a pane's screen is its own
+    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return browsergate.shown_ask(q)
+    rests =general.handles(task) or acpcoding.idled(tid, store)
     # ...a task he closed asks nothing (walk 5, 2026-11-22: "Answer the agent's question..." stood in the box of a task he had marked done) - his
     # typing reopens it, as a new line
     if task.get('Status') in ('done', 'dropped'): return None
@@ -131,11 +138,11 @@ def _standing(store, tid, key: str = None) -> dict:
     if (base := key or TaskState(store, tid=int(tid)).base) == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his to press as well (card.waiting keeps only those) - never "agent done" over it (walk 28)
-    mine = [c for c in card.waiting(store, tid) if c['state'] in ('pending', 'failed') and c['what']]
+    mine = [c for c in card.waiting(store, tid) if c['state'] in ('pending', 'failed')]         # ...by its state alone: one with no words of its own waits all the same
     # ...each card with the buttons it draws where it has no Send (card.presses): a Copy-only draft read "ready for your Send" in the brief
     what = [say.get(c['kind'], '{}').format(c['what']) + (f' ({card.press_words(c)})' if c['kind'] == card.SEND and 'approve' not in c['presses'] else '')
-            for c in mine]
-    if what: return {**out, 'waits_on': 'you', 'what': what, 'since': min((str(c['at']) for c in mine if c.get('at')), default=None),
+            for c in mine if c['what']]
+    if mine: return {**out, 'waits_on': 'you', 'what': what, 'since': min((str(c['at']) for c in mine if c.get('at')), default=None),
                      'rids': [r for c in mine for r in c['rids'] if isinstance(r, int)], 'trust': bool(mine) and mine[0]['kind'] == card.TRUST,
                      'ask': next((c['what'] for c in mine if c['kind'] == card.ANSWER), '')}
     if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}

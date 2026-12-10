@@ -180,7 +180,7 @@ def _asks(store, tid: int) -> list:
     out = []
     try:
         live = general.session_for(tid) or ws._live(tid)
-        qs = [q] if live and (q := ws.asking_of(store, live)) else [] if live else \
+        qs = [q] if live and (q := ws.asking_of(store, live)) else [] if live and not general.handles(store.get_task(tid) or {}) else \
             ws.left_asking(store, tid)[:1] or [q for q in (taskstate.open_question(store, tid),) if q]
         out += [_ask(tid, q, ANSWER) for q in qs if q.get('text') and q.get('ask', 'question') == 'question' and q.get('kind') != 'approval_needed']
     except Exception as e:

@@ -270,6 +270,50 @@ class StandingTests(unittest.TestCase):
         s.decide_review(rv, 'rejected', None, 'owner'); ws.record(s, tid, 'sid1', 'input_needed', text='Which vault?', source='api')
         self.assertEqual((taskstate.standing(s, tid)['waits_on'], self.surfaces(tid)['header']), ('you', 'waiting for your input'))
 
+    # "AGENT DONE" OVER A QUESTION (his live app; the review, 2026-12-10: not traced - reproduced here as its three shapes). A card or a
+    # question that waits is on him, by that fact alone: whatever its words, whichever run asked it, however its turn ended
+    def on_him(self, tid, why):
+        st = taskstate.status(self.s, self.s.get_task(tid))
+        self.assertEqual((taskstate.standing(self.s, tid)['waits_on'], st['on_you'], st['word']), ('you', True, 'waiting for your input'), why)
+        self.assertNotIn(st['key'], ('agentdone', 'closed'), why)
+
+    def test_a_questions_card_with_no_words_of_its_own_still_waits_on_him(self):
+        from unittest import mock
+        from taskuary import agenttools, cardqueue, proposals
+        s = self.s; tid = _chat(s, 'Seat count')
+        agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'Is it 25 seats or 250?', 'choices': ['25', '250']}]}, {})
+        self.assertEqual(len(proposals.asks_waiting(s, tid)), 1)
+        with mock.patch.object(cardqueue, 'what', return_value=''): self.on_him(tid, 'a card that waits, its words empty')
+        self.on_him(tid, 'and as it is worded')
+
+    def test_a_question_asked_on_a_run_that_is_gone_stands_when_a_new_run_is_woken(self):
+        "Asked, then its session idled out (or a restart took it); mail woke a NEW run - not him speaking - that asked nothing and ended."
+        from taskuary import general, workerstate as ws
+        s = self.s; tid = _chat(s, 'Seat count')
+        ws.record(s, tid, 'sid1', 'input_needed', text='Is it 25 seats or 250?', source='api'); ws.idled(s, tid, 'sid1')
+        self.on_him(tid, 'its session gone')
+        ws.record(s, tid, 'sid2', 'working', text=ws.WAKE, source='api')
+        self.assertEqual(taskstate.open_question(s, tid)['text'], 'Is it 25 seats or 250?', 'the new run at work: the question is still the task\'s')
+        ws.record(s, tid, 'sid2', 'turn_end', text='Filed the invoice.', source='api'); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Filed the invoice.')
+        self.on_him(tid, 'a new run woken by mail ended over it')
+        self.assertEqual(taskstate.state(s, s.get_task(tid), {'alive': True, 'state': 'parked', 'waiting': True, 'sid': 'sid2'}), 'blocked', 'that run still up, at rest')
+        self.assertIn("the agent's question: Is it 25 seats or 250?", self.surfaces(tid)['brief'])
+        ws.record(s, tid, 'sid2', 'working', source='api')                           # ...his line: he spoke, and the question is answered
+        ws.record(s, tid, 'sid2', 'turn_end', text='250 it is.', source='api'); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, '250 it is.')
+        self.assertEqual((taskstate.open_question(s, tid), taskstate.state(s, s.get_task(tid))), (None, 'agentdone'))
+
+    def test_a_question_card_under_a_turn_that_ended_waits_on_him(self):
+        from taskuary import agenttools, general, workerstate as ws
+        s = self.s; tid = _chat(s, 'Seat count')
+        ws.record(s, tid, 'sid1', 'working', source='api')
+        agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'Is it 25 seats or 250?', 'choices': ['25', '250']}]}, {})
+        ws.record(s, tid, 'sid1', 'turn_end', text='I asked you which.', source='api'); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I asked you which.')
+        self.on_him(tid, 'its turn ended under its card')
+        ws.idled(s, tid, 'sid1'); self.on_him(tid, 'its session gone')
+        ws.record(s, tid, 'sid2', 'working', text=ws.WAKE, source='api'); ws.record(s, tid, 'sid2', 'turn_end', text='Filed the invoice.', source='api')
+        s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Filed the invoice.')
+        self.on_him(tid, 'a new run woken by mail ended over it')
+
     def test_the_agents_question_stands_until_he_answers_the_task_closes_or_the_agent_takes_it_back(self):
         from taskuary import agenttools, concierge, workerstate as ws
         s = self.s

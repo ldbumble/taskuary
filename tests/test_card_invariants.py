@@ -19,26 +19,51 @@ import pytest
 
 import coreworld as W
 from coreworld import PAULA, until
-from taskuary import acp, cardrow, chatlog, gate, general, outbound, shellgate, taskstate, terminal
+from unittest import mock
+from taskuary import acp, browsergate, browserview, bulkcard, cardrow, chatlog, gate, general, linkedin, outbound, shellgate, taskstate, terminal
+from taskuary import workerstate as ws
 
 pytestmark = [pytest.mark.timeout(180)]
 MAIL = {'intent': 'reply_only', 'kind': 'task', 'title': 'Erin asks if Tuesday works'}
 OPTS = [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]
-WAITS, AGENTS, STEPS, SEEDS = ('pending', 'offer'), ('card', 'step', 'said'), 25, 20      # AGENTS: what is the agent's in the served read
+WAITS, AGENTS, STEPS, SEEDS = ('pending', 'offer'), ('card', 'step', 'said'), 25, 60      # AGENTS: what is the agent's in the served read
 norm = lambda t: ' '.join(str(t or '').split())
+NETS, BULK = ('linkedin', 'x', 'bluesky'), 100                                 # a set's tabs; how many letters one bulk call carries
+PAGE = {'open': True, 'url': 'https://pay.vendor.example/checkout'}
+class Killed(BaseException): "The process died under a run's thread (restart): nothing of that thread is written after it."
+
 
 
 class Machine:
     "One task's world and what the test knows of it: the call held at a card (`held`), calls waiting behind it, each card's words, what executed."
     def __init__(self, r, mp, seed=0):
         self.r, self.s, self.rng, self.n, self.bad, self.last = r, r.s, random.Random(seed), 0, [], []
-        self.held, self.behind, self.cards, self.execs, self.fail, self.restarts, self.log = None, [], {}, [], [False], 0, []
+        self.held, self.behind, self.cards, self.execs, self.fail, self.restarts, self.log, self.dead, self.bulks = None, [], {}, [], [False], 0, [], set(), 0
         r.snap = lambda label: None                                    # ...the invariants here are this file's own, read after every step
         def far(*a, **k):
             if self.fail[0]: raise RuntimeError('the far side refused it: the account is closed')
+            if threading.current_thread().name.startswith('batch-'): time.sleep(.002)        # ...a slow mailbox: a restart lands mid-run
             self.execs.append(next((x for x in reversed(a) if isinstance(x, str) and 'Note ' in x), k.get('body') or str(a)))
             return {'channel': 'email', 'to': k.get('to') or [PAULA], 'cc': []}
         mp.setattr(outbound, 'send_out', far); mp.setattr(outbound, 'reply_to_message', far); mp.setattr(shellgate, 'trusted', lambda *a, **k: '')
+        # ...LinkedIn, X and Bluesky connected (a post's press goes through the connection, LinkedIn's HTTP stood in); Reddit not: through the browser
+        for k in NETS:
+            cn = self.s.get_connector_by_type(k)
+            self.s.save_connector({'ConnectorId': cn['ConnectorId'], 'Active': 1, 'Secret': 'stand-in',
+                                   'ConfigJson': json.dumps({'member_name': 'Alex Doyle', 'author': 'urn:li:person:ALEX1', 'handle': 'alex.northwind.example'})}, 'owner')
+        def li_post(url, **kw): self.execs.append((kw.get('json') or {}).get('commentary') or url); return mock.Mock(ok=True, headers={'x-restli-id': 'urn:li:share:42'}, json=lambda: {})
+        mp.setattr(linkedin.requests, 'get', lambda *a, **k: mock.Mock(ok=True, json=lambda: {'sub': 'ALEX1', 'name': 'Alex Doyle'}))
+        mp.setattr(linkedin.requests, 'put', lambda *a, **k: mock.Mock(ok=True)); mp.setattr(linkedin.requests, 'post', li_post)
+        mp.setattr(outbound, 'review_connect', lambda store, r, memo=None: outbound.connect_fix(store, 'reddit') if 'reddit' in str(r.get('FinalText') or r.get('DraftText') or '') else None)
+        mp.setattr(browserview, 'state', lambda *a, **k: PAGE); mp.setattr(browsergate, 'page_error', lambda *a, **k: '')
+        # ...a run's thread the restart killed dies between two rows (its next look at the run's state) and writes nothing more
+        save, told, state = bulkcard._save, bulkcard.told, bulkcard.state
+        alive = lambda f: lambda *a, **k: None if threading.current_thread() in self.dead else f(*a, **k)
+        def looked(*a, **k):
+            if threading.current_thread() in self.dead: raise Killed()
+            return state(*a, **k)
+        mp.setattr(bulkcard, '_save', alive(save)); mp.setattr(bulkcard, 'told', alive(told)); mp.setattr(bulkcard, 'state', looked); mp.setattr(bulkcard, 'BOOT', bulkcard.BOOT)
+        mp.setattr(threading, 'excepthook', lambda a: None if a.exc_type is Killed else threading.__excepthook__(a))
         r.arrive(MAIL, body='Are you free Tuesday at 3?'); self.tid = r.tid; self.sync()
 
     # ── what is read ──
@@ -71,7 +96,7 @@ class Machine:
         if self.r.cur is not None: chatlog.step(self.s, self.tid, c['sid'], c['ref'], c['step'], state='completed')
 
     # ── the agent ──
-    def call(self, name, go, raises=True) -> dict:
+    def call(self, name, go, raises=True, many=0) -> dict:
         "One call of the turn at work, as its road makes it: its step told first, then the call on a thread of its own - it may wait at a card."
         self.n += 1
         c = {'sid': self.r.sid() or 'sid1', 'ref': f'call-{self.n}', 'step': {'k': 'tool', 'name': name, 'what': f'{name} {self.n}'}, 'out': {}, 'rid': None, 'n': self.n}
@@ -81,6 +106,8 @@ class Machine:
         if raises:
             until(lambda: set(self.pending()) - was or not c['t'].is_alive(), 5)
             c['rid'] = next(iter(sorted(set(self.pending()) - was)), None)
+            if c['rid'] and many: until(lambda: len(set(self.pending()) - was) >= many or not c['t'].is_alive(), 20)
+            c['rids'] = sorted(set(self.pending()) - was)
             if c['rid'] and c['t'].is_alive(): until(lambda: cardrow.holding(self.s, self.tid, c['rid']), .5)
         return c
     def says(self): self.n += 1; chatlog.step(self.s, self.tid, self.r.sid() or 'sid1', f'm-{self.n}', {'k': 'said', 'text': f'Word {self.n}: looking at the launch thread.'})
@@ -99,6 +126,32 @@ class Machine:
                 {'toolCall': {'toolCallId': f'call-{self.n}', 'kind': 'execute', 'rawInput': {'command': 'git push origin main'}}, 'options': OPTS})
             return x.run(lambda: False) if isinstance(x, acp.Later) else x
         self.held = self.call('Bash', go); self.cards[self.held['rid']] = {'kind': 'shell', 'n': self.held['n'], 'agent': True}
+    def raised(self, kind, name, go, many=0):
+        self.held = c = self.call(name, go, many=many)
+        if c['rid']: self.cards[c['rid']] = {'kind': kind, 'n': c['n'], 'agent': True, 'rids': c['rids']}
+        elif not c['t'].is_alive():
+            self.held = None                                           # ...refused with why (no page open after a restart): no card, nothing held
+            if not str(c['out'].get('said')).startswith('ERROR'): self.say('I4', f'a {kind} call raised no card and was not refused: {str(c["out"])[:200]}')
+            self.over(c)
+    def bulk(self):
+        "ONE call with `items`: one list card of BULK letters, one press does them all (locked rule 8)."
+        n = self.n + 1; self.bulks += 1
+        self.raised('bulk', 'propose_email', lambda: self.r.tool('propose_email', items=[{'to': f'reader{i}@vendor.example', 'subject': 'Launch moved', 'text': f'Item {n}.{i}: the launch moved to Friday.'} for i in range(BULK)]), many=BULK)
+    def tabs(self):
+        "ONE call with a post for three connected networks: one card, a tab each, each pressed by itself."
+        n = self.n + 1
+        self.raised('tabs', 'propose', lambda: self.r.tool('propose', kind='post', items=[{'network': k, 'text': f'Note {n}: the portal is live ({k}).'} for k in NETS]), many=len(NETS))
+    def browser(self):
+        "A post for a network that is not connected: its own card, its press goes up through the browser."
+        n = self.n + 1
+        self.raised('browser', 'propose', lambda: self.r.tool('propose', kind='post', network='reddit', text=f'Note {n}: the portal is live.'))
+    def signin(self):
+        "A step only he can do on the agent's page, handed to him."
+        self.raised('page', 'hand_over', lambda: self.r.tool('hand_over', what='tick the "I am not a robot" box'))
+    def versions(self):
+        "One letter written two ways: one card, he picks one, only that one goes."
+        n = self.n + 1
+        self.raised('versions', 'propose', lambda: self.r.tool('propose', kind='email', to=[PAULA], subject='Launch moved', versions=[{'label': 'Short', 'text': f'Note {n}: moved to Friday.'}, {'label': 'Long', 'text': f'Note {n}: the launch moved to Friday, same room.'}]))
     def second(self):
         "A call made while a card waits: it waits at its own call (rule 3)."
         c = self.call('my_task', lambda: self.r.tool('my_task'), raises=False)
@@ -117,7 +170,12 @@ class Machine:
         self.cards[rid] = {'kind': 'letter', 'n': self.n, 'agent': False}
     def press(self, rid, how='approve') -> dict:
         "His press on card `rid` as his page sends it: approve, edit (his words), dismiss, fail (the far side refuses)."
-        row, cd = self.s.get_review(rid), self.cards.setdefault(rid, {'kind': 'letter', 'n': 0, 'agent': False})
+        cd = self.cards.setdefault(rid, {'kind': 'letter', 'n': 0, 'agent': False})
+        if (sp := getattr(self, f"press_{cd['kind']}", None)) and how in ('approve', 'dismiss'):
+            out = sp(rid, cd, how)
+            for c in [x for x in [self.held, *self.behind] if x]: until(lambda: not c['t'].is_alive(), 5 if rid not in self.pending() else .3)
+            return out
+        row = self.s.get_review(rid)
         body = {'verb': 'reject' if how == 'dismiss' else 'approve'}
         if body['verb'] == 'approve' and row['Kind'] == 'action': body['shown'] = json.loads(row['DraftText'])
         elif body['verb'] == 'approve': body['final_text'] = f"Note {cd['n']} as he edited it." if how == 'edit' else row['DraftText']
@@ -128,15 +186,79 @@ class Machine:
         if how == 'fail' and rid in self.pending(): self.r.c.post(f'/api/reviews/{rid}/decide', json={'verb': 'reject'})      # ...it stayed on its card: his no ends it
         for c in [x for x in [self.held, *self.behind] if x]: until(lambda: not c['t'].is_alive(), 5 if rid not in self.pending() else .3)
         return out.json() if out.status_code < 300 else {'ok': False, 'refused': out.status_code}
+    def decide(self, rid, verb, **more):
+        out = self.r.c.post(f'/api/reviews/{rid}/decide', json={'verb': verb, **more})
+        return out.json() if out.status_code < 300 else {'ok': False, 'refused': out.status_code, 'why': out.text[:160]}
+    def press_versions(self, rid, cd, how):
+        "He picks the second version: his press sends the box - that one alone."
+        if how == 'dismiss' or rid not in self.pending(): return self.decide(rid, 'reject' if how == 'dismiss' else 'approve')
+        cd['went'] = f"Note {cd['n']}: the launch moved to Friday, same room."
+        return self.decide(rid, 'approve', final_text=cd['went'])
+    def press_tabs(self, rid, cd, how):
+        "Each tab pressed by itself - LinkedIn posted (or dismissed), the others dismissed: no tab's press wakes the agent, and the call at the card is answered once every tab is settled."
+        todo, c, n, out = [r for r in cd['rids'] if r in self.pending()], self.held, self.r.dir.n, {'ok': False}
+        waits = bool(c and c['rid'] == rid and c['t'].is_alive())
+        for i, r in enumerate(todo):
+            p = json.loads(self.s.get_review(r)['DraftText'])
+            if how == 'approve' and r == cd['rids'][0]: cd['went'] = p.get('text'); out = self.decide(r, 'approve', final_text=p.get('text'), shown=p)
+            else: out = self.decide(r, 'reject')
+            if not out.get('ok'): self.say('I4', f"tab rv{r} of the set rv{rid} was not pressable: {str(out)[:160]}")
+            if i < len(todo) - 1 and waits and until(lambda: not c['t'].is_alive(), .15): self.say('I4', f'the call at the set rv{rid} was answered after tab {i + 1} of {len(todo)}, not once every tab is settled')
+        if waits and not until(lambda: not c['t'].is_alive(), 5): self.say('I4', f'every tab of rv{rid} is settled and the call at it was not answered')
+        if waits and (until(lambda: self.r.dir.n > n, .3) or self.r.dir.n != n): self.say('I4', f'pressing the tabs of rv{rid}, a call waiting at it, woke the agent {self.r.dir.n - n} times')
+        return out
+    def press_browser(self, rid, cd, how):
+        "Post via the browser: that press is his yes for the site's own Post of exactly these words, handed to the agent at once."
+        if how == 'dismiss': return self.decide(rid, 'reject')
+        out = self.r.c.post(f'/api/reviews/{rid}/via-browser', json={'final_text': f"Note {cd['n']}: the portal is live."})
+        if out.status_code >= 300: return {'ok': False, 'refused': out.status_code, 'why': out.text[:160]}
+        if out.json().get('ok') and not out.json().get('already'):      # ...its agent puts it up on the site and says so: the card is done
+            from taskuary import cardqueue
+            cardqueue.done(self.s, self.tid, 'posted at https://social.example/alex/posts/1')
+        return out.json()
+    def press_page(self, rid, cd, how):
+        "His I'm done on the step handed to him (his no: the card's dismiss)."
+        if how == 'dismiss' or not (step := browserview.handing(self.s, self.tid)): return self.decide(rid, 'reject')
+        return {'ok': bool(ws.answer(self.s, self.tid, step['RequestId'], '', press=True).get('delivered'))}
+    def press_bulk(self, rid, cd, how, cut=False):
+        "His one press on the list card runs every row that waits; `cut`: the process dies mid-run (restart), and he presses again after it."
+        if how == 'dismiss': return self.decide(next((r for r in cd['rids'] if r in self.pending()), rid), 'reject')
+        key = self.s.get_review(rid)['Batch']
+        out = self.r.c.post(f'/api/reviews/batch/{key}/run', json={'skip': []})
+        if out.status_code >= 300: return {'ok': False, 'refused': out.status_code, 'why': out.text[:160]}
+        run = [t for t in threading.enumerate() if t.name == f'batch-{key}']
+        if cut:
+            until(lambda: 5 <= bulkcard.state(self.s, key).get('done', 0) or bulkcard.state(self.s, key).get('state') == 'finished', 20)
+            self.restart(press=False)
+            if (st := bulkcard.state(self.s, key)).get('state') in ('running', 'cancelling'): self.say('I8', f'a bulk run cut by a restart still reads {st.get("state")}')
+            self.items(rid, cd, 'after a restart mid-run')
+            if [r for r in cd['rids'] if r in self.pending()] and self.lit() != rid: self.say('I8', f'the list card rv{rid} with rows still to do is not lit after a restart mid-run (lit: {self.lit()})')
+            elif self.lit() == rid: return self.press_bulk(rid, cd, how)      # ...he presses again: the rest goes, nothing twice
+            return {'ok': True}
+        for t in run: t.join(60)
+        if (st := bulkcard.state(self.s, key)).get('state') != 'finished' or st['done'] + st['failed'] + st['left'] != st['total']: self.say('I7', f'the list card rv{rid} does not say what came of every row: {({k: v for k, v in st.items() if k != "rows"})}')
+        self.items(rid, cd, 'after its run')
+        return {'ok': True}
+    def items(self, rid, cd, when):
+        "I7 PER ITEM: no row of the list done twice, none dropped - a row that went reads sent, one that reads sent went, the rest still waits."
+        went = lambda i: sum(1 for e in self.execs if f"Item {cd['n']}.{i}:" in str(e))
+        for i, r in enumerate(cd['rids']):
+            rv = self.s.get_review(r)
+            if (k := went(i)) > 1: self.say('I7', f'row {i} (rv{r}) of the list card rv{rid} went {k} times ({when})')
+            elif k and rv['Status'] == 'pending': self.say('I7', f'row {i} (rv{r}) of the list card rv{rid} went and still waits for a press ({when}): {rv.get("DeliveryState")}')
+            elif not k and rv['Status'] in ('approved', 'sent', 'edited'): self.say('I7', f'row {i} (rv{r}) of the list card rv{rid} reads {rv["Status"]} and never went ({when})')
     def line(self):
         self.n += 1; self.r.type(f'Line {self.n}: hold on, one more thing.')
         for c in [x for x in [self.held, *self.behind] if x]: until(lambda: not c['t'].is_alive(), 3)
     def arrival(self): self.n += 1; self.r.arrive({**MAIL, 'refines': False}, body=f'Mail {self.n}: and can you book the room?')
-    def restart(self):
+    def restart(self, press=True):
         "The process dies and starts again: every thread that waited is gone, the store stands (cardrow.reboot); then, half the time, he presses the card."
         from taskuary import acpcoding, presswait
         from taskuary.workerstate import STOP
         self.restarts += 1
+        runs = [t for t in threading.enumerate() if t.name.startswith('batch-')]; self.dead.update(runs)
+        for t in runs: t.join(20)
+        bulkcard.BOOT = f'boot-{self.restarts}-{self.n}'
         before, rid, lit = self.flat(), self.lit(), [x for x in [self.held, *self.behind] if x]
         was = self.held and self.held['rid'] == rid and self.held['t'].is_alive()
         STOP.set()
@@ -152,9 +274,9 @@ class Machine:
         cardrow.reboot(self.s); getattr(general, 'keep_cut_turns', lambda s: None)(self.s)
         keep = lambda f: [x for x in f if x[0] in ('card', 'step', 'line', 'arrival')]
         if keep(self.flat()) != keep(before): self.say('I8', f'the chat differs after a restart: {keep(before)[-4:]} -> {keep(self.flat())[-4:]}')
-        if rid and self.lit() != rid: self.say('I8', f'the card rv{rid} that waited is not lit after a restart (lit: {self.lit()})')
+        if rid and self.lit() != rid: self.say('I8', f'the card rv{rid} that waited is not lit after a restart (lit: {self.lit()}; cards served: {[x for x in self.flat() if x[0] == "card"][-3:]}; its row: {(cardrow.row(self.s, self.tid, rid) or {}).get("State")})')
         if rid and was and cardrow.held(self.s, self.tid, rid) != cardrow.GONE: self.say('I8', f'after a restart the row of rv{rid} reads Held={cardrow.held(self.s, self.tid, rid)!r}, not gone')
-        if rid and was and self.cards[rid]['kind'] == 'letter' and self.pending() == [rid] and self.rng.random() < .6:      # ...no other card kept behind it: its press owes the one wake
+        if press and rid and was and self.cards[rid]['kind'] == 'letter' and self.pending() == [rid] and self.rng.random() < .6:      # ...no other card kept behind it: its press owes the one wake
             n, k = self.r.dir.n, len(self.execs); self.log.append('press-after-restart')
             out = self.press(rid)
             if not out.get('ok') or len(self.execs) != k + 1: self.say('I8', f'a press after a restart did not execute rv{rid}: {str(out)[:160]}')
@@ -168,10 +290,13 @@ class Machine:
         if self.restarts < 2: m.append(('restart', self.restart, 2 if lit else 1))
         if not live or self.held: m.append(('standing card', self.standing, 2))
         if live and not lit and not busy and not self.pending():
-            m += [('says', self.says, 3), ('reads', self.reads, 2), ('propose', self.letter, 5), ('ask_owner', self.asks, 2), ('shell', self.shell, 2), ('turn end', self.ends, 2)]
+            m += [('says', self.says, 3), ('reads', self.reads, 2), ('propose', self.letter, 5), ('ask_owner', self.asks, 2), ('shell', self.shell, 2), ('turn end', self.ends, 2),
+                  ('tabs', self.tabs, 2), ('browser post', self.browser, 2), ('sign-in', self.signin, 2), ('versions', self.versions, 2)]
+            if not self.bulks: m.append(('bulk', self.bulk, 2))
         if live and lit and len(self.behind) < 2: m.append(('second call', self.second, 2))
         if lit:
             edits = self.cards.get(lit, {}).get('kind') == 'letter'
+            if self.cards.get(lit, {}).get('kind') == 'bulk' and self.restarts < 2: m.append(('cut mid-run', lambda: self.press_bulk(lit, self.cards[lit], 'approve', cut=True), 6))
             m.append(('dismiss', lambda: self.pressed(lit, 'dismiss'), 2))
             # ...a command whose CLI is gone (a restart) has nothing here to run it: his yes on it is not this file's to judge
             if self.cards.get(lit, {}).get('kind') != 'shell' or self.held: m += [('approve', lambda: self.pressed(lit, 'approve'), 5), ('twice', lambda: self.twice(lit), 2)]
@@ -214,7 +339,13 @@ class Machine:
             ran = [e for e in self.execs if f"Note {cd['n']} " in e + ' ' or f"Note {cd['n']}:" in e]
             if len(ran) > 1: self.say('I7', f'rv{rid} executed {len(ran)} times')
             if ran and norm(ran[0]) != norm(cd.get('went')): self.say('I7', f"rv{rid} went as {norm(ran[0])[:70]!r}, not as shown and pressed {norm(cd.get('went'))[:70]!r}")
-    def view(self, key) -> dict: return next((c.get('view') or {} for t in self.served()['items'] for c in [t, *(t.get('cards') or [])] if c['id'] == key), {})
+    def view(self, key) -> dict:
+        "The card `key` as it is served to be pressed - a card of many rows (a list, tabs): its next row that waits."
+        rid = int(key[2:]) if key[2:].isdigit() else None
+        if (rids := self.cards.get(rid, {}).get('rids')) and len(rids) > 1 and (nxt := next((r for r in rids if r in self.pending()), None)):
+            from taskuary import card
+            return card.view(self.s, self.s.get_review(nxt))
+        return next((c.get('view') or {} for t in self.served()['items'] for c in [t, *(t.get('cards') or [])] if c['id'] == key), {})
 
 
 @pytest.mark.parametrize('seed', range(SEEDS))

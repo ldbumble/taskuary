@@ -24,14 +24,14 @@ export const prefetchTask = (api, tid, ahead = false) => {
   const id = Number(tid);
   if (!id) return null;
   const e = held.get(id);
-  readTerms(api);
   if (fresh(e)) return e.p;
   // ...ONE READ OF A TASK ON ITS WAY, WHATEVER WAS WRITTEN MEANWHILE (the walk of 2026-12-10: twenty arrivals and agents at work wrote to their
   // tasks every few seconds, each write let the read on its way go, and the pointer, the press and the rail each asked the same open again
   // beside it - 3 s reads, several deep): the one on its way is waited for, drawn as its first paint, and read again after as any write is
   const w = painted.get(id);
   if (!e && w && w.rec.chatP && !w.rec.chatDone) return w.rec.p;
-  const rec = { at: now(), data: null, p: null, ahead }, asked = rec.at;
+  const rec = { at: now(), data: null, p: null }, asked = rec.at;
+  if (!ahead) touchTask(id);            // ...the open is the touch that keeps its agent's CLI open (server task_open)
   // ONE READ OPENS IT (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else"): its header
   // facts, its chat as the log keeps it and its agent's state come back as one answer (server task_open) - three reads asked side by side
   // queued on the server's store, and its chat drew only once the last of them landed. The view draws all three on its first frame and asks
@@ -65,31 +65,27 @@ const chatOf = (tid, k) => { const id = Number(tid), e = held.get(id), w = paint
   return (fresh(e) && e[k]) || (w && now() - w.at < PAINT && w.rec[k]) || null; };
 export const heldConversation = (tid) => chatOf(tid, "conv");
 // ...AND WHILE THAT ONE READ IS THE NEWEST WORD the view asks none of it again on mount: no write has let it go (task-changed, a press here -
-// forgetTasks) and it was read for this open - landed within OPEN_FRESH ms, however long the server took over it (a 4 s open was thrown away as
-// it arrived and its chat read a second time, behind it). What changes after comes as it always does: the poke, the live run's rows,
-// the slow look. `k`: "conv"
+// forgetTasks), which under the live socket is all there is to know (fresh), however long ago the rail read it ahead - a row held for a minute
+// was opened by its task read again, its chat read again and the list of sessions, three requests for what was in hand (the walk of
+// 2026-12-10). With the socket down nothing says a write came: only a read landed within OPEN_FRESH ms is taken, however long the server took
+// over it. What changes after comes as it always does: the poke, the live run's rows, the slow look. `k`: "conv", "data"
 export const OPEN_FRESH = 4000;
-// ...never one the rail read ahead: opening the task is what keeps its agent's CLI open, and that is the view's own touch on mount
-export const openRead = (tid, k) => { const e = held.get(Number(tid)); return e && !e.ahead && now() - e.at < OPEN_FRESH && e[k] ? e[k] : null; };
+export const openRead = (tid, k) => { const e = held.get(Number(tid)); return e && (fed && liveUp() || now() - e.at < OPEN_FRESH) && e[k] ? e[k] : null; };
+// ...AND THE TOUCH THAT KEEPS ITS AGENT'S CLI OPEN IS THE OPEN'S, MADE ONCE: by the open read (server task_open), by the walk's move that put
+// the task on the table (server _walk_answer), else by the view's own post (GeneralWorkspace) - which then says it every minute. A read ahead
+// (the pointer over a row, the rail's own) touches nothing: it was a real open, a CLI kept warm, for every row the pointer crossed
+const TOUCH = 60000, touches = new Map();           // tid -> when its CLI was last touched from this page
+export const touchTask = (tid) => { touches.set(Number(tid), now()); };
+export const touched = (tid) => now() - (touches.get(Number(tid)) || 0) < TOUCH;
 export const aheadChat = (tid) => { const e = held.get(Number(tid)), w = painted.get(Number(tid));
   const r = fresh(e) && e.chatP ? e : w && (w.rec.chatP && !w.rec.chatDone || now() - w.at < PAINT) ? w.rec : null;
   return r && !r.chatDone ? r.chatP || null : null; };
-// ...and the agents' sessions: whether the task has one decides half its row (Answer it, Review changes, Stop and save), and a view that
+// ...and the agent's session: whether the task has one decides half its row (Answer it, Review changes, Stop and save), and a view that
 // waited to look put a session-less row up first - Reply and Send out results for ~100ms over a task whose agent was waiting on the
-// owner (G8, verified 2026-10-20). One list for every task, read with any task ahead
-let terms = null;                       // { at, rows }
-const readTerms = (api) => {
-  if (young(terms)) return;
-  const rec = terms = { at: now(), rows: null };
-  api.get("/api/terminals", { params: { details: false } }).then(({ data }) => { rec.rows = data?.data || []; }).catch(() => { if (terms === rec) terms = null; });
-};
-// undefined while not known - the view looks for itself then - and null for a task with no session
-export const heldTerm = (tid) => {
-  const id = Number(tid);
-  if (!id || !young(terms) || !terms.rows || terms.gone?.has(id)) return undefined;
-  return terms.rows.find((x) => x.taskId === id && x.alive) || terms.rows.find((x) => x.taskId === id) || null;
-};
-export const keepTerms = (rows) => { if (Array.isArray(rows)) terms = { at: now(), rows }; };
+// owner (G8, verified 2026-10-20). It comes in the task's own read (server _task_detail `term`: the live one, else the one that ended and is
+// still listed) - the list of every session was asked beside each task read, and again by the view that mounted before it landed
+// undefined while not known - the view waits for its read, or looks for itself - and null for a task with no session
+export const heldTerm = (tid) => { const d = heldTask(tid); return d && "term" in d ? d.term || null : undefined; };
 // the task as last read, while it is fresh - what a view draws on its first frame
 // ...and a read asked ahead and still on its way (a rail row under the pointer, pressed): the view waits for it rather than asking beside it
 export const aheadTask = (tid) => { const e = held.get(Number(tid)); return fresh(e) && !e.data ? e.p : null; };
@@ -108,14 +104,14 @@ export const keepOpen = (o) => { const id = Number(o?.task?.task?.TaskId), at = 
   if (!id) return;
   const conv = Array.isArray(o.conversation?.items) ? Object.assign(o.conversation, { _at: at }) : null, e = held.get(id);
   held.set(id, { at, data: o.task, p: Promise.resolve(o.task), steps: e?.steps, conv, chatDone: true });
+  touchTask(id);                        // ...its session began with this very answer
   noteRead(id, o.task, at); };
-// ...one task's write leaves every other task's session as it was: only that task's is unknown again
+// ...one task's write leaves every other task's read as it was, its session with it
 export const forgetTasks = (tid = null) => {
   const paint = (e, id) => { if (e?.chatP || e?.conv) painted.set(id, { at: now(), rec: e }); };
-  if (tid == null) { terms = null; held.forEach(paint); held.clear(); reads.clear(); return; }
+  if (tid == null) { held.forEach(paint); held.clear(); reads.clear(); return; }
   paint(held.get(Number(tid)), Number(tid));
   held.delete(Number(tid));
-  if (terms) terms.gone = new Set([...(terms.gone || []), Number(tid)]);
 };
 
 // THE RAIL'S ROWS ARE READ BEFORE THEY ARE PRESSED, AND THE SOCKET KEEPS THEM (the owner, 2026-12-09: "we need the rail click around and task

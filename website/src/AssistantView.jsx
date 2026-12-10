@@ -36,7 +36,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { useBeat } from "./pressResult.js";
-import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, prefetchTask, recRead, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
+import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
@@ -428,7 +428,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   // ...and its task is read now, so Next opens it whole (taskDetail.js, G8) - a rail row under the pointer the same way, below
   const nextTid = items.find((i) => i.key === nextKey)?.tid || 0;
   // ...again whenever the rail is drawn anew: a write in between let the held read go (taskDetail.js), and it is read once more here
-  useEffect(() => { if (nextTid) prefetchTask(api, nextTid); }, [nextTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (nextTid) prefetchTask(api, nextTid, true); }, [nextTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...and every row's, behind it, in the rail's order: a row pressed draws from what is held (taskDetail.warmTasks)
   useEffect(() => { warmTasks(items.filter((i) => !i.settling).map((i) => i.tid)); }, [displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -819,8 +819,8 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                     <div className="card" role="option" aria-selected={isCur} aria-disabled={i.settling ? true : undefined}
                       tabIndex={i.key === tabKey && !twin(i) ? 0 : -1} onFocus={() => setKbdKey(i.key)}
                       onClick={() => (isCur ? onCurrent?.() : !i.settling && onPull(i.key))}
-                      onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid); }}
-                      onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid); }}   /* a touch has no hover: read at the press */
+                      onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}
+                      onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}   /* a touch has no hover: read at the press - ahead too: the open is the walk's move (surface) */
                       aria-label={urgentDot ? `${i.title} - urgent` : imp ? `${i.title} - important` : undefined}
                       title={[i.who, st?.word || meta.word, i.ref, i.profile, i.moved ? `moved to Tasks as ${i.moved.ref}` : "", imp ? "important" : "", i.promoted ? 'moved up - it looked urgent' : '', dangerLine(i.danger, i.danger_aim), why].filter(Boolean).join(" · ")}>
                       <div className="t">
@@ -1390,8 +1390,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // Pile construction is comparatively expensive. Never let a timer tick and a websocket
   // notification queue duplicate requests in this tab; remember one forced refresh instead.
   const pileFlight = useRef(null);
-  const pileForcePending = useRef(false);
-  const loadPileRef = useRef(null);
+  const pileForcePending = useRef(false), pileChatPending = useRef(false), pileFlightChat = useRef(true);   // ...and whether the chat rides it (loadPile `chat`)
+  const loadPileRef = useRef(null), dockTid = useRef(0);   // ...dockTid: the Assistant's own chat's task, as its read names it (readChatOnce)
   const forcedLoadStartedAt = useRef(0);       // when the last forced pile load began (funnelPile.coveredByReload)
   // the newest write stamp the rail on screen was read after (liveSeq.js) - moved only by a read the rail takes: an older answer never
   // undoes a newer one (refreshPilePresentation), and its stamp does not either
@@ -1608,6 +1608,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const readChatOnce = useCallback(async (epoch) => {
     const turns = turnsBegun.current, moves = tableMoves.current, mid = turnFlight.current;
     const { data: st } = await api.get("/api/concierge");
+    dockTid.current = Number(st.task?.TaskId) || 0;
     if (epoch !== chatEpoch.current || resettingRef.current) return false;
     // ...but never a new line over a move: read before its answer, the server's line for it is not the line drawn at its press - pushed under
     // it, the table scrolled out of view for a moment (the stress walk's blank canvas, ~1 in 100 presses). The next read, at rest, brings them
@@ -1646,12 +1647,17 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const chatReads = useRef(null);
   chatReads.current ||= coalesce((epoch) => readChatRef.current(epoch));
   const readChat = useCallback((epoch = chatEpoch.current) => chatReads.current.run(epoch, epoch), []);
-  const loadPile = useCallback(async (force = false) => {
+  // `chat`: the Assistant's chat read behind the rail (the tab coming up, a reload he asked for). A RAIL READ A WRITE WOKE IS THE RAIL'S ALONE
+  // (reloadFor; the walk of 2026-12-10): every agent's every write, and the read behind each task opened, read the whole chat again - its
+  // history, its AIs, the walk's place - waiting out the rail's build first. The chat is read when the chat moves (chat-changed, its own lines)
+  const loadPile = useCallback(async (force = false, chat = true) => {
     if (resettingRef.current) return;
     if (pileFlight.current) {
-      if (force) pileForcePending.current = true;
+      if (force) { pileForcePending.current = true; pileChatPending.current ||= chat; }
+      else if (chat && !pileFlightChat.current) readChat().catch(() => {});      // ...the read on its way brings no chat: read beside it
       return pileFlight.current;
     }
+    pileFlightChat.current = chat;
     const epoch = chatEpoch.current;
     // The optional `current` response belongs to this exact key. A click can put B on the table
     // while the request for A is in flight; that older response may still refresh the rail, but it
@@ -1672,14 +1678,14 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // ...said against a rail this page no longer holds, it is read whole
       const data = rails.current.take(await ask(rails.current.since())) || rails.current.take(await ask(null));
       if (epoch !== chatEpoch.current || resettingRef.current) {
-        pileForcePending.current = true;
+        pileForcePending.current = pileChatPending.current = true;
         return null;
       }
       const captured = walkOf(data);
       seePile(data);
       pileRef.current = refreshPilePresentation(pileRef.current, data);
       setPile((p) => refreshPilePresentation(p, data)); setPileRead(true);
-      if (!(await readChat(epoch))) return;
+      if (chat && !(await readChat(epoch))) return;
       // ...and the Assistant SAYS NOTHING OF A TASK UNASKED, not even aloud (the owner, 2026-11-10: "the agents don't tell the assistant
       // anything unless you ask assistant questions"): an agent that asked and a new mail on the table's thread are on its row and its task
       // ...the item on the table is live: an agent that stops and starts again changes what its row and card say
@@ -1705,15 +1711,15 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       return captured;
     } catch (error) {
       // membership still settling behind a write: ask again in a moment rather than freeze on stale rows
-      if (isCoveragePending(error)) setTimeout(() => loadPileRef.current?.(force), 1200);
+      if (isCoveragePending(error)) setTimeout(() => loadPileRef.current?.(force, chat), 1200);
       else setPileRead(true);                 // a failed read draws what it drew before; the retry fills it in
       return null; /* the live event or safety timer will retry */
     }
     finally {
       pileFlight.current = null;
       if (pileForcePending.current && !resettingRef.current) {
-        pileForcePending.current = false;
-        queueMicrotask(() => loadPileRef.current?.(true));
+        const again = pileChatPending.current; pileForcePending.current = pileChatPending.current = false;
+        queueMicrotask(() => loadPileRef.current?.(true, again));
       }
     } })();
     pileFlight.current = request;
@@ -1905,6 +1911,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     setPhoneBusy(!!ev?.thinking);
     readChat().catch(() => { /* the tick reads again */ });
   }), [readChat]);
+  // ...AND A LINE FILED ON THE ASSISTANT'S OWN CHAT BY NO TURN OF THIS PAGE (a correction after a message answered elsewhere) is pushed as every
+  // chat's lines are (run-tail, store.add_comment): read then. It used to reach the page only by riding behind every rail read, whatever woke
+  // that. A turn of this page's brings its own lines with its answer
+  useEffect(() => onLive("run-tail", (ev) => { if (ev?.type !== "hello" && !turnFlight.current) readChat().catch(() => {}); },
+    { wait: 600, max: 3000, only: (ev) => !!dockTid.current && !!taskIdsOf(ev)?.includes(dockTid.current) }), [readChat]);
   // a sync lands rows several times a second; one forced rebuild after the burst, not one per row -
   // and a CEILING, because a run that keeps talking pushed the trailing timer out indefinitely and
   // left the pile on its 30-second safety poll (2026-09-10 audit).
@@ -1912,12 +1923,13 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // caused the write reloaded the rows itself, and this was the fourth full build of one press
   // ...nor when the rail on screen was read after every write of the burst (their stamps, liveSeq.js): the press's own answer held it -
   // and a read already on its way is waited out first, since it may be the one that holds them (a start read twice, the load-once pass)
+  // ...and it reads the rail, never the Assistant's chat behind it (loadPile `chat`): the chat's own listener reads that, the socket back too
   const reloadFor = useCallback((meta) => {
     const stale = () => !coveredByReload(meta, forcedLoadStartedAt.current) && !covers(pileSeen.current.seq, meta);
     if (!stale()) return;
     const flight = pileFlight.current;
-    if (!flight) { loadPile(true); return; }
-    flight.catch(() => {}).then(() => { if (stale() && !resettingRef.current) loadPile(true); });
+    if (!flight) { loadPile(true, false); return; }
+    flight.catch(() => {}).then(() => { if (stale() && !resettingRef.current) loadPile(true, false); });
   }, [loadPile]);
   useEffect(() => {
     if (!active) return undefined;
@@ -2101,6 +2113,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // a task opened to start its agent or an act (the Board's, a workflow's) carries that start onto the row the server answered with
     const extra = openExtra.current; openExtra.current = null;
     const card = data.item ? { ...data.item, ...(extra && extra.tid === data.item.tid ? { autostart: extra.autostart, act: extra.act } : {}) } : null;
+    if (card?.tid && Number(data.seen) === Number(card.tid)) touchTask(card.tid);    // ...the move touched its CLI (server _walk_answer): its view posts no touch of its own
     // ...the row a press drew ahead (surface) IS this line when it is the same row - its id kept, so the view in it stays mounted - and
     // comes down when the answer brought another
     const below = belowRef.current; belowRef.current = null;
@@ -2242,6 +2255,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     let failed = null, data = null;
     try {
       const press = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
+      // ...and the task the move puts on the table is on screen: the touch that keeps its agent's CLI open rides the move (server _walk_answer),
+      // so the view drawn at this press posts none beside it (taskDetail.touched)
+      if (belowRef.current?.tid) touchTask(belowRef.current.tid);
       data = await turn({ mode: key ? "next" : how, key: key || (how === "leave" ? fromKey : null), from_key: fromKey, press, ...(left || {}),
         ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}) });
       if (epoch !== chatEpoch.current) throw new Error("A new chat started.");

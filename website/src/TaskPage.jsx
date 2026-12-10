@@ -126,7 +126,7 @@ import { AGENT_KINDS, KIND_OPTIONS, KINDS, kindLabel, shownAgent } from "./kinds
 import { PICK_REPO, openAppLink, takeRepoPick } from "./appLinks.js";
 import { place } from "./words.js";
 import { announceRemoved, fromAnswer } from "./removed.js";
-import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, showing, watchReads } from "./taskDetail.js";
+import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, openRead, showing, watchReads } from "./taskDetail.js";
 const CHAT_WAIT = 1200;
 import { coalesce } from "./coalesce.js";
 import { safeHref } from "./shownPages.js";
@@ -814,6 +814,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     const chat = aheadChat(id), both = (p) => (chat ? Promise.all([p, Promise.race([chat, new Promise((r) => setTimeout(r, CHAT_WAIT))])]).then(([d]) => d) : p);
     if (ahead && !chat) setDetail((d) => (d?.task?.TaskId === id ? d : ahead));
     else if (ahead) { await both(Promise.resolve(ahead)); if (stale(id)) return; setDetail((d) => (d?.task?.TaskId === id ? d : ahead)); }
+    // ...AND THAT READ IS THE OPEN (the owner, 2026-12-03: "opening a task is just loading a transcript"): while it is the newest word
+    // (taskDetail.openRead - no write has let it go) the task is not read a second time behind it; a write reads it, as it always does
+    if (first && ahead && openRead(id, "data")) return;
     // ...and the read a rail press asked ahead, still on its way, IS the mount's read: a second one beside it doubled a big task's wait
     // under the spinner (the owner, 2026-11-01: "this still happens")
     if (coming) { const data = await both(coming); if (stale(id)) return; if (data?.task?.TaskId === id) { setDetail(data); return; } }
@@ -1080,7 +1083,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       // Selecting a task only needs the session identity/lifecycle; waiting on git for its files
       // here blocked the terminal pane.
       const rows = (await api.get("/api/terminals", { params: { details: false } })).data.data || [];
-      keepTerms(rows);
       if (stale(tid)) return;
       // an exited session still holds its scrollback (they stay listed ~10 min), and that
       // transcript is exactly what Done and Pause need - dropping it left a task you could
@@ -1088,9 +1090,14 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       setTerm(rows.find((x) => x.taskId === tid && x.alive) || rows.find((x) => x.taskId === tid) || null);
     } catch { if (!stale(tid)) setTerm(null); }
   }, []);
-  // ...and the list in hand is not asked for again at every task opened (the owner, 2026-12-09: "if code is running for no reason it should be
-  // fixed"): a session that starts or ends writes to its task, which lets that task's row of the list go (taskDetail.forgetTasks) - read then
-  useEffect(() => { const h = heldTerm(selected); setTerm(h); if (h === undefined) findTerm(selected); }, [selected, findTerm]);
+  // ...and a task opened asks for no list (the owner, 2026-12-09: "if code is running for no reason it should be fixed"): its session comes in
+  // its own read (taskDetail.heldTerm) - held, or on its way and waited for. Only a view with neither looks for itself
+  useEffect(() => {
+    const tid = selected, h = heldTerm(tid), coming = h === undefined && aheadTask(tid);
+    setTerm(h);
+    if (coming) coming.then(() => { if (stale(tid)) return; const got = heldTerm(tid); if (got === undefined) findTerm(tid); else setTerm(got); });
+    else if (h === undefined) findTerm(tid);
+  }, [selected, findTerm]);
   // The task's own detail already carries the live session (it is where sessionAlive is read
   // from), so take it rather than wait for a re-selection to go looking. A session that has
   // ENDED is deliberately not adopted: findTerm keeps the dead one because its scrollback is

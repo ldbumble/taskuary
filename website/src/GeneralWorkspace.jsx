@@ -15,7 +15,7 @@ import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onTask } from "./live.js";
 import { changes, coalesced, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
-import { aheadChat, heldConversation, noteState, openRead, unmoved } from "./taskDetail.js";
+import { aheadChat, heldConversation, noteState, openRead, touchTask, touched, unmoved } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
@@ -953,9 +953,9 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   /* On screen, the agent's CLI stays open: the server reaps one nobody touches for 30 minutes, and this is the touch. Nothing starts here. */
   useEffect(() => {
     if (made) return undefined;
-    // ...the open read was the first touch (server task_open): asked here only where this view was drawn without one
-    const seen =() => { if (!document.hidden) api.post(`/api/tasks/${task.TaskId}/assistant/seen`).catch(() => {}); };
-    if (!openRead(task.TaskId, "conv")) seen();
+    // ...the open was the first touch (taskDetail.touched: its read, or the walk's move): posted here only where this view was drawn without one
+    const seen =() => { if (!document.hidden) { touchTask(task.TaskId); api.post(`/api/tasks/${task.TaskId}/assistant/seen`).catch(() => {}); } };
+    if (!touched(task.TaskId)) seen();
     const t = setInterval(seen, 60000);
     return () => clearInterval(t);
   }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps

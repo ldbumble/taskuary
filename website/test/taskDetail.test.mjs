@@ -20,7 +20,7 @@ test("opening a task is one read: its task, its chat and its agent's state held 
   assert.equal(heldTask(4), null);
   await prefetchTask(api, 4); await prefetchTask(api, 4); await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls.filter((u) => u.startsWith("/api/tasks/4")), ["/api/tasks/4/open"], "one read per task while it is fresh - nothing beside it");
-  assert.ok(calls.includes("/api/terminals"), "the sessions come with it");
+  assert.ok(!calls.includes("/api/terminals"), "its session comes in that read too: no list of every session asked beside it");
   // ...and never its waiting room: the view no longer draws it, and its own 3 s poll read it in series behind every task read (2026-10-26)
   assert.ok(!calls.some((u) => u.endsWith("/waitroom")), "no waiting room read for a view that draws none");
   assert.equal(heldTask(4).task.TaskId, 4);
@@ -120,18 +120,23 @@ test("a failed read ahead holds nothing, so the view reads it itself", async () 
   assert.equal(heldTask(5), null);
 });
 
-test("a task's session is held with it: unknown until read, null for a task no agent holds", async () => {
-  const { heldTerm, keepTerms } = await import("../src/taskDetail.js");
+// ...ITS SESSION RIDES THE TASK'S OWN READ (server _task_detail `term`: the live one, else the one that ended and is still listed): every open
+// asked the list of every session beside its task - twice, where the view mounted before the first had landed
+test("a task's session comes with its read: unknown until read, null for a task no agent holds, and only its own write lets it go", async () => {
+  const { heldTerm } = await import("../src/taskDetail.js");
   forgetTasks();
-  assert.equal(heldTerm(3), undefined, "not read yet - the view looks for itself");
-  keepTerms([{ taskId: 3, sid: "s1", alive: false }, { taskId: 3, sid: "s2", alive: true }]);
-  assert.equal(heldTerm(3).sid, "s2", "the live one first, as findTerm picks");
-  assert.equal(heldTerm(7), null);
+  const calls = [], term = { 3: { taskId: 3, sid: "s2", alive: true }, 7: null };
+  const api = { get: async (url) => { calls.push(url); const id = Number(url.split("/")[3]); return opened(id, { task: { task: { TaskId: id }, term: term[id] } }); } };
+  assert.equal(heldTerm(3), undefined, "not read yet - the view waits for its read");
+  await prefetchTask(api, 3); await prefetchTask(api, 7);
+  assert.equal(heldTerm(3).sid, "s2"); assert.equal(heldTerm(7), null);
+  assert.deepEqual(calls, ["/api/tasks/3/open", "/api/tasks/7/open"], "nothing asked beside the two reads");
   forgetTasks(7);
   assert.equal(heldTerm(3).sid, "s2", "another task's write leaves this one's session as it was");
   assert.equal(heldTerm(7), undefined, "...and its own is unknown again");
+  keepTask(9, { task: { TaskId: 9 } });
+  assert.equal(heldTerm(9), undefined, "a read that says nothing of a session (an older server) is no word on it: the view looks for itself");
   forgetTasks();
-  assert.equal(heldTerm(3), undefined, "a write that names no task lets the whole list go");
 });
 
 // A TASK'S READS ARE KEPT BY WHEN THEY WERE ASKED, never by when they landed; which status is drawn is the server's one object, newest by its
@@ -158,7 +163,7 @@ test("a task read is kept by the moment it was asked, and the rail draws again w
 // rows the rail names are read ahead, one at a time; a press draws from what is held and awaits nothing; a write lets one go and it is read again
 test("a rail row pressed draws from the store with no read awaited, however long it was held; a write to it is one read more, never beside a task on screen", async () => {
   const { __testFanout, __testReset } = await import("../src/live.js");
-  const { feedTasks, heldConversation, showing, unmoved, warmTasks } = await import("../src/taskDetail.js");
+  const { feedTasks, heldConversation, showing, touched, unmoved, warmTasks } = await import("../src/taskDetail.js");
   const prev = globalThis.WebSocket, clock = Date.now;
   globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; readyState = 1; close() {} };
   const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 10)); assert.ok(ok(), "it never came"); };
@@ -178,8 +183,10 @@ test("a rail row pressed draws from the store with no read awaited, however long
     prefetchTask(api, 5);
     assert.equal(heldTask(5).task.TaskId, 5, "its task, on the first frame");
     assert.equal(heldConversation(5).rev, "r5", "...and its chat");
-    assert.deepEqual(calls.slice(n).filter((u) => u !== "/api/terminals"), [], "no read of the task at the press - only the sessions' list, on its own two minutes, which nothing waits for");
-    assert.equal(openRead(5, "conv"), null, "the view's own read on mount still follows: opening it is what keeps its agent's CLI open");
+    assert.deepEqual(calls.slice(n), [], "nothing is asked at the press: no read of the task, no list of sessions");
+    assert.equal(openRead(5, "conv")?.rev, "r5", "...nor by its view on mount: no write has let the read go, so it is the newest word on its chat");
+    assert.equal(openRead(5, "data")?.task.TaskId, 5, "...and on its task");
+    assert.equal(touched(5), false, "what a row read ahead never did is the touch that keeps its agent's CLI open: that is the press's (the walk's move)");
     // ...a write to it lets it go at once, and it is read again once the writes stop; a task on screen reads itself, and the store asks nothing beside it
     Date.now = clock;
     const shown = showing(6);
@@ -192,4 +199,61 @@ test("a rail row pressed draws from the store with no read awaited, however long
     shown(); await until(() => heldTask(6));
     assert.equal(opens().length, 5, "left, it is read once");
   } finally { off(); __testReset(); globalThis.WebSocket = prev; Date.now = clock; forgetTasks(); }
+});
+
+// A TASK OPEN IS ONE READ, COUNTED (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else";
+// 2026-12-10: "clicking on rail into other tasks and it's instant"). The walk of 2026-12-10 counted 5-8 requests a cold open: the open, the
+// task read again by its view, the list of every session (twice), the chat read again, a touch posted beside the open's own, then the rail
+// and the Assistant's chat behind them - and a real open, its agent's CLI touched, for every row the pointer crossed. Every request is
+// counted here through the functions the views call: the row's pointer (prefetchTask, ahead), the press, the view's mount (openRead,
+// heldTerm, touched)
+test("counted: the pointer over five rows is five reads ahead and no open; a press on one of them asks nothing; a cold press is one read", async () => {
+  const { __testReset } = await import("../src/live.js");
+  const { feedTasks, heldTerm, touchTask, touched } = await import("../src/taskDetail.js");
+  const prev = globalThis.WebSocket;
+  globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; readyState = 1; close() {} };
+  forgetTasks();
+  const asks = [], api = { post: async (url) => { asks.push(`POST ${url}`); return { data: {} }; },
+    get: async (url, opts) => { asks.push(`GET ${url}${opts?.params?.ahead ? "?ahead" : ""}`); const id = Number(url.split("/")[3]);
+      return opened(id, { task: { task: { TaskId: id }, term: null } }); } };
+  const off = feedTasks(api);
+  // what a task's view asks as it mounts, by the store's own word: its task and its chat where no newest read holds them, the list of
+  // sessions where the read said nothing of one, the touch where nothing touched its CLI for this open
+  const mount = (id) => { if (!openRead(id, "data")) api.get(`/api/tasks/${id}`); if (!openRead(id, "conv")) api.get(`/api/tasks/${id}/conversation`);
+    if (heldTerm(id) === undefined) api.get("/api/terminals"); if (!touched(id)) { touchTask(id); api.post(`/api/tasks/${id}/assistant/seen`); } };
+  try {
+    for (const id of [11, 12, 13, 14, 15]) prefetchTask(api, id, true);                 // the pointer crosses five rows
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(asks, [11, 12, 13, 14, 15].map((id) => `GET /api/tasks/${id}/open?ahead`), "a row under the pointer is read ahead - never opened: no CLI is touched for it");
+    assert.equal(touched(13), false);
+    // ...the press on one of them: the pointer down, the walk's move (its POST is the press's own, the server's touch riding it), the mount
+    let n = asks.length;
+    prefetchTask(api, 13, true); touchTask(13); mount(13);
+    assert.deepEqual(asks.slice(n), [], "a row already read is opened with no request but the press's own");
+    // ...and a cold one - a link, a search hit, a row never under the pointer: one read, the touch riding it
+    n = asks.length;
+    await prefetchTask(api, 21); mount(21);
+    assert.deepEqual(asks.slice(n), ["GET /api/tasks/21/open"], "a cold open is one read: its task, its chat, its session and the touch in one answer");
+    // ...and a row read ahead, then opened with no walk move (a link to it): the one thing left is the touch, posted once
+    n = asks.length;
+    prefetchTask(api, 15); mount(15); mount(15);
+    assert.deepEqual(asks.slice(n), ["POST /api/tasks/15/assistant/seen"]);
+  } finally { off(); __testReset(); globalThis.WebSocket = prev; forgetTasks(); }
+});
+
+// ...AND THE VIEWS ASK BY THOSE WORDS, AND A RAIL READ IS THE RAIL'S ALONE (the same count, on the page's own source): the row's pointer reads
+// ahead; the task's view takes the open's read as its own, its session from it; the touch is posted only where nothing made it; and a rail
+// read a write woke (reloadFor: every agent's every write, and the read behind each open) reads the rail - the Assistant's chat was read
+// again behind every one of them, waiting out the rail's build first
+test("the views open a task by the store's one read, and a rail read a write woke reads no chat behind it", () => {
+  const rail = src("AssistantView.jsx"), page = src("TaskPage.jsx"), chat = src("GeneralWorkspace.jsx"), search = src("SearchEverything.jsx");
+  assert.ok(rail.includes("onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}"), "a row under the pointer is read ahead");
+  assert.ok(rail.includes("onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}"), "...and at a touch's press: the open is the walk's move");
+  assert.ok(rail.includes("if (nextTid) prefetchTask(api, nextTid, true)"), "the row Next will bring is read ahead, not opened, each time the rail is drawn");
+  assert.ok(search.includes("if (aheadTid) prefetchTask(api, aheadTid, true)"), "a search hit highlighted is read ahead");
+  assert.ok(page.includes('if (first && ahead && openRead(id, "data")) return;'), "the view's first load is the open's read while that is the newest word");
+  assert.ok(!/keepTerms|readTerms/.test(page + src("taskDetail.js")), "no list of every session is kept beside the tasks' reads");
+  assert.ok(chat.includes("if (!touched(task.TaskId)) seen();"), "the touch is posted only where the open did not make it");
+  assert.match(rail, /const reloadFor = useCallback\(\(meta\) => \{[^]*?loadPile\(true, false\)[^]*?\}, \[loadPile\]\);/, "a wake's rail read asks for no chat");
+  assert.ok(rail.includes("if (chat && !(await readChat(epoch))) return;"), "...and the rail read chains the chat only where its caller asks");
 });

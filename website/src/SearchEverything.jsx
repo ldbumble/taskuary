@@ -223,7 +223,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   useEffect(() => { if (only && !strip.some((f) => f.key === only)) setOnly(""); }, [strip, only]);
   // the highlighted hit's task is read while it is highlighted, so Enter opens it whole - not an empty frame first (taskDetail.js, G8)
   const aheadTid = settled ? shown.flat[at]?.tid || 0 : 0;
-  useEffect(() => { if (aheadTid) prefetchTask(api, aheadTid); }, [aheadTid]);
+  useEffect(() => { if (aheadTid) prefetchTask(api, aheadTid, true); }, [aheadTid]);
 
   // ...Message them: the search goes, and New's Send something opens on the canvas, addressed (CanvasBrowse -> NewSheet)
   const message = (w) => { onClose(); searchPicked(); openAppLink(messageLink(w)); };

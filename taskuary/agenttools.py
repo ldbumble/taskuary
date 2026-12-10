@@ -929,6 +929,11 @@ def handed_on(store, tid, rids=(), ids=()) -> None:
     settled = [r for r in rids if (store.get_review(r) or {}).get('Status') not in ('pending', 'held')]
     if not (any(e['id'] in set(ids) for e in pend) or any(e['kind'] == 'card' and e.get('rid') in settled for e in pend)
             or not rids and not ids and any(e['kind'] in ('note', 'said') for e in pend)): return None
+    # ...A TASK HE CLOSED, OR IS CLOSING, STARTS NOTHING (Send and close on a card its call waited at: the close ended the session behind the
+    # press, the call let go found its card settled, and this hand-on opened the task again under a turn of its own): what came of it stays
+    # untold, for the turn he next begins
+    from . import writeup
+    if writeup.closing(tid) or (store.get_task(int(tid)) or {}).get('Status') in ('done', 'dropped'): return None
     # ...THE APP GOING DOWN STARTS NOTHING: what came of it is kept for the waiting room, whose first look at the next start (waitroom.watch) hands
     # it to the agent - started if none is live - once, as it does every note a restart left
     if STOP.is_set():

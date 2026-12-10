@@ -72,7 +72,7 @@ class AgentSendsWaitForThePress(unittest.TestCase):
             self.assertTrue(verdicts.decide(server.store, rv, 'reject')['ok'])
             th.join(10)
         self.assertFalse(th.is_alive()); j = got['r'].json()
-        self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['came_of_it'])
+        self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['not_done'])
         self.assertEqual(self.ran, [])
 
     def test_the_owner_still_runs_it_directly(self):
@@ -662,16 +662,16 @@ def test_a_post_handed_to_the_browser_is_pressed_not_done_for_the_agent_the_line
                                              'DraftText': json.dumps({'action': 'run_tool', 'type': kind, 'text': words})})
     li, x = post('linkedin_post', 'A good week at Northwind.'), post('x_post', 'A good week.')
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, li, '')
-    said = cardqueue.screen(s, tid)
-    assert any('NOT done yet' in l and 'linkedin' in l for l in said.splitlines()) and not any(l.startswith('- Approved') for l in said.splitlines()), said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert any("'state': 'handed'" in l and 'linkedin' in l.lower() for l in said.splitlines()) and "'state': 'done'" not in said, said
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li], [x]], 'each post stands with its own press'
     assert any(i['rid'] == li and 'not done yet' in i['line'] for i in card.lines(s, tid))
     # ...its own final press ran on the site: done, and the line moves on
     assert cardqueue.done(s, tid, 'Post on linkedin.example') == [li]
     assert not cardqueue.handed(s.get_review(li)) and [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x]]
     # ...in its card's own sentence (card.did - the one wording every screen says)
-    said = cardqueue.screen(s, tid)
-    assert any(l.startswith('- Approved') and 'linkedin' in l and 'NOT done' not in l for l in said.splitlines()), said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert any("'state': 'done'" in l and 'linkedin' in l.lower() for l in said.splitlines()) and "'state': 'handed'" not in said, said
 
 
 def test_an_action_that_is_none_is_refused_with_the_ones_that_are():
@@ -783,8 +783,8 @@ def test_a_step_handed_to_him_on_a_page_is_on_his_screen_never_nothing_waits():
                   'DraftText': json.dumps({'action': 'browser_act', 'what': 'Submit the sign-up on news.example'})})
     ws.record(s, tid, 'run1', 'working')
     ws.record(s, tid, 'run1', 'input_needed', request_id=f'{TURN_PREFIX}robot1', text="Your turn in the browser on news.example: tick the human check")
-    said = cardqueue.screen(s, tid)
-    assert 'tick the human check' in said and cardqueue.NOTHING not in said, said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert 'tick the human check' in said and "'state': 'pending'" in said, said
 
 
 def test_a_github_comment_posts_the_words_he_left_on_its_card():

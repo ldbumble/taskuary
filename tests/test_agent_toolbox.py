@@ -1408,12 +1408,12 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertTrue(out['ok'], out); self.assertEqual(ran, [('linkedin_post', 'We compared three tools - his words.')], 'that tab alone')
         self.assertEqual([self.s.get_review(r['ReviewId'])['Status'] for r in rvs[1:]], ['pending', 'pending'])
         self.s.decide_review(rvs[1]['ReviewId'], 'rejected', None, 'owner'); cardqueue._SEEN.clear()
-        screen = cardqueue.screen(self.s, self.tid)
+        screen = '\n'.join(map(str, cardqueue.cards(self.s, self.tid)))
         # ...each tab by what it is, never its number (walk 31, C: its agent told him "The X (`rv14`) ... post drafts were turned down")
         self.assertNotRegex(screen, r'\brv\d'); lines = screen.splitlines()
         got = {n: next(l for l in lines if n in l) for n in ('to LinkedIn', 'to X', 'to Reddit')}
         said = lambda r: card.view(self.s, self.s.get_review(r['ReviewId']))['words']
-        self.assertIn(said(rvs[0]), got['to LinkedIn']); self.assertIn(said(rvs[1]), got['to X']); self.assertIn('Waiting for his press now', got['to Reddit'])
+        self.assertIn(said(rvs[0]), got['to LinkedIn']); self.assertIn(said(rvs[1]), got['to X']); self.assertIn("'state': 'pending'", got['to Reddit'])
 
     def test_a_post_through_the_browser_is_its_own_card_queued_behind_the_set_and_the_agent_is_told_where_each_went(self):
         """The owner's written OK, 2026-12-04: "logic is more general. If it needs agent to be triggered after you hit post then it has to be
@@ -1446,7 +1446,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             verdicts.decide(self.s, rv, 'approve', 'We open on Saturday.')
         cardqueue._SEEN.clear()
         said = card.view(self.s, self.s.get_review(rv['ReviewId']))['words']
-        line = next(l for l in cardqueue.screen(self.s, self.tid).splitlines() if said in l)
+        line = next(l for l in '\n'.join(map(str, cardqueue.cards(self.s, self.tid))).splitlines() if said in l)
         self.assertIn('his LinkedIn connection: Connected', line); self.assertIn('never a browser', line)
         self.assertIn('his LinkedIn connection: Connected', card.did(self.s, card.of_review(self.s, self.s.get_review(rv['ReviewId']))))
 

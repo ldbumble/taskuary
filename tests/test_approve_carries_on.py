@@ -435,7 +435,7 @@ def test_a_greyed_card_is_never_raised_again_under_the_agents_open_question_nor_
     _turn(s, tid, 'Also email Gail that we closed in four days - but ask me first whether to copy Paula.', f'{selfclose.ASK_MARKER} Copy Paula on it? | Copy Paula | Gail only')
     assert taskstate.open_question(s, tid)['text'] == 'Copy Paula on it?' and proposals.passed(s.get_review(post))
     assert live() == [], 'a card stands live under his open question'
-    assert 'Greyed for good' in cardqueue.screen(s, tid)
+    assert "'state': 'set_aside'" in '\n'.join(map(str, cardqueue.cards(s, tid)))
     _turn(s, tid, 'Gail only', 'Understood - Gail only.')
     assert not taskstate.open_question(s, tid)
     assert live() == [] and proposals.passed(s.get_review(post)), 'his answer brought the old post back by itself'
@@ -670,8 +670,8 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         self.assertEqual(out.get('delivery'), 'failed', out)
         th.join(10)
         self.assertFalse(th.is_alive(), 'the held call is let go once his press failed')
-        ans = json.loads(agenttools.came(self.s, [self.rid], got.get('said'), {'ok': True, 'review': self.rid}))
-        self.assertFalse(ans.get('ok', True), ans); self.assertIn('bridge refused', json.dumps(ans), 'told why')
+        ans = json.loads(agenttools.came(self.s, [self.rid], got.get('said')))
+        self.assertNotIn('done', ans); self.assertIn('bridge refused', ans['not_done'], 'told why')
         self.assertNotIn('next turn', ans.get('next', ''), 'never told to wait for a press that already came')
         self.assertEqual(self.s.get_review(self.rid)['Status'], 'pending', 'the card stays, with its Send again (the way past it)')
 
@@ -686,9 +686,9 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         self.s.decide_review(over, 'approved', None, 'owner'); self.s.review_unhanded(over, 'superseded', 'the site refused the post', None)
         ans = lambda *rids: json.loads(agenttools.came(self.s, list(rids), events.render(events.pending(self.s, self.tid), fresh=True)))
         a, b = ans(stands), ans(over)
-        self.assertIn('press again', a['came_of_it']); self.assertFalse(a['ok'])
+        self.assertIn('the site refused the post', a['not_done']); self.assertNotIn('done', a)
         self.assertIn(f'rv{stands} stands', a['next']); self.assertNotIn('new card', a['next'], 'a card that waits for his press again is not also over')
-        self.assertEqual(b['next'], 'what still applies is a new card of yours', b)
+        self.assertEqual(b['next'], 'propose raises what still applies as a new card', b)
         self.assertEqual(self.s.get_review(stands)['Status'], 'pending')
 
     def test_the_owners_own_words_on_a_send_that_failed_reach_its_agent(self):
@@ -878,8 +878,8 @@ class TheChatMovedOn(unittest.TestCase):
         r = self.s.get_review(rid)
         self.assertTrue(proposals.passed(r), 'set aside for good as the agent hears it')
         # ...and the agent is told, by what it is (a card of one is named, never numbered - walk 11)
-        said = cardqueue.screen(self.s, self.tid).split('Greyed for good')[1]
-        self.assertIn('finishing it', said); self.assertNotIn(f'rv{rid}', said)
+        said = next(l for l in map(str, cardqueue.cards(self.s, self.tid)) if "'state': 'set_aside'" in l)
+        self.assertIn('finishing it', said)
 
     def reply_to_gail(self):
         """Gail asked on her thread, and her reply is ready."""

@@ -1155,7 +1155,7 @@ def test_a_held_press_says_what_the_page_holds_and_his_yes_runs_only_while_it_st
     s.decide_review(card, 'approved', json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'We close in four days.', 'result': {'browser': True}}), 'owner')
     held = proposals.queue(s, tid, p)['reviewId']
     cardqueue._SEEN.clear()
-    assert f'the page holds {bg.holds(p)}' in cardqueue.screen(s, tid) and cardqueue.step_says(s.get_review(held)) == bg.held_says(p)
+    assert f'the page holds {bg.holds(p)}' in '\n'.join(map(str, cardqueue.cards(s, tid))) and cardqueue.step_says(s.get_review(held)) == bg.held_says(p)
 
 
 def test_his_yes_to_a_held_step_no_call_waits_at_tells_its_agent_once_what_it_ran():

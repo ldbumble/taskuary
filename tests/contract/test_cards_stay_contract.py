@@ -454,7 +454,7 @@ def test_a_card_the_chat_moved_past_is_never_lit_or_posted_again_and_what_still_
     new = w.post(text='Something else entirely.')
     w.says('That is set up.')
     assert w.waiting() == [new], f'an old card came back by itself: {w.waiting()}'
-    assert 'Greyed for good' in cardqueue.screen(w.s, w.tid), 'and its agent is told the truth of it'
+    assert "'state': 'set_aside'" in '\n'.join(map(str, cardqueue.cards(w.s, w.tid))), 'and its agent is told the truth of it'
     for r in cards:                                  # ...no road of the database's lights it again (the store refuses the write)
         with pytest.raises(Exception): w.s._exec("UPDATE review SET Status='pending' WHERE ReviewId=?", (r,))
     again = SQLiteStore(w.s.cx.execute('PRAGMA database_list').fetchone()[2])          # ...a restart reads it as it stood

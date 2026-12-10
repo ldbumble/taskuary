@@ -740,8 +740,8 @@ def test_the_held_step_of_a_cards_browser_road_is_drawn_on_that_card_as_its_next
     got = cards()
     assert got[x]['status'] == 'pending' and got[x]['step'] == {'review': held, 'what': 'Publish your post on X', 'card': x}, got[x]
     assert held not in got, 'the step is on its card, never beside it'
-    said = cardqueue.screen(s, tid)
-    assert 'Waiting for his press now, drawn on the card he pressed' in said and 'Publish your post on X' in said and 'NOT done yet - do it' not in said, said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert 'the next press on' in said and 'Publish your post on X' in said and "'state': 'handed'" not in said, said
     # ...his next line sets the step aside as it does every waiting card: the card is handed again, and no greyed card of the step is drawn
     s.decide_review(held, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE); cardqueue._SEEN.clear()      # ...as set_aside_drafts settles it
     got = cards()
@@ -787,8 +787,8 @@ def test_a_step_handed_over_on_one_tab_of_a_set_is_that_tabs_next_press():
     assert list(cards) == [x] and cards[x]['status'] == 'pending', 'one card: the step is on it, never a card of its own behind it'
     assert cards[x]['step']['review'] == step and cards[x]['step']['card'] == x and cards[x]['step']['press'] == 'done', cards[x]['step']
     assert any(step in u['rids'] for u in cardqueue.state(s, tid)['units']) and not cardqueue.row_over(s, tid)
-    said = cardqueue.screen(s, tid)
-    assert 'Waiting for his press now, drawn on the card he pressed' in said and 'behind the card in front' not in said, said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert 'the next press on' in said and "'state': 'queued'" not in said, said
     [tabs] = cardqueue.sets(s, tid).values()
     assert [(t['name'], t['done']) for t in tabs] == [('X', False), ('LinkedIn', True)]
 
@@ -823,16 +823,16 @@ def test_each_tab_of_a_set_is_told_by_what_came_of_it_never_by_its_first_rows_fa
     chatlog.read(s, tid)
     s.decide_review(x, 'rejected', None, 'owner'); s.decide_review(li, 'approved', None, 'owner'); cardqueue._SEEN.clear()
     # ...each tab by what it is, never its number (walk 31, C: "The X (`rv14`) ... post drafts were turned down")
-    told = lambda: {i: next(l for l in cardqueue.screen(s, tid).splitlines()[1:] if f'its {n} tab' in l) for i, n in ((x, 'X'), (li, 'LinkedIn'), (rd, 'Reddit'))}
+    told = lambda: {i: next(l for l in '\n'.join(map(str, cardqueue.cards(s, tid))).splitlines() if f'its {n} tab' in l or f'to {n}' in l) for i, n in ((x, 'X'), (li, 'LinkedIn'), (rd, 'Reddit'))}
     got = told()
     v = lambda i: card.view(s, s.get_review(i))['words']
-    assert v(x) in got[x] and v(li) in got[li] and 'Waiting for his press now' in got[rd], got
+    assert v(x) in got[x] and v(li) in got[li] and "'state': 'pending'" in got[rd], got
     assert not any(f'rv{a} + rv{b}' in l for l in got.values() for a in (x, li, rd) for b in (x, li, rd)), 'each tab alone'
     line = general.new_line_id()
     conversation.hear(s, tid, [line], standing=True); cardqueue._SEEN.clear()
     assert s.get_review(rd)['Status'] == 'superseded'
     got = told()
-    assert v(x) in got[x] and v(li) in got[li] and 'Greyed for good' in got[rd] and v(x) not in got[rd], got
+    assert v(x) in got[x] and v(li) in got[li] and "'state': 'set_aside'" in got[rd] and v(x) not in got[rd], got
 
 
 def test_a_reply_owed_that_nobody_wrote_is_never_told_to_its_agent_as_a_card():
@@ -849,8 +849,8 @@ def test_a_reply_owed_that_nobody_wrote_is_never_told_to_its_agent_as_a_card():
     s._exec('UPDATE review SET Batch=NULL WHERE ReviewId=?', (act,))
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'How many bags should I confirm?')
     cardqueue._SEEN.clear()
-    said = cardqueue.screen(s, tid)
-    assert said.count('Waiting for his press now') == 1 and 'paula@vendor.example' not in said and 'reply' not in said.lower(), said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert said.count("'state': 'pending'") == 1 and 'paula@vendor.example' not in said and 'reply' not in said.lower(), said
 
 
 def test_no_reply_card_stands_until_its_agent_writes_one():
@@ -1592,8 +1592,8 @@ def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_t
     order = [(x['kind'], [c['review'] for c in x.get('cards') or []] if x['kind'] == 'turn' else x.get('text')) for x in items if x['kind'] in ('line', 'turn')]
     assert order[-3:] == [('turn', [post]), ('line', 'Yes'), ('turn', [mail])], order
     assert [c['status'] for x in items if x['kind'] == 'turn' for c in x.get('cards') or []] == ['passed', 'pending'], 'the old one greyed, the new one waits'
-    told = cardqueue.screen(s, tid)
-    assert told.count('Waiting for his press now') == 1 and 'tab of the same card' not in told, told
+    told = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert told.count("'state': 'pending'") == 1 and 'tab of the same card' not in told, told
     # ...AND WHAT IT WAS TOLD IS ON HIS SCREEN (walk 33, 2026-11-30: the page, with no review to draw it by, drew one card of the two)
     from fastapi.testclient import TestClient
     from taskuary import server

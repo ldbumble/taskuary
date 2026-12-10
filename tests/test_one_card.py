@@ -295,14 +295,14 @@ def test_a_draft_its_channel_cannot_send_is_copy_everywhere_it_is_named():
         (ln,) = card.lines(s, tid)
         assert ln['verb'] is None and 'Send' not in ln['line'] and 'Copy' in ln['line'] and 'cannot be sent from here' in ln['line']
         assert 'Copy' in taskstate.said(taskstate.standing(s, tid)) and 'cannot be sent from here' in taskstate.standing(s, tid)['what'][0]
-        assert '(its card: Copy - it cannot be sent from here)' in cardqueue.screen(s, tid)
+        assert 'Copy - it cannot be sent from here' in '\n'.join(map(str, cardqueue.cards(s, tid)))
         assert ra.card_picks(s, {'tid': tid, 'rid': None}) == []
         assert concierge.cannot({'tid': tid, 'rid': rid, 'kind': 'agent', 'ref': f'TQ-{tid:04d}'}, 'approve', s)
     # ...and an email's card keeps its Send
     t2 = task(s); reply(s, t2)
     with mock.patch('taskuary.capabilities.can_send_draft', return_value=True):       # ...a mailbox that sends
         assert card.waiting(s, t2, asks=False)[0]['presses'] == ('approve',) and card.lines(s, t2)[0]['verb'] == 'approve'
-        assert [w for w, _ in ra.card_picks(s, {'tid': t2, 'rid': None})][:1] == ['Send'] and 'its card:' not in cardqueue.screen(s, t2)
+        assert [w for w, _ in ra.card_picks(s, {'tid': t2, 'rid': None})][:1] == ['Send'] and 'cannot be sent' not in '\n'.join(map(str, cardqueue.cards(s, t2)))
 
 
 # ── ONE VIEW OF EVERY CARD, ON EVERY SURFACE (the centralize plan, group A): card.view is what the server sends with each review row, and what
@@ -404,11 +404,11 @@ def test_every_surface_reads_a_cards_presses_and_state_off_its_one_record_for_ev
     s, cells = matrix()
     for k, st, _m, r in cells:
         v, tid = card.view(s, r), r['TaskId']
-        ps, said, lines, fact = v['presses'], [w for w, _ in ra.card_picks(s, {'tid': tid, 'rid': None})], card.lines(s, tid), cardqueue.screen(s, tid)
+        ps, said, lines, fact = v['presses'], [w for w, _ in ra.card_picks(s, {'tid': tid, 'rid': None})], card.lines(s, tid), '\n'.join(map(str, cardqueue.cards(s, tid)))
         assert (ps != []) == (v['state'] == 'pending'), (k, st, ps)
         assert ('Approve' in said or 'Send' in said) == ('approve' in ps), (k, st, ps, said)
         assert [x['verb'] for x in lines if x['verb'] == 'approve'] == ['approve'] * ('approve' in ps), (k, st, lines)
-        assert (taskstate.standing(s, tid)['waits_on'] == 'you') == v['waits'] == ('Waiting for his press now' in fact), (k, st, fact)
+        assert (taskstate.standing(s, tid)['waits_on'] == 'you') == v['waits'] == ("'state': 'pending'" in fact), (k, st, fact)
         if v['state'] == 'pressed': assert [x['line'] for x in lines] == [v['words']] and v['words'] in fact, (k, st, lines, fact)
         if v['state'] in card.SETTLED: assert not lines and not said, (k, st, lines, said)
     at = lambda k: card.view(s, next(r for kk, st, _m, r in cells if (kk, st) == (k, 'pending')))['presses']
@@ -438,7 +438,7 @@ def test_a_card_his_line_moved_past_while_queued_is_never_drawn_and_its_agent_is
     w.types('Hold both - what is on my calendar?', 'l-cal'); got = w.read()
     assert b not in [r[1] for r in drawn(got)] and cardqueue.queued(w.s, w.tid) == set()
     assert rows(got)[-1][:2] == ('line', 'l-cal') or rows(got).index(('line', 'l-cal')) > max(i for i, r in enumerate(rows(got)) if r[0] == 'card'), rows(got)
-    assert 'Set aside before it was ever on his screen' in cardqueue.screen(w.s, w.tid)
+    assert "'state': 'set_aside'" in '\n'.join(map(str, cardqueue.cards(w.s, w.tid)))
     w.says('Nothing today.'); got = w.read()
     assert b not in [r[1] for r in drawn(got)], drawn(got)
     assert w.waiting() == [] and all(r[2] != 'pending' for r in drawn(w.read())), 'nothing comes up after the chat moved on'
@@ -451,7 +451,8 @@ def test_a_card_raised_with_no_turn_at_work_is_kept_behind_the_one_that_waits(w)
     said = w.agent('propose', kind='post', network='linkedin', text='A second post about the portal.')
     b = said['review']
     assert b in cardqueue.queued(w.s, w.tid)
-    assert 'Queued, NOT on his screen yet' in cardqueue.screen(w.s, w.tid)
+    assert said.get('not_done') and not said.get('done') and f'rv{b}' in said['not_done'], said
+    assert "'state': 'queued'" in '\n'.join(map(str, cardqueue.cards(w.s, w.tid)))
 
 
 def test_a_queued_card_its_agent_took_back_is_never_drawn(w):

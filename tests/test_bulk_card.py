@@ -287,7 +287,7 @@ def test_sends_that_did_not_go_still_wait_on_the_card_and_its_agent_never_sets_t
     assert all(f"Card rv{r['ReviewId']} " in ev and card.view(s, s.get_review(r['ReviewId']))['words'] in ev for r in waiting), ev
     rest = cardqueue.state(s, tid)['units'][0]
     assert cardqueue.what(s, rest) == '4 emails', 'what still waits on it, not what it once held'
-    assert cardqueue.screen(s, tid).split('Waiting for his press now')[1].split('\n')[0].count('rv') == 4, cardqueue.screen(s, tid)
+    assert '\n'.join(map(str, cardqueue.cards(s, tid))).split("'state': 'pending'")[1].split('\n')[0].count('rv') == 4, '\n'.join(map(str, cardqueue.cards(s, tid)))
     stopped = {**st, 'state': 'stopped'}
     assert 'not run' not in bulkcard.summary(s, out['batch'], stopped), 'a row that ran and failed is no row that was not run'
 
@@ -510,7 +510,7 @@ def test_its_agent_takes_back_a_bulk_card_by_the_ids_it_was_told():
     with mock.patch.object(server, 'store', s):
         bulk = call(tid, 'propose_email', items=emails(5))
         note = call(tid, 'propose_email', to='gail@northwind.example', subject='Done', text='Gail - the five went out.')['review_id']
-        named = cardqueue.screen(s, tid).split('Waiting for his press now: ')[1].split(', ')[0]
+        named = '\n'.join(map(str, cardqueue.cards(s, tid))).split('Waiting for his press now: ')[1].split(', ')[0]
         out = call(tid, 'withdraw_draft', why='the owner wants to wait for the survey', which=named)
     rids = [r['ReviewId'] for r in bulkcard.rows(s, bulk['batch'])]
     assert out['ok'] and sorted(out['review_ids']) == rids, out

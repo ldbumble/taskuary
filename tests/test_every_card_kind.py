@@ -275,7 +275,7 @@ def test_his_no_to_a_step_of_a_card_he_handed_over_ends_that_card_as_dismissed(w
     w.s.decide_review(step, 'rejected', None, 'owner'); proposals.settle(w.s, w.s.get_review(step), 'reject')
     got = w.cards()
     assert not cardqueue.handed(w.s.get_review(rd)) and got[rd]['status'] == 'rejected' and not got[rd].get('step'), got[rd]
-    said = cardqueue.screen(w.s, w.tid)
+    said = '\n'.join(map(str, cardqueue.cards(w.s, w.tid)))
     assert card.view(w.s, w.s.get_review(rd))['words'] in said and 'Handed to you by his press' not in said and not w.woken, said
 
 
@@ -332,7 +332,7 @@ def _tool(w, name, **args):
 def test_several_questions_are_one_card_and_one_press_tells_its_agent_every_answer_once(w):
     from taskuary import events
     said, err = _tool(w, 'ask_owner', question='Before I build the site', questions=ASKED)
-    assert not err and 'one card' in said, said
+    assert not err and json.loads(said).get('not_done'), said
     [rv] = proposals.asks_waiting(w.s, w.tid); rid = rv['ReviewId']
     assert [q['question'] for q in proposals.asks_of(json.loads(rv['DraftText']))] == [q['question'] for q in ASKED]
     drawn = w.cards()
@@ -413,11 +413,11 @@ def test_the_agents_one_question_is_the_one_questions_card_drawn_in_his_chat_the
     question was a worker's event drawn by a component of its own while several were a card (the design review, 2026-12-01: four roads, three
     components). One question or six is the one questions card, drawn at once, its suggested answer first among his picks."""
     said, err = _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
-    assert not err and 'in his chat' in said and 'on the task' not in said, said
+    assert not err and 'waits for his press' in json.loads(said)['not_done'], said
     [rv] = proposals.asks_waiting(w.s, w.tid)
     assert proposals.asks_of(json.loads(rv['DraftText'])) == [{'question': IDEA, 'choices': ['Skip today']}]
     assert w.cards()[rv['ReviewId']]['status'] == 'pending' and not ws.left_asking(w.s, w.tid), 'a card, never a worker event beside it'
-    assert IDEA in cardqueue.screen(w.s, w.tid)
+    assert IDEA in '\n'.join(map(str, cardqueue.cards(w.s, w.tid)))
 
 
 PICK = 'Should Erin start with a sample walkthrough, or run live reviews across every site?'
@@ -533,8 +533,8 @@ def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
         th.join(10)
     said, err = box['out']
     assert not err and said.count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
-    got = json.loads(said)          # ...the reply the agent reads: his words once, in what came of the card; `done` names the act
-    assert 'Approvals that wait for a press' in got['came_of_it'] and 'Approvals' not in got['done'], got
+    got = json.loads(said)          # ...the reply the agent reads: his words once, in the one shape
+    assert set(got) <= {'done', 'not_done', 'next', 'review'} and 'Approvals that wait for a press' in json.dumps(got), got
     from taskuary import events
     assert 'Approvals that wait for a press' not in (events.take(w.s, w.tid)[0] or ''), 'nor told again at its next turn'
 
@@ -784,7 +784,7 @@ def test_his_answer_to_the_agents_own_question_moves_the_chat_on_for_every_kind(
     if kind == proposals.ASKS:      # ...a questions card is itself the agent's question: his line answers it, never greys it
         r = w.s.get_review(rids[0]); assert r['DecideNote'] == proposals.BY_LINE and not proposals.passed(r); return
     assert all(proposals.passed(w.s.get_review(r)) for r in rids), 'his answer moved the chat on'
-    assert 'Waiting for his press now' not in cardqueue.screen(w.s, w.tid), 'never told that a greyed card still waits'
+    assert "'state': 'pending'" not in '\n'.join(map(str, cardqueue.cards(w.s, w.tid))), 'never told that a greyed card still waits'
 
 
 @pytest.mark.parametrize('kind', WAITING)
@@ -829,7 +829,7 @@ def test_a_card_his_line_greyed_stays_greyed_for_good_and_what_still_applies_is_
     if kind == proposals.ASKS:      # ...the agent's questions card is answered by his line, never greyed (locked rule 4)
         r = w.s.get_review(rids[0]); assert r['Status'] == 'approved' and r['DecideNote'] == proposals.BY_LINE; return
     assert all(proposals.passed(w.s.get_review(r)) for r in rids), 'his line greys what waited, the second he types'
-    assert 'Greyed for good' in cardqueue.screen(w.s, w.tid), cardqueue.screen(w.s, w.tid)
+    assert "'state': 'set_aside'" in '\n'.join(map(str, cardqueue.cards(w.s, w.tid))), '\n'.join(map(str, cardqueue.cards(w.s, w.tid)))
     ws.record(w.s, w.tid, 'run1', 'turn_end', text='That is fixed.', source='api')
     w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'That is fixed.')
     n = len(w.s._rows('SELECT 1 FROM review WHERE TaskId=?', (w.tid,)))

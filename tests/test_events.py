@@ -177,7 +177,7 @@ class Events(unittest.TestCase):
         concierge.close_task(s, tid, 'owner')
         said = events.take(s, tid, fresh=True)[0]
         self.assertIn('the task was closed with it waiting', said); self.assertNotIn('turned it down', said)
-        told = cardqueue.screen(s, tid, whole=True)
+        told = '\n'.join(map(str, cardqueue.cards(s, tid)))
         self.assertIn('closed with it waiting', told); self.assertNotIn('turned it down', told)
 
     def test_two_notes_in_one_tick_of_the_clock_are_two_events(self):

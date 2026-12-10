@@ -528,12 +528,17 @@ def cards(store, tid: int) -> list:
         ids = [w['ReviewId'] for w in _waits(u)] or [x for x in u['rids'] if isinstance(x, int)]
         v = (card.kept(store, tid).get(r['ReviewId']) if u['done'] is not None else None) or card.view(store, r)
         st = 'queued' if set(u['rids']) & q['queued'] else 'set_aside' if set(u['rids']) <= q['past'] else v['state']
-        res = passed_why(store, r) if st == 'set_aside' else v['error'] if st in ('pending', 'queued') else (v['words'] + (' He turned it down.' if v['mark'] == 'dismissed' else ''))
+        # ...a press on one that stands that did not go, or the buttons its card draws where it has no Send (card.press_words)
+        res = passed_why(store, r) if st == 'set_aside' else (v['words'] + (' He turned it down.' if v['mark'] == 'dismissed' else '')) if st not in ('pending', 'queued') else \
+            v['error'] or ('' if r.get('Kind') == 'action' or 'approve' in v['presses'] else card.press_words({'kind': card.SEND, 'presses': v['presses']}))
         what_ = (called(store, r) if len(u['rows']) == 1 else what(store, u, True)) + (f': {w}' if (w := _words(r)) else '')
+        # ...its held step is his next press on the card he pressed (step): a row of its own, by what the step is
+        if u['done'] is None and (sp := step(u)): out.append({'id': f"rv{sp['ReviewId']}", 'what': f'{step_says(sp)} - the next press on {what_}', 'state': 'pending'}); continue
         out.append({'id': ' + '.join(f'rv{x}' for x in ids), 'what': what_, 'state': st, **({'result': res} if res else {})})
-    out += [{'id': 'page', 'what': ' '.join(str(p.get('text') or '').split())[:200], 'state': 'pending'} for p in on_page(store, tid)]
-    if (a := open_question(store, tid)):
-        out.append({'id': 'question', 'what': ' '.join(' | '.join(a.get('questions') or [str(a.get('text') or '')]).split())[:400], 'state': 'pending'})
+    have = ' '.join(c['what'] for c in out if c['state'] == 'pending')
+    asks = [('page', _flat(p.get('text'))) for p in on_page(store, tid)] + [('question', _flat(' | '.join(a.get('questions') or [str(a.get('text') or '')]), 400)) for a in (open_question(store, tid),) if a]
+    for k, w in asks:
+        if w and w not in have: out.append({'id': k, 'what': w, 'state': 'pending'}); have += ' ' + w
     return out
 
 

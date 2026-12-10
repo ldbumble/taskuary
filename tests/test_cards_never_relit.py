@@ -74,7 +74,7 @@ def test_a_card_his_line_greyed_is_still_told_after_the_turn_it_began_ends_a_sec
     w.read(); w.types('First something else - then we redo these.', 'l-redo')
     time.sleep(1.1)      # the sleep is the point: stamps are whole seconds, and the answer must fall in the next one
     w.post(text='Something else entirely.'); w.says('That is set up.')
-    assert 'Greyed for good' in cardqueue.screen(w.s, w.tid)
+    assert "'state': 'set_aside'" in '\n'.join(map(str, cardqueue.cards(w.s, w.tid)))
 
 
 # A SETTLED CARD IS WRITTEN ONCE, WHERE IT STOOD (the owner, 2026-12-02: "Once we are past cards old cards mean nothing. we don't need status..

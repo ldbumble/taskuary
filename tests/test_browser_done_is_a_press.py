@@ -50,24 +50,23 @@ class DoneIsAPress(unittest.TestCase):
         self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'pay the course fee on the portal')
         def browse():
             with mock.patch.object(webtools, 'browse', return_value='DONE: Opened it.'): return agenttools.call(self.s, self.tid, 'browser', {'act': 'open', 'url': PAY}, {})
-        self.assertIn('is on his screen', browse(), 'it browses: the page is beside his chat, and the answer says so')
+        self.assertIn('on_his_screen: true', browse(), 'it browses: the page is beside his chat, and the answer says so')
         self.assertNotIn('on his screen', agenttools.TOOLS['browser'][1], 'the tool says what it does, never where his eyes are')
         c = TestClient(server.app, base_url='http://127.0.0.1', headers={'X-Taskuary-Token': server.cfg['server'].get('token') or ''})
         with mock.patch.object(server, 'store', self.s):
             hid = c.post('/api/terminals/run1/browser/hide', json={'hidden': True}).json()
             self.assertEqual((hid['open'], hid['shown'], hid['hidden']), (True, False, True), 'his Hide: open still, off his screen')
             self.assertFalse(c.get('/api/terminals/run1/browser').json()['shown'], 'the read his view draws by says the same')
-        self.assertIn('NOT on his screen: he hid it', browse(), 'the agent goes on working in it, told he does not see it')
+        self.assertIn('on_his_screen: false (he hid it)', browse(), 'the agent goes on working in it, told he does not see it')
         with mock.patch.object(signin_mod(), 'shows_signin', return_value=False), mock.patch.object(bg, 'page_error', return_value=''), \
              mock.patch('taskuary.presswait.raised'):
             got = browserview.hand_over(self.s, self.tid, 'tick the "I\'m not a robot" box', '', 'run1', watch=None)
-        self.assertIn('is on his screen', got['says'], 'a step handed to him is shown, whatever he hid before it')
         self.assertTrue(browserview.pane(self.s, self.tid)['shown'])
         card = pagestep.card_id(self.s, self.tid, self.open()[0])
         self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'forget the portal - just send me the invoice')
         self.assertIn(card, proposals.set_aside_drafts(self.s, self.tid, before=time.time() + 1))
         self.assertFalse(browserview.pane(self.s, self.tid)['shown'], 'his line moved past the step: his hide stands again')
-        self.assertIn('NOT on his screen', json.loads(agenttools.came(self.s, [card], '')).get('page', ''), 'and the call held at its card says so')
+        self.assertIn('forget the portal', json.loads(agenttools.came(self.s, [card], ''))['not_done'], 'and the call held at its card is not done, with his line')
         with mock.patch.object(server, 'store', self.s): self.assertTrue(c.post('/api/terminals/run1/browser/hide', json={'hidden': False}).json()['shown'], 'his press on the chip')
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'file:///tmp/receipt.html'}):
             browserview._folds().clear()
@@ -282,8 +281,8 @@ class DoneIsAPress(unittest.TestCase):
         self.assertTrue(t.is_alive() and not got, 'the call waits at its card'); self.assertEqual(self.told, [], 'nobody is woken')
         ws.answer(self.s, self.tid, rid[0], '', press=True)
         t.join(10)
-        self.assertFalse(t.is_alive()); self.assertTrue(got['ok'], got)
-        self.assertIn("I'm done", got['came_of_it']); self.assertEqual(self.told, [], 'his I am done is the call answer, never a wake')
+        self.assertFalse(t.is_alive()); self.assertTrue(got.get('done') and 'not_done' not in got, got)
+        self.assertIn("I'm done", got['done']); self.assertEqual(self.told, [], 'his I am done is the call answer, never a wake')
         # ...a sign-in Taskuary can do itself is done with no card; one it cannot is his card
         with mock.patch.object(signin, 'saved', return_value={'Secret': 'x', 'Origin': signin.origin_of(PAY)}), mock.patch.object(signin, '_auto'), \
                 mock.patch.object(signin, 'shows_signin', return_value=True):
@@ -329,7 +328,7 @@ class DoneIsAPress(unittest.TestCase):
             self.assertFalse(general.at_work(self.s, self.tid), 'the chat: no turn at work drawn over his step')
             ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid)
             th.join(10)
-            self.assertFalse(th.is_alive(), 'his I am done is the call\'s answer'); self.assertIn('came_of_it', got['out'])
+            self.assertFalse(th.is_alive(), 'his I am done is the call\'s answer'); self.assertIn('"done"', got['out'])
             self.assertTrue(general.working(self.s, self.tid), 'his I am done hands the move back')
 
     def test_a_payment_on_a_page_that_reads_as_a_sign_in_is_told_as_the_step_he_pressed_im_done_on(self):

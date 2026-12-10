@@ -152,7 +152,7 @@ class NeverDoneOverAFailedAct(unittest.TestCase):
                  'meeting': lambda t, a: {'ok': False, 'says': 'No calendar is connected - connect one.'}}
         agenttools.call(s, tid, 'tick', {'item': item}, doors)
         self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
-        agenttools.call(s, tid, 'set_up_meeting', {'with': ['ray@northwind.example'], 'title': 'Lease review'}, doors)
+        with self.assertRaises(ValueError): agenttools.call(s, tid, 'set_up_meeting', {'with': ['ray@northwind.example'], 'title': 'Lease review'}, doors)
         self.assertFalse(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'], 'the tick beside the failed act is undone')
         with self.assertRaises(ValueError) as no: agenttools.call(s, tid, 'tick', {'item': item}, doors)
         self.assertIn('set_up_meeting failed in this turn', str(no.exception))

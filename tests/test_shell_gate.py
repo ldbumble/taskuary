@@ -968,7 +968,7 @@ class ReadingOutside(unittest.TestCase):
         self.assertTrue(proposals.passed(r), 'nothing presses it')
         self.assertEqual(proposals.passed_why(self.s, r), 'Not needed - the agent finished without it')
         from taskuary import cardqueue
-        self.assertIn('(Not needed - the agent finished without it)', cardqueue.screen(self.s, self.tid), 'told as what it is, never as a card he moved past')
+        self.assertIn('Not needed - the agent finished without it', '\n'.join(map(str, cardqueue.cards(self.s, self.tid))), 'told as what it is, never as a card he moved past')
 
     def test_approve_lets_the_task_write_over_that_file_from_then_on_and_tells_the_agent(self):
         from taskuary import gate
@@ -1578,7 +1578,7 @@ def test_a_walled_propose_command_is_his_card_and_his_press_runs_it_as_him(tmp_p
     line = 'echo extract-ran'
     with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch('taskuary.spawn.agent', side_effect=AssertionError('never inside the wall')):
         got = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'command', 'text': line, 'cwd': str(tmp_path), 'why': 'it signs in as you'}, {}))
-        assert got['ok'] and 'held this for the owner' in got['says'], got
+        assert got.get('not_done') and 'waits for his press' in got['not_done'], got
         [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
         p = json.loads(rv['DraftText'])
         assert (p['action'], p['command'], p['cwd']) == ('shell_act', line, str(tmp_path)) and p['what'] == 'Run this command as you'

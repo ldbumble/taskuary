@@ -458,7 +458,7 @@ def test_his_line_moves_the_chat_on_and_the_card_held_before_it_is_over_for_good
     said, err = post.answer()
     assert not err and 'set aside' in said, said
     assert w.cards() == [] and proposals.passed(w.s.get_review(post.rid)), 'greyed at once, for good'
-    assert his_edit(w.s.get_review(post.rid))['text'] == his and his in cardqueue.screen(w.s, w.tid), 'his words kept, and its agent told them'
+    assert his_edit(w.s.get_review(post.rid))['text'] == his and his in '\n'.join(map(str, cardqueue.cards(w.s, w.tid))), 'his words kept, and its agent told them'
     assert not w.press(post.rid, text=his)['ok'] and w.net.posted == []
     new = w.held('propose', kind='post', network='linkedin', text=his)
     assert new.rid != post.rid and [r['ReviewId'] for r in w.cards()] == [new.rid], 'what still applies is a new card'

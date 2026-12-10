@@ -1,13 +1,11 @@
 # gap-review: the five gap branches, checked against their own claims
 
-Read-only review, 2026-12-10. Each branch forks from card-row `b4d28ce`; card-row's head is now `7eb5b19`
-(4 commits on: the old card roads deleted, the invariant alphabet grown to 60 seeds). One reviewer per branch
-ran its new tests on the old tree and on the branch, the locked suites (tests/contract, test_contract_lock,
-test_card_invariants) on the branch, and read the diff. No branch touches tests/contract, LOCK, agents.md or
-CLAUDE.md; none adds words to what an agent is told, a meaning regex, or a real name.
-
-**Baseline is not green.** Locked suites on `b4d28ce`: 2 failed / 1091 passed (his-words contract, flaky: passes
-alone; invariant seed 16). On `7eb5b19`, under load: seeds 17, 40, 47, 50. Counts below are against that.
+Read-only, 2026-12-10. Each branch forks from card-row `b4d28ce`; its head is now `7eb5b19` (old card roads
+deleted, invariants grown to 60 seeds). Per branch: its new tests run on the old tree and the branch, the locked
+suites (tests/contract, test_contract_lock, test_card_invariants) run on the branch, the diff read. No branch
+touches tests/contract, LOCK, agents.md or CLAUDE.md, or adds words to an agent, a meaning regex or a real name.
+**Baseline is not green:** `b4d28ce` 2 failed / 1091 passed (his-words contract, passes alone; seed 16);
+`7eb5b19` under load: seeds 17, 40, 47, 50.
 
 | branch | locked suites on branch | new tests red then green | verdict |
 |---|---|---|---|
@@ -46,32 +44,30 @@ alone; invariant seed 16). On `7eb5b19`, under load: seeds 17, 40, 47, 50. Count
 8. **gap-page: no re-read after a press while the socket is up, untested** (website/src/ReviewDecision.jsx:150;
    reading). A lost push leaves the header on "approve" and the next kept card undrawn (rules 8, 10). Fix: one
    cheap rev poll after a press, or a lost-push test.
-9. **gap-bulk: the bar can read finished while a retry runs** (website/src/bulkCard.js:63; reading + node).
-10. **gap-mail: owner-visible lines removed without asking** ("Passed ... to the agent" and two more), every
-    coding carry-on test deleted with no successor (tests/test_carry_on.py:215 is an empty class), and a turn
-    owed between the busy check and `_owe` may never drain (`general.py:1130`; reading).
+9. **gap-mail: owner-visible lines removed without asking** ("Passed ... to the agent" and two more); every coding
+   carry-on test deleted (tests/test_carry_on.py:215 is an empty class); a turn owed between the busy check and
+   `_owe` may never drain (`general.py:1130`; reading). gap-bulk: the bar can read finished while a retry runs
+   (website/src/bulkCard.js:63).
 
 ## Second roads, special cases, dead code
 
-- gap-page: `waits` decided twice (chatlog.py:2040 vs :2020 / `cardrow.waiting`); `component()` (:366) repeats the
-  page's logic with a `shell_act` case; no reader yet. Dead: `applySince` import (GeneralWorkspace.jsx:33),
-  `waiting` / `forget` (chatStore.js:90-91).
-- gap-bulk: tabs re-inferred from `kind == 'post'` (agenttools.py:1395); `Went` duplicates the review's Status
+- gap-page: `waits` decided twice (chatlog.py:2040 vs :2020); `component()` (:366) repeats the page's logic with a
+  `shell_act` case. Dead: `applySince` (GeneralWorkspace.jsx:33), `waiting` / `forget` (chatStore.js:90-91).
+- gap-bulk: tabs re-inferred from `kind == 'post'` (agenttools.py:1395); `Went` duplicates Status
   (bulkcard.py:76); `GET /api/reviews/batch/{key}` (server.py:5830) has no caller.
-- gap-small: "read once" is twice (`shellgate.py:714,720` after `gate.py:344`); dead `plural`, `BriefLine`,
-  `textOf` (GeneralWorkspace.jsx:59,64,83) and website/src/BriefLine.jsx; `scopes.default_scope` (scopes.py:298)
-  ignores its argument.
+- gap-small: "read once" is twice (shellgate.py:714,720); dead `plural`, `BriefLine`, `textOf`
+  (GeneralWorkspace.jsx:59,64,83), BriefLine.jsx; `scopes.default_scope` (scopes.py:298) ignores its argument.
 - gap-mail: checkback.py:73 keeps its own full-house rule; dead `turnend` import (checkback.py:12), `wrapper_of`
   (ingest.py:16), eight WHY codes (ingest.py:2367), `origin.heard` (origin.py:471).
-- gap-turns: dead `proposals.collect` / `strip` / `MARK`, `'draft.reply'` and `'summary.report'` (aiusage.py:28).
+- gap-turns: dead `proposals.collect` / `strip` / `MARK`; `'draft.reply'`, `'summary.report'` (aiusage.py:28).
 
 ## Merge conflicts (`git merge --no-commit`, every pair, and each onto `7eb5b19`)
 
-- Source: only gap-small vs the head (finding 6). Every other pair and every other branch onto the head: clean.
-- Built bundle: gap-small, gap-bulk and gap-page each rebuilt `taskuary/web/` (index.html + ~63 hashed assets);
-  any two of them conflict there. Rebuild once after the last merge, never resolve by hand.
-- Clean is not safe: bulk + mail + turns + page onto the head merges clean and fails 72 (finding 5 and the rest).
-  Shared files with no textual clash: server.py (4 branches), general.py, store.py, terminal.py, chatlog.py (3 each).
+- Source: only gap-small vs the head (finding 6). Every other pair, and every other branch onto the head: clean.
+- Built bundle: gap-small, gap-bulk, gap-page each rebuilt `taskuary/web/` (index.html + ~63 hashed assets); any
+  two conflict there. Rebuild once after the last merge.
+- Clean is not safe: bulk + mail + turns + page onto the head merges clean and fails 72. Shared, no textual
+  clash: server.py (4 branches), general.py, store.py, terminal.py, chatlog.py (3 each).
 
-Order: gap-small (rebased), gap-page, gap-bulk after their fixes; gap-mail and gap-turns go back.
-Not done: the per-branch reruns on the head for mail, turns and page timed out; no on-screen recording was watched.
+Order: gap-small (rebased), gap-page, gap-bulk after their fixes; gap-mail and gap-turns go back. Not done:
+reruns of mail, turns and page alone on the head (timed out); no on-screen recording was watched.

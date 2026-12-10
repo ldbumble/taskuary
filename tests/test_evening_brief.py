@@ -121,7 +121,6 @@ class TheDayAsItWasTests(unittest.TestCase):
             _sent(s, rv, 'Corrected pack attached.')
         items = s.set_task_checklist(tid, ['Fix the headcount', 'Send the corrected pack'], 'agent')
         for i in items: s.tick_checklist_item(tid, i['id'], True, 'agent')
-        s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Corrected the pack and sent it', 'on_you': [], 'nothing_left': True}))
         ev = evening.collect(s, 8)
         assert not [p for p in ev['priorities'] if 'Headcount' in p], ev['priorities']
         row = next(r for r in ev['on_tasks'] if 'Headcount' in r)
@@ -191,8 +190,6 @@ class TheDayAsItWasTests(unittest.TestCase):
         s = MemoryStore()
         tid = s.create_task({'Title': 'Ask HN post', 'Kind': 'general', 'Status': 'open'}, 'owner')
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The post is set up.')
-        s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Set up the post', 'nothing_left': False,
-                                                                        'on_you': ['The post goes out only when you press the card']}))
         rv = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the agent proposes to post the Ask HN question',
                            'DraftText': json.dumps({'action': 'browser_act', 'what': 'post the Ask HN question'})})
         self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'you', 'while the card waits it is his move')
@@ -203,29 +200,6 @@ class TheDayAsItWasTests(unittest.TestCase):
         self.assertEqual((taskstate.standing(s, tid)['waits_on'], taskstate.state(s, s.get_task(tid))), (None, 'agentdone'),
                          'the header no longer reads "agent waiting on you"')
 
-    def test_a_step_the_agent_left_on_him_goes_with_the_card_it_names_never_kept_as_a_to_do(self):
-        """Walk 15 (R1): the turn's `on_you` is also written to the task's to-dos (general -> store.set_on_you); he dismissed the Publish card,
-        and the End-of-day report still read "to-dos left: Press the Publish card" beside "he turned down: Publish" - "still waiting on you".
-        What is left on him is one reading (taskstate.standing), and the to-dos say only the agent's own."""
-        from taskuary import general, rulebook, taskstate
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'Ask HN post', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        s.set_task_checklist(tid, ['Make the account'], 'agent')
-        s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The post is set up.')
-        on = ['Press the Publish card to post the Ask HN']
-        s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Set up the post', 'nothing_left': False, 'on_you': on}))
-        s.set_on_you(tid, on, 'assistant')
-        rv = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'post the Ask HN question',
-                           'DraftText': json.dumps({'action': 'browser_act', 'what': 'post the Ask HN question'})})
-        self.assertIn('waiting for your input: post the Ask HN question', evening.stands(s, s.get_task(tid), _ago(8)))
-        self.assertEqual(rulebook.agent_word(s, tid), 'on_you')
-        s.decide_review(rv, 'rejected', None, 'owner')
-        row = evening.stands(s, s.get_task(tid), _ago(8))
-        self.assertNotIn('Press the Publish card', row)
-        self.assertNotIn('to-dos left', row, 'an unticked to-do is no work left: the brief reads where the task stands (walk 17, K3)')
-        self.assertIn('he turned down: post the Ask HN question', row)
-        self.assertNotEqual(rulebook.agent_word(s, tid), 'on_you', 'nor the rail and header read it as on him')
-
     def test_where_it_stands_is_the_cards_and_the_wait_never_the_agents_title(self):
         """Walk 16: after Dismiss the brief was told "TQ-0003 Ask HN post, awaiting Submit - agent done" and trusted the title; and a task whose
         sent reply asked Erin something read "agent done" the moment it went."""
@@ -234,7 +208,6 @@ class TheDayAsItWasTests(unittest.TestCase):
         tid = s.create_task({'Title': 'Ask HN post, awaiting Submit', 'Kind': 'general', 'Status': 'open',
                              'ThreadJson': json.dumps({'asking': 'Post an Ask HN question about the launch'})}, 'owner')
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The post is set up.')
-        s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Set up the post', 'nothing_left': False, 'on_you': []}))
         rv = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'post the Ask HN question',
                            'DraftText': json.dumps({'action': 'browser_act', 'what': 'post the Ask HN question'})})
         s.decide_review(rv, 'rejected', None, 'owner')
@@ -261,7 +234,6 @@ class TheDayAsItWasTests(unittest.TestCase):
         _sent(s, mail, 'Hi Gail')
         session_artifacts.view(s, tid, '{"title": "Hours"}')
         moved = s.create_task({'Title': 'Office move date', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        s.add_comment(moved, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Asked.'}))
         from taskuary import workerstate as ws
         ws.record(s, moved, 'sid1', 'input_needed', text='Is December 12 still the date?', source='api')
         from taskuary import concierge

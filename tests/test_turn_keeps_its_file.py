@@ -20,7 +20,6 @@ class TurnKeepsItsFile(unittest.TestCase):
         self.tid = self.s.create_task({'Title': 'Compare expense tools for Northwind', 'Kind': 'general'}, 'o')
         self.ses = general.GeneralSession(self.s, self.tid)
         self.ses.pick, self.ses.provider, self.ses.model = 'cli:claude', 'Claude Code', ''
-        p = mock.patch('taskuary.hooks.judge_ended', lambda *a, **k: None); p.start(); self.addCleanup(p.stop)
 
     def turn(self, ask, writes):
         "One turn whose agent writes `writes` {name: text} into the task's outputs folder, as a CLI with hands does."

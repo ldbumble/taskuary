@@ -80,7 +80,6 @@ def test_a_turn_that_only_listed_a_step_for_him_reads_the_same_on_the_rail_as_in
     s = MemoryStore()
     tid = s.create_task({'Title': 'Lease summary', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The lease lets either side break it after a year.')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Summarised the lease', 'on_you': ['Confirm which party holds the break'], 'nothing_left': False}))
     live = {'taskId': tid, 'agent': 'assistant', 'sid': 'g1', 'mode': 'assistant', 'waiting': True, 'state': 'parked', 'line': '', 'tail': []}
     assert taskstate.state(s, s.get_task(tid), session={**live, 'alive': True}) == 'blocked'
     row = funnel.from_agents(s, live_state=[live])[0]

@@ -97,7 +97,7 @@ Tools come in three layers, **the same on every road**: his own CLIs over MCP an
 1. **Feeding.**
    - One catalogue, a short list up front, the rest found at once - as the best harnesses defer tools behind a search (the owner,
      2026-12-09: "anything already connected the agent should know in really short list. it can look into it more what tools are
-     available if it needs it"). Whole up front: the core (CORE: show, propose, ask_owner, end_turn, find_tools, search_messages), the
+     available if it needs it"). Whole up front: the core (CORE: show, propose, ask_owner, find_tools, search_messages), the
      browser and hand_over where the task has the browser, and the tools of a connection the task is about (agenttools.own_systems).
      Everything else is one line of find_tools' `query` (agenttools.roster): each connected service with the names of its tools, and
      Taskuary's other tools by name.
@@ -125,7 +125,7 @@ Further rules for tools:
 - **The browser is a real tool**: open, read, fill, click, upload. Each act answers with what the page actually holds
   afterwards, so a field that did not take is in its answer. No driving a browser program through a shell.
 - **Where the browser stands is one fact** (`browserview.pane`, 2026-12-09): open or not, and on his screen or not. His view
-  draws by it and every browser, hand_over and end_turn answer says it; no tool claims he sees a page. The pane shows
+  draws by it and every browser and hand_over answer says it; no tool claims he sees a page. The pane shows
   while the browser is open on a page, until his Hide (kept for the task; a step handed to him is shown all the same).
   A browser lives as long as its task's work - closed with its session, never at a turn's end.
 - **What the owner is shown as done is built from records.** The agent's own words stay its own and are never

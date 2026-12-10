@@ -40,8 +40,7 @@ class TheList(unittest.TestCase):
         self.brain = Brain()
         for p in [mock.patch.object(general.llm_mod, 'build_llm', side_effect=lambda *a, **k: self.brain),
                   mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli', 'label': 'Claude Code', 'model': ''}]),
-                  mock.patch('taskuary.agents.ready_brains', return_value=['claude']),
-                  mock.patch('taskuary.hooks.judge_ended', lambda *a, **k: None)]:
+                  mock.patch('taskuary.agents.ready_brains', return_value=['claude'])]:
             p.start(); self.addCleanup(p.stop)
         self.addCleanup(self.end)
 

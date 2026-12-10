@@ -50,7 +50,6 @@ def _world(s, met=True):
         return json.loads(r['content'][0]['text'])
     a = agent('propose', kind='email', to=['erin@northwind.example'], subject='Portal', text='Hi Erin - the portal is live Monday. Alex')
     b = agent('propose', kind='post', network='linkedin', text='The ledger portal is live.')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Set up for your press.', 'on_you': [], 'nothing_left': met}))
     return tid, [a.get('review_id') or a.get('review'), b.get('review_id') or b.get('review')]
 
 

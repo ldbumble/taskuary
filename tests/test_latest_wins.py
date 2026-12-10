@@ -89,7 +89,7 @@ def test_withdraw_by_its_marker_and_by_the_cli_door():
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
     # ...the marker's own road: his line sets a draft older than it aside as it is heard (proposals.set_aside_drafts) - held off here, so the
     # marker is what settles it
-    with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer), mock.patch('taskuary.hooks.judge_ended'), \
+    with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer), \
             mock.patch('taskuary.proposals.set_aside_drafts', return_value=[]):
         reply = sess.send_prompt('so withdraw it')
     assert 'TASKUARY-WITHDRAW' not in reply and s.get_review(rid)['DecideNote'] == wrapup.WITHDRAWN + 'wrong month'
@@ -221,7 +221,7 @@ def test_a_withdraw_marker_never_takes_back_the_letter_its_own_turn_wrote():
         assert wrapup.agent_reply(s, tid, 'Hi Gail, the November list is attached. Alex', 'assistant')['review_id'] == rid
         return f"[[TASKUARY-WITHDRAW which=rv{rid}: replaced by the new letter]]\nThe reply is drafted for your Send.\n{summ}"
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-    with mock.patch.object(general.llm_mod, 'build_llm', return_value=turn), mock.patch('taskuary.hooks.judge_ended'), \
+    with mock.patch.object(general.llm_mod, 'build_llm', return_value=turn), \
             mock.patch('taskuary.proposals.set_aside_drafts', return_value=[]):
         sess.send_prompt('the November one, please')
     assert s.get_review(rid)['Status'] == 'pending', 'the card it just wrote still stands'

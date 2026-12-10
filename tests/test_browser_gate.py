@@ -1311,7 +1311,6 @@ def test_a_post_that_went_up_is_never_read_stopped_without_finishing_whichever_r
     def ends(s, tid, rid):
         next_second()                                    # ...its end comes after the act, by the clock the store keeps (seconds)
         s.audit('review', rid, general.TOLD, 'taskuary')
-        s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Opened Reddit', 'nothing_left': False}))
         cardqueue.turn_over(s, tid)
     said = lambda s, rid: card.view(s, s.get_review(rid))
     want = f'Posted on X - {link}. Its picture is not on it.'
@@ -1358,7 +1357,6 @@ def test_a_card_is_done_when_its_agent_ends_with_the_goal_met_never_when_it_leav
     def ends(rid, met):
         next_second()                                    # ...its end comes after the act, by the clock the store keeps (seconds)
         s.audit('review', rid, general.TOLD, 'taskuary')
-        s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Checked the post', 'nothing_left': met}))
         cardqueue.turn_over(s, tid)
     for met in (True, False):
         rid, post = _x_card(s, tid, words); _pressed(s, rid, post)

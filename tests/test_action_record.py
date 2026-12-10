@@ -499,7 +499,6 @@ def test_a_press_with_nothing_after_it_never_wakes_its_agent_and_is_said_once_in
     s = MemoryStore()
     tid = s.create_task({'Title': 'Reply to Gail', 'Kind': 'general', 'Status': 'open'}, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Drafted the reply to Gail.')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Drafted the reply to Gail.'}))
     kept = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'reply'})
     time.sleep(1.1); s.decide_review(kept, 'approved', '{}', 'owner')   # the sleep is the point: the press is stamped a whole second after its card
     with mock.patch.object(general, 'to_agent') as to:

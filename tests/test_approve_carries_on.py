@@ -1060,30 +1060,6 @@ class ASendIsSaidByItsCard(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.tid = self.s.create_task({'Title': 'Reply to Gail', 'Kind': 'general', 'Status': 'open'}, 'owner')
 
-    def test_a_send_with_no_then_starts_no_turn_whatever_its_turn_said_and_one_with_then_wakes_it(self):
-        """d6e6a670a trimmed end_turn's after_press text and every Send woke the agent to say it went: whether a press wakes is now the card's
-        own `then` or its job left unmet (card.unmet), never an after_press word in the turn's summary - a summary that still says one wakes nobody."""
-        rid, step = sent_card(self.s, self.tid), sent_card(self.s, self.tid, 'tell Ray the date is fixed')
-        self.s.add_comment(self.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'drafted it', 'after_press': 'send'}))
-        with mock.patch.object(general, 'to_agent', return_value='told') as told:
-            for busy in (True, False):
-                with mock.patch.object(general, 'at_work', return_value=busy):
-                    self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=rid), '', f'at work: {busy}')
-            told.assert_not_called()
-            self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=step), 'told')    # ...a step of its own follows
-        self.assertNotIn('after_press', agenttools.TOOLS['end_turn'][1] + json.dumps(agenttools.TOOLS['end_turn'][2]) + selfclose.SUMMARY_LINE)
-
-    def test_a_summary_silent_on_its_job_is_unknown_and_its_send_wakes_nobody(self):
-        """Locked rule 3 wakes the agent at his press where its last turn said its job is unmet (card.unmet). A turn that said nothing of it said
-        neither: its summary keeps no nothing_left, and his Send wakes nobody. end_turn itself cannot leave it out."""
-        _text, summ = selfclose.summary_marker('Drafted.' + selfclose.SUMMARY_OPEN + json.dumps({'did': 'Drafted the reply'}) + selfclose.SUMMARY_CLOSE)
-        self.assertNotIn('nothing_left', summ)
-        self.s.add_comment(self.tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summ))
-        with mock.patch.object(general, 'to_agent', return_value='told') as told, mock.patch.object(general, 'at_work', return_value=False):
-            self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=sent_card(self.s, self.tid)), '')
-        told.assert_not_called()
-        self.assertIn('nothing_left', agenttools.TOOLS['end_turn'][2]['required'])
-
     def test_a_send_never_answers_a_question_its_agent_asked(self):
         """Walk 20: a reply card to a vendor and ONE question on what headcount to share, in the same turn - his words sent to someone else are
         not his answer to it. Only his answer closes a question (a question comes alone - the owner, 2026-11-30)."""

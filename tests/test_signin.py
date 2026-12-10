@@ -1229,7 +1229,6 @@ def test_a_sign_up_never_sends_a_code_to_an_inbox_nobody_reads():
     signin.save(s, 'lienlens.example', 'alex+canvas@northwind.example', PW, by='taskuary', task=tid)     # an account on a site, not an inbox
     page, typed, sent = UpPage('https://www.canvas.example/signup', user=made), [], []
     page.fields_ = [{'k': 'email', 't': 'email', 'v': made}]
-    selfclose._MARKS.pop(int(tid), None)
     ok, said = signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
     assert not ok and not typed and not sent and made in said and 'reach nobody' in said, said
     asked = [q['question'] for r in proposals.asks_waiting(s, tid) for q in proposals.asks_of(proposals._draft(r))]

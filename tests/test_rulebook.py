@@ -227,8 +227,6 @@ def test_a_finished_agent_whose_turn_only_listed_a_step_for_him_reads_done_on_th
     f = Factory(s)
     t = f.task(title='Friday budget review', kind='general')
     s._exec("INSERT INTO worker_event (TaskId, Sid, Kind, Text, CreatedAt) VALUES (?, 's1', 'turn_end', 'Marked the reply not needed.', ?)", (t, at(h=1)))
-    s.add_comment(t, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Marked the reply not needed', 'on_you': ['Move the invite to 2 pm Friday'],
-                                                                'nothing_left': False}))
     it = {'key': f'agent:{t}', 'kind': 'agentdone', 'lane': 'done', 'tid': t}
     with mock.patch('taskuary.origin.keeps_him', return_value=None):
         assert taskstate.standing(s, t)['waits_on'] is None

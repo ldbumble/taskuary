@@ -1128,12 +1128,10 @@ def test_for_you_to_do_stays_on_the_turn_that_wrote_it_and_is_not_said_again():
     s, tid = world()
     conversation.hear(s, tid, turn=True)
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The vendor form is ready.')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, j.dumps({'about': 'the form', 'did': 'filled it', 'on_you': ['Sign the vendor form']}))
     first = [x for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn'][0]
     assert first.get('on_you') and first['summary']['on_you'] == ['Sign the vendor form']
     general.wait_line(s, tid, 'Signed', line_id='l-2'); conversation.hear(s, tid, ['l-2'], turn=True)
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Thanks - filed.')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, j.dumps({'about': 'the form', 'did': 'filed it', 'on_you': ['Sign the vendor form']}))
     turns = [x for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn']
     assert [bool(t.get('on_you')) for t in turns] == [True, False], 'kept on its own turn; the same words not said again'
 
@@ -1314,7 +1312,6 @@ def test_a_turn_that_asks_him_carries_no_try_again_under_its_question():
     s, tid = world()
     conversation.hear(s, tid, turn=True)
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The price page did not load. Should I put the estimate in as a placeholder, or wait?')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Looked up the price', 'on_you': [], 'retry': True}))
     out = chatlog.read(s, tid)['items']
     turn = lambda: next(x for x in out if x['kind'] == 'turn')
     assert (turn().get('summary') or {}).get('retry'), 'the summary asked for it'
@@ -1333,7 +1330,6 @@ def test_a_turn_that_left_steps_on_him_carries_no_try_again():
         s, tid = world()
         conversation.hear(s, tid, turn=True)
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Half the ledger checks could not run. The fix is saved on this task; once you apply it, I go on.')
-        s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Checked the ledger', 'nothing_left': False, 'on_you': on_you, 'retry': True}))
         out = chatlog.read(s, tid)['items']
         chatlog.beside(s, tid, out, False, None)
         return next(x for x in out if x['kind'] == 'turn').get('summary') or {}
@@ -1836,7 +1832,7 @@ def _filed(road, events, handed, summary=True):
         for e in events: chatlog.feed(s, tid, sess.sid or '', road, e)
         selfclose.take_marks(tid)
         if summary: selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'about': 'Erin asked for one agenda across her calendars.', 'did': DID}))
-        with mock.patch('taskuary.hooks.judge_ended'): sess._file(handed, [], time.time())
+        sess._file(handed, [], time.time())
     finally: sess.close()
     return chatlog.read(s, tid, 'summary')['items'][-1]
 

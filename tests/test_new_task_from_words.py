@@ -253,7 +253,5 @@ def test_a_task_its_agent_finished_is_never_the_work_new_words_join():
     import json as _json
     s = MemoryStore()
     done = s.create_task({'Title': 'Remember who signs training', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-    s.add_comment(done, 'assistant', general.SUMMARY_TYPE, _json.dumps({'did': 'Kept it.', 'nothing_left': True}))
     with triage_reads(done): assert ingest.same_work(s, 'Get the Trainly course approved') is None
-    s.add_comment(done, 'assistant', general.SUMMARY_TYPE, _json.dumps({'did': 'Started.', 'on_you': ['Pick a vendor']}))
     with triage_reads(done): assert ingest.same_work(s, 'Get the Trainly course approved') == done

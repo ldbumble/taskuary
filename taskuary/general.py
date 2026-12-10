@@ -1130,8 +1130,9 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     if said and not brief: events.note(store, tid, said)
     from .agenttools import front
     if not (event or pressed) and front(store, tid): return 'kept'
-    # ...A START STILL COMING UP (its session not yet there) opens on the task with everything on it, this too: never a second start beside it
-    if event and sess is None and int(tid) not in _STARTING and starting(store, tid): return _owe(store, tid, brief=brief) if brief else 'told'
+    # ...A START STILL COMING UP (its session not yet there) opens on the task with everything on it, this too: never a second start beside
+    # it - owed, so that start's end hands over whatever it did not take (run_owed), and nothing where it took it all
+    if event and sess is None and int(tid) not in _STARTING and starting(store, tid): return _owe(store, tid, brief=brief)
     # ...a task a stranger STARTED keeps them by the box with the rest (waitroom: held_stranger), never in a turn it would refuse - on his own
     # task one who joined never holds back Taskuary's word of his own press (the Codex walk, 2026-11-19: Push's hand-back sat unheard)
     if sess is not None and hasattr(sess, 'send_prompt') and not _asking(store, sess) and not origin.keeps_him(store, tid):

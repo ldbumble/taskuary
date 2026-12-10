@@ -2459,6 +2459,8 @@ def queued_turn(store, tid, said: str = '') -> str:
     from . import general
     # ...under its card or its question nothing starts (locked rule 3): the press that settles it wakes it on what came under it (verdicts.told)
     if asked(store, tid): return ''
+    # ...and what a turn since took already (a start that opened on it, a line of his that began one) is owed no more: no turn is begun to say nothing
+    if not said and not general._unheard(store, tid): return ''
     return general.to_agent(store, tid, said, 'router', event=True)
 
 

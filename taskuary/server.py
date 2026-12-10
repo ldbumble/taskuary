@@ -798,6 +798,7 @@ class DecideBody(BaseModel):
     steps: list[int] | None = None   # a turn's held steps pressed as one card: this one first, the rest in order (shellgate.approve_steps)
     shown: dict | None = None        # the card as the page drew it - an action's proposal, a letter's {to}: the press runs only that (press_review)
     always: bool = False             # "Always approve this step": a routine's write card, run now and unpressed from then on (verdicts.decide)
+    behind: bool = False             # answer once the act's claim is written; what the far side says lands on the card (decide)
 class CodeBody(BaseModel):
     repo: str | None = None; agent: str | None = None
     model: str | None = None; instruction: str | None = None
@@ -2983,8 +2984,8 @@ def _assistant_payload(task_id: int, session=None):
     from .readonce import once
     with once():
         on_cards = outputs.on_cards(store, task_id)
-        made = [{**o, 'by': by.get(o['path']) or at_turn(o.get('at'))} for by in [outputs.made_by(task_id)] for o in outputs.made(store, task_id) if o.get('name') not in on_cards]
-        versions = [o for o in outputs.turn_versions(task_id) if o.get('name') not in on_cards]
+        made = [{**o, 'by': by.get(o['path'])} for by in [outputs.made_by(store, task_id)] for o in outputs.made(store, task_id) if o.get('name') not in on_cards]
+        versions = [o for o in outputs.turn_versions(store, task_id) if o.get('name') not in on_cards]
     # ...every other card stands where the chat's log put it (chatlog.advance): the payload names no turn for one
     return {'messages': messages,
             'cards': cards,
@@ -2994,7 +2995,7 @@ def _assistant_payload(task_id: int, session=None):
             'waiting': kept,
             'demo': demo.enabled(),          # the demo's turns are written in advance: no AI to connect, so no banner asking for one
             # the files the agent made for this task (outputs.py): listed on the canvas, and a chip where an answer names one
-            # ...by the turn that wrote it where that turn kept it (outputs.made_by), else by when it was made
+            # ...by the turn that wrote it (outputs.made_by: its stored row) - one no turn wrote is under none, never guessed from its clock
             # ...never a file a card carries: it is drawn on that card (outputs.on_cards); nor one he attached, until a turn writes it (outputs.made)
             # ...AND A FILE IS DRAWN IN THE CHAT ONLY WHERE `show` HANDED IT OVER, at that step (the owner's live task, 2026-11-25: "it should work
             # through what it needs and action cards, not a bunch of artifacts"); this list is the task's files
@@ -3057,20 +3058,28 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
     if demo.enabled(): demo.scene_opened(store, task_id)          # ...the one scripted scene, where it was asked for: it starts once its chat is open
     return _chat_read(task_id, level, rev)
 
+CHAT_KEPT = 15.          # seconds a chat's name answers its poll on the stamp alone (_chat_read)
+
 def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
     """WHAT THE TASK'S CHAT IS DRAWN FROM, ONE READ OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not
     be?"): its transcript as the log keeps it (chatlog.serve) and everything the chat stands on beside it - the agent's state, its pick, the
     card it holds, its session (`chat`, _assistant_payload) - under one name, `rev`: the log's (chatlog.stamp) and the state's. A poll naming
-    it while both still stand gets that name alone; changed, only what moved from the list it held (funnel_presentation.since)."""
+    it while both still stand gets that name alone; changed, only what moved from the list it held (funnel_presentation.since).
+    THE POLL THAT MOVED NOTHING IS THE STAMP'S ONE STATEMENT (design-gaps 3: it built the whole state, 28 statements, to compare a name):
+    the name this read answered is kept by the stamp it was read under (`_chat_names`), and a poll naming it while that stamp stands is
+    `same` with nothing else read. What no table and no session holds (a file on disk, an installed CLI) is read again after CHAT_KEPT s."""
     from . import chatlog, funnel_presentation
     from .readonce import once
     if (name := chatlog.stamp(store, task_id, level)) is None: raise HTTPException(404, 'task not found')
+    names = store.__dict__.setdefault('_chat_names', {})
+    if rev and (kept := names.get((task_id, level))) and kept[:2] == (name, rev) and time.monotonic() - kept[2] < CHAT_KEPT: return {'rev': rev, 'same': True}
     with once():
         # ...a poll's name checked first; a first read waits for the pass the writes before it queued (chatlog.serve), then reads the state
         chat = rev and _revisioned(_assistant_payload(task_id))
         if chat and rev == f"{name}~{chat['rev']}": return {'rev': rev, 'same': True}
         got = chatlog.serve(store, task_id, level or None, rev.split('~')[0])
         chat = chat or _revisioned(_assistant_payload(task_id))
+        if got['rev'] == name: names[(task_id, level)] = (name, f"{name}~{chat['rev']}", time.monotonic())
         got = {**got, 'chat': chat, 'rev': f"{got['rev']}~{chat['rev']}"}
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
@@ -5727,11 +5736,43 @@ def review_detach(rid: int, name: str):
 @app.post('/api/reviews/{rid}/decide')
 def decide(rid: int, body: DecideBody):
     "The desk's press on review `rid` - the one press road every surface takes (card.press -> press_review) - with the card as it now IS (card.view)."
-    out = press_review(store, rid, body)
     from . import card, chatlog
+    out = _press_behind(rid, body) if body.behind else press_review(store, rid, body)
     # ...and its card's row as the chat now serves it, under the task's `n` (chatlog.pressed_row): the page settles that row and reads nothing again
     if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv); out['row'] = chatlog.pressed_row(store, rv, out['view'])
     return out
+
+
+_BEHIND_LOCK = threading.Lock()
+_BEHIND = {}        # review -> the Event of its press still running behind an answer (_press_behind): a second press joins it, never runs it again
+
+def _press_behind(rid: int, body: DecideBody):
+    """HIS PRESS NEVER WAITS ON THE FAR SIDE (design-gaps 3: a Send held the request for the provider's whole answer). The same one road
+    (press_review), on its own thread: every refusal before the act - stale, moved, a bad card - is this answer, exactly as ever; once the
+    act's claim is on the record (store.outside) the answer is `working`, the card reads pressed (card.view: its stored claim), and what
+    came of it is written by the press as it finishes and pushed as every write is. A second press while it runs does nothing (locked
+    rule 2); a restart under it finds the stored claim, as under any send (store: an abandoned claim reads unknown, never sent again)."""
+    from .store import LEFT
+    with _BEHIND_LOCK:
+        if rid in _BEHIND: return {'ok': True, 'working': True, 'status': (store.get_review(rid) or {}).get('Status')}
+        left = _BEHIND[rid] = threading.Event(); box = {}
+    def run():
+        LEFT.set(left)
+        try:
+            with request_reads(): box['out'] = press_review(store, rid, body)
+        except BaseException as e:
+            box['error'] = e
+            if left.is_set() and not box.get('answered'): logger.warning(f'rv{rid}: its press failed behind its answer - {e}')
+        finally:
+            with _BEHIND_LOCK: _BEHIND.pop(rid, None)
+            box['done'] = True; left.set()
+    threading.Thread(target=run, daemon=True, name=f'press-{rid}').start()
+    left.wait()
+    if box.get('done'):
+        if 'error' in box: raise box['error']
+        return box['out']
+    box['answered'] = True
+    return {'ok': True, 'working': True, 'status': (store.get_review(rid) or {}).get('Status')}
 
 
 def press_review(st, rid: int, body: DecideBody):
@@ -7716,7 +7757,12 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
         except Exception as e: logger.debug(f'the walk peek did not ride along: {e}')
     # ...AND THE TASK THE MOVE PUT ON THE TABLE IS ON SCREEN (assistant_seen, `seen` saying so): a row the rail read ahead is opened by this
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
-    if str(tid := (out.get('item') or {}).get('tid') or '').isdigit(): assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
+    # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload, as a start's answer carries it - execute_operation): the page asked
+    # for it as a request of its own behind every move, 81 statements beside the move's own (design-gaps 3)
+    if str(tid := (out.get('item') or {}).get('tid') or '').isdigit():
+        assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
+        try: out['open'] = _open_read(int(tid))
+        except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
     # ...and with none, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
     return _encoded({**out, 'pile': pile, **({} if pile else {'wrote': live_bus.wrote()})})
 

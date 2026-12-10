@@ -92,25 +92,28 @@ def raised(store, tid, rid, call=None) -> bool:
     return True
 
 
-def held(store, tid, rid) -> str | None:
-    "What the row says of the call that raised card `rid`: waits (this process's), gone (an older one's, or its wait ended), answered - None: no call raised it."
-    if not (r := row(store, tid, rid)) or not r.get('Held'): return None
+def held(store, tid, rid, r=...) -> str | None:
+    """What the row says of the call that raised card `rid`: waits (this process's), gone (an older one's, or its wait ended), answered - None:
+    no call raised it. `r`: its row as a press already read it (verdicts._pressed reads it once)."""
+    if not (r := row(store, tid, rid) if r is ... else r) or not r.get('Held'): return None
     return GONE if r['Held'] == WAITS and r.get('Boot') != BOOT[0] else r['Held']
 
 
-def holding(store, tid, rid) -> bool:
+def holding(store, tid, rid, r=...) -> bool:
     "Does a call wait at card `rid` now? His press is then that call's answer, and nobody is woken for it."
-    return held(store, tid, rid) == WAITS
+    return held(store, tid, rid, r) == WAITS
 
 
-def answer(store, tid, rid) -> str | None:
+def answer(store, tid, rid, r=...) -> str | None:
     """His press (or his no, his line, a take-back) settles card `rid`: its row reads answered, in the write that settles its review. -> what it
     read before: waits - the call at it hears what came of it; gone - no call waits, its agent is woken ONCE (this write is that once);
-    None or answered - nobody is told again."""
+    None or answered - nobody is told again. `r`: its row as the press read it - written only while it still reads so, else read again."""
     with store.lock:
-        if (was := held(store, tid, rid)) in (WAITS, GONE):
-            store.cx.execute('UPDATE chatlog SET Held=?, Rev=Rev+1 WHERE Id=?', (ANSWERED, row(store, tid, rid)['Id'])); store.cx.commit()
-            _poke(store, tid)
+        for r in (r, ...):
+            if r is ...: r = row(store, tid, rid)
+            if (was := held(store, tid, rid, r)) not in (WAITS, GONE): return was
+            if store.cx.execute('UPDATE chatlog SET Held=?, Rev=Rev+1 WHERE Id=? AND Held=?', (ANSWERED, r['Id'], r['Held'])).rowcount: break
+        store.cx.commit(); _poke(store, tid)
     return was
 
 

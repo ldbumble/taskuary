@@ -308,7 +308,7 @@ def file_turn(store, tid: int, trace: list, line: str, why: str = '') -> int:
     wrote = []
     if (t0 := next((e.get('at') for e in trace[:1] if e.get('type') == 'start'), None)):
         from . import outputs
-        try: wrote = [f['path'] for f in outputs.keep_turn(tid, rid, float(t0))]
+        try: wrote = [f['path'] for f in outputs.keep_turn(store, tid, rid, float(t0))]
         except Exception as e: logger.debug(f'task {tid}: the files of the cut turn were not kept with it - {e}')
     # ...AND IT IS AN EVENT ON THE TASK (events.py): the turn after it hears that its ask is still owed, why it stopped, what it did and made
     from . import chatlog, events

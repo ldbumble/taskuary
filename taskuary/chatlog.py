@@ -1813,15 +1813,10 @@ def _queue(ref, k: tuple, whole: int) -> None:
 _SOON_RUN = threading.Condition()
 _SOON_ON = [None]                                 # id() of the store the worker is advancing right now
 _SOON_LEFT = set()                                # (store id, task) of the jobs taken off _SOON and not yet done
-_WANT: dict = {}                                  # (store id, task) -> how many reads wait on its pass (written)
 def _take():
-    """The next job: one a read waits on first (written - his open of a task waited behind every other task's pass the agents at work had
-    queued, his live app 2026-12-10), else the oldest. A task whose card one call is still filing is left queued: its end (filing) wakes
-    this, and its pass is the press's one pass."""
+    "The oldest job. A task whose card one call is still filing is left queued: its end (filing) wakes this, and its pass is the press's one pass."
     with _SOON_LOCK, _SOON_RUN:
-        ks = [k for k in _SOON if k not in _FILING]
-        if not ks: return None
-        k = next((k for k in ks if k in _WANT), ks[0])
+        if (k := next((k for k in _SOON if k not in _FILING), None)) is None: return None
         _SOON_LEFT.add(k); return k, _SOON.pop(k)
 def _soon_loop() -> None:
     while True:
@@ -1848,17 +1843,15 @@ def settled(timeout: float = 5.) -> bool:
     end = time.time() + timeout
     while busy() and time.time() < end: time.sleep(0.01)
     return not busy()
-def written(store, tid: int, timeout: float = 3.) -> None:
-    """A READ SERVES WHAT WAS WRITTEN (one transcript, pass 2): what the writes before it queued for task `tid` (advance_soon) is written by the
-    worker first - waited for here, never written by the read. Up to `timeout`; never on the worker's own thread."""
+def owed(store, tid: int, timeout: float = 3.) -> None:
+    """A FIRST READ SERVES WHAT WAS WRITTEN, AND WAITS BEHIND NO OTHER TASK (design-gaps 3: it waited up to 3 s on the one worker every task's
+    pass shares): the pass the writes before it queued for task `tid` and the worker has not reached is run here, as that one pass; one the
+    worker is at is waited for. Never on the worker's own thread, never a pass a call is still filing."""
     k = (id(store), int(tid))
     if threading.current_thread() is _SOON_T[0]: return
-    with _SOON_LOCK: _WANT[k] = _WANT.get(k, 0) + 1
-    try:
-        with _SOON_RUN: _SOON_RUN.wait_for(lambda: k not in _SOON and k not in _SOON_LEFT, timeout)
-    finally:
-        with _SOON_LOCK:
-            if (n := _WANT.pop(k) - 1): _WANT[k] = n
+    with _SOON_LOCK: job = None if k in _FILING else _SOON.pop(k, None)
+    if job: _job(store, int(tid), job[2])
+    with _SOON_RUN: _SOON_RUN.wait_for(lambda: k not in _SOON_LEFT, timeout)
 def let_go(store, timeout: float = 10.) -> None:
     """Before `store` closes: what the worker was told of it is dropped, and a job at work on it is waited for - nothing reads it after."""
     with _SOON_LOCK:
@@ -1958,15 +1951,6 @@ def rest(store, tid: int) -> None:
         else: turnend.unowned(store, tid)
 
 
-def _unput(store, tid: int) -> bool:
-    "Does a card on his screen on task `tid` (cardqueue's head, as advance puts it) have no row in the log yet?"
-    from . import cardqueue
-    q = cardqueue.state(store, tid)
-    if not (rids := [u['rids'][0] for u in q['units'] if u['rids'] != [cardqueue.LAND] and not set(u['rids']) & q['queued']]): return False
-    with store.lock: keys = {r['Key'] for r in store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card'", (int(tid),))}
-    return any(f'r:{r}' not in keys for r in rids)
-
-
 def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     """What the page draws for task `tid`: the log's items, in its one order, each turn at its level, and beside them what waits by the box,
     what the agent asks, the line of cards and the hold. A task with nothing in the log yet shows what the log has; what waits is never also
@@ -1978,11 +1962,10 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # read first, as the read finds it
     hold_ = origin.hold(store, tid)
     at_work, ending, w = _at_work(store, tid, hold_)
-    # ...SERVED AS WRITTEN: a first read waits for the pass the writes before it queued (written - it waits, it writes nothing), and A POLL THAT
-    # FINDS A CARD ON HIS SCREEN WITH NO ROW YET WAITS FOR IT (the real-data walk, 2026-12-08: a held step's card raised after its turn ended -
-    # the poll its write woke read "waiting for your input" from the review and no card from the log): the read that says it waits on him draws
-    # what he waits on, once the pass its write queued has put it
-    if not known or _unput(store, tid): written(store, tid)
+    # ...SERVED AS WRITTEN: a read has the pass the writes before it queued for this task (owed), never waiting behind another task's - a
+    # first read, and the poll a card's write woke (the real-data walk, 2026-12-08: it read "waiting for your input" from the review and no
+    # card from the log)
+    owed(store, tid)
     # ...and what the log holds is drawn as it is: a turn it holds at work while nothing works has either not begun yet (nothing of it drawn until
     # it has) or was left by a process that is gone - over (rest writes it so)
     # ...named BEFORE it is read: a write between the two leaves the page a name older than what it holds, and its next poll reads again

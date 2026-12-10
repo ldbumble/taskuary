@@ -420,44 +420,56 @@ class _null:
     def __exit__(self, *a): return False
 
 
+def _one(store, llm=None):
+    """A MOVE IS ONE TRANSACTION (store.one_write; design-gaps 3: Next committed 7 times, Back 6): the read of the row it leaves, its badge,
+    its line in the chat and the walk's place land at once or not at all. Never around a model's answer: the store's lock is held throughout."""
+    return store.one_write() if llm is None and hasattr(store, 'one_write') else _null()
+
+
 def next(store, from_key: str = None, actor: str = 'owner', press: str = None, read=(), llm=None, effect: bool = True, rows: list = None) -> dict:
     """The row directly below the one the page had on screen (`from_key`; with none, the stored one), after the effect of leaving it.
     A key no longer on the rail still resolves - through the stored place. At the bottom: item None, ended. Pressed again there with nothing
     new below, the same end answer and no new line. `read`: rows the owner was reading on a page over the table (the Reports page, 2026-10-30)."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        # `rows`: the line a close already holds (leave) - a press never waits on a rail build (2026-11-09)
-        st, rows = state(store), (list(rows) if rows is not None else _rows(store))
-        frm = from_key or st.get('on')
-        if not frm and not st.get('ended'):
-            out = start(store, actor, llm=llm)
-            return _remember(press, out)
-        place = (_tuple(st.get('first')), _tuple(st.get('last'))) if not frm else place_of(store, frm, st, rows)
-        if place is None or place[1] is None:
-            logger.debug(f'railwalk: {frm} has no place - the walk starts at the top')
-            return _remember(press, start(store, actor, llm=llm))
-        dock = _dock(store, actor)
-        gone = _effect(store, st, rows, frm, actor, dock) if effect and frm else []
-        for k in read or ():
-            row = find(rows, k)
-            if row is not None:
-                try: funnel.settle(store, row['key'], 'surfaced', actor, read=True, thread=row.get('thread') or []); gone.append(row['key'])
-                except Exception as e: logger.debug(f'railwalk: {k} on the page over the table was not read - {e}')
-        # ...what was read has left the rail: taken off the rows in hand, never the whole rail rebuilt to see it gone
-        if gone: rows = [r for r in rows if r['key'] not in set(gone)]
-        ln = line(rows)
-        n = _below(ln, place[1], skip=members_of(frm))
-        if n is None:
-            was_end = st.get('ended') and not frm
-            st.update(ended=True, on=None, members=[], first=list(place[0]), last=list(place[1]), kind='none')
-            _write(store, st)
-            return _remember(press, _answer(store, st, rows, {**_end(store, st, rows, actor, record=not was_end), 'read': gone}))
-        item = as_item(store, _batch(store, ln, n, True))
-        _put(st, item, rows)
+        # ...its writes one transaction (_one); the answer's own reads (the walk beside it, _answer) come after its commit
+        with _one(store, llm): out = _next(store, from_key, actor, read, llm, effect, rows)
+        return _remember(press, out if isinstance(out, dict) else _answer(store, *out))
+
+
+def _next(store, from_key, actor, read, llm, effect, rows):
+    "`next`'s move: (the walk's state, the rail with the move in it, what it says) - or the whole answer, where the walk started instead."
+    # `rows`: the line a close already holds (leave) - a press never waits on a rail build (2026-11-09)
+    st, rows = state(store), (list(rows) if rows is not None else _rows(store))
+    frm = from_key or st.get('on')
+    if not frm and not st.get('ended'):
+        return start(store, actor, llm=llm)
+    place = (_tuple(st.get('first')), _tuple(st.get('last'))) if not frm else place_of(store, frm, st, rows)
+    if place is None or place[1] is None:
+        logger.debug(f'railwalk: {frm} has no place - the walk starts at the top')
+        return start(store, actor, llm=llm)
+    dock = _dock(store, actor)
+    gone = _effect(store, st, rows, frm, actor, dock) if effect and frm else []
+    for k in read or ():
+        row = find(rows, k)
+        if row is not None:
+            try: funnel.settle(store, row['key'], 'surfaced', actor, read=True, thread=row.get('thread') or []); gone.append(row['key'])
+            except Exception as e: logger.debug(f'railwalk: {k} on the page over the table was not read - {e}')
+    # ...what was read has left the rail: taken off the rows in hand, never the whole rail rebuilt to see it gone
+    if gone: rows = [r for r in rows if r['key'] not in set(gone)]
+    ln = line(rows)
+    n = _below(ln, place[1], skip=members_of(frm))
+    if n is None:
+        was_end = st.get('ended') and not frm
+        st.update(ended=True, on=None, members=[], first=list(place[0]), last=list(place[1]), kind='none')
         _write(store, st)
-        # ...`read`: the rail rows this press read - the page took them off at the press, and puts back only what is not here (a read that
-        # failed), never on the strength of a rail built before it
-        return _remember(press, _answer(store, st, rows, {**_present(store, item, actor, picked=False, llm=llm, rows=rows), 'read': gone}))
+        return st, rows, {**_end(store, st, rows, actor, record=not was_end), 'read': gone}
+    item = as_item(store, _batch(store, ln, n, True))
+    _put(st, item, rows)
+    _write(store, st)
+    # ...`read`: the rail rows this press read - the page took them off at the press, and puts back only what is not here (a read that
+    # failed), never on the strength of a rail built before it
+    return st, rows, {**_present(store, item, actor, picked=False, llm=llm, rows=rows), 'read': gone}
 
 
 def back(store, from_key: str = None, actor: str = 'owner', press: str = None) -> dict:
@@ -465,19 +477,24 @@ def back(store, from_key: str = None, actor: str = 'owner', press: str = None) -
     no read, no mark, no badge (rule 3; the owner, 2026-10-30: "if you click back it's not read only next"). At the top, nothing moves."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        st, rows = state(store), _rows(store)
-        frm = from_key or st.get('on')
-        ln = line(rows)
-        if not frm and st.get('ended') and st.get('last'): n = _above(ln, _tuple(st['last']), inclusive=True)
-        else:
-            place = place_of(store, frm, st, rows) if frm else None
-            n = _above(ln, place[0]) if place else None
-        if n is None:
-            return _remember(press, _answer(store, st, rows, {'item': None, 'say': '', 'options': [], 'chips': [], 'top': True}))
-        item = as_item(store, _batch(store, ln, n, False))
-        _put(st, item, rows)
-        _write(store, st)
-        return _remember(press, _answer(store, st, rows, _present(store, item, actor, picked=True, rows=rows)))
+        with _one(store): out = _back(store, from_key, actor)
+        return _remember(press, _answer(store, *out))
+
+
+def _back(store, from_key, actor):
+    st, rows = state(store), _rows(store)
+    frm = from_key or st.get('on')
+    ln = line(rows)
+    if not frm and st.get('ended') and st.get('last'): n = _above(ln, _tuple(st['last']), inclusive=True)
+    else:
+        place = place_of(store, frm, st, rows) if frm else None
+        n = _above(ln, place[0]) if place else None
+    if n is None:
+        return st, rows, {'item': None, 'say': '', 'options': [], 'chips': [], 'top': True}
+    item = as_item(store, _batch(store, ln, n, False))
+    _put(st, item, rows)
+    _write(store, st)
+    return st, rows, _present(store, item, actor, picked=True, rows=rows)
 
 
 def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at: str = None, record: bool = True, back: bool = False) -> dict:

@@ -60,7 +60,7 @@ class TurnKeepsItsFile(unittest.TestCase):
     def test_a_turn_that_wrote_nothing_keeps_nothing(self):
         self.turn('Write it.', {'tools.md': 'v1'})
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda *a, **k: 'Nothing to change.'): self.ses.send_prompt('Looks good?')
-        self.assertEqual(len(list(outputs.turns_folder(self.tid).glob('*.json'))), 1)
+        self.assertEqual(len(outputs.turns_made(self.s, self.tid)), 1)
 
 
 if __name__ == '__main__':

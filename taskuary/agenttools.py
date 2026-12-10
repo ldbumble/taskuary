@@ -2748,10 +2748,11 @@ def insert(argv: list, extra: list) -> list:
     return [*argv[:i], *extra, *argv[i:]]
 
 
-def session_args(store, cli: str, task_id, argv: list = ()) -> list:
+def session_args(store, cli: str, task_id, argv: list = (), card=None) -> list:
     """What a TRUSTED session on `cli` is launched with: Taskuary's server added, and the owner's own MCP tools that send left out
     (sendfilter) - unless its own --settings carry the gate (hooks.carries_gate), where each call of one is his card instead. Claude and Codex today; every other CLI keeps today's shell verbs until its flags are proven. Never for a stranger's
-    session (its own reviewer mode and --strict-mcp-config), and never twice."""
+    session (its own reviewer mode and --strict-mcp-config), and never twice.
+    ...and a Codex is told whether the web is its own to search - `card`, the AI card whose harness it is, where it is not (harness.own_search)."""
     if not str(task_id or '').isdigit(): return []
     from . import hooks, sendfilter
     try:
@@ -2760,7 +2761,10 @@ def session_args(store, cli: str, task_id, argv: list = ()) -> list:
             # ...a session whose own settings carry the gate keeps every tool: one that sends is his card there (hooks.browser -> gate._mcp)
             deny = [] if hooks.carries_gate(argv) else sendfilter.claude_denied(store)
             return out + (['--disallowedTools', ','.join(deny)] if deny and '--disallowedTools' not in argv else [])
-        if cli == 'codex': return ([] if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv) else codex_args(task_id, relays(store, task_id))) + sendfilter.codex_args(store)
+        if cli == 'codex':
+            from . import harness
+            if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv): return sendfilter.codex_args(store)
+            return codex_args(task_id, relays(store, task_id)) + harness.search_args(card) + sendfilter.codex_args(store)
     except Exception as e: raise unwired(cli, e) from e
     return []
 

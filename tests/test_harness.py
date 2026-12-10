@@ -417,6 +417,23 @@ def test_a_chat_completions_only_card_defaults_to_opencode_and_its_websearch_is_
     assert f['tools']['websearch'] is False and f['provider']['card']['models']['m']['tool_call'] is True
 
 
+def test_every_codex_taskuary_starts_searches_the_web_his_own_live_and_a_cards_through_the_tool_server():
+    """The side-by-side, 2026-12-10: the same job on the same model, and Codex alone in a terminal (`-c web_search="live"`) searched the web
+    where Taskuary's did not - his own Codex was started with no word on search, and Taskuary's own web_search tool is kept off that road
+    for the CLI's own. Every trusted Codex start says it, on `codex exec` and over ACP alike (CODEX_CONFIG): live on his own sign-in - sent
+    as the API's own web_search tool, never the `web.run` function OpenAI's API refuses (use_responses_lite off) - and on an AI card's, whose
+    endpoint may not serve OpenAI's hosted tool, off in Codex, with Taskuary's web_search served to that road in its place."""
+    from taskuary import agenttools
+    s = MemoryStore()
+    his, cards = agenttools.session_args(s, 'codex', 7), agenttools.session_args(s, 'codex', 7, card=3)
+    assert agents.codex_acp_config(his)['web_search'] == 'live' and his.count('web_search="live"') == 1, his
+    assert harness.DIRECT['use_responses_lite'] is False, "on responses lite its search goes as `web.run`, and every turn is refused (walk 7)"
+    assert agents.codex_acp_config(cards)['web_search'] == 'disabled', 'his argv never turns on what the card\'s config.toml turned off'
+    assert tomllib.loads(harness.codex_config(3, 'AI', 'https://gateway.example/v1', 'hydrogen'))['web_search'] == 'disabled'
+    assert harness.own_search(None) and not harness.own_search(3)          # ...the one answer: the tool server serves ours where this is False
+    assert not [a for a in agenttools.card_argv('codex', 7, ['exec']) if 'web_search' in str(a)], 'a look-only launch is handed nothing more'
+
+
 def test_the_card_agents_web_search_is_its_models_own_through_the_tool_server(here):
     from taskuary import agenttools
     s = MemoryStore(); cid = _card(s)

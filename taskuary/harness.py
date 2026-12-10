@@ -457,6 +457,19 @@ def direct_catalog() -> str:
     return str(f).replace(chr(92), '/')
 
 
+# ...AND EVERY CODEX SEARCHES THE WEB (the owner, 2026-12-10, of Taskuary beside the CLI alone: "it should be at least as good plus better"; the
+# side-by-side that day - Codex alone was run `web_search="live"` and searched, his own Codex under Taskuary was started with no word on it,
+# with Taskuary's web_search tool kept off that road for the CLI's own). ONE ANSWER, read by every start and by the tool server: his own
+# sign-in searches itself, live - the API's own web_search tool (DIRECT: off "responses lite", never the refused `web.run`); an AI card's
+# does not - hosted search is OpenAI's tool, which the card's endpoint may not serve - and its search is Taskuary's web_search tool, the
+# card's model's own search through its endpoint (searcher), served to that road alone (server: the tool door's `skip`)
+def own_search(card) -> bool: return not card
+def web_search(card) -> str: return 'live' if own_search(card) else 'disabled'
+def search_args(card=None) -> list:
+    "The -c key that says whether this Codex searches the web itself, on `codex exec` and over ACP alike (agenttools.session_args)."
+    return ['-c', f'web_search={_toml(web_search(card))}']
+
+
 def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, catalog: str = '') -> str:
     """config.toml for a card's own CODEX_HOME: the card as Codex's model provider, and every road out of this computer but the card's own
     endpoint closed - nothing reaches OpenAI. Each switch is named where it is set."""
@@ -468,7 +481,7 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
            # a model Codex has no metadata for warns on every run without it - None: a model of Codex's own catalogue, its window there
            **({} if window is None else {'model_context_window': int(window or 1_000_000)}),
            'check_for_update_on_startup': False,      # the update check (it asks GitHub / OpenAI for the latest release)
-           'web_search': 'disabled',                  # hosted web_search is OpenAI's tool: the model's own search or Taskuary's web tools
+           'web_search': web_search(cid),             # hosted web_search is OpenAI's tool: its search is Taskuary's web tools (own_search)
            'forced_login_method': 'api',              # no ChatGPT login: the key in the env is the only sign-in
            **{k: v for k, v in TOOL_KEYS.items() if '.' not in k}}
     # ...and THE CARD'S MODELS IN CODEX'S OWN CATALOGUE (catalog): a model it has no entry for is run on fallback metadata and said as

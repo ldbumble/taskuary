@@ -44,9 +44,9 @@ the truth, the deviation is the AI's; where it does not, it is the design's. The
 | 20 | The chat, in its one order | `chatlog.read` | same | same | `GeneralWorkspace.jsx` `Conversation` |
 | 21 | Working / waiting on him / at rest | `chatlog._serve` (`taskstate.at_work`, `general.needs_him`) | same | same | the turn's state; header and rail read `taskstate.working` |
 | 22 | His press, executed | `verdicts.decide` | same | same | the card shows it (row 14) |
-| 23 | The wake after a press | `general.approved` -> `card.carries_on` -> `general.to_agent` | same | same | - |
+| 23 | The wake after a press whose call is gone | `verdicts.told` -> `general.to_agent` | same | same | - |
 | 24 | What a press came to, told to the agent | `events.card` -> `events.render` | as A1 | as A1 | - |
-| 25 | The turn's end | `turnend.file` (`agenttools` `end_turn` saves its mark) | same | same | - |
+| 25 | The turn's end | `turnend.file` | same | same | - |
 | 26 | The screen rules a walk and CI judge | `evals/screenrules.py` (one table; see flaw 2) | same | same | the same table, on the demo world |
 
 ## The page's reads of one open task

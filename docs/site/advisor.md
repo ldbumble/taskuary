@@ -130,7 +130,7 @@ What it knows about how you work still sets up a few buttons, each counted from 
   line. It opens with that day first, filled, saying whose habit it is, and the line shows on hover.
   Reword the day in the line and Remind me follows. Delete the line, or mark it Wrong, and there is no
   learned day. Nothing is set until you press it.
-- **A person's own day.** A wait is late after three working days - its agent is woken to chase it; once three of someone's answers say
+- **A person's own day.** A wait is late after three working days; once three of someone's answers say
   how soon they answer, it is late on their day instead: *Gail usually answers in a day; this is 3 days.*
 
 **What it learns from.** No button press is kept or learned from: a press is not a fact about how you

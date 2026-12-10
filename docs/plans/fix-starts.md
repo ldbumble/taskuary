@@ -4,7 +4,6 @@ Branch `fix-starts` off `origin/walk-1210`, 2026-12-10. Two findings of the walk
 each; two traced and found right at the source. Package net: 3 files, +32 / -69 = **-37**. Nothing added to what an agent is told.
 
 ## (a), (c) New work on an existing task started nobody and said nothing
-
 **Root.** `ingest._carry_on` (`ingest.py:2526`, before) sent a mail that was new work down one of two first-start roads, by the
 task's kind. A reply's task went to `agent_on_reply` (`:2678`), which returned False, silently, unless the verdict named an agent's
 kind (`general` / `coding`). Every other row went to `first_agent` (`:2583`), which read `task` as the assistant's but still returned
@@ -22,12 +21,10 @@ its kind, or a reply still waiting on it. Gone with it: the `auto_code_held` aud
 
 **Tests.** `tests/test_carry_on.py::test_new_work_on_a_task_no_agent_worked_starts_one_whatever_kind_triage_named` (24 shapes; 14
 failed on the old code) and `::test_new_work_that_may_not_start_an_agent_by_itself_says_why_in_one_line`.
-
 **Not reproduced.** "No row on the rail" for the three open tasks: not traced here - the rail's read is `fix-rail`'s, and whether
 a started agent brings the row back was not checked. A mail under a card that waits still wakes nobody (locked rule 3) and is heard when the card is settled.
 
 ## (b) A re-sent mail filed onto a closed task
-
 Right at the source: `land_on` (`ingest.py:1783`) files it (`kept`), the task stays `done`, and `taskstate.state` reads `closed`
 with nothing owed. If the rail drew it as open work, that is the rail's read of a filed line, in `fix-rail`'s area. No change.
 
@@ -37,8 +34,7 @@ with nothing owed. If the rail drew it as open work, that is the rail's read of 
 (`origin.withheld`, `origin.py:451`). `agenttools.unvouched` (`agenttools.py:2337`) judged the named line again by itself
 (`senders.since` + `origin.of_message`). They part on a line the hold never names: a report of Taskuary's own on the task reads
 `stranger` to `of_message`, so it was handed to the agent in its turn and refused when it asked for it, with no Trust lit.
-**Fix.** `unvouched` is `mailsearch.message_id(id) in origin.withheld(store, tid)`: +2 / -6, its four callers in `server.py` unchanged.
-This is five lines inside `fix-cards`' file (`agenttools.py`), nowhere near the card tools; it will merge cleanly or trivially.
+**Fix.** `unvouched` is `mailsearch.message_id(id) in origin.withheld(store, tid)`: +2 / -6, its four callers in `server.py` unchanged. (five lines in `fix-cards`' file, away from the card tools.)
 **Test.** `tests/test_trust_buttons.py::test_what_his_trust_opened_the_read_tool_reads__one_fact_of_what_is_kept_from_the_agent`.
 **Agreed already, so not this bug:** after his Trust, a forwarded chain or a mail failing sender checks lights a new hold under the
 old "You trusted the sender" line - the page and the read tool both hold it. **Left, for a decision:** a notice kept quiet

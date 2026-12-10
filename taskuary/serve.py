@@ -338,10 +338,14 @@ def reset() -> int:
 
 
 def resume(store) -> int:
-    "On start: every kept run its press handed on and not yet ended is followed again - running still, or ended while the app was down."
+    """On start: every kept run its press handed on and not yet ended is followed again - running still, or ended while the app was down.
+    One whose task is closed is ended instead, as its close would have (stop_task): a quit between Done and the stop behind it left a closed
+    task's server up, followed again (review 2, 2026-12-10)."""
     n = 0
     for m in _all():
-        if m.get('job') and not m.get('done'): watch(store, m['run']); n += 1
+        if m.get('done'): continue
+        if m.get('tid') and (store.get_task(int(m['tid'])) or {}).get('Status') in ('done', 'dropped'): stop(m['run'])
+        elif m.get('job'): watch(store, m['run']); n += 1
     return n
 
 

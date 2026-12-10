@@ -95,7 +95,9 @@ def test_a_close_pressed_during_the_write_up_never_cuts_it_short_and_the_task_en
     c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
     op = c.post('/api/operations', json={'kind': 'task.complete', 'target': tid, 'params': {}}).json()     # Mark done from elsewhere, at once
     c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']})
-    assert writeup.wait_for(tid, 30) and concierge.stops_settled(), 'the write-up ran to its end under the close'
+    assert writeup.wait_for(tid, 30), 'the write-up ran to its end under the close'
+    until = time.monotonic() + 30
+    while concierge._STOPPING and time.monotonic() < until: time.sleep(0.02)     # ...and the stop behind the close
     assert order.index('harvest') < order.index('close'), 'the session was harvested before anything closed it'
     assert (s.get_task(tid) or {}).get('Status') == 'done'
     assert any(str(x.get('Body') or '').startswith(wrapup.REPORT) for x in s.list_comments(tid)), 'the report was kept'

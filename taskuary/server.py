@@ -302,6 +302,9 @@ async def _lifespan(_app):
     from . import serve as _serve
     try: _serve.resume(store)
     except Exception as e: logger.warning(f'commands his press started were not followed again: {e}')
+    # ...and a stop a close owed when the app went down - quit between Done and the stop behind it - is finished (concierge.stops_owed)
+    try: from . import concierge as _concierge; _concierge.stops_owed(store)
+    except Exception as e: logger.warning(f'stops owed at the quit were not finished: {e}')
     # ...and a chat turn the restart cut keeps what it said, with a line that it was cut (general.keep_cut_turns)
     from . import general as _general
     try: _general.keep_cut_turns(store)

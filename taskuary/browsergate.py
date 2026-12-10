@@ -431,7 +431,8 @@ FIELDS = frozenset('checkbox radio textbox searchbox combobox option spinbutton 
 def fills(act: dict, pg: dict) -> bool:
     """Does this act only fill in the form: setting() by its verb, or a click on a control the page says is one of its fields (FIELDS)? A FACT,
     read without a model: it sends nothing - the press that sends the form is judged by what it then holds."""
-    return setting(act) or (act.get('verb') == 'click' and control(act, pg).get('role', '').lower() in FIELDS)
+    if (role := control(act, pg).get('role', '').lower()) in ACTS: return False     # ...a switch is no box of a form: it saves itself
+    return setting(act) or (act.get('verb') == 'click' and role in FIELDS)
 
 
 def setting(act: dict) -> bool:
@@ -750,17 +751,18 @@ def follows(act: dict, pg: dict) -> bool:
 
 
 # ONLY A BUTTON PRESS OR A PRESS BY PAYMENT FIELDS IS THE GUARD'S (the owner, 2026-12-10: "clicks, scrolls, typing run at once" - "check any button
-# press"), by facts of the page: a control its snapshot calls a button (a <button>, an input of type submit or button, role=button), Enter or Space,
-# or any click or key by a card's boxes (cc-*); a link, a field or another key runs at once
+# press"), by facts of the page: a control its snapshot says acts when pressed (ACTS: a <button>, an input of type submit or button, role=button,
+# a menu's item, a switch), Enter or Space, or any click or key by a card's boxes (cc-*); a link, a tab, a field or another key runs at once
+ACTS = frozenset('button menuitem menuitemcheckbox menuitemradio switch'.split())
 PRESSES, SENDS = frozenset('click dblclick press keyboard keydown keyup focus drag mouse find'.split()), re.compile(r'(^|\+)(numpad)?(enter|return|space| )$', re.I)
 def submits(act: dict, pg: dict) -> bool:
-    "Could this act press a button, send a form or touch payment fields? False only on facts: a link, a key no Enter or Space, a control no button."
+    "Could this act press a control that acts, send a form or touch payment fields? False only on facts: a link, a key no Enter or Space, a control no ACTS."
     v = act.get('verb')
     if v not in PRESSES or pg.get('pay'): return True
     if follows(act, pg): return False
     if not pg.get('elements'): return True
     if v in KEYS and (ks := [t for t in _own_args(act.get('args') or [])[1:] if not t.startswith('-')]) and not any(SENDS.search(t) for t in ks): return False
-    return (control(act, pg).get('role') or 'button').lower() == 'button'
+    return (control(act, pg).get('role') or 'button').lower() in ACTS
 
 
 def timed(go, wait: float, late: list) -> list:

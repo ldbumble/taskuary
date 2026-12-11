@@ -16,7 +16,6 @@ git/gh refusals, refusals where a card with a fact would do, and how-to sentence
 The passes disagreed on one class: the dismissed-key refusal was called PRESS by one, FACT by another, and IN THE WAY by two. It is ranked
 here as IN THE WAY. His no is already told to the agent as his own (locked rule 3). Refusing a new card for the same act is extra, the
 same as card_first.
-
 ## IN THE WAY, ranked by how often a real task hits it (5 = most tasks of that kind)
 
 | hit | where | what it does → what plain Codex does / the deletion |

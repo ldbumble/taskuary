@@ -832,10 +832,10 @@ def test_a_session_new_its_adapter_refused_says_the_reason_the_adapter_gave(worl
     assert 'EPERM: operation not permitted' in said, said[-600:]
 
 
-def test_taskuarys_own_no_that_ends_the_turn_ends_it_there_never_as_his_stop(world, monkeypatch):
+def test_taskuarys_own_no_that_ends_the_turn_is_its_calls_answer_in_that_turn_never_his_stop(world, monkeypatch):
     """His live task, 2026-12-07: a coding session's agent asked to read where sign-ins are kept; Taskuary refused it, the adapter's only reject
-    aborted the turn, and the agent told him "I stopped when you interrupted" - he never had. Locked rule 3 (2026-12-09): Taskuary never prompts
-    in the agent's place - the turn ended there, filed as a turn's end, never his stop, and what the no said its next turn is told."""
+    aborted the turn, and the agent told him "I stopped when you interrupted" - he never had. The refusal is the call's answer: the same prompt
+    goes on told it was Taskuary's no (acp NO_AGAIN) - one turn on record, filed as a turn's end, never his stop, and never told again later."""
     from taskuary import events, workerstate as ws
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_ASK', 'git config --show-origin --get-all credential.helper')
@@ -846,12 +846,11 @@ def test_taskuarys_own_no_that_ends_the_turn_ends_it_there_never_as_his_stop(wor
                         if 'credential' in str(tc.get('title')) else real(tc, c))
     t = open_(s, tid, repo, seed='check how the push signs in')
     assert idle(t, 1)
-    time.sleep(.3)
-    assert t.turns == 1 and not [x for k, x in t.history if k == 'said' and 'credential.helper' in x], 'Taskuary prompted nothing after it'
+    said = ' '.join([x for k, x in t.history if k == 'said'][-1].split())
+    assert t.turns == 1 and 'credential.helper' in said and "not the owner's" in said, said
     kinds = [e['Kind'] for e in ws.events(s, tid, t.sid)]
     assert 'turn_end' in kinds and 'stopped' not in kinds, kinds
-    told = events.take(s, tid)[0]
-    assert 'credential.helper' in told and "not the owner's" in told, told
+    assert 'credential.helper' not in events.take(s, tid)[0], 'heard in its turn: never told twice'
     assert not s._rows("SELECT * FROM waitroom WHERE TaskId=?", (tid,)), 'no line typed into the session after the turn'
 
 

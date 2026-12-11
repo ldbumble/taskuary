@@ -84,6 +84,24 @@ def pick(options: list, allow: bool) -> dict:
     return {'outcome': 'selected', 'optionId': o['optionId']} if o else {'outcome': 'cancelled'}
 
 
+class Refused(dict):
+    """pick's no (the outcome on the wire, unchanged), carrying what the agent is to hear of it: `heard`, its turn's told entry {'words', 'tell'}
+    (gate._heard) - never sent to the adapter."""
+    heard = None
+def refused(options: list, heard: dict = None) -> dict:
+    r = Refused(pick(options, False)); r.heard = heard
+    return r
+
+
+# A NO OF OURS IS ITS CALL'S ANSWER, ON AN ADAPTER WHOSE ONLY NO CANCELS TOO (codex-acp offers Codex's abort as its one reject: our no - a never
+# row, his Dismiss - ended the turn there, the work undone, nothing running, the agent never told why). The permission reply carries no words
+# (ACP: `selected` an optionId, or `cancelled`), and an allow is never the way round: the act would run. So the reject goes as it is - the act
+# never runs - and where the adapter's reject ended the turn (stopReason cancelled, no cancel of ours sent: `cancels` unchanged) the same prompt
+# goes on at once with what each no said: that call's answer, delivered in the turn that made it, never a turn of Taskuary's own (locked rule 3)
+# - one prompt(), one turn on record. His stop is never gone on past; a loop of nos ends after NO_AGAIN
+NO_AGAIN = 8
+
+
 def _why(err) -> str:
     """An error reply in words: its message, and the reason its `data` carries. An adapter's SDK answers any throw as a bare "Internal error",
     the throw's own words in data.details (a settings file the wall would not let it open: "EPERM: operation not permitted, open ...") -
@@ -105,6 +123,7 @@ class ACPClient:
         self._id, self._waiters, self._idlock, self._alive = 0, {}, threading.Lock(), True
         self._caps, self._meta, self._write_lock, self.options, self.last_turn = {}, {}, threading.Lock(), [], {}
         self._joined = []                # prompts that joined the turn at work (steer), answered with it
+        self.owed = []                   # this turn's nos the agent is yet to hear, their told entries (Refused) - answered in the turn (prompt)
         self.unnamed_own = False         # a chunk with no message id is the adapter's own line, not the model's (clis.ADAPTERS `unnamed_own`)
         self.state = {}                  # the session's own state as it says it: commands, mode, usage (SESSION_STATE)
         self.cancels = 0                 # turns cancelled - a permission waiting for his press ends with its turn (Later)
@@ -180,16 +199,20 @@ class ACPClient:
                     except Exception as e:
                         logger.warning(f'acp: the wait for his press raised, so the call is refused - {e}'); got = pick((m.get('params') or {}).get('options'), False)
                     if self.alive():
-                        try: self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': got}})
+                        try: self._owe(got); self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': got}})
                         except Exception as e: logger.debug(f'acp: the answer after his press was not sent - {e}')
                 threading.Thread(target=answer, daemon=True, name='acp-press').start()
-            else: self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': out}})
+            else: self._owe(out); self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': out}})
         else:
             # fs/* and anything else we never advertised. Refusing explicitly beats a hang, and
             # names the capability in the log rather than leaving a silent stall to diagnose.
             logger.debug(f'acp: refused {method} - not a capability we advertise')
             self._send({'jsonrpc': '2.0', 'id': mid,
                         'error': {'code': -32601, 'message': f'{method} is not supported by this client'}})
+
+    def _owe(self, out):
+        "A no with words is owed to the agent BEFORE its reject goes: an adapter that cancels at it ends the turn the moment it reads it."
+        if isinstance(out, Refused) and out.heard and str(out.heard.get('words') or '').strip(): self.owed.append(out.heard)
 
     def _permit(self, params):
         """The answer to one permission request. `permit` (gate.answerer: Taskuary's own rules) decides when it is set; a
@@ -354,9 +377,15 @@ class ACPClient:
             elif kind in ('tool_call', 'tool_call_update', 'plan') and said and said[-1] is not None: said.append(None)
             if outer: outer(u)
         self.on_update = collect
-        self._turn = True
+        self._turn, self.owed, n0 = True, [], self.cancels
         try:
             r = self.request('session/prompt', {'sessionId': self.session_id, 'prompt': blocks(text, getattr(self, '_caps', None))}, sent=sent) or {}
+            for _ in range(NO_AGAIN):       # ...a no of ours its adapter cancelled the turn at: the turn goes on with its answer (NO_AGAIN above)
+                if r.get('stopReason') != 'cancelled' or self.cancels != n0 or not self.owed or not self.alive(): break
+                due, self.owed = self.owed, []
+                for h in due: h['tell'] = False                     # ...heard here: never told again at its next turn (agents.tell_rest)
+                logger.info(f'acp: a no of ours ended the turn - it goes on with that call\'s answer ({len(due)})')
+                r = self.request('session/prompt', {'sessionId': self.session_id, 'prompt': blocks('\n\n'.join(h['words'] for h in due))}) or {}
             while self.joins:               # ...the words that joined it (steer) are this turn's: answered when it ends, read to their end
                 with self._idlock:
                     if not self._joined: self._turn = False; break

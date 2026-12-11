@@ -218,7 +218,7 @@ def test_every_registered_executor_is_a_read_his_own_store_or_a_card():
     for t in REGISTRY:
         if t.startswith('_'): continue
         k = scopes.kind_of(t, {})
-        assert k in ('read', 'own_store', 'send_connector', 'agent_script'), (t, k)
+        assert k in ('read', 'own_store', 'send_connector', 'pay', 'agent_script'), (t, k)
         assert (pp.outcome(k) == RUN) == (k in ('read', 'own_store')), t
 
 

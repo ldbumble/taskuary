@@ -125,34 +125,37 @@ def test_learning_reads_only_the_named_mailboxes_sent_mail():
         assert responder.learn_signature(MemoryStore(), mailbox=NW) == SIG
 
 
-def test_an_agents_draft_is_filed_with_the_block_once_not_under_its_own_sign_off(s):
-    """The agent signed "Best,\\nAlex Doyle", it was filed as written, and the box put the block under it: signed twice (walk
-    2026-10-29). Its sign-off comes off by shape - the owner's own lines and the comma line above them - and the block goes on."""
+def test_an_agents_email_goes_exactly_as_it_wrote_it_its_sign_off_and_all(s):
+    """EMAIL SIGNS LIKE POSTS (the owner, 2026-12-11): the agent's sign-off was cut and the saved block put on, so a letter it ended "Best,\nAlex"
+    as he asked left under his full block. What the agent proposes is the whole email; the card shows it, and his press sends it."""
     from taskuary import wrapup, slots
     tid, mid, _ = thread(s, draft='')
-    out = wrapup.agent_reply(s, tid, 'Hi Erin,\n\nThe export ran.\n\nBest,\nAlex Doyle', 'coding')
-    assert s.get_review(out['review_id'])['DraftText'] == f'Hi Erin,\n\nThe export ran.\n\n{SIG}'
+    mine = 'Hi Erin,\n\nThe export ran.\n\nBest,\nAlex'
+    rid = wrapup.agent_reply(s, tid, mine, 'coding')['review_id']
+    assert s.get_review(rid)['DraftText'] == mine and 'signature' not in s.get_review(rid)['Reason']
+    assert send(s, rid)[1] == mine
     got = slots.draft(s, tid, 'Hi Ray,\n\nThe export ran.\n\nThanks,\nAlex', to='ray@northwind.example', subject='Export')
-    assert got['ok'], got
-    assert s.get_review(got['review_id'])['DraftText'] == f'Hi Ray,\n\nThe export ran.\n\n{SIG}'
+    assert s.get_review(got['review_id'])['DraftText'] == 'Hi Ray,\n\nThe export ran.\n\nThanks,\nAlex'
 
 
-def test_a_card_whose_ending_the_signer_changed_says_so_on_the_card(s):
-    """Walk 6: the agent ended a letter "Best,\\nAlex" as he had asked, the signer put the saved block on, and it left signed with his full
-    name - the change said to the agent alone, never on the card he pressed. Every road that files an agent's email says it on the card, once."""
-    from taskuary import wrapup, slots
+def test_an_agents_email_without_a_sign_off_goes_without(s):
+    from taskuary import wrapup
     tid, mid, _ = thread(s, draft='')
-    rid = wrapup.agent_reply(s, tid, 'Hi Erin,\n\nThe export ran.\n\nBest,\nAlex', 'coding')['review_id']
-    why = s.get_review(rid)['Reason']
-    assert signatures.ENDING in why and 'Best, Alex' in why
-    rid = slots.draft(s, tid, 'Hi Ray,\n\nThe export ran.\n\nBest,\nAlex', to='ray@northwind.example', subject='Export')['review_id']
-    slots.draft(s, tid, 'Hi Ray,\n\nThe export ran today.\n\nBest,\nAlex', to='ray@northwind.example', subject='Export')
-    assert s.get_review(rid)['Reason'].count(signatures.ENDING) == 1, 'a re-save replaces its line, never stacks it'
-    # ...and a letter the agent left unsigned, or signed with the block itself, says nothing
-    tid2, _, _ = thread(s, draft='')
-    assert signatures.ENDING not in s.get_review(wrapup.agent_reply(s, tid2, 'Hi Erin,\n\nThe export ran.', 'coding')['review_id'])['Reason']
-    tid3, _, _ = thread(s, draft='')
-    assert signatures.ENDING not in s.get_review(wrapup.agent_reply(s, tid3, f'Hi Erin,\n\nDone.\n\n{SIG}', 'coding')['review_id'])['Reason']
+    out = wrapup.agent_reply(s, tid, 'Hi Erin,\n\nThe export ran.', 'coding')
+    assert s.get_review(out['review_id'])['DraftText'] == 'Hi Erin,\n\nThe export ran.' and 'ends_with' not in out
+    assert send(s, out['review_id'])[1] == 'Hi Erin,\n\nThe export ran.'
+
+
+def test_the_facts_the_agent_hears_name_his_saved_signature(s):
+    from taskuary import memory
+    said = signatures.told(s)
+    assert f'his saved email signature: "{" / ".join(SIG.splitlines())}"' in said and 'in place of' not in said
+    from taskuary import agenttools
+    assert 'plain text' in agenttools.TOOLS['propose'][2]['properties']['text']['description'], 'the channel says what it is, on the tool'
+    tid = Factory(s).task(title='Q3 plan', kind='general')
+    assert 'his saved email signature' in memory.of_task(s, tid), 'on every road (the one block every road hands its agent)'
+    s.set_setting('sign_replies', '0', 'owner')
+    assert 'his saved email signature' not in signatures.told(s)
 
 
 MD = 'Hi Erin,\n\n## Flights\n\n- **Tue 9:05** out, `NW 12`\n- see [the fares](https://fares.example/x)\n\n| Day | Fare |\n|---|---|\n| Tue | 210 |'
@@ -160,17 +163,14 @@ MD = 'Hi Erin,\n\n## Flights\n\n- **Tue 9:05** out, `NW 12`\n- see [the fares](h
 PLAIN = 'Hi Erin,\n\nFlights\n\n- Tue 9:05 out, NW 12\n- see the fares (https://fares.example/x)\n\nDay · Fare\nTue · 210'
 
 
-def test_a_drafted_email_is_plain_text_not_markdown(s):
-    """A redraft came back with **bold** and ## headings, and that is what the mail client would print (walk 2026-10-29). The
-    Markdown is parsed off as syntax when the draft is filed, and again as it leaves - the owner's own edit too."""
+def test_an_email_goes_as_its_card_shows_it_markdown_and_all(s):
+    """plain_text rewrote the agent's words as they were filed and again as they left - the card showed one thing, another went. Now the card
+    is what goes; that email is plain text is a fact the agent hears (told)."""
     from taskuary import wrapup
-    assert responder.signed(MD, SIG) == f'{PLAIN}\n\n{SIG}' and responder.signed(MD, '') == PLAIN
-    assert 'PLAIN TEXT' in responder.email_rule(s)
     tid, mid, _ = thread(s, draft='')
     out = wrapup.agent_reply(s, tid, MD, 'coding')
-    assert s.get_review(out['review_id'])['DraftText'] == f'{PLAIN}\n\n{SIG}'
-    _, body = send(s, out['review_id'], f'**Hi** Erin,\n\n# Done\n\nsnake_case_name stays.\n\n{SIG}')
-    assert body == f'Hi Erin,\n\nDone\n\nsnake_case_name stays.\n\n{SIG}'
+    assert s.get_review(out['review_id'])['DraftText'] == MD
+    assert send(s, out['review_id'], f'**Hi** Erin,\n\n# Done\n\n{SIG}')[1] == f'**Hi** Erin,\n\n# Done\n\n{SIG}'
 
 
 def test_a_chat_reply_keeps_its_text_as_typed(s):
@@ -179,24 +179,13 @@ def test_a_chat_reply_keeps_its_text_as_typed(s):
     assert body == 'on it - **noon**'
 
 
-def test_an_agents_chat_reply_loses_its_name_and_gets_no_block(s):
+def test_an_agents_chat_reply_is_filed_exactly_as_it_wrote_it(s):
+    """Its name line was cut and its Markdown rewritten as it was filed (chat_said); the card is what goes now, as the agent wrote it."""
     from taskuary import wrapup
     s.set_setting('owner_name', 'Alex Doyle', 'owner')
-    tid, mid, _ = thread(s, channel='teams', box='Erin Blake', draft='')
-    out = wrapup.agent_reply(s, tid, 'on it - done by noon\nAlex', 'coding')
-    assert s.get_review(out['review_id'])['DraftText'] == 'on it - done by noon'
-
-
-def test_an_agents_chat_reply_is_filed_in_the_words_it_goes_as_links_written_out(s):
-    """Design round 6, D4: an agent's reply to a colleague's chat ask stood in his box as "3-5 business days. [Calculator](https://...)" four
-    times - the box he edits and sends. It is filed as the plain words a chat send leaves as, each link's address written out."""
-    from taskuary import wrapup
     tid, mid, _ = thread(s, channel='teams', box='Paula Vance', draft='')
-    md = ('Four printers:\n\n- **Northwind Print**: $128.25, 3-5 business days. [Calculator](https://print.example/calc)\n'
-          '- Vendor Two: $140, 5 days. [Calculator](https://two.example/calc)')
-    box = s.get_review(wrapup.agent_reply(s, tid, md, 'coding')['review_id'])['DraftText']
-    assert box == ('Four printers:\n\n- Northwind Print: $128.25, 3-5 business days. Calculator (https://print.example/calc)\n'
-                   '- Vendor Two: $140, 5 days. Calculator (https://two.example/calc)')
+    md = 'on it - **noon**. [Calculator](https://print.example/calc)\nAlex'
+    assert s.get_review(wrapup.agent_reply(s, tid, md, 'coding')['review_id'])['DraftText'] == md
 
 
 def test_what_goes_is_exactly_the_box_his_own_sign_off_kept(s):
@@ -207,7 +196,7 @@ def test_what_goes_is_exactly_the_box_his_own_sign_off_kept(s):
     from fastapi.testclient import TestClient
     tid, mid, _ = thread(s, draft='')
     rid = wrapup.agent_reply(s, tid, 'Hi Erin,\n\nThe export ran.', 'coding')['review_id']
-    assert s.get_review(rid)['DraftText'] == f'Hi Erin,\n\nThe export ran.\n\n{SIG}'      # made with the block: the box shows it
+    assert s.get_review(rid)['DraftText'] == 'Hi Erin,\n\nThe export ran.'      # as the agent wrote it
     mine = 'Hi Erin,\n\nThe export ran.\n\nThanks,\nAlex'
     with mock.patch.object(server, 'store', s):
         assert TestClient(server.app).patch(f'/api/reviews/{rid}', json={'body': mine}).json()['draft'] == mine

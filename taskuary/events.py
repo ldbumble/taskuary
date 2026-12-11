@@ -165,7 +165,6 @@ def _card(e) -> str:
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
-    if e.get('signed'): said += f" On the card {e['signed']}"
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
@@ -289,11 +288,7 @@ def _state(store, r: dict) -> dict | None:
     passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
                                                          "ORDER BY Id DESC LIMIT 1", (tid,))
     by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
-    # ...and his post signature as the card holds it (signatures.post_said) - as his press left it, else as raised: one he emptied says nothing
-    from . import signatures
-    from .cardqueue import _p, _pressed
-    signed = signatures.post_said(_pressed(r) or _p(r)) if proposals.is_post(_p(r)) else ''
-    return dict(**({'signed': signed} if signed else {}),rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
+    return dict(rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v),
                 # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)

@@ -160,17 +160,13 @@ test("a post card's head says who it goes out as, and its network once", () => {
   const c = cardOf({ Kind: "action", ReviewId: 3, Status: "pending", DraftText: JSON.stringify({ action: "run_tool", type: "x_post", network: "X", text: "Open Monday" }) });
   assert.equal(postHead(c), "Your X account");
 });
-// HIS SIGNATURE IS A PART OF THE POST'S CARD OF ITS OWN (a replay, 2026-12-09: folded into the words, a post for a forum that takes no promotion
-// had no way to leave it off): its value his to change or empty, sent with the press as he left it, counted under the words, and never drawn
-// twice once the words that went carry it. Invented people.
-test("a post's signature is its own part of the card: his to empty, sent as he left it, counted under the words", async () => {
-  const { SIG, boxWords, postWords, pressOf } = await import("../src/actionCard.js");
-  const act = actionFor("linkedin_post"), sig = "-- Alex Doyle, Northwind", p = { ...POST, signature: sig };
-  assert.equal(valuesOf(act, p)[SIG], sig);
-  assert.equal(valuesOf(act, POST)[SIG], undefined, "a card with no signature part draws none");
-  assert.deepEqual(changed(act, p, valuesOf(act, p)), {});
-  assert.deepEqual(pressOf("approve", act, p, p.text, { ...valuesOf(act, p), [SIG]: "" }).fields, { signature: "" }, "emptied, the press sends it empty");
-  assert.equal(postWords(p.text, sig), `${p.text}\n\n${sig}`);
-  assert.equal(postWords(p.text, ""), p.text);
-  assert.equal(boxWords(true, "", { text: `${p.text}\n\n${sig}`, signature: sig }, "text"), p.text, "the words that went, drawn without the part beside them");
+// A POST'S CARD IS EXACTLY ITS WORDS (the owner, 2026-12-11: his saved post signature is a fact his agent is given, never a part of the card -
+// asked for "Taskuary at the bottom", the forced one doubled the footer): no signature part, the press sends the box, the count is the box's.
+test("a post card is its words alone: no signature part, the press sends the box, the count is the box's", async () => {
+  const { boxWords, lengthOf, pressOf } = await import("../src/actionCard.js");
+  const act = actionFor("x_post"), p = { action: "run_tool", type: "x_post", text: "Ledger is live.\n\nTaskuary", signature: "-- old part" };
+  assert.deepEqual(Object.keys(valuesOf(act, p)).includes("signature"), false, "an old card's part is no field of it");
+  assert.equal(pressOf("approve", act, p, p.text, valuesOf(act, p)).fields, undefined, "the press sends only the box");
+  assert.equal(lengthOf(act.fields.find((f) => f.key === "text"), "z".repeat(280)), 280);
+  assert.equal(boxWords(true, "", p, "text"), p.text, "the words that went, as they went");
 });

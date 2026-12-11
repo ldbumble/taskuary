@@ -397,9 +397,14 @@ def _standing(store) -> dict:
 
 def standing(store, sid, step: dict, cfg: dict = None) -> bool:
     """Did he always approve this step of routine `sid` making exactly this call (`cfg`: as it runs; else as saved)? A yes kept before the
-    key was the call (_saved_key) stands for the step while what it runs is what was saved - no earlier step fills in its target."""
+    key was the call (_saved_key) stands for the step while what it runs is what was saved - no earlier step fills in its target. A payment
+    never has one (presspolicy.FLOOR)."""
+    if pays(step): return False
     ks = (_standing(store).get(str(sid)) or {}) if sid else {}
     return step_key(step, cfg) in ks or (_saved_key(step) in ks and (cfg is None or step_key(step) == step_key(step, cfg)))
+def pays(step: dict) -> bool:
+    from . import presspolicy, scopes
+    return scopes.kind_of((step or {}).get('type'), step) in presspolicy.FLOOR
 def _saved_key(step: dict) -> str:
     bare = {k: v for k, v in (step or {}).items() if k != 'label'}
     return f"{bare.get('type') or ''}:{bare.get('connector_id') or ''}:" + hashlib.sha256(json.dumps(bare, sort_keys=True, default=str).encode()).hexdigest()[:24]
@@ -413,7 +418,7 @@ def grant(store, fr: dict, actor: str, ran: bool = False) -> bool:
     if not src or not key: return False
     from . import workflows
     step = next((x for x in steps_of(workflows.cfg_of(src)) if x.get('id') == fr.get('step')), None)
-    if not step or (step_key(step).split(':')[:2] != key.split(':')[:2] if ran else step_key(step) != key): return False
+    if not step or pays(step) or (step_key(step).split(':')[:2] != key.split(':')[:2] if ran else step_key(step) != key): return False
     allx = _standing(store)
     allx.setdefault(sid, {})[key] = {'step': step.get('id'), 'label': step.get('label') or step.get('type') or '', 'at': datetime.now().strftime('%Y-%m-%d %H:%M')}
     store.set_setting(STANDING, json.dumps(allx), actor)

@@ -5,7 +5,6 @@ import { CATALOGUE } from "./connectorCatalog.js";
 import { proposalFrom } from "./reviewProposal.js";
 import { initialsOf } from "./profileAvatar.js";
 import { triesAgain, viewOf } from "./cardView.js";
-import { withoutSignature } from "./signature.js";
 
 const BY_TOOL = Object.fromEntries(CATALOGUE.flatMap((c) => (c.actions || []).filter((a) => a.tool).map((a) => [a.tool, { ...a, card: c.type, title: c.title }])));
 export const actionFor = (tool) => BY_TOOL[tool] || null;
@@ -54,13 +53,7 @@ export const hasBox = (act) => (act?.fields || []).some((f) => f.type === "text"
 export const fieldsOf = (act, p, live = false) => (act?.fields || []).map((f) => ({ ...f, value: p?.[f.key] ?? f.default ?? "", editable: !!(live && f.edit) }));
 // ...its words' length as its network counts them, against the field's `max` (connectorcatalog.length): a link is `link_counts` where it says
 export const lengthOf = (f, text) => String(text ?? "").replace(/https?:\/\/\S+/g, (m) => (f?.link_counts ? "x".repeat(f.link_counts) : m)).length;
-// ...AND A POST'S SIGNATURE IS A PART OF ITS CARD OF ITS OWN (signatures.post_card; a replay, 2026-12-09: folded into the words, it had no way to
-// be left off one post): his to change or empty while it waits, sent with the press, and joined under the words as they go (proposals._edited)
-export const SIG = "signature";
-export const valuesOf = (act, p) => ({ ...Object.fromEntries(fieldsOf(act, p).map((f) => [f.key, f.value])), ...(p && SIG in p ? { [SIG]: String(p[SIG] ?? "") } : {}) });
-// ...the words as they go, his signature under them once - what its network counts against its limit
-export const postWords = (text, sig) => { const t = String(text ?? "").replace(/\s+$/, ""), s = String(sig ?? "").trim();
-  return t && s && withoutSignature(t, s) === t ? `${t}\n\n${s}` : String(text ?? ""); };
+export const valuesOf = (act, p) => Object.fromEntries(fieldsOf(act, p).map((f) => [f.key, f.value]));
 // the press's words: a picked choice's own ("Save as draft") over the act's ("Post to LinkedIn")
 export const wordsOf = (act, values = {}) => {
   const picked = (act?.fields || []).filter((f) => f.type === "choice").map((f) => choiceOf(f, values[f.key])).filter(Boolean);
@@ -72,7 +65,7 @@ export const wordsOf = (act, values = {}) => {
 export const isWords = (f) => !!f?.edit && f.type === "line";
 // only the choices and lines the owner moved off the proposal go with the press: the server takes no other field (connectorcatalog.owner_edits);
 // the box's own words go as its final_text
-export const changed = (act, p, values) => Object.fromEntries([...(act?.fields || []).filter((f) => f.edit && (f.type === "choice" || isWords(f))), ...(p && SIG in p ? [{ key: SIG }] : [])]
+export const changed = (act, p, values) => Object.fromEntries([...(act?.fields || []).filter((f) => f.edit && (f.type === "choice" || isWords(f)))]
   .filter((f) => values && f.key in values && String(values[f.key] ?? "") !== String(p?.[f.key] ?? f.default ?? ""))
   .map((f) => [f.key, values[f.key]]));
 // THE PRESS SENDS WHAT THE CARD SHOWS (rule 2): the words in its box as he left them, the picks and lines he moved, against the proposal it
@@ -85,8 +78,7 @@ export const pressOf = (verb, act, p, text, values) => {
 export const asLeft = (act, p, text, values) => ({ ...p, ...values, [textKey(act)]: text });
 // ...AND THE WORDS ITS BOX DRAWS: what went, once it went; else his - what he typed, kept by the review (heldEdits.cardEdit) - waiting, failed
 // or set aside alike (locked rule 11; walk 30: a routine's next run greyed his edited X post, and the card drew the agent's draft over his words)
-// ...a post's without the signature its part of the card holds (the words that went carry it joined under them)
-export const boxWords = (gone, text, shown, tk) => (gone ? withoutSignature(shown[tk], shown[SIG]) : text);
+export const boxWords = (gone, text, shown, tk) => (gone ? shown[tk] : text);
 // the box's words: the act's one editable text field (a post's `text`, a tracker comment's `body`)
 export const textKey = (act) => (act?.fields || []).find((f) => f.type === "text" && f.edit)?.key || "text";
 // the press is lit while the box holds words - or where the act may go without them (`optional`) and the agent left none: Close issue with no

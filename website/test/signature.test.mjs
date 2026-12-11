@@ -1,5 +1,5 @@
-// The reply box shows the signature that goes under the email (signatures.py; the owner, 2026-10-28: "It should use the default
-// signature always"): an empty box opens on it, a draft gets it once, a signed draft is left alone, chat has none.
+// The reply box: an empty box he writes in opens on his signature; a draft is shown exactly as it was proposed - its sign-off, or none,
+// is the agent's, never cut or added to (the owner, 2026-12-11: "email signs like posts"; rule 11: the card is what goes).
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -12,21 +12,13 @@ test("an empty box opens on the signature, two lines down for the words", () => 
   assert.equal(withoutSignature(`\n\n${SIG}`, SIG).trim(), "", "only the signature is still an empty box");
 });
 
-test("a draft gets it once, and a signed one is not signed again", () => {
-  assert.equal(withSignature("Hi Erin,\n\nDone.", SIG), `Hi Erin,\n\nDone.\n\n${SIG}`);
-  assert.equal(withSignature(`Hi Erin,\n\nDone.\n\n${SIG}`, SIG), `Hi Erin,\n\nDone.\n\n${SIG}`);
+test("a draft is shown exactly as proposed: nothing added under it, nothing taken off it", () => {
+  assert.equal(withSignature("Hi Erin,\n\nDone.", SIG), "Hi Erin,\n\nDone.");
+  assert.equal(withSignature("Hi Erin,\n\nDone.\n\nBest,\nAlex", SIG), "Hi Erin,\n\nDone.\n\nBest,\nAlex");
   assert.equal(withoutSignature(`Hi Erin,\n\nDone.\n\n${SIG}`, SIG), "Hi Erin,\n\nDone.");
 });
 
 test("no signature (chat, an invite, the switch off) leaves the box as filed", () => {
   assert.equal(withSignature("on it", ""), "on it");
   assert.equal(withSignature("", ""), "");
-});
-
-
-test("an agent's own sign-off is taken off before the block goes on, never signed twice (walk 2026-10-29)", () => {
-  assert.equal(withSignature("Hi Erin,\n\nDone.\n\nBest,\nAlex Doyle", SIG), `Hi Erin,\n\nDone.\n\n${SIG}`);
-  assert.equal(withSignature("Hi Erin,\n\nDone.\n\nThanks,\nAlex", SIG), `Hi Erin,\n\nDone.\n\n${SIG}`);
-  // only the owner's own lines are cut: a last line that is not theirs stays, and so does a comma line above it
-  assert.equal(withSignature("Hi Erin,\n\nFriday works,\nsee you then", SIG), `Hi Erin,\n\nFriday works,\nsee you then\n\n${SIG}`);
 });

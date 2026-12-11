@@ -2181,9 +2181,6 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     setup = task.get('SourceRef') in ('connector:setup', SETUP_REF)
     if nobody and not dock and not setup: system = system + '\n\n' + wrapup.nobody_line(store, tid)
     if sources and not nobody and not setup: late.append(wrapup.refused_line(store, tid))      # a file its reply does not carry (wrapup._told)
-    if not (dock or setup or stranger):
-        from . import signatures
-        if (sig := signatures.told(store)): system = system + '\n\n' + sig
     if stranger and not dock and (nh := origin.no_history_line(store, tid)): system = system + '\n\n' + nh     # closed on purpose, and said so
     # ...WHAT HAPPENED SINCE THE CURSOR that the brief does not carry in full (a card, a press, Taskuary's note) rides in the TURN, never the
     # system prompt (events.take): the messages and his lines are below already

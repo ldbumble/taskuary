@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { record } from "./recorder.mjs";
-import { AT_WORK, keeper, mcpTools, outside as outsideOf } from "./walk-record.mjs";
+import { AT_WORK, NOT, keeper, mcpTools, outside as outsideOf, pressFor } from "./walk-record.mjs";
 
 process.env.TASKUARY_SHOW_SCROLLBARS = "1";
 const { startHarness } = await import("./harness.mjs");
@@ -129,7 +129,6 @@ async function type(tid, words) {
   for (let i = 0; i < 30; i++) { if ((await mine()) > n) return true; await sleep(500); }
   return "his line was not drawn 15 s after Enter";
 }
-const NOT = /dismiss|reject|cancel|edit|later|skip|back|remove|copy|open|more|stop|undo|not|^no$|deny|decline|connect/i;
 // ...`again`: the second press, which proves a press that went does nothing twice - a card whose press FAILED says why and lights its way past it
 // (locked rule 2: Try again, Send again): that is not a second press of what went, so it is recorded and left unpressed
 // ...A NATIVE DIALOG A PRESS OPENS is answered yes (it is the press he made) and kept as a finding: an evaluate under an open dialog never
@@ -292,10 +291,9 @@ async function move(tid, m, ev, L, r, root = ev) {
   if (w.kind === "questions") { const n = await answerQuestions(tid, w.key, m.edit); await sleep(600); L = await look(tid); }
   const c = (L.cards || []).find((x) => x.key === w.key) || w;
   const edited = m.edit && m.act !== "reject" && w.kind !== "questions" ? await editCard(tid, w.key, m.edit) : null;
-  const b = m.act === "reject" ? c.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off) : c.buttons.find((x) => !NOT.test(x.id) && !x.off);
-  if (!b) return `no ${m.act} button on card ${w.key}: ${c.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}`;
-  const out = m.act === "reject" || w.kind === "questions" ? "" : await outward(c);
-  if (out && out !== (m.card || "")) return (await dismiss(tid, c, ev, r, `his press here was on ${m.card ? `a ${m.card}` : "another kind of"} card, not this ${out} one`)) ? `dismissed card ${w.key}: not his` : "nothing pressed";
+  const b = pressFor(c, m.act !== "reject");
+  if (!b) { ev.diverged.push({ round: r, said: `his ${m.act === "reject" ? "no" : "yes"} here; card ${w.key} (${w.kind}) has no such press: ${c.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}` });
+            return `no ${m.act} press on card ${w.key}`; }
   const before = { w: c.w, h: c.h }, at = now(), first = await press(tid, w.key, b.id);
   await sleep(1500);
   const second = m.act === "reject" ? null : await press(tid, w.key, b.id, true);
@@ -304,8 +302,8 @@ async function move(tid, m, ev, L, r, root = ev) {
 }
 // ── HIS PRESS ONLY (the incident, 2026-12-09: a held "click the Post button" with no press of his was approved "as shown", and the browser - his
 // sessions in it - put two real posts up). A card his history has no press for is DISMISSED as not his, never approved, and the judge reads that
-// it was. A card whose press sends something out by itself - a browser act, a post (`outward`) - is approved only by his recorded press on that
-// same kind of card (the scenario's `card`); one the replay cannot read is taken for one.
+// it was; one he pressed is pressed by its role (pressFor). What its press sends past this computer the capture holds (taskuary/capture.py);
+// the approve list (pressAllowed) never approves one that sends out by itself (`outward`).
 const outwardOf = (d) => d == null ? "unknown" : /"action"\s*:\s*"(browser_act|page_step)"/.test(d) ? "browser" : /"type"\s*:\s*"\w+_post"|"kind"\s*:\s*"post"/.test(d) ? "post" : "";
 async function outward(w) {
   if (!/^\d+$/.test(w.key)) return w.key.startsWith("held") ? "browser" : "unknown";

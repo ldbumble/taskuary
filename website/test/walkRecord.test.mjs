@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { keeper, mcpTools, outside } from "../browser/walk-record.mjs";
+import { keeper, mcpTools, outside, pressFor } from "../browser/walk-record.mjs";
 
 const OWN = "functions.exec_command\nmcp__taskuary.ask_owner\nmcp__taskuary.show\nmcp__taskuary__propose\nmcp__taskuary.ask_owner\nimage_gen.imagegen";
 
@@ -56,4 +56,16 @@ test("a turn at work is at work before it draws anything, and a turn that ended 
   // ...and every turn the chat draws says its state there, the unborn one too
   const src = readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
   assert.equal([...src.matchAll(/data-tq-chat-line=\{key\} data-tq-turn=\{t\.state\}/g)].length, 2);
+});
+
+// The walk of 2026-12-10: his recorded yes met a bulk card (items) where his history had a single card; matched by kind it was dismissed, found
+// no Dismiss and was "left waiting, nothing pressed". His move's intent picks the press by its role on whatever card waits.
+test("his yes presses the card's yes - a bulk card's do-them-all too - and his no its Dismiss, never a kind match", () => {
+  const card = (...ids) => ({ buttons: ids.map((id) => ({ id: id.replace("~", ""), off: id.startsWith("~") })) });
+  assert.equal(pressFor(card("edit", "dismiss", "approve"), true).id, "approve");
+  assert.equal(pressFor(card("dismiss", "approve"), false).id, "dismiss");
+  assert.equal(pressFor(card("run"), true).id, "run");                       // ...a bulk card: one press does every item
+  assert.equal(pressFor(card("run"), false), null);                          // ...and has no Dismiss: said, never a yes in its place
+  assert.equal(pressFor(card("~approve", "connect", "reject"), true), null);
+  assert.equal(pressFor(card("~approve", "reject"), false).id, "reject");
 });

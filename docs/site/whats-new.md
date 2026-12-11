@@ -2,6 +2,579 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.0 - 2026-12-11
+
+- The rail is read once a change, and its per-sender and per-row reads are indexed
+- A walled agent reaches SQL Server and shares through Taskuary as the owner
+- A reopened Codex is handed his line on its own command line, and a long command line starts behind the wall
+- A session's changed files are looked at on the clock: the Board's poll and a task's open run no git
+- end_turn tells a mail that came in mid-turn and keeps the agent's end
+- A lookup past the window projects its own thread; a restart draws the rail the last run built
+- A turn's row is the turn's record: one writer, its wire and what it is held at kept on it
+- The real loop: his task history replayed on a copy, every write through one test-target gate
+- A permission asked through a hook and a teammate's agent's ask are his one questions card
+- A caught write answers in the shape the next step reads, so a post with a picture goes on to its post
+- The last reader of the old question hold goes with it
+- A stranger's task runs over ACP in its CLI's reviewer mode, its floor at the gate
+- An AI card's calls written before his line set a card aside are not run
+- Whether a CLI starts here is read from memory, not from the disk again per profile per request
+- A found CLI's file is looked at once for a page load's looks, not three stats for every look
+- A turn that takes his line while it works is his turn, so its silence is woken
+- A caught upload in parts, and one answered by a media id, go on to their post
+- A restart draws the kept rail as it was sent, asked for before the bundle runs, with the walk on it
+- The kept cards, settings and sources are kept one way: a read with nothing written is a look, no query
+- A stranger's session that leaves its reviewer's mode mid-session ends there
+- A call held at a post card waits until the post is its agent's, and is answered with what was left
+- A model list never renews the ChatGPT sign-in: it reads on the token a model call minted
+- A failed press is answered with one way on, read off its card
+- Everyone who wrote is read from one index alone, not every mail's whole row
+- The skills shelf is read from disk once per change, not once per ask
+- Every word of an arrival is searched in one read that opens no mail
+- A start in flight is its turn's row reading starting, asked through one reader in turnend
+- A turn's row re-presents its task on the rail, and every road's session is one Session
+- A row opened answers off the rail already known, and the rail's read builds it once
+- An object a system tool takes is said as one, and read as one where its call comes in
+- An arrival and its files take one road, and the push road carries them too
+- An agent's first start no longer makes the copy of his settings itself, nor starts a connector nobody takes - and a slow start says why
+- ask_owner's choices say what a pick does: the whole answer, sent at his click
+- ask_owner's manual stays within the core's size: the pick's fact said shorter
+- A captured run reads an AWS call by its operation, not its verb
+- end_turn says when a job ended unmet has nothing he can press
+- A path that names nothing in an answer says so, never "ok" over null
+- A reply to a message another task holds is refused with where it is and what works
+- Every card his line set aside is owed, whatever its kind - not only the newest reply
+- The Azure card's ARM tool takes any method: a GET reads, anything else is his card
+- A config.toml that has not changed is not opened again
+- A post's agent is answered that its words end with his saved post signature
+- read_message lists a chat's photo: one rule says which of a message's files is chrome
+- A rail read after a write asks only about what that write named
+- A chat line that names a file it did not bring says so, on every road
+- His own line in a chat greys the waiting reply as his line, never as "you answered them yourself"
+- A row a press has changed is read as it stands, not off the rail known before the press
+- A session's steps are made once per revision of its record, and a call's "did" is read once
+- The monthly invoice workflow's tool opens its real batch and answers what is in it
+- A promise raised to the Advisor names the task it is on and that task's status, as an ask does
+- A search over a folder that holds a sign-in place is told which folders in it are open
+- A wallet read with no address is told the field and a call that works, whoever called
+- A load reads the agents once, and one page read looks at a CLI's model files once
+- A card's sticky head owns the gap under its title, so what scrolls under it is covered
+- A partial mail match is a whole word, as the index holds it, never the start of a longer one
+- A turn that left steps on him offers no Try again: what waits on him is the move, by one rule
+- A connected card's line says where it points, so an agent can tell a check is its own to run
+- Steps a turn left in words wait on him only where nothing else moves the task
+- A table's cell takes a sentence: a view is no longer refused whole over one cell past 200 characters
+- A long run his press starts is a task of its own, read off its one record; a turn's head comes with its first content
+- A test's end takes its kept runs' records with its store
+- The real loop starts no window, links in-process, and keeps fixers working beside the rounds
+- A card's reads are tools an agent can call, and a manual says an object where one goes
+- A start nothing took is over at the next read of its chat
+- The names of who wrote in are kept and folded forward, never re-read whole after each arrival
+- A chat sender is found through an index of who they are, not a walk of the whole channel
+- A tool's answer says what came back: held as held, empty as empty, a setting or connection as it stands
+- Connections never waits for npm: the connector line says checking while npm's list is read behind it
+- A first agent start waits for Taskuary's own copy of its connector instead of downloading it a second time through npx
+- A turn that failed is owed work: another AI picked at the task's head goes on with it
+- A post Taskuary could not put up says why on its card, as its agent was told
+- A failed line says what the turn left behind, and where its AI cannot answer, its way on is another AI
+- A post handed to the agent reads as handed, never as done: no green tick until it is up
+- A row the known rail does not have is read alone on open, never the whole rail built for it
+- Connections reads what each card was picked for in one pass over the settings, not one pass per card
+- A share path is checked against this computer's names asked once, not a reverse DNS lookup per read
+- An agent's tool call runs on threads of its own, and a slow one says which tool and where it sat
+- A routine card carrying a rewrite of a skill he has changes that skill, never a '-2' copy
+- Aged CLI lookups are made again by one background thread, not a thread started per lookup
+- \.\C: is this computer without a reverse lookup: the host '.' is '' once its dot is stripped
+- A long run's task is named by what it runs, and its rail line is how far it is, never a path
+- The chat's poll reads the row on the table off the rail the walk knows, never a build for its key
+- A map AWS leaves out of an empty answer is the empty map, never "names nothing"
+- list_systems says every other connection as it stands; one line says a card's state wherever an agent finds it
+- A woken turn that says nothing asks its one question, and a wake that woke nobody is never said as one
+- The first start as the agents' user is made at launch, and the account is asked of Windows once per key
+- A task about one of his connections starts with that connection's tools, on every road
+- A questions card's record lists the press its card draws: his answer, never an Approve
+- Use another AI is named as the page's own button: the AI picker at the task's head is the owner's pick
+- The start opens the task Next will bring, so the page's read-ahead of it is warm
+- A system's no names its manual's call; an AWS call reads its own region; Zoho's refresh says its own no
+- An FYI batch opened answers on the rail it was on, and the next press walks that line
+- A turn's clock is its row's: the press that began it is kept on the turn row, not in a dict of the process
+- The turn's clock costs no statement of its own: a fresh start row is its press already, and the chat reads it off what it drew
+- A held call's turn is open before its card is logged: one order, whichever of the worker and the hold comes next
+- A held call's turn opened on an empty chat opens under what started the task, as its first card would
+- A turn that ends owing goes straight on to its wake's turn: the wake is filed with the end, its row starting before anything reads it at rest
+- One pool keeps an ACP connector started and connected for every adapter that takes a session's environment with the session, on both roads
+- Reads serve what writes keep: the rail patched, forced polls cached, no per-line or per-card rescans [root d4dda2f6]
+- Every connection is found, says how it stands, and names its way in; a system card's fields are words
+- No walled Codex lists or runs ChatGPT's own apps: they are closed in the config.toml its process starts on
+- Every operation of every connection is a tool of its own, generated from the connector's own definition
+- A card's record lists the presses its card draws for a connection not set up, and one function says whether a letter can send
+- A press never holds its request: one press road answers at once and tells its result by push
+- One fact says whether a task's browser is open and on his screen; a turn's end closes no browser
+- Every card and question call takes `found`: what its agent found, kept on the card's record and drawn as its words above the card
+- A dirty row's trigger writes its pairs in one statement: his line costs 228 statements, not 244 at a bound of 245
+- A task's session is its own store's, and a start a test set going ends with that test
+- A poll writer's hop runs on the caller where waiting on the writer's thread could never end
+- The browser's pane shows while the browser is open, with his Hide kept for the task; the fact's read never fails a browser act
+- A rail row pressed draws from one store, read ahead and kept by the socket
+- The page asks nothing while nothing moves: every reader of a polled fact waits for the socket
+- An input handed to the agent is a start on its turn's row: general.HANDED and hand() are gone
+- The thread that stands by for his Stop ends with its turn: one stayed for good after every turn over ACP
+- The API model's loop is an ACP agent, run by the one run every agent's turn takes: its ear, its kept history in the session and general's own retry of it go
+- What a hand-over heard is looked up in the log in one read, not one row at a time
+- The writer's trace is set under the store's lock, as every other use of it is
+- Every AI card's agent runs through Codex or OpenCode over ACP, chosen on its card; the general agent no longer calls Taskuary's own tool loop
+- The wall's start pays only its look: no place mended twice, settings stamped off the listing, a copy that came out the same is none
+- A captured run changes no page but a fixture's, and a post's box waits for his press on every road
+- One function hands every road what is true about the owner, his saved signature among it
+- The browser pane never changes a chat's width, and one rule bounds every card's height
+- A routine's skill change holds as its card showed it, and the press answers what the store now holds
+- One draft whose words come as paragraphs is one card holding those words
+- A routine change card's after-facts are read off the config its press saves, in one save
+- A settings press answers with the setting as it reads back, and a gone connector is a failure
+- Every road's agent is handed what is true about the owner by one function again, and his no on a card's words is learned
+- Delete the API agent loop: every AI card runs over ACP, so apiagent.turn and Agent had no callers
+- webtools: name itself in its search log line
+- Delete the one-step chat functions only the API loop called; repoint the contract tests it touched
+- A question that needs a file offers the attach door on its card
+- A post through the browser is only ever a post card, never a held click on the composer's Post
+- A card's claims about the owner rest on something, and a file it names must be one its agent opened
+- A card draws, quietly and before his press, what its words say of him that nothing on file backs
+- A task opened is drawn from its own read, never held on the walk's move
+- A waiting add_skill card draws the skill's words its press saves
+- A task opened again reads none of the files shown in it
+- A read of the agent-chat bindings never holds its lock while it waits on the store's
+- A question his typed line answered draws answered with his line, never passed over
+- Held at the foot, a card raised under more than the view holds is brought into view
+- A turn that ends its job unmet with nothing that moves it wakes its agent once, never ends done
+- One press of his is one transaction, its change marks written once at its commit
+- A post's saved signature is a part of its card he can leave off, and what is said of it is read off that part
+- Every tool an agent may call is listed up front, typed; find_tools only finds what the list lacks, at once
+- A mail's receipt is whom the server took: a recipient it refused is never said to have got it
+- A merge, a close and a pull request answer with what GitHub read back, and one it did not confirm is a failure
+- A connected write whose service handed back no id or link is said unconfirmed, never done
+- A system write and an outside tool are told as what the system answered, said once
+- Opening a task reads what is stored and writes nothing: every recheck on open, view and poll is gone
+- Tools: a short list up front, everything else named in one line and found at once
+- A task reopened checks its turns' files off the folder's one listing, and compares a file once while it stands
+- The asks watcher reads an ask's stored state and never builds the rail
+- A stand-in AI never becomes a task's own: the conversation keeps the AI it stood in for, and goes back to it once that one is on
+- A long run his press starts makes no task: it is its own card under the one he pressed, the bulk card with its bar
+- propose's kinds are said from one registry: its description and the guide's propose topic are written from KINDS
+- Restore the one card-height rule and the pane over the chat's side, which a later build silently undid
+- A failed or late call says whether it read or wrote from one decider, never per tool
+- find_tools reads each AWS service's model once, from one kept session
+- The browser pane shows only while its browser is open: a canvas no longer keeps a closed one beside the chat
+- A chat poll draws its files from what is kept: one walk, one read of its turns, a file drawn again only once it changes
+- A routine change's record reads the skill it had off the store as a run reads it: never "none" from the step's empty copy
+- A draft of a send shown as a file is refused with the propose call that makes it its card
+- A post or letter card owns its picture and his post signature: words naming media it lacks are refused at raise, every copy of the signature taken off
+- A search that failed among several in one web_search call is said not done, never inside the others' done
+- A propose call's step line is its kind's own, read off propose's one registry: a reply card no longer reads "Asked for your yes"
+- A rail read serves each live agent's state from its kept events, and an agent row's report from its own rows
+- Trust puts up its turn's starting row before the hand-over, so a turn already over never leaves one with nothing behind it
+- A held turn is sent as its row says: waiting on him, never working
+- His typed answer never greys the questions card it answers, not even for the frame before the server's read
+- His line reaches a coding agent at work at once: a turn that cannot take it in gives way to it
+- A turn's ask is his newest line no answer followed, never Taskuary's words that came after it
+- A turn has one head: the row it goes on in under something appended mid-turn draws none of its own
+- A walk press finds its row's operations and discussion by index, never a scan of either table
+- A reply card's step keeps its kind once it is kept: the recorded step dropped `kind`, and every card call read "Asked for your yes"
+- A press is read once, after its writes; a settled card's boxes are greyed and take no focus
+- The working row is the chat's next step line: it hangs one step gap under the newest line, with no band of room between
+- His Trust press trusts everyone who wrote on the task, so it sticks
+- A turn's head is drawn once and stays: decided by its stored rows, never by whether it is at work
+- His line typed mid-turn reaches the agent at its next step on OpenCode and from every door of his
+- Revert the turn's cancel on his mid-turn line: he is read at the next step, never by cancelling the work
+- Cards have one creator: duplicated card writes folded onto store.add_review
+- A card's state on the page's lists is its view, never its raw Status
+- The task chat has one reader: one route answers its rows and what it stands on, and a read only ever grows what is drawn
+- Trust starts one turn on what was held, and that turn always ends
+- A task's status is drawn from its one State on the header, the rail row and the Assistant's lookup: no page or lane chain re-derives it
+- The replay presses every card it raised, each answer, through his page's routes - and nothing it presses leaves
+- A press that raises before its act lets its claim go: the card is never left answering 'already being done' with nothing running
+- The browser pane's Hide is decided as his press in the guard's table
+- A held call's turn opens under the thread its card was raised on: what came in while nothing worked is written before it
+- The chat-only-grows check lets the turn a view leaves be shorter by that view, and by nothing more
+- One press is one pass of the chat log's worker, queued once its writes have landed
+- A coding turn the restart cut is said once: no second note under it that the run left without finishing
+- A connector that could not be started ahead is logged with where it broke
+- The send filter's read parses the Codex config once while the file stands as it was
+- A press's chat pass runs once, after its write has landed: send, Approve and his line back under their statement bounds
+- A Trust press reads the held tasks once the chat log's worker has judged what landed before it
+- A coding turn a restart cut is said cut once, never also "left without finishing"
+- The send filter's card reads Codex's config once per text, as config.toml is read
+- A connection's own write tool takes items: one call to many is the one list card, one press
+- Five commands in one call are one list card, said so, and their run is told once
+- The browser's view stands beside the chat, never over it: one rule shares the slot
+- A line and a card keep the width they are drawn at, not the one they were first laid at
+- A step's card holds the room of both things its page line can say
+- No tool is withheld by the kind of task: the tools of work on code are found and run on every task
+- A file not taken says the cause that is so, and a bare name is read where the agent works
+- The read no longer carries the answer-against-steps rule nothing calls: a turn's words are de-duplicated once, as they are written
+- A scroll jump is the view's top and its foot both moving up; the report of the browser-pane fix
+- The chat reads no turn summary: a turn's answer is the words it said
+- The To do list's comment says who wrote an on_you step: nothing does now
+- One call of many is answered once, each item's result in it, and its rows land together
+- The agent's own loop runs the turn: end_turn, the turn judge and every turn Taskuary started by itself are gone
+- Tests of the turn's ritual go with it; the agent's-loop contract pins what replaces it
+- The tests that patched the turn judge and read turn summaries read the turn's answer and the facts
+- A session that ended reads done, a wait gone late starts no turn, and Taskuary's own notes start none while a card waits
+- An agent's session that ended with its record kept reads finished on every surface; another agent's note and a changed shared file are events
+- A pushed arrival lands at once and triage reads it next, on the poll's own road
+- A second call waits at its own call: nothing is filed behind a card that waits
+- An agent held at its card holds no desk, and a queued start is looked at on the clock
+- The status and the drawn cards read one fact on a task a stranger's words hold
+- A press wakes its agent only where the call that waited at its card is gone, once
+- The locked interactions and the design framework say the owner's ruling of 2026-12-09: the agent's loop runs the turn, a write is a permission prompt
+- A question that waits is on him whichever run asked it, and a card that waits whatever its words
+- A tool that is there is never said not to run, a search never hides a write, and a check that breaks says so
+- A card call answers in one shape: done / not_done / next beside its card's id
+- The screen recap leaves the answers: my_task lists the task's cards as data
+- Tool descriptions and bulk answers say what the tool does, not when the agent wakes
+- Contract: a held call his line set aside is not done with his line as the fact; every card answer is one shape
+- Tests read the task's cards as data and a card call's answer in its one shape
+- A held call's answer carries its card's own sentence; the contract pins the one shape at every ending
+- hand_over answers in the one shape; the job contract reads a raise as not done and ids off the rows
+- A hold's tail says whose press it waits for; the road tests read the one shape
+- Only a card's own events ride on its call's answer; holds say what the press does, not what the agent is told after
+- A call of many is answered by each item's card, in the order given; the bulk tests read ids off the record
+- The toolbox tests read the one shape: a refusal is the call's error, a raise is not done, ids come off the record
+- on_screen goes with the coaching that read it
+- The small tool tests read a raise's card id and state off the one shape and the record
+- A mail that came while a call waited is its own event, never that call's answer
+- The prose a card call no longer answers with goes: roads, who-sees-whom, unused fields, read-backs, how a set stands
+- Every tool whose call raised a card answers by that card's record; a call not run answers the same object on every card tool
+- A system call filed as a card with no turn at work answers not done: its card waits, with why it is a card
+- A list card's run that a call waited at wakes nobody: whether a call waits is read as the run begins
+- Dead code the turn-machinery deletions left behind goes: names, parameters and comments nothing reads
+- The pages say how a turn ends now: its own last words and a card, no three-section summary, no wake for a late wait
+- The audit corpus makes a card's call as a harness does, held at its card; a held press still closes and hands on the mail that came under it
+- A failed call's note keeps what its refusal kept: the cut allows for the words it leads with
+- A turn cut again before any answer is woken by its next card's press: the cut wake's mark ends with the turn it began
+- A steered line the agent spoke to before the steer's reply was read is not owed at his stop
+- A press between a card's filing and its call's hold is still that call's answer; an email card is filed whole
+- His press reads whether it answers a call on its own check: 'a call waits here' keeps meaning its hold has begun
+- A call let go by his close of the task hands nothing on: Send and close stays closed
+- An agent's tool call reads nothing of the store on the event loop
+- One setting written is one kept entry changed, and a streamed step is read off the writer
+- New work on a task no agent worked starts one, whatever kind triage named
+- A slow open is still the open: drawn as it lands, asked once, no read beside it
+- An agent's answer is scrubbed on the tools' threads, never the event loop
+- The read tool keeps from an agent what the task's hold keeps, and nothing else
+- An agent's own write never takes a thread the page reads by; the fix-rail report
+- A letter to someone another task owes its answer is that task's card by whatever kind it is asked; a reply waits for triage to place its mail
+- The landing door hands its handler only what it takes: a git card by rebase, merge or discard is raised again
+- The agent's reply is the reply triage owed that person: no card without words stands beside it
+- A mail on a task that is closed is answered by an email from here; on a live one it is that task's card
+- A task's own ref finds that task, first, however it is typed
+- A reply owed is a fact of the task, and a held line reads held: the agent's card is the only card
+- A call held at a card is woken by what settles it, and reads nothing while it waits
+- A read that only draws the rail never waits behind its build
+- A task's read brings its session, and the walk's move is the touch that keeps its agent open
+- Opening a task is one read; the pointer only reads ahead; a rail read a write woke reads no chat
+- A rail read a write woke is a plain read: it never waits behind the rail's build
+- A row named waits behind nothing: his click's move goes at once, beside whatever is out
+- New work on a task whose agent worked before reaches an agent where nothing is left to carry on
+- Words one agent hands another task wait with its hold, and reach its agent as work that arrives
+- A pressed shell card answers with what its command came to; refused at the raise, never after his press
+- find_tools answers words with where the rest of the job is done; the fix-shellcard report
+- A POST, PUT, PATCH or DELETE from the shell to another site waits for his press
+- A saved message is found by its subject's words, whatever list shows it
+- A rail row pressed opens whatever came under the pointer before it
+- Work handed to a task arrives as a message does: never under a card that waits, never cutting the turn held at its question
+- search_tasks answers each task as it stands now, and with no words his open tasks
+- The first screen is asked once: the socket's hello wakes no read that began under it
+- A mail the mailbox lists is read whole by its id
+- What a service's operations take is kept for its botocore, read from the model once
+- A name beside the items and on each of them is ignored where the card draws none
+- A repository's branches are a read of the connection; a refused hand-off names that read
+- use_repo fetches a repository the connected code host reaches into the task's folder
+- A paste reaches the CLI in a terminal pane by every key and the right-click
+- The agent's words are drawn exactly as it said them: no path or link of its own is rewritten
+- A model's speed is never said: only another model taking its step is
+- A card never draws an empty box: its words in their own boxes are its only box
+- What he wrote and what the agent wrote reach the other side whole: no answer, note or card's words is cut
+- A treg call names its cost cap as treg now reads it: every call was refused
+- A connected code host is connected on the wall's git road too
+- Monid is an Agent tools card on treg's one road; treg speaks its documented HTTP door
+- A connected database's shell client runs with the card's sign-in, on the gh road
+- A pressed command's call waits at its card until its run ends, and hears its end once
+- A session's token is bound to its task; the app's agent token is in no session
+- The chat is a pipe for the agent's words: stored once, served byte for byte
+- The page adds links to the agent's words and never changes them
+- A trusted sender's next mail reaches an agent: only a start in flight is one on its way
+- A signed-out CLI keeps its task waiting with its Sign it in, and the agent that handed it work hears it is not done
+- A plain HTTP API call from the shell runs again; a code-host API write and a mail still wait
+- What every agent is told is the one sentence, accuracy, and ask with a card
+- AGENT-DESIGN: what agents.md now says, and which post asks
+- A command's row is the command as it ran: no path cut to its name, no blob dotted out, no cut at 80
+- The browser's guard model judges only a press that sends a form or touches payment fields
+- AGENT-DESIGN: which browser press the guard judges
+- A run that ended is over: Taskuary's own note under it, and the two guards that kept it from being said twice, are gone
+- Tool answers lose their coaching, a shown file is shown, and an agent's done or no-loop has no clock or count
+- The task's mail and thread reach its agent whole
+- Taskuary starts no turn by itself: an AI that could not answer says so once, a failed start is failed once
+- His line reaches the agent whole: the cut at 2,000 characters is gone
+- A person's line reaches the task's agent as it arrives; no side model touches its card; no ceiling he did not set
+- A Trust press re-trusted someone the owner had taken back in Settings
+- The rail read the October walk's old table on every load until a walk was saved
+- Triage only routes: a notice's repeat on a task reaches its agent too
+- A loop of refusals ends after eight in a row, its last words the turn's answer
+- The browser's guard judges every button press; links, scrolling and typing still run at once
+- The browser's guard judges every control that acts when pressed: a menu's item and a switch as well as a button
+- The settings defaults copy still said the daily AI cap was 1500; core-strip made it 0
+- A file a card carries is named by path wherever its agent may read it: the tool no longer says "in your task folder"
+- An email card's recipients reach it whole: the To list was cut at 200 characters
+- Send names the recipient that is not an address and the way past it, never 'no address yet' for a list of nine good ones
+- The one stored fact of a held call: Held and Boot on the card's row, written by the raise, the press and startup (cardrow.py)
+- A card raised while the chat's read is on its way is read, never dropped with the look it woke
+- A captured walk's push to a test repo really goes, and answers what git said
+- Next/Back opens a task without asking the disk a card: held reads compared as the gate resolved them, a week of route rows never read
+- The page draws the served rows and decides nothing: a call reads held from its step, a served card is drawn
+- Work in progress: the raise writes the card's row, the press reads it (not yet green)
+- Work in progress: the server's raise and press on the card's row (not yet green)
+- Work in progress: a late call linked to its card by row order; a stale card row settled before the next raise
+- Work in progress: the press reads held off the card's row inside its one write
+- Work in progress: the settle writes the card row's state; the write-up's draft
+- Work in progress: the review's own write settles its card row; the lock rehashed once for the contract's internals
+- Only the app's own start ends older waits: a taskuary command an agent runs opened the file and marked every live wait gone
+- A line on a task goes to its agent by one road and one stored queue: general.to_agent tells, queues or wakes
+- His line that passes a card writes passed on its row in its own write; a card stands after its call across a turn's row
+- A bulk run lives on its card's row and its items' rows: the settings blob, its own boot id and is_set are gone
+- The drain passes by only a turn owed behind its own agent's turn
+- Delete the old card roads
+- His own Codex is started searching the web live; one function says whose search a road's is
+- A local edit in the task's own work is no card, however its line spells it
+- The common presses: a poll that moved nothing is one statement, Next and Back one commit with the open in their answer
+- His code host's sign-in goes to git for the one repository its run reaches, never the whole host
+- A read of his own files outside the task's folders is never a card, and a searcher's listing of his home is a listing
+- A turn's end reads nothing into the agent's words: the marker road, the unasked sign-in, the side-model reply draft, the self-started retry, the check-back no agent set and the report model are gone
+- A CLI log's tool rows are keyed by the CLI's own call id, noted only once written; the two tests of gaps 5 and 8
+- The tests of the roads that are gone go with them; the stale Send's refresh stays (a locked contract test pins it)
+- Rule 6 in its order: a card that waits reads needs-him before a turn at work
+- Done closes the row first: the agent's stop, a write-up's wait and a kept server's end run behind the close
+- No press builds the rail: Back and every answer's walk read the rows the move holds, the line sorted once
+- One copy of a task's chat on the page, in the server's order: a press answers with its card's row and reads nothing again
+- A press's row takes its place by its count alone: the press reads nothing for it
+- The page: Done asks at the press, a press behind a move is queued, Back's task is read ahead
+- A press reads its card row once; a poll the card's write woke has its card; reads kept inside one transaction are pinned
+- Dead code with no caller goes: general.earlier, turnend.held, scopes.DEFAULT_SCOPE, the chat payload's empty 'earlier' and its fold, completionLine/Fact, timelinePhases, replyEnvelope, sendBlockLine
+- Trust always starts the agent or says why, by one road: a press that left someone untrusted on the task started nothing and said nothing
+- The gate's sequence is written once and a code host step's kind is its key's line: the ACP answer read each held call twice, and a kind was matched back from the words he is shown
+- A chip label quoted in a comment and its test names an invented sender, as every example here does
+- Where a post he pressed for the browser stands is one column, review.Post: it was four keys of its FinalText's result, found by LIKE, each writer rewriting the whole JSON
+- A step handed to him on a page is one stored record, its step card: what it was, its tab and its once were in the memory of the process that handed it over
+- A press on a reply the thread moved under calls no model: it answers what arrived, and writes nothing in its place
+- A press is answered by its own request, with its card's row: the third press road is gone
+- A press may answer at its claim, the far side's answer landing on its card; a setting written inside one transaction keeps what is kept
+- A HIPAA card's web search is its own scrubbed search, or none
+- A card settled by no press answers the call held at it: one road (verdicts.settle) for the close, the fold, a routine's next run and an upstream end
+- The other roads that settle a card with no press on it take the same one: a replaced calendar answer or email, a dropped email, his own answer elsewhere, an item ended upstream, a step its turn finished without, a retired skill card
+- Which turn made a file is one task_file row, never the file's clock
+- His line sets a waiting card aside in the line's own write, and greys nothing raised after it
+- A task's goal is stored once when it is made: task.Goal, one writer (create_task), one reader (goal_of)
+- A chat's every turn is headed with its task's goal, once: the brief's title and his repeated first line go
+- The coding roads are headed with the same goal: the seed, an ACP session's turn, a line typed at a CLI's prompt
+- A turn's wait on his setup is stored, and only the press that mends it starts it
+- Revert the gap-turns merge: its review's verdict is DO NOT MERGE
+- Revert the gap-mail merge: its review's verdict is DO NOT MERGE as is
+- The last test that asked by a marker goes; two comments named the deleted how-to
+- A turn owed goes to its agent at that turn's own end; every wake reads starting before its session is up; Taskuary's words on an event are the turn's brief
+- The tests of the deleted roads rewritten onto the one road; say_to_task's new-work branch and the reasons nothing gives any more go
+- A turn owed behind a start still coming up is that start's end's to hand over; no turn begins to say nothing
+- A queued start's row stays a start when a turn is owed beside it
+- A held call's shell grammar is parsed once: gate.judged read the line's steps and shellgate.check parsed the same line again to file its card; the gate now hands it the steps it read
+- Dead code the small-gaps branch left in the workspace: an unused plural import, an unused textOf, and BriefLine, a component nothing draws any more
+- A press answered with the socket up read nothing again, so a lost push left the card kept behind it undrawn: the press's answer now wakes the chat's one read once, by the list's name.
+- Delete what the page's one copy left with no caller: the chat view's unused applySince import and the store's waiting(), which only a test read (the test keeps its own three-line read of the rows that wait).
+- Revert the gap-parity merge: its review's verdict is DO NOT MERGE
+- A walk move reads its rail, and starts at the top, outside its one transaction
+- Whether a card waits is its chat's card row, for the header, the rail and the phone
+- The store's own name for what waits on one task is gone; the phone's front card waits in its chat too
+- No card-worker pass holds the store's lock: each card it settles is one short transaction
+- The card worker survives an error and runs the pass again
+- A card's chat row is written by the write that raises it; the next of the line comes up in the write that settles the one before
+- Next and Back read the rail before their one transaction: built inside it, under the store's lock, a cold rail read no row - Next with nothing on screen said "Nothing's waiting." over a full rail - and every other writer waited behind the build
+- A pass that raised on a read is still owed
+- A turn owed behind its own agent's turn is no queued start; a row written after that turn's end is run
+- A check-back come due in a full house is queued by the road every start takes; ingest's unused wrapper_of import goes
+- A retry's bar read finished while its run was at work: the page took the read of the run before it, which had counted the failed rows, over the push of the new one - a run now carries its press's id, and what is served wins only over a push of that same run
+- A stop that waited behind a write-up ended whatever session the task had by then - the new agent of a task he had reopened: the close now ends the session it had at the press, and only while the task is still closed.
+- A close that raised left the agent's process running, out of the sessions, never tried again, and the task already said "Stopped the agent": a close not yet ended is owed (terminal.OWED), tried again at each sweep of the sessions and at shutdown, and the task says it stopped only once it has.
+- A stop that waited on a write-up ends only the session live at the press, on a task still closed
+- A stop that could not be made is owed in the store, tried again on the clock, and said once it is true
+- A quit between Done and its stop: the start finishes owed stops, and follows a kept run only while its task is open
+- The stored setup wait is read once a process: a turn's start asks memory, never the store again
+- Dead code out: proposals.strip, proposals.unheard and the unheard mark no reader read, two usage names no caller uses
+- No side model writes a reply: the reply writers and the stale Send's refresh are gone
+- A start he asked for that waits on his setup is one stored queued start, chat and coding alike
+- What came in under a card is its agent's next turn, never steered into the turn his press let go on
+- A task's goal is its name or his own typed words, never its summary
+- A hand-over that fails is said in one line, the queue's, with Start lit; a check-back is through once its turn is handed over
+- A wrap reads no card out of a session's transcript
+- The page's dead reads of a retried turn are gone: a chat's queued start draws as every queued start does
+- A turn that ends at a waiting card keeps the turn it owes for a mail that came in before the card
+- A turn whose words carry the goal already is not headed with it again
+- A line typed at a CLI's own prompt is typed as it is: no goal glued on
+- New's route hands his words in as the goal only where it kept them
+- A 'thread joined' row whose message the log already holds on its own no longer fails every read of the task: each message is in the chat once, a row with none left goes
+- An answer not asked light carries the rail again, never built in the press: the one last built, with the rows the move held
+- A press reads the cards that wait once until its log is written: settle_rows asked the same rows three or four times a press, off the store's one read
+- The coding seed keeps his ask as his fenced ASK under the task's name
+- ask_stronger tells the task by the one goal line, not a second of its own
+- The goal of a task he makes of a message is triage's own title for it
+- A press's record row settles no card and the kept line's reviews are one read: only his line moves the chat past a card (inputs_since), and _promote asked a kept card at a time
+- The kept row _promote holds is taken off by its Id: _unqueue read it again under the same lock
+- A review still pending settles no card row: its claim as an act starts ran settle_rows and the line's promote over cards nothing had settled
+- The landing question's row is written by the write that raises it, as every card's is: left to the worker's pass, the header read 'agent done' over the push it asked about until the pass ran
+- A press that breaks behind its 'working' answer is kept on its card: only logged, the page read working for good - written as every failed act is (review_act_failed), its row pushed
+- A sender's words on a task he made of them are never read as his own
+- Reapply gap-mail (revert of its revert 8dc5da6d0): its REVIEW-3 FIXED head is merged next
+- gap-mail's owed turn passes by gap-turns' setup row by its new name: run_owed read RETRY_TURN, which gap-turns renamed SETUP_TURN, so every owed turn raised NameError at the drain
+- A CLI log's rows are noted only once written and a tool call keyed by its own id, again: 976fb8314 left with the gap-turns revert and gap-turns brought back only its test, red on the branch too
+- A card pass given up after its tries is said in its chat, not only logged: his card stood undrawn and nothing said why (rule 4)
+- A Send the thread moved under says on its card what arrived, beside his kept words: the server answered `latest` and nothing on the page read it
+- 'Still going' is said only where the press's stored row reads it running: a timeout stated it as fact
+- The write that raises a card asks cardqueue's one unit rule whether it is a card of its own: chatlog kept a copy that drifted
+- A card raised while its call files is written whatever holds it
+- A turn held by a card waiting above his line is not drawn before it has begun
+- start_session: one claim per task opens its session - a press after a restart woke the agent twice
+- Revert 'A card raised while its call files is written whatever holds it' (98f78c452): it reddens the card invariant seeds (seed 44, I4: a raised card's row names no step of its turn as its call) - test_chatlog's status test is red again, left open
+- settle_rows hands _promote the card it left waiting: the waiting card was read twice in one settle
+- _promote reads what the chat moved past only for a kept card otherwise live
+- A card put and settled in one write is kept from the row just read: its chat row was read twice
+- A press ends a watch with its task read once: the card's review and its task were two reads
+- The worker's pass reads the task's open reviews once: _promote and _advance joined them twice
+- A card the worker writes for a press it missed is put without looking for its key again
+- The worker's pass reads the task's card rows once: its open cards and every card's key were two reads
+- The card that waits is read once an answer while nothing writes the chat: a walk's move read it nine times
+- proposals.strip is back: a chat's reply still cuts its proposal marks, and every proposal in it raised AttributeError
+- browsergate.card_first: his no is for that card until he writes again (presspolicy.his_no)
+- His post signature is a fact the agent is given, not a part Taskuary adds
+- find_tools: the start reads AWS's operation index, not the agent's first call
+- Codex hears who the owner is in its developer instructions on every launch
+- Post tools say what their connection carries: words' limit, picture, video
+- browsergate: a connected network's site says what its connection carries, from the catalogue
+- find_tools: index a modelled card's operations only once that card is connected
+- Codex's system rides a profile file and session/new, never argv or one env value
+- remember/owner_memory descriptions: what they keep and take, not how to call them
+- An AI card's Codex keeps Codex's instructions, sub-agents and goals; one sentence goes
+- search_tasks and web_search say their cut and the way to the rest
+- card.fact: one helper puts a fact on the card, said once after its heading and in the agent's answer
+- A system tool's answer is no longer cut silently at 20,000 characters by the server
+- Shipped SOUL is who he is; triage's sorting and escalation rules live in TRIAGE.md
+- Delete agents.memory_block and agents.task_context: one memory road, no coaching
+- A report's body past its 20,000-character cap is cut at a whole row and says the cut
+- Four how-to clauses in what the agent is told become the fact alone
+- new_task on a task the owner never spoke on starts the task, no card
+- new_task read as another task's work is made and started; the match is a fact in its answer
+- remember: no daily cap on facts one task keeps
+- Restore two outbox prompts swept into 389c241 by mistake
+- show judges a file by the read gate, as attach does
+- wrapup.theirs: a letter to someone another task owes is raised here, that task said on its card
+- A card naming a picture it does not carry is raised with that fact on it, never refused
+- wrapup.agent_reply: a reply to an automated sender is raised with that fact, not refused
+- wrapup.agent_reply: a reply with nobody behind it reads back as the fact alone
+- A reply's To is kept in the agent's order, never re-sorted to the newest sender
+- A letter split per outside party keeps the agent's note on each
+- outbox: delete draft_message/subject_for, the one-shot writer a routine's email step called
+- concierge: delete moves_on, the code that dropped the Assistant's put-down on a correction
+- asks: delete not_just_said, the code filter on the Advisor's candidates
+- A tick after a failed act goes as given and says the failure
+- check_back on a done task is taken: its time reopens the task
+- slots.draft: an address the mail does not know is raised as a marked guess, what the mail knows said on the card
+- A refused proposal is answered to its agent and audited, never written on the task as a comment
+- github_issues says where an issue body is cut, and reads one issue whole by its number
+- The report agent is told its job and the failed line, not a style guide
+- A seed's cut says where the whole is, not "ask the owner before assuming"
+- landing: a git land the agent asks raises the landing card with its own pick, never rewritten to a PR
+- A meeting on a calendar that may only read is its invite card, the fact on it and Connect beside it
+- A letter naming a picture it does not attach is raised with that fact
+- wrapup.blank_why: a letter with a blank, or only its frame, is raised with that said on its card
+- ask_owner holds a long question or choice whole: no length refusal, no cut
+- A walled agent's git goes through the gate's launcher, judged per call
+- A sources claim resting on a file not opened here is drawn unbacked, never refused
+- wrapup.agent_reply: a second letter to an answered message is a follow-up card, not refused
+- Seed: drop no_emails - an address in the material reaches the agent as it came
+- New mail since the agent's turn is said as the fact: how many, and where
+- A call Taskuary answered itself reads that answer on its own chat step
+- Email signs like posts: the agent's letter goes exactly as the card shows it
+- A no is its permission request's own answer, never words steered into the turn beside it
+- A coding session that hit its usage limit no longer files its screen as a handover note
+- run_cli's scrub comment no longer names the deleted task_context
+- A later turn says its goal as the first ask, with his newest line, never "The task:"
+- A pane's question is its CLI's own hook, never its screen judged
+- His line reaches a resumed conversation whole, not cut at 8,000 characters
+- Resume hands over where work stopped as a fact, with no how-to sentence
+- A payment is one card he presses, its amount and payee on it, and no standing yes covers it
+- wrapup: the run's report and pause note are the agent's own last words, no model retells them
+- Plain text is said on the propose tool, not as a memory line
+- hand_over keeps naming a payment: the page where he types his card is still his step
+- His line past a card is the one event; a turn is owed only for an event with something in it
+- Paying is a card he presses: amount, currency and payee on it, his press pays once
+- A run with hands is ACP or nothing: the argv fallback is deleted
+- hooks.permit: a stranger's PermissionRequest takes gate._floor's one road
+- gate.tool_call: one call is decided once, where its card is filed
+- shellgate: git throwing work away runs in the task's own checkout
+- A turn's end files the agent's last words: the side models that wrote for it go
+- His no is told once, as his: a step raised again is a new card
+- A connected service's site says so as it opens; no side model reads a hand-over
+- The agent's words are its answer as written: the prose marker channel is gone
+- A turn's end raises no sign-in of Taskuary's: the agent hands a page over itself
+- Delete agents.goes_on: a no of ours that ends a turn ends it there
+- Delete acpcoding._unanswered/_owed/STOPPED_ON: his Stop starts nothing
+- acpcoding._idle files the prompt's return itself, no fake Stop hook
+- chatlog: drop the reads of owes_stop, gone with acpcoding._unanswered
+- funnel: a start held for its code never says the agent asked to move it
+- presspolicy.remember writes his yes only: nothing reads his no
+- browsergate.OWNER_NO: drop 'the same step is refused until he writes again' - no longer true
+- hooks: Claude's hook takes the ACP road's one decision and wait; the safety hook is deleted
+- agents._asks_off: drop the mention of hooks.safety, deleted
+- shellgate.check: a card that could not be filed lets go of its wait token
+- shellgate.check: a held step's card keeps the whole command
+- acpcoding._idle files the prompt's return with no marker argument: the marker channel is gone
+- Typing in a post's box runs; only its own send waits for his post card
+- A held browser step stays lit when its tab moves on
+- A browser's tabs stay open as a turn begins; the turn is told which stand
+- show draws any file its agent may read, judged by the read gate as attach is
+- Google's refusal page is told to the agent; it raises no step for him
+- A step handed to him reaches his card whole
+- signin: the agent's answer stands - no Taskuary line takes it back
+- signin: a code page after the saved sign-in is his step at once - no turn started
+- signin: no word list closes a sign-in ask - only its own choice does
+- signin: a refused saved sign-in is told as the fact, without password advice
+- signin: a sign-up with an inbox an agent made goes, and says its code reaches nobody
+- Delete conversation.take_back and the answer-filing reads it fed
+- Delete proposals.PAGE_LEFT and its readers
+- Drop wrapup.finish's unused rep argument
+- Revert "shellgate: git throwing work away runs in the task's own checkout"
+- web_search on a HIPAA profile goes through the gateway's own search or nowhere
+- A no of ours is its call's answer, also where the adapter's only reject ends the turn
+- acpcoding: his files ride a coding turn as content blocks, not only as words
+- A start with no Node for its agent connector waits in the start queue with the Install lit
+- One design of a card's words: the press sends exactly the box, his signature and all
+- A held step pressed while its agent works is queued and runs when the turn ends
+- Bulk card: a Dismiss - his no on every row that waits, by a single card's Dismiss road
+- Three reds the full suite found: a bare ACPClient, the HIPAA line, show's refusal
+- A press queued behind a turn survives a restart, under the server's seal
+- The Codex road reads its profile file on Python 3.10: tomli where tomllib is not
+- The first screen's second read built the whole rail again: the Assistant's chat, made by its first read, dropped the pile
+- Revert the re-prompt after a cancelled ACP turn; pick Codex's non-aborting reject first
+- A step held on the card he pressed came behind the next kept card once the one in front settled
+- An opened FYI says what it is: its own subject as the title, one way to the whole email
+- A tick after a failed act goes as given again: a merge had brought back the untick behind the agent's back
+- A press queued behind a turn runs when its session ends with no turn's end filed; one 'pay' row
+- A line kept behind a turn never starts a fresh session while a card waits
+- Picking the AI already on a chat is no hand-over: its live session stays and Continue goes on with it
+- suggest: a chip comes only by the start of a word of its own name, at the word at his caret
+- suggest box: a row stands while what he typed starts a word of its name, as the server matched it; taskuary/web rebuilt
+- A new task's first turn reads the calendar the clock kept: two live calendar reads no longer sit in front of its CLI
+- Behind the wall a signed-out Claude or Codex names only the pane that signs the agents in
+- A bare pick of the AI already at work on a chat only switches: nothing was stopped, so nothing is owed
+- Rule-checks no_flicker and links_open: the header reads its rail row by the row's own road, and a task link in the words survives a redraw
+- A turn at work says it works once: its working row at its foot, its head only its time
+- What a press did, or a no said, reaches the running turn at its next step: an ACP answer is an option id with no words, so on Codex the agent went on hearing 'declined' while what he pressed ran
+- FAQ: how it differs from a general assistant, what becomes a task, what he approves, phone install, the WhatsApp connection's risk, an AI usage limit; site rebuilt
+
 ## 0.4.8.5 - 2026-12-08
 
 - A wall in an older shape no longer holds every agent while it is mended

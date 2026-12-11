@@ -23,8 +23,8 @@
       body { margin: 0; background: #f6f4f1; color: #262521; }
       html[data-theme="dark"] body { background: #2a2925; color: #eeeae3; }
     </style>
-    <script type="module" crossorigin src="./assets/index-B_jSWHi8.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D3e-bvv4.css">
+    <script type="module" crossorigin src="./assets/index-D82y3zUf.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Cu0eSY-l.css">
   </head>
   <body>
     <div id="root"></div>
@@ -33,8 +33,9 @@
     <script>
       try {
         const t = localStorage.getItem("taskuary_token");
-        if (t) window.__tqRail = fetch("/api/funnel/pile?fyi=50", { headers: { "X-Taskuary-Token": t } })
-          .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        // ...and its stamp is kept: the one read of this load asked before the socket was up (liveSeq.oldestRead)
+        if (t) { window.__tqSeq = null; window.__tqRail = fetch("/api/funnel/pile?fyi=50", { headers: { "X-Taskuary-Token": t } })
+          .then((r) => { if (!r.ok) return null; const s = r.headers.get("X-Taskuary-Seq"); if (s) window.__tqSeq = +s; return r.json(); }).catch(() => null); }
       } catch { /* storage disabled: the rail is read as ever */ }
     </script>
   </body>

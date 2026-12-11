@@ -203,7 +203,8 @@ class FiledNewsSurfacesTests(unittest.TestCase):
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')                    # news, not work: it stays closed
         [row] = self.fyi()
         self.assertEqual((row['lane'], row['mid'], row['kept_on']), ('fyi', back['message_id'], self.tid))
-        self.assertIn('Erin Blake wrote on', row['title']); self.assertIn('(closed): thanks, got it', row['title'])
+        # ...titled by what came (a chat line has no subject: its own words), who sent it and the task it stays on beside it, never one headline of all three
+        self.assertEqual((row['title'], row['kept_on']), ('thanks, got it - all good on my side', self.tid)); self.assertIn('Erin', row['who']); self.assertTrue(row['kept_title'])
         self.assertIn(f"m:{back['message_id']}", {r['Key'] for r in self.s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='arrival'", (self.tid,))})
         self.assertIn(row['key'], [i['key'] for i in funnel.pile(self.s, force=True, quiet=True)['items']])
         funnel.settle(self.s, row['key'], 'surfaced', 'owner', read=True)                  # Next: walked past

@@ -17,7 +17,6 @@ Unknown actions, bad shapes and unpermitted actions are REFUSED and recorded - a
 proposal is never a partially-executed one.
 """
 import json, re, time
-from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from loguru import logger
 from .timewords import plural
 from . import buttons
@@ -720,13 +719,12 @@ def media_note(text, carried) -> str:
 
 
 def collect(store, task_id: int, transcript: str, actor='agent', refused: list | None = None) -> list:
-    """Turn an agent's proposals into pending reviews. Returns what was queued; refusals are
-    recorded on the task so a refused proposal is visible, not silently dropped, and appended to `refused` for the caller's own words."""
+    """Turn an agent's proposals into pending reviews. Returns what was queued; a refusal is audited and appended to `refused` - the
+    caller's answer to its agent, never a comment on the task."""
     from . import landing                         # ...a git act is the landing card's buttons where the task has work to land
     def one(p):
         try: return None if landing.from_proposal(store, task_id, p) else queue(store, task_id, p, actor, refused)    # the card is the review
-        except ValueError as e:                   # ...said on the task, never dropped silently
-            store.add_comment(task_id, 'taskuary', 'agent', f"The {p.get('action')} proposal was not put on the card: {_said(e)}")
+        except ValueError as e:
             store.audit('task', task_id, 'proposal_refused', actor, detail={'action': p.get('action'), 'why': str(e)})
             if refused is not None: refused.append(str(e))
             return None
@@ -967,7 +965,6 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         how, told = presspolicy.answer(store, task_id, [{'kind': 'send_connector', 'what': what, 'key': gate.card_key(p)}], big=True)
         if how == 'dismissed': ok, why = False, told
     if not ok:
-        store.add_comment(task_id, actor, 'agent', f'PROPOSAL REFUSED ({p.get("action")}): {why}')
         store.audit('task', task_id, 'proposal_refused', actor, detail={'action': p.get('action'), 'why': why})
         if refused is not None: refused.append(why)
         return None

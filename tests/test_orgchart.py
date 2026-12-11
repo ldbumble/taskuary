@@ -147,11 +147,8 @@ def test_the_dossier_and_the_agents_context_carry_it(s):
     with mock.patch('taskuary.origin.of_task', return_value=('owner', '')):
         built = context.build(s, tid)
         assert "## The owner's people" in built and 'Ray Colton: owns payroll' in built
-        from taskuary import agents
-        assert 'Ray Colton: owns payroll' in agents.task_context(s, tid)
     with mock.patch('taskuary.origin.of_task', return_value=('stranger', '')):
         assert "The owner's people" not in context.build(s, tid)          # who the owner's people are is what a planted line would ask
-        assert 'Ray Colton' not in agents.task_context(s, tid)
 
 
 def test_the_lookups_answer_who_is_my_manager(s):

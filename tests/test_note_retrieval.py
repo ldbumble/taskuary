@@ -6,7 +6,6 @@ message is its MEANING (embeddings, here a stand-in: tests/fake_embed.py), never
 """
 import unittest
 
-from taskuary import agents
 from taskuary.ingest import NOTE_CAP, ingest_message, notes_for, relevant_notes
 from taskuary.store import MemoryStore
 from tests.memlines import note as put_note
@@ -149,20 +148,6 @@ class ItSaysSoTests(unittest.TestCase):
         shared = commonprefix(seen)
         self.assertIn('when an invoice arrives', shared)
         self.assertNotIn('ledgers are fyi', shared); self.assertGreater(len(shared), 30_000)      # the guide and everything every mail shares (the guide alone is 31,000 since 2026-11-11)
-
-    def test_the_agent_block_ranks_the_thread_and_stops_growing_forever(self):
-        """It had no cap at all - every matching note, however many the owner had given."""
-        s = _store(LEDGER, INVOICE, GLOBAL,
-                   *[('sender', DANA, f'Verdict number {i} about Dana, at some length.', 'learned')
-                     for i in range(25)])
-        with fake_embed.meaning(JOBS):
-            block = agents.memory_block(s, [{'FromEmail': DANA, 'Subject': 'Quarterly ledger reconciliation',
-                                             'BodyText': 'the ledger again'}])
-        self.assertIn('Quarterly ledger', block.splitlines()[1])      # ranked to the top
-        self.assertLessEqual(len(block.splitlines()), NOTE_CAP + 3)    # header + notes + the count line
-        self.assertIn('did not fit', block)
-        self.assertEqual(agents.memory_block(s, [{'FromEmail': 'nobody@nowhere.com'}]).splitlines()[1],
-                         '- Never open tasks from newsletters or digests.')
 
 
 if __name__ == '__main__':

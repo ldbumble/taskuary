@@ -157,20 +157,21 @@ def _notes(s, frm):
                   'Note': f'2026-10-14: "{MARK}" from {frm} - MADE A TASK: triage filed it, but the owner promoted it as real work'})
     put_note(s, {'Scope': 'sender', 'ScopeKey': frm, 'Source': 'manual', 'Active': 1, 'CreatedBy': 't', 'Note': 'OWNERNOTE ask Erin before merging'})
 
-def test_a_stranger_s_seed_keeps_the_owner_s_notes_and_drops_the_quoted_subject():
+def test_a_stranger_s_seed_drops_the_quoted_subject_and_carries_no_memory():
+    # the owner's memory reaches an agent by one road, memory.of_task - '' on a stranger's task (agents.memory_block, a second road, deleted)
     s = MemoryStore(); t = _stranger(s, MARK); _notes(s, 'someone@vendor.example')
     seed = terminal.seed_text(s, t)
-    assert MARK not in seed and 'OWNERNOTE ask Erin before merging' in seed
+    assert MARK not in seed and 'OWNERNOTE' not in seed and 'CONTEXT FILE' not in seed
 
-def test_an_owner_s_seed_still_carries_every_note():
+def test_an_owner_s_seed_carries_every_note_once_in_its_context_file():
+    import re
     s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
     t = s.create_task({'Title': 'x', 'Kind': 'coding', 'Source': 'email'}, 'router')
     s.add_message({'TaskId': t, 'Channel': 'email', 'FromEmail': 'erin@northwind.example', 'Subject': MARK, 'BodyText': 'b', 'Status': 'routed', 'MailMetaJson': '{"auth": "pass"}'})
     _notes(s, 'erin@northwind.example')
     seed = terminal.seed_text(s, t)
-    assert seed.count(MARK) >= 2 and 'OWNERNOTE' in seed                         # the subject line and the note both
-    msgs = [m for m in s.list_messages(t)]
-    assert agents.memory_block(s, msgs) == agents.memory_block(s, msgs, owner_only=False)
+    told = seed + Path(re.search(r'CONTEXT FILE: (\S+) - ', seed).group(1)).read_text()
+    assert MARK in seed and 'OWNERNOTE ask Erin before merging' in told and 'FOLLOW' not in told
 
 
 # ── L6: a floor denial is recorded on the task, an allow is not ────────────────────────────────────────────────

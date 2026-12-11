@@ -2027,13 +2027,8 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
         no = ', '.join(f"--{a.replace('_', '-')}" for a in AGENT_ACTS if a not in STRANGER_ACTS)
         parts.append(f'THIS SESSION: a stranger\'s task runs none of taskuary {no}; '
                      '--note still posts to this task\'s own wall.')
-    # ...and the owner's own standing notes about THIS thread. agents.memory_block has built
-    # this block since it was written and nothing ever called it, so every verdict the owner
-    # gave - who to defer to, what is not ours, what never gets touched - reached the triage
-    # brain and the reply writer, and never the agent that does the work.
-    from .agents import memory_block
-    mem = memory_block(store, msgs, owner_only=stranger)
-    if mem: parts.append(no_emails(' '.join(mem.split())[:DOC_CHARS]))
+    # the owner's memory rides the CONTEXT FILE below (context.build reads memory.of_task, the one road): agents.memory_block, a second
+    # road that told the seed to 'FOLLOW these' and 'ask before assuming', is gone (audit-in-the-way, deletion 6)
     # Everything else the hub knows goes in a FILE, not the command line: the sender's history,
     # the topic elsewhere, the calendar, the learned profile, the whole thread - and PAST WORK, the
     # reports of closed tasks on this sender/subject/repo, which no agent ever saw before. Under

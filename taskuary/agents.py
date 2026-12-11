@@ -2527,47 +2527,6 @@ def _run_live(profile: dict, name: str, cmd: list, prompt: str, trace, keep: str
     return out, final.get('session_id'), None
 
 
-def task_context(store, task_id: int) -> str:
-    d = store.task_detail(task_id)
-    t = d['task']
-    lines = [f"Task {d['ref']}: {t.get('Title')}", f"Kind: {t.get('Kind')}  Status: {t.get('Status')}",
-             f"Summary: {t.get('Summary') or ''}", '', 'Messages:']
-    for m in d['messages']:
-        lines += [f"- [{m.get('SentAt')}] {m.get('FromName') or m.get('FromEmail')}: {m.get('Subject') or ''}",
-                  f"  {m.get('BodyText') or ''}"]
-    lines += ['', 'Thread:'] + [f"- {c.get('Actor')}: {c.get('Body')}" for c in d['comments']]
-    mem = memory_block(store, d['messages'])
-    if mem: lines += ['', mem]
-    from . import knowledge
-    kb = knowledge.block(store, ' '.join(f"{m.get('Subject') or ''} {m.get('BodyText') or ''}" for m in d['messages'])[:4000])
-    if kb: lines += [kb.strip()]
-    # the owner's people (orgchart.py), so "send it to whoever owns payroll" has a name - not on a stranger's task (context.build's rule)
-    from . import orgchart, origin
-    if (org := orgchart.block(store)) and origin.of_task(store, task_id)[0] != 'stranger': lines += ['', "The owner's people:", org]
-    return '\n'.join(lines)
-
-
-# A VERDICT note is written by Taskuary and quotes the mail it was given on - its subject, its sender (server._learn_promotion
-# and its siblings). On a stranger's task that is the stranger's text, and under "learned from the owner - FOLLOW these" the
-# reviewer and the agent read it as the owner's (task 10 live check: a stranger's subject line rode into the first prompt).
-OWNER_SOURCES = ('manual', 'writing', 'owner')     # 'owner': a line the owner said (memory.notes)
-
-def memory_block(store, messages: list, owner_only: bool = False) -> str:
-    """The standing notes an agent working this thread has to follow - the ones that bear on
-    THIS thread, not every note on file. It used to be every match with no cap at all, which
-    grows without limit as the owner keeps giving verdicts; ranking by what the thread actually
-    says puts the ones that matter at the top and says how many were left out."""
-    from .ingest import relevant_notes
-    text = ' '.join(f"{m.get('Subject') or ''} {m.get('BodyText') or ''}" for m in messages)[:4000]
-    keep = (lambda n: n.get('Source') in OWNER_SOURCES) if owner_only else None   # a stranger's task: only notes in the owner's own words
-    notes, left = relevant_notes(store, [(m.get('FromEmail') or '') for m in messages], text, keep=keep)
-    if not notes: return ''
-    return ('Standing notes (learned from the owner - FOLLOW these):\n'
-            + '\n'.join(f'- {n}' for n in notes)
-            + (f'\n({left} more apply to this thread but did not fit - ask before assuming '
-               'nothing else was said.)' if left else ''))
-
-
 # dispatch() lived here: one open->close HEADLESS run on a task, the CLI working and closing
 # where nobody could watch it, interrupt it or answer it. That is precisely the thing this app
 # exists to replace, and every road that used it now opens a REAL session instead

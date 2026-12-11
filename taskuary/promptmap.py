@@ -48,7 +48,7 @@ def _blocks_triage(store, msg: dict, mid: int) -> list:
 def _blocks_coding(store, tid: int) -> list:
     """The coding agent gets ONE typed line, not a system/user pair - so the map is its parts."""
     from . import terminal
-    from .agents import memory_block
+    from .memory import of_task
     from .ingest import source_rules
     msgs = [m for m in store.list_messages(tid) if m.get('Status') != 'context']
     m = msgs[-1] if msgs else None
@@ -58,7 +58,7 @@ def _blocks_coding(store, tid: int) -> list:
             ("this source's standing instruction", 'the connector card (GitHub PR/issue rules, or task_prompt)',
              source_rules(store, m) if m else ''),
             ('your document', 'SOUL.md (flattened, addresses stripped)', ' '.join((store.doc('soul') or '').split())[:600]),
-            ('standing notes for this thread', 'LEARNED.md lines about it (agents.memory_block)', memory_block(store, msgs)),
+            ("the owner's memory for this task", 'memory.of_task, in the context file', of_task(store, tid)),
             ('what to do, and what not to go looking for', 'terminal.seed_text (code)', 'see the whole prompt above')]
     return [b for b in out if b[0] is None or b[2]]
 

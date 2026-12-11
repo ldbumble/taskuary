@@ -419,4 +419,44 @@ class StandingTests(unittest.TestCase):
         self.assertEqual(taskstate.standing(s, other)['waits_on'], None, 'a mail that asked nothing awaits nothing')
 
 
+def test_a_walk_holding_the_store_lock_and_a_page_reading_a_task_never_deadlock(tmp_path):
+    """The real-click walk, Python 3.10 (2026-12-11): the server hung at the 2nd-3rd Next, every press after it with no error. Next holds the
+    store's write lock and builds the rail's TaskStates; the page's task read was inside a TaskState property waiting for that store lock.
+    functools.cached_property before 3.12 holds ONE RLock per property for EVERY instance while it computes - Next's `key` waited on the page's
+    `key` of another task, the page waited on Next's store lock. Each thread here takes its lock in the order the live ones did."""
+    import threading
+    from taskuary import funnel, railwalk
+    from taskuary.store import SQLiteStore
+    s = SQLiteStore(str(tmp_path / 'walk.db')); s.set_setting('funnel_hours', '72', 'fixture'); funnel.invalidate(); funnel.forget_states()
+    from datetime import datetime
+    now = datetime.now().replace(microsecond=0).isoformat(sep=' ')
+    tids = []
+    for i, who in enumerate(('erin@northwind.example', 'ray@vendor.example')):
+        tid = s.create_task({'Title': f'Export {i}', 'Kind': 'coding', 'Status': 'open', 'Assignee': 'agent:codex'}, 'triage')
+        s.add_message({'TaskId': tid, 'ExternalId': f'x:{i}', 'ConversationId': f'c:{i}', 'Channel': 'email', 'Subject': f'Export {i}',
+                       'FromName': 'A Person', 'FromEmail': who, 'SentAt': now, 'BodyText': 'Please look at this.', 'Status': 'routed'})
+        tids.append(tid)
+    s.reconcile_processing_membership(fixed_now=now)
+    page_in, walk_locked, done = threading.Event(), threading.Event(), []
+    get_task = s.get_task
+
+    def page_get_task(tid, *a, **kw):
+        if threading.current_thread().name == 'page' and not page_in.is_set():
+            page_in.set(); walk_locked.wait(2)            # ...inside the page's TaskState property, Next takes the store's lock
+            with s.lock: return get_task(tid, *a, **kw)  # ...and the page's read needs it
+        return get_task(tid, *a, **kw)
+    s.get_task = page_get_task
+
+    def page(): taskstate.TaskState(s, tid=tids[1]).key; done.append('page')
+    def walk():
+        page_in.wait(2)
+        with s.lock: walk_locked.set(); railwalk.next(s)
+        done.append('walk')
+    threads = [threading.Thread(target=page, name='page', daemon=True), threading.Thread(target=walk, name='walk', daemon=True)]
+    for th in threads: th.start()
+    for th in threads: th.join(15)
+    assert sorted(done) == ['page', 'walk'], f'deadlocked: only {done} finished'
+    s.close()
+
+
 if __name__ == '__main__': unittest.main()

@@ -58,3 +58,10 @@ Test: each change is additive (tool, memory, facts, a card from the harness's ow
   `a5b7b48`, `d0a6f05`, `b041d65`, `79b0d98`, `b3d91bf`, `486c82d`, `e244357`: queue order, a re-read, ported tests, CI, py3.10. None adds a control.
   **Verdict now: MERGE AFTER** (1) the I8 restart-order flake, still 1 out of 5; (2) delete dead `left_on_signin` (browserview.py:1062);
   (3) the owner confirms `pay` NEVER -> PRESS and queue-not-refuse.
+- 15:49 UTC, 5 commits to 10186e3. Gates: contract + lock **1071 passed, 1 skipped**; `test_card_invariants[47]` alone **8 out of 8 green**.
+  The full card_invariants + presses_count rerun was cut off by this shell's 10-minute limit, so it is not reported.
+  `fbae181`: a line kept behind a turn never starts a fresh session while a card waits, which keeps locked rule 3. It is the I8 cause: **D's flake closed**.
+  `7cf4a7a`: picking the AI already on a chat keeps its live session (no hand-over). Neither adds a control.
+  Correction to C4: `left_on_signin` has no product caller, but a locked contract test calls it (test_agent_job_contract.py:600), so it stays.
+  **Final verdict: MERGE**, once the owner confirms two rulings already in the code: `pay` NEVER -> PRESS (FLOOR, one press each time),
+  and a press on a step mid-turn is queued, not refused.

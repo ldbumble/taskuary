@@ -77,6 +77,6 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 .tq-head-col.tq-head-col { min-width: 4.5em; }
 /* ...A ROW OF A BULK CARD OPENED TO REVIEW IS NOT A SECOND BOX (docs/CARD-DESIGN.md rule 1; the card gallery, 2026-12-11: each opened email stood
    in a bordered card inside the bordered bulk card): it lies flat under its row, a rule at its side tying it to that row */
-[data-tq-bulk-row] .tq-turn-frame.tq-turn-frame { border: 0; border-left: 2px solid var(--tq-border, #e4e0d9); border-radius: 0; padding: 4px 0 4px 16px; margin: 4px 0 8px; }
+[data-tq-bulk-row] .tq-turn-frame.tq-turn-frame { border: 0; border-left: 2px solid var(--tq-border-strong, #d6cfc4); border-radius: 0; padding: 4px 0 4px 16px; margin: 4px 0 8px; }
 /* ...A COLUMN OF NUMBERS IN ANY TABLE A CARD DRAWS reads as a report does: right-aligned, its head with it, in tabular figures (tableFit.markNums) */
 .tbl :is(td, th).n { text-align: right; font-variant-numeric: tabular-nums; }

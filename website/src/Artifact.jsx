@@ -59,7 +59,7 @@ export const CardWhy = ({ text, sx = {} }) => (!text ? null :
 // ...its links, numbered as the note numbers them, at the card's foot over its presses (reviewProposal.whySources)
 export const CardSources = ({ sources }) => (!sources?.length ? null :
   <Box data-tq-card-sources="" sx={{ mt: 1, pt: 0.75, borderTop: `1px solid ${BORDER}` }}>
-    <Typography component="div" sx={{ fontSize: 11.5, fontWeight: 700, color: DIM, mb: 0.25 }}>Sources</Typography>
+    <Typography component="div" sx={{ fontSize: 12, fontWeight: 600, color: DIM, mb: 0.5 }}>Sources</Typography>
     {sources.map((s) => <Typography key={s.n} component="div" sx={{ fontSize: 12, lineHeight: 1.5, color: DIM, overflowWrap: "anywhere" }}>
       {s.n}. {safeHref(s.url) ? <a href={safeHref(s.url)} target="_blank" rel="noreferrer noopener">{s.title}</a> : s.title}</Typography>)}
   </Box>);
@@ -155,12 +155,12 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03): nothing in a card scrolls - the chat does, and the head sticks in it
     <Artifact frameRef={box} className={copy ? "tq-copy-host" : ""} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state}
       className="tq-card-pad" {...rest} style={{ ...rest.style, ...keptWidth(wide) }}>
-      {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: 0.75, minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
+      {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1, minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
-          display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13 }}>{face}</Box>}
+          display: "grid", placeItems: "center", fontWeight: 600, fontSize: 13 }}>{face}</Box>}
         <Box sx={{ minWidth: 0 }}>
           {title != null && <Typography data-tq-review-label="" component="div" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{title}</Typography>}
-          {choices.length > 0 && <Typography component="div" sx={{ fontSize: 11.5, color: FAINT }}>
+          {choices.length > 0 && <Typography component="div" sx={{ fontSize: 12, color: FAINT }}>
             {choices.map((f, i) => <React.Fragment key={f.key}>{i ? " · " : ""}<Choice f={f} /></React.Fragment>)}</Typography>}
         </Box>
       </Box>}
@@ -301,7 +301,7 @@ const Row = ({ f, children }) => (
 );
 const Choice = ({ f }) => f.editable
   ? <Box component="select" data-tq-act-choice={f.key} aria-label={f.label} value={String(f.value)} onChange={(e) => f.onChange(e.target.value)}
-      sx={{ ...INLINE, fontSize: 11.5, color: INK, cursor: "pointer", fieldSizing: "content" }}>
+      sx={{ ...INLINE, fontSize: 12, color: INK, cursor: "pointer", fieldSizing: "content" }}>
       {(f.choices || []).map((c) => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}</Box>
   : <span data-tq-act-choice={f.key}>{(f.choices || []).find((c) => String(c.value) === String(f.value))?.label || String(f.value ?? "")}</span>;
 
@@ -465,7 +465,7 @@ function Field({ f, onView }) {
     {f.note && <Typography data-tq-act-image-manual="" sx={{ pt: 0.5, fontSize: 11.5, color: FAINT }}>{f.note}</Typography>}</>;
   if (f.type === "fold") return <Typography {...pressable(f.onToggle)} data-tq-show-command="" aria-expanded={!!f.open} sx={{ ...FOCUS_RING, display: "inline-block", fontSize: 11.5,
     color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, mb: f.open ? 0.5 : 0, "&:hover": { textDecoration: "underline" } }}>{f.label}</Typography>;
-  if (f.type === "heading") return <Typography data-tq-act-heading={f.key} component="div" sx={{ fontSize: 14, fontWeight: 700, lineHeight: 1.5, color: INK, mb: 0.5, overflowWrap: "anywhere" }}>
+  if (f.type === "heading") return <Typography data-tq-act-heading={f.key} component="div" sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.5, color: INK, mb: 0.5, overflowWrap: "anywhere" }}>
     {f.editable ? <OneLine f={f} data-tq-act-line={f.key} placeholder={f.label} sx={{ width: "100%" }} /> : f.value}</Typography>;
   if (f.type === "line") return <Row f={f}>{f.editable
     ? <OneLine f={f} data-tq-act-line={f.key} {...(f.key === "subject" ? { "data-tq-subject": "" } : {})} placeholder={f.placeholder || (f.optional ? "none" : f.label)}
@@ -513,11 +513,13 @@ export const Items = ({ items }) => (
         {(x.onCheck || x.mark != null) && <Box component="span" data-tq-row-lead="" sx={{ width: LEAD, height: LEAD, flexShrink: 0, display: "grid", placeItems: "center",
           color: x.mark === "✓" ? "var(--tq-ok, #3d7a4f)" : FAINT }}>{x.onCheck
           ? <Checkbox size="small" checked={!!x.checked} disabled={!!x.locked} onChange={x.onCheck} sx={{ p: 0.25 }} inputProps={{ "aria-label": `Include ${x.target}` }} /> : x.mark}</Box>}
-        <Typography {...(x.onPick ? { ...pressable(x.onPick), "aria-current": x.picked ? "true" : undefined, "data-tq-pick": x.id } : {})} sx={{ fontSize: 13, color: INK,
-          flexShrink: 0, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textDecoration: x.struck ? "line-through" : "none",
+        <Typography title={typeof x.target === "string" ? x.target : undefined} {...(x.onPick ? { ...pressable(x.onPick), "aria-current": x.picked ? "true" : undefined, "data-tq-pick": x.id } : {})} sx={{ fontSize: 13, color: INK,
+          flexShrink: 1, minWidth: "6em", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textDecoration: x.struck ? "line-through" : "none",
           ...(x.onPick ? { ...FOCUS_RING, cursor: "pointer", fontWeight: x.picked ? 700 : 400, "&:hover": { textDecoration: "underline" } } : {}) }}>{x.target}</Typography>
         <Typography sx={{ fontSize: 13, color: DIM, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.line}</Typography>
-        {(x.flags || []).map((f) => <Typography key={f} variant="caption" sx={{ color: "var(--tq-warn, #8a4b1c)" }}>{f}</Typography>)}
+        {/* ...a flag stays whole on its line (the card gallery, 2026-12-11: at phone width "address guessed" stood one letter a line) - the row's
+            line of words gives way first */}
+        {(x.flags || []).map((f) => <Typography key={f} variant="caption" sx={{ color: "var(--tq-warning, #8a4b1c)", whiteSpace: "nowrap", flexShrink: 0 }}>{f}</Typography>)}
         {x.failed && <Typography variant="caption" title={x.failed} sx={{ color: "var(--tq-danger, #7a2f3c)", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.failed}</Typography>}
         {x.onOpen && <Button size="small" data-tq-opens-under="" aria-expanded={!!x.open} onClick={x.onOpen} sx={{ minWidth: 0 }}>{x.open ? "Hide" : "Open"}</Button>}
         {x.tail}

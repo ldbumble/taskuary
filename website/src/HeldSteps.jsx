@@ -50,7 +50,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
   return (<><MovedPast on={past}>
     <Artifact data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} className="tq-card-pad">
       <Typography className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{c.title}</Typography>
-      <Typography noWrap title={c.place || c.folder} sx={{ fontSize: 11.5, color: FAINT }}>{live ? `${c.why.replace(/\.$/, "")} · in ` : "In "}
+      <Typography noWrap title={c.place || c.folder} sx={{ fontSize: 12, color: FAINT, mt: 0.25 }}>{live ? `${c.why.replace(/\.$/, "")} · in ` : "In "}
         <Box component="span" sx={{ color: DIM, fontWeight: 600 }}>{c.folder}</Box></Typography>
       {n > 1 && <Box component="ol" data-tq-held-list="" sx={{ m: 0, mt: 0.5, pl: 2.5, fontSize: 12.5, color: INK, lineHeight: 1.5 }}>
         {c.steps.map((s) => <li key={s.id} data-tq-held-step={s.state}><span style={{ color: s.state === "dismissed" ? FAINT : INK }}>{s.text}</span>
@@ -62,14 +62,14 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           sideways, in full (codeBox.js, every card's code) */}
       {/* ...folded past the one bound every card keeps (codeBox.FOLD), its first lines on the card and the whole a click away */}
       {!!runs && <><Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
-        sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11.5, color: DIM, ...(fold ? FOLDED : {}) }}>{runs}</Box>
+        sx={{ m: 0, mt: 1, p: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 12, lineHeight: 1.5, color: INK, ...(fold ? FOLDED : {}) }}>{runs}</Box>
         {folds(runs) && <FoldPress open={whole} set={setWhole} />}</>}
-      <Box data-tq-held-row="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: says ? "nowrap" : "wrap", "& > button": { flexShrink: 0 } }}>
+      <Box data-tq-held-row="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: says ? "nowrap" : "wrap", "& > button": { flexShrink: 0 } }}>
         {live ? <>
           <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}
             startIcon={running ? <CircularProgress size={12} color="inherit" /> : null}>
-            {running ? "running…" : btn("approve", "action")}</Button>
-          <Button size="small" disabled={going} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: ALERT_INK }}>Dismiss</Button>
+            {running ? "Running…" : btn("approve", "action")}</Button>
+          <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: DIM, "&:hover": { color: INK } }}>Dismiss</Button>
           {!says && !!c.said && <Typography sx={{ fontSize: 11.5, color: FAINT }}>{c.said}</Typography>}
         </> : <>
           {/* ...its buttons as they stood, greyed, the one he took marked - then the press it took and what came of it on the same line */}

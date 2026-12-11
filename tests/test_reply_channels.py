@@ -93,7 +93,7 @@ class FinishTests(unittest.TestCase):
     reply still gets its draft (the always-draft rule, PW-237) - Send is hidden and the reason said."""
     def test_a_github_reply_is_drafted_for_his_send(self):
         s = MemoryStore(); tid, mid = task_with(s, 'github')
-        out = wrapup.finish(s, tid, {'summary': 'fixed'}, None, 'agent')
+        out = wrapup.finish(s, tid, None, 'agent')
         self.assertEqual((out['drafting'], out['message_id'], out['can_send']), (True, mid, True))
         self.assertEqual(len(s.list_reviews('pending')), 0)       # ...the reply owed is the agent's card to raise (2026-11-27)
         self.assertEqual(s.get_task(tid)['Status'], 'waiting')
@@ -101,19 +101,19 @@ class FinishTests(unittest.TestCase):
     def test_a_channel_switched_off_raises_the_reply_but_hides_send(self):
         s = MemoryStore(); s.set_setting('reply_channels', 'email', 't')
         tid, _ = task_with(s, 'discord')
-        out = wrapup.finish(s, tid, {'summary': 'fixed'}, None, 'agent')
+        out = wrapup.finish(s, tid, None, 'agent')
         self.assertEqual((out['drafting'], out['can_send']), (True, False))
         self.assertIn('Settings', out['send_block'])
 
     def test_a_report_row_drafts_nothing_because_nobody_sent_it(self):
         s = MemoryStore(); tid, _ = task_with(s, 'report')
-        out = wrapup.finish(s, tid, {'summary': 'fixed'}, None, 'agent')
+        out = wrapup.finish(s, tid, None, 'agent')
         self.assertEqual((out['drafting'], out['can_send']), (False, False))
         self.assertEqual(s.get_task(tid)['Status'], 'done')
 
     def test_email_still_drafts(self):
         s = MemoryStore(); tid, mid = task_with(s, 'email')
-        out = wrapup.finish(s, tid, {'summary': 'fixed'}, None, 'agent')
+        out = wrapup.finish(s, tid, None, 'agent')
         self.assertEqual((out['drafting'], out['message_id']), (True, mid))
         self.assertEqual(len(s.list_reviews('pending')), 0)
         self.assertEqual(s.get_task(tid)['Status'], 'waiting')

@@ -12,7 +12,6 @@ import taskuary
 from tests.test_hooks_events import Base
 from tests.test_thread_change_replans import drafted_task, store
 
-REP = {'determination': 'the link was dropped when the mail was read', 'actions': 'kept every link in the mail text', 'result': 'fixed'}
 
 
 class OwnerSaysNoReply(unittest.TestCase):
@@ -31,7 +30,7 @@ class OwnerSaysNoReply(unittest.TestCase):
         self.assertEqual(pending(), [])                       # no card left to draw, on any turn
         # ...and the session ending is no new draft in its place: the report's reply would have stood with Send again
         with mock.patch.object(wrapup, 'freshen', side_effect=AssertionError('no reply to refresh')):
-            out = wrapup.finish(s, tid, REP, None, 'coding')
+            out = wrapup.finish(s, tid, None, 'coding')
         self.assertFalse(out['drafting'])
         self.assertIsNone(s.pending_review(tid, 'draft_reply', live_only=False)); self.assertIsNone(s.pending_review(tid, 'draft', live_only=False))
         self.assertTrue(any('put down as not needed' in str(c.get('Body')) for c in s.list_comments(tid)))

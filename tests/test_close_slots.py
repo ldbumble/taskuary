@@ -165,7 +165,7 @@ def test_a_new_inbound_message_does_not_block_a_slot(s):
 def test_a_finished_run_with_slots_open_waits_instead_of_closing(s):
     tid = typed(s, FOUR[:2]); draft(s, tid, 0)
     prev, wrapup.REFRESH = wrapup.REFRESH, None
-    try: wrapup.finish(s, tid, {'summary': 'checked', 'outcome': 'did_work'})
+    try: wrapup.finish(s, tid)
     finally: wrapup.REFRESH = prev
     assert s.get_task(tid)['Status'] == 'waiting'
     assert [r['Status'] for r in s._rows('SELECT Status FROM review WHERE TaskId=?', (tid,))] == ['pending']
@@ -743,9 +743,9 @@ def _finish_with_a_written_email(s, written=None):
     prev, wrapup.REFRESH = wrapup.REFRESH, None
     try:
         with mock.patch.object(wrapup, 'raise_reply') as raised:
-            if written is None: wrapup.finish(s, tid, {'summary': 'handed it to Gail', 'outcome': 'did_work'})
+            if written is None: wrapup.finish(s, tid)
             else:
-                with mock.patch.object(slots, 'written', return_value=written): wrapup.finish(s, tid, {'summary': 'x', 'outcome': 'did_work'})
+                with mock.patch.object(slots, 'written', return_value=written): wrapup.finish(s, tid)
     finally: wrapup.REFRESH = prev
     return tid, raised
 

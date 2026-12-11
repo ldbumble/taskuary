@@ -75,7 +75,7 @@ class AFinishedAgentLeavesItsProposalForTheOwnerTests(unittest.TestCase):
         s.save_connector({'Type': 'intacct', 'Name': 'Intacct', 'Active': 1, 'Scope': 'read'}, 'o')
         tid = s.create_task({'Title': 'bills', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
         proposals.collect(s, tid, ANestedBillIsProposedTests.REPLY, 'assistant')
-        wrapup.finish(s, tid, {'summary': 'one bill proposed'}, None, 'assistant')
+        wrapup.finish(s, tid, None, 'assistant')
         return s, tid, s.list_reviews('pending')
 
     def test_the_task_waits_and_the_proposal_stays_pending(self):
@@ -97,7 +97,7 @@ class AFinishedAgentLeavesItsProposalForTheOwnerTests(unittest.TestCase):
         s, _ = setup()
         tid = s.create_task({'Title': 'bills', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
         proposals.collect(s, tid, ANestedBillIsProposedTests.REPLY, 'assistant')
-        wrapup.finish(s, tid, {'summary': 'x'}, None, 'owner', owner_done=True)
+        wrapup.finish(s, tid, None, 'owner', owner_done=True)
         self.assertEqual(s.get_task(tid)['Status'], 'done')
 
 

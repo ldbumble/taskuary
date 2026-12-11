@@ -15,7 +15,6 @@ from taskuary import continuity, general, server, terminal, wrapup
 from taskuary.store import MemoryStore
 
 T = date.today().isoformat()
-REP = {'summary': 'fixed the export', 'outcome': 'did_work', 'determination': '', 'actions': ''}
 FIRST = 'Hi Gail - the August export was dropping rows over 10k; fixed and re-run, the file is in the share now.'
 AGAIN = 'Hi Gail - following up: the August export is fixed and the file is in the share.'
 
@@ -73,7 +72,7 @@ class TheDoor(Base):
         rv = self.s.get_review(out['review_id'])
         # ...its time, and its day when that is not today ("5:33 PM on Oct 27") - CI ran past midnight UTC and the bare time no longer matched
         self.assertRegex(rv['Reason'], r'^a follow-up to your 5:33 PM( on \w{3} \d{1,2})? reply', rv['Reason'])
-        wrapup.finish(self.s, self.tid, REP, None, 'coding')
+        wrapup.finish(self.s, self.tid, None, 'coding')
         [rv] = pending(self.s, self.tid)
         self.assertEqual(rv['DraftText'], AGAIN); self.assertTrue(wrapup.is_follow_up(rv), rv['Reason'])
 
@@ -102,13 +101,13 @@ class AckBeforeWork(unittest.TestCase):
 
 class TheEnding(Base):
     def test_a_continued_run_ending_with_nothing_new_drafts_no_second_reply(self):
-        out = wrapup.finish(self.s, self.tid, REP, None, 'coding')
+        out = wrapup.finish(self.s, self.tid, None, 'coding')
         self.assertFalse(out['drafting']); self.assertEqual(pending(self.s, self.tid), [])
         self.assertTrue(any('already went at 5:33 PM' in c['Body'] for c in self.s.list_comments(self.tid)))
 
     def test_with_new_mail_the_ending_raises_the_reply_as_before(self):
         mail(self.s, self.tid, 'g-2', 'One more - can you also add September?', '18:00:00')
-        out = wrapup.finish(self.s, self.tid, REP, None, 'coding')
+        out = wrapup.finish(self.s, self.tid, None, 'coding')
         self.assertTrue(out['drafting']); self.assertEqual(pending(self.s, self.tid), [])     # ...its card the agent's to raise (2026-11-27)
 
 

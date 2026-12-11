@@ -97,7 +97,7 @@ class GithubIngestTests(unittest.TestCase):
             s.add_message({'TaskId': tid, 'ExternalId': 'gh:o/app#5', 'Channel': 'github',
                            'FromEmail': 'x@users.noreply.github.com', 'Status': 'routed'})
             with mock.patch('taskuary.llm.build_llm', return_value=None):
-                wrapup.finish(s, tid, {'summary': 'merged'})
+                wrapup.finish(s, tid)
             self.assertEqual(s.get_task(tid)['Status'], status)
             self.assertEqual(len([r for r in s.list_reviews('pending') if r['TaskId'] == tid]), reviews)
 

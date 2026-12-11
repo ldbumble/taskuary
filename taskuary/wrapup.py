@@ -801,7 +801,7 @@ def left_open(asked: list) -> str:
 def with_left_open(body: str, left: str) -> str: return f'{left}\n\n{body}'.strip() if left else body
 
 
-def finish(store, task_id: int, rep: dict, run_id: int = None, actor: str = 'agent',
+def finish(store, task_id: int, run_id: int = None, actor: str = 'agent',
            owner_done: bool = False, keep_open: bool = False, no_reply: bool = False) -> dict:
     """The end of finished work: the conversation is refreshed, the ask reassessed, and the reply the
     sender gets waits on you to send it - the agent's own, where it wrote one (raise_reply). Nothing to reply to means nothing to wait
@@ -969,7 +969,7 @@ def wrap(store, tid: int, close: bool = True, actor: str = 'owner', sid: str = N
         fin = {}
         if task.get('Status') not in ('done', 'dropped'):
             _stage(tid, 'reply')
-            fin = finish(store, tid, {'summary': last}, None, 'assistant', owner_done=close and actor == 'owner', keep_open=not close,
+            fin = finish(store, tid, None, 'assistant', owner_done=close and actor == 'owner', keep_open=not close,
                          no_reply=no_reply) or {}
             if close:
                 from . import selfclose; selfclose.unclaim(store, tid, actor)
@@ -1078,7 +1078,7 @@ def _close_again(store, tid, close, actor, agent, text, no_reply) -> dict:
     "The session's ending is on the task already: Done on a saved session still closes the task, and files nothing more."
     fin = {}
     if close and (store.get_task(tid) or {}).get('Status') not in ('done', 'dropped'):
-        fin = finish(store, tid, {}, None, agent, owner_done=actor == 'owner', no_reply=no_reply) or {}
+        fin = finish(store, tid, None, agent, owner_done=actor == 'owner', no_reply=no_reply) or {}
         from . import selfclose; selfclose.unclaim(store, tid, actor)
     return {'wrap': 'already', 'taskId': tid, 'report': '', 'proposed': [], 'drafting': bool(fin.get('drafting')),
             'can_send': bool(fin.get('can_send')), 'send_block': fin.get('send_block') or '', 'freshness': fin.get('freshness') or 'unchecked'}
@@ -1117,7 +1117,7 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
     fin = {}
     if (store.get_task(tid) or {}).get('Status') not in ('done', 'dropped'):
         _stage(tid, 'reply')
-        fin = finish(store, tid, {'summary': report}, None, agent, owner_done=close and actor == 'owner', keep_open=not close, no_reply=no_reply) or {}
+        fin = finish(store, tid, None, agent, owner_done=close and actor == 'owner', keep_open=not close, no_reply=no_reply) or {}
         if close:
             from . import selfclose; selfclose.unclaim(store, tid, actor)   # the owner ended it; the mark that kept it open has done its job
     # ...and the one question worth asking the transcript that is NOT about this task: did the

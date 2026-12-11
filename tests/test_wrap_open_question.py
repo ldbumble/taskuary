@@ -40,7 +40,7 @@ class OpenQuestionAtWrap(unittest.TestCase):
     def tearDown(self): wrapup.REFRESH = self._prev
 
     def finish(self, s, tid):
-        out = wrapup.finish(s, tid, {'summary': NOTE}, None, 'assistant', keep_open=True)
+        out = wrapup.finish(s, tid, None, 'assistant', keep_open=True)
         return out
 
     def test_a_run_ended_on_an_unanswered_question_drafts_no_reply(self):

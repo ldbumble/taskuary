@@ -56,7 +56,7 @@ def finish(s, tid, pr=OPEN, ask='merge', text='the export reads the new view', *
     try:
         # ...no writer at a run's end (2026-11-10): the reply is the agent's own, or owed
         with mock.patch.object(github, 'pr', return_value=pr):
-            return wrapup.finish(s, tid, {'summary': 'the export reads the new view', 'outcome': 'did_work'}, None, 'coding', **kw)
+            return wrapup.finish(s, tid, None, 'coding', **kw)
     finally: wrapup.REFRESH = prev
 
 

@@ -101,7 +101,7 @@ def finish(s, tid, ask=True):
         assert not r.json()['result']['isError'], r.text
     prev, wrapup.REFRESH = wrapup.REFRESH, None
     try:
-        return wrapup.finish(s, tid, {'summary': SUMMARY, 'outcome': 'did_work'},
+        return wrapup.finish(s, tid,
                              None, 'general')
     finally: wrapup.REFRESH = prev
 

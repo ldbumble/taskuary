@@ -19,8 +19,6 @@ from taskuary.store import MemoryStore
 
 NOTICE = ('Your PhishGuard assignment "Common Scams and How to Avoid Them" is outstanding, due '
           '2026-09-06. Please complete it.\nYou are receiving this email because you are enrolled.')
-NOOP = {'determination': 'a training reminder, not repo work', 'actions': 'nothing changed',
-        'summary': 'nothing to do here', 'outcome': 'nothing_to_do'}
 
 
 def task_with(s, from_email, body=NOTICE, channel='email', sender=None):
@@ -34,7 +32,7 @@ def task_with(s, from_email, body=NOTICE, channel='email', sender=None):
 class NoOpEndingTests(unittest.TestCase):
     def test_a_robots_notice_with_nothing_done_drafts_no_reply(self):
         s = MemoryStore(); tid, _ = task_with(s, 'alerts@phishguard.example', sender='automated')
-        out = wrapup.finish(s, tid, NOOP, None, 'coding')
+        out = wrapup.finish(s, tid, None, 'coding')
         self.assertEqual((out['drafting'], out['message_id']), (False, None))
         self.assertEqual((s.list_reviews('pending'), s.get_task(tid)['Status']), ([], 'done'))
         # and the timeline says WHY there is no draft, rather than the task just going quiet
@@ -43,7 +41,7 @@ class NoOpEndingTests(unittest.TestCase):
     def test_a_person_who_asked_still_gets_the_answer(self):
         """The half that keeps this honest: "nothing was wrong" IS the reply they are waiting for."""
         s = MemoryStore(); tid, mid = task_with(s, 'ap@client.com', 'Is the importer broken again?')
-        out = wrapup.finish(s, tid, NOOP, None, 'coding')
+        out = wrapup.finish(s, tid, None, 'coding')
         self.assertEqual((out['drafting'], out['message_id']), (True, mid))
         self.assertEqual(s.get_task(tid)['Status'], 'waiting')
 
@@ -55,7 +53,7 @@ class NoOpEndingTests(unittest.TestCase):
         def raising(*a, **k):
             seen.append(s.get_task(tid)['Status']); return real(*a, **k)
         with mock.patch.object(wrapup, 'raise_reply', side_effect=raising):
-            out = wrapup.finish(s, tid, {'summary': 'fixed', 'outcome': 'did_work'}, None, 'coding')
+            out = wrapup.finish(s, tid, None, 'coding')
         self.assertEqual(seen, ['waiting'])
         self.assertEqual((out['drafting'], s.list_reviews('pending')), (True, []))
 
@@ -64,8 +62,7 @@ class NoOpEndingTests(unittest.TestCase):
         task made from a code host's failure notice finished with the fix done, and its write-up was set up as a reply to the notifier.
         Whatever the run found, a machine reads no reply: by the class stored on the message, never by its address."""
         s = MemoryStore(); tid, _ = task_with(s, 'notifications@codehost.example', 'Run failed: CI - main (northwind/ledger)', sender='automated')
-        rep = {'summary': 'fixed the failing import test and pushed', 'outcome': 'did_work'}
-        out = wrapup.finish(s, tid, rep, None, 'coding')
+        out = wrapup.finish(s, tid, None, 'coding')
         self.assertEqual((out['drafting'], out['message_id'], s.list_reviews('pending')), (False, None, []))
         self.assertTrue(any('no reply drafted' in (c.get('Body') or '') for c in s.list_comments(tid)))
         # ...and a row with no class is a machine only where the mail system marked it one, never by the words of its address
@@ -76,7 +73,7 @@ class NoOpEndingTests(unittest.TestCase):
         """Absent means did_work. An older report, a degraded one, or a model that ignored the
         field must never cost somebody their answer."""
         s = MemoryStore(); tid, mid = task_with(s, 'ap@client.com', 'Is the feed fixed?')
-        self.assertEqual(wrapup.finish(s, tid, {'summary': 'fixed'}, None, 'coding')['message_id'], mid)
+        self.assertEqual(wrapup.finish(s, tid, None, 'coding')['message_id'], mid)
 
     def test_a_held_draft_means_somebody_is_waiting(self):
         """Triage drafted a reply and it was held when the session started - that is standing
@@ -85,14 +82,14 @@ class NoOpEndingTests(unittest.TestCase):
         s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending',
                             'Reason': 'needs a reply'})
         s.hold_reviews(tid, 'the agent is looking at it')
-        self.assertTrue(wrapup.finish(s, tid, NOOP, None, 'coding')['drafting'])
+        self.assertTrue(wrapup.finish(s, tid, None, 'coding')['drafting'])
 
     def test_a_reply_held_for_a_machine_goes_with_the_run(self):
         """...but one held for a machine's notice is owed to nobody (2026-11-10): retired, not drafted."""
         s = MemoryStore(); tid, mid = task_with(s, 'alerts@phishguard.example', sender='automated')
         rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'needs a reply'})
         s.hold_reviews(tid, 'the agent is looking at it')
-        self.assertFalse(wrapup.finish(s, tid, {'summary': 'done', 'outcome': 'did_work'}, None, 'coding')['drafting'])
+        self.assertFalse(wrapup.finish(s, tid, None, 'coding')['drafting'])
         self.assertEqual(s.get_review(rid)['Status'], 'no_reply')
 
 

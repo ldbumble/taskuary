@@ -356,8 +356,9 @@ class AForwardIsNotTheAnswer(unittest.TestCase):
         # ...the log's worker comes a beat late, after the forward: the pass those writes queued (a read of the chat writes nothing)
         chatlog.advance_soon(s, tid, whole=True); chatlog.settled()
         got = conversation.items(s, tid)
-        self.assertEqual([(x['kind'], x.get('status')) for x in got['items']], [('arrival', None), ('card', 'passed')])
-        self.assertEqual(got['items'][1]['review'], rid)
+        # ...where it was raised: the agent's reply, raised before anything marked its turn begun, stands in the turn it begins (chatlog._own_turn)
+        self.assertEqual([x['kind'] for x in got['items']], ['arrival', 'turn'])
+        self.assertEqual([(c['review'], c['status']) for c in got['items'][1]['cards']], [(rid, 'passed')])
         self.assertEqual(conversation.flow_breaks(conversation.items(s, tid), got), [])
 
     def test_with_no_agent_to_hear_it_her_reply_goes_to_an_agent_to_write(self):

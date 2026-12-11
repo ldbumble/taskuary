@@ -12,7 +12,7 @@ export const CSS_VARS = { "--tq-turn-item": `min(100%, max(min(100%, ${CARD.floo
 export const cardPx = (chat) => Math.min(chat, Math.max(Math.min(chat, CARD.floor), CARD.share * chat));
 export const bubblePx = (chat) => BUBBLE.share * chat;
 
-// A LINE OR A CARD KEEPS THE WIDTH IT WAS FIRST DRAWN AT (Artifact useKeptWidth: the browser pane opening beside the chat never reflows it) - only
-// ever UNDER its own cap, never `max-width: none`: held over it, a line first drawn in an item's own box stood the chat's whole width, and a card
-// first drawn in a wider window ran off the screen (09d2c89b7)
+// A WIDTH HELD INLINE IS ONLY EVER UNDER ITS OWN CAP, never `max-width: none` (the lock above pins it). NO LINE OR CARD OF THE CHAT HOLDS ONE
+// NOW: a card drawn while the browser pane narrowed the chat kept that px once it folded (the owner's live app, 2026-12-11) - every frame is the
+// chat's share in CSS (--tq-turn-item), so it follows the chat
 export const keptWidth = (w) => (w ? { width: w, flexShrink: 0 } : {});

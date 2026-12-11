@@ -170,8 +170,9 @@ def _backfill(store):
     for c in store._rows("SELECT TaskId, Actor, ActorType, Body, Files, CreatedAt FROM comment WHERE ActorType IN (?,?) AND (Body LIKE '%@%' OR Files IS NOT NULL)",
                          (general.USER_TYPE, general.WAITING_TYPE)):
         owner_line(store, c['TaskId'], c['Actor'], c['ActorType'], c['Body'], files_of(c), c.get('CreatedAt'))
+    from . import ownwork
     for t in store._rows("SELECT TaskId, Summary, Files, OriginBase, CreatedAt FROM task WHERE OriginBase='owner' OR Files IS NOT NULL"):
-        his_line(store, t['TaskId'], t['Summary'] if t.get('OriginBase') == 'owner' else '', files_of(t), at=t.get('CreatedAt'))
+        his_line(store, t['TaskId'], ownwork.his(store, t), files_of(t), at=t.get('CreatedAt'))
     for t in store._rows("SELECT TaskId, Title, SourceRef, DueAt FROM task WHERE SourceRef LIKE 'promise:%'"):
         try: promise(store, t['TaskId'], int(t['SourceRef'].split(':', 1)[1]), t['Title'], t.get('DueAt'))
         except (ValueError, TypeError): continue

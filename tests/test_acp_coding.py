@@ -133,7 +133,7 @@ def test_the_box_while_it_works_waits_and_goes_in_as_one_prompt_and_stop_cancels
     assert t.cancel() and until(lambda: t.stop_reason == 'cancelled' or sum(k == 'said' for k, _ in t.history) >= 1)
     assert idle(t, 2)
     said = [x for k, x in t.history if k == 'said'][-1]
-    assert 'heard: also the tax line and keep it short' in ' '.join(said.split()) and 'turn=2' in said
+    assert 'heard: The task: Comment the ledger totals also the tax line and keep it short' in ' '.join(said.split()) and 'turn=2' in said
 
 
 def test_a_line_typed_while_it_works_is_kept_shown_and_taken_by_the_next_turn(world, monkeypatch):
@@ -178,7 +178,7 @@ def test_a_turn_that_fails_says_so_in_the_chat_and_typing_carries_on(world, monk
     [e] = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'error']
     assert '529 Overloaded' in e['content']['text'] and general.CARRY_ON in e['content']['text'] and e['_meta'] == {'taskuary': 'error'}
     t.prompt('try again'); assert idle(t, 2)
-    assert 'heard: try again' in [x for k, x in t.history if k == 'said'][-1]
+    assert 'heard: The task: Comment the ledger totals\n\ntry again' in [x for k, x in t.history if k == 'said'][-1]
 
 
 def test_quota_failure_leaves_one_notice_and_no_stale_request(world, monkeypatch):
@@ -310,7 +310,7 @@ def test_words_typed_while_it_works_go_into_the_turn_where_the_adapter_steers(wo
     # ...and at rest nothing steers: the next words are a turn of their own
     assert not t.steerable()
     t.prompt('and keep it short'); assert idle(t, 2)
-    assert 'heard: and keep it short' in [x for k, x in t.history if k == 'said'][-1]
+    assert 'heard: The task: Comment the ledger totals\n\nand keep it short' in [x for k, x in t.history if k == 'said'][-1]
 
 
 @pytest.mark.parametrize('road', ['steering', 'joins'])
@@ -859,3 +859,11 @@ def test_taskuarys_own_no_that_ends_the_turn_goes_on_in_that_turn_never_as_his_s
     assert 'credential.helper' in said and "not the owner's" in said, said
     assert t.stop_reason != 'cancelled' and t.turns == 1
     assert not s._rows("SELECT * FROM waitroom WHERE TaskId=?", (tid,)), 'no line typed into the session after the turn'
+
+
+def test_its_first_turn_says_the_goal_once(world):
+    "Its seed is headed with the task's goal (terminal.seed_text) and is its first turn: the goal stood over it a second time (review 3)."
+    s, tid, repo = world
+    t = open_(s, tid, repo, seed=terminal.seed_text(s, tid, 'add a one-line comment to the top of totals.py')); assert idle(t)
+    said = next(x for k, x in t.history if k == 'said' and 'heard:' in x)
+    assert said.count('Comment the ledger totals') == 1 and 'heard: TASK TQ-' in said, said[:300]

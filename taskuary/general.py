@@ -1796,7 +1796,22 @@ def turn_events(store, tid: int, upto: int, his: str = '', carried=()) -> str:
     from . import events
     told = events.take(store, tid, carried=carried, upto=upto)[0]
     if his and not any(e['kind'] == 'said' for e in events.pending(store, tid, upto)): told = '\n\n'.join(x for x in (told, _turn_only(store, tid, his)) if x)
-    return told
+    return on_goal(store, tid, told)
+
+
+def on_goal(store, tid: int, told: str) -> str:
+    """WHAT A LATER TURN IS TOLD, HEADED WITH ITS TASK'S GOAL (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try
+    to accomplish it and its updates along the way"): the goal as stored when the task was made (store.goal_line), a fact, once - then `told`,
+    what changed since, as it stands. A chat's later turn and an ACP coding session's pass here; a conversation said afresh is headed with it
+    by its brief (prompt_parts, terminal.seed_text). A line typed at a CLI's own prompt is one line and is typed as it is: the goal glued onto
+    it read as part of Taskuary's sentence, and stood in the chat's brief line over his words (review 3) - that session holds its seed.
+    Never on a stranger's task (its title is the stranger's words, origin.stranger_head) nor the Assistant's own chat."""
+    from .store import goal_line, goal_of
+    from . import origin
+    t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
+    g = goal_line(t) if told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger' else ''
+    # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
+    return told if not g or flat(goal_of(t)) in flat(told) else f'{g}\n\n{told}'
 
 
 def _turn_only(store, tid: int, text: str) -> str:
@@ -2193,9 +2208,19 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # to carry them - but the files his ask came with ride either way:
     # carried on the summary's line alone, a task started from his words with a file named none of it to its agent (2026-11-23)
     summed, tf = not (sources or said), files_of(task)
-    head = (f"TASK {detail.get('ref') or tid}\n" + ours(f"TITLE: {task.get('Title') or ''}\n")
-            + (ours(f"SUMMARY: {with_files(task.get('Summary') or '', tf)}\n") if summed else '')
-            + f"STATUS: {task.get('Status') or ''}\n" + ours(chk) + "\n"
+    # ...HEADED WITH THE TASK'S GOAL, ONCE (the owner, 2026-12-10; store.goal_line): what it was filed as, in the place its title and summary
+    # stood - the mails, his lines and the presses below are the updates on it. His own words that ARE the goal are not his line again
+    from .store import goal_line, goal_of
+    goal, flat, mine = goal_line(task), lambda x: ' '.join(str(x or '').split()), []
+    if goal and not stranger:
+        mine = [x for c in said[:1] if c.get('ActorType') == USER_TYPE and not is_brief(c) and flat(line_said(c)['text']) == flat(goal_of(task))
+                for x in [f"USER: {_cut(line(c), TURN_CHARS)}"] if x in turns]
+        if mine: turns.remove(mine[0])
+        if ask and flat(line_said(last)['text']) == flat(goal_of(task)): ask = ''
+    # ...and a summary that is not the goal (a routine's brief, a meeting's prep) still stands where nothing else carries it
+    more = summed and flat(task.get('Summary')) not in ('', flat(goal_of(task)))
+    head = (ours(f"{with_files(goal, tf) if summed and not more else goal}\n" if goal else '') + f"{detail.get('ref') or tid} - "
+            + f"STATUS: {task.get('Status') or ''}\n" + (ours(f"SUMMARY: {with_files(task.get('Summary') or '', tf)}\n") if more else '') + ours(chk) + "\n"
             + (with_files('', tf).lstrip('\n') + '\n\n' if tf and not summed else '')
             + (f'{code}\n\n' if code else '')
             + (dock_snapshot(store) + '\n\n' if dock else '')
@@ -2214,7 +2239,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # kept back first, then the cut turns are read from what the task already holds (compacted_turns)
     room_for = lambda: len(head) + len(lb) + len('\n\n'.join(turns)) + len(tail) + (COMPACT_CHARS if len(turns) < len(said) else 0)
     while len(turns) > 1 and room_for() > MAX_CONTEXT: turns.pop(0)
-    earlier = compacted_turns(said[:len(said) - len(turns)])
+    earlier = compacted_turns(said[len(mine):len(said) - len(turns)])
     # ...SAID ONCE (walk 9, 2026-11-23: a reply's ~700-character job rode as the lead and again as the conversation's last line): the words
     # that lead the prompt are not the conversation's last line again
     if ask and (back := len(rows) - 1 - at) < len(turns): del turns[len(turns) - 1 - back]

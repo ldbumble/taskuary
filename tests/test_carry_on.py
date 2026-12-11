@@ -584,3 +584,173 @@ class WhatTheOldRoadsPinnedTests(unittest.TestCase):
             self.assertEqual(general.to_agent(s, tid, '', 'router', event=True), 'told')
             self.assertTrue(settled(lambda: len(ses.turns) == 2 and not turnend.starting(s, tid)))
         self.assertIn(AGAIN['body'], ses.turns[0]); self.assertEqual(ses.turns[1], '', 'nothing left to say: the real session ends such a turn unsaid')
+
+class GoalTests(unittest.TestCase):
+    """THE TASK'S GOAL (the owner, 2026-12-10): stored once when triage files it, and every turn's prompt is headed with it, once - the later
+    mails and his line are updates on it, each said once, and none of them resets it."""
+    GOAL = 'Draft the pilot plan for the new box'
+    LATER = [dict(external_id=f'g{i}', body=b, sent_at=f'2026-10-28 1{i}:00') for i, b in
+             enumerate(['Also - can you price the second site the same way?', 'And the third site too, please.', 'Friday is fine for all three.'])]
+    HIS = 'leave the third site out - only price two'
+
+    def filed(self, s):
+        with mock.patch('taskuary.ingest._spawn'), mock.patch.object(senders, 'wrote_to', return_value=True), \
+             mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+            return ingest_message(s, mail(), llm=llm_says(title=self.GOAL))['task_id']
+
+    def test_a_task_filed_from_mail_then_three_mails_and_his_line_heads_every_turn_with_its_goal_once(self):
+        from taskuary import events, acpcoding
+        from taskuary.store import goal_of, goal_line
+        s = store(); tid = self.filed(s)
+        line = goal_line(s.get_task(tid))
+        self.assertEqual(line, f'The task: {self.GOAL}', "what triage read it to be is the task's goal, stored when it was filed")
+        # ...the first turn, a conversation said afresh (a chat on Claude's CLI, Codex's and an AI card alike: general.prompt_parts)
+        first = general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2]
+        self.assertTrue(first.startswith(line), first[:200]); self.assertEqual(first.count(self.GOAL), 1, first)
+        self.assertNotIn('TITLE:', first, 'its title is not said beside its goal')
+        self.assertEqual(first.count(mail()['body']), 1)
+        events.commit(s, tid, events.top(s, tid))
+        # ...each later mail is a turn of the kept conversation: the goal at its head, once, and the mail once - and the goal is not reset
+        for m in self.LATER:
+            with mock.patch('taskuary.ingest._spawn'), mock.patch.object(senders, 'wrote_to', return_value=True), \
+                 mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+                ingest_message(s, mail(**m), llm=llm_says(refines=True, task_title='Price the second and third sites'))
+            told = general.turn_events(s, tid, events.top(s, tid))
+            self.assertTrue(told.startswith(line + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(m['body'])), (1, 1), told)
+            self.assertFalse([x['body'] for x in self.LATER if x is not m and x['body'] in told], 'a mail an earlier turn was told is not told again')
+            events.commit(s, tid, events.top(s, tid))
+            self.assertEqual(goal_of(s.get_task(tid)), self.GOAL)
+        # ...his line: the newest update on the same goal
+        s.update_task(tid, {'Title': 'Price two sites', 'Goal': 'never written here'}, 't')
+        told = general.turn_events(s, tid, events.top(s, tid), his=self.HIS)
+        self.assertTrue(told.startswith(line + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(self.HIS)), (1, 1), told)
+        # ...THE CODING ROAD: an ACP session's turn (Codex or OpenCode behind an AI card)
+        acp = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
+        acp.store, acp.task_id, acp.sid, acp.frozen = s, tid, 'c1', None
+        with mock.patch.object(general, 'take_kept'):
+            text = acp._begins([], f'While you were working, the owner queued 1 note for you, oldest first: (1) {self.HIS}')[0]
+        self.assertTrue(text.startswith(line), text); self.assertEqual((text.count(self.GOAL), text.count(self.HIS)), (1, 1), text)
+        self.assertEqual(general.on_goal(s, tid, text), text, 'said once, however many doors a turn passes')
+        # ...and its seed, a coding conversation's first turn, is headed with the same goal - not the title it has by now
+        from taskuary import terminal
+        self.assertTrue(terminal.seed_text(s, tid).startswith(f'TASK TQ-{tid:04d} - {self.GOAL}.'))
+
+    def test_a_task_he_starts_has_his_own_words_as_its_goal_said_once(self):
+        "New's own road (POST /api/tasks): the words he typed are the goal, handed in by the door that took them."
+        from taskuary import server
+        s = store(); words = 'Find out which vendor invoices are still unpaid from October and list them.'
+        with mock.patch.object(server, 'store', s):
+            tid = server.create_task(server.TaskBody(Title='Unpaid October invoices', Summary=words, Kind='general'))['taskId']
+        s.add_comment(tid, 'owner', general.USER_TYPE, words)
+        user = general.prompt_parts(s, tid)[2]
+        self.assertTrue(user.startswith(f'The task: {words}'), user[:200]); self.assertEqual(user.count(words), 1, user)
+        # ...its coding seed is one line a TUI takes: his ask stands whole in its own fenced ASK under the task's name, not flattened into the heading
+        with mock.patch.object(server, 'store', s):
+            lines = 'Find the unpaid October invoices.\nList them by vendor,\nand say which are over 60 days.'
+            code = server.create_task(server.TaskBody(Title='Unpaid October invoices', Summary=lines, Kind='coding'))['taskId']
+        seed, one = terminal.seed_text(s, code), ' '.join(lines.split())
+        self.assertTrue(seed.startswith(f'TASK TQ-{code:04d} - Unpaid October invoices.\n'), seed[:200])
+        self.assertEqual((seed.count(one), seed.count(f'ASK: ⟦{one}⟧')), (1, 1), seed[:400])
+        # ...and the Assistant's door (New's box, the phone): the line he typed, not the title made of it
+        from taskuary import concierge
+        from taskuary.store import goal_of
+        self.assertEqual(goal_of(s.get_task(concierge.setup_task(s, words, title='Unpaid October invoices', kind='general')['taskId'])), words)
+
+    def test_a_senders_words_are_never_the_goal_of_the_task_he_makes_of_them(self):
+        """A vendor's mail and a report's rows he puts to work (ingest.task_from_message, the road every item takes - an FYI, a report, a
+        dashboard, a routine's run): the goal is what triage read the message to be - its own title - and where it gave none there is no goal.
+        His words are its first update, and what the sender wrote - its subject too - stays inside its fence on the chat's first turn, on
+        every later one and in the coding seed, never under 'The task:'."""
+        from taskuary import events
+        from taskuary.store import goal_of
+        for m, read in ((mail(from_email='billing@vendor.example', from_name='Payworth', subject='Invoice 88213', body='Wire the balance today\nto the new account below.'),
+                         'A vendor asks for a wire to a new account'),
+                        (mail(channel='report', from_email='', from_name='Headcount by site', subject='Headcount by site - 2 rows',
+                              body='{"site": "Lakeview", "headcount": 112}\n{"site": "Riverside", "headcount": 98}'), '')):
+            with self.subTest(m['subject'], triage=read):
+                s = store()
+                with mock.patch('taskuary.ingest._spawn'), mock.patch.object(senders, 'wrote_to', return_value=False):
+                    mid = ingest_message(s, m, llm=llm_says('fyi', **({'title': read} if read else {})))['message_id']
+                tid = ingest.task_from_message(s, mid, 'owner', 'general')
+                self.assertEqual(goal_of(s.get_task(tid)), read, "the goal of a task he makes of a message is triage's own title for it")
+                s.add_comment(tid, 'owner', general.USER_TYPE, 'what do we owe on this?')
+                first, head = general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2], f'The task: {read}\n' if read else ''
+                self.assertTrue(first.startswith(head) and first.count('The task: ') == bool(read), first[:300])
+                self.assertEqual((first.count(m['body']), first.count(f"⟦{m['body']}⟧")), (1, 1), first)
+                self.assertEqual(first.count(m['subject']), first.count(f"⟦{m['subject']}⟧"), first)
+                self.assertLess(first.index(m['body']), first.index('what do we owe on this?'), 'the item, then his words')
+                events.commit(s, tid, events.top(s, tid))
+                later = general.turn_events(s, tid, events.top(s, tid), his='and by when?')
+                self.assertTrue(later.startswith(head and head + '\n') and later.count('The task: ') == bool(read), later)
+                self.assertNotIn(m['body'], later); self.assertNotIn(m['subject'], later)
+                seed, flat = terminal.seed_text(s, tid, 'what do we owe on this?'), ' '.join(m['body'].split())
+                self.assertEqual(seed.count(flat), seed.count(f'⟦{flat}⟧'), seed[:600])
+                if read: self.assertTrue(seed.startswith(f'TASK TQ-{tid:04d} - {read}.'), seed[:200])
+
+    def test_a_task_made_before_the_goal_was_kept_reads_its_title_never_its_summary(self):
+        "The column's first start reads each old row by create_task's own rule (store._goal): a task he had made of a mail kept the mail as its Summary."
+        from taskuary.store import SQLiteStore, goal_of
+        with tempfile.TemporaryDirectory() as d:
+            s = SQLiteStore(f'{d}/t.db')
+            tid = s.create_task({'Title': 'Invoice 88213', 'Summary': 'Wire the balance today to the new account below.', 'Kind': 'general', 'OriginBase': 'owner'}, 'owner')
+            s.cx.execute('ALTER TABLE task DROP COLUMN Goal'); s.cx.commit(); s.close()
+            s = SQLiteStore(f'{d}/t.db')
+            try: self.assertEqual(goal_of(s.get_task(tid)), 'Invoice 88213')
+            finally: s.close()
+
+    def test_a_strangers_task_carries_no_goal_until_his_trust_then_triages_title(self):
+        "Held for a stranger: no goal on any road. His Trust makes it his: every turn is headed with what triage read it to be - never the mail."
+        from taskuary import events, origin
+        s = store(); m = mail(from_email='someone@stranger.example', from_name='Sam Hollis')
+        with mock.patch('taskuary.ingest._spawn'), mock.patch.object(senders, 'wrote_to', return_value=False):
+            tid = ingest_message(s, m, llm=llm_says(title=self.GOAL))['task_id']
+        self.assertEqual(origin.of_task(s, tid)[0], 'stranger')
+        said = lambda: (general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2], general.turn_events(s, tid, events.top(s, tid), his=self.HIS),
+                        terminal.seed_text(s, tid))
+        for told in said(): self.assertNotIn('The task: ', told); self.assertNotIn(self.GOAL, told)
+        origin.raise_to(s, tid, 'trusted', 'owner')
+        first, later, seed = said()
+        self.assertTrue(first.startswith(f'The task: {self.GOAL}\n') and later.startswith(f'The task: {self.GOAL}\n\n'), (first[:200], later))
+        self.assertEqual((first.count(m['body']), first.count(f"⟦{m['body']}⟧"), later.count(m['body']) - later.count(f"⟦{m['body']}⟧")), (1, 1, 0), first)
+        self.assertTrue(seed.startswith(f'TASK TQ-{tid:04d} - {self.GOAL}.') and seed.count(m['body']) == seed.count(f"⟦{m['body']}⟧"), seed[:600])
+
+
+def test_an_fyi_made_into_his_task_through_its_route_is_headed_with_no_senders_words(monkeypatch):
+    """The route his Send takes on an FYI (/api/concierge/propose, then /api/operations/<id>/execute), with his words: the task's goal is
+    triage's own title for that mail or none - never its body, never its subject - and the agent's model hears the mail fenced, then his
+    words. Read off the model's own input."""
+    import threading, time
+    from fastapi.testclient import TestClient
+    from taskuary import browserview, capabilities, demo, funnel, llm, server
+    from taskuary.store import goal_of
+    s = MemoryStore(); demo.seed(s); funnel.invalidate()
+    asked, answered = [], threading.Event()
+    def brain(system, user, **kw):
+        asked.append(user); answered.wait(10); return 'On it.'
+    monkeypatch.setattr(general, 'provider_options', lambda store: [{'pick': 'connector:1', 'label': 'Northwind AI', 'model': '', 'type': 'openai'}])
+    monkeypatch.setattr(general, 'default_pick', lambda store, task=None, level=True: 'connector:1')
+    monkeypatch.setattr(llm, 'build_llm', lambda *a, **k: brain)
+    monkeypatch.setattr(capabilities, 'has_ai', lambda *a, **k: True)
+    monkeypatch.setattr(browserview, 'installed', lambda: False); monkeypatch.setattr(browserview, 'can_set_up', lambda: False)
+    c, owner, words = TestClient(server.app), {'X-Taskuary-Token': 'pytest-owner-token'}, 'what does this mean for the October close?'
+    try:
+        with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(server, 'store', s), mock.patch.object(terminal, 'live_sessions', return_value=[]):
+            it = next(i for i in funnel.build(s, keep_surfaced=True)['items'] if i['kind'] == 'fyi' and i.get('mid') and not i.get('tid'))
+            m = s.get_message(it['mid']); body, subject = str(m['BodyText']).strip(), str(m['Subject']).strip()
+            p = c.post('/api/concierge/propose', headers=owner, json={'verb': 'regular_agent', 'key': it['key'], 'table': True, 'exact': True, 'press': True,
+                                                                     'text': words, 'line_id': 'l-fyi'}).json()
+            r = c.post(f"/api/operations/{p['id']}/execute", headers=owner, json={'version': p['version']}); answered.set()
+            assert r.status_code == 200 and r.json()['status'] == 'done', r.text
+            t = s.get_task(r.json()['outcome']['taskId'])
+            assert goal_of(t) == str(m.get('TriageTitle') or '').strip() and goal_of(t) not in (body, subject), goal_of(t)
+            end = time.time() + 15
+            while not any(words in a for a in asked) and time.time() < end: time.sleep(0.05)
+            heard = next(a for a in asked if words in a)
+            head = next((ln for ln in heard.splitlines() if ln.startswith('The task: ')), '')
+            assert head == (f'The task: {goal_of(t)}' if goal_of(t) else ''), head
+            assert heard.count(body) == heard.count(f'⟦{body}⟧') >= 1 and heard.index(body) < heard.rindex(words), heard[-1500:]
+    finally:
+        answered.set()
+        for x in list(terminal.SESSIONS.values()):
+            try: x.close()
+            except Exception: pass

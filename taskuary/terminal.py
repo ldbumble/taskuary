@@ -1923,7 +1923,11 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from . import origin as _origin
     # the reviewer reads this prompt as the owner's intent: a stranger's words go to a labelled file (origin.stranger_file), never here
     stranger, theirs = _origin.of_task(store, tid)[0] == 'stranger', []
-    parts = [f"TASK {task_ref(tid)} - {t.get('Title') or ''}."]
+    # ...headed with the task's goal as it was stored when the task was made (store.goal_of), where its title stood - but his own typed words
+    # that are the goal stand below as his ASK, whole and line by line, under the task's name: flattened into this heading they lost both
+    from .store import goal_of
+    flat = lambda x: ' '.join(str(x or '').split())
+    parts = [f"TASK {task_ref(tid)} - {(g if (g := flat(goal_of(t))) != flat(t.get('Summary')) else '') or t.get('Title') or ''}."]
     def say(text, theirs_too=False): (theirs if stranger and theirs_too else parts).append(text)
     if (where := repo_line(store, tid, t, repo, cwd)): parts.append(where)
     # the blackboard: agents sharing THIS checkout, told to a newcomer once, up front. Another

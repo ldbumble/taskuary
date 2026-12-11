@@ -175,9 +175,8 @@ def of_task(store, tid, msgs=None) -> list:
     # ...and the task's own description: a hand-off from the chat ("go through the bills in <link>") has no message, only the
     # owner's words - which are the owner's, so mid None reads as trusted. Only a task the OWNER made: triage writes a mailed
     # task's description from the sender's words, and a stranger's link must not borrow the owner's trust through it
-    t = store.get_task(int(tid)) or {}
-    if t.get('OriginBase') == 'owner':
-        for d in find(t.get('Summary') or ''): out.setdefault(d['id'], {**d, 'mid': None})
+    from . import ownwork
+    for d in find(ownwork.his(store, store.get_task(int(tid)) or {})): out.setdefault(d['id'], {**d, 'mid': None})
     return list(out.values())
 
 

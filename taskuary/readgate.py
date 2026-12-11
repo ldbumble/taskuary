@@ -122,9 +122,8 @@ _PATHISH = re.compile(r'(?<![\w/\\])(?:[A-Za-z]:[\\/]|~[\\/]|/(?=\w))')
 def named(store, tid) -> list:
     "The folders the owner named in his own words on task `tid` that exist here."
     if store is None or not str(tid or '').isdigit(): return []
-    from . import floor, general
-    t = store.get_task(int(tid)) or {}
-    said = [str(t.get('Summary') or '')] if t.get('OriginBase') == 'owner' else []
+    from . import floor, general, ownwork
+    said = [ownwork.his(store, store.get_task(int(tid)) or {})]
     said += [str(c.get('Body') or '') for c in store.list_comments(int(tid), internal=True) if c.get('ActorType') == general.USER_TYPE and not general.is_brief(c)]
     nev, out = _never(), []
     for text in said:

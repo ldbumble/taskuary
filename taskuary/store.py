@@ -372,6 +372,21 @@ def _shown_title(fields: dict) -> dict:
 TASK_COLS = ('Title', 'Summary', 'Kind', 'Status', 'Priority', 'Assignee', 'Source', 'SourceRef', 'Tags', 'RemindAt', 'AskedVia', 'DueAt',
              'DoneWhen', 'ParentId', 'OriginBase', 'TrustedThrough', 'JoinedLate', 'Origin', 'OriginWhy', 'WatchedAt', 'WatchBack', 'ThreadJson',
              'CheckBackAt', 'CheckBackWhat', 'Files')
+# A TASK'S GOAL IS STORED ONCE, WHEN IT IS MADE (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try to accomplish it
+# and its updates along the way of an email chain or chat"): task.Goal - the task's name as it was made, or what the door that made it hands
+# in: his exact words (New, the Assistant), triage's own title for the message he put to work - none where triage gave none, for that
+# task's name is the mail's subject, a sender's line. NEVER ITS SUMMARY: a task he makes of a mail keeps the mail there, and a sender's
+# words stood under "The task:" outside their fence (review 3). ONE WRITER,
+# create_task - Goal is no TASK_COL, so no update reaches it: a later mail, a retitle or his next line never resets it, they are updates on
+# it. ONE READER, goal_of: the agent's every turn is headed with it (goal_line).
+GOAL_CHARS, GOAL_HEAD = 600, 'The task: '
+def _goal(fields: dict) -> str:
+    g = str((fields['Goal'] if 'Goal' in fields else fields.get('Title')) or '').strip()
+    return g if len(g) <= GOAL_CHARS else g[:GOAL_CHARS - 1] + '…'
+def goal_of(t) -> str: return str((t or {}).get('Goal') or '').strip()
+def goal_line(t) -> str: return f'{GOAL_HEAD}{g}' if (g := goal_of(t)) else ''
+
+
 # ATTACHMENTS ARE A FIELD (the design loop, 2026-11-20): what the owner attached to a line of his (comment.Files), to the ask that made a task
 # (task.Files) or to a note kept for a coding agent (waitroom.Files) is a JSON list of paths beside his words - never a block at the end of them,
 # which every door wrote and ~40 readers parsed: a door that wrote it slightly differently lost his files from his bubble. The block is built
@@ -728,7 +743,7 @@ CREATE TABLE IF NOT EXISTS task (TaskId INTEGER PRIMARY KEY, Title TEXT, Summary
   Assignee TEXT, Source TEXT DEFAULT 'manual', SourceRef TEXT, Tags TEXT,
   CreatedBy TEXT, CreatedAt TEXT, UpdatedBy TEXT, UpdatedAt TEXT, ClosedAt TEXT, RemindAt TEXT,
   AskedVia TEXT, AskedTold TEXT, AskedToldAt TEXT, AskedWatch TEXT, AskedSeenMid INTEGER, RemindVia TEXT, RemindOwed TEXT,
-  AskedWatchAt TEXT, AskedNudgedAt TEXT, DueAt TEXT, DueSaid TEXT, DueRaised TEXT, DoneWhen TEXT, ParentId INTEGER, Files TEXT);
+  AskedWatchAt TEXT, AskedNudgedAt TEXT, DueAt TEXT, DueSaid TEXT, DueRaised TEXT, DoneWhen TEXT, ParentId INTEGER, Files TEXT, Goal TEXT);
 CREATE TABLE IF NOT EXISTS message (MessageId INTEGER PRIMARY KEY, TaskId INTEGER, ExternalId TEXT,
   ConversationId TEXT, Channel TEXT, SourceName TEXT, Subject TEXT, FromName TEXT, FromEmail TEXT,
   SentAt TEXT, BodyText TEXT, SourceLink TEXT, Status TEXT DEFAULT 'routed', CreatedAt TEXT,
@@ -1730,6 +1745,10 @@ class SQLiteStore:
                       WHERE TaskId = NEW.TaskId AND IFNULL(TrustedThrough, 0) >= NEW.MessageId; END''')
             # triage's newest reading of the conversation (triage.thread_of), its mid 0 already the mail's own id
             if 'ThreadJson' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN ThreadJson TEXT')
+            # ...and its goal (goal_of): a task made before the column reads what create_task stores of a row with no words handed in (_goal) - once
+            if 'Goal' not in tcols:
+                self.cx.execute('ALTER TABLE task ADD COLUMN Goal TEXT')
+                self.cx.executemany('UPDATE task SET Goal=? WHERE TaskId=?', [(_goal({'Title': r[1]}), r[0]) for r in self.cx.execute('SELECT TaskId, Title FROM task').fetchall()])
             # an email slot an agent addressed as "Name <address>" handed the provider the whole string (TQ-0957): the
             # recipient is the address, the name rides beside it (slots.split) - repaired once, on start
             from .slots import split
@@ -2791,8 +2810,8 @@ class SQLiteStore:
         from .processing_order import level
         fields = {**_shown_title(fields), 'Priority': level(fields.get('Priority')), **({'Files': files_json(fields['Files'])} if 'Files' in fields else {})}
         with self.idlock:
-            tid = self._insert('task', {**fields, 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
-                                TASK_COLS + ('TaskId',), {'CreatedBy': actor, 'CreatedAt': _now()})
+            tid = self._insert('task', {**fields, 'Goal': _goal(fields), 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
+                                TASK_COLS + ('TaskId', 'Goal'), {'CreatedBy': actor, 'CreatedAt': _now()})
         # ...his ask on the record (ledger.his_line): the files New attached to it, the addresses he gave in it
         if fields.get('Files') or (fields.get('OriginBase') == 'owner' and '@' in str(fields.get('Summary') or '')):
             from . import ledger

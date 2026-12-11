@@ -3125,13 +3125,16 @@ def task_from_message(store, mid: int, actor: str = 'owner', kind: str = 'coding
     # ...AND A TASK HE MADE IS HIS (the full Claude walk, 2026-11-19: a CI no-reply notice he put to work read as a stranger's task and held his
     # own typed order behind "You have not trusted CI"): his press is the vouch, as New's and the Assistant's tasks carry it
     from .processing_unread import OWNER_ACTORS
-    tid = store.create_task({'Title': title, 'Summary': plain, 'Kind': kind,
+    # ...its goal is what triage read THIS message to be (message.TriageTitle), never its subject - a sender's line (store._goal)
+    tid = store.create_task({'Title': title, 'Summary': plain, 'Kind': kind, 'Goal': (m.get('TriageTitle') or '').strip(),
                              'Source': m.get('Channel') or 'api', 'SourceRef': m.get('SourceLink'),
-                             **({'OriginBase': 'owner'} if actor in OWNER_ACTORS else {}),
                              **({'Assignee': assignee} if assignee else {})}, actor)
     store.arrive(mid, tid, 'routed', decided=True)       # the owner's own hand
     # ...and the message he put to work is vouched for by that press: its words are the task's to work, never held behind its sender's Trust
+    # ...made his once its message is on it, never as it is made: a task made his is read for his own words (store.create_task), and these
+    # are its sender's (ownwork.his)
     if actor in OWNER_ACTORS:
+        store.update_task(tid, {'OriginBase': 'owner'}, actor)
         from .senders import hand_over
         hand_over(store, tid, [mid], actor)
     # what was said about THIS message before it was work travels with it (operations.py, PW-133)

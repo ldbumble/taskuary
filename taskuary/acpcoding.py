@@ -488,6 +488,7 @@ class ACPCoding(Session):
                 news = general.freeze(self, '', [] if outsider else [general.learned_block(self.store, self.task_id), general.unlearned(self.store, self.frozen)], kept, by_line=True)[1]
                 if kept and news: text = f'{news}\n\n{text}'
             except Exception as e: logger.debug(f'task {self.task_id}: the turn was not told what the memory learned - {e}')
+            text = general.on_goal(self.store, self.task_id, text)      # ...headed with the task's goal, once, as every road's turn is
         return text, lines
 
     def _used(self, since: str, ms: int):

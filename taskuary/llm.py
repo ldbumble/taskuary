@@ -458,6 +458,14 @@ def _general(store, task_id) -> bool:
     except (TypeError, ValueError): return False
 
 
+# THE CLIS WHOSE INSTRUCTIONS RIDE THEIR OWN SYSTEM CHANNEL on every call (make_cli_llm.shaped) - every other CLI hears them typed once per
+# conversation, above its first turn
+SYSTEM_CHANNEL = ('claude', 'codex')
+def toml_str(text) -> str:
+    "`text` as a TOML basic string for a `-c key=value`: JSON's escapes, every character as itself (a \\u escape of half an emoji is no TOML)."
+    return json.dumps(str(text), ensure_ascii=False).replace('\x7f', '\\u007f')
+
+
 def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, trace=None, cancel=None,
                  resume=None, cli_tools: bool = False, extra_env: dict = None, read_only: bool = None,
                  research: bool = False, gear: str = 'light', keep: str = None, extra_args: list = None, task_id=None,
@@ -647,7 +655,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
         # ...A CLI WITH NO SYSTEM CHANNEL HEARS ITS INSTRUCTIONS ONCE PER CONVERSATION (the cache audit, 2026-11-14): codex and gemini had the
         # whole ~30K-character system typed above every resumed turn, ~7.5K tokens more history each turn. A changed system is said again
         sid0, said = (llm.session_id if keep else resume), hashlib.sha1(str(system).encode('utf-8')).hexdigest()
-        if system and cli != 'claude' and sid0 and said_to(sid0) == said: prompt = user
+        if system and cli not in SYSTEM_CHANNEL and sid0 and said_to(sid0) == said: prompt = user
         if run_prof.get('model'): aiusage.note(str(run_prof['model']).split('@')[0])
         # A KEPT conversation goes on with the session its last call was on, not the id this brain was built with: a new
         # chat's second round (a look-up, the gate's retry) went out with no id, which clipool reads as New chat - so it
@@ -659,7 +667,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
                                       resume=llm.session_id if keep else resume, **({'images': images} if images else {}), **kwargs)
         # what the caller needs to CONTINUE this conversation instead of starting another one
         llm.session_id = sid or resume
-        if system and cli != 'claude' and llm.session_id: say_to(llm.session_id, said)
+        if system and cli not in SYSTEM_CHANNEL and llm.session_id: say_to(llm.session_id, said)
         if stranger_mode in ('auto', 'look') and sid: store.set_setting(f'stranger_sid:{task_id}', sid, 'router')   # born in the stranger's folder
         return out
     def shaped(system, user):
@@ -687,6 +695,15 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             from .clis import preset_args
             base = list(prof.get('args') or preset_args(prof['cmd']) or ['-p'])
             run_prof, prompt = {**prof, 'args': base + [flag, str(path)]}, user
+        elif system and cli == 'codex':
+            # ...AND CODEX'S AS ITS DEVELOPER INSTRUCTIONS, on every launch - a resume's and the ACP road's alike (agents.codex_acp_config):
+            # typed above a first turn, who the owner is (SOUL.md, JOB.md) went when Codex compacted a long conversation and its agent
+            # wrote as someone he is not (a replay, 2026-12-11). Codex keeps these through a resume and says them again after it compacts
+            from .clis import preset_args
+            from .agenttools import insert
+            if getattr(system, 'blocks', None) and system.rest.strip(): system, user = ''.join(system.blocks), f'{system.rest.strip()}\n\n{user}'
+            base = list(prof.get('args') or preset_args(prof['cmd']) or ['exec'])
+            run_prof, prompt = {**prof, 'args': insert(base, ['-c', f'developer_instructions={toml_str(system)}'])}, user
         return run_prof, prompt
     def warm(system, swap: bool = False) -> bool:
         """A kept conversation's process started before its first call, on these instructions (agents.warm_cli). False when

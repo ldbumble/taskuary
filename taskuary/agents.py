@@ -1619,7 +1619,10 @@ def _acp_sig(launch: dict, cwd, env: dict) -> tuple:
     find_tools' `run` runs it. Whether a session listed again is known only to its client."""
     from .agenttools import found_on
     tid = str((env or {}).get('TASKUARY_TASK') or '')
+    # ...and Codex's session config by its words, as Claude's options are (meta): its developer instructions changed is a new opening, as a changed
+    # system prompt is Claude's (llm.make_cli_llm.shaped)
     return (tuple(launch['cmd']), str(cwd or ''), hash(tuple(sorted(env))), json.dumps(launch['meta'], sort_keys=True, default=str), launch['mode'],
+            str((launch.get('env') or {}).get('CODEX_CONFIG') or ''),
             tuple(launch.get('dirs') or ()), tuple(sorted(found_on(tid))) if tid.isdigit() else ())
 
 

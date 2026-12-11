@@ -299,7 +299,7 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
         typed = []
         sess = self.parked(cli='claude', write=lambda s: typed.append(s), n=0)
         with mock.patch.dict(term.SESSIONS, {'a': sess}, clear=True), mock.patch.object(term, 'in_box', return_value=None), \
-             mock.patch.object(term, 'SEED_CHUNK_GAP', 0), mock.patch.object(term, 'SEED_ENTER', 0), mock.patch.object(term, 'chooser_in', return_value=False):
+             mock.patch.object(term, 'SEED_CHUNK_GAP', 0), mock.patch.object(term, 'SEED_ENTER', 0):
             self.asked(sess)
             landing._save(self.s, self.tid, {'proposal': {'how': 'merge', 'then': 'deploy it'}})
             landing._landed(self.s, self.tid, 'merge', 'Merged the branch into main (f0ce6ca).', 'owner')
@@ -313,7 +313,7 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
         got = []
         sess = self.parked(acp=True, prompt=lambda text, brief=False, shown=None, done=None: got.append((text, brief)),
                            say=lambda *a, **k: self.fail("Taskuary's note went in as the owner's prompt"))
-        with mock.patch.dict(term.SESSIONS, {'a': sess}, clear=True), mock.patch.object(term, 'chooser_in', return_value=False):
+        with mock.patch.dict(term.SESSIONS, {'a': sess}, clear=True):
             self.asked(sess)
             self.assertEqual(approved(self.s, acted_card(self.s, self.tid)), 'told')
             self.after()

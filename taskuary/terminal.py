@@ -742,17 +742,8 @@ def worker_fields(store, t) -> dict:
     except Exception as e:
         logger.debug(f'worker state unavailable for {getattr(t, "sid", "?")}: {e}'); w = None
     if w is None: w = screen_waiting(t)
-    # ...and a `working` word does not outrank a question the screen is actually SHOWING. PW-228 was
-    # written against a quiet screen, which is a different thing: a CLI that stops mid-turn to ask -
-    # a chooser, a permission prompt - reports nothing, so its own last word stays `working` for as
-    # long as it stands there (the owner, 2026-09-17, TQ-0621: why did the agent say it was working when
-    # it was waiting for an answer?). There is no request to bind an answer to; the pane is the answer.
-    elif w is False and not req and screen_asking(t): w = True
-    # ...and the ONE sentence for the state (lanes.json via workerstate.says), keyed by the request's kind
-    # first - a stall reads "stuck", never "asked you" - and the screen's question second
-    try: ask = bool(w) and not req and bool(screen_asking(t))
-    except Exception: ask = False
-    sub = ws.sub_state(bool(w), ask, req)
+    # ...a question is the run's own word (Claude's PermissionRequest/Notification hooks: workerstate) - its screen is never read for one
+    sub = ws.sub_state(bool(w), False, req)
     # ...and EVERY question of the ask, in order - one card answers them together (2026-09-28)
     try: qs = ws.question_group(store, t) if (w and req and store is not None) else []
     except Exception: qs = []
@@ -2512,16 +2503,10 @@ _WORKING = re.compile(r'esc to interrupt|esc to cancel|\(thinking\)|[⠋⠙⠹�
 # fallback, and what the agent ASKS the owner it asks with its question tool or its marker - nothing reads its prose for one.
 _PARKED = re.compile(r'shift\+tab to cycle|\? for shortcuts|bypass permissions on|auto mode on|type your message|'
                      r'\b(press enter|choose an option|select an option|enter to (confirm|select))\b|^\s*[›>❯](?:\s*\d+\.)?', re.I)
-# A QUESTION the owner has to answer, as opposed to a screen that is merely idle. A chooser names
-# its keys, and it is the one thing that outranks "working" within a line: Claude draws
-# "Enter to select - Tab/Arrow keys to navigate - Esc to cancel" under its options, and the cancel
-# there is the way out of the QUESTION, not a turn in flight the way "esc to interrupt" is. Working
-# won that line, so an agent parked on a choice read as busy on every surface at once (the owner,
-# 2026-09-17: why did the agent say it was working when it was waiting for an answer?). The chooser's own layout counts too - the
-# selection cursor standing on a numbered option ("❯ 1. Yes") is drawn by the CLI, never typed by the agent - but the
-# "Do you want to proceed?" above it is prose and decides nothing (2026-10-11).
-_ASKING = re.compile(r'enter to (confirm|select)|(tab|arrow)[\w/ ]*keys? to navigate|[↑↓]+\s*to (select|navigate|choose)|'
-                     r'\b(choose an option|select an option)\b|^\s*[❯›]\s*\d{1,2}[.)]\s+\S', re.I)
+# ...and a CLI's own chooser chrome is the CLI at rest, never at work: Claude draws "Enter to select - Tab/Arrow keys to navigate - Esc to
+# cancel" under its options, and that cancel is not "esc to interrupt". Phase only - what it asks is its hooks' word (workerstate)
+_KEYS = re.compile(r'enter to (confirm|select)|(tab|arrow)[\w/ ]*keys? to navigate|[↑↓]+\s*to (select|navigate|choose)|'
+                   r'\b(choose an option|select an option)\b|^\s*[❯›]\s*\d{1,2}[.)]\s+\S', re.I)
 
 def _observed_phase(t) -> str:
     """One raw observation from the rendered screen, with a fallback for small test doubles."""
@@ -2604,41 +2589,14 @@ def phase_of(lines) -> str:
 
     A CHOOSER beats it, and is the only thing that does. Its footer wears "esc to cancel" beside the
     keys it offers, and a line that tells you which key picks an answer is asking you a question
-    whatever else it says (_ASKING)."""
+    whatever else it says (_KEYS)."""
     ls = [str(l) for l in (lines or []) if str(l).strip()]
     for l in reversed(ls):                      # newest first: the first line that says anything decides
-        if _ASKING.search(l): return 'parked'     # ...and WITHIN a line a question outranks the cancel it offers
+        if _KEYS.search(l): return 'parked'       # ...and WITHIN a line a chooser's keys outrank the cancel it offers
         if _WORKING.search(l): return 'working'   # ...and otherwise working wins: one footer, both halves
         if _PARKED.search(l): return 'parked'
     return 'unknown'
 
-
-def screen_asking(t) -> bool:
-    """Is the screen showing an actual QUESTION - a chooser, a permission prompt, a yes/no?
-
-    Narrower than `screen_waiting`, which also says yes to an idle footer, and that difference is
-    the point. An idle screen must never outrank a run that says it is working: reading "quiet" as
-    "asking" is the flap the worker events were introduced to end (PW-228). A question is different
-    in kind - the turn is genuinely in flight AND it has stopped on the owner - and Claude asks
-    inside its turn without reporting it (hooks.py records `working` when the owner submits a prompt
-    and nothing at all when a chooser opens), so the screen is the only witness there is.
-    """
-    if not getattr(t, 'blocks_on_owner', True): return False
-    try: lines = t.status_tail(8)
-    except (AttributeError, TypeError):
-        try: lines = t.tail(4)
-        except Exception: return False
-    # ...and the latch, not the raw frame: one repaint of a menu must not become a hand raise
-    return chooser_in(lines) and stable_phase_of(t) == 'parked'
-
-
-def chooser_in(lines) -> bool:
-    """Is the newest thing these screen lines say a CLI's own chooser chrome (_ASKING)? Newest-first, exactly as phase_of
-    reads it: a chooser has to be what the screen says NOW, not a question still legible above the frame that replaced it."""
-    for l in reversed([str(x) for x in (lines or []) if str(x).strip()]):
-        if _ASKING.search(l): return True
-        if _WORKING.search(l) or _PARKED.search(l): return False
-    return False
 
 def for_task(task_id, tail=0, details=True, ended=False):
     """The live session working a task, if any - what makes a task 'agent working' even
@@ -2689,9 +2647,8 @@ def screen_question(t, n: int = 40) -> dict | None:
     A CLI that reports through hooks hands us the question and its answers itself, and every surface
     can then offer them as buttons (workerstate). Claude does not report the ones it asks INSIDE a
     turn, so the owner was left reading four options off a terminal and typing a digit back at it by
-    hand - the screen is the only copy of that question there is. Read only where the screen is
-    already the reason we know it is waiting (`screen_asking`), so an ordinary numbered list in an
-    agent's prose can never be mistaken for a question.
+    hand. Read only to turn his answer to a request the run itself raised into its option's keystroke
+    (workerstate.answer), so an ordinary numbered list in an agent's prose is never a question.
     """
     # ...and only a terminal has one: over ACP the "screen" is the agent's own words (screen_lines), and a numbered list in a question it
     # asked a turn ago was read as the chooser an approval stood on (the owner's live task, 2026-11-11)

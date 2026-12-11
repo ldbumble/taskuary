@@ -1790,7 +1790,6 @@ class PhaseRenderTests(unittest.TestCase):
         self._paint(t, 'Enter to select · Tab/Arrow keys to navigate · Esc to cancel')
         self._paint(t, 'Levitating… (3s · esc to interrupt)')
         self.assertEqual(terminal.phase_of(t.status_tail(8)), 'working')
-        self.assertIs(terminal.screen_asking(t), False)
 
 
 class WithBrainTests(unittest.TestCase):

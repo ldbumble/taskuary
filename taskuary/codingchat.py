@@ -165,11 +165,11 @@ def _live(tid: int):
 
 
 def live_of(t) -> dict | None:
-    """What the chat needs of a running CLI: which, since when, and whether its SCREEN asks something (a chooser, a permission prompt, a
-    sign-in) - then the Terminal opens by itself, as nothing typed in the chat's box can answer a chooser."""
+    """What the chat needs of a running CLI: which, since when, and whether it asks something in its pane - the run's own request (Claude's
+    PermissionRequest/Notification hooks: workerstate), never its screen read for one - then the Terminal opens by itself."""
     if not t: return None
     from . import terminal as term
-    try: asking = bool(term.screen_asking(t))
+    try: asking = bool(term.worker_fields(getattr(t, 'store', None), t).get('request'))
     except Exception: asking = False
     try: phase = t.phase()
     except Exception: phase = 'unknown'

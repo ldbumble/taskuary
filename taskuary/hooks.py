@@ -488,8 +488,7 @@ def _events(t, p: dict) -> None:
             # ...AND CLAUDE'S "WAITING FOR YOUR INPUT" IS NEVER AN ASK (the owner's live app, 2026-12-01: he pressed Trust, and under the agent's
             # "working 4s" stood a card "Claude is waiting for your input" with nothing to answer or press, the box asking him to answer it).
             # idle_prompt and agent_needs_input carry no question of their own: every ask Taskuary needs comes as its own card (AskUserQuestion,
-            # the permission hook, propose / ask_owner / hand_over), and a chooser of the CLI's own TUI is read off its screen with its options
-            # (workerstate.reconcile_screen_request). Recorded, it stood as a card nobody could act on, after a turn, under one, over a job.
+            # the permission hook, propose / ask_owner / hand_over). Recorded, it stood as a card nobody could act on, after a turn, under one, over a job.
             elif kind == 'quota_auto_resume_fired': close(('stalled',), 'resumed after the limit lifted')
         elif ev == 'StopFailure':
             # THE WALL. A rate limit, a token ceiling, an overloaded API: the turn ends, the CLI sits at its

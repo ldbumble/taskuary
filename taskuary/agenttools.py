@@ -1223,7 +1223,7 @@ def _one_draft(a):
 def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     args = _arguments(args)
     if TOOLS.get(name, ('',))[0] == 'propose': args = _one_draft(args)
-    if name == 'propose' and args.get('versions') not in (None, '', []) and args.get('items') is not None:
+    if words_of(name) and args.get('versions') not in (None, '', []) and args.get('items') is not None:
         raise ValueError(refusal("`items` is one act to many people and `versions` one card's words to pick from - nothing was raised",
                                  'give the versions alone, or each person their own item'))
     if name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post': args = _networks(args)
@@ -1259,7 +1259,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
                 from . import chatlog
                 # ...and its rows land together (store.one_write): no read meets one of five, or a row before it carries its card (its Batch)
                 with chatlog.filing(store, tid), store.one_write(): out = _many(store, tid, name, args, doors)
-            else: out = _call(store, tid, name, args, doors, skip)
+            else: out = _versioned(store, tid, name, args, doors, skip)
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
         raise
@@ -1284,8 +1284,7 @@ ITEMS = {'type': 'array', 'items': {'type': 'object'},
 # ...on the one review tool (an email, a post, a close, a SQL write, an API call) - an invite answers one meeting, the landing question is one
 # per checkout
 TOOLS['propose'][2]['properties']['items'] = ITEMS
-TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'type': 'object'},
-                                                 'description': "the card's words several ways, [{label, text}]: his press sends only his pick"}
+VERSIONS = {'type': 'array', 'items': {'type': 'object'}, 'description': "the card's words several ways, [{label, text}]: his press sends only his pick"}
 # ...and on every card a tool raises, the agent's own step after his press, kept on its record (card.raising): it decides no wake
 # ...AND THE TO-DO THE CARD DOES (walk 22, 2026-11-25: Codex put `then: "mark to-do ... complete"` on every card, so every Send woke it to tick a
 # box and say it went): the press's record is Taskuary's - it ticks the to-do as the press goes (card.went), and nobody is woken for it
@@ -1295,6 +1294,15 @@ for _t in TOOLS.values():
         _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your next act at his press, kept on the card'}
         _t[2]['properties']['todo'] = {'type': 'string', 'description': "the to-do this card does; his press ticks it"}
         _t[2]['properties'].setdefault('items', ITEMS)           # ...and one act for many, on every tool that raises a card (_card_call)
+WORDS = ('text', 'note')
+def words_of(name: str) -> str:
+    "The field tool `name`'s card holds its words in - '' for a tool whose card has none (`versions` are of these words)."
+    ps = (TOOLS.get(name) or ('', '', {}))[2].get('properties') or {}
+    return next((k for k in WORDS if (ps.get(k) or {}).get('type') == 'string'), '') if TOOLS.get(name, ('',))[0] == 'propose' else ''
+# ...AND ONE THING WRITTEN SEVERAL WAYS, ON EVERY CARD WITH WORDS (the owner, 2026-12-11: "every card should have that going forward"): an email's,
+# a share's message, an invite's note, a skill's SKILL.md - its words field (words_of), read off its schema
+for _n, _t in TOOLS.items():
+    if words_of(_n): _t[2]['properties']['versions'] = VERSIONS
 # ...AND WHAT ITS WORDS SAY ABOUT HIM RESTS ON SOMETHING (card.sources_of; the replays, 2026-12-09): kept on the card, a claim on nothing drawn unbacked
 SOURCES = {'type': 'array', 'items': {'type': 'object'}, 'description': "each claim the words make about him: [{claim, on: his memory's words, [mNN], or a file you opened}]"}
 for _t in TOOLS.values():
@@ -1365,6 +1373,12 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     # ...A SET IS RAISED WHOLE OR NOT AT ALL (the owner's live task, 2026-11-29: X and Reddit refused for a picture that was not there, LinkedIn's
     # card stood alone, and after his Post nothing was left of the other two): a refused item takes the set's new cards back before any is drawn
     # - they stood only inside this call - and the agent is answered with each item's fix, to raise the whole set again
+    # ...AND A SET WHOSE ITEMS TAKE EACH OTHER BACK IS NO SET (2026-12-11: three answers to the one invite of a task - each took the one before it
+    # off, one card stood, and the call was answered with three): one target takes one card - refused whole, its choices are `versions`
+    if len(mine) > 1 and (off := [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE Status='superseded' AND ReviewId IN "
+                                                                    f"({','.join('?' * len(mine))})", tuple(mine)) if r['ReviewId'] > top]):
+        refused += [f"{tags[r]}: a later item of this call took it back - they are one card, not {len(items)}; call {came or name} once with the one "
+                    f"that goes{' (its words several ways are `versions`)' if words_of(name) else ''}" for r in off]
     if refused and not went:
         if new := [r for r in mine if r > top]:
             marks = ','.join('?' * len(new))
@@ -1886,7 +1900,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         p = {'action': 'add_skill', ADDS: skill_pack(store, tid, a.get('file') or '', a.get('text') or '', str(a.get('skill') or '')),
              **({'why': str(a['why'])} if a.get('why') else {})}
         return _j(doors['propose'](tid, p))
-    if name == 'propose': return _versioned(store, tid, a, doors)
+    if name == 'propose': return _review(store, tid, a, doors)
     raise ValueError(no_tool(name))
 
 
@@ -1903,9 +1917,10 @@ def versions_of(a: dict) -> list:
     if len(vs) < 2 or not all(v['text'] for v in vs):
         raise ValueError(refusal('`versions` holds two or more, each with its `text`', 'give each version as {label, text}; one version is plain `text`'))
     return vs
-def _versioned(store, tid: int, a: dict, doors: dict) -> str:
-    if not (vs := versions_of(a)): return _review(store, tid, a, doors)
-    out = _review(store, tid, {**{k: v for k, v in a.items() if k != 'versions'}, 'text': vs[0]['text']}, doors)
+def _versioned(store, tid: int, name: str, a: dict, doors: dict, skip=()) -> str:
+    "Card tool `name`'s one call: `versions` the first in its words field (words_of), each kept on its card for his pick."
+    if not (vs := versions_of(a) if words_of(name) else []): return _call(store, tid, name, a, doors, skip)
+    out = _call(store, tid, name, {**{k: v for k, v in a.items() if k != 'versions'}, words_of(name): vs[0]['text']}, doors, skip)
     try: got = json.loads(out)
     except (TypeError, ValueError): return out
     if isinstance(got, dict) and got.get('ok') and isinstance(rid := got.get('review_id', got.get('review')), int):

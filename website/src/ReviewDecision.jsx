@@ -505,6 +505,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const done = resultOf(r), wentNow = look === "sent" && !proposal && !co;
   // ...its words as saved once pressed (the receipt: proposals.receipt keeps his edit), else as proposed
   const changeTexts = (done && receiptOf(r)?.texts) || proposal?.texts || [];
+  const vBox = ((vs) => vs.length && (changeTexts.find((t) => vs.some((v) => v.text.trim() === String(t.now ?? "").trim())) || changeTexts[changeTexts.length - 1]))(versionsOf(r));
   const sp = wentNow ? { ...sentCardOf(r, WENT.includes(r.Status) ? "" : value), ...(went || {}) } : null;
   // ...settled by his press wherever it came from, as the newest read of the page has it (viewOf), though this card's own row is a read behind
   const over = !wentNow && !done && !isOpen(r);
@@ -559,6 +560,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...THE AGENT'S QUESTIONS, each a pick and a line of his (questionsCard.js) - and, pressed, what he answered where it stood
     ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r)), askPics) : []),
     ...(proposal?.after?.length ? [{ key: "after", type: "facts", label: "After your press", rows: proposal.after }] : []),
+    // ...and the versions its agent gave of a proposal's words (a skill's SKILL.md), the same pick over the box they are of (versionPick)
+    ...(proposal && vBox ? versionPick(versionsOf(r), words2[vBox.key] ?? vBox.now, !(off || shut), (v) => setWords2((w) => ({ ...w, [vBox.key]: v }))) : []),
     ...changeTexts.map((t) => ({ key: t.key, type: "change", label: t.label, was: t.was, value: words2[t.key] ?? t.now, marks: marksOn, editable: !(off || shut),
       onChange: (v) => setWords2((w) => ({ ...w, [t.key]: v })) })),
     ...(changeTexts.some((t) => t.was) ? [marksFold] : []),

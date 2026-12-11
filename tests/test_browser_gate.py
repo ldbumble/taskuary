@@ -1651,7 +1651,7 @@ def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
 class APostIsOnlyEverAPostCard(unittest.TestCase):
     """A real-data replay: words stood in a composer, and the agent's click on its Post was held as a click card ("Post your comment on Reddit")
     - his press ran a click, no signature went under it, the record said a click ran and not that a post went. One act, one road: the
-    composer's own send while it holds words is refused like typing there (into_post), and the agent raises the post card; any other control
+    composer's own send while it holds words is refused (into_post), and the agent raises the post card; any other control
     is judged as ever. Invented people; the composer's structure (its words, its send controls) is read on the page, stood in here."""
     WORDS = 'Same here - the wheels wore out after a year, the frame is fine.'
     NOW = ('- textbox "Join the conversation" [ref=e9]\n- button "Bold" [ref=e10]\n- button "Comment" [ref=e11]\n- button "Reply" [ref=e12]\n'
@@ -1690,26 +1690,16 @@ class APostIsOnlyEverAPostCard(unittest.TestCase):
         self.assertNotIn('post box', no); self.assertEqual(len(held), 1)
 
 
-def test_typing_or_keys_in_a_posts_box_wait_for_his_press_and_run_under_his_post_card():
-    """The incident, 2026-12-09: an agent filled a live network's composer, then select-all and Backspace in it, with no card - typing passed
-    unread, "nothing leaves the page until something is pressed". A post's box - read off the page's structure (into_post), never a site list -
-    is his to write in: typing or keys there wait for his press on a post card, and run under it once he pressed. Other boxes type as ever."""
+def test_typing_in_a_posts_box_runs_only_its_send_waits_for_his_post_card():
+    """Typing in a post's box put nothing up, yet it was refused before any card - the agent could not even set the post out on its page. Only
+    the box's own send waits for his press on a post card (APostIsOnlyEverAPostCard); words and keys in the box run, as in any box."""
     s = MemoryStore(); tid = Factory(s).task('Post the four-day close')
-    url, seen = 'https://social.example.com/compose/post', {'post': True}
-    def check(cmd):
-        with mock.patch('taskuary.signin.looking', lambda sid, f, default=None: {**seen, 'url': url}), mock.patch.object(bg, 'page', return_value={'url': url, 'elements': ''}):
+    url = 'https://social.example.com/compose/post'
+    for cmd in ("agent-browser fill @e9 'Day four, done.'", "agent-browser keyboard type 'Day four'", 'agent-browser press Control+a'):
+        with mock.patch('taskuary.signin.looking', lambda sid, f, default=None: {'post': True, 'words': True, 'sends': ['post'], 'url': url}), \
+             mock.patch.object(bg, 'page', return_value={'url': url, 'elements': '- textbox "Post text" [ref=e9]'}), verdict({'big': False, 'what': 'a key'}):
             out = bg.check(s, tid, 'run1', cmd, Brain({}))
-        return gate.reason(out) if out else ''
-    for cmd in ("agent-browser fill @e9 'Day four, done.'", 'agent-browser press Control+a', 'agent-browser press Backspace', "agent-browser keyboard type 'Day four'"):
-        no = check(cmd)
-        assert 'post box on' in no and 'propose, kind post' in no, (cmd, no)
-    seen['post'] = False
-    assert check("agent-browser fill @e9 'Robin Doyle'") == '', 'a box that is no post types as ever'
-    seen['post'] = True
-    rid, post = _x_card(s, tid, 'Day four, done.'); _pressed(s, rid, post)
-    from taskuary import connectorcatalog as cat
-    url = 'https://' + cat.by_type('x')['hosts'][0] + '/compose/post'
-    assert check("agent-browser fill @e9 'Day four, done.'") == '', 'under his pressed post card, its words go into the box'
+        assert 'post box' not in (gate.reason(out) if out else ''), cmd
 
 
 def test_a_fill_into_a_box_the_page_makes_editable_says_what_it_holds_never_empty():

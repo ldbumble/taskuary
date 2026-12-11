@@ -17,7 +17,6 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_AFTER=<secs>  the turn works on that long after his answer to its permission
   FAKE_ACP_ABORT=1       a no ends its turn (stopReason cancelled, nothing said), as codex-acp's only reject - Codex's "cancel" - does; the
                          turns after it ask nothing and say what they heard
-  FAKE_ACP_OPTIONS=<json> the options its asks offer (default reject-once, allow-always, allow-once); a grant is the chosen option's kind
   FAKE_ACP_CODE=<file>   a coding turn: a plan, an edit of that file asked for (kind edit, its location) and, once allowed, made -
                          a comment line on top, sent back as a diff - then `git status` run, its output streamed as terminal deltas
   FAKE_ACP_HANG=1        a turn that only ends when it is cancelled (session/cancel) - or steered
@@ -138,9 +137,8 @@ for line in sys.stdin:
 
     if method is None:                                  # the client answering our request
         if mid == PERM_ID and _prompt_id is not None:
-            got = (msg.get('result') or {}).get('outcome') or {}
-            kinds = {o['optionId']: o.get('kind') for o in json.loads(os.environ['FAKE_ACP_OPTIONS'])} if os.environ.get('FAKE_ACP_OPTIONS') else {}
-            granted = got.get('outcome') == 'selected' and ('allow' in str(kinds.get(got.get('optionId'))) if kinds else 'reject' not in str(got.get('optionId')))
+            granted = ((msg.get('result') or {}).get('outcome') or {}).get('outcome') == 'selected' and \
+                'reject' not in str(((msg.get('result') or {}).get('outcome') or {}).get('optionId'))
             if os.environ.get('FAKE_ACP_CODE'): code_done(granted)
             else: update('tool_call_update', toolCallId=f'call_{STARTS}', status='completed' if granted else 'failed')
             if not granted and os.environ.get('FAKE_ACP_ABORT') == '1':
@@ -277,8 +275,7 @@ for line in sys.stdin:
         _prompt_id = mid
         send({'jsonrpc': '2.0', 'id': PERM_ID, 'method': 'session/request_permission',
               'params': {'sessionId': SID, 'toolCall': tc,
-                         'options': json.loads(os.environ['FAKE_ACP_OPTIONS']) if os.environ.get('FAKE_ACP_OPTIONS') else
-                                    [{'optionId': 'reject-once', 'name': 'Reject', 'kind': 'reject_once'},
+                         'options': [{'optionId': 'reject-once', 'name': 'Reject', 'kind': 'reject_once'},
                                      {'optionId': 'allow-always', 'name': 'Always', 'kind': 'allow_always'},
                                      {'optionId': 'allow-once', 'name': 'Allow once', 'kind': 'allow_once'}]}})
     elif method == '_session/steering' and os.environ.get('FAKE_ACP_STEER') == '1':

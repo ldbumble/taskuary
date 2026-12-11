@@ -82,52 +82,21 @@ def test_his_approve_lets_the_waiting_call_itself_run_and_its_turn_go_on():
     assert rv['Status'] == 'approved'
 
 
-def test_his_no_on_an_adapter_whose_only_reject_ends_the_turn_is_his_calls_answer_in_that_turn_never_his_stop():
-    """The HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel", so his Dismiss aborted Codex's turn and the agent never heard it.
-    His no is still a no, never his stop (no Cancelled, no Try again): the call's answer - his no - is what the same prompt goes on with, heard
-    once, never again at a later turn (acp NO_AGAIN)."""
+def test_a_no_that_ends_the_agents_turn_ends_it_there_never_as_his_stop_and_its_next_turn_is_told_why():
+    """The HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel", so a hold aborts Codex's turn. Locked rule 3 (2026-12-09): the
+    agent's own loop runs its turn and Taskuary never prompts again in its place - the turn ended there, its words its answer, never his stop
+    (no Cancelled, no Try again); what the no said is an event its next turn is told."""
     from taskuary import events
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
     with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'):
         out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
-    said, sid = ' '.join(out[0].split()), out[1]
-    assert sid == 'sess_fake_1' and 'turn=2' in said and 'git push origin main' in said and 'did not approve it' in said, said
-    assert 'did not approve it' not in events.take(s, tid)[0], 'heard in its turn: never told twice'
+    said, sid = out[0], out[1]
+    assert sid == 'sess_fake_1' and 'turn=2' not in said, 'one prompt: Taskuary never started a second'
+    told = events.take(s, tid)[0]
+    assert 'git push origin main' in told and 'did not approve it' in told, told
     assert any(json.loads(r.get('DraftText') or '{}').get('command') == 'git push origin main'
                for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its card, answered
-
-
-CODEX_OPTS = json.dumps([{'optionId': 'approved', 'name': 'Yes', 'kind': 'allow_once'}, {'optionId': 'abort', 'name': 'No, and tell Codex', 'kind': 'reject_once'}])
-
-
-def test_a_never_row_on_an_adapter_whose_only_no_cancels_is_answered_to_its_call_and_the_turn_goes_on_told_why():
-    """codex-acp offers only a reject that aborts its turn: Taskuary's own no to a never-row command (where sign-ins are kept) ended the turn
-    with the work undone, nothing running and the agent never told why - a dead end. The no is still a no (the step is never run), and the
-    call's answer - Taskuary's reason - reaches the agent in that same prompt, heard once: never again as an event for a later turn."""
-    from taskuary import config, events
-    s = MemoryStore()
-    tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    cmd = f"cat {config.home() / 'config.toml'}"                    # ...Taskuary's own data: a never row, no yes of his moves it
-    out, ev = run(profile(), env={'FAKE_ACP_ASK': cmd, 'FAKE_ACP_ABORT': '1', 'FAKE_ACP_OPTIONS': CODEX_OPTS}, store=s, task_id=tid)
-    said = ' '.join(out[0].split())
-    assert [d['answer'] for k, _n, d in ev if k == 'permission'] == [gate.REFUSED]                  # ...the act never ran
-    assert out[1] == 'sess_fake_1' and 'turn=2' in said, said                                        # ...the same conversation heard it
-    assert cmd in said and "Taskuary's own answer, not the owner's" in said and gate.NEVER_INSTEAD in said, said
-    assert not events.take(s, tid)[0], 'heard in its turn: never told twice'
-
-
-def test_his_stop_while_a_no_of_ours_is_owed_is_never_gone_on_past():
-    "A turn his Stop cancelled ends there, whatever no of ours waited to be heard: the go-on is the call's answer, never a turn after his stop."
-    c = acp.ACPClient(FAKE[0], FAKE[1:], cwd=HERE, env={**os.environ, 'FAKE_ACP_HANG': '1'})
-    try:
-        c.connect(); c.new_session(HERE)
-        c.permit = None
-        def stop():
-            c.owed.append({'words': 'a no of ours', 'tell': True}); c.cancel()
-        stopped, said = c.prompt('go', sent=lambda: threading.Timer(0.3, stop).start())
-        assert stopped == 'cancelled' and 'turn=2' not in said, said
-    finally: c.close()
 
 
 def test_a_general_runs_own_updates_are_its_chat_rows_and_its_trace_draws_none_again():
@@ -1254,3 +1223,13 @@ def test_a_call_taskuary_answered_reads_its_answer_on_its_own_step(said, state):
     assert said in (b.get('output') or '') and 'without saying why' not in json.dumps(b), b
     if state == 'completed': assert not b.get('why') and "Cloning into 'ledger'" in b['output'], b
     else: assert shellgate.HELD in b['why'], b
+
+
+def test_a_reject_that_lets_the_turn_go_on_is_picked_before_the_one_that_aborts_it():
+    """Codex offers `denied` (no, continue without running it) beside `abort` (no, and the turn ends): Taskuary's no answers its own call and
+    the turn goes on - additive, never a prompt of ours (locked 3); only an adapter with nothing but an abort gets the abort."""
+    both = [{'optionId': 'abort', 'kind': 'reject_once'}, {'optionId': 'approved', 'kind': 'allow_once'},
+            {'optionId': 'denied', 'kind': 'reject_once'}]
+    assert acp.pick(both, False) == {'outcome': 'selected', 'optionId': 'denied'}
+    assert acp.pick(both, True) == {'outcome': 'selected', 'optionId': 'approved'}
+    assert acp.pick(both[:2], False) == {'outcome': 'selected', 'optionId': 'abort'}

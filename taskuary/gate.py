@@ -468,11 +468,9 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
         step = step_of(t['command'])
         tell = answer == REFUSED and why and ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit()
-        heard = None
         if tell:
-            heard = _heard(told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}")
-        elif answer == HELD and why and told is not None: told.append(heard := {'words': f'{step} was not run yet - {why}', 'tell': False})
-        if heard: out = acp.refused(params.get('options'), heard)      # ...its words the call's answer, on an adapter whose no ends the turn too
+            _heard(told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}")
+        elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
         if trace: trace('permission', name, {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': str(tc.get('title') or '')[:200]})
@@ -510,18 +508,17 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
     from . import acp, chatlog
     if held is not None: held[iid] = words
     chatlog.answer(iid, words)                                  # ...and its step in the chat reads it (chatlog.step), on every road
-    return acp.refused(params.get('options'), _heard(told, ctx, words))
+    _heard(told, ctx, words)
+    return acp.pick(params.get('options'), False)
 
 
-def _heard(told, ctx, words: str) -> dict | None:
-    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): kept with the turn (`told`) - the call's answer where the reject
-    ended the turn (acp.Refused: the same prompt goes on told it), else its next turn is told it (agents.tell_rest) - else by the one road.
-    Returns the kept entry (None where there is no turn to keep it)."""
-    if told is not None: told.append(entry := {'words': words, 'tell': True}); return entry
-    if ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
+def _heard(told, ctx, words: str) -> None:
+    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): kept with the turn (`told`: a turn the reject cancelled goes
+    on told it - agents.tell_rest - else said as it ends), else by the one road."""
+    if told is not None: told.append({'words': words, 'tell': True})
+    elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
         from .browsergate import _tell
         _tell(ctx['store'], int(ctx['task_id']), words)
-    return None
 
 
 def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:

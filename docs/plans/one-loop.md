@@ -90,3 +90,27 @@ bound raised, LOCK untouched. Full Python suite, -n 4: **17,962 passed, 18 faile
 on integrate before this run: `test_agent_sends_are_proposals` final-post, `test_agent_ticks` failed-act, `test_load_reads_once`, `test_ideas_triage`,
 `test_chatlog` status-with-card. Two reds the merges made were fixed (`test_reply_watch` pinned the deleted Advisor filter; `test_presspolicy` ran git
 throw-aways in temp). Website `npm test`: 2,152/2,152. Not run: browser walks/recordings, any live CLI or model.
+## Finish (2026-12-11, head 353eb2c + this doc)
+READY - every item below is built and green at the gates; what was not done is listed at the foot.
+1 merge `9cfdde1`: origin/one-loop-2 merged --no-ff, clean, both sides' deletions kept. 2 `a30e767`: 439d8de reverted - reset --hard/clean -f/branch -D/
+stash drop|clear/reflog expire/gc --prune wait for his press in every checkout, a worktree in the task's folder included; test_presspolicy's rows as on
+integrate plus those shapes. 3 `6206d52`: on a HIPAA profile (suggest.hipaa) web_search is the task's HIPAA AI card's own search or one line
+(HIPAA_NO_SEARCH, the way on: web_fetch); no search card, no results page. Safe side: a task on another card there searches nothing.
+4 `83b0aac`: ACP's permission reply carries no words and an allow would run the act, so the reject goes as is and, where the adapter's reject
+cancelled the turn (codex-acp), the same prompt() goes on with each no's words as that call's answer - one turn on record, his Stop never gone past,
+NO_AGAIN=8; heard there, never told again. Decision: this answers the agent's own call, not a turn Taskuary starts (locked 3); revert 83b0aac if he
+reads it otherwise. 5 `2739682`: no Node/npx -> agents.AdapterMissing (a NotReady) -> queue_retry, the row says why, "Install the connector" lit
+(general.waits_fix); the connector's install wakes the queue. 6 `5aa437c`: the live-miss pin on the new road (assistant.followups/candidates).
+7 `4c18dad`: one design - the press sends exactly the box (signatures.for_review/unsigned/is_email, the Signature field, signature.js deleted); his
+signatures are facts (signatures.told); payment is a card (gap-sign-pay, in via one-loop-2). Visible: an empty reply box opens empty.
+8 `32f48e3` + `353eb2c`: his press on a held step mid-turn is QUEUED (card working), run once when the turn's end is filed; the queued press is
+sealed in its audit row and replayed after a restart (a forged row runs nothing). (2) private_fill and (4) PreToolUse on ACP: left as they were.
+9 `06884e5`: tests/test_acp_inputs.py - picture/PDF/sheet/report x New/line/Send to agent/Continue x claude/codex: chat doors passed; every coding
+door carried files only as words - fixed (acpcoding.blocked); 12 report cells n/a, each skip says why. `0a20baa`: 3 full-suite reds; `00b4833`: bundle.
+**Tests.** Gates at every push: 1153 passed, 1 skipped; a card_invariants random seed ([3]/[12]) or a contract timing test red under -n 4 at
+times, each green alone. No bound raised; tests/contract, LOCK, agents.md, CLAUDE.md untouched. Full suite -n 4 on 32f48e3: 17,947 passed,
+29 failed, 105 skipped. Red alone after 0a20baa, all red on integrate 7a1ccc5 too: test_load_reads_once first-screen, test_agent_sends_are_proposals
+final-post, test_chatlog status-with-card, test_ideas_triage same-failure, test_wabridge restart-port, test_agent_ticks failed-act (renamed since
+integrate; red there per the Result above). The other 15 pass alone (test_shell_gate x10, test_presspolicy this-computer, finished_agent_one_state:
+shared state under xdist, as on integrate). Website npm test 2143/2143.
+**Not done.** No browser walk/recording, no live CLI/model; an adapter dying at launch after its check still reads HELD_ONLY (acpcoding._not_started).

@@ -160,11 +160,9 @@ def _warm_reads():
     # behind a first `npm ls -g` in its request)
     # ...and what a task's open reads of the whole mailbox, kept from then on and grown by each arrival: who is who by name, and the openings
     # a stamped lead is counted in (the frozen copy, 2026-12-09: the first open after a start built both, 1.6-3.7 s)
-    # ...and every modelled operation an agent's find_tools searches (systemtools.warm: a first find_tools read them all inside its call)
-    from . import acpadapter, general, ingest, systemtools
+    from . import acpadapter, general, ingest
     for name, f in (('setup', lambda: setup_mod.page(store)), ('first run', lambda: firstrun.state(store)), ('agents', agents),
-                    ('npm', acpadapter.installed), ('names', lambda: ingest.known_names(store)), ('leads', lambda: general.warm_heads(store)),
-                    ('agent tools', systemtools.warm)):
+                    ('npm', acpadapter.installed), ('names', lambda: ingest.known_names(store)), ('leads', lambda: general.warm_heads(store))):
         read(name, f)
     rail.join()
 

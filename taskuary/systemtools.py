@@ -31,24 +31,18 @@ def types() -> frozenset:
     return frozenset(t for t in REGISTRY if not t.startswith('_') and t not in at.TOOLS and t not in at.ALIAS and t not in at.RENAMED and t not in at.BROWSER_WAS)
 
 
-@lru_cache(maxsize=1)
-def _modelled() -> dict:
-    "{tool name: (its type, its operation's key in that model)} of every modelled card whose model can be read here - {} where none can."
-    out = {}
-    for t, mod in MODELLED.items():
-        try: ops = importlib.import_module(f'.{mod}', __package__).operations()
-        except Exception: continue                  # ...its model is not on this computer (no boto3): the card's one tool stands alone
-        out.update({n: (t, k) for k in ops if len(n := f'{t}_{k}') <= NAME_MAX})
-    return out
-# ...AND READ IN AT THE START, NOT IN A find_tools (a replay of a real task, 2026-12-11: its first find_tools took 15-16 s - the first words
-# search of the process read every service's model, or its kept index, inside the agent's call): the start's warm reads make it (server)
-def warm() -> int:
-    "How many modelled operations there are - read once per process (_modelled), the same whatever is connected."
-    return len(_modelled())
+# ...EACH TYPE'S OPERATIONS READ ONLY ONCE A CARD OF IT IS ASKED OF (the adversary review, 2026-12-11: a start that read every modelled type's index
+# read AWS's model for a task that never touches AWS): a search reads the types of its connected cards, a name the type it starts with
+@lru_cache(maxsize=None)
+def _modelled(t: str) -> dict:
+    "{tool name: its operation's key in the model} of modelled type `t` - {} where its model cannot be read here (no boto3: its one tool stands alone)."
+    try: ops = importlib.import_module(f'.{MODELLED[t]}', __package__).operations()
+    except Exception: return {}
+    return {n: k for k in ops if len(n := f'{t}_{k}') <= NAME_MAX}
 def _op(name: str):
     "(type, module, operation key) of a modelled operation's tool - None for any other name."
-    if not str(name).startswith(tuple(f'{t}_' for t in MODELLED)) or not (hit := _modelled().get(name)): return None
-    return hit[0], importlib.import_module(f'.{MODELLED[hit[0]]}', __package__), hit[1]
+    t = next((t for t in MODELLED if str(name).startswith(f'{t}_')), None)
+    return (t, importlib.import_module(f'.{MODELLED[t]}', __package__), k) if t and (k := _modelled(t).get(name)) else None
 
 
 def known(name) -> bool: return isinstance(name, str) and (name in types() or _op(name) is not None)
@@ -138,7 +132,7 @@ def search(q: str, cards, most: int = 40) -> list:
     `cards` is a modelled one."""
     have = {t for _, kinds in cards for t in kinds if t in MODELLED}
     if not have or not (ws := [w for w in re.findall(r'[a-z0-9]+', str(q or '').lower()) if len(w) > 2 and w not in have]): return []
-    if known(n := str(q or '').strip().lower()) and type_of(n) in have: return [n]
+    if any((n := str(q or '').strip().lower()) in _modelled(t) for t in have): return [n]
     score = lambda n: sum(w in n for w in ws)
-    hits = sorted((n for n, (t, _) in _modelled().items() if t in have and 2 * score(n) > len(ws)), key=lambda n: (-score(n), len(n)))
+    hits = sorted((n for t in have for n in _modelled(t) if 2 * score(n) > len(ws)), key=lambda n: (-score(n), len(n)))
     return hits[:most]

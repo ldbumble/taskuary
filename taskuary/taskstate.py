@@ -86,7 +86,7 @@ def open_question(store, tid: int) -> dict | None:
 
 def asking(store, task: dict, session=None) -> dict | None:
     """WHAT THE AGENT ASKS THE OWNER, as every chat draws it - the general payload and the coding one alike (the audit, 2026-11-10: a coding agent's
-    [[TASKUARY-ASK]] over ACP was recorded and drawn nowhere): its live run's open request, else - an agent at rest, idled out or after a restart -
+    question over ACP was recorded and drawn nowhere): its live run's open request, else - an agent at rest, idled out or after a restart -
     its saved question, `resting`: typing answers it as the next turn. A step handed over on a page that has closed since says so (browsergate)."""
     from . import acpcoding, browsergate, general
     tid = task['TaskId']

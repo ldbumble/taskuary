@@ -150,7 +150,7 @@ def state(store, tid: int) -> tuple:
     # with a `stalled` request open, and a note was typed into it as if it had been asked - and marked the stall
     # answered. Nothing can be answered through a rate limit; the note waits until the limit lifts.
     if (req or {}).get('kind') == 'stalled': return 'working', t
-    # ASKING = the run's own word (a hook's question, a [[TASKUARY-ASK]]), never its screen read for one. Parked without it is parked: the note is typed.
+    # ASKING = the run's own word (a hook's question, an ask_owner), never its screen read for one. Parked without it is parked: the note is typed.
     return ('asking' if req else 'parked'), t
 
 

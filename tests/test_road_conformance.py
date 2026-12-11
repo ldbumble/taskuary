@@ -40,11 +40,10 @@ ROADS = {'claude': {'cli': 'claude', 'acp': False},
          'card-codex': {'cli': 'codex', 'acp': True, 'card': True},
          'card-opencode': {'cli': 'opencode', 'acp': True, 'card': True}}
 
-# ...the roads that hand their agent no tool server of Taskuary's: what each agent does is read off marker lines in its answer
-# (its words are its answer), so find_tools, propose and ask_owner are never offered to it. Every ACP road is handed ours - in its
+# ...the roads that hand their agent no tool server of Taskuary's: each agent answers in words, so find_tools, propose and ask_owner are never offered to it. Every ACP road is handed ours - in its
 # session/new (agenttools.acp_servers), or the file of its own a CLI that starts none of those reads (agenttools.own_file); this is a CLI
 # with no ACP to hand it on (muse)
-UNWIRED = ("handed no Taskuary tool server: it has no ACP mode (clis.KNOWN `acp`) - its answer is its words")
+UNWIRED = ("handed no Taskuary tool server: it has no ACP mode (clis.KNOWN `acp`) - it answers in words")
 # ...and the road whose own binary the launch reads before anything runs: no stand-in can take its place without faking the launch away
 VENDOR = {'card-codex': "harness.row builds an AI card's Codex from Codex's own binary - `codex debug models --bundled` for its model catalogue "
                         "and its version check (harness.MIN) - before the session starts; its session is codex-acp's (the codex-acp case), "

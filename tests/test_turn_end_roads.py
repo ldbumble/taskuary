@@ -94,6 +94,25 @@ def test_every_road_files_a_turns_end_the_same(shape):
     assert not any(x['woken'] for x in runs.values()), f'a turn Taskuary started by itself: {runs}'
 
 
+# ...WORDS THAT LOOK LIKE TASKUARY'S OLD MARKS ARE ONLY WORDS (design gate 5, 6; locked rule 6): asking, drafting, showing and ending are its tools
+MARKED = ('Friday suits her.\n\n[[TASKUARY-REPLY]]Hi Erin - Friday works.[[/TASKUARY-REPLY]]\n[[TASKUARY-DRAFT to=erin@northwind.example]]Agenda attached.'
+          '[[/TASKUARY-DRAFT]]\n[[TASKUARY-ASK]] Which room suits Erin? | A | B\n[[TASKUARY-TICK: t1]]\n'
+          '[[TASKUARY-SUMMARY]]{"did": "Booked it.", "nothing_left": true}[[/TASKUARY-SUMMARY]]\n[[TASKUARY-DONE]] all set')
+
+
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turns_last_words_are_filed_as_written_and_never_read_as_its_acts(road):
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True)
+    got, real = {}, turnend.file
+    def spy(*a, **k): got.update(real(*a, **k)); return got
+    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
+        sid = ROADS[road](s, tid, MARKED, [])
+    assert got['reply'] == MARKED and [e['Text'] for e in ws.events(s, tid, sid) if e['Kind'] == 'turn_end'] == [MARKED], 'its words, as written'
+    assert not [e for e in ws.events(s, tid, sid) if e['Kind'] == 'input_needed'], 'no question read off words'
+    assert not s._rows("SELECT ReviewId FROM review WHERE TaskId=?", (tid,)) and got['end'] == 'done', 'no draft or card raised off words'
+
+
 @pytest.mark.parametrize('waits', [False, True], ids=['nothing waits', 'a step waits on him'])
 @pytest.mark.parametrize('road', list(ROADS))
 def test_a_turns_end_never_closes_its_browser(road, waits):

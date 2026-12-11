@@ -191,7 +191,7 @@ def by_email(store, rid: int, actor: str = 'owner') -> dict:
 # that did the work is better for response than another ai generating it based off of transcript").
 # It used to have no way to hand that answer over - it asked "should I draft the reply?", wrote it
 # on its own screen, and the task's reply stayed empty until the responder wrote a different one.
-# Now it says so: `taskuary --reply` (a shell) or a [[TASKUARY-REPLY]] block (the general chat), the
+# Now it says so: `taskuary --reply` (a shell) or its reply tool, the
 # text becomes the task's pending reply as written, and the end of the run keeps it.
 AGENT_DRAFT = 'agent:'
 

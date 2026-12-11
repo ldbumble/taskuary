@@ -197,15 +197,13 @@ def _local(steps: list) -> list: return [{**s, 'at': sessionrecord._local(s['at'
 
 
 def _worded(ups: list) -> list:
-    """Each run of the agent's words ONE update, read as a chat's answer is (selfclose.asked_inline): its [[TASKUARY-ASK]] came a token at a time,
-    and the coding chat drew the bare marker where a general one draws the question (the audit, 2026-11-10)."""
-    from .selfclose import asked_inline
+    "Each run of the agent's words ONE update, as written: a message streams a token at a time."
     words = lambda u: u.get('sessionUpdate') == 'agent_message_chunk' and (u.get('content') or {}).get('type') == 'text'
     out = []
     for u in ups:
         if words(u) and out and words(out[-1]): out[-1] = {**out[-1], 'content': {'type': 'text', 'text': out[-1]['content']['text'] + str(u['content'].get('text') or '')}}
         else: out.append(u)
-    return [{**u, 'content': {'type': 'text', 'text': asked_inline(u['content']['text'])[0]}} if words(u) else u for u in out]
+    return out
 
 
 def _session(tid: int, sid: str, cli: str, ext: str, at: str, live: bool = False, local: bool = True, acp: bool = False) -> dict:

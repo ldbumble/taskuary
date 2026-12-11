@@ -144,7 +144,7 @@ class ExplicitFinishTests(Base):
 
 class QuestionGateTests(Base):
     """`--done` is refused for a question the RUN raised and nobody answered - a held ask, or one asked through the CLI's
-    question tool or a [[TASKUARY-ASK]] marker - never for the words on its screen (2026-10-11, "everything should be ai")."""
+    question tool or ask_owner - never for the words on its screen (2026-10-11, "everything should be ai")."""
     def test_a_question_mark_on_the_screen_does_not_refuse_done(self):
         sess = live(self.tid); sess.tail = lambda k=3: ['Fixed the cron. Why did it fail? It ran as the wrong user.', 'Should I also tidy the logs?']
         term.SESSIONS['run1'] = sess

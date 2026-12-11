@@ -552,7 +552,6 @@ def on(*backends):
     def mark(f): f.on = backends; return f
     return mark
 
-ASK = '[[TASKUARY-ASK]]'
 WENT = "his press was the answer of the call that waited at the card: its turn goes on and ends, and nothing wakes the agent after it"
 
 
@@ -626,7 +625,7 @@ def e_three_asks(r: Run):
     "(e) One mail, three asks, one only the owner can answer -> two done, ONE question -> his answer -> the reply."
     r.arrive({'intent': 'task', 'kind': 'general', 'title': 'Gail: numbers, room, vendor'}, from_email='gail@northwind.example', from_name='Gail Moreno',
              body='Three things: send me the Q3 totals, book room 4 for Thursday, and which vendor do you want - Payworth or Trainly?')
-    r.turn(f'Q3 totals and room 4 are done (in the reply). One thing only you can say:\n{ASK} Which vendor do you want - Payworth or Trainly?',
+    r.turn(f'Q3 totals and room 4 are done (in the reply). One thing only you can say:\nWhich vendor do you want - Payworth or Trainly?',
            ('todos', {'add': ['Send Gail the Q3 totals', 'Book room 4 for Thursday', 'Pick the vendor']}))
     r.type('Payworth')
     r.at_work(('propose_reply', {'text': 'Hi Gail - Q3 totals: 1.2M. Room 4 is booked for Thursday. We go with Payworth. Alex'}), label='the reply waits for his Send')

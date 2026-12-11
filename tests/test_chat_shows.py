@@ -1,24 +1,17 @@
 """What a chat SHOWS the owner: a chart, a picture, a table or a small page - only when the agent judges it makes the answer
 easier to understand (the owner, 2026-10-09: "only if the agent thinks it's a good way to understand things - random scratch
-stuff not"). The agent names the file on a [[TASKUARY-SHOW: path]] line; the turn copies it onto the task and the chat draws it
-under that answer. These pin the marker, what may be shown, where it lands, and that nothing shown runs as Taskuary.
+stuff not"). The agent names the file to its `show` tool; the call copies it onto the task and the chat draws it where it showed it.
+These pin what may be shown, where it lands, and that nothing shown runs as Taskuary.
 """
 import json, unittest
 from pathlib import Path
 
-from taskuary import agenttools, config, general, outputs, selfclose, session_artifacts as sa
+from taskuary import agenttools, config, outputs, session_artifacts as sa
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 32
-
-
-class ShowMarkerTests(unittest.TestCase):
-    def test_the_line_comes_out_of_the_answer_and_names_the_file(self):
-        text, named = selfclose.show_markers('Spend rose 8%.\n[[TASKUARY-SHOW: C:/x/scratch/spend.png]]\nSee the chart.')
-        self.assertEqual(named, ['C:/x/scratch/spend.png'])
-        self.assertNotIn('TASKUARY', text)
-        self.assertIn('Spend rose 8%.', text)
+def show(s, tid, files): return agenttools.call(s, tid, 'show', {'files': files}, {})
 
 
 class ShowFilesTests(unittest.TestCase):
@@ -31,7 +24,7 @@ class ShowFilesTests(unittest.TestCase):
 
     def test_a_file_from_the_working_folder_is_copied_onto_the_task(self):
         f = self.scratch / 'spend.png'; f.write_bytes(PNG)
-        general._show_files(self.s, self.tid, [str(f)])
+        show(self.s, self.tid, [str(f)])
         [row] = self.shown()
         self.assertEqual((row['Name'], row['ContentType']), ('spend.png', 'image/png'))
         self.assertTrue(sa.confined(row['Path']))           # its own copy, kept after the scratch folder is cleared
@@ -40,15 +33,13 @@ class ShowFilesTests(unittest.TestCase):
 
     def test_a_file_outside_the_working_folder_is_refused_and_the_task_says_so(self):
         outside = config.home() / 'secrets.png'; outside.write_bytes(PNG)
-        general._show_files(self.s, self.tid, [str(outside)])
-        self.assertEqual(self.shown(), [])
-        self.assertTrue(any('secrets.png was not shown' in (c.get('Body') or '') for c in self.s.list_comments(self.tid)))
+        with self.assertRaises(ValueError) as e: show(self.s, self.tid, [str(outside)])
+        self.assertEqual(self.shown(), []); self.assertIn('secrets.png: only a file in', str(e.exception))
 
     def test_only_pictures_pages_and_tables_can_be_shown(self):
         f = self.scratch / 'tool.exe'; f.write_bytes(b'MZ' + bytes([0x90, 0, 3, 0, 0, 0, 0xff, 0xff]))
-        general._show_files(self.s, self.tid, [str(f)])
+        self.assertIn('Not shown - tool.exe: .exe cannot be shown', show(self.s, self.tid, [str(f)]))
         self.assertEqual(self.shown(), [])
-        self.assertTrue(any('cannot be shown' in (c.get('Body') or '') for c in self.s.list_comments(self.tid)))
 
     def test_a_folder_is_one_artifact_listing_its_files_each_opened_where_it_is(self):
         # (an agent saved two scripts in a folder and could only say so in words): `files` takes the folder, and he gets its files as one
@@ -88,13 +79,13 @@ class ShownInTheChatTests(unittest.TestCase):
         # ...placed by its turn at the turn's foot, a page stood under a card raised after it (the owner's live app, 2026-12-02)
         from taskuary import chatlog
         chatlog.put(self.s, self.tid, 'turn', 't:s1:0', {'started': 1.0, 'sid': 's1'}, state='working')
-        general._show_files(self.s, self.tid, [str(self.scratch / 'spend.png')])
+        show(self.s, self.tid, [str(self.scratch / 'spend.png')])
         [t] = [x for x in chatlog.serve(self.s, self.tid)['items'] if x['kind'] == 'turn']
         [st] = t['steps']
         self.assertEqual((st['name'], json.loads(st['output'].partition(agenttools.FILES_MARK)[2])[0]['name']), ('show', 'spend.png'))
 
     def test_a_picture_is_served_as_itself_and_a_page_only_as_text(self):
-        general._show_files(self.s, self.tid, [str(self.scratch / n) for n in ('spend.png', 'spend.html')])
+        show(self.s, self.tid, [str(self.scratch / n) for n in ('spend.png', 'spend.html')])
         rows = {a['Name']: a for a in self.s.list_task_artifacts(self.tid)}
         pic = self.get(f"/api/task-artifacts/{rows['spend.png']['ArtifactId']}")
         self.assertEqual((pic.status_code, pic.headers['content-type'], pic.content), (200, 'image/png', PNG))
@@ -104,7 +95,7 @@ class ShownInTheChatTests(unittest.TestCase):
 
     def test_a_pdf_is_served_for_the_viewer_and_downloads_as_itself(self):
         pdf = b'%PDF-1.4\n%%EOF'; (self.scratch / 'terms.pdf').write_bytes(pdf)
-        general._show_files(self.s, self.tid, [str(self.scratch / 'terms.pdf')])
+        show(self.s, self.tid, [str(self.scratch / 'terms.pdf')])
         [row] = [a for a in self.s.list_task_artifacts(self.tid) if a['Name'] == 'terms.pdf']
         got, dl = (self.get(f"/api/task-artifacts/{row['ArtifactId']}{q}") for q in ('', '?download=true'))
         self.assertEqual((got.headers['content-type'], got.content), ('application/pdf', pdf))

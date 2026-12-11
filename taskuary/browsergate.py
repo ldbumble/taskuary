@@ -1035,7 +1035,6 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     pg, said, vs = page(sid), asked(store, tid), None
     # ...and a post box's own send waits for his press on a post card (into_post)
     if (no := into_post(store, tid, todo, sid, pg)): return _deny(no)
-    if pg.get('url'): left_page(store, tid, sid, pg['url'])
     _saw(sid, todo, pg)
     for i, a in enumerate(todo):
         if a['verb'] == 'batch':
@@ -1365,33 +1364,6 @@ def held_tab(sid: str, p: dict) -> str:
         on = [t for t in ts if _same_page(str(t.get('url') or ''), str(p.get('url') or ''))]
         if len(on) == 1: return str(on[0]['id'])
     raise RuntimeError(left_line(p))
-
-
-# A HELD STEP ITS TAB LEFT IS OVER, WHERE IT STOOD (the walk, 2026-11-19: an Approve looked live after the browser had moved on, and his press
-# failed - or ran on the page now shown). A held step runs only on its own tab while that tab is on its page (held_tab): once it is not, its
-# card greys where it stood (proposals.PAGE_LEFT, no line of why) and the agent is told once
-def left_page(store, tid: int, sid: str, url: str = '') -> list:
-    "Grey session `sid`'s held steps on task `tid` whose own tab has left its page. -> their review ids."
-    from .proposals import PAGE_LEFT
-    from .verdicts import pressing
-    from . import browserview
-    out, said, ts = [], [], None
-    from .card import state_of
-    for r in (r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (int(tid),)) if state_of(r) == 'pending'):
-        if pressing(r['ReviewId']): continue                                # ...his own press leaving the page is its result, never a greying
-        try: p = json.loads(r.get('DraftText') or '{}') or {}
-        except (TypeError, ValueError): continue
-        # ...never a held sign-up: its press opens its form again wherever the tab went (signin.send_held), so its card stays lit
-        if p.get('action') != 'browser_act' or p.get('signup') or str(p.get('sid')) != str(sid) or not p.get('url'): continue
-        ts = browserview.pages(sid) if ts is None else ts
-        if held_on(sid, p, ts) is not False: continue                       # ...on its page, or a browser it cannot read: lit
-        if store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=PAGE_LEFT):
-            out.append(r['ReviewId']); said.append(p.get('what') or p.get('command') or 'a step')
-    if out:
-        store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': out, 'why': PAGE_LEFT})
-        _tell(store, tid, f"Your held step ({'; '.join(said)[:300]}) is off the card: the tab it was held on left that page, so it can no "
-                          "longer run there; done again on that page, it is held anew for the owner's press.", news=True)
-    return out
 
 
 def _same_page(a: str, b: str) -> bool: return a.split('#', 1)[0].rstrip('/') == b.split('#', 1)[0].rstrip('/')

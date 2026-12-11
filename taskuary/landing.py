@@ -145,8 +145,8 @@ def record(store, tid: int) -> dict:
 
 def _save(store, tid: int, r: dict):
     store.set_setting(f'{KEY}:{int(tid)}', json.dumps(r), 'system')
-    from . import chatlog                           # ...its card's row written as the record changes (chatlog._land_row), never at a read
-    chatlog.advance_soon(store, int(tid))
+    from . import chatlog                           # ...its card's row written by this write, as every card's is (chatlog.raise_land), never at a read
+    chatlog.raise_land(store, int(tid)); chatlog.advance_soon(store, int(tid))
 def keep(store, tid: int, k: str, v: str):
     "What the landing question just raised carries from its call (card.raising): `then`, the agent's own step after his press; `found` - '' for none."
     if (r := record(store, tid)).get('proposal'):

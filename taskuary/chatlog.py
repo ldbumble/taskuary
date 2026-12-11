@@ -1797,6 +1797,15 @@ def _land_row(store, tid: int, u, queued: bool) -> None:
                          parent=(_turn_at(store, tid, at) or {}).get('Id'), state=st, src='landing')
 
 
+def raise_land(store, tid: int) -> None:
+    """The landing question's row in the write that changes its record (landing._save), as raise_card writes every other card's: between the
+    record and the worker's pass the rail read "agent done" over the push it asked about. Kept behind a card that waits, as that pass keeps it."""
+    from . import cardqueue, cardrow
+    with store.lock:
+        behind = cardrow.waiting(store, tid) or store.cx.execute('SELECT 1 FROM chatlog WHERE TaskId=? AND Kind=? LIMIT 1', (int(tid), QUEUED)).fetchone()
+        _land_row(store, int(tid), cardqueue._land(store, tid), bool(behind))
+
+
 # ONE CALL'S CARD IS DRAWN ONCE IT IS FILED WHOLE (agenttools._many): its rows are filed one by one and share a Batch only at the end - drawn
 # between, each stood a beat as a card of its own and then folded into the first
 _FILING: dict = {}

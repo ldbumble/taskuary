@@ -81,7 +81,7 @@ def git(cwd) -> list:
 # merge of his ran it. So no system config, a global one Taskuary writes (git_global), no hook, and every key the repo's own config sets past
 # KEEPS (what a plain clone writes) set empty for that run: a filter or driver it names is then none, and a key not yet invented alike, unnamed.
 # diff, log and show also take no external diff and no textconv, which an empty one would leave failing
-KEEPS = re.compile(r'remote\..+\.(url|fetch|pushurl)|branch\..+|user\..+|init\..+'
+KEEPS = re.compile(r'remote\..+\.(url|fetch|pushurl)|branch\..+\.(remote|merge)|user\..+|init\..+'
                    r'|core\.(repositoryformatversion|bare|filemode|logallrefupdates|ignorecase|autocrlf|symlinks|precomposeunicode)', re.I)
 _INCLUDE = re.compile(r'include(if\..*)?\.path', re.I)     # ...a directive, not a value: what it includes is listed and judged itself
 _NO_DRIVER = {'diff': ('--no-ext-diff', '--no-textconv'), 'log': ('--no-ext-diff', '--no-textconv'), 'show': ('--no-ext-diff', '--no-textconv')}

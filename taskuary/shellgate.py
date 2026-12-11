@@ -973,12 +973,21 @@ def _where(a: list, cwd: str) -> tuple:
         n = next((j for j, p in enumerate(pos) if '://' in p), 0)
         url, to = (pos[n], pos[n + 1:n + 2]) if pos else ('', [])
         return f, url, os.path.normpath(os.path.join(f or '.', to[0] if to else re.sub(r'\.git$', '', url.rstrip('/').rsplit('/', 1)[-1])))
-    r = pos[0] if pos else 'origin'
+    r = pos[0] if pos else _tracked(f, verb) or 'origin'
     if '://' in r: return f, r, ''
     try: url = spawn.git_run(f, 'remote', 'get-url', *(['--push'] if verb == 'push' else []), r, capture_output=True, text=True, timeout=5,
                              env=_no_git_env(), stdin=subprocess.DEVNULL).stdout.strip()
     except (OSError, subprocess.SubprocessError): url = ''
     return f, url, ''
+
+
+def _tracked(f: str, verb: str) -> str:
+    "The remote a git `verb` naming none goes to from `f`: its branch's push remote for a push, its upstream's for a fetch - '' where it names none."
+    from . import spawn
+    w = 'push' if verb == 'push' else 'upstream'
+    try: return spawn.git_run(f, 'branch', f'--format=%(if)%(HEAD)%(then)%({w}:remotename)%(end)', capture_output=True, text=True, timeout=5,
+                              env=_no_git_env(), stdin=subprocess.DEVNULL).stdout.strip()
+    except (OSError, subprocess.SubprocessError): return ''
 
 
 def hosts(store, tid) -> list:
@@ -1015,7 +1024,7 @@ def _reach(p: str) -> bool:
 # pressed: no hook (core.hooksPath an empty folder in Taskuary's home, which the agent cannot write), no ext:: transport, no GIT_* carried in;
 # and a repo - or a local remote - whose own config names a program, or whose local remote holds a hook, is refused with the fact
 _RUNS = re.compile(r'(core\.(sshcommand|askpass|fsmonitor|gitproxy)|credential\.(.+\.)?helper|gpg\.(.+\.)?program|remote\..+\.(receivepack|uploadpack)'
-                   r'|url\..+\.(push)?insteadof|include\.path|includeif\..+\.path|protocol\.(.+\.)?allow|http\..+|remote\..+\.proxy)', re.I)
+                   r'|url\..+\.(push)?insteadof|include\.path|includeif\..+\.path|protocol\.(.+\.)?allow|http\..+|remote\..+\.proxy|branch\..+\.pushremote|remote\.pushdefault)', re.I)
 CLEAN = "Taskuary pushes as the owner only from a repo whose own config runs nothing. Next: take that out of the repo's config, or ask him to push it"
 MOVES_FIRST = 'the line moves to another folder before it pushes, so the repo it pushes from cannot be checked'
 MOVED = 'Next: run what comes before the push as a call of its own, then the push alone with that folder as its `cwd` (`git push origin <branch>`)'
@@ -1044,6 +1053,15 @@ def _local_remote(url: str, f: str) -> str:
     return ''
 
 
+def _hooks(p: str) -> str:
+    """The hooks folder of the repo at `p` where git finds it - a bare one's, a checkout's, one whose .git is a `gitdir:` file's alike: its
+    common git folder's (a core.hooksPath of its own is refused before this is asked, and ours would answer for --git-path)."""
+    from . import spawn
+    try: d = spawn.git_run(p, 'rev-parse', '--git-common-dir', capture_output=True, text=True, timeout=5, env=_no_git_env(), stdin=subprocess.DEVNULL).stdout.strip()
+    except (OSError, subprocess.SubprocessError): d = ''
+    return os.path.join(p, d or '.', 'hooks')
+
+
 def _runs_in(f: str, remote: bool = False) -> str:
     "Why a push from (or, `remote`, into) the repo at `f` would run a program of its own - '' where it runs nothing."
     got = _own_config(f)
@@ -1053,7 +1071,7 @@ def _runs_in(f: str, remote: bool = False) -> str:
         if v.lower().startswith('ext::'): return f"{f}'s remote {v} is a command (ext::)"
         if not remote and (p := _local_remote(v, f)):
             if (why := _runs_in(p, True)): return why
-            h = os.path.join(p, 'hooks') if not os.path.isdir(os.path.join(p, '.git')) else os.path.join(p, '.git', 'hooks')
+            h = _hooks(p)
             if (hk := sorted(n for n in (os.listdir(h) if os.path.isdir(h) else []) if not n.endswith('.sample'))): return f"its local remote {p} holds a hook ({hk[0]})"
     return ''
 

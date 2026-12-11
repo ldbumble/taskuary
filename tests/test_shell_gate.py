@@ -1878,3 +1878,34 @@ def test_a_repo_whose_own_config_would_send_his_sign_in_elsewhere_is_never_fetch
     assert sg.CLEAN in r and not ran, r
     r = gate.reason(gate.check(s, tid, 'run1', 'git pull origin main', work))
     assert sg.LONE in r and not ran, 'a pull fetches here, and merges in its own shell'
+
+
+def test_a_bare_push_is_judged_by_where_git_sends_it_and_a_push_remote_of_its_own_is_refused(tmp_path):
+    """The parity security review, 2026-12-11: a `git push` naming no remote was judged as a push to origin - git sends it to the branch's own
+    push remote, read from git itself now; and a branch.<b>.pushRemote of the repo's own is refused like any key that sends it elsewhere."""
+    s = MemoryStore(); tid = Factory(s).task('Fix the ledger export')
+    cid = s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1}, 't')
+    s.save_source({'Channel': 'github', 'Address': 'northwind/ledger', 'ConnectorId': cid, 'Active': 1}, 't')
+    s.save_connector({'ConnectorId': cid, 'Secret': 'ghp_' + 'StandIn' * 4}, 't')
+    work = tmp_path / 'ledger'; _git(tmp_path, 'init', '-q', '-b', 'main', str(work))
+    (work / 'a.txt').write_text('one'); _git(work, 'add', '.'); _git(work, 'commit', '-qm', 'one')
+    _git(work, 'remote', 'add', 'origin', 'https://github.com/northwind/ledger.git')
+    assert sg._auth(s, tid, 'git push', str(work)), 'origin is the connected repository'
+    _git(work, 'remote', 'add', 'mirror', 'https://vendor.example/northwind/ledger.git'); _git(work, 'config', 'branch.main.remote', 'mirror')
+    assert sg._where(['git', 'push'], str(work))[1] == 'https://vendor.example/northwind/ledger.git'
+    assert sg._auth(s, tid, 'git push', str(work)) == {}, 'no sign-in for a push that goes to the vendor'
+    _git(work, 'config', 'branch.main.pushRemote', 'origin')
+    assert sg.his_git('git push origin main', str(work))[0] is None
+
+
+def test_a_local_remote_whose_git_folder_is_elsewhere_has_its_hooks_found(tmp_path):
+    """A local remote whose .git is a `gitdir:` file keeps its hooks in that other folder - the check looked in <remote>/hooks, found none,
+    and a push as him ran its pre-receive. git says where its git folder is, and the push is refused."""
+    work, far, gd = tmp_path / 'ledger', tmp_path / 'mirror', tmp_path / 'mirror-git'
+    _git(tmp_path, 'init', '-q', '-b', 'main', str(work)); (work / 'a.txt').write_text('one'); _git(work, 'add', '.'); _git(work, 'commit', '-qm', 'one')
+    _git(tmp_path, 'init', '-q', '--separate-git-dir', str(gd), str(far))
+    _git(work, 'remote', 'add', 'origin', str(far))
+    assert sg.his_git('git push origin main', str(work))[0] is not None, 'no hook yet: the control'
+    (gd / 'hooks' / 'pre-receive').write_text('#!/bin/sh\nexit 0\n')
+    env, why = sg.his_git('git push origin main', str(work))
+    assert env is None and 'pre-receive' in why, why

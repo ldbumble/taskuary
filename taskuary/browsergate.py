@@ -221,8 +221,8 @@ def refused(cmd: str) -> str:
 
 # A CONNECTED SERVICE'S ACT IS ITS CARD'S, NEVER ITS SITE'S (the owner, 2026-11-25: "we are creating posts here not reading them. If the create
 # fails or if I ask the agent to see if it's already posted it, or if it can read my posts, then it should read it"). Its site is opened and
-# read like any other; what its card does - a press there the gate would hold (_check) - is answered with that fact, never held as a second
-# card. One rule for every card that names its site (connectorcatalog `hosts`) and declares an act, while its connection can act
+# read like any other, and its open answers with that fact (webtools: the adversary round - Codex, never told LinkedIn was connected, stopped at
+# its sign-in); what its card does - a press there the gate would hold (_check) - is answered with that fact, never held as a second card. One rule for every card that names its site (connectorcatalog `hosts`) and declares an act, while its connection can act
 # (outbound.connect_fix - the answer its card's button is drawn from)
 def _carded(url) -> dict | None:
     from . import connectorcatalog as cat
@@ -233,42 +233,12 @@ def _connected(store, url) -> str:
     "'' unless `url` is on the site of a service whose card is connected - then that fact: what goes there is its card's, and what the card carries."
     from . import connectorcatalog as cat, outbound
     if not (c := _carded(url)) or outbound.connect_fix(store, c['type']): return ''
-    press = ', '.join(a['press'] for a in c['actions'] if a.get('press'))
+    press = ', '.join(f"{a['press']}: {a['tool']}" for a in c['actions'] if a.get('press'))
     carries = ' '.join(x for a in c['actions'] if (x := cat.carries(a)))          # ...as its post tool says it (connectorcatalog.carries)
     return f"{c.get('title') or c['type']} is connected: what goes there is its card ({press}), done through the connection at the owner's press" + (f'; {carries[0].lower()}{carries[1:].rstrip(".")}' if carries else '')
 def card_site(store, url) -> str:
     "'' unless `url` is on the site of a service whose card is connected - then that fact, as the agent is told it for an act there."
     return f'{fact} - not this press on its site, which you may still open and read' if (fact := _connected(store, url)) else ''
-# ...NOR IS A STEP ON ITS SITE HANDED TO HIM FOR WHAT THE CARD DOES (the owner, 2026-11-26: "we have linkedin connected, no need for browser" -
-# he was handed "Sign in to LinkedIn so I can attach the video to the draft"). What a step is FOR is the guard model's to read, never a word
-# list: a sign-in to read his own posts is his step, one to put a post up is the card's. No verdict - no AI, a failure, out of time - and the
-# step stands: reading is never kept from the agent, and the act itself is still answered at its press (_check)
-# ...AND WHAT A BARE STEP IS FOR IS READ OFF WHAT HE ASKED (walk 25, 2026-11-26: "Post this video on LinkedIn" - LinkedIn connected, and its agent
-# opened linkedin.com and handed him "Sign in to LinkedIn": a step that says nothing of why, so nothing was read in it and it stood). His own
-# words to this task's agent (asked) go to the same reader with the step
-def _reads(store, system: str, user: str, key: str, brain=None, wait: float = None) -> bool:
-    "Did the guard model answer `key` true of a step about to be handed to him? No AI, a failure, out of time: False - the step stands."
-    from .llm import ask_json, build_llm
-    def go():
-        b = brain or build_llm(store, job='judge')
-        return [ask_json(b, system, user, want={'type': 'object', 'properties': {key: {'type': 'boolean'}}, 'required': [key]}, need=(key,)).data] if b else [None]
-    v = timed(go, JUDGE_WAIT if wait is None else wait, [None])[0]
-    return isinstance(v, dict) and v.get(key) is True
-def card_act(store, url, what: str, brain=None, wait: float = None, said: str = '') -> str:
-    """'' unless the step `what` on `url` is for what a connected service's card does - then that fact, as the agent is told it for the
-    hand-over. `said`: the owner's own words to this task's agent (asked) - what a step that names no purpose is for."""
-    if not str(what or '').strip() or not (fact := _connected(store, url)): return ''
-    from .terminal import fence
-    user = f'THE STEP: {fence(what)}' + (f"\nTHE OWNER'S OWN WORDS TO THIS AGENT: {fence(said)}" if str(said or '').strip() else '')
-    return (f'{fact} - not a step of his on its site, which you may still open and read'
-            if _reads(store, shipped.prompt('browsergate-act', name=(_carded(url) or {}).get('title') or 'the service'), user, 'writes', brain, wait) else '')
-# ...NOR IS THE PRESS THE GATE JUST REFUSED HANDED TO HIM AS HIS STEP (walk 25, 2026-11-26: the agent's Post was refused over an empty box - "the
-# post's words are not on x.com" - and it then handed him "Click the Post button on x.com to publish your post (the text and image are already
-# filled in)", which stood as a page step). A press answered with a fact (_unpressable) is kept with its tab's site (REFUSED); while that fact
-# still stands on the page, a step that asks him for that same press is answered with the same fact, and nothing is raised. Whether the
-# step is that press is the guard model's to read, as above; any other step on the page - a robot check, a sign-in - is his as ever
-REFUSED: dict = {}          # sid -> {'act', 'what', 'site'}: the last press this session's gate answered with a fact (_unpressable)
-PRESS_SYSTEM = shipped.prompt('browsergate-press')
 def _unpressable(store, tid, act: dict, pg: dict) -> tuple:
     """(why, the way on) a press the gate would hold is answered to the agent and never put to him (('', '') when it may be): a fact of the
     page, or of its service - whose own card is the road for it."""
@@ -276,14 +246,6 @@ def _unpressable(store, tid, act: dict, pg: dict) -> tuple:
         return (f"the page's box is empty - the post's words are not on {pg.get('name') or 'the page'}{' (it holds ' + h + ')' if (h := holds(pg)) else ''}",
                 'Type the post into its box first, then press again; nothing was pressed and nothing was put to the owner.')
     return (fact, "Raise that act on its card with Taskuary's own tool for it (find_tools names it).") if (fact := card_site(store, pg.get('url'))) else ('', '')
-def refused_press(store, tid, sid, what: str, brain=None, wait: float = None) -> str:
-    "'' unless the step `what` asks him for the press this session's gate refused, on a page where that refusal still stands - then its fact."
-    if not str(what or '').strip() or not (r := REFUSED.get(str(sid))): return ''
-    pg = page(sid)
-    if _site(pg.get('url')) != r['site'] or not (why := _unpressable(store, tid, r['act'], pg))[0]: REFUSED.pop(str(sid), None); return ''
-    from .terminal import fence
-    return (f'that press was refused and still is: {why[0]}. {why[1]}'
-            if _reads(store, PRESS_SYSTEM, f"THE REFUSED ACT: {fence(r['what'])}\nTHE STEP: {fence(what)}", 'same', brain, wait) else '')
 # ...AND WHERE IT IS NOT CONNECTED, THE CARD COMES FIRST AND ITS SIGN-IN AT HIS PRESS (the owner, 2026-11-22: "card first, sign-in at the press";
 # the real runs of 2026-11-25: asked for posts with X not set up, Codex and Claude each opened x.com and handed him "Sign in to X" with no
 # card raised at all). A page of such a service is his step only once his press on its card handed the act to the agent (cardqueue.handed)
@@ -1111,10 +1073,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                 if not rc_[1]: marks(store, tid, sid, pg); continue
                 v = {**v, 'why': f"{rc_[1]}, so his press on the card is no yes for it"}
         if not v['hold']: continue
-        REFUSED.pop(str(sid), None)
-        if (no := _unpressable(store, tid, a, pg))[0]:
-            REFUSED[str(sid)] = {'act': a, 'what': f"{v['what']} ({_act_said(a, pg)})", 'site': _site(pg.get('url'))}
-            return _deny(wall(*no))
+        if (no := _unpressable(store, tid, a, pg))[0]: return _deny(wall(*no))
         args = _own_args(a['args'])
         if not args: return _deny(wall('a browser act it could not read', 'Give its ref and words again.'))
         if not pg['url']: return _deny(wall(*NO_PAGE))

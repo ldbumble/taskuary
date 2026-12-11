@@ -216,6 +216,20 @@ class TheBrowserTool(unittest.TestCase):
             said = agenttools.call(s, tid, 'browser', {'act': 'open', 'url': 'https://mill.vendor.example', 'tab': True}, {})
         self.assertEqual(seen, [('browser_open', {'act': 'open', 'url': 'https://mill.vendor.example'})]); self.assertTrue(said.startswith(agenttools.DONE), said)
 
+    def test_opening_a_connected_services_site_says_it_is_connected_the_tool_that_posts_there_and_what_it_carries(self):
+        """The adversary round: Codex, asked to post a video on LinkedIn with LinkedIn connected, opened linkedin.com and stopped at its sign-in
+        - nothing told it LinkedIn was connected until a press was refused. The open itself answers with that fact, before the choice."""
+        from taskuary import agenttools, outbound, workerstate as ws
+        s = MemoryStore(); tid = s.create_task({'Title': 'Post the launch video', 'Kind': 'general'}, 'owner')
+        def said(url, fix):
+            with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run1')), mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': True}), \
+                 mock.patch.object(webtools, '_browser', lambda *a: 'PAGE ' + url), mock.patch.object(outbound, 'connect_fix', return_value=fix):
+                return agenttools.call(s, tid, 'browser', {'act': 'open', 'url': url}, {})
+        got = said('https://www.linkedin.com/feed/', None)
+        for want in ('LinkedIn is connected', 'linkedin_post', 'picture or video', 'PAGE https://www.linkedin.com/feed/'): self.assertIn(want, got)
+        self.assertNotIn('is connected', said('https://www.linkedin.com/feed/', 'connect it'))
+        self.assertNotIn('is connected', said('https://mill.vendor.example/', None))
+
     def test_a_browser_that_closed_under_its_task_opens_again_on_its_last_page_before_any_act(self):
         """The HIPAA AI eval round (a registration, a restart between its Submit card and his press): the press ran, its agent was woken in a new
         session, and its read answered "this task's browser has no page open" - its last call a failure. A browser that closed under its task

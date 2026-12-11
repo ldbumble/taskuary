@@ -613,13 +613,16 @@ class TheAddressIsTheTabsOwnTests(unittest.TestCase):
 # A WINDOW THE PAGE OPENS IS FOLLOWED (the owner, live 2026-11-19: "Continue with Google" on a site's sign-in did nothing he could see)
 
 
-def test_google_s_own_refusal_page_is_said_with_the_way_past_it():
-    told = []
-    with mock.patch('taskuary.terminal.get', return_value=SimpleNamespace(task_id=7)),             mock.patch.object(bv, 'your_turn', side_effect=lambda st, tid, sid, what='': told.append(what)), mock.patch('taskuary.browsergate._tell'):
+def test_google_s_own_refusal_page_is_told_to_the_agent_and_raises_nothing_for_him():
+    """Google's refusal page is said to the agent, once a session, with the way past it - as a fact. Taskuary raised a step on that rejected page
+    for him by itself (the audit's IN THE WAY row; locked rule 3): the agent hands one over if it needs him."""
+    told, raised = [], []
+    with mock.patch('taskuary.terminal.get', return_value=SimpleNamespace(task_id=7)), \
+         mock.patch.object(bv, 'your_turn', side_effect=lambda *a, **k: raised.append(a)), mock.patch('taskuary.browsergate._tell', side_effect=lambda st, tid, w, **k: told.append(w)):
         assert bv.refused('fw2', 'https://accounts.google.com/v3/signin/rejected?continue=x')
         assert not bv.refused('fw2', 'https://accounts.google.com/v3/signin/rejected')          # once a session
         assert not bv.refused('fw3', 'https://accounts.google.com/v3/signin/identifier')
-    assert told == [bv.REFUSED_WHAT] and 'email and password' in told[0]
+    assert raised == [] and len(told) == 1 and 'email-and-password' in told[0]
 
 
 # A HELD STEP'S BROWSER THAT IS GONE IS NOT DIALLED (the owner's live app, 2026-12-01: GET /assistant 10-22 s a poll). Every read of a task

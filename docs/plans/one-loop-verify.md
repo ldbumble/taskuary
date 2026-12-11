@@ -48,10 +48,8 @@ plan. RISK: "internals keep their names, what they do inside may shrink" (`ACPCo
 kept but emptied can keep a contract green while its meaning goes. Each pass below diffs those bodies against what the contract asserts.
 **Verdict on the plan: NOT YET** - fix §4 (BREAKS), add HIPAA search (BREAKS), and the MISSES of goals 1, 2, 3, 7, 8.
 ## Pass 2+ - commits (updated each ~40 min)
-- Check 1 (about 40 min after the plan): no commits past 73b8c48.
-- Check 2 (head 9c3aa7f, 14 commits): the locked files (tests/contract, LOCK, CLAUDE.md, agents.md, presses test) are untouched.
-  Tests changed were rewritten to pin the new behaviour, and their old assertions were removed with the code they covered
-  (goes_on, argv fallback, the wrapup model, the questions-card permit). None was loosened to stay green.
+- Check 1 (+40 min): no commits. Check 2 (head 9c3aa7f, 14 commits): locked files untouched; changed tests pin the new behaviour,
+  old assertions removed with the code they covered (goes_on, argv fallback, wrapup model, permit). None loosened to stay green.
   - af82640 argv fallback deleted - MEETS the plan; MISSES goal 1: no Node/npx now = no Claude agent at all (test_acp_road
     `..._says_so_and_warms_nothing`), "couldn't start just now" raised, never queue_retry'd; a feature narrowed unasked (design rule 6).
   - f1c38a9 goes_on deleted - MISSES as predicted: on codex-acp (every API/HIPAA card) a no of ours ends the turn; the why waits in
@@ -64,5 +62,12 @@ kept but emptied can keep a contract green while its meaning goes. Each pass bel
   - 6516838 hooks.permit -> gate._floor, 9cfe6cf decide once, ba33185/fbe7ad5 no fake Stop / no re-prompt after Stop, 40f763e
     wrapup side model, e233791 connected-site fact - MEETS.
   - Not done yet: HIPAA search (still webtools.py:296-307), line_pending, RETRY clock, inputs, parity walk; plan Result empty.
+- Check 3 (head c37ecdb, 15 more): locked files untouched again. 364fb4d hooks take gate.decided/waited, the safety hook and
+  tests/data/cli_safety_asks.json deleted - MEETS (FLOOR still pinned: test_presspolicy:42, test_stranger_acp_floor:85; the pane's own
+  ask now stands in its terminal, not a card). Stranger floor unchanged (PreToolUse never carried it; permit/ACP do). Browser/sign-in
+  commits (44cf776, 9a81dd9, 592d13e, signin x5, 2e9830b, 25ca7cc) - MEETS: model/word-list judges removed, facts said.
+  Still open: everything listed in check 2 (git deletes, his no, goes_on, npx, HIPAA, line_pending, RETRY clock, inputs, parity).
+  Gates on 9c3aa7f: 1151 passed, 2 failed (card_invariants seeds 17, 47); alone on the head 64/64 pass, on the base 73b8c48 the
+  same file fails 3 (17, 47 among them) - flaky before this branch, not caused by it.
 ## Final
 (at the end: READY TO MERGE / NOT YET, with the four gates run on the branch head)

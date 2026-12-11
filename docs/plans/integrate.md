@@ -26,4 +26,4 @@ Branch `integrate` (from `origin/card-row` `ccc30883d`). Each branch one `--no-f
 `test_agent_lights` rewritten to press one card twice (`c16759c18`, green): the once-guard is `verdicts.told`'s TOLD audit, NOT the row - nothing reads `cardrow.answer`'s `answered`, so card-row.md's "`gone -> answered` replaces `_WOKEN`" is untrue: make the row the guard or fix the plan.
 gap-turns' plan says the marker road is gone; merges left it live in `send_prompt` (kept working). A card's Codex that fails auth now clock-retries ("trying again at"). His line over his own waiting email shows nothing under it until the turn's first words.
 
-NOT READY - gap-parity is out (parity-sec2: DO NOT MERGE); 8 reds that predate this run stand (4 of them red on master too), plus the chatlog status flake and seed 3's I4; several owner decisions above.
+NOT READY - gap-parity is out (parity-sec2: DO NOT MERGE); 7 reds that predate this run stand (3 of them red on master too), plus the chatlog status flake and seed 3's I4; several owner decisions above.

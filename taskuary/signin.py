@@ -589,9 +589,8 @@ HANDED_ON = 6
 def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., what: str = '', ended: bool = True) -> dict:
     """The agent ended its turn asking to be signed in. Record the ask on the existing road and, when the owner keeps a sign-in for
     the site the browser is actually on, fill it at once on its own thread. `fill`: the filler (tests stand one in). `what`: the step in the
-    agent's own words, where it handed the page over as its turn (browserview.your_turn) - the ask says that, never "sign in". `ended`: the turn
-    ended on the ask, so its answer only handed the sign-in over and is taken back as a step (conversation.take_back) - never a turn that goes on
-    (walk 10: hand_over mid-turn, and that turn's closing words, all it had done and why it stopped, never reached the chat)."""
+    agent's own words, where it handed the page over as its turn (browserview.your_turn) - the ask says that, never "sign in". `ended`: unused -
+    the agent's own words stand as its answer (locked rule 6), whether its turn ended on the ask or went on."""
     from . import browserview, workerstate as ws
     if watch is ...: watch = globals()['watch']
     st = browserview.state(sid, fresh=True)
@@ -625,10 +624,6 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     # (the walk, 2026-12-02: a code page handed over took the saved sign-in's road - "Taskuary is signing in with what it keeps" - and then read
     # "took the saved sign-in and asks for a code" with nothing typed). Only a page with a password box or a user box it names is filled
     if row and not _code_of(row.get('Totp')) and (f is not None and not form_in(f) or (last and _now() - last < AGAIN and asks_code(sid, f=f) and not (f or {}).get('password'))):
-        # ...and the turn that made a code page ready is a step, not an answer ("I need the site signed in to go on" stood in the chat, 2026-11-15)
-        if last and _now() - last < AGAIN and ended and _chat(sid):
-            from . import conversation
-            conversation.take_back(store, tid, why=f'Made the code page of {site} ready for you.', since=_now(), ahead=True)
         return ask() or {'site': site, 'auto': False}
     # A SAVED SIGN-IN GOES STRAIGHT IN, AND NOTHING IS ASKED (the owner, 2026-11-05: "once you have that saved it should save the login and
     # next time just go in and get the data"). The open `signin:` ask is what puts the browser on the owner's screen; raised before the
@@ -656,7 +651,7 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
                 while time.time() < end and callable(getattr(general._live_of(tid), 'phase', None)) and told(): time.sleep(.1)
                 turnend.unstart(store, tid, handed=True)
         turnend.start(store, tid, handed=True)
-        threading.Thread(target=typed, args=(store, tid, sid, site, rid, fill or type_in, ask, ended, origin), daemon=True, name=f'signin-{tid}').start()
+        threading.Thread(target=typed, args=(store, tid, sid, site, rid, fill or type_in, ask, origin), daemon=True, name=f'signin-{tid}').start()
         return {'site': site, 'auto': True}
     ask()
     if row:
@@ -665,14 +660,10 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     return {'site': site, 'auto': False}
 
 
-def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True, origin=''):
+def _auto(store, tid, sid, site, rid, fill, ask=None, origin=''):
     """Type the saved sign-in kept on `origin`, into that origin alone. `ask`: raises the owner's ask - called only when the fill did not go in."""
-    from . import conversation, vault
+    from . import vault
     row = saved(store, site) or {}
-    # THE ANSWER THAT ONLY HANDED THE SIGN-IN OVER IS A STEP FROM NOW, not once the typing is done: for those seconds it stood in the chat as
-    # the agent's answer - "I have no saved sign-in for it ... once the sign-in is done" - untrue, and gone a beat later (recorded 2026-11-14)
-    back = lambda why: ended and _chat(sid) and conversation.take_back(store, tid, why=why, since=_TRIED.get((tid, site), 0), ahead=True)
-    back(f'Signing in to {site} with the saved sign-in.')
     try:
         user, pw = vault.unseal(row.get('User') or '') or '', vault.unseal(row.get('Secret') or '')
         if not pw: raise SignInError('the saved password could not be opened on this computer')
@@ -691,20 +682,16 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True, origin=''):
         # was asked of anyone)
         if ask and not got.get('code') and asks_code(sid):
             _audit(store, tid, site, 'vault', True, 'a code was asked')
-            back(f'Typed the saved sign-in for {site} - it asks for a code next.')
             return _ready_code(store, tid, sid, site) or ask(f'{site} took the saved sign-in and asks for a code - type it on the page to continue')
         # ...and only a sign-in past every step confirms the account (walk 11): a code page after the password counted as signed in
         _used(store, site, tid)
         _audit(store, tid, site, 'vault', True, code=bool(got.get('code')) if code else None)
-        # ...and the answer that only handed the sign-in over ("once you have signed in...") is a step of the work: nobody was asked to
-        back(f"Signed in to {site} with the saved sign-in{' and its authenticator code' if got.get('code') else ''}.")
         _continue(store, tid, rid, site, 'taskuary', bool(got.get('code')))
     except NotAccepted as e:
         # A SAVED SIGN-IN THE SITE REFUSED GOES BACK TO THE AGENT (design round 4, 2026-11-19): it was handed to him - "sign in on the page" - for
         # an account the agent itself had made a minute before, whose password he never had. The way past it is the agent's first: the site's
         # reset, a code it emails, a sign-up that never finished. It hands him the page only when only he can do the step
         _audit(store, tid, site, 'vault', False, str(e))
-        back(f'The saved sign-in for {site} did not go in.')
         why = str(e) if e.own else f'{site} kept its sign-in form up - the saved password was refused'
         store.add_comment(tid, 'taskuary', 'agent', f'The saved sign-in for {site} did not go in: {why}.')
         _continue(store, tid, rid, site, 'taskuary', words=(f'The saved sign-in for {site} did not go in', f'The saved sign-in for {site} did not go '
@@ -714,7 +701,6 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True, origin=''):
     except Exception as e:
         why = str(e) if isinstance(e, SignInError) else 'the browser could not be reached'
         _audit(store, tid, site, 'vault', False, why)
-        back(f'The saved sign-in for {site} was not used.')
         store.add_comment(tid, 'taskuary', 'agent', f'The saved sign-in for {site} was not used: {why}. Sign in yourself to continue.')
         if ask: ask()
 

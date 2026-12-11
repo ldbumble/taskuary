@@ -16,7 +16,7 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
     owner, 2026-12-09): it ended when its model stopped, its last words are its answer, and nothing here reads whether its job is met or
     starts another turn. `none_said`: its words where it said none; `answer`: its words are filed as the task's answer (a chat's - a coding
     road's are its record); `wire`: the wire it ran on where `road` names its kind of session (a chat's 'api' on ACP or a kept CLI: ran_on).
-    -> {end: needs_him|done, filed, cards, reply}: needs_him where a sign-in or a card waits on him - a fact - else done."""
+    -> {end: needs_him|done, filed, cards, reply}: needs_him where a step it handed him or a card waits on him - a fact - else done."""
     from . import browserview, card, chatlog, general, workerstate as ws
     # ...ITS LAST WORDS ARE ITS ANSWER, FILED AS WRITTEN (locked rule 6): what it asks or sets up is its tools' (ask_owner, propose, show)
     reply = (reply or '').strip() or none_said
@@ -25,18 +25,13 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
         try:
             ws.record(store, tid, sid, 'turn_end', text=reply[:4000], source=road)
         except Exception as e: logger.debug(f'task {tid}: the turn end was not recorded - {e}')
-        # ...AND ONE IT ONLY SAID IN WORDS (the owner, 2026-11-05): a page left asking for a password raises the ask - the vault's sign-in, else the page
-        signing = False
-        try: signing = browserview.left_on_signin(store, tid, sid)
-        except Exception as e: logger.debug(f'task {tid}: the browser could not be read for a sign-in - {e}')
-        if signing:
-            try: browserview.hand_over(store, tid, '', '', sid, sign_in=True, ended=True)
-            except Exception as e: logger.warning(f'task {tid}: the sign-in it left was not raised - {e}')
+        # ...A STEP ON A PAGE IS HIS ONLY WHERE ITS AGENT HANDED IT OVER (hand_over, locked 5): its tab is never read for one at its end
+        handed = bool(browserview.handing(store, tid))
         rid = general.file_answer(store, tid, reply) if answer else None
         cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     ran_on(store, tid, sid, wire or road)
-    return {'end': 'needs_him' if signing or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
+    return {'end': 'needs_him' if handed or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
 
 
 def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:

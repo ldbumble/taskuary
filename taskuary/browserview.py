@@ -1107,7 +1107,8 @@ def front_tab(sid: str, site: str) -> bool:
 
 
 def left_on_signin(store, tid: int, sid: str) -> bool:
-    """A turn ended asking nothing, its browser on a page that asks for a password: is that sign-in his step now (general's turn end)?
+    """A turn ended asking nothing, its browser on a page that asks for a password: would that sign-in be his step now? NO TURN'S END READS IT
+    (locked rule 5: a step on a page is his only where its agent hands it over - turnend.file reads `handing`); a locked contract test asks it.
     Never over a step of its own held on one of its tabs: that card is his one move there (the HIPAA and Codex walks, 2026-11-22: "Sign in to
     127.0.0.10 to continue" stood under the held sign-up's Approve). NOR BESIDE ANY CARD THAT WAITS ON HIM (his live task, 2026-11-25: three
     post cards stood, and "Sign in to linkedin.com to continue" was raised beside them off a tab its agent had left on LinkedIn's sign-in -

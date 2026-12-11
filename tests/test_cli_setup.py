@@ -137,9 +137,21 @@ class SignedOutMessageTests(unittest.TestCase):
 
     def test_a_profile_is_mapped_to_its_cli_not_read_as_one(self):
         """Every install ships a profile called `coding agent`; _LOGIN_HOW.get('coding') always missed."""
-        from taskuary import agents
-        self.assertIn('/login', agents.signed_out_msg('coding', 'x', r'C:\n\claude.cmd'))
-        self.assertIn('codex login', agents.signed_out_msg('coding', 'x', '/usr/bin/codex'))
+        from taskuary import agents, sandbox
+        with mock.patch.object(sandbox, 'on', return_value=False):
+            self.assertIn('/login', agents.signed_out_msg('coding', 'x', r'C:\n\claude.cmd'))
+            self.assertIn('codex login', agents.signed_out_msg('coding', 'x', '/usr/bin/codex'))
+
+    def test_behind_the_wall_only_the_pane_signs_the_agents_in(self):
+        """A terminal's `claude` /login lands in HIS ~/.claude; the walled agents read their own home - he signed in there again and again and
+        every agent stayed signed out. Behind the wall the sentence names only the pane, which signs in where the agents read."""
+        from taskuary import agents, sandbox
+        with mock.patch.object(sandbox, 'on', return_value=True):
+            for cmd in ('/usr/bin/claude', '/usr/bin/codex'):
+                m = agents.signed_out_msg('coding', 'OAuth session expired', cmd)
+                self.assertIn('Set it up', m); self.assertNotIn('terminal', m)
+        with mock.patch.object(sandbox, 'on', return_value=False):
+            self.assertIn('/login', agents.signed_out_msg('coding', 'x', '/usr/bin/claude'))     # no wall: his own sign-in is theirs
 
     def test_every_setup_cli_has_a_terminal_sentence_too(self):
         """The pane is the road; a terminal is still a road, and the only one when the app is not

@@ -388,9 +388,13 @@ def signed_out_msg(name: str, why: str, cmd: str = '') -> str:
     cli = cliinstall.recipe_for(cmd) or name
     why = re.sub(r'^\s*session/\w+:\s*', '', str(why or ''))        # the protocol's method name is ours, not the owner's to read
     how =_LOGIN_HOW.get(cli, f"run `{cli}` and sign in again")
+    # ...BEHIND THE WALL a terminal's sign-in is HIS (~/.claude, ~/.codex), never the agents' home their CLI reads (clisetup.agent_env): he signed in
+    # again and again there and every agent stayed signed out (the live app, 2026-12-11). The pane is the one road that lands where they read
+    from . import sandbox, sandboxsetup
+    walled = sandbox.on() and bool(set(sandboxsetup.cli_env()) & {'CLAUDE_CONFIG_DIR', 'CODEX_HOME'}) and cli in ('claude', 'codex')
     # named by the AI, not the profile: "coding isn't signed in" says nothing about which sign-in to do
     return (f"{cli} isn't signed in on this machine ({why.strip()[:160]}). Press Set it up on "
-            f"{words.name('ai_apps')} and sign in there in the pane that opens - or {how} in a terminal.")
+            f"{words.name('ai_apps')} and sign in there in the pane that opens" + ('' if walled else f" - or {how} in a terminal") + '.')
 
 
 def engine_failed(name: str, why: str, cmd: str = '', card=None) -> Exception:

@@ -3651,7 +3651,11 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     # ...AND WORK HE STOPPED IS OWED, as work at his press is (rule 13; the live app, 2026-12-08: Stop, then the pick, and his line stood unanswered)
     # ...and so is a turn that FAILED (the owner, 2026-12-09: "if you switch ai on top it did not continue" - its AI's budget was used up)
     at_work = task.get('Status') not in ('done', 'dropped') and (store.last_worker_event(task_id, skip=ws.NOTES) or {}).get('Kind') in ('stopped', 'failed')
-    if (s := general.session_for(task_id)):
+    if (s := general.session_for(task_id)) and not coding and s.pick == pick and (model or s.model) == s.model:
+        # ...THE AI ALREADY ON IT IS NO HAND-OVER: its live session, context and process stay, and Continue's road goes on with it - stopping
+        # it, closing it and opening the same AI again cost every Continue a fresh CLI and a reload (the replay walk, 2026-12-11: 20 s against 13)
+        return None, at_work or bool(s.busy)
+    if s:
         at_work = at_work or bool(s.busy)
         if s.busy and turnend.stop(store, task_id):
             end = time.time() + 5

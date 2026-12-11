@@ -8,8 +8,8 @@ KINDS = [
     ('network_listed', pp.RUN), ('own_store', pp.RUN), ('private_fill', pp.RUN),
     ('delete_outside', pp.PRESS), ('overwrite_outside', pp.PRESS), ('destroy_repo', pp.PRESS), ('destroy_data', pp.PRESS), ('ship', pp.PRESS),
     ('post', pp.PRESS), ('send_connector', pp.PRESS), ('outside_tool_send', pp.PRESS), ('spend', pp.PRESS),
-    ('dangerous_system', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS), ('outside_folders', pp.PRESS), ('outside_wall', pp.PRESS), ('outside_sandbox', pp.PRESS),
-    ('pay', pp.NEVER), ('own_data', pp.NEVER), ('own_skills', pp.NEVER), ('secret', pp.NEVER), ('signature', pp.NEVER), ('other_profile', pp.NEVER),
+    ('dangerous_system', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS), ('outside_folders', pp.PRESS), ('outside_wall', pp.PRESS), ('outside_sandbox', pp.PRESS), ('pay', pp.PRESS),
+    ('own_data', pp.NEVER), ('own_skills', pp.NEVER), ('secret', pp.NEVER), ('signature', pp.NEVER), ('other_profile', pp.NEVER),
     ('stranger_drives', pp.NEVER), ('agent_script', pp.NEVER),
 ]
 
@@ -151,10 +151,10 @@ def test_a_file_written_outside_runs_and_one_of_his_written_over_waits(tmp_path,
     assert outcome(his / 'plan.md', True) == pp.PRESS
 
 
-def test_the_browser_judge_only_classifies_and_paying_is_his_on_the_page():
+def test_the_browser_judge_only_classifies_and_paying_is_his_press():
     from taskuary import browsergate as bg
     v = lambda kind: {'big': True, 'kind': kind, 'sure': True, 'irreversible': True}
-    assert [pp.outcome(bg.kind_of(v(k))) for k in ('money', 'private', 'speaks', 'deletes')] == [pp.NEVER, pp.RUN, pp.PRESS, pp.PRESS]
+    assert [pp.outcome(bg.kind_of(v(k))) for k in ('money', 'private', 'speaks', 'deletes')] == [pp.PRESS, pp.RUN, pp.PRESS, pp.PRESS]
     assert pp.outcome(bg.kind_of({'big': False, 'sure': True, 'irreversible': False})) == pp.RUN
     assert pp.outcome(bg.kind_of({})) == pp.PRESS, 'no verdict holds'
 
@@ -222,7 +222,7 @@ def test_a_database_script_waits_only_where_it_destroys_data(tmp_path):
 @pytest.mark.timeout(60)
 def test_the_rows_this_computer_shows_are_the_rulebooks():
     rows = {r['kind']: r for r in pp.rows()}
-    assert set(rows) == {k for k, r in pp.TABLE.items() if r.outcome != pp.RUN} - set(pp.FLOOR)
+    assert set(rows) == {k for k, r in pp.TABLE.items() if r.outcome != pp.RUN} - {'cli_safety_ask'} and 'pay' in rows
     assert all(r['why'] == pp.why(k) and r['outcome'] == pp.outcome(k) for k, r in rows.items())
 
 
@@ -243,3 +243,16 @@ def test_this_computer_on_by_default_lets_agents_read_anywhere_and_off_keeps_the
     assert [a['kind'] for a in readgate.judge(s, tid, [f], str(work), write=True)[0]] == ['outside_folders']
     s.set_setting(pp.THIS_COMPUTER, '1', 'owner')
     assert readgate.judge(s, tid, [f], str(work)) == ([], '')
+
+
+def test_a_payment_is_a_card_he_presses_and_nothing_makes_it_a_standing_yes():
+    """The owner, 2026-12-11: "paying is a card he presses" - it was a wall no yes moved, so a payment he wanted had no road but his own hands.
+    Now it is his press, every time: a yes to the same payment earlier on the task runs nothing, and no trusted repo covers one."""
+    from taskuary import presspolicy, shellgate
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Renew the Trainly seats', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    step = {**pp.act('pay', 'Pay $412.50 to Payworth'), 'key': 'browser|pay-412'}
+    assert pp.decide([step])[0] == pp.PRESS and pp.answer(s, tid, [step]) == ('', '')
+    pp.remember(s, tid, ['browser|pay-412'], 'approved')
+    assert pp.answer(s, tid, [step]) == ('', ''), 'his yes to one payment is never a yes to the next'
+    assert pp.FLOOR.get('pay') == pp.PRESS and shellgate.trusted(s, '', [step]) == '', 'no setting moves it to run'

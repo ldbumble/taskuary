@@ -254,12 +254,13 @@ def _judge(store, todo: list, ctls: list, brain=None) -> list:
 
 def _verdict(v: dict | None, w: str) -> dict:
     "One verdict read by the table (browsergate.rule_of), as the browser's is."
-    from .browsergate import rule_of
+    from .browsergate import pays, pays_said, rule_of
     if v is None: return {'hold': True, 'what': w, 'why': "the AI's answer could not be read, so it waits for you"}
     said, app = ' '.join(str(v.get('what') or '').split())[:200] or w, ' '.join(str(v.get('app') or '').split())[:60]
     hold, why, _k = rule_of(v)
     if not hold: return {'hold': False, 'what': said, 'why': ''}
-    return {'hold': True, 'what': said, 'why': _unsure() if why == rule_of({})[1] else why, **({'app': app} if app else {})}
+    return {'hold': True, 'what': said + pays_said(p := pays(v)), 'why': _unsure() if why == rule_of({})[1] else why, **({'app': app} if app else {}),
+            **({'pays': p} if p else {})}          # ...a payment: how much, to whom, on its card - his press every time (presspolicy.FLOOR)
 
 
 def key(act: dict, ctl: dict, v: dict) -> str:
@@ -305,7 +306,7 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
         # ...THE STANDING ANSWER (presspolicy.answer), as the browser's: the same press on the same control of the same app he already approved on this
         # task runs; one he dismissed since his last line is his no, never a second card
         from . import gate
-        step = {'what': v['what'], 'why': v['why'], 'key': key(a, c, v)}
+        step = {'what': v['what'], 'why': v['why'], 'key': key(a, c, v), **({'kind': 'pay'} if v.get('pays') else {})}
         from . import presspolicy
         how, told = presspolicy.answer(store, tid, [step])
         if how == 'approved':

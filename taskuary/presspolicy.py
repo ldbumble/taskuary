@@ -49,6 +49,9 @@ TABLE = {
     'cli_safety_ask':    Rule(PRESS, "the agent's own program asks before it does this", _ASK),
     'unknown':           Rule(PRESS, 'what it reaches or changes cannot be read until it runs', _ASK),
     'spend':             Rule(PRESS, 'it spends your money past what you set for one task', _ASK),     # (the owner, 2026-12-06: "ask me above $X per task")
+    # a payment is one card showing how much, in what, to whom - paid on his press, exactly as shown, once; never a standing yes (FLOOR)
+    # (the owner, 2026-12-11: "paying is a card he presses" - it was a wall no yes moved, so a payment he wanted had no road)
+    'pay':               Rule(PRESS, 'it pays money from you', _ASK),
     # a command its sandbox refused for want of the network, a port or his sign-in (agents.sandbox_fact), asked again outside it: his press
     # runs it in its folder, and one that keeps listening stays up for its task (serve.py) - never a command handed to him to type
     'outside_sandbox':   Rule(PRESS, "its sandbox refused it (no network, no port, none of your sign-in), so it runs outside the sandbox on your press", _ASK),
@@ -57,9 +60,6 @@ TABLE = {
     # it to every agent from then on (sandboxsetup.let_in)
     'outside_wall':      Rule(PRESS, "the wall agents run in doesn't reach it - your yes opens it to every agent from then on", _ASK),
     # ── never, even on his yes - each with the way on ───────────────────────────────────────────────────────────────────────────
-    'pay':               Rule(NEVER, 'a payment is his to make himself',             # (#5)
-                             
-                              'Call hand_over with that page: he pays there himself.'),
     'own_data':          Rule(NEVER, "Taskuary's own data and settings are never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
     # ...and of that data, his skills: they come in through their own door, on his press (the owner, 2026-12-04: walled from the folder, an agent
@@ -78,8 +78,9 @@ TABLE = {
                               "Use the routine that runs it, or do the step with the task's own tools."),
 }
 KINDS = frozenset(TABLE)
-# A press that is the agent's own program asking can never be answered run by anything here (one-way: tests pin it)
-FLOOR = {'cli_safety_ask': PRESS}
+# A press no standing answer moves to run (one-way: tests pin it): the agent's own program asking, and a payment - his press every time, never a
+# yes kept from an earlier card, a trusted repo or a routine's "always approve"
+FLOOR = {'cli_safety_ask': PRESS, 'pay': PRESS}
 
 
 # ── THIS COMPUTER (the owner, 2026-12-01: "we should have card for local machine where you can turn off so it can't access ... but on by
@@ -228,7 +229,7 @@ def wall_of(acts) -> tuple:
 
 def rows() -> list:
     "What waits for his press and what never runs, each as the rulebook says it - the rows This computer shows (Connections)."
-    return [{'kind': k, 'outcome': r.outcome, 'why': r.why} for k, r in TABLE.items() if r.outcome != RUN and k not in FLOOR]
+    return [{'kind': k, 'outcome': r.outcome, 'why': r.why} for k, r in TABLE.items() if r.outcome != RUN and k != 'cli_safety_ask']
 
 
 # ── STANDING ANSWERS: what he already said moves press to run, or to his no - never a never ───────────────────────────────────────

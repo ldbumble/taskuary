@@ -395,17 +395,27 @@ class Holding(unittest.TestCase):
 
     def pending(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
 
-    def test_a_payment_is_his_on_the_page_never_a_card_for_the_agents_own_press(self):
-        """The owner, 2026-11-22 ("you pay on the page"): handed the payment page, he pressed I'm done on an empty card form, and the agent's
-        own Pay was then held as an Approve card - two roads for one payment. A press that spends his money is refused to the agent with the
-        page to hand him, and no card stands."""
-        out = self.held(v={'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Pay $49.00 on DealFlow Pro'})
-        d = out['hookSpecificOutput']
-        self.assertEqual(d['permissionDecision'], 'deny'); self.assertIn('hand_over', d['permissionDecisionReason'])
-        self.assertEqual(self.pending(), [])
-        # ...and it says so: no card was raised (walk 13: told "held this for the owner", the agent said "Taskuary held that click as a payment
-        # ... please don't press it" over no card, and the step read "waits for your yes")
-        self.assertNotIn('held this for the owner', d['permissionDecisionReason']); self.assertIn('no card was raised', d['permissionDecisionReason'])
+    def test_a_payment_is_one_card_with_its_amount_and_payee_and_his_press_pays_once(self):
+        """The owner, 2026-12-11: "paying is a card he presses". It was refused to the agent with the page to hand him - no card, no road. Now it
+        is one action card showing the amount, currency and payee; nothing is paid until his press; his press pays exactly that, once."""
+        pay = {'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Pay the toll invoice on toll.example',
+               'amount': '412.50', 'currency': 'USD', 'payee': 'Payworth'}
+        d = self.held(v=pay)['hookSpecificOutput']
+        self.assertEqual(d['permissionDecision'], 'deny'); self.assertIn('held this for the owner', d['permissionDecisionReason'])
+        [rv] = self.pending()
+        p = json.loads(rv['DraftText'])
+        self.assertEqual(p['pays'], {'amount': '412.50', 'currency': 'USD', 'payee': 'Payworth'})
+        self.assertIn('412.50 USD to Payworth', rv['Reason'])
+        ran = []
+        with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': CHECKOUT}), \
+                mock.patch('taskuary.workerstate._live', return_value=self.sess), \
+                mock.patch.object(bg, '_run', lambda sid, args, wait, tag: (0, SNAP) if args[0] == 'snapshot' else ran.append((sid, args)) or (0, '✓ Done')):
+            self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
+            verdicts.decide(self.s, self.s.get_review(rv['ReviewId']), 'approve')
+        self.assertEqual(ran, [('run1', ['click', '@e12'])], 'paid once: a second press does nothing')
+        # ...and his press on one payment is no yes for the next: the same Pay again is a card again
+        self.held(v=pay)
+        self.assertEqual(len(self.pending()), 1)
 
     def test_an_irreversible_act_is_refused_and_put_on_the_task(self):
         out = self.held()

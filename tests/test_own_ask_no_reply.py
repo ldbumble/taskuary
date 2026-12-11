@@ -53,7 +53,7 @@ def test_a_reply_saved_anyway_reads_back_as_a_fact_never_a_refusal():
     s = MemoryStore(); tid = own_task(s)
     with mock.patch.object(wrapup, 'REFRESH', None): out = wrapup.agent_reply(s, tid, 'Exports tidied; three files renamed.', 'coding')
     assert out['ok'] and out['saved'] == 'result' and out['says'].startswith(wrapup.OWN_ASK)
-    assert 'refused' not in out['says'] and s.list_reviews('pending') == []
+    assert 'refused' not in out['says'] and 'say nothing' not in out['says'] and s.list_reviews('pending') == []   # a fact, never how to behave
 
 
 def test_a_letter_to_someone_named_with_nobody_to_answer_is_an_email_card():

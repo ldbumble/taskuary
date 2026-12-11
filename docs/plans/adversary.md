@@ -1,6 +1,5 @@
 # adversary: the social-posts replay's fixes, assumed wrong until the code says otherwise (2026-12-11)
-Read-only of product code, on `origin/integrate` `7a1ccc5`. In flight when read: `gap-replay` `92d9531` (2 commits). `gap-signature` and `audit-in-the-way` were not pushed when this was written; their
-verdicts are on the shape the brief gives them (final table at the foot).
+Read-only of product code, on `origin/integrate` `7a1ccc5`. In flight, re-read at the end: `gap-replay` `92d9531`, `gap-signature` `52fa214`, `audit-in-the-way` `ce5f33e`.
 ## The one finding under all six
 **The app decides after the agent has chosen, and tells it so only in a refusal.** A hidden transform or a gate sits between what the agent supplies and what runs. The fact that would have changed the
 agent's choice reaches it after the choice, as a "no". The code itself dates the pattern: `taskuary/*.py` carries **2,360** incident datings ("walk N", "the owner, 2026-..") across 176k lines. Each
@@ -58,12 +57,12 @@ does not score.
   you"). Compare file writes and cards raised. A drop in file writes proves the asymmetry.
 3. **"The original ask is the goal for every turn."** Test: replay "post the mp4 now" with `on_goal` off. If the agent goes to linkedin_post rather than drafting, the stale goal steers.
 
-## Verdict per fix (read at the end)
+## Verdict per fix (re-read at the end)
 | fix | branch, head | verdict |
 |---|---|---|
-| his no scoped to the card (`his_no`) | gap-replay `92d9531` | **WRONG**: a second road; the dismissal clause in `card_first` should go |
-| connectors' facts say what they carry | gap-replay: not pushed | **SYMPTOM**: the fact must arrive at `browser open`, not in a schema the agent never loads |
-| find_tools/pile speed | gap-replay: not pushed | **SYMPTOM** until `in_line` waiting is ruled out |
-| card width | gap-replay: not pushed | ROOT if one width rule; not read |
-| signature as fact, nothing appended | gap-signature: not pushed | **ROOT** for posts only if `agent_signed` goes too; else SYMPTOM |
-| audit-in-the-way inventory | not pushed | right instrument; judged by how much it deletes |
+| his no scoped to the card (`his_no`) | gap-replay `92d9531` | **WRONG**: a 2nd "since he wrote" road beside `presspolicy.py:276`; audit-in-the-way deletion 2 agrees - delete the refusal, not scope it |
+| connectors say what they carry | gap-replay: not pushed | **SYMPTOM**: the fact must come back from `browser open`, not sit in a schema Codex never loads |
+| find_tools/pile speed | gap-replay: not pushed | **SYMPTOM** until `in_line` waiting behind a card is ruled out in `slowwhere` |
+| card width | gap-replay: not pushed | not judged |
+| signature as fact | gap-signature `52fa214` | **ROOT for posts** (post_card/owned/post_words/too_long sig all deleted, card shows the whole post); **SYMPTOM for the class**: email `agent_signed` (`signatures.py:80`) still strips and appends, and `told` still says "in place of a sign-off of yours" |
+| audit-in-the-way | `ce5f33e` | **ROOT instrument**: 97 IN THE WAY rows, same thesis as here. Its risk: a list is not a deletion - count rows deleted per week |

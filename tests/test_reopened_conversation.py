@@ -58,15 +58,17 @@ class SinceTheSessionTests(unittest.TestCase):
 
     def test_a_conversation_said_afresh_says_each_new_mail_once(self):
         # the CI fixer (2026-11-24): the carried-on brief quoted the two new mails, and the fresh prompt's SOURCE MATERIAL said them again
+        # ...the mail carries the conversation on by the one road (general.to_agent): the turn it wakes is said afresh, as its session would say it
         from taskuary import ingest
-        s, tid = reopened()
-        s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, ingest.carry_on_told(s, tid)[0])     # the brief, as send_prompt files it
-        with mock.patch('taskuary.general.handles', return_value=True): user = general.prompt_parts(s, tid, turn=True)[2]
+        s, tid = reopened(); said = []
+        ses = mock.Mock(send_prompt=lambda *a, **k: said.append(general.prompt_parts(s, tid, turn=True)[2]))
+        with mock.patch('taskuary.general.start_session', return_value=ses), mock.patch.object(ingest, 'has_room', return_value=True):
+            self.assertEqual(general.to_agent(s, tid, '', 'router', event=True, wait=True), 'woke')
+        (user,) = said
         for body in ('Can we just build something ourselves?', 'What would building it take, versus the vendor gateway?'):
             self.assertEqual(user.count(body), 1, body)
-        self.assertIn('NEW SINCE YOUR LAST TURN', user)
-        self.assertIn('- Paula Vance <paula@northwind.example>', user.split('SOURCE MATERIAL')[1])    # still named as new, after its material (2026-11-30: the item, then his words)
-        self.assertIn('versus the vendor gateway', continuity.news_block(s, tid), 'a conversation that goes on still hears the words')
+        self.assertIn('versus the vendor gateway', general.turn_events(s, tid, None), 'a conversation that goes on still hears the words, as what came in')
+        self.assertIn('versus the vendor gateway', continuity.news_block(s, tid))
 
     def test_with_nothing_new_the_card_only_says_it_is_saved(self):
         s, tid = reopened()

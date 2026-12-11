@@ -469,22 +469,10 @@ class Asking(unittest.TestCase):
         with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}), \
              mock.patch.object(signin, 'asks_code', return_value=True):
             self.assertTrue(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=lambda *a, **k: {}, watch=None)['auto'])
-            # ...THE CODE PAGE IS MADE READY FIRST (the owner, 2026-11-15: "why can't you click save for 30 days"): its agent is told to tick
-            # whatever the page offers to remember this browser and to hand the code step back - never that it is signed in
-            self.wait_for(lambda: sess.said)
-            self.assertEqual(sess.said, [signin.READY_CODE.format(site='bank.example')])
-            self.assertIsNone(signin.pending(self.s, self.tid))
-            # ...its turn ends with the marker: the code step is his at once - nothing typed again, no "asked again within minutes"
-            self.assertFalse(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=lambda *a, **k: self.fail('typed again'), watch=None)['auto'])
-            # ...and that turn is a step of the work, never an answer standing in the chat
-            from taskuary import conversation, general
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I need the site signed in to go on.')
-        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-            turn = next(x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn')
-        self.assertFalse([st for st in turn['steps'] if 'ready for you' in st['text']], 'no Taskuary line in place of its answer')
-        self.assertNotIn('took the saved sign-in', signin.pending(self.s, self.tid)['text'], 'nothing was typed: no word says it was')
-        self.assertFalse(any('asked to sign in again' in r['Body'] for r in self.s._rows('SELECT Body FROM comment WHERE TaskId=?', (self.tid,))))
-        self.assertEqual(len(sess.said), 1)
+            # ...THE CODE STEP IS HIS AT ONCE, on the page: no turn of the agent's is started by Taskuary to hand it over (locked rule 3)
+            self.wait_for(lambda: signin.pending(self.s, self.tid))
+            self.assertEqual(sess.said, [], 'the agent is not prompted, and never told it is signed in')
+        self.assertEqual(sess.said, [])
 
     def test_a_code_page_handed_over_with_a_saved_sign_in_is_his_step_in_the_agents_words_and_nothing_is_typed(self):
         """The walk, 2026-12-02: a sign-in he did on the page was kept; the agent then handed him the code page ("Enter the 6-digit code ...") and
@@ -1066,8 +1054,8 @@ def test_a_sign_up_the_site_crashed_on_or_never_answered_is_no_account():
 
 
 def test_a_saved_sign_in_whose_site_emails_a_code_types_the_code_from_the_mail():
-    """The saved sign-in went in and the site emailed a login code as the password was sent. The code step was raised a turn later (its agent
-    made the page ready first), and its watch read mail only from then on - the code, already in the inbox, was never typed."""
+    """The saved sign-in went in and the site emailed a login code as the password was sent. Its watch read mail only from the code step on -
+    the code, already in the inbox, was never typed."""
     s = MemoryStore(); tid = Factory(s).task('Rent data'); signin._TRIED.clear()
     site, rid = 'rentscope.example', 'signin:rentscope.example'
     signin.save(s, f'https://{site}', USER, PW)
@@ -1076,7 +1064,7 @@ def test_a_saved_sign_in_whose_site_emails_a_code_types_the_code_from_the_mail()
                        'BodyText': 'Your RentScope sign-in code is 552019.', 'Status': 'filed'})
         return {}
     asked = []
-    with mock.patch.object(signin, 'asks_code', side_effect=[False, True]), mock.patch.object(signin, '_ready_code', return_value=False):
+    with mock.patch.object(signin, 'asks_code', side_effect=[False, True]):
         signin._auto(s, tid, 'sess1', site, rid, fill, lambda said=None: asked.append(said), origin=f'https://{site}')
     assert asked == [f'{site} took the saved sign-in and asks for a code - type it on the page to continue'], asked
     ws.record(s, tid, 'sess1', 'input_needed', request_id=rid, text=asked[0], choices=None, source='api')

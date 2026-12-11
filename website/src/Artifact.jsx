@@ -299,8 +299,9 @@ function Change({ f }) {
     {f.label && <Typography data-tq-change-label="" sx={{ ...LABEL, mb: 0.375 }}>{f.label}</Typography>}
     <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.was != null ? tints(c.now) : []}
       inputProps={{ readOnly: !f.editable, "aria-label": f.label, "data-tq-change-box": f.key, style: { fontSize: 13, lineHeight: 1.5 } }} />
-    {f.was != null && <Box data-tq-change-said="" sx={{ display: "flex", alignItems: "baseline", columnGap: 1, flexWrap: "wrap", mt: 0.5, fontSize: 11.5, color: FAINT }}>
+    {f.was != null && <Box data-tq-change-said="" sx={{ display: "flex", alignItems: "baseline", columnGap: 0.75, flexWrap: "wrap", mt: 0.5, fontSize: 11.5, color: FAINT }}>
       <span data-tq-change-count="">{changeSaid(c)}</span>
+      <span aria-hidden="true">·</span>
       <Box component="span" data-tq-change-length="" sx={{ fontVariantNumeric: "tabular-nums" }}>{lengthSaid(f.was, f.value)}</Box>
       {had && <Typography component="span" {...pressable(() => setBefore((o) => !o))} data-tq-change-before="" aria-expanded={before} sx={{ ...FOCUS_RING, ml: "auto",
         fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>

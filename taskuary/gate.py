@@ -506,8 +506,9 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
     """A held call answered no - his Dismiss, or his press that did it for the agent - as ONE answer on every adapter: the reject that lets its
     turn go on (acp.pick: "No, continue without running it" before a cancel), and `words` put into that turn at once where the turn takes
     words (ctx `steer`) - else told as its turn ends (`told`: a cancelled turn goes on told them) or by the one road. Never both."""
-    from . import acp
+    from . import acp, chatlog
     if held is not None: held[iid] = words
+    chatlog.answer(iid, words)                                  # ...and its step in the chat reads it (chatlog.step), on every road
     _heard(told, ctx, words)
     return acp.pick(params.get('options'), False)
 

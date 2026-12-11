@@ -371,7 +371,7 @@ class ACPCoding(Session):
         text, lines = self._begins(items, text)
         self._event('UserPromptSubmit', prompt=text)
         if (took := len(lines)): general.answered(self.task_id, took)
-        self.steps = agents.ACPSteps(self._trace, self.cli, self.held)
+        self.steps = agents.ACPSteps(self._trace, self.cli)
         # ...A NO OF OURS AS THE RUN'S IS (agents.tell_rest): into the turn where it takes words, else its next turn is told it
         self.told, self.his_stop = [], False
         self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid,

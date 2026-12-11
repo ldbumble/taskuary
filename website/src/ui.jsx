@@ -1437,7 +1437,7 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
   };
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, flexWrap: "wrap", minWidth: 0 }}>
-      <Typography sx={{ ...label, flexShrink: 0 }}>To</Typography>
+      <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>To</Typography>
       {open ? (
         <ContactPicker people={people} value={text} onChange={setText} onPick={save} autoFocus
           placeholder="name or email address" sx={{ width: 300 }}
@@ -1465,7 +1465,7 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
 
 // ...ONE ROW FOR CC AND BCC (the owner, 2026-11-08: "share code as much as possible with to/cc/bcc"): `label` names it, BCC the same row
 // ...`disabled`: once it went - the same row, its people and its presses greyed (a settled card keeps every option: drawn another way, it moved the card)
-export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false, onClose, disabled = false }) => {
+export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false, onClose, disabled = false }) => {
   // `autoOpen`: opened from the To line's Cc / Bcc, its box ready; `onClose`: left empty, the row folds back to that link
   const [open, setOpen] = useState(!!autoOpen);
   const [text, setText] = useState("");
@@ -1481,7 +1481,7 @@ export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false
   };
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, flexWrap: "wrap", minWidth: 0 }}>
-      <Typography sx={{ ...label, flexShrink: 0 }}>{name}</Typography>
+      <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>{name}</Typography>
       {(cc || []).map((a) => (
         <Box key={a} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, px: 0.8, py: 0.15,
           borderRadius: 99, bgcolor: "var(--tq-inset, #eef1ec)", border: "1px solid var(--tq-border, #d9e0d6)" }}>
@@ -1512,7 +1512,7 @@ export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false
 // held like CC and sent with Send. `subject`: what goes now; `onChange` takes the owner's words
 export const SubjectRow = ({ subject, onChange, disabled }) => (
   <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, minWidth: 0 }}>
-    <Typography sx={{ ...label, flexShrink: 0 }}>Subject</Typography>
+    <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>Subject</Typography>
     <Box component="input" data-tq-subject="" value={subject || ""} disabled={disabled} aria-label="Subject" placeholder="(no subject)"
       onChange={(e) => onChange(e.target.value)}
       sx={{ ...FOCUS_RING, flex: 1, minWidth: 0, border: 0, borderBottom: "1px dashed var(--tq-border, #d9e0d6)", bgcolor: "transparent", font: "inherit",

@@ -241,8 +241,8 @@ test("a sent email keeps its files and no Attach", async () => {
 test("a sent email keeps Change, Cc and Bcc greyed, and its files' row the height its Attach gave it", async () => {
   const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
-  // ...its CC row the same row it waited in, its Add greyed - never redrawn as a line of words
-  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>CC<\/p>[\s\S]*?(Add another)/)?.[1];
+  // ...its Cc row the same row it waited in, its Add greyed - never redrawn as a line of words
+  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>Cc<\/p>[\s\S]*?(Add another)/)?.[1];
   const ccWent = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(cc) }));
   assert.equal(ccOf(card(reply({ Deliver: JSON.stringify(cc) }))), "Add another"); assert.equal(ccOf(ccWent), "Add another");
   assert.match(ccWent, /aria-disabled="true"[^>]*>Add another/);

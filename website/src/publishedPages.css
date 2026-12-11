@@ -2,11 +2,12 @@
 .tq-published { width: 100%; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 /* each one stands in the turn's raised frame (appTheme.css .tq-turn-frame), one under the other with the frame's own rhythm */
 .tq-published > .tq-turn-frame { margin: 0; }
-.tq-published-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; flex-wrap: wrap; }
+.tq-published-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 16px; min-height: 48px; box-sizing: border-box; flex-wrap: wrap; }   /* docs/CARD-DESIGN.md: the card's 16px side, its head one 48px row */
 .tq-published-name { flex: 1; min-width: 160px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; font: inherit; }
 .tq-published-name:disabled { cursor: default; }
-.tq-published-name b { color: var(--tq-secondary, #4d514b); font-size: 12.5px; }
-.tq-published-name span { color: var(--tq-muted, #8a8d86); font-size: 11px; }
+.tq-published-name b { color: var(--tq-text, #262521); font-size: 14px; font-weight: 600; line-height: 1.35; }
+.tq-published-name:not(:disabled):hover b { text-decoration: underline; text-underline-offset: 2px; }
+.tq-published-name span { color: var(--tq-muted, #8a8d86); font-size: 12px; }
 .tq-published-frame { display: block; width: 100%; height: min(70vh, 640px); border: 0; border-top: 1px solid var(--tq-border, #e3ddd2); background: var(--tq-panel, #fff); }
 .tq-published-md { border-top: 1px solid var(--tq-border, #e3ddd2); padding: 10px 14px; max-height: min(70vh, 640px); overflow: auto; font-size: 13px; }
 .tq-published-note { border-top: 1px solid var(--tq-border, #e3ddd2); padding: 10px 14px; color: var(--tq-muted, #8a8d86); font-size: 12px; }

@@ -11,7 +11,6 @@ import { CopyFile, FileDialog, isText, Preview } from "./PublishedPages.jsx";
 import { fileKind, filesLabel, mediaFit, sizeWords } from "./taskOutputs.js";
 import Artifact, { Items } from "./Artifact.jsx";
 import ExportMenu from "./ExportMenu.jsx";
-import { INK } from "./theme.jsx";
 
 const isPic = (f) => /^image\//.test(f?.content_type || "") && !/svg/.test(f?.content_type || "");
 
@@ -39,16 +38,16 @@ function Group({ files }) {
         ? <Artifact className="tq-published-page" data-tq-turn-file={f.path} style={mediaFit(f)?.box}>
             <div className="tq-published-row">
               <button type="button" className="tq-published-name" onClick={() => setViewing(f)} title="Open it here">
-                <b>{f.title || f.name}</b><span>{isPic(f) ? "picture" : f.preview || "file"} · open</span></button>
+                <b>{f.title || f.name}</b><span>{[fileKind(f), sizeWords(f.size)].filter(Boolean).join(" · ")}</span></button>
               {isText(f) && <CopyFile f={f} />}
               <ExportMenu file={f} save={save} data-tq-download="" />
             </div>
             <Body f={f} onView={setViewing} />
           </Artifact>
         : <Artifact className="tq-published-page" data-tq-file-group={files.length} data-tq-turn-file={f.path}>
-            <Box className="tq-published-list" sx={{ px: 1.25, pt: 1, pb: 0.75 }}>
+            <Box className="tq-published-list tq-card-pad">
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
-                <Box data-tq-artifact-label="" sx={{ flex: 1, fontSize: 13.5, fontWeight: 700, color: INK }}>{filesLabel(files)}</Box>
+                <Box data-tq-artifact-label="" className="tq-card-title" sx={{ flex: 1 }}>{filesLabel(files)}</Box>
                 <ExportMenu files={files} save={save} data-tq-download-all="" />
               </Box>
               <Items items={items} />

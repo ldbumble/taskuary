@@ -31,7 +31,7 @@ export default function Artifact({ as = "div", label = null, press = null, wide 
   return (
     <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}
       {...(w ? { style: { ...rest.style, ...keptWidth(w) } } : {})}>
-      {label != null && <Box data-tq-artifact-label="" sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{label}</Box>}
+      {label != null && <Box data-tq-artifact-label="" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{label}</Box>}
       {children}
       {press}
     </Box>
@@ -152,12 +152,12 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03): nothing in a card scrolls - the chat does, and the head sticks in it
     <Artifact frameRef={box} className={copy ? "tq-copy-host" : ""} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state}
-      sx={{ px: 1.5, py: 1.25 }} {...rest} style={{ ...rest.style, ...keptWidth(wide) }}>
+      className="tq-card-pad" {...rest} style={{ ...rest.style, ...keptWidth(wide) }}>
       {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: 0.75, minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
           display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13 }}>{face}</Box>}
         <Box sx={{ minWidth: 0 }}>
-          {title != null && <Typography data-tq-review-label="" component="div" sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{title}</Typography>}
+          {title != null && <Typography data-tq-review-label="" component="div" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{title}</Typography>}
           {choices.length > 0 && <Typography component="div" sx={{ fontSize: 11.5, color: FAINT }}>
             {choices.map((f, i) => <React.Fragment key={f.key}>{i ? " · " : ""}<Choice f={f} /></React.Fragment>)}</Typography>}
         </Box>
@@ -224,7 +224,7 @@ export function CardLine({ tabs: rows, children }) {
       bgcolor: "transparent", color: INK, border: `1px solid ${BORDER}`, borderRadius: "50%", "&:hover": { bgcolor: "var(--tq-inset, #eef2f5)" } }}>{d < 0 ? "‹" : "›"}</Box>;
   const ease = { transition: `transform ${SLIDE}ms cubic-bezier(.2,.7,.2,1)`, "@media (prefers-reduced-motion: reduce)": { transition: "none" } };
   return (
-    <Artifact frameRef={frame} data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} sx={{ px: 1.5, py: 1.25 }} style={keptWidth(wide)}>
+    <Artifact frameRef={frame} data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} className="tq-card-pad" style={keptWidth(wide)}>
       <Box data-tq-line-head="" sx={{ display: "flex", alignItems: "center", gap: 0.5, pb: 0.75, mb: 1, minWidth: 0, borderBottom: `1px solid ${BORDER}` }}>
         <Box role="tablist" aria-label="Cards in line" onKeyDown={keys} sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
           {tabs.map((t, i) => <React.Fragment key={t.key}>{i > 0 && <Box component="span" aria-hidden sx={{ color: FAINT, fontSize: 12, px: 0.25 }}>·</Box>}
@@ -258,7 +258,11 @@ export function CardLine({ tabs: rows, children }) {
 // draws no card's press, and on a phone is not there); a folded one stays mounted, unseen, its width the one the fold measured
 function Press({ v, lit, anyLit }) {
   const filled = v.id === lit || (!anyLit && v.tone === "p");
-  return <Button size="small" disableElevation variant={filled ? "contained" : v.tone === "q" || v.tone === "x" ? "text" : "outlined"} color={v.tone === "x" ? "error" : "primary"}
+  // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's
+  // secondary ink, darker under the pointer - the one filled press is what the eye finds first
+  const quiet = !filled && (v.tone === "q" || v.tone === "x");
+  return <Button size="small" disableElevation variant={filled ? "contained" : quiet ? "text" : "outlined"} color={quiet ? "inherit" : "primary"}
+    sx={quiet ? { color: DIM, "&:hover": { color: INK, bgcolor: "var(--tq-inset, #eef2f5)" } } : undefined}
     data-tq-press={String(v.id).split(":").pop()} disabled={!!v.disabled} onClick={v.run} title={v.title || undefined} style={v.hidden ? { display: "none" } : undefined}
     startIcon={v.spin ? <CircularProgress size={11} data-tq-sending="" color="inherit" /> : null} {...(v.attrs || {})}>{v.label}</Button>;
 }
@@ -291,7 +295,7 @@ const OneLine = ({ f, sx, ...rest }) => (
     onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} sx={{ ...INLINE, display: "block", resize: "none", overflow: "hidden", fieldSizing: "content", ...sx }} {...rest} />);
 const Row = ({ f, children }) => (
   <Box data-tq-field-row={f.key} sx={{ display: "flex", alignItems: "baseline", gap: 0.8, mb: 0.75, minWidth: 0, flexWrap: "wrap" }}>
-    {f.label && <Typography sx={{ ...LABEL, flexShrink: 0 }}>{f.label}</Typography>}{children}</Box>
+    {f.label && <Typography className="tq-head-col" sx={{ ...LABEL, flexShrink: 0 }}>{f.label}</Typography>}{children}</Box>
 );
 const Choice = ({ f }) => f.editable
   ? <Box component="select" data-tq-act-choice={f.key} aria-label={f.label} value={String(f.value)} onChange={(e) => f.onChange(e.target.value)}

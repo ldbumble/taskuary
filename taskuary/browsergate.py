@@ -290,16 +290,17 @@ def refused_press(store, tid, sid, what: str, brain=None, wait: float = None) ->
 # card raised at all). A page of such a service is his step only once his press on its card handed the act to the agent (cardqueue.handed)
 def card_first(store, tid, url) -> str:
     """'' unless `url` is on the site of a service with a card, not connected, and no press of his on task `tid` handed its act over - or
-    of a service Taskuary reads itself (read_card), or whose newest card on the task he dismissed - then that fact."""
+    of a service Taskuary reads itself (read_card), or whose newest card on the task he dismissed with no line of his since - then that fact."""
     from . import cardqueue, outbound
-    from .kinds import OWNER_ACTORS
     if (fact := read_card(store, tid, url)): return fact
     if not (c := _carded(url)): return ''
     tools, name = {a.get('tool') for a in c['actions']}, c.get('title') or c['type']
     mine = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (int(tid),)) if cardqueue._p(r).get('type') in tools]
     # ...NOR AFTER HIS NO (locked rule 5: nothing is put to him beside or after it; walk 42: he dismissed the Bluesky card, and the agent opened
     # bsky.app and handed him its sign-in for that same post): connected or not, the newest card of that service on the task, dismissed by him
-    if mine and mine[-1]['Status'] == 'rejected' and mine[-1].get('DecidedBy') in OWNER_ACTORS:
+    # with no line of his since (presspolicy.his_no) - his line after it is his new word
+    from .presspolicy import his_no
+    if mine and his_no(store, mine[-1]):
         return f"the owner dismissed the {name} card on this task - his no stands, and nothing of it is put to him, its sign-in neither"
     if not outbound.connect_fix(store, c['type']): return ''
     if any(cardqueue.handed(r) and r['Status'] in ('approved', 'edited') for r in mine): return ''

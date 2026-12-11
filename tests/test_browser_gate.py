@@ -1629,6 +1629,21 @@ class NothingAfterHisNo(unittest.TestCase):
         post()                                                   # ...a new card of its own: his no was about the one before
         self.assertNotIn('dismissed', bg.card_first(s, tid, 'https://bsky.app/login'))
 
+    def test_his_line_after_his_no_is_his_new_word(self):
+        """The replay of his social-posts task: he dismissed one LinkedIn card, then typed "can you post the mp4 in that folder now?" - and the
+        agent was refused LinkedIn's pages as "his no stands". His no was for THAT card; a line of his after it is his new word. A line of his
+        BEFORE the no lifts nothing (walk 42 kept)."""
+        from taskuary.general import USER_TYPE
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+        s.add_comment(tid, 'owner', USER_TYPE, 'post about the ledger portal on Bluesky')
+        rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'post on Bluesky',
+                            'DraftText': json.dumps({'action': 'run_tool', 'type': 'bluesky_post', 'text': 'The ledger portal is live.'})})
+        next_second(); s.decide_review(rid, 'rejected', None, 'owner')
+        self.assertIn('dismissed the Bluesky card', bg.card_first(s, tid, 'https://bsky.app/login'), 'his line before the no lifts nothing')
+        next_second(); s.add_comment(tid, 'owner', USER_TYPE, 'can you post the mp4 in that folder now?')
+        self.assertNotIn('dismissed', bg.card_first(s, tid, 'https://bsky.app/login'))
+
 
 def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
     """Both engines' eval round (a supplier registration, reviewed, a restart, then his Submit): the agent was told the address the press left -

@@ -1548,13 +1548,14 @@ def _advance(store, tid: int) -> None:
     tid = int(tid)
     if (id(store), tid) in _FILING: return               # ...one call filing a card of many rows: put once it is filed whole (filing)
     from . import pagestep
-    _promote(store, tid)
+    # ...the task's reviews whose card is not over, read once for the line (_promote) and for every card below: nothing between writes a review
+    by = {r['ReviewId']: r for r in store.card_reviews(f'rv.TaskId=? AND rv.ReviewId NOT IN ({SETTLED_RIDS}) ORDER BY rv.ReviewId', (tid, tid))}
+    _promote(store, tid, reviews=by)
     q = cardqueue.state(store, tid)
     if q['queued']: cardqueue.keep_queued(store, q)
     with store.lock:        # ...each card that is not over, its body read once (`b`)
         rows = {r['Key']: {**dict(r), 'b': json.loads(r['Body'] or '{}')} for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NULL", (tid,))}
         keys = {r['Key'] for r in store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))}
-    by = {r['ReviewId']: r for r in store.card_reviews(f'rv.TaskId=? AND rv.ReviewId NOT IN ({SETTLED_RIDS}) ORDER BY rv.ReviewId', (tid, tid))}
     # ...A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's card, in its bulk form - `batch` and how many it holds
     # (the deleted reader drew it so; the log drew the first row as a card of its own)
     _card = lambda rv: _card_of(rv, by.values())
@@ -1755,11 +1756,12 @@ def _requeued(store, tid: int, rid: int, was) -> None:
     if was and was.get('Held'): store.cx.execute('UPDATE chatlog SET Held=?, Boot=? WHERE TaskId=? AND Key=?', (was['Held'], was['Boot'], int(tid), f'r:{int(rid)}'))
 
 
-def _promote(store, tid: int, waits: dict | None = None) -> None:
+def _promote(store, tid: int, waits: dict | None = None, reviews: dict | None = None) -> None:
     """THE NEXT OF THE LINE COMES TO THE FOOT IN THE WRITE THAT SETTLED THE ONE BEFORE IT (locked rule 8: "appears at the bottom the moment the
     first is pressed or dismissed"; settle_rows), never a beat later by the worker - which runs this too. One kept that no longer waits (taken
     back, replaced, set aside by his line) was never on his screen and is never drawn (rule 10): its kept row goes. `waits`: a card row the
-    caller read under this lock and left pending (settle_rows) - the card that waits, not read again."""
+    caller read under this lock and left pending (settle_rows) - the card that waits, not read again; `reviews`: the task's reviews whose card is
+    not over, as the caller read them ({id: row}, _advance) - the line's are taken from it where it holds them all."""
     from . import cardqueue, cardrow
     from .proposals import written_past
     tid = int(tid)
@@ -1769,7 +1771,9 @@ def _promote(store, tid: int, waits: dict | None = None) -> None:
         past, waits = functools.cache(lambda: written_past(store, tid)), waits or cardrow.waiting(store, tid) or _land_waits(store, tid)
         of = {r['Id']: [int(x) for x in json.loads(r['Body'] or '{}').get('rids') or [r['Key'][2:]]] for r in qs}
         # ...the line's reviews in one read, never one a kept card: nothing here writes a review
-        every = {x['ReviewId']: x for x in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(al))})", al)} if (al := sorted({x for rs in of.values() for x in rs})) else {}
+        al = sorted({x for rs in of.values() for x in rs})
+        every = {x: reviews[x] for x in al} if reviews is not None and all(x in reviews for x in al) else \
+            {x['ReviewId']: x for x in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(al))})", al)} if al else {}
         for r in qs:
             rs = of[r['Id']]; by = {x: every[x] for x in rs if x in every}
             live = (rv := by.get(rs[0])) and rv['Status'] == 'pending' and cardqueue.in_line(rv) and rs[0] not in past()

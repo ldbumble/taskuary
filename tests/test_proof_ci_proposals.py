@@ -486,7 +486,9 @@ class ProposalTests(unittest.TestCase):
         rv = s.get_review(made[0]['reviewId'])
         self.assertEqual((rv['Kind'], rv['Status']), ('action', 'pending'))
         self.assertIn('DRAFT pull request', rv['Reason'])
-        self.assertTrue(any('PROPOSAL REFUSED' in c['Body'] for c in s.list_comments(tid)))
+        # ...the refusal is the caller's answer and an audit row - never a comment written on his task (audit-in-the-way, deletion 4)
+        self.assertEqual(s.list_comments(tid), [])
+        self.assertTrue(s._rows("SELECT 1 FROM audit WHERE Action='proposal_refused'"))
 
     def test_a_pull_request_card_says_what_it_opens_and_opens_what_it_said(self):
         """The card gallery, 2026-11-25: a PR card showed the agent's body alone - no title, repository or branch - and the press then opened it

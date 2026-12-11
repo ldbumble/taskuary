@@ -11,13 +11,10 @@ from fastapi.testclient import TestClient
 from taskuary import buttons, general, outbox, responder, server
 from taskuary.store import MemoryStore
 
-WRITERS = (('taskuary.outbox.draft_message', 'the outbox writer'),)
-
-
 def no_writer():
-    "Every side-model writer patched to fail the test the moment it is called."
+    "No model may be built to write in the agent's place: the only side writer (outbox.draft_message) is gone, and nothing builds one."
     st = ExitStack()
-    for path, who in WRITERS: st.enter_context(mock.patch(path, side_effect=AssertionError(f'{who} drafted in the agent\'s place')))
+    st.enter_context(mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('a side model drafted in the agent\'s place')))
     return st
 
 

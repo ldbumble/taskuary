@@ -17,7 +17,6 @@ Unknown actions, bad shapes and unpermitted actions are REFUSED and recorded - a
 proposal is never a partially-executed one.
 """
 import json, re, time
-from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from loguru import logger
 from .timewords import plural
 from . import buttons
@@ -373,29 +372,18 @@ def asks_of(p: dict) -> list:
     Other"): a question with no real choices is answered in his own words, in the box."""
     qs = (p or {}).get(ASKS)
     def one(q):
-        o, cs = _flat(q.get('other'))[:PICK_MAX], q.get('choices') if isinstance(q.get('choices'), list) else []
-        cs = [c for c in dict.fromkeys(_flat(c)[:PICK_MAX] for c in cs) if c and c != o][:6]
-        cs = sorted(cs, key=lambda c: c != _flat(q.get('recommend'))[:PICK_MAX])
+        o, cs = _flat(q.get('other')), q.get('choices') if isinstance(q.get('choices'), list) else []
+        cs = [c for c in dict.fromkeys(_flat(c) for c in cs) if c and c != o][:6]
+        cs = sorted(cs, key=lambda c: c != _flat(q.get('recommend')))
         # ...A QUESTION ANSWERED WITH A FILE (`file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one)
-        return {'question': _flat(q.get('question'))[:QUESTION_MAX], 'choices': cs, **({'other': o} if o and cs else {}), **({'file': True} if q.get('file') is True else {})}
+        return {'question': _flat(q.get('question')), 'choices': cs, **({'other': o} if o and cs else {}), **({'file': True} if q.get('file') is True else {})}
     return [one(q) for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and _flat(q.get('question'))]
 def _flat(x) -> str: return ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
 OTHER_SEP = ' - '
-# ...WHAT A QUESTIONS CARD HOLDS IS WHOLE (the real-AI walk, 2026-12-08: a choice cut at 80 characters mid-word - "...build the table fro" - stood
-# on the card, and the agent was answered the cut pick): over its length it is no card - its agent is answered the exact limit (locked rule 1)
-QUESTION_MAX, PICK_MAX = 300, 80
-def too_long(qs) -> str:
-    "What of ask_owner's `questions` is over its length, with the limit - '' when all fits."
-    for i, q in enumerate(q for q in qs if isinstance(q, dict)):
-        n = f'question {i + 1}' if len(qs) > 1 else 'the question'
-        if len(w := _flat(q.get('question'))) > QUESTION_MAX: return f"{n} is {len(w)} characters - a question is at most {QUESTION_MAX}"
-        for f, ws in (('choice', q.get('choices') if isinstance(q.get('choices'), list) else []), ('other', [q.get('other')]), ('recommend', [q.get('recommend')])):
-            for j, w in enumerate(map(_flat, ws)):
-                if len(w) > PICK_MAX: return f"{n}'s {f}{f' {j + 1}' if f == 'choice' else ''} is {len(w)} characters ({w[:40]!r}...) - each is at most {PICK_MAX}"
-    return ''
+# ...WHAT A QUESTIONS CARD HOLDS IS WHOLE, at any length - the card wraps it. QUESTION_MAX: what a question Taskuary itself words fits in
+QUESTION_MAX = 300
 def asks_card(question, qs) -> tuple:
     "(the card ask_owner's `questions` make, '') - or (None, what to give instead)."
-    if (over := too_long(qs)): return None, f'{over}; nothing was raised - say it within that'
     p = {'action': ASKS, ASKS: asks_of({ASKS: qs}), **({'title': t} if (t := ' '.join(str(question or '').split())[:200]) else {})}
     n = len(p[ASKS])
     if n < ASKS_MIN or n > ASKS_MAX or n != len(qs):
@@ -701,9 +689,6 @@ def validate(store, p: dict) -> tuple:
     # post himself): a card that cannot be pressed is never shown, and its agent is answered with what it lacks
     if is_post(p) and not str(p.get('text') or '').strip():
         return False, f"the {POSTS[p['type']]} post has no words, and a card with nothing to say cannot be pressed - give the post's words in `text`"
-    # ...NOR ONE WHOSE WORDS NAME A PICTURE IT DOES NOT CARRY (a replay, 2026-12-09: "chart.png" in the words, nothing on the card): the card's
-    # `media` is its one picture, so its agent is told the field to give, or the name to take out
-    if is_post(p) and (named := media_named(p.get('text'), [p.get('image')])): return False, media_fix(named)
     from . import trackers
     if (a == 'close_item' or p.get('type') in trackers.TYPES) and (why := trackers.check(p)): return False, why
     return True, words
@@ -717,19 +702,18 @@ def media_named(text, carried) -> list:
     have = {str(c).replace('\\', '/').rsplit('/', 1)[-1].lower() for c in carried or () if c}
     names = [(m[1] or m[2]).replace('\\', '/').rsplit('/', 1)[-1] for m in _MEDIA_NAME.finditer(_URL.sub(' ', str(text or '')))]
     return list(dict.fromkeys(n for n in names if n.lower() not in have))
-def media_fix(named: list) -> str:
-    return (f"its words name {', '.join(named)}, which the card does not carry - no card was raised. Give the picture as `media` (a post) or "
-            "`attach` (a letter), or take its name out of the words, and call again")
+def media_note(text, carried) -> str:
+    "The fact on a card whose words name a picture it does not carry (card.fact) - raised all the same, never checked at his press; '' for none."
+    return f"names {', '.join(named)}, not attached" if (named := media_named(text, carried)) else ''
 
 
 def collect(store, task_id: int, transcript: str, actor='agent', refused: list | None = None) -> list:
-    """Turn an agent's proposals into pending reviews. Returns what was queued; refusals are
-    recorded on the task so a refused proposal is visible, not silently dropped, and appended to `refused` for the caller's own words."""
+    """Turn an agent's proposals into pending reviews. Returns what was queued; a refusal is audited and appended to `refused` - the
+    caller's answer to its agent, never a comment on the task."""
     from . import landing                         # ...a git act is the landing card's buttons where the task has work to land
     def one(p):
         try: return None if landing.from_proposal(store, task_id, p) else queue(store, task_id, p, actor, refused)    # the card is the review
-        except ValueError as e:                   # ...said on the task, never dropped silently
-            store.add_comment(task_id, 'taskuary', 'agent', f"The {p.get('action')} proposal was not put on the card: {_said(e)}")
+        except ValueError as e:
             store.audit('task', task_id, 'proposal_refused', actor, detail={'action': p.get('action'), 'why': str(e)})
             if refused is not None: refused.append(str(e))
             return None
@@ -970,7 +954,6 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         how, told = presspolicy.answer(store, task_id, [{'kind': 'send_connector', 'what': what, 'key': gate.card_key(p)}], big=True)
         if how == 'dismissed': ok, why = False, told
     if not ok:
-        store.add_comment(task_id, actor, 'agent', f'PROPOSAL REFUSED ({p.get("action")}): {why}')
         store.audit('task', task_id, 'proposal_refused', actor, detail={'action': p.get('action'), 'why': why})
         if refused is not None: refused.append(why)
         return None
@@ -1006,7 +989,8 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     rid = store.add_review({'TaskId': task_id, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p), 'Reason': reason, 'NextStep': then or None})
     store.audit('review', rid, 'proposed', actor, detail={'action': p['action']})
     logger.info(f'task {task_id}: proposal queued - {p["action"]} (rv{rid})')
-    return {'reviewId': rid, 'action': p['action']}
+    from .card import fact
+    return {'reviewId': rid, 'action': p['action'], **(fact(store, rid, media_note(p.get('text'), [p.get('image')])) if is_post(p) else {})}
 
 
 # ── the close-out ────────────────────────────────────────────────────────────────────────

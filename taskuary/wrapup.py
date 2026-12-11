@@ -224,22 +224,6 @@ def addressee(store, task_id: int, to: str):
                   else f'nobody called "{to}" wrote on this task - the people on it: {names}. To write to someone else, use --draft with --to')
 
 
-# A REPLY TO SEVERAL PEOPLE ANSWERS THE NEWEST OF THEM (walk 28, A1: `to` [Erin, Gail, Ray] was read as one line, matched Erin, and "Thanks, Ray"
-# went To Erin alone, answering her first mail): the one whose newest message on the task is the newest is who it answers, the rest are copied
-def newest_of(store, task_id: int, tos: list) -> tuple:
-    "(the one of `tos` the reply answers - whose message is the newest on the task, the others' addresses to copy) - (None, why) for one nobody is."
-    at = {m['MessageId']: i for i, m in enumerate(store.list_messages(task_id))}
-    hits = []
-    for x in tos:
-        m, why = addressee(store, task_id, x)
-        if not m and '@' not in str(x): return None, why
-        hits.append((x, m))
-    on = [h for h in hits if h[1]]
-    if not on: return tos[0], [str(x) for x in tos[1:]]
-    first = max(on, key=lambda h: at.get(h[1]['MessageId'], -1))
-    return first[0], [str(m.get('FromEmail') or x) if m else str(x) for x, m in hits if (x, m) is not first]
-
-
 def by_email(store, rid: int, actor: str = 'owner') -> dict:
     """THE SAME CARD, BY EMAIL (HIPAA walk 6, H7: a reply to Gail stood on her chat line, which cannot carry its three files, and "Reply by
     email with the file" opened another feature that threw the words, the files and the person away): a reply waiting on a chat line is
@@ -475,18 +459,16 @@ def _addrs(v) -> list | None:
     return out
 
 
-# A LETTER WITH A BLANK LEFT TO FILL IS NO CARD (the recorded walk, 2026-11-11: a reply filed for the owner's Send read "Hi [NAME FROM ACCOUNT
-# PAGE]" - one press from going out so). The slots blanks.py finds, the one rule the draft box marks too: refused here, at the raise.
+# A LETTER WITH A BLANK LEFT TO FILL, OR ONLY ITS FRAME, IS RAISED WITH THAT SAID ON ITS CARD (a fact, never a refusal): the slots blanks.py
+# finds, the one rule the draft box marks too
 def blank_why(text, store=None) -> str:
-    "'' or what to tell the agent whose letter still holds a blank, or holds no words but its frame: what it can do next."
+    "'' or the fact of a letter that still holds a blank, or holds no words but its frame - for its card."
     from .blanks import find
-    b = find(text)
-    if b: return f"the letter still has a blank left to fill ({', '.join(b[:3])}) - nothing was set up; a letter with it filled is."
-    return ("the letter holds only its greeting and sign-off - there is no message in it yet, so nothing was set up."
-            ) if store is not None and not message_of(store, text) else ''
+    if (b := find(text)): return f"the letter still has a blank to fill: {', '.join(b[:3])}"
+    return 'the letter holds only its greeting and sign-off - no message yet' if store is not None and not message_of(store, text) else ''
 
 
-# ...AND A LETTER THAT IS ONLY ITS FRAME IS NO CARD (walk 14, 2026-11-24: "Hi Erin,\n\nAlex Doyle" was saved and answered "the card shows its
+# ...ITS FRAME (walk 14, 2026-11-24: "Hi Erin,\n\nAlex Doyle" was saved and answered "the card shows its
 # words"). By shape, not words: the sign-off the app itself knows - his name and saved signature, a closing line ending in a comma above it
 # (responder.strip_signoff) - and a greeting, one short first line ending in a comma. Nothing left is no message.
 def message_of(store, text) -> str:
@@ -529,21 +511,19 @@ def not_answered_here(store, task_id: int, mid) -> str:
     return ''
 
 
-# A LETTER TO SOMEONE ANOTHER TASK OWES ITS ANSWER IS THAT TASK'S CARD, BY WHATEVER KIND IT IS ASKED (the walk, 2026-12-10: refused a reply to a
-# mail that is a task of its own - "an email to them from this task is kind email with `to`" - his opening task's agent raised the email, and
-# two letters to one sender waited on two tasks): ONE answer for a reply to the mail (`m`) and an email to its sender alone (`to`, slots.draft)
-def theirs(store, task_id: int, m: dict = None, to: str = '') -> dict:
-    "{} unless message `m`, or the newest mail from `to` that no answer of his followed, is on another task - then its refusal: where, and the way on."
+# A LETTER TO SOMEONE ANOTHER TASK OWES ITS ANSWER IS RAISED HERE, THAT TASK SAID ON ITS CARD (a fact, never a refusal): ONE line for a reply to
+# the mail (`m`) and an email to its sender alone (`to`, slots.draft)
+def theirs(store, task_id: int, m: dict = None, to: str = '') -> str:
+    "'' unless message `m`, or the newest mail from `to` that no answer of his followed, is on another live task - then that fact, for the card."
     from .store import task_ref
     from .workstreams import of_task
     if m is None:
         ts = [t['TaskId'] for t in store.live_tasks_from_sender(to)]
-        if int(task_id) in ts: return {}                       # ...their mail is on this task too: its own reply road answers them
+        if int(task_id) in ts: return ''                       # ...their mail is on this task too: its own reply road answers them
         m = next((x for t in ts if of_task(store, t) == of_task(store, task_id) and (x := store.last_inbound_on_task(t))
                   and str(x.get('FromEmail') or '').lower() == to and not answered_elsewhere(store, x, t)), None)
-    if not m or m['TaskId'] == int(task_id): return {}
-    return {'ok': False, 'why': f"m{m['MessageId']} is on {task_ref(m['TaskId'])}, not this task, and a letter to its sender is that task's card - nothing was saved",
-            'fix': f"add_to_task with task {task_ref(m['TaskId'])} hands its agent your words"}
+    if not m or not m.get('TaskId') or m['TaskId'] == int(task_id) or (store.get_task(m['TaskId']) or {}).get('Status') in ('done', 'dropped'): return ''
+    return f"{task_ref(m['TaskId'])} also owes them an answer"
 
 
 PLACE_MAX = 30.                 # seconds a reply waits for triage to place the mail it answers (arrivals land, then are read: seconds)
@@ -572,7 +552,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     person"): `answers` - the mail it replies to, an earlier one included; `only` - that mail's sender alone; `cc` - who else is copied, ON
     TOP of the thread's own (with `only`: those alone), an address not on the thread said so on the card; `why` - its note to him, drawn on the card.
     `mailbox`: the From the agent named - checked as an email's is (slots.from_box), and a reply leaves from where its mail came in."""
-    text, note = str(text or '').strip(), ' '.join(str(why or '').split())
+    text, note, facts = str(text or '').strip(), ' '.join(str(why or '').split()), []
     if not text and files:
         rv = store.pending_review(task_id, 'draft_reply', live_only=False) or store.pending_review(task_id, 'draft', live_only=False)
         if not rv: return {'ok': False, 'why': 'there is no pending reply to attach to - save one with --reply first'}
@@ -581,7 +561,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
                                         'again with its words and the file: that is a card of its own, beside his.'}
         return {'ok': True, 'review_id': rv['ReviewId'], **_told(store, rv['ReviewId'], attach_files(store, rv['ReviewId'], files, agent))}
     if not text: return {'ok': False, 'why': "no reply text - put the letter's words in the reply and save it again"}
-    if (why := blank_why(text, store)): return {'ok': False, 'why': why}
+    facts.append(blank_why(text, store))
     # THE SAME LETTER TWICE IS A MISTAKE, never a new draft: a resumed session saved its first session's reply again after the
     # owner had sent it, and it went back on the table aimed at the sender's "Thanks!" (2026-10-16) - one press from a resend
     if (sent := already_sent(store, task_id, text)):
@@ -595,7 +575,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         try: joined(store, task_id, answers)
         except Walled as e: return {'ok': False, 'why': str(e)}
         if (why := not_answered_here(store, task_id, answers)): return {'ok': False, 'why': why}
-        if (no := theirs(store, task_id, store.get_message(answers))): return no
+        facts.append(theirs(store, task_id, store.get_message(answers)))
     held = store.held_review(task_id) or {}
     # A LETTER TO SOMEONE NAMED, WITH NOBODY ON THE TASK TO ANSWER, IS A NEW EMAIL TO THEM (walk 34: "draft the email to Grainco" on an idea's
     # task - no thread - was kept as a hidden result under "agent done"): one email card for his press, its To found or left for him to fill
@@ -623,10 +603,9 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
             return {'ok': False, 'why': f"{len(waiting)} people wait on this task ({', '.join(f'{n} <{a}>' if n and '@' in a else n or a for a, n, *_ in waiting)}) "
                                         "- say whom this answers as `to`; nothing was saved"}
         mid = reply_target(store, task_id, heard=True) or held.get('MessageId')
-    # ...and a machine reads no reply (NOTICE): refused at the door, saying what to do instead - nothing is kept as a result, the write-up is
-    # the agent's own last words to the owner
+    # ...and a machine reads no reply: said on the card, his press is his to make
     if mid and nobody_waiting(store, mid):
-        return {'ok': False, 'no_reply': True, 'why': f'{NOTICE} Nothing was saved.'}
+        facts.append(f"{(store.get_message(mid) or {}).get('FromEmail') or 'its sender'} is an automated sender - nobody may read a reply")
     # ...AND A `from` IS NEVER DROPPED IN SILENCE (walk 25: a reply "from" another profile's mailbox answered ok, its card said no From, and
     # the agent told him it went from there): the one check an email's From gets, then the fact of where a reply leaves from
     move = ''
@@ -658,20 +637,15 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         from . import session_artifacts
         art = session_artifacts.result(store, task_id, text, agent)
         store.add_comment(task_id, agent, 'agent', f'{agent} saved its answer on the task as the result - nobody is waiting on a reply, so nothing will be sent.')
-        # ...and what the agent reads back says so as a fact to act on, never a refusal to tell the owner about
         return {'ok': True, 'saved': 'result', 'artifact_id': art.get('ArtifactId'),
-                'says': f"{OWN_ASK} Your words are kept as the task's result, shown in the chat - nothing failed, so say nothing about saving "
-                        "them. A letter for someone is a new email: saved again with `to` (who it goes to), it is a card for his Send.",
+                'says': f"{OWN_ASK} Your words are kept as the task's result, shown in the chat. A letter for someone is a new email: saved again "
+                        "with `to` (who it goes to), it is a card for his Send.",
                 'not_attached': [f'{n}: nobody is waiting on a reply, so there is nothing to attach it to' for n, *_ in files or []]}
     sent = answered_by_work(store, task_id, mid)
+    # ...and another letter to it, unasked, is raised as the follow-up it is, that fact on its card
     if sent and not (follow_up or owner_asked_since(store, task_id, sent.get('DecidedAt'))):
         from .continuity import clock, sent_to
-        to, at = sent_to(store, sent), clock(sent.get('DecidedAt'))
-        store.add_comment(task_id, agent, 'agent', f'{agent} tried to save another reply to {to}, but yours went at {at} and nothing new came from them since - '
-                                                   'nothing was put on the table.')
-        return {'ok': False, 'already_answered': True, 'review_id': sent['ReviewId'],
-                'why': f'a reply to {to} already went at {at}, and nothing new has come from them since - nothing was saved. '
-                       '`taskuary --follow-up --reply "<text>"` saves another, on the owner\'s ask.'}
+        facts.append(f"a reply to {sent_to(store, sent)} already went at {clock(sent.get('DecidedAt'))}; nothing new from them since")
     # an EARLIER SESSION'S draft is not rewritten into this one: it is closed as superseded, its words kept, and this is a new review
     sid = str(sid or _sid_now(store, task_id) or '') or None
     if sid and held and stale_draft(store, held, sid): supersede(store, held, agent); held = {}
@@ -781,7 +755,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
             **({'replaced_the_owners_version': str(typed(mine) or mine.get('DraftText') or '')} if mine else {}),
             **({'recipients': {'to': env.get('to') or [], 'cc': env.get('cc') or []}} if env else {}),
             **({'new_on_thread': new} if new else {}),
-            **({'people': many} if len(many) > 1 else {}), **att}
+            **({'people': many} if len(many) > 1 else {}), **att, **cards.fact(store, rid, *facts)}
 
 
 # ── the cheap ending ────────────────────────────────────────────────────────────────────

@@ -577,6 +577,9 @@ def review_connect(store, r: dict, memo: dict = None) -> dict | None:
         if not k and p.get('action') == 'run_tool' and str(p.get('connector_id') or '').isdigit():
             c = store.get_connector(int(p['connector_id'])) or {}
             k = None if c.get('Active') else str(c.get('Type') or '').lower() or None
+    elif p.get('kind') == 'calendar' and p.get('connect'):        # ...a meeting raised while its calendar could not write
+        from .calwrite import connect_of
+        return connect_of(store, p)
     # ...a bare review row (rv.*) carries no Channel: the mail it answers says it
     else:
         from .continuity import answers

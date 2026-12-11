@@ -2,7 +2,7 @@ FLOW RULES - an agent workflow's work is "flow": an ordered list of steps that c
   {"id": "s1", "kind": "source", "label": "<short name>", "type": "<a catalog type>", ...exactly the keys the catalog lists for it}
   {"id": "s2", "kind": "ai", "label": "...", "prompt": "<the judgement, reading {{s1}}>", "output": "text|yes_no|fields", "fields": ["..."]}
   {"id": "s3", "kind": "task", "label": "...", "title": "...", "summary": "...", "assignee": "agent" when an agent works it, else left out}
-  {"id": "s4", "kind": "draft", "label": "...", "channel": "email", "to": "<address>", "about": "...", "subject": "..."}
+  {"id": "s4", "kind": "draft", "label": "...", "channel": "email", "to": "<address>", "about": "<the email's words, or {{s2}} for an ai step's>", "subject": "..."}
   {"id": "s5", "kind": "agent", "label": "...", "prompt": "<what the agent does with what the steps found>"}
 - Every read or write a catalog type can do is a "source" step with a REAL query, object or path: peek at the schema, never guess. Use only types whose ready flag is true.
 - "ai" only where a judgement, a summary or a draft is needed. When a later step depends on it, its output is yes_no or fields.

@@ -53,7 +53,7 @@ def test_a_reply_saved_anyway_reads_back_as_a_fact_never_a_refusal():
     s = MemoryStore(); tid = own_task(s)
     with mock.patch.object(wrapup, 'REFRESH', None): out = wrapup.agent_reply(s, tid, 'Exports tidied; three files renamed.', 'coding')
     assert out['ok'] and out['saved'] == 'result' and out['says'].startswith(wrapup.OWN_ASK)
-    assert 'refused' not in out['says'] and s.list_reviews('pending') == []
+    assert 'refused' not in out['says'] and 'say nothing' not in out['says'] and s.list_reviews('pending') == []   # a fact, never how to behave
 
 
 def test_a_letter_to_someone_named_with_nobody_to_answer_is_an_email_card():
@@ -90,15 +90,18 @@ def notice_task(s, kind='coding'):
 
 def test_an_automated_notice_has_nobody_to_reply_to_on_every_road():
     """The owner, 2026-11-10: "it's replying to a no reply email ... github emails are not supposed to be respodned to". The agent is told
-    so, the reply tools are not offered, a reply asked for at the door is refused with what to do instead, and a person who writes on the
+    so, the reply tools are not offered, a reply raised anyway says so on its card, and a person who writes on the
     thread is still the one answered."""
     s = MemoryStore(); tid, gen = notice_task(s), notice_task(s, 'general')
     assert wrapup.no_correspondent(s, tid) and wrapup.nobody_line(s, tid) == wrapup.NOTICE
     with mock.patch('taskuary.origin.of_task', return_value=('trusted', 'the code host the owner set up')):     # its notices are the owner's own
         assert wrapup.NOTICE in terminal.seed_text(s, tid, 'fix the build')
         assert wrapup.NOTICE in general._prompt(s, gen)[0]
+    # ...and a reply the agent writes there anyway is its card, the fact on it: the press is his
     with mock.patch.object(wrapup, 'REFRESH', None): out = wrapup.agent_reply(s, tid, 'Fixed the import test; CI is green.', 'coding')
-    assert not out['ok'] and out['why'].startswith(wrapup.NOTICE) and s.list_reviews('pending') == []
+    fact = 'notifications@codehost.example is an automated sender - nobody may read a reply'
+    assert out['ok'] and out['on_card'] == [fact] and s.get_review(out['review_id'])['Reason'].endswith(fact), out
+    s.decide_review(out['review_id'], 'rejected', None, 'owner')
     names = lambda t: {x['name'] for x in c.post(f'/api/mcp?task={t}', headers=hdr(t),
                                                 json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).json()['result']['tools']}
     with mock.patch.object(server, 'store', s): assert 'reply_not_needed' not in names(tid)

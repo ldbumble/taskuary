@@ -285,7 +285,8 @@ def test_a_session_never_files_its_letter_as_the_owners_own(s):
     post = lambda **b: TestClient(server.app).post('/api/agent/draft', json={'task_id': tid, 'to': 'paula@northwind.example', **b}, headers=mine).json()
     with mock.patch.object(server, 'store', s):
         blank = post(text='Paula, please wire it to [ACCOUNT] today.', agent='owner')
-        assert not blank.get('ok') and not s._rows("SELECT 1 FROM review WHERE TaskId=?", (tid,)), 'a blank left to fill is no letter, whoever it says wrote it'
+        assert 'blank to fill: [ACCOUNT]' in s.get_review(blank['review_id'])['Reason'], 'an agent\'s checks run on it, whoever it says wrote it'
+        s.decide_review(blank['review_id'], 'rejected', None, 'owner')
         for who in ('owner', 'Owner', ' owner ', 'routine'):
             out = post(text='Paula, tab 1 is fine as it stands.', agent=who)
             rv = s.get_review(out['review_id'])
@@ -845,12 +846,14 @@ def test_an_address_he_gave_in_his_memory_is_no_guess(s):
     assert out['ok'], out
 
 
-def test_an_address_made_from_a_name_whose_person_writes_from_another_is_refused_with_theirs(s):
+def test_an_address_made_from_a_name_whose_person_writes_from_another_is_a_marked_guess_with_theirs_on_the_card(s):
     """Walk 5, 2026-11-22: the agent put gail.moreno@ on a Send card 20 seconds after Gail wrote from gail@ - it called it a guess in its answer
-    and passed none as guessed. Her own address is the one to use; someone new at the company is still drafted to."""
+    and passed none as guessed. It was then refused; now the card stands, the address marked a guess and her own address said on it."""
     tid = typed(s, FOUR[:1])
     s.add_message({'TaskId': tid, 'ExternalId': 'g-w5', 'Channel': 'email', 'Subject': 'Budget', 'FromName': 'Gail Moreno',
                    'FromEmail': 'gail@northwind.example', 'SentAt': '2026-11-22 08:00:00', 'BodyText': 'Can you send the total?', 'Status': 'routed'})
     out = slots.draft(s, tid, 'Hi Gail - 34.75 hours.', to='gail.moreno@northwind.example')
-    assert out['ok'] is False and 'gail@northwind.example' in out['why']
+    why = s.get_review(out['review_id'])['Reason']
+    assert out['ok'] and out['on_card'] == ['Gail Moreno writes from gail@northwind.example'], out
+    assert 'guessed, check before Send: gail.moreno@northwind.example' in why and why.endswith('Gail Moreno writes from gail@northwind.example')
     assert slots.draft(s, tid, 'Hi Omar - welcome aboard.', to='omar.keller@northwind.example')['ok'] is True

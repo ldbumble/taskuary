@@ -8,7 +8,6 @@ Nothing else moves: the task stays where it is in Tasks, nothing is sent, nobody
 """
 from datetime import datetime
 
-CLOSED = ('done', 'dropped')
 WHAT_CHARS = 300
 TURN = "TASKUARY: the check-back you set on this task is due - {what}."
 
@@ -24,12 +23,13 @@ def of_task(task) -> dict | None:
 
 def set_check(store, tid: int, when, what, actor: str = 'agent') -> dict:
     """Schedule it - `when` read as Remind me reads a day ('tomorrow 9am', 'in 2 days', '2026-11-12', 'in 3 hours'). A new one replaces the
-    one waiting. Raises ValueError, said to the agent, for a time it cannot read, one gone, no `what`, or a closed task."""
+    one waiting. Raises ValueError, said to the agent, for a time it cannot read, one gone, no `what`, or a task let go - one done takes it,
+    and comes back for it (due)."""
     from . import remind
     from .redact import secrets as scrub
     t = store.get_task(int(tid))
     if not t: raise ValueError('no such task')
-    if t.get('Status') in CLOSED: raise ValueError('this task is closed - a check-back would wake nobody')
+    if t.get('Status') == 'dropped': raise ValueError('this task was let go - a check-back would wake nobody')
     w = ' '.join(str(what or '').split())[:WHAT_CHARS]
     if not w: raise ValueError('say what to verify - "the refund cleared on the card", "Erin Blake answered the invite"')
     if scrub(w) != w: raise ValueError('the note carries something secret - say what to check, not the login')

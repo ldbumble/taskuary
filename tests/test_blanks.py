@@ -1,5 +1,5 @@
-"""A blank left in a draft (the owner, 2026-10-30): an agent's letter holding a slot like "[REASON]" is refused at its raise (wrapup.blank_why),
-so no card ever shows one - and what the owner typed himself goes as he left it, with no second press. Only template slots count, never the
+"""A blank left in a draft (the owner, 2026-10-30): an agent's letter holding a slot like "[REASON]" is raised with the blank said on its card
+(wrapup.blank_why) - and what the owner typed himself goes as he left it, with no second press. Only template slots count, never the
 brackets real mail carries. The edge cases are shared with the draft box's own marks (website/test/blanks.test.mjs)."""
 import json, unittest
 from taskuary import card
@@ -39,21 +39,22 @@ def _sent(seen):
 
 class DoorTests(unittest.TestCase):
     def test_what_he_sends_goes_as_he_left_it_blank_and_all(self):
-        # the ruling, 2026-11-27: one card, one press - no "Send anyway" second step; a blank is refused at the agent's raise, not at his press
+        # the ruling, 2026-11-27: one card, one press - no "Send anyway" second step; a blank is said on the agent's card, never asked again at his press
         s, seen = MemoryStore(), []
         _tid, rid = _reply(s, 'The review is in [ROOM]. I will confirm by ___.')
         with _sent(seen): out = verdicts.decide(s, s.get_review(rid), 'approve')
         self.assertTrue(out['ok'], out)
         self.assertEqual(seen, ['The review is in [ROOM]. I will confirm by ___.'])
 
-    def test_the_agents_letter_with_a_blank_is_refused_at_the_raise_with_the_fix(self):
+    def test_the_agents_letter_with_a_blank_is_raised_with_the_blank_on_its_card(self):
         from taskuary import slots, wrapup
         s = MemoryStore()
         tid, _rid = _reply(s, 'x')
         out = wrapup.agent_reply(s, tid, 'Hi Erin, I moved it to {{day}}.', 'assistant')
-        self.assertFalse(out['ok']); self.assertIn('{{day}}', out['why'])
+        self.assertEqual(out['on_card'], ['the letter still has a blank to fill: {{day}}'])
+        self.assertIn('{{day}}', s.get_review(out['review_id'])['Reason'])
         out = slots.draft(s, tid, 'Hi Erin, the room is [ROOM].', to='erin@northwind.example', subject='Friday', agent='assistant')
-        self.assertFalse(out['ok']); self.assertIn('[ROOM]', out['why'])
+        self.assertTrue(out['ok']); self.assertIn('blank to fill: [ROOM]', s.get_review(out['review_id'])['Reason'])
 
 
 def server_client(): return TestClient(server.app)

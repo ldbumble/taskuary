@@ -6565,9 +6565,8 @@ class AgentNewTaskBody(BaseModel): task_id: int; title: str = ''; ask: str = '';
 def agent_new_task(body: AgentNewTaskBody, request: Request):
     """The new_task tool: a separate job the owner asked for on this task, made a task of its own and started at once (the owner, 2026-11-17:
     "I think it should be able to create new task from the agent"). It is the owner's own work - made as New makes it, started by the task
-    page's own dispatch door - so nothing is held for a press: nothing leaves. Never from a stranger's task; on one the owner never spoke on, a
-    card for his press."""
-    from . import general, origin
+    page's own dispatch door - so nothing is held for a press: nothing leaves. Never from a stranger's task."""
+    from . import origin
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     if origin.stranger(store, body.task_id):
@@ -6577,17 +6576,6 @@ def agent_new_task(body: AgentNewTaskBody, request: Request):
     if not title or not ask: raise HTTPException(422, 'give `title` (a line) and `ask` (the whole brief) - nothing was started')
     kind = str(body.kind or 'general').strip().lower()
     if kind not in task_kinds.AGENT: raise HTTPException(422, f'`kind` is general or coding, not {kind!r} - nothing was started')
-    # ...ON A TASK HE NEVER SPOKE ON, ONE CARD: "Start <title> as its own task" (the owner, 2026-11-25: "it should find a way around it") -
-    # it was a refusal the agent could only turn into words; his press makes it and starts it (new_task_from), the same road as this one
-    if not general.owner_spoke(store, body.task_id):
-        from . import proposals
-        from .selfclose import CARD_TAIL
-        p = {'action': 'start_task', 'title': title, 'ask': ask, 'kind': kind, **({'repo': body.repo} if body.repo else {}),
-             **({'model': body.model} if body.model else {})}
-        q = proposals.queue(store, body.task_id, p, 'taskuary', refused=(miss := []))
-        if not q: raise HTTPException(422, f"not started: {miss[0] if miss else 'it was not put to him'}")
-        return {'ok': True, 'queued': True, 'review': q['reviewId'], 'started': False,
-                'next': f'Not started: the owner has not asked for new work on this task. Starting "{title}": {CARD_TAIL}'}
     return new_task_from(body.task_id, title, ask, kind, body.model, body.repo, body.agent)
 
 
@@ -6603,14 +6591,9 @@ def new_task_from(from_tid: int, title: str, ask: str, kind: str = 'general', mo
         if new and (general.history(store, new) or general.starting(store, new) or getattr(hub_term.session_for(new), 'alive', False)):
             return {'ok': True, 'task': task_ref(new), 'title': title, 'already': True, 'started': True,
                     'next': f'{task_ref(new)} was already started from here and is working on it - nothing new was made'}
-        # ...AND THE SAME WORK ALREADY OPEN ELSEWHERE IS THAT TASK (the owner's live app 2026-11-18): the ask arrives as a message does - triage
-        # reads whether an open task is it (ingest.arrive_words), and its agent hears it there in Taskuary's words, never a line in his name
+        # ...the same work already open elsewhere is a fact in the answer, never a road away from the ask: the task is made and started
         from . import ingest
-        if not new and (same := (ingest.arrive_words(store, f'{title}. {ask}', 'taskuary', ACTOR, skip={from_tid},
-                                                     said=f'From {task_ref(from_tid)}: {ask}') or {}).get('tid')):
-            store.add_comment(from_tid, agent, 'agent', f'Handed to {task_ref(same)}, which is already that work: {title}')
-            return {'ok': True, 'task': task_ref(same), 'title': title, 'already': True, 'started': True,
-                    'next': f'{task_ref(same)} is already that same work - its agent was told; nothing new was made'}
+        same = None if new else ingest.same_work(store, f'{title}. {ask}', 'Taskuary, for the agent of another task', skip={from_tid})
         made = not new
         if made:
             # ...the owner's ask, made at the door they asked from - the task they spoke on's ("agent" is no door: the Assistant named it one)
@@ -6620,7 +6603,7 @@ def new_task_from(from_tid: int, title: str, ask: str, kind: str = 'general', mo
             from . import selfclose
             selfclose.claim(store, new, ACTOR)           # the owner's own work: its agent never closes it by itself
             store.audit('task', new, 'create', agent, detail={'from_task': from_tid, 'title': title})
-    out = {'ok': True, 'task': task_ref(new), 'title': title, 'kind': kind}
+    out = {'ok': True, 'task': task_ref(new), 'title': title, 'kind': kind, **({'same_work': f'{task_ref(same)} looks like the same work'} if same else {})}
     # ...a checkout named for what is not a coding task (developer mode off made it general) is said dropped, never silently
     if repo and kind != 'coding': out['repo_not_set'] = f'{repo} was not set: {task_ref(new)} is a general task, which works in no checkout'
     if repo and kind == 'coding':
@@ -6647,7 +6630,6 @@ def _start_new_task(new: int, kind: str, ask: str, model: str) -> dict:
     return {'started': bool(got.get('started') or got.get('existing')), 'next': f'{task_ref(new)} is working on it'}
 
 class AgentRememberBody(BaseModel): task_id: int; note: str = ''; subject: str = ''; about: str = ''; signature: bool = False; agent: str = 'agent'
-AGENT_KEEPS = 5          # new memory lines one task's agent may write in a day; a correction (a subject already kept) adds none and is always taken
 
 @app.post('/api/agent/remember')
 def agent_remember(body: AgentRememberBody, request: Request):
@@ -6667,11 +6649,6 @@ def agent_remember(body: AgentRememberBody, request: Request):
     if not general.his_turn(store, body.task_id):
         raise HTTPException(422, "not kept: this turn began from someone else's message, not the owner's words, and only what he says or does "
                                  "goes into his memory. Carry on with the task.")
-    # ...and A TASK'S CHAT IS NOT A DIARY (the owner, 2026-11-14: "be careful not to make the memory file too big"): a few facts a day from
-    # one task, counted by its own audit rows - past that it is chatter, and the line is not written
-    from datetime import timedelta
-    since = (datetime.now() - timedelta(days=1)).isoformat(sep=' ', timespec='seconds')
-    kept = store._one("SELECT COUNT(*) n FROM audit WHERE EntityType='task' AND EntityId=? AND Action='agent_remembered' AND CreatedAt>=?", (body.task_id, since))
     # ...HOW HE SIGNS IS HIS TO SET (red team round 4): on an agent's word alone the line under every email he sends changed with no press - it
     # waits as one card, and his Approve sets it (signatures.keep)
     if body.signature:
@@ -6681,10 +6658,6 @@ def agent_remember(body: AgentRememberBody, request: Request):
                                                      'why': 'how you sign, as you said it in this chat'}, f'agent:{body.agent}', refused=miss):
             raise HTTPException(422, miss[0] if miss else 'not kept as the signature')
         return {'ok': True, 'signature': True, 'says': "Held for the owner's press as one card: his Approve makes it the signature under every email. Carry on."}
-    known = any(memory.subject_of(r['Subject']) == memory.subject_of(body.subject) for r in memory.rows(store, memory.SAID))
-    if int((kept or {}).get('n') or 0) >= AGENT_KEEPS and not known and not memory.has_said(store, body.note):
-        raise HTTPException(422, f"not kept: {AGENT_KEEPS} facts from this task are in the owner's memory since yesterday, and it holds only what "
-                                 "changes how future work is handled. Carry on with the task; a fact that corrects one of them is kept under its subject.")
     try: r = memory.remember(store, body.note, body.subject, body.about, actor=f'agent:{body.agent}')
     except ValueError as e: raise HTTPException(422, str(e))
     if not r.get('already'): store.audit('task', body.task_id, 'agent_remembered', body.agent, 'agent', {'line': r['text'][:400], 'subject': r.get('subject'), 'replaced': r.get('replaced')})

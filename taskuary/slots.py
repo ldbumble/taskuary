@@ -10,6 +10,7 @@ agent_reply, the close-out redirect) reads draft kinds, so a slot can never be m
 """
 import json
 import re
+from . import card as cards
 from .card import UNSENT, sent as card_sent
 from email.utils import parseaddr
 from .timewords import plural
@@ -204,7 +205,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     # ask what should i reply?"): nothing is filed, and the agent is told its two ways on
     if not text: return {'ok': False, 'why': NO_WORDS}
     from .wrapup import blank_why, theirs
-    if agent != 'owner' and (why := blank_why(text, store)): return {'ok': False, 'why': why}       # a blank left to fill is no letter (wrapup.blanks)
+    facts = [blank_why(text, store)] if agent != 'owner' else []
     mailbox = str(mailbox or '').strip()
     if mailbox:
         if channel != 'email': return {'ok': False, 'why': f'{channel} has no From - only an email leaves from a mailbox'}
@@ -250,35 +251,23 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         if channel == 'email' and '@' in to and not is_address(to):
             return {'ok': False, 'why': f"{to} is not an email address - `to` is a list of them, one to an entry. Nothing was drafted."}
     want = ' '.join(str(to or '').split()).casefold()
-    if channel == 'email' and agent != 'owner' and (no := theirs(store, tid, to=want)): return no
-    # A GUESS WHERE HIS MAIL KNOWS THE COMPANY IS NOT MADE (the owner, 2026-11-17: an email to a made-up address at a bank bounced while the
-    # bank's contact had written three months before - "give it tool to search emails"): refused before anything stands, with the people at
-    # that company his mail knows, so the agent drafts to one of them or asks him. A company his mail never saw still takes a marked guess
-    # ...and one his mail knows is no guess, whatever the agent called it: it was refused for the others at its company, itself unlisted
-    # ...AND NEVER A GO-BETWEEN (a walk, 2026-11-18): refused a guessed accounts-payable mailbox, told "draft to the one this is for", the
-    # agent sent the payment note to the colleague who had shared a vendor sheet, "as the route to AP". Who it is for, or the one question
+    facts += [theirs(store, tid, to=want)] if channel == 'email' and agent != 'owner' else []
+    # AN ADDRESS HIS MAIL DOES NOT KNOW IS RAISED AS A MARKED GUESS, WHAT HIS MAIL DOES KNOW SAID ON ITS CARD (a fact, never a refusal): the person
+    # whose name the address spells writing from another one (structure, never meaning), or who writes from its company
     if channel == 'email' and agent != 'owner':
         from .people import at_domain, said_by_owner
         his = said_by_owner(store, tid)
-        # ...EVERY ADDRESS ON IT, called a guess or not (walk 5, 2026-11-22: the agent wrote "I guessed her address" in its answer and passed none as
-        # guessed - gail.moreno@ stood on a Send card 20 seconds after Gail wrote from gail@): one his mail never saw, at a company it knows
-        # - is refused where that PERSON writes from another address: their name is the address's own words (structure, never meaning)
-        for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc, *bcc]) if '@' in a and a not in guessed and a not in his]:
-            known = at_domain(store, g.rpartition('@')[2])
-            if g in {a.lower() for a, _ in known}: continue
-            local = set(re.findall(r'[a-z]+', g.partition('@')[0]))
-            same = next(((a, n) for a, n in known if n and (ws := set(re.findall(r'[a-z]+', n.lower()))) and len(ws) > 1 and ws <= local), None)
-            if same: return {'ok': False, 'why': f"{g} is in none of the owner's mail, and {same[1]} writes from {same[0]} - draft to that address, "
-                                                  'or ask the owner in one question if this is someone else. Nothing was drafted.'}
         for g in [a for a in dict.fromkeys(guessed) if '@' in a]:
             if g in his: guessed = [a for a in guessed if a != g]; continue        # ...an address he gave is no guess (people.owner_lines)
             known = at_domain(store, g.rpartition('@')[2])
             if g in {a.lower() for a, _ in known}: guessed = [a for a in guessed if a != g]; continue
-            if known: return {'ok': False, 'why': f"{g} is your guess, and the owner's mail knows {g.rpartition('@')[2]}: "
-                                                    + ', '.join(f'{a} ({n})' if n else a for a, n in known[:5])
-                                                    + ' - draft to one of them only where their mail shows this is theirs (search_messages and '
-                                                      'person tell you who each is), never one as a go-between; else ask the owner in one '
-                                                      f'question with {g} as the answer you recommend. Nothing was drafted.'}
+            if known: facts.append(', '.join(f'{n} <{a}>' if n else a for a, n in known[:5]) + f" write{'s' if len(known) == 1 else ''} from {g.rpartition('@')[2]}")
+        for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc, *bcc]) if '@' in a and a not in guessed and a not in his]:
+            known = at_domain(store, g.rpartition('@')[2])
+            if g in {a.lower() for a, _ in known}: continue
+            local = set(re.findall(r'[a-z]+', g.partition('@')[0]))
+            if same := next(((a, n) for a, n in known if n and (ws := set(re.findall(r'[a-z]+', n.lower()))) and len(ws) > 1 and ws <= local), None):
+                guessed.append(g); unlisted.append(g); facts.append(f'{same[1]} writes from {same[0]}')
         # ...AND ONE IN NONE OF HIS RECORDS IS A GUESS, WHATEVER THE AGENT CALLED IT (walk 34: a sales@ address at a company his mail never saw
         # stood on a Send card as plain as a real one): the card marks it, and the agent is told it is in none of his mail or contacts
         for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc, *bcc]) if '@' in a and a not in guessed and a not in his]:
@@ -373,7 +362,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
             text = agent_signed(store, store.get_review(rid), text) or text
         store.update_review_draft(rid, text, None, by=f'agent:{agent}')
     from .outbound import leaves_from
-    return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
+    return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **cards.fact(store, rid, *facts), **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
             **({'from': sent_from} if (sent_from := leaves_from(store, store.get_review(rid) or {})) else {}),
             **({'to_missing': to_missing(missing)} if missing else {}), **({'replaced_the_owners_version': his} if his else {}), **moves_said(store, tid, move, box),
             **({'not_on_record': f"{', '.join(unlisted)}: not in the owner's mail or contacts - the card marks it a guess for him to check before Send"}

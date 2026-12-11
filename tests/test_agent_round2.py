@@ -290,6 +290,15 @@ class CheckBackTests(unittest.TestCase):
         self.assertEqual(s.get_task(tid)['Status'], 'open')                             # back on the rail, the check's turn under way
         self.assertIn('check_back', [r['Action'] for r in s.list_audit('task', tid)])
 
+    def test_a_check_back_set_on_a_done_task_is_taken_and_brings_it_back(self):
+        # ...set after Mark done it was refused ("this task is closed"), though its time reopens a done task as above
+        from taskuary import concierge
+        s = MemoryStore(); tid = owner_task(s); concierge.close_task(s, tid, 'owner')
+        self.assertTrue(checkback.set_check(s, tid, 'in 2 hours', 'Erin Blake answered the invite')['ok'])
+        with mock.patch.object(checkback, 'fire'), mock.patch('taskuary.ingest._spawn', lambda fn, *a: fn(*a)), mock.patch('taskuary.ingest.has_room', return_value=True):
+            remind.tick(s, datetime.now() + timedelta(hours=3))
+        self.assertEqual(s.get_task(tid)['Status'], 'open')
+
     def test_the_owner_cancels_it_and_a_session_cannot(self):
         s = MemoryStore(); tid = owner_task(s); checkback.set_check(s, tid, 'tomorrow 9am', 'the refund cleared on the card')
         srv, c = config.load()['server'], TestClient(server.app)

@@ -1325,10 +1325,8 @@ def _guards(stack, sort=None, live=None, agenda=None):
     # ...nor a general hand-off's chat session: no first turn is sent to an AI (concierge.handoff_task)
     from taskuary import general, turnend
     stack.enter_context(mock.patch.object(general, 'start_session', return_value=mock.Mock()))
-    # ...and the AI and coding tool a job is started on count as there (concierge._made_now), and a message is drafted by a stand-in
-    from taskuary import outbox
+    # ...and the AI and coding tool a job is started on count as there (concierge._made_now)
     stack.enter_context(mock.patch.object(concierge, 'start_refusal', lambda store, kind: ''))
-    stack.enter_context(mock.patch.object(outbox, 'draft_message', lambda *a, **k: 'Drafted by the stand-in.'))
     def never(*a, **k): raise AssertionError('a real model was asked for')
     stack.enter_context(mock.patch.object(llm_mod, 'make_cli_llm', never))
     stack.enter_context(mock.patch.object(llm_mod, 'build_llm', never))

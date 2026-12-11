@@ -336,8 +336,7 @@ def block(store=None) -> str:
         "its page. Only an agent's job starts at once (YOUR OPEN ASKS). OPTIONS: first | second in place of a CALL puts",
         'a choice to the owner. One line, of a listed tool. A task the owner names goes in params.ref ("TQ-0123"); otherwise',
         "the item on the table is the target. A decision about a DIFFERENT item than the table's puts the",
-        'words that name it in params.on, a SET in params.select (SELECT below); params.correction: true',
-        'when their words correct what was done.',
+        'words that name it in params.on, a SET in params.select (SELECT below).',
         '',
         'WHERE THINGS ARE:',
     ]

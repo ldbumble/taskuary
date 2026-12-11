@@ -1865,8 +1865,7 @@ def repos_block(store) -> str:
     names = list(dict.fromkeys([*desc, *paths]))
     if not names: return ''
     line = lambda r: f"- {r}" + (f" - {_cut(desc[r], 160)}" if desc.get(r) else '') + (f"\n  checkout on this machine: {paths[r]}" if paths.get(r) else ' (no local checkout)')
-    return ("THE OWNER'S REPOSITORIES (what each is, and where it is on this machine - look there first, never search the disk "
-            "for one)\n" + '\n'.join(line(r) for r in names[:20]))
+    return "THE OWNER'S REPOSITORIES (what each is, and where it is on this machine)\n" + '\n'.join(line(r) for r in names[:20])
 
 
 # WHAT THE OWNER'S MEMORY HOLDS FOR THIS TASK REACHES THE AGENT EVERY TURN (the owner, 2026-11-05: "what learned.md goes to the general
@@ -2122,7 +2121,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
         where = ''.join(f' · {x}' for x in (m.get('Channel'), fence(_flat(subj, 140)) if subj and norm_subject(subj) != was else '') if x)
         if len(run) > 1:
             sources.append(f"FROM {who} ({m.get('SentAt') or ''} to {run[-1].get('SentAt') or ''}){where} - {len(run)} lines they wrote one after another, "
-                           'oldest first; a later line can take back an earlier one\n' + '\n'.join(f"[m{x['MessageId']}] {wrote(x)}" for x in run))
+                           'oldest first\n' + '\n'.join(f"[m{x['MessageId']}] {wrote(x)}" for x in run))
             continue
         sources.append(f"FROM {who} ({m.get('SentAt') or ''}) [m{m['MessageId']}]{where}{EARLIER if m.get('_earlier') else ''}\n{wrote(m)}")
     # ...and THE ADVISOR IDEA IT WAS TAKEN UP FROM, the item first as a mail is (the owner, 2026-11-30: "it should have the advisor idea and then
@@ -2974,7 +2973,7 @@ class GeneralSession(Session):
                 elif self.browser_wanted and not last and browserview.installed():
                     browser_tools, browser_offer = True, True
                     late.append(browserview.offer()
-                                + (f' It was last on {was} - open it again only if the work still needs it.' if was else ''))
+                                + (f' It was last on {was}.' if was else ''))
                 elif self.browser_wanted:
                     # a browser that did not open is SAID - in the turn and to the agent - not left for it to guess at (2026-10-25)
                     why = browserview.failed_why(self.sid) if browserview.installed() else setup_why or 'the browser is not installed on this computer'

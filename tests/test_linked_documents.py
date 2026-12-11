@@ -236,6 +236,7 @@ def test_the_bills_sheet_reaches_triage_as_rows_then_the_agent_reads_every_row(w
     sec = text[text.index('## Documents on this task'):]
     assert linkdocs.classify(SHEET)['id'] in sec and 'Invoice,Date,Vendor,Amount,Status' in sec
     assert 'read_attachment' in sec                                                 # ...the call that reads the rest is named
+    assert 'PROPOSE' not in sec and 'never done from here' not in sec               # ...and no rule riding on it naming a retired marker
     n = len(calls)
     context.build(s, tid)
     assert len(calls) == n                                                          # read once at intake; the cache answers since

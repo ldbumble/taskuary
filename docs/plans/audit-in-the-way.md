@@ -4,7 +4,6 @@ Hypothesis: each live bug became one more coded refusal, rewrite or added senten
 Method: seven read-only passes, one per area (tools; command gates; browser and sign-in; cards and outbound; harness and hooks; prompts
 and context; everything else). Every refusal, rewrite, decision made for the agent, added sentence and "no" with no way on is classed
 SECURITY / PRESS / LOCKED (named tests/contract test) / FACT (true, with the way on) / IN THE WAY. Line numbers are on origin/integrate.
-
 ## Counts (rows across the 7 passes; one mechanism reached from several files counts once per pass)
 
 | SECURITY | PRESS | LOCKED | FACT | IN THE WAY |
@@ -78,5 +77,4 @@ same as card_first.
 
 - presspolicy.py:60-62: paying is NEVER, even with his yes. Rule 2 says "never flatly refused where he could say yes". Should paying be a PRESS card?
 - acp.py:182-207: when the gate itself fails, the agent hears a plain reject that reads as his no. It should name Taskuary's failure and give "run it again".
-- outbound.py:395-401 (a Jira reply says only "cannot be replied to") and agenttools.py:2340 (NOT_ASKED) are a "no" with no way on. Each needs a Next line.
-- sendfilter.py:207-218: MCP tools not yet judged are dropped from the session, reads included.
+- outbound.py:395-401 (a Jira reply says only "cannot be replied to") and agenttools.py:2340 (NOT_ASKED) are a "no" with no way on, and need a Next line; sendfilter.py:207-218 drops MCP tools not yet judged, reads included.

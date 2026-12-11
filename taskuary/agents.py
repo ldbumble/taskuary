@@ -1865,29 +1865,17 @@ def _acp_gears(client, profile: dict, name: str, trace):
 
 
 STOP_GRACE = 2.0                 # seconds a stopped turn has to honour session/cancel before its process is closed
-NO_GOES_ON = 8                   # nos of ours in a row one prompt goes on past (goes_on) - the owner, 2026-12-10: a loop of nos ends, its last words its answer
 
 
-# A NO OF OURS IS AN ANSWER, NEVER THE END OF THE TURN (the HIPAA walk, 2026-11-21): codex-acp offers Codex's "cancel" as its only reject, so
-# every hold or refusal aborted Codex's turn - filed "Cancelled" with Try again over the live Approve card, and the agent never heard why. ONE
-# ROAD for every ACP turn, a run's and a kept session's (his live task, 2026-12-07: the session's refusal came as a typed line after the abort,
-# and the agent told him "I stopped when you interrupted" - he never had): the same conversation goes on at once, told what the step's answer
-# would have said on an adapter that goes on. Only his own stop (`stopped`) ends it there
-def goes_on(client, stop, said, told: list, stopped, trace=None) -> tuple:
-    "(stop, said) of the turn once every no of ours that cancelled it has been answered by going on, told why."
-    for _ in range(NO_GOES_ON):
-        if stop != 'cancelled' or stopped() or not told: break
-        words, told[:] = '\n\n'.join(t['words'] for t in told), []
-        if trace: trace('progress', 'acp', 'a step it asked for was not run - it goes on, told why')
-        stop, said = client.prompt(words)
-    return stop, said
-
-
+# A NO OF OURS ENDS NOTHING BUT ITS STEP (the HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel"): a turn its adapter ended
+# there ended, its last words its answer, never his stop - and what the no said is an event its next turn is told (events.take). Taskuary
+# never prompts again in its place (locked rule 3, 2026-12-09: "we should never ever have that")
 def tell_rest(store, task_id, told: list) -> None:
-    "A refusal's reason the turn went on past (its adapter answered the step \"refused\") said by the one road, as it always was."
-    if store is not None and str(task_id or '').isdigit() and (rest := [t['words'] for t in told if t['tell']]):
-        from .browsergate import _tell
-        for w in rest: _tell(store, int(task_id), w)
+    "A no's reason the turn did not take in (`told`), kept as an event its agent's next turn is told - never a turn of its own."
+    if store is not None and str(task_id or '').isdigit():
+        from . import events
+        for t in told:
+            if t['tell']: events.note(store, int(task_id), t['words'])
     told[:] = []
 # A STEP THE SANDBOX FAILED IS SAID AS THE SANDBOX'S, NEVER THE SERVER'S (his live log, 2026-11-30: asked for SQL on his company database, his
 # Codex agent ran sqlcmd with Windows sign-in; inside Codex's Windows sandbox - its own restricted token, no sign-in of his and no network - it
@@ -1896,7 +1884,7 @@ def tell_rest(store, task_id, told: list) -> None:
 # nothing could connect, and the agent told him to run `node server.js` in his own PowerShell): what it lacks - his sign-in, the network, a port
 # to listen on - is read off the operating system's and the sandbox's own codes, a message format, never words judged: Windows' SEC_E_NO_CREDENTIALS
 # (0x8009030E) and WSAEACCES (10013, a socket the sandbox forbids), a runtime's `listen EACCES` / `connect EPERM`, Codex's "sandbox denied".
-# The agent hears what happened and the way on, as it hears a no of ours (goes_on): the same command asked outside the sandbox is his one
+# The agent hears what happened and the way on, as it hears a no of ours (tell_rest): the same command asked outside the sandbox is his one
 # card (gate.outside - the command is remembered on its task here), whose press runs it in its folder and keeps a server up (serve.py)
 SANDBOX = re.compile(r'No credentials are available in the security package|SEC_E_NO_CREDENTIALS|0x8009030E|WSAEACCES|(?:WinError|os error) 10013\b'
                      r'|\b(?:listen|bind|connect) E(?:ACCES|PERM)\b|sandbox denied', re.I)
@@ -2012,14 +2000,14 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
             # he stopped (a call the gate allows on its own runs) and only its answer was thrown away. Nothing was asked: the conversation is sound
             if cancel is not None and cancel.is_set(): stop, ok = 'cancelled', True; raise Cancelled(client.session_id)
             since = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            stop, said = goes_on(client, *client.prompt(prompt, sent=asked.set), told, lambda: cancel is not None and cancel.is_set(), trace)
+            stop, said = client.prompt(prompt, sent=asked.set)
             conv.turns += 1; conv.used = time.time()
         ok = True
         # WHAT THE TURN USED, onto its route row (aiusage.Metered's meter): the adapter's count, else the CLI's own log (aiusage.acp_turn)
         aiusage.note_turn(aiusage.acp_turn(_cli_name(name), client.last_turn, client.session_id, since))
         # ONE CONTRACT FOR A STOPPED TURN on every road: Cancelled, with the conversation it was on - never a blank success
-        if stop == 'cancelled': raise Cancelled(client.session_id)
-        if stop and stop != 'end_turn':
+        if stop == 'cancelled' and cancel is not None and cancel.is_set(): raise Cancelled(client.session_id)
+        if stop and stop not in ('end_turn', 'cancelled'):                 # ...cancelled by its adapter at a no of ours: the turn ended (tell_rest)
             trace('progress', 'acp', f'the turn ended early: {stop}')
             # ...and a turn that ended early with nothing said is a failure, as the kept road reads its CLI's own error result - never an empty reply
             # filed as done: ended part-way, in the sentence for its reason, its conversation kept for the next line

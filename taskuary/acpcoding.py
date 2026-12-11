@@ -387,7 +387,7 @@ class ACPCoding(Session):
         if (took := len(lines)): general.answered(self.task_id, took)
         self._again, self._steered = False, []
         self.steps = agents.ACPSteps(self._trace, self.cli, self.held)
-        # ...A NO OF OURS AS THE RUN'S IS (agents.goes_on): into the turn where it takes words, else the turn it cancelled goes on told why
+        # ...A NO OF OURS AS THE RUN'S IS (agents.tell_rest): into the turn where it takes words, else its next turn is told it
         self.told, self.his_stop = [], False
         self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid,
                                    'steer': lambda words: self.client.steer(words) if self.client.can_steer() else ''}, self._trace, self.held, self.told)
@@ -401,8 +401,7 @@ class ACPCoding(Session):
         stop_now, self.stop_next = self.stop_next, False
         self.his_stop = stop_now
         try:
-            stop, said = agents.goes_on(self.client, *self.client.prompt(text, sent=self.client.cancel if stop_now else None), self.told,
-                                        lambda: self.his_stop or getattr(self, 'closing', False), self._trace); ok = True
+            stop, said = self.client.prompt(text, sent=self.client.cancel if stop_now else None); ok = True
         except acp_mod.ACPAgentError as e:
             # A TURN ITS OWN CLOSE ENDED IS STOPPED, NEVER FAILED (the owner, 2026-11-11: "also says error like agent stopped mid turn????"):
             # Mark done, Send and close or a stop closes the session under the turn and its process is killed - said as a death, the chat
@@ -439,7 +438,7 @@ class ACPCoding(Session):
         if ok: self._used(since, int((time.monotonic() - t0) * 1000))
         if not self.client.alive(): return self._gone()
         # ...a turn the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the audit, 2026-11-10)
-        if stop == 'cancelled' and self.store and self.task_id:
+        if stop == 'cancelled' and self.his_stop and self.store and self.task_id:
             from . import turnend
             turnend.cut(self.store, self.task_id, self.sid, 'acp', said)
             if again and not str(said or '').strip(): self._owed = [asked[len(STOPPED_ON):].strip()]

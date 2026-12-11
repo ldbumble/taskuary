@@ -1998,15 +1998,14 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         def heard(u, seen=client.on_update, once=[], lines={}):
             seen(u)
             if (c := gate_.tool_of(u)['command']) and (i := str(u.get('toolCallId') or '')): lines[i] = c
-            # ...the wall refused it at a folder of his: that folder's card, his press the way on - or the fact, where no yes opens it
+            # ...the wall refused it at a folder of his: that folder's card, his press the way on - or the fact, where no yes opens it; either is its answer
             from . import readgate
             try: got = gate_.reason(readgate.refused(gstore, task_id, client.session_id, u, write=gate_.tool_of(u)['kind'] == 'edit',
                                                         cmd=lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'], cwd=cwd))
             except Exception as e: got = ''; logger.warning(f'acp: task {task_id} - no card for a folder the wall refused: {e}')
-            if got: fact = '' if got.startswith(gate_.HELD_SAID) else got
-            elif not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
-            else: gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
-            if not fact: return
+            if not (fact := got):
+                if not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
+                gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
             if once: return
             once.append(fact)
             def say():

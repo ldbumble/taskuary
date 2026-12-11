@@ -1261,3 +1261,17 @@ def test_what_his_press_did_reaches_the_running_turn_not_only_its_next_one():
     told = []
     gate._no(params, 'call-2', {}, told, {'steer': lambda w: 'promptRequired'}, 'Done by his press: the file is saved')
     assert told == [{'words': 'Done by his press: the file is saved', 'tell': True}]
+
+
+def test_a_refusal_of_the_wall_that_raised_a_folder_card_answers_the_agent_with_that_cards_own_fact(tmp_path):
+    """A fresh review, 2026-12-11: the wall refused a call at a folder of his, and its card was raised (readgate.refused) - but the agent was told
+    nothing, so it could tell him it had no access while that card waited. It hears the card's own fact, by the road every refusal's fact takes."""
+    from taskuary import events, readgate, sandbox
+    s = MemoryStore(); tid = s.create_task({'Title': 'Read the shared plans for Erin', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    card = f'{gate.HELD_SAID}: reading the folder Shared is his card in this chat; his press opens it to every agent'
+    u = {'sessionUpdate': 'tool_call_update', 'toolCallId': 'c1', 'status': 'failed', 'rawOutput': {'output': "[Errno 13] Permission denied: '/srv/Shared/plans.xlsx'"}}
+    rules = tmp_path / 'r.json'; rules.write_text(json.dumps([{'when': '.', 'updates': [u], 'first': 'Looked.'}]))
+    with mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(readgate, 'refused', return_value=gate.deny(card)):
+        run(profile(), env={'FAKE_ACP_SCRIPT': str(rules)}, store=s, task_id=tid)
+    told = events.take(s, tid)[0]
+    assert card in told, told

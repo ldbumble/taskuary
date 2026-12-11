@@ -570,6 +570,15 @@ class TheServer(unittest.TestCase):
         text, _ = tool(self.tid, 'search_tasks', query=f'TQ-{self.tid:04d}')
         self.assertIn('Brief Alex before the renewal call', text)
 
+    def test_search_tasks_says_its_cut_and_the_way_to_the_rest(self):
+        "The audit (deletion 7): hits past forty were dropped with nothing said - the answer read as all there was."
+        from taskuary import search
+        hits = [{'type': 'message', 'id': i, 'title': f'Spendly invoice {i}'} for i in range(45)]
+        with mock.patch.object(search, 'everything', lambda *a, **k: {'hits': hits}):
+            text, err = tool(self.tid, 'search_tasks', query='invoice')
+        self.assertFalse(err, text); self.assertIn('Spendly invoice 39', text); self.assertNotIn('Spendly invoice 40', text)
+        self.assertIn('40 of 45 shown - narrow the search to see the rest', text)
+
     def test_search_tasks_answers_each_task_as_it_stands_now_and_no_words_are_his_open_tasks(self):
         """The walk, 2026-12-10 (his line: "go through this morning with me, and tell me what still needs me"): a reply sent days before on a task
         long done was told him as "already waiting for approval" - its agent's last words, served as what the task settled; a task whose reply
@@ -2337,6 +2346,16 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
             self.assertIn('refused the key', said)
             said, err = tool(self.tid, 'web_search', query='freight rates', queries=['shipping rates'])
             self.assertTrue(err, said); self.assertNotIn(agenttools.DONE, said)
+
+    def test_searches_past_six_in_one_call_are_said_not_searched(self):
+        "The audit (deletion 7): a seventh query was dropped with nothing said, and the answer read as every search done."
+        from taskuary import harness, webtools
+        qs = [f'chair price {i}' for i in range(8)]
+        with mock.patch.object(webtools, 'search', lambda store, tid, q, *a: f'{q}: found'), mock.patch.object(harness, 'on_card', lambda *a: True):
+            said, err = tool(self.tid, 'web_search', queries=qs)
+        self.assertFalse(err, said); self.assertIn('chair price 5: found', said)
+        rest = said.split(agenttools.NOT_DONE, 1)[1]
+        for q in qs[6:]: self.assertIn(f"'{q}': not searched - one call runs six", rest)
 
 def test_every_tool_failing_or_late_says_a_read_as_a_read_and_a_write_as_a_write():
     """ONE invariant over every tool (pillar 3, rule 9): its answer when it fails or has no answer says what it left by whether it only reads -

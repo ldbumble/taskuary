@@ -1668,10 +1668,13 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                     + (_out(f"\n\nIn his mail: {mailsearch.says(near)}", fence_it=True) if near else ''))
         # ...a report's number rides on its hit (`report`, the N of #report=N): share names a report by it, and nothing else told the agent
         # ...and a task as it stands now (taskstate.now): its status as every surface draws it, the cards waiting on him, what last went
+        # ...forty hits, and a cut says so with the way to the rest (_out's CAP line)
+        hits = got.get('hits') or []
         return _out(_j([{**{k: h.get(k) for k in ('type', 'id', 'ref', 'title', 'sub', 'snippet', 'when', 'status') if h.get(k)},
                          **({'report': h['source']} if h.get('channel') == 'report' and h.get('source') else {}),
                          **(taskstate.now(store, h['tid']) if h.get('type') == 'task' else {}),
-                         **({'now': now} if (now := now_of(store, tid, h)) else {})} for h in got.get('hits', [])][:40])
+                         **({'now': now} if (now := now_of(store, tid, h)) else {})} for h in hits[:40]])
+                    + (f'\n…[40 of {len(hits)} shown - narrow the search to see the rest]' if len(hits) > 40 else '')
                     + (f'\n\n{done}' if done else ''), fence_it=True)
     if name == 'past_work':
         from . import context
@@ -1752,15 +1755,16 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import harness, webtools
         # ...SEVERAL SEARCHES IN ONE CALL RUN TOGETHER (the walk, 2026-11-22: a price check was minutes on the HIPAA road - each search its own
         # model round, one after another): `queries` are searched at once, each answer under its own query
-        qs = list(dict.fromkeys(q for q in [str(a.get('query') or '').strip(), *(str(x).strip() for x in a.get('queries') or [])] if q))[:6]
+        qs = list(dict.fromkeys(q for q in [str(a.get('query') or '').strip(), *(str(x).strip() for x in a.get('queries') or [])] if q))
+        qs, over = qs[:6], qs[6:]                       # ...six at once; the rest said as not searched, never dropped unsaid
         if not qs: raise ValueError(wrong(name, '`query` was not given', a, 'query'))
         one = lambda q: webtools.search(store, tid, q, harness.searcher(store, tid), lambda x: _call(store, tid, 'run_system', x, doors, skip),
                                         lambda u: webtools.fetch(store, {'url': u}))
-        if len(qs) == 1: return _out(one(qs[0]), fence_it=True)
+        if len(qs) == 1 and not over: return _out(one(qs[0]), fence_it=True)
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(len(qs)) as ex: got = list(ex.map(lambda q: _searched(one, q), qs))
         # ...A SEARCH THAT FAILED IS NOT DONE, said as such (a replay, 2026-12-09: one failed search rode inside the others' done)
-        lost = '; '.join(f'{q!r}: {why}' for q, (_, why) in zip(qs, got) if why)
+        lost = '; '.join([*(f'{q!r}: {why}' for q, (_, why) in zip(qs, got) if why), *(f'{q!r}: not searched - one call runs six' for q in over)])
         if not (went := [(q, r) for q, (r, why) in zip(qs, got) if not why]): raise ValueError(f'no search went - {lost}')
         return answer(done=_out('\n\n'.join(f'SEARCH: {q}\n{r}' for q, r in went), fence_it=True), not_done=lost and f'these searches failed - {lost}',
                       next=lost and 'search those again')

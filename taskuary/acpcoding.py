@@ -63,6 +63,30 @@ def _rel(p: str, cwd: str) -> str:
     return rel(p, cwd)
 
 
+# HIS FILES RIDE A CODING TURN AS FILES (the inputs round, 2026-12-11): a coding session's words are the pty's - its seed (terminal.seed) and
+# the waiting room's batch (waitroom.batch) are one line where a newline is Enter, so the block naming his files (general.with_files) reached
+# the prompt flattened into the words, and acp.blocks - which reads only the block - sent his picture, PDF or sheet as no block at all. The
+# flattened block is Taskuary's own marker: each file it names that is on this computer is named again under the words, as the block
+_FLAT = re.compile(r'ATTACHED (?:IMAGES|FILES) \(read these files\)[ \t]+([^\n]*)')
+def flat_files(text: str) -> list:
+    "The files a flattened ATTACHED block names - from each, the longest run of words that is a file here (a path may hold spaces)."
+    from pathlib import Path
+    def real(s):
+        s = s.strip().strip('\u27e6\u27e7').rstrip('.,;:)')
+        try: return s if s and Path(s).is_absolute() and Path(s).is_file() else None
+        except (OSError, ValueError): return None
+    out = []
+    for m in _FLAT.finditer(str(text or '')):
+        words, i = m.group(1).split(' '), 0
+        while i < len(words) and (n := next((n for n in range(min(len(words) - i, 24), 0, -1) if real(' '.join(words[i:i + n]))), 0)):
+            out.append(real(' '.join(words[i:i + n]))); i += n
+    return list(dict.fromkeys(out))
+def blocked(text: str) -> str:
+    "The prompt with the files its flattened blocks name, as the block acp.blocks reads - where its own block does not name them already."
+    named = set(general.prompt_files(text))
+    return general.with_files(text, extra) if (extra := [f for f in flat_files(text) if f not in named]) else text
+
+
 def _crlf(s: str) -> str: return re.sub(r'(?<!\r)\n', '\r\n', str(s or ''))
 
 
@@ -317,14 +341,15 @@ class ACPCoding(Session):
             # ...marked BEFORE the request: claude-agent-acp 0.101.0 can echo a steer back as a user_message_chunk - when the CLI absorbs it
             # mid-turn under a uuid of its own, the adapter takes it for words typed in another client - and the echo can beat the reply.
             # Drawn beside our own line, the owner's one "merge and deploy" read "merge and deploymerge and deploy" (2026-11-09).
-            self._echoes[item[0]] = time.time()
+            words = blocked(item[0])                        # ...its words as they go, his files' block under them (blocked)
+            self._echoes.update(dict.fromkeys({item[0], words}, time.time()))
             # ...and DRAWN before it too: drawn on the reply, the line raced the adapter's answer and turn end on the reader thread - the
             # owner's words landed under the agent's reply to them, and a turn read as over had no line at all (CI, 2026-11-10). Words the
             # turn could not take still go to the next one, drawn once: here.
             self._show([item]); self._drawn.add(id(item))
-            try: got = self.client.steer(item[0]) if self.steerable() else ''
+            try: got = self.client.steer(words) if self.steerable() else ''
             except Exception as e: got = ''; logger.debug(f'acp coding {self.sid}: the steer was not taken - {e}')
-            if got != 'injected': self._echoes.pop(item[0], None)
+            if got != 'injected': self._echoes.pop(item[0], None); self._echoes.pop(words, None)
             if got == 'injected':
                 self._drawn.discard(id(item)); self.witness.note({'k': 'turn'})
                 return item[3] and item[3](True)
@@ -450,7 +475,7 @@ class ACPCoding(Session):
                 if kept and news: text = f'{news}\n\n{text}'
             except Exception as e: logger.debug(f'task {self.task_id}: the turn was not told what the memory learned - {e}')
             text = general.on_goal(self.store, self.task_id, text)      # ...headed with the task's goal, once, as every road's turn is
-        return text, lines
+        return blocked(text), lines
 
     def _used(self, since: str, ms: int):
         "What the turn used - the adapter's count, else the CLI's own log - added onto this session's route row (aiusage.coding_turn)."

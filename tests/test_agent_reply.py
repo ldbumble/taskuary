@@ -401,3 +401,14 @@ def test_a_letter_that_is_only_its_greeting_and_sign_off_is_no_card():
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FactOnCard(unittest.TestCase):
+    def test_a_fact_is_said_on_the_card_once_and_in_the_answer(self):
+        from taskuary import card
+        s = MemoryStore(); tid, mid = task_with(s)
+        rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Reason': 'agent wrote this reply - approve to send'})
+        self.assertEqual(card.fact(s, rid, 'TQ-9 also owes them  an answer'), {'on_card': ['TQ-9 also owes them an answer']})
+        card.fact(s, rid, 'TQ-9 also owes them an answer', '')
+        self.assertEqual(s.get_review(rid)['Reason'], 'agent wrote this reply - approve to send · TQ-9 also owes them an answer')
+        self.assertEqual(card.fact(s, rid, ''), {})

@@ -699,6 +699,17 @@ def opened(store, tid) -> list:
         out += [str(x) for x in (b.get('file'), *(b.get('paths') or ()), *(a.get(k) for k in ('file_path', 'path', 'filePath', 'absolute_path', 'file', 'url')),
                                  a.get('command') if isinstance(a.get('command'), str) else ' '.join(a.get('command') or ())) if x]
     return out
+# A FACT GOES ON THE CARD, NEVER IN A REFUSAL (audit-in-the-way, deletion 4): what Taskuary knows that might change his press - another task
+# owes them too, nobody reads that inbox, the letter keeps a blank - is said where he presses, after the card's heading, and the agent is told
+# the same lines in its answer. The card still waits for his press; the fact only informs it.
+FACT = ' · '
+def fact(store, rid, *lines) -> dict:
+    "Put each true line on card `rid` once, after its heading; {'on_card': [lines]} for the agent's answer ({} for none)."
+    ls = [w for w in (' '.join(str(x or '').split()) for x in lines) if w]
+    if not ls or not rid: return {}
+    was = str((store.get_review(rid) or {}).get('Reason') or '')
+    if (add := [w for w in ls if w not in was]): store.update_review_reason(rid, was + ''.join(FACT + w for w in add))
+    return {'on_card': ls}
 def sources_of(store, tid, given) -> list:
     """[{claim, on, backed}] of a card call's `sources`, each checked against the records - ValueError (the fix) for a file not opened here."""
     from .agenttools import refusal

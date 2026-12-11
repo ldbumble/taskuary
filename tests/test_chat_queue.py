@@ -96,16 +96,18 @@ class TakingTurnsTests(unittest.TestCase):
 
     def test_a_browser_that_gives_up_stops_waiting(self):
         """Cancelled while queued: it returns, it does not sit on the thread for four minutes."""
-        sess, patched = _session(self.s, self.tid, 'answered', delay=3.0)     # ...a turn well past the bound, so a slow runner never reads as waiting
-        cancel = threading.Event()
-        with patched:
-            threading.Thread(target=lambda: sess.send_prompt('one'), daemon=True).start()
-            self.assertTrue(sess.thinking.wait(10))
-            cancel.set()
-            began = time.time()
-            with self.assertRaises(RuntimeError):
-                sess.send_prompt('two', cancel=cancel)
-            self.assertLess(time.time() - began, 2.0)
+        sess, _ = _session(self.s, self.tid)
+        cancel, answer, answered = threading.Event(), threading.Event(), []
+        def brain(system, user, **kw): sess.thinking.set(); answer.wait(10); answered.append(user); return 'answered'   # a turn held until the test lets it end
+        try:
+            with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain):
+                threading.Thread(target=lambda: sess.send_prompt('one'), daemon=True).start()
+                self.assertTrue(sess.thinking.wait(10))
+                cancel.set()
+                with self.assertRaises(RuntimeError):
+                    sess.send_prompt('two', cancel=cancel)
+                self.assertEqual(answered, [], 'it gave up while the turn ahead still ran - never waited it out')
+        finally: answer.set()
 
     def test_a_long_answer_never_fails_the_one_behind_it(self):
         """The owner, 2026-11-05: talking to the agent while it works. A message waited 240 s behind a long turn and then failed "something

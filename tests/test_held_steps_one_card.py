@@ -393,9 +393,9 @@ def _over(rid, flag):
 
 
 def _press(s, rv):
-    t = time.monotonic(); out = verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve'); took = time.monotonic() - t
+    out = verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve')
     r_ = s.get_review(rv['ReviewId'])
-    return out, took, json.loads(r_['FinalText'] or r_['DraftText'])['result']
+    return out, json.loads(r_['FinalText'] or r_['DraftText'])['result']
 
 
 @pytest.mark.timeout(60)
@@ -404,8 +404,8 @@ def test_a_long_command_his_press_runs_answers_at_once_and_its_card_reads_runnin
     told = []
     try:
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)):
-            out, took, res = _press(s, rv)
-            assert out['ok'] and took < serve.GRACE + 5, (out, took)
+            out, res = _press(s, rv)
+            assert out['ok'] and not flag.exists(), out      # answered while its command still runs: nothing lets it end yet
             st = serve.state(res['run'])
             assert st['running'] and st['since'] and 'part 1 of 3' in st['tail'] and '.log' not in json.dumps(res), (res, st)
             assert os.path.dirname(st['log']) == str(outputs.folder(tid)), 'its output streams to a log in the task\'s files'
@@ -421,7 +421,7 @@ def test_its_end_settles_the_card_and_tells_the_agent_once(tmp_path):
         told, woke = [], []
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append((text, k.get('wake')))), \
              mock.patch.object(verdicts, 'told', lambda st, r, *a, **k: woke.append(r['ReviewId'])):
-            out, _, res = _press(s, rv)
+            out, res = _press(s, rv)
             flag.write_text(str(code))
             _until(lambda: told or woke); _over(res['run'], flag)
             time.sleep(1.5)                     # ...and nothing more comes
@@ -442,7 +442,7 @@ def test_a_restart_mid_run_finds_it_again_and_its_end_is_told_once(tmp_path):
     try:
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)):
             with mock.patch.object(serve, '_follow', lambda *a: None):          # ...the app goes down before it follows it
-                _, _, res = _press(s, rv)
+                _, res = _press(s, rv)
             serve.RUNS.clear(); serve._WATCHED.clear()                         # ...and all it held in memory is gone
             assert serve.state(res['run'])['running'] and serve.of_task(tid), 'found again by its record: running still'
             assert serve.resume(s) >= 1 and res['run'] in serve._WATCHED
@@ -463,7 +463,7 @@ def test_no_clock_ends_it_and_stop_on_its_card_is_the_only_early_end(tmp_path):
             n = [0]
             def leap(): n[0] += 1; return real() + (10 * 3600 if n[0] > 1 else 0)
             with mock.patch.object(serve, 'time', SimpleNamespace(monotonic=leap, sleep=time.sleep)):
-                out, _, res = _press(s, rv)                                    # ...the press's clock reads hours gone
+                out, res = _press(s, rv)                                    # ...the press's clock reads hours gone
             assert out['ok'] and serve.state(res['run'])['running'], 'never ended for running long'
             assert serve.stop(res['run'])
             _until(lambda: told); _over(res['run'], flag)
@@ -526,7 +526,7 @@ def test_a_long_run_makes_no_task_its_pressed_card_stays_as_pressed_and_its_run_
         told, tasks = [], [t['TaskId'] for t in s.list_tasks()]
         try:
             with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)), mock.patch.object(verdicts, 'told', lambda *a, **k: told.append('failed')):
-                _, _, res = _press(s, rv)
+                _, res = _press(s, rv)
                 assert 'task' not in res and 'TQ-' not in json.dumps(res), res
                 _until(lambda: (serve.state(res['run'])['progress'] or {}).get('done') == 3)
                 assert [t['TaskId'] for t in s.list_tasks()] == tasks, 'no task is made for a run'
@@ -572,7 +572,7 @@ def test_a_restart_follows_a_kept_run_only_while_its_task_is_open(tmp_path):
     told = []
     try:
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)), mock.patch.object(serve, '_follow', lambda *a: None):
-            _, _, res = _press(s, rv)
+            _, res = _press(s, rv)
             serve.RUNS.clear(); serve._WATCHED.clear()                         # ...the app went down, and all it held in memory is gone
             s.update_task(tid, {'Status': 'done'}, 'owner')
             assert serve.state(res['run'])['running'], 'running still, by its record'

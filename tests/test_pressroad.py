@@ -10,13 +10,10 @@ from contract.test_agent_job_contract import LinkedIn, OWNER, World, c
 from taskuary import card, cardrow, chatlog, railwalk, server, terminal as term
 
 PAGE = {**OWNER, 'Prefer': 'respond-async'}
-AT_ONCE = 1.0          # seconds: a bound no held act fits under (it waits for the test's own release)
 
 
 def pressed(path, body=None, headers=PAGE):
-    t0 = time.monotonic()
-    r = c.post(path, headers=headers, json=body or {})
-    return r, time.monotonic() - t0
+    return c.post(path, headers=headers, json=body or {})
 
 
 def until(what, secs=10):
@@ -30,7 +27,7 @@ def test_no_press_is_answered_with_an_id_to_ask_about_later():
     "The third road is gone: nothing answers 202 with a press's id, and there is no door that reads one."
     assert not hasattr(server, 'pressroad') and c.get('/api/presses/0123456789abcdef', headers=OWNER).status_code == 404
     with mock.patch.object(railwalk, 'next', lambda *a, **k: {'ok': True, 'at': None}):
-        r, _ = pressed('/api/walk/next')
+        r = pressed('/api/walk/next')
     assert r.status_code == 200 and 'press' not in r.json() and 'preference-applied' not in r.headers, r.text
 
 
@@ -40,7 +37,7 @@ def test_a_press_answers_with_its_cards_row_and_its_tasks_rows_rev(tmp_path):
         with mock.patch.dict(term.SESSIONS, {'run1': w.live}, clear=True):
             rid, _ = w.post('linkedin', 'The Northwind ledger portal is live Monday.')
             for headers in (OWNER, PAGE):
-                r, _ = pressed(f'/api/reviews/{rid}/decide', {'verb': 'reject'}, headers)
+                r = pressed(f'/api/reviews/{rid}/decide', {'verb': 'reject'}, headers)
                 out = r.json()
                 assert r.status_code == 200 and out['view']['state'] == card.state_of(w.s.get_review(rid)), out
                 assert out['row']['review'] == rid and out['row']['task'] == w.tid and out['row']['n'][1] > 0, out
@@ -60,13 +57,13 @@ def test_a_real_card_reads_working_while_its_press_runs_and_its_result_is_its_st
             body = {'verb': 'approve', 'final_text': p['text'], 'shown': p}
             from taskuary import linkedin
             with mock.patch.multiple(linkedin.requests, get=w.net.get, post=w.net.post, put=w.net.put), w.wakes():
-                r, took = pressed(f'/api/reviews/{rid}/decide', body)
+                r = pressed(f'/api/reviews/{rid}/decide', body)
                 out = r.json()
-                assert r.status_code == 200 and out['working'] and not out['ok'] and took < AT_ONCE, (r.text, took)
+                assert r.status_code == 200 and out['working'] and not out['ok'] and not w.net.posted, r.text      # answered while its act still waits on the gate
                 assert out['view']['state'] == 'pressed' == card.state_of(w.s.get_review(rid)), 'the answer is the card as it reads now: running'
                 assert out['row']['review'] == rid and 'press' not in out and r.headers['preference-applied'] == 'respond-async'
-                again, took = pressed(f'/api/reviews/{rid}/decide', body)
-                assert not again.json()['ok'] and again.json()['view']['state'] == 'pressed' and took < AT_ONCE and not w.net.posted, 'pressed again while it runs: nothing more'
+                again = pressed(f'/api/reviews/{rid}/decide', body)
+                assert not again.json()['ok'] and again.json()['view']['state'] == 'pressed' and not w.net.posted, 'pressed again while it runs: nothing more'
                 gate.set()
                 assert until(lambda: card.state_of(w.s.get_review(rid)) == 'done'), 'what came of it is written on the card, by the act itself'
                 assert w.net.posted == ['The Northwind ledger portal is live Monday.']
@@ -74,7 +71,7 @@ def test_a_real_card_reads_working_while_its_press_runs_and_its_result_is_its_st
                 stored = until(lambda: (x := chatlog._item(cardrow.row(w.s, w.tid, rid)))['status'] == 'approved' and x)
                 assert stored, 'the settled row is stored'
                 assert [x['Status'] for x in w.chat()['cards'] if x['ReviewId'] == rid] == ['approved'], 'and the chat\'s own read serves it'
-                late, _ = pressed(f'/api/reviews/{rid}/decide', body)
+                late = pressed(f'/api/reviews/{rid}/decide', body)
                 assert late.status_code == 200 and late.json().get('already') and len(w.net.posted) == 1, 'pressed again: nothing more leaves'
     finally: gate.set(); w.close()
 
@@ -91,8 +88,8 @@ def test_a_press_that_breaks_behind_its_answer_is_kept_on_its_card_never_left_wo
             p = w.proposal(rid)
             from taskuary import linkedin, proposals
             with mock.patch.multiple(linkedin.requests, get=w.net.get, post=w.net.post, put=w.net.put), w.wakes(), mock.patch.object(proposals, 'receipt', broke):
-                r, took = pressed(f'/api/reviews/{rid}/decide', {'verb': 'approve', 'final_text': p['text'], 'shown': p})
-                assert r.json()['working'] and r.json()['view']['state'] == 'pressed' and took < AT_ONCE, (r.text, took)
+                r = pressed(f'/api/reviews/{rid}/decide', {'verb': 'approve', 'final_text': p['text'], 'shown': p})
+                assert r.json()['working'] and r.json()['view']['state'] == 'pressed' and not card.press_failed(w.s.get_review(rid)), r.text   # answered before its act broke
                 gate.set()
                 rv = until(lambda: (x := w.s.get_review(rid)) and card.press_failed(x) and x)
                 assert rv, 'the failure is written on the card'
@@ -111,7 +108,7 @@ def test_a_caller_that_reads_no_rows_is_answered_when_its_act_has_ended(tmp_path
             p = w.proposal(rid)
             from taskuary import linkedin
             with mock.patch.multiple(linkedin.requests, get=w.net.get, post=w.net.post, put=w.net.put), w.wakes():
-                r, _ = pressed(f'/api/reviews/{rid}/decide', {'verb': 'approve', 'final_text': p['text'], 'shown': p}, OWNER)
+                r = pressed(f'/api/reviews/{rid}/decide', {'verb': 'approve', 'final_text': p['text'], 'shown': p}, OWNER)
             out = r.json()
             assert out['ok'] and out['status'] == 'approved' and out['view']['state'] == 'done' and out['row']['status'] == 'approved', out
     finally: w.close()

@@ -2,7 +2,7 @@
 be held and nowhere is a hold promised that isn't there; a browser that did not open, a CLI that isn't signed in and a brain that can't
 use the browser are each said; the one-time sign-in page works from Chrome, tells a refused password from a sign-in, names its task and
 says the truth about what happens next."""
-import json, time, unittest
+import json, threading, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -176,18 +176,25 @@ class TheHeldActInWords(unittest.TestCase):
                              'click the "Pay $412.50" button on vendor.example')     # the one name of a site (signin.site_name)
 
     def test_a_slow_verdict_holds_inside_the_hooks_limit(self):
-        slow = lambda *a, **k: time.sleep(2) or {'hold': False, 'what': 'x', 'why': ''}      # the sleep is the point: a verdict that outlasts the wait
-        with mock.patch.object(bg, '_judge', slow):
-            t0 = time.time(); [v] = bg.judge(MemoryStore(), bg.acts('agent-browser click @e12'), {'url': 'https://x.example/'}, wait=.2)
-        self.assertTrue(v['hold']); self.assertIn('in time', v['why']); self.assertLess(time.time() - t0, 1.5)
+        late, came = threading.Event(), []
+        def slow(*a, **k): late.wait(10); came.append(1); return {'hold': False, 'what': 'x', 'why': ''}     # a verdict that outlasts the wait
+        try:
+            with mock.patch.object(bg, '_judge', slow):
+                [v] = bg.judge(MemoryStore(), bg.acts('agent-browser click @e12'), {'url': 'https://x.example/'}, wait=.2)
+            self.assertTrue(v['hold']); self.assertIn('in time', v['why']); self.assertEqual(came, [], 'held before the verdict came')
+        finally: late.set()
         self.assertLess(bg.JUDGE_WAIT + 20, hooks.BROWSER_WAIT)       # verdict + snapshot always land before curl gives up
 
     def test_approve_returns_before_the_agents_turn_and_a_failed_tell_is_on_the_task(self):
         s = MemoryStore(); tid = Factory(s).task('Pay')
-        def turn(text, as_owner=True): time.sleep(1); raise RuntimeError('still answering')      # the sleep is the point: a turn the approve must not wait for
+        answering, heard = threading.Event(), []
+        def turn(text, as_owner=True): heard.append(text); answering.wait(10); raise RuntimeError('still answering')      # a turn the approve must not wait for
         sess = SimpleNamespace(sid='r1', send_prompt=turn)
-        with mock.patch.object(ws, '_live', return_value=sess):
-            t0 = time.time(); bg._tell(s, tid, 'The owner approved it.'); self.assertLess(time.time() - t0, .5)
+        try:
+            with mock.patch.object(ws, '_live', return_value=sess):
+                bg._tell(s, tid, 'The owner approved it.')
+            self.assertFalse([c for c in s.list_comments(tid) if 'could not be told' in (c.get('Body') or '')], 'answered while its turn still runs')
+        finally: answering.set()
         self.assertTrue(until(lambda: any('could not be told' in (c.get('Body') or '') for c in s.list_comments(tid)), 5))
 
     def test_an_approved_click_the_page_refuses_tells_the_agent_and_says_one_plain_line(self):

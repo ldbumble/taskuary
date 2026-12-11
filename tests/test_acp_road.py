@@ -160,13 +160,11 @@ def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_
         s.add_comment(tid, 'owner', general.USER_TYPE, 'leave main alone for now')
         moved.extend(proposals.set_aside_drafts(s, tid, before=time.time() + 1))
     moved = []; th = threading.Thread(target=his_line, daemon=True); th.start()
-    t0 = time.time()
     with mock.patch.object(shellgate, 'trusted', return_value=''):
         out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main'}, store=s, task_id=tid)
     th.join(5)
     assert moved, 'his line set the card aside'
-    assert [d['answer'] for k, _n, d in ev if k == 'permission'] == [gate.HELD, presswait.DISMISSED], ev
-    assert time.time() - t0 < 15, 'answered once the card was set aside, never left to wait out its hold'
+    assert [d['answer'] for k, _n, d in ev if k == 'permission'] == [gate.HELD, presswait.DISMISSED], ev   # its set-aside answered it, never a hold run out (None)
     res = [d for k, _n, d in ev if k == 'tool_result']
     assert len(res) == 1 and res[0]['is_error'] and 'was not run' in res[0]['result'], res
     assert out[0] and not presswait.holding(at=(s, tid)), 'the turn ended, nothing held'

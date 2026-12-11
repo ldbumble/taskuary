@@ -1447,8 +1447,6 @@ def test_a_held_sign_up_is_sent_on_its_own_tab_only_never_the_tab_shown():
     # WALK 8 (2026-11-20): the agent took that tab on to the next vendor - as it was told it could - and the held card went off the chat. A held
     # sign-up stays lit wherever its tab goes; his press opens its form again in a tab of Taskuary's own, fills back the boxes kept with it, sends
     left = [{'id': 'T1', 'url': shown['url']}]
-    with mock.patch.object(browserview, 'pages', return_value=left), mock.patch.object(browsergate, '_tell'):
-        assert browsergate.left_page(s, tid, 'sess1') == [] and s.get_review(rv['ReviewId'])['Status'] == 'pending'
     again, told = UpPage(user=''), []
     class Own:
         def __init__(self, sid, url): self.url = url

@@ -497,22 +497,6 @@ class Holding(unittest.TestCase):
         self.assertIn('The owner approved it', self.heard()[0]); self.assertIn('agent-browser click @e12', self.told[0])
         self.assertEqual(self.pending(), [])
 
-    def test_his_press_is_never_greyed_by_the_page_its_own_click_leaves(self):
-        """WALK 37 (locked rules 2, 7): his Submit after a restart ran - the portal got the form - but the click left the page, the window
-        watcher (left_page) greyed the card under its own running press, and the press read it back as "already replaced": no result on the
-        card, and its agent could not say whether it went."""
-        self.held(); [rv] = self.pending()
-        def click(sid, args, wait, tag):
-            if args[0] == 'snapshot': return 0, SNAP
-            with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': 'https://pay.toll.example/receipt'}]):
-                bg.left_page(self.s, self.tid, 'run1')
-            return 0, '✓ Done'
-        with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': CHECKOUT}), \
-                mock.patch('taskuary.workerstate._live', return_value=self.sess), mock.patch.object(bg, '_run', click):
-            out = verdicts.decide(self.s, rv, 'approve')
-        self.assertTrue(out['ok'], out)
-        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
-
     def test_his_yes_runs_only_on_the_tab_it_was_held_on_while_that_tab_is_on_its_page(self):
         """Walk 5, 2026-11-19: a sign-up held on one site's tab stayed lit while another site's tab was shown, and his Approve ran on that other
         site's page. A held step names its tab; Approve runs there only (switched to it if another is shown), and refuses where that tab left
@@ -535,15 +519,6 @@ class Holding(unittest.TestCase):
             out = verdicts.decide(self.s, rv, 'approve')
         self.assertFalse(out['ok']); run.assert_not_called()
         self.assertIn('already left that page', out['send_error']); self.assertIn('holds it again', out['send_error'])
-
-    def test_a_held_step_greys_when_its_own_tab_leaves_its_page_whatever_tab_is_shown(self):
-        with mock.patch.object(browserview, 'active_tab', return_value='T1'),                 mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT, 'type': 'page'}]):
-            self.held()
-        with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT}, {'id': 'T2', 'url': 'http://127.0.0.12/q'}]),                 mock.patch.object(bg, '_tell'):
-            self.assertEqual(bg.left_page(self.s, self.tid, 'run1'), [])                    # another tab shown: its own is on its page, lit
-        with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': 'https://pay.toll.example/receipt'}]), mock.patch.object(bg, '_tell'):
-            [rid] = bg.left_page(self.s, self.tid, 'run1')
-        self.assertTrue(proposals.passed(self.s.get_review(rid)))
 
     def test_a_held_upload_runs_in_the_agents_folder_on_approve(self):
         """`upload @e5 ./resume.pdf` held and approved ran from the SERVER's folder: the relative path named another file, or none, and a held
@@ -1017,31 +992,18 @@ def test_a_step_found_by_what_it_is_is_named_for_him_never_as_the_command():
     assert not v['what'].lower().startswith('agent-browser')
 
 
-def test_a_held_step_its_tab_left_greys_where_it_stood_and_the_agent_is_told():
-    s, told = MemoryStore(), []
-    tid = Factory(s).task('Sign up on the vendor portal')
-    for args in (['find', 'role', 'button', 'click', '--name', 'Next'], ['click', '@e12']):        # a named click too: its tab is its page
-        proposals.queue(s, tid, {'action': 'browser_act', 'sid': 'run1', 'args': args, 'url': CHECKOUT, 'tab': 'T1', 'site': 'toll.example',
-                                 'what': f'step {args[-1]}', 'why': 'x'}, 'agent')
-    with mock.patch.object(bg, '_tell', side_effect=lambda st, t, text, **k: told.append(text)):
-        with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT}]): assert bg.left_page(s, tid, 'run1') == []
-        with mock.patch.object(browserview, 'pages', return_value=[]): assert bg.left_page(s, tid, 'run1') == []     # unread: nothing greys
-        with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': 'https://pay.toll.example/receipt'}]):
-            gone = bg.left_page(s, tid, 'run1')
-    assert len(gone) == 2 and all(proposals.passed(s.get_review(r)) and proposals.passed_why(s, s.get_review(r)) == '' for r in gone)
-    assert len(told) == 1 and 'left that page' in told[0]
-
-
-def test_a_held_step_greys_when_its_own_tab_is_gone():
-    # the merge blocker (2026-11-19): greyed as the browser's watcher sees its tab leave (browserview._follow), not at the agent's next command -
-    # and never by a read of the task (the owner, 2026-12-09: "no need to reload or check the task")
+def test_a_held_step_stays_lit_when_its_tab_moves_on():
+    """Locked rule 10, cards stay: a held step greyed the moment its tab left its page - the agent's next command elsewhere, or the window
+    watcher - and his card went from under him. It stays lit where it stood; his press on a page its tab has left says so on the card."""
     s = MemoryStore(); tid = Factory(s).task('Sign up on the vendor portal')
-    proposals.queue(s, tid, {'action': 'browser_act', 'sid': 'run1', 'args': ['find', 'role', 'button', 'click', '--name', 'Next'], 'url': CHECKOUT,
-                             'tab': 'T1', 'site': 'toll.example', 'what': 'click the "Next" button on toll.example', 'why': 'x'}, 'agent')
-    with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT}]), mock.patch.object(bg, '_tell'): assert bg.left_page(s, tid, 'run1') == []
-    with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T2', 'url': CHECKOUT}]), mock.patch.object(bg, '_tell') as told:
-        [rid] = bg.left_page(s, tid, 'run1')                                         # its own tab gone - another tab on the same address is not it
-    assert proposals.passed(s.get_review(rid)) and told.call_count == 1
+    proposals.queue(s, tid, {'action': 'browser_act', 'sid': 'run1', 'args': ['click', '@e12'], 'url': CHECKOUT, 'tab': 'T1', 'site': 'toll.example',
+                             'what': 'click the "Continue" button on toll.example', 'why': 'x'}, 'agent')
+    away = 'https://pay.toll.example/receipt'
+    with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': away}]), mock.patch.object(bg, '_tell') as told, \
+         mock.patch.object(bg, 'page', return_value={'url': away, 'open': True, 'elements': '- link "Home" [ref=e3]'}), verdict({'big': False, 'what': 'go home'}):
+        bg.check(s, tid, 'run1', 'agent-browser click @e3', Brain({}))
+    [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
+    assert rv['Status'] == 'pending' and not proposals.passed(rv) and told.call_count == 0
 
 
 def test_a_step_the_judge_says_is_not_big_runs_unless_it_is_also_unsure_and_for_good():
@@ -1661,7 +1623,7 @@ def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
 class APostIsOnlyEverAPostCard(unittest.TestCase):
     """A real-data replay: words stood in a composer, and the agent's click on its Post was held as a click card ("Post your comment on Reddit")
     - his press ran a click, no signature went under it, the record said a click ran and not that a post went. One act, one road: the
-    composer's own send while it holds words is refused like typing there (into_post), and the agent raises the post card; any other control
+    composer's own send while it holds words is refused (into_post), and the agent raises the post card; any other control
     is judged as ever. Invented people; the composer's structure (its words, its send controls) is read on the page, stood in here."""
     WORDS = 'Same here - the wheels wore out after a year, the frame is fine.'
     NOW = ('- textbox "Join the conversation" [ref=e9]\n- button "Bold" [ref=e10]\n- button "Comment" [ref=e11]\n- button "Reply" [ref=e12]\n'
@@ -1700,26 +1662,16 @@ class APostIsOnlyEverAPostCard(unittest.TestCase):
         self.assertNotIn('post box', no); self.assertEqual(len(held), 1)
 
 
-def test_typing_or_keys_in_a_posts_box_wait_for_his_press_and_run_under_his_post_card():
-    """The incident, 2026-12-09: an agent filled a live network's composer, then select-all and Backspace in it, with no card - typing passed
-    unread, "nothing leaves the page until something is pressed". A post's box - read off the page's structure (into_post), never a site list -
-    is his to write in: typing or keys there wait for his press on a post card, and run under it once he pressed. Other boxes type as ever."""
+def test_typing_in_a_posts_box_runs_only_its_send_waits_for_his_post_card():
+    """Typing in a post's box put nothing up, yet it was refused before any card - the agent could not even set the post out on its page. Only
+    the box's own send waits for his press on a post card (APostIsOnlyEverAPostCard); words and keys in the box run, as in any box."""
     s = MemoryStore(); tid = Factory(s).task('Post the four-day close')
-    url, seen = 'https://social.example.com/compose/post', {'post': True}
-    def check(cmd):
-        with mock.patch('taskuary.signin.looking', lambda sid, f, default=None: {**seen, 'url': url}), mock.patch.object(bg, 'page', return_value={'url': url, 'elements': ''}):
+    url = 'https://social.example.com/compose/post'
+    for cmd in ("agent-browser fill @e9 'Day four, done.'", "agent-browser keyboard type 'Day four'", 'agent-browser press Control+a'):
+        with mock.patch('taskuary.signin.looking', lambda sid, f, default=None: {'post': True, 'words': True, 'sends': ['post'], 'url': url}), \
+             mock.patch.object(bg, 'page', return_value={'url': url, 'elements': '- textbox "Post text" [ref=e9]'}), verdict({'big': False, 'what': 'a key'}):
             out = bg.check(s, tid, 'run1', cmd, Brain({}))
-        return gate.reason(out) if out else ''
-    for cmd in ("agent-browser fill @e9 'Day four, done.'", 'agent-browser press Control+a', 'agent-browser press Backspace', "agent-browser keyboard type 'Day four'"):
-        no = check(cmd)
-        assert 'post box on' in no and 'propose, kind post' in no, (cmd, no)
-    seen['post'] = False
-    assert check("agent-browser fill @e9 'Robin Doyle'") == '', 'a box that is no post types as ever'
-    seen['post'] = True
-    rid, post = _x_card(s, tid, 'Day four, done.'); _pressed(s, rid, post)
-    from taskuary import connectorcatalog as cat
-    url = 'https://' + cat.by_type('x')['hosts'][0] + '/compose/post'
-    assert check("agent-browser fill @e9 'Day four, done.'") == '', 'under his pressed post card, its words go into the box'
+        assert 'post box' not in (gate.reason(out) if out else ''), cmd
 
 
 def test_a_fill_into_a_box_the_page_makes_editable_says_what_it_holds_never_empty():

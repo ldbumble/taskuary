@@ -356,7 +356,7 @@ class TheServer(unittest.TestCase):
         call = lambda n, **a: rpc(theirs, 'tools/call', {'name': n, 'arguments': a}, headers=st).json()['result']
         # ...a file of the owner's elsewhere - another task's outputs, the shared scratch, the temp folder - is never put before him
         out = outputs.folder(theirs); out.mkdir(parents=True, exist_ok=True)
-        others = [outputs.folder(self.tid) / 'ledger.txt', config.home() / 'scratch' / 'notes.txt', agenttools._show_roots()[1] / 'tq-stranger-probe.txt']
+        others = [outputs.folder(self.tid) / 'ledger.txt', config.home() / 'scratch' / 'notes.txt', __import__('pathlib').Path(__import__('tempfile').gettempdir()).resolve() / 'tq-stranger-probe.txt']
         for f in others:
             f.parent.mkdir(parents=True, exist_ok=True); f.write_text('private')
             self.addCleanup(f.unlink, missing_ok=True)

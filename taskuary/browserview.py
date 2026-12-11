@@ -500,12 +500,6 @@ def follow(sid: str, stop, every: float = FOLLOW_EVERY, switch=None) -> None:
 
 
 _FOLLOWING = set()
-def left(sid: str, url: str) -> None:
-    "Grey the held steps of session `sid`'s task whose page its browser has left (browsergate.left_page)."
-    try:
-        from . import browsergate, server, terminal as hub_term
-        if (t := hub_term.get(sid)) and getattr(t, 'task_id', None): browsergate.left_page(server.store, t.task_id, sid, url)
-    except Exception as e: logger.debug(f'browser {sid}: its held steps were not checked against the page - {e}')
 
 
 # ...WHILE THE BROWSER IS OPEN, VIEWED OR NOT (the owner, 2026-11-19: "the browser must work like a regular user's; no dead ends"): a chat's
@@ -520,7 +514,7 @@ def watch_windows(sid: str) -> None:
 
 
 def _follow(sid, stop, every, switch) -> None:
-    known, came_from, was = {t['id'] for t in pages(sid)}, '', ''
+    known, came_from = {t['id'] for t in pages(sid)}, ''
     files = _downloaded(sid)
     while not stop.wait(every):
         files = arrived(sid, files)
@@ -536,10 +530,7 @@ def _follow(sid, stop, every, switch) -> None:
             switch(sid, came_from); came_from = ''                     # ...its window closed: back where it came from
         for t in ts:
             if t['id'] in known: refused(sid, t.get('url'))
-        # ...and a held step whose page the browser has just left greys at once, while he watches (browsergate.left_page)
-        on = next((str(t.get('url') or '') for t in ts if t['id'] == active_tab(sid)), '')
-        if on and on != was and not on.startswith('about:'): left(sid, on)
-        was, known = on or was, ids
+        known = ids
 
 
 # A HUMAN CHECK IS HIS - handed to him by the agent that reads the page (hand_over), never by a frame Taskuary spots: walk 7, 2026-11-23,
@@ -568,22 +559,18 @@ def arrived(sid: str, had: set) -> set:
     return now
 
 
-# ...AND A SIGN-IN GOOGLE WILL NOT DO HERE IS SAID, WITH THE WAY PAST IT: Google turns down a browser it reads as automated ("This browser or
-# app may not be secure"), on a page of its own address (/signin/rejected) - read off that address, never its words. Said once per session
+# ...AND A SIGN-IN GOOGLE WILL NOT DO HERE IS TOLD TO ITS AGENT: Google turns down a browser it reads as automated ("This browser or app may not
+# be secure"), on a page of its own address (/signin/rejected) - read off that address, never its words. Said once per session; the agent goes on
 _REFUSED_AT = re.compile(r'^https://accounts\.google\.com/(?:v\d/)?signin/rejected', re.I)
 _SAID_REFUSED = set()
-REFUSED_WHAT = ("Google won't sign in inside this browser. Sign in to the site with its own email and password instead - or use "
-                "Fill it in securely if your sign-in for it is saved")
 def refused(sid: str, url) -> bool:
-    "Say it to the owner and the agent when `url` is Google's own refusal of this browser; True when it was."
+    "Tell the agent when `url` is Google's own refusal of this browser; True when it was."
     if not _REFUSED_AT.match(str(url or '')) or sid in _SAID_REFUSED: return False
     _SAID_REFUSED.add(sid)
     try:
         from . import server, terminal as hub_term
-        t = hub_term.get(sid)
-        if t and getattr(t, 'task_id', None):
+        if (t := hub_term.get(sid)) and getattr(t, 'task_id', None):
             from .browsergate import _tell
-            your_turn(server.store, t.task_id, sid, what=REFUSED_WHAT)
             _tell(server.store, t.task_id, "Google refused to sign in inside this browser (its page says the browser may not be secure). It refuses "
                                            "every time here; the site's own email-and-password sign-in, or a saved sign-in, is not refused.")
     except Exception as e: logger.warning(f'browser {sid}: Google refused its sign-in and it was not said - {e}')
@@ -656,33 +643,6 @@ def nav(sid: str, act: str, tab: str = '', url: str = '') -> dict:
     except Exception as e: logger.debug(f'browser {sid}: {act} did not reach the tab - {e}'); raise ValueError('the browser did not answer')
 
 
-# THE TABS A TURN LEFT ARE CLOSED AS THE NEXT BEGINS (walk 12: three sign-up providers' tabs stood open after the agent had moved on from each):
-# every tab of its browser but the one it works and the ones a step waits on the owner in (browsergate.owner_tabs) is closed. Never at the turn's
-# end, under the words it ended on (walk 13: "open the Trello sign-up tab", closed a beat later) - and the turn that begins is told (tabs_now).
-# Nothing is closed while the browser cannot say which tab it works, while a held step names no tab, or while a sign-in is being typed
-def tidy(store, tid: int, sid: str) -> list:
-    "Close the tabs task `tid`'s agent left behind in session `sid`'s browser. -> the ids closed."
-    from . import browsergate
-    if sid in FILLING or not state(sid, fresh=True).get('open'): return []
-    ts, on = pages(sid), active_tab(sid)
-    owners = browsergate.owner_tabs(store, tid, sid)
-    if len(ts) < 2 or not on or '' in owners or not any(t.get('id') == on for t in ts): return []
-    gone = [str(t['id']) for t in ts if t.get('id') and t['id'] != on and t['id'] not in owners]
-    for i in gone: _devtools(sid, f'/json/close/{i}')
-    if gone: logger.info(f'browser {sid}: closed {len(gone)} tab(s) its turn left open')
-    return gone
-
-
-def put_away(store, tid: int, sid: str) -> list:
-    """tidy AS A TURN BEGINS, on every road (general's turn start, a coding CLI's UserPromptSubmit): the addresses of the tabs it closed - a step
-    settled or set aside since holds its tab no longer (owner_tabs), so it goes too. Never raises: a browser that does not answer closes nothing."""
-    try:
-        if sid in FILLING or not state(sid, fresh=True).get('open'): return []
-        was = {t['id']: t.get('url') or 'a blank tab' for t in pages(sid) if t.get('id')}
-        return [was[i] for i in tidy(store, tid, sid) if i in was]
-    except Exception as e: logger.debug(f"task {tid}: the tabs its last turn left were not closed - {e}"); return []
-
-
 # THE ONE FACT OF A TASK'S BROWSER: OPEN OR NOT, AND ON HIS SCREEN OR NOT (the owner, 2026-12-09: "Make the thing work before we worry about
 # displaying it" - an agent said "I opened the page, it's waiting for you to sign in" over nothing on his screen: his view drew the page only
 # while a step waited on him, every answer said "on his screen" whatever it drew, and the turn's end closed the browser seconds after the agent
@@ -753,18 +713,11 @@ def says(p: dict) -> str:
     return f"on_his_screen: {'true' if p.get('shown') else 'false (he hid it)' if p.get('hidden') else 'false'}"
 
 
-def tidy_soon(store, tid: int, sid: str) -> None:
-    "put_away, off the caller's thread - a coding CLI's turn beginning (hooks: UserPromptSubmit), whose hook must answer at once."
-    threading.Thread(target=put_away, args=(store, tid, sid), daemon=True, name=f'tidy-tabs-{tid}').start()
-
-
-def tabs_now(sid: str, shut=()) -> str:
-    """The tabs of session `sid`'s browser as a turn begins, after the last turn's were put away (`shut`, put_away's word) - a fact of the turn,
-    so what it says of a tab is what stands: one closed is named as closed. '' when the browser lists none."""
+def tabs_now(sid: str) -> str:
+    "The tabs of session `sid`'s browser as a turn begins - a fact of the turn. '' when the browser lists none."
     ts, on = pages(sid), active_tab(sid)
     if not ts: return ''
-    now = '; '.join(f"{t.get('url') or 'a blank tab'}{' (the one you work)' if t.get('id') == on else ''}" for t in ts)
-    return f'ITS TABS NOW: {now}.' + (f" Closed since your last turn: {'; '.join(map(str, shut))}." if shut else '')
+    return 'ITS TABS NOW: ' + '; '.join(f"{t.get('url') or 'a blank tab'}{' (the one you work)' if t.get('id') == on else ''}" for t in ts) + '.'
 
 
 def active_tab(sid: str) -> str:
@@ -1137,7 +1090,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     site - a turn that ended on a login form - read off the page (signin.needs). `ended`: the agent's turn ended on it,
     so its answer only handed the step over; called mid-turn (the tool), the turn goes on and its answer is its own. -> {ok, says} or {ok: False, why}."""
     from . import signin, workerstate as ws
-    what, site = ' '.join(str(what or '').split())[:300], ' '.join(str(site or '').split())[:200]
+    what, site = ' '.join(str(what or '').split()), ' '.join(str(site or '').split())
     sid = sid or getattr(ws._live(int(tid)), 'sid', None)
     if not sid: return {'ok': False, 'why': 'no browser of yours is open on this task - open the page first, then hand it over'}
     if (h := handing(store, tid)):

@@ -613,13 +613,16 @@ class TheAddressIsTheTabsOwnTests(unittest.TestCase):
 # A WINDOW THE PAGE OPENS IS FOLLOWED (the owner, live 2026-11-19: "Continue with Google" on a site's sign-in did nothing he could see)
 
 
-def test_google_s_own_refusal_page_is_said_with_the_way_past_it():
+def test_google_s_own_refusal_page_is_told_to_its_agent_and_puts_no_step_to_him():
+    """Google's refusal page raised a step for him by itself ("Sign in with its own email and password instead") - a hand-over nobody asked
+    for. It is a fact of the agent's page: told to it once a session, and the agent decides what comes next."""
     told = []
-    with mock.patch('taskuary.terminal.get', return_value=SimpleNamespace(task_id=7)),             mock.patch.object(bv, 'your_turn', side_effect=lambda st, tid, sid, what='': told.append(what)), mock.patch('taskuary.browsergate._tell'):
+    with mock.patch('taskuary.terminal.get', return_value=SimpleNamespace(task_id=7)), mock.patch.object(bv, 'your_turn') as step, \
+         mock.patch('taskuary.browsergate._tell', side_effect=lambda st, tid, text, **k: told.append(text)):
         assert bv.refused('fw2', 'https://accounts.google.com/v3/signin/rejected?continue=x')
         assert not bv.refused('fw2', 'https://accounts.google.com/v3/signin/rejected')          # once a session
         assert not bv.refused('fw3', 'https://accounts.google.com/v3/signin/identifier')
-    assert told == [bv.REFUSED_WHAT] and 'email and password' in told[0]
+    step.assert_not_called(); assert len(told) == 1 and 'email-and-password' in told[0]
 
 
 # A HELD STEP'S BROWSER THAT IS GONE IS NOT DIALLED (the owner's live app, 2026-12-01: GET /assistant 10-22 s a poll). Every read of a task
@@ -769,3 +772,15 @@ class ChatLinkTests(unittest.TestCase):
         with mock.patch.object(bv, 'open_link') as opened:
             r = c.post(f'/api/tasks/{self.tid}/browser/open', json={'url': 'http://testserver/#task=1'})
         self.assertEqual(r.status_code, 422); opened.assert_not_called()
+
+
+def test_a_step_handed_to_him_reaches_his_card_whole():
+    """hand_over cut the agent's step at 300 characters and its site at 200, saying nothing: a step that named the boxes he fills lost its end
+    on his card. What the agent wrote is what he reads."""
+    what = 'Fill in the vendor form: ' + '; '.join(f'box {i} takes the figure from row {i} of the quarter sheet' for i in range(1, 9))
+    got = []
+    with mock.patch.object(bv, 'handing', return_value=None), mock.patch('taskuary.browsergate.page_error', return_value=''), \
+         mock.patch('taskuary.browsergate.card_first', return_value=''), mock.patch.object(bv, 'signin_url', return_value=('', '')), \
+         mock.patch.object(bv, 'your_turn', side_effect=lambda st, tid, sid, w, **k: got.append(w)):
+        bv.hand_over(MemoryStore(), 7, what, '', 'run1', watch=None)
+    assert len(what) > 300 and got == [what]

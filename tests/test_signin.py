@@ -449,6 +449,8 @@ class Asking(unittest.TestCase):
             self.wait_for(lambda: sess.said)
         self.assertIsNone(signin.pending(self.s, self.tid), 'nothing is handed to him')
         self.assertIn('did not go in', sess.said[0]); self.assertIn('`browser` with act signup', sess.said[0])
+        # ...told as facts, the way on its tool's - never how to work ("Find the way past it yourself first ... Only a step nobody but ...")
+        self.assertNotIn('yourself', sess.said[0]); self.assertNotIn('Only a step', sess.said[0])
         # ...and a sign-in kept anew since (the agent reset it) is tried at once, never "asked again within minutes"
         typed = []
         signin.save(self.s, 'https://login.bank.example', USER, 'a-new-one-9!')

@@ -684,15 +684,12 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, origin=''):
         _continue(store, tid, rid, site, 'taskuary', bool(got.get('code')))
     except NotAccepted as e:
         # A SAVED SIGN-IN THE SITE REFUSED GOES BACK TO THE AGENT (design round 4, 2026-11-19): it was handed to him - "sign in on the page" - for
-        # an account the agent itself had made a minute before, whose password he never had. The way past it is the agent's first: the site's
-        # reset, a code it emails, a sign-up that never finished. It hands him the page only when only he can do the step
+        # an account the agent itself had made a minute before, whose password he never had. The agent is told the fact and its tool's way on
         _audit(store, tid, site, 'vault', False, str(e))
         why = str(e) if e.own else f'{site} kept its sign-in form up - the saved password was refused'
         store.add_comment(tid, 'taskuary', 'agent', f'The saved sign-in for {site} did not go in: {why}.')
         _continue(store, tid, rid, site, 'taskuary', words=(f'The saved sign-in for {site} did not go in', f'The saved sign-in for {site} did not go '
-                  f"in: {why}. Find the way past it yourself first - the site's own password reset "
-                  f'(on its new-password form, `browser` with act signup), a code it emails (Taskuary types it), or a sign-up that never finished. Only a step nobody but the owner can do is '
-                  'handed to them, with hand_over.'))
+                  f"in: {why}. On the site's own new-password form, `browser` with act signup makes and keeps a new one."))
     except Exception as e:
         why = str(e) if isinstance(e, SignInError) else 'the browser could not be reached'
         _audit(store, tid, site, 'vault', False, why)

@@ -621,10 +621,9 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
             return {'ok': False, 'why': f"{len(waiting)} people wait on this task ({', '.join(f'{n} <{a}>' if n and '@' in a else n or a for a, n, *_ in waiting)}) "
                                         "- say whom this answers as `to`; nothing was saved"}
         mid = reply_target(store, task_id, heard=True) or held.get('MessageId')
-    # ...and a machine reads no reply (NOTICE): refused at the door, saying what to do instead - nothing is kept as a result, the write-up is
-    # the agent's own last words to the owner
+    # ...and a machine reads no reply: said on the card, his press is his to make
     if mid and nobody_waiting(store, mid):
-        return {'ok': False, 'no_reply': True, 'why': f'{NOTICE} Nothing was saved.'}
+        facts.append(f"{(store.get_message(mid) or {}).get('FromEmail') or 'its sender'} is an automated sender - nobody may read a reply")
     # ...AND A `from` IS NEVER DROPPED IN SILENCE (walk 25: a reply "from" another profile's mailbox answered ok, its card said no From, and
     # the agent told him it went from there): the one check an email's From gets, then the fact of where a reply leaves from
     move = ''

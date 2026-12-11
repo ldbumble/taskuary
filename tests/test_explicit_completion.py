@@ -37,7 +37,6 @@ class Base(unittest.TestCase):
                         mock.patch.object(wrapup, 'report_from_transcript', return_value={'summary': 'Fixed the cron user.', 'changed': [], 'left': ''}),
                         mock.patch.object(wrapup, 'resolution_text', return_value='Fixed the cron user.'),
                         mock.patch.object(wrapup, 'finish', return_value={'drafting': False}),
-                        mock.patch('taskuary.proposals.collect', return_value=[]),
                         mock.patch('taskuary.handbook.enabled', return_value=False)]
         for p in self.patches: p.start(); self.addCleanup(p.stop)
     def tearDown(self): term.SESSIONS.clear(); term.SESSIONS.update(self._sessions)
@@ -60,6 +59,14 @@ class SaveBeforeCloseTests(Base):
         items = {i['text']: i['done'] for i in self.s.task_checklist(self.tid)}
         self.assertEqual(items, {'Find why the cron fails': False, 'Fix it': False, 'Re-run tonight': False})
         self.assertFalse(hasattr(wrapup, 'tick_reported_checklist'))
+
+    def test_a_wrap_reads_no_card_out_of_the_transcript(self):
+        "A PROPOSE marker in a session's text raised a card at its wrap: a card is the agent's own call, never Taskuary reading its words (locked rule 3)."
+        term.SESSIONS['run1'] = live(self.tid)
+        text = 'the transcript\nTASKUARY-PROPOSE {"action": "close_issue"}'
+        with mock.patch.object(term, 'transcript_for', return_value=(text, 'coding', 'run1')), mock.patch('taskuary.proposals.collect') as read:
+            wrapup.wrap(self.s, self.tid, close=True, actor='agent', final_message='Fixed: the cron ran as the wrong user.')
+        self.assertFalse(read.called); self.assertEqual(self.s.list_reviews('pending'), [])
 
     def test_the_final_answer_is_the_agents_own_and_matched_to_the_run(self):
         term.SESSIONS['run1'] = live(self.tid)

@@ -72,12 +72,13 @@ def _when(at) -> float:
     return time.time()
 
 
-def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=None, src=None, at: float = None) -> int:
+def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=None, src=None, at: float = None, new: bool = False) -> int:
     """Append once (the task's `key` names it for good); an existing key is update()d in place. Returns the row's Id - its place.
-    `parent`: the turn row (its Id or key) a step, card or failure belongs to; `at`: when it happened, the time the screen shows."""
+    `parent`: the turn row (its Id or key) a step, card or failure belongs to; `at`: when it happened, the time the screen shows. `new`: the
+    caller found no row of `key` under the lock it holds - it is not looked for again (one there after all is updated, as below)."""
     if kind not in KINDS: raise ValueError(f'no chat item of kind {kind!r}')
     with store.lock:
-        if (old := _row(store, tid, key)):
+        if not new and (old := _row(store, tid, key)):
             moved = _update(store, tid, old, state, body)
             store.cx.commit()
             n = old['Id']
@@ -1648,8 +1649,9 @@ def _advance(store, tid: int) -> None:
         # ...pressed, failed, set aside because he wrote past it, or replaced by its agent (card.drawn: greyed where it stood)
         if rv.get('DecidedBy') not in OWNER_ACTORS and c['status'] not in ('failed', 'passed'): continue
         with store.one_write():
+            # ...its key held no card when this pass read them (`keys`), and its kept row, if any, goes here: the row is new, not looked for again
             _unqueue(store, tid, rid)
-            put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _foot_turn(store, tid, live=False), state=c['status'], src=f'review:{rid}')
+            put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _foot_turn(store, tid, live=False), state=c['status'], src=f'review:{rid}', new=True)
             if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv, r)      # ...the row just put, kept from this read (keep)
 
 

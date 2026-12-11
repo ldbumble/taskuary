@@ -1018,7 +1018,7 @@ def your_turn(store, tid: int, sid: str, what: str = '', watch=..., ended: bool 
     try: signing = signin.on_signin_page(sid)
     except Exception as e: signing = False; logger.debug(f'task {tid}: the page handed over could not be read for a sign-in - {e}')
     # ...asked as the step the agent named (a human check on a sign-up page is not "sign in" - design round 5), the vault's road all the same
-    if signing and (site := signin.needs(store, tid, sid, '', what=what, ended=ended).get('site')): return f'{signin.PREFIX}{site}'
+    if signing and (site := signin.needs(store, tid, sid, '', what=what).get('site')): return f'{signin.PREFIX}{site}'
     host = signin.site_name(st.get('url'), sid)                  # the one name of a site (signin.site_name): a bare address by its page's title
     text = f"Your turn in the browser{f' on {host}' if host else ''}: {what or 'the agent needs you to do a step on the page'}"
     rid = ws.fresh_id(store, tid, f'{TURN_PREFIX}{ws.request_id_for(text)}')
@@ -1117,7 +1117,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...AND ONLY A PAGE THAT SHOWS A PASSWORD OR A CODE BOX (walk 11, 2026-11-23: a post's submit page, its title box read as a user name and an
     # unreadable page taken on the agent's word, took the saved sign-in's road - the user name went into the title and the post was sent). A
     # page that cannot be read is never a sign-in: it is his turn, and nothing is typed
-    if sign_in or (site and signin.shows_signin(sid)): signin.needs(store, tid, sid, site, what=what, watch=watch, ended=ended)
+    if sign_in or (site and signin.shows_signin(sid)): signin.needs(store, tid, sid, site, what=what, watch=watch)
     else: your_turn(store, tid, sid, what, watch=watch, ended=ended)
     # ...nothing raised for him: the saved sign-in is going in (signin._auto), and its end tells the agent
     if not (h := handing(store, tid)): return {'ok': True, 'auto': True, 'says': SIGNING.format(site=signin.clean_claim(site) or 'the site')}

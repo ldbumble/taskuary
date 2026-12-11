@@ -242,7 +242,7 @@ def _sign_in(store, rid: int, sid: str, net: str) -> None:
     from . import pagestep
     r = store.get_review(int(rid)) or {}
     _note(store, rid, signin=True)
-    signin.needs(store, int(r['TaskId']), sid, signin.site_of(browserview.state(sid, fresh=True).get('url')), what=f'Sign in to {net}', ended=False)
+    signin.needs(store, int(r['TaskId']), sid, signin.site_of(browserview.state(sid, fresh=True).get('url')), what=f'Sign in to {net}')
     pagestep.sync(store, int(r['TaskId']))
 
 

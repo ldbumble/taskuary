@@ -358,13 +358,11 @@ class Asking(unittest.TestCase):
             from taskuary import conversation, general
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The sign-in page is open. Once you have signed in I will read the balance.')
             self.wait_for(lambda: sess.said)
-        # ...and is a step of the work, never an answer telling him to sign in where nobody was asked to (the recorded walk, 2026-11-11)
-        # ...read once its taking back is written down (take_back follows the prompt it sent - on a slow runner a read between the two found
-        # the answer not yet taken back, macOS 2026-11-12): waited on as state, never a sleep
-        last = lambda: next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn'), None)
-        self.wait_for(lambda: (last() or {}).get('steps'), secs=15)
-        turn = last()
-        self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Signed in to bank.example with the saved sign-in.'))
+        # ...and the agent's answer stands as it said it: Taskuary never takes it back for a line of its own (locked rule 6)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
+            turn = next(x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn')
+        self.assertEqual(chatlog.turn_words(turn), 'The sign-in page is open. Once you have signed in I will read the balance.')
+        self.assertFalse([st for st in turn.get('steps') or [] if 'saved sign-in' in st['text']], 'no Taskuary line in its place')
         self.assertEqual(typed, [('sess1', 'bank.example', USER, PW)])
         self.assertEqual(raised, [('open while typing', None)])
         self.assertIsNone(signin.pending(self.s, self.tid))
@@ -401,74 +399,6 @@ class Asking(unittest.TestCase):
             go.set(); self.wait_for(lambda: sess.said)
             self.wait_for(lambda: not general.starting(self.s, self.tid), secs=15)
         self.assertTrue(parked.waiting(), 'and waits on him again once it has handed on')
-
-    def test_while_the_saved_sign_in_is_typed_the_answer_that_handed_it_over_is_already_a_step(self):
-        """Recorded (the browser round, 2026-11-14): the agent ended its turn "I have no saved sign-in for it ... once the sign-in is done I
-        will read it", and for the seconds Taskuary typed the saved one that stood in the chat as its answer - untrue, and gone a beat
-        later. It is a step of the work from the moment the saved sign-in starts, under a line that says what is happening; the line
-        says how it ended once it has."""
-        import threading
-        from taskuary import conversation, general
-        signin.save(self.s, 'https://login.bank.example', USER, PW)
-        class Chat:
-            sid, alive, task_id = 'sess1', True, self.tid
-            def __init__(self): self.said = []
-            def send_prompt(self, text, as_owner=True): self.said.append(text)
-        sess, typing, go = Chat(), threading.Event(), threading.Event()
-        def fill(*a, **k): typing.set(); go.wait(10)
-        def last():        # ...read as the chat reads it (the turn that handed it over; the one it wakes starts under it); the stand-in session is no session to read steps from
-            with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-                return next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn' and x.get('steps')), None)
-        with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
-            self.assertTrue(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=fill)['auto'])
-            # ...the answer is filed a moment after the ask (general._file), while the saved one is going in
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I have no saved sign-in for it. Once the sign-in is done I will read the balance.')
-            self.assertTrue(typing.wait(10))
-            turn = last()
-            self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Signing in to bank.example with the saved sign-in.'))
-            go.set(); self.wait_for(lambda: sess.said)
-            self.wait_for(lambda: [st['text'] for st in last()['steps']][-1] == 'Signed in to bank.example with the saved sign-in.', secs=15)
-        self.assertEqual(chatlog.turn_words(last()), '')
-
-    def test_an_answer_taken_back_on_a_chat_already_in_its_log_is_a_step_and_says_how_it_ended(self):
-        """The chat is its log (chatlog): a task already drawn once never reads the old list again, so the take-back is written there - the
-        answer that only handed the sign-in over lands as the turn's step, and the step says how it ended in the same line."""
-        from taskuary import chatlog, conversation, general
-        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Looking at the toll account first.')
-            self.s._exec("UPDATE comment SET CreatedAt=datetime('now','localtime','-1 minute')")        # ...said a minute before the ask
-            conversation.items(self.s, self.tid)
-            since = time.time()
-            conversation.take_back(self.s, self.tid, why='Signing in to bank.example with the saved sign-in.', since=since, ahead=True)
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I have no saved sign-in for it. Once the sign-in is done I will read it.')
-            turns = lambda: [x for x in conversation.items(self.s, self.tid)['items'] if x['kind'] == 'turn']
-            self.assertEqual((chatlog.turn_words(turns()[-1]), [st['text'] for st in turns()[-1]['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
-            self.assertEqual(chatlog.turn_words(turns()[0]), 'Looking at the toll account first.', 'only the answer after the mark is taken back')
-            conversation.take_back(self.s, self.tid, why='Signed in to bank.example with the saved sign-in.', since=since, ahead=True)
-            self.assertEqual([st['text'] for st in turns()[-1]['steps']], ['Signed in to bank.example with the saved sign-in.'], 'one line, ended in place')
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The balance is $12.')
-            self.assertEqual(chatlog.turn_words(turns()[-1]), 'The balance is $12.', 'the next answer is an answer')
-
-    def test_an_answer_filed_while_the_take_back_reads_the_record_is_still_taken_back(self):
-        """macOS CI, 2026-12-01: the saved sign-in's thread read the record a beat before the answer was filed, and marked the next answer to
-        come - after that answer had landed in the log, so nothing applied the mark and "I have no saved sign-in" stood as the agent's answer
-        over a sign-in that was going in. The read and the mark are one step with the filing (the store's lock)."""
-        import threading
-        from taskuary import conversation, general
-        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-            read, files = self.s.list_comments, []
-            def racing(*a, **k):
-                got = read(*a, **k)
-                if not files:          # ...the answer is filed by another thread the moment the record has been read
-                    files.append(t := threading.Thread(target=self.s.add_comment, args=(self.tid, 'assistant', general.ASSISTANT_TYPE,
-                                                                                          'I have no saved sign-in for it.')))
-                    t.start(); t.join(.3)
-                return got
-            with mock.patch.object(self.s, 'list_comments', racing):
-                conversation.take_back(self.s, self.tid, why='Signing in to bank.example with the saved sign-in.', since=time.time(), ahead=True)
-            files[0].join(5)
-            turn = [x for x in conversation.items(self.s, self.tid)['items'] if x['kind'] == 'turn'][-1]
-            self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
 
     def test_while_the_saved_sign_in_is_typed_the_task_is_at_work_not_done(self):
         """Seen in the browser round (2026-11-14): for the seconds a saved sign-in was typed the agent's turn had ended and nothing of its
@@ -551,7 +481,7 @@ class Asking(unittest.TestCase):
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I need the site signed in to go on.')
         with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
             turn = next(x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn')
-        self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Made the code page of bank.example ready for you.'))
+        self.assertFalse([st for st in turn['steps'] if 'ready for you' in st['text']], 'no Taskuary line in place of its answer')
         self.assertNotIn('took the saved sign-in', signin.pending(self.s, self.tid)['text'], 'nothing was typed: no word says it was')
         self.assertFalse(any('asked to sign in again' in r['Body'] for r in self.s._rows('SELECT Body FROM comment WHERE TaskId=?', (self.tid,))))
         self.assertEqual(len(sess.said), 1)

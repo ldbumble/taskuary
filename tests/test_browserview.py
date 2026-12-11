@@ -772,3 +772,15 @@ class ChatLinkTests(unittest.TestCase):
         with mock.patch.object(bv, 'open_link') as opened:
             r = c.post(f'/api/tasks/{self.tid}/browser/open', json={'url': 'http://testserver/#task=1'})
         self.assertEqual(r.status_code, 422); opened.assert_not_called()
+
+
+def test_a_step_handed_to_him_reaches_his_card_whole():
+    """hand_over cut the agent's step at 300 characters and its site at 200, saying nothing: a step that named the boxes he fills lost its end
+    on his card. What the agent wrote is what he reads."""
+    what = 'Fill in the vendor form: ' + '; '.join(f'box {i} takes the figure from row {i} of the quarter sheet' for i in range(1, 9))
+    got = []
+    with mock.patch.object(bv, 'handing', return_value=None), mock.patch('taskuary.browsergate.page_error', return_value=''), \
+         mock.patch('taskuary.browsergate.card_first', return_value=''), mock.patch.object(bv, 'signin_url', return_value=('', '')), \
+         mock.patch.object(bv, 'your_turn', side_effect=lambda st, tid, sid, w, **k: got.append(w)):
+        bv.hand_over(MemoryStore(), 7, what, '', 'run1', watch=None)
+    assert len(what) > 300 and got == [what]

@@ -29,6 +29,10 @@ html[data-theme="dark"] ::selection { background: #526779; color: #eeeae3; }
 html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2925) 90%, #fff); --tq-frame-shadow: 0 1px 3px rgb(0 0 0 / .45), 0 1px 2px -1px rgb(0 0 0 / .45); }
 .tq-turn-frame .tq-turn-frame { box-shadow: none; background: transparent; margin: 6px 0; }   /* ...one raised surface: a card inside a card (a bulk row opened) lies flat in it */
 .tq-turn-frame.tq-turn-frame { max-width: var(--tq-turn-item); }   /* ...over any `* { max-width: 100% }` of the surface it is on */
+/* ...AND THAT WIDTH, WHATEVER IS IN IT (a replay of a real task, 2026-12-11: a standing card went 614 -> 355 px - laid out where its width was its
+   content's, its kept width lost on a redraw, it narrowed to the line its result left): the chat sets a card's width, never its words, its tabs,
+   its result or a picture still loading. Rule 14; a kept width (Artifact useKeptWidth) still holds it as first drawn */
+.tq-turn-frame { width: var(--tq-turn-item); }
 /* A TABLE KEEPS ITS COLUMNS AND SCROLLS IN ITS CARD (the owner, 2026-11-24: "I hate wrapped text"; 2026-12-05: "this should never go off the
    screen"): never squeezed to its box (the chat's `* { max-width: 100% }` squeezed it, and its cells ran out of it, cut mid-word), a short or
    numeric column on one line, a column of sentences wrapped at its words in a reading width - no wider than its longest cell (tableFit --tq-read); wider than its card, it scrolls sideways inside

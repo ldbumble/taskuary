@@ -28,13 +28,13 @@ test("a turn with no start claims no time, however often it is drawn and however
   const { RunClock, turnStart } = await build();
   const draw = (started) => words(RunClock({ start: turnStart({ started }) })).trim();
   // ...the server always sends `started` (conversation.items): this is the defensive road. The moment it was drawn read as the turn's start,
-  // and its count began at 0s on every draw - "· 9:30 AM · working 0s" a minute into the turn
+  // and its count began at 0s on every draw - "· 9:30 AM · working 0s" a minute into the turn. That it works is its working row's to say
   const seen = [draw(null)];
   for (const ms of [1000, 5000, 60000]) { t.mock.timers.tick(ms); seen.push(draw(null)); }
-  assert.deepEqual(seen, ["· working", "· working", "· working", "· working"], "no start, no time claimed - never a draw's moment, never 0s");
+  assert.deepEqual(seen, ["", "", "", ""], "no start, no time claimed - never a draw's moment, never 0s");
   // ...and the turn's start, once the list gives one: its own time, and the count from it
   const began = Date.now() / 1000 - 7;
-  assert.equal(draw(began), "· 9:30 AM · working 7s");
+  assert.equal(draw(began), "· 9:30 AM · 7s");
   t.mock.timers.tick(4000);
-  assert.equal(draw(began), "· 9:30 AM · working 11s");
+  assert.equal(draw(began), "· 9:30 AM · 11s");
 });

@@ -150,3 +150,14 @@ test("nothing hidden keeps a box in the chat, and nothing holds a height it no l
   assert.match(src, /\[dotsAt, dotsHost\] = useDotsHost\(true\)/);
   assert.match(src, /\{dotsHost\}\s*<\/ThreadPrimitive\.Viewport>/);
 });
+
+// THE OWNER'S CHAT, 2026-12-10: "Agent · 8:57 AM · working 25s", the agent's line and one step, then "Thinking..." under them - "this should not
+// have thinking on bottom and on top? it's a freaking chat". A turn at work says it works ONCE, by its working row at its foot: its head says
+// when it began and how long it has run, never that it is working, and the chat holds one working row at most
+test("a turn at work says it works once: its working row at its foot, its head only its time", async () => {
+  await each(({ got, name, shows }) => {
+    const head = got.root.querySelector("[data-tq-run-clock]");
+    if (head) assert.doesNotMatch(head.textContent, /work|think/i, `${name}: its head says "${head.textContent}"`);
+    assert.equal(got.root.querySelectorAll(".tq-aui-thinking").length, shows ? 1 : 0, `${name}: one working row`);
+  });
+});

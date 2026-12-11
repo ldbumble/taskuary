@@ -1900,6 +1900,19 @@ STOP_GRACE = 2.0                 # seconds a stopped turn has to honour session/
 # A NO OF OURS ENDS NOTHING BUT ITS STEP (the HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel"): a turn its adapter ended
 # there ended, its last words its answer, never his stop - and what the no said is an event its next turn is told (events.take). Taskuary
 # never prompts again in its place (locked rule 3, 2026-12-09: "we should never ever have that")
+def _steer_beside(client, told: list, words: str) -> str:
+    """What a no said, into the running turn at its next step (the owner, 2026-12-11: "steer it mid-turn when it has a moment"): sent from a
+    thread of its own - a permission is answered on the thread that reads the adapter's replies, so a steer awaited there waits on itself -
+    and kept for its next turn (`told`) where the adapter did not take it in. '' where the adapter takes no words mid-turn."""
+    if not client.can_steer(): return ''
+    def go():
+        try: got = client.steer(words)
+        except Exception as e: got = str(e)
+        if got != 'injected': told.append({'words': words, 'tell': True})
+    threading.Thread(target=go, daemon=True, name='acp-steer-no').start()
+    return 'injected'
+
+
 def tell_rest(store, task_id, told: list) -> None:
     "A no's reason the turn did not take in (`told`), kept as an event its agent's next turn is told - never a turn of its own."
     if store is not None and str(task_id or '').isdigit():
@@ -1965,7 +1978,8 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     steps = ACPSteps(trace, name)
     ctx_store, task_id = _RUN.get()
     gstore = store if store is not None else ctx_store
-    gate = gate_.answerer({'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id}, trace, held, told)
+    gate = gate_.answerer({'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id,
+                           'steer': lambda w: _steer_beside(client, told, w)}, trace, held, told)
     # ...THE AGENT'S OWN UPDATES ARE THE CHAT'S RECORD (the owner, 2026-11-23): a run for a task's chat (a trace that takes them: general's
     # `visible.acp`) hands each one in as it comes, before its trace's echo - drawn as the agent sent it, one row per call patched in place
     # ...and a permission asked is the call's own update too (its toolCall): onto its row, the agent's options with it, before the answer

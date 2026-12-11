@@ -285,6 +285,7 @@ for line in sys.stdin:
         # ...echoed back first, as claude-agent-acp does when the CLI takes a steer in under a uuid of its own
         if os.environ.get('FAKE_ACP_STEER_ECHO') == '1': update('user_message_chunk', content={'type': 'text', 'text': steered})
         reply(mid, {'outcome': 'injected'})
+        if folder_of(): continue                       # ...a scenario's turn takes the words in and goes on, as a real adapter's does: it ends when its script does
         if (hold := os.environ.get('FAKE_ACP_STEER_HOLD')):
             if hold == 'said': update('agent_message_chunk', content={'type': 'text', 'text': 'On it. '})
             continue

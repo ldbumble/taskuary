@@ -513,8 +513,13 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
 
 
 def _heard(told, ctx, words: str) -> None:
-    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): kept with the turn (`told`: a turn the reject cancelled goes
-    on told it - agents.tell_rest - else said as it ends), else by the one road."""
+    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): INTO THE RUNNING TURN where its adapter takes words mid-turn
+    (`steer`) - an ACP answer is an option id with no words, so a call his press did was heard as declined and the agent went on telling him so
+    while it ran (fresh review, 2026-12-11); else kept with the turn (`told`: a turn the reject cancelled goes on told it - agents.tell_rest -
+    else said as it ends), else by the one road."""
+    try: joined = (ctx.get('steer') or (lambda w: ''))(words) == 'injected'
+    except Exception: joined = False
+    if joined: return
     if told is not None: told.append({'words': words, 'tell': True})
     elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
         from .browsergate import _tell

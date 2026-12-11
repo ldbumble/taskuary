@@ -172,10 +172,10 @@ def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_
     assert out[0] and not presswait.holding(at=(s, tid)), 'the turn ended, nothing held'
 
 
-def test_his_dismiss_is_the_held_calls_own_answer_never_a_cancel_nor_words_steered_beside_it():
+def test_his_dismiss_is_the_held_calls_own_answer_never_a_cancel_and_its_words_reach_the_running_turn_once():
     """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why. codex-acp offers "No,
-    continue without running it" (decline) beside its cancel: his no is that reject. The design gate, 2026-12-11: a 0.3 s timer then steered
-    his words into the running turn beside the answer - a second road. His words are the call's own (its step) and the turn's (told), once."""
+    continue without running it" (decline) beside its cancel: his no is that reject. Its words are the call's own (its step) and reach the
+    running turn once - steered, at its next step (the owner, 2026-12-11: "yes steer it mid-turn when it has a moment") - never kept as well."""
     import time
     from taskuary import presswait
     opts = [{'optionId': 'approved', 'kind': 'allow_once'}, {'optionId': 'cancel', 'kind': 'reject_once'}, {'optionId': 'decline', 'kind': 'reject_once'}]
@@ -185,8 +185,7 @@ def test_his_dismiss_is_the_held_calls_own_answer_never_a_cancel_nor_words_steer
                         held, told, {'steer': lambda w: steered.append(w) or 'injected'}, None)
     time.sleep(0.6)
     assert out == {'outcome': 'selected', 'optionId': 'decline'}, out
-    assert steered == [], 'nothing is put into the running turn beside the answer'
-    assert 'did not approve it' in held['c1'] and [t['words'] for t in told] == [held['c1']], (held, told)
+    assert steered == [held['c1']] and 'did not approve it' in held['c1'] and told == [], (steered, held, told)
 
 
 def test_the_step_says_whose_no_it_was():
@@ -1233,3 +1232,19 @@ def test_a_reject_that_lets_the_turn_go_on_is_picked_before_the_one_that_aborts_
     assert acp.pick(both, False) == {'outcome': 'selected', 'optionId': 'denied'}
     assert acp.pick(both, True) == {'outcome': 'selected', 'optionId': 'approved'}
     assert acp.pick(both[:2], False) == {'outcome': 'selected', 'optionId': 'abort'}
+
+
+def test_what_his_press_did_reaches_the_running_turn_not_only_its_next_one():
+    """A held call his press did for the agent is answered no on ACP (an option id carries no words): what came of it - it ran - is put into the
+    running turn, so the agent never goes on telling him it was declined while what he pressed is done. Kept for the next turn only where no
+    words can join the running one."""
+    from taskuary import gate
+    params = {'options': [{'optionId': 'approved', 'kind': 'allow_once'}, {'optionId': 'decline', 'kind': 'reject_once'}]}
+    said, told = [], []
+    ctx = {'steer': lambda w: said.append(w) or 'injected'}
+    out = gate._no(params, 'call-1', {}, told, ctx, 'Done by his press: `npm run dev` runs, the server is up on port 5173')
+    assert out == {'outcome': 'selected', 'optionId': 'decline'}
+    assert said == ['Done by his press: `npm run dev` runs, the server is up on port 5173'] and told == []
+    told = []
+    gate._no(params, 'call-2', {}, told, {'steer': lambda w: 'promptRequired'}, 'Done by his press: the file is saved')
+    assert told == [{'words': 'Done by his press: the file is saved', 'tell': True}]

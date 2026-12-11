@@ -521,24 +521,46 @@ class SkillOnTheCard(unittest.TestCase):
         with mock.patch('taskuary.docsync.sync_connections'): verdicts.decide(self.s, {**row, 'DraftText': json.dumps(p)}, 'approve')
         self.assertIsNone(skills.read('user-review'))
 
-    def test_add_skill_alone_is_one_card_found_through_find_tools_and_its_press_saves_it(self):
-        from taskuary import agenttools, skills, verdicts
+    def test_add_skill_alone_saves_at_once_shown_audited_and_the_version_it_replaced_kept(self):
+        # the owner, 2026-12-11: "If you ask it to edit it, it should just do it. It's low stakes" - his skills are Taskuary's own store
+        from taskuary import agenttools, skills
         self.assertNotIn('add_skill', agenttools.CORE)
         self.assertIn('add_skill', agenttools.find(self.s, self.tid, 'add a skill'))
-        got = self.call('add_skill', {'file': str(self.dir / 'SKILL.md'), 'why': 'the review you keep in Claude'})
-        self.assertTrue(got.get('review'), got)
-        [row] = self.cards()
-        self.assertIn('add the skill "user-review" to your skills', row['Reason'])
-        self.assertIsNone(skills.read('user-review'))
-        self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
+        call = lambda a: agenttools.call(self.s, self.tid, 'add_skill', a, self.doors)
+        said = call({'file': str(self.dir / 'SKILL.md')})
+        self.assertEqual(self.cards(), [], 'no card - saved at once')
         self.assertIn('ZZUSERSZZ', skills.read('user-review'))
-        # ...and one he has is changed by name, the card holding what it was beside what it will be
-        self.call('add_skill', {'text': USERS.replace('90 days', '30 days'), 'skill': 'user-review'})
-        row = self.cards()[-1]; p = json.loads(row['DraftText'])
-        self.assertIn('change your skill "user-review"', row['Reason'])
-        self.assertIn('90 days', p['texts'][-1]['was']); self.assertIn('30 days', p['texts'][-1]['now'])
-        self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
+        self.assertIn('Added the skill "user-review"', said); self.assertIn(str(skills.path_of('user-review')), said)
+        self.assertIn(agenttools.FILES_MARK, said)                       # ...drawn in his chat as the file it is (show's road)
+        [art] = [a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown']
+        self.assertEqual(art['Name'], 'SKILL.md')
+        [row] = [r for r in self.s.list_audit('skill', 0) if r['Action'] == 'saved']
+        d = row['Detail'] if isinstance(row['Detail'], dict) else json.loads(row['Detail'])
+        self.assertEqual((row['Actor'], d['slug'], d['task']), ('agent', 'user-review', self.tid))
+        prev = skills.folder() / 'user-review' / skills.PREV
+        self.assertFalse(prev.exists(), 'nothing replaced, nothing kept')
+        # ...one he has, changed by name: saved over it, the one it replaced kept beside it, and the way to put it back answered
+        said = call({'text': USERS.replace('90 days', '30 days'), 'skill': 'user-review'})
+        self.assertIn('Changed his skill "user-review"', said); self.assertIn(str(prev), said)
         self.assertIn('30 days', skills.read('user-review')); self.assertFalse((skills.folder() / 'user-review-2').exists())
+        self.assertIn('90 days', prev.read_text(encoding='utf-8'))
+        self.assertNotIn(skills.PREV, skills.files_of('user-review'), 'the kept version is no file of the skill')
+        # ...a second edit replaces the kept one with the version it now replaced
+        call({'text': USERS.replace('90 days', '7 days'), 'skill': 'user-review'})
+        self.assertIn('7 days', skills.read('user-review')); self.assertIn('30 days', prev.read_text(encoding='utf-8'))
+        # ...and the kept one is put back by the same call, its path the `file`
+        call({'file': str(prev), 'skill': 'user-review'})
+        self.assertIn('30 days', skills.read('user-review')); self.assertIn('7 days', prev.read_text(encoding='utf-8'))
+        self.assertEqual(self.cards(), [])
+
+    def test_add_skill_on_work_a_stranger_started_saves_nothing_and_raises_no_card(self):
+        # their mail may be what wrote it (proposals.queue's own reading, as on a routine card carrying a skill)
+        from taskuary import agenttools, origin, skills
+        with mock.patch.object(origin, 'of_task', return_value=('stranger', '')), self.assertRaises(ValueError) as e:
+            agenttools.call(self.s, self.tid, 'add_skill', {'file': str(self.dir / 'SKILL.md')}, self.doors)
+        self.assertIn('a stranger started - nothing was saved', str(e.exception))
+        self.assertIsNone(skills.read('user-review')); self.assertEqual(self.cards(), [])
+        self.assertEqual([r for r in self.s.list_audit('skill', 0) if r['Action'] == 'saved'], [])
 
     def test_a_skill_that_is_no_file_it_may_read_is_answered_with_the_way_on(self):
         with self.assertRaises(ValueError) as e: self.call('add_skill', {'file': '/nowhere/SKILL.md'})

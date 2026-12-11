@@ -6268,7 +6268,8 @@ class SQLiteStore:
         if review.get('TaskId'):                # ...raised, pressed, sent, withdrawn, set aside or failed: its card says so where it stood
             from . import chatlog                # ...put by the log's own worker, never under what this write's caller holds (advance_soon)
             # ...and a card settled lets in what came while it waited (chatlog.came_in): the settle is that write, never a later read
-            chatlog.settle_rows(self, review['TaskId'])          # ...its row's state in this write (the one state: cardrow.waiting)
+            # ...its row's state in this write (the one state: cardrow.waiting) - one still pending settles nothing: its claim, its words, its failure
+            if review.get('Status') != 'pending': chatlog.settle_rows(self, review['TaskId'])
             # ...and a card that only now has its words (a reply written a beat after it was raised) gets its row in the write that wrote them
             if review.get('Status') == 'pending' and review.get('ReviewId'): chatlog.raise_card(self, review['TaskId'], review['ReviewId'])
             chatlog.advance_soon(self, review['TaskId'], whole=review.get('Status') not in ('pending', 'held'))

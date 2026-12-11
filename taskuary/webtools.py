@@ -127,13 +127,15 @@ def _late(sid: str, act: str, secs: float) -> str:
 def _acted(store, tid: int, sid: str, act: str, a: dict) -> str:
     from . import browsergate as bg
     page = lambda: _tried(lambda: _look(sid, {}))[0]
+    # ...A CONNECTED SERVICE'S SITE SAYS SO AS IT OPENS (browsergate._connected): the tool that posts there and what it carries, before the choice
+    on = f"{fact}.\n" if act == 'open' and (fact := bg._connected(store, a.get('url'))) else ''
     if act in ('open', 'read', 'signup', 'screenshot') and not (act == 'open' and a.get('tab')):
         out, why = _tried(lambda: _browser(store, tid, sid, f"browser_{'look' if act == 'read' else act}", a))
         if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
-        return answer(done={'open': 'Opened it. The page now:\n', 'read': '', 'signup': '', 'screenshot': ''}[act] + out)
+        return answer(done={'open': f'Opened it. {on}The page now:\n', 'read': '', 'signup': '', 'screenshot': ''}[act] + out)
     if act == 'open':
         out, why = _tried(lambda: _browser(store, tid, sid, 'browser_tab', a))
-        return answer(not_done=_not_done(why)[0], next=_not_done(why)[1]) if why else answer(done=f'{bg.did_of(out) or "Opened a new tab"}. The page now:\n{page()}')
+        return answer(not_done=_not_done(why)[0], next=_not_done(why)[1]) if why else answer(done=f'{bg.did_of(out) or "Opened a new tab"}. {on}The page now:\n{page()}')
     if act == 'fill':
         fs = [f for f in a.get('fields') or [] if isinstance(f, dict)]
         if not fs: raise ValueError('`fields` holds no {ref, text} - nothing was typed')

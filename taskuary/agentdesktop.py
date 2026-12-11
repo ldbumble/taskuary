@@ -304,7 +304,7 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
         if not v['hold']: continue
         if not a['args']: return _deny(wall('a desktop command it could not read', 'Run each agent-desktop command on its own line.'))
         # ...THE STANDING ANSWER (presspolicy.answer), as the browser's: the same press on the same control of the same app he already approved on this
-        # task runs; one he dismissed since his last line is his no, never a second card
+        # task runs
         from . import gate
         step = {'what': v['what'], 'why': v['why'], 'key': key(a, c, v), **({'kind': 'pay'} if v.get('pays') else {})}
         from . import presspolicy
@@ -312,7 +312,6 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
             continue
-        if how == 'dismissed': return _deny(told)
         if watched(tid, sid): return ready(store, tid, sid, a, v)
         if not _pending(store, tid, sid, a['args']):
             from . import proposals

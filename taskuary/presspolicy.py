@@ -14,8 +14,8 @@ comes from (tests/test_presspolicy.py pins it; the AST check there fails the bui
   press - one card for his press; the call WAITS for it like Claude CLI's own permission prompt (presswait), and his Approve runs it;
   never - a wall no yes moves: said with why and the way on (gate.wall), never a dead end.
 The strictest act of a call decides (never > press > run). A standing answer (answer()) can move press to run - a repo he trusts to act on its
-own, the same exact step he approved earlier on this task, a routine step he set to always run - or to his no (dismissed since his last line);
-it never moves never, nor a FLOOR act (a payment, the CLI's own ask). A CLI's own safety ask is at least press: it is always his, never answered by Taskuary.
+own, the same exact step he approved earlier on this task, a routine step he set to always run; it never moves never, nor a FLOOR act (a payment,
+the CLI's own ask). His no is told to the agent once, as his: a step raised again is a new card. A CLI's own safety ask is at least press.
 
 The owner changes a rule here: one line, and its row in tests/test_presspolicy.py.
 """
@@ -234,14 +234,13 @@ def rows() -> list:
     return [{'kind': k, 'outcome': r.outcome, 'why': r.why} for k, r in TABLE.items() if r.outcome != RUN and k != 'cli_safety_ask']
 
 
-# ── STANDING ANSWERS: what he already said moves press to run, or to his no - never a never ───────────────────────────────────────
+# ── STANDING ANSWERS: what he already approved moves press to run - never a never ───────────────────────────────────────────────────────
 DECIDED = 'act_decided'
-DISMISSED = 'The owner dismissed this same step'      # ...his no, said as his: never "Taskuary's own answer"
 
 
 # HIS PRESS IS SIGNED BY THE SERVER THAT SAW IT (the gates' review, 2026-12-05): a standing yes was read from an audit row any process of his could
 # insert into the database. Each decision is sealed with an HMAC under the server's own key (guard._key: from the owner token, in this server's
-# memory alone); a yes whose seal does not match grants nothing. His no needs none - a forged no only holds
+# memory alone); a yes whose seal does not match grants nothing
 _KEY: list = []
 def _seal(tid, ks, said: str, turn) -> str:
     import hashlib, hmac
@@ -251,54 +250,33 @@ def _seal(tid, ks, said: str, turn) -> str:
     return hmac.new(_KEY[0], json.dumps([int(tid), sorted(map(str, ks)), str(said), int(turn or 0)]).encode(), hashlib.sha256).hexdigest()
 
 
-def _rows(store, tid: int) -> list:
+def _yes(store, tid: int) -> set:
+    "The steps he approved on task `tid`, each yes under a seal that matches."
     import hmac
-    out = []
+    out = set()
     for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action=? ORDER BY Id", (int(tid), str(tid), DECIDED)):
         try: d = json.loads(r.get('Detail') or '{}')
         except (TypeError, ValueError): continue
-        if d.get('answer') != 'approved' or hmac.compare_digest(str(d.get('sig') or ''), _seal(tid, d.get('keys') or [], 'approved', d.get('turn'))): out.append(d)
+        if d.get('answer') == 'approved' and hmac.compare_digest(str(d.get('sig') or ''), _seal(tid, d.get('keys') or [], 'approved', d.get('turn'))): out |= set(d.get('keys') or [])
     return out
 
 
 def answer(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: str = '') -> tuple:
-    """(how, words) for steps decide() holds: ('trusted' | 'approved', a line for the task) runs them; ('dismissed', words for the agent)
-    refuses them as his no; ('', '') - put them to him as one card. `big`: a card an agent proposes (an email, a post, a payment, a PR -
-    proposals.queue) stays a card whatever he approved before or a connection allows; only his no is read for it. A never act, or the
-    agent's own program asking, is never answered here."""
+    """(how, words) for steps decide() holds: ('trusted' | 'approved', a line for the task) runs them; ('', '') - put them to him as one
+    card. His no is told to the agent once, as his (locked rule 3) - a step raised again is a new card he may dismiss again. `big`: a card an
+    agent proposes (an email, a post, a payment, a PR) stays a card whatever he approved before. A never act is never answered here."""
     from . import gate, shellgate
     if not todo: return 'approved', ''
     if any(outcome(a.get('kind')) == NEVER for a in todo): return '', ''
-    floor = any(a.get('kind') in FLOOR for a in todo)
-    if not big and not floor and (repo := shellgate.trusted(store, cwd, todo)):
-        return 'trusted', f"The agent went on to {'; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo))} on {repo} - a repo you trust to act on its own."
-    ks = gate.keys(todo, cwd, line)
-    if not ks: return '', ''
-    rows, turn = _rows(store, tid), shellgate.turn_of(store, tid)
-    yes = {k for r in rows if r.get('answer') == 'approved' for k in r.get('keys') or []}
-    no = {k for r in rows if r.get('answer') == 'dismissed' and int(r.get('turn') or 0) >= turn for k in r.get('keys') or []}
+    if big or any(a.get('kind') in FLOOR for a in todo): return '', ''
     what = '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo))
-    if set(ks) & no: return 'dismissed', (f"{DISMISSED} ({what}) on an earlier card since he last wrote - it was NOT run, "
-                                          "and it is not put to him again until he writes.")
-    if big or floor: return '', ''
-    if set(ks) <= yes: return 'approved', f"The agent went on to {what} - you approved the same earlier in this task."
-    return '', ''
-
-
-def his_no(store, r: dict | None) -> bool:
-    """HIS NO IS FOR THAT CARD, UNTIL HE WRITES AGAIN (the replay of his social-posts task: he dismissed one LinkedIn card, then asked "can you
-    post the mp4 in that folder now?", and the agent was refused LinkedIn as "his no stands"): review row `r` dismissed by him, and no line of
-    his on its task since. answer() reads the same rule off its turn; every other reader of a dismissal asks here."""
-    from .general import USER_TYPE
-    from .kinds import OWNER_ACTORS
-    if not r or r.get('Status') != 'rejected' or r.get('DecidedBy') not in OWNER_ACTORS: return False
-    at = str(r.get('DecidedAt') or '').replace('T', ' ')[:19]
-    return not any(c.get('ActorType') == USER_TYPE and str(c.get('CreatedAt') or '').replace('T', ' ')[:19] > at
-                   for c in store.list_comments(r['TaskId'], internal=True))
+    if (repo := shellgate.trusted(store, cwd, todo)): return 'trusted', f"The agent went on to {what} on {repo} - a repo you trust to act on its own."
+    ks = gate.keys(todo, cwd, line)
+    return ('approved', f"The agent went on to {what} - you approved the same earlier in this task.") if ks and set(ks) <= _yes(store, tid) else ('', '')
 
 
 def remember(store, tid: int, ks: list, said: str) -> None:
-    "Write down his decision on these steps: 'approved' or 'dismissed' - where answer() reads it."
+    "Write down his decision on these steps: 'approved' or 'dismissed' - answer() reads his yes."
     if not ks or not str(tid or '').isdigit(): return
     from .shellgate import turn_of
     try:

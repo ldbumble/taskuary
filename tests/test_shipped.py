@@ -11,8 +11,8 @@ def test_every_prompt_file_reads_as_its_words_without_the_editors_last_newline()
 
 
 def test_a_field_is_filled_and_any_other_token_is_left_as_written():
-    """A field may be called `name` (the browser guard names the service), and a token the prompt teaches the model - the owner
-    documents' own {{owner_first}} - is not a field of the call, so it stays word for word."""
-    act = shipped.prompt('browsergate-act', name='LinkedIn')
-    assert 'LinkedIn' in act and '{{' not in act
+    """A field is filled (the browser guard names what it guards), and a token the prompt teaches the model - the owner documents' own
+    {{owner_first}} - is not a field of the call, so it stays word for word."""
+    guard = shipped.prompt('browsergate-guard', thing='desktop', where='APP', where_lower='app')
+    assert 'desktop command' in guard and '{{' not in guard
     assert '{{owner_first}}' in shipped.prompt('histgen-style')

@@ -1,0 +1,2 @@
+/* THE ONE PROMPT BOX'S CAP (growBox.jsx): six lines and its padding, then it scrolls inside - lh so it holds at every font size */
+.tq-grow { box-sizing: border-box; max-height: calc(6lh + 1em); overflow-y: auto; }

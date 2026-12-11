@@ -68,7 +68,7 @@ import { Reshape } from "./Reshape.jsx";
 import { RepoPicker } from "./RepoPicker.jsx";
 import { WorkstreamSelect } from "./Workstream.jsx";
 import { Attachments, mentionsPicture } from "./Attachments.jsx";
-import { remotePicture, wordsOnly } from "./mailLinks.js";
+import { openIn, remotePicture, wordsOnly } from "./mailLinks.js";
 import ChatThread from "./ChatThread.jsx";
 import { MailChain, NoteText } from "./MailText.jsx";
 import { ChannelIcon, asUtc, tsMs, useAgents, codingAgent, RunTrace, DiffFiles, timeAgo, fmtDateTime, cleanText, LinkedText, Empty, TaskuaryMark, assignedAgent } from "./ui.jsx";
@@ -226,7 +226,7 @@ function ConversationRows({ rows, open, onOpen, onExpand, files = new Map(), fet
           <Box sx={{ display: "flex", gap: 0.75, alignItems: "baseline", flexWrap: "wrap" }}>
             <Typography sx={{ color: INK, fontSize: 11.5, fontWeight: 600 }}>{r.m.who}</Typography>
             <Typography variant="caption" sx={{ color: FAINT }}>{channelName(r.m.Channel)}{r.m.SentAt ? ` · ${fmtDateTime(r.m.SentAt)}` : ""}</Typography>
-            {r.m.SourceLink && <Link href={r.m.SourceLink} target="_blank" rel="noopener" sx={{ fontSize: 11 }}>open the original</Link>}
+            {r.m.SourceLink && <Link href={r.m.SourceLink} target="_blank" rel="noopener" sx={{ fontSize: 11 }}>{openIn(r.m)} ↗</Link>}
           </Box>
           {r.m.Subject && !sameWords(r.m.Subject, subject) && <Typography variant="body2" sx={{ color: INK, fontWeight: 600, mt: 0.1 }}>{r.m.Subject}</Typography>}
           {/* WHERE IT CAME FROM IS THE WHOLE MESSAGE, in full and scrolling - three lines of it were never enough to check the ask

@@ -14,6 +14,7 @@ import { askReply } from "./replyDraft.js";
 import { mono } from "./theme.jsx";
 import { cleanText } from "./ui.jsx";
 import { WholeMail, wholeOf } from "./MailText.jsx";
+import { openIn } from "./mailLinks.js";
 import { Md, looksMd } from "./md.jsx";
 import { RepoPicker } from "./RepoPicker.jsx";
 import { AgentAsk } from "./RunForm.jsx";
@@ -92,7 +93,7 @@ function MessageText({ mid }) {
       sx={{ border: 0, bgcolor: "transparent", color: G.faint, fontSize: 11, cursor: "pointer", p: 0, mt: 0.3 }}>
       {whole ? "Just what they wrote" : "Show the whole email"}</Box>}
     {doc.SourceLink && <Box component="a" href={doc.SourceLink} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
-      sx={{ display: "block", fontSize: 11, color: G.mint, mt: 0.3 }}>open the original ↗</Box>}
+      sx={{ display: "block", fontSize: 11, color: G.mint, mt: 0.3 }}>{openIn(doc)} ↗</Box>}
   </>;
 }
 

@@ -779,8 +779,11 @@ def filed_news(store, now, *, include_read=False, keys=None, days=14) -> list:
         key = f"{FILED}{r['MessageId']}"
         if keys is not None and key not in keys: continue
         who = r.get('FromName') or r.get('FromEmail') or r.get('SourceName') or r.get('Channel') or 'Someone'
-        line = next((x.strip() for x in str(r.get('BodyText') or r.get('Subject') or '').splitlines() if x.strip()), '')
-        said = f"{who} wrote on {r.get('TaskTitle') or funnel.task_ref(tid)} (closed): {funnel._cut(line, 160)}"
+        # ...ITS TITLE IS THE MAIL'S OWN SUBJECT (the owner, 2026-12-11: "more clear what is this email and subject looks weird"): it read
+        # "<who> wrote on <task> (closed): <first line>" - sender, an old task's title and the body's opening in one headline, the subject
+        # faint under it and that first line again in the body. Who is the row's `who`; the task it stays on is `kept_title`, a line apart
+        line = next((x.strip() for x in str(r.get('BodyText') or '').splitlines() if x.strip()), '')
+        said = (r.get('Subject') or '').strip() or funnel._cut(line, 160)
         deferred = held.get(tid, 0) >= r['MessageId']
         # ...IT IS THE MESSAGE, NOT ITS TASK (the owner, 2026-11-29: "it opens as message combined with the other ones if applicable instead of
         # opening the agent screen"): carrying the task's id it was drawn as the closed task's view - no Reply, no Send to agent - and walked
@@ -789,7 +792,8 @@ def filed_news(store, now, *, include_read=False, keys=None, days=14) -> list:
                             category='info', preview=r.get('BodyText') or '', why='kept on its task - nothing new to do on it, which stays closed',
                             email=r.get('FromEmail') or '', cid=r.get('ConversationId'), subject=funnel._short(r.get('Subject') or '', 140),
                             danger=funnel._short(r.get('Danger') or '', 200) or None, danger_aim=(r.get('DangerAim') or 'agent') if r.get('Danger') else None,
-                            replies=reads_reply_row(store, r, own), kept_on=tid)
+                            replies=reads_reply_row(store, r, own), kept_on=tid,
+                            kept_title=funnel._short(r.get('TaskTitle') or funnel.task_ref(tid), 140))
         unread = bool(fresh) and not deferred
         card.update(filed=True, unread=unread, deferred=deferred, more=max(0, len(fresh) - 1), aliases=[],
                     member_ids=[f"message:{x['MessageId']}" for x in fresh or [r]], arrived_at=str(r.get('SentAt') or r.get('CreatedAt') or ''),

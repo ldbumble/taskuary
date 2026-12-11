@@ -348,6 +348,32 @@ test("a file shown stands at its step, and work pushed while a card waits joins 
   assert.deepEqual(f5.at(-1), "said", "after his press: under the card");
 });
 
+// WHERE A CHAT OPENS, ONE RULE (the owner, 2026-12-11: "It should be at the most recent spot it was open to or on card approval"): (a) the card that
+// waits, else (b) where he left it, else (c) its newest reply - and held at its foot only a NEW row moves it, never a row measuring itself in
+test("a chat opens on its waiting card, else where he left it, else its newest reply - and nothing but a new row moves it after", async () => {
+  const { openAt, openRow, leaveAt, lastRow, followsNew } = await import("../src/chatStream.js");
+  const view = { scrollTop: 0, clientHeight: 400, scrollHeight: 2000, getBoundingClientRect: () => ({ top: 60 }) };
+  const row = (top, h = 100) => ({ parentElement: { closest: () => null }, hasAttribute: () => false, getBoundingClientRect: () => ({ top: 60 + top - view.scrollTop, bottom: 60 + top + h - view.scrollTop }) });
+  const rows = [row(0), row(900), row(1500)], card = { ...row(1100, 200), closest: () => null };
+  const root = (cards = [], working = false) => ({ querySelector: () => (working ? {} : null), querySelectorAll: (q) => (q.includes("act-state") ? cards : rows) });
+  assert.equal(openAt(view, root(), "tq-7"), 1500, "(c) never opened: its newest reply's top");
+  assert.equal(openRow(root(), "tq-7"), rows[2], "...and that reply is what the open holds while rows above measure in");
+  leaveAt("tq-7", 640);
+  assert.equal(openAt(view, root(), "tq-7"), 640, "(b) where he left it");
+  assert.equal(openRow(root(), "tq-7"), null, "...held by the row at the view's top");
+  assert.equal(openAt(view, root(), "tq-8"), 1500, "...per chat: another chat is not moved by it");
+  leaveAt("tq-9", 5000);
+  assert.equal(openAt(view, root(), "tq-9"), 1600, "...never past its end");
+  assert.equal(openAt(view, root([card]), "tq-7"), 1100 + 200 + 8 - 400, "(a) a card that waits wins over where he left it");
+  assert.equal(openRow(root([card]), "tq-7"), card);
+  // ...after the first frame: a report's chart and table measuring into the row already drawn is no new content; a new row or a turn at work is
+  const last = lastRow(root());
+  assert.equal(last, rows[2]);
+  assert.ok(!followsNew(root(), last), "the same rows, grown: nothing moves");
+  rows.push(row(1700));
+  assert.ok(followsNew(root(), last), "a row drawn under the last: followed");
+  assert.ok(followsNew(root([], true), lastRow(root())), "a turn at work writing on: followed");
+});
 // The owner's live routine, 2026-11-29 ("it did not move to the next card?? ... it deadended again???"): three posts raised one after another; his
 // Post on LinkedIn brought the X card forward under it, and the chat - holding the reply's top - left it under the fold. The card his press brings
 // forward is scrolled up to; a tab not shown, a row inside a card and a card already drawn never move the view

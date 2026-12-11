@@ -1951,16 +1951,16 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         if len(to) > 1:
             from .wrapup import addressee
             to, who['cc'] = to[:1], [*(who.get('cc') or []), *(str((addressee(store, tid, x)[0] or {}).get('FromEmail') or x) for x in to[1:])]
-        was, files = verdicts.unsent(store, tid), carried(store, tid, a)
+        was, (files, gap) = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...its note written with it, inside its filing: the card is born whole (the page walk, 2026-12-06: the note came a beat after the card was
         # drawn, a new line on it, and the card grew 246 -> 272 px)
         from . import chatlog
         with chatlog.filing(store, tid):
             out = doors['reply'](tid, str(a.get('text') or ''), to[0] if to else '', files, **who)
-            out = whyd(store, json.loads(out.body) if hasattr(out, 'body') else out, a)
+            out = whyd(store, json.loads(out.body) if hasattr(out, 'body') else out, a, gap)
         return _j(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"))
     if k == 'email':
-        was, files = verdicts.unsent(store, tid), carried(store, tid, a)
+        was, (files, gap) = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...`replaces` naming an email of this task's rewrites THAT card (slots.draft): a letter is new unless it says what it replaces
         from . import slots
         old = next((r for r in was if r['kind'] == slots.KIND and _names(a['replaces'], r)), None) if a.get('replaces') else None
@@ -1975,7 +1975,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
             out = doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
                                            a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
                                            **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {}))
-            out = whyd(store, out, a)                   # ...its note inside the filing: the card is drawn once, with it
+            out = whyd(store, out, a, gap)              # ...its note inside the filing: the card is drawn once, with it
         return _j(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"))
     if k == 'post' and not post_type(a.get('network')):
         # ...a post that names none says so (walk 2026-12-05: "no post card for 'None'" read as a network called None)
@@ -2211,8 +2211,10 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
 # WHAT HE NEEDS TO KNOW TO PRESS IS ON THE CARD (the owner, 2026-11-27: "only say things if it needs me in the card" - the turn that raises a card
 # shows only the card): a letter's `why` is kept on its review (DraftWhy) and drawn on its card, as an act's rides in what it proposes. The
 # newest call's, or none: a rewrite never keeps the last one's reason
-def whyd(store, out, a: dict):
-    if isinstance(out, dict) and out.get('ok') and out.get('review_id'): store.set_review_why(out['review_id'], str(a.get('why') or ''))
+# ...and `gap`, a picture its words name that it does not carry, said beside it on the card - the card raised all the same
+def whyd(store, out, a: dict, gap: str = ''):
+    if isinstance(out, dict) and out.get('ok') and out.get('review_id'):
+        store.set_review_why(out['review_id'], ' - '.join(x for x in (str(a.get('why') or '').strip(), gap) if x))
     return out
 
 
@@ -2246,12 +2248,12 @@ def replaced(store, doors, tid: int, was: list, out, old, why: str):
 _AID = re.compile(r'^\s*(?:attachment\s*)?#?(\d+)\s*$', re.I)
 _DOC = re.compile(r'^\s*(?:m(\d+)/)?(D[0-9a-f]{7})\s*$')      # a linked document: m1073/D1a2b3c4 as read_message lists it, or one on this task
 DOC_ROWS = 100                                  # a linked table's rows a read hands back - CAP holds about that many
-def carried(store, tid: int, a: dict) -> list:
-    "A letter call's files (attached) - a ValueError where its words name a picture or video it does not carry (proposals.media_named)."
-    from .proposals import media_fix, media_named
+def carried(store, tid: int, a: dict) -> tuple:
+    "A letter call's files (attached), and the fact where its words name a picture or video it does not carry (proposals.media_named), '' else."
+    from .proposals import media_named
     files = attached(store, tid, a.get('attach'))
-    if named := media_named(a.get('text'), [f['name'] for f in files]): raise ValueError(refusal(media_fix(named)))
-    return files
+    named = media_named(a.get('text'), [f['name'] for f in files])
+    return files, f"names {', '.join(named)}, not attached" if named else ''
 
 
 def attached(store, tid: int, names) -> list:

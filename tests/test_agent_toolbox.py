@@ -1623,7 +1623,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def test_every_post_and_letter_card_owns_its_picture_and_his_signature_whatever_its_words_say(self):
         """A replay, 2026-12-09 (8 moves, Codex and API roads): posts stood naming the picture he asked for without it, and with his footer twice
         - the agent's own copy, its lines broken another way, over the card's. The card owns both: its signature is its own part, once, every
-        copy in the words taken off; words naming a picture or video the card does not carry are refused at raise with the fix, on every kind."""
+        copy in the words taken off; words naming a picture or video a post does not carry are refused at raise with the fix."""
         from taskuary import signatures
         self.s.set_setting('post_signature', self.SIG, 'owner')
         rebroken = ' '.join(self.SIG.split())
@@ -1642,12 +1642,13 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         # ...a link to a picture on the web is the network's to show, never a file the card must carry
         said, err = tool(self.tid, 'propose', kind='post', network='x', text='See https://northwind.example/chart.png')
         self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
-        # ...and a letter the same: the picture its words name is one it attaches
-        before = self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n']
+        # ...and a letter whose words name a picture it does not attach is raised all the same, the fact on its card (the audit:
+        # refusing it threw the letter away - his press, his edit, decide)
         for kind, more in (('email', {'to': ['erin@northwind.example'], 'subject': 'Chart'}), ('reply', {'answers': self.mid})):
-            said, err = tool(self.tid, 'propose', kind=kind, text='Hi Erin, the chart is in ![chart](tools-compared.png).', **more)
-            self.assertTrue(err, said); self.assertIn('`attach`', said)
-        self.assertEqual(self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n'], before, 'no letter was filed')
+            said, err = tool(self.tid, 'propose', kind=kind, text='Hi Erin, the chart is in ![chart](tools-compared.png).', why='She asked for the chart.', **more)
+            last = self.s._rows("SELECT ReviewId, DraftWhy FROM review WHERE TaskId=? ORDER BY ReviewId DESC LIMIT 1", (self.tid,))[0]
+            self.assertFalse(err, said); self.assertEqual(last['DraftWhy'], 'She asked for the chart. - names tools-compared.png, not attached')
+            self.s.decide_review(last['ReviewId'], 'rejected', None, 'owner')
         said, err = tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Chart', text='Hi Erin, tools-compared.png attached.',
                          attach=['tools-compared.png'])
         self.assertFalse(err, said)

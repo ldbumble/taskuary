@@ -490,6 +490,13 @@ class GoalTests(unittest.TestCase):
         s.add_comment(tid, 'owner', general.USER_TYPE, words)
         user = general.prompt_parts(s, tid)[2]
         self.assertTrue(user.startswith(f'The task: {words}'), user[:200]); self.assertEqual(user.count(words), 1, user)
+        # ...its coding seed is one line a TUI takes: his ask stands whole in its own fenced ASK under the task's name, not flattened into the heading
+        with mock.patch.object(server, 'store', s):
+            lines = 'Find the unpaid October invoices.\nList them by vendor,\nand say which are over 60 days.'
+            code = server.create_task(server.TaskBody(Title='Unpaid October invoices', Summary=lines, Kind='coding'))['taskId']
+        seed, one = terminal.seed_text(s, code), ' '.join(lines.split())
+        self.assertTrue(seed.startswith(f'TASK TQ-{code:04d} - Unpaid October invoices.\n'), seed[:200])
+        self.assertEqual((seed.count(one), seed.count(f'ASK: ⟦{one}⟧')), (1, 1), seed[:400])
         # ...and the Assistant's door (New's box, the phone): the line he typed, not the title made of it
         from taskuary import concierge
         from taskuary.store import goal_of

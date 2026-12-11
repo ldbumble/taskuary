@@ -1923,10 +1923,11 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from . import origin as _origin
     # the reviewer reads this prompt as the owner's intent: a stranger's words go to a labelled file (origin.stranger_file), never here
     stranger, theirs = _origin.of_task(store, tid)[0] == 'stranger', []
-    # ...headed with the task's goal as it was stored when the task was made (store.goal_of), where its title stood
-    from .store import goal_of, files_of
-    goal = ' '.join(goal_of(t).split())
-    parts = [f"TASK {task_ref(tid)} - {goal or t.get('Title') or ''}."]
+    # ...headed with the task's goal as it was stored when the task was made (store.goal_of), where its title stood - but his own typed words
+    # that are the goal stand below as his ASK, whole and line by line, under the task's name: flattened into this heading they lost both
+    from .store import goal_of
+    flat = lambda x: ' '.join(str(x or '').split())
+    parts = [f"TASK {task_ref(tid)} - {(g if (g := flat(goal_of(t))) != flat(t.get('Summary')) else '') or t.get('Title') or ''}."]
     def say(text, theirs_too=False): (theirs if stranger and theirs_too else parts).append(text)
     if (where := repo_line(store, tid, t, repo, cwd)): parts.append(where)
     # the blackboard: agents sharing THIS checkout, told to a newcomer once, up front. Another
@@ -1972,8 +1973,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     # message in full and the conversation it sits in - history included, budgeted the way triage reads it
     from . import brief as _brief
     b = _brief.build(store, tid, instruction=instruction, repo=repo or cwd, context_budget=BRIEF_CONTEXT)
-    if goal and ' '.join(str(t.get('Summary') or '').split()) == goal and not files_of(t): pass        # ...his own words that ARE the goal are said once, at the head
-    elif b['objective'] and not m: say(f"ASK: {fence(_cut(strip_boilerplate(b['objective']), ASK_CHARS))}", theirs_too=True)
+    if b['objective'] and not m: say(f"ASK: {fence(_cut(strip_boilerplate(b['objective']), ASK_CHARS))}", theirs_too=True)
     elif b['objective']: say(f"OBJECTIVE: {fence(_cut(b['objective'], 600))}", theirs_too=True)
     if b.get('handoff'): say(f"TASKUARY'S BRIEF - what the Assistant made of the owner's ask and the talk before it: {fence(_cut(b['handoff'], ASK_CHARS))}", theirs_too=True)
     md = b['checklist']

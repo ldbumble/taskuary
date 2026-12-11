@@ -3,7 +3,7 @@ all out. E.g. the goal is to go through all issues on a GitHub repo and close al
 show a progress bar in the action card since it can take a long time."). The agent raises many of one act in one call (`items`); they stand
 as ONE card in the line of cards; one press does them all, each by its own road, in the background; the agent hears the run once.
 Invented people and a stand-in GitHub only."""
-import json, threading, time
+import json, re, threading, time
 from types import SimpleNamespace
 from unittest import mock
 
@@ -604,6 +604,22 @@ def test_reading_issues_says_how_to_see_more_and_refuses_a_limit_it_cannot_read(
         assert github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in', 'limit': 'all'})[0].startswith('10 issues')
         try: github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in', 'limit': 'lots'}); raise AssertionError('read')
         except RuntimeError as e: assert 'number of issues' in str(e)
+
+def test_a_long_issue_body_says_its_cut_and_the_call_that_reads_it_whole():
+    "github_issues kept 300 characters of each body and said nothing: a long report read as its first paragraph, and no call read the rest."
+    long = 'Steps to reproduce. ' * 100
+    page = [{'number': 4, 'title': 'Totals drift', 'labels': [], 'comments': 0, 'updated_at': '2026-12-01T10:00:00Z', 'user': {'login': 'user1'},
+             'body': long, 'html_url': f'https://github.example/{REPO}/issues/4'}]
+    asked = []
+    get = lambda url, **k: asked.append(url) or SimpleNamespace(status_code=200, ok=True, text='[]', json=lambda: page if url.endswith('/issues') else page[0])
+    with mock.patch.object(github.requests, 'get', get):
+        _, body = github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in'})
+        said = json.loads(body)['body']
+        assert said.startswith(long.strip()[:300]) and f'cut at 300 of {len(long.strip()):,} characters' in said, said[-200:]
+        call = dict(re.findall(r'(\w+)=(\S+?)\]?(?=\s|$)', said.split('the whole: github_issues with ')[1]))
+        _, one = github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in', **call})
+    assert asked[-1].endswith(f'/repos/{REPO}/issues/4') and json.loads(one)['body'] == long, one[:200]
+
 
 def test_what_is_on_a_repository_is_read_through_the_connection_and_found_by_its_words():
     """The dev walk, 2026-12-10: to count a private repository's branches an agent opened github.com in its browser - not signed in, a 404 -

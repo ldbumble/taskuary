@@ -34,7 +34,7 @@ class ShowFilesTests(unittest.TestCase):
     def test_a_file_outside_the_working_folder_is_refused_and_the_task_says_so(self):
         outside = config.home() / 'secrets.png'; outside.write_bytes(PNG)
         with self.assertRaises(ValueError) as e: show(self.s, self.tid, [str(outside)])
-        self.assertEqual(self.shown(), []); self.assertIn('secrets.png: only a file in', str(e.exception))
+        self.assertEqual(self.shown(), []); self.assertIn('nothing was shown - secrets.png:', str(e.exception))   # ...Taskuary's home: never read (readgate)
 
     def test_only_pictures_pages_and_tables_can_be_shown(self):
         f = self.scratch / 'tool.exe'; f.write_bytes(b'MZ' + bytes([0x90, 0, 3, 0, 0, 0, 0xff, 0xff]))

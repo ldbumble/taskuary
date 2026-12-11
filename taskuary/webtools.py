@@ -294,7 +294,6 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
     raise ValueError(no_tool(name))
 
 SEARCH_PAGE = 'https://html.duckduckgo.com/html/?q='   # a results page that reads as text with no script and no sign-in
-HIPAA_NO_SEARCH = 'Not searched: this is a HIPAA profile and {why}, so the query went to no public search service; a web address is still read with web_fetch.'
 
 def search(store, tid: int, q: str, brain, system, fetch) -> str:
     """The model's OWN web search (llm `search`, each provider's own); a connected search card where the card has none or refuses it; and
@@ -314,6 +313,9 @@ def search(store, tid: int, q: str, brain, system, fetch) -> str:
     if cards: return system({'type': cards[0]['Type'], 'connector_id': cards[0]['ConnectorId'], 'query': q})
     from urllib.parse import quote
     return _results_only(fetch(SEARCH_PAGE + quote(q)))
+
+# ...the one line a HIPAA profile's search answers with where its gateway searched nothing (search above)
+HIPAA_NO_SEARCH = 'Not searched: this is a HIPAA profile and {why}, so the query went to no public search service; a web address is still read with web_fetch.'
 
 def _results_only(page: str) -> str:
     """The results page as its results: the run of short menu lines over them - its sixty regions and time filters - goes, so what the agent

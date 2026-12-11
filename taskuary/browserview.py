@@ -559,22 +559,18 @@ def arrived(sid: str, had: set) -> set:
     return now
 
 
-# ...AND A SIGN-IN GOOGLE WILL NOT DO HERE IS SAID, WITH THE WAY PAST IT: Google turns down a browser it reads as automated ("This browser or
-# app may not be secure"), on a page of its own address (/signin/rejected) - read off that address, never its words. Said once per session
+# ...AND A SIGN-IN GOOGLE WILL NOT DO HERE IS TOLD TO ITS AGENT: Google turns down a browser it reads as automated ("This browser or app may not
+# be secure"), on a page of its own address (/signin/rejected) - read off that address, never its words. Said once per session; the agent goes on
 _REFUSED_AT = re.compile(r'^https://accounts\.google\.com/(?:v\d/)?signin/rejected', re.I)
 _SAID_REFUSED = set()
-REFUSED_WHAT = ("Google won't sign in inside this browser. Sign in to the site with its own email and password instead - or use "
-                "Fill it in securely if your sign-in for it is saved")
 def refused(sid: str, url) -> bool:
-    "Say it to the owner and the agent when `url` is Google's own refusal of this browser; True when it was."
+    "Tell the agent when `url` is Google's own refusal of this browser; True when it was."
     if not _REFUSED_AT.match(str(url or '')) or sid in _SAID_REFUSED: return False
     _SAID_REFUSED.add(sid)
     try:
         from . import server, terminal as hub_term
-        t = hub_term.get(sid)
-        if t and getattr(t, 'task_id', None):
+        if (t := hub_term.get(sid)) and getattr(t, 'task_id', None):
             from .browsergate import _tell
-            your_turn(server.store, t.task_id, sid, what=REFUSED_WHAT)
             _tell(server.store, t.task_id, "Google refused to sign in inside this browser (its page says the browser may not be secure). It refuses "
                                            "every time here; the site's own email-and-password sign-in, or a saved sign-in, is not refused.")
     except Exception as e: logger.warning(f'browser {sid}: Google refused its sign-in and it was not said - {e}')

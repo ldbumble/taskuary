@@ -51,3 +51,10 @@ Test: each change is additive (tool, memory, facts, a card from the harness's ow
 5. Owner confirms `pay` NEVER -> PRESS (B) and the queue-not-refuse answer to his "Needs his word (1)".
 ## Commits after this review (read every 30 minutes)
 - c22e29f/57d6433 (bulk card Dismiss, owner-only route): additive, closes a dead end. Verdict unchanged.
+- 15:17 UTC, 10 commits to 7bd704a. Gates: contract + lock **1071 passed, 1 skipped**; `test_card_invariants[47]` alone still red 1 out of 5.
+  `45b4602` reverts the 83b0aac re-prompt and picks Codex's non-aborting reject first (acp.ENDS_TURN): **A1 closed**, as recommended.
+  `7bd704a`: a session's exit (terminal._ended, acpcoding) runs the presses queued behind it: **A2 closed**. It also keeps one `'pay'` row: **C1 closed**.
+  `e58d9dd` removes a control: a failed act no longer silently unticks the agent's to-dos, and the tick goes as given, with the failure as a fact.
+  `a5b7b48`, `d0a6f05`, `b041d65`, `79b0d98`, `b3d91bf`, `486c82d`, `e244357`: queue order, a re-read, ported tests, CI, py3.10. None adds a control.
+  **Verdict now: MERGE AFTER** (1) the I8 restart-order flake, still 1 out of 5; (2) delete dead `left_on_signin` (browserview.py:1062);
+  (3) the owner confirms `pay` NEVER -> PRESS and queue-not-refuse.

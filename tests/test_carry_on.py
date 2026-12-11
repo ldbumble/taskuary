@@ -559,3 +559,44 @@ class GoalTests(unittest.TestCase):
         self.assertTrue(first.startswith(f'The task: {self.GOAL}\n') and later.startswith(f'The task: {self.GOAL}\n\n'), (first[:200], later))
         self.assertEqual((first.count(m['body']), first.count(f"⟦{m['body']}⟧"), later.count(m['body']) - later.count(f"⟦{m['body']}⟧")), (1, 1, 0), first)
         self.assertTrue(seed.startswith(f'TASK TQ-{tid:04d} - {self.GOAL}.') and seed.count(m['body']) == seed.count(f"⟦{m['body']}⟧"), seed[:600])
+
+
+def test_an_fyi_made_into_his_task_through_its_route_is_headed_with_no_senders_words(monkeypatch):
+    """The route his Send takes on an FYI (/api/concierge/propose, then /api/operations/<id>/execute), with his words: the task's goal is
+    triage's own title for that mail or none - never its body, never its subject - and the agent's model hears the mail fenced, then his
+    words. Read off the model's own input."""
+    import threading, time
+    from fastapi.testclient import TestClient
+    from taskuary import browserview, capabilities, demo, funnel, llm, server
+    from taskuary.store import goal_of
+    s = MemoryStore(); demo.seed(s); funnel.invalidate()
+    asked, answered = [], threading.Event()
+    def brain(system, user, **kw):
+        asked.append(user); answered.wait(10); return 'On it.'
+    monkeypatch.setattr(general, 'provider_options', lambda store: [{'pick': 'connector:1', 'label': 'Northwind AI', 'model': '', 'type': 'openai'}])
+    monkeypatch.setattr(general, 'default_pick', lambda store, task=None, level=True: 'connector:1')
+    monkeypatch.setattr(llm, 'build_llm', lambda *a, **k: brain)
+    monkeypatch.setattr(capabilities, 'has_ai', lambda *a, **k: True)
+    monkeypatch.setattr(browserview, 'installed', lambda: False); monkeypatch.setattr(browserview, 'can_set_up', lambda: False)
+    c, owner, words = TestClient(server.app), {'X-Taskuary-Token': 'pytest-owner-token'}, 'what does this mean for the October close?'
+    try:
+        with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(server, 'store', s), mock.patch.object(terminal, 'live_sessions', return_value=[]):
+            it = next(i for i in funnel.build(s, keep_surfaced=True)['items'] if i['kind'] == 'fyi' and i.get('mid') and not i.get('tid'))
+            m = s.get_message(it['mid']); body, subject = str(m['BodyText']).strip(), str(m['Subject']).strip()
+            p = c.post('/api/concierge/propose', headers=owner, json={'verb': 'regular_agent', 'key': it['key'], 'table': True, 'exact': True, 'press': True,
+                                                                     'text': words, 'line_id': 'l-fyi'}).json()
+            r = c.post(f"/api/operations/{p['id']}/execute", headers=owner, json={'version': p['version']}); answered.set()
+            assert r.status_code == 200 and r.json()['status'] == 'done', r.text
+            t = s.get_task(r.json()['outcome']['taskId'])
+            assert goal_of(t) == str(m.get('TriageTitle') or '').strip() and goal_of(t) not in (body, subject), goal_of(t)
+            end = time.time() + 15
+            while not any(words in a for a in asked) and time.time() < end: time.sleep(0.05)
+            heard = next(a for a in asked if words in a)
+            head = next((ln for ln in heard.splitlines() if ln.startswith('The task: ')), '')
+            assert head == (f'The task: {goal_of(t)}' if goal_of(t) else ''), head
+            assert heard.count(body) == heard.count(f'⟦{body}⟧') >= 1 and heard.index(body) < heard.rindex(words), heard[-1500:]
+    finally:
+        answered.set()
+        for x in list(terminal.SESSIONS.values()):
+            try: x.close()
+            except Exception: pass

@@ -635,9 +635,7 @@ def bar(roads, to: Path, out=loop.OUT, side='both', testbed=False, model=None, e
     """THE ONE COMMAND: each job of the bar on each road - the Taskuary side first (its run names the model the bare side then runs on), then the bare CLI
     of that road - and bar.md. A side that cannot run here says why in one line and its row reads NOT RUN; nothing is guessed."""
     to = long(to); J = bar_jobs()
-    if 'claude' in roads and side != 'bare':   # the claude road runs on his agents' own sign-in, as round_ copies it
-        b, src = Path(out, 'base', 'agent'), rw.AGENT_SRC
-        if rw.signin_left(src) > rw.signin_left(b): shutil.copy2(Path(src, 'claude', '.credentials.json'), Path(b, 'claude', '.credentials.json'))
+    if side != 'bare': rw.walk_signin(Path(out, 'base', 'agent'))   # the walks' own sign-in, never his agents' (rw.walk_signin)
     for road in roads:
         m, e, shared = model, effort, {}
         for name, job in J.items():

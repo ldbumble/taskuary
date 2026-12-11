@@ -30,6 +30,7 @@ import AiDefaults from "./AiDefaults.jsx";
 import { RecentRoutes, TodayUsage } from "./RouteRules.jsx";
 import AgentPermissions from "./AgentPermissions.jsx";
 import SharedLinks from "./SharedLinks.jsx";
+import DiskUsed from "./DiskUsed.jsx";
 import SavedSignins from "./SavedSignins.jsx";
 import SignupsUse from "./SignupsUse.jsx";
 import HandSignature from "./HandSignature.jsx";
@@ -710,6 +711,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
     // ...the backups above it, then the day's AI calls with their limit, and the last routes - read-only
     "Which AI does what": <><TodayUsage /><RecentRoutes /></>,
     Sharing: panel("panel:sharedlinks", <SharedLinks />),
+    "Sync & startup": panel("panel:storage", <DiskUsed />),         // ...how big its folders are and what the daily cleanup removed (retention.py)
     Assistant: panel("panel:digest", <MorningDigest />),            // ...the digest it opens the main screen with: its time and on/off (2026-11-22)
     Replies: panel("panel:handsig", <HandSignature />),              // the signature forms are signed with sits beside the one under the email
     "Agent permissions": <>{panel("panel:trusted", <TrustedSenders />)}{panel("panel:signins", <SavedSignins />)}{panel("panel:signups", <SignupsUse />)}{panel("panel:sendfilter", <SendFilter />)}</>,

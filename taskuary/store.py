@@ -1244,6 +1244,8 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     'feed_days': '14', 'coding_auto_enabled': '1',
                     'developer_mode': '0',          # coding agents only for a developer who turns it on (agents.developer_mode, devmode.py)
                     'chat_keep_days': '15',        # archived assistant chats expire after this many days (retention.py, PW-158)
+                    'disk_keep_days': '60',        # a closed task's working leftovers go after this many days (retention.disk_cleanup)
+                    'disk_cap_gb': '20',           # both homes kept under this, by age, of what may go (retention.disk_cleanup); 0 = no cap
                     'fyi_batch': '4',             # how many fyi the assistant reads out together (funnel.fyi_batch_size)
                     'general_auto_enabled': '1',    # general tasks open their assistant session by themselves (PW-069)
                     'code_folders': '',             # where a coding agent may look for its checkout; blank = the usual homes (repochoice.folders)

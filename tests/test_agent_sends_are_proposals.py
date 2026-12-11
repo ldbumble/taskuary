@@ -65,8 +65,10 @@ class AgentSendsWaitForThePress(unittest.TestCase):
             th = threading.Thread(target=lambda: got.update(r=c.post('/api/tools/run', headers=agent(self.tid), json={
                 'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'})), daemon=True); th.start()
             from tests.waiting import until
-            until(lambda: presswait.holding(at=(server.store, self.tid)) or not th.is_alive(), 5)
+            # ...his press comes once the call is held at its card, as in the app: a slow first request on a CI box is no press before the hold
+            until(lambda: presswait.holding(at=(server.store, self.tid)) or not th.is_alive(), 30)
             self.assertTrue(th.is_alive(), f"the call answered before his press: {got.get('r') and got['r'].text}")
+            self.assertTrue(presswait.holding(at=(server.store, self.tid)), 'the call was never held at its card')
             [rv] = server.store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
             from taskuary import verdicts
             self.assertTrue(verdicts.decide(server.store, rv, 'reject')['ok'])

@@ -1,14 +1,12 @@
 """EVERY MOVE ANSWERS AT ONCE (the owner, 2026-12-10: "next and back buttons on tasks still takes a good 5 seconds", "hitting done should be
 instant as well, basically like hitting next..", "everything has to feel snappy and instant"). Next, Back, Done and a row click through the
 real routes on the count tests' desk (400+ tasks, thousands of mail, 2,400+ rail rows), with agents writing on threads the whole time: each
-answers in under 150 ms at the median and 300 at worst, and none of them builds the rail - the page reads it behind the answer. Done on a
-task whose agent takes 3 s to stop answers as fast, and so does the press made right after it: the row is closed first, the stop is behind
-it, and the walk's lock is never held across it. Timed, for once: what he feels here is time, and no count stands in for a 3 s stop.
-THE BOUND IS FOR A BOX DOING NOTHING ELSE: CI runs each part of the suite in one process (ci.yml, no xdist), and by hand this file is run
-alone - `pytest tests/processing/test_moves_instant.py -p no:xdist`. Beside three other workers 4 of 5 went red with nothing slower in
-the product (review 2, 2026-12-10); the bound stays 150 ms.
+answers, and none of them builds the rail - the page reads it behind the answer. Done on a task whose agent will not let go answers
+while that stop is still held, and so does the press made right after it: the row is closed first, the stop is behind it, and the walk's
+lock is never held across it. No clock (the owner, 2026-12-11: "Test the code not the speed"): a stop held on an Event the test lets go
+proves the press never waited on it, the same on any box.
 Invented people only."""
-import statistics, threading, time
+import threading, time
 from types import SimpleNamespace
 
 import pytest
@@ -18,7 +16,7 @@ from tests.processing.test_cold_rail_after_restart import home, restarted  # noq
 from tests.processing.test_presses_count_statements import OWNER, c, desk  # noqa: F401 - the count tests' desk
 
 pytestmark = pytest.mark.timeout(300)
-MEDIAN, WORST, REPS = 0.150, 0.300, 12
+REPS = 12
 
 
 def _open_keys(s, n):
@@ -54,9 +52,8 @@ class _Desk:
 
 
 def _press(path, **body):
-    t = time.perf_counter()
     r = c.post(f'/api/walk/{path}', headers=OWNER, json={'light': True, **body}); r.raise_for_status()
-    return time.perf_counter() - t, r.json()
+    return r.json()
 
 
 def _settled(timeout: float = 30) -> bool:
@@ -66,61 +63,51 @@ def _settled(timeout: float = 30) -> bool:
     return not concierge._STOPPING
 
 
-def _fast(name, took):
-    med, worst = statistics.median(took), max(took)
-    print(f'TIMED {name}: median {med * 1000:.0f} ms, worst {worst * 1000:.0f} ms')
-    assert med < MEDIAN and worst < WORST, f'{name}: median {med * 1000:.0f} ms, worst {worst * 1000:.0f} ms over {len(took)} presses'
-
-
 def test_next_back_a_click_and_done_answer_at_once_and_build_no_rail(desk, monkeypatch):
     s, *_ = desk
     keys = _open_keys(s, REPS * 2 + 2)
     _press('open', key=keys[0][0])
     with _Desk(s, monkeypatch) as d:
-        took = {'next': [], 'back': [], 'open': [], 'done': []}
         at = keys[0][0]
         for _ in range(REPS):
-            t, out = _press('next', from_key=at); took['next'].append(t); at = out['item']['key']
+            out = _press('next', from_key=at); at = out['item']['key']
             assert out['walk']['below'] and out['walk']['above'], 'the answer says the row below and the row above: no second look at the rail'
         for _ in range(REPS):
-            t, out = _press('back', from_key=at); took['back'].append(t); at = out['item']['key']
+            out = _press('back', from_key=at); at = out['item']['key']
         for k, _ in keys[:REPS]:
-            t, out = _press('open', key=k); took['open'].append(t)
+            out = _press('open', key=k)
             assert out['item']['key'] == k
         for k, tid in keys[REPS:REPS * 2]:
-            t, out = _press('leave', key=k, how='done'); took['done'].append(t)
+            out = _press('leave', key=k, how='done')
             assert out['item'] and out['item']['key'] != k and k in out['read'], 'Done closed the row and answered the next one, in one step'
             assert s.get_task(tid)['Status'] == 'done'
         inside = [n for n in d.builds if not n.startswith('agent-')]
     assert _settled()
-    slow = []
-    for name, ts in took.items():
-        try: _fast(name, ts)
-        except AssertionError as e: slow.append(str(e))
     assert not inside, f'{len(inside)} builds of the rail inside a press: {sorted(set(inside))}'
-    assert not slow, slow
 
 
 @pytest.mark.parametrize('after', ['next', 'back', 'open'])
-def test_done_on_a_task_whose_agent_takes_3_s_to_stop_answers_at_once_and_so_does_the_next_press(desk, monkeypatch, after):
+def test_done_on_a_task_whose_agent_will_not_stop_answers_at_once_and_so_does_the_next_press(desk, monkeypatch, after):
     """The live shape: Mark done on a task with an agent at work - its process takes seconds to let go, a server his press kept is ended
-    too. The close's row is written and the next row answered first; a Next, a Back or a row click pressed right behind it never waits."""
+    too. The close's row is written and the next row answered first; a Next, a Back or a row click pressed right behind it never waits.
+    The stop is held on `let_go` until both presses have answered: a press that waited on it would only come back once the hold timed out,
+    with the stop already done."""
     s, *_ = desk
     keys = _open_keys(s, 6)
     key, tid = keys[2]
-    stopped = []
-    slow = lambda what: (time.sleep(3), stopped.append(what))
+    stopped, let_go = [], threading.Event()
+    slow = lambda what: (let_go.wait(60), stopped.append(what))
     agent = SimpleNamespace(sid='slow-stop', task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=lambda: slow('agent'))
     monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent)
     monkeypatch.setattr(serve, 'stop_task', lambda t: slow('served') and 0)
     _press('open', key=key)
-    t, out = _press('leave', key=key, how='done')
+    out = _press('leave', key=key, how='done')
     assert out['item'] and out['item']['key'] != key, 'Done answered the next row'
-    assert t < MEDIAN, f'Done waited {t * 1000:.0f} ms on the stop of its agent'
     assert s.get_task(tid)['Status'] == 'done' and agent.sid not in terminal.SESSIONS, 'the row is closed and nothing finds the agent working'
-    assert not stopped, 'the stop is still on its way: it ran behind the press'
-    t2, nxt = _press(after, **({'key': keys[4][0]} if after == 'open' else {'from_key': out['item']['key']}))
-    assert nxt['item'] and t2 < MEDIAN, f'{after} behind Done waited {t2 * 1000:.0f} ms'
+    assert not stopped and not let_go.is_set(), 'Done answered with the stop still held: it runs behind the press'
+    nxt = _press(after, **({'key': keys[4][0]} if after == 'open' else {'from_key': out['item']['key']}))
+    assert nxt['item'] and not stopped, f'{after} behind Done answered with the stop still held: the walk\'s lock is not across it'
+    let_go.set()
     assert _settled(15) and sorted(stopped) == ['agent', 'served'], 'and the agent and what the task kept running were stopped'
 
 
@@ -133,10 +120,8 @@ def test_a_close_behind_a_write_up_closes_the_row_first_and_stops_the_agent_afte
     monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent)
     monkeypatch.setattr(writeup, 'running', lambda t: int(t) == tid and not harvested.is_set())
     monkeypatch.setattr(writeup, 'wait_for', lambda t, timeout=600: (harvested.wait(10), order.append('harvested'))[0])
-    t = time.perf_counter()
-    assert concierge.close_task(s, tid, 'owner')
-    assert time.perf_counter() - t < MEDIAN and s.get_task(tid)['Status'] == 'done'
-    assert agent.sid in terminal.SESSIONS and not order, 'its session is kept while the write-up reads it'
+    assert concierge.close_task(s, tid, 'owner') and s.get_task(tid)['Status'] == 'done'
+    assert agent.sid in terminal.SESSIONS and not order, 'the close answered with the write-up still held; its session is kept while it reads it'
     harvested.set()
     assert _settled(15) and order == ['harvested', 'stopped'] and agent.sid not in terminal.SESSIONS
 

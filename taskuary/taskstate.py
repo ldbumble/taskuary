@@ -379,10 +379,12 @@ class TaskState:
         if st == 'dropped': return 'dropped'
         # ...and a start in flight for his line is at work from the press, whichever agent comes up (turnend.starting - one mark for every kind): a
         # coding task read "yours" while its adapter came up, a chat "working" (the audit, 2026-11-10)
-        # ...AND A CARD OF HIS THAT WAITS OUTRANKS IT, as it outranks a turn at work (CI, 2026-12-11: his line's start still in flight as the app
-        # restarted over a waiting card - the header read "agent working" over the card the chat drew lit)
+        # ...AND A CARD OF HIS THAT WAITS OUTRANKS ONE NOT HANDED OVER, as it outranks a turn at work (CI, 2026-12-11: his line's start still in
+        # flight as the app restarted over a waiting card - the header read "agent working" over the card the chat drew lit). An input handed to
+        # its agent is the agent's move whatever waits (contract 6)
         from .general import starting
-        if starting(self.store, tid) and st in ('open', 'in_progress') and not owes_him(store, tid): return 'working'
+        from .turnend import handing
+        if starting(self.store, tid) and st in ('open', 'in_progress') and (handing(store, tid) or not owes_him(store, tid)): return 'working'
         # ...and A ROUTINE RUNNING ITS STEPS is at work with no agent at all (workflows.at_work; the walk, 2026-11-17: it read "not started yet")
         from . import workflows
         if workflows.at_work(tid) and st in ('open', 'in_progress'): return 'working'
@@ -499,7 +501,9 @@ def working(store, tid, session: dict = None) -> bool:
     read (State.working; general.working is read here only). A start in flight is; nothing is while a card waits on him (owes_him - the owner's
     task 1536, 2026-12-02: "agent working" over a held push, steps running beside it).
     `session`: its live session's info where the caller holds it - its own `waiting` is the session's word, read as general.working reads it."""
-    return at_work(store, tid, session) and not owes_him(store, tid)        # ...a start in flight among them (at_work): a card of his outranks it too
+    from . import turnend
+    if turnend.handing(store, int(tid)): return True        # ...an input handed to its agent is at work (contract 6)
+    return at_work(store, tid, session) and not owes_him(store, tid)        # ...any other start in flight among them: a card of his outranks it
 def at_work(store, tid, session: dict = None) -> bool:
     """Is a turn of its agent running, a card of his waiting on it or not - the chat's turn at work, held at his card (chatlog._serve); what runs
     for the task is `working`, which no card waiting on him is."""

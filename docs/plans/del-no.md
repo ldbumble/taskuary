@@ -19,5 +19,6 @@ Branch `del-no` from `gap-replay`. The root comes from `adversary.md`: the app d
 
 **Kept by a locked test:** the five-deletes contract asserts that a bulk item he left out has `next` containing "his no". `bulkcard.HIS_NO` keeps those words but now reads "his no - a new call raises it as a new card he can press or dismiss", not "his no stands".
 **Kept by rule 5:** `card_first` still returns '' for a connected service, so `hand_over` can still give him its sign-in where reading needs it. Only the turn-end road (`left_on_signin`) stops raising it.
+**Sign-ups with his details (0251b0c):** they now follow the rulebook, where `private_fill` is RUN (presspolicy:38, "only paying waits") and the judge's `private` verdict maps to it, as it does for every other browser act. Before this, the sign-up road held them always. For the owner: if his own details should wait for his press, change that rulebook row, not this road.
 **Not done:** `left_page` greying his pending cards when a tab moves (browsergate ~1380). Removing it would change what his press does on a card whose page has gone, and locked rule 10 governs that. It needs the owner's word.
 **Pre-existing failures** (they also fail on gap-replay): test_card_invariants seeds 3 and 47. 2740968 fixes the signin code-page test, which failed on gap-replay too.

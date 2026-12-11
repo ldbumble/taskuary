@@ -46,6 +46,17 @@ def row_for(store, tid: int):
 BRIEFED = ('assistant:skill',)
 
 
+def his(store, t: dict) -> str:
+    """THE WORDS HE TYPED THAT MADE TASK `t` - '' where he typed none. Only a task he made himself, and never what a sender wrote: the task he
+    makes of a mail is his too, and keeps the sender's own words as its Summary (ingest.task_from_message) - read by OriginBase alone, an
+    address in a vendor's mail was one he had given (ledger), its folder one he had named (readgate), its link one he had sent (linkdocs).
+    The one reader of whose words a Summary is."""
+    s = str((t or {}).get('Summary') or '').strip()
+    if not s or t.get('OriginBase') != 'owner': return ''
+    from .ingest import own_ask
+    return '' if any(own_ask(m).strip() == s for m in store.list_messages(t['TaskId'])) else s
+
+
 def yours(store, t: dict) -> str:
     if str(t.get('SourceRef') or '') not in BRIEFED: return str(t.get('Summary') or '').strip()
     from . import general
@@ -58,7 +69,7 @@ def ask(store, t: dict, row: dict = None) -> dict | None:
     (general.his_line) - None where something else opened it: a workflow's run, the dock's conversation, a task with no owner's words at all.
     `row`: its own row, where one is filed already (ensure)."""
     if not t or t.get('SourceRef') == 'assistant:dock' or t.get('Source') == 'workflow': return None
-    if not row and t.get('OriginBase') != 'owner': return None        # ...no row yet: only a task he made himself is known to be his words
+    if not row and (t.get('OriginBase') != 'owner' or (t.get('Summary') and not his(store, t))): return None        # ...no row yet: only his own words (his)
     # ...his words, and the files he attached to them - the task's own Files field (store.files_of): the row holds the words, the task the files
     from .store import files_of
     words = str((row or {}).get('BodyText') or '').strip() or yours(store, t) or str(t.get('Title') or '').strip()

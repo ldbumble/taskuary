@@ -872,8 +872,7 @@ CARDS = {      # ...every kind of card an agent raises, by the call that raises 
     'versions': ('propose', {'kind': 'email', 'to': 'gail@northwind.example', 'subject': 'Tuesday', 'versions': [{'label': 'Yes', 'text': 'Yes, Tuesday works. Alex'}, {'label': 'No', 'text': 'Not this week. Alex'}]}),
     'networks': ('propose', {'kind': 'post', 'networks': ['linkedin', 'x'], 'text': 'The ledger portal is live.'}),
     'items': ('propose_email', {'items': emails(3)}),
-    'question': ('ask_owner', {'questions': [{'question': 'Which account do the payouts go to?'}]}),
-}
+}       # ...a question holds no call: it ends the turn (the owner, 2026-12-11) - test_agent_job_contract pins its needs-him
 def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_every_card_kind_holder_and_road():
     """THE TURN'S STATE IS ONE FACT THE SERVER SENDS (locked rules 3 and 6; the owner's 8-move replay, 2026-12-09: dots and a running clock drawn
     under a card that waited for his press). Whatever card the agent raised and on whatever road its agent runs, while a call waits at it the

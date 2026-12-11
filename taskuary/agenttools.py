@@ -165,7 +165,8 @@ TOOLS = {
     # only the owner can answer, and the company's skills - each said by its own description, never in every prompt
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
-    'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest.",
+    'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest. "
+                         "His answer comes as his next message.",
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string'}, 'choices': {
                       'type': 'array', 'items': {'type': 'string'}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
@@ -874,9 +875,11 @@ class Turn:
     def alive(self) -> bool:
         from . import general
         return bool(getattr(self.s, 'alive', False)) and (self.mark == general.UNTOLD or general.turn_of(self.s) == self.mark)
+ASKED = 'The question is on his screen. His answer comes as his next message.'
 def holder(store, tid, name: str):
-    "The turn of task `tid`'s live session at work (turn), whose call of `name` holds if it raises a card - None for a read, or no turn at work."
-    return None if TOOLS.get(name, ('',))[0] == 'read' else turn(store, tid)
+    """The turn of task `tid`'s live session at work (turn), whose call of `name` holds if it raises a card - None for a read, a question (it
+    ends the turn, as the plain CLI's does: the owner, 2026-12-11), or no turn at work."""
+    return None if TOOLS.get(name, ('',))[0] == 'read' or name == 'ask_owner' else turn(store, tid)
 def wait_for(store, tid, rids, gone=None) -> str | None:
     """THE ONE WAIT AT A CARD, FOR EVERY ROAD THAT RAISED ONE (an agent's tool here, a hook's or an ACP permission's held click or outside tool):
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
@@ -1847,15 +1850,15 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             gone += [cardqueue.what(store, {'rids': [r['ReviewId']], 'rows': [r]}) for r in proposals.asks_waiting(store, tid)
                      if store.decide_review(r['ReviewId'], 'superseded', None, 'agent', note='the agent took its questions back')]
             return f"Withdrawn: {'; '.join(gone)}" if gone else 'No question of yours stands on the task - nothing to withdraw.'
-        # ONE QUESTION OR SIX IS ONE CARD (proposals 'questions'; the owner, 2026-12-01: "just cards should show where the agent needs the user"):
-        # raised as every card is, and held as every card is (held) - his answer, pressed on it or typed in the box, is this call's answer
-        # ...each with its suggested answer first among his picks (proposals.asks_of)
+        # ONE QUESTION OR SIX IS ONE CARD (proposals 'questions'; the owner, 2026-12-01: "just cards should show where the agent needs the user"),
+        # ...each with its suggested answer first among his picks (proposals.asks_of). IT ENDS THE TURN, as the plain CLI's does (the owner,
+        # 2026-12-11): the call is answered at once, no call waits at it, and his answer - pressed or typed - is his next line (events._ask)
         qs = [q for q in (a.get('questions') if isinstance(a.get('questions'), list) else [{'question': a.get('question'), 'choices': a.get('choices')}]) if isinstance(q, dict)]
         p, why = proposals.asks_card(a.get('question') if isinstance(a.get('questions'), list) else '', qs)
         if not p: raise ValueError(wrong(name, why, a, 'questions'))
         if not (got := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))):
             raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
-        return raised_says(store, {'ok': True, 'review': got['reviewId']})
+        return ASKED
     if name == 'skills':
         from . import skills
         return _out(skills.lookup(store, store.get_task(tid), str(a.get('skill') or '')))

@@ -1273,3 +1273,46 @@ def test_a_refusal_of_the_wall_that_raised_a_folder_card_answers_the_agent_with_
         run(profile(), env={'FAKE_ACP_SCRIPT': str(rules)}, store=s, task_id=tid)
     told = events.take(s, tid)[0]
     assert card in told, told
+
+
+# ── a question ends the turn; his answer is his next line (the owner's written OK, 2026-12-11, to change locked rule 4) ─────────────────────
+BOOKKEEPING = ('done:', 'Done:', 'Card rv', 'Answered:', 'He answered')
+
+
+@pytest.mark.timeout(180)
+def test_a_question_ends_the_turn_and_his_answer_typed_or_pressed_starts_the_next_as_his_own_words(tmp_path, monkeypatch):
+    """His live app, 2026-12-11 (invented here): the agent asked "Can you run the migration on production with your access?" ('I ran it' / 'I
+    can't'), its call waited, and his typed "I'll do it by hand, give me a minute" came back as that call's tool output - "done: Card rv..:
+    Answered: <the question>. He answered in his line: ..." - read mid-plan as "carry on": 3.5 minutes of checks to say "ok". Now the question's
+    call is answered at once and the turn ends there; his typed line is one new prompt carrying his words alone, and a pressed choice the same,
+    across a restart in between - over the real ACP road, the adapter's own log of what it was handed."""
+    from taskuary import acpcoding, agenttools, clipool, general, proposals, terminal
+    from tests.test_acp_inputs import World
+    w = World('codex', tmp_path, monkeypatch)
+    try:
+        tid = w.task()
+        go = lambda text: w.c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': text})
+        assert go('Migrate the ledger database to the new schema').status_code == 200
+        w.told('Migrate the ledger database to the new schema'); w.settle()
+        ask = {'questions': [{'question': 'Can you run the migration on production with your access?', 'choices': ['I ran it', "I can't"]}]}
+        said = agenttools.call(w.s, tid, 'ask_owner', ask, {})                         # ...the agent's call: answered at once
+        assert agenttools.ASKED in said and 'rv' not in said and not general.at_work(w.s, tid), said
+        n, line = len(w.prompts()), "I'll do it by hand, give me a minute"
+        assert go(line).status_code == 200
+        text = ' '.join(str(b.get('text') or '') for b in w.told(line)); w.settle()
+        assert len(w.prompts()) == n + 1, 'his line is one new turn'
+        assert not [b for b in BOOKKEEPING if b in text] and 'Can you run the migration' not in text, text[-600:]
+        assert not proposals.asks_waiting(w.s, tid) and w.s._one("SELECT Status FROM review WHERE TaskId=? ORDER BY ReviewId DESC", (tid,))['Status'] == 'approved'
+        # ...asked again, the app restarted, then his press on a choice
+        assert agenttools.ASKED in agenttools.call(w.s, tid, 'ask_owner', ask, {})
+        for t in [t for t in list(terminal.SESSIONS.values()) if getattr(t, 'task_id', None) == tid]:
+            t.close(); terminal.SESSIONS.pop(t.sid, None)
+        general.IDLED.clear(); acpcoding.IDLED.clear(); general.answered(tid, every=True); clipool.close('')
+        [q] = proposals.asks_waiting(w.s, tid)
+        n = len(w.prompts())
+        r = w.c.post(f"/api/reviews/{q['ReviewId']}/decide", json={'verb': 'approve', 'shown': json.loads(q['DraftText']), 'fields': {'answers': ['I ran it']}})
+        assert r.status_code == 200 and r.json().get('ok'), r.text[:400]
+        text = ' '.join(str(b.get('text') or '') for b in w.told('answered your question "Can you run the migration on production with your access?": I ran it'))
+        w.settle()
+        assert len(w.prompts()) == n + 1 and not [b for b in BOOKKEEPING if b in text], text[-600:]
+    finally: w.close()

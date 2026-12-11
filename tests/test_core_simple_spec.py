@@ -182,17 +182,21 @@ def test_the_state_is_read_from_facts_at_every_step(road, tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize('road', ROADS)
-def test_a_question_that_waits_is_on_him_and_his_answer_is_the_calls(road, tmp_path, monkeypatch):
-    "A question is a card like every card: its call blocks, the task reads on him, and what he picked is that call's answer."
+def test_a_question_ends_the_turn_is_on_him_and_his_answer_starts_the_next_in_his_words(road, tmp_path, monkeypatch):
+    """A question ends the turn, as the plain CLI's does (the owner, 2026-12-11): its call is answered at once, the task reads on him, and what
+    he picked starts the next turn as his own line - never the card's id or its state."""
     with world(road, tmp_path, monkeypatch) as r:
         begin(r)
-        c = Call(r, 'ask_owner', questions=[{'question': 'Which day did it move to?', 'choices': ['Friday', 'Monday']}]); rid = c.card()
-        assert rid and c.blocked() and state(r) == 'on_him', (rid, c.blocked(), state(r))
+        said = r.tool('ask_owner', questions=[{'question': 'Which day did it move to?', 'choices': ['Friday', 'Monday']}])
+        assert 'his next message' in said and 'rv' not in said, said
+        r.answer('I asked you which day.')
+        [rid] = ids(r, 'pending')
+        assert state(r) == 'on_him', state(r)
         out = r.c.post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'shown': json.loads(r.s.get_review(rid)['DraftText']),
                                                            'fields': {'answers': [{'question': 'Which day did it move to?', 'answer': 'Friday'}]}})
         assert out.status_code < 300, out.text[:300]
-        got = c.answer()
-        shaped(got, 'ask_owner'); assert 'Friday' in got['done'] and 'Monday' not in got['done'], got
+        prompt = r.at_work()
+        assert 'answered your question "Which day did it move to?": Friday' in prompt and 'Monday' not in prompt and 'Card rv' not in prompt, prompt[-600:]
         r.answer('Friday it is.')
         assert no_turn_starts(r) and state(r) == 'done', state(r)
 

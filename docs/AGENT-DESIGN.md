@@ -200,9 +200,9 @@ restart, bulk, every write waits, cards stay, and his edit is what goes. In shor
 - **Approve or Send does exactly what was shown, once.** It says what came of it on the card, never as a chat line.
 - **His edit is what goes.** Nothing ever writes over what he typed.
 - **Nothing in the chat disappears, hides or moves by itself.** Nothing of the agent's is drawn after a card that waits.
-- **One thing is asked at a time.** Every card holds the agent at the call that raised it (2026-12-01), a question too -
-  one question or six is one questions card - so nothing is raised under a card that waits. His answer, pressed or typed,
-  is that call's answer, once.
+- **One thing is asked at a time.** Every action card holds the agent at the call that raised it (2026-12-01), so nothing is
+  raised under a card that waits. A question - one or six, one questions card - ends the agent's turn, as the plain CLI's does
+  (2026-12-11): its call is answered at once, and his answer, pressed or typed, starts the next turn as his own line, once.
 - **A card the chat has moved past is over.** Greyed where it stood, never lit or posted again by any road; what still
   applies is the agent's new card, at the bottom.
 - **A failed press stays on its card** with the way past it; the call at the card is answered with what failed, and where none
@@ -348,8 +348,9 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
 
 - "for 3 it should never happen. Card should not wait while you have question. It should be question card no?" (an agent
   raised an email card and then, in the same turn, asked him a question - both stood at once)
-  - The question card is a card like every card: its call holds there until he answers (agenttools.held), so nothing is
-    raised under it - a fact of the agent's state, no rule (2026-12-01).
+  - The question card ends the agent's turn (2026-12-11, his written OK to change locked rule 4: "a question to the owner ENDS the
+    agent's turn, as in the plain Claude/Codex CLI"), so nothing is raised under it - a fact of the agent's state, no rule. His answer,
+    pressed or typed, is his next line to it, in his words (events._ask); an action card still holds its call (2026-12-01).
 
 ### Once the chat moves on, a card is over (2026-11-30, his written OK to change locked rules 4 and 10)
 
@@ -357,8 +358,8 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
   / "it's not reposted. You can never even relight an action card once we are past it by next turn.." / "it can come back
   again on bottom not on top??? it's a f... chat..." / "Please make sure this never ever changes."
   - His line sets aside every card that waited, for good - greyed where it stands, his edits kept (proposals.set_aside_drafts,
-    the one road); the call held at it is answered so. The agent's own question cannot follow a card that waits: it is held
-    at that card (2026-12-01).
+    the one road); the call held at it is answered so. The agent's own question cannot follow a card that waits: it waits at
+    that card (2026-12-01).
   - Nothing brings one back: keep_card and the question's "stands again" are gone, and the store refuses any write that
     lights a settled card again (store NEVER_RELIT). What still applies is the agent's own new card (propose), at the
     bottom; it is told the greyed card's words, his edits in them, to carry.
@@ -373,7 +374,7 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
   - agents.md says only "Ask with a card" (cut to the one sentence, accuracy and this on 2026-12-10, his written OK); that nothing is
     written while a card waits is the hold at the call (locked rule 3), in code, not a sentence.
   - A question is his card the moment it is asked, on every road (ask_owner raises its questions card at the call, and
-    the call holds there).
+    the turn ends there - 2026-12-11).
 
 ### Choices are rows, and "something else" is a box (2026-11-30)
 

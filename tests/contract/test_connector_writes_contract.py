@@ -18,7 +18,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import config, flow, general, guard, presswait, reports, server, terminal as term
+from taskuary import config, events, flow, general, guard, presswait, reports, server, terminal as term
 from taskuary.store import SQLiteStore
 
 c = TestClient(server.app)
@@ -148,18 +148,17 @@ def test_a_connector_read_runs_at_once_with_no_card(w):
     assert w.cards() == []
 
 
-def test_a_write_through_run_system_is_the_one_card_road_and_holds_its_call_as_a_question_does(w):
+def test_a_write_through_run_system_is_the_one_card_road_and_holds_its_call_and_the_question_before_it_ended_the_turn(w):
     """The owner, 2026-11-27 ("yes do all 10"): run_system filed its own write card around the card road - and could raise one under the
     agent's standing question (rule 4). The owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear
-    then move on". A write asked there is the card propose raises, by its road, and holds its call as every card does: the agent, held at its
-    question, raises nothing under it; answered, its next call is the bill's card, held until his press."""
-    ask = w.held('ask_owner', questions=[{'question': 'Which account should the bill go under?'}])
-    assert [r['ReviewId'] for r in w.cards()] == [ask.rid] and w.books.posted == [], 'held at its question: nothing under it'
-    rv = w.s.get_review(ask.rid)
-    assert c.post(f'/api/reviews/{ask.rid}/decide', headers=OWNER, json={'verb': 'approve', 'shown': json.loads(rv['DraftText']),
-                                                                         'fields': {'answers': ['Payroll services']}}).json()['ok']
-    said, err = ask.answer()
-    assert not err and 'Payroll services' in said and w.woken == [], said
+    then move on". A write asked there is the card propose raises, by its road, and holds its call as every card does. The question before it
+    ended the agent's turn (the owner, 2026-12-11): nothing under it while it waits; his answer starts the next turn, whose call is the bill's
+    card, held until his press."""
+    said, err = w.agent('ask_owner', questions=[{'question': 'Which account should the bill go under?'}])
+    [rv] = w.cards()
+    assert not err and 'his next message' in said and w.books.posted == [], said
+    assert w.press(rv['ReviewId'], fields={'answers': ['Payroll services']})['ok']
+    assert len(w.woken) == 1 and 'answered your question "Which account should the bill go under?": Payroll services' in events.take(w.s, w.tid)[0]
     bill = w.held('run_system', connector_id=w.qb, **BILL)
     assert [r['ReviewId'] for r in w.cards()] == [bill.rid] and w.books.posted == []
     assert w.press(bill.rid)['ok'] and not bill.answer()[1] and w.books.posted == [{'vendor': 'Payworth', 'amount': 1200}]

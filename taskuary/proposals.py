@@ -390,13 +390,12 @@ def asks_waiting(store, tid) -> list:
     "The questions cards of task `tid` that wait for his answers."
     return [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' ORDER BY ReviewId", (int(tid),)) if _action(r) == ASKS]
 # ...AND HIS LINE IN THE BOX UNDER IT IS HIS ANSWER (locked rule 4): typed instead of pressed, it greyed the card as one the chat moved past.
-# Settled answered where it stood, each question by its number in his line (workerstate.split_answers), and told as the agent's own wake
-# (general.TOLD): his line is the one way its agent hears the answer
+# Settled answered where it stood, each question by its number in his line (workerstate.split_answers); its agent hears his line itself, as
+# the next turn (events._asked: the card's own event is never told)
 BY_LINE = 'answered by his line'
 def by_line(store, tid, text: str, actor: str = 'owner') -> list:
     """Settle each questions card task `tid` waits on with his line `text`: the review ids. A question he picked a choice for on the card (his
     held edit) is answered by that pick - the box answers a card with a question that has no choices, and his picks go with it."""
-    from . import presswait
     from .general import TOLD
     from .store import his_edit
     from .workerstate import split_answers
@@ -405,11 +404,9 @@ def by_line(store, tid, text: str, actor: str = 'owner') -> list:
         qs, held = asks_of(_draft(r)), his_edit(r).get('answers') or []
         got = split_answers(text, [{'request_id': i} for i in range(len(qs))])
         pick = lambda i, q: str(held[i]).strip() if i < len(held) and str(held[i] or '').strip() in q['choices'] else ''
-        # ...`waited`: a call waits on this card (agenttools.held) - his line is that call's answer and goes nowhere else, so it is said whole here:
-        # its split by number only marks each question's row on the card (the HIPAA walk, 2026-12-06: "1. No need to post it - just write it
-        # here, I will put it up myself" reached its agent cut at the comma)
+        # ...its split by number only marks each question's row on the card: the agent hears his line whole, as he typed it
         res = {'answers': [{'question': q['question'], **({'answer': p, 'picked': True} if (p := pick(i, q)) else {'answer': got[i]})}
-                           for i, q in enumerate(qs)], 'by_line': True, **({'waited': True, 'line': {'text': str(text or '').strip()}} if presswait.holding(r['ReviewId'], (store, tid)) else {})}
+                           for i, q in enumerate(qs)], 'by_line': True}
         store.audit('review', r['ReviewId'], TOLD, 'taskuary', 'system', {'by': BY_LINE})
         if store.decide_review(r['ReviewId'], 'approved', receipt(r, None, res), actor, note=BY_LINE): out.append(r['ReviewId'])
     return out
@@ -427,17 +424,11 @@ def files_of(fields) -> list:
     got = (fields or {}).get('files') if isinstance(fields, dict) else None
     return [str(f) for f in got if isinstance(f, str) and f.strip()][:10] if isinstance(got, list) else []
 def answered(result) -> str:
-    """What he answered, in sentences of its own - as its agent is told it (events._card): his answer to each question, or that his line in the
-    chat answered them - whole where a call waits on the card, never as the card split it (by_line) - with what he picked on the card. Never a
-    question listed bare under "He answered" (the walks, 2026-12-07). His line is kept under `line` as an object, so the card's own receipt
-    (cardqueue._result) never says it a second time."""
+    """What he answered, in sentences of its own - as a card's record says it (events._card): his answer to each question. Never a question
+    listed bare under "He answered" (the walks, 2026-12-07)."""
     rows = [a for a in (result.get('answers') or []) if isinstance(a, dict)] if isinstance(result, dict) else []
     if not rows: return ''
-    picked = [f"{i}. {a.get('question')} - {a.get('answer')}" for i, a in enumerate(rows, 1) if a.get('picked')]
-    if result.get('by_line'):
-        line = (result.get('line') or {}).get('text') if result.get('waited') else ''
-        said = (f'He answered in his line: {line}' if line else 'He answered by his line in the chat') + ('\nOn the card he picked:\n' + '\n'.join(picked) if picked else '')
-    else: said = 'He answered:\n' + '\n'.join(f"{i}. {a.get('question')} - {a.get('answer') or '(left empty)'}" for i, a in enumerate(rows, 1))
+    said = 'He answered:\n' + '\n'.join(f"{i}. {a.get('question')} - {a.get('answer') or '(left empty)'}" for i, a in enumerate(rows, 1))
     return said + (f"\nWith his answer he attached: {', '.join(map(str, fs))}" if (fs := result.get('files')) else '')
 
 

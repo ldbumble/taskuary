@@ -1531,6 +1531,8 @@ export const SubjectRow = ({ subject, onChange, disabled }) => (
 // ...ITS HEIGHT IS ITS WORDS', UP TO ONE FIXED CAP (the real-data audit, 2026-12-08: a settled post card stood 523 px, then 427 - its box's cap
 // was read off how much of its column lay under it, so a card opened below the fold shrank to four rows, and the same card was a
 // different size on every load): never where the card happens to stand
+// ...THE ONE QUIET TINT OF A CHANGED SENTENCE (textDiff.tints), in the box he types in and in the words before
+export const TINT = "var(--tq-tint, rgba(111, 158, 110, 0.16))";
 export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code = false, ...rest }) => {
   const ref = useRef(null), drag = useRef(null), wrap = useRef(null), cap = code ? CODE_ROWS : DRAFT_ROWS;
   const [rows, setRows] = useState(0);
@@ -1566,9 +1568,9 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code =
     sx={{ ...sx, "& textarea": { ...(sx?.["& textarea"] || {}), resize: "vertical", ...(code ? { overflowX: "hidden" } : {}) } }} />;
   const text = String(value ?? "");
   const pieces = [];
-  // ...a mark's kind (textDiff.changeMarks): "add" lights words a change brings, "del" a thin tick where words it takes out stood; none is a blank
-  marks.reduce((at, [a, b, k], i) => { pieces.push(text.slice(at, a), k === "del" ? <span key={i} data-tq-removed-at="" />
-    : <mark key={i} {...(k === "add" ? { "data-tq-added": "" } : { "data-tq-blank": "" })}>{text.slice(a, b)}</mark>); return b; }, 0);
+  // ...a mark's kind: "tint" a sentence a change brings or rewrites (textDiff.tints), quiet; none is a blank
+  marks.reduce((at, [a, b, k], i) => { pieces.push(text.slice(at, a),
+    <mark key={i} {...(k === "tint" ? { "data-tq-tint": "" } : { "data-tq-blank": "" })}>{text.slice(a, b)}</mark>); return b; }, 0);
   if (marked) pieces.push(text.slice(marks.at(-1)[1]), "​");
   return (
     <Box ref={wrap} sx={{ position: "relative" }}>
@@ -1577,9 +1579,7 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code =
         <Box sx={{ font: box.font, lineHeight: box.lineHeight, letterSpacing: box.letterSpacing, padding: box.padding, boxSizing: "border-box",
           whiteSpace: "pre-wrap", overflowWrap: "break-word", color: "transparent", transform: `translateY(${-top}px)`,
           "& mark": { color: "transparent", bgcolor: "rgba(232, 168, 56, 0.38)", borderRadius: "2px", boxShadow: "0 1px 0 #c98a1e" },
-          "& mark[data-tq-added]": { bgcolor: "var(--tq-added, rgba(111, 158, 110, 0.28))", boxShadow: "none" },
-          "& [data-tq-removed-at]": { position: "relative", "&::before": { content: '""', position: "absolute", left: "-1px", top: "0.15em", height: "1.1em",
-            borderLeft: "2px solid var(--tq-removed, #b4495a)" } } }}>
+          "& mark[data-tq-tint]": { bgcolor: TINT, boxShadow: "none" } }}>
           {pieces}</Box>
       </Box>}
     </Box>

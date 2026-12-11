@@ -11,11 +11,11 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { KeptPresses, PressedButton, keptRow, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, cardCopyText } from "./cardView.js";
 import CopyCorner from "./CopyCorner.jsx";
-import { CcRow, DraftField, ToRow } from "./ui.jsx";
+import { CcRow, DraftField, TINT, ToRow } from "./ui.jsx";
 import { attUrl } from "./fileSave.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { MdLine } from "./md.jsx";
-import { changeMarks, hasChange, keptHead, lengthSaid, wordDiff } from "./textDiff.js";
+import { changeSaid, lengthSaid, sentenceChange, tints } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 import { BOX_ATTACH, isOther, otherWords, withWords } from "./questionsCard.js";
@@ -287,35 +287,34 @@ const Choice = ({ f }) => f.editable
       {(f.choices || []).map((c) => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}</Box>
   : <span data-tq-act-choice={f.key}>{(f.choices || []).find((c) => String(c.value) === String(f.value))?.label || String(f.value ?? "")}</span>;
 
-// ...NEW WORDS FOR OLD (the owner, 2026-11-24: "to edit text it should show the edited text?" ... "show also where it changed in the full text"):
-// a routine's instructions, a report's question, a skill page - the new text whole, read as tracked changes: what it adds lit, what it takes
-// out struck where it stood. A click puts him in the plain words to change, and he stays there - what it adds still lit as he types, a tick where
-// words went - so nothing under the pointer moves on the way to Approve. `was`: the words before; `marks`: false shows the new words bare
-const MARKED = { "& ins": { textDecoration: "none", bgcolor: "var(--tq-added, rgba(111, 158, 110, 0.28))", borderRadius: "2px" },
-  "& del": { color: "var(--tq-removed, #b4495a)", fontSize: "0.92em", opacity: 0.85 } };
-// ...and a header the change leaves as it was (a skill's front matter, keptHead) is folded to one line that opens it: what is saved is all
-// there, a press away, and typing shows it whole
+// ...NEW WORDS FOR OLD (the owner, 2026-11-24: "to edit text it should show the edited text?"; 2026-12-11, of the word diff it was: "It's hard to show
+// exactly what changed. You made it like a diff, but that's only for code..."): a routine's instructions, a report's question, a skill page - the
+// new text whole in the one box he types in, each sentence it changes or adds quietly tinted (textDiff.sentenceChange); under it one plain line of
+// what changed and how long it is, and "Show before": the old words whole, read only, their removed and rewritten sentences tinted the same -
+// opened under the line, so nothing above it moves. `was`: the words before (null: no before to show)
 function Change({ f }) {
-  const [typing, setTyping] = useState(false), [headOpen, setHeadOpen] = useState(false);
-  const parts = useMemo(() => wordDiff(f.was, f.value), [f.was, f.value]), on = f.marks !== false && hasChange(parts);
-  const read = !f.editable || (on && !typing), head = keptHead(f.was, f.value), folded = read && !!head && !headOpen;
-  const shown = useMemo(() => (folded ? wordDiff(String(f.was).slice(head.length), String(f.value).slice(head.length)) : parts), [folded, head, f.was, f.value, parts]);
-  return <Box data-tq-change={f.key} data-tq-marks={on ? "on" : "off"} sx={{ mb: 0.75 }}>
-    {f.label && <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 0.375, flexWrap: "wrap" }}>
-      <Typography data-tq-change-label="" sx={LABEL}>{f.label}</Typography>
-      {f.was != null && <Typography data-tq-change-length="" sx={{ fontSize: 11.5, color: FAINT, fontVariantNumeric: "tabular-nums" }}>{lengthSaid(f.was, f.value)}</Typography>}</Box>}
-    {read && head && <Typography {...pressable(() => setHeadOpen((o) => !o))} data-tq-change-head="" aria-expanded={headOpen} sx={{ ...FOCUS_RING, display: "inline-block",
-      fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, mb: 0.375, "&:hover": { textDecoration: "underline" } }}>
-      {headOpen ? "Hide the header it keeps" : "Show the header it keeps"}</Typography>}
-    {read ? <Box data-tq-change-text="" {...(f.editable ? { role: "textbox", tabIndex: 0, "aria-label": f.label, onClick: () => setTyping(true), onFocus: () => setTyping(true) } : {})}
-        sx={{ ...FOCUS_RING, ...MARKED, fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere", cursor: f.editable ? "text" : "default",
-          ...(f.editable ? { border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>
-        {on ? shown.map((p, i) => p.t === "add" ? <ins key={i} data-tq-added="">{p.s}</ins> : p.t === "del" ? <del key={i} data-tq-removed="">{p.s}</del> : p.s)
-          : folded ? String(f.value).slice(head.length) : f.value}</Box>
-      : <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={on ? changeMarks(parts) : []} autoFocus={typing}
-          inputProps={{ "aria-label": f.label, "data-tq-change-box": f.key, style: { fontSize: 13, lineHeight: 1.5 } }} />}
+  const [before, setBefore] = useState(false);
+  const c = useMemo(() => sentenceChange(f.was, f.value), [f.was, f.value]), had = String(f.was ?? "").trim() !== "";
+  return <Box data-tq-change={f.key} sx={{ mb: 0.75 }}>
+    {f.label && <Typography data-tq-change-label="" sx={{ ...LABEL, mb: 0.375 }}>{f.label}</Typography>}
+    <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.was != null ? tints(c.now) : []}
+      inputProps={{ readOnly: !f.editable, "aria-label": f.label, "data-tq-change-box": f.key, style: { fontSize: 13, lineHeight: 1.5 } }} />
+    {f.was != null && <Box data-tq-change-said="" sx={{ display: "flex", alignItems: "baseline", columnGap: 1, flexWrap: "wrap", mt: 0.5, fontSize: 11.5, color: FAINT }}>
+      <span data-tq-change-count="">{changeSaid(c)}</span>
+      <Box component="span" data-tq-change-length="" sx={{ fontVariantNumeric: "tabular-nums" }}>{lengthSaid(f.was, f.value)}</Box>
+      {had && <Typography component="span" {...pressable(() => setBefore((o) => !o))} data-tq-change-before="" aria-expanded={before} sx={{ ...FOCUS_RING, ml: "auto",
+        fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
+        {before ? "Hide before" : "Show before"}</Typography>}</Box>}
+    {before && <Box data-tq-change-was="" role="region" aria-label={`${f.label || "The words"} before`} sx={{ mt: 0.5, px: 1.75, py: 1.0625, borderRadius: "4px",
+      bgcolor: "var(--tq-inset, #f6f4f1)", fontSize: 13, lineHeight: 1.5, color: DIM, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+      "& mark": { color: "inherit", bgcolor: TINT, borderRadius: "2px" } }}>{tinted(String(f.was), c.was)}</Box>}
   </Box>;
 }
+const tinted = (text, xs) => {
+  const out = []; let at = 0;
+  tints(xs).forEach(([a, b], i) => { out.push(text.slice(at, a), <mark key={i} data-tq-tint="">{text.slice(a, b)}</mark>); at = b; });
+  return [...out, text.slice(at)];
+};
 
 // ...CHOICES ARE VISIBLE, A BUTTON EACH, ON EVERY CARD THAT HAS THEM (the owner, 2026-11-29: "show them as visible choices the same as any card
 // where there are choices"): a question's choices and a card's versions alike - the one picked filled. ONE A ROW, NUMBERED (the owner,
@@ -373,15 +372,15 @@ const AttachDoor = ({ on }) => <Typography {...(on ? pressable(() => window.disp
 
 // ...WHAT IT WILL BE ONCE PRESSED, FIELD BY FIELD (the owner, 2026-11-26: he approved a routine's new instructions over a goal that still said
 // "for manual posting" and a browser still on - the card showed neither): each key field as the press leaves it, one that changes lit with
-// what it was struck beside it, one that stays said plainly - so a stale one is there to see
+// what it was said quietly beside it, one that stays said plainly - so a stale one is there to see
 const Facts = ({ f }) => (
   <Box data-tq-facts={f.key} sx={{ mb: 1 }}>
     {f.label && <Typography sx={{ ...LABEL, mb: 0.375 }}>{f.label}</Typography>}
-    <Box component="dl" sx={{ ...MARKED, m: 0, display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", columnGap: 1.5, rowGap: 0.25, fontSize: 13, lineHeight: 1.5 }}>
+    <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", columnGap: 1.5, rowGap: 0.25, fontSize: 13, lineHeight: 1.5 }}>
       {f.rows.map((x) => <React.Fragment key={x.label}>
         <Box component="dt" sx={{ color: DIM }}>{x.label}</Box>
         <Box component="dd" data-tq-fact={x.label} {...(x.was != null ? { "data-tq-fact-changed": "" } : {})} sx={{ m: 0, color: INK, overflowWrap: "anywhere" }}>
-          {x.was != null ? <><ins data-tq-added="">{x.now}</ins>{" "}<del data-tq-removed="">{x.was}</del></> : x.now}</Box>
+          {x.now}{x.was != null && <Box component="span" data-tq-fact-was="" sx={{ color: FAINT }}>{` · was ${x.was}`}</Box>}</Box>
       </React.Fragment>)}
     </Box>
   </Box>

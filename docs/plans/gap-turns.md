@@ -97,3 +97,37 @@ included; a contract test that pins only those may change its internals, never a
   the greyed-card test kept (rewritten to ask by its card) where it had deleted it. Its three test files were not rerun after the merge.
 ## Net
 `git diff --shortstat origin/card-row...HEAD`: 57 files, +217 -1621 (product: 22 files, +84 -585; the rest is tests of the deleted roads).
+## REVIEW-3 FIXED (2026-12-10, `origin/integrate` 6c0a8d8 merged in)
+- **Finding 2 - one road for a start that cannot happen now.** `general.queue_retry` keeps a start he asked for that waits on his setup (the
+  wall, an AI card's harness, a CLI's sign-in) as ONE stored row in the start queue, a chat's turn (`Turn` `SETUP_TURN`) and a coding start
+  alike, with what it waits on (`dispatchq.WaitsOn`). `general.setup_ready` makes the rows it fits due and drains: `sandboxsetup.ready_again`
+  (his Set up, or the wall found up at a launch - the `pressed` flag is gone) and `harness.ready_again` (an install or update landing, his Test,
+  a sign-in found again) both call it. The chat's start (`general.retry_turn`) is told the fact `SETUP_FACT`, never "he pressed Try again"; a
+  full house keeps the row; a start refused at the retry is the queue's failed start (`blackboard.record_failure`: one line, Start lit).
+  Deleted: `general.setup_waits` / `setup_wait` / `mended` / `wait_for_setup`, the stored `setup_waits` setting's writer, the press-only chat
+  road, the Test route's own call. `again` is his Try again alone. Tests (red before, green after):
+  `tests/test_sandboxsetup.py::test_a_chat_start_that_waits_for_the_wall_is_one_stored_queued_start_retried_when_the_wall_is_up_and_never_dropped`,
+  `tests/test_brainroute.py::test_a_sign_in_found_again_makes_the_start_queued_on_it_due_and_no_agent_is_told_he_pressed`, `tests/test_peers.py`.
+- **`wrapup.wrap` reads no marker from a transcript** (`tests/test_explicit_completion.py::...test_a_wrap_reads_no_card_out_of_the_transcript`).
+  `proposals.collect` has no product caller now and stays: four test files file their cards through it. Not deleted.
+- **The page's dead `retryTurn` / `stopTries` / `setupWait` reads are deleted**; a chat's queued start draws as `QueuedStart`. The server's
+  `retryTurn` key, which integrate had re-added, went in the merge. No new page test (deleted code); the bundle is rebuilt.
+- **Restored tests**: `tests/test_chatlog.py` (a card under his newest line; a turn's end before its words - both without the marker ask) and
+  `tests/test_mailbox_identity.py::test_a_card_signature_wins_and_a_blank_one_keeps_the_global` (`signature_for`). All pass, no code change.
+- **The merge.** `tests/contract`, `LOCK`, CLAUDE.md, `agents.md`: integrate's, verbatim (the rename is dropped; the stale Send answers
+  `out['latest']`, `server.press_review`'s hunk is integrate's). general / harness / peers / sandboxsetup / blackboard: this branch's one road;
+  integrate's re-added `RETRY_TURN`, `RETRY_ASK`, `retry_ask`, `harness.WAITING` folded into it, `taskstate.retrying` and `funnel` read
+  `SETUP_TURN`. `tests/test_approval_interrupt.py`: integrate's, its patches of the deleted writers out; `tests/test_chat_freshness.py`: this
+  branch's, reading `data['latest']`; test_chatlog, test_peers, test_sandboxsetup: this branch's. `taskuary/pressroad.py` is gone as on integrate.
+- **Two things the locked contract made the code keep, for the owner's eye:** `sandboxsetup.WAITING` (a memory set the locked tests read; the
+  stored row is what is retried) and `responder.draft_reply = None` (the locked stale-Send test still patches that name; no writer stands there).
+- **NOT DONE:** `outbox.draft_message` (a routine's email step, `flow._draft`) still has a side model write the email. Handing it to the run
+  task's agent makes it that agent's card, so a routine's "Always approve this step" email would stop going unpressed (locked rule 9): his word
+  is needed, and it was not started. A chat start retried on the clock while its setup is still missing fails again and says its own line
+  each try, as a coding start's retry does silently - not changed.
+- **Ran, after the merge:** `tests/contract` + `tests/test_contract_lock.py`: first run 3 failed of 1072 (the two things above), fixed, those
+  files and the lock rerun green (93 passed) - the whole contract suite was NOT rerun after that fix. Touched and conflicted files
+  (test_sandboxsetup, test_brainroute, test_peers, test_approval_interrupt, test_chat_freshness, test_one_status, test_explicit_completion,
+  test_mailbox_identity, test_pressroad, test_funnel): green; `tests/test_chatlog.py` green before the merge, NOT rerun after it.
+  `website`: `npm test` 2151 pass, 0 fail; `npm run build` done, bundle committed.
+- **NOT RUN:** `tests/test_card_invariants.py` (no seed, on any tree of this session), the full suite, any on-screen recording.

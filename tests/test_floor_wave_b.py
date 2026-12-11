@@ -3,11 +3,15 @@ of the owner's reads as configuration or runs as a hook (B3). Name matching, by 
 import os, pytest
 from taskuary import floor
 
-# the floor's speed guards: 0.2s here; a shared CI runner is several times slower and noisier (macOS took 0.58s, 2026-10-21).
-# They guard against a quadratic scan (seconds), not against a busy machine.
-FAST = 1.5 if os.environ.get('CI') else 0.2
-
 def call(tool, cwd='', **inp): return floor.check({'tool_name': tool, 'cwd': cwd, 'tool_input': inp}, 7)
+def judged(monkeypatch) -> list:
+    """The length of each inline shell's text the floor judges (floor._shells: each launch once, after its dedupe and budget) - the guard
+    against a quadratic or exponential scan, counted instead of timed."""
+    seen, real = [], floor._ANY_RULE
+    class Spy:
+        def search(self, s, *a): seen.append(len(s)); return real.search(s, *a)
+    monkeypatch.setattr(floor, '_ANY_RULE', Spy())
+    return seen
 def denied(r): return r.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
 SHELLS = ('Bash', 'PowerShell')
 
@@ -374,16 +378,14 @@ def test_exec_c_is_a_wipe_only_as_the_segment_s_program():
 
 # ── follow-up fix round 2: an inline shell is judged once (no blow-up); an argv array is held to the whole command rule ─
 @pytest.mark.parametrize('n', [16, 100])
-def test_many_inline_shells_in_one_file_are_judged_fast(n, tmp_path):
-    import time
+def test_many_inline_shells_in_one_file_are_judged_fast(n, tmp_path, monkeypatch):
     body = 'TASKS = {\n' + ''.join(f"    't{i}': ['bash', '-c', 'make t{i}'],\n" for i in range(n)) + '}\n'
-    t = time.perf_counter(); r = call('Write', file_path=str(tmp_path / 'tasks.py'), content=body)
-    assert r == {} and time.perf_counter() - t < FAST, time.perf_counter() - t
+    seen = judged(monkeypatch); r = call('Write', file_path=str(tmp_path / 'tasks.py'), content=body)
+    assert r == {} and len(seen) == n and sum(seen) <= len(body), (len(seen), sum(seen))     # ...each once, each to its own list's end
 
-def test_a_chain_of_inline_shells_is_judged_fast_and_still_refused():
-    import time
-    t = time.perf_counter(); r = call('Bash', command='echo ' + 'sh -c ' * 50 + '; taskuary --prompts')
-    assert denied(r) and time.perf_counter() - t < FAST, time.perf_counter() - t
+def test_a_chain_of_inline_shells_is_judged_fast_and_still_refused(monkeypatch):
+    seen = judged(monkeypatch); r = call('Bash', command='echo ' + 'sh -c ' * 50 + '; taskuary --prompts')
+    assert denied(r) and len(seen) == 1, seen          # ...`sh -c sh -c ...` is judged once, never once per `sh`
 
 @pytest.mark.parametrize('content', ["subprocess.run(['taskuary','--reply','hi','--prompts'])\n", "subprocess.run(['taskuary-desktop'])\n",
                                      "subprocess.run(['C:/tools/taskuary.exe', '--link'])\n", "subprocess.run(['taskuary'])\n",
@@ -411,12 +413,10 @@ def test_code_that_names_taskuary_otherwise_is_written(content, tmp_path):
 def test_padding_does_not_hide_what_code_runs(content, tmp_path):
     assert denied(call('Write', file_path=str(tmp_path / 'x.py'), content=content))
 
-def test_a_thousand_inline_shells_stay_fast(tmp_path):
-    import time
+def test_a_thousand_inline_shells_stay_fast(tmp_path, monkeypatch):
     body = 'TASKS = {\n' + ''.join(f"    't{i}': ['bash', '-c', 'make t{i}'],\n" for i in range(1000)) + '}\n'
-    call('Write', file_path=str(tmp_path / 'warm.py'), content="['bash', '-c', 'make']\n")     # first-call setup is not the floor's work
-    t = time.perf_counter(); r = call('Write', file_path=str(tmp_path / 'tasks.py'), content=body)
-    assert r == {} and time.perf_counter() - t < FAST, time.perf_counter() - t
+    seen = judged(monkeypatch); r = call('Write', file_path=str(tmp_path / 'tasks.py'), content=body)
+    assert r == {} and len(seen) == 1000 and sum(seen) <= len(body), (len(seen), sum(seen))
 
 @pytest.mark.parametrize('content', ["spawnSync('taskuary-desktop')\n", "spawn('taskuary')\n", "execa('taskuary-desktop')\n",
                                      "execFile('taskuary.exe')\n", "spawn(\"taskuary\", ['--link'])\n"])

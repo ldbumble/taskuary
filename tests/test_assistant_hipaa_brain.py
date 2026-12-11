@@ -126,18 +126,17 @@ def test_a_card_that_never_answers_is_waited_on_for_the_turns_time_and_no_longer
     """THE HANG: the read is two model calls, each given minutes by its card - and the pass that failed was followed by the read and the
     question once more. With nothing said, the page counted "Working…" for as long as that took. The turn has one clock: past it the owner
     reads why in one line, Try again under it, and nothing is read again for a question nobody is asked."""
-    import threading, time
-    s, heard, never = calendars(), [], threading.Event()
+    import threading
+    s, heard, never, late = calendars(), [], threading.Event(), threading.Event()
     def f(system, user, **kw):
         heard.append(user)
         if len(heard) == 1: return READ
-        never.wait(30); return 'far too late'
-    t0 = time.monotonic()
+        never.wait(30); late.set(); return 'far too late'
     try:
         with mock.patch.object(concierge, 'TURN_WAIT', 0.4), mock.patch('taskuary.calendar.agenda', return_value=MONDAY) as agenda:
             out = concierge.say(s, ASK, llm=f)
+        assert not late.is_set(), 'the turn ended inside its time, its card still out'
     finally: never.set()
-    assert time.monotonic() - t0 < 5, 'the turn ended inside its time'
     assert out.get('error') and 'stopped waiting' in out['say'] and 'far too late' not in out['say'], out['say']
     assert out['chips'][0] == {'label': concierge.buttons.label('try_again'), 'ask': ASK}
     assert len(reads(agenda)) == 1 and len(heard) == 2, 'no second read, no third ask'
@@ -146,11 +145,10 @@ def test_a_card_that_never_answers_is_waited_on_for_the_turns_time_and_no_longer
 
 def test_his_stop_ends_a_turn_whose_card_is_still_out():
     "Stop reached no call under way on an API card: the turn went on waiting behind a page that had stopped. Now it ends at his press."
-    import threading, time
-    s, never, cancel = calendars(), threading.Event(), threading.Event()
-    def f(system, user, **kw): cancel.set(); never.wait(30); return 'late'
-    t0 = time.monotonic()
+    import threading
+    s, never, cancel, late = calendars(), threading.Event(), threading.Event(), threading.Event()
+    def f(system, user, **kw): cancel.set(); never.wait(30); late.set(); return 'late'
     try:
         with pytest.raises(concierge.Stopped): concierge.say(s, ASK, llm=f, cancel=cancel)
+        assert not late.is_set(), 'ended at his press, its card still out'
     finally: never.set()
-    assert time.monotonic() - t0 < 5

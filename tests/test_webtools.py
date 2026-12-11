@@ -320,15 +320,15 @@ class ABrowserThatHangsNeverHoldsTheTurn(unittest.TestCase):
     sends nothing more to the browser. The browser is a stand-in that never answers; nothing leaves the machine."""
     URL = 'https://www.youtube.example/results?search_query=MSO+explained'
 
-    def call(self, a, hang, peek=None, up=True):
+    def call(self, a, hang, peek=None, up=True, launch=0.4):
         import threading, time
         from taskuary import agenttools, browsergate as bg, gate, workerstate as ws
         s = MemoryStore(); tid = s.create_task({'Title': 'What about the MSO', 'Kind': 'general'}, 'owner')
-        release, ran, closed = threading.Event(), [], []
+        release, back, ran, closed = threading.Event(), threading.Event(), [], []
         def run(sid, args, wait, tag, cwd=None):
             if (g := bg.GONE.get()) is not None and g.is_set(): ran.append(('refused', args)); raise RuntimeError(bg.LATE)
             ran.append(('ran', args))
-            if args[0] == 'open' and hang: release.wait(10)
+            if args[0] == 'open' and hang: release.wait(10); back.set()
             return 0, '✓ Done'
         with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='hang1')), mock.patch.object(gate, 'judge', lambda *a, **k: ''), \
              mock.patch.object(gate, 'check', lambda *a, **k: ''), mock.patch.object(bg, '_run', run), mock.patch.object(bg, 'after', lambda *a, **k: ''), \
@@ -336,15 +336,15 @@ class ABrowserThatHangsNeverHoldsTheTurn(unittest.TestCase):
              mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': up, 'url': 'about:blank'}), mock.patch.object(bv, 'start', lambda sid, u: True), \
              mock.patch.object(bv, 'unstick', lambda sid, **k: True), mock.patch.object(bv, 'page_now', lambda sid: peek or {}), \
              mock.patch.object(bv, 'close', lambda sid, tid=None: closed.append(sid)), mock.patch.object(webtools, 'PAGE_WAIT', 0.6), \
-             mock.patch.object(webtools, 'LAUNCH', 0.4):
-            t0 = time.monotonic(); said = agenttools.call(s, tid, 'browser', a, {}); took = time.monotonic() - t0
+             mock.patch.object(webtools, 'LAUNCH', launch):
+            said = agenttools.call(s, tid, 'browser', a, {}); hung = not back.is_set()      # ...answered while its open still hung, or after
             release.set(); time.sleep(0.3)              # the sleep is the point: a bounded look - the late act gets its chance to reach the browser, and must not
-        return said, took, ran, closed
+        return said, hung, ran, closed
 
     def test_an_open_onto_a_browser_that_never_answers_is_not_done_within_its_bound_and_the_browser_is_closed(self):
         from taskuary import agenttools
-        said, took, ran, closed = self.call({'act': 'open', 'url': self.URL}, hang=True)
-        self.assertLess(took, 3, said)
+        said, hung, ran, closed = self.call({'act': 'open', 'url': self.URL}, hang=True)
+        self.assertTrue(hung, 'answered within its bound while the open still hung, never after it')
         self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}the browser did not answer for 1 s'), said)
         self.assertIn(f'\n{agenttools.NEXT_STEP}open the address again', said)
         self.assertEqual(closed, ['hang1'])
@@ -353,16 +353,18 @@ class ABrowserThatHangsNeverHoldsTheTurn(unittest.TestCase):
 
     def test_a_page_still_loading_answers_with_what_has_arrived_said_as_still_loading(self):
         from taskuary import agenttools
-        said, took, _, closed = self.call({'act': 'open', 'url': self.URL}, hang=True,
+        said, hung, _, closed = self.call({'act': 'open', 'url': self.URL}, hang=True,
                                           peek={'url': self.URL, 'text': 'MSO explained\nBefore you continue\nAccept all\nReject all'})
-        self.assertLess(took, 3, said)
+        self.assertTrue(hung, 'answered within its bound while the open still hung, never after it')
         self.assertTrue(said.startswith(f'{agenttools.DONE}Opened it, but the page was still loading after 1 s'), said)
         self.assertIn(f'PAGE {self.URL}\nMSO explained\nBefore you continue', said)
         self.assertEqual(closed, [])
 
     def test_a_cold_open_gets_the_launch_on_top_of_its_bound(self):
-        said, took, _, _ = self.call({'act': 'open', 'url': self.URL}, hang=True, up=False)
-        self.assertGreater(took, 0.9); self.assertIn('did not answer for 1 s', said)        # 0.6 + 0.4
+        said, hung, _, _ = self.call({'act': 'open', 'url': self.URL}, hang=True, up=False, launch=1.0)
+        self.assertTrue(hung); self.assertIn('did not answer for 2 s', said)        # 0.6 + 1.0: the launch on top of the bound
+        said, _, _, _ = self.call({'act': 'open', 'url': self.URL}, hang=True, launch=1.0)
+        self.assertIn('did not answer for 1 s', said)                              # ...a browser that is up: the bound alone
 
     def test_the_live_call_with_an_address_and_no_act_is_an_open_and_says_so(self):
         "The exact call: `mcp__taskuary__browser {\"url\": ...}` - prefixed, no act. An address alone is an open, said in its answer."

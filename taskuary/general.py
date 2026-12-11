@@ -3887,6 +3887,7 @@ def drop_session(tid: int) -> int:
     return len(gone)
 
 
+_OPENING: dict = {}                     # task -> the lock its session is looked for and opened under (start_session)
 def start_session(store, tid: int, connector_id=None, model=None, actor='owner', pick=None) -> GeneralSession:
     from . import terminal
     task = store.get_task(tid)
@@ -3909,27 +3910,32 @@ def start_session(store, tid: int, connector_id=None, model=None, actor='owner',
     # a CLI to drive the embedded browser - walk_pick says which. An explicit provider choice still wins.
     if (task.get('SourceRef') == SETUP_REF or _browser_task(task)) and connector_id is None and not model and not pick and not store.saved_session(tid):
         pick = walk_pick(store, task) or None
-    existing = session_for(tid)
-    if existing:
-        if connector_id is not None or model or pick:
-            chosen = existing.asks(connector_id, model, pick)
-            if existing.busy and (chosen[0], chosen[2]) != (existing.pick, existing.model):
-                raise ValueError('Wait for the current response to finish before changing providers.')
-            existing.select_provider(connector_id, model, pick)
-        return existing
-    # A session that has ENDED is not a session. It used to sit in the registry keeping the task
-    # occupied, so the next question got "this task already has a different live session" and,
-    # because a failed run said nothing at all, looked like the assistant ignoring you.
-    drop_session(tid)
-    other = next((s for s in list(terminal.SESSIONS.values()) if s.task_id == tid and s.alive), None)
-    if other: raise ValueError(f'this task already has a live {getattr(other, "agent", "") or "terminal"} '
-                               'session - close it (the ✕ on its pane) and ask again here')
-    # ...an agent that IDLED OUT comes back as the same run (idle_out): its sid, so its drafts and questions are still its own, and no
-    # "continuing from the saved conversation" - to the owner nothing stopped
-    back = IDLED.pop(tid, None)
-    session = GeneralSession(store, tid, connector_id, model, pick, sid=back)
-    if back: session.resume_notice, session.spoke = '', True
-    terminal.SESSIONS[session.sid] = session
+    # ...ONE CLAIM OPENS IT (seed 58, 2026-12-11): the look for a live session and its registration are one step per task. Two roads opening
+    # at once - his press's wake (follow_up) and a line's start whose session ended under it (say_line's second try) - each found none,
+    # each built its own, and both turns were told the same events: two runs live, the agent woken twice. The one that comes second
+    # gets the first's session, and its turn waits that session's lock
+    with _OPENING.setdefault(int(tid), threading.Lock()):
+        existing = session_for(tid)
+        if existing:
+            if connector_id is not None or model or pick:
+                chosen = existing.asks(connector_id, model, pick)
+                if existing.busy and (chosen[0], chosen[2]) != (existing.pick, existing.model):
+                    raise ValueError('Wait for the current response to finish before changing providers.')
+                existing.select_provider(connector_id, model, pick)
+            return existing
+        # A session that has ENDED is not a session. It used to sit in the registry keeping the task
+        # occupied, so the next question got "this task already has a different live session" and,
+        # because a failed run said nothing at all, looked like the assistant ignoring you.
+        drop_session(tid)
+        other = next((s for s in list(terminal.SESSIONS.values()) if s.task_id == tid and s.alive), None)
+        if other: raise ValueError(f'this task already has a live {getattr(other, "agent", "") or "terminal"} '
+                                   'session - close it (the ✕ on its pane) and ask again here')
+        # ...an agent that IDLED OUT comes back as the same run (idle_out): its sid, so its drafts and questions are still its own, and no
+        # "continuing from the saved conversation" - to the owner nothing stopped
+        back = IDLED.pop(tid, None)
+        session = GeneralSession(store, tid, connector_id, model, pick, sid=back)
+        if back: session.resume_notice, session.spoke = '', True
+        terminal.SESSIONS[session.sid] = session
     # ...and a saved session is live again, as every terminal door says (terminal.open_session, A22): Continue on a general task kept
     # "You stopped it and its report is written" over the new run, so a turn that then died read as stopped, not failed (2026-10-26)
     store.tag_task(tid, terminal.SAVED, False, actor)

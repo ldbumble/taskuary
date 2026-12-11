@@ -451,6 +451,35 @@ class OneRoadTests(unittest.TestCase):
             self.assertTrue(settled(lambda: ses.turns))
         self.assertIn('whether the export landed', ses.turns[0])
 
+    def test_two_roads_opening_a_resting_agent_at_once_open_one_session(self):
+        """The press-after-restart shape (seed 58): his press wakes the agent whose call the restart took (follow_up), while his line typed
+        before the restart starts again on the session that ended under it (say_line's second try). Both looked for a live session, found none
+        and opened one each: two runs live, both turns told the same events - the agent woken twice. The second now gets the first's."""
+        import threading
+        s = store(); tid = worked_task(s)
+        made, second_in = [], threading.Event()
+        class Opening:
+            "A session that takes its time coming up: the first waits there until the second road has come in, or a second has passed."
+            mode, alive, busy, pick, browser_wanted, resume_notice, spoke = 'assistant', True, False, 'cli:claude', False, '', False
+            def __init__(self, store, task_id, *a, sid=None):
+                self.task_id, self.sid, self.started = task_id, sid or f'run{len(made) + 1}', '2026-12-11 09:00:00'
+                made.append(self)
+                if len(made) == 1: second_in.wait(1.0)
+                else: second_in.set()
+        got = []
+        roads = [threading.Thread(target=lambda: got.append(general.start_session(s, tid, actor='owner'))) for _ in range(2)]
+        try:
+            with mock.patch.object(general, 'GeneralSession', Opening):
+                roads[0].start()
+                self.assertTrue(settled(lambda: made, 2), 'the first road never began opening')
+                roads[1].start()
+                for r in roads: r.join(5)
+            self.assertEqual((len(made), len(got)), (1, 2), 'one session is opened for the two roads')
+            self.assertIs(got[0], got[1], 'the second road takes the session the first opened')
+            self.assertEqual([x for x in terminal.SESSIONS.values() if getattr(x, 'task_id', None) == tid], [made[0]])
+        finally:
+            for x in made: terminal.SESSIONS.pop(x.sid, None)
+
     def test_a_hand_over_that_fails_is_said_once_in_the_one_line_with_start_lit(self):
         "A check-back, a mail's owed turn, a fold: each said a failed wake its own way, or not at all - one line now, the queue's, Start lit."
         from taskuary import blackboard, checkback

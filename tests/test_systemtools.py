@@ -149,7 +149,7 @@ def test_a_modelled_cards_operations_are_tools_found_by_words_each_with_its_mode
     "AWS's own service model is the definition (aws.operations): thousands of operations, found by search, never listed up front."
     pytest.importorskip('botocore')
     cid = _connected(s, 'aws')
-    assert len(systemtools._modelled()) > 10000 and not [n for n in systemtools._modelled() if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', n)]
+    assert len(systemtools._modelled('aws')) > 10000 and not [n for n in systemtools._modelled('aws') if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', n)]
     assert 'aws_ce_get_cost_and_usage' not in _listed(tid)
     said, err = _mcp(tid, 'find_tools', {'query': 'cost and usage'})
     assert not err and 'aws_ce_get_cost_and_usage: ' in said and '"TimePeriod": {"type": "object", "properties": {"Start": {"type": "string"}' in said, said
@@ -171,11 +171,31 @@ def test_a_search_that_names_a_write_finds_the_write_never_only_the_reads_before
     """The owner, 2026-12-09: "It says it can't do something but it can". A search answered eight operations, the ones that only read first:
     on a large model "delete branch" could answer eight reads and no write. A write stands where its words put it, and no cut of eight
     hides it: every operation that fits is in the answer, the best first."""
-    reads = {f'aws_repo{i}_list_branch_delete_markers': ('aws', f'repo{i}.list') for i in range(9)}
-    monkeypatch.setattr(systemtools, '_modelled', lambda: {**reads, 'aws_codecommit_delete_branch': ('aws', 'codecommit.delete_branch')})
+    reads = {f'aws_repo{i}_list_branch_delete_markers': f'repo{i}.list' for i in range(9)}
+    monkeypatch.setattr(systemtools, '_modelled', lambda t: {**reads, 'aws_codecommit_delete_branch': 'codecommit.delete_branch'})
     monkeypatch.setattr(systemtools, 'writes', lambda n: n == 'aws_codecommit_delete_branch')
     got = systemtools.search('delete branch', [({'ConnectorId': 1}, ('aws',))])
     assert got[0] == 'aws_codecommit_delete_branch' and set(got) == {*reads, 'aws_codecommit_delete_branch'}, got
+
+
+def test_a_find_reads_a_modelled_types_operations_only_once_its_card_is_connected(s, tid, monkeypatch):
+    """The adversary review, 2026-12-11: the start read every modelled type's operations - AWS's whole model for a task that never touches AWS.
+    A start and a find with no AWS card read none of it; once AWS is connected the find reads it, once."""
+    from functools import lru_cache
+    from taskuary import aws, firstrun, setup as setup_mod
+    for m, f in ((setup_mod, 'page'), (firstrun, 'state'), (server, 'agents'), (server, '_pile_payload')): monkeypatch.setattr(m, f, lambda *a, **k: None)
+    built = []
+    monkeypatch.setattr(aws, 'operations', lru_cache(maxsize=1)(lambda: built.append(1) or {'ce_get_cost_and_usage': ('ce', 'get_cost_and_usage')}))
+    monkeypatch.setattr(aws, 'operation', lambda key: ('Retrieves cost and usage metrics.', {'type': 'object', 'properties': {}, 'required': []}))
+    systemtools._modelled.cache_clear(); systemtools.spec.cache_clear()
+    try:
+        if (c := s.get_connector_by_type('aws')): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 0}, 'owner')
+        _connected(s, 'zoho_invoices'); server._warm_reads(); _mcp(tid, 'find_tools', {'query': 'cost and usage'})
+        assert built == [], 'a task with no AWS card read AWS\'s operations'
+        _connected(s, 'aws')
+        for _ in range(2): said, err = _mcp(tid, 'find_tools', {'query': 'cost and usage'})
+        assert not err and 'aws_ce_get_cost_and_usage' in said and built == [1], (said, built)
+    finally: systemtools._modelled.cache_clear(); systemtools.spec.cache_clear()
 
 
 def test_find_tools_reads_a_services_model_once_and_answers_from_what_is_kept(s, tid):

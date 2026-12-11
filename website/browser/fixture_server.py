@@ -746,12 +746,19 @@ def _install_fresh_routes(app, store):
             s = general.GeneralSession(store, tid); s.alive, s.busy = True, True
             terminal.SESSIONS[s.sid] = s
             fixture_browser_page({"taskId": tid, "url": body.get("url") or "https://portal.vendor.example/login"})
+            # ...`browse`: the agent only reads the site - no step of his on it (browser/card-width-pane-rec.mjs)
+            if body.get("browse"): return {"taskId": tid, "sid": s.sid}
             req = browserview.your_turn(store, tid, s.sid, body.get("what") or "sign in to the vendor portal", watch=None)
             pagestep.sync(store, tid)
             rid = pagestep.card_id(store, tid, req)
             threading.Thread(target=lambda: agenttools.wait_for(store, tid, [rid]), daemon=True).start()
             return {"taskId": tid, "sid": s.sid, "reviewId": rid}
         tid = int(body["taskId"])
+        if body.get("end"):        # ...its turn ends, the browser still open on its page (its session lives on)
+            for t in list(terminal.SESSIONS.values()):
+                if getattr(t, "task_id", None) == tid: t.busy = False
+            chatlog.put(store, tid, "turn", "t:1", {"ended": time.time()}, state="done")
+            return {"ok": True}
         if body.get("aside"):
             with mock.patch.object(general, "_start_behind", lambda *a, **k: None), mock.patch.object(general, "_start_line", lambda *a, **k: None):
                 out = general.take_line(store, tid, body["aside"], wait=False)

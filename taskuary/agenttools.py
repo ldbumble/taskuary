@@ -27,7 +27,7 @@ def kinds_guide() -> str: return "THE REST OF `propose`'S KINDS:\n" + ''.join(f'
 BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
 # the landing card's own answers (landing.HOW) for work in a checkout, and the GitHub issue's comment or close - a push is the agent's own
-# `git push` (landing.PUSHED_BY_SHELL), or Taskuary's as him where the agent is walled (shellgate.push_for)
+# `git push` (landing.PUSHED_BY_SHELL) - walled too, its `git` the gate's (shellgate.git_run)
 GIT_HOW = {'push': 'push_direct', 'pr': 'open_pr', 'land': 'land', 'rebase': '', 'merge': '', 'discard': '', 'comment': 'comment_issue', 'close': 'close_issue'}
 from .selfclose import SHOW_WHAT
 
@@ -2036,8 +2036,7 @@ def git_act(store, tid: int, a: dict) -> dict:
     # editable box holding "git push origin fix:main (in the ledger checkout)" - prose no press would use)
     repo = str(a.get('repo') or '') or (landing._repo(cwd) if cwd else '')
     return {'action': act, **{x: str(a[x]) for x in ('why', 'title') if a.get(x)}, **({'repo': repo} if repo else {}), **({'cwd': cwd} if cwd else {}),
-            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {}),
-            **({'text': str(a['text'])} if a.get('text') and act == 'push_direct' else {})}      # ...a push's words are its own `git push` line (push_for)
+            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {})}
 
 
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,

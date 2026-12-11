@@ -42,6 +42,11 @@ SESSION_STATE = {'available_commands_update': ('commands', 'availableCommands'),
                  'usage_update': ('usage', None), 'config_option_update': ('options', 'configOptions')}      # ...None: the update is the state
 
 
+def _system(text) -> dict:
+    "session/new's and session/resume's `systemPrompt`, appended to the agent's own instructions - on stdin, so no length limit of a command line."
+    return {'systemPrompt': {'mode': 'append', 'content': [{'type': 'text', 'text': str(text)}]}} if text else {}
+
+
 class ACPAgentError(RuntimeError):
     """The agent answered with an error, or died holding a turn."""
 
@@ -278,17 +283,18 @@ class ACPClient:
         self.session_id, self.options = r.get('sessionId') or session_id, r.get('configOptions') or self.options
         return self.session_id
 
-    def new_session(self, cwd, mcp=None, meta=None, dirs=None) -> str:
-        "`dirs`: folders the session works in beside `cwd` (the spec's additionalDirectories - codex-acp's writable roots of its sandbox)."
-        r = self.request('session/new', {'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []),
+    def new_session(self, cwd, mcp=None, meta=None, dirs=None, system=None) -> str:
+        """`dirs`: folders the session works in beside `cwd` (the spec's additionalDirectories - codex-acp's writable roots of its sandbox).
+        `system`: instructions the adapter appends to its agent's own (codex-acp 2.5.0: `systemPrompt`, its thread's developer instructions)."""
+        r = self.request('session/new', {'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []), **_system(system),
                                          **({'additionalDirectories': list(dirs)} if dirs else {}), **({'_meta': meta} if meta else {})}, timeout=120)
         return self._opened(r)
 
-    def load_session(self, session_id, cwd, mcp=None, meta=None, dirs=None) -> str:
+    def load_session(self, session_id, cwd, mcp=None, meta=None, dirs=None, system=None) -> str:
         """Continue the agent's OWN conversation. session/resume where it is offered: the same conversation, nothing replayed.
         Else session/load, which replays the whole thread as session/update first - muted here, or every step of every earlier
         turn would be traced again as this turn's work."""
-        p = {'sessionId': session_id, 'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []),
+        p = {'sessionId': session_id, 'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []), **_system(system),
              **({'additionalDirectories': list(dirs)} if dirs else {}), **({'_meta': meta} if meta else {})}
         if self.can_resume(): return self._opened(self.request('session/resume', p, timeout=120), session_id)
         outer, self.on_update = self.on_update, None

@@ -462,8 +462,38 @@ def _general(store, task_id) -> bool:
 # conversation, above its first turn
 SYSTEM_CHANNEL = ('claude', 'codex')
 def toml_str(text) -> str:
-    "`text` as a TOML basic string for a `-c key=value`: JSON's escapes, every character as itself (a \\u escape of half an emoji is no TOML)."
+    "`text` as a TOML basic string: JSON's escapes, every character as itself (a \\u escape of half an emoji is no TOML)."
     return json.dumps(str(text), ensure_ascii=False).replace('\x7f', '\\u007f')
+
+
+def codex_layer(prof: dict, args: list, system: str) -> list | None:
+    """Codex's argv with `system` as its developer instructions, from a FILE: a profile `$CODEX_HOME/<name>.config.toml` that `-p <name>`
+    layers on his config (codex 0.177 `exec --help`). On argv as `-c developer_instructions=` the ~30-40K-character system broke Windows'
+    32,767-character command line, and CODEX_CONFIG's one env value on the ACP road (agents.codex_instructions reads the file there, and
+    session/new carries it). A profile his argv already names is kept inside it; files no launch used for a week go."""
+    import tomllib
+    from .agents import codex_home, codex_profile
+    from .agenttools import insert
+    from .harness import _toml
+    home, theirs = codex_home(prof), codex_profile(args)
+    cfg = {}
+    if theirs:
+        try: cfg = tomllib.loads((home / f'{theirs}.config.toml').read_text(encoding='utf-8'))
+        except (OSError, ValueError): cfg = {}
+        args = [a for i, a in enumerate(args) if not (a in ('-p', '--profile') or (i and args[i - 1] in ('-p', '--profile')))]
+    if cfg.get('developer_instructions'): system = f"{cfg['developer_instructions']}\n\n{system}"
+    text = ''.join(f'{json.dumps(k)} = {toml_str(v) if isinstance(v, str) else _toml(v)}\n' for k, v in {**cfg, 'developer_instructions': str(system)}.items())
+    name = f"taskuary-{hashlib.sha1(text.encode('utf-8')).hexdigest()[:16]}"
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+        f = home / f'{name}.config.toml'
+        if f.exists(): f.touch()
+        else: f.write_text(text, encoding='utf-8')
+        for old in home.glob('taskuary-*.config.toml'):
+            if time.time() - old.stat().st_mtime > 7 * 86400: old.unlink(missing_ok=True)
+    except OSError as e:
+        __import__('loguru').logger.warning(f'codex: its instructions file was not written ({e}) - they are typed above the turn instead'); return None
+    return insert(args, ['-p', name])
 
 
 def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, trace=None, cancel=None,
@@ -696,14 +726,14 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             base = list(prof.get('args') or preset_args(prof['cmd']) or ['-p'])
             run_prof, prompt = {**prof, 'args': base + [flag, str(path)]}, user
         elif system and cli == 'codex':
-            # ...AND CODEX'S AS ITS DEVELOPER INSTRUCTIONS, on every launch - a resume's and the ACP road's alike (agents.codex_acp_config):
+            # ...AND CODEX'S AS ITS DEVELOPER INSTRUCTIONS, on every launch - a resume's and the ACP road's alike (agents.codex_instructions):
             # typed above a first turn, who the owner is (SOUL.md, JOB.md) went when Codex compacted a long conversation and its agent
             # wrote as someone he is not (a replay, 2026-12-11). Codex keeps these through a resume and says them again after it compacts
             from .clis import preset_args
             from .agenttools import insert
             if getattr(system, 'blocks', None) and system.rest.strip(): system, user = ''.join(system.blocks), f'{system.rest.strip()}\n\n{user}'
             base = list(prof.get('args') or preset_args(prof['cmd']) or ['exec'])
-            run_prof, prompt = {**prof, 'args': insert(base, ['-c', f'developer_instructions={toml_str(system)}'])}, user
+            if (layered := codex_layer(prof, base, system)) is not None: run_prof, prompt = {**prof, 'args': layered}, user
         return run_prof, prompt
     def warm(system, swap: bool = False) -> bool:
         """A kept conversation's process started before its first call, on these instructions (agents.warm_cli). False when

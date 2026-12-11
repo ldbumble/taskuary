@@ -319,6 +319,7 @@ def set_up(store=None) -> dict:
     sandbox.agent_home().mkdir(parents=True, exist_ok=True); sync()
     if p == 'win' and (why := _elevate(win_install())): return {**card(), 'error': why}
     if (why := sandbox.why_not(fresh=True)): return {**card(), 'error': why}
+    if p == 'win': from . import sandbox_win; sandbox_win.made(sandbox.policy())       # ...his sign-in folders not made yet, walled before a login writes in them
     if store is not None: build(store)
     return card()
 

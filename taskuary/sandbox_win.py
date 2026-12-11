@@ -11,7 +11,8 @@ taskuary.sandbox_win install`). Its password is random, made here, and kept DPAP
     and bypass-traverse lets it open a folder under one it cannot list;
   - the agent home: full control.
 A deny place made AFTER Set up (a first ~/.ssh, a rewritten ~/.claude.json) has no ACE of its own yet: mend() checks each place's own
-ACEs at every start (one read each) and adds what is missing - as him, who may change the ACL of his own files, no admin.
+ACEs at every start (one read each) and adds what is missing - as him, who may change the ACL of his own files, no admin - and so does
+keep_once() every KEEP_EVERY seconds while a walled agent lives; Set up makes each missing sign-in folder ahead (made).
 A start is CreateProcessWithLogonW as that user, suspended, into a job of its own (spawn._OWN), then let go: on a window station and
 desktop of its own, so it cannot read his clipboard or send a key or a message to his windows.
 """
@@ -228,8 +229,11 @@ def holds(d, policy: dict) -> bool:
 
 def places(policy: dict) -> list:
     "[(path, mode, mask)] the wall is made of, in the order they go on: his profile, the denies, what comes back, the agent home."
-    return [(str(Path.home()), GRANT, MODIFY), *((d, DENY, ALL & ~LIST if holds(d, policy) else ALL) for d in policy['deny']),
-            *((b, GRANT, MODIFY if w else READ) for b, w in policy['back']), (policy['home'], GRANT, ALL)]
+    return [(str(Path.home()), GRANT, MODIFY), *denies(policy), *((b, GRANT, MODIFY if w else READ) for b, w in policy['back']), (policy['home'], GRANT, ALL)]
+
+def denies(policy: dict) -> list:
+    "[(path, DENY, mask)] for each sign-in place: all of it, or on one holding a part back all but its listing."
+    return [(d, DENY, ALL & ~LIST if holds(d, policy) else ALL) for d in policy['deny']]
 
 # NO PLACE MENDED TWICE (a real-data replay, 2026-12-09: two agents started together on a fresh home each read every place as unwalled and
 # each walked it - 35 s, "9 place(s) mended" on both): a place is mended under its own lock, looked at again inside it, so a start that came
@@ -279,6 +283,51 @@ def build(policy: dict = None, then=None) -> bool:
         finally: BUILD['left'] = 0; GOING.clear(); k.SetThreadPriority(me, 0x00020000); _BUILD.release()     # THREAD_MODE_BACKGROUND_END
     threading.Thread(target=go, daemon=True, name='wall-build').start()
     return True
+
+# A PLACE MADE OR REWRITTEN WHILE AN AGENT RUNS (parity-sec2 1): his CLI's token refresh renames a new ~/.claude.json over the old - it inherits
+# only his profile's grant - and `aws configure` makes ~/.aws; a long-lived agent read them until the next start. While a walled agent lives,
+# each sign-in place is looked at every KEEP_EVERY seconds and mended (one security descriptor each; a walk only where one went missing)
+KEEP_EVERY, _KEEPING = 30.0, threading.Event()
+
+def keep_once(policy: dict = None) -> list:
+    "One look: the wall put back on each sign-in place made or rewritten since -> what went on."
+    from . import sandbox
+    pol, s = policy or {'deny': sandbox.denied(), 'back': sandbox.back()}, sid()
+    out = [d for d, mode, mask in denies(pol) if d not in GOING and os.path.lexists(d) and mend_one(d, s, mode, mask)]
+    if out: _log(f"wall: put back on {len(out)} place(s) made or rewritten while an agent ran: {', '.join(map(str, out[:8]))}")
+    return out
+
+def _keep():
+    "While a walled agent lives, keep_once every KEEP_EVERY seconds - once more after the last one ends - started once (popen)."
+    from . import spawn
+    with _LOCK:
+        if _KEEPING.is_set(): return
+        _KEEPING.set()
+    def go():
+        try:
+            while True:
+                time.sleep(KEEP_EVERY); _prune(); alive = bool(spawn._OWN)
+                try: keep_once()
+                except Exception as e: _log(f'the wall could not be looked at: {e}')
+                if not alive: return
+        finally: _KEEPING.clear()
+    threading.Thread(target=go, daemon=True, name='wall-keep').start()
+
+def made(policy: dict) -> list:
+    """Set up, as him: each sign-in FOLDER a CLI's sign-in would make (FOLDERS) that is not there yet, made empty, so the wall is on it before
+    anything is written in it - what is made in it later inherits the deny. A sign-in FILE is never made: a CLI would read it as its own."""
+    out = []
+    for c in FOLDERS:
+        p = Path.home() / c
+        if str(p) in policy['deny'] and not os.path.lexists(p):
+            try: p.mkdir(parents=True); out.append(str(p))
+            except OSError as e: _log(f'{p} was not made ahead of its sign-in - {e}')
+    return out
+
+# the sign-in places of floor._CREDS that a CLI's `login` makes as a FOLDER (made()): the rest are files, or folders an app makes with its install
+FOLDERS = ('.ssh', '.aws', '.azure', '.config/gh', '.config/gcloud', 'AppData/Roaming/GitHub CLI', 'AppData/Roaming/gcloud', '.kube', '.gemini',
+           '.qwen', '.gnupg', 'AppData/Roaming/gnupg', '.oci', '.terraform.d', 'AppData/Roaming/terraform.d', '.config/op', '.config/rclone',
+           'AppData/Roaming/rclone', '.config/doctl', '.config/hcloud', '.config/heroku', '.config/netlify', '.password-store')
 
 def _log(m):
     from loguru import logger
@@ -464,7 +513,7 @@ def popen(argv, policy: dict, task=None, **kw):
     from . import spawn
     from .sandbox import WallError
     s = sid(); stands(policy, s)
-    kw.pop('outlive', None); _prune()
+    kw.pop('outlive', None); _prune(); _keep()
     # ...the environment as sandbox.walled_env made it
     kw.update(env=spawn.env_for(dict(os.environ if kw.get('env') is None else kw['env'])), cwd=spawn.cwd_for(kw.get('cwd') or policy['home']),
               creationflags=kw.get('creationflags', 0) | 0x08000000)

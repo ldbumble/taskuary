@@ -9,6 +9,7 @@ import pytest
 from taskuary import clisetup, config, funnel, general, guard, sandbox, sandboxsetup, spawn, taskstate, terminal
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from taskuary import sandbox_win             # ...at collection: its Walled subclasses the Popen the suite's guard replaces
 
 
 @pytest.fixture
@@ -184,12 +185,25 @@ def test_set_up_writes_no_switch_and_starts_what_waited_after_the_one_admin_prom
          mock.patch.object(sandbox, 'why_not', return_value=''), mock.patch.object(sandboxsetup, 'ready_again') as go, m1, m2:
         out = sandboxsetup.set_up(s)
     assert out['walled'] and 'tracker' in out['line'] and not c.get('sandbox')
+    fake.made.assert_called_once()                       # ...his sign-in folders not made yet, made ahead of their login (test below)
     go.assert_called_once_with(s); fake.grant.assert_called_once_with(str(tmp_path / 'ledger'), True)     # ...a user made anew is a new SID
     # ...macOS has no admin prompt: the home, the copy
     with mock.patch.object(sandbox, 'platform', lambda: 'mac'), mock.patch.object(sandboxsetup, '_elevate') as up, \
          mock.patch.object(sandbox, 'why_not', return_value=''):
         assert sandboxsetup.set_up()['walled']
     up.assert_not_called(); assert not c.get('sandbox')
+
+
+def test_set_up_makes_each_missing_sign_in_folder_empty_ahead_of_its_login_and_never_a_file(tmp_path, monkeypatch):
+    """parity-sec2 1: `aws configure`, `gh auth login` made ~/.aws, ~/.config/gh after Set up - open to a running agent until the next start.
+    Made empty at Set up, the wall goes on them first and what a login writes in them inherits the deny; a file place is never made."""
+    monkeypatch.setattr(sandbox_win.Path, 'home', lambda: tmp_path)
+    (tmp_path / '.ssh').mkdir(); (tmp_path / '.ssh' / 'id_ed25519').write_text('k')
+    pol = {'deny': [str(tmp_path / c) for c in ('.ssh', '.aws', '.config/gh', '.claude.json', '.netrc')]}
+    assert sandbox_win.made(pol) == [str(tmp_path / '.aws'), str(tmp_path / '.config/gh')]
+    assert (tmp_path / '.aws').is_dir() and (tmp_path / '.config' / 'gh').is_dir() and not any((tmp_path / f).exists() for f in ('.claude.json', '.netrc'))
+    assert (tmp_path / '.ssh' / 'id_ed25519').read_text() == 'k' and not (tmp_path / '.kube').exists(), 'what is there is left; one off the list never made'
+    assert sandbox_win.made(pol) == []
 
 
 def test_the_installers_step_is_the_same_set_up_and_asks_nothing_where_the_wall_is_up(his, monkeypatch):

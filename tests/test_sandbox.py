@@ -8,7 +8,8 @@ import pytest
 import taskuary
 from taskuary import acp, agents, clipool, config, guard, sandbox, spawn
 from taskuary.store import MemoryStore
-if os.name == 'nt': from taskuary import sandbox_win      # ...at collection: its Walled subclasses the Popen the suite's guard replaces
+from taskuary import sandbox_win as sw      # ...at collection: its Walled subclasses the Popen the suite's guard replaces
+if os.name == 'nt': sandbox_win = sw
 
 PIPES = dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 class Stop(Exception): pass
@@ -225,3 +226,29 @@ class ACLIsOwnSandboxInsideTheWall(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+def test_a_sign_in_place_made_or_rewritten_while_an_agent_runs_is_walled_again_within_a_look(tmp_path, monkeypatch):
+    """parity-sec2 1: his CLI's token refresh renames a new ~/.claude.json over the old (only his profile's grant on it) and `aws configure`
+    makes ~/.aws - a long-lived agent read them until the next start. While a walled agent lives each sign-in place is looked at and mended;
+    the looks stop after the last one ends."""
+    tok, aws, gone = tmp_path / '.claude.json', tmp_path / '.aws', tmp_path / '.kube'
+    tok.write_text('{}'); aws.mkdir()
+    pol, put = {'deny': [str(tok), str(aws), str(gone)], 'back': []}, []
+    monkeypatch.setattr(sw, 'sid', lambda name=None: b'S'); monkeypatch.setattr(sw, 'has', lambda p, s, want: p in put)
+    monkeypatch.setattr(sw, 'set_ace', lambda p, s, m, k=0: put.append(p))
+    assert sw.keep_once(pol) == [str(tok), str(aws)] and sw.keep_once(pol) == []
+    put.remove(str(tok))                                    # ...rewritten again: a new file, no ACE of ours
+    assert sw.keep_once(pol) == [str(tok)]
+    looks, own = [], {7: 'job'}
+    monkeypatch.setattr(sw, 'KEEP_EVERY', 0); monkeypatch.setattr(sw, '_prune', lambda: None); monkeypatch.setattr(spawn, '_OWN', own)
+    def look(policy=None):
+        looks.append(1)
+        if len(looks) == 2: own.clear()                     # ...the last agent ended
+    monkeypatch.setattr(sw, 'keep_once', look)
+    sw._keep()
+    for _ in range(200):
+        if not sw._KEEPING.is_set(): break
+        __import__('time').sleep(0.01)
+    assert len(looks) == 3 and not sw._KEEPING.is_set(), 'a look while it ran, and one more after the last one ended - then none'
+

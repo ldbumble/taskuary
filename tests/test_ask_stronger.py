@@ -29,6 +29,14 @@ def test_ask_stronger_runs_once_on_the_strong_gear_with_no_cap_and_is_on_the_fol
     r = s.brain_routes(tid, limit=1)[0]
     assert (r['Rule'], r['Tier'], r['TokensIn'], r['TokensOut']) == ('agent asked', 'strong', 700, 90)
     assert aiusage.for_task(s, tid)['rows'][0]['what'] == 'a question the agent asked a stronger model'
+    # ...and it is told the task by the one line every turn is headed with (general.on_goal): its goal as it was made, not the name it has by now
+    s.update_task(tid, {'Title': 'Renewal maths'}, 'owner'); asked = []
+    def heard(url, headers=None, json=None, timeout=None):
+        asked.append(json['messages'][-1]['content'])
+        return _post({'model': json['model'], 'choices': [{'message': {'content': 'B.'}}], 'usage': {'prompt_tokens': 1, 'completion_tokens': 1}})
+    with mock.patch('taskuary.llm.requests.post', side_effect=heard):
+        askstronger.ask(s, tid, 'Which renewal is cheaper over 3 years?')
+    assert asked == ['The task: Which contract wins\n\nThe question:\nWhich renewal is cheaper over 3 years?'], asked
 
 
 def test_ask_stronger_with_nothing_stronger_says_so_and_the_tool_is_listed():

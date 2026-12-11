@@ -1687,19 +1687,6 @@ def same_work(store, words: str, who: str = OWNER_WORDS, skip=(), llm=None) -> i
     return tid
 
 
-def arrive_words(store, words: str, frm: str = 'owner', actor: str = 'owner', who: str = None, skip=(), files=None, said: str = None, llm=None):
-    """WORDS THAT START WORK ARRIVE AS A MESSAGE DOES: triage says whether an open task is already that work (same_work), and where it is they go
-    to that task's agent by the one road into it (general.to_agent) - his words as his line (`frm` 'owner'), Taskuary's (an agent's ask, a part
-    broken out) as its note, its agent started where none ever worked it. `said`: the words as he typed them, where `words` is a rewording.
-    -> {'tid', 'how'} when they joined; None when they are new work, which the caller makes."""
-    tid = same_work(store, words, who or (OWNER_WORDS if frm == 'owner' else 'Taskuary, for the agent of another task'), skip, llm)
-    if not tid: return None
-    from . import general
-    how = general.to_agent(store, tid, said or words, actor, frm=frm, files=files, **({'wait': False} if frm == 'owner' else {'start': True}))
-    store.audit('task', tid, 'joined_same_work', actor, detail={'from': frm, 'asked_on': sorted(skip)})
-    return {'tid': tid, 'how': how}
-
-
 CLOSING_WAIT = 120                # seconds a mail waits for its task's Mark done write-up to close it (land_on)
 def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = 'thread', *, fail: dict = None, cfg: dict = None,
             pol: dict = None, mine=(), score=1.0, cands=(), reason: str = '', notes_note: str = '', step: dict = None) -> dict:

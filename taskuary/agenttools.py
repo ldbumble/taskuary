@@ -1955,11 +1955,10 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         who = {x: a[x] for x in ('answers', 'only', 'cc') if a.get(x) not in (None, '')}
         if str(a.get('from') or '').strip(): who['mailbox'] = str(a['from'])
         to = [str(x) for x in a['to'] if str(x).strip()] if isinstance(a.get('to'), list) else [str(a.get('to') or '')]
+        # ...SEVERAL IN `to` ARE KEPT IN ITS ORDER: the first is whom it answers, the rest copied by their address - never re-sorted to the newest sender
         if len(to) > 1:
-            from .wrapup import newest_of
-            first, more = newest_of(store, tid, to)
-            if first is None: raise ValueError(refusal(more, 'give `to` as the people on this task, by name or address'))
-            to, who['cc'] = [first], [*(who.get('cc') or []), *more]
+            from .wrapup import addressee
+            to, who['cc'] = to[:1], [*(who.get('cc') or []), *(str((addressee(store, tid, x)[0] or {}).get('FromEmail') or x) for x in to[1:])]
         was, files = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...its note written with it, inside its filing: the card is born whole (the page walk, 2026-12-06: the note came a beat after the card was
         # drawn, a new line on it, and the card grew 246 -> 272 px)

@@ -1710,3 +1710,11 @@ def test_the_browser_says_one_truth_of_what_waits_the_rulebooks():
     assert pp.decide([pp.act('private_fill', '')])[0] == pp.RUN and 'his own details in it too' in browserview.HOLD_LINE
     for said in (agenttools.TOOLS['browser'][1], browserview.TURN_LINE):
         assert 'details' not in said, said
+
+
+def test_the_hold_is_briefed_only_on_the_roads_that_read_it():
+    """A fresh review, 2026-12-11: gate.brief's shell branch had no caller and promised "his Dismiss is its answer", untrue on ACP (a no is an
+    option id, its words told by the one road). Only the browser and the desktop read a brief; any other road is no road."""
+    assert gate.brief('browser') == browserview.HOLD_LINE and 'HELD for the owner' in gate.brief('desktop')
+    try: gate.brief('shell'); raise AssertionError('a brief for a road nothing reads')
+    except KeyError: pass

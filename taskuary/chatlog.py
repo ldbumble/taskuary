@@ -1554,9 +1554,11 @@ def _advance(store, tid: int) -> None:
     _promote(store, tid, reviews=by)
     q = cardqueue.state(store, tid)
     if q['queued']: cardqueue.keep_queued(store, q)
-    with store.lock:        # ...each card that is not over, its body read once (`b`)
-        rows = {r['Key']: {**dict(r), 'b': json.loads(r['Body'] or '{}')} for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NULL", (tid,))}
-        keys = {r['Key'] for r in store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))}
+    with store.lock:        # ...every card's key, and each card that is not over whole, its body read once (`b`) - one read; an over card's words stay unread
+        cards = [dict(r) for r in store.cx.execute("SELECT Id, TaskId, Key, Kind, Parent, At, Src, State, Rev, Held, Boot, CASE WHEN View IS NULL THEN Body END AS Body, "
+                                                   "View IS NULL AS live FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))]
+    keys = {r['Key'] for r in cards}
+    rows = {r['Key']: {**{k: v for k, v in r.items() if k != 'live'}, 'View': None, 'b': json.loads(r['Body'] or '{}')} for r in cards if r['live']}
     # ...A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's card, in its bulk form - `batch` and how many it holds
     # (the deleted reader drew it so; the log drew the first row as a card of its own)
     _card = lambda rv: _card_of(rv, by.values())

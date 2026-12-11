@@ -647,33 +647,6 @@ def nav(sid: str, act: str, tab: str = '', url: str = '') -> dict:
     except Exception as e: logger.debug(f'browser {sid}: {act} did not reach the tab - {e}'); raise ValueError('the browser did not answer')
 
 
-# THE TABS A TURN LEFT ARE CLOSED AS THE NEXT BEGINS (walk 12: three sign-up providers' tabs stood open after the agent had moved on from each):
-# every tab of its browser but the one it works and the ones a step waits on the owner in (browsergate.owner_tabs) is closed. Never at the turn's
-# end, under the words it ended on (walk 13: "open the Trello sign-up tab", closed a beat later) - and the turn that begins is told (tabs_now).
-# Nothing is closed while the browser cannot say which tab it works, while a held step names no tab, or while a sign-in is being typed
-def tidy(store, tid: int, sid: str) -> list:
-    "Close the tabs task `tid`'s agent left behind in session `sid`'s browser. -> the ids closed."
-    from . import browsergate
-    if sid in FILLING or not state(sid, fresh=True).get('open'): return []
-    ts, on = pages(sid), active_tab(sid)
-    owners = browsergate.owner_tabs(store, tid, sid)
-    if len(ts) < 2 or not on or '' in owners or not any(t.get('id') == on for t in ts): return []
-    gone = [str(t['id']) for t in ts if t.get('id') and t['id'] != on and t['id'] not in owners]
-    for i in gone: _devtools(sid, f'/json/close/{i}')
-    if gone: logger.info(f'browser {sid}: closed {len(gone)} tab(s) its turn left open')
-    return gone
-
-
-def put_away(store, tid: int, sid: str) -> list:
-    """tidy AS A TURN BEGINS, on every road (general's turn start, a coding CLI's UserPromptSubmit): the addresses of the tabs it closed - a step
-    settled or set aside since holds its tab no longer (owner_tabs), so it goes too. Never raises: a browser that does not answer closes nothing."""
-    try:
-        if sid in FILLING or not state(sid, fresh=True).get('open'): return []
-        was = {t['id']: t.get('url') or 'a blank tab' for t in pages(sid) if t.get('id')}
-        return [was[i] for i in tidy(store, tid, sid) if i in was]
-    except Exception as e: logger.debug(f"task {tid}: the tabs its last turn left were not closed - {e}"); return []
-
-
 # THE ONE FACT OF A TASK'S BROWSER: OPEN OR NOT, AND ON HIS SCREEN OR NOT (the owner, 2026-12-09: "Make the thing work before we worry about
 # displaying it" - an agent said "I opened the page, it's waiting for you to sign in" over nothing on his screen: his view drew the page only
 # while a step waited on him, every answer said "on his screen" whatever it drew, and the turn's end closed the browser seconds after the agent
@@ -744,18 +717,11 @@ def says(p: dict) -> str:
     return f"on_his_screen: {'true' if p.get('shown') else 'false (he hid it)' if p.get('hidden') else 'false'}"
 
 
-def tidy_soon(store, tid: int, sid: str) -> None:
-    "put_away, off the caller's thread - a coding CLI's turn beginning (hooks: UserPromptSubmit), whose hook must answer at once."
-    threading.Thread(target=put_away, args=(store, tid, sid), daemon=True, name=f'tidy-tabs-{tid}').start()
-
-
-def tabs_now(sid: str, shut=()) -> str:
-    """The tabs of session `sid`'s browser as a turn begins, after the last turn's were put away (`shut`, put_away's word) - a fact of the turn,
-    so what it says of a tab is what stands: one closed is named as closed. '' when the browser lists none."""
+def tabs_now(sid: str) -> str:
+    "The tabs of session `sid`'s browser as a turn begins - a fact of the turn. '' when the browser lists none."
     ts, on = pages(sid), active_tab(sid)
     if not ts: return ''
-    now = '; '.join(f"{t.get('url') or 'a blank tab'}{' (the one you work)' if t.get('id') == on else ''}" for t in ts)
-    return f'ITS TABS NOW: {now}.' + (f" Closed since your last turn: {'; '.join(map(str, shut))}." if shut else '')
+    return 'ITS TABS NOW: ' + '; '.join(f"{t.get('url') or 'a blank tab'}{' (the one you work)' if t.get('id') == on else ''}" for t in ts) + '.'
 
 
 def active_tab(sid: str) -> str:

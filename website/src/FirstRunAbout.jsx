@@ -32,9 +32,9 @@ const LABEL = { name: "Your name", org: "Your organisation", role: "Your job tit
 const ASK = {
   name: "What's your name?", org: "What organisation do you work for?",
   role: "What's your job title? Next, Taskuary writes your job description from your email.",
-  // the block under every email Taskuary writes - read off the sent mail, checked here (the owner, 2026-10-16: "pull the signature
+  // the block his agents are given to sign emails with - read off the sent mail, checked here (the owner, 2026-10-16: "pull the signature
   // from the email and use that in emails ... have a setting so they can check it that it looks good")
-  signature: "Is this your email signature? It goes under every email Taskuary writes for you, exactly like this - fix anything that's off.",
+  signature: "Is this your email signature? Your agents are given it to sign the emails they write for you - fix anything that's off.",
   systems: "Which systems do you work in? The ones ticked came up in your email - add any that are missing.",
   // short enough that the line still names the button at 1440 px - it ran out past "Th…" (the setup sweep, 2026-10-27)
   mailboxes: "Add any other place your work comes in with its card - your job is read from all of them.",

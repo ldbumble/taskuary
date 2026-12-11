@@ -748,13 +748,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     # ...and the move its press makes, and the From it leaves with, ride on its envelope - none where this save names none
     if not stands and (env := store.review_envelope(rid)) and (env.get('move') or move):
         store.set_review_envelope(rid, {**{k: v for k, v in env.items() if k not in ('move', 'mailbox')}, **({'move': move, 'mailbox': box} if move else {})})
-    from .signatures import agent_signed, for_review
-    wrote = str(text or '').strip()
-    text = agent_signed(store, store.get_review(rid) or rv, text, m) or text
-    # ...and where the card ends otherwise than the agent wrote it, the answer says how (the recorded walk, 2026-11-11: asked to "sign it
-    # Alex" it wrote that, the card kept the saved block, and it told the owner "it's signed Alex")
-    sig = for_review(store, store.get_review(rid) or rv, m).strip()
-    ends = {'ends_with': f'the owner\'s saved signature ("{" / ".join(sig.split(chr(10)))[:200]}"), in place of any sign-off you wrote'} if sig and not wrote.endswith(sig) else {}
+    text = str(text or '').strip()            # the whole letter as the agent proposed it: the card shows it, his press sends it (signatures.told)
     # ...said once per letter: the same reply saved twice - its marker and its `--reply` in one turn - wrote "agent drafted the reply
     # itself" and "assistant drafted the reply itself" one under the other (the email walk, 2026-10-29)
     same = agent_drafted(rv) and ' '.join(str(rv.get('DraftText') or '').split()) == ' '.join(text.split())
@@ -775,7 +769,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     att = _told(store, rid, attach_files(store, rid, [] if stands else files, agent))
     from .outbound import leaves_from
     from .slots import moves_said
-    return {'ok': True, 'review_id': rid, 'message_id': mid, 'answers': ans or mid, 'to': m.get('FromName') or m.get('FromEmail') or '', **ends, **carries(store, rid),
+    return {'ok': True, 'review_id': rid, 'message_id': mid, 'answers': ans or mid, 'to': m.get('FromName') or m.get('FromEmail') or '', **carries(store, rid),
             **({'from': box} if (box := leaves_from(store, store.get_review(rid) or {})) else {}),
             **({'new_on_thread': new} if new else {}), **moves_said(store, task_id, move, box),
             **({'replaced_the_owners_version': str(typed(mine) or mine.get('DraftText') or '')} if mine else {}),

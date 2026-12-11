@@ -46,12 +46,11 @@ def _voice(store) -> str:
 def draft_message(store, channel: str, to, about: str, resolution: str = None, llm=None,
                   cc: list = None, attached: list = None, mailbox: str = None) -> str:
     """The message itself. `resolution` is what an agent found, when one was sent to find out
-    first - the brief says what to write about, the resolution says what is true. An email is signed
-    as the `mailbox` it leaves from, like a reply: a new email used to sign as STYLE.md's one learned
-    signature, so mail from a second mailbox went out under the first one's hat."""
+    first - the brief says what to write about, the resolution says what is true. The writer is given
+    the signature of the `mailbox` it leaves from (email_rule) and writes the whole message."""
     from .knowledge import block as kb_block
     from .llm import build_llm
-    from .responder import chat_said, email_rule, own_names, signature_for, signed
+    from .responder import email_rule
     llm = llm or build_llm(store, job='draft')
     if not llm: raise RuntimeError('no AI connector is set up to write messages')
     ident, soul, sty, lrn, brevity, chat, _ = _voice(store)
@@ -78,7 +77,7 @@ def draft_message(store, channel: str, to, about: str, resolution: str = None, l
     if kb: user += kb
     out = str(llm(system, user, max_tokens=DRAFT_TOKENS) or '').strip()
     if not out: raise RuntimeError('the AI returned an empty message')
-    return chat_said(store, out) if is_chat else signed(out, signature_for(store, mailbox), own_names(store))
+    return out                # the whole message as written: its card shows it, his press (or the routine's) sends it
 
 
 def subject_for(store, about: str, llm=None) -> str:

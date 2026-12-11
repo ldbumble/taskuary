@@ -7236,8 +7236,7 @@ def clarify_with_sender(tid: int, body: ClarifyBody):
         rid = store.add_review({'TaskId': tid, 'MessageId': m['MessageId'], 'Kind': 'clarification',
                                 'Status': 'pending', 'DraftText': text,
                                 'Reason': 'the agent needs missing information from the sender'})
-    # an email question is signed as it is filed, like every agent draft: the send road no longer signs (2026-11-17)
-    store.save_review_draft(rid, text := signatures.agent_signed(store, store.get_review(rid), text, m) or text)
+    store.save_review_draft(rid, text)            # the question as written: the card shows it, his press sends it
     store.add_comment(tid, ACTOR, 'human', 'Clarification drafted for the sender; waiting for your approval on the task.')
     store.audit('review', rid, 'clarification_drafted', ACTOR, detail={'message_id': m['MessageId']})
     return {'reviewId': rid, 'taskId': tid, 'draft': text}

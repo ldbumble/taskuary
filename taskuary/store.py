@@ -1335,10 +1335,10 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     # needs its card's 'Reply to issue/PR authors'; the read-only trackers
                     # can never carry one - see outbound.can_reply
                     'reply_channels': 'email,teams,slack,telegram,whatsapp,imessage,discord,github',
-                    # the owner's email signature, exactly as it goes under every email (responder.signed); read off their
-                    # sent mail at setup or by Settings' button, checked by them - blank: STYLE.md's sign-off line, else the owner's name
+                    # the owner's email signature, offered to his agent as a fact (signatures.told) and opening his own empty reply box;
+                    # read off their sent mail at setup or by Settings' button, checked by them
                     'email_signature': '',
-                    # that signature under every email Taskuary prepares - drafts, the owner's own typed replies, forwards (signatures.py)
+                    # that signature offered at all (signatures.on) - off: none told, none in his box
                     'sign_replies': '1',
                     # how the owner signs off a post, offered to his agent as a fact (signatures.told) - blank: none
                     'post_signature': '',

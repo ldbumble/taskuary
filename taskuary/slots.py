@@ -348,10 +348,9 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         from . import verdicts, wrapup
         from .store import his_words
         # ...only where the agent wrote OTHER words (the owner, 2026-11-26): the same letter saved again is no rewrite - his version stands
-        from .signatures import agent_signed
         # ...NOR THE SAME WORDS TO SOMEONE ELSE, UNDER ANOTHER SUBJECT OR WITH ANOTHER FILE (wrapup.his_hand, repoints - red team round 6): that is
         # another letter too, and one he has put his hand to that this save leaves as it is stands whole, its envelope not written again
-        same = wrapup._words(rv.get('DraftText')) == wrapup._words(agent_signed(store, rv, text) or text) and not wrapup.repoints(rv, json.loads(deliver), carries)
+        same = wrapup._words(rv.get('DraftText')) == wrapup._words(text) and not wrapup.repoints(rv, json.loads(deliver), carries)
         mine = wrapup.his_hand(store, rv)
         his, stands = '' if same else his_words(rv), mine and same
         if (mine and not same) or wrapup._turn_after(store, tid, rv):
@@ -368,9 +367,6 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
             mark(store, tid, hit['id'], rid=rid, actor=f'agent:{agent}')
         was = str((store.get_review(rid) or {}).get('Reason') or '')
         if (agent != 'owner' and guessed) or found or missing or GUESSED in was or NEEDS in was: store.update_review_reason(rid, with_guess(was, guessed, missing))
-        if agent != 'owner':                          # the agent's sign-off off, the saved block on once (signatures.agent_signed)
-            from .signatures import agent_signed
-            text = agent_signed(store, store.get_review(rid), text) or text
         store.update_review_draft(rid, text, None, by=f'agent:{agent}')
     from .outbound import leaves_from
     return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
@@ -395,10 +391,9 @@ NEW_SLOT = 'new'                 # the old `slot` of a second letter to someone 
 
 
 def _same(store, rv: dict, text: str, agent: str) -> bool:
-    "Is `text` the letter card `rv` already holds - its words as the agent's signing leaves them?"
+    "Is `text` the letter card `rv` already holds?"
     from . import wrapup
-    from .signatures import agent_signed
-    return wrapup._words(rv.get('DraftText')) == wrapup._words(text if agent == 'owner' else agent_signed(store, rv, text) or text)
+    return wrapup._words(rv.get('DraftText')) == wrapup._words(text)
 
 
 # A ROUTINE'S OWN EMAIL GOES (the owner, 2026-11-17: "routines should send on their own too" - approval is only for what answers input from

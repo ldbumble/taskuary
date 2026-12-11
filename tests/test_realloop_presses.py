@@ -112,3 +112,20 @@ def test_the_round_refuses_every_socket_past_this_computer():
         for at in (('mail.northwind.example', 25), ('192.0.2.1', 25)):
             with pytest.raises(OSError, match='reaches nothing past this computer'): socket.create_connection(at, timeout=1)
     assert len(w.tried) == 2 and socket.getaddrinfo.__module__ == 'socket'
+
+
+def test_the_realloop_tools_parse_on_python_3_10():
+    """tools/realloop runs on the owner's 3.10 too: a quote inside an f-string's braces the same as the one around it is 3.12's (PEP 701) and a
+    SyntaxError before it (parity.py, 2026-12-11) - read off the tokens, as ast's feature_version does not check it."""
+    import io, tokenize
+    bad = []
+    for f in sorted((Path(__file__).resolve().parents[1] / 'tools' / 'realloop').glob('*.py')):
+        if sys.version_info < (3, 12): compile(f.read_text(encoding='utf-8'), str(f), 'exec'); continue
+        quotes = []
+        for t in tokenize.generate_tokens(io.StringIO(f.read_text(encoding='utf-8')).readline):
+            if t.type in (tokenize.STRING, tokenize.FSTRING_START):
+                q = t.string.lstrip('rRbBfFuU')[:3]; q = q if q in ('"""', "'''") else q[:1]
+                if any(q == o or len(o) == 1 and q[0] == o for o in quotes): bad.append(f'{f.name}:{t.start[0]}')
+                if t.type == tokenize.FSTRING_START: quotes.append(q)
+            elif t.type == tokenize.FSTRING_END: quotes.pop()
+    assert not bad, bad

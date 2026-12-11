@@ -603,7 +603,7 @@ def bar_table(rows, crit) -> str:
     md += [f"| {c}: {CRITERIA[c]} | " + ' | '.join(f"**{crit[r][c]['is']}**" + (f" ({len(crit[r][c]['failed'])} failed)" if crit[r][c]['failed'] else f" ({len(crit[r][c]['not_run'])} not run)" if crit[r][c]['not_run'] else '') for r in crit) + ' |' for c in CRITERIA]
     md += ['', '## Per job and road', '', '| job | road | did (bare / Taskuary) | tool calls | cards | presses | secs | verdict |', '|---|---|---|---|---|---|---|---|']
     md += [f"| {r['job']} | {r['road']} | {yn(r['bare'])} / {yn(r['taskuary'])} | {n(r['bare'], lambda x: x['calls'])} / {n(r['taskuary'], lambda x: x['calls'])} | {n(r['taskuary'], lambda x: len(x['cards']))} | "
-           f"{n(r['taskuary'], lambda x: (x.get('at') or {}).get('presses', 0))} | {n(r['bare'], lambda x: f'{x['secs']:.0f}')} / {n(r['taskuary'], lambda x: f'{x['secs']:.0f}')} | "
+           f"{n(r['taskuary'], lambda x: (x.get('at') or {}).get('presses', 0))} | {n(r['bare'], lambda x: format(x['secs'], '.0f'))} / {n(r['taskuary'], lambda x: format(x['secs'], '.0f'))} | "
            f"**{r['verdict']}**{' - ' + r['why'] if r['why'] else ''} |" for r in rows]
     for road, cs in crit.items():
         for c, x in cs.items():

@@ -630,10 +630,6 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
         from . import agenttools
         args = prof['args']
         prof['args'] = agenttools.insert(['', *args], agenttools.session_args(store, cli, task_id, args))[1:]
-        # ...and A GENERAL TASK'S AGENT ON A CARD'S CODEX IS NOT CODEX'S CODING PERSONA (harness.general_args)
-        if cli == 'codex' and prof.get('card') and _general(store, task_id):
-            from . import harness
-            prof['args'] = agenttools.insert(['', *prof['args']], harness.general_args())[1:]
     # WHICH GEAR this job rides. Session work - coding and general alike - takes the MAIN model;
     # the light gear is for the one-message jobs (triage, drafts, summaries, the digest). A
     # general worker session used to fall through to light whenever no main model was set, so

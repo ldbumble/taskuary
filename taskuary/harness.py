@@ -403,13 +403,9 @@ def _toml(v) -> str:
 OWNER_CLI_OFF = ('apps', 'plugins', 'remote_plugin')
 CLOSED_FEATURES = {'apps': False, 'plugins': False, 'remote_plugin': False, 'image_generation': False, 'tool_suggest': False,
                    'in_app_updates': False, 'fast_mode': False, 'ultrafast_mode': False, 'skill_mcp_dependency_install': False,
-                   # ...and what a card's agent has no use for here (the HIPAA walk, 2026-11-23: ~4.9k of multi-agent tools on every task):
-                   # its own sub-agents, and its own browser and computer tools - Taskuary's browser is the one it drives, held where it runs
-                   'multi_agent': False, 'multi_agent_v2': False, 'browser_use': False, 'browser_use_external': False, 'in_app_browser': False,
-                   'computer_use': False,
-                   # ...and its own goal list (get/create/update_goal: ~3.3k of tool schema on every call, walk 27): the task's to-dos are
-                   # Taskuary's one list (agenttools `todos`)
-                   'goals': False}
+                   # ...and its own browser and computer tools - Taskuary's browser is the one it drives, held where it runs. Its sub-agents
+                   # and goals stay Codex's own (audit-in-the-way, deletion 8: Codex as Codex)
+                   'browser_use': False, 'browser_use_external': False, 'in_app_browser': False, 'computer_use': False}
 # ...AND CODEX'S OWN BUNDLED SKILLS (imagegen, openai-docs, skill-creator, skill-installer: ~2.2k of skill index on every turn of every task, the
 # review of 2026-11-23) - Codex's work in its own home, none of it a task's. For every Codex Taskuary starts, as OWNER_CLI_OFF; his own skills stay
 OFF_KEYS = {'skills.bundled.enabled': False}
@@ -484,19 +480,6 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
     return '\n'.join(out) + '\n'
 
 
-# A GENERAL TASK'S AGENT ON A CARD'S CODEX WORKS ON TASKUARY'S INSTRUCTIONS ALONE (walk 35, D5/D9): Codex's base instructions - ~26K characters
-# written for OpenAI's own model, its coding style, frontend design, skills and plugins, and "start with a message in the commentary channel"
-# before calling tools, which the card's model did as "I'll look up the tools ..." above every card - rode every turn of every task. A coding
-# task keeps them, as Codex is its coding harness; a general one's are Codex's own first line alone (model_instructions_file, Codex 0.170:
-# the turn's developer message went from 25,941 characters to 34 against a stand-in endpoint), and what it is told is Taskuary's brief
-GENERAL_BASE = 'You are an agent running in Codex.'
-def general_args() -> list:
-    "The -c key that runs a general task's Codex on GENERAL_BASE in place of Codex's own base instructions."
-    from . import config
-    f = config.home() / 'harness' / 'general-base.md'; f.parent.mkdir(parents=True, exist_ok=True); _write(f, GENERAL_BASE)
-    return ['-c', f'model_instructions_file={_toml(str(f))}']
-
-
 def opencode_config(name: str, base: str, model: str, strong: str, chosen: str = '', t: str = '') -> dict:
     """opencode.json for a card: the card as its one provider - in the API its kind speaks, Anthropic's Messages or chat completions - its
     models with the efforts the gears ask for, and its own roads out closed (sharing, auto-update) - the rest is closed by its environment (row)."""
@@ -543,19 +526,31 @@ def bundled_all(cmd: str) -> list:
     return _BUNDLED[key]
 
 
+# CODEX'S BASE INSTRUCTIONS, BUT ONE SENTENCE (walk 35, D5/D9): "start with a message in the `commentary` channel" before calling tools, which a
+# card's model wrote above every card as "I'll look up the tools ...". The rest stays Codex's, on a general task as on a coding one
+COMMENTARY = re.compile(r"If the user's request requires calling tools, start with a message in the `commentary` channel\. ?")
+def own(text: str) -> str: return COMMENTARY.sub('', text)
+def own_entry(m: dict) -> dict:
+    "A catalogue entry with `own` instructions: its base_instructions and its model_messages' template."
+    out = {**m, **({'base_instructions': own(m['base_instructions'])} if isinstance(m.get('base_instructions'), str) else {})}
+    if isinstance(mm := m.get('model_messages'), dict) and isinstance(mm.get('instructions_template'), str):
+        out['model_messages'] = {**mm, 'instructions_template': own(mm['instructions_template'])}
+    return out
+
+
 def catalog(cmd: str, models: list, window: int) -> dict:
     """model_catalog_json for a card: each of its models as Codex's own fallback entry - the same instructions, tools and shell it ran on
     unnamed - named, with the card's context window, and none of OpenAI's own service: no fast tiers, no hosted search, no code mode."""
     t = bundled(cmd)
     # ...AND TOLD WHAT IT IS (the HIPAA walk, 2026-11-23: a gateway's own model read "You are Codex, an agent based on GPT-6"): the instructions
-    # stay Codex's - how its tools are driven - with its first line naming the model it is; and no sub-agents of its own (multi_agent_version)
-    said = lambda m, x: re.sub(r'^You are Codex, an agent based on [^.]*\.', f'You are {m}, an agent running in Codex.', str(x)) if isinstance(x, str) else x
+    # stay Codex's - how its tools are driven - with its first line naming the model it is
+    said = lambda m, x: own(re.sub(r'^You are Codex, an agent based on [^.]*\.', f'You are {m}, an agent running in Codex.', str(x))) if isinstance(x, str) else x
     msgs = lambda m: {**t['model_messages'], 'instructions_template': said(m, t['model_messages'].get('instructions_template'))} \
         if isinstance(t.get('model_messages'), dict) else t.get('model_messages')
     one = lambda i, m: {**t, 'slug': m, 'display_name': m, 'priority': i + 1, 'visibility': 'list', 'context_window': window,
                         'max_context_window': window, 'service_tiers': [], 'additional_speed_tiers': [],
                         'upgrade': None, 'availability_nux': None, **DIRECT,
-                        'experimental_supported_tools': [], 'multi_agent_version': None,
+                        'experimental_supported_tools': [],
                         **({'base_instructions': said(m, t['base_instructions'])} if 'base_instructions' in t else {}),
                         **({'model_messages': msgs(m)} if 'model_messages' in t else {})}
     return {'models': [one(i, m) for i, m in enumerate(models)]}
@@ -594,7 +589,7 @@ def row(store, name: str, chosen: str = '') -> dict | None:
         plan = t == 'chatgpt'
         window = int(cfg.get('context_window') or 0) or (None if plan else 1_000_000)
         cat = home / 'models.json'
-        try: _write(cat, json.dumps({'models': [{**m, **DIRECT} for m in bundled_all(cmd)]} if plan else
+        try: _write(cat, json.dumps({'models': [{**own_entry(m), **DIRECT} for m in bundled_all(cmd)]} if plan else
                                     catalog(cmd, [x for x in dict.fromkeys((model, split_pick(hard)[0], chosen)) if x], window)))
         except Exception as e: cat = None; logger.warning(f'harness: no model catalogue for card {cid} - Codex says its fallback warning ({e})')
         _write(home / 'config.toml', codex_config(cid, label, base, model, window, str(cat) if cat else ''))

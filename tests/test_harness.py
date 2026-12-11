@@ -60,7 +60,6 @@ def test_an_api_cards_agent_launches_codex_on_the_cards_provider_with_the_key_in
     assert c['analytics']['enabled'] is False and c['feedback']['enabled'] is False and c['otel']['exporter'] == 'none'
     assert c['check_for_update_on_startup'] is False and c['web_search'] == 'disabled' and c['forced_login_method'] == 'api'
     assert not any(c['features'][k] for k in ('apps', 'plugins', 'remote_plugin', 'image_generation', 'in_app_updates'))
-    assert c['features']['goals'] is False, "Codex's own goal tools ride every call beside the task's to-dos (walk 27)"
     assert harness.KEY_ENV in c['shell_environment_policy']['exclude']
     # ...AND IT LISTS WHAT find_tools NAMES (walk 29, C: a found `calendar` was "unsupported call") - the very keys his own Codex is started with
     assert c['features']['mcp_tool_list_changed'] is True and c['suppress_unstable_features_warning'] is True
@@ -68,25 +67,28 @@ def test_an_api_cards_agent_launches_codex_on_the_cards_provider_with_the_key_in
     assert all(f'{k}=true' in agenttools.codex_args(5) for k in harness.TOOL_KEYS)
 
 
-def test_a_general_tasks_agent_on_the_cards_codex_runs_without_codexs_coding_persona_and_a_coding_task_keeps_it(here):
-    """Walk 35, D5/D9: every HIPAA turn carried Codex's ~26K-character base instructions (its coding style, frontend design, skills, "start with a
-    message in the commentary channel" - the card's model narrated "I'll look up the tools ..." above its cards). A general task's Codex on a card
-    runs on one line in their place (model_instructions_file); a coding task keeps Codex's own, and his own Codex is left as it is."""
+def test_a_cards_codex_keeps_codexs_own_instructions_sub_agents_and_goals_on_every_task_but_the_commentary_sentence(here, monkeypatch):
+    """Codex as Codex (audit-in-the-way, deletion 8): a general task's Codex on a card ran on one line in place of Codex's ~26K base
+    instructions, with its sub-agents and goals off. Only "start with a message in the `commentary` channel" goes - the card's model narrated
+    "I'll look up the tools ..." above its cards (walk 35, D5/D9); the rest is Codex's own, on a general task as on a coding one."""
+    line = "If the user's request requires calling tools, start with a message in the `commentary` channel. "
+    base = f'You are Codex, an agent based on GPT-6. Use apply_patch. {line}Keep updates short.'
+    tpl = {'slug': 'gpt-x', 'base_instructions': base, 'multi_agent_version': 'v2', 'model_messages': {'instructions_template': base}}
+    monkeypatch.setattr(harness, 'bundled', lambda cmd: tpl)
     s = MemoryStore(); cid = _card(s)
     gen = s.create_task({'Title': 'Tell the customers', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    code = s.create_task({'Title': 'Fix the rounding', 'Kind': 'coding', 'Status': 'open'}, 'owner')
-    def args_of(tid):
-        seen = {}
-        def run(prof, prompt, trace, **k): seen['args'] = list(prof.get('args') or []); return 'ok', 'sid-1', None
-        with mock.patch.object(agents, 'run_cli', run):
-            llm.make_cli_llm(s, f'card-{cid}', task_id=tid, keep=f'general:{tid}', cli_tools=True, gear='main')('brief', 'go')
-        return seen['args']
-    key = lambda a: [a[i + 1] for i in range(len(a) - 1) if a[i] == '-c' and a[i + 1].startswith('model_instructions_file=')]
-    [k] = key(args_of(gen))
-    f = tomllib.loads(k)['model_instructions_file']
-    assert open(f, encoding='utf-8').read() == harness.GENERAL_BASE
-    assert agents.codex_acp_config(['-c', k])['model_instructions_file'] == f          # ...and the ACP road hands it to Codex as the same key
-    assert key(args_of(code)) == []
+    seen = {}
+    def run(prof, prompt, trace, **k): seen['args'] = list(prof.get('args') or []); return 'ok', 'sid-1', None
+    with mock.patch.object(agents, 'run_cli', run):
+        llm.make_cli_llm(s, f'card-{cid}', task_id=gen, keep=f'general:{gen}', cli_tools=True, gear='main')('brief', 'go')
+    assert not any('model_instructions_file' in str(a) for a in seen['args'])            # ...Codex's own base, not a line in its place
+    home = harness.folder(cid) / 'codex'
+    c = tomllib.loads((home / 'config.toml').read_text(encoding='utf-8'))
+    assert not any(k in c['features'] for k in ('multi_agent', 'multi_agent_v2', 'goals'))   # ...its sub-agents and goals as Codex ships them
+    for m in json.loads((home / 'models.json').read_text(encoding='utf-8'))['models']:
+        assert m['multi_agent_version'] == 'v2'
+        for said in (m['base_instructions'], m['model_messages']['instructions_template']):
+            assert 'commentary' not in said and 'Use apply_patch.' in said and 'Keep updates short.' in said
 
 
 def test_the_relays_address_is_loopback_wherever_the_server_listens_there_else_its_one_address():
@@ -547,11 +549,10 @@ def test_the_cards_models_are_in_codexs_own_catalogue_so_no_metadata_warning_fir
     assert c['model_catalog_json'] == str(home / 'models.json').replace(chr(92), '/')
     ms = json.loads((home / 'models.json').read_text(encoding='utf-8'))['models']
     assert [m['slug'] for m in ms] == ['hydrogen', 'neon']
-    # ...each told the model it is, Codex's how-to kept, and no sub-agents of its own (the HIPAA walk, 2026-11-23)
+    # ...each told the model it is, Codex's how-to kept (the HIPAA walk, 2026-11-23)
     assert [m['base_instructions'] for m in ms] == ['You are hydrogen, an agent running in Codex. Use apply_patch.',
                                                     'You are neon, an agent running in Codex. Use apply_patch.']
     assert ms[0]['model_messages']['instructions_template'] == 'You are hydrogen, an agent running in Codex. Hi.'
-    assert all(m['multi_agent_version'] is None for m in ms) and c['features']['multi_agent'] is False
     assert all(m['tool_mode'] == 'direct' and m['supports_search_tool'] is False and m['service_tiers'] == [] and m['context_window'] == 1_000_000 for m in ms)
     assert prof['env']['CODEX_HOME'] == str(home)
 

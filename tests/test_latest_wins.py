@@ -182,7 +182,10 @@ def test_a_letter_filed_while_his_line_still_waits_for_the_turn_is_a_new_draft()
     out = wrapup.agent_reply(s, tid, NEW, 'assistant', sid='c1')
     assert out['ok'] and out['review_id'] != rid
     old = s.get_review(rid)
-    assert (old['Status'], old['DecideNote'], old['DraftText']) == ('closed_unsent', wrapup.REPLACED, OLD)
+    # ...greyed by his line in the line's own write (ccc30883d; locked rule 4: his line that moves the chat on sets aside a card that waited),
+    # its words as they were - never rewritten - and the new letter a card of its own
+    from taskuary import proposals
+    assert proposals.greyed_by_input(old) and old['DraftText'] == OLD and s.get_review(out['review_id'])['Status'] == 'pending'
 
 
 def test_a_close_a_message_reopened_since_is_told_with_the_reopening():

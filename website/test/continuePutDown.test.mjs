@@ -40,5 +40,5 @@ test("a task put down leaves the rail in one step, never drawn at the bottom as 
   assert.deepEqual(stillLeaving(held, { items: after }, 3), [], "the table moved on: let go");
   assert.deepEqual(stillLeaving(held, { items: tasks, generated_at: 2000 }, 2).length, 1, "still on the rail, read before the close: held as ever");
   assert.deepEqual(stillLeaving([{ ...held[0], at: 1000 }], { items: tasks, generated_at: 2000 }, 2), [], "reopened by the server: shown, the table or not");
-  assert.deepEqual(withOpened({ items: after }, { key: "task:7", tid: 7, lane: "done" }, [2]).items.at(-1).tid, 7, "a closed task he opened still stands");
+  assert.deepEqual(withOpened({ items: after }, { key: "task:7", tid: 7, lane: "done" }, [2]).items.find((i) => i.tid === 7)?.tid, 7, "a closed task he opened still stands");
 });

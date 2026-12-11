@@ -466,7 +466,10 @@ export const holdsNew = (msgs, browsing, rail, key) => !!key && !!browsing
 export const rowOfTask = (items, n) => (items || []).find((i) => Number(i.tid) === Number(n) && i.lane !== "unjudged") || null;
 // ...`closed`: a hit on a task closed or let go, drawn as the closed card it is - with no row on the rail (pulledRow), never one drawn at the
 // press and taken off a beat later when its card came back closed (the owner, live 2026-11-20)
-export const madeRow = (tid, title, closed = false) => ({ key: `task:${tid}`, kind: "task", tid: Number(tid), title: String(title || "").slice(0, 300), ...(closed ? { closed: true } : {}) });
+// ...`arrived`: when it arrived, as the rail's one clock says it (a closed search hit's - search._tasks): picked, it comes back onto the rail at that
+// place (funnel.bring_back), and drawn there at the click it never moves when the rail read lands
+export const madeRow = (tid, title, closed = false, arrived = null) => ({ key: `task:${tid}`, kind: "task", tid: Number(tid), title: String(title || "").slice(0, 300),
+  ...(closed ? { closed: true } : {}), ...(arrived ? { arrived_at: arrived, since: arrived } : {}) });
 // ...AND A TASK'S ROW FROM ITS OWN READ (taskDetail prefetchTask; a real-data replay, 2026-12-09: the server answered the task in 64 ms and the page
 // drew it at 1783 ms, held on the walk's move - a write behind the store's others): a first-ever open draws it from that, the move filling it in place
 export const readRow = (tid, d) => (d?.task && Number(d.task.TaskId) === Number(tid) ? madeRow(tid, d.task.Title, d.task.Status === "done") : null);
@@ -510,7 +513,9 @@ export const withOpened = (pile, cur, gone = []) => {
   const lane = cur.lane || (cur.closed ? "yours" : "working"), since = cur.since || cur.when || cur.arrived_at || new Date().toISOString();
   // ...its number, its mark (his own work unless it says where it came from) and a line of what it is - the server's row says the same a beat later
   const ref = cur.ref || `TQ-${String(cur.tid).padStart(4, "0")}`, channel = cur.channel || "own", why = cur.why || (cur.closed ? "closed" : "starting");
-  return { ...pile, items: [...pile.items, { ...cur, lane, since, arrived_at: cur.arrived_at || since, ref, channel, why, opened: true, order_band: 2, deferred: false, watching: false, settling: false }] };
+  // ...AT ITS PLACE in the rail's order (inOrder), as the server's rail will have it: appended, a search pick stood at the foot of Tasks and
+  // jumped to its place when the rail read landed (2026-12-11)
+  return { ...pile, items: inOrder(pile.items, [{ ...cur, lane, since, arrived_at: cur.arrived_at || since, ref, channel, why, opened: true, order_band: 2, deferred: false, watching: false, settling: false }]) };
 };
 export const asPressed = (items, { leaving = null, continuing = null, read = null } = {}) => { const gone = [].concat(leaving ?? []).filter(Boolean);
   return !gone.length && !continuing && !read?.length ? items

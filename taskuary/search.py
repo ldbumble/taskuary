@@ -135,7 +135,7 @@ def _tasks(store, q: str, words, status: str = '', today: bool = False, n: int =
     ts.sort(key=lambda t: str(t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)
     ts.sort(key=lambda t: (t['TaskId'] not in ids, t.get('Status') in CLOSED, not all(w in (t.get('Title') or '').lower() for w in lw)))
     top, mail = ts[:n or (N_DONE if today else N_TASKS)], {}
-    for r in store._rows(f"SELECT TaskId, Channel, SourceName, Subject, FromName, FromEmail, ExternalId, SourceLink, Direction FROM message WHERE TaskId IN "
+    for r in store._rows(f"SELECT TaskId, Channel, SourceName, Subject, FromName, FromEmail, ExternalId, SourceLink, Direction, SentAt, CreatedAt FROM message WHERE TaskId IN "
                          f"({','.join('?' * len(top))})", [t['TaskId'] for t in top]) if top else []:
         mail.setdefault(r['TaskId'], []).append(r)
     # THE RAIL'S OWN ROW RIDES ON A TASK STILL ON IT (the audit, 2026-11-15: a hit read "reply · email · 1m ago" beside a rail row that said
@@ -145,11 +145,17 @@ def _tasks(store, q: str, words, status: str = '', today: bool = False, n: int =
     rail = {}
     for i in (funnel.cached_pile(store) or {}).get('items') or ():
         if i.get('tid'): rail.setdefault(i['tid'], i)
+    # ...AND A CLOSED ONE SAYS WHEN IT ARRIVED (processing_unread.arrival, the rail's one clock): picked, it comes back onto the rail by that
+    # clock (funnel.bring_back), and the page draws its row there at the click - never at the foot of Tasks, moved when the rail read lands
+    from .processing_unread import arrival
+    shut = [t['TaskId'] for t in top if t.get('Status') in CLOSED]
+    back = store.reopens(shut) if shut else {}
     return [{'type': 'task', 'id': f"task:{t['TaskId']}", 'tid': t['TaskId'], 'ref': task_ref(t['TaskId']), 'title': t.get('Title') or '',
              'sub': came(store, t['TaskId'], mail.get(t['TaskId'], [])), 'when': t.get('ClosedAt') or t.get('UpdatedAt') or t.get('CreatedAt'),
              'status': t.get('Status'), 'snippet': snippet(t.get('Summary'), words, 120),
              'why': _task_why(t, words, mail.get(t['TaskId'], [])),
-             **({'row': rail[t['TaskId']]} if t['TaskId'] in rail and t.get('Status') not in CLOSED else {})} for t in top], len(ts)
+             **({'row': rail[t['TaskId']]} if t['TaskId'] in rail and t.get('Status') not in CLOSED else {}),
+             **({'arrived_at': arrival(store, t, mail.get(t['TaskId'], []), back.get(t['TaskId']))} if t.get('Status') in CLOSED else {})} for t in top], len(ts)
 
 
 # WHERE A TASK CAME FROM, IN HIS WORDS (walk 8, 2026-11-20: a closed task's hit read "general · assistant · closed" - its kind and source,

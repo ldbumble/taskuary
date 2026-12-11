@@ -335,6 +335,9 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   // first successful load, put the first row down immediately and admit a small batch per
   // animation frame. One row per frame made a 507-row account take at least 8.5 seconds even
   // before layout; batching keeps progressive paint without making the inventory the timer.
+  // ...AND ONCE IN, EVERY ROW IS DRAWN (`revealed` Infinity), however many the rail holds a render later: a count held the rows the rail had
+  // at its read, and the row of the task he picked in Search (withOpened: one more row, the same rail) was cut off until the next rail read
+  // drew it - the task on screen at the click, its row 1.7 s after (the owner, 2026-12-11: "it takes a long time ... to show up on the rail")
   const firstLoad = useRef(null);
   const [revealed, setRevealed] = useState(1);
   useEffect(() => {
@@ -342,18 +345,18 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
     const revision = displayRevision(pile) || "loaded";
     if (firstLoad.current !== null) {
       firstLoad.current = revision;
-      setRevealed(items.length);
+      setRevealed(Infinity);
       return undefined;
     }
     firstLoad.current = revision;
-    setRevealed(Math.min(1, items.length));
+    setRevealed(items.length <= 1 ? Infinity : 1);
     if (items.length <= 1) return undefined;
     let frame = 0;
     const addBatch = () => {
       setRevealed((count) => {
-        const next = Math.min(items.length, count + 24);
-        if (next < items.length) frame = requestAnimationFrame(addBatch);
-        return next;
+        const next = count + 24;
+        if (next < items.length) { frame = requestAnimationFrame(addBatch); return next; }
+        return Infinity;
       });
     };
     frame = requestAnimationFrame(addBatch);
@@ -4019,7 +4022,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const pressRow = (n, hit = null, o = null) => {
     prefetchTask(api, n);
     const row = rowOfTask(pile?.items, n);
-    if (row) railPress(row.key, !!o?.back); else openTaskCard({ tid: n, row: hit ? madeRow(n, hit.title, ["done", "dropped"].includes(hit.status)) : null, back: !!o?.back });
+    if (row) railPress(row.key, !!o?.back); else openTaskCard({ tid: n, row: hit ? madeRow(n, hit.title, ["done", "dropped"].includes(hit.status), hit.arrived_at) : null, back: !!o?.back });
     return !!row;
   };
   pressRowRef.current = pressRow;

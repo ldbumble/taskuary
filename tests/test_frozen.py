@@ -1,6 +1,6 @@
 """A frozen copy (frozen.py): the real app on a copy of a home, looked at and nothing more - no poller, clock, agent or program starts, no
 request but a read goes through, and no connection leaves the computer."""
-import asyncio, os, socket, sys, threading, webbrowser
+import asyncio, os, socket, subprocess, sys, threading, webbrowser
 from subprocess import Popen as RealPopen          # the class, as the suite's guard never replaced it
 import pytest
 from pathlib import Path
@@ -237,10 +237,14 @@ def test_a_push_or_a_host_write_taskuary_starts_is_never_run(captured, tmp_path)
     assert not o(['gh', 'api', 'repos/northwind/ledger']) and o(['gh', 'api', '-X', 'POST', 'repos/x']) and o(['gh', 'api', 'repos/x/issues', '-f', 'title=t'])
     assert o(['powershell', '-Command', 'git fetch; git push']) and not o(['cmd', '/c', 'gh issue list']) and not o(['claude', '-p', 'git push it'])
     assert o('git push origin main') and not o(['glab', 'mr', 'list'])
-    p = RealPopen(['git', '-C', str(tmp_path), 'push']); assert p.wait() == 0          # ...not a repo: a git that ran would have failed
+    assert not o(['git', 'push'], push=False) and o(['bash', '-c', 'git push && gh pr create'], push=False) == 'gh pr create'
+    # ...a host write is never run and FAILS, saying so - never (0, '') read as done; a read and local work run as they are
+    p = RealPopen(['gh', 'pr', 'create', '--fill'], cwd=str(tmp_path), stderr=subprocess.PIPE); assert p.wait() == 1 and b'captured: ' in p.stderr.read()
+    p = RealPopen(['bash', '-c', 'gh issue create -t x'], cwd=str(tmp_path), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    said = p.communicate()[0].decode(); assert p.returncode == 1 and said.startswith('captured: ') and said.endswith(' - not sent'), said
+    assert RealPopen(['git', 'init', '-q', str(tmp_path / 'w')]).wait() == 0 and (tmp_path / 'w' / '.git').is_dir()
     from taskuary import shellgate
-    assert shellgate.run_({'argv': ['git', 'push']}) == (0, '') and not shellgate.may({'Scope': 'admin'}, 'git_push')
-    assert [x['why'] for x in capture.CAUGHT] == ['git push', 'a step his press runs']
+    assert not shellgate.may({'Scope': 'admin'}, 'git_push') and [x['why'] for x in capture.CAUGHT] == ['gh pr create', 'gh issue create']
 
 
 def test_a_captured_sql_write_is_not_run_and_a_read_is(captured, tmp_path):
@@ -295,22 +299,29 @@ def test_a_write_reaches_only_a_test_target(targeted):
     assert t('sql', 'sql.northwind.example', 'WRITE', '', 'DELETE FROM Ledger.dbo.t', database='testbed') and t('sql', 'h', 'WRITE', '', 'DELETE FROM t', database='Ledger')
 
 
-def test_a_push_run_as_him_to_a_test_repo_really_goes_and_any_other_is_caught(targeted, tmp_path):
-    "A walled push or a held step run as him (shellgate.run_) meets the one gate: to a test repo it runs and answers git's own words."
-    import subprocess
+def test_only_the_testbed_is_pushed_to_at_gits_own_transport(targeted, tmp_path):
+    """Where a push goes is git's to resolve, never a guess from the line (a clone-then-push script, a -C folder, a URL on the line): every run's
+    environment rewrites every network push to captured.invalid but the testbed's, after whatever GIT_CONFIG_* its caller set (as_him's)."""
     from taskuary import shellgate
-    g = lambda *a, cwd=tmp_path: subprocess.run(['git', *a], cwd=cwd, capture_output=True, text=True, check=True)
-    def repo(name):
-        bare, w = tmp_path / 'github.com' / 'northwind' / f'{name}.git', tmp_path / name
-        g('init', '-q', '--bare', str(bare)); g('init', '-q', str(w)); g('remote', 'add', 'origin', bare.as_posix(), cwd=w)
-        g('-c', 'user.name=t', '-c', 'user.email=t@northwind.example', 'commit', '-q', '--allow-empty', '-m', 'x', cwd=w); g('branch', 'cleanup/t1', cwd=w)
-        return bare, w
-    (tb, tw), (lb, lw) = repo('testbed'), repo('ledger')
-    rc, said = shellgate.run_({'argv': ['git', 'push', 'origin', 'cleanup/t1']}, str(tw))
-    assert rc == 0 and 'cleanup/t1' in said and g('branch', '--list', 'cleanup/t1', cwd=tb).stdout.strip()
-    assert shellgate.run_({'argv': ['git', 'push', 'origin', 'nope']}, str(tw))[0] != 0          # ...a push that fails says so
-    assert shellgate.run_({'argv': ['git', 'push', 'origin', 'cleanup/t1']}, str(lw)) == (0, '') and not g('branch', '--list', cwd=lb).stdout.strip()
-    assert [x['why'] for x in capture.CAUGHT] == ['a step his press runs']
+    def run(line, env=None, cwd=None):
+        p = RealPopen(['bash', '-c', line], cwd=str(cwd or w), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return p.returncode if p.wait() is None else p.returncode, p.stdout.read().decode()
+    bare, w = tmp_path / 'bare.git', tmp_path / 'w'
+    run(f'git init -q --bare {bare.as_posix()} && git init -q {w.as_posix()}', cwd=tmp_path)
+    url = lambda remote: run(f'git remote set-url origin {remote} 2>/dev/null || git remote add origin {remote}; git remote get-url --push origin')[1].strip()
+    assert url('https://github.com/northwind/testbed.git') == 'https://github.com/northwind/testbed.git'
+    assert url('git@github.com:northwind/testbed.git') == 'git@github.com:northwind/testbed.git'
+    assert url('https://github.com/northwind/ledger.git') == 'https://captured.invalid/github.com/northwind/ledger.git'
+    assert url('git@github.com:northwind/ledger.git').startswith('https://captured.invalid/') and url('ssh://git@gitlab.com/org/app').startswith('https://captured.invalid/')
+    # ...a push past the testbed FAILS by git's own words; a clone-then-push into a remote on this computer is local work, and goes
+    rc, said = run('git -c user.name=t -c user.email=t@northwind.example commit -q --allow-empty -m x && git push https://github.com/northwind/ledger.git HEAD:refs/heads/t1')
+    assert rc != 0 and 'captured.invalid' in said, said
+    assert (r := run(f'git push -q {bare.as_posix()} HEAD:refs/heads/t1 && git clone -q {bare.as_posix()} ../c && cd ../c && git push -q origin origin/t1:refs/heads/t2'))[0] == 0, r
+    assert run('git branch --list', cwd=bare)[1].split() == ['t1', 't2'] and not capture.CAUGHT
+    # ...the env its caller built rides through (perform's as_him: hooks off), the guard after it
+    env = {**os.environ, 'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.hooksPath', 'GIT_CONFIG_VALUE_0': '/nohooks'}
+    assert run('git config core.hooksPath; git remote get-url --push origin', env)[1].split() == ['/nohooks', 'https://captured.invalid/git@gitlab.com/org/app']
+    assert shellgate.perform.__module__ == 'taskuary.shellgate' and shellgate.run_.__module__ == 'taskuary.shellgate'      # ...no stand-in drops env
 
 
 def test_a_replayed_thread_reaches_his_other_mailbox_and_the_original_is_kept(targeted):

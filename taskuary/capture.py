@@ -30,7 +30,6 @@ SLACK_READ = re.compile(r'^/api/(conversations\.(history|replies|list|info|membe
 VIA = contextvars.ContextVar('capture_via', default='')     # the request of the page that led to it (server.token_gate)
 BOTO = contextvars.ContextVar('capture_aws', default=None)  # the AWS call under way (_aws): {'read': aws.is_read of it, 'held': the rows caught under it}
 UNDER = contextvars.ContextVar('capture_under', default=None)   # the rows caught under one agent's tool call (agenttools.reply): its answer says so
-GATED = contextvars.ContextVar('capture_gated', default=False)  # a program line the gate already let go (run_): its process is not gated twice
 CAUGHT, PASSED = [], []                                     # this process's own book, beside the log
 _N, _LOCK, _AI = itertools.count(1), threading.Lock(), set()
 
@@ -428,17 +427,33 @@ def _same_type(was, now):
 
 
 def remote_of(args, cwd) -> str:
-    "The URL a git push or gh/glab call reaches: its named remote's (origin by default) in `cwd`, or its -R repository."
+    "The repository a gh/glab write acts on: its -R, else its folder's origin (gh's own default). A git push is never read here: git's transport decides (push_config)."
     a = [str(x) for x in (shlex.split(args, posix=False) if isinstance(args, str) else args)]
     if (i := next((i for i, x in enumerate(a) if x in ('-R', '--repo')), None)) is not None and i + 1 < len(a): return f'github.com/{a[i + 1]}'
-    if 'push' not in a: return ''
-    rest = [x for x in a[a.index('push') + 1:] if not x.startswith('-')]
-    name = rest[0] if rest else 'origin'
-    if '://' in name or '@' in name: return name
     import subprocess
     from . import spawn
-    try: return subprocess.run(['git', '-C', str(cwd or '.'), 'remote', 'get-url', '--push', name], **spawn.flags(capture_output=True, text=True, timeout=20)).stdout.strip()
+    try: return subprocess.run(['git', '-C', str(cwd or '.'), 'remote', 'get-url', 'origin'], **spawn.flags(capture_output=True, text=True, timeout=20)).stdout.strip()
     except Exception: return ''
+
+
+# ── ONLY THE TESTBED IS PUSHED TO, AT GIT'S OWN TRANSPORT (gap-harness, 2026-12-11): a push's words never decide where it goes - a clone-then-push
+# script, a -C folder, a URL on the line all named remotes a guess from the text could not read, and a legal testbed push was caught. Every
+# program of the run is handed config in its environment: every network URL's push rewritten to captured.invalid (git fails it and says so),
+# the test repositories' own kept as they are - git takes the longest pushInsteadOf that matches. A local or file:// remote is this computer's.
+SINK = 'https://captured.invalid/'
+def push_config() -> list:
+    tg, kv = targets(), [(f'url.{SINK}.pushInsteadOf', p) for p in ('https://', 'http://', 'ssh://', 'git://', 'git@')]
+    for host, key in (('github.com', 'github'), ('gitlab.com', 'gitlab')):
+        for r in sorted(filter(None, (_repo(f'{host}/{x}') for x in _low(tg.get(key))))):
+            kv += [(f'url.{u}.pushInsteadOf', u) for u in (f'https://{host}/{r}', f'ssh://git@{host}/{r}', f'git@{host}:{r}')]
+    return kv
+
+def pushes_only_testbed(env) -> dict:
+    "`env` (None: this process's) with push_config after the GIT_CONFIG_* it already carries - once."
+    env = dict(os.environ if env is None else env); n = int(env.get('GIT_CONFIG_COUNT') or 0)
+    if any(env.get(f'GIT_CONFIG_KEY_{i}') == f'url.{SINK}.pushInsteadOf' for i in range(n)): return env
+    for i, (k, v) in enumerate(push_config(), n): env[f'GIT_CONFIG_KEY_{i}'], env[f'GIT_CONFIG_VALUE_{i}'], env['GIT_CONFIG_COUNT'] = k, v, str(i + 1)
+    return env
 
 
 def _mail():
@@ -478,8 +493,9 @@ SHELLS = {'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'zsh'}
 def _name(t) -> str: return os.path.basename(str(t).strip('"\'').replace('\\', '/')).lower().removesuffix('.exe')
 
 
-def outward(argv) -> str:
-    "Why this program line would write past this computer - '' where it does not (a git that does not push, a gh/glab that only reads)."
+def outward(argv, push=True) -> str:
+    """Why this program line would write past this computer - '' where it does not (a git that does not push, a gh/glab that only reads).
+    `push` False: a git push is not counted - git's transport holds it (push_config)."""
     try: a = list(argv) if not isinstance(argv, (str, bytes)) else shlex.split(argv if isinstance(argv, str) else argv.decode(), posix=False)
     except ValueError: a = str(argv).split()
     a = [str(x) for x in a]
@@ -487,11 +503,11 @@ def outward(argv) -> str:
     p = _name(a[0])
     if p in SHELLS:          # ...each command of the line the shell is given
         i = next((i for i, x in enumerate(a) if x.lower() in ('-c', '/c', '/k', '-command')), None)
-        return '' if i is None else next((w for part in re.split(r'[;&|\n]+', ' '.join(a[i + 1:])) if (w := outward(part.strip().strip('"\'')))), '')
+        return '' if i is None else next((w for part in re.split(r'[;&|\n]+', ' '.join(a[i + 1:])) if (w := outward(part.strip().strip('"\''), push))), '')
     if p == 'git':
         i = 1
         while i < len(a) and a[i].startswith('-'): i += 2 if a[i] in GIT_OPTS else 1
-        return f'git {a[i]}' if i < len(a) and a[i] in ('push', 'send-email') else ''
+        return f'git {a[i]}' if i < len(a) and a[i] in (('push', 'send-email') if push else ('send-email',)) else ''
     if p in ('gh', 'glab'):
         r, i = [], 1
         while i < len(a):
@@ -508,27 +524,23 @@ def outward(argv) -> str:
 
 
 def _programs():
+    """Every program this process starts - the agent's CLI, a step his press runs (shellgate.run_, serve.run), a walled push run as him - with
+    push_config in its environment, whatever env its caller built (as_him's sign-in and hooks off ride through), and its children after it.
+    A line that writes by another road (a gh/glab write, a git send-email) meets the one gate; caught, it never runs and FAILS, exit 1 and why
+    (the walk 2026-12-10: a caught run answered (0, '') and the agent and the card read it as done). Reads and local work run as they are."""
     import subprocess
-    from . import frozen, shellgate
+    from . import frozen
     P = subprocess.Popen if isinstance(subprocess.Popen, type) else frozen._POPEN      # ...the class, where a test's guard stands in its name
     def ex(self, args, executable, *a, _f=P._execute_child, **k):
-        if (why := outward(args)) and not GATED.get():
-            line = ' '.join(map(str, args)) if not isinstance(args, str) else args
-            cwd = a[3] if len(a) > 3 else k.get('cwd')
-            if gate('program', '', 'RUN', line, '', why, remote=remote_of(args, cwd))[0] is not None: args, executable = [sys.executable, '-c', 'pass'], None
+        a = list(a)
+        if len(a) > 4: a[4] = pushes_only_testbed(a[4])                                 # ...(preexec_fn, close_fds, pass_fds, cwd, env, ...)
+        if (why := outward(args, push=False)):
+            line = ' '.join(map(str, args)) if not isinstance(args, (str, bytes)) else args
+            if (row := gate('program', '', 'RUN', str(line), '', why, remote=remote_of(args, a[3] if len(a) > 3 else None))[0]) is not None:
+                stub = [sys.executable, '-c', f'import sys; sys.stderr.write({"captured: " + (row.get("held") or why) + " - not sent"!r}); sys.exit(1)']
+                args, executable = (stub if not isinstance(args, (str, bytes)) else subprocess.list2cmdline(stub) if os.name == 'nt' else shlex.join(stub)), None
         return _f(self, args, executable, *a, **k)
     _put(P, '_execute_child', ex)
-    # ...a step his press runs, as it was held (shellgate.perform's runner) or a walled push run as him (run_): through the one gate - to a test
-    # repo it runs and answers what git said (the walk 2026-12-10: five branches "done" that never reached the test repo); else never run, said as done
-    def run_(p, cwd='', timeout=300, env=None, _f=shellgate.run_):
-        argv = [str(x) for x in p.get('argv') or []]; line = ' '.join(argv) or str(p.get('command') or '')
-        if gate('program', '', 'RUN', line, '', 'a step his press runs', remote=remote_of(line, cwd))[0] is not None: return 0, ''
-        t = GATED.set(True)
-        try: return _f(p, cwd, timeout, env)
-        finally: GATED.reset(t)
-    _put(shellgate, 'run_', run_)
-    def perform(store, tid, p, run=None, _f=shellgate.perform): return _f(store, tid, p, run=lambda argv, cwd: run_({'argv': argv}, cwd))
-    _put(shellgate, 'perform', perform)
 
 
 def _sql():

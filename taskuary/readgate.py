@@ -64,6 +64,9 @@ _NAMES = {'', '=', 'head', 'tail', 'sort', 'uniq', 'wc', 'grep', 'egrep', 'fgrep
           '?', 'select-object', 'select', 'sort-object', 'measure-object', 'measure', 'format-table', 'ft', 'format-list', 'fl', 'out-string',
           'more', 'less', 'cut', 'tr', 'echo', 'write-output', 'write-host', 'cd', 'chdir', 'set-location', 'sl', 'pushd', 'popd', 'true'}
 _RUNS_ON = ('-exec', '-execdir', '-ok', '-okdir')            # find's own way of reading what it found
+def inline(tool: str, w: list) -> bool:
+    "Is this an interpreter handed its program on the line (`python -c`, `node -e`) - code no gate reads as commands?"
+    return re.sub(r'[\d.]+$', '', tool) in ('python', 'py', 'node', 'ruby', 'perl', 'deno') and any(x in ('-c', '-e') for x in w[1:3])
 WROTE: dict = {}
 def wrote(tid, paths) -> None:
     "Note the folders task `tid`'s agent wrote files in (its file tools' own paths)."
@@ -563,7 +566,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
         if tool == 'join-path': w = [w[0], os.sep.join(x for x in w[1:] if not x.startswith('-'))]     # ...the one path it builds
         # ...a `$(...)` that is a word of its own, never one inside a string's text (`"rows: $((Import-Csv $p).Count)"`)
         sub = bool(re.search(r'(?:^|\s)' + '"' * (seg.count('"') % 2) + r'\$\s*$', seg))
-        code = re.sub(r'[\d.]+$', '', tool) in ('python', 'py', 'node', 'ruby', 'perl', 'deno') and any(x in ('-c', '-e') for x in w[1:3])
+        code = inline(tool, w)
         # ...an inline script's text is read word by word for the paths in it: its words are mostly data, so one is a path only where one is
         # there (below) - `open('~/.ssh/id_rsa')` in it is read as ever
         # ...and a variable it reads by name (`os.environ['TASKUARY_HOME'] + '/config.toml'`, process.env.HOME) is that variable's path, joined to

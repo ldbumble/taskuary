@@ -1371,12 +1371,13 @@ def ledger(tmp_path_factory, monkeypatch):
     "A home with his ledger folder in it, and a task working in its own scratch folder - never under temp, which is the agent's to tidy."
     import tempfile, shutil
     home = tempfile.mkdtemp(dir=os.path.expanduser('~'))
-    cwd, led = os.path.join(home, '.taskuary', 'scratch'), os.path.join(home, 'Documents', 'ledger')
-    for d in (cwd, led): os.makedirs(d)
+    led = os.path.join(home, 'Documents', 'ledger')
+    os.makedirs(led)
     for f in ('q3.csv', 'log.txt'): open(os.path.join(led, f), 'w').write('1')
     monkeypatch.setenv('HOME', home); monkeypatch.setenv('USERPROFILE', home)
-    s = MemoryStore()
-    yield s, Factory(s).task('Tidy the ledger'), cwd
+    s = MemoryStore(); tid = Factory(s).task('Tidy the ledger')
+    from taskuary import general
+    yield s, tid, general.workdir(s, tid)               # ...the task's own folder, as its agent's session is opened in
     shutil.rmtree(home, True)
 
 
@@ -1384,6 +1385,24 @@ def outcome(s, tid, cmd, cwd) -> str:
     from taskuary import readgate as rg
     held, never = rg.of_command(s, tid, cmd, cwd)
     return pp.NEVER if never else pp.decide(held + sg.acts(cmd, cwd, sg.began(s, tid)))[0]
+
+
+# A DELETE IS JUDGED BY ITS TARGET, NEVER BY WHERE THE SHELL STANDS (the review, 2026-12-11): with This computer on, a call made from his home
+# had all of it read as the agent's own folder - and a line that does not say what it deletes ran from anywhere, with no wall to refuse it
+@pytest.mark.parametrize('cmd', ['rm -rf Documents/ledger', 'cd Documents && rm -rf ledger', 'a=r; b=m; $a$b -rf ~/Documents/ledger',
+                                 'rm -rf `echo ~/Documents/ledger`', "perl -e 'unlink glob(q(~/Documents/ledger/*))'",
+                                 "node -e \"require('fs').rmSync(require('os').homedir() + '/Documents/ledger', {recursive: true})\""])
+def test_on_a_delete_from_his_home_waits_however_it_is_spelled(ledger, cmd):
+    s, tid, work = ledger
+    s.set_setting(pp.THIS_COMPUTER, '1', 'owner')
+    assert outcome(s, tid, cmd, os.path.expanduser('~')) == pp.PRESS, cmd
+    if '~' in cmd or 'require' in cmd: assert outcome(s, tid, cmd.replace('~/Documents/ledger', 'build'), work) == pp.RUN, 'in its own folder it runs'
+
+
+def test_on_a_delete_in_the_tasks_folder_runs_wherever_the_shell_stands(ledger):
+    s, tid, work = ledger
+    s.set_setting(pp.THIS_COMPUTER, '1', 'owner')
+    assert outcome(s, tid, 'rm -rf build', work) == pp.RUN and outcome(s, tid, f'rm -rf {work}/build', os.path.expanduser('~')) == pp.RUN
 
 
 @pytest.mark.parametrize('cmd', HELD)

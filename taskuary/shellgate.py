@@ -34,7 +34,7 @@ folder: its working folder, and in the temp folder what it made there since its 
 (walk 38: his folder sat under the temp folder, and the agent's delete of his file there ran with no card). A target it cannot read - a
 variable set somewhere else, a pipe into Remove-Item - is held, never let through for being hard to read.
 """
-import contextvars, json, ntpath, os, re, shlex, shutil, subprocess, sys, tempfile, threading
+import contextvars, functools, json, ntpath, os, re, shlex, shutil, subprocess, sys, tempfile, threading
 from datetime import datetime
 from loguru import logger
 from .gate import deny as _deny
@@ -217,18 +217,38 @@ def _under(p: str, root: str) -> bool:
 def _path(t: str) -> str: return re.sub(r'^/([a-zA-Z])(?=/|$)', r'\1:', t) if os.name == 'nt' else t     # Git Bash's /c/Users is C:/Users
 
 
+# A DELETE IS JUDGED BY WHERE ITS TARGET IS, NEVER BY WHERE THE SHELL STANDS (the review, 2026-12-11: with This computer on, a call made from
+# his home had everything under it read as the agent's own folder - `cd ~` once, and `rm -rf Documents/x` ran unpressed). A task's own folder
+# is the one it works in (general.workdir: its checkout, else its own folder) and its own scratch - read from the task, never from the call
+class Mine:
+    """What task `tid` may delete unasked: what it made in the temp folder since it began (`since`), and what is in its own folders (`roots`,
+    read when first asked - none where they cannot be read, and never his home or a folder above it); `on`: This computer's switch."""
+    def __init__(self, since, store=None, tid=None): self.since, self.store, self.tid = since, store, tid
+    @functools.cached_property
+    def roots(self) -> tuple:
+        from . import general, outputs
+        if self.store is None: return ()
+        try: rs = {_real(str(d)) for d in (general.workdir(self.store, int(self.tid)), outputs.work_folder(int(self.tid)))}
+        except Exception as e: logger.warning(f'task {self.tid}: its folders could not be read ({e}), so no delete is its own'); return ()
+        home = _real(os.path.expanduser('~'))
+        return tuple(r for r in rs if r != home and not _under(home, r))
+    @functools.cached_property
+    def on(self) -> bool: return pp.this_computer(self.store)
+
+
 def began(store, tid):
-    """When task `tid` began, as an epoch - None where no task is known. One that cannot be read began never (inf): nothing in the temp folder
-    is its own then, and a delete there waits - an unread task never widens what an agent may delete."""
+    """What task `tid` may delete unasked (Mine) - None where no task is known. One that cannot be read began never (inf): nothing in the temp
+    folder is its own then, and a delete there waits - an unread task never widens what an agent may delete."""
     try: t = store.get_task(int(tid)) if store is not None and str(tid or '').isdigit() else None
-    except Exception: return float('inf')
-    try: return datetime.fromisoformat(str(t['CreatedAt'])).timestamp() if t and t.get('CreatedAt') else None
-    except ValueError: return float('inf')
+    except Exception: return Mine(float('inf'))
+    if not t: return None
+    try: return Mine(datetime.fromisoformat(str(t['CreatedAt'])).timestamp() if t.get('CreatedAt') else None, store, tid)
+    except ValueError: return Mine(float('inf'))
 
 
 def _made(p: str, since) -> bool:
     "Did the agent make `p` - not there at all, or born no earlier than its task (`since`; None: no task known, so the temp folder is its own)?"
-    if since is None: return True
+    if (since := getattr(since, 'since', since)) is None: return True
     try: st = os.stat(p)
     except OSError: return True
     return (getattr(st, 'st_birthtime', None) or st.st_ctime) >= since
@@ -248,7 +268,8 @@ def _target(t: str, cwd: str, here=None, literal: bool = False, since=None) -> t
         t = os.path.join(here, t)
     p, n = _real(t), os.path.normpath(t)
     name, parent = os.path.basename(n), os.path.basename(os.path.dirname(n))
-    mine = bool(cwd) and _under(p, cwd) or any(_under(p, r) for r in (tempfile.gettempdir(), '/tmp')) and _made(p, since)
+    roots = since.roots if isinstance(since, Mine) else [cwd]         # ...no task known: where it runs is its own, as ever
+    mine = any(r and _under(p, r) for r in roots) or any(_under(p, r) for r in (tempfile.gettempdir(), '/tmp')) and _made(p, since)
     return mine, (f'{name} in {parent}' if parent and name else name or n), os.path.dirname(n)
 
 
@@ -272,6 +293,9 @@ def deletes(cmd: str, cwd: str = '', env: dict = None, since=None) -> list:
     line runs (shellparse.walk: `if (...) { ... }` blocks, `cmd /c`, `bash -c "..."`, find -exec, xargs, ssh)."""
     raw, env = str(cmd or ''), {} if env is None else env
     found = _deletes(raw, cwd, env, since=since)
+    if not found['tools'] and found['unread']:
+        return [pp.act('delete_outside', f"run {found['unread'][0]} outside the task's folders, where what it deletes cannot be read from the line",
+                       tool=found['unread'][0], where='', command=raw[:400])]
     if not found['tools']: return []
     known = list(dict.fromkeys(found['named']))
     more = len(known) > 3 or (known and found['blind'])
@@ -295,9 +319,13 @@ def _mirrored(tool: str, w: list) -> list:
 def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
     # `here`: the folder the line has moved to - `cd ~/Downloads && rm -rf notes` deletes in Downloads, not in the agent's own folder
     # (the stress test's second delete, 2026-11-03). '' is the agent's own folder; None a `cd` it could not read
-    named, places, blind, tools, paths, here = [], [], False, [], [], ''
-    done = lambda: {'named': named, 'places': places, 'blind': blind, 'tools': tools, 'paths': paths}
-    if not any(w in joined(raw) for w in _DEL_WORDS + ('cd', 'location')): return done()             # the cheap test first
+    from . import readgate as rg
+    named, places, blind, tools, paths, here, unread = [], [], False, [], [], '', []
+    done = lambda: {'named': named, 'places': places, 'blind': blind, 'tools': tools, 'paths': paths, 'unread': unread}
+    def stray(at) -> bool:
+        "Does the line stand at `at` outside its task's own folders, with This computer on (Mine) - where what it deletes unread is his?"
+        return isinstance(since, Mine) and since.on and not (at and (_real(at) in since.roots or _target(at, at, literal=True, since=since)[0]))
+    if not any(w in joined(raw) for w in _DEL_WORDS + ('cd', 'location', '$')) and not stray(cwd): return done()             # the cheap test first
     raw = re.sub(r'\$\{(\w+(?::\w+)?)\}', r'$\1', raw)                         # ${dst} is $dst - and its braces are not a block
     text = shell_text(raw)
     sp.walk(text, env=(first := dict(env)))                                     # ...the line's own variables, for a Join-Path it spells
@@ -306,7 +334,13 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
         w = list(c)
         while w and w[0].lower() in ('if', 'else', 'elseif', 'then', 'do'): w = w[1:]
         w = launched(w, _tool)
+        # ...a program the line keeps in its own variables is that program (`a=r; b=m; $a$b -rf x`); one only its run can name, and code handed
+        # to an interpreter on the line (readgate.inline), say nothing of what they delete - their own in the task's folders, else his to press
+        if w and re.search(r'[$%]', w[0]) and (p := sp.expand(w[0], c.env)) and not re.search(r'[$`]', p): w = launched([*words(p), *w[1:]], _tool)
         if not w: continue
+        if re.search(r'[$`]', w[0]) or rg.inline(_name(w[0]), w):
+            if stray(cwd if here == '' else here): unread.append(_name(w[0]) if not re.search(r'[$`]', w[0]) else 'a program the line builds as it runs')
+            continue
         tool = _name(w[0])
         if tool in _CD:
             to = next((x for x in w[1:] if not x.startswith('-') and not re.match(r'^/\w$', x)), '~')       # cmd's `cd /d X`
@@ -325,7 +359,8 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
         if finds: args = args[:1] or ['.']
         if mirror: args = mirror
         if not args:
-            if tool in ('remove-item', 'ri'): blind = True; tools.append(tool)  # piped in: what it deletes is not on the line
+            # ...piped in, or a backtick's output cut from the line: what it deletes is not on the line - and outside the task's folders it is his
+            if tool in ('remove-item', 'ri') or stray(cwd if here == '' else here): blind = True; tools.append(tool)
             continue
         for a in args:
             j = joined_.get(a.strip('()'))
@@ -343,7 +378,7 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
 
 def acts(cmd: str, cwd: str = '', since=None) -> list:
     """Every step in a shell command that waits for the owner: one that goes out (_outward), and a delete outside the agent's own folder
-    (deletes; `since` when its task began - began()), and one that reads what another program holds or stops Taskuary (_kept) -
+    (deletes; `since` what its task may delete - began()), and one that reads what another program holds or stops Taskuary (_kept) -
     [{'tool', 'what', 'why', 'command'}]."""
     return [_push(a, cwd) for a in _outward(cmd)] + deletes(cmd, cwd, since=since) + _kept(cmd) + _local(cmd, cwd)
 

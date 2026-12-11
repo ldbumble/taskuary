@@ -22,7 +22,7 @@ import { terminalOutputBatcher } from "./terminalOutput.js";
 import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
-import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, pageShown, isBlankPage,
+import { paneFolded, paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, pageShown, isBlankPage,
   viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
@@ -754,6 +754,8 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const [seen, setSeen] = useState(false);
   const [ratio, setRatio] = useState(savedRatio);
   const [peek, setPeek] = useState(false);
+  // ...he is working in the view (his focus in it), or opened it himself since the turn ended: it stays (paneFolded)
+  const [inside, setInside] = useState(false), [own, setOwn] = useState(false);
   const lastPage = useRef("");                            // where the browser last was, for the line that says it closed
   const slow = useRef(false), kick = useRef(null);
   // ...each step handed to him counts (`handed`), and the read that answered which one (`readFor`): the page is his once a read made after the
@@ -820,8 +822,10 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const ended = !quiet && stack && seen && !browser.open;
   // ...ONE LAYOUT for every slot and kind (paneLayout), folded where the server's fact says the page is not on his screen (`shown`: his Hide,
   // or the agent's own file until he opens it - never a page a new step of his is on)
-  const hidden = hide ?? (browser.open && browser.shown === false);
+  // ...and folded once its agent's turn has ended with nothing on the page for him, unless he is working in it (browserSplit.paneFolded)
+  const hidden = paneFolded({ open: browser.open, shown: browser.shown, hide, idle, need, yourTurn, held: held.length, inside, own });
   useEffect(() => { if (hide != null && browser.open && (browser.shown === false) === hide) setHide(null); }, [hide, browser.open, browser.shown]);
+  useEffect(() => { if (!idle) setOwn(false); }, [idle]);           // ...his reopen holds until the next turn: that turn shows it by itself
   const layout = paneLayout(width, showingBrowser, hidden);
   const share = paneShare(ratio);
   const onScreen = showingBrowser && viewOnScreen(layout);
@@ -834,7 +838,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
     const show = () => { setHide(null); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
     window.addEventListener(PAGE_SHOW, show); return () => window.removeEventListener(PAGE_SHOW, show);
   }, [sid]);
-  const fold = (f) => { setHide(f); api.post(`/api/terminals/${sid}/browser/hide`, { hidden: f }).catch(() => setHide(null)).finally(() => kick.current?.()); };
+  const fold = (f) => { setHide(f); setOwn(!f); api.post(`/api/terminals/${sid}/browser/hide`, { hidden: f }).catch(() => setHide(null)).finally(() => kick.current?.()); };
   // the handle: the pointer's place across the slot IS the split, remembered on release
   const startDrag = (e) => {
     e.preventDefault();
@@ -907,7 +911,8 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
               "&:hover > *": { bgcolor: "#6b655c" } }}>
             <Box sx={{ width: 2, height: 36, borderRadius: 99, bgcolor: BORDER, transition: "background .15s" }} />
           </Box>
-          <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", "& > *": { flex: 1, minHeight: 0 } }}>
+          <Box data-tq-browser-view="" onFocus={() => setInside(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setInside(false); }}
+            sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", "& > *": { flex: 1, minHeight: 0 } }}>
             <BrowserPane sid={sid} taskId={taskId} url={browser.url || (ended ? lastPage.current : "")} open={browser.open} filling={!!browser.filling}
               yourTurn={yourTurn} onFold={() => fold(true)} clearRight={canFull} waiting={held} turn={turn} onDecided={onDecided}
               ended={ended} />

@@ -214,6 +214,14 @@ export const waitsOnPage = (asking) => isTurn(asking) || isSignin(asking);
 // only a phone's width gets the chip, the view as a link. `folded`: the server's fact says it is not on his screen - his Hide, or an agent's own file (browserview.pane)
 export const CHIP_BELOW = 420;
 export const paneLayout = (width, open, folded = false) => (!open ? "none" : width > 0 && width < CHIP_BELOW ? "chip" : folded ? "folded" : "split");
+// ...AND FOLDED WHEN NOTHING IS AT WORK IN IT (the owner's live app, 2026-12-11: an agent browsed a site, its turn ended, and the pane stood beside the
+// chat through a later talk of a skill with no browser in use - the chat narrowed under it, a card drawn then at 40% of the chat once it went). ONE
+// RULE, from facts the page has, no timer: the page is beside the chat while its agent's turn is at work (`idle` false) or something on it waits
+// for him (`need`: a sign-in, a step handed over, a held act; `yourTurn`; `held`); else it folds to its edge - where he opens it again (`own`, his
+// press since the turn ended) - and never while he is working in it himself (`inside`: his focus in the view). His Hide (`hide`) and the server's
+// fact (`shown` false: his Hide kept, an agent's own file) fold it whatever else; his press to see it shows it.
+export const paneFolded = ({ open, shown, hide = null, idle = false, need = false, yourTurn = false, held = 0, inside = false, own = false }) =>
+  hide ?? (!!open && (shown === false || (idle && !need && !yourTurn && !held && !inside && !own)));
 // the layouts where the view itself is on screen, so what waits on it (a held act, the owner's turn) is drawn on it
 export const viewOnScreen = (layout) => layout === "split";
 // ...and the chat keeps CHAT_SHARE of the width whatever the ratio dragged: at a laptop's ~555px slot a pixel floor for the chat left the page

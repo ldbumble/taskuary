@@ -5,7 +5,7 @@ import {
   clampRatio,
   fitFrame,
   keyMessage, isPaste, pasteMessages,
-  paneLayout,
+  paneFolded, paneLayout,
   mayShape,
   mouseMessage,
   parseMessage,
@@ -294,4 +294,22 @@ test("the browser's fact stands from the first paint, read from the payload unti
   assert.equal(paneRead({ sid: "s1", read: own, page, readFor: 1, handed: 2 }).fresh, false, "a step handed since waits for its read");
   assert.deepEqual(paneRead({ sid: "s1", read: closed, page: null, readFor: -1, handed: 0 }), { browser: closed, fresh: false }, "no browser of the task: as before");
   assert.equal(paneRead({ sid: "s2", read: own, page: { ...page, sid: "s2" }, readFor: 1, handed: 1 }).browser.sid, "s2", "another session's read is not this one's");
+});
+
+// THE PANE SHOWS WHILE IT IS IN USE, AND FOLDS WHEN IT IS NOT (the owner's live app, 2026-12-11: an agent browsed a site and raised a card; the pane
+// stood beside the chat ever after - through a later talk of a skill with no browser in use - and the chat stayed narrowed under it). One rule from
+// the page's facts, no timer (paneFolded), laid out by the one layout (paneLayout). A timeline on one task: the agent browses, hands him a sign-in,
+// its turn ends with nothing waiting, he opens it again, the next turn.
+test("the pane opens on the agent's browse, stays while a step waits on him, folds when the turn ends with nothing waiting, and is his to reopen", () => {
+  const page = { open: true, shown: true }, at = (f) => paneLayout(1300, true, paneFolded({ ...page, ...f }));
+  assert.equal(at({ idle: false }), "split", "the agent browses: beside the chat");
+  assert.equal(at({ idle: true, need: true }), "split", "a sign-in handed to him waits: it stays");
+  assert.equal(at({ idle: true, yourTurn: true }), "split", "his step on the page: it stays");
+  assert.equal(at({ idle: true, held: 1 }), "split", "a browser act held for his press: it stays");
+  assert.equal(at({ idle: true }), "folded", "the turn ended, nothing waits: folded to its edge, the chat its whole width again");
+  assert.equal(at({ idle: true, own: true }), "split", "he opens it again: it stands");
+  assert.equal(at({ idle: true, inside: true }), "split", "he is working in it himself: it never folds under him");
+  assert.equal(at({ idle: false, hide: true }), "folded", "his Hide wins while the agent works");
+  assert.equal(at({ idle: false, shown: false }), "folded", "the server's fact (his Hide kept, an agent's own file) wins");
+  assert.equal(paneLayout(1300, false, paneFolded({ open: false, idle: true })), "none", "no page: nothing");
 });

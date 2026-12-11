@@ -490,6 +490,25 @@ def test_a_stop_ends_its_own_turn_and_never_the_one_that_begins_after_it(monkeyp
     finally: s1.set(); s2.set(); clipool.close(key)
 
 
+
+def test_a_failed_turns_late_close_never_kills_the_next_session_of_its_task():
+    """CI, 2026-12-11 (macOS, codex, Continue): a failed turn ends its session a tenth of a second on (general._end_soon). In that tenth the
+    task's next session came up on the same kept key - his Continue - and the late close closed the KEY, killing the new conversation 30 ms into
+    its turn ("died mid-turn - exit code -9"), his words never reaching the agent. A session closes its own conversation, never its successor's;
+    with no successor its conversation still goes. Read by states, not the clock: the late close is called by hand."""
+    from taskuary import general, terminal
+    s = MemoryStore(); tid = s.create_task({'Title': 'Check the vendor totals for Erin Blake', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    key, closed = f'general:{tid}', []
+    conv = SimpleNamespace(alive=lambda: True, close=lambda: closed.append(1), sid='sess_next')
+    with mock.patch.object(general, '_selected', return_value=('cli:codex', 'Codex', '')):
+        old, nxt = general.GeneralSession(s, tid), general.GeneralSession(s, tid)
+    with mock.patch.dict(terminal.SESSIONS, {nxt.sid: nxt}), mock.patch.dict(clipool._POOL, {key: conv}):
+        old.close(learn=False, report=False)                                   # ...the late close, its successor already up on the key
+        assert clipool.is_live(key) and not closed, "the next session's conversation was killed by the one before it"
+        nxt.close(learn=False, report=False)                                   # ...and with none after it, a session's close takes its own
+        assert not clipool.is_live(key) and closed == [1]
+
+
 # ── how claude and codex launch ───────────────────────────────────────────────────────────────────────────────────────────
 def test_claude_and_codex_launch_through_their_pinned_adapter_driving_the_owner_s_own_binary():
     for name, pkg in (('claude', 'claude-agent-acp@'), ('codex', 'codex-acp@')):

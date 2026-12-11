@@ -3348,8 +3348,12 @@ class GeneralSession(Session):
         # conservative time to ask once; duplicate close calls are no-ops, and learning can never
         # prevent the session itself from closing.
         was_alive = self.alive
-        # ...and its CLI stops too: a closed task keeps no live process (clipool)
-        from . import clipool; clipool.close(f'general:{self.task_id}'); clipool.close(f'dock:{self.task_id}')
+        # ...and its CLI stops too: a closed task keeps no live process (clipool) - ITS OWN, never its successor's (CI, 2026-12-11): a failed
+        # turn's close runs a tenth of a second on (_end_soon), and the task's next session, already up on the same key, was killed mid-turn
+        from . import clipool, terminal
+        if not any(x is not self and isinstance(x, GeneralSession) and x.alive and x.task_id == self.task_id and getattr(x, 'store', None) in (None, self.store)
+                   for x in list(terminal.SESSIONS.values())):
+            clipool.close(f'general:{self.task_id}'); clipool.close(f'dock:{self.task_id}')
         # The application-level dock is already offered the Hub publishing road on each turn.
         # Mining it again on New chat launched a hidden Claude process for an ordinary archive;
         # repeated New chats could overlap those minute-long closeout calls and make the next

@@ -30,6 +30,16 @@ def _sub(ps) -> str: return ' '.join(f'(subpath {q(f)})' for p in ps for f in fo
 
 def _inside(p, d) -> bool: return p == d or p.startswith(d.rstrip('/') + '/')
 
+LAUNCHD = r'#"^/private/tmp/com\.apple\.launchd\.[^/]+/Listeners$"'     # where launchd puts each session's ssh-agent socket (SSH_AUTH_SOCK)
+
+def _fold(path: str) -> str:
+    "A path as SBPL regex text, each letter in either case (APFS folds case; Seatbelt's regex does not)."
+    return ''.join(f'[{c.lower()}{c.upper()}]' if c.isalpha() else '\\' + c if c in '.^$+()[]{}|\\?*' else c for c in path)
+
+def _places(ps) -> str:
+    "Each place as a subpath and, in either case, as a regex: ~/.SSH is ~/.ssh on APFS (a quote in it: its subpath only)."
+    return _sub(ps) + ''.join(f' (regex #"^{b}$") (regex #"^{b}/")' for p in ps for f in forms(p) if '"' not in f and (b := _fold(f)))
+
 def profile(policy) -> str:
     "The SBPL text for `policy` ({'deny': [path], 'back': [(path, writable)], 'home': path})."
     deny, back, home = policy['deny'], policy['back'], policy['home']
@@ -40,7 +50,7 @@ def profile(policy) -> str:
     roots = [f for d in deny for f in forms(d)]
     steps = sorted({str(a) for p in rd for f in forms(p) for a in PurePosixPath(f).parents if any(_inside(str(a), r) for r in roots)} | set(roots))
     out = ['(version 1)', '(allow default)']
-    if deny: out += [f'(deny file-read* file-write* {_sub(deny)})']
+    if deny: out += [f'(deny file-read* file-write* {_places(deny)})']
     if steps: out += ['(allow file-read-metadata ' + ' '.join(f'(literal {q(s)})' for s in steps) + ')']
     # ...and those above a part allowed back are listed, by name only (sandbox_win.holds: esbuild, vite and tsc read every folder up the tree)
     if (above := sorted({s for s in steps for p, _ in back for f in forms(p) if s != f and _inside(f, s)})):
@@ -49,6 +59,15 @@ def profile(policy) -> str:
     # Claude Code writes its sign-in through it; refused at exec, Claude goes on at once to its .credentials.json in CLAUDE_CONFIG_DIR
     out += [f'(allow file-read* {_sub(rd)})', f'(allow file-write* {_sub(rw)})', f'(deny process-exec (literal {q(SECURITY)}))', '(deny appleevent-send)',
             '(deny mach-lookup ' + ' '.join(f'(global-name {q(n)})' for n in MACH_DENIED) + ')']
+    # ...a path rule follows the name, so nothing above a place may be renamed (`mv ~/.config ~/c` carried gh's token out from under its
+    # deny) - his home folder and each folder up to it, as written, after the parts back; nor a place hard-linked elsewhere (`ln ~/.ssh/id_x $TMPDIR/k`)
+    if (up := sorted({str(a) for r in roots for a in PurePosixPath(r).parents if str(a) != '/'})):
+        out += ['(deny file-write* ' + ' '.join(f'(literal {q(a)})' + ('' if '"' in a else f' (regex #"^{_fold(a)}$")') for a in up) + ')']
+    if deny: out += [f'(deny file-link {_places(deny)})']
+    # ...and his ssh-agent: its socket signs as him (`x=push; git $x` to an ssh remote) - the one known now, and launchd's for any session
+    sock = forms(s) if (s := policy.get('sock', os.environ.get('SSH_AUTH_SOCK'))) else []
+    out += ['(deny file-read* file-write* ' + ' '.join([*(f'(literal {q(f)})' for f in sock), f'(regex {LAUNCHD})']) + ')',
+            '(deny network-outbound ' + ' '.join([*(f'(remote unix-socket (path-literal {q(f)}))' for f in sock), f'(remote unix-socket (path-regex {LAUNCHD}))']) + ')']
     return '\n'.join(out) + '\n'
 
 def why_not() -> str:

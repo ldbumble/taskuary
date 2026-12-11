@@ -32,6 +32,24 @@ def test_profile_denies_then_allows_back_and_escapes():
     assert all('(literal ' not in l for l in t.splitlines() if l.startswith(('(allow file-read* ', '(allow file-write*')))
     assert '(deny process-exec (literal "/usr/bin/security"))' in t and '(deny appleevent-send)' in t and 'com.apple.pasteboard.1' in t and 'com.apple.SecurityServer' in t
 
+def test_profile_holds_a_place_against_rename_link_case_and_the_ssh_agent():
+    "A path rule follows the name: `mv ~/.config ~/c` carried gh's token out, `ln ~/.ssh/id_x $TMPDIR/k` read it, ~/.SSH is ~/.ssh on APFS, and his ssh-agent signs as him."
+    import re
+    t = sandbox_mac.profile({'deny': ['/Users/alex/.ssh', '/Users/alex/.config/gh'], 'back': [], 'home': '/Users/alex/.taskuary-agent',
+                             'sock': '/private/tmp/com.apple.launchd.AbC/Listeners'}).splitlines()
+    up = next(l for l in t if l.startswith('(deny file-write* (literal'))
+    for a in ('/Users', '/Users/alex', '/Users/alex/.config'): assert f'(literal "{a}")' in up
+    assert '(literal "/")' not in up and '[cC][oO][nN][fF][iI][gG]$' in up
+    assert t.index(up) > t.index(next(l for l in t if l.startswith('(allow file-write*')))      # ...after the parts back: last match wins
+    assert '(subpath "/Users/alex/.ssh")' in next(l for l in t if l.startswith('(deny file-link'))
+    rd = next(l for l in t if l.startswith('(deny file-read* file-write* (subpath'))
+    pats = re.findall(r'\(regex #"([^"]+)"\)', rd)
+    for probe in ('/Users/alex/.SSH/id_ed25519', '/users/ALEX/.ssh', '/Users/alex/.Config/GH/hosts.yml'): assert any(re.search(p, probe) for p in pats), probe
+    assert not any(re.search(p, '/Users/alex/.sshx/k') for p in pats)
+    sock = '"/private/tmp/com.apple.launchd.AbC/Listeners"'
+    assert f'(remote unix-socket (path-literal {sock}))' in next(l for l in t if l.startswith('(deny network-outbound'))
+    assert any(l.startswith('(deny file-read* file-write* (literal ' + sock) for l in t)
+
 AGENT = r'''
 import json, os, socket, subprocess, sys, time
 a = json.loads(sys.argv[1]); out = {}

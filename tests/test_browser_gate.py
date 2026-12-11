@@ -426,7 +426,7 @@ class Holding(unittest.TestCase):
         self.assertEqual([json.loads(r['DraftText'])['what'] for r in self.pending()],
                          ['pays the $412.50 order on toll.example', 'closes the account on toll.example'])
 
-    def test_his_yes_to_a_press_on_a_site_stands_for_the_task_and_his_no_is_told_not_asked_again(self):
+    def test_his_yes_to_a_press_on_a_site_stands_for_the_task_and_his_no_vetoes_nothing(self):
         # ONE RULE (gate.decide, 2026-11-19): the same press on the same site he approved on this task runs; one he dismissed is his no
         self.held()
         [rv] = self.pending(); p = json.loads(rv['DraftText'])
@@ -440,8 +440,8 @@ class Holding(unittest.TestCase):
         self.held(); [rv] = self.pending(); p = json.loads(rv['DraftText'])
         with mock.patch.object(bg, '_tell'): bg.declined(self.s, self.tid, p)
         self.s.decide_review(rv['ReviewId'], 'rejected', None, 'owner', 'dismissed')
-        self.assertIn('The owner dismissed this same step', self.held()['hookSpecificOutput']['permissionDecisionReason'])
-        self.assertEqual(self.pending(), [])
+        self.held()                                                     # ...his no vetoes nothing: the same press again is a new card
+        self.assertEqual(len(self.pending()), 1)
 
     def test_a_line_of_acts_is_one_ask_not_one_per_act(self):
         # 2026-11-17: a sign-up's four fills and ticks were four model calls in a row, each with the same page, before the hook could answer
@@ -1615,34 +1615,19 @@ def test_a_click_that_names_no_control_is_never_put_to_him_the_agent_is_told_the
     assert [p['args'] for p in held()] == [['click', '@e6']], 'named, the same press is held as ever'
 
 
-class NothingAfterHisNo(unittest.TestCase):
-    def test_a_post_card_he_dismissed_never_leads_to_its_sites_sign_in(self):
-        """Walk 42: he dismissed the Bluesky card, and the agent opened bsky.app and handed him its sign-in for that same post. His no stands
-        (locked rule 5: nothing put to him beside or after it) - connected or not; a card it raises anew is the way on, and its page then is."""
+class HisNoIsNoVeto(unittest.TestCase):
+    def test_a_post_card_he_dismissed_vetoes_nothing_after_it(self):
+        """The social-posts replay: he dismissed one LinkedIn card, then asked "can you post the mp4 now?", and the agent was refused LinkedIn
+        as "his no stands". His no reached the agent once, as his (locked rule 3); a new card is a new ask he can dismiss - no clause of
+        card_first reads a dismissal, with or without a line of his since."""
         s = MemoryStore()
         tid = s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
-        post = lambda: s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'post on Bluesky',
-                                     'DraftText': json.dumps({'action': 'run_tool', 'type': 'bluesky_post', 'text': 'The ledger portal is live.'})})
-        rid = post()
-        s.decide_review(rid, 'rejected', None, 'owner')
-        self.assertIn('dismissed the Bluesky card', bg.card_first(s, tid, 'https://bsky.app/login'))
-        post()                                                   # ...a new card of its own: his no was about the one before
-        self.assertNotIn('dismissed', bg.card_first(s, tid, 'https://bsky.app/login'))
-
-    def test_his_line_after_his_no_is_his_new_word(self):
-        """The replay of his social-posts task: he dismissed one LinkedIn card, then typed "can you post the mp4 in that folder now?" - and the
-        agent was refused LinkedIn's pages as "his no stands". His no was for THAT card; a line of his after it is his new word. A line of his
-        BEFORE the no lifts nothing (walk 42 kept)."""
-        from taskuary.general import USER_TYPE
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
-        s.add_comment(tid, 'owner', USER_TYPE, 'post about the ledger portal on Bluesky')
         rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'post on Bluesky',
                             'DraftText': json.dumps({'action': 'run_tool', 'type': 'bluesky_post', 'text': 'The ledger portal is live.'})})
-        next_second(); s.decide_review(rid, 'rejected', None, 'owner')
-        self.assertIn('dismissed the Bluesky card', bg.card_first(s, tid, 'https://bsky.app/login'), 'his line before the no lifts nothing')
-        next_second(); s.add_comment(tid, 'owner', USER_TYPE, 'can you post the mp4 in that folder now?')
-        self.assertNotIn('dismissed', bg.card_first(s, tid, 'https://bsky.app/login'))
+        before = bg.card_first(s, tid, 'https://bsky.app/login')
+        s.decide_review(rid, 'rejected', None, 'owner')
+        self.assertEqual(bg.card_first(s, tid, 'https://bsky.app/login'), before)
+        self.assertNotIn('dismissed', before)
 
 
 def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():

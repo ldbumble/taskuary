@@ -207,7 +207,7 @@ class Holding(unittest.TestCase):
         from taskuary import events
         self.assertTrue(stays(lambda: not self.told)); self.assertIn('did not approve it', events.take(self.s, self.tid)[0])
 
-    def test_his_yes_to_a_press_in_an_app_stands_for_the_task_and_his_no_is_told_not_asked_again(self):
+    def test_his_yes_to_a_press_in_an_app_stands_for_the_task_and_his_no_vetoes_nothing(self):
         # the roads audit, 2026-11-19 (#7): the desktop gate asks the one rule the browser's and the shell's do (gate.decide)
         self.check(); [rv] = self.pending()
         with installed(), mock.patch('taskuary.workerstate._live', return_value=self.sess),                 mock.patch.object(ad, '_run', return_value=(0, '{"ok":true,"command":"click","data":{}}')):
@@ -218,9 +218,8 @@ class Holding(unittest.TestCase):
         self.check(); [rv] = self.pending()
         with mock.patch('taskuary.workerstate._live', return_value=self.sess), mock.patch.object(ad, '_run'):
             self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
-        out = self.check()
-        self.assertIn('The owner dismissed this same step', out['hookSpecificOutput']['permissionDecisionReason'])
-        self.assertEqual(self.pending(), [])
+        self.check()                                                    # ...his no vetoes nothing: the same press again is a new card
+        self.assertEqual(len(self.pending()), 1)
 
 
 class Hook(unittest.TestCase):

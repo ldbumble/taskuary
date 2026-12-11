@@ -233,7 +233,6 @@ def rows() -> list:
 
 # ── STANDING ANSWERS: what he already said moves press to run, or to his no - never a never ───────────────────────────────────────
 DECIDED = 'act_decided'
-DISMISSED = 'The owner dismissed this same step'      # ...his no, said as his: never "Taskuary's own answer"
 
 
 # HIS PRESS IS SIGNED BY THE SERVER THAT SAW IT (the gates' review, 2026-12-05): a standing yes was read from an audit row any process of his could
@@ -259,39 +258,20 @@ def _rows(store, tid: int) -> list:
 
 
 def answer(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: str = '') -> tuple:
-    """(how, words) for steps decide() holds: ('trusted' | 'approved', a line for the task) runs them; ('dismissed', words for the agent)
-    refuses them as his no; ('', '') - put them to him as one card. `big`: a card an agent proposes (an email, a post, a payment, a PR -
-    proposals.queue) stays a card whatever he approved before or a connection allows; only his no is read for it. A never act, or the
-    agent's own program asking, is never answered here."""
+    """(how, words) for steps decide() holds: ('trusted' | 'approved', a line for the task) runs them; ('', '') - put them to him as one card.
+    His no is not read here: it reached the agent once, as his (locked rule 3), and a new raise is a new card he can dismiss. `big`: a card an
+    agent proposes (an email, a post, a payment, a PR - proposals.queue) stays a card whatever he approved before or a connection allows. A
+    never act, or the agent's own program asking, is never answered here."""
     from . import gate, shellgate
     if not todo: return 'approved', ''
     if any(outcome(a.get('kind')) == NEVER for a in todo): return '', ''
     floor = any(a.get('kind') in FLOOR for a in todo)
     if not big and not floor and (repo := shellgate.trusted(store, cwd, todo)):
         return 'trusted', f"The agent went on to {'; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo))} on {repo} - a repo you trust to act on its own."
-    ks = gate.keys(todo, cwd, line)
-    if not ks: return '', ''
-    rows, turn = _rows(store, tid), shellgate.turn_of(store, tid)
-    yes = {k for r in rows if r.get('answer') == 'approved' for k in r.get('keys') or []}
-    no = {k for r in rows if r.get('answer') == 'dismissed' and int(r.get('turn') or 0) >= turn for k in r.get('keys') or []}
-    what = '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo))
-    if set(ks) & no: return 'dismissed', (f"{DISMISSED} ({what}) on an earlier card since he last wrote - it was NOT run, "
-                                          "and it is not put to him again until he writes.")
-    if big or floor: return '', ''
-    if set(ks) <= yes: return 'approved', f"The agent went on to {what} - you approved the same earlier in this task."
+    if big or floor or not (ks := gate.keys(todo, cwd, line)): return '', ''
+    if set(ks) <= {k for r in _rows(store, tid) if r.get('answer') == 'approved' for k in r.get('keys') or []}:
+        return 'approved', f"The agent went on to {'; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo))} - you approved the same earlier in this task."
     return '', ''
-
-
-def his_no(store, r: dict | None) -> bool:
-    """HIS NO IS FOR THAT CARD, UNTIL HE WRITES AGAIN (the replay of his social-posts task: he dismissed one LinkedIn card, then asked "can you
-    post the mp4 in that folder now?", and the agent was refused LinkedIn as "his no stands"): review row `r` dismissed by him, and no line of
-    his on its task since. answer() reads the same rule off its turn; every other reader of a dismissal asks here."""
-    from .general import USER_TYPE
-    from .kinds import OWNER_ACTORS
-    if not r or r.get('Status') != 'rejected' or r.get('DecidedBy') not in OWNER_ACTORS: return False
-    at = str(r.get('DecidedAt') or '').replace('T', ' ')[:19]
-    return not any(c.get('ActorType') == USER_TYPE and str(c.get('CreatedAt') or '').replace('T', ' ')[:19] > at
-                   for c in store.list_comments(r['TaskId'], internal=True))
 
 
 def remember(store, tid: int, ks: list, said: str) -> None:

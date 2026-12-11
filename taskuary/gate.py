@@ -145,7 +145,7 @@ def unjudged(why: str = '') -> str:
 
 
 # ── THE ONE RULE every held step meets is presspolicy.answer (trusted, approved before, his no); what he decided is written by remember ──────
-DECIDED, DISMISSED, remember = pp.DECIDED, pp.DISMISSED, pp.remember
+DECIDED, remember = pp.DECIDED, pp.remember
 
 
 def target(a: dict, cwd: str = '') -> tuple:
@@ -341,8 +341,6 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if store is None or not str(tid or '').isdigit():
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
                              "put his card on", 'Run it from a task, where it is his one card.')
-    how, said = pp.answer(store, int(tid), todo, cwd)
-    if how == 'dismissed': return REFUSED, said
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
                 paths=paths, write=w, replaces=over, steps=steps,
                 # ...one its sandbox refused is run by Taskuary at his press (serve.run - a server kept up), never let back into the sandbox's
@@ -480,7 +478,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         step = f"`{t['command'][:200]}`" if t['command'] else 'That step'
         tell = answer == REFUSED and why and ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit()
         if tell:
-            _heard(told, ctx, f'{step} was not run - ' + (why if why.startswith(DISMISSED) else f"Taskuary's own answer, not the owner's: {why}"))
+            _heard(told, ctx, f"{step} was not run - Taskuary's own answer, not the owner's: {why}")
         elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))

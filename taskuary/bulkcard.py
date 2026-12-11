@@ -194,7 +194,7 @@ def _said(v: dict | None, why: str) -> str:
     return v['words'] if v['error'] or v['state'] != 'pending' else f"{v['words'].rstrip('.')} - {why}."
 
 
-HIS_NO, AGAIN, WAITS = 'his no stands - call again with this item only if he asks', 'fix what it says and call again with this item', 'it waits on its card for his press'
+HIS_NO, AGAIN, WAITS = 'his no - a new call raises it as a new card he can press or dismiss', 'fix what it says and call again with this item', 'it waits on its card for his press'
 def answer(store, rids) -> dict | None:
     """ONE CALL OF MANY, ONE ANSWER (the owner, 2026-12-09: "For approval to delete something it asks 20 times"): what the call that raised the
     cards `rids` in one go is answered once they are settled - how many went, and under `results` each item in the order given, named (its

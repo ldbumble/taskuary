@@ -190,19 +190,16 @@ def test_many_pushes_in_one_task_ask_once_and_his_yes_stands_for_that_repo_and_b
     assert len(_cards(s, tid)) == 2
 
 
-def test_his_dismiss_is_told_to_the_agent_not_asked_again_until_he_writes(tmp_path):
-    from taskuary.general import USER_TYPE
+def test_his_dismiss_vetoes_nothing_the_same_step_again_is_a_new_card(tmp_path):
+    "His no reached the agent once, as his (locked rule 3); the same step again is a new card he can dismiss - never refused until he writes."
     s, tid = _world('read')
     _held(s, tid, 'git push origin main', str(tmp_path))
     [p] = _cards(s, tid)
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
     with mock.patch('taskuary.spawn.run', side_effect=_Git()), mock.patch.object(shellgate, '_tell'): shellgate.declined(s, tid, p)
     s.decide_review(rv['ReviewId'], 'rejected', None, 'owner', 'dismissed')
-    again = _held(s, tid, 'git push origin main', str(tmp_path))['hookSpecificOutput']['permissionDecisionReason']
-    assert 'dismissed this same step' in again and len(_cards(s, tid)) == 1
-    s.add_comment(tid, 'owner', USER_TYPE, 'Go ahead and push it after all.')
-    _held(s, tid, 'git push origin main', str(tmp_path))
-    assert len(_cards(s, tid)) == 2                        # he wrote again: it may be put to him again
+    again = _held(s, tid, 'git push origin main', str(tmp_path))
+    assert 'dismissed' not in json.dumps(again) and len(_cards(s, tid)) == 2
 
 
 def test_his_yes_stands_for_the_exact_line_not_for_another_amount_number_or_repo(tmp_path):

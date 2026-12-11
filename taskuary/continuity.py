@@ -52,8 +52,7 @@ def previous_work(store, limit=5):
     return result
 
 
-RESUME_PROMPT = ('The owner chose Resume for this task: the saved conversation and handover are where work stopped. Resume is not an '
-                 'approval of anything pending - a send, a publish or an action still waits for its own press.')
+RESUME_PROMPT = 'The owner chose Resume for this task: the saved conversation and handover are where work stopped.'
 
 
 # ── what came in after the agent's last turn ─────────────────────────────────────────────────────────────────────────

@@ -307,6 +307,7 @@ def prompt_failure(name: str, e, cmd0: str = '', sid=None, card=None) -> Excepti
     run had gone on past - stood on the rail as the cause. None: none of these."""
     from . import say
     from .failures import refused
+    if isinstance(e, PartWay): return type(e)(str(e), getattr(e, 'session_id', None) or sid)     # ...said in its own sentence (acp.CutShort)
     if f := failure_of(name, str(e), cmd0, card=card): return f
     if getattr(e, 'method', '') != 'session/prompt' or say.provider_said(str(e)) or refused(str(e)): return None
     logger.warning(f'acp: {name} answered its turn with an error - {str(e)[:600]}')
@@ -1997,15 +1998,14 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         def heard(u, seen=client.on_update, once=[], lines={}):
             seen(u)
             if (c := gate_.tool_of(u)['command']) and (i := str(u.get('toolCallId') or '')): lines[i] = c
-            # ...the wall refused it at a folder of his: that folder's card, his press the way on - or the fact, where no yes opens it
+            # ...the wall refused it at a folder of his: that folder's card, his press the way on - or the fact, where no yes opens it; either is its answer
             from . import readgate
             try: got = gate_.reason(readgate.refused(gstore, task_id, client.session_id, u, write=gate_.tool_of(u)['kind'] == 'edit',
                                                         cmd=lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'], cwd=cwd))
             except Exception as e: got = ''; logger.warning(f'acp: task {task_id} - no card for a folder the wall refused: {e}')
-            if got: fact = '' if got.startswith(gate_.HELD_SAID) else got
-            elif not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
-            else: gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
-            if not fact: return
+            if not (fact := got):
+                if not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
+                gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
             if once: return
             once.append(fact)
             def say():
@@ -2049,7 +2049,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         aiusage.note_turn(aiusage.acp_turn(_cli_name(name), client.last_turn, client.session_id, since))
         # ONE CONTRACT FOR A STOPPED TURN on every road: Cancelled, with the conversation it was on - never a blank success
         if stop == 'cancelled' and cancel is not None and cancel.is_set(): raise Cancelled(client.session_id)
-        if stop and stop not in ('end_turn', 'cancelled'):                 # ...cancelled by its adapter at a no of ours: the turn ended (tell_rest)
+        if stop and stop not in ('end_turn', 'cancelled'):                 # ...cancelled by its adapter at a no of ours: raised by prompt (acp.CutShort)
             trace('progress', 'acp', f'the turn ended early: {stop}')
             # ...and a turn that ended early with nothing said is a failure, as the kept road reads its CLI's own error result - never an empty reply
             # filed as done: ended part-way, in the sentence for its reason, its conversation kept for the next line

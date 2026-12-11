@@ -253,8 +253,8 @@ TOOLS = {
     # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
     'browser': ('own', "This task's browser. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | "
                        "fill `fields` [{ref, text}] | select `ref` `option` | click `ref` (`wait`: his press clicks it) | press `key` | "
-                       "upload `ref`, `files` | signup (Taskuary keeps its password) | screenshot. Each answer is the page after it; a press "
-                       "that spends money, sends his details, speaks for him or deletes waits for his press.",
+                       "upload `ref`, `files` | signup (Taskuary keeps its password) | screenshot. Each answer is the page after it, or that "
+                       "the press waits for his.",
                 _S({'act': {'type': 'string', 'enum': ['open', 'read', 'fill', 'select', 'click', 'press', 'upload', 'signup', 'screenshot']},
                     'url': _STR, 'tab': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR, 'option': _STR, 'wait': {'type': 'boolean'},
                     'fields': {'type': 'array', 'items': _S({'ref': _STR, 'text': _STR}, ('ref', 'text'))},

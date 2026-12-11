@@ -1720,8 +1720,7 @@ TURN_LINE = ('A CAPTCHA, an "I\'m not a robot" box, a puzzle or any other check 
              'verifying you are human and never moves is one) is the owner\'s to do. ' + HAND_LINE +
              # ...AND AN ORDINARY STEP OF WHAT THEY ASKED IS THE AGENT'S (the owner's rulings 2026-11-17/19; the Codex walk, 2026-11-22: a sign-up he
              # asked for handed him its terms box to tick)
-             'An ordinary step of the work they asked for - a sign-up\'s terms box, its free plan, its button - is not held; Taskuary holds for '
-             'their press whatever spends their money or sends their own details. ')
+             'An ordinary step of the work they asked for - a sign-up\'s terms box, its free plan, its button - is not held. ')
 
 # ...each site in a tab of its own (the owner, 2026-11-15): the view beside the chat shows the tabs, and one tab walked from site to site
 # hid the others from him

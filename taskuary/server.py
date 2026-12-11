@@ -522,8 +522,11 @@ WATCH_ENDS = re.compile(r'^/api/(?:tasks/(?P<tid>\d+)(?:/(?:remind|dispatch|code
 
 def _end_watch(m) -> None:
     from . import watch
-    tid = m['tid'] or (m['rid'] and (store.get_review(int(m['rid'])) or {}).get('TaskId')) or (m['mid'] and (store.get_message(int(m['mid'])) or {}).get('TaskId'))
-    if tid: watch.stop(store, int(tid), ACTOR)
+    # ...the task a card or a mail is on, read with it in one statement - its watch is all that is asked of it
+    if m['tid']: t = store.get_task(int(m['tid']))
+    elif m['rid']: t = store._one('SELECT t.* FROM review r JOIN task t ON t.TaskId=r.TaskId WHERE r.ReviewId=?', (int(m['rid']),))
+    else: t = m['mid'] and store._one('SELECT t.* FROM message g JOIN task t ON t.TaskId=g.TaskId WHERE g.MessageId=?', (int(m['mid']),))
+    if t: watch.stop(store, int(t['TaskId']), ACTOR, t)
 
 @app.middleware('http')
 async def watch_ends(request: Request, call_next):

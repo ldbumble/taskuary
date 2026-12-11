@@ -307,6 +307,7 @@ def prompt_failure(name: str, e, cmd0: str = '', sid=None, card=None) -> Excepti
     run had gone on past - stood on the rail as the cause. None: none of these."""
     from . import say
     from .failures import refused
+    if isinstance(e, PartWay): return type(e)(str(e), getattr(e, 'session_id', None) or sid)     # ...said in its own sentence (acp.CutShort)
     if f := failure_of(name, str(e), cmd0, card=card): return f
     if getattr(e, 'method', '') != 'session/prompt' or say.provider_said(str(e)) or refused(str(e)): return None
     logger.warning(f'acp: {name} answered its turn with an error - {str(e)[:600]}')
@@ -2049,7 +2050,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         aiusage.note_turn(aiusage.acp_turn(_cli_name(name), client.last_turn, client.session_id, since))
         # ONE CONTRACT FOR A STOPPED TURN on every road: Cancelled, with the conversation it was on - never a blank success
         if stop == 'cancelled' and cancel is not None and cancel.is_set(): raise Cancelled(client.session_id)
-        if stop and stop not in ('end_turn', 'cancelled'):                 # ...cancelled by its adapter at a no of ours: the turn ended (tell_rest)
+        if stop and stop not in ('end_turn', 'cancelled'):                 # ...cancelled by its adapter at a no of ours: raised by prompt (acp.CutShort)
             trace('progress', 'acp', f'the turn ended early: {stop}')
             # ...and a turn that ended early with nothing said is a failure, as the kept road reads its CLI's own error result - never an empty reply
             # filed as done: ended part-way, in the sentence for its reason, its conversation kept for the next line

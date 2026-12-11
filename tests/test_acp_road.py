@@ -1,7 +1,7 @@
 """EVERY CLI RUN OF THE GENERAL AGENT OVER ACP, argv as the fallback (the owner, 2026-11-06): claude and codex through their adapters,
 Taskuary's own rules answering each permission, the run's model and effort as session options, a kept conversation holding its
 connection between turns, and a switch to turn it off. The agent here is tests/fake_acp_server.py; no vendor CLI is installed."""
-import json, os, sys, threading
+import json, os, sys, threading, time
 from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
@@ -82,21 +82,34 @@ def test_his_approve_lets_the_waiting_call_itself_run_and_its_turn_go_on():
     assert rv['Status'] == 'approved'
 
 
-def test_a_no_that_ends_the_agents_turn_ends_it_there_never_as_his_stop_and_its_next_turn_is_told_why():
+def test_a_no_that_ends_the_agents_turn_stops_it_part_way_never_as_his_stop_and_its_next_turn_is_told_why():
     """The HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel", so a hold aborts Codex's turn. Locked rule 3 (2026-12-09): the
-    agent's own loop runs its turn and Taskuary never prompts again in its place - the turn ended there, its words its answer, never his stop
-    (no Cancelled, no Try again); what the no said is an event its next turn is told."""
+    agent's own loop runs its turn and Taskuary never prompts again in its place. A fresh review, 2026-12-11: the cancelled turn was let
+    through as an answer - filed done on its half sentence, nothing lit, its reason only an event for a turn that may never come. It is
+    stopped part-way at the step that was not run, with the way on (acp.CutShort) - never his stop (no Cancelled); what the no said is an
+    event its next turn is told."""
     from taskuary import events
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'):
-        out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
-    said, sid = out[0], out[1]
-    assert sid == 'sess_fake_1' and 'turn=2' not in said, 'one prompt: Taskuary never started a second'
+    with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'), pytest.raises(clipool.PartWay) as e:
+        run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
+    assert not isinstance(e.value, clipool.Cancelled) and e.value.session_id == 'sess_fake_1'
+    assert str(e.value) == clipool.ended_early('cancelled', 'git push origin main') and str(e.value).endswith('type to carry on'), str(e.value)
     told = events.take(s, tid)[0]
     assert 'git push origin main' in told and 'did not approve it' in told, told
     assert any(json.loads(r.get('DraftText') or '{}').get('command') == 'git push origin main'
                for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its card, answered
+
+
+def test_a_turn_cancelled_by_his_stop_is_his_stop_never_cut_short():
+    "His own Stop (the client's cancel) ending a turn is Cancelled, as ever - only a cancel nobody here sent is the adapter's end at a no."
+    stop, got = threading.Event(), {}
+    def turn():
+        try: got['out'] = agents.run_cli(profile(), 'go', lambda *a: None, extra_env={'FAKE_ACP_HANG': '1'}, cancel=stop)
+        except Exception as e: got['out'] = e
+    with mock.patch.object(agents, '_resolve_cmd', return_value=[FAKE[0]]):
+        t = threading.Thread(target=turn, daemon=True); t.start(); time.sleep(1.5); stop.set(); t.join(30)
+    assert isinstance(got.get('out'), clipool.Cancelled) and not isinstance(got['out'], acp.CutShort), got
 
 
 def test_a_general_runs_own_updates_are_its_chat_rows_and_its_trace_draws_none_again():

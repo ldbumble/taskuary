@@ -853,6 +853,10 @@ def test_taskuarys_own_no_that_ends_the_turn_ends_it_there_never_as_his_stop(wor
     told = events.take(s, tid)[0]
     assert 'credential.helper' in told and "not the owner's" in told, told
     assert not s._rows("SELECT * FROM waitroom WHERE TaskId=?", (tid,)), 'no line typed into the session after the turn'
+    # ...STOPPED PART-WAY AT THAT STEP, with the way on (fresh review, 2026-12-11: filed done on its half sentence, nothing lit)
+    from taskuary import chatlog, clipool
+    said = json.dumps(chatlog.serve(s, tid))
+    assert json.dumps(clipool.ended_early('cancelled', 'git config --show-origin --get-all credential.helper'))[1:-1] in said, said[-800:]
 
 
 def test_a_turns_end_is_its_prompts_return_filed_once_never_a_stop_hook_said_in_its_name(world, monkeypatch):

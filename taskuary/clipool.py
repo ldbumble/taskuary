@@ -68,9 +68,14 @@ ENDED_EARLY = {'refusal': 'the agent declined to finish this turn. It may have d
                'limit': 'the agent reached its limit for one turn before it finished. It may have done part of the work, so the turn was not run '
                         'again - type to carry on',
                'other': 'the agent ended its turn before it answered. It may have done part of the work, so the turn was not run again - type to '
-                        'carry on'}
+                        'carry on',
+               'cancelled': 'the turn ended at a step that was not run{step}. It may have done part of the work, so the turn was not run again - '
+                            'type to carry on'}
 LIMITS = ('max_tokens', 'max_turn_requests', 'error_max_turns')
-def ended_early(stop: str) -> str: return ENDED_EARLY['refusal' if stop == 'refusal' else 'limit' if stop in LIMITS else 'other']
+def ended_early(stop: str, step: str = '') -> str:
+    "The sentence for a turn ended early at `stop` - a cancelled one at `step`, the step its no refused."
+    k = stop if stop in ('refusal', 'cancelled') else 'limit' if stop in LIMITS else 'other'
+    return ENDED_EARLY[k].replace('{step}', f': "{step}"' if step else '')
 
 
 class Live:

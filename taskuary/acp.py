@@ -26,7 +26,7 @@ import json, os, queue, subprocess, threading, time
 from loguru import logger
 
 from . import spawn
-from .clipool import MID_TURN, PartWay
+from .clipool import MID_TURN, PartWay, ended_early
 
 VERSION = 1
 # what we tell the agent we can do. Omitted means UNSUPPORTED per the spec, and `fs` is omitted on
@@ -53,6 +53,11 @@ class ACPAgentError(RuntimeError):
 
 class DiedMidTurn(ACPAgentError, PartWay):
     "The agent died holding a turn: said in the one sentence for it (clipool.MID_TURN), with the conversation it was on."
+
+
+class CutShort(ACPAgentError, PartWay):
+    """A turn its adapter cancelled itself at a no of ours (codex-acp's only reject, `cancel`, where a call asks to leave its workspace) - no
+    Stop of his: stopped part-way at that step, in the sentence for it (clipool.ended_early), never filed as an answer on its half sentence."""
 
 
 class ACPStartError(ACPAgentError):
@@ -101,7 +106,7 @@ def _why(err) -> str:
 class ACPClient:
     """One connection to one agent process: one session, one task's. A kept conversation holds it between turns (clipool)."""
     joins, _turn = False, False          # a prompt sent mid-turn joins that turn (clis `joins`, steer); a turn is at work (prompt)
-    cancels, owed = 0, ()                # ...read by prompt() before any request (a client built bare has them too)
+    cancels, owed, refused = 0, (), ''   # ...read by prompt() before any request (a client built bare has them too); the step its last no refused
 
     def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None, task=None):
         self.timeout, self.on_update, self.session_id, self.permit = timeout, on_update, None, permit
@@ -185,16 +190,23 @@ class ACPClient:
                     except Exception as e:
                         logger.warning(f'acp: the wait for his press raised, so the call is refused - {e}'); got = pick((m.get('params') or {}).get('options'), False)
                     if self.alive():
-                        try: self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': got}})
+                        try: self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': self._noted(m, got)}})
                         except Exception as e: logger.debug(f'acp: the answer after his press was not sent - {e}')
                 threading.Thread(target=answer, daemon=True, name='acp-press').start()
-            else: self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': out}})
+            else: self._send({'jsonrpc': '2.0', 'id': mid, 'result': {'outcome': self._noted(m, out)}})
         else:
             # fs/* and anything else we never advertised. Refusing explicitly beats a hang, and
             # names the capability in the log rather than leaving a silent stall to diagnose.
             logger.debug(f'acp: refused {method} - not a capability we advertise')
             self._send({'jsonrpc': '2.0', 'id': mid,
                         'error': {'code': -32601, 'message': f'{method} is not supported by this client'}})
+
+    def _noted(self, m, out: dict) -> dict:
+        "`out`, the answer to permission request `m` - a no kept as the step it refused (`refused`: what a turn its adapter cancelled stopped at)."
+        params = m.get('params') or {}
+        kind = next((str(o.get('kind')) for o in params.get('options') or [] if o.get('optionId') == out.get('optionId')), '')
+        if out.get('outcome') != 'selected' or kind.startswith('reject'): self.refused = str((params.get('toolCall') or {}).get('title') or '').strip()[:200] or 'a step'
+        return out
 
     def _permit(self, params):
         """The answer to one permission request. `permit` (gate.answerer: Taskuary's own rules) decides when it is set; a
@@ -331,7 +343,7 @@ class ACPClient:
         argv road. Its words before are steps in the trace (agents.ACPSteps); joined into the answer they read "I'll list the
         files... There are 3 files" as one reply. All of it when it said nothing after its last call."""
         said, cut, of, own, tail = [], [0], [None], [], []     # tail: the adapter's own lines since the model's last word or call
-        self.last_turn = {}
+        self.last_turn, self.refused, n0 = {}, '', self.cancels
         outer = self.on_update
         t0, first = time.time(), [None]          # ...the wait before the model's first word, in the log (a slow start read, never guessed)
         def collect(u):
@@ -373,6 +385,9 @@ class ACPClient:
             self._turn, self.on_update = False, outer
         self.last_turn = r              # ...the whole PromptResponse: its `usage` and _meta are what the turn used (aiusage.acp)
         if own and r.get('stopReason') != 'cancelled' and (tail or not ''.join(x for x in said if x).strip()): raise ACPAgentError(''.join(tail or own).strip())
+        # ...CANCELLED BY NOBODY HERE (no cancel() this turn: never his Stop) is its adapter's own end at our no - stopped part-way at that step
+        if r.get('stopReason') == 'cancelled' and self.cancels == n0:
+            raise CutShort(ended_early('cancelled', self.refused), self.session_id)
         last = ''.join(x for x in said[cut[0]:] if x).strip()
         return r.get('stopReason'), last or ''.join(x for x in said if x).strip()
 

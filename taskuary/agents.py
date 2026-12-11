@@ -1610,7 +1610,7 @@ def _ours_off(args: list) -> list:
 
 def _asks_off(args: list) -> list:
     """A stranger's claude argv with its settings file's own permit door left out (origin.session_settings' PermissionRequest hook): over ACP
-    what its reviewer will not decide is session/request_permission, answered at gate.answerer - one road per ask, as hooks.safety steps aside
+    what its reviewer will not decide is session/request_permission, answered at gate.answerer - one road per ask
     for the owner's. The floor's hook before every call stays (PreToolUse): the reviewer's own yes never reaches the gate."""
     out = list(args or [])
     if '--settings' not in out[:-1]: return out

@@ -2564,8 +2564,10 @@ def reads(name: str, a=None) -> bool:
     t = (a.get(TYPED) or a.get('type')) if name == 'run_system' and isinstance(a, dict) else None if name in TOOLS else name
     if t is not None:
         from . import scopes, systemtools
-        # ...an executor whose own call says which (an Azure POST, a SQL UPDATE) by that call, as its card is decided (scopes.kind_of)
-        if systemtools.can_write(str(t)) and not systemtools.writes(str(t)): return scopes.kind_of(systemtools.type_of(str(t)), a if isinstance(a, dict) else {}) == 'read'
+        # ...an executor whose own call says which (an Azure POST, a SQL UPDATE) by that call, as its card is decided (scopes.kind_of) - a call that
+        # says nothing ran nothing
+        said = {k: v for k, v in (a if isinstance(a, dict) else {}).items() if k not in ('type', 'connector_id', TYPED) and v not in (None, '', {}, [])}
+        if said and systemtools.can_write(str(t)) and not systemtools.writes(str(t)): return scopes.kind_of(systemtools.type_of(str(t)), a if isinstance(a, dict) else {}) == 'read'
         return not systemtools.writes(str(t))
     return ANNOTATIONS.get(TOOLS[name][0], {}).get('readOnlyHint', False)
 def fields_of(name: str) -> set:

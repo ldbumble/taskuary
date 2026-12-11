@@ -96,7 +96,7 @@ def spec(name: str) -> tuple:
     title = (by_type(card_of(name)) or {}).get('title') or str(card_of(name) or name)
     said = _does(does) or name.replace('_', ' ')
     return (f'{title}: {said}' + (f' {c}' if (c := carries(action_for(name))) else '') + (f' {PRESS}' if writes(name) and PRESS not in said else ''),
-            {'type': 'object', 'properties': {**dict(_many(name)), **{k: _prop(k, kind, s) for k, kind, s in fields}, 'connector_id': CONNECTOR}, 'required': []})
+            {'type': 'object', 'properties': {**{k: _prop(k, kind, s) for k, kind, s in fields}, 'connector_id': CONNECTOR, **dict(_many(name))}, 'required': []})
 
 
 def taken(name: str, args: dict) -> dict:

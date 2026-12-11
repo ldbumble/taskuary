@@ -1,5 +1,5 @@
 # adversary: the social-posts replay's fixes, assumed wrong until the code says otherwise (2026-12-11)
-Read-only of product code, on `origin/integrate` `7a1ccc5`. In flight, re-read at the end: `gap-replay` `92d9531`, `gap-signature` `52fa214`, `audit-in-the-way` `ce5f33e`.
+Read-only of product code, on `origin/integrate` `7a1ccc5`. In flight, re-read at the end: `gap-replay` `664befc`, `gap-signature` `52fa214`, `audit-in-the-way` `ce5f33e`.
 ## The one finding under all six
 **The app decides after the agent has chosen, and tells it so only in a refusal.** A hidden transform or a gate sits between what the agent supplies and what runs. The fact that would have changed the
 agent's choice reaches it after the choice, as a "no". The code itself dates the pattern: `taskuary/*.py` carries **2,360** incident datings ("walk N", "the owner, 2026-..") across 176k lines. Each
@@ -62,7 +62,7 @@ does not score.
 |---|---|---|
 | his no scoped to the card (`his_no`) | gap-replay `92d9531` | **WRONG**: a 2nd "since he wrote" road beside `presspolicy.py:276`; audit-in-the-way deletion 2 agrees - delete the refusal, not scope it |
 | connectors say what they carry | gap-replay: not pushed | **SYMPTOM**: the fact must come back from `browser open`, not sit in a schema Codex never loads |
-| find_tools/pile speed | gap-replay: not pushed | **SYMPTOM** until `in_line` waiting behind a card is ruled out in `slowwhere` |
+| find_tools speed | gap-replay `664befc` | **SYMPTOM**: `systemtools.warm` moves the AWS model read into the start's warm reads (`server.py:167`). The cost stays: every start pays it, AWS connected or not (`_modelled` reads every MODELLED type). The root is a LinkedIn task searching thousands of AWS operations at all. Index only connected cards, lazily per card |
 | card width | gap-replay: not pushed | not judged |
 | signature as fact | gap-signature `52fa214` | **ROOT for posts** (post_card/owned/post_words/too_long sig all deleted, card shows the whole post); **SYMPTOM for the class**: email `agent_signed` (`signatures.py:80`) still strips and appends, and `told` still says "in place of a sign-off of yours" |
 | audit-in-the-way | `ce5f33e` | **ROOT instrument**: 97 IN THE WAY rows, same thesis as here. Its risk: a list is not a deletion - count rows deleted per week |

@@ -677,6 +677,13 @@ class GoalTests(unittest.TestCase):
         woke = general.on_goal(s, tid, 'Card pressed: the LinkedIn post went.')       # ...a turn his line did not start
         self.assertTrue(woke.startswith('First asked: draft three posts\nHis latest line: post the mp4 now\n\n'), woke)
 
+    def test_his_long_line_reaches_the_turn_whole(self):
+        "His line of 12,345 characters was cut at 8,000 with no word of where the rest was; its event says it whole, so this road does too."
+        s = store(); tid = s.create_task({'Title': 'Paste', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        his = ('row,' * 3087)[:12_345]
+        told = general._turn_only(s, tid, his)
+        self.assertIn(his, told); self.assertNotIn('trimmed', told)
+
     def test_a_task_he_starts_has_his_own_words_as_its_goal_said_once(self):
         "New's own road (POST /api/tasks): the words he typed are the goal, handed in by the door that took them."
         from taskuary import server

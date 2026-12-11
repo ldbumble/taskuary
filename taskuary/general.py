@@ -1822,9 +1822,9 @@ def on_goal(store, tid: int, told: str) -> str:
 def _turn_only(store, tid: int, text: str) -> str:
     """What to say to a CLI that already HAS this conversation: the new turn, and nothing it
     was told a minute ago. The system prompt still rides along - a resumed CLI keeps its
-    history, not our instructions."""
+    history, not our instructions. His line goes whole, as its event says it (events.render)."""
     from .store import task_ref
-    return f'{task_ref(tid)} - the owner says:\n\n{_cut(text, 8_000)}'
+    return f'{task_ref(tid)} - the owner says:\n\n{text}'
 
 
 def setup_skill() -> str:

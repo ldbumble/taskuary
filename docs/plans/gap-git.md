@@ -14,7 +14,6 @@ A replay of "make five branches off main, one-line commit each, an issue linking
    answered itself (`gate._no`) read "It stopped without saying why." **Fix:** `chatlog.step` takes the answer by call id (`chatlog.answer`, written
    by `_no`), on every road; the trace-only copy in `ACPSteps` is gone. A walled clone is now also a real shell step with git's own output.
 3. **Tests** (tests/test_shell_gate.py, tests/test_acp_road.py): every shape the brief named, each failing on the old code.
-
 **Deleted:** `LONE`, `lone_git`, `walled` (the multi-verb refusal), `push_for` and landing's walled branch, `MOVES_FIRST`/`MOVED`/`_way`,
 `gate.DID`/`did`, perform's run-as-him branch for a walled call, `ACPSteps(held=)`. Source +196 -156 (net +40: the launcher's
 dispatch and `_planted` are new code; the check it replaced was a refusal, not a check), tests +192 -171.

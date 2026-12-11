@@ -2564,7 +2564,7 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     if t.get('Kind') not in _ing.task_kinds.AGENT:
         return 'started' if lifted and store.task_has_tag(task_id, _ing.REPLY_TAG) and _ing.reply_to_agent(store, task_id) else ''
     # ...a hand-over already on its way (a second press, the phone and the desk) is that press's: the same mail is not handed twice
-    if general.starting(store, task_id) or _ing._TYPING.get(task_id): return 'already'
+    if general.starting(store, task_id): return 'already'
     # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard).
     # Its turn stands starting from the hand-over's own start (turnend.start), and only that: a row put up here after it, for a turn that had
     # already answered, stood "starting" with nothing behind it - the chat read working for good (CI, 2026-12-09: 1 run in 3)

@@ -51,11 +51,6 @@ CODE_WAIT = 15.0                # after the password: how long a site is given t
 PREFIX = 'signin:'              # the request id of a sign-in ask: `signin:<site>`, `~N` after it when raised again (workerstate.fresh_id)
 def ask_site(rid) -> str: return str(rid or '')[len(PREFIX):].split('~')[0]      # the site a sign-in ask is for, by its id
 DONE = 'Signed in'
-# ...AND THE CODE PAGE IS MADE READY FOR HIM FIRST (the owner, 2026-11-15: "why can't you click save for 30 days when you sign in ... so you
-# won't need it"): the agent, which reads the page, ticks whatever the page offers to remember this browser - so the next task, and one
-# opened beside it, does not stop for a code - and hands the code step over. What such a box is, is its judgement: nothing here reads words
-READY_CODE = ('TASKUARY: the saved sign-in for {site} went in, and the site now asks for a code only the owner has; hand_over with site '
-              '{site} hands them the code step. A box that remembers this browser or device makes later sign-ins skip the code.')
 LOOPBACK = ('localhost', '127.0.0.1', '::1')
 # TWO-LABEL PUBLIC SUFFIXES - where the registrable domain is THREE labels. Without them "bank.co.uk" would pin "co.uk", and a
 # saved sign-in would fill on every site in the UK. Not the whole Public Suffix List (no dependency carries it here); the
@@ -673,7 +668,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, origin=''):
         # ...A PAGE THAT ASKS ONLY THE CODE, and none is kept: nothing of the saved sign-in is typed - the code is his, said in one line
         # (the owner's own sign-in, 2026-11-14: the agent asked again on the code page, the saved sign-in was tried on it, "there is no
         # sign-in form", and the task read "the saved sign-in was not used")
-        if ask and not code and asks_code(sid, f=(f := fields_of(sid))) and not (f or {}).get('password'): return _ready_code(store, tid, sid, site) or ask()
+        if ask and not code and asks_code(sid, f=(f := fields_of(sid))) and not (f or {}).get('password'): return ask()
         typing(store, tid, site, sid)
         got = fill(sid, site, user, pw, **({'code': code} if code else {}), **({'extra': ex} if ex else {}), origin=origin) or {}
         _used(store, site, tid, confirm=False)
@@ -682,7 +677,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, origin=''):
         # was asked of anyone)
         if ask and not got.get('code') and asks_code(sid):
             _audit(store, tid, site, 'vault', True, 'a code was asked')
-            return _ready_code(store, tid, sid, site) or ask(f'{site} took the saved sign-in and asks for a code - type it on the page to continue')
+            return ask(f'{site} took the saved sign-in and asks for a code - type it on the page to continue')
         # ...and only a sign-in past every step confirms the account (walk 11): a code page after the password counted as signed in
         _used(store, site, tid)
         _audit(store, tid, site, 'vault', True, code=bool(got.get('code')) if code else None)
@@ -703,15 +698,6 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, origin=''):
         _audit(store, tid, site, 'vault', False, why)
         store.add_comment(tid, 'taskuary', 'agent', f'The saved sign-in for {site} was not used: {why}. Sign in yourself to continue.')
         if ask: ask()
-
-
-def _ready_code(store, tid, sid, site) -> bool:
-    "The chat's agent makes the code page ready (READY_CODE) and hands it over (hand_over) - needs() then gives him the step. False: no chat to tell."
-    from . import workerstate as ws
-    sess = ws._live(tid)
-    if not sess or not hasattr(sess, 'send_prompt') or getattr(sess, 'sid', sid) != sid: return False
-    from .general import _next_turn
-    _next_turn(store, tid, sess, READY_CODE.format(site=site)); return True          # ...never a turn run inside the caller's press (_continue)
 
 
 def _code_of(key):

@@ -1013,7 +1013,7 @@ def claude_theme_args(store, own: str = None) -> list:
     # ...and an instance that may not write the user-wide hooks (a demo, a second home: hooks.user_wide) hands this session
     # its own in the same file - Claude takes one --settings, and its hooks ADD to the user's; on his real install the pane carries the
     # gate itself, failing closed (hooks.gate_hold) - the user-wide one stays his own Claude's, which must run with Taskuary down
-    d['hooks'] = hooks.session_hooks() if not hooks.user_wide() else {'PreToolUse': [hooks.gate_hold()], 'PermissionRequest': [hooks.safety_hold()]}
+    d['hooks'] = hooks.session_hooks() if not hooks.user_wide() else {'PreToolUse': [hooks.gate_hold()]}
     # ...KEPT WHERE THE WALL LETS ITS AGENT READ (hooks._session_file: sessions/, one of sandbox.AGENT_PARTS): at the root of Taskuary's home,
     # which the wall denies, claude-agent-acp's own read of it failed every coding session's start - "session/new: Internal error" (EPERM)
     f = hooks._session_file(f"claude-session-{d.get('theme') or 'own'}" if not hooks.user_wide() else f"{hooks.GATED_FILE}{d.get('theme') or 'own'}", d)

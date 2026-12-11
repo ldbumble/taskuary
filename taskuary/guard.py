@@ -131,7 +131,6 @@ AGENT_WRITES = (
     (r'POST', r'^/api/hooks/claude/(floor|permit)$', "a stranger's session asking the floor, or the owner, before a tool call"),
     (r'POST', r'^/api/hooks/claude/reason$', "the Reason Network hook - a message to someone untrusted is refused, an approval goes to the owner"),
     (r'POST', r'^/api/hooks/claude/browser$', "the browser hook - an act that can't be undone is held for the owner (browsergate)"),
-    (r'POST', r'^/api/hooks/claude/safety$', "Claude's own permission ask - brought to the owner's card, never answered for him (presspolicy)"),
     (r'POST', r'^/api/agent/gate$', "a browser or desktop command asking before it runs (gate) - a press that can't be undone is held for the owner"),
     (r'POST', r'^/api/agent/host-cli$', "a connected card's CLI line, judged as its shell line, run with the card's sign-in (shellgate.host_run)"),
     (r'POST', r'^/api/agent/(reply|done|draft|item|tick|waiting|not-needed|withdraw-draft|check-back|todos|remind|remember|new-task|hand-over)$',

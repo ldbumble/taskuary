@@ -160,54 +160,6 @@ def test_the_browser_judge_only_classifies_and_paying_is_his_on_the_page():
     assert pp.outcome(bg.kind_of({})) == pp.PRESS, 'no verdict holds'
 
 
-# ── THE CLI'S OWN ASK IS HIS (measured 2026-11-30, tests/data/cli_safety_asks.json) ────────────────────────────────────────────────
-def test_claudes_own_permission_ask_is_his_card_and_the_call_waits_for_his_press(monkeypatch):
-    """Claude asks its PermissionRequest where nobody can answer in a headless run - measured: refused, a dead end. On a session of ours it
-    is his card, kind cli_safety_ask, and the call waits there: his Approve allows it, his Dismiss denies it as his no."""
-    import json, threading
-    from pathlib import Path
-    from types import SimpleNamespace
-    from taskuary import hooks, verdicts
-    from tests.waiting import until
-    from taskuary.store import MemoryStore
-    from taskuary.testing import Factory
-    asks = json.loads((Path(__file__).parent / 'data' / 'cli_safety_asks.json').read_text(encoding='utf-8'))['permission_request_hooks']
-    bash = next(a for a in asks if a['tool_name'] == 'Bash' and 'rm -rf' in a['tool_input']['command'])
-    s = MemoryStore(); tid = Factory(s).task('Tidy the build folder')
-    t = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd='', store=s, mode='full', cli='claude')
-    monkeypatch.setattr(hooks, '_pane', lambda *a: t); monkeypatch.setattr(hooks, 'asked_in_code', lambda *a: False)
-    seen = [0]
-    for verb, want in (('approve', 'allow'), ('reject', 'deny')):
-        def press():
-            # ...the card he sees: the newest - the one before may still be marking his last press
-            rows = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND ReviewId>? ORDER BY ReviewId DESC", (tid, seen[0])))
-            seen[0] = rows[0]['ReviewId']
-            assert pp.why('cli_safety_ask') in json.loads(rows[0]['DraftText'])['why']
-            return verdicts.decide(s, rows[0], verb)
-        threading.Thread(target=press, daemon=True).start()
-        got = hooks.safety({'tool_name': 'Bash', 'tool_input': bash['tool_input'], 'session_id': 'c-1'})
-        assert got['hookSpecificOutput']['decision']['behavior'] == want, (verb, got)
-
-
-def test_taskuarys_own_tools_asked_for_by_claude_run_with_no_card(monkeypatch):
-    """Walk 35 (2026-11-30): Claude's PermissionRequest for Taskuary's own tools was his cli_safety_ask card ("Mcp__taskuary__find_tools"),
-    and the turn paused on it. They are own_store in the rulebook - they run; a step of theirs that writes raises its own card."""
-    import threading
-    from types import SimpleNamespace
-    from taskuary import hooks
-    from taskuary.store import MemoryStore
-    from taskuary.testing import Factory
-    s = MemoryStore(); tid = Factory(s).task('Find a time with Erin')
-    t = SimpleNamespace(sid='run1', alive=True, task_id=tid, cwd='', store=s, mode='full', cli='claude')
-    monkeypatch.setattr(hooks, '_pane', lambda *a: t)
-    for name in ('mcp__taskuary__find_tools', 'mcp__taskuary__propose'):
-        got = {}
-        th = threading.Thread(target=lambda: got.update(hooks.safety({'tool_name': name, 'tool_input': {'query': 'calendar'}, 'session_id': 'c-1'})), daemon=True)
-        th.start(); th.join(5)
-        assert got.get('hookSpecificOutput', {}).get('decision', {}).get('behavior') == 'allow', (name, got)
-    assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)), 'no card for his own tools'
-
-
 # WHAT A SCRIPT DOES IS READ FROM ITS FILE (the owner, 2026-12-01: a grant script's card - "these 2 should never happen"): a script he asked
 # for runs; one whose statements destroy data waits, whichever flag names it
 @pytest.mark.timeout(60)

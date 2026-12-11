@@ -113,8 +113,7 @@ def test_a_gate_hook_taskuary_does_not_answer_holds_the_step_in_taskuarys_words_
     from urllib.parse import unquote
     from taskuary import config
     home = tmp_path / 'tq home'; monkeypatch.setattr(config, 'home', lambda: home)          # ...a home whose name holds a space
-    dead = 'http://127.0.0.1:9'
-    for ev, h in (('PreToolUse', hooks._browser_hold('s1')['hooks'][0]), ('PermissionRequest', hooks.safety_hold(dead, 'tok-1234567890')['hooks'][0])):
+    for ev, h in (('PreToolUse', hooks._browser_hold('s1')['hooks'][0]),):
         ask, _, down = h['command'].rpartition(' || ')
         assert '/api/hooks/claude/' in ask and h['onFailure'] == 'block'
         [url] = re.fullmatch(r'curl(?:\.exe)? -s "(file:///?[^"]+)"', down).groups()

@@ -136,41 +136,15 @@ def test_a_held_step_is_the_tasks_one_action_card_at_once_on_every_agent_kind(ki
 
 
 def test_claudes_own_ask_over_acp_is_answered_by_its_acp_permit_alone_never_a_second_card():
-    """Walk 35 (2026-11-30): a general chat over ACP carries Claude's PermissionRequest hook in its settings (hooks.general_settings), and Claude
-    fires it beside the adapter's request_permission for the same call (claude-agent-acp: whichever answers first). Every call of Taskuary's own
-    tools - find_tools, propose - already allowed by the ACP permit, was his "cli_safety_ask" card as well, and the turn paused on it. Over ACP
-    the permit is the one road: the hook steps aside, and a real safety ask is one card - the gate's."""
-    from taskuary import general, hooks, terminal as term
+    """Walk 35 (2026-11-30): a general chat over ACP carried Claude's PermissionRequest hook in its settings (hooks.general_settings), and Claude
+    fired it beside the adapter's request_permission for the same call (claude-agent-acp: whichever answers first) - a second road to his card,
+    kept quiet only by a step-aside. Every Claude run with hands is ACP now, so the permit is the one road: the settings a chat or a coding
+    session carries hold no PermissionRequest hook of ours that answers - only the event that it asked."""
+    from taskuary import hooks, terminal as term
     s = MemoryStore()
-    tid = s.create_task({'Title': 'Tidy the quarterly folder', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    with mock.patch.object(general, '_selected', return_value=('cli:claude', 'Claude', '')): sess = general.GeneralSession(s, tid)
-    term.SESSIONS[sess.sid] = sess
-    rm = 'rm -rf ~/Documents/quarterly'
-    asks = [('mcp__taskuary__find_tools', {'query': 'calendar'}), ('mcp__taskuary__propose', {'action': 'send_email'}), ('Bash', {'command': rm})]
-    hooked, real = {}, gate.answerer
-    def answerer(ctx, *a, **k):
-        permit = real(ctx, *a, **k)
-        def both(params):
-            for n, i in asks:          # ...Claude's own hook for the asks of this session, fired while the adapter asks us
-                th = threading.Thread(target=lambda n=n, i=i: hooked.__setitem__(n, hooks.safety(
-                    {'hook_event_name': 'PermissionRequest', 'tool_name': n, 'tool_input': i, 'session_id': ctx['sid']}, task=str(tid))), daemon=True)
-                th.start(); th.join(5)
-            return permit(params)
-        return both
-    done = threading.Event()
-    def no_to_each():               # ...his no on every card that waits, so a second card fails this test instead of hanging the turn
-        from taskuary import verdicts
-        while not done.wait(.05):
-            for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,)): verdicts.decide(s, r, 'reject')
-    threading.Thread(target=no_to_each, daemon=True).start()
-    try:
-        with mock.patch.object(gate, 'answerer', answerer), mock.patch.object(shellgate, 'trusted', return_value=''):
-            out, ev = run(profile(), env={'FAKE_ACP_ASK': rm}, store=s, task_id=tid)
-    finally: done.set(); term.SESSIONS.pop(sess.sid, None); sess.close()
-    assert hooked == {n: {} for n, _ in asks}, hooked
-    cards = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
-    assert len(cards) == 1 and json.loads(cards[0]['DraftText'])['action'] == 'shell_act' and rm in cards[0]['DraftText'], cards
-    assert [d['answer'] for k, _n, d in ev if k == 'permission'][0] == gate.HELD
+    for f in (hooks.general_settings(7, 'run1'), term.claude_theme_args(s, own='')[-1]):
+        asks = (json.loads(Path(f).read_text(encoding='utf-8'))['hooks'].get('PermissionRequest') or [])
+        assert all(h['command'].endswith(hooks.CLOSED_OK) and '/api/hooks/claude"' in h['command'] for g in asks for h in g['hooks']), asks
 
 
 def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_ends():

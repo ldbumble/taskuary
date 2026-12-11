@@ -1740,3 +1740,18 @@ def test_a_fill_into_a_box_the_page_makes_editable_says_what_it_holds_never_empt
     assert after('', 'Day four, done.').endswith(' - the box holds it') and not bg.failed(after('', 'Day four, done.'))
     assert after('', 'something else').endswith(' - the box holds "something else"')
     assert bg.failed(after('', '')), 'empty only where its text is empty too'
+
+
+def test_a_connected_networks_site_says_what_its_connection_carries_from_the_catalogue():
+    """The replay of his social-posts task: on x.com, connected, the agent was told the card carries "its picture or video" - X's connection
+    refuses any video, so a video for X had no road that worked. What a connection carries is the catalogue's one fact (connectorcatalog.carries),
+    said the same on its site as in its post tool."""
+    from taskuary import connectorcatalog as cat
+    s = MemoryStore()
+    for t in ('linkedin', 'x'):
+        c = s.get_connector_by_type(t)
+        s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Secret': 'stand-in',
+                          'ConfigJson': json.dumps({'member_name': 'Alex Doyle', 'author': 'urn:li:person:ALEX1', 'handle': 'alexdoyle'})}, 'owner')
+    on_li, on_x = bg.card_site(s, 'https://www.linkedin.com/feed/'), bg.card_site(s, 'https://x.com/home')
+    assert cat.carries(cat.action_for('linkedin_post'))[1:-1] in on_li and 'video' in on_li, on_li
+    assert cat.carries(cat.action_for('x_post'))[1:-1] in on_x and 'no video' in on_x, on_x

@@ -231,12 +231,11 @@ def _carded(url) -> dict | None:
     return c if c and c.get('actions') else None
 def _connected(store, url) -> str:
     "'' unless `url` is on the site of a service whose card is connected - then that fact: what goes there is its card's, and what the card carries."
-    from . import outbound
-    from .proposals import MEDIA
+    from . import connectorcatalog as cat, outbound
     if not (c := _carded(url)) or outbound.connect_fix(store, c['type']): return ''
-    press, tools = ', '.join(a['press'] for a in c['actions'] if a.get('press')), {a.get('tool') for a in c['actions']}
-    carries = ', with its picture or video' if tools & MEDIA else ''
-    return f"{c.get('title') or c['type']} is connected: what goes there is its card ({press}){carries}, done through the connection at the owner's press"
+    press = ', '.join(a['press'] for a in c['actions'] if a.get('press'))
+    carries = ' '.join(x for a in c['actions'] if (x := cat.carries(a)))          # ...as its post tool says it (connectorcatalog.carries)
+    return f"{c.get('title') or c['type']} is connected: what goes there is its card ({press}), done through the connection at the owner's press" + (f'; {carries[0].lower()}{carries[1:].rstrip(".")}' if carries else '')
 def card_site(store, url) -> str:
     "'' unless `url` is on the site of a service whose card is connected - then that fact, as the agent is told it for an act there."
     return f'{fact} - not this press on its site, which you may still open and read' if (fact := _connected(store, url)) else ''

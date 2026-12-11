@@ -47,3 +47,4 @@ Approve once the plan (i) asks the owner before §4 or drops it; (ii) names and 
 5-11 as build steps (markers + rewrite, left_on_signin, transcript replay, steer, '' wake / owed turn, screen judge) and 12's sentence;
 (iv) gives the PTY pane's hooks/disk readers an end. Locked rules 2, 3, 5, 6, 10 and tests/contract stay as they are.
 ## Commits on one-loop, read every 30 minutes
+- 05:04 UTC: no new commits since `73b8c48`.

@@ -294,15 +294,22 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
     raise ValueError(no_tool(name))
 
 SEARCH_PAGE = 'https://html.duckduckgo.com/html/?q='   # a results page that reads as text with no script and no sign-in
+HIPAA_NO_SEARCH = 'Not searched: this is a HIPAA profile and {why}, so the query went to no public search service; a web address is still read with web_fetch.'
 
 def search(store, tid: int, q: str, brain, system, fetch) -> str:
     """The model's OWN web search (llm `search`, each provider's own); a connected search card where the card has none or refuses it; and
     with neither, a search engine's plain results page read as web_fetch reads any page - never a failure handed back and no browser
     opened (the owner, 2026-11-20: a HIPAA AI card's every search came back "could not search the web"). ONE ROAD for this loop's
     web_search and the tool server's (agenttools: an API card's agent on its harness CLI): `system(card)` runs a search card, `fetch(url)` a page."""
+    # ...ON A HIPAA PROFILE THE GATEWAY'S OWN SEARCH OR NONE: a public search card or a results page would carry the query - his patients'
+    # words - to a hosted service (suggest.hipaa). Only the task's HIPAA AI card searches; without one the answer says nothing was sent
+    from . import harness, suggest
+    held, why = suggest.hipaa(store), 'the HIPAA AI gateway offers no web search'
+    if held and (harness._task_card(store, tid) or {}).get('Type') != 'hipaa_ai': brain, why = None, 'this task does not run on the HIPAA AI card'
     if callable(getattr(brain, 'search', None)):
         try: return _cut(brain.search(q))
-        except Exception as e: logger.info(f'webtools: task {tid} native search refused, trying a search card - {e}')
+        except Exception as e: why = f'the HIPAA AI gateway did not search ({str(e)[:120]})'; logger.info(f'webtools: task {tid} native search refused - {e}')
+    if held: return HIPAA_NO_SEARCH.format(why=why)
     cards = [c for c in store.list_connectors() if c['Type'] in SEARCHERS and c['Active'] and c.get('HasSecret')]
     if cards: return system({'type': cards[0]['Type'], 'connector_id': cards[0]['ConnectorId'], 'query': q})
     from urllib.parse import quote

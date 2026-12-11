@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { STILL, failLine, landed, outcomeOf, press, pressSteps, sure } from "../src/press.js";
+import { NO_ANSWER, STILL, failLine, landed, outcomeOf, press, pressSteps, sure } from "../src/press.js";
 import { DECIDE_TIMEOUT } from "../src/sendState.js";
 
 const SRC = new URL("../src/", import.meta.url), read = (f) => readFileSync(new URL(f, SRC), "utf8");
@@ -26,7 +26,10 @@ test("the server's answer is read one way", () => {
 
 test("no answer in time is never 'nothing was sent', and a press that never arrived says the server's sentence or that nothing was done", async () => {
   const slow = await press(api({ code: "ECONNABORTED" }), 7, { verb: "approve" });
-  assert.equal(slow.kind, "working"); assert.equal(failLine(slow, "posted"), STILL); assert.doesNotMatch(STILL, /nothing was|try again/i);
+  assert.equal(slow.kind, "working"); assert.equal(failLine(slow, "posted"), NO_ANSWER); assert.doesNotMatch(STILL + NO_ANSWER, /nothing was|try again/i);
+  // ..."Still going" is said only where the stored claim says the press runs - the row it was answered with - never on a timer's guess
+  assert.doesNotMatch(failLine(slow, "posted"), /still going/i, "no answer in time is no fact that it runs");
+  assert.equal(failLine(outcomeOf({ ok: false, working: true, view: { state: "pending" } })), NO_ANSWER, "a row that reads waiting is not running");
   const refused = await press(api({ response: { status: 409, data: { detail: "That draft is from an earlier session of the agent." } } }), 7, { verb: "approve" });
   assert.deepEqual([refused.kind, failLine(refused)], ["error", "That draft is from an earlier session of the agent."]);
   const down = await press(api(new Error("Network Error")), 7, { verb: "approve" });
@@ -48,14 +51,14 @@ test("a turn's held steps go together through the one decide door, and the step 
   assert.deepEqual([o.kind, o.why, a.calls[0].url, a.calls[0].opts.timeout], ["failed", "exit 1", "/api/reviews/4/decide", DECIDE_TIMEOUT * 3]);
   assert.deepEqual(a.calls[0].body, { final_text: null, note: null, verb: "approve", steps: [4, 5, 6] });
   assert.equal((await pressSteps(api({ ok: true, done: [{ review: 4 }], failed: null, left: [] }), [4], "approve")).kind, "ok");
-  assert.equal(failLine(await pressSteps(api({ code: "ETIMEDOUT" }), [4], "approve"), "run"), STILL);
+  assert.equal(failLine(await pressSteps(api({ code: "ETIMEDOUT" }), [4], "approve"), "run"), NO_ANSWER);
 });
 
 test("a road that reports what is thrown gets the answer, the line, or the request's own error", () => {
   assert.deepEqual(sure(outcomeOf({ ok: true, status: "approved" })), { ok: true, status: "approved" });
   assert.throws(() => sure(outcomeOf({ ok: false, already: true, send_error: "this one was already approved" })), /already approved/);
   assert.throws(() => sure(outcomeOf({ ok: true, send_error: "the reply was not sent" })), /the reply was not sent/);
-  assert.throws(() => sure(outcomeOf(null, { code: "ECONNABORTED" })), new RegExp(STILL.slice(0, 13)));
+  assert.throws(() => sure(outcomeOf(null, { code: "ECONNABORTED" })), new RegExp(NO_ANSWER.slice(0, 13)));
   const refusal = Object.assign(new Error("demo"), { response: { status: 403, data: { detail: "The demo does not send.", fix: { href: "#x", label: "Open" } } } });
   assert.throws(() => sure(outcomeOf(null, refusal)), (e) => e === refusal, "its reader knows a refusal's fix: the error itself, not a copy of its words");
 });

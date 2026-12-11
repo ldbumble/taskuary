@@ -45,8 +45,12 @@ export const afterPress = (o, verb) => (landed(o) || o.kind === "already" ? { bu
 export const landedSend = (data) => !!data?.ok && !data.send_error && (["approved", "edited", "sent"].includes(data.status) || !!data.sent || data.delivery === "sent");
 // what a card says under a press that did not land: the server's reason, else that nothing was `done` ("sent", "posted", "run") - and never
 // that while it is going, or may be (verdicts' claim: a second press of a running act or send does nothing)
+// ..."STILL GOING" ONLY WHERE ITS STORED CLAIM SAYS SO (gap-review-3, finding 6): the row the server answered with reads it running (its view
+// `pressed`); no answer in time is no fact about the act - said as what it is, never as a timer's guess that it runs
 export const STILL = "Still going - what comes of it shows on its card. Nothing runs twice.";
-export const failLine = (o, done = "done") => o.kind === "working" ? STILL : o.why || `It didn't go through - nothing was ${done}. Try again.`;
+export const NO_ANSWER = "No answer yet - what came of it shows on its card. Nothing runs twice.";
+export const runs = (o) => o?.data?.view?.state === "pressed";
+export const failLine = (o, done = "done") => o.kind === "working" ? (runs(o) ? STILL : NO_ANSWER) : o.why || `It didn't go through - nothing was ${done}. Try again.`;
 // ...for a road that reports what is thrown itself (the game's play, the walk's card): the answer, or the line as an error. A press that
 // never arrived throws what the request threw - its reader knows the demo's refusal and a fix the server offered
 export const sure = (o, done) => { if (o.kind === "error") throw o.thrown; if (o.kind !== "ok") throw new Error(failLine(o, done)); return o.data; };

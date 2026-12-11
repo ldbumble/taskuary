@@ -1755,12 +1755,13 @@ def on_goal(store, tid: int, told: str, typed: bool = False) -> str:
     what changed since, as it stands. Every road's later turn passes here (a chat's, an ACP coding session's, a line typed at a CLI's prompt -
     `typed`: one line, a newline is Enter there); a conversation said afresh is headed with it by its brief (prompt_parts, terminal.seed_text).
     Never on a stranger's task (its title is the stranger's words, origin.stranger_head) nor the Assistant's own chat."""
-    from .store import goal_line
+    from .store import goal_line, goal_of
     from . import origin
-    t = store.get_task(tid) or {}
+    t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
     g = goal_line(t) if told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger' else ''
-    if typed: g = ' '.join(g.split())
-    return told if not g or g in told else f"{g}{' ' if typed else chr(10) * 2}{told}"
+    if typed: g = flat(g)
+    # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
+    return told if not g or flat(goal_of(t)) in flat(told) else f"{g}{' ' if typed else chr(10) * 2}{told}"
 
 
 def _turn_only(store, tid: int, text: str) -> str:

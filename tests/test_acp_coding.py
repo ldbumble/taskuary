@@ -859,3 +859,11 @@ def test_taskuarys_own_no_that_ends_the_turn_goes_on_in_that_turn_never_as_his_s
     assert 'credential.helper' in said and "not the owner's" in said, said
     assert t.stop_reason != 'cancelled' and t.turns == 1
     assert not s._rows("SELECT * FROM waitroom WHERE TaskId=?", (tid,)), 'no line typed into the session after the turn'
+
+
+def test_its_first_turn_says_the_goal_once(world):
+    "Its seed is headed with the task's goal (terminal.seed_text) and is its first turn: the goal stood over it a second time (review 3)."
+    s, tid, repo = world
+    t = open_(s, tid, repo, seed=terminal.seed_text(s, tid, 'add a one-line comment to the top of totals.py')); assert idle(t)
+    said = next(x for k, x in t.history if k == 'said' and 'heard:' in x)
+    assert said.count('Comment the ledger totals') == 1 and 'heard: TASK TQ-' in said, said[:300]

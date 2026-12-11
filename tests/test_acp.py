@@ -207,7 +207,7 @@ class NothingElseChangesTests(unittest.TestCase):
         above its FIRST turn only, and a long conversation it compacted, or one resumed, kept no copy of them. Every road now carries them in
         its system channel on every call: Claude's system-prompt file (argv and the ACP adapter's options), Codex's developer instructions
         (argv, and CODEX_CONFIG on the ACP road) - and an AI card's agent, which runs on its Codex harness, the same."""
-        import tomllib
+        from taskuary.climodels import tomllib
         from taskuary import llm, general
         s = MemoryStore()
         s.save_doc('soul', '## Who\nAlex Doyle leads the finance office at Northwind; Ray Colton runs IT.', 't')

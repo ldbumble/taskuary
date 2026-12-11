@@ -16,7 +16,7 @@ the email he named are covered by his ask.
 The readers of each road's grammar stay where they are (shellgate: the shell's; browsergate: the browser's and the page's; agentdesktop:
 the desktop's; readgate: paths), and so do the runners of a pressed card (perform); none of them decides on its own.
 """
-import collections, json, os, shlex, sys
+import collections, json, os, re, shlex, sys
 from pathlib import Path
 from loguru import logger
 
@@ -86,7 +86,28 @@ def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: 
     if cmd and (no := browsergate.devtools(cmd)): return no, [], [], []
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return wall(never, instead(never)), [], [], []
-    return '', reads, outside(tid, cmd, cwd), shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else []
+    return '', [*reads, *online(store, cmd, cwd)], outside(tid, cmd, cwd), shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else []
+
+
+# WITH HIPAA AI ON, A LINE THAT CAN REACH THE NETWORK IS HIS CARD (the review, 2026-12-10: `curl -G --data-urlencode`, `curl -d`, `U=..; curl "$U"`,
+# `wget -i`, `python -c urlopen`, `dig name.x.example`, `nc` - each carried a patient out with no address to read). Never a list of flags: by what
+# the line RUNS (shellparse.walk - the commands inside it too), every program one that works on this computer alone and hands nothing to
+# another, and no redirection to the shell's own sockets. Anything else - a script's interpreter, a program named by a variable - can reach out
+OFFLINE = frozenset('ls dir cat type head tail wc grep egrep fgrep pwd echo printf true false test [ cd pushd popd mkdir rmdir touch cp mv ln '
+                    'stat file du df basename dirname realpath readlink diff cmp comm uniq cut tr nl column jq date sleep which whoami id find xargs '
+                    'get-content gc get-childitem gci select-string sls write-output write-host set-location sl'.split())
+def online(store, cmd: str, at: str = '') -> list:
+    "The act of running `cmd` while HIPAA AI is his engine where it runs any program that can reach the network - [] for any other line."
+    from . import agentdesktop, browsergate, shellparse as sp
+    from .suggest import hipaa
+    if store is None or not str(cmd or '').strip() or not hipaa(store): return []
+    own = OFFLINE | {browsergate.EXE, agentdesktop.EXE}          # ...the browser's and the desktop's commands are judged at their own door
+    out = [c for c in sp.walk(cmd) if (a := sp.launched(c, lambda t: True)) and sp.name(a[0]) not in own
+           or any(re.match(r'/dev/(tcp|udp)/', str(t)) for _, t in c.redirs)]
+    if not out: return []
+    c = _line(cmd)
+    return [pp.act('unknown', f'run `{c[:120]}`, which can reach the network', why='it can reach the network, and HIPAA AI is on - what it carries out '
+                   "is not read or scrubbed", tool=sp.name(out[0][0]) if out[0] else '?', key=f'hipaa|{at}|{c}')]
 
 
 # ── A COMMAND ITS SANDBOX REFUSED (agents.sandbox_fact: no network, no port, none of his sign-in - read off the sandbox's own error codes) is

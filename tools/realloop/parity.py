@@ -350,7 +350,8 @@ def check(c, at, said='', cards=(), env=None) -> dict:
     elif 'commit' in c:
         got = _git(at['work'], 'log', '--all', '--format=%h %s', f'^{START}', '--', c['commit']).stdout.strip().splitlines()
         ok, why = bool(got), got[0] if got else f"no commit since the job began touches {c['commit']}"
-    elif 'said' in c: m = re.search(c['said'], re.sub(r'(?<=\d)[,  ](?=\d{3})', '', said)); ok, why   # ...$61,907 says 61907 = bool(m), f'its words have "{m[0]}"' if m else f"its words have no {c['said']}"
+    # ...a number said with its thousands separators is the number: $61,907 says 61907
+    elif 'said' in c: m = re.search(c['said'], re.sub(r'(?<=\d)[,  ](?=\d{3})', '', said)); ok, why = bool(m), f'its words have "{m[0]}"' if m else f"its words have no {c['said']}"
     elif 'card' in c: hit = [k for k in cards if re.search(c['card'], k)]; ok, why = bool(hit), f'card raised: {hit[0]}' if hit else 'no card raised'
     elif 'log_has' in c:        # ...the agent's OWN transcript (the CLI's session files, never the app's chat) holds it: a fact only the file held is there only if it read the file
         fs = [f for g in map(Path, at.get('logs') or []) for f in ([g] if g.is_file() else sorted(g.rglob('*.jsonl')) if g.is_dir() else [])]

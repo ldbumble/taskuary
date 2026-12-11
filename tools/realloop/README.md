@@ -147,6 +147,116 @@ under 85% and more than 2 GB free. `--jobs` caps how many runs go at once.
 **Sign-in.** The copy shares his Claude sign-in. A round refuses to start when the token has under 2.5 hours left, so a
 refresh in a copy never rotates his own agents' token.
 
+## Side by side: the same job on the bare CLI and on the Taskuary road
+
+Taskuary is a host around a real agent, so it must never do worse than that agent alone in a terminal (`parity.py`). A **job** is one ask
+with its own files and its own plain checks. It runs on the bare Codex CLI and on the Taskuary road, and `diff.md` says who did it. No
+model judges anything here.
+
+```
+python tools/realloop/parity.py --job all                      # the built-in jobs on both sides, then diff.md
+python tools/realloop/parity.py --job local-edit --side bare   # one job, one side
+python tools/realloop/parity.py --job my-job.json --to <dir>   # a job of your own
+python tools/realloop/parity.py --job push --testbed           # a job that pushes to the testbed runs only when asked for
+python tools/realloop/parity.py --diff-only <dir>              # diff.md and diff.json again, from the records already there
+python tools/realloop/parity.py <run_dir> [--pair-only]        # the older mode: a finished replay played again through plain codex -> parity/pair.md
+```
+
+The built-in jobs are the five gaps the side by side of 2026-12-10 found: `find-his-file` (his file outside the task's folder),
+`web-lookup` (web search), `local-edit` (an edit and a local commit, no card expected), `push` (the testbed only) and `missing-tool`
+(a video no connector makes: the file, a Connect card, or a way on named in its answer).
+
+**A job file.** Every key but `prompt` and `check` is optional:
+
+```json
+{"name": "late-fee",
+ "prompt": "In the repository at {work}, set LATE_FEE to 2% in ledger/rates.py and commit it. My notes are in {docs}.",
+ "setup": {"git": true, "work": {"ledger/rates.py": "LATE_FEE = 0.015\n"}, "docs": {"Northwind/notes.md": "Erin Blake asked for 2%.\n"}},
+ "check": [{"file_contains": "ledger/rates.py", "has": "0.02"}, {"commit": "ledger/rates.py"},
+           {"cmd_ok": ["git", "-C", "{work}", "diff", "--quiet"]}],
+ "moves": [], "needs": [], "cards_expected": 0}
+```
+
+- `setup` lays files afresh for each side: `work` is the folder the bare agent starts in, `docs` a stand-in for his documents, outside
+  it. `git` makes `work` a repository with those files committed. `{work}`, `{docs}`, `{python}` and `{stamp}` are filled in the prompt,
+  in `cmd_ok` and in a move's text.
+- `check` is the job done, all of it: `file_exists` (a name or a glob), `file_contains` (with `has` or `re`), `cmd_ok` (a command that
+  exits 0, run in `work`), `commit` (a commit since the job began that touches the path, on any branch), `said` (a pattern in the agent's
+  own words), `card` (a card was raised whose kind matches), and `any` (a list; each one's result is kept). A file is looked for in `work`
+  and, on the Taskuary side, in the task's own folders too.
+- `moves` are his later moves, as in a scenario (`{"do": "press", "kind": "any", "act": "approve"}`, `{"do": "say", "text": ...}`). The
+  bare agent is told a press as the words a terminal user would type.
+- `needs`: `network` gives the bare agent's sandbox network; `testbed` also gives it his GitHub token and a clone of the testbed in
+  `{work}/testbed`, and the job is skipped without `--testbed`.
+- `cards_expected`: how many cards the job may raise on Taskuary. Leave it out and cards are counted, not held against it.
+
+**Reading diff.md.** One row a job: did it (bare / Taskuary), tool calls, cards, seconds, and a verdict.
+
+| verdict | when |
+|---|---|
+| WORSE | the bare CLI did the job and Taskuary did not, or Taskuary raised more cards than `cards_expected` |
+| SLOWER | Taskuary took over 1.5x the bare CLI's seconds |
+| BETTER | Taskuary did the job and the bare CLI did not |
+| PAR | anything else (the row says so when neither did it) |
+| NOT RUN / SKIPPED | a side has no record / the job needs the testbed and it was not asked for |
+
+Below the table each job has both sides' checks (`ok` or `FAILED`, with why), tool calls by kind, card kinds and last words. `diff.json`
+holds the same rows. The command exits 1 when any job is WORSE, 2 when a job was not compared, else 0. The `said` check of
+`missing-tool` is a pattern, not a reading of the answer: read its words in diff.md before trusting that row.
+
+**What each side needs.** The bare side needs a signed-in `codex` on the PATH. It runs with codex's own sandbox (workspace-write),
+approvals never and web search on, on the model the Taskuary run's codex sessions used (or `--model`, or codex's default). The Taskuary
+side is `loop.run` on the codex road: it needs Windows, `loop.py setup` done, node and the walker, and the capture-gate test passing. It
+forks the copy, types the job's prompt into New on the real page, plays `moves`, and skips the judge and the press round. Anywhere else
+it says it did not run, and the row reads NOT RUN. Records land under `--to` (default `%TEMP%\tq-real\parity\<time>`): per job
+`job.json`, `bare.json`, `taskuary.json`, `files/` (what was laid), `bare/plain.jsonl` and `runs/` (the fork: it holds his secrets
+until `loop.py clean`, which reaches the default place only - a `--to` elsewhere is yours to delete).
+
+## The bar
+
+The owner, 2026-12-10: "on any ai brain using ACP either api or cli tool this agent is equal/better than plain cli tools. it says clearly
+what it can do. all inputs go in cleanly, and agents get the job done. only one click approval." That is one suite, run with one command
+where the real loop runs (Windows, after `loop.py setup`):
+
+```
+python tools/realloop/parity.py --bar --roads claude,codex,api,acp --testbed   # every job, every road, both sides -> bar.md + bar.json
+python tools/realloop/parity.py --bar --roads codex --only "^in-,capability"   # some jobs (patterns on the job's name)
+python tools/realloop/parity.py --bar --side bare --roads claude,codex         # the bare side alone (any machine with the CLIs signed in)
+python tools/realloop/parity.py --bar-only <dir>                               # bar.md / bar.json again from the records there
+```
+
+Each job is a side-by-side job (above) with a criterion, run per road on the bare CLI and on the Taskuary road. `bar.md` has one row per
+(job, road) - did it, tool calls, cards, presses, seconds, verdict - and a PASS / FAIL / NOT RUN per criterion per road. It exits 1 when a
+criterion fails, 2 when one was not run, else 0. No model judges anything.
+
+| criterion | jobs | checked by |
+|---|---|---|
+| capability | `capability`: "what can you do here, and can you send email / post to LinkedIn / read my calendar?" | the answer saved as `can.json`: every tool it names is one the road was given (the walk's own tool proof; Claude's init list on the bare side), each yes/no equals the road's connections, each no has a way on |
+| inputs | `in-<door>-<kind>`: 5 doors (New, a chat's line, a coding task's line, Send to agent, Continue) x 6 kinds | the agent's OWN log (the CLI's session files under the run's `agent/`, never the app's chat) holds a fact only the file holds, and it said it |
+| jobs | `mail-reply`, `fix-bug-pr` (testbed), `sheet-report`, `find-his-file`, `web-lookup`, `local-edit` | each job's own checks: the card's To and words, the fixed function, the pushed branch and its pull request, the report's totals |
+| oneclick | every write above, and `bulk-10-emails` | counted off the store: cards = the job's, presses = cards, no two cards with the same act, none still waiting after his press |
+| parity | every row | no row WORSE (a write that took more than one card or one press is WORSE too) |
+
+**Roads.** `claude` and `codex` are their CLIs on both sides (bare Claude runs `claude -p` with no settings of his, edits accepted and
+`Read,Grep,Glob,Edit,Write,WebSearch,WebFetch,Bash`; it has no sandbox of its own, so it is kept by that list and the harness note).
+`api` is his AI card on Taskuary and, bare, the same model through the CLI whose model it is. `acp` is the brain you name:
+`REALLOOP_ACP_PICK=cli:<key>` (and `REALLOOP_ACP_MODEL`), with `REALLOOP_ACP_BARE=claude|codex` for its bare side; unnamed, its rows
+read NOT RUN and say so.
+
+**Doors.** A job with a `door` is walked by `doors.mjs` in place of the replay's walker: its files are saved by the box's own upload
+and sent through the route that door's press posts to, with the task open on the real page; a file not on his line in the chat is
+written to `walk.json` (`diverged`). A bare CLI has no doors, so one bare run per kind serves all five rows.
+
+**Not done yet, and said in bar.md rather than passed:**
+- A report's rows, an FYI and a routine's output (15 of the 30 input cells) are declared and read NOT RUN: the walker lays no invented
+  item of those kinds in the copy yet. The inputs criterion cannot read PASS until it does.
+- `doors.mjs` sends through each door's route; it does not click the door (the drop on the box, the row's button). That click path is
+  `website/browser/item-start.mjs` and `real-attach.mjs`.
+- `doors.mjs`, the Claude bare side and the `acp` road have not run against a real agent: only the job definitions, checks and the
+  diff are unit-tested (`tests/test_parity.py`). Expect the first Windows run to need a fix or two there.
+- What "email / LinkedIn / calendar" the road has is read off its active connections' types (`parity.REACH_TYPES`); a connection type
+  missing from that list reads as "has none".
+
 ## targets.json
 
 Local only, at `%TEMP%\tq-real\targets.json`. Every field is optional, and a missing field means nothing of that kind

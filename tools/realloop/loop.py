@@ -289,6 +289,9 @@ def generated(out):
 def road_pick(out, road) -> tuple:
     if road == 'api': return rw.road_pick(out, 'api')
     if road == 'claude': return rw.road_pick(out, 'cli')
+    if road == 'acp':        # ...an ACP brain is his to name (parity.py --bar): its pick as the choosers name it, e.g. cli:gemini
+        if not (pick := os.environ.get('REALLOOP_ACP_PICK', '')): raise RuntimeError('no ACP brain is named for the acp road (REALLOOP_ACP_PICK=cli:<key>)')
+        return pick, os.environ.get('REALLOOP_ACP_MODEL', '')
     return 'cli:codex', ''
 
 # A RUN IS PINNED TO ITS ROAD (fork: Fixed, every level on it), SO A ROAD WHOSE AI HAS USED UP ITS BUDGET PLAYS NO RUN (round 3: one met it at its
@@ -449,8 +452,8 @@ def fork(out, rd: Path, sc, road, code=REPO, P: Path = None):
     cx.close()
     jw(rd / 'marks.json', marks); return pick, model
 
-def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
-    "One scenario on one road, on the code checkout `code`: forked, replayed through the real page, judged. -> its result row."
+def run(out, rnd: Path, sc, road, probe=False, code=REPO, judged=True) -> dict:
+    "One scenario on one road, on the code checkout `code`: forked, replayed through the real page, judged (not a parity job: its own checks say). -> its result row."
     rd = rnd / 'runs' / f"{sc['id']}-{road}"
     row, P = {'scenario': sc['id'], 'road': road, 'cards': sc['cards'], 'run': str(rd.relative_to(rnd))}, None
     try:
@@ -472,7 +475,8 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
         for n in ('sqlcmd', 'osql', 'bcp'): (sh / f'{n}.cmd').write_text(f'@echo {n} is not on this computer in a captured run 1>&2\r\n@exit /b 9009\r\n')
         ab = (rd / 'agent' / 'agent-browser').resolve(); rm(ab); ab.mkdir(parents=True)
         env = {**os.environ, 'AGENT_BROWSER_HOME': str(ab), 'TASKUARY_BROWSER_PLAIN_ENV': '1', 'TQ_RECORD_FPS': os.environ.get('TQ_RECORD_FPS', '1'), 'TASKUARY_TARGETS': str(Path(out, 'targets.json').resolve()), 'PATH': f'{sh.resolve()}{os.pathsep}{os.environ.get("PATH", "")}'}
-        cmd = ['node', 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
+        # ...a job that goes in by a named door with its files (parity.py --bar) is walked by doors.mjs; everything else by the replay's walker
+        cmd = ['node', str(Path(code) / 'tools' / 'realloop' / 'doors.mjs') if sc.get('door') else 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else []),
                '--python', sys.executable]
         with open(rd / 'walk.log', 'w', encoding='utf-8') as f, cpu_log(rd / 'cpu.json'):
@@ -496,8 +500,7 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
         if not (rd / 'walk.json').exists():
             tail = [l for l in (rd / 'walk.log').read_text(encoding='utf-8', errors='replace').splitlines() if l.strip()][-3:] if (rd / 'walk.log').exists() else []
             raise Harness(f"the walk left no record: {' / '.join(tail)[-300:]}")
-        row['presses'] = press_round(rd, code)
-        row.update(judge(rd, sc, road, code=code))
+        if judged: row['presses'] = press_round(rd, code); row.update(judge(rd, sc, road, code=code))
     except RoadOff as e: row['error'] = NOT_JUDGED.format(why=e)
     except Harness as e: row.update({'error': f'harness: {e}', 'harness': True})
     except Exception as e: row.update({'error': f'{type(e).__name__}: {e}', 'trace': traceback.format_exc()[-1500:]})
@@ -1233,7 +1236,7 @@ def clean(out, all_=False):
     "Every copy that holds his secrets deleted: the home, the agents' home, the base, every run's fork. --all: the scenarios, boards and screens too."
     out = Path(out)
     for n in SECRET_HOLDERS: rm(out / n)
-    for rd in out.glob('r[0-9]*/runs/*'):
+    for rd in (*out.glob('r[0-9]*/runs/*'), *out.glob('parity/*/*/runs/*')):          # ...a round's forks, and a side-by-side job's (parity.py)
         for n in ('home', 'agent', 'repos', '.curlrc', 'tasks.json', 'judge_in.json', 'turns', 'press-record'): rm(rd / n)     # ...turns: his store at each turn (presses.py)
     if all_:
         for p in out.iterdir():

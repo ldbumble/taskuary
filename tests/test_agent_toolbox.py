@@ -1520,8 +1520,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def test_what_a_posts_words_say_about_him_rests_on_his_memory_a_message_or_a_file_it_opened(self):
         """The replays, 2026-12-09: drafting posts in his voice the agent wrote "I run IT" from nothing it was given, and wrote about a video it
         never opened. Which words are a claim about him is the agent's to say (`sources`); what each rests on is read off records: a line of his
-        memory or a message of this task backs it, one resting on nothing is kept and drawn unbacked on the card, and a file no tool call of its
-        own opened on this task is refused with the fix - opened, the same call raises the card."""
+        memory or a message of this task backs it, one resting on nothing is kept and drawn unbacked on the card - a file no tool call of its
+        own opened on this task too, never refused (audit-in-the-way, deletion 4) - and opened, the same claim is backed."""
         from taskuary import card, memory
         memory.remember(self.s, 'I lead operations at Northwind', 'my role')
         said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='I lead operations at Northwind, and I run IT. Our launch video is out.',
@@ -1538,7 +1538,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertEqual([x['backed'] for x in card.sources_of(self.s, self.tid, [{'claim': 'the uplift', 'on': f'm{self.mid}'}])], [True])
         video = {'claim': 'the launch video shows the new ledger', 'on': 'launch/launch-video.mp4'}
         said, err = tool(self.tid, 'propose', kind='post', network='x', text='Watch the new ledger in our launch video.', sources=[video])
-        self.assertTrue(err); self.assertIn('launch/launch-video.mp4', said); self.assertIn('open it', said); self.assertEqual(len(self.cards()), 1)
+        self.assertFalse(err, said); self.assertEqual(card.view(self.s, self.cards()[-1])['unbacked'], [video['claim']])
+        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
         self.s._exec("INSERT INTO chatlog (TaskId, Key, Kind, At, Body) VALUES (?,?,?,?,?)", (self.tid, 's:t:r1', 'step', 1.0, json.dumps(
             {'k': 'tool', 'name': 'Read', 'file': '/work/tq/launch/launch-video.mp4', 'status': 'completed'})))
         said, err = tool(self.tid, 'propose', kind='post', network='x', text='Watch the new ledger in our launch video.', sources=[video])

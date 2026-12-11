@@ -683,8 +683,8 @@ def then_of(c) -> str:
 # WHAT A CARD'S WORDS SAY ABOUT HIM RESTS ON SOMETHING HE CAN SEE (the replays, 2026-12-09: drafting posts in his voice, the agent wrote "I run IT"
 # from nothing it was given, and wrote of a video it never opened). Which words are a claim about him is the agent's to say, in the call's own
 # `sources`; what each rests on is read here off records: a message on this task, a line of what it was handed about him (memory.of_task, SOUL,
-# JOB, About you), or a file its own tool calls on this task opened (the chat's steps). One resting on nothing is kept unbacked, drawn so on
-# the card; a file it never opened is refused, with the fix.
+# JOB, About you), or a file its own tool calls on this task opened (the chat's steps). One resting on nothing - a file it never opened
+# included - is kept unbacked, drawn so on the card; never refused.
 _MID = re.compile(r'\[?m(\d+)\]?', re.I)
 _PATHY = re.compile(r'[/\\]|\.\w{1,5}$')
 def _flat(x) -> str: return ' '.join(str(x or '').split()).casefold()
@@ -711,8 +711,7 @@ def fact(store, rid, *lines) -> dict:
     if (add := [w for w in ls if w not in was]): store.update_review_reason(rid, was + ''.join(FACT + w for w in add))
     return {'on_card': ls}
 def sources_of(store, tid, given) -> list:
-    """[{claim, on, backed}] of a card call's `sources`, each checked against the records - ValueError (the fix) for a file not opened here."""
-    from .agenttools import refusal
+    """[{claim, on, backed}] of a card call's `sources`, each checked against the records - a file not opened here is unbacked."""
     from .brief import background
     from . import memory
     items = [x if isinstance(x, dict) else {'claim': x} for x in (given if isinstance(given, list) else [given] if given else [])]
@@ -724,10 +723,7 @@ def sources_of(store, tid, given) -> list:
         elif on and _PATHY.search(on):
             seen = opened(store, tid) if seen is None else seen
             f, ps = on.replace('\\', '/').rstrip('/'), {t.rstrip('/') for p in seen for t in re.split(r'[\s"\'<>|;]+', p.replace('\\', '/')) if t}
-            if not any(t == f or t.endswith('/' + f) or ('/' in t or '.' in t) and f.endswith('/' + t) for t in ps):
-                raise ValueError(refusal(f'`sources` rests "{claim[:80]}" on {on}, which no tool call of yours opened on this task - nothing was raised',
-                                         'open it and read it, then raise the card again - or leave that claim out of the words'))
-            backed = True
+            backed = any(t == f or t.endswith('/' + f) or ('/' in t or '.' in t) and f.endswith('/' + t) for t in ps)
         else:
             known = _flat(memory.of_task(store, tid) + '\n' + background(store)) if known is None else known
             backed = bool(on) and _flat(on) in known

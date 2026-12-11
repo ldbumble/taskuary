@@ -58,3 +58,32 @@ The owner's written OKs, 2026-12-10: "yes remove the visible passed. Don't care.
   `test_agent_lights::test_a_wake_starts_one_turn_per_answer` red alone too). This branch: the full suite did NOT finish in the time
   (11078 of 18070 run); every red in that part but the three above passed alone or is red on card-row. The invariants file was not run
   twice whole on the final head: before the last rebase it ran 60 of 62 green (seeds 3 and 58 red, both red on card-row's loaded run).
+
+## REVIEW-3 FIXED (gap-review-3's findings 3 and 4 and its "Second roads" line, 2026-12-11) - in part; what is not done is said below
+- **Finding 3, `test_scenario[w-cli]`**: a mail that came in under a waiting card was steered mid-turn into the turn his Send let go on, so the
+  card that turn then raised stood in the turn before his Send. `general.to_agent` owes it one turn where `events.came_under` holds (4d04b89).
+- **Finding 3, `[a_check_back]`**: the wake a check-back begins ran on a second thread, so `fire` returned before its turn read `starting`.
+  `fire` is on its own thread already (`due`): it waits for the wake it began (`follow_up(wait=)`), no road of its own (f6bf6d8).
+- **Finding 3, `test_reopened_conversation`**: the each-new-mail-once test wakes the conversation through `to_agent` and reads the prompt said
+  afresh; it no longer asserts the deleted brief's "NEW SINCE YOUR LAST TURN" heading, which no road writes now (7e55375) - his eye, below.
+- **Finding 4, the failure lines**: one function, `general.event_in`, is how a mail, an owed turn, a fold and a check-back reach the one road;
+  where it raises, `blackboard.record_failure` says "Couldn't start: <why>. Start tries again ..." once and keeps the row failed, Start lit.
+  A fold's and an owed turn's failure were said nowhere; the check-back's own "could not wake the agent" line is gone onto it (f6bf6d8).
+  The lines that only repeat the chat stay removed, and the 3-second burst wait stays removed.
+- **Finding 4, the owed row**: a turn that ends at a waiting card keeps the turn it owes (`ingest.queued_turn` answers `queued` under a card or a
+  question); after his Dismiss the mail is still owed and the queue's next look hands it on once. Tested through the decide route (d7ebbdc).
+- **Second roads - NOT done**: `ingest._start_general` and `ingest._hand_to_agent` -> `terminal.say_to_task` still stand beside `to_agent`.
+  `say_to_task` has two more callers (ci.py, server.py) and its own stranger hold, files and audit; `_start_general` is the unattended first
+  start with its own gates and failure count. Neither was folded in the time; no function was deleted. Only `checkback.py`'s line was folded.
+- **Not done / open**: the "session ended" and "coding session ended" lines of the old pass roads were not restored one by one - a live chat that
+  cannot be told still says its own "The agent could not be told ... open the task and tell it." (`general._next_turn`, on card-row too), a
+  second failure line beside `record_failure`'s. Nothing drains the queue at his Dismiss itself: the kept row runs at the next drain (a turn's
+  end, a freed slot, startup). What Start does on a failed row that is a turn owed was not walked. No on-screen recording was watched.
+- **Needs the owner's word**: a conversation said afresh for a mail names it in SOURCE MATERIAL only (once); "NEW SINCE YOUR LAST TURN" is no
+  longer in that prompt. A check-back that cannot wake its agent reads "Couldn't start: ..." with Start lit (as the earlier note said).
+- **Runs** (4 cores shared; the invariants ran beside another suite of mine): `tests/contract` + `test_contract_lock.py` 1071 passed, 1 skipped.
+  `test_card_invariants.py` alone-in-its-process: 58 passed, 4 failed (seeds 3, 12, 36, 58); 12, 36 and 58 pass rerun alone, seed 3 fails
+  alone too (I4, the review's baseline red on card-row - not rerun on card-row here). `test_carry_on`, `test_kept_under_a_card`,
+  `test_reopened_conversation`, `test_road_conformance`: 104 passed, 1 skipped, 2 xfailed. `test_audit_scenarios`,
+  `test_agent_answers_and_reminders`, `test_blackboard`: 102 passed, 10 skipped. `test_chat_says_type_to_carry_on`, `test_dispatch_retries`,
+  `test_auto_start`, `test_why_not_started`: 73 passed. No full `tests/` run; website/src unchanged, so no website suite or build.

@@ -4460,7 +4460,7 @@
             {
               "key": "image",
               "as": "media",
-              "label": "Picture",
+              "label": "Picture or video",
               "type": "image",
               "agent": true,
               "video": true

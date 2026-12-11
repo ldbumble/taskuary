@@ -1114,11 +1114,13 @@ def left_on_signin(store, tid: int, sid: str) -> bool:
     "we are trying to post to twitter but the browser is asking about linkedin"): one thing is asked of him at a time, and what his browser
     pane shows belongs to the card on his screen - an agent that needs the page signed in hands it over itself (hand_over)."""
     from . import card, signin
-    from .browsergate import card_first, held
+    from .browsergate import _connected, card_first, held
     # ...NOR A SIGN-IN HAND-OFF REFUSES (card_first: a service Taskuary reads itself, a card that comes first - his live task, 2026-12-08: a merged
-    # fix's turn ended on github.com's login, and "Sign in to github.com" was put to him with GitHub connected)
+    # fix's turn ended on github.com's login, and "Sign in to github.com" was put to him with GitHub connected), NOR OF A CONNECTED SERVICE AT
+    # ALL (the adversary round: LinkedIn connected, a turn ended on its login): only the agent hands its sign-in over, where reading needs it
     return bool(not handing(store, tid) and signin.on_signin_page(sid) and not signin.set_aside(store, tid, sid) and not held(store, tid, sid)
-                and not card.waiting(store, tid, asks=False, trust=False) and not card_first(store, tid, signin_url(sid)[1]))
+                and not card.waiting(store, tid, asks=False, trust=False) and not card_first(store, tid, url := signin_url(sid)[1])
+                and not _connected(store, url))
 
 
 def signin_url(sid) -> tuple:

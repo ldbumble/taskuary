@@ -178,6 +178,10 @@ def _media() -> frozenset:
     from .connectorcatalog import action_for
     return frozenset(t for t in POSTS if any(f['type'] == 'image' for f in (action_for(t) or {}).get('fields') or ()))
 MEDIA = _media()
+def network_carries() -> str:
+    "What each network's post carries, by its card (connectorcatalog.carries) - propose's `media` says it where the agent chooses."
+    from .connectorcatalog import action_for, carries
+    return '; '.join(f"{t.removesuffix('_post')}: {c[8].lower()}{c[9:].rstrip('.')}" for t in POSTS if (c := carries(action_for(t) or {})))
 
 
 def is_post(p: dict) -> bool: return (p or {}).get('action') == 'run_tool' and (p or {}).get('type') in POSTS

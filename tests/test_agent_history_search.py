@@ -420,6 +420,18 @@ class TheMailboxReadTests(unittest.TestCase):
                     'https://www.linkedin.com/uas/login', 'https://mail.google.com/mail/'):
             self.assertEqual(browsergate.read_card(s, tid, url), '', url)
 
+    def test_a_turn_left_on_the_sign_in_of_a_connected_service_with_no_read_tool_puts_nothing_to_him(self):
+        """The adversary round: LinkedIn connected (a post card, no read tool), a Codex turn ended on its login page, and "Sign in to
+        linkedin.com" was put to him - Taskuary choosing for the agent. A connected service's sign-in is the agent's to hand over, never raised."""
+        from taskuary import browsergate, browserview, outbound, signin
+        s, tid, _ = outlook_world()
+        page = 'https://www.linkedin.com/uas/login'
+        with mock.patch.object(signin, 'on_signin_page', return_value=True), mock.patch.object(signin, 'set_aside', return_value=False), \
+             mock.patch.object(browsergate, 'held', return_value=[]), mock.patch.object(browserview, 'state', return_value={'open': True, 'url': page}), \
+             mock.patch.object(outbound, 'connect_fix', return_value=None):
+            self.assertEqual(browsergate.read_card(s, tid, page), '')
+            self.assertFalse(browserview.left_on_signin(s, tid, 'run1'))
+
     def test_a_turn_left_on_the_sign_in_of_a_connected_code_host_puts_nothing_to_him(self):
         """His live task, 2026-12-08, an invented repo here: a coding agent merged its fix and verified the deploy, its browser left on
         github.com's login after it tried a private repo's page - and Taskuary raised "Sign in to github.com" at its turn end, with his GitHub

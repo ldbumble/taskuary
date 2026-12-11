@@ -216,6 +216,18 @@ class TheBrowserTool(unittest.TestCase):
             said = agenttools.call(s, tid, 'browser', {'act': 'open', 'url': 'https://mill.vendor.example', 'tab': True}, {})
         self.assertEqual(seen, [('browser_open', {'act': 'open', 'url': 'https://mill.vendor.example'})]); self.assertTrue(said.startswith(agenttools.DONE), said)
 
+    def test_an_open_of_a_connected_services_site_says_it_is_connected_beside_the_page(self):
+        """The adversary round: LinkedIn connected, the agent opened linkedin.com and stopped at its sign-in - that it was connected, and what
+        its post carries, reached it only in a refusal after it chose. The open says it, deterministically, beside the page; another site, nothing."""
+        from taskuary import agenttools, outbound, workerstate as ws
+        s = MemoryStore(); tid = s.create_task({'Title': 'Post the ledger launch', 'Kind': 'general'}, 'owner')
+        with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run1')), mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': True}), \
+             mock.patch.object(outbound, 'connect_fix', return_value=None), mock.patch.object(webtools, '_browser', lambda st, t, sid, name, a: 'PAGE ' + a['url']):
+            li = agenttools.call(s, tid, 'browser', {'act': 'open', 'url': 'https://www.linkedin.com/feed/'}, {})
+            other = agenttools.call(s, tid, 'browser', {'act': 'open', 'url': 'https://mill.vendor.example'}, {})
+        self.assertIn('LinkedIn is connected', li); self.assertIn('PAGE https://www.linkedin.com/feed/', li)
+        self.assertNotIn('connected', other)
+
     def test_a_browser_that_closed_under_its_task_opens_again_on_its_last_page_before_any_act(self):
         """The HIPAA AI eval round (a registration, a restart between its Submit card and his press): the press ran, its agent was woken in a new
         session, and its read answered "this task's browser has no page open" - its last call a failure. A browser that closed under its task

@@ -529,3 +529,13 @@ def test_a_post_card_names_its_network_in_his_words():
     import json
     p = json.loads(s.get_review(out['ReviewId'] if isinstance(out, dict) and 'ReviewId' in out else s._rows("SELECT ReviewId FROM review")[0]['ReviewId'])['DraftText'])
     assert p['network'] == 'X' and proposals.tool_words(s, p).lower().startswith('post to x')
+
+
+def test_propose_says_per_network_what_its_post_carries_where_the_agent_chooses():
+    """The adversary round: the one tool that posts LinkedIn video labelled its field "Picture", and propose's `media` said nothing per network
+    - what each carried reached the agent only after it chose. Said from the one catalogue, on the field it fills."""
+    from taskuary import agenttools
+    from taskuary.connectorcatalog import action_for
+    media = agenttools.TOOLS['propose'][2]['properties']['media']['description']
+    assert 'linkedin: text up to 3000 characters and one picture or video' in media and 'x: text up to 280 characters' in media, media
+    assert next(f for f in action_for('linkedin_post')['fields'] if f['key'] == 'image')['label'] == 'Picture or video'

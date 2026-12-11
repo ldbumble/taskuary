@@ -127,13 +127,16 @@ def _late(sid: str, act: str, secs: float) -> str:
 def _acted(store, tid: int, sid: str, act: str, a: dict) -> str:
     from . import browsergate as bg
     page = lambda: _tried(lambda: _look(sid, {}))[0]
+    # ...AN OPEN OF A CONNECTED SERVICE'S SITE SAYS SO, BESIDE THE PAGE (the adversary round: an agent opened linkedin.com, LinkedIn connected,
+    # and stopped at its sign-in - the fact reached it only in a refusal after it chose): the fact at the moment of choice, never a veto
+    fact = f'{f}.\n' if act == 'open' and (f := bg._connected(store, a.get('url'))) else ''
     if act in ('open', 'read', 'signup', 'screenshot') and not (act == 'open' and a.get('tab')):
         out, why = _tried(lambda: _browser(store, tid, sid, f"browser_{'look' if act == 'read' else act}", a))
         if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
-        return answer(done={'open': 'Opened it. The page now:\n', 'read': '', 'signup': '', 'screenshot': ''}[act] + out)
+        return answer(done={'open': f'Opened it. {fact}The page now:\n', 'read': '', 'signup': '', 'screenshot': ''}[act] + out)
     if act == 'open':
         out, why = _tried(lambda: _browser(store, tid, sid, 'browser_tab', a))
-        return answer(not_done=_not_done(why)[0], next=_not_done(why)[1]) if why else answer(done=f'{bg.did_of(out) or "Opened a new tab"}. The page now:\n{page()}')
+        return answer(not_done=_not_done(why)[0], next=_not_done(why)[1]) if why else answer(done=f'{bg.did_of(out) or "Opened a new tab"}. {fact}The page now:\n{page()}')
     if act == 'fill':
         fs = [f for f in a.get('fields') or [] if isinstance(f, dict)]
         if not fs: raise ValueError('`fields` holds no {ref, text} - nothing was typed')

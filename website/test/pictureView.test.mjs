@@ -86,9 +86,9 @@ test("a press on a picture the turn handed over opens the one viewer with that p
 test("a press on a post card's picture opens it in the card's viewer", async () => {
   const { ReviewCard } = await ESB(`export { ReviewCard } from "./src/Artifact.jsx";`, { ...BASE, ...ICONS,
     "./PassedCard.jsx": "export const PressedButton = 'PressedButton', KeptPresses = 'KeptPresses', keptRow = (x) => x || [], tookOf = () => null;", "./AgentSummary.jsx": "export const PromptBox = 'PromptBox';",
-    "./ui.jsx": "export const CcRow = 'CcRow', DraftField = 'DraftField', ToRow = 'ToRow';", "./pressable.js": "export const FOCUS_RING = {}, pressable = () => ({});",
+    "./ui.jsx": "export const CcRow = 'CcRow', DraftField = 'DraftField', ToRow = 'ToRow', TINT = '';", "./pressable.js": "export const FOCUS_RING = {}, pressable = () => ({});",
     "./md.jsx": "export const MdLine = 'MdLine';",
-    "./textDiff.js": "export const changeMarks = () => [], hasChange = () => false, lengthSaid = () => '', wordDiff = () => [], keptHead = () => '';" });
+    "./textDiff.js": "export const changeSaid = () => '', lengthSaid = () => '', sentenceChange = () => ({ was: [], now: [] }), tints = () => [];" });
   const seen = [], f = pic("expense-tools.png");
   slots = []; at = 0;
   const tree = expand(ReviewCard({ id: 1, kind: "post", fields: [{ key: "image", type: "picture", value: f.path, file: f }], onView: (x) => seen.push(x) }));

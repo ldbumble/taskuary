@@ -10,7 +10,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import attachtext, channels, context, ingest, knowledge, responder
+from taskuary import attachtext, channels, context, ingest, knowledge
 from taskuary.store import MemoryStore
 
 KEY = 'AKIA' + 'IOSFODNN7EXAMPLE'
@@ -209,14 +209,6 @@ def _task(s, files):
     s.add_message({'TaskId': tid, 'Channel': 'email', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@vendor.example', 'ConversationId': 'c-1',
                    'Subject': 'Renewal', 'SentAt': '2026-10-19 11:00:00', 'BodyText': 'Following up.', 'Status': 'routed'})
     return tid, mid
-
-
-def test_the_drafter_can_quote_the_clause():
-    s, seen = MemoryStore(), {}
-    tid, _ = _task(s, [item('msa.docx', CONTRACT)])
-    responder.draft_reply(s, tid, llm=lambda system, user, **k: (seen.update(user=user), 'Yes - 60 days notice.')[1])
-    assert 'Clause 7.2: Either party may terminate on 60 days written notice.' in seen['user']
-
 
 
 def test_the_agent_context_carries_the_text_beside_the_path():

@@ -135,11 +135,10 @@ class FyiHandfulTests(unittest.TestCase):
         with quiet(), mock.patch.object(concierge, 'brain', return_value=None): card = concierge.surface(s)['item']
         first = card['items'][0]
         # ...Reply is his line to the entry's task agent, which writes the reply and raises its card (the owner, 2026-11-27): no side writer drafts it
-        with mock.patch.object(server, 'store', s), quiet(), mock.patch('taskuary.responder.draft_for_message') as wrote, \
-             mock.patch('taskuary.general.to_agent', return_value='woke') as asked, mock.patch('taskuary.outbound.reply_to_message') as send:
+        with mock.patch.object(server, 'store', s), quiet(), mock.patch('taskuary.general.to_agent', return_value='woke') as asked, mock.patch('taskuary.outbound.reply_to_message') as send:
             r = client(s).post(f"/api/messages/{first['mid']}/reply", json={'draft': True}).json()
         self.assertTrue(r['asked']); self.assertEqual(asked.call_args.args[1], r['taskId'])
-        wrote.assert_not_called(); send.assert_not_called()
+        send.assert_not_called()
         self.assertEqual({s.funnel_states().get(i['key'], {}).get('Status') for i in card['items']}, {None})
 
 

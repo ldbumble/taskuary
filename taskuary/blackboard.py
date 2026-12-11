@@ -510,8 +510,8 @@ def drain(store):
             # assistant the owner opened meanwhile takes it next - only a coding session already open makes it moot
             if t.get('Status') not in ('open', 'in_progress', *(('waiting',) if q.get('Turn') else ())) or (_occupied(q['TaskId']) and not (q.get('Turn') and general.handles(t))):
                 store.clear_dispatch(q['TaskId']); continue
-            # ...A TRY AGAIN THE AI OWES (general.queue_retry) runs in its own thread, its row kept until a turn answers
-            if q.get('Turn') == general.RETRY_TURN: general.retry_turn(store, q['TaskId']); continue
+            # ...A CHAT'S START THAT WAITED ON HIS SETUP (general.queue_retry) runs in its own thread, its row kept until a turn answers
+            if q.get('Turn') == general.SETUP_TURN: general.retry_turn(store, q['TaskId']); continue
             # ...and every other start runs on its own thread too: the drain waits only until it is at work (or done), then fills the next slot
             tid, done, said = q['TaskId'], threading.Event(), [False]
             _STARTING.add(tid)

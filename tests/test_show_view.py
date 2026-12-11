@@ -352,7 +352,6 @@ def test_every_show_tool_carries_the_one_sentence_on_showing_what_it_makes():
     from taskuary import selfclose
     assert selfclose.SHOW_WHAT in agenttools.TOOLS['show'][1], 'the tool a CLI session is handed'
     assert selfclose.SHOW_WHAT in agenttools.rpc({'id': 1, 'method': 'initialize'}, None)['result']['instructions'], 'what a CLI session is told'
-    assert selfclose.SHOW_WHAT in selfclose.SHOW_LINE, 'the line a chat with no tool reads'
 
 
 def test_a_query_saved_as_a_file_is_shown_as_text_by_its_bytes():

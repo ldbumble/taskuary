@@ -38,8 +38,7 @@ SENT = {'channel': 'email', 'to': ['dana@vendor.example'], 'cc': []}
 
 class InterruptTests(unittest.TestCase):
     def approve(self, s, rid, text):
-        with mock.patch.object(server, 'store', s), mock.patch('taskuary.responder.draft_reply', return_value='Both months are attached.'), \
-             mock.patch('taskuary.outbound.reply_to_message', return_value=SENT) as send:
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.outbound.reply_to_message', return_value=SENT) as send:
             data = TestClient(server.app).post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': text, 'note': None}).json()
         return data, send
 
@@ -49,9 +48,7 @@ class InterruptTests(unittest.TestCase):
         message it answers and his own words stand, and what is written for what arrived is a new card."""
         s = MemoryStore(); tid, first, rid = thread(s)
         later = arrives(s, tid)
-        with mock.patch('taskuary.responder.draft_for_review', side_effect=AssertionError('a side model drafted inside his press')), \
-             mock.patch('taskuary.responder.draft_for_message', side_effect=AssertionError('a side model drafted inside his press')):
-            data, send = self.approve(s, rid, 'Here it is - my edited version.')
+        data, send = self.approve(s, rid, 'Here it is - my edited version.')      # ...no writer is left to draft inside his press
         self.assertFalse(data['ok']); self.assertTrue(data['stale']); send.assert_not_called()
         self.assertIn('Nothing was sent', data['send_error']); self.assertIn('Your words are kept', data['send_error'])
         self.assertEqual(data['latest']['MessageId'], later); self.assertIn('September too', data['latest']['preview'])   # what changed, from the store
@@ -70,8 +67,7 @@ class InterruptTests(unittest.TestCase):
         s = MemoryStore(); tid, first, rid = thread(s)
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I found the August export.')
         arrives(s, tid)
-        with mock.patch.object(general, 'to_agent', return_value='told') as told, \
-             mock.patch('taskuary.responder.draft_for_review', side_effect=AssertionError('a side model rewrote the agent\'s card')):
+        with mock.patch.object(general, 'to_agent', return_value='told') as told:
             data, send = self.approve(s, rid, 'Here it is - my edited version.')
         self.assertTrue(data['ok'], data); send.assert_called_once()
         self.assertEqual(s.get_review(rid)['FinalText'], 'Here it is - my edited version.', 'his words are what went')

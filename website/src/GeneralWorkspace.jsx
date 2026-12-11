@@ -75,7 +75,6 @@ import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import BoltIcon from "@mui/icons-material/Bolt";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { ReviewCard, keptWidth, useKeptWidth } from "./Artifact.jsx";
-import { SetupMove } from "./QueuedStart.jsx";
 
 const errText = (e) => e?.response?.data?.detail || e?.message || "The assistant could not respond.";
 
@@ -419,7 +418,7 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   const drawn = useMemo(() => foldShown(parts, "", live).parts, [parts, live]);
   // ...a turn whose only part is a view shown again since stands at that newer place: nothing of its own here, so no head over nothing
   const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !t.fail && !marks.length && !ask && !asked?.length;
-  const again = React.useContext(AgainCtx), { stop: stopTries, setup: onSetup } = React.useContext(StopTriesCtx);
+  const again = React.useContext(AgainCtx);
   // ...WHILE THE CLI COMPACTS ITS CONTEXT the turn at work says so (the owner, 2026-11-10: "show compacting like claude code does"): its newest
   // step is the compaction, not yet over
   const compacting = live && ((x) => x?.k === "compact" && !!x.status && !["completed", "failed", "cancelled"].includes(x.status))((t.steps || []).at(-1));
@@ -448,15 +447,10 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
       {t.state === "failed" && !!t.fail && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-turn-failed="">⚠ {t.fail}
-        {/* ...and while Taskuary tries it again by itself, its Cancel stands beside it - ONE line and one set of moves for the try, never a second
-            "I couldn't start yet" line under it (the judge's look, 2026-11-20) */}
-        {/* ...and a try that waits on Setup's Agent sandbox step lights that step, not a Try again that would only wait again (QueuedStart) */}
         {/* ...but where ITS AI CANNOT ANSWER NOW (the server's `off`: its budget spent, out of reach, resting) a Try again could only fail again:
             the way on is another AI, by the picker at the task's head (`switch`: one is ready), whose pick goes on with the work (the owner, 2026-12-09) */}
-        {newest && !!again && (t.off ? t.switch && !!again.switchAi : true) && <div style={{ marginTop: 8, display: "flex", gap: 8 }}>{onSetup ? <SetupMove />
-          : t.off ? <button type="button" className="tq-chip primary" data-tq-turn-switch-ai="" title={btnHint("switch_ai")} onClick={again.switchAi}>{btn("switch_ai")}</button>
-          : <AgainButton again={again} />}
-          {!!stopTries && <button type="button" className="tq-chip" data-tq-turn-stop-tries="" onClick={stopTries}>Cancel</button>}</div>}</div>}
+        {newest && !!again && (t.off ? t.switch && !!again.switchAi : true) && <div style={{ marginTop: 8, display: "flex", gap: 8 }}>{t.off ? <button type="button" className="tq-chip primary" data-tq-turn-switch-ai="" title={btnHint("switch_ai")} onClick={again.switchAi}>{btn("switch_ai")}</button>
+          : <AgainButton again={again} />}</div>}</div>}
       {/* ...AND WHAT IT LEFT BEHIND, once, under its line (general.left_behind: files, branch, what is not committed - what its agent is told too) */}
       {t.state === "failed" && !!t.behind && <div className="tq-aui-note" data-tq-turn-behind="">{t.behind}</div>}
       {/* ...what this turn asked him, where it asked it (the list's `asking.turn`): above its card, never at the chat's foot */}
@@ -476,7 +470,6 @@ const AgainCtx = React.createContext(null);
 // the press, what it is doing, and why it did not go - on the button he pressed
 const AgainButton = ({ again }) => <><button type="button" className="tq-chip primary" data-tq-turn-retry="" disabled={!!again.going} onClick={again.go}>
   {again.going ? "Trying again…" : btn("try_again")}</button>{again.err && <span data-tq-line-failed="" style={{ marginLeft: 8 }}>{again.err}</span>}</>;
-const StopTriesCtx = React.createContext({});
 // the line a Try again press puts in his voice - the agent reads it as the go-ahead to try what failed once more
 const WaitOnCtx = React.createContext("");
 // ...and what the task's status says of its model's pace (taskstate `slow`): its working line says it
@@ -619,7 +612,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 
 function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
   prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
-  chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null, stopTries = null, setupWait = false, trustOnRow = false, idle = "", onTrusted, hint = "", placeholder = "",
+  chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", seed = null, list = null, reloadList = null, start = null, switchAi = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
@@ -800,8 +793,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             {!!list && !merged.items.length && !empty && !(chat && reading) && <div className="tq-aui-welcome"><TaskuaryMark size={22} /><div>
               <div className="tq-aui-welcome-title">Work on this with your assistant</div>
               <div className="tq-aui-welcome-copy">Research, plan, write, analyze, or coordinate. This conversation stays on the task.</div></div></div>}
-            <RetryCtx.Provider value={retry}><StopTriesCtx.Provider value={{ stop: stopTries, setup: setupWait }}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><DotsSlot.Provider value={dotsAt}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
-              landing={landNode} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></StopTriesCtx.Provider></RetryCtx.Provider>
+            <RetryCtx.Provider value={retry}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><DotsSlot.Provider value={dotsAt}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
+              landing={landNode} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></RetryCtx.Provider>
             {/* WHAT THE SOURCE WAITS ON THE OWNER FOR, while it works too (`cards`): a CLI's screen while it asks */}
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}
@@ -861,7 +854,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
 
 export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   prompt, onPromptUsed, noAiSaid = false, noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
-  checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null, stopTries = null, setupWait = false, onChanged, seed = null, trustOnRow = false,
+  checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null,  onChanged, seed = null, trustOnRow = false,
   made = null, switchAi = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
   // starts the agent on it. The same chat, rows, cards and box as every task's
@@ -1053,7 +1046,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         acts={actsHere} onDraftDecided={refresh} seed={seed} switchAi={switchAi}
         chat={chat} reading={chat && readingOf(data?.thread || task?.ThreadJson)?.asking
           ? <div className="tq-aui-ask" data-tq-chat-ask="">{readingOf(data?.thread || task?.ThreadJson).asking}</div> : null}
-        came={chat ? came : null} closedLine={chat ? closedLine : ""} queued={chat ? queued : null} stopTries={chat ? stopTries : null} setupWait={chat && setupWait} trustOnRow={trustOnRow} idle={conv.list?.idle || ""} onTrusted={() => { conv.load(); onAnswered?.(); onChanged?.(); }}
+        came={chat ? came : null} closedLine={chat ? closedLine : ""} queued={chat ? queued : null} trustOnRow={trustOnRow} idle={conv.list?.idle || ""} onTrusted={() => { conv.load(); onAnswered?.(); onChanged?.(); }}
         road={road} cards={liveCards} landing={chat ? landing : null} drawCard={chat ? drawCard : null} start={made?.start || null}
         // ...THE BOX SAYS WHAT THE HEADER SAYS (the owner's live task, 2026-11-12: "Write to pick the session back up" under a turn at work - its
         // session was being opened again for his line): "working" is the list's one fact, whatever process is up yet

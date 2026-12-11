@@ -4,7 +4,7 @@ mean", because the writer read the thread as text and a picture was "(no text - 
 import tempfile
 from pathlib import Path
 
-from taskuary import ingest, responder
+from taskuary import ingest
 from taskuary.store import MemoryStore
 
 PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'
@@ -20,24 +20,6 @@ def _thread(s, d):
     s.add_message({'TaskId': tid, 'Channel': 'whatsapp', 'FromName': 'Erin Blake', 'FromEmail': 'whatsapp:1', 'ConversationId': 'wa-1',
                    'SentAt': '2026-10-15 16:30:00', 'BodyText': 'Can we borrow their wording?', 'Status': 'routed'})
     return tid
-
-
-def test_the_writer_is_handed_the_threads_pictures():
-    seen = {}
-    def llm(system, user, max_tokens=None, images=None):
-        seen.update(user=user, images=images); return 'Yes - their line works if we make it about local-first.'
-    with tempfile.TemporaryDirectory() as d:
-        s = MemoryStore(); tid = _thread(s, d)
-        responder.draft_reply(s, tid, llm=llm)
-    assert seen['images'] and seen['images'][0][0] == 'image/png'
-    assert '(sent ad.png)' in seen['user']                        # the thread names the picture where it was sent
-
-
-def test_a_text_only_brain_still_drafts():
-    def llm(system, user, max_tokens=None): return 'Sure.'     # takes no images: asked again without them
-    with tempfile.TemporaryDirectory() as d:
-        s = MemoryStore(); tid = _thread(s, d)
-        assert responder.draft_reply(s, tid, llm=llm).strip() == 'Sure.'
 
 
 def test_the_thread_names_an_attachment_only_message():

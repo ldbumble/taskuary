@@ -696,7 +696,7 @@ def recheck(store, key: str):
 def record_cli_test(store, key: str, ok: bool):
     if not key: return
     store.set_setting(CLI_TESTS, json.dumps({**cli_tests(store), str(key): bool(ok)}), 'system')
-    if ok:                                    # ...signed in and answering: what waited on its sign-in starts now (harness.WAITING)
+    if ok:                                    # ...signed in and answering: what waited on its sign-in is due now (general.queue_retry)
         from . import harness
         harness.ready_again(store, str(key))
 

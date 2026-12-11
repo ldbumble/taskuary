@@ -8,7 +8,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import browserview, wrapup, general, handbook, llm, responder, server, terminal, waitroom
+from taskuary import browserview, wrapup, general, handbook, llm, server, terminal, waitroom
 from taskuary.store import MemoryStore
 from tests.waiting import until
 
@@ -482,9 +482,8 @@ class GeneralApiTests(unittest.TestCase):
         """The button is offered until a result exists, and a stale page can press it twice."""
         store = MemoryStore(); tid = general_task(store); connect_openai(store)
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The finished plan')
-        with mock.patch.object(responder, 'draft_for_review'):
-            wrapup.wrap(store, tid, close=False, actor='owner')
-            wrapup.wrap(store, tid, close=False, actor='owner')
+        wrapup.wrap(store, tid, close=False, actor='owner')
+        wrapup.wrap(store, tid, close=False, actor='owner')
         filed = [c for c in store.list_comments(tid) if str(c['Body']).startswith(wrapup.REPORT)]
         self.assertEqual(len(filed), 1)
 
@@ -501,13 +500,10 @@ class GeneralApiTests(unittest.TestCase):
                                  'Subject': 'Cash dashboard', 'BodyText': 'The balances still pull from the old accounts.'})
         store.attach_message(mid, tid)
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The dashboard still points at the legacy accounts.')
-        with mock.patch.object(responder, 'draft_for_review') as write_draft:
-            out = wrapup.wrap(store, tid, close=True, actor='assistant')
+        out = wrapup.wrap(store, tid, close=True, actor='assistant')
         self.assertTrue(out['drafting'])
         self.assertIsNone(store.pending_review(tid, live_only=False))
         self.assertEqual(store.get_task(tid)['Status'], 'waiting')
-        write_draft.assert_not_called()
-
     def test_the_conversation_is_the_record_once_its_session_is_gone(self):
         """A turn's session ends the moment it answers, whichever backend answered. Wrapping up then
         fell through to the coding path and refused with "no session transcript" while the whole

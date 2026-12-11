@@ -280,7 +280,7 @@ def main():
     # "what is actually in the prompt?" had no answer short of reading the code that builds it,
     # which is not a reasonable thing to ask of the person whose judgement is being automated
     ap.add_argument('--prompts', nargs='?', const='', metavar='MESSAGE_ID',
-                    help='print the triage, reply and coding-agent prompts for a real item on '
+                    help='print the triage and coding-agent prompts for a real item on '
                          'this machine - every block labelled with the document or table it '
                          'came from - then exit. Optionally for one message id.')
     # "is the triage right?" is a rate, and nothing measured it: build the labelled cases out of

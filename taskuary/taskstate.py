@@ -460,9 +460,9 @@ CHAT_READY, CHAT_DONE = ('blocked', 'approve'), ('agentdone', 'wrapup', 'chat_do
 def retrying(store, tid) -> bool:
     """Is a turn Taskuary tries again by itself queued on this task (general.queue_retry)? Then it is the app's move, never his: every surface
     reads "trying again" - the header did while the rail read "Failed" and "waiting on you" (the walk, 2026-11-22)."""
-    from .general import RETRY_TURN, at_work
+    from .general import SETUP_TURN, at_work
     q = store.get_dispatch(int(tid)) if tid and hasattr(store, 'get_dispatch') else None
-    return bool(q and q.get('Turn') == RETRY_TURN and q.get('State') == 'retrying' and not at_work(store, int(tid)))
+    return bool(q and q.get('Turn') == SETUP_TURN and q.get('State') == 'retrying' and not at_work(store, int(tid)))
 
 
 RUNNING = 'running a command'

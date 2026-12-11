@@ -11,7 +11,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import responder, server
+from taskuary import server
 
 
 class NoOneToAnswerTests(unittest.TestCase):
@@ -26,8 +26,7 @@ class NoOneToAnswerTests(unittest.TestCase):
 
     def test_a_task_the_owner_typed_himself_has_no_reply_to_open(self):
         _tid, mid = self._message('own')
-        with mock.patch.object(responder, 'draft_for_review', side_effect=AssertionError('nothing to draft')):
-            r = self.c.post(f'/api/messages/{mid}/reply', json={'draft': True})
+        r = self.c.post(f'/api/messages/{mid}/reply', json={'draft': True})
         self.assertEqual(r.status_code, 422)
         self.assertIn('nobody to answer', r.json()['detail'])
 

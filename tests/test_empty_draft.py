@@ -3,26 +3,10 @@ The shape: a chat reply whose writer put its WHY line first came back as nothing
 text replaced the good draft; the Assistant then said "Rewritten" over a blank box."""
 from unittest import mock
 import pytest
-from taskuary import responder, server
+from taskuary import server
 from taskuary.store import MemoryStore
 
 nl = chr(10)
-
-
-def test_a_why_put_first_comes_off_alone_and_the_reply_under_it_stays():
-    assert responder.why_said('WHY: Gail asked about Friday.' + nl + nl + 'Friday works for me.') == ('Friday works for me.', 'Gail asked about Friday.')
-    # ...and a WHY in the middle never takes the reply's last line with it
-    out = 'Hi Gail.' + nl + nl + 'WHY: she asked.' + nl + nl + 'See you Friday.'
-    assert responder.why_said(out) == (out, None)
-    # the WHY at the end, wrapped onto a second line, is still the WHY
-    assert responder.why_said('Hi.' + nl + nl + 'WHY: one' + nl + 'two') == ('Hi.', 'one two')
-
-
-def test_a_writer_that_wrote_only_its_why_is_a_failed_draft_not_an_empty_one():
-    with pytest.raises(RuntimeError, match='no reply'):
-        responder._answer(lambda *a, **k: 'WHY: she asked about Friday.', 's', 'u', 10)
-    with pytest.raises(RuntimeError, match='no reply'):
-        responder._answer(lambda *a, **k: 'WHY: one' + nl + 'FILES PROMISED: unnamed', 's', 'u', 10)
 
 
 def _chat():
@@ -33,13 +17,6 @@ def _chat():
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'Reason': "assistant's own reply from the session - approve to send"})
     s.update_review_draft(rid, 'Friday at ten works.', None, by='agent:assistant')
     return s, tid, mid, rid
-
-
-def test_the_drafter_keeps_the_reply_when_the_why_came_first():
-    s, tid, mid, rid = _chat()
-    responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'WHY: Gail asked for a day.' + nl + nl + 'Friday at ten, Gail.')
-    r = s.get_review(rid)
-    assert r['DraftText'] == 'Friday at ten, Gail.' and r['DraftWhy'] == 'Gail asked for a day.'
 
 
 def test_an_empty_draft_never_replaces_good_text():
@@ -56,12 +33,7 @@ def test_an_empty_draft_never_replaces_good_text():
 
 
 def _redraft(s, mid, wrote):
-    with mock.patch.object(server, 'store', s), mock.patch.object(server, '_refresh_chat_context', lambda **k: None), \
-         mock.patch('taskuary.responder.draft_for_review', wrote):
+    with mock.patch.object(server, 'store', s), mock.patch.object(server, '_refresh_chat_context', lambda **k: None):
         return server.open_reply(mid, server.OpenReplyBody(redraft=True, instruction='say Friday at ten'))
-
-
-
-
 
 

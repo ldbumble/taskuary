@@ -1,7 +1,7 @@
 """What is actually in the prompt - block by block, and where each block came from.
 
-Three AI calls decide almost everything Taskuary does: triage (is this work?), the reply writer,
-and the coding agent's opening prompt. Each is assembled from a different set of documents, notes
+Two prompts Taskuary writes decide where work starts: triage (is this work?) and the coding
+agent's opening prompt (a reply is its task's agent's own, never a writer's beside it). Each is assembled from a different set of documents, notes
 and message text, and until now the only way to know what a model was told was to read the code
 that builds it. That is not a reasonable answer to "why did it decide that?".
 
@@ -45,34 +45,6 @@ def _blocks_triage(store, msg: dict, mid: int) -> list:
     return out
 
 
-def _blocks_reply(store, tid: int) -> list:
-    from .ingest import notes_for
-    from .byrecipient import block as voice_block
-    from .responder import BREVITY, CHAT, EMAIL, NOT_YET, SYSTEM, history_block, style_doc, written_as_chat
-    msgs = [m for m in store.list_messages(tid) if m.get('Status') != 'context']
-    last = msgs[-1] if msgs else {}
-    soul = store.doc('soul') or ''
-    owner = soul.split('You work for **')[1].split('**')[0] if 'You work for **' in soul else 'the owner'
-    chat = written_as_chat(last.get('Channel'))
-    sty, lrn = style_doc(store), voice_block(store, [last.get('FromEmail')])
-    notes = notes_for(store, {'from_email': last.get('FromEmail'), 'subject': last.get('Subject'),
-                              'body': last.get('BodyText')}, budget=1500)
-    out = [('who is writing and the rules of the reply', 'responder.SYSTEM + BREVITY + '
-            + ('CHAT (a chat channel)' if chat else 'EMAIL') + ' + NOT_YET (code)',
-            SYSTEM.format(owner=owner) + BREVITY + (CHAT if chat else EMAIL) + '\n' + NOT_YET)]
-    if soul: out.append(('your document, addressed to the writer as themselves', 'SOUL.md', soul[:4000]))
-    if sty: out.append(('your voice, distilled from mail you actually sent', 'STYLE.md', sty[:2500]))
-    if lrn: out.append(('how you write to them', 'STYLE.md "By recipient" (this sender first, then their domain, then everyone)', lrn))
-    if notes: out.append(('standing notes for this sender/topic', 'LEARNED.md lines about it (ingest.notes_for)',
-                          '\n'.join(f'- {n}' for n in notes)))
-    hist = history_block(store, last) if last else ''
-    if hist: out.append(('your history with this sender and topic, outside this thread', 'message + task tables (counsel.dossier)', hist))
-    out.append(('the thread being answered (USER turn)', 'message table, boilerplate trimmed',
-                '\n\n'.join(f"--- {m.get('FromName') or m.get('FromEmail')} · {m.get('SentAt')}\n"
-                            f"{str(m.get('BodyText') or '')[:600]}" for m in msgs)))
-    return out
-
-
 def _blocks_coding(store, tid: int) -> list:
     """The coding agent gets ONE typed line, not a system/user pair - so the map is its parts."""
     from . import terminal
@@ -92,7 +64,7 @@ def _blocks_coding(store, tid: int) -> list:
 
 
 def render(store, message_id: int = None, task_id: int = None, width: int = 96) -> str:
-    """The three prompts, block by block, for a real item on this machine."""
+    """The two prompts, block by block, for a real item on this machine."""
     lines, bar = [], '─' * width
 
     def section(title, note, blocks):
@@ -124,12 +96,9 @@ def render(store, message_id: int = None, task_id: int = None, width: int = 96) 
 
     tid = task_id or next((t['TaskId'] for t in store.list_tasks() if store.list_messages(t['TaskId'])), None)
     if tid:
-        section(f'2. the reply writer - drafting on {task_ref(tid)}',
-                'asked when triage says reply_only, or when you press Draft. Output: the reply text.',
-                _blocks_reply(store, tid))
-        section(f'3. the coding agent - opening prompt on {task_ref(tid)}',
+        section(f'2. the coding agent - opening prompt on {task_ref(tid)}',
                 'typed into the CLI session as ONE line. Not a system/user pair: a session prompt.',
                 _blocks_coding(store, tid))
     else:
-        section('2. the reply writer', 'no task with messages on this machine yet', [])
+        section('2. the coding agent', 'no task with messages on this machine yet', [])
     return '\n'.join(lines)

@@ -159,7 +159,7 @@ def test_every_surface_carries_the_one_status_object(monkeypatch):
 def test_retrying_reads_trying_again_on_the_row_too():
     # the rail's row kept its lane's word while the header said "trying again"
     s = MemoryStore(); tid = task(s, kind='general', Assignee='agent:general')
-    s.enqueue_dispatch(tid, None, 'general', 'a turn to try again', turn=general.RETRY_TURN); s.dispatch_failed(tid, 'the AI did not answer')
+    s.enqueue_dispatch(tid, None, 'general', 'a turn to try again', turn=general.SETUP_TURN); s.dispatch_failed(tid, 'the AI did not answer')
     assert taskstate.retrying(s, tid)
     agree(s, tid, 'retrying', 'trying again', working=False)
 

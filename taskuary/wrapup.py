@@ -1289,12 +1289,6 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
     store.add_comment(tid, agent, 'agent', f'{REPORT}\n{report}' + (f'\n\nLAST MESSAGE\n{with_left_open(final_message, left)}' if final_message else ''))
     if found: term.close(found)              # done means done - the pty and its shells go too, once the result is safe
     store.add_comment(tid, actor, 'human', 'Closed the session - wrapped up from what was on screen.')
-    # anything the agent PROPOSED becomes a pending review here, at the one moment its whole
-    # transcript is in hand - and refusals are recorded rather than dropped (proposals.py)
-    proposed = []
-    if store.get_setting('proposals_enabled', '1') == '1':
-        try: proposed = proposals.collect(store, tid, text, agent)
-        except Exception as e: logger.warning(f'proposal collection failed for task {tid}: {e}')
     # 'drafting' must be what finish() ACTUALLY did, not a second guess at it: recomputing it from
     # reply_target alone skipped the can-this-channel-even-reply rule, so a GitHub task with
     # replies off closed with no draft while the card still promised one on the task.
@@ -1319,7 +1313,7 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
         except Exception as e: logger.debug(f'handbook: nothing filed for task {tid} - {e}')
     store.audit('terminal', tid, 'wrap', actor, detail={'sid': found or sid, 'close': close})
     _ended(store, tid, close, actor)
-    return {'wrap': 'done', 'taskId': tid, 'report': report, 'proposed': proposed,
+    return {'wrap': 'done', 'taskId': tid, 'report': report, 'proposed': [],
             'drafting': bool(fin.get('drafting')), 'can_send': bool(fin.get('can_send')), 'send_block': fin.get('send_block') or '',
             'freshness': fin.get('freshness') or 'unchecked', 'artifacts': [artifact] if artifact else [], 'asks': fin.get('asks')}
 

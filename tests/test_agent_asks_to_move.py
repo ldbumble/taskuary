@@ -98,8 +98,7 @@ class FinishAsksTests(unittest.TestCase):
 
     def test_the_owners_mark_done_still_closes(self):
         s = MemoryStore(); tid, _ = coding_task(s, sender='alerts@vendor.example')
-        with mock.patch('taskuary.responder.draft_for_review', return_value='x'):
-            wrapup.finish(s, tid, MOVE, None, 'owner', owner_done=True, no_reply=True)
+        wrapup.finish(s, tid, MOVE, None, 'owner', owner_done=True, no_reply=True)
         self.assertEqual(s.get_task(tid)['Status'], 'done')
         self.assertFalse(funnel.held_for_repo(s.get_task(tid)))
 

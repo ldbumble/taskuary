@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import responder, server, learning
+from taskuary import server, learning
 from taskuary.store import MemoryStore
 
 ASK = 'Hi Billing, the campaign video is delivered. Alex, can you approve the final invoice so Billing can pay it?'
@@ -30,23 +30,6 @@ def copied_ask(s):
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending',
                         'Deliver': json.dumps({'kind': 'reply', 'mode': 'reply_all', 'to': ['ray@vendor.example'], 'cc': ['billing@northwind.example']})})
     return tid, rid
-
-
-def test_the_writer_saying_no_reply_to_a_pressed_draft_fails_and_leaves_the_reply_open(s):
-    tid, rid = copied_ask(s)
-    with mock.patch.object(learning, 'learn_from'), pytest.raises(RuntimeError, match='no reply'):
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'NO REPLY', pressed=True)
-    assert s.get_review(rid)['Status'] == 'pending' and s.get_task(tid)['Status'] == 'open'
-
-
-def test_the_writer_is_told_the_owner_wants_to_answer_only_when_they_pressed(s):
-    seen = []
-    def llm(system, user, **k): seen.append(system); return 'Approved - Billing, please pay it.'
-    for pressed in (True, False):
-        tid, rid = copied_ask(s)
-        with mock.patch.object(learning, 'learn_from'): responder.draft_for_review(s, tid, rid, llm=llm, pressed=pressed)
-    assert responder.ASKED in seen[0] and responder.ASKED not in seen[1]
-
 
 
 def test_readdressed_to_the_back_office_it_leaves_cc(s):

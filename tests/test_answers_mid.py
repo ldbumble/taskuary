@@ -153,65 +153,6 @@ def test_a_plain_re_save_keeps_the_answers_mid_already_pinned():
     assert s.get_review(rid)['AnswersMid'] == ids[0]
 
 
-def drafted(s, tid, ids, said, channel=None):
-    from taskuary import responder
-    if channel: s.cx.execute('UPDATE message SET Channel=?', (channel,))
-    rid = s.add_review({'TaskId': tid, 'MessageId': ids[2], 'Kind': 'draft_reply', 'Status': 'pending'})
-    responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: said)
-    return rid
-
-
-def test_why_is_taken_off_and_kept():
-    s, tid, ids = thread(asks=[0], aside=[1, 2])
-    r = s.get_review(drafted(s, tid, ids, 'Friday works.' + chr(10) + 'WHY: He asked for a pay date; the run is Friday.' + chr(10) + 'FILES PROMISED: unnamed'))
-    assert r['DraftText'].startswith('Friday works.') and 'WHY:' not in r['DraftText'] and r['DraftWhy'].startswith('He asked') and r['FilesPromised'] == '{"named": []}'
-
-
-def test_the_drafter_answers_the_ask_to_everyone_on_it():
-    s, tid, ids = thread(asks=[0], aside=[1, 2])
-    rid = drafted(s, tid, ids, 'Hi Ray - done.'); r, env = s.get_review(rid), s.review_envelope(rid)
-    assert (r['AnswersMid'], r['MessageId']) == (ids[0], ids[2]) and 'ray@northwind.example' in json.dumps(env['to']) and 'gail@northwind.example' in json.dumps(env['cc'])
-
-
-def test_a_chat_has_no_reply_all():
-    s, tid, ids = thread(asks=[0], aside=[1, 2])
-    rid = drafted(s, tid, ids, 'Hi Ray - done.', channel='teams')
-    assert s.review_envelope(rid) == {} and s.get_review(rid)['AnswersMid'] == ids[0]
-
-
-def test_no_reading_no_change():
-    s, tid, ids = thread()
-    rid = drafted(s, tid, ids, 'Hi Ray - done.'); r = s.get_review(rid)
-    assert r['AnswersMid'] is None and not r['DraftWhy'] and r['MessageId'] == ids[2]
-
-
-def test_no_reading_outbound_last_keeps_the_prompt_from_the_last_message():
-    from taskuary import responder
-    s, tid, ids = thread()
-    s.add_message({'TaskId': tid, 'ExternalId': 'e9', 'ConversationId': 'conv-1', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Direction': 'out',
-                   'Subject': 'Export', 'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'SentAt': '2026-11-04 09:30:00', 'BodyText': 'On it.',
-                   'Status': 'routed', 'RecipientsJson': json.dumps({'to': ['ray@northwind.example']})})
-    seen = []
-    responder.draft_reply(s, tid, llm=lambda sys, user, **k: seen.append(user) or 'Done.')
-    assert 'From: Alex Doyle <alex@northwind.example>' in seen[0]
-
-
-def test_a_wrapped_why_is_all_taken_off():
-    from taskuary import responder
-    nl = chr(10)
-    assert responder._answer(lambda *a, **k: 'Hi.' + nl + nl + 'WHY: he asked' + nl + 'for a date.', 's', 'u', 10) == ('Hi.', None, 'he asked for a date.')
-    assert responder._answer(lambda *a, **k: 'Hi.' + nl + 'FILES PROMISED: a.pdf' + nl + nl + 'WHY: one' + nl + 'two', 's', 'u', 10) == ('Hi.', ['a.pdf'], 'one two')
-    assert responder._answer(lambda *a, **k: 'Hi.' + nl + nl + 'WHY: one' + nl + 'two' + nl + 'FILES PROMISED: a.pdf', 's', 'u', 10) == ('Hi.', ['a.pdf'], 'one two')
-    assert responder._answer(lambda *a, **k: 'NO REPLY' + nl + nl + 'WHY: nothing owed' + nl + 'to them.', 's', 'u', 10) == ('NO REPLY', None, 'nothing owed to them.')
-
-
-def test_a_why_heading_inside_the_body_is_not_a_why():
-    from taskuary import responder
-    nl = chr(10); body = nl.join(['Hi Ray.', 'Why: the run moved.', 'It is Friday now and the file goes Thursday.', 'Thanks, Alex'])
-    assert responder._answer(lambda *a, **k: body, 's', 'u', 10) == (body, None, None)
-    assert responder._answer(lambda *a, **k: body + nl + 'WHY: he asked.', 's', 'u', 10) == (body, None, 'he asked.')
-
-
 # SEND GOES TO THE ASK; AN ASIDE MOVES NOTHING (2026-11-04): a "thanks" on the thread is not news the draft is behind, and Send answers the
 # mail that asked (AnswersMid), not the newest line it saw (MessageId, the freshness marker). Invented people; the provider is a stub.
 from unittest import mock

@@ -13,7 +13,7 @@ import json, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import operations, responder, server, verdicts
+from taskuary import operations, server, verdicts
 from taskuary.store import MemoryStore
 
 
@@ -35,54 +35,10 @@ def later(s, tid, text='Never mind - Priya sent it.', channel='email', source='m
                           'Subject': 'August export', 'FromName': 'Dana', 'FromEmail': 'dana@vendor.example', 'SentAt': stamp(), 'BodyText': text, 'Status': 'routed'})
 
 
-class DraftPinsWhatItReadTests(unittest.TestCase):
-    def test_the_draft_is_pinned_to_the_message_and_revision_it_saw_not_to_what_landed_meanwhile(self):
-        s, tid, first, rid = thread()
-        arrived = []
-        def llm(system, user, **k):
-            arrived.append(later(s, tid))                                       # a line lands while the model is writing
-            return 'Here is the August export.'
-        responder.draft_for_review(s, tid, rid, llm=llm)
-        rv = s.get_review(rid)
-        self.assertEqual(rv['MessageId'], first)                                 # what the wording actually answered
-        self.assertEqual(rv['Stale'], 1)                                         # ...and it is said to be behind the thread
-        self.assertTrue(rv['ContextRevision'])
-
-    def test_a_line_that_landed_before_the_thread_was_read_is_seen_not_behind(self):
-        """The pin used to be taken when the job was QUEUED, not when the writer read the thread -
-        and the two are seconds apart, because the draft waits its turn behind the rest of a sync.
-        Ray wrote twice in one morning; both mails arrived in one poll; the draft ANSWERED BOTH and
-        was still labelled behind the thread, which disabled the only button that sends it (TQ-0665,
-        2026-09-21). What the model read is what the draft is pinned to."""
-        s, tid, first, rid = thread()
-        landed = []
-        # the seam a real line lands in: after the job was queued, before the writer reads anything
-        with mock.patch.object(responder, 'resolution_of', side_effect=lambda *a: landed.append(later(s, tid)) and None):
-            responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Priya has it - nothing owed.')
-        rv = s.get_review(rid)
-        self.assertEqual(rv['MessageId'], landed[0])                             # the line it actually read
-        self.assertEqual(rv['Stale'], 0)                                         # ...so nothing is behind anything
-        self.assertEqual(rv['ContextRevision'], operations.message_revision(s, tid))
-
-    def test_the_writer_says_which_message_set_it_read(self):
-        s, tid, first, rid = thread()
-        seen = {}
-        responder.draft_reply(s, tid, llm=lambda *a, **k: 'Here it is.', seen=seen)
-        self.assertEqual(seen['saw']['MessageId'], first)
-        self.assertEqual(seen['revision'], operations.message_revision(s, tid))
-
-    def test_a_quiet_thread_pins_clean(self):
-        s, tid, first, rid = thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
-        rv = s.get_review(rid)
-        self.assertEqual((rv['MessageId'], rv['Stale']), (first, 0))
-        self.assertEqual(rv['ContextRevision'], operations.message_revision(s, tid))
-
-
 class SendRechecksTests(unittest.TestCase):
     def test_a_stale_draft_is_refused_wherever_the_verdict_lands(self):
         s, tid, first, rid = thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
+        s.update_review_draft(rid, 'Here it is.', None); s.pin_review_context(rid, first, operations.message_revision(s, tid))
         later(s, tid)                                                            # the thread moved after the draft
         with mock.patch('taskuary.outbound.reply_to_message') as send:
             out = verdicts.decide(s, s.get_review(rid), 'approve')               # the phone road: no HTTP gate in front of it
@@ -90,16 +46,6 @@ class SendRechecksTests(unittest.TestCase):
         self.assertEqual(s.get_review(rid)['Status'], 'pending')
         self.assertIn('redraft', out['send_error'].lower())
 
-    def test_a_redraft_repins_and_the_next_yes_sends(self):
-        s, tid, first, rid = thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
-        new = later(s, tid)
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Glad Priya sent it.')
-        rv = s.get_review(rid)
-        self.assertEqual((rv['MessageId'], rv['Stale']), (new, 0))
-        with mock.patch('taskuary.outbound.reply_to_message', return_value={'ok': True, 'channel': 'email', 'to': ['dana@vendor.example']}) as send:
-            out = verdicts.decide(s, rv, 'approve')
-        self.assertTrue(out['ok']); self.assertTrue(send.called)
 
     def test_a_marked_stale_draft_is_refused_even_before_a_recheck(self):
         s, tid, first, rid = thread()
@@ -111,7 +57,7 @@ class SendRechecksTests(unittest.TestCase):
     def test_the_review_button_reports_the_stale_verdict_the_same_way(self):
         from fastapi.testclient import TestClient
         s, tid, first, rid = thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
+        s.update_review_draft(rid, 'Here it is.', None); s.pin_review_context(rid, first, operations.message_revision(s, tid))
         s.mark_review_stale(rid)
         with mock.patch.object(server, 'store', s), mock.patch('taskuary.outbound.reply_to_message') as send:
             data = TestClient(server.app).post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': 'Here it is.'}).json()
@@ -135,28 +81,6 @@ class EmailRefreshTests(unittest.TestCase):
         with mock.patch.object(server, 'store', s), mock.patch.object(server, '_poll_reports') as poll:
             got = server._refresh_chat_context(task_id=tid, message_id=first)
         poll.assert_not_called(); self.assertFalse(got['polled']); self.assertFalse(got['newer'])
-
-
-class WriterReadsTheChainTests(unittest.TestCase):
-    def test_the_writer_gets_the_assembled_conversation_including_history(self):
-        s, tid, first, rid = thread()
-        s.add_message({'TaskId': None, 'ExternalId': 'h:0', 'ConversationId': 'AAQk-exp', 'Channel': 'email', 'SourceName': 'me@northwind.example',
-                       'Subject': 'August export', 'FromName': 'Dana', 'FromEmail': 'dana@vendor.example', 'SentAt': stamp(-3600),
-                       'BodyText': 'Earlier in this thread: the July file had the capybara total wrong.', 'Status': 'history'})
-        seen = {}
-        responder.draft_for_review(s, tid, rid, llm=lambda system, user, **k: (seen.update(u=user), 'Here it is.')[1])
-        self.assertIn('capybara', seen['u']); self.assertIn('marmoset', seen['u'])
-
-    def test_a_long_thread_is_budgeted_and_the_cut_is_disclosed_not_silent(self):
-        s, tid, first, rid = thread()
-        for i in range(40):
-            s.add_message({'TaskId': tid, 'ExternalId': f'm:{i}', 'ConversationId': 'AAQk-exp', 'Channel': 'email', 'SourceName': 'me@northwind.example',
-                           'Subject': 'August export', 'FromName': 'Dana', 'FromEmail': 'dana@vendor.example', 'SentAt': stamp(-3000 + i * 60),
-                           'BodyText': f'Message {i}: ' + ('detail ' * 120), 'Status': 'routed'})
-        seen = {}
-        responder.draft_for_review(s, tid, rid, llm=lambda system, user, **k: (seen.update(u=user), 'Here it is.')[1])
-        self.assertLess(len(seen['u']), 40_000)
-        self.assertRegex(seen['u'], r'earlier message|older message|dropped|not shown')
 
 
 if __name__ == '__main__':

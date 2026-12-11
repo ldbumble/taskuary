@@ -664,7 +664,7 @@ def idle_state(store, tid, st=None) -> dict:
     # read "nothing has started it" - only the Tasks list showed the queue
     q = store.get_dispatch(tid) or {}
     from . import general
-    if q.get('Turn') == general.RETRY_TURN and general.at_work(store, tid): q = {}        # ...its try is at work now: said as live, below
+    if q.get('Turn') == general.SETUP_TURN and general.at_work(store, tid): q = {}        # ...its try is at work now: said as live, below
     if q:
         err = ' '.join(str(q.get('LastError') or '').split()).rstrip('.')[:160]
         short = err.split(': ', 1)[0] if len(err) > 60 else err
@@ -672,8 +672,8 @@ def idle_state(store, tid, st=None) -> dict:
             return out('failed', failed_line(err or 'the start failed') + old,
                        f"couldn't start: {short or 'the start failed'}")
         # ...the AI's own try again (general.queue_retry): what is wrong and when, as the newest failed try's line says it
-        if q.get('Turn') == general.RETRY_TURN:
-            said = general.retry_said(err or 'The AI could not answer', q.get('NextAt'), tid)
+        if q.get('Turn') == general.SETUP_TURN:
+            said = general.retry_said(err or 'The AI could not answer', q.get('NextAt'))
             return out('retrying', said, said[:1].lower() + said[1:].rstrip('.'))
         if q.get('State') == 'retrying':
             at = str(q.get('NextAt') or '')[11:16]

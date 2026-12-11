@@ -11,8 +11,7 @@ from fastapi.testclient import TestClient
 from taskuary import buttons, general, outbox, responder, server
 from taskuary.store import MemoryStore
 
-WRITERS = (('taskuary.responder.draft_reply', 'the reply writer'), ('taskuary.responder.draft_for_message', 'the message writer'),
-           ('taskuary.outbox.draft_message', 'the outbox writer'))
+WRITERS = (('taskuary.outbox.draft_message', 'the outbox writer'),)
 
 
 def no_writer():

@@ -417,8 +417,7 @@ class SameWalkTests(unittest.TestCase):
         _t, m, _r = waiting(store)
         turn = {'say': "I'll draft that.", 'chips': [], 'decision': {'verb': 'reply', 'text': 'tell her it is sent'}}
         # ...his ask to the task's agent (the owner, 2026-11-27: "side model should never work in agent canvas"), never a writer of its own
-        with mock.patch.object(remote_assistant, '_ask', return_value='Asked the agent on TQ-0001 - its card lands in the task.') as ask, \
-             mock.patch('taskuary.responder.draft_reply', side_effect=AssertionError('a side model wrote it')):
+        with mock.patch.object(remote_assistant, '_ask', return_value='Asked the agent on TQ-0001 - its card lands in the task.') as ask:
             remote_assistant.carry_out(store, turn, {'mid': m})
         self.assertEqual(ask.call_args.args[1:4], ({'mid': m}, 'reply', 'tell her it is sent'))
 

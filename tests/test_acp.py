@@ -242,11 +242,22 @@ class NothingElseChangesTests(unittest.TestCase):
         self.assertNotEqual(sig('the owner leads finance'), sig('the owner leads finance and payroll'))
 
     @pytest.mark.acp
+    def test_codex_instructions_read_on_python_310(self):
+        """Python 3.10 has no tomllib (the owner's machine runs 3.10): a bare `import tomllib` in the Codex road failed EVERY codex turn with
+        "No module named 'tomllib'". Its file is read the way every other reader takes it - tomli where tomllib is not."""
+        from taskuary import llm
+        s = MemoryStore(); s.upsert_agent('codex', 'general', 'cli', json.dumps({'cmd': 'codex', 'args': ['exec', '--json']}))
+        calls = []
+        with mock.patch.dict(sys.modules, {'tomllib': None}),              mock.patch.object(agents, 'run_cli', side_effect=lambda prof, prompt, *a, **k: (calls.append(prof), ('ok', 'sess-1', None))[1]):
+            llm.make_cli_llm(s, 'codex', keep='general:1:py310')('Alex Doyle leads the finance office at Northwind.', 'first')
+            self.assertEqual(agents.codex_instructions(calls[0]), 'Alex Doyle leads the finance office at Northwind.')
+
+    @pytest.mark.acp
     def test_a_40k_system_never_rides_argv_or_one_env_value(self):
         """Windows caps a whole command line and each environment value at 32,767 characters, and a real SOUL/JOB puts Codex's system at
         30-40K: as `-c developer_instructions=` on argv, or inside CODEX_CONFIG on the ACP road, the Codex road would not start there. It
         rides a profile file `-p` names, and session/new's systemPrompt on ACP - on a first turn and a resumed one, his own profile kept."""
-        import tomllib
+        from taskuary.climodels import tomllib
         from taskuary import llm
         s, big = MemoryStore(), 'Alex Doyle leads the finance office at Northwind. ' * 800 + 'END-OF-SYSTEM \U0001F600'
         self.assertGreater(len(big), 40_000)

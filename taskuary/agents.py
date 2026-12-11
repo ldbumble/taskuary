@@ -1525,7 +1525,7 @@ def codex_profile(args) -> str:
 
 def codex_instructions(profile: dict, args=None) -> str:
     "The developer instructions the profile file its argv names carries (llm.codex_layer) - '' where it names none."
-    import tomllib
+    from .climodels import tomllib     # ...3.10 has none: tomli, as every other reader takes it
     if not (name := codex_profile(args if args is not None else profile.get('args'))): return ''
     try: return str(tomllib.loads((codex_home(profile) / f'{name}.config.toml').read_text(encoding='utf-8')).get('developer_instructions') or '')
     except (OSError, ValueError): return ''

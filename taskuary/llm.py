@@ -471,7 +471,7 @@ def codex_layer(prof: dict, args: list, system: str) -> list | None:
     layers on his config (codex 0.177 `exec --help`). On argv as `-c developer_instructions=` the ~30-40K-character system broke Windows'
     32,767-character command line, and CODEX_CONFIG's one env value on the ACP road (agents.codex_instructions reads the file there, and
     session/new carries it). A profile his argv already names is kept inside it; files no launch used for a week go."""
-    import tomllib
+    from .climodels import tomllib     # ...3.10 has none: tomli, as every other reader takes it
     from .agents import codex_home, codex_profile
     from .agenttools import insert
     from .harness import _toml

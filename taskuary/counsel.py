@@ -113,14 +113,8 @@ def dossier(store, msg: dict, days: int = DAYS, exclude_mid: int = None, skip_co
 def _calendar(store, frm: str, name: str, subj: str) -> str:
     """Meetings a week back and two ahead that involve this sender (their address or their name, whole) or this subject (alike
     in meaning, textsim)."""
-    if store.get_setting('calendar_enabled', '1') != '1': return ''
-    try:
-        from . import calendar as cal
-        ag = cal.agenda(store, days=21, start=datetime.now(cal.tz_of(store)).replace(second=0, microsecond=0) - timedelta(days=7))
-    except Exception as e:
-        logger.debug(f'counsel: calendar skipped - {e}'); return ''
-    from . import textsim
-    evs = list(ag.get('events') or [])
+    from . import calendar as cal, textsim
+    evs = cal.around(store, fetch=False)          # ...what the kept lists' clock read, never a call out in front of a turn
     near = {k for k, _ in textsim.rank(store, subj, [(f"meeting:{e.get('subject')}", e.get('subject')) for e in evs]) or []} if subj else set()
     name, hits = ' '.join(name.split()).lower(), []
     for e in evs:

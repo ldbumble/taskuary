@@ -789,7 +789,7 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
 def _meetings(store) -> str:
     try:
         from . import calendar
-        return '\n'.join(l.strip() for l in calendar.render_today(calendar.today(store))[:MEETINGS])
+        return '\n'.join(l.strip() for l in calendar.render_today(calendar.today(store, fetch=False))[:MEETINGS])
     except Exception as e: logger.debug(f'context: meetings skipped - {e}'); return ''
 
 

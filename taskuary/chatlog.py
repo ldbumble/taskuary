@@ -1751,6 +1751,9 @@ def _promote(store, tid: int, waits: dict | None = None, reviews: dict | None = 
         if not (qs := [dict(r) for r in store.cx.execute('SELECT * FROM chatlog WHERE TaskId=? AND Kind=? ORDER BY Id', (tid, QUEUED))]): return
         # ...what the chat moved past is read once a kept card is otherwise live - a line of settled or taken-back rows never asks it
         past, waits = functools.cache(lambda: written_past(store, tid)), waits or cardrow.waiting(store, tid) or _land_waits(store, tid)
+        if not waits:       # ...and a card on his screen with a row that waits again on it (the step held on the card he pressed) holds the line
+            on = {r[0] for r in store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND Key LIKE 'r:%'", (tid,))}
+            waits = next((u for u in cardqueue._units(store, tid, past()) if cardqueue._waits(u) and f"r:{u['rids'][0]}" in on), None)
         of = {r['Id']: [int(x) for x in json.loads(r['Body'] or '{}').get('rids') or [r['Key'][2:]]] for r in qs}
         # ...the line's reviews in one read, never one a kept card: nothing here writes a review
         al = sorted({x for rs in of.values() for x in rs})

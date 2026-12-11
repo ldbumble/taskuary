@@ -114,3 +114,9 @@ final-post, test_chatlog status-with-card, test_ideas_triage same-failure, test_
 integrate; red there per the Result above). The other 15 pass alone (test_shell_gate x10, test_presspolicy this-computer, finished_agent_one_state:
 shared state under xdist, as on integrate). Website npm test 2143/2143.
 **Not done.** No browser walk/recording, no live CLI/model; an adapter dying at launch after its check still reads HELD_ONLY (acpcoding._not_started).
+## Final fixes
+1. 83b0aac reverted: no re-prompt after a cancelled ACP turn (locked 3); the no is told at its next turn (agents.tell_rest). Additive instead: acp.pick takes Codex's `denied` over `abort` (acp.ENDS_TURN) - the call answered, the turn goes on; test_acp_road.
+2. A press queued behind a turn (verdicts._QUEUED) runs once when its session ends with no filed end: Term._pump's end, ACP _gone/close -> terminal._ended -> verdicts.after_turn; test_held_steps_one_card (pane dies).
+3. presspolicy: the shadowed duplicate 'pay' row deleted, the PRESS row of 12-11 kept. browserview.left_on_signin kept: tests/contract/test_agent_job_contract.py calls it (locked).
+4. card_invariants[47] I8: a restart ended the session under a line kept behind a turn, and say_line's fresh session took it under a card that still waited. Now a kept line stays by the box while a card waits (general.say_line). [47]: 3/12 red under load before, 12/12 under load and 10/10 serial after.
+Gates at each push: contract, LOCK, card_invariants, presses_count_statements green (a random seed or the rail count red under -n 4 load at times, green alone). No bound raised; tests/contract and LOCK untouched.

@@ -3746,6 +3746,10 @@ def say_line(store, tid: int, text: str, attachments=None, connector_id=None, mo
         except RuntimeError as e:
             if again or 'has ended' not in str(e) or (cancel is not None and cancel.is_set()): raise
             waiting = getattr(e, 'waiting', None) or waiting
+            # ...NEVER WHILE A CARD WAITS FOR HIS PRESS (locked 3: no turn starts while a card of that task waits; a restart mid-turn ended the
+            # session under a line kept behind it, and a fresh one took the line under the waiting card): it stays kept by the box, and the
+            # press that leaves none waiting starts the one turn that takes it
+            if waiting is not None and waiting_row(store, int(tid)): return ses, ''
             end = time.time() + 3                  # ...a session still closing (_end_soon) is let go first
             while ses.alive and time.time() < end: time.sleep(0.05)
             drop_session(tid)

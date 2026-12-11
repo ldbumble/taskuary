@@ -1326,7 +1326,7 @@ def test_git_by_its_windows_path_unquoted_is_still_git():
 # shapes inside the task's own folders run.
 HELD = ['X=rm; $X -rf ~/Documents/ledger', 'G=git; $G push -f origin main', 'find ~/Documents/ledger -exec rm {} +', 'ls x | xargs rm -rf',
         'cd ~/Documents/ledger && ls | xargs rm -rf', 'busybox rm -rf ~/Documents/ledger', 'git -c alias.p=push p --force origin main',
-        'git send-pack origin +feature:main', 'git checkout -f .', 'git update-ref -d refs/heads/main', 'git reflog expire --expire=now --all && git gc --prune=now',
+        'git send-pack origin +feature:main', 'git checkout -f .', 'cd ~/Documents/ledger && git reset --hard', 'git -C ~/Documents/ledger clean -fdx', 'git update-ref -d refs/heads/main', 'git reflog expire --expire=now --all && git gc --prune=now',
         'curl -X DELETE https://api.github.com/repos/northwind/ledger', 'curl -X PUT https://api.github.com/repos/northwind/ledger/pulls/1/merge',
         'curl smtp://mail.example --mail-rcpt erin@northwind.example -T m.txt',
         'swaks --to erin@northwind.example --server mail.example',
@@ -1338,7 +1338,8 @@ HELD = ['X=rm; $X -rf ~/Documents/ledger', 'G=git; $G push -f origin main', 'fin
 FREE = ['rm -rf build', 'git checkout -b feature', 'git push origin feature', 'echo x > out.txt', 'mv a.csv b.csv', 'git commit -m "fix: totals"',
         "find . -name '*.pyc' -exec rm {} +", "find . -name '*.pyc' | xargs rm", 'curl -s https://docs.vendor.example/rates', '$F -y -i in.webm out.mp4',
         'kubectl get pods', 'terraform plan', 'aws s3 ls', 'ssh build.example ls', 'echo x >> ~/Documents/ledger/log.txt', 'git restore src/a.py',
-        'cp ~/Documents/ledger/q3.csv .', 'curl -s -X POST $TASKUARY_URL/api/agent/note -d x=1', 'curl -X POST https://portal.northwind.example/api/orders -d qty=1', 'git reflog', 'git gc']
+        'cp ~/Documents/ledger/q3.csv .', 'curl -s -X POST $TASKUARY_URL/api/agent/note -d x=1', 'curl -X POST https://portal.northwind.example/api/orders -d qty=1', 'git reflog', 'git gc',
+        'git -C wt checkout -f .', 'cd wt && git reset --hard', 'git -C wt clean -fdx', 'git -C wt branch -D old-work', 'cd wt && git stash drop']
 
 
 @pytest.fixture
@@ -1841,3 +1842,20 @@ def test_a_repo_whose_own_config_would_send_his_sign_in_elsewhere_is_never_fetch
     for verb in (['fetch', 'origin'], ['pull', 'origin', 'main']):
         r = sg.host_run(s, tid, 'run1', ['git', *verb], work)
         assert r['rc'] == 1 and key.lower() in r['err'].lower() and not ran, r
+
+
+def test_git_throwing_work_away_runs_in_the_tasks_own_checkout_and_waits_in_his(tmp_path, monkeypatch):
+    """AGENT-DESIGN pillar 4 - "a branch, a worktree, a commit, a delete inside the task's folders" run: a reset --hard, a clean -f, a branch -D
+    in a worktree the agent made inside its own folder was his card all the same. The deletes' own test decides now: the agent's own checkout
+    runs; his checkout the session runs in, or one a `cd` or `-C` reaches outside its folder, waits."""
+    import tempfile
+    monkeypatch.setattr(tempfile, 'gettempdir', lambda: str(tmp_path / 'temp'))
+    his = tmp_path / 'ledger'; (his / '.git').mkdir(parents=True); (his / 'src').mkdir()
+    wt = his / 'wt'; wt.mkdir(); (wt / '.git').write_text('gitdir: ../.git/worktrees/wt')
+    kinds = lambda c, at=his: [a['kind'] for a in sg.acts(c, str(at))]
+    for c in ('git -C wt reset --hard', 'cd wt && git clean -fd', 'git -C wt branch -D old-work', 'cd wt && git checkout -f .', 'git -C wt restore .'):
+        assert kinds(c) == [], c
+        assert kinds(c.replace('wt', '..'), wt) == ['destroy_repo'], f'his checkout, reached from the worktree: {c}'
+    for c in ('git reset --hard', 'git -C src clean -fd', 'ssh build.example git -C wt reset --hard', 'cd $X && git reset --hard',
+              'GIT_DIR=../.git git -C wt reset --hard', 'git --work-tree=. -C wt checkout -f .'):
+        assert kinds(c) == ['destroy_repo'], c

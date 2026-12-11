@@ -174,6 +174,15 @@ class Holding(unittest.TestCase):
         self.assertIn('no card could stand for it', json.dumps(out)); self.assertNotIn('wait', out)
         self.assertEqual(len(made), 1); self.assertFalse(presswait.live(made[0])); self.assertNotIn(made[0], presswait._W)
 
+    def test_a_long_line_is_held_whole_and_its_press_runs_exactly_that_line(self):
+        "The card kept command[:4000]: his press replayed the cut line, and the same call made again matched no card and filed a second."
+        long = 'git push --force origin fix-export:main && echo ' + 'x' * 5000 + ' done'
+        with mock.patch('taskuary.shellgate.os.path.isdir', side_effect=self.held_dir):
+            self.held(long); self.held(long)
+        [rv] = self.pending(); p = json.loads(rv['DraftText'])
+        self.assertEqual(p['command'], long, 'the whole line, as the agent gave it')
+        self.assertEqual(sg.replay(p)[-1], long, 'his press replays exactly what was shown')
+
     def test_a_push_is_refused_and_put_on_the_task_once(self):
         d = self.held()['hookSpecificOutput']
         self.assertEqual((d['hookEventName'], d['permissionDecision']), ('PreToolUse', 'deny'))

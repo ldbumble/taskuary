@@ -205,7 +205,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     # ask what should i reply?"): nothing is filed, and the agent is told its two ways on
     if not text: return {'ok': False, 'why': NO_WORDS}
     from .wrapup import blank_why, theirs
-    if agent != 'owner' and (why := blank_why(text, store)): return {'ok': False, 'why': why}       # a blank left to fill is no letter (wrapup.blanks)
+    facts = [blank_why(text, store)] if agent != 'owner' else []
     mailbox = str(mailbox or '').strip()
     if mailbox:
         if channel != 'email': return {'ok': False, 'why': f'{channel} has no From - only an email leaves from a mailbox'}
@@ -251,7 +251,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         if channel == 'email' and '@' in to and not is_address(to):
             return {'ok': False, 'why': f"{to} is not an email address - `to` is a list of them, one to an entry. Nothing was drafted."}
     want = ' '.join(str(to or '').split()).casefold()
-    facts = [theirs(store, tid, to=want)] if channel == 'email' and agent != 'owner' else []
+    facts += [theirs(store, tid, to=want)] if channel == 'email' and agent != 'owner' else []
     # AN ADDRESS HIS MAIL DOES NOT KNOW IS RAISED AS A MARKED GUESS, WHAT HIS MAIL DOES KNOW SAID ON ITS CARD (a fact, never a refusal): the person
     # whose name the address spells writing from another one (structure, never meaning), or who writes from its company
     if channel == 'email' and agent != 'owner':

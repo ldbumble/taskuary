@@ -475,18 +475,16 @@ def _addrs(v) -> list | None:
     return out
 
 
-# A LETTER WITH A BLANK LEFT TO FILL IS NO CARD (the recorded walk, 2026-11-11: a reply filed for the owner's Send read "Hi [NAME FROM ACCOUNT
-# PAGE]" - one press from going out so). The slots blanks.py finds, the one rule the draft box marks too: refused here, at the raise.
+# A LETTER WITH A BLANK LEFT TO FILL, OR ONLY ITS FRAME, IS RAISED WITH THAT SAID ON ITS CARD (a fact, never a refusal): the slots blanks.py
+# finds, the one rule the draft box marks too
 def blank_why(text, store=None) -> str:
-    "'' or what to tell the agent whose letter still holds a blank, or holds no words but its frame: what it can do next."
+    "'' or the fact of a letter that still holds a blank, or holds no words but its frame - for its card."
     from .blanks import find
-    b = find(text)
-    if b: return f"the letter still has a blank left to fill ({', '.join(b[:3])}) - nothing was set up; a letter with it filled is."
-    return ("the letter holds only its greeting and sign-off - there is no message in it yet, so nothing was set up."
-            ) if store is not None and not message_of(store, text) else ''
+    if (b := find(text)): return f"the letter still has a blank to fill: {', '.join(b[:3])}"
+    return 'the letter holds only its greeting and sign-off - no message yet' if store is not None and not message_of(store, text) else ''
 
 
-# ...AND A LETTER THAT IS ONLY ITS FRAME IS NO CARD (walk 14, 2026-11-24: "Hi Erin,\n\nAlex Doyle" was saved and answered "the card shows its
+# ...ITS FRAME (walk 14, 2026-11-24: "Hi Erin,\n\nAlex Doyle" was saved and answered "the card shows its
 # words"). By shape, not words: the sign-off the app itself knows - his name and saved signature, a closing line ending in a comma above it
 # (responder.strip_signoff) - and a greeting, one short first line ending in a comma. Nothing left is no message.
 def message_of(store, text) -> str:
@@ -579,7 +577,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
                                         'again with its words and the file: that is a card of its own, beside his.'}
         return {'ok': True, 'review_id': rv['ReviewId'], **_told(store, rv['ReviewId'], attach_files(store, rv['ReviewId'], files, agent))}
     if not text: return {'ok': False, 'why': "no reply text - put the letter's words in the reply and save it again"}
-    if (why := blank_why(text, store)): return {'ok': False, 'why': why}
+    facts.append(blank_why(text, store))
     # THE SAME LETTER TWICE IS A MISTAKE, never a new draft: a resumed session saved its first session's reply again after the
     # owner had sent it, and it went back on the table aimed at the sender's "Thanks!" (2026-10-16) - one press from a resend
     if (sent := already_sent(store, task_id, text)):

@@ -178,12 +178,13 @@ def taskuary(rd: Path) -> list:
     cx = sqlite3.connect(f"file:{(rd / 'home' / 'taskuary.db').resolve().as_posix()}?mode=ro", uri=True)
     try: rows = cx.execute('SELECT Kind, At, Body, View, State FROM chatlog WHERE TaskId=? ORDER BY At, Id', (tid,)).fetchall()
     finally: cx.close()
-    segs = [{'said': [], 'tools': collections.Counter(), 'did': [], 'cards': [], 'kinds': [], 'first': None, 'last': None} for _ in range(len(cut) + 1)]
+    segs = [{'said': [], 'tools': collections.Counter(), 'did': [], 'cards': [], 'kinds': [], 'first': None, 'last': None, 'runs': []} for _ in range(len(cut) + 1)]
     for k, at, b, v, st in rows:
         i = sum(1 for c in cut if c and at >= c); s = segs[i]; b = rw._j(b) or {}
         s['first'] = s['first'] or at          # ...from his line: the wait for its agent to start is his wait too, as a terminal's start is
         if k == 'line': continue
         s['last'] = max(s['last'] or at, (b.get('ended') or at) if k == 'turn' else at)
+        if k == 'turn' and b.get('started'): s['runs'].append((b['started'], b.get('ended') or at))
         if k == 'step' and b.get('k') == 'said': s['said'].append(b.get('text') or '')
         elif k == 'step' and b.get('k') == 'tool':
             n = re.sub(r'^mcp__taskuary__', '', b.get('name') or '?'); s['tools'][n] += 1; s['did'].append(rw._cut(f"{n} {b.get('text') or json.dumps(b.get('args') or '', ensure_ascii=False)}", 160))
@@ -193,7 +194,12 @@ def taskuary(rd: Path) -> list:
                 body = d.get('text') or '; '.join(q.get('question', '') for q in d.get('questions') or []) or row.get('Reason') or ''
                 s['kinds'].append(str(d.get('type') or d.get('action') or row.get('Kind')))
                 s['cards'].append(f"{s['kinds'][-1]} [{row.get('Status')}{' - ' + row['DecideNote'] if row.get('DecideNote') else ''}]: {rw._cut(body, 400)}")
-    return [{**s, 'tools': dict(s['tools']), 'secs': round((s['last'] or 0) - (cut[i - 1] if i else (s['first'] or 0)), 1) if s['last'] else 0} for i, s in enumerate(segs)]
+    def busy(rs):           # the turns' own time, overlaps once: the walk's pause before its next press is nobody's work, and the bare CLI is not charged it either
+        t, end = 0, None
+        for a, z in sorted(rs): t += max(0, z - max(a, end or a)); end = max(end or z, z)
+        return t
+    def secs(i, s): return round(busy(s['runs']) if s['runs'] else (s['last'] or 0) - (cut[i - 1] if i else (s['first'] or 0)), 1) if s['last'] else 0
+    return [{**{k: v for k, v in s.items() if k != 'runs'}, 'tools': dict(s['tools']), 'secs': secs(i, s)} for i, s in enumerate(segs)]
 
 # ---- the pair
 

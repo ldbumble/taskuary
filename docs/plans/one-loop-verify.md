@@ -66,5 +66,4 @@ Clean reviewer; judged against the owner's goals, CLAUDE.md and docs/AGENT-DESIG
   Still open: everything listed in check 2 (git deletes, his no, goes_on, npx, HIPAA, line_pending, RETRY clock, inputs, parity).
   Gates on 9c3aa7f: 1151 passed, 2 failed (card_invariants seeds 17, 47); alone on the head 64/64 pass, on the base 73b8c48 the
   same file fails 3 (17, 47 among them) - flaky before this branch, not caused by it.
-## Final
-(at the end: READY TO MERGE / NOT YET, with the four gates run on the branch head)
+## Final - (at the end: READY TO MERGE / NOT YET, with the four gates run on the branch head)

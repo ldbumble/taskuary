@@ -420,6 +420,19 @@ class CoreTests(unittest.TestCase):
         finally:
             REGISTRY.pop('_a'); REGISTRY.pop('_boom')
 
+    def test_a_report_body_past_its_cap_is_cut_at_a_whole_row_and_says_so(self):
+        "rows_out and json_body cut at 20,000 characters mid-row and said nothing: a report read as all of it, its last row no JSON."
+        import json
+        from taskuary.reports import BODY_CHARS, json_body, rows_out
+        rows = [{'a': 'x' * 100, 'n': i} for i in range(500)]
+        head, body = rows_out(rows, 1000)
+        self.assertIn(f'of {len(chr(10).join(json.dumps(r) for r in rows)):,} characters', head)
+        self.assertTrue(len(body) <= BODY_CHARS and all(json.loads(l) for l in body.splitlines()))       # ...every row kept is whole
+        for data in (rows, {'a': 'x' * 30000}):
+            j = json_body(data)
+            self.assertLessEqual(len(j), BODY_CHARS); self.assertRegex(j.splitlines()[-1], r'cut at [\d,]+ of [\d,]+ characters')
+        self.assertEqual(json_body([{'a': 1}]), '{"a": 1}')                                          # ...and what fits is all there, unsaid
+
     def test_report_rows_admit_when_they_were_capped(self):
         from taskuary.reports import REGISTRY, render_report, rows_out
         s = MemoryStore()

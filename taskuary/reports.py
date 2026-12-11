@@ -75,16 +75,25 @@ def rows_out(rows, limit, unit='rows', mine=True, how='set "max rows" on this so
     # one row is "1 row", one sign-in "1 sign-in": the unit's first word loses its plural s ("1 rows" was every one-row report)
     w, _, rest = unit.partition(' ')
     one = (w[:-1] if len(rows) == 1 and w.endswith('s') and not w.endswith(('ss', 'ings', 'ies')) else w) + (f' {rest}' if rest else '')
-    head = f'{len(rows)} {one}' + (f' ({why})' if more else '')
-    return head, '\n'.join(json.dumps(r, default=str) for r in rows)[:WIDE_CHARS if _WIDE.get() else BODY_CHARS]
+    body, cut = _cut('\n'.join(json.dumps(r, default=str) for r in rows))
+    return f'{len(rows)} {one}' + (f' ({why})' if more else '') + (f' ({cut})' if cut else ''), body
+
+
+def _cut(text: str, room: int = 0) -> tuple:
+    """(the whole lines of `text` that fit the report's cap, less `room`, and what says the cut - '' when it is all there). Cut mid-line
+    and unsaid, a report read as all of it and its last row as no JSON."""
+    cap = (WIDE_CHARS if _WIDE.get() else BODY_CHARS) - room
+    if len(text) <= cap: return text, ''
+    kept = text[:nl] if (nl := text.rfind('\n', 0, cap)) > cap // 2 else text[:cap]
+    return kept, f'cut at {len(kept):,} of {len(text):,} characters - narrow the query to see the rest'
 
 
 def json_body(data) -> str:
     """A JSON answer as a body. A list is one item per line, as rows_out writes rows: a dashboard reads each line as a row and a cut
     loses only the tail. Pretty-printed and cut at the report's cap, a 500-item answer lost every row (a cut list is no JSON, and
     no line of an indented one is a whole item) while its headline still said 500."""
-    if isinstance(data, list): return '\n'.join(json.dumps(r, default=str) for r in data)[:WIDE_CHARS if _WIDE.get() else BODY_CHARS]
-    return json.dumps(data, indent=1, default=str)[:BODY_CHARS]
+    body, cut = _cut('\n'.join(json.dumps(r, default=str) for r in data) if isinstance(data, list) else json.dumps(data, indent=1, default=str), 200)
+    return body + (f'\n…[{cut}]' if cut else '')
 
 
 def ro_sqlite(path: str):

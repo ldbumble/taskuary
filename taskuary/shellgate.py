@@ -106,19 +106,53 @@ def _unalias(argv: list) -> list:
     return [*a[:i], *words(al[w[0].lower()]), *a[i + 1:]]
 
 
+# `gh api` / `glab api` OPTIONS AS THEIR OWN PARSER READS THEM (pflag; the review, 2026-12-11: `-ftitle=x` and `-fquery=mutation{..}` were not
+# seen as fields, so an issue opened and a mutation ran as reads): the long names that take a value, and each letter's long name - a letter
+# not named is a switch (`-i`), and a run of letters ends at the first that takes a value: `-fx`, `-f=x`, `-f x`, `-if x`, `--field=x` are one field
+_API_LONG = {'method', 'request', 'header', 'field', 'raw-field', 'input', 'jq', 'template', 'hostname', 'cache', 'preview'}
+_API_SHORT = dict(X='method', H='header', f='raw-field', F='field', q='jq', t='template', p='preview')
+def _api_args(argv: list) -> tuple:
+    "([(option, value)], endpoint) of a `gh api` / `glab api` line."
+    a, opts, end = [str(t) for t in argv], [], ''
+    i = a.index('api') + 1 if 'api' in a else len(a)
+    while i < len(a):
+        t, i = a[i], i + 1
+        if t == '--': end = end or next(iter(a[i:]), ''); break
+        if t.startswith('--'):
+            n, eq, v = t[2:].partition('=')
+            if n in _API_LONG and not eq: v, i = next(iter(a[i:]), ''), i + 1
+            opts.append((n, v))
+        elif t.startswith('-') and len(t) > 1:
+            for k, ch in enumerate(t[1:], 2):
+                if ch not in _API_SHORT: opts.append((ch, '')); continue
+                v, i = (t[k:].removeprefix('='), i) if k < len(t) else (next(iter(a[i:]), ''), i + 1)
+                opts.append((_API_SHORT[ch], v)); break
+        elif not end: end = t
+    return opts, end
+
+
+def _gql_reads(doc: str) -> bool:
+    """Does this GraphQL document only read - each of its top-level definitions a query (`{...}`, `query`, `subscription`) or a fragment? A
+    mutation, or a document the gate cannot read (`$Q`, `$(cat q)`, braces that do not close), writes."""
+    d, depth, start, seen = re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|#[^\n]*', ' ', doc or ''), 0, True, False
+    for t in re.findall(r'[{}]|[A-Za-z_]\w*|[^\s,{}A-Za-z_]+', d):
+        if start and not depth:
+            if t not in ('{', 'query', 'subscription', 'fragment'): return False
+            seen, start = True, False
+        depth += (t == '{') - (t == '}')
+        if depth < 0: return False
+        start = start or (t == '}' and not depth)
+    return seen and not depth
+
+
 def _api_writes(argv: list) -> str:
-    """The method `gh api` / `glab api` writes with - '' for a read. A method named decides; else fields make it a POST - but a GraphQL query
-    sent as one reads, unless it is a mutation or comes from a file or stdin the gate cannot see."""
-    a, how, said, end = [str(t) for t in argv], '', [], ''
-    for k, t in enumerate(a):
-        m = t.split('=', 1)
-        if m[0] in ('-X', '--method', '--request'): how = (m[1] if len(m) > 1 else a[k + 1] if k + 1 < len(a) else '').lower()
-        elif re.fullmatch(r'-X[A-Za-z]+', t): how = t[2:].lower()
-        elif m[0] in ('-f', '-F', '--field', '--raw-field', '--input'): said.append(m[1] if len(m) > 1 else '@' if m[0] == '--input' else a[k + 1] if k + 1 < len(a) else '')
-        elif not end and not t.startswith('-') and k and a[k - 1] not in _API_VALUED and _name(a[k - 1]) not in ('gh', 'glab'): end = t
-    if how: return how if how in _WRITES else ''
+    """The method `gh api` / `glab api` writes with - '' for a read. A method named decides (the last, as gh takes it); else a field or an
+    input makes it a POST - but a GraphQL query sent as one reads, where its `query` is a document that only reads (_gql_reads)."""
+    opts, end = _api_args(argv)
+    if (how := next((v.lower() for o, v in reversed(opts) if o in ('method', 'request')), '')): return how if how in _WRITES else ''
+    said = [v for o, v in opts if o in ('field', 'raw-field', 'input')]
     if not said: return ''
-    if end.strip('/') == 'graphql' and not any('@' in v.split('=', 1)[-1][:1] or re.search(r'\bmutation\b', v, re.I) for v in said): return ''
+    if end.strip('/') == 'graphql' and all(o != 'input' for o, _ in opts) and _gql_reads(next((v.split('=', 1)[1] for v in said if v.startswith('query=')), '')): return ''
     return 'post'
 
 
@@ -554,10 +588,6 @@ def _named(n: str) -> str:
     return m.group(2).lower()
 
 
-_API_VALUED = {'-X', '--method', '-H', '--header', '-f', '-F', '--field', '--raw-field', '--input', '-q', '--jq', '-t', '--template', '--hostname',
-               '--cache', '-p', '--preview'}
-
-
 def _to(tool: str, argv: list, w: list) -> str:
     a = [str(t) for t in argv]
     env = {t.split('=', 1)[0].upper() for t in a if re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', t)}
@@ -575,12 +605,7 @@ def _to(tool: str, argv: list, w: list) -> str:
     named = [a[i + 1] for i, t in enumerate(a[:-1]) if t in ('-R', '--repo')] + [t.split('=', 1)[1] for t in a if t.startswith('--repo=')]
     named += [t[2:] for t in a if t.startswith('-R') and len(t) > 2]
     if w[:1] == ['api']:
-        rest, end = a[a.index('api') + 1:] if 'api' in a else [], ''
-        while rest and not end:
-            t = rest.pop(0)
-            if t in _API_VALUED: rest = rest[1:]
-            elif not t.startswith('-'): end = t
-        m = re.match(r'^/?(?:repos|projects)/([^/]+/[^/]+)(?:/|$)', end)
+        m = re.match(r'^/?(?:repos|projects)/([^/]+/[^/]+)(?:/|$)', _api_args(a)[1])
         named.append(m.group(1) if m else '?')
     named += [t for t in w if re.match(r'^https?://', t, re.I)]
     got = {_named(n) for n in named}

@@ -87,6 +87,20 @@ class Reading(unittest.TestCase):
                     'glab mr list', 'glab ci status', 'gh --version', 'gh pr view 25 --json state | jq .state'):
             self.assertEqual(sg.acts(cmd), [], cmd)
 
+    def test_an_api_field_in_any_spelling_gh_reads_is_a_write(self):
+        """`gh api` reads its options as pflag does: a field joined to its letter, run after a switch, or given with `=` is a field, and a
+        field makes the call a POST - `-ftitle=x` opened an issue, and `-fquery=mutation{..}` ran a mutation, as reads with his sign-in."""
+        for cmd in ('gh api repos/o/r/issues -ftitle=x', 'gh api -Ftitle=x repos/o/r/issues', 'gh api -iftitle=x repos/o/r/issues',
+                    'gh api repos/o/r/issues --field=title=x', 'gh api repos/o/r/issues --raw-field=title=x', 'gh api -f=title=x repos/o/r/issues',
+                    'gh api -XPOST repos/o/r/issues', 'gh api -X=POST repos/o/r/issues', 'gh api --method=POST repos/o/r/issues',
+                    'gh api graphql -fquery=mutation{addStar(input:{}){clientMutationId}}', 'gh api graphql -fquery="query Q{a} mutation M{b}"',
+                    'Q="mutation{x}"; gh api graphql -f query="$Q"', 'glab api projects/1/issues -ftitle=x'):
+            self.assertEqual([a.get('host_act') for a in sg.acts(cmd)], ['code_host_api'], cmd)
+        for cmd in ('gh api repos/o/r/issues', 'gh api -i repos/o/r/issues', "gh api graphql -f query='query{viewer{login}}'",
+                    "gh api graphql -fquery='query($o:String!){repository(owner:$o){name}}' -f o=x",
+                    'gh api graphql -f query="# no mutation here\nquery { search(query: \\"mutation\\") { issueCount } }"'):
+            self.assertEqual(sg.acts(cmd), [], cmd)
+
     def test_looking_and_working_locally_pass(self):
         for cmd in ('git status', 'git commit -m "push the fix"', 'git log --grep push', 'gh pr view 12', 'gh api repos/northwind/ledger',
                     'echo git push', 'npm install', 'pytest -q', 'rm -rf build', 'git pull', 'git fetch origin', 'gh pr list',

@@ -35,14 +35,15 @@ export function locate(chip, text, caret = text.length) {
 
 // WHAT STILL FITS AS HE TYPES ON (the owner, 2026-12-07: "if you continue typing it should stop showing the completion if it doesn't fit anymore
 // like normal completion. It feels janky"): the list asked at his last pause stands only where each row still completes his words - what he typed
-// from where its words start is the start of its label, or still exactly the words it matched. A row found by meaning has no words to fit.
+// from where its words start is the start of a word of its label (as the server matched it, suggest._fit: 'tea' -> Microsoft Teams, never
+// mid-word), or still exactly the words it matched. A row found by meaning has no words to fit; one an earlier word found goes at his next word.
 export function fits(chip, text, caret = text.length) {
   const m = String(chip?.match ?? "");
   if (!m) return true;
   const at = locate(chip, text, caret);
   if (!at) return false;
-  const typed = text.slice(at[0], Math.max(at[1], caret)).toLowerCase();
-  return typed === m.toLowerCase() || String(chip.label ?? "").toLowerCase().startsWith(typed);
+  const typed = text.slice(at[0], Math.max(at[1], caret)).toLowerCase(), label = String(chip.label ?? "").toLowerCase();
+  return typed === m.toLowerCase() || [...label.matchAll(/(?:^|[^a-z0-9])(?=[a-z0-9])/g)].some((x) => label.startsWith(typed, x.index + x[0].length));
 }
 export const standing = (chips, text, caret) => (String(text ?? "").trim() ? chips.filter((c) => fits(c, text, caret)) : []);
 

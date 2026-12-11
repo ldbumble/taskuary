@@ -1700,3 +1700,13 @@ def test_a_connected_networks_site_says_what_its_connection_carries_from_the_cat
     on_li, on_x = bg.card_site(s, 'https://www.linkedin.com/feed/'), bg.card_site(s, 'https://x.com/home')
     assert cat.carries(cat.action_for('linkedin_post'))[1:-1] in on_li and 'video' in on_li, on_li
     assert cat.carries(cat.action_for('x_post'))[1:-1] in on_x and 'no video' in on_x, on_x
+
+
+def test_the_browser_says_one_truth_of_what_waits_the_rulebooks():
+    """A fresh review, 2026-12-11: the browser tool's description and the guide's TURN_LINE said a press that sends his details waits for his
+    press, while presspolicy runs his own details typed into a form (private_fill, #4) and gate.brief('browser') says so. What waits is said
+    once, written from the rulebook (HOLD_LINE); the tool's description says what the tool does."""
+    from taskuary import agenttools
+    assert pp.decide([pp.act('private_fill', '')])[0] == pp.RUN and 'his own details in it too' in browserview.HOLD_LINE
+    for said in (agenttools.TOOLS['browser'][1], browserview.TURN_LINE):
+        assert 'details' not in said, said

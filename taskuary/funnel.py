@@ -1646,7 +1646,10 @@ def invalidate(written: bool = False, store=None):
     makes again only what that write moved (_patched); else whatever moved is not in them, and the next read builds the whole rail. `store`:
     the store written - another's write (a second store in the process) never lets this one's rail go."""
     if store is not None and _CACHE.get('store') not in (None, store): return
-    _CACHE.update(at=0.0, pile=None) if written else _CACHE.update(at=0.0, pile=None, store=None, full=None, mark=None, workers=None)
+    # ...a write the dirty rows name leaves the pile standing where they can tell what it moved (_moved: the Assistant's own chat moves nothing)
+    if written and _CACHE.get('mark') is not None: pass
+    elif written: _CACHE.update(at=0.0, pile=None)
+    else: _CACHE.update(at=0.0, pile=None, store=None, full=None, mark=None, workers=None)
     _SOURCES.update(at=0.0, by={})
 def forget_states(): _STATE.clear(); _SEEN.clear(); _WATCHED[0] = False; _THREADS.update(store=None, by={})
 

@@ -1229,6 +1229,8 @@ PILE_BLIND_SETTINGS = (
     'ci_landed:',                # ci.KEY - where a task's work went and its CI's last look, written on every CI poll; no rail card reads it
     'learn_pending',             # learning._tick - how many of his decisions wait to be learned from, counted at every Dismiss and Send; only
                                  # learning reads it, and each count moved every open chat's name (chatlog.stamp; design-gaps 3)
+    'assistant_dock_task_id',    # general.dock_task - which task is the Assistant's chat, written once as the first screen asks for it; no rail
+                                 # card reads it (the dock task's own write is funnel._chat_only's), and it dropped the whole rail cold
 )
 
 # Settings whose key changed: (old, new), moved once as the store opens (Store.__init__) so an install keeps its value.

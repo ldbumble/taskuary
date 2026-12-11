@@ -56,23 +56,20 @@ def test_answers_names_the_mail_the_owner_means():
     assert bad['ok'] is False and bad['why'].startswith('there is no message m999 - nothing was saved')
 
 
-def test_a_line_another_task_holds_is_refused_with_where_it_is_and_what_works():
-    """The replay, 2026-12-09: on his own ask the agent read Paula's chat line - held by a finished task - and wrote its reply to it. The answer
-    was "not a mail on this task - use a number from THE MAIL ON THIS TASK in your brief, or leave --answers out": a shell's flag and a
-    brief's heading, no word of where the line is or what does work. It emailed her and put the app's limit on the card as its note."""
+def test_a_line_another_task_holds_is_answered_here_with_that_task_said_on_the_card():
+    """The replay, 2026-12-09: on his own ask the agent read Paula's chat line - held by another task - and wrote its reply to it. It was refused,
+    then refused again as "that task's card": the reply is raised here, and while that task is live its card says that task owes her an answer too."""
     s, tid, ids = thread(asks=[0])
     other = s.create_task({'Title': 'Print costs', 'Kind': 'reply', 'Status': 'done', 'Source': 'teams'}, 'router')
     paula = s.add_message({'TaskId': other, 'ExternalId': 'p1', 'ConversationId': 'chat-7', 'Channel': 'teams', 'SourceName': 'teams', 'FromName': 'Paula Vance',
                            'FromEmail': 'paula@northwind.example', 'SentAt': '2026-11-04 09:20:00', 'BodyText': 'Is the daily export live?', 'Status': 'routed'})
     out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live Monday.', 'agent', answers=paula)
-    assert out['ok'] is False and s.get_message(paula)['TaskId'] == other and not s.pending_review(tid), 'her line stays where it is, and no card stands'
-    # ...a closed task too (the second walk, 2026-12-10): work handed to it brings its agent back, so the refusal never offers the way round
-    assert f'm{paula} is on TQ-{other:04d}' in out['why'] and 'add_to_task' in out['fix'] and 'kind email' not in out['why'] + out['fix'], out
-    assert '--answers' not in out['why'] and 'brief' not in out['why']
-    # ...and while that task is live the letter is its card, by whatever kind (wrapup.theirs): the way on is its agent, never an email round it
+    assert out['ok'] and s.get_message(paula)['TaskId'] == other and 'on_card' not in out, 'a closed task owes nothing: no fact'
+    s.decide_review(out['review_id'], 'rejected', None, 'owner')
     s.update_task(other, {'Status': 'in_progress'}, 'owner')
-    out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live Monday.', 'agent', answers=paula)
-    assert out['ok'] is False and 'add_to_task' in out['fix'] and 'kind email' not in out['why'] + out['fix'], out
+    out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live on Monday.', 'agent', answers=paula)
+    assert out['ok'] and out['on_card'] == [f'TQ-{other:04d} also owes them an answer'], out
+    assert s.get_review(out['review_id'])['Reason'].endswith(f'TQ-{other:04d} also owes them an answer')
     mine = s.add_message({'TaskId': tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Direction': 'out',
                           'Subject': 'Export', 'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'SentAt': '2026-11-04 09:30:00', 'BodyText': 'On it.',
                           'Status': 'context'})

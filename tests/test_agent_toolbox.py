@@ -1588,7 +1588,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def test_every_post_and_letter_card_owns_its_picture_and_his_signature_whatever_its_words_say(self):
         """A replay, 2026-12-09 (8 moves, Codex and API roads): posts stood naming the picture he asked for without it, and with his footer twice
         - the agent's own copy, its lines broken another way, over the card's. The card owns both: its signature is its own part, once, every
-        copy in the words taken off; words naming a picture or video the card does not carry are refused at raise with the fix, on every kind."""
+        copy in the words taken off; words naming a picture or video the card does not carry raise it all the same, the fact on it ("names
+        x.png, not attached"), on every kind - and never checked again at his press, so his edit cannot fail it (audit-in-the-way, deletion 4)."""
         from taskuary import signatures
         self.s.set_setting('post_signature', self.SIG, 'owner')
         rebroken = ' '.join(self.SIG.split())
@@ -1599,20 +1600,24 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
                 self.assertEqual((p['text'], p['signature']), (f'Books shut on {n}.', self.SIG), (n, text))
                 self.assertEqual(signatures.post_words(p).count(self.SIG), 1)
                 self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
-            # ...a picture its words name is one it carries, or no card stands - and the answer says which field takes it
+            # ...a picture its words name that it does not carry is a fact on the card, which still waits for his press
             said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', **extra)
-            self.assertTrue(err, said); self.assertIn('tools-compared.png', said); self.assertIn('`media`', said); self.assertFalse(self.cards())
+            self.assertFalse(err, said); self.assertIn('names tools-compared.png, not attached', self.cards()[-1]['Reason'])
+            self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
             said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', media='tools-compared.png', **extra)
             self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
         # ...a link to a picture on the web is the network's to show, never a file the card must carry
         said, err = tool(self.tid, 'propose', kind='post', network='x', text='See https://northwind.example/chart.png')
         self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
-        # ...and a letter the same: the picture its words name is one it attaches
-        before = self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n']
+        # ...and a letter the same: raised, the picture its words name and do not attach said on it
         for kind, more in (('email', {'to': ['erin@northwind.example'], 'subject': 'Chart'}), ('reply', {'answers': self.mid})):
             said, err = tool(self.tid, 'propose', kind=kind, text='Hi Erin, the chart is in ![chart](tools-compared.png).', **more)
-            self.assertTrue(err, said); self.assertIn('`attach`', said)
-        self.assertEqual(self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n'], before, 'no letter was filed')
+            self.assertFalse(err, said)
+            rv = self.s._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId DESC LIMIT 1", (self.tid,))[0]
+            self.assertIn('names tools-compared.png, not attached', rv['Reason'] or '', kind); self.s.decide_review(rv['ReviewId'], 'rejected', None, 'owner')
+        # ...and his press on a post that names a picture it does not carry runs: the note is never re-checked there
+        tool(self.tid, 'propose', kind='post', network='x', text='Shut: chart.png')
+        from taskuary import proposals; self.assertTrue(proposals.validate(self.s, json.loads(self.cards()[-1]['DraftText']))[0])
         said, err = tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Chart', text='Hi Erin, tools-compared.png attached.',
                          attach=['tools-compared.png'])
         self.assertFalse(err, said)
@@ -2821,19 +2826,20 @@ def _on_her_own_task(s):
                          'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'Subject': 'Renewal terms?', 'BodyText': 'Can you send me the terms?',
                          'SentAt': '2026-12-10 09:00:00', 'Status': 'routed'})
     return theirs, mid
-def test_a_letter_to_a_thread_another_task_holds_is_that_tasks_card_by_whatever_kind_it_is_asked():
+def test_a_letter_to_a_thread_another_task_holds_is_raised_with_that_task_on_its_card_by_whatever_kind_it_is_asked():
     """The walk of 2026-12-10 (20 arrivals, "go through it with me"): his opening task's reply to a sender whose mail is a task of its own was
-    answered four times "a reply on its thread is that task's card ... an email to them from this task is kind email with `to`" - so it raised
-    the email, and two letters to one person waited on two tasks. One answer for every letter kind: where it is, and add_to_task."""
+    refused four times as "that task's card" - so it raised the email round it. Now every letter kind is raised here, and its card says the
+    fact that might change his press: that task owes them an answer too."""
     from taskuary.store import task_ref
     s, tid, _ = world(); theirs, mid = _on_her_own_task(s)
     with mock.patch.object(server, 'store', s):
         for kind, more in (('reply', {'answers': mid}), ('email', {'to': ['gail@northwind.example'], 'subject': 'Renewal terms'}),
                            ('email', {'to': 'Gail Moreno <gail@northwind.example>', 'subject': 'Renewal terms'})):
-            said, err = tool(tid, 'propose', kind=kind, text='Hi Gail, the terms are attached.', **more)
-            assert err and task_ref(theirs) in said and 'add_to_task' in said.split(agenttools.NEXT_STEP)[-1], (kind, said)
-            assert 'kind email' not in said, f'{kind}: no way round is offered - {said}'
-        assert not s._rows('SELECT 1 FROM review WHERE TaskId=?', (tid,)), 'nothing was filed on his task'
+            said, err = tool(tid, 'propose', kind=kind, text=f'Hi Gail, the terms are attached ({kind}).', **more)
+            assert not err, (kind, said)
+            rid = s._rows('SELECT MAX(ReviewId) r FROM review WHERE TaskId=?', (tid,))[0]['r']
+            assert s.get_review(rid)['Reason'].endswith(f'{task_ref(theirs)} also owes them an answer'), kind
+            s.decide_review(rid, 'rejected', None, 'owner')
         # ...a letter to her and others is another letter, and one to someone no task owes an answer goes as it did
         for to in (['gail@northwind.example', 'erin@northwind.example'], ['erin@northwind.example']):
             said, err = tool(tid, 'propose', kind='email', to=to, subject='Agenda', text='Hi, the agenda for Friday is the renewal.')

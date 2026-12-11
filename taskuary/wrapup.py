@@ -529,21 +529,19 @@ def not_answered_here(store, task_id: int, mid) -> str:
     return ''
 
 
-# A LETTER TO SOMEONE ANOTHER TASK OWES ITS ANSWER IS THAT TASK'S CARD, BY WHATEVER KIND IT IS ASKED (the walk, 2026-12-10: refused a reply to a
-# mail that is a task of its own - "an email to them from this task is kind email with `to`" - his opening task's agent raised the email, and
-# two letters to one sender waited on two tasks): ONE answer for a reply to the mail (`m`) and an email to its sender alone (`to`, slots.draft)
-def theirs(store, task_id: int, m: dict = None, to: str = '') -> dict:
-    "{} unless message `m`, or the newest mail from `to` that no answer of his followed, is on another task - then its refusal: where, and the way on."
+# A LETTER TO SOMEONE ANOTHER TASK OWES ITS ANSWER IS RAISED HERE, THAT TASK SAID ON ITS CARD (a fact, never a refusal): ONE line for a reply to
+# the mail (`m`) and an email to its sender alone (`to`, slots.draft)
+def theirs(store, task_id: int, m: dict = None, to: str = '') -> str:
+    "'' unless message `m`, or the newest mail from `to` that no answer of his followed, is on another live task - then that fact, for the card."
     from .store import task_ref
     from .workstreams import of_task
     if m is None:
         ts = [t['TaskId'] for t in store.live_tasks_from_sender(to)]
-        if int(task_id) in ts: return {}                       # ...their mail is on this task too: its own reply road answers them
+        if int(task_id) in ts: return ''                       # ...their mail is on this task too: its own reply road answers them
         m = next((x for t in ts if of_task(store, t) == of_task(store, task_id) and (x := store.last_inbound_on_task(t))
                   and str(x.get('FromEmail') or '').lower() == to and not answered_elsewhere(store, x, t)), None)
-    if not m or m['TaskId'] == int(task_id): return {}
-    return {'ok': False, 'why': f"m{m['MessageId']} is on {task_ref(m['TaskId'])}, not this task, and a letter to its sender is that task's card - nothing was saved",
-            'fix': f"add_to_task with task {task_ref(m['TaskId'])} hands its agent your words"}
+    if not m or not m.get('TaskId') or m['TaskId'] == int(task_id) or (store.get_task(m['TaskId']) or {}).get('Status') in ('done', 'dropped'): return ''
+    return f"{task_ref(m['TaskId'])} also owes them an answer"
 
 
 PLACE_MAX = 30.                 # seconds a reply waits for triage to place the mail it answers (arrivals land, then are read: seconds)
@@ -572,7 +570,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     person"): `answers` - the mail it replies to, an earlier one included; `only` - that mail's sender alone; `cc` - who else is copied, ON
     TOP of the thread's own (with `only`: those alone), an address not on the thread said so on the card; `why` - its note to him, drawn on the card.
     `mailbox`: the From the agent named - checked as an email's is (slots.from_box), and a reply leaves from where its mail came in."""
-    text, note = str(text or '').strip(), ' '.join(str(why or '').split())
+    text, note, facts = str(text or '').strip(), ' '.join(str(why or '').split()), []
     if not text and files:
         rv = store.pending_review(task_id, 'draft_reply', live_only=False) or store.pending_review(task_id, 'draft', live_only=False)
         if not rv: return {'ok': False, 'why': 'there is no pending reply to attach to - save one with --reply first'}
@@ -595,7 +593,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         try: joined(store, task_id, answers)
         except Walled as e: return {'ok': False, 'why': str(e)}
         if (why := not_answered_here(store, task_id, answers)): return {'ok': False, 'why': why}
-        if (no := theirs(store, task_id, store.get_message(answers))): return no
+        facts.append(theirs(store, task_id, store.get_message(answers)))
     held = store.held_review(task_id) or {}
     # A LETTER TO SOMEONE NAMED, WITH NOBODY ON THE TASK TO ANSWER, IS A NEW EMAIL TO THEM (walk 34: "draft the email to Grainco" on an idea's
     # task - no thread - was kept as a hidden result under "agent done"): one email card for his press, its To found or left for him to fill
@@ -781,7 +779,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
             **({'replaced_the_owners_version': str(typed(mine) or mine.get('DraftText') or '')} if mine else {}),
             **({'recipients': {'to': env.get('to') or [], 'cc': env.get('cc') or []}} if env else {}),
             **({'new_on_thread': new} if new else {}),
-            **({'people': many} if len(many) > 1 else {}), **att}
+            **({'people': many} if len(many) > 1 else {}), **att, **cards.fact(store, rid, *facts)}
 
 
 # ── the cheap ending ────────────────────────────────────────────────────────────────────

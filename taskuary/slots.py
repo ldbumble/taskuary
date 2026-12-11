@@ -10,6 +10,7 @@ agent_reply, the close-out redirect) reads draft kinds, so a slot can never be m
 """
 import json
 import re
+from . import card as cards
 from .card import UNSENT, sent as card_sent
 from email.utils import parseaddr
 from .timewords import plural
@@ -250,7 +251,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         if channel == 'email' and '@' in to and not is_address(to):
             return {'ok': False, 'why': f"{to} is not an email address - `to` is a list of them, one to an entry. Nothing was drafted."}
     want = ' '.join(str(to or '').split()).casefold()
-    if channel == 'email' and agent != 'owner' and (no := theirs(store, tid, to=want)): return no
+    facts = [theirs(store, tid, to=want)] if channel == 'email' and agent != 'owner' else []
     # A GUESS WHERE HIS MAIL KNOWS THE COMPANY IS NOT MADE (the owner, 2026-11-17: an email to a made-up address at a bank bounced while the
     # bank's contact had written three months before - "give it tool to search emails"): refused before anything stands, with the people at
     # that company his mail knows, so the agent drafts to one of them or asks him. A company his mail never saw still takes a marked guess
@@ -373,7 +374,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
             text = agent_signed(store, store.get_review(rid), text) or text
         store.update_review_draft(rid, text, None, by=f'agent:{agent}')
     from .outbound import leaves_from
-    return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
+    return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **cards.fact(store, rid, *facts), **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
             **({'from': sent_from} if (sent_from := leaves_from(store, store.get_review(rid) or {})) else {}),
             **({'to_missing': to_missing(missing)} if missing else {}), **({'replaced_the_owners_version': his} if his else {}), **moves_said(store, tid, move, box),
             **({'not_on_record': f"{', '.join(unlisted)}: not in the owner's mail or contacts - the card marks it a guess for him to check before Send"}

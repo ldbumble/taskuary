@@ -298,6 +298,8 @@ async def _lifespan(_app):
     # No interactive or headless worker survives into this process. Repair any persisted
     # in-progress/running flags before the Board and funnel get their first read.
     hub_term.recover_after_restart(store)
+    try: from . import verdicts as _verdicts; _verdicts.resume_queued(store)      # ...and a press queued behind a turn the restart ended runs now (locked rule 7)
+    except Exception as e: logger.warning(f'queued presses not resumed: {e}')
     # ...and a command his press started that ran on through the restart is followed again to its end - or settled, ended meanwhile (serve.resume)
     from . import serve as _serve
     try: _serve.resume(store)

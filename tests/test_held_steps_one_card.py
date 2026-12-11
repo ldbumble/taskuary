@@ -117,6 +117,28 @@ class HeldStepsOneCard(unittest.TestCase):
         self.assertEqual(ran, ['git push origin deploy'])
         r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'approved'); self.assertNotEqual(card.state_of(r), 'pressed')
 
+    def test_a_press_queued_behind_a_turn_runs_once_after_a_restart_and_a_forged_queue_row_runs_nothing(self):
+        # locked rule 7: a restart between his press and its run keeps it - the queue lived in the process, so the card lit again and his
+        # press was lost. Now the press's own sealed row replays it at start, once; a row an agent wrote itself (no seal) replays nothing
+        import threading
+        rv, forged, ran = self.hold('git push origin deploy'), self.hold('git push origin master'), []
+        def run(argv, **k): ran.append(argv[-1]); return SimpleNamespace(returncode=0, stdout=b'pushed', stderr=b'')
+        busy = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, busy=True)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
+             mock.patch.object(general, 'to_agent', lambda *a, **k: 'told'):
+            self.assertEqual(verdicts.decide(self.s, rv, 'approve')['queued'], verdicts.QUEUED)
+            self.s.audit('review', forged['ReviewId'], 'act_queued', 'owner', detail={'task': self.tid, 'said': '["approve", null, null]', 'sig': 'x'})
+        verdicts._QUEUED.clear(); verdicts._RUNNING.clear()                         # ...the restart: nothing of the process survives
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {}, clear=True), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
+             mock.patch.object(general, 'to_agent', lambda *a, **k: 'told'):
+            for _ in range(2):
+                verdicts.resume_queued(self.s)
+                for t in [t for t in threading.enumerate() if t.name.startswith('queued-presses-')]: t.join(10)
+        self.assertEqual(ran, ['git push origin deploy'], 'his press ran once; the forged row ran nothing')
+        self.assertEqual((self.s.get_review(rv['ReviewId'])['Status'], self.s.get_review(forged['ReviewId'])['Status']), ('approved', 'pending'))
+
     def test_a_read_let_in_while_its_agent_works_is_granted_at_once(self):
         # a read outside the task's folders runs nothing in the agent's folder: its yes never waits on the turn
         sg.check(self.s, self.tid, 'run1', '', 'Bash', HELD, reads=[{'tool': 'read', 'what': 'read files outside this task', 'why': 'outside its folders', 'folder': '/srv/shared'}])

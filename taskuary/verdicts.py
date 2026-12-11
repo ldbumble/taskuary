@@ -270,9 +270,35 @@ def _queue(store, rv, verb, final_text, actor, fields) -> dict:
     rid = rv['ReviewId']
     if not _claim_act(store, rid): return _act_busy(store, rid)
     with _RUNNING_LOCK: _QUEUED.setdefault(int(rv['TaskId']), []).append((rid, verb, final_text, actor, fields))
-    store.audit('review', rid, 'act_queued', actor)
+    store.audit('review', rid, 'act_queued', actor, detail=_sealed(rv['TaskId'], rid, verb, final_text, fields))
     store._review_changed(rid)                         # ...said on its card at once: working (card.state_of reads the claim)
     return {'ok': True, 'status': 'pending', 'sent': None, 'queued': QUEUED, 'send_error': None}
+
+
+def _sealed(tid, rid, verb, text, fields) -> dict:
+    "What his queued press was, under the server's seal: a row any process wrote (an agent's own sqlite3) replays nothing (resume_queued)."
+    from . import presspolicy as pp
+    said = json.dumps([verb, text, fields], sort_keys=True, default=str)
+    return {'task': int(tid), 'said': said, 'sig': pp._seal(tid, [rid], said, 0)}
+
+
+def resume_queued(store) -> None:
+    """A RESTART BETWEEN HIS PRESS AND ITS RUN KEEPS IT (locked rule 7): no turn outlives the process, so each press queued behind one and not yet
+    settled runs now, in order, once - only a row under the server's seal, its card still waiting."""
+    import hmac
+    from . import presspolicy as pp
+    for r in store._rows("SELECT EntityId, Actor, Detail FROM audit WHERE EntityType='review' AND Action='act_queued' ORDER BY rowid"):
+        try:
+            d = json.loads(r['Detail'] or '{}'); rid, tid = int(r['EntityId']), int(d['task'])
+            if not hmac.compare_digest(str(d.get('sig') or ''), pp._seal(tid, [rid], d['said'], 0)): continue
+            rv = store.get_review(rid) or {}
+            if rv.get('Status') not in ('pending', 'held') or int(rv.get('TaskId') or 0) != tid: continue
+            verb, text, fields = json.loads(d['said'])
+            with _RUNNING_LOCK:
+                if rid in _RUNNING: continue
+                _RUNNING.add(rid); _QUEUED.setdefault(tid, []).append((rid, verb, text, r['Actor'], fields))
+        except (KeyError, TypeError, ValueError) as e: logger.warning(f'a queued press not resumed - {e}')
+    for tid in list(_QUEUED): after_turn(store, tid)
 
 
 def after_turn(store, tid: int) -> None:

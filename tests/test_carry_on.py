@@ -639,30 +639,43 @@ class GoalTests(unittest.TestCase):
         self.assertNotIn('TITLE:', first, 'its title is not said beside its goal')
         self.assertEqual(first.count(mail()['body']), 1)
         events.commit(s, tid, events.top(s, tid))
+        later = f'First asked: {self.GOAL}'                                   # ...a later turn says it as what it is: the first ask
         # ...each later mail is a turn of the kept conversation: the goal at its head, once, and the mail once - and the goal is not reset
         for m in self.LATER:
             with mock.patch('taskuary.ingest._spawn'), mock.patch.object(senders, 'wrote_to', return_value=True), \
                  mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
                 ingest_message(s, mail(**m), llm=llm_says(refines=True, task_title='Price the second and third sites'))
             told = general.turn_events(s, tid, events.top(s, tid))
-            self.assertTrue(told.startswith(line + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(m['body'])), (1, 1), told)
+            self.assertTrue(told.startswith(later + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(m['body'])), (1, 1), told)
             self.assertFalse([x['body'] for x in self.LATER if x is not m and x['body'] in told], 'a mail an earlier turn was told is not told again')
             events.commit(s, tid, events.top(s, tid))
             self.assertEqual(goal_of(s.get_task(tid)), self.GOAL)
         # ...his line: the newest update on the same goal
         s.update_task(tid, {'Title': 'Price two sites', 'Goal': 'never written here'}, 't')
         told = general.turn_events(s, tid, events.top(s, tid), his=self.HIS)
-        self.assertTrue(told.startswith(line + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(self.HIS)), (1, 1), told)
+        self.assertTrue(told.startswith(later + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(self.HIS)), (1, 1), told)
         # ...THE CODING ROAD: an ACP session's turn (Codex or OpenCode behind an AI card)
         acp = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
         acp.store, acp.task_id, acp.sid, acp.frozen = s, tid, 'c1', None
         with mock.patch.object(general, 'take_kept'):
             text = acp._begins([], f'While you were working, the owner queued 1 note for you, oldest first: (1) {self.HIS}')[0]
-        self.assertTrue(text.startswith(line), text); self.assertEqual((text.count(self.GOAL), text.count(self.HIS)), (1, 1), text)
+        self.assertTrue(text.startswith(later), text); self.assertEqual((text.count(self.GOAL), text.count(self.HIS)), (1, 1), text)
         self.assertEqual(general.on_goal(s, tid, text), text, 'said once, however many doors a turn passes')
         # ...and its seed, a coding conversation's first turn, is headed with the same goal - not the title it has by now
         from taskuary import terminal
         self.assertTrue(terminal.seed_text(s, tid).startswith(f'TASK TQ-{tid:04d} - {self.GOAL}.'))
+
+    def test_a_later_turn_says_the_first_ask_and_his_latest_line_as_such(self):
+        """Adversary, 2026-12-11: "The task: draft three posts" headed the turn that said "post the mp4 now", and the agent went on
+        drafting. A later turn says the goal as his first ask, and his newest line beside it where the turn itself does not carry it."""
+        s = store(); s.set_setting('owner_email', 'alex@northwind.example', 't')
+        tid = s.create_task({'Title': 'Launch posts', 'Goal': 'draft three posts', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        s.add_comment(tid, 'owner', general.USER_TYPE, 'draft three posts'); s.add_comment(tid, 'owner', general.USER_TYPE, 'post the mp4 now')
+        told = general.on_goal(s, tid, general._turn_only(s, tid, 'post the mp4 now'))
+        self.assertTrue(told.startswith('First asked: draft three posts\n\n'), told)
+        self.assertEqual(told.count('post the mp4 now'), 1, told); self.assertNotIn('The task:', told)
+        woke = general.on_goal(s, tid, 'Card pressed: the LinkedIn post went.')       # ...a turn his line did not start
+        self.assertTrue(woke.startswith('First asked: draft three posts\nHis latest line: post the mp4 now\n\n'), woke)
 
     def test_a_task_he_starts_has_his_own_words_as_its_goal_said_once(self):
         "New's own road (POST /api/tasks): the words he typed are the goal, handed in by the door that took them."
@@ -710,7 +723,7 @@ class GoalTests(unittest.TestCase):
                 self.assertLess(first.index(m['body']), first.index('what do we owe on this?'), 'the item, then his words')
                 events.commit(s, tid, events.top(s, tid))
                 later = general.turn_events(s, tid, events.top(s, tid), his='and by when?')
-                self.assertTrue(later.startswith(head and head + '\n') and later.count('The task: ') == bool(read), later)
+                self.assertTrue(later.startswith(f'First asked: {read}\n' if read else '') and later.count('First asked: ') == bool(read), later)
                 self.assertNotIn(m['body'], later); self.assertNotIn(m['subject'], later)
                 seed, flat = terminal.seed_text(s, tid, 'what do we owe on this?'), ' '.join(m['body'].split())
                 self.assertEqual(seed.count(flat), seed.count(f'⟦{flat}⟧'), seed[:600])
@@ -736,10 +749,10 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(origin.of_task(s, tid)[0], 'stranger')
         said = lambda: (general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2], general.turn_events(s, tid, events.top(s, tid), his=self.HIS),
                         terminal.seed_text(s, tid))
-        for told in said(): self.assertNotIn('The task: ', told); self.assertNotIn(self.GOAL, told)
+        for told in said(): self.assertNotIn('The task: ', told); self.assertNotIn('First asked: ', told); self.assertNotIn(self.GOAL, told)
         origin.raise_to(s, tid, 'trusted', 'owner')
         first, later, seed = said()
-        self.assertTrue(first.startswith(f'The task: {self.GOAL}\n') and later.startswith(f'The task: {self.GOAL}\n\n'), (first[:200], later))
+        self.assertTrue(first.startswith(f'The task: {self.GOAL}\n') and later.startswith(f'First asked: {self.GOAL}\n\n'), (first[:200], later))
         self.assertEqual((first.count(m['body']), first.count(f"⟦{m['body']}⟧"), later.count(m['body']) - later.count(f"⟦{m['body']}⟧")), (1, 1, 0), first)
         self.assertTrue(seed.startswith(f'TASK TQ-{tid:04d} - {self.GOAL}.') and seed.count(m['body']) == seed.count(f"⟦{m['body']}⟧"), seed[:600])
 

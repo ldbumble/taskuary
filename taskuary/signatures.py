@@ -78,8 +78,7 @@ def told(store) -> str:
     block every road hands its agent (memory.of_task). The email one only with Settings' "Sign every email" on."""
     flat = lambda t: ' / '.join(l.strip() for l in str(t or '').splitlines() if l.strip())
     sig = flat(store.get_setting('email_signature')) if on(store) else ''
-    return '\n'.join(['- An email goes as plain text, exactly as its card shows it.',
-                      *([f'- his saved email signature: "{sig[:300]}"'] if sig else []),
+    return '\n'.join([*([f'- his saved email signature: "{sig[:300]}"'] if sig else []),
                       *([f'- his saved post signature: "{ps[:300]}"'] if (ps := flat(post(store))) else [])])
 
 

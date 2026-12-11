@@ -150,7 +150,8 @@ def test_the_facts_the_agent_hears_name_his_saved_signature(s):
     from taskuary import memory
     said = signatures.told(s)
     assert f'his saved email signature: "{" / ".join(SIG.splitlines())}"' in said and 'in place of' not in said
-    assert 'plain text' in said, 'the channel says what it is'
+    from taskuary import agenttools
+    assert 'plain text' in agenttools.TOOLS['propose'][2]['properties']['text']['description'], 'the channel says what it is, on the tool'
     tid = Factory(s).task(title='Q3 plan', kind='general')
     assert 'his saved email signature' in memory.of_task(s, tid), 'on every road (the one block every road hands its agent)'
     s.set_setting('sign_replies', '0', 'owner')

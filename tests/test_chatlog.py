@@ -1919,6 +1919,7 @@ def test_the_chats_read_says_the_tasks_status_with_the_card_it_draws():
     held = chatlog.serve(s, tid, 'everything')                # ...the list his page holds, the turn at work
     assert 'State' not in held, 'a first read rides with the task read, which says the status'
     one_call(s, tid, [{'action': 'run_tool', 'type': 'x_post', 'text': 'We close the month in four days.'}])
+    chatlog.advance(s, tid)                                   # ...a filed card no call waits at is drawn by the filing's own pass (advance_soon)
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'One post, on its card.')
     got = chatlog.serve(s, tid, 'everything', held['rev'])
     assert any(c.get('status') == 'pending' for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])), got['items']

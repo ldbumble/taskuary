@@ -1461,18 +1461,19 @@ def _script(s, tid, line, cwd):
     return first, got
 
 
+from pathlib import Path
 SCRIPT = 'git clone {bare} {led} && cd {led} && git checkout -b b1 && echo x>n && git add -A && git commit -m m && git push origin {to}'
 
 
 def test_a_walled_script_that_clones_cds_and_pushes_a_branch_runs_with_no_card_its_push_judged_as_a_branch(walled_repo, tmp_path):
     s, tid, work, bare, calls = walled_repo
-    first, got = _script(s, tid, SCRIPT.format(bare=bare, led=tmp_path / 'led', to='b1'), str(tmp_path))
+    first, got = _script(s, tid, SCRIPT.format(bare=Path(bare).as_posix(), led=(tmp_path / 'led').as_posix(), to='b1'), str(tmp_path))
     assert first == {} and not s._rows("SELECT 1 AS x FROM review WHERE TaskId=?", (tid,)), 'the line is no card: its push is judged where it runs'
     assert got[0] == {'own': True}, 'a clone no host he connected reaches is git\'s own, in the wall'
     assert got[-1]['rc'] == 0 and 'b1' in got[-1]['err'], got[-1]
     assert _git(bare, 'rev-parse', 'b1') == _git(tmp_path / 'led', 'rev-parse', 'HEAD'), 'a branch of its own went, as him'
     [(argv, cwd, env)] = calls
-    assert argv[-3:] == ['push', 'origin', 'b1'] and cwd == str(tmp_path / 'led') and env['GIT_CONFIG_KEY_0'] == 'core.hooksPath', (argv, cwd)
+    assert argv[-3:] == ['push', 'origin', 'b1'] and Path(cwd) == tmp_path / 'led' and env['GIT_CONFIG_KEY_0'] == 'core.hooksPath', (argv, cwd)
 
 
 @pytest.mark.timeout(60)
@@ -1480,11 +1481,11 @@ def test_the_same_script_pushing_to_the_default_branch_is_one_card_and_his_press
     import threading
     s, tid, work, bare, calls = walled_repo
     out = {}
-    th = threading.Thread(target=lambda: out.update(r=_script(s, tid, SCRIPT.format(bare=bare, led=tmp_path / 'led', to='b1:main'), str(tmp_path))), daemon=True); th.start()
+    th = threading.Thread(target=lambda: out.update(r=_script(s, tid, SCRIPT.format(bare=Path(bare).as_posix(), led=(tmp_path / 'led').as_posix(), to='b1:main'), str(tmp_path))), daemon=True); th.start()
     assert until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 10)
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))
     p = json.loads(rv['DraftText'])
-    assert (p['command'], p['cwd']) == ('git push origin b1:main', str(tmp_path / 'led')) and not calls, 'one card, the push as it runs, nothing pushed'
+    assert (p['command'], Path(p['cwd'])) == ('git push origin b1:main', tmp_path / 'led') and not calls, 'one card, the push as it runs, nothing pushed'
     sg.perform(s, tid, p); th.join(20)
     first, got = out['r']
     assert first == {} and got[-1]['rc'] == 0 and len(calls) == 1, got

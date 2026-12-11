@@ -357,3 +357,108 @@ def test_every_card_tool_every_kind_and_every_card_with_words_is_driven_here():
     assert set(CARD_TOOLS) <= driven, set(CARD_TOOLS) - driven
     assert set(KINDS) - {k.split(':')[1] for k in CASES if ':' in k} <= set(NOT_DRIVEN), 'a kind of propose with no three-items case'
     assert set(WORDY) <= {k.split(':')[0] for k in VCASES}, set(WORDY) - {k.split(':')[0] for k in VCASES}
+
+
+# ── a write that is one by what its call says (AWS, Azure, every SQL card): `items` too, and a set of only reads is no card ──────────────────
+from taskuary import calwrite, scopes
+from tests.waiting import stays
+from test_calendar_write import BUSY, ERIN, INVITE, Fake, R, arrive, outlook_store
+
+BY_CALL = sorted(t for t in systemtools.types() if systemtools.can_write(t) and not systemtools.writes(t))
+WRITE_SAYS = {'method': 'POST', 'operation': 'terminate_instances', 'service': 'ec2', 'db': 'books.db'}
+SKIP_FIELDS = {'headers', 'path_expr', 'max_rows', 'body', 'region', 'path'}
+
+
+class Far:
+    "A connection's far side: each run kept, the `refuses`th one refused as a provider would refuse it."
+    def __init__(self, refuses=2): self.ran, self.refuses = [], refuses
+    def __call__(self, cfg):
+        self.ran.append(cfg)
+        if len(self.ran) == self.refuses: raise RuntimeError('the provider refused this one')
+        return 'Done', f'ran {len(self.ran)}'
+
+
+def _by_call_item(t, i) -> dict:
+    "Item `i` of tool `t`, a write by what it says: each field from its own kind, distinct from the others."
+    one = lambda k, kind: WRITE_SAYS[k] if k in WRITE_SAYS else f'UPDATE vendor SET note = {i + 1}' if k == 'query' else f'item {i + 1}' if kind == 'text' else i + 1
+    return {k: {'InstanceIds': [f'i-{i + 1}']} if k == 'params' else one(k, kind) for k, kind, _ in docsync.tool_fields(t)[1]
+            if k not in SKIP_FIELDS and (kind in ('text', 'number') or k == 'params')}
+
+
+def test_the_writes_by_what_their_call_says_are_found():
+    assert {'aws', 'azure', 'postgresql', 'sqlite', 'mssql'} <= set(BY_CALL), BY_CALL
+
+
+@pytest.mark.parametrize('t', BY_CALL)
+def test_a_write_by_what_its_call_says_takes_items_and_three_are_one_card_one_press_one_answer(t):
+    assert systemtools.spec(t)[1]['properties'].get('items', {}).get('type') == 'array', f'{t} takes no `items`'
+    s, tid = world(); cid = _connected(s, t); far = Far()
+    its = [_by_call_item(t, i) for i in range(3)]          # ...read off its executor's own fields, before the far side stands in for it
+    with mock.patch.dict(reports.REGISTRY, {t: far}), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg)), live(s, tid):
+        call = Held(s, tid, t, {'connector_id': cid, 'items': its})
+        rows = call.rows(3); key = one_card(s, tid, rows)
+        assert far.ran == [] and run(key).status_code == 200
+        got = call.answer()
+        assert run(key).status_code == 409 and stays(lambda: len(far.ran) == 3), 'pressed twice, each ran once'
+    assert [bool(r.get('done')) for r in shaped(got, 3)] == [True, False, True] and got['done'] == '2 of 3 done', got
+    assert [bulkcard.rows(s, key)[i]['Went'] == bulkcard.OK for i in range(3)] == [True, False, True], 'the failed one is failed on its row'
+
+
+def test_a_set_of_only_reads_on_a_tool_that_writes_by_its_call_runs_with_no_card():
+    "A call whose own words say it reads (an Azure GET) is a read, items or not: run, answered, no card (rule 9)."
+    s, tid = world(); cid = _connected(s, 'azure'); far = Far(refuses=0)
+    with mock.patch.dict(reports.REGISTRY, {'azure': far}), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg)), live(s, tid):
+        r = c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+            'name': 'azure', 'arguments': {'connector_id': cid, 'items': [{'path': f'/subscriptions/s{i}', 'method': 'GET'} for i in range(3)]}}}).json()['result']
+    assert not r['isError'], r
+    assert len(far.ran) == 3 and not s._rows('SELECT 1 AS x FROM review WHERE TaskId=?', (tid,))
+
+
+def test_a_call_that_writes_by_what_it_says_is_never_told_it_only_read():
+    "The one decider a late or failed call's answer reads (agenttools.reads): an Azure POST or a SQL UPDATE changed something; a GET did not."
+    assert not agenttools.reads('azure', {'method': 'POST', 'path': '/subscriptions/s1'}) and agenttools.reads('azure', {'method': 'GET', 'path': '/subscriptions/s1'})
+    assert not agenttools.reads('postgresql', {'query': 'UPDATE vendor SET note = 1'}) and agenttools.reads('postgresql', {'query': 'SELECT 1'})
+    assert not agenttools.reads('run_system', {'type': 'azure', 'method': 'DELETE'}) and not agenttools.reads('github_close')
+
+
+def test_run_system_takes_items_by_type_and_they_are_one_card():
+    s, tid = world(); cid = _connected(s, 'github_close'); far = Far(refuses=0)
+    with mock.patch.dict(reports.REGISTRY, {'github_close': far}), live(s, tid):
+        call = Held(s, tid, 'run_system', {'type': 'github_close', 'connector_id': cid, 'repo': 'northwind/ledger', 'items': [{'number': n} for n in (1, 2, 3)]})
+        one_card(s, tid, call.rows(3))
+        assert agenttools.TOOLS['run_system'][2]['properties']['items']['type'] == 'array' and far.ran == []
+
+
+# ── a connection's act with a box takes its words several ways; his pick is what goes ────────────────────────────────────────────────────
+def test_versions_on_a_connections_card_are_one_card_and_only_his_pick_goes():
+    s, tid = world(); cid = _connected(s, 'jira_comment'); far = Far(refuses=0)
+    assert systemtools.spec('jira_comment')[1]['properties']['versions']['type'] == 'array'
+    with mock.patch.dict(reports.REGISTRY, {'jira_comment': far}), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg)), live(s, tid):
+        call = Held(s, tid, 'jira_comment', {'connector_id': cid, 'item': 'NW-7', 'versions': [{'label': 'Short', 'text': 'Done.'}, {'label': 'Long', 'text': 'Done - shipped Friday.'}]})
+        [rv] = call.rows(1)
+        rv = until(lambda: (r := s.get_review(rv['ReviewId'])) and r['Versions'] and r, 5) or rv
+        assert [v['text'] for v in json.loads(rv['Versions'])] == ['Done.', 'Done - shipped Friday.'] and json.loads(rv['DraftText'])['body'] == 'Done.'
+        assert verdicts.decide(s, rv, 'approve', 'Done - shipped Friday.', actor='owner')['ok']     # ...his pick, the box's words
+        call.answer()
+    assert [x['body'] for x in far.ran] == ['Done - shipped Friday.'], 'only his pick went'
+
+
+# ── answers to several invites on one task: `answers` names each, and they are one card ──────────────────────────────────────────────────
+def test_answers_to_three_invites_are_one_card_one_press_one_answer_of_three():
+    class Calendar(Fake):
+        def _go(self, method, url, **kw):
+            if method == 'GET': return R(200, {'value': []})
+            self.calls.append((method, url, kw)); return R(202, {})
+    s = outlook_store(); tid = arrive(s)['task_id']; g = Calendar()
+    for i in (2, 3):
+        t2 = arrive(s, {**INVITE, 'event_id': f'ev-{i}', 'ical_uid': f'uid-{i}', 'subject': f'Sync {i}'})['task_id']
+        s._exec('UPDATE message SET TaskId=? WHERE TaskId=?', (tid, t2))
+    mids = [r['MessageId'] for r in s._rows('SELECT MessageId FROM message WHERE TaskId=? ORDER BY MessageId', (tid,))]
+    with mock.patch.object(calwrite, 'busy', return_value=BUSY), mock.patch.object(calwrite, 'requests', g), \
+            mock.patch('taskuary.channels.graph_token', return_value='tok'), live(s, tid):
+        call = Held(s, tid, 'answer_invite', {'answer': 'accept', 'items': [{'answers': m, 'note': f'See you {i}.'} for i, m in enumerate(mids)]})
+        key = one_card(s, tid, call.rows(3))
+        assert g.calls == [] and run(key).status_code == 200
+        got = call.answer()
+        assert run(key).status_code == 409
+    assert len(g.calls) == 3 and all(x.get('done') for x in shaped(got, 3)), (g.calls, got)

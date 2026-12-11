@@ -51,7 +51,7 @@ monday_assign, monday_close, monday_comment, monday_move, monid_call, notion_wri
 reddit_post, robinhood_order, search_console_write, sftp_move, sftp_put, sharepoint_save, shopify_write, smb_move, smb_write, square_write,
 sweepwidget_write, textline_write, treg_call, winrm, x_post. A write added to the registry is in this list the day it lands.
 
-Also covered elsewhere: an operation of a vendor's model (AWS, `test_systemtools`), a write by the call (`aws`, `azure`: `scopes.BY_CALL`),
+Also covered elsewhere: an operation of a vendor's model (AWS, `test_systemtools`),
 a code host's acts through a shell line (one command of five acts is one card: `tests/contract/test_five_deletes_...`).
 Not on a card: `graphql` and `mcp` (on no catalogue card; their schema takes `items` by the same `_many`), `python_script` (no agent's call
 reaches it, `scopes`).
@@ -68,3 +68,21 @@ with `wait`, `hand_over`, `sign_form`.
 - `_many` refuses a set whose items take each other back (one target, one card), naming each and the way on - never one card answered as three.
 - The review card draws the version pick over a proposal's box (a skill's SKILL.md), as it does over a letter's.
 - Folded: the propose-only versions path and its refusal of `items` beside `versions` now serve every card tool.
+
+## The second pass: a write by what its call says, a connection's words, several invites
+
+| tool | had `items` | had `versions` | now |
+|---|---|---|---|
+| `aws`, `azure` (`scopes.BY_CALL`) | **no** - its schema said read | - | `items`; a set with a write is one card, a set of only reads runs with no card |
+| `postgresql`, `mysql`, `mssql`, `sqlite`, `oracle`, `snowflake`, `bigquery`, `clickhouse`, `cockroachdb`, `duckdb`, `database` (`databases.SQL`) | **no** | - | `items`, the same |
+| `run_system` with `type` (no typed name) | **no** - only a typed tool's items were routed to the card | - | `items` in its schema, routed by `type` |
+| a connection's act with a box (`jira_comment`, `github_issue`, `linkedin_post`, the posts, the tracker comments) | yes | **no** | `versions`, the first in the act's declared box (`words_field`) |
+| `answer_invite` | items refused whole: every item answered the one newest invite | yes | `answers` names its invite: answers to several invites are one card |
+
+- `systemtools.can_write` is the one test of "can this tool's call wait for his press": the schema builder (`_many`) and `_system`'s
+  routing both read it.
+- `agenttools.reads` (what a late or failed call is told it left) decided an Azure POST or a SQL UPDATE by its executor's line - read - and
+  said "it only reads, so it changed nothing: call it again". It decides those by the call, as their card is (`scopes.kind_of`).
+- Pinned in `tests/test_every_card_takes_items.py`: every by-call tool's three writes are one card, one press, one answer of three, the
+  failed one failed on its row; a set of Azure GETs raises nothing; a Jira comment's versions are one card and only his pick goes; three
+  invites answered in one call are one card.

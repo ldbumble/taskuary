@@ -56,6 +56,12 @@ def writes(name: str) -> bool:
     return scopes.needs(name) != 'read' and name not in scopes.OWN_STORE
 
 
+def can_write(name: str) -> bool:
+    "Can a call of tool `name` wait for his press - its executor a write (writes), or one whose own call says which (scopes.BY_CALL, a SQL statement)?"
+    from . import databases, scopes
+    return writes(name) or type_of(name) in scopes.BY_CALL or type_of(name) in databases.SQL
+
+
 def _does(text: str) -> str:
     "What an executor's docstring says it does, to the end of the sentence that fits."
     s = ' '.join(str(text or '').split())
@@ -69,9 +75,11 @@ def _prop(k: str, kind: str, sample) -> dict:
 # A WRITE TO MANY IS ONE CALL, AS propose'S IS (his live app, 2026-12-09: "For approval to delete something it asks 20 times" - each
 # operation took one target, so twenty deletes were twenty calls, each its own card holding its agent): every tool that writes takes `items`,
 # propose's own (agenttools.ITEMS), and one call with them is the one list card, one press (locked rule 8)
+# ...and a write whose card has words takes them several ways, as every such card does (agenttools.VERSIONS): his pick is what goes
 def _many(name: str) -> tuple:
-    from .agenttools import ITEMS
-    return (('items', ITEMS),) if writes(name) else ()
+    from .agenttools import ITEMS, VERSIONS
+    from .connectorcatalog import action_for, text_key
+    return (('items', ITEMS), *((('versions', VERSIONS),) if text_key(action_for(name)) else ())) if can_write(name) else ()
 @lru_cache(maxsize=None)
 def spec(name: str) -> tuple:
     "(what tool `name` does, its input schema) - generated: a modelled operation's from its model, an executor's from its own fields."

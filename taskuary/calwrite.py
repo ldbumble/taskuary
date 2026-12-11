@@ -840,10 +840,14 @@ def draft_new(store, people, subject: str, start: str, end: str, note: str = '',
 def _told(say: str) -> str: return f"Set up for the owner's press: {say.split('. It waits')[0]}. Nothing reaches the calendar until they press it."
 
 
-def answer(store, tid: int, act: str, start: str = None, end: str = None, note: str = None, actor: str = 'agent') -> dict:
-    """The agent's answer to the invite waiting on task `tid`. {ok, review, when, clash, says}."""
+def answer(store, tid: int, act: str, start: str = None, end: str = None, note: str = None, actor: str = 'agent', mid: int = None) -> dict:
+    """The agent's answer to the invite waiting on task `tid` - message `mid`'s, else the newest. {ok, review, when, clash, says}."""
     if act not in ('accept', 'decline', 'propose'): raise ValueError('answer is accept, decline or propose')
-    c = of_task(store, tid)
+    if mid is not None:
+        m = store.get_message(int(mid))
+        if not m or m.get('TaskId') != int(tid) or not open_on(store, m)[0]: raise ValueError(f'm{mid} is no invite on this task that waits on an answer')
+        c = {'mid': m['MessageId'], 'invite': True}
+    else: c = of_task(store, tid)
     if not c or not c.get('invite'): raise ValueError('no invite on this task waits on an answer - it was answered already, or there is none')
     out = draft(store, c['mid'], act, start, end, actor, note)
     env = env_of(store.get_review(out['reviewId']))

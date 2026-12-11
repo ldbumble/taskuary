@@ -6915,7 +6915,7 @@ def agent_propose(body: AgentProposeBody, request: Request):
             if q.get('already') else "Waiting on the owner's press - nothing happens until they approve it.")}
 
 # ...and the calendar and a share, SET UP like an email (calwrite.answer / meeting, sharing.agent_share): a card with the owner's press
-class AgentInviteBody(BaseModel): task_id: int; answer: str; start: str | None = None; end: str | None = None; note: str | None = None
+class AgentInviteBody(BaseModel): task_id: int; answer: str; start: str | None = None; end: str | None = None; note: str | None = None; answers: int | None = None
 class AgentMeetingBody(BaseModel):
     task_id: int; title: str = ''; minutes: int = 30; within: str = ''; start: str | None = None; end: str | None = None; note: str = ''
     online: bool = True; people: list[str] = Field([], alias='with'); guessed: list[str] = []; grid: dict | None = None
@@ -6935,7 +6935,7 @@ def _agent_set_up(request: Request, tid: int, fn):
 def agent_answer_invite(body: AgentInviteBody, request: Request):
     """The answer to the invite on the session's OWN task, drafted for the owner's press (calwrite.answer). Nothing reaches the calendar."""
     from . import calwrite
-    return _agent_set_up(request, body.task_id, lambda: calwrite.answer(store, body.task_id, body.answer, body.start, body.end, body.note))
+    return _agent_set_up(request, body.task_id, lambda: calwrite.answer(store, body.task_id, body.answer, body.start, body.end, body.note, mid=body.answers))
 
 @app.post('/api/agent/meeting')
 def agent_meeting(body: AgentMeetingBody, request: Request):

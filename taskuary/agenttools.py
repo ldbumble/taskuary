@@ -277,11 +277,11 @@ TOOLS = {
                       'date': {'type': ['boolean', 'string']}}), ('POST', '/api/agent/sign-form')),
     # THE CALENDAR AND THE SHARE, SET UP LIKE AN EMAIL (the owner, 2026-11-08: "fix it like email or all other actions"): each a card in
     # the chat with its one press - Accept / Decline / Propose, Send invite, Share - and nothing goes before it (calwrite, sharing)
-    'answer_invite': ('propose', "Answer this task's meeting invite: `answer` accept, decline or propose. propose takes `start`/`end` "
+    'answer_invite': ('propose', "Answer a meeting invite on this task (`answers`: its message; none: the newest): `answer` accept, decline or propose. propose takes `start`/`end` "
                                  "(YYYY-MM-DD HH:MM, a time you found free; none = the first free time near it). `note`: the line "
                                  "sent with it (empty for none). A card with the owner's Accept / Decline / Propose - nothing reaches"
-                                 " the calendar until they press it; a new call replaces it.",
-                      _S({'answer': {'type': 'string', 'enum': ['accept', 'decline', 'propose']}, 'start': _STR, 'end': _STR, 'note': _STR},
+                                 " the calendar until they press it; a new call on the same invite replaces it.",
+                      _S({'answer': {'type': 'string', 'enum': ['accept', 'decline', 'propose']}, 'answers': _INT, 'start': _STR, 'end': _STR, 'note': _STR},
                          ('answer',)), ('POST', '/api/agent/answer-invite')),
     # ...WHO CAN MAKE WHICH TIMES, IN THE VIEW'S OWN SHAPE (the design audit, 2026-11-27: every road drew the availability view, then worked the
     # slot out again by hand in three date formats, and wrote prose into `guessed`): Taskuary picks the slot the view bands, and the card draws it
@@ -1284,6 +1284,7 @@ ITEMS = {'type': 'array', 'items': {'type': 'object'},
 # ...on the one review tool (an email, a post, a close, a SQL write, an API call) - an invite answers one meeting, the landing question is one
 # per checkout
 TOOLS['propose'][2]['properties']['items'] = ITEMS
+TOOLS['run_system'][2]['properties']['items'] = ITEMS       # ...and a write through the catch-all, by its `type` (_system)
 VERSIONS = {'type': 'array', 'items': {'type': 'object'}, 'description': "the card's words several ways, [{label, text}]: his press sends only his pick"}
 # ...and on every card a tool raises, the agent's own step after his press, kept on its record (card.raising): it decides no wake
 # ...AND THE TO-DO THE CARD DOES (walk 22, 2026-11-25: Codex put `then: "mark to-do ... complete"` on every card, so every Send woke it to tick a
@@ -1559,7 +1560,14 @@ def _searched(one, q: str) -> tuple:
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
     # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
-    if typed and isinstance(a.get('items'), list) and __import__('taskuary.systemtools', fromlist=['writes']).writes(typed): return _card_call(store, tid, 'propose', {**a, 'kind': 'system'}, doors, skip)
+    # ...by its tool's name or its `type`; a set of only reads (an executor whose call says which, scopes.BY_CALL) is each read, run, one answer
+    from . import scopes, systemtools
+    if (t := typed or str(a.get('type') or '')) and systemtools.can_write(t) and a.get('versions') not in (None, '', []) and not isinstance(a.get('items'), list):
+        return _card_call(store, tid, 'propose', {**a, 'kind': 'system'}, doors, skip)
+    if isinstance(a.get('items'), list) and t and systemtools.can_write(t):
+        its = [{**{k: v for k, v in a.items() if k != 'items'}, **x} for x in a['items'] if isinstance(x, dict)]
+        if any(scopes.kind_of(systemtools.type_of(t), x) != 'read' for x in its): return _card_call(store, tid, 'propose', {**a, 'kind': 'system'}, doors, skip)
+        return _j({'results': [_system(store, tid, x, doors, skip, typed) for x in its]})
     r = doors['tool_run']({**a, 'task_id': tid, '_hand': True})
     r = json.loads(r.body) if hasattr(r, 'body') else r                 # a 202 (queued) comes back as a response
     # ...A WRITE IS THE CARD propose RAISES, ON ITS ROAD (the design audit, 2026-11-27: run_system filed the same card around propose's rules -
@@ -1917,10 +1925,15 @@ def versions_of(a: dict) -> list:
     if len(vs) < 2 or not all(v['text'] for v in vs):
         raise ValueError(refusal('`versions` holds two or more, each with its `text`', 'give each version as {label, text}; one version is plain `text`'))
     return vs
+def words_field(name: str, a: dict) -> str:
+    "The field call `a` of card tool `name` carries its words in - the box its card draws: a system act's declared one, else its tool's (words_of)."
+    from .connectorcatalog import action_for, text_key
+    if name == 'propose' and str(a.get('kind') or '').strip().lower() == 'system': return text_key(action_for(str(a.get('type') or ''))) or ''
+    return words_of(name)
 def _versioned(store, tid: int, name: str, a: dict, doors: dict, skip=()) -> str:
     "Card tool `name`'s one call: `versions` the first in its words field (words_of), each kept on its card for his pick."
-    if not (vs := versions_of(a) if words_of(name) else []): return _call(store, tid, name, a, doors, skip)
-    out = _call(store, tid, name, {**{k: v for k, v in a.items() if k != 'versions'}, words_of(name): vs[0]['text']}, doors, skip)
+    if not (vs := versions_of(a) if (wf := words_field(name, a)) else []): return _call(store, tid, name, a, doors, skip)
+    out = _call(store, tid, name, {**{k: v for k, v in a.items() if k != 'versions'}, wf: vs[0]['text']}, doors, skip)
     try: got = json.loads(out)
     except (TypeError, ValueError): return out
     if isinstance(got, dict) and got.get('ok') and isinstance(rid := got.get('review_id', got.get('review')), int):
@@ -2549,7 +2562,11 @@ def reads(name: str, a=None) -> bool:
     """Does call `a` of `name` only read? THE ONE DECIDER every answer of a failed or late call says what it left by (late, failed): a system's
     call by its executor's line (scopes.ACTIONS, through systemtools.writes - fail closed), Taskuary's own by its declared class (ANNOTATIONS)."""
     t = (a.get(TYPED) or a.get('type')) if name == 'run_system' and isinstance(a, dict) else None if name in TOOLS else name
-    if t is not None: return not __import__('taskuary.systemtools', fromlist=['writes']).writes(str(t))
+    if t is not None:
+        from . import scopes, systemtools
+        # ...an executor whose own call says which (an Azure POST, a SQL UPDATE) by that call, as its card is decided (scopes.kind_of)
+        if systemtools.can_write(str(t)) and not systemtools.writes(str(t)): return scopes.kind_of(systemtools.type_of(str(t)), a if isinstance(a, dict) else {}) == 'read'
+        return not systemtools.writes(str(t))
     return ANNOTATIONS.get(TOOLS[name][0], {}).get('readOnlyHint', False)
 def fields_of(name: str) -> set:
     "Every field name a tool's schema names, nested ones too - what a missing-key failure may fairly blame on the call."

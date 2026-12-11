@@ -451,6 +451,19 @@ class OneRoadTests(unittest.TestCase):
             self.assertTrue(settled(lambda: ses.turns))
         self.assertIn('whether the export landed', ses.turns[0])
 
+    def test_a_hand_over_that_fails_is_said_once_in_the_one_line_with_start_lit(self):
+        "A check-back, a mail's owed turn, a fold: each said a failed wake its own way, or not at all - one line now, the queue's, Start lit."
+        from taskuary import blackboard, checkback
+        no = RuntimeError('no CLI login')
+        for way in (lambda s, tid: checkback.fire(s, tid, 'whether the export landed'),
+                    lambda s, tid: (general._owe(s, tid, brief='Gail Moreno wrote again'), general.run_owed(s, tid)),
+                    lambda s, tid: ingest.folded_in(s, tid, tid, 'the same job', [])):
+            s = store(); tid = worked_task(s)
+            with mock.patch.object(general, 'to_agent', side_effect=no), mock.patch.object(ingest, '_reach', return_value=True): way(s, tid)
+            said = [c['Body'] for c in s.list_comments(tid) if c['Body'].startswith("Couldn't")]
+            self.assertEqual(said, [blackboard.failed_line(no)], [c['Body'] for c in s.list_comments(tid)][-3:])
+            self.assertEqual((s.get_dispatch(tid) or {}).get('State'), 'failed', 'kept on its row: Start tries again')
+
 
 class OneGateTests(unittest.TestCase):
     "What stops a line before the one road is security and his switches (reach_why) - never what triage called it."

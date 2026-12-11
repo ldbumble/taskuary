@@ -1045,7 +1045,7 @@ def _last_said(store, tid) -> dict | None:
 # a thread's body run in a context of its own: what it sets (origin.OWNER_SPEAKS) never outlives it where a road runs it in place (Windows CI,
 # 2026-11-24: an inline thread left "his press" set, and a later turn Taskuary began on a stranger's task was not held)
 def _own_context(f): return lambda: contextvars.copy_context().run(f)
-def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut: bool = False, his: bool = True, failed=None, brief: bool = False) -> bool:
+def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut: bool = False, his: bool = True, failed=None, brief: bool = False, wait: bool = False) -> bool:
     """Start one turn on task `tid` after an answer of its agent's own, `said` its prompt. True when one was started, or `said` joined one
     starting. `heard()` runs once the prompt is in - never for a start that failed. `cut`: a turn of its agent that never answered counts
     too (a restart took it at its card - verdicts.told)."""
@@ -1076,7 +1076,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
         finally: turnend.unstart(store, tid)
     # ...AT WORK FROM HERE, on its turn's row, before its session is up (rule 4: never a beat where a turn is owed and nothing shows it)
     turnend.start(store, tid)
-    threading.Thread(target=go, daemon=True, name=f'follow-up-{tid}').start()
+    go() if wait else threading.Thread(target=go, daemon=True, name=f'follow-up-{tid}').start()        # `wait`: a caller on a thread of its own
     return True
 # AN APPROVAL WAKES THE AGENT THAT SET IT UP (the owner, 2026-11-09: "when you hit approve the agent continues and says what it did and what
 # the next steps are"): every press that sends or runs what an agent set up - a card's Post, a Send, a merge - is handed to it as Taskuary's
@@ -1168,7 +1168,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         from . import blackboard, ingest
         if not ingest.has_room(store): return _owe(store, tid, ingest.busy_words(store), brief)
         fail = lambda e: blackboard.record_failure(store, tid, e, 'assistant', label='The assistant')
-        if follow_up(store, tid, actor, brief, heard and (lambda: heard('woke')), cut=True, his=pressed, failed=fail, brief=bool(brief)): return 'woke'
+        if follow_up(store, tid, actor, brief, heard and (lambda: heard('woke')), cut=True, his=pressed, failed=fail, brief=bool(brief), wait=bool(line.get('wait'))): return 'woke'
     elif wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
     if start and t and not starting(store, tid):
@@ -1181,6 +1181,17 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
             if heard: heard('started')
             return 'started'
     return ''
+def event_in(store, tid: int, said: str = '', actor: str = 'router', **kw) -> str:
+    """WHAT CAME IN ON A TASK - a message, its own check-back come due, a fold - BY THE ONE ROAD (to_agent, `event`), and a hand-over that
+    failed said once in the one line a start that failed is said in, Start lit (blackboard.record_failure; rule 4: a mail, a check-back and
+    a fold each said it their own way, or not at all) -> to_agent's, 'failed'."""
+    try: return to_agent(store, tid, said, actor, event=True, **kw)
+    except Stopped: return ''
+    except Exception as e:
+        from . import blackboard
+        logger.warning(f'task {tid}: what came in was not handed to its agent - {e}')
+        blackboard.record_failure(store, tid, e, 'assistant' if handles(store.get_task(int(tid)) or {}) else '')
+        return 'failed'
 TURN_OWED = 'carry_on'            # dispatchq.Turn: one turn owed to the task's agent for what came in while it could not take it
 def _owe(store, tid: int, why: str = '', brief: str = '') -> str:
     """The turn owed, written down - once, whatever else comes in before it runs. `why`: a full house, said on the task as a queued start is.
@@ -1202,7 +1213,7 @@ def run_owed(store, tid: int) -> str:
     with _OWED_LOCK:
         q = store.get_dispatch(tid) or {}
         if not q.get('Turn') or q['Turn'] == RETRY_TURN: return ''        # ...a row an older build queued (`replan`) is owed the same way
-        if (how := ingest.queued_turn(store, tid, q.get('Brief') or '')) != 'queued': store.clear_dispatch(tid)
+        if (how := ingest.queued_turn(store, tid, q.get('Brief') or '')) not in ('queued', 'failed'): store.clear_dispatch(tid)      # ...failed: its row says so, Start lit
         return how
 def _unheard(store, tid: int) -> bool:
     "Is a message on the task still handed to no turn (past the cursor, not told to the turn at work)?"

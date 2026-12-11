@@ -7,9 +7,6 @@ its next turn (general.BRIEF_ACTOR, as a passed-in mail is): queued behind a tur
 Nothing else moves: the task stays where it is in Tasks, nothing is sent, nobody's phone is written to; a task marked done since comes back for it (reopen), one let go has none.
 """
 from datetime import datetime
-from .say import said as _said            # a failure written to the chat is said in his words (say.py)
-from loguru import logger
-from . import turnend
 
 CLOSED = ('done', 'dropped')
 WHAT_CHARS = 300
@@ -86,7 +83,4 @@ def fire(store, tid: int, what: str):
     """The agent's next turn, by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes: told, queued behind
     the turn at work, or its conversation carried on."""
     from . import general
-    try: return general.to_agent(store, tid, TURN.format(what=what), 'router', event=True)
-    except Exception as e:
-        logger.warning(f'check-back on task {tid} not handed to its agent: {e}')
-        store.add_comment(tid, 'router', 'agent', f"The check-back could not wake the agent: {_said(e)} - {general.CARRY_ON}.")
+    return general.event_in(store, tid, TURN.format(what=what), wait=True)        # ...on its own thread (due): through once its turn is handed over

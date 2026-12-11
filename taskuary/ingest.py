@@ -2461,7 +2461,7 @@ def queued_turn(store, tid, said: str = '') -> str:
     if asked(store, tid): return ''
     # ...and what a turn since took already (a start that opened on it, a line of his that began one) is owed no more: no turn is begun to say nothing
     if not said and not general._unheard(store, tid): return ''
-    return general.to_agent(store, tid, said, 'router', event=True)
+    return general.event_in(store, tid, said)
 
 
 # NEW WORK ON A TASK NO AGENT HAS WORKED STARTS ONE - ONE ROAD (the owner, 2026-11-09: a colleague's bug reports joined a watched row and each
@@ -2740,7 +2740,7 @@ def thread_moved(store, tid, msg: dict, mid, follow: dict | None, actor: str, ow
     store.audit('task', tid, 'thread_moved', actor, 'agent', {'message_id': mid, 'own': own})
     chatlog.came_in(store, tid)                # ...the message stands in the chat, its turn starting under it
     # ...a chat's turn reads the events past its cursor, this message among them; a coding session is typed its words by the waiting room
-    return bool(general.to_agent(store, tid, '' if general.handles(t) else replan_turn(msg, follow, own), 'router', event=True))
+    return bool(general.event_in(store, tid, '' if general.handles(t) else replan_turn(msg, follow, own)))
 
 
 # A FOLD IS NEW INPUT, ONE TURN FOR ALL OF IT (the owner, 2026-11-09): folding TQ-A into TQ-B moved A's mail and appended its ask, and B's
@@ -2770,7 +2770,7 @@ def folded_in(store, tid, src, title: str, msgs: list, result: str = '', drafts:
     if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped') or not worked(store, tid): return False
     if not _reach(store, tid, {'from_name': task_ref(src)}, None, None, own=True): return False
     store.audit('task', tid, 'fold_to_agent', actor, 'agent', {'from_task': src, 'messages': [m['MessageId'] for m in msgs]})
-    return bool(general.to_agent(store, tid, fold_turn(store, src, title, msgs, result, drafts), actor, event=True))
+    return bool(general.event_in(store, tid, fold_turn(store, src, title, msgs, result, drafts), actor))
 
 
 def _asker(msg: dict) -> str: return person_name(msg.get('from_name')) or msg.get('from_email') or 'someone'

@@ -113,22 +113,6 @@ def test_an_agents_failed_run_is_what_failed_and_offers_the_task_to_fix_it():
     assert rulebook.failure(s, item) is None, 'a run that finished since is no failure'
 
 
-class AnActThatFailsKeepsTheAnswerTests(unittest.TestCase):
-    def test_a_reply_step_that_raises_never_loses_the_answer(self):
-        """The agent audit, 2026-11-22: one act of the answer (a draft, a withdraw, the Hub) that raised threw the whole answer away and filed
-        the turn as failed - Try again ran the job again. The answer is filed; the act that failed is said on the task in its own line."""
-        import time as _t
-        s = MemoryStore(); tid = Factory(s).task(title='Answer Ray about the rota', kind='general', status='in_progress')
-        with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-        try:
-            with mock.patch('taskuary.wrapup.agent_reply', side_effect=RuntimeError('database is locked')):
-                sess._file('I checked the rota - Friday is free.\n[[TASKUARY-REPLY]]Hi Ray - Friday works.[[/TASKUARY-REPLY]]', [], _t.time())
-            said = [c['Body'] for c in s.list_comments(tid)]
-            self.assertTrue(any('Friday is free' in b for b in said), said)
-            self.assertTrue(any(b.startswith('Saving the reply it wrote did not work') for b in said), said)
-        finally: terminal.SESSIONS.pop(sess.sid, None)
-
-
 def test_a_spent_monthly_budget_is_said_as_itself_and_not_tried_again_by_the_clock():
     """The HIPAA walk, 2026-11-22: the card's monthly budget ran out and the task read "The AI is over its limit - trying again at 9:34 PM" under
     a rail that said the budget is used up - a try each hour that could not answer, said as if it would. A budget is his to raise."""

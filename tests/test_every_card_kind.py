@@ -421,14 +421,6 @@ def test_the_agents_one_question_is_the_one_questions_card_drawn_in_his_chat_the
 
 PICK = 'Should Erin start with a sample walkthrough, or run live reviews across every site?'
 SAYS = f'I checked her access and the review schedule.\n\n{PICK}\n[[TASKUARY-ASK]]'
-def _turn_ends(w, reply: str):
-    "The turn's end filed by both roads that read asks off its words, each under its own ids: the chat's (general._file) and Codex's Stop (hooks)."
-    from taskuary import selfclose
-    asks = selfclose.asked_inline(reply)[1]
-    for g in (ws.group_key('run1:' + '|'.join(q for q, _ in asks)), ws.group_key('|'.join(q for q, _ in asks))):
-        for i, (q, ch) in enumerate(asks, 1):
-            ws.record(w.s, w.tid, 'run1', 'input_needed', request_id=ws.question_id(g, i), text=q, choices=ch, source='api')
-    return asks
 
 
 def _drawn_asks(w) -> list:
@@ -443,7 +435,7 @@ def test_a_question_asked_through_ask_owner_is_drawn_once_never_again_off_the_tu
     """The owner's live app, 2026-12-01 ("you broke the cards???? ... same thing twice"): the owner's Codex asked one question through ask_owner,
     and - told the marker as well - its words ended on a sentence-question with a marker under it. Its turn's end read those words as more asks,
     and his chat drew four questions for one. One road (the owner: "remove all second way of doing things"): the question is what the call
-    asked, on its card; the words of a session with ask_owner are never read as asks (its Stop hook: selfclose.asks_in_words)."""
+    asked, on its card; the words of a session with ask_owner are never read as asks."""
     from types import SimpleNamespace
     from taskuary import hooks, terminal as term
     q1 = "For Erin's follow-up, should we use a sample review first? I recommend starting with a sample."
@@ -457,25 +449,6 @@ def test_a_question_asked_through_ask_owner_is_drawn_once_never_again_off_the_tu
         hooks.receive({'hook_event_name': 'Stop', 'session_id': 'thr-1', 'cwd': pane.cwd,
                        'last_assistant_message': f'{SAYS}\n\n[[TASKUARY-ASK]] {q1} | Sample review walkthrough | Prepare admin access'}, cli='codex')
     assert _drawn_asks(w) == [q1], _drawn_asks(w)
-
-
-def test_a_question_asked_in_words_by_two_roads_is_one_question_on_its_card(w):
-    "With no questions card, a marker read off the turn by both its roads is still one question - the same words are one ask, whatever their id."
-    chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time(), 'text': SAYS}, state='done')
-    _turn_ends(w, SAYS)
-    assert _drawn_asks(w) == [PICK], _drawn_asks(w)
-
-
-@pytest.mark.parametrize('road', ['the run that asked', 'the run that took the task after it'])
-def test_a_question_asked_in_words_his_typed_line_answered_is_drawn_answered_with_his_line(w, road):
-    """Locked rule 4, a replay (2026-12-09): he answered the agent's question by typing his own line in the box, the line went to the run that
-    took the task after the one that asked - whose record keeps no answer - and the question's card drew as passed over. Answered, by his line."""
-    chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time(), 'text': SAYS}, state='done')
-    _turn_ends(w, SAYS)
-    if road != 'the run that asked': ws.record(w.s, w.tid, 'run2', 'working', source='api')
-    _line(w, 'A sample walkthrough first')
-    [q] = [q for qs in chatlog.beside(w.s, w.tid, chatlog.read(w.s, w.tid)['items'], False, None)['asked'].values() for q in qs]
-    assert not q['open'] and q['answer'] == 'A sample walkthrough first', q
 
 
 def test_his_line_in_the_box_answers_the_one_question_card_once_and_the_card_stays_with_his_words(w):

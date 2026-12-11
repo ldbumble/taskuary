@@ -324,19 +324,6 @@ def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():
     assert 'ran' not in got['t:3'], 'one at work has its running clock'
 
 
-def test_a_summary_block_streamed_across_steps_is_never_drawn():
-    """Walk 2, 2026-11-21 (Codex): the reply streamed as said steps, its summary block opening in one and closing three later - each cleaned
-    alone, the chat drew '"about": ...' and '_left": false}' as the agent's words."""
-    s, tid = world()
-    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
-    for n, t in enumerate(['I searched and found nothing.', 'Is it in another folder?\n[[TASKUARY-ASK]]\n\n[[TASKUARY-SUMMARY]]{"name": "Find", ',
-                           '"about": "You asked where the plan is.", "did": "Searched,', '_left": false, "answer_is_result": false}[[/TASKUARY-SUMMARY]]']):
-        chatlog.step(s, tid, 'sid1', f's{n}', {'k': 'said', 'text': t})
-    chatlog.update(s, tid, 't:1', state='done')
-    said = ' '.join(x['text'] for x in chatlog.read(s, tid, 'everything')['items'][0]['steps'] if x['k'] == 'said')
-    assert 'Is it in another folder?' in said and '"about"' not in said and 'false}' not in said, said
-
-
 def test_a_turn_heard_twice_keeps_the_start_it_was_first_heard_at():
     """CI, 2026-11-22: a press and his line taken in the same beat heard one turn twice, and the second hearing rewrote its start - the
     record of what he saw (chatlog.Frozen). Hearing a turn is append-once."""
@@ -1387,9 +1374,9 @@ def test_a_turn_a_message_began_after_another_turn_keeps_why_it_began():
     assert items[0]['id'] == f'm:{mid}' and items[2]['why'] == {'mail': [str(mid)]}, items[2]
 
 
-def test_the_agents_own_words_are_the_question_the_marker_only_marks_the_wait():
-    """WALK 8 (2026-11-20, decided that day): asked in its prose and again in its [[TASKUARY-ASK]], the turn asked Marcus's times twice. The
-    marker sets the wait; its text is drawn only under a turn that said nothing of its own."""
+def test_the_agents_own_words_are_the_question_the_recorded_ask_only_marks_the_wait():
+    """WALK 8 (2026-11-20, decided that day): asked in its prose and again in its recorded ask, the turn asked Marcus's times twice. The
+    recorded ask sets the wait; its text is drawn only under a turn that said nothing of its own."""
     from unittest import mock
     from taskuary import conversation, general, taskstate
     s, tid = world()
@@ -1401,8 +1388,6 @@ def test_the_agents_own_words_are_the_question_the_marker_only_marks_the_wait():
         assert chatlog.beside(s, tid, out, False, None)['asking'].get('said') is True, 'its own words asked it: the marker text is not drawn again'
         bare = [{**x, 'text': '', 'steps': []} if x['kind'] == 'turn' else x for x in out]
         assert not chatlog.beside(s, tid, bare, False, None)['asking'].get('said'), 'a turn with no words: the marker text is the question'
-
-
 
 
 def test_a_row_written_this_beat_on_another_connection_is_updated_not_lost(tmp_path):
@@ -1705,52 +1690,11 @@ def test_an_answer_filed_a_beat_after_a_read_ended_its_turn_is_that_turns_words_
     assert [x['kind'] for x in chatlog.read(s, tid, 'everything')['items']][-1] == 'turn'
 
 
-def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_tab_of_the_card_above_it():
-    """Walk 24 (2026-11-25, all three roads): a post waited; the agent asked a question; he answered (his answer greys it - 2026-11-30); the turn his
-    answer began raised a second card - told "it stands as its card under your answer" - and it became tab 2 of the card that stood ABOVE his
-    answer, with nothing to press under his newest line; when the first was pressed the one card came down the chat. A run never crosses his
-    line: the second is its own card in the turn that raised it, both wait for his press, and a press moves nothing. Invented posts."""
-    import time
-    from unittest import mock
-    from taskuary import cardqueue, general, proposals, selfclose, taskstate
-    s, tid = world()
-    raised = {}
-    def turn(said, raise_, answer):
-        "His line and the turn it starts, on the chat's own road: mid-turn the agent's card is raised, then it answers."
-        def brain(system, user, **kw):
-            time.sleep(1.1)                       # ...a model's answer takes longer than a stamp's one second: the card is raised after his line
-            raised[said] = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'the post you asked for',
-                                         'DraftText': json.dumps({'action': 'run_tool', 'type': raise_, 'text': 'Our AP team closed October in four days.'})})
-            return answer
-        with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-        with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain): sess.send_prompt(said)
-    turn('Post on LinkedIn that we closed October in four days.', 'linkedin_post', f'The post is set up. {selfclose.ASK_MARKER} Shall I put it on Bluesky too? | Yes | No')
-    post = raised['Post on LinkedIn that we closed October in four days.']
-    assert taskstate.open_question(s, tid) and s.get_review(post)['Status'] == 'pending'
-    time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
-    turn('Yes', 'bluesky_post', 'The Bluesky post is set up.')
-    mail = raised['Yes']
-    # ...HIS ANSWER MOVES THE CHAT ON (the owner, 2026-11-30: "never have action card open after we moved on.."): the post above it is over
-    assert proposals.passed(s.get_review(post)), 'his answer greys the card that waited above it'
-    assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[mail]] and cardqueue.sets(s, tid) == {}, 'the later card alone - no tabs with the one above'
-    items = chatlog.read(s, tid, 'everything')['items']
-    order = [(x['kind'], [c['review'] for c in x.get('cards') or []] if x['kind'] == 'turn' else x.get('text')) for x in items if x['kind'] in ('line', 'turn')]
-    assert order[-3:] == [('turn', [post]), ('line', 'Yes'), ('turn', [mail])], order
-    assert [c['status'] for x in items if x['kind'] == 'turn' for c in x.get('cards') or []] == ['passed', 'pending'], 'the old one greyed, the new one waits'
-    told = '\n'.join(map(str, cardqueue.cards(s, tid)))
-    assert told.count("'state': 'pending'") == 1 and 'tab of the same card' not in told, told
-    # ...AND WHAT IT WAS TOLD IS ON HIS SCREEN (walk 33, 2026-11-30: the page, with no review to draw it by, drew one card of the two)
-    from fastapi.testclient import TestClient
-    from taskuary import server
-    with mock.patch.object(server, 'store', s): d = TestClient(server.app).get(f'/api/tasks/{tid}').json()
-    assert mail in {r['ReviewId'] for r in d['reviews']}
-
-
 def test_a_turn_whose_end_is_recorded_before_its_words_keeps_its_card_and_its_words_in_one_turn():
     """macOS CI, 2026-12-07: a turn raised its card, and its end was recorded (workerstate turn_end) a beat before its answer was filed. The
     chat log's worker wrote the chat at rest in that beat - nothing read at work - and closed the turn with the card in it; the answer then
     stood as a turn of its own under the card. Here the worker gets that beat every time: the answer is filed only once it has run. Invented post."""
-    from taskuary import general, selfclose
+    from taskuary import general
     s, tid = world()
     real = general.file_answer
     def late(*a, **k): assert chatlog.settled(10); return real(*a, **k)      # ...the beat a slow runner gave the worker, given here always
@@ -1758,7 +1702,7 @@ def test_a_turn_whose_end_is_recorded_before_its_words_keeps_its_card_and_its_wo
         s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'the post you asked for',
                       'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'Our AP team closed October in four days.'})})
         assert chatlog.settled(10)                                             # ...its card stands in the turn at work
-        return f'The post is set up. {selfclose.ASK_MARKER} Shall I put it on Bluesky too? | Yes | No'
+        return 'The post is set up. Shall I put it on Bluesky too?'
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
     with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain), mock.patch.object(general, 'file_answer', late):
         sess.send_prompt('Post on LinkedIn that we closed October in four days.')

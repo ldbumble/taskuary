@@ -6,12 +6,11 @@ next turn left that draft standing under its own Next steps as though it answere
 the draft waiting and when it was made, and what already went; a later turn's letter takes the old draft's place; the agent can withdraw one;
 and the chat hears which turn a draft is and whether a newer message passed it by. Invented people only.
 """
-import json
 from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import card, events, general, selfclose, server, wrapup
+from taskuary import card, events, general, server, wrapup
 from taskuary.store import MemoryStore
 
 SENT = 'Hi Gail - the October list is attached.'
@@ -82,17 +81,7 @@ def test_withdraw_closes_the_draft_with_why():
     assert s.pending_review(tid) is None and verdicts.withdraw(s, tid, 'again', 'assistant')['ok'] is False
 
 
-def test_withdraw_by_its_marker_and_by_the_cli_door():
-    s = MemoryStore(); tid, _, _, rid = the_owners_day(s)
-    summ = f"[[TASKUARY-SUMMARY]]{json.dumps({'did': 'Withdrew it'})}[[/TASKUARY-SUMMARY]]"
-    answer = f"You're right - that was October.\n[[TASKUARY-WITHDRAW: wrong month]]\n{summ}"
-    with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-    # ...the marker's own road: his line sets a draft older than it aside as it is heard (proposals.set_aside_drafts) - held off here, so the
-    # marker is what settles it
-    with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer), \
-            mock.patch('taskuary.proposals.set_aside_drafts', return_value=[]):
-        reply = sess.send_prompt('so withdraw it')
-    assert 'TASKUARY-WITHDRAW' not in reply and s.get_review(rid)['DecideNote'] == wrapup.WITHDRAWN + 'wrong month'
+def test_withdraw_by_the_cli_door():
     s2 = MemoryStore(); tid2, _, _, rid2 = the_owners_day(s2)
     with mock.patch.object(server, 'store', s2), mock.patch.object(server, '_own_task_only'):
         r = TestClient(server.app).post('/api/agent/withdraw-draft', json={'task_id': tid2, 'why': 'wrong month'})
@@ -212,19 +201,3 @@ def test_the_owners_line_this_turn_carries_is_not_quoted_in_its_facts_as_well():
     at(s, 'comment', 'CommentId', s.add_comment(tid, 'owner', general.USER_TYPE, note), '2099-01-01 00:00:00')
     assert general._prompt(s, tid)[1].count(note) == 1, 'a fresh turn: the conversation ends on it, said once'
     assert 'The owner marked it done.' in general._prompt(s, tid)[1]
-
-
-def test_a_withdraw_marker_never_takes_back_the_letter_its_own_turn_wrote():
-    """WALK 8 (2026-11-20): a reply raised empty waited for his times; the next turn's propose_reply filled that very card, then the turn ended
-    with [[TASKUARY-WITHDRAW which=rv<n>]] for "the earlier draft" - its own new letter. The chat said "drafted for your Send" over no card."""
-    s = MemoryStore(); tid, _, _, rid = the_owners_day(s)
-    s._exec("UPDATE review SET DraftText='' WHERE ReviewId=?", (rid,))
-    summ = f"[[TASKUARY-SUMMARY]]{json.dumps({'did': 'Drafted it'})}[[/TASKUARY-SUMMARY]]"
-    def turn(system, user, **kw):
-        assert wrapup.agent_reply(s, tid, 'Hi Gail, the November list is attached. Alex', 'assistant')['review_id'] == rid
-        return f"[[TASKUARY-WITHDRAW which=rv{rid}: replaced by the new letter]]\nThe reply is drafted for your Send.\n{summ}"
-    with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-    with mock.patch.object(general.llm_mod, 'build_llm', return_value=turn), \
-            mock.patch('taskuary.proposals.set_aside_drafts', return_value=[]):
-        sess.send_prompt('the November one, please')
-    assert s.get_review(rid)['Status'] == 'pending', 'the card it just wrote still stands'

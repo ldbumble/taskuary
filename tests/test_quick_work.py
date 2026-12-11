@@ -26,12 +26,14 @@ def arrived(s, difficulty='quick', mail_kw=None, **verdict):
     with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(senders, 'wrote_to', return_value=True), \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
         out = ingest.ingest_message(s, mail(**(mail_kw or {})), llm=said)
+    _AT[:] = [s, out['task_id']]
     return out['task_id'], [getattr(c[0][0], '__name__', '') for c in spawn.call_args_list]
 
+_AT = []                     # (store, task) of the task arrived() made last: where an agent's draft is raised
 def said(a: dict) -> str:
-    "What an agent's turn writes for an answer: its words, the reply it drafts, its one question, its close."
-    return '\n\n'.join(x for x in (a.get('report'), a.get('draft') and f"[[TASKUARY-REPLY]]{a['draft']}[[/TASKUARY-REPLY]]",
-                                   a.get('question') and f"{selfclose.ASK_MARKER} {a['question']}", a.get('done') and f"{selfclose.MARKER} {a.get('why')}") if x)
+    "What an agent's turn writes for an answer: its words - and the reply it drafts, raised on the card road its reply tool takes (wrapup.agent_reply)."
+    if a.get('draft') and _AT: from taskuary import wrapup; wrapup.agent_reply(*_AT, a['draft'], 'assistant')
+    return a.get('report') or ''
 
 class Brain:
     "A fake brain: answers `answer` as an agent's turn writes it, records each call."
@@ -202,16 +204,6 @@ def test_a_report_that_writes_the_draft_out_keeps_its_words_whole():
     assert general.history(s, tid)[1]['content'][0]['text'] == words
     assert 'Yes - let us go on Friday.' in s.pending_review(tid, 'draft_reply')['DraftText']
 
-@mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
-def test_a_question_waits_on_the_owner():
-    s = home(); tid, _ = arrived(s)
-    with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
-        ses = filed(s, tid, {**ANSWER, 'draft': None, 'question': 'Do you want to go Friday or send Erin alone?'})
-        terminal.SESSIONS[ses.sid] = ses
-        req = ws.asking_of(s, ses)
-        assert req['kind'] == 'input_needed' and req['text'].startswith('Do you want to go Friday')
-        assert ses.info()['state'] == 'asking'
-
 def test_done_never_closes_the_task():
     # the owner, 2026-11-05: "agent should never close once it's open until we hit close" - a turn that says done leaves it open
     s = home(); tid, _ = arrived(s)
@@ -219,36 +211,11 @@ def test_done_never_closes_the_task():
     assert stays(lambda: s.get_task(tid)['Status'] not in ('done', 'waiting', 'dropped'), .3)      # past the 0.1s the close used to wait
     assert not any('The agent closed this itself' in (c['Body'] or '') for c in s.list_comments(tid))
 
-def test_unmark_takes_every_taskuary_tag_and_only_those():
-    for marked in ('Go [[TASKUARY-ATTACH: C:/a.txt]] on [[/TASKUARY-REPLY]] Friday [[ taskuary_propose ]].', 'Go on Friday. [[TASKUARY-DONE]] [[TASKUARY-ASK]] x',
-                   'Go <TASKUARY-HUB>{"title": "t"}</TASKUARY-HUB> on Friday TASKUARY-PROPOSE'):     # the envelopes _file reads too
-        got = selfclose.unmark(marked)
-        assert 'TASKUARY' not in got.upper() and got.startswith('Go') and 'Friday' in got, got
-    assert selfclose.unmark('Plain [[link]] text') == 'Plain [[link]] text'        # only Taskuary's own tags come out
-    assert selfclose.unmark('Go <TASKUARY-HUB>{"title": "t",\n "x": 1}</TASKUARY-HUB> Friday') == 'Go  Friday'   # the Hub's JSON goes with its tags
-
-def test_a_tag_no_road_read_never_reaches_his_screen():
-    """The 2026-11-18 walk: "[[TASKUARY-FULL-AGENT]] Paying on pay.payworth.example needs a browser..." stood in the chat - a mark a
-    conversation from before 2026-11-20 may still write. Whatever no road reads comes out where his words are made: the progress line
-    (for_screen) and the filed answer (general._file, by the same selfclose.unmark)."""
-    line = '[[TASKUARY-FULL-AGENT]] Paying on pay.payworth.example needs a browser to sign in.'
-    assert selfclose.for_screen(line) == 'Paying on pay.payworth.example needs a browser to sign in.'
-
 def test_raw_answers_are_told_from_text():
     assert all(selfclose.is_raw(t) for t in ('{"report": "x"}', '```json\n{\n  "report": "Worth', '  { "draft": null, "report": "x"'))
     assert not any(selfclose.is_raw(t) for t in ('Worth going.', '{"title": "t"}', 'The report says {"report": 1}'))
 
 DRAFT = 'great, tell Gail the first month is free while we set her up - send me her email'
-
-def test_a_draft_the_turn_wrote_out_stands_in_its_words_and_waits_as_its_card():
-    """The owner, 2026-12-10: "never reinterpret or mess with agent output" - a letter the turn wrote out stays in its words, as it wrote it;
-    the card holds it for his Send."""
-    s = home(); tid, _ = arrived(s)
-    filed(s, tid, {**ANSWER, 'report': 'Gail Moreno asks what it costs.', 'draft': DRAFT, 'question': 'First month free, or a price now?'})
-    got = general.history(s, tid)[-1]['content'][0]['text']
-    assert got.startswith('Gail Moreno asks') and DRAFT in got
-    rv = s.pending_review(tid, 'draft_reply', live_only=False) or s.pending_review(tid, 'draft', live_only=False)
-    assert rv and DRAFT in rv['DraftText']
 
 def test_a_raw_answer_stored_as_a_turn_reads_back_as_its_report():
     "A turn whose body is the object itself - whole, fenced or cut short (stored before 2026-11-13) - is shown, and carried on, as its report."
@@ -287,7 +254,6 @@ def test_a_turn_writes_its_hand_over_down_so_a_draft_the_owner_answered_past_is_
     assert not general.working(s, tid)
     assert proposals.passed(s.get_review(rv['ReviewId'])) and conversation.heard(s, tid, 'mail', [own]) and not waiting_row(s, tid)
 
-@mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
 def test_a_turn_that_ends_with_the_reply_owed_and_unwritten_draws_no_card_and_the_task_says_a_reply_is_owed():
     """The owner, 2026-11-27: a reply card appears only when the agent writes a reply, with words, for his press. A turn that ends with the
     reply owed and unwritten draws nothing in the agent's name and writes nothing on the record: its question is what stands where it asked
@@ -299,15 +265,13 @@ def test_a_turn_that_ends_with_the_reply_owed_and_unwritten_draws_no_card_and_th
     def ended(s, tid):
         chatlog.settled(); got = conversation.items(s, tid)
         return got, [x for x in got['items'] if x['kind'] == 'turn'][-1]
-    q = 'Do you want to go Friday or send Erin alone?'
-    for answer in ({**ANSWER, 'draft': None, 'question': q}, {**ANSWER, 'draft': None, 'question': None, 'report': 'I looked.'}):
+    for answer in ({**ANSWER, 'draft': None, 'question': None, 'report': 'I looked.'},):
         s = home(); tid, _ = arrived(s); rid = owed(s, tid)
         with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
             filed(s, tid, answer)
             rv = s.get_review(rid); got, turn = ended(s, tid)
             assert rv['Status'] == 'pending' and not rv['DraftText'] and not rv.get('DraftNeeds'), rv
             assert turn['cards'] == [] and not got['letters'], turn
-            if answer['question']: assert got['asking'] and q in got['asking']['text'], got['asking']
             assert taskstate.status(s, s.get_task(tid))['key'] == 'owed'
     # ...and a turn that wrote the reply raised its card: the draft, for his press
     s = home(); tid, _ = arrived(s); owed(s, tid)

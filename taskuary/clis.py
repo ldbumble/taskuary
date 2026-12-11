@@ -18,7 +18,7 @@ from loguru import logger
 # ...and what its ACP server needs beside them, as data (agents.acp_launch): `acp_env` its environment, `acp_model_arg` '' where it takes
 # no model on its command line (the session's model option sets it), `mcp_file` where it starts none of the servers session/new hands it
 # (agenttools.acp_servers): the file of its own, under the session's folder, that it reads them from instead - an `mcpServers` object whose
-# ${VAR}s it expands from its own environment (agenttools.own_file). A CLI with neither answers in its words.
+# ${VAR}s it expands from its own environment (agenttools.own_file). A CLI with neither answers in words.
 KNOWN = [
     {'name': 'claude', 'cmd': 'claude', 'label': 'Claude Code',
      # --dangerously-skip-permissions: headless claude otherwise blocks on approvals forever.
@@ -28,7 +28,7 @@ KNOWN = [
     {'name': 'codex', 'cmd': 'codex', 'label': 'OpenAI Codex CLI',
      # ...and the hooks we install at user scope run untrusted: Codex skips a hook silently until
      # someone approves it inside the TUI, which a pty session never can (hooks.py, 2026-09-20).
-     # NO SANDBOX BYPASS (the owner, 2026-11-16): an agent's work on Codex goes over ACP, where it asks (agents.run_cli); what is
+     # NO SANDBOX BYPASS (the owner, 2026-11-16): an agent's work on Codex goes over ACP, where it asks (llm `held_only`); what is
      # left on its command line - a verdict, a report - runs read-only (READONLY), and a pane in Codex's own approvals
      'args': ['exec', '--dangerously-bypass-hook-trust']},
     # gemini and cursor keep their sessions in files and hand out no id (sessionfiles.SOURCES goes
@@ -46,9 +46,7 @@ KNOWN = [
     {'name': 'opencode', 'cmd': 'opencode', 'label': 'OpenCode (DeepSeek, GLM, MiniMax)',
      'description': 'Use /connect to add a provider, then /models to choose it. Task execution only; choose another provider for triage and reports.',
      'args': ['run', '--format', 'json', '--auto'],
-     # `joins`: a session/prompt sent while its turn runs joins that turn, read at its next step (acp.steer) - its loop reads the session's
-     # messages each step (1.19.6); it advertises no `_session/steering`
-     'resume_args': ['--session'], 'acp': ['acp'], 'acp_model_arg': '', 'joins': True},
+     'resume_args': ['--session'], 'acp': ['acp'], 'acp_model_arg': ''},
     # Kimi Code 0.43.1 requires an explicit --prompt string; run_cli supplies it.
     # Print mode already grants tools and rejects --auto/--yolo alongside --prompt.
     {'name': 'kimi', 'cmd': 'kimi', 'label': 'Kimi Code (Moonshot AI)',

@@ -24,13 +24,6 @@ JPEG = base64.b64encode(b'\xff\xd8\xff\xe0fixture-frame\xff\xd9').decode()
 def on_page(url=PAGE): return mock.patch.object(browserview, 'state', return_value={'open': True, 'url': url, 'port': 1})
 
 
-class TheMarker(unittest.TestCase):
-    def test_a_marker_no_road_reads_is_never_shown(self):
-        "A step on the page is handed over by hand_over alone; a marker an agent still writes is no hand-over, and never his to read."
-        said = 'The form is filled in.\n[[TASKUARY-YOURTURN: tick the "I\'m not a robot" box]]'
-        self.assertNotIn('YOURTURN', selfclose.for_screen(said))
-
-
 class YourTurn(unittest.TestCase):
     def setUp(self): self.s = MemoryStore(); self.tid = Factory(self.s).task('Sign up for the Trainly webinar', kind='general')
 

@@ -189,13 +189,11 @@ def jobs_on(s, cid, *slots, mode='fixed'):
     s.set_setting('ai_route_mode', mode, 'owner')
 
 
-SUMMARY = ('I compared the two vendors: Payworth is cheaper.\n[[TASKUARY-SUMMARY]]{"about": "Erin asked which payroll vendor to keep.", '
-           '"did": "Payworth is 2 dollars a head cheaper than Trainly.", "on_you": ["Pick one"], "nothing_left": false, "answer_is_result": true}'
-           '[[/TASKUARY-SUMMARY]]')
+SUMMARY = 'I compared the two vendors: Payworth is cheaper - 2 dollars a head below Trainly.'
 
 
 class GeneralAgentRoad(unittest.TestCase):
-    "(d) A general agent on the card: no shell, no web search on this provider, its words filed as its answer."
+    "(d) A general agent on the card: no shell, no web search on this provider, its answer filed as written."
     def turn(self, model, answer=SUMMARY, mode='fixed', **conf):
         from taskuary import general
         s = MemoryStore(); fx = Factory(s); cid = card(s, model, **conf); jobs_on(s, cid, mode=mode)
@@ -210,9 +208,8 @@ class GeneralAgentRoad(unittest.TestCase):
         from taskuary import general
         for model in (SONNET, FLASH, OPUS, PRO):
             s, tid, g, reply = self.turn(model)
-            self.assertIn('Payworth is cheaper', reply); self.assertNotIn('TASKUARY-SUMMARY', reply)
-            said = [c['Body'] for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.ASSISTANT_TYPE]
-            self.assertEqual(said, ['I compared the two vendors: Payworth is cheaper.'], model)      # ...its words; a block a kept session still writes is no words
+            self.assertEqual(reply, SUMMARY)
+            self.assertIn(SUMMARY, [c['Body'] for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.ASSISTANT_TYPE], model)
             b = g.said()
             self.assertEqual(b['model'], model)
             self.assertFalse({'tools', 'tool_choice', 'functions', 'stream', 'web_search_options'} & set(b), 'nothing a gateway model may refuse')
@@ -401,7 +398,7 @@ class AgentStartsByItselfRoad(unittest.TestCase):
         with Gateway(lambda b: SUMMARY) as g, mock.patch.object(general, 'start_session', lambda st, t, **kw: general.GeneralSession(st, t)):
             self.assertTrue(ingest._start_general(s, tid))
         self.assertEqual(g.said()['model'], SONNET)
-        self.assertTrue([c for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.ASSISTANT_TYPE])
+        self.assertTrue([c for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.ASSISTANT_TYPE and c['Body'] == SUMMARY])
 
 
 class SmokeTool(unittest.TestCase):

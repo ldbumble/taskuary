@@ -1694,8 +1694,8 @@ def raise_card(store, tid: int, rid, rids=None, held: bool = False) -> bool:
     from . import cardqueue, cardrow
     tid, rid, k = int(tid), int(rid), (id(store), int(tid))
     with _SOON_LOCK:
-        if k in _FILING:        # ...one call filing its card of many: put once filed whole
-            if held: _RAISED.setdefault(k, []).append(rid)
+        if k in _FILING:        # ...one call filing its card of many: put once filed whole - held by a call or not (left to the worker, the
+            _RAISED.setdefault(k, []).append((rid, held))        # header said his move a beat over a chat that drew no card)
             return False
     with store.lock:
         if cardrow.row(store, tid, rid): return False
@@ -1813,13 +1813,14 @@ class filing:
             whole, raised = (0, []) if n else (_FILED.pop(self.k, 0), _RAISED.pop(self.k, []))
         # ...what its call raised is one card, its row written here, by that call, before it waits at it (raise_card): the rows of its first's Batch
         if raised:
+            held, raised = dict(raised), list(dict(raised))
             with self.store.lock:
                 b = {r['ReviewId']: r.get('Batch') for r in self.store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(raised))})", raised)}
-            raise_card(self.store, self.k[1], raised[0], one := [r for r in raised if r == raised[0] or b.get(raised[0]) and b.get(r) == b[raised[0]]], held=True)
+            raise_card(self.store, self.k[1], raised[0], one := [r for r in raised if r == raised[0] or b.get(raised[0]) and b.get(r) == b[raised[0]]], held=held[raised[0]])
             for r in raised:
-                if r not in one: raise_card(self.store, self.k[1], r, held=True)        # ...and what else it raised, kept behind it
+                if r not in one: raise_card(self.store, self.k[1], r, held=held[r])        # ...and what else it raised, kept behind it
         if not n: advance_soon(self.store, self.k[1], whole=whole)
-_RAISED: dict = {}        # (store id, task) -> the reviews a call that waits at its card raised while it filed (raise_card)
+_RAISED: dict = {}        # (store id, task) -> [(review, held by a call)] raised while it filed (raise_card)
 _FILED: dict = {}         # (store id, task) -> the pass (advance_soon's `whole`) asked for while it filed: queued once, at its end
 
 

@@ -813,12 +813,10 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
     return True
 
 
-SAID_DONE = frozenset(('signed in', 'done', "i'm signed in", 'i am signed in', 'i signed in', 'logged in', "i'm in", 'im in'))
-
-
 def said_done(rid, text) -> bool:
-    "Is this the owner saying they signed in - \"Signed in\", or \"done\" typed in the chat's box - to a sign-in ask?"
-    return str(rid or '').startswith(PREFIX) and ' '.join(str(text or '').split()).rstrip('.!').lower() in SAID_DONE
+    "Is this the sign-in ask's own choice (DONE), named as a chooser's label is (workerstate.pick_of)? Other words are his line, read by the agent."
+    from .workerstate import pick_of
+    return str(rid or '').startswith(PREFIX) and pick_of([DONE], text) == 1
 
 
 def signed_in(store, tid: int, rid: str) -> dict:

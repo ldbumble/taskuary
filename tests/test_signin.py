@@ -808,11 +808,12 @@ class TheOwnerSignsInOnThePage(Asking):
         self.assertFalse(signin.past(step('https://www.bank.example/reset', user=True, named=True), 'bank.example', code['href']))
         for want in ('digits,', "named: !!user && (named(user)"): self.assertIn(want, signin.FIELDS)
 
-    def test_done_typed_in_the_chat_box_still_says_signed_in(self):
-        self.assertTrue(signin.said_done('signin:bank.example', 'done'))
+    def test_only_the_asks_own_choice_is_its_hand_back_and_other_words_are_his_line(self):
+        """Rule 2: no word list reads what his words mean. The ask's own choice (DONE), as a chooser's label is matched (workerstate.pick_of),
+        is the hand-back; "done", "I'm in" or "not yet" are his line, for the agent to read."""
         self.assertTrue(signin.said_done('signin:bank.example', 'Signed in.'))
-        self.assertFalse(signin.said_done('signin:bank.example', 'not yet'))
-        self.assertFalse(signin.said_done('abc123', 'done'))
+        for words in ('done', "I'm in", 'logged in', 'not yet'): self.assertFalse(signin.said_done('signin:bank.example', words), words)
+        self.assertFalse(signin.said_done('abc123', 'Signed in'))
 
 
 class Removing(unittest.TestCase):

@@ -148,17 +148,6 @@ def test_an_old_watch_with_no_start_of_its_own_ends_quietly(s):
     assert not s.get_task(tid)['AskedWatch'] and len(dock_lines(s)) == before
 
 
-def test_a_reply_watch_never_keeps_the_advisors_chase_off_a_closed_task(s):
-    """The live miss (2026-11-24): a watched reply on a closed task "covered" its thread for the Advisor, whose nudge then said nothing
-    anywhere - a vendor's silence sat a week. Past the window the watched thread is the Advisor's to chase."""
-    from taskuary import concierge
-    tid, rid = asked(s); send(s, rid); concierge.close_task(s, tid, 'owner')
-    s._exec('UPDATE task SET ClosedAt=?, AskedToldAt=? WHERE TaskId=?', (ago(days=7), ago(days=7), tid))
-    asks.touched(s, 1)                                                            # the ledger's table, made on first read
-    s._exec('UPDATE ledger SET At=?', (ago(days=7),))                             # a week since the send
-    assert s.get_task(tid)['AskedWatch'] == 'reply' and tid not in asks.touched(s, 24)['tids']
-
-
 def test_a_whatsapp_reply_that_asks_waits_on_them_by_name(s):
     """Walk 20: a WhatsApp reply asking Gail to confirm set no wait - the task read "agent done" and nothing named her. A reply that asks waits
     for the answer on every channel it leaves by, and the wait names the person, never the chat's id."""

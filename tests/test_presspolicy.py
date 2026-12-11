@@ -1,4 +1,5 @@
 """The owner's rulebook (taskuary/presspolicy.py), pinned by his own examples (2026-11-30): what runs, what waits for his press, what no yes moves."""
+import os
 import pytest
 from taskuary import presspolicy as pp
 
@@ -101,6 +102,7 @@ def _shell(cmd, cwd):
     return pp.NEVER if never else pp.decide(held + shellgate.acts(cmd, cwd))[0]
 
 
+HIS = os.path.join(os.sep, 'srv', 'ledger')         # his checkout, never a temp folder
 SHELL = [
     # his own work: branches, worktrees, commits, a feature branch pushed - "create a new branch i don't care about"
     ('git checkout -b feature/totals', pp.RUN), ('git worktree add ../wt -b fix/rounding', pp.RUN), ('git commit -am "Round the totals"', pp.RUN),
@@ -122,7 +124,6 @@ SHELL = [
     ('git -c core.hooksPath=NUL push -u origin fix/rounding', pp.RUN), ('git -c core.hooksPath=NUL fetch origin master', pp.RUN),
     # destruction
     ('git push --force origin feature/totals', pp.PRESS), ('git push origin +feature/totals', pp.PRESS), ('git push origin --delete old', pp.PRESS),
-    ('git reset --hard HEAD~3', pp.PRESS), ('git clean -fdx', pp.PRESS), ('git branch -D old-work', pp.PRESS),
     ('sqlite3 ledger.db "DROP TABLE rows"', pp.PRESS), ('psql -c "DELETE FROM invoices"', pp.PRESS), ('mysql -e "TRUNCATE TABLE audit"', pp.PRESS),
     ('sqlcmd -S db9.northwind.example -Q "UPDATE rows SET paid=1"', pp.PRESS), ('sqlcmd -Q "DROP DATABASE ledger"', pp.PRESS),
     ('rm -rf ~/Documents/quarterly', pp.PRESS),
@@ -131,6 +132,12 @@ SHELL = [
     # never
     ('ps eww 1', pp.NEVER), ('cat "$TASKUARY_HOME/config.toml"', pp.NEVER),
 ]
+
+
+# ...git throwing work away waits in his checkout (a temp folder is the agent's own, where it runs: shellgate._git_own)
+@pytest.mark.parametrize('cmd', ['git reset --hard HEAD~3', 'git clean -fdx', 'git branch -D old-work'])
+def test_git_throwing_work_away_waits_in_his_checkout(cmd):
+    assert _shell(cmd, HIS) == pp.PRESS, cmd
 
 
 @pytest.mark.parametrize('cmd,want', SHELL)
@@ -208,5 +215,5 @@ def test_one_call_is_decided_once(tmp_path):
     def counted(k, f): return lambda *x, **kw: n.update({k: n[k] + 1}) or f(*x, **kw)
     with mock.patch.object(pp, 'decide', counted('decide', d)), mock.patch.object(pp, 'answer', counted('answer', a)):
         got = gate.tool_call({'toolCallId': 'c1', 'kind': 'execute', 'title': 'x', 'rawInput': {'command': 'git reset --hard HEAD~3'}},
-                             {'store': s, 'task_id': t, 'cwd': str(tmp_path), 'sid': 's1'})
+                             {'store': s, 'task_id': t, 'cwd': HIS, 'sid': 's1'})
     assert got[0] == gate.HELD and n == {'decide': 1, 'answer': 1}, n

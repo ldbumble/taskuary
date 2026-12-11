@@ -12,7 +12,7 @@ from pathlib import Path
 
 FLAG, DIR = 'TASKUARY_SINK', 'TASKUARY_SINK_DIR'
 # ...the acts whose press writes only Taskuary's own store (a setting, a routine's steps, a task split, a skill, a question's answers): run as they are
-OWN = frozenset({'questions', 'settings', 'repair_workflow', 'change_setup', 'break_out', 'save_routine', 'add_skill', 'start_task', 'use_repo',
+OWN = frozenset({'questions', 'settings', 'repair_workflow', 'change_setup', 'break_out', 'save_routine', 'start_task', 'use_repo',
                  'switch_ai', 'move_profile', 'add_signature', 'use_desktop', 'page_step'})
 # ...the acts that reach a connector, a site, a repository or a machine: written down, never run
 SUNK = frozenset({'letter', 'run_tool', 'land', 'open_pr', 'comment_issue', 'close_issue', 'merge_pr', 'close_pr', 'close_item', 'rerun_report',

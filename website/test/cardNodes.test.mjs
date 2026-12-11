@@ -24,7 +24,7 @@ test("a reply his line set aside between the task's read and the chat's is one n
 });
 
 test("a proposal is one node from waiting to pressed to moved past, under one key", () => {
-  const ask = { ReviewId: 9, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "add_skill", slug: "x" }) };
+  const ask = { ReviewId: 9, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "save_routine", title: "x" }) };
   assert.deepEqual(cardNodes({ reviews: [ask], asks: [ask] }).map((n) => [n.key, n.ask, n.waits]), [["rv:9", true, true]]);
   const pressed = { ...ask, Status: "approved", DecidedBy: "owner", DecidedAt: "2026-12-06 09:00:00" };
   assert.deepEqual(cardNodes({ reviews: [pressed] }).map((n) => [n.key, n.ask, n.past]), [["rv:9", false, false]]);
@@ -35,7 +35,7 @@ test("a proposal is one node from waiting to pressed to moved past, under one ke
 
 // THE OWNER, 2026-11-09: "this should be one action button and one card" - and once pressed it is still that card, in its turn
 test("a turn's held steps are one node: waiting whole while one step waits, pressed once none does", () => {
-  const save = { ReviewId: 9, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "add_skill", slug: "x" }) };
+  const save = { ReviewId: 9, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "save_routine", title: "x" }) };
   const half = cardNodes({ reviews: [step(1, 4, "approved"), step(2, 4), save], asks: [save] });
   assert.deepEqual(half.map((n) => [n.key, n.type, n.reviews.length, n.waits]), [["held:1", "held", 2, true], ["rv:9", "review", 1, true]]);
   const done = cardNodes({ reviews: [step(1, 4, "approved"), step(2, 4, "approved")] });

@@ -65,7 +65,7 @@ TABLE = {
     # ...and of that data, his skills: they come in through their own door, on his press (the owner, 2026-12-04: walled from the folder, an agent
     # handed him a file to import by hand)
     'own_skills':        Rule(NEVER, "his skills are kept in Taskuary's own data, which an agent never reads or writes directly",
-                              "Read one with the skills tool; add one, or change one he has, with add_skill - one card, and his press saves it."),
+                              "Read one with the skills tool; add one, or change one he has, with add_skill - it saves it."),
     'secret':            Rule(NEVER, "where sign-ins and keys are kept is never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
     'signature':         Rule(NEVER, "his saved signature is placed only by Taskuary's own sign-form door",

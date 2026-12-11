@@ -176,14 +176,14 @@ TOOLS = {
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
                           "description; with a `skill` (its name), that skill's SKILL.md whole. Read-only.",
                   _S({'skill': _STR}), ('GET', '/api/tasks/1')),
-    # ...AND ONE ADDED OR CHANGED ON HIS PRESS (the owner, 2026-12-04: asked for a routine running a skill kept in his own Claude, the agent was
-    # walled from the skills folder and handed him a file to import - it had no road): read as an import is (skillshare.pack), one card
-    'add_skill': ('propose', "Add a skill to the owner's skills in Taskuary, or change one he has: one card in his chat showing its SKILL.md whole, "
-                             "his to edit, and its other files by name; his press saves exactly that. `file`: a SKILL.md, a skill's folder or a "
-                             ".zip you may read; or `text`: the SKILL.md whole. `skill`: the name of his skill it changes - none adds a new one. "
-                             "A routine that uses it can carry it instead (propose kind routine, `skill` its path): one card saves both.",
-                  _S({'file': _STR, 'text': _STR, 'skill': {**_STR, 'description': 'his skill this changes; none: a new one'},
-                      'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}}),
+    # ...AND ONE ADDED OR CHANGED AT ONCE (the owner, 2026-12-04: walled from the skills folder, the agent handed him a file to import - it had
+    # no road; 2026-12-11: "If you ask it to edit it, it should just do it. It's low stakes"): read as an import is (skillshare.pack), saved by
+    # the one save (proposals._keep_skill) into Taskuary's own store - unpressed, contract 9 - the SKILL.md it replaced kept (skills.PREV)
+    'add_skill': ('own', "Add a skill to the owner's skills in Taskuary, or change one he has: saved at once and shown in his chat; the SKILL.md "
+                         "it replaces is kept, and its path answered, to put back. `file`: a SKILL.md, a skill's folder or a .zip you may read; "
+                         "or `text`: the SKILL.md whole. `skill`: the name of his skill it changes - none adds a new one. A routine that uses "
+                         "it can carry it instead (propose kind routine, `skill` its path): its one card saves both.",
+                  _S({'file': _STR, 'text': _STR, 'skill': {**_STR, 'description': 'his skill this changes; none: a new one'}}),
                   ('POST', '/api/agent/propose')),
     # ...and his routines, read as they are saved (the owner, 2026-11-26): what one does, when, with what - and the skill it uses, by name
     'routines': ('read', "The owner's routines, reports and dashboards as they are saved: with no `routine`, the list - each with when it runs "
@@ -1880,12 +1880,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         was = verdicts.unsent(store, tid)
         return _j(replaced(store, doors, tid, was, doors['meeting'](tid, calwrite.from_people({k: v for k, v in a.items() if k != 'replaces'}, store, tid)), a.get('replaces'), 'the invite takes its place'))
     if name == 'share': return _j(doors['share'](tid, a))
-    if name == 'add_skill':
-        from .proposals import ADDS
-        if not str(a.get('file') or a.get('text') or '').strip(): raise ValueError(wrong(name, 'neither `file` nor `text` was given - no card was raised', a, 'file', 'text'))
-        p = {'action': 'add_skill', ADDS: skill_pack(store, tid, a.get('file') or '', a.get('text') or '', str(a.get('skill') or '')),
-             **({'why': str(a['why'])} if a.get('why') else {})}
-        return _j(doors['propose'](tid, p))
+    if name == 'add_skill': return add_skill(store, tid, a)
     if name == 'propose': return _versioned(store, tid, a, doors)
     raise ValueError(no_tool(name))
 
@@ -2054,11 +2049,29 @@ def routine_act(store, a: dict, tid=None) -> dict:
 
 # A SKILL AN AGENT BRINGS IS READ AS AN IMPORT IS (skillshare.pack): from where it may read (the read gate's own judge - never Taskuary's data or
 # a sign-in place, and what This computer keeps out, kept out), a SKILL.md, a skill's folder whole or a .zip - or its SKILL.md given as words
+def add_skill(store, tid, a: dict) -> str:
+    """add_skill's call: the skill saved into his skills at once (Taskuary's own store), audited as the agent's on task `tid`, and shown in his
+    chat as the file it is (show_files) - never from work a stranger started (proposals.queue's own reading: their mail may be what wrote it)."""
+    from . import origin, skills
+    from .proposals import ADDS, _keep_skill
+    if not str(a.get('file') or a.get('text') or '').strip(): raise ValueError(wrong('add_skill', 'neither `file` nor `text` was given - nothing was saved', a, 'file', 'text'))
+    pk = skill_pack(store, tid, a.get('file') or '', a.get('text') or '', str(a.get('skill') or ''))
+    if origin.of_task(store, tid)[0] == 'stranger':
+        raise ValueError(refusal('a skill is not added from work a stranger started - nothing was saved', "go on with the task; the owner's Trust of its sender opens it"))
+    try: k = _keep_skill(store, {ADDS: pk}, 'agent', tid)
+    except RuntimeError as e: raise ValueError(refusal(str(e), 'fix what it says and call again')) from e
+    path, prev = skills.path_of(k['slug']), skills.path_of(k['slug']).with_name(skills.PREV)
+    shown = show_files(store, tid, [{'path': str(path), 'title': k['slug']}], roots=[path.parent.resolve()])
+    return answer(done=f"{'Changed his skill' if pk.get('into') else 'Added the skill'} \"{k['slug']}\" - saved at {path}. {shown}",
+                  next=f'to put the version it replaced back: add_skill with `skill` "{k["slug"]}" and `file` "{prev}"' if pk.get('into') and prev.is_file() else '')
+
+
 def skill_at(store, tid, raw):
     "The file or folder `raw` names that task `tid`'s agent may read (outputs.at) - or None."
-    from . import outputs, readgate
+    from . import outputs, readgate, skills
     try:
         p = outputs.at(store, tid, raw)
+        if p.name == skills.PREV and p.is_file() and p.resolve().parent.parent == skills.folder().resolve(): return p   # ...a skill's kept previous version, to put back
         return p if str(raw or '').strip() and p.exists() and not any(readgate.judge(store, tid, [str(p)])) else None
     except (OSError, ValueError): return None
 
@@ -2069,7 +2082,7 @@ def skill_pack(store, tid, raw: str = '', text: str = '', into: str = '') -> dic
     files = [(skillshare.skills.FILE, str(text).encode('utf-8'))] if str(text or '').strip() else None
     if files is None:
         if (p := skill_at(store, tid, raw)) is None:
-            raise ValueError(refusal(f'no card was raised: {__import__("taskuary.outputs", fromlist=["not_taken"]).not_taken(store, tid, raw)}',
+            raise ValueError(refusal(f'nothing was taken: {__import__("taskuary.outputs", fromlist=["not_taken"]).not_taken(store, tid, raw)}',
                                      "give the full path of the skill's SKILL.md, its folder or a .zip, or its SKILL.md whole in `text`"))
         if p.is_dir():
             got = [f for f in sorted(p.rglob('*')) if f.is_file() and not f.is_symlink()][:skillshare.MAX_FILES + 1]
@@ -2077,7 +2090,7 @@ def skill_pack(store, tid, raw: str = '', text: str = '', into: str = '') -> dic
         else: files = [(p.name, p.read_bytes())]
     try: return skillshare.pack(files, into)
     except skillshare.Refused as e:
-        raise ValueError(refusal(f'{e} - no card was raised', 'fix what it says and call again; a skill is a SKILL.md with `name` and `description` '
+        raise ValueError(refusal(f'{e} - nothing was taken', 'fix what it says and call again; a skill is a SKILL.md with `name` and `description` '
                                  'in its frontmatter and how the job is done under it')) from e
 
 

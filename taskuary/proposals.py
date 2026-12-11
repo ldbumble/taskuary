@@ -57,8 +57,8 @@ MAX = 5                      # per transcript: a loop proposing 200 pushes is a 
 # "classic example of saying it can't do something" - a PR card refused because the switch was off, the agent left to say so in words).
 # ...and the same for a comment on, or the close of, the GitHub issue a task came from: "Reply to issue/PR authors" and "GitHub is the issue
 # tracker" decide what Taskuary drafts and files by itself - an agent's card for his press is his explicit say-so, never refused by them
-ADDS = 'adds_skill'                 # a card's skill to save at its press (skillshare.pack) - on add_skill's card, or a routine's that uses it
-CARRIES = ('add_skill', 'save_routine', 'change_routine', 'repair_workflow')
+ADDS = 'adds_skill'                 # a card's skill to save at its press (skillshare.pack) - a routine's that uses it (add_skill alone saves at once)
+CARRIES = ('save_routine', 'change_routine', 'repair_workflow')
 ACTIONS = {
     # 'land' and 'open_pr' open a draft pull request; a push is the agent's own `git push` (landing.PUSHED_BY_SHELL), never a card raised here
     'land': ('publish this work as a draft pull request', (), None),
@@ -98,11 +98,6 @@ ACTIONS = {
     # we save this"): the card shows the script whole, and the owner's press is the save (workflows.save_script_routine) - nothing is
     # saved or run before it, and it is the one door by which an agent's script ever reaches a schedule
     'save_routine': ('save this routine or report', ('title',), None),
-    # A SKILL OF HIS, ADDED OR CHANGED BY HIS PRESS (the owner, 2026-12-04: the agent had no road to put a skill into Taskuary, and handed him a
-    # file to import): the skill is instructions later runs follow - a write with lasting effect, so it waits for his press as a Hub entry does
-    # (scopes 'handbook_write'). The card shows its SKILL.md whole, his to edit, and its other files by name (skillshare.pack); his press saves
-    # exactly that (skillshare.keep). A routine that uses a skill not yet his carries it on its own card the same way (CARRIES)
-    'add_skill': ('save this skill in your skills', (ADDS,), None),
     # A DESKTOP ACT ON A TASK NOT MARKED "needs desktop", OR WITH AGENT DESKTOP OFF (the owner, 2026-11-25): raised by the desktop hook, never an
     # agent's marker - his press marks the task (agentdesktop.let); only a marked task gets the desktop (the owner, 2026-10-31)
     'use_desktop': ('let this task use your desktop', (), None),
@@ -811,7 +806,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # ...A SKILL IT CARRIES is read again from what it holds (skillshare.again) - only on a card whose press saves it, never from work a
     # stranger started (what their mail said may be what wrote it)
     skill_why = ''
-    if p.get(ADDS) is not None or p.get('action') == 'add_skill':
+    if p.get(ADDS) is not None:
         from . import origin, skillshare
         try:
             if p.get('action') not in CARRIES: raise skillshare.Refused(f"a {p.get('action')} card carries no skill - add one with add_skill")
@@ -946,7 +941,6 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             else (f"save a script as the routine \"{p['title']}\", to run {p['runs']}" if p.get('script') else
                   f"create the {p.get('kind') or 'routine'} \"{p['title']}\", to run {p['runs']}" + (f" - built from {p['based_on']}" if p.get('based_on') else ''))
             if p['action'] == 'save_routine'
-            else (f"change your skill \"{p[ADDS]['slug']}\"" if p[ADDS].get('into') else f"add the skill \"{p[ADDS]['slug']}\" to your skills") if p['action'] == 'add_skill'
             else f"change the routine \"{p['title']}\"" if p['action'] == 'repair_workflow' and actor != 'workflow'
             else f"change the {p.get('kind') or 'report'} \"{p['title']}\"" if p['action'] == 'change_setup'
             else f"start \"{p['title']}\" as its own task" if p['action'] == 'start_task'
@@ -956,7 +950,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             else f"move this task to {p.get('name') or p['profile']}" if p['action'] == 'move_profile'
             else f"send {p['to']} over Reason Network: \"{p['message']}\"" if p['action'] == 'reason_message'
             else call_words(f"mcp__{p['server']}__{p['tool']}", p.get('arguments')) if p['action'] == 'outside_tool' else why)
-    if p.get(ADDS) and p['action'] != 'add_skill': said += f" - with the skill \"{p[ADDS]['slug']}\" it uses, {'changed' if p[ADDS].get('into') else 'added to your skills'} by the same press"
+    if p.get(ADDS): said += f" - with the skill \"{p[ADDS]['slug']}\" it uses, {'changed' if p[ADDS].get('into') else 'added to your skills'} by the same press"
     # ...nor a held browser act: the agent did not propose it, it tried it, and the hook stopped it (browsergate.check)
     # ...a shell step by what it does, never its raw line: the card folds the command under "Show the command"
     # ...and the agent's own why is read as the plain line it is drawn as (walk 25: a pull request's card title showed its code marks raw)
@@ -1433,12 +1427,14 @@ def go_on(store, rv: dict, out: dict) -> None:
         store.after_write(lambda: workflows._spawn(lambda: flow.resume(store, p['flow_run'], out if a == 'run_tool' else None)))
 
 
-def _keep_skill(store, p: dict) -> dict:
-    "The skill card `p` carries, saved as shown (his edit of its words in their place) - a RuntimeError saying what was not saved."
+def _keep_skill(store, p: dict, actor: str = 'owner', tid=None) -> dict:
+    """The skill `p` carries, saved as shown (his edit of its words in their place) and audited - a RuntimeError saying what was not saved.
+    The one save of an agent's skill: a routine card's press (`actor` 'owner'), or add_skill's call at once (the agent's, on its task `tid`)."""
     from . import skillshare
     try: k = skillshare.keep(p[ADDS], p.get('skill_edit'))
     except (skillshare.Refused, ValueError, OSError) as e: raise RuntimeError(f'the skill {p[ADDS].get("slug")!r} was not saved: {e} - nothing was saved')
-    store.audit('skill', 0, 'saved', 'owner', detail={'slug': k['slug'], 'from': 'agent'})
+    store.audit('skill', 0, 'saved', actor, actor_type='agent' if actor == 'agent' else 'human',
+                detail={'slug': k['slug'], 'from': 'agent', **({'task': int(tid)} if tid else {})})
     return k
 
 
@@ -1583,9 +1579,6 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
     elif a == 'save_routine':
         from . import workflows
         out = workflows.save_script_routine(store, p, actor, then=lambda: _keep_skill(store, p))
-    elif a == 'add_skill':
-        k = _keep_skill(store, p)
-        out = {'skill': k['slug'], 'said': f"Saved the skill \"{k['slug']}\" in your skills." if not p[ADDS].get('into') else f"Changed your skill \"{k['slug']}\"."}
     else:                                   # run_tool
         from .reports import REGISTRY, resolve_cfg
         from . import scopes

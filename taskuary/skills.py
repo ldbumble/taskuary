@@ -149,10 +149,16 @@ def filed_as(slug: str, text: str) -> str:
     return slugify(pb['name'] or pb['title'])
 
 
+# THE SKILL.MD A SAVE REPLACED, kept beside it (the owner, 2026-12-11: an agent's edit saves at once - "it's low stakes"): one step back,
+# so a bad edit can be put back by saving this one again
+PREV = 'SKILL.prev.md'
+
+
 def write(slug: str, text: str) -> str:
     """File it and return its name - taken from the text when none is given (the 'new' door)."""
     check(text); slug = filed_as(slug, text)
     d = folder() / slug; d.mkdir(parents=True, exist_ok=True)
+    if (d / FILE).is_file() and (was := (d / FILE).read_text(encoding='utf-8')) != named(text, slug): (d / PREV).write_text(was, encoding='utf-8')
     (d / FILE).write_text(named(text, slug), encoding='utf-8')
     if slug in deleted_at(): _forget(slug); set_on(slug, True)       # a new one under a deleted one's name starts fresh, and on
     return slug
@@ -348,8 +354,8 @@ def _tree(d: Path, deep: bool = False) -> dict:
 
 
 def files_of(slug: str) -> list:
-    "What else is in a skill's folder, as paths under it - stored, listed, and never run by Taskuary."
-    return sorted(f for f in _tree(folder() / key(slug), deep=True) if f != FILE)
+    "What else is in a skill's folder, as paths under it - stored, listed, and never run by Taskuary. Its kept previous SKILL.md is not one of them."
+    return sorted(f for f in _tree(folder() / key(slug), deep=True) if f not in (FILE, PREV))
 
 
 # THE SHELF IS READ ONCE PER CHANGE, NOT ONCE PER ASK: every page that lists skills, every connector card, triage and each agent's

@@ -889,7 +889,8 @@ class TheList(unittest.TestCase):
         self.at_work()
         rid2 = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, Leeds it is. Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']
         got = self.list()
-        self.assertEqual(([c['review'] for c in got['items'][-1]['cards']], got['working']), ([rid2], True))           # drawn at once, where it was raised (2026-12-01)
+        self.assertEqual(([c['review'] for c in got['items'][-1]['cards']], got['working']), ([rid2], False))          # drawn at once, where it was raised (2026-12-01) -
+        # ...and the chat says it needs him: a card waits, before a turn at work (rule 6 in its order; the owner, 2026-12-10: "yes if card waits it needs you")
         self.brain.delay = 0; self.rest()
         got = self.list()
         self.assertEqual([x['id'] for x in got['items']][:len(ids)], ids)                                             # nothing drawn moved

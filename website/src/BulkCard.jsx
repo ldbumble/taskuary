@@ -42,6 +42,11 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
     finally { setBusy(false); onChanged?.(); }
   };
   const stop = () => api.post(`/api/reviews/batch/${key}/cancel`).then(({ data }) => setRun(data)).catch(() => {});
+  // ...HIS NO ON THE WHOLE CARD (bulkcard.dismiss): every row that waits dismissed by a single card's own Dismiss road - nothing runs or is sent
+  const dismiss = async () => { setBusy(true); setErr("");
+    try { const { data } = await api.post(`/api/reviews/batch/${key}/dismiss`); setRun(data); }
+    catch (e) { setErr(e?.response?.data?.detail || "It was not dismissed - try again"); }
+    finally { setBusy(false); onChanged?.(); } };
   const flip = (setter, id) => setter((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
   // ...an item as the card of its own act: a list row opened to review, and a set's tab
   const own = (r) => (isCardReview(r) ? <ActReview row={cardOf(r)} tid={tid} onChanged={onChanged} past={past} step={step?.card === r.ReviewId ? step : null} /> : <ReviewDecision review={r} onChanged={onChanged} past={past} />);
@@ -59,8 +64,9 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
     <ReviewCard id={key} kind="bulk" state={live ? "going" : waiting.length ? "waiting" : "done"} data-tq-bulk-card={key} label={`${countOf(rows)} - review a few, then do them all`}
       why={why} before={processBar(bulkBar(run, { total: rows.length, waiting: waiting.length, past }))} items={items}
       press={live ? [{ id: "stop", label: "Stop the rest", tone: "s", disabled: run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
-        : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } }]}
-      settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : true)}
+        : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } },
+          { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
+      settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : true)}
       tail={<>{!!err && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>{err}</Typography>}
         {!live && skip.size > 0 && <Typography variant="caption" sx={{ color: FAINT, ml: "auto" }}>{skip.size} left out</Typography>}</>} />
   </MovedPast>);

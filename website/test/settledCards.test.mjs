@@ -94,10 +94,10 @@ test("a held step pressed keeps Approve and Dismiss, greyed, the press marked", 
   assert.deepEqual(kept(done).map(text), was); assert.deepEqual(took(done), [was[0]]); assert.ok(allOff(done));
 });
 
-test("a bulk card done keeps its one press, greyed", async () => {
+test("a bulk card done keeps its presses, greyed, its Send marked", async () => {
   const { bulk } = await P, mail = (i) => reply({ ReviewId: 50 + i, Batch: "b1", FromEmail: `p${i}@northwind.example`, Deliver: JSON.stringify({ channel: "email", to: [`p${i}@northwind.example`], subject: "Hi" }) });
   const rows = [1, 2, 3].map(mail), waits = bulk(rows), done = bulk(rows.map((r) => ({ ...r, Status: "approved" })));
-  assert.deepEqual(kept(done).map(text), live(waits)); assert.deepEqual(took(done), live(waits));
+  assert.deepEqual(live(waits), ["Send 3 emails", "Dismiss"]); assert.deepEqual(kept(done).map(text), live(waits)); assert.deepEqual(took(done), [live(waits)[0]]);
 });
 
 test("one shared settled row: a card drawn with no press once settled shows the press it had while it waited", async () => {

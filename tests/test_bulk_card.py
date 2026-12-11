@@ -975,3 +975,40 @@ def test_a_list_whose_first_row_he_dismissed_keeps_the_rest_lit_through_a_restar
     views = card.view_set(s, bulkcard.rows(s, out["batch"]))["rows"]
     assert [views[r]["state"] for r in rids[1:]] == ["pending"] * 5, "each still lit"
     assert (cardrow.waiting(s, tid) or {}).get("Key") == f"r:{rids[0]}", "and it is the card that waits on him"
+
+
+def test_his_dismiss_on_a_bulk_card_settles_every_row_as_his_no_sends_nothing_and_answers_the_held_call_once():
+    """A replay: ten emails as one bulk card drew one press, 'Send 10 emails', and no Dismiss - he could not say no, and the call waited at the
+    card for good (a dead end; locked rule 3: a card is settled pressed, dismissed or passed by). His Dismiss on it is a single card's Dismiss
+    for every row that waits (verdicts.decide 'reject'): nothing runs, nothing is sent, the call held at it answered once with his no, as his;
+    nobody woken. A second press does nothing; no agent can reach the route."""
+    from taskuary import guard, presswait, terminal as term
+    s, tid = world()
+    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='claude')
+    got, woken, sent = {}, [], []
+    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(presswait, 'HOLD_MAX', None), \
+            mock.patch.object(general, 'to_agent', lambda *a, **k: woken.append(a) or 'woke'), \
+            mock.patch.object(outbound, 'send_out', lambda *a, **k: sent.append(k) or {'channel': 'email', 'to': k.get('to') or []}):
+        t = threading.Thread(target=lambda: got.update(call(tid, 'propose_email', items=emails(10))), daemon=True); t.start()
+        rows = until(lambda: (r := s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))) and len(r) == 10 and r)
+        key = rows[0]['Batch']
+        assert until(lambda: presswait.holding(rows[0]['ReviewId'])) and t.is_alive(), 'the call waits at the card'
+        r1 = c.post(f'/api/reviews/batch/{key}/dismiss'); assert r1.status_code == 200, r1.text
+        t.join(10)
+        assert not t.is_alive(), 'his no answers the held call'
+        assert [r['Status'] for r in bulkcard.rows(s, key)] == ['rejected'] * 10 and not sent, 'every row dismissed, nothing sent'
+        assert not got.get('done') and '10 of 10 not done' in got['not_done'] and len(got['results']) == 10, got
+        assert all(x['next'] == bulkcard.HIS_NO for x in got['results']), 'each item his no, as his'
+        assert woken == [] and not presswait.holding(at=(s, tid)), 'nobody is woken'
+        before = s._rows("SELECT ReviewId, Status, DecidedAt FROM review WHERE Batch=?", (key,))
+        r2 = c.post(f'/api/reviews/batch/{key}/dismiss'); assert r2.status_code == 200, r2.text
+        assert s._rows("SELECT ReviewId, Status, DecidedAt FROM review WHERE Batch=?", (key,)) == before and woken == [], 'a second press does nothing'
+    assert guard.denied('POST', f'/api/reviews/batch/{key}/dismiss'), "his Dismiss is the owner's alone - never an agent's door"
+
+
+def test_a_bulk_card_dismissed_while_its_run_is_at_work_does_nothing():
+    s, tid = world()
+    with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=emails(3))
+    mark(s, out['batch'], cardrow.RUNNING)
+    bulkcard.dismiss(s, out['batch'])
+    assert [r['Status'] for r in bulkcard.rows(s, out['batch'])] == ['pending'] * 3, 'Stop is the press while it runs; Dismiss is not drawn'

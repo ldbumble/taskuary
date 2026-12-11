@@ -8,7 +8,7 @@ the line of cards (cardqueue) holds them as ONE card, the chat draws them as one
 single form), and one press runs them all here - each row by the very road its own press takes (verdicts.decide), in the background, its
 progress kept and drawn as a bar in the card, cancel stopping the rest. The agent is told ONCE, at the end: how many went, which failed and
 why, and how many he left out."""
-import threading, uuid
+import contextlib, threading, uuid
 from loguru import logger
 from . import cardrow
 
@@ -157,6 +157,24 @@ def cancel(store, key: str) -> dict:
     st = state(store, key, rs); _push(store, st)
     return st
 
+
+def dismiss(store, key: str, actor: str = 'owner') -> dict:
+    """HIS NO ON THE WHOLE CARD (a replay: ten emails, one press 'Send 10 emails', no way to say no - the call waited at it for good): every row
+    that still waits is dismissed by the road a single card's Dismiss takes (verdicts.decide 'reject') - nothing runs, nothing is sent. A call
+    that waits at the card is answered once, when its last row settles, each item his no (agenttools.held -> answer); none waiting, his no is
+    told at its agent's next turn and wakes nobody (verdicts.told). A second press, or one while the run is at work, does nothing."""
+    from . import verdicts
+    with _CLAIM:
+        rs = rows(store, key); todo = [r for r in rs if r['Status'] == 'pending']
+        if not todo or (todo[0].get('TaskId') and cardrow.run(store, todo[0]['TaskId'], rs[0]['ReviewId']).get('state') in (cardrow.RUNNING, cardrow.CANCELLING)):
+            return state(store, key, rs)
+        from .chatlog import filing          # ...drawn once, settled whole, as one card's press is (server.press_review)
+        with filing(store, todo[0]['TaskId']) if todo[0].get('TaskId') else contextlib.nullcontext():
+            for r in todo:
+                try: verdicts.decide(store, store.get_review(r['ReviewId']) or r, 'reject', actor=actor)
+                except Exception as e: logger.warning(f'batch {key}: rv{r["ReviewId"]} was not dismissed - {e}')
+    st = state(store, key); _push(store, st)
+    return st
 
 CUT = "Taskuary was restarted while the owner's press on the bulk card ({n} items) was running, and the run stopped there."
 def cut(store) -> int:

@@ -186,8 +186,8 @@ OWNER_ONLY = (
     (r'POST', r'^/api/suggest$', "suggestions under the owner's own prompt box as he types - the page's, not an agent's"),
     # New's box, the one start from the owner's words (F1): an agent starts new work by its own new_task, which checks the owner asked
     (r'POST', r'^/api/start$', "a new task from the owner's own words is the owner's - an agent's is new_task"),
-    # a bulk card's press does every act on it, and its Stop ends the rest (bulkcard.py): his alone, as each act's own press is
-    (r'POST', r'^/api/reviews/batch/[0-9a-f]+/(run|cancel)$', "a bulk card's press does every act on it - that is the owner's"),
+    # a bulk card's press does every act on it, its Stop ends the rest, its Dismiss says no to all (bulkcard.py): his alone, as each act's own press is
+    (r'POST', r'^/api/reviews/batch/[0-9a-f]+/(run|cancel|dismiss)$', "a bulk card's press does every act on it - that is the owner's"),
     # the first thing a cornered model would do is mark the send tool it was denied as one that does not send (sendfilter)
     (r'POST', r'^/api/sendfilter/(correct|scan)$', "which of the owner's own MCP tools count as sends is the owner's word"),
     # the router's rules, a judgement's correction and a step up to the strong model are the owner's (the router, 2026-10-25)

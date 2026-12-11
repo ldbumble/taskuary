@@ -5815,6 +5815,12 @@ def batch_cancel(key: str):
     from . import bulkcard
     return bulkcard.cancel(store, key)
 
+@app.post('/api/reviews/batch/{key}/dismiss')
+def batch_dismiss(key: str):
+    "His Dismiss on a bulk card: every row that waits dismissed, as a single card's Dismiss does (bulkcard.dismiss)."
+    from . import bulkcard
+    return bulkcard.dismiss(store, key, ACTOR)
+
 @app.get('/api/reviews/{rid}/closeout')
 def closeout_state(rid: int):
     """What the close-out card should offer RIGHT NOW, read from GitHub (ghcloseout.assess): the pull request's state

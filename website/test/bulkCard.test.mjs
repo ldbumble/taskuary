@@ -198,3 +198,19 @@ test("a set under tabs is read off its rows' own tab names; a list card has none
   assert.deepEqual(tabsOf([row(1, "X", "approved"), row(2, "LinkedIn", "approved")], null, { review: 9, card: 1 }).map((t) => [t.name, t.done, t.front]),
     [["X", false, true], ["LinkedIn", true, false]]);
 });
+
+// A REPLAY: ten emails as one bulk card drew 'Send 10 emails' and no Dismiss - he could not say no, and the call waited at the card for good
+test("a bulk card waiting draws Dismiss beside its press, and its run at work draws Stop alone", async () => {
+  const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  const rows = [1, 2, 3].map((i) => mail(i, `owner${i}@cedar.example`)), posted = [];
+  globalThis.__R = R; R.reset();
+  Object.assign(globalThis.__api ||= {}, { get: async () => ({ data: {} }), post: async (u) => { posted.push(u); return { data: { key: "b1", state: "idle" } }; } });
+  const BulkCard = await build(), card = () => { const f = (n) => (n?.type === "ReviewCard" ? n : f(n?.props?.children)); return f(R.root()); };
+  R.render(BulkCard, { rows, tid: 7, onChanged: () => {} }); await flush();
+  const no = card().props.press.find((v) => v.id === "reject");
+  assert.deepEqual([no.label, no.tone, no.title, no.attrs["data-tq-press"], !!no.disabled], ["Dismiss", "q", "Dismisses it - nothing runs and nothing is sent", "reject", false]);
+  await no.run(); await flush();
+  assert.deepEqual(posted, ["/api/reviews/batch/b1/dismiss"], "his no is the one dismiss route, nothing run");
+  R.reset(); R.render(BulkCard, { rows, run: { key: "b1", state: "running", total: 3, done: 1, failed: 0, left: 0 }, tid: 7, onChanged: () => {} }); await flush();
+  assert.deepEqual(card().props.press.map((v) => v.label), ["Stop the rest"], "while it runs: Stop alone, no Dismiss");
+});

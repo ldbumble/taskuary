@@ -113,8 +113,8 @@ test("a bulk job is the same card with its rows, its press doing them all", asyn
   assert.match(html, /data-tq-review-kind="bulk"/); assert.equal((html.match(/data-tq-bulk-row=/g) || []).length, 3);
   assert.ok(press(html).includes("Send 3 emails"), press(html).join("|"));
   // ...AND THAT ONE PRESS IS ITS ONLY ONE (the owner, 2026-11-29: "bulk cards one press of course"; walk 28 drew Send on each open row AND
-  // "Send 8 emails"): a row opened to review is his to edit, its tick box his drop - no row has a Send of its own
-  assert.deepEqual(press(html), ["Send 3 emails"]); assert.match(html, /<textarea/, "an open row's words are still his to change");
+  // "Send 8 emails"): a row opened to review is his to edit, its tick box his drop - no row has a Send of its own; the card's Dismiss says no to all
+  assert.deepEqual(press(html), ["Send 3 emails", "Dismiss"]); assert.match(html, /<textarea/, "an open row's words are still his to change");
 });
 
 test("a reply that went is the same card, its press row turned to what the press did - in place, no second card", async () => {

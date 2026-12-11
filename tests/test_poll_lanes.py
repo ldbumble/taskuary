@@ -46,21 +46,22 @@ class LaneTests(unittest.TestCase):
 
     def test_a_slow_full_sync_does_not_hold_up_a_chat_poll(self):
         """The full lane is judging a mail backlog (the brain is slow); a Teams poll still reads Teams now."""
-        started, release, polled = threading.Event(), threading.Event(), []
+        started, release, judged, polled = threading.Event(), threading.Event(), threading.Event(), []
         def poll(store, days, progress=None, only=None):
             polled.append(only)
             if 'outlook' in (only or []): pending_row(store, 'email', 1)
             return 1
         def slow_brain(*a, **k):
-            started.set(); release.wait(10)
+            started.set(); release.wait(10); judged.set()
             return '{"intent": "fyi", "why": "t"}'
         with mock.patch('taskuary.channels.poll_channels', poll), mock.patch.object(server, '_llm', return_value=slow_brain):
             t = threading.Thread(target=server._poll_reports, kwargs={'what': 'syncing'}, daemon=True); t.start()
             self.assertTrue(started.wait(10))
-            t0 = time.time(); got = server._poll_reports(0, what='syncing', only=['teams']); took = time.time() - t0
+            got = server._poll_reports(0, what='syncing', only=['teams'])
+            behind = not judged.is_set()                            # the full lane's judgement still out when the chat lane answered
             release.set(); t.join(10)
         self.assertEqual(got, 1)
-        self.assertLess(took, 2, 'the chat lane waited on the full lane')
+        self.assertTrue(behind, 'the chat lane waited on the full lane')
         self.assertEqual(len(polled), 2)
         self.assertCountEqual(polled[0], ['teams', 'outlook'])
         self.assertEqual(polled[1], ['teams'])

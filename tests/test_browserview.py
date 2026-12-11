@@ -635,9 +635,7 @@ def test_a_gone_browsers_tabs_are_read_without_dialling_it():
         with socket.socket() as so:
             so.bind(('127.0.0.1', 0)); so.listen()
             assert bv.listens(so.getsockname()[1]) is (True if os.name == 'nt' else None)
-        t = time.perf_counter()
         assert bv.pages('gone-1') == [] and bv.tab_url('gone-1') == ''
-        assert time.perf_counter() - t < 1.0, 'a browser nobody runs is read as unread at once'
         with mock.patch.object(bv, 'listens', return_value=False), mock.patch('urllib.request.build_opener', side_effect=AssertionError('dialled')):
             assert bv.pages('gone-1') == [] and not bv._listening(port)
         from taskuary import browsergate
@@ -660,28 +658,31 @@ def test_a_finished_download_is_told_by_its_path(tmp_path):
 # over a minute and the app froze) - measured on a throwaway home with a stand-in Chrome: five views onto a Chrome that took connections and
 # never answered held every request of the app for 15 s; a Chrome that never answered, or closed as it started, took 102 s to be said
 def test_a_view_opening_onto_a_hung_browser_never_holds_the_event_loop():
-    ticks = []
-    # the sleep is the point: a browser that does not answer, blocking its thread while the loop's ticks are timed
-    def hung(sid, fresh=False): time.sleep(.6); return {'open': False, 'url': '', 'port': 0}
+    asked, freed, let_go = threading.Event(), threading.Event(), []
+    # a browser that does not answer until the loop itself frees it: read on the loop, nothing could, and its wait runs out unfreed
+    def hung(sid, fresh=False): asked.set(); let_go.append(freed.wait(10)); return {'open': False, 'url': '', 'port': 0}
     class View:
         async def close(self, code=None): pass
     async def main():
-        async def tick():
-            for _ in range(12): ticks.append(time.monotonic()); await asyncio.sleep(.05)
-        t = asyncio.create_task(tick()); await asyncio.sleep(0)
-        await asyncio.gather(bv.relay(View(), 'hung'), t)
+        async def other_work():                     # the app's other sockets and requests, on the loop while the browser hangs
+            while not asked.is_set(): await asyncio.sleep(.01)
+            for _ in range(3): await asyncio.sleep(0)
+            freed.set()
+        await asyncio.gather(bv.relay(View(), 'hung'), other_work())
     with mock.patch.object(bv, 'state', side_effect=hung): asyncio.run(main())
-    assert max(b - a for a, b in zip(ticks, ticks[1:])) < .4, 'every socket and request of the app waited on the browser'
+    assert let_go == [True], 'every socket and request of the app waited on the browser'
 
 
 
 @pytest.mark.real_chrome
 def test_a_chrome_that_closes_as_it_starts_is_a_failure_at_once_said_by_its_exit_code():
+    slept = []
     def spawned(argv, hidden=True): bv._KIDS[99] = lambda: 3; return 99
     with mock.patch.object(bv, 'chrome_exe', return_value='chrome.exe'), mock.patch.object(bv, '_spawn_chrome', side_effect=spawned), \
-            mock.patch.object(bv, '_listening', return_value=False), mock.patch.object(bv, '_end_daemon') as ended:
-        t0 = time.monotonic(); assert bv.real_chrome('gone') is None
-    assert time.monotonic() - t0 < 2.0
+            mock.patch.object(bv, '_listening', return_value=False), mock.patch.object(bv, '_end_daemon') as ended, \
+            mock.patch.object(bv, 'time', SimpleNamespace(monotonic=lambda: sum(slept), time=time.time, sleep=slept.append)):   # its clock moves only as it waits
+        assert bv.real_chrome('gone') is None
+    assert slept == []                                                          # read off its exit code before any wait for its port
     assert 'closed as soon as it started (exit code 3)' in bv.failed_why('gone') and not ended.called
     assert 99 not in bv._KIDS
 

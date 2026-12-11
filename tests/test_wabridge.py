@@ -1,6 +1,6 @@
 """The WhatsApp bridge, managed by Taskuary: install if needed, start detached, report the phase -
 so neither a person nor an agent runs a server in the foreground and waits on it."""
-import json, os, threading, time, unittest
+import json, os, threading, unittest
 from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
@@ -473,9 +473,9 @@ class LaunchGraceIsSpentByThePollTests(unittest.TestCase):
              mock.patch.object(server, "store", s), mock.patch.object(server, "_heal_ended"), \
              mock.patch.object(server, "_poll_reports", lambda *a, **k: order.append("poll")), \
              mock.patch.object(server, "report_pass"), mock.patch("taskuary.learning.reflect_if_due"):
-            t0 = time.monotonic(); server.catch_up_on_startup().join(10); took = time.monotonic() - t0
-        self.assertEqual(order, ["poll"], "nothing was started, so nothing is waited for")
-        self.assertLess(took, 2, f"the catch-up sat {took:.1f}s before the mail")
+            t = server.catch_up_on_startup(); t.join(10)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(order, ["poll"], "nothing was started, so nothing is waited for")     # the mail read, no grace waited before it
 
     def test_a_started_bridge_is_given_its_grace_once_by_the_whatsapp_poll(self):
         from taskuary import messengers

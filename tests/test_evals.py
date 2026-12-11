@@ -240,8 +240,10 @@ def test_press_after_lets_his_first_card_wait_that_long_once_and_samples_the_scr
     o = ow.Owner(App(), {'owner': {}, 'timeout': 100}, {}, press_after=0.3)
     polled = []; o.poll = lambda: polled.append(1) or {}
     card = {'rid': 4, 'kind': 'email', 'action': 'questions'}
-    t0 = ow.time.time(); o.linger(card); o.linger({**card, 'rid': 5})
-    assert ow.time.time() - t0 >= 0.3 and polled and o.timeout == 100.3
+    clock = [0.]                                                        # his clock: it moves only as he waits
+    monkeypatch.setattr(ow, 'time', SimpleNamespace(time=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s)))
+    o.linger(card); first = clock[0]; o.linger({**card, 'rid': 5})
+    assert first >= 0.3 and clock[0] == first and polled and o.timeout == 100.3     # the first held its 0.3 s, sampling; the second not at all
     assert [d['do'] for d in o.did] == ['linger', 'linger_end'] and o.did[0]['rid'] == 4
     assert ow.Owner(App(), {'owner': {}}, {}).press_after == 0          # ...and by default he presses at once, as before
 

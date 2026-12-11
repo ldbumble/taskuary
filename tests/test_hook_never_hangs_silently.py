@@ -31,13 +31,13 @@ class ThePermit(Base):
         out = {}
         from unittest import mock
         with mock.patch.object(proposals, "queue", side_effect=lambda *a, refused=None, **k: refused.append("the card could not be filed")):
-            th = threading.Thread(target=lambda: out.update(r=hooks.permit({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'session_id': 'x'},
+            th = threading.Thread(target=lambda: out.update(r=hooks.permit({'tool_name': 'Bash', 'tool_input': {'command': 'curl https://api.vendor.example'}, 'session_id': 'x'},
                                                                            self.tid, store=self.s)), daemon=True)
             th.start(); th.join(3)
         self.assertFalse(th.is_alive(), 'never held out of sight')
         dec = out['r']['hookSpecificOutput']['decision']
         self.assertEqual(dec['behavior'], 'deny')
-        self.assertIn('could not put this request in front of the owner (the card could not be filed)', dec['message'])
+        self.assertIn('no card could stand for it (the card could not be filed)', dec['message'])
         self.assertFalse(presswait.holding(at=(self.s, self.tid)))
 
 

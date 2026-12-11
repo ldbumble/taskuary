@@ -75,7 +75,6 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
     no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces, git)
     if no: return deny(no)
-    if pp.decide([*reads, *out_, *acts])[0] == pp.RUN: return {}
     return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits, steps=acts)
 
 
@@ -337,22 +336,19 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if not t['command'] and paths is None: return ALLOWED, ''          # ...a press in the browser or on the desktop is held where it runs
     no, reads, out_, acts = steps = judged(store, tid, t['command'], cwd, paths, w, over)
     if no: return REFUSED, no
-    todo = pp.held(acts + reads + out_)
-    if not todo: return ALLOWED, ''
     if store is None or not str(tid or '').isdigit():
+        if not (todo := pp.held(acts + reads + out_)): return ALLOWED, ''
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
                              "put his card on", 'Run it from a task, where it is his one card.')
-    how, said = pp.answer(store, int(tid), todo, cwd)
-    if how == 'dismissed': return REFUSED, said
+    # ...DECIDED ONCE, where its card is filed (shellgate.check: the rulebook, then his standing answers - trusted, approved, his no)
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
                 paths=paths, write=w, replaces=over, steps=steps,
                 # ...one its sandbox refused is run by Taskuary at his press (serve.run - a server kept up), never let back into the sandbox's
                 # own run: the call waits at the card it raised, and hears what came of it (answerer: _settled)
                 waits=bool(ctx.get('waits')) and not out_)
-    if not out: return ALLOWED, {'trusted': 'a repo the owner trusts to act on its own'}.get(
-        how, 'the owner approved the same earlier in this task')
+    if not out: return ALLOWED, ''
     if out.get('wait'): ctx['wait'] = out['wait']             # ...the call waits at the call for his press (answerer)
-    return HELD, reason(out)
+    return (HELD if (r := reason(out)).startswith(HELD_SAID) else REFUSED), r
 
 
 # ── THE STRANGER FLOOR, WHERE EVERY CALL IS ASKED BEFORE IT RUNS (the owner, 2026-12-08: a stranger's task takes the one road, its floor intact) ──

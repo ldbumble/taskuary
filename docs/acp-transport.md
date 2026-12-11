@@ -50,12 +50,11 @@ API brains stay direct: an API connector is already a typed stream.
 There is no switch. An agent's work on claude or codex is asked for step by step before it runs, always: a CLI in a
 terminal only reports what it did after it did it. A home that saved the old `acp_cli` setting keeps the row; nothing reads it.
 
-**The fallback.** A run whose agent does not get as far as a session — the adapter will not start, it fails
+**No fallback.** A run whose agent does not get as far as a session — the adapter will not start, it fails
 `initialize`, or `session/new` errors for any reason but a sign-in — raises `ACPStartError`; nothing of the turn
-ran. It is tried once more; then `run_cli` takes the argv road for that run - except a run that may only go held
-(`held_only`: codex, whose command line cannot keep its reads), which runs nothing and says so. The log says so **once per CLI**
-per process, and the run's launch line says so on every run. A sign-in error is said as a sign-in, as on argv, and never falls back (argv
-would fail the same way). An error *mid-turn* never falls back either: the turn may have done part of its work.
+ran. It is tried once more; then the run says it did not start, and nothing ran. A run with hands never goes to the argv road:
+there its steps would run outside the permission request. A sign-in error is said as a sign-in. An error *mid-turn* is said as
+it is: the turn may have done part of its work.
 
 ## Which CLIs, and how each starts
 
@@ -358,7 +357,7 @@ holds its CLI until it is closed.
 - **Hooks**: Claude's still run (the SDK loads user settings). Codex's `--dangerously-bypass-hook-trust` has no
   `CODEX_CONFIG` spelling, so Codex hooks the owner never approved stay skipped on this road, as they were before
   that flag.
-- **A protocol error is a new failure mode** — said on the task at start (a general run falls back to argv), and failing loudly mid-turn.
+- **A protocol error is a new failure mode** — said on the task at start (nothing ran), and failing loudly mid-turn.
 
 ## Deliberately not built
 

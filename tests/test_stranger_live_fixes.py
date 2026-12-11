@@ -102,7 +102,7 @@ def test_a_stranger_headless_run_adds_its_folder():
     assert Path(_after(a, '--add-dir')) == origin.stranger_dir(t) and a[a.index('--add-dir') + 2].startswith('--')
 
 
-# ── L3: the permit is his questions card on the task, whichever run asked, so it shows and the owner can answer it ─────────────────
+# ── L3: the permit is his one action card on the task (gate._floor, the ACP road's), whichever run asked, so it shows and the owner can answer it ─────────────────
 class _Live:
     def __init__(s, t, cwd, ext='claude-conv-1'):
         s.task_id, s.cwd, s.sid, s.ext_id, s.resumed_from, s.alive, s.argv, s.last = t, cwd, 'run-p1', ext, '', True, ['claude.exe'], 0
@@ -112,19 +112,19 @@ def _permit(s, t, cwd, out, sid='claude-conv-1'):
                              'session_id': sid, 'cwd': cwd}, t, store=s))
 
 def _card(s, t):
-    from taskuary import presswait, proposals
-    return until(lambda: presswait.holding(at=(s, t)) and next(iter(proposals.asks_waiting(s, t)), None), 3)
+    from taskuary import presswait
+    return until(lambda: presswait.holding(at=(s, t)) and next(iter(s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (t,))), None), 3)
 
 @pytest.mark.parametrize('live', [{'run-p1': 'claude-conv-1'}, {'run-p1': 'someone-else'}, {}], ids=['bound to the pane', "the task's live run", 'headless'])
-def test_a_permit_shows_allow_and_deny_and_the_owner_s_answer_releases_it(tmp_path, live):
-    from taskuary import proposals
+def test_a_permit_is_his_card_and_his_dismiss_releases_it(tmp_path, live):
+    from taskuary import verdicts
     s = MemoryStore(); t = _stranger(s); out = []
     with mock.patch.dict(terminal.SESSIONS, {k: _Live(t, str(tmp_path), v) for k, v in live.items()}, clear=True):
         th = threading.Thread(target=_permit, args=(s, t, str(tmp_path), out), daemon=True); th.start()
         r = _card(s, t)
-        assert r and proposals.asks_of(json.loads(r['DraftText']))[0]['choices'] == ['Allow', 'Deny'] and ws.status(s, t)['requests'] == []
-        assert proposals.by_line(s, t, 'Deny'); th.join(5)
-    assert not th.is_alive() and out[0]['hookSpecificOutput']['decision'] == {'behavior': 'deny', 'message': 'the owner did not allow it'}
+        assert r and json.loads(r['DraftText'])['action'] == 'shell_act' and ws.status(s, t)['requests'] == []
+        verdicts.decide(s, r, 'reject'); th.join(5)
+    assert not th.is_alive() and out[0]['hookSpecificOutput']['decision']['behavior'] == 'deny'
 
 
 # ── L4 (R26): a held permit never holds the process open ───────────────────────────────────────────────────────

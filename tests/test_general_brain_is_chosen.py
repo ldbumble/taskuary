@@ -42,7 +42,7 @@ def world(tmp_path, monkeypatch):
         if Path(str(cmd)).name in w['installed']: return [str(cmd)]
         raise FileNotFoundError(f'{cmd} not found on PATH')
     def run_cli(prof, prompt, trace, resume=None, cancel=None, extra_env=None):
-        w['ran'].append({'cmd': prof.get('cmd'), 'args': list(prof.get('args') or []), 'held': bool(prof.get('held_only')), **({'card': prof['card']} if prof.get('card') else {})})
+        w['ran'].append({'cmd': prof.get('cmd'), 'args': list(prof.get('args') or []), 'held': bool(agents._acp_road(prof)), **({'card': prof['card']} if prof.get('card') else {})})
         if prof.get('cmd') in w['signed_out']: raise RuntimeError(agents.signed_out_msg('assistant', 'Not logged in', prof['cmd']))
         return 'Here is what I found.', 'sid-1', ''
     def make_llm(typ, conf, secret):

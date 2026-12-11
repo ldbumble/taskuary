@@ -510,7 +510,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
     from . import agents as hub_agents
     row = hub_agents.agent_row(store, agent_name, model)         # ...a card's harness lists the model picked for this run (harness.row)
     if not row: return None
-    prof = {k: v for k, v in json.loads(row.get('Config') or '{}').items() if k not in ('cwd', 'cwd_map')}
+    prof = {k: v for k, v in json.loads(row.get('Config') or '{}').items() if k not in ('cwd', 'cwd_map', 'acp_ok', 'held_only')}
     # A ROLE'S ROW THAT NAMES NO CLI (synced before any brain was chosen) runs on the brain chosen for it, else on a ready one - it
     # used to run `claude` by default, on a machine where the person had only set up Codex (2026-10-21). No brain: no CLI brain.
     if not prof.get('cmd'): prof = {**prof, **hub_agents.brain_command(store)}
@@ -582,7 +582,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             from . import agenttools                    # ...and the owner's harmless tools, Remind me's among them (agenttools.STRANGER_TOOLS)
             prof['args'] = agenttools.insert(['', *prof['args']], agenttools.stranger_args(hub_agents.cli_of(prof, agent_name), task_id, prof['args']))[1:]
             # ...over ACP where its adapter's session carries that reviewer (clis.ADAPTERS `reviewer`; the floor there: gate._floor) - these same
-            # flags are what the adapter is handed, and the command line a start that failed falls back to
+            # flags are what the adapter is handed
             prof['acp_ok'] = bool(clis.acp_adapter(c).get('reviewer'))
         elif stranger_mode == 'look':                                  # its floor is argv's alone (the CLI's own sandbox, or no tools), and its card tool rides it (agenttools.card_argv)
             from . import agenttools                                   # ...an agent's chat only: a headless research run gets no tools at all
@@ -595,16 +595,17 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             extra_env = terminal.stranger_env({**terminal.session_env(agent_name, task_id), **(extra_env or {})}, task_id)
             # a conversation is kept in the folder it ran in: one from before the move cannot be picked up from here
             if resume and resume != store.get_setting(f'stranger_sid:{task_id}'): resume = None
-    if not no_hands: prof.setdefault('acp_ok', True)
-    else: prof['acp_ok'] = False         # a run with every tool off has nothing to permit, whatever a saved profile says
+    # EVERY RUN WITH HANDS GOES OVER ACP, whatever a saved profile says (a stranger's auto only where its adapter carries the reviewer, above);
+    # a run with every tool off has nothing to permit
+    prof['acp_ok'] = not no_hands and prof.get('acp_ok', True)
     # AN AGENT'S CHAT ON A CLI WHOSE READS NO COMMAND LINE CAN KEEP (clis.confines - codex: even its read-only sandbox reads the whole disk,
     # and its only way to act alone is the bypass) works on the held road, its look and its hands alike (the owner, 2026-11-16: Codex quick
     # work listed his Documents folder without asking): over ACP every read outside the task asks and every gated act holds (gate), and
-    # where that road cannot start nothing runs on the command line instead (agents.run_cli, `held_only`)
+    # where that road cannot start nothing runs (agents.run_cli)
     # ...AND ONE WHOSE TOOLS OF OURS COME ONLY OVER ACP (agenttools.acp_servers): its command line would run it told of tools it does not have
     from . import clis as clis_mod, agenttools
     held = not clis_mod.confines(prof['cmd']) and clis_mod.acp_adapter(prof['cmd']) or agenttools.acp_only(hub_agents.cli_of(prof, agent_name))
-    if task_id and keep and stranger_mode not in ('auto', 'look') and held: prof['acp_ok'] = prof['held_only'] = True
+    if task_id and keep and stranger_mode not in ('auto', 'look') and held: prof['acp_ok'] = True
     if extra_args:
         from .clis import preset_args
         prof['args'] = list(prof.get('args') or preset_args(prof['cmd']) or ['-p']) + list(extra_args)

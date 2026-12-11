@@ -333,45 +333,36 @@ def test_a_rule_that_raises_refuses():
     assert 'denied' in said
 
 
-# ── it falls back, and there is no switch ─────────────────────────────────────────────────────────────────────────────────
-def test_an_agent_that_dies_at_initialize_runs_on_the_command_line_and_says_so_once():
-    agents._FELL_BACK.discard(FAKE[0])
-    seen, real_popen = [], agents.spawn.popen
+# ── a run with hands is ACP or nothing, and there is no switch ───────────────────────────────────────────────────────────────
+def test_an_agent_that_dies_at_initialize_runs_nothing_and_never_reaches_the_command_line():
+    """A run with hands whose agent did not start over ACP used to run the same turn on `claude -p` / `codex exec`, outside ACP's permission
+    request. It is tried once more, then said: nothing ran."""
+    real_popen = agents.spawn.popen
     def popen(cmd, **kw):
-        if '-p' in cmd: raise RuntimeError('the argv road')                     # the argv road reached: the fallback happened
+        if '-p' in cmd: raise AssertionError('the command line must never be reached')
         return real_popen(cmd, **kw)
-    for _ in range(2):
-        with mock.patch.object(agents.spawn, 'popen', side_effect=popen), mock.patch.object(agents.logger, 'warning') as warn:
-            with pytest.raises(RuntimeError, match='the argv road'):
-                run(profile(args=['-p']), env={'FAKE_ACP_FAIL': 'init'})
-            seen.append(warn.call_count)
-    assert seen == [1, 0]                                                       # said once in the log, not on every run
+    with mock.patch.object(agents.spawn, 'popen', side_effect=popen):
+        with pytest.raises(RuntimeError, match='nothing ran'): run(profile(args=['-p']), env={'FAKE_ACP_FAIL': 'init'}, store=MemoryStore())
 
 
-def test_claude_with_no_way_to_launch_its_adapter_answers_on_the_command_line_kept_and_resumed(tmp_path):
-    """No npx on PATH (a machine without Node; the browser harness's bare PATH) and no adapter installed: the ACP road cannot start,
-    and that is a start failure, not a missing CLI. The general agent's kept conversation is warmed on the argv road and every turn -
-    the first, and a resumed one after it - is answered by the owner's own claude. It used to answer "'npx' not found on PATH"."""
-    script = tmp_path / 'script.json'
-    script.write_text(json.dumps([{'when': 'price', 'first': 'Payworth is cheapest at 4 a head.'}, {'when': 'south', 'first': 'The south office is on Payworth.'}]))
+def test_claude_with_no_way_to_launch_its_adapter_says_so_and_warms_nothing_on_the_command_line(tmp_path):
+    """No npx on PATH (a machine without Node; the browser harness's bare PATH) and no adapter installed: the ACP road cannot start. The
+    general agent's kept conversation is not warmed on the argv road and its turn says it did not start - never "'npx' not found on PATH",
+    and never the owner's claude answering with its hands outside the permission request."""
     fake = [sys.executable, str(Path(__file__).parent / 'fake_claude.py')]
     def resolve(c):
         if c == 'npx': raise FileNotFoundError("'npx' not found on PATH - is the CLI installed?")
         return list(fake)
-    key, env = 'general:test-acp-no-npx', {'FAKE_CLAUDE_SCRIPT': str(script), 'FAKE_CLAUDE_SPAWN': '0', 'FAKE_CLAUDE_THINK': '0'}
+    key = 'general:test-acp-no-npx'
     prof = {'cmd': 'claude', 'args': clis.preset_args('claude'), 'acp_ok': True, 'keep_alive': key, 'cwd': str(tmp_path)}
-    s, ev = MemoryStore(), []
-    trace = lambda kind, name, detail=None: ev.append((kind, name, detail))
+    s = MemoryStore()
     try:
         with mock.patch.object(agents, '_resolve_cmd', side_effect=resolve), mock.patch.object(agents.pathcache, 'which', return_value=None), \
-             agents.run_context(s, None):
-            assert agents._acp_road(prof)                                       # claude has an adapter: it tries
-            assert agents.warm_cli(prof, extra_env=env, store=s) and clipool.is_live(key)      # warmed: the argv process, since ACP cannot start
-            out1 = agents.run_cli(prof, 'The owner says: compare them on price.', trace, extra_env=env, store=s)
-            out2 = agents.run_cli(prof, 'The owner says: look at the south office first', trace, resume=out1[1], extra_env=env, store=s)
-        assert 'Payworth is cheapest' in out1[0] and 'south office is on Payworth' in out2[0]
-        assert out1[1] and out2[1] == out1[1]                                    # one conversation, resumed
-        assert any(n == 'acp' and 'did not start' in str(d) for _k, n, d in ev)  # said on the run's launch line, quietly
+             mock.patch.object(agents.spawn, 'agent', side_effect=AssertionError('the command line must never be reached')), agents.run_context(s, None):
+            assert agents._acp_road(prof)
+            assert agents.warm_cli(prof, store=s) is False and not clipool.is_live(key)
+            with pytest.raises(RuntimeError, match="couldn't start just now"):
+                agents.run_cli(prof, 'The owner says: compare them on price.', lambda *a, **k: None, store=s)
     finally: clipool.close(key)
 
 
@@ -383,7 +374,7 @@ def test_there_is_no_switch_and_an_old_homes_saved_off_is_not_read():
     s = MemoryStore(); s.set_setting('acp_cli', '0', 'owner')
     with mock.patch.object(agents, 'run_acp', return_value=('ok', 'sid', None)) as acp, \
          mock.patch.object(agents.spawn, 'popen', side_effect=AssertionError('the command line must never be reached')):
-        run(profile(args=['-p'], held_only=True), store=s)
+        run(profile(args=['-p']), store=s)
     assert acp.called
 
 
@@ -523,19 +514,9 @@ def test_codex_quick_and_full_work_on_a_task_go_held_and_claude_s_look_keeps_its
         brain = llm.make_cli_llm(s, name, task_id=tid, keep=f'general:{tid}', **how)
         with mock.patch.object(agents, 'run_cli', side_effect=lambda prof, *a, **k: (seen.update({prof['cmd']: prof}), ('ok', 'sid', None))[1]):
             brain('sys', 'list my Documents folder')
-    assert seen['codex'].get('held_only') and agents._acp_road(seen['codex'])
+    assert agents._acp_road(seen['codex'])
     assert '--dangerously-bypass-approvals-and-sandbox' not in clis.preset_args('codex')
-    assert not seen['claude'].get('held_only')                                   # its reads are kept by its own permission rules
-
-
-def test_a_held_only_run_that_cannot_start_over_acp_runs_nothing_and_says_so():
-    s = MemoryStore()
-    real_popen = agents.spawn.popen
-    def popen(cmd, **kw):
-        if '-p' in cmd: raise AssertionError('the command line must never be reached')
-        return real_popen(cmd, **kw)
-    with mock.patch.object(agents.spawn, 'popen', side_effect=popen):
-        with pytest.raises(RuntimeError, match='nothing ran'): run(profile(args=['-p'], held_only=True), env={'FAKE_ACP_FAIL': 'init'}, store=s)
+    assert agents._acp_road(seen['claude']) == ('cli_tools' in how)               # its look is kept by its own read-only flags
 
 
 # ── a conversation the CLI no longer has (agents.Gone): the turn is said again to a fresh one, never the CLI's error ─────────────────────────
@@ -829,7 +810,7 @@ def test_a_start_that_fails_once_is_tried_again_before_he_hears_of_it():
         calls.append(1)
         if len(calls) == 1: raise acp_mod.ACPStartError('session/new: Internal error')
         return ('done', 'sid1', '')
-    prof = {'cmd': 'codex', 'held_only': True}
+    prof = {'cmd': 'codex'}
     with mock.patch.object(agents, '_acp_road', return_value=True), mock.patch.object(agents, 'run_acp', side_effect=flaky):
         assert agents.run_cli(prof, 'draw it', lambda *a, **k: None) == ('done', 'sid1', '') and len(calls) == 2
     with mock.patch.object(agents, '_acp_road', return_value=True), \

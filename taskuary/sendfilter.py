@@ -76,7 +76,7 @@ def claude_ai_list(timeout: float = 90) -> dict:
     if not exe: raise RuntimeError('Claude Code is not installed')
     env = {k: v for k, v in os.environ.items() if not k.startswith('TASKUARY_')}      # nothing of this server's goes to the child
     with tempfile.TemporaryDirectory(prefix='tq-claudeai-') as d:
-        p = spawn.popen([exe, '-p', '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project,local', '--max-turns', '1',
+        p = spawn.popen([exe, '-p', '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project,local', '--max-turns', '1', '--tools', '',
                          'Reply OK.'], cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         def stop(): spawn.end(p)                         # the npm shim's node too
         timer = threading.Timer(timeout, stop); timer.start()

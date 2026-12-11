@@ -102,6 +102,7 @@ class TheClaudeAiConnectors(unittest.TestCase):
                                'claude.ai Files': {'status': 'needs-auth', 'tools': []}})
         a, kw = argv[0]
         self.assertIn('--setting-sources', a); self.assertEqual(a[a.index('--setting-sources') + 1], 'project,local')   # no user hooks
+        self.assertEqual(a[a.index('--tools') + 1], '')                    # it runs as him, unwalled: no tool it could call
         self.assertFalse(any(k.startswith('TASKUARY_') for k in kw['env']))
         self.assertTrue(P.stopped)                                            # stopped at init: no turn is spent
 

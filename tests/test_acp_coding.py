@@ -677,15 +677,13 @@ def test_a_turn_he_stops_before_its_first_step_leaves_nothing_at_work_under_his_
 
 
 @pytest.mark.parametrize('hold', ['1', 'said'], ids=['never answered', 'answered before the stop'])
-def test_a_line_typed_into_a_turn_he_then_stops_is_answered_by_one_turn_under_the_stop(world, monkeypatch, tmp_path, hold):
-    """The recorded stop, 2026-11-11: two lines typed into a coding turn joined it (steered), he pressed Stop, and nothing ever answered them -
-    the CLI took them off its queue and was interrupted. Nothing he typed is dropped: what the stopped turn took in and never spoke to goes
-    back as ONE turn under the stop, where a chat's waiting lines enter - drawn once, where it stood. A line the agent had spoken to
-    before the stop begins nothing; and a second Stop ends that turn too, with no third."""
+def test_a_line_typed_into_a_turn_he_then_stops_starts_nothing_and_his_next_line_starts_the_next_turn(world, monkeypatch, tmp_path, hold):
+    """Lines typed into a coding turn join it (steered); he presses Stop. Locked rule 3 (2026-12-09): Taskuary never starts a turn by itself -
+    his stop stands, whether or not the agent had spoken to the lines, and nothing is prompted under it. The lines stand once, where he typed
+    them, above his stop, in the agent's own conversation; his next line is the real event that starts the next turn."""
     from taskuary import conversation
     s, tid, repo = world
-    rules = tmp_path / 'rules.json'; rules.write_text(json.dumps([{'when': '(?s)mention rounding.*came in since.*Thanks', 'first': 'Both answered.'},
-                                                                 {'when': 'stopped your turn', 'wait': 60, 'first': 'Rounded.'}]), encoding='utf-8')
+    rules = tmp_path / 'rules.json'; rules.write_text(json.dumps([{'when': 'Thanks', 'first': 'Both answered.'}]), encoding='utf-8')
     for k, v in {'FAKE_ACP_HANG': '1', 'FAKE_ACP_STEER': '1', 'FAKE_ACP_STEER_ECHO': '1', 'FAKE_ACP_STEER_HOLD': hold, 'FAKE_ACP_SCRIPT': str(rules)}.items(): monkeypatch.setenv(k, v)
     t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
     general.take_line(s, tid, 'Comment the totals function.', line_id='l-one'); assert until(lambda: t.in_turn and t.steerable())
@@ -693,26 +691,14 @@ def test_a_line_typed_into_a_turn_he_then_stops_is_answered_by_one_turn_under_th
     mine = lambda: [u['content']['text'] for u in codingchat.acp_updates(tid, t.sid) if (u.get('_meta') or {}).get('taskuary') == 'owner']
     assert until(lambda: mine() == ['Comment the totals function.', 'And mention rounding.'] and not t._echoes), (mine(), t._echoes)
     if hold == 'said': assert until(lambda: any(u['content']['text'] == 'On it. ' for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'agent_message_chunk'))
-    assert turnend.stop(s, tid)
-    kinds = lambda: [x['kind'] for x in conversation.items(s, tid)['items']]
-    if hold == 'said':
-        assert idle(t) and t.turns == 1 and not conversation.items(s, tid)['working'] and kinds()[-1] == 'press'
-        return
-    assert until(lambda: t.turns == 1 and t.in_turn), (t.turns, t.busy, t.stop_reason)
-    # ...its row is put by the chatlog's own worker (chatlog.advance_soon), a beat after the turn begins: held to it once drawn
-    ok = lambda g: g['working'] and not g['pending'] and [x['kind'] for x in g['items']][-2:] == ['press', 'turn']
-    assert until(lambda: ok(conversation.items(s, tid))), conversation.items(s, tid)['items']
+    assert turnend.stop(s, tid) and idle(t)
+    time.sleep(.5)                           # the sleep is the point: a bounded look for a turn started under his stop
     got = conversation.items(s, tid)
+    assert t.turns == 1 and not t.busy and not got['working'] and [x['kind'] for x in got['items']][-1] == 'press', got['items']
     assert [x['id'] for x in got['items'] if x['kind'] == 'line'] == ['l-one', 'l-two']             # drawn once, where it stood: above his stop
-    told = next(x for k, x in reversed(t.history) if k == 'brief')
-    assert 'And mention rounding.' in told and 'stopped your turn' in told and sum('mention rounding' in x for k, x in t.history if k == 'you') == 1
-    # ...and stopped again, it stays stopped: the lines were handed over, and his stop is his
-    assert turnend.stop(s, tid) and idle(t, 2)
-    assert until(lambda: not conversation.items(s, tid)['working']) and t.turns == 2 and not t._q
-    # ...and NOT DROPPED (decided 2026-11-12: a line stopped twice is still answered): it rides on the next turn he starts
     general.take_line(s, tid, 'Thanks.', line_id='l-three')
     assert until(lambda: any(u['content']['text'] == 'Both answered.' for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'agent_message_chunk'))
-    assert idle(t, 3) and not t._owed
+    assert idle(t, 2) and t.turns == 2
 
 
 def test_a_coding_chat_reads_in_the_same_order_once_its_session_has_closed(world, monkeypatch):
@@ -846,10 +832,11 @@ def test_a_session_new_its_adapter_refused_says_the_reason_the_adapter_gave(worl
     assert 'EPERM: operation not permitted' in said, said[-600:]
 
 
-def test_taskuarys_own_no_that_ends_the_turn_goes_on_in_that_turn_never_as_his_stop(world, monkeypatch):
+def test_taskuarys_own_no_that_ends_the_turn_ends_it_there_never_as_his_stop(world, monkeypatch):
     """His live task, 2026-12-07: a coding session's agent asked to read where sign-ins are kept; Taskuary refused it, the adapter's only reject
-    aborted the turn, and the reason came after as a line typed into the session - the agent told him "I stopped when you interrupted". He
-    never had. As on a run (agents.goes_on): the same turn goes on at once, told it was Taskuary's no, and nothing is filed as his stop."""
+    aborted the turn, and the agent told him "I stopped when you interrupted" - he never had. Locked rule 3 (2026-12-09): Taskuary never prompts
+    in the agent's place - the turn ended there, filed as a turn's end, never his stop, and what the no said its next turn is told."""
+    from taskuary import events, workerstate as ws
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_ASK', 'git config --show-origin --get-all credential.helper')
     monkeypatch.setenv('FAKE_ACP_ABORT', '1')
@@ -859,10 +846,26 @@ def test_taskuarys_own_no_that_ends_the_turn_goes_on_in_that_turn_never_as_his_s
                         if 'credential' in str(tc.get('title')) else real(tc, c))
     t = open_(s, tid, repo, seed='check how the push signs in')
     assert idle(t, 1)
-    said = ' '.join([x for k, x in t.history if k == 'said'][-1].split())
-    assert 'credential.helper' in said and "not the owner's" in said, said
-    assert t.stop_reason != 'cancelled' and t.turns == 1
+    time.sleep(.3)
+    assert t.turns == 1 and not [x for k, x in t.history if k == 'said' and 'credential.helper' in x], 'Taskuary prompted nothing after it'
+    kinds = [e['Kind'] for e in ws.events(s, tid, t.sid)]
+    assert 'turn_end' in kinds and 'stopped' not in kinds, kinds
+    told = events.take(s, tid)[0]
+    assert 'credential.helper' in told and "not the owner's" in told, told
     assert not s._rows("SELECT * FROM waitroom WHERE TaskId=?", (tid,)), 'no line typed into the session after the turn'
+
+
+def test_a_turns_end_is_its_prompts_return_filed_once_never_a_stop_hook_said_in_its_name(world, monkeypatch):
+    """One road for a turn's end over ACP (locked rule 3): the prompt call returning is the end, filed by turnend.file as the 'acp' road's -
+    never a synthetic Stop handed to the hooks' worker record, as though a CLI hook had fired."""
+    from taskuary import hooks, workerstate as ws
+    s, tid, repo = world
+    said, real = [], hooks._events
+    monkeypatch.setattr(hooks, '_events', lambda t, p: (said.append(p.get('hook_event_name')), real(t, p))[1])
+    t = open_(s, tid, repo); assert idle(t)
+    assert 'Stop' not in said, said
+    ends = [e for e in ws.events(s, tid, t.sid) if e['Kind'] == 'turn_end']
+    assert len(ends) == 1 and ends[0].get('Source') == 'acp', ends
 
 
 def test_its_first_turn_says_the_goal_once(world):

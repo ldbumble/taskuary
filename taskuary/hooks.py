@@ -506,7 +506,8 @@ def _events(t, p: dict) -> None:
             close(('stalled',), 'the run spoke again')
             # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): its last words as written
             from . import turnend
-            turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''))
+            # ...over ACP the prompt's own return files it (acpcoding._idle): a Claude hook reaching that session files nothing twice
+            if not getattr(t, 'acp', False): turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''))
             # ...AND THE START IN FLIGHT IS OVER, as an ACP turn's end says (acpcoding._idle): a coding task's first turn in its terminal began
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
             try:

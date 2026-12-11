@@ -82,26 +82,22 @@ def test_his_approve_lets_the_waiting_call_itself_run_and_its_turn_go_on():
     assert rv['Status'] == 'approved'
 
 
-def test_a_no_that_ends_the_agents_turn_is_heard_in_the_same_conversation_and_the_work_goes_on():
-    """The HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel", so every hold aborted Codex's turn - "Cancelled" and Try
-    again over the live Approve card, the agent never told it was held. The same conversation goes on, told what the step's answer says."""
+def test_a_no_that_ends_the_agents_turn_ends_it_there_never_as_his_stop_and_its_next_turn_is_told_why():
+    """The HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel", so a hold aborts Codex's turn. Locked rule 3 (2026-12-09): the
+    agent's own loop runs its turn and Taskuary never prompts again in its place - the turn ended there, its words its answer, never his stop
+    (no Cancelled, no Try again); what the no said is an event its next turn is told."""
+    from taskuary import events
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
     with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'):
         out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
     said, sid = out[0], out[1]
-    assert sid == 'sess_fake_1' and 'turn=2' in said and 'git push origin main' in said      # the same conversation went on, told of the step
+    assert sid == 'sess_fake_1' and 'turn=2' not in said, 'one prompt: Taskuary never started a second'
+    told = events.take(s, tid)[0]
+    assert 'git push origin main' in told and 'did not approve it' in told, told
     assert any(json.loads(r.get('DraftText') or '{}').get('command') == 'git push origin main'
                for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its card, answered
 
-
-def test_a_loop_of_nos_ends_the_turn_after_eight_its_last_words_its_answer():
-    "The owner, 2026-12-10: a bound - eight refusals in a row end the turn, its last words its answer; a loop of nos never runs till his Stop."
-    told, n = [{'words': 'not run'}], [0]
-    def prompt(words):
-        n[0] += 1; told.append({'words': 'not run'}); return 'cancelled', f'try {n[0]}'
-    stop, said = agents.goes_on(SimpleNamespace(prompt=prompt), 'cancelled', 'try 0', told, lambda: False)
-    assert n[0] == 8 and said == 'try 8' and stop == 'cancelled'
 
 def test_a_general_runs_own_updates_are_its_chat_rows_and_its_trace_draws_none_again():
     """ONE ACP RECORD ON BOTH ROADS (the owner, 2026-11-23: adopt the open-source model): a task chat's run over ACP hands the agent's own

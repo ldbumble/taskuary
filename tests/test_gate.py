@@ -48,12 +48,13 @@ def test_a_free_sign_up_he_asked_for_runs_with_no_card():
     assert cards(s, tid) == [] and len(calls) == 1, 'one ask, for the button; the boxes were facts'
 
 
-def test_a_purchase_waits_for_him_and_is_never_the_agents_press():
+def test_a_purchase_waits_for_him_as_one_card():
     s, tid, calls = *world('Buy the Pro plan for me.'), []
     with page('- button "Pay $49" [ref=e9]'), model({'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Pay $49 for Pro'}, calls):
         out = gate.check(s, tid, 'run1', 'agent-browser click @e9', run=True, brain=Brain())
     from taskuary import presspolicy as pp
-    assert held(out) and pp.why('pay') in gate.reason(out) and 'hand_over' in gate.reason(out) and cards(s, tid) == []
+    [c] = cards(s, tid)
+    assert held(out) and pp.why('pay') in gate.reason(out) and c['what'] == 'Pay $49 for Pro'
 
 
 def test_a_post_waits_as_one_card_until_his_press_covers_it():

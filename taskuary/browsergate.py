@@ -1114,7 +1114,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
             if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
             v = next(vs)
             # ...one the judge holds runs where his pressed card covers exactly it (covered) - what came of it read after it (marks, went)
-            if v['hold'] and (rc_ := covered(store, tid, pg, i, sid, a))[0] is not None:
+            if v['hold'] and KIND.get(v.get('kind')) not in pp.FLOOR and (rc_ := covered(store, tid, pg, i, sid, a))[0] is not None:
                 if not rc_[1]: marks(store, tid, sid, pg); continue
                 v = {**v, 'why': f"{rc_[1]}, so his press on the card is no yes for it"}
         if not v['hold']: continue
@@ -1126,15 +1126,11 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         if not args: return _deny(wall('a browser act it could not read', 'Give its ref and words again.'))
         if not pg['url']: return _deny(wall(*NO_PAGE))
         site = signin.site_name(pg['url']) or 'the page'
-        # ...A PAYMENT IS HIS TO MAKE, ON THE PAGE - ONE ROAD (the owner, 2026-11-22: "you pay on the page"): the hand-over asked him to enter his
-        # card and press Pay, and the gate then held the agent's own Pay on the empty form as an Approve card - two roads for one payment
-        if pp.decide([pp.act(KIND.get(v.get('kind'), 'unknown'), v['what'])])[0] == pp.NEVER:
-            return _deny(wall(f"{v['what']} - {pp.why('pay')}, on the page", pp.way_on('pay')))
         # ...THE STANDING ANSWER (presspolicy.answer): the same press on the same site he already approved on this task runs; one he dismissed is his no
         from . import gate
         # ...REMEMBERED AS THE EXACT ACT (security round 7, R7-01): one approved "Send" on a site let every later Send there run, whatever the
         # form held - the key is the act's own words and what the page's boxes hold for it to send
-        step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, sorted(_norm(f.get('v')) for f in _written(pg))], ensure_ascii=False)}
+        step = {'kind': KIND.get(v.get('kind'), 'unknown'), 'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, sorted(_norm(f.get('v')) for f in _written(pg))], ensure_ascii=False)}
         how, told = pp.answer(store, tid, [step], cwd)
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)

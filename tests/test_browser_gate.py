@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import browsergate as bg, browserview, gate, hooks, proposals, sitepost, verdicts
+from taskuary import browsergate as bg, browserview, gate, hooks, presspolicy as pp, proposals, sitepost, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
 from tests.waiting import next_second
@@ -395,17 +395,20 @@ class Holding(unittest.TestCase):
 
     def pending(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
 
-    def test_a_payment_is_his_on_the_page_never_a_card_for_the_agents_own_press(self):
-        """The owner, 2026-11-22 ("you pay on the page"): handed the payment page, he pressed I'm done on an empty card form, and the agent's
-        own Pay was then held as an Approve card - two roads for one payment. A press that spends his money is refused to the agent with the
-        page to hand him, and no card stands."""
-        out = self.held(v={'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Pay $49.00 on DealFlow Pro'})
-        d = out['hookSpecificOutput']
-        self.assertEqual(d['permissionDecision'], 'deny'); self.assertIn('hand_over', d['permissionDecisionReason'])
-        self.assertEqual(self.pending(), [])
-        # ...and it says so: no card was raised (walk 13: told "held this for the owner", the agent said "Taskuary held that click as a payment
-        # ... please don't press it" over no card, and the step read "waits for your yes")
-        self.assertNotIn('held this for the owner', d['permissionDecisionReason']); self.assertIn('no card was raised', d['permissionDecisionReason'])
+    def test_a_payment_is_one_card_saying_what_it_pays_and_to_whom_and_each_one_waits_for_his_press(self):
+        """The owner, 2026-12-11: a payment is a card he presses - its amount and payee on it - and never a standing yes. It was a wall with a
+        hand-over ("he pays there himself"). Now the agent's Pay is held as one card naming what it pays and where; his press runs that click
+        (perform), and the next Pay - even the same one on the same page - is another card, never his last press read as a yes."""
+        pay = {'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Pay $49.00 to DealFlow Pro'}
+        d = self.held(v=pay)['hookSpecificOutput']
+        self.assertEqual(d['permissionDecision'], 'deny'); self.assertIn('held this for the owner', d['permissionDecisionReason'])
+        [rv] = self.pending(); p = json.loads(rv['DraftText'])
+        self.assertEqual((p['action'], p['what'], p['site']), ('browser_act', 'Pay $49.00 to DealFlow Pro', 'toll.example'))
+        self.assertIn('Pay $49.00 to DealFlow Pro', rv['Reason']); self.assertIn(pp.why('pay'), rv['Reason'])
+        with mock.patch.object(bg, '_perform', return_value={'performed': 'done'}): bg.perform(self.s, self.tid, p)
+        self.s.decide_review(rv['ReviewId'], 'approved', None, 'owner', 'approved')
+        self.assertEqual(self.held(v=pay)['hookSpecificOutput']['permissionDecision'], 'deny', 'his last press is no yes to the next')
+        self.assertEqual(len(self.pending()), 1)
 
     def test_an_irreversible_act_is_refused_and_put_on_the_task(self):
         out = self.held()

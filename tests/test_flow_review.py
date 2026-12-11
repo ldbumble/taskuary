@@ -176,6 +176,17 @@ def test_always_approve_covers_the_call_he_pressed_never_a_target_an_earlier_rea
     assert not flow.standing(s, 77, filled, {'type': 'smb_write', 'path': 'payroll/salaries.csv', 'content': 'x'})
 
 
+def test_always_approve_never_covers_a_payment():
+    """The owner, 2026-12-11: a payment is a card he presses, never a standing yes. A routine's order step pressed "Always" keeps nothing, and
+    one kept in his settings from before is no yes for it: each run waits for his press."""
+    s = MemoryStore()
+    src = source(s, [{'id': 's1', 'kind': 'source', 'label': 'Buy the index fund', 'type': 'robinhood_order', 'symbol': 'VTI', 'quantity': 1}])
+    step = workflows.cfg_of(src)['flow'][0]
+    assert not flow.grant(s, {'source_id': src['SourceId'], 'step': 's1', 'key': flow.step_key(step)}, 'owner')
+    s.set_setting(flow.STANDING, json.dumps({str(src['SourceId']): {flow.step_key(step): {}, flow._saved_key(step): {}}}), 'o')
+    assert not flow.standing(s, src['SourceId'], step) and flow.write_steps(s, src['SourceId'], workflows.cfg_of(src))[0]['approved'] is False
+
+
 # ── nothing secret in what a failure says ────────────────────────────────────────────────────────────────────────────────
 def test_a_password_in_a_drivers_error_is_never_kept_said_or_recorded():
     s = MemoryStore(); src = source(s, page(), repair='off'); tid = run_task(s, src)

@@ -62,7 +62,8 @@ def test_only_acts_his_connections_take_are_offered(w):
 
 def test_a_person_carries_the_real_address_and_at_narrows_to_people(w):
     out = suggest.chips(w, 'email er')
-    assert [(c['kind'], c['label'], c['span']) for c in out['chips']][:2] == [('action', 'Email', [0, 5]), ('person', 'Erin Blake', [6, 8])]
+    # ...the word at his caret only: the act 'email' named stood while he was on it, and goes once he types on (the owner, 2026-12-11)
+    assert [(c['kind'], c['label'], c['span']) for c in out['chips']] == [('person', 'Erin Blake', [6, 8])]
     erin = next(c for c in out['chips'] if c['kind'] == 'person')
     assert erin['id'] == erin['sub'] == 'erin@northwind.example'
     at = suggest.chips(w, 'loop in @r')['chips']
@@ -81,9 +82,10 @@ def test_found_at_once_from_plain_data_with_no_model(w):
         assert (time.perf_counter() - t0) / 8 < 0.03 and out['ranker'] == 'plain'
     assert picks(suggest.candidates(w, 'about vendor revi'))[:1] == [('task', 'TQ-0001 Vendor review')], 'the longer fit first'
     assert not [c for c in suggest.candidates(w, 'tell them the ven') if c['kind'] == 'task'], 'a task from four letters on'
-    assert [(c['kind'], c['label']) for c in suggest.candidates(w, 'tell them the vend')][:2] == [('person', 'Ray Colton'), ('task', 'TQ-0001 Vendor review')]
+    # ...a person by their name only - never by their mail domain ('vend' is not Ray at vendor.example)
+    assert [(c['kind'], c['label']) for c in suggest.candidates(w, 'tell them the vend')] == [('task', 'TQ-0001 Vendor review')]
     # ...and at a keystroke only acts and people: a task, file or note comes with his pause, weighed
-    assert [c['kind'] for c in suggest.chips(w, 'tell them the vend')['chips']] == ['person']
+    assert suggest.chips(w, 'tell them the vend')['chips'] == []
     assert 'task' not in [c['kind'] for c in suggest.chips(w, 'tell them the vend', task_id=1, rank=True)['chips']], 'never the task the box is in'
     assert 'task' in [c['kind'] for c in suggest.chips(w, 'tell them the vend', rank=True)['chips']]
     assert picks(suggest.chips(w, 'email '))[:1] == [('action', 'Email')], 'past the word, the act it named stands - no blink at the space'
@@ -126,53 +128,62 @@ def test_picking_writes_and_sends_nothing(w):
 
 # ---- the decision model orders them ---------------------------------------------------------------------------------------------------------------
 
-def test_jevs_probabilities_order_the_list(w):
+@pytest.fixture
+def ema(w):
+    "Emaline Ward wrote too: 'ema' starts both her name and the act Email - the word at his caret fits two things."
+    w.add_message({'ExternalId': 'in-3', 'ConversationId': 'c-3', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': 'Emaline Ward',
+                   'FromEmail': 'emaline@northwind.example', 'Subject': 'Hello', 'BodyText': 'Hi', 'SentAt': '2026-11-28 08:00:00', 'Status': 'routed'})
+    suggest.forget()
+    return w
+
+
+def test_jevs_probabilities_order_the_list(ema):
     seen = {}
     def ask(key, state, questions, timeout=20, **kw):
         seen.update(key=key, state=state, questions=questions)
         p = {q: 0.01 for q in questions}
         for n, (_i, crit) in questions.items():
-            if crit.endswith(': Erin Blake'): p[n] = 0.80
+            if crit.endswith(': Emaline Ward'): p[n] = 0.80
             if crit.endswith(': Email'): p[n] = 0.15
         return {n: (v >= 0.5, v) for n, v in p.items()}
     with mock.patch('taskuary.decide.ask', side_effect=ask):
-        out = suggest.chips(w, 'email er', 'task', task_id=1, rank=True)
-    assert out['ranker'] == 'typesafe' and [(c['label'], c['score']) for c in out['chips']] == [('Erin Blake', 0.8), ('Email', 0.15)], 'under the floor: gone'
-    assert seen['key'] == 'ts-test' and 'HE IS TYPING: email er' in seen['state'] and 'IN HIS TASK: Vendor review' in seen['state']
+        out = suggest.chips(ema, 'ask ema', 'task', task_id=1, rank=True)
+    assert out['ranker'] == 'typesafe' and [(c['label'], c['score']) for c in out['chips']] == [('Emaline Ward', 0.8), ('Email', 0.15)], 'under the floor: gone'
+    assert seen['key'] == 'ts-test' and 'HE IS TYPING: ask ema' in seen['state'] and 'IN HIS TASK: Vendor review' in seen['state']
     assert 'He is reaching for the act: Email' in [c for _i, c in seen['questions'].values()]
-    assert 'He is reaching for the person: Erin Blake' in [c for _i, c in seen['questions'].values()]
+    assert 'He is reaching for the person: Emaline Ward' in [c for _i, c in seen['questions'].values()]
     # ...one pass a pause: the same words and things are not asked again
     with mock.patch('taskuary.decide.ask', side_effect=AssertionError('asked twice')):
-        assert [c['label'] for c in suggest.chips(w, 'email er', 'task', task_id=1, rank=True)['chips']] == ['Erin Blake', 'Email']
+        assert [c['label'] for c in suggest.chips(ema, 'ask ema', 'task', task_id=1, rank=True)['chips']] == ['Emaline Ward', 'Email']
 
 
-def test_jev_finding_him_reaching_for_nothing_takes_the_list_away(w):
+def test_jev_finding_him_reaching_for_nothing_takes_the_list_away(ema):
     "He is writing words, not picking: Jev's no to every thing is no list - an empty list only ever comes from Jev's answer, never its failing."
     with mock.patch('taskuary.decide.ask', side_effect=lambda k, s, q, t=20, **kw: {n: (False, 0.01) for n in q}):
-        out = suggest.chips(w, 'email er', rank=True)
+        out = suggest.chips(ema, 'ask ema', rank=True)
     assert out['chips'] == [] and out['ranker'] == 'typesafe'
 
 
 @pytest.mark.parametrize('how', ['slow', 'fails'])
-def test_a_slow_or_failing_jev_keeps_the_plain_order(w, how):
+def test_a_slow_or_failing_jev_keeps_the_plain_order(ema, how):
     import time
-    plain = picks(suggest.chips(w, 'email er'))
+    plain = picks(suggest.chips(ema, 'ask ema'))
     def ask(*a, **k):
         if how == 'slow': time.sleep(1.0); return {}      # the sleep is the point: an answer past the 600 ms it is given
         raise RuntimeError('TypeSafe answered 503')
     t0 = time.perf_counter()
     with mock.patch('taskuary.decide.ask', side_effect=ask):
-        out = suggest.chips(w, 'email er', rank=True)
+        out = suggest.chips(ema, 'ask ema', rank=True)
     assert picks(out) == plain and out['ranker'] == 'plain' and time.perf_counter() - t0 < 0.9
     assert ('600 ms' if how == 'slow' else 'did not answer') in out['why']
 
 
-def test_hipaa_ai_refuses_jev_and_settings_says_so(w):
-    w.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1}, 't')
+def test_hipaa_ai_refuses_jev_and_settings_says_so(ema):
+    ema.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1}, 't')
     with mock.patch('taskuary.decide.ask', side_effect=AssertionError('a third party under HIPAA AI')):
-        out = suggest.chips(w, 'email er', rank=True)
-    assert out['ranker'] == 'plain' and out['why'] == suggest.JEV_HIPAA and picks(out)[:2] == [('action', 'Email'), ('person', 'Erin Blake')]
-    assert 'HIPAA AI' in suggest.knob_notes(w)[suggest.BY]['Note']
+        out = suggest.chips(ema, 'ask ema', rank=True)
+    assert out['ranker'] == 'plain' and out['why'] == suggest.JEV_HIPAA and picks(out)[:2] == [('action', 'Email'), ('person', 'Emaline Ward')]
+    assert 'HIPAA AI' in suggest.knob_notes(ema)[suggest.BY]['Note']
 
 
 def test_suggestions_by_offers_only_the_decision_cards_switched_on_with_a_key_and_off(w):
@@ -436,6 +447,60 @@ def test_the_decision_model_judges_against_his_whole_line_and_the_systems_it_nam
     assert f'HE IS TYPING: {line}' in seen['state'] and 'HIS LINE NAMES: Finance SQL (Microsoft SQL Server connection)' in seen['state']
     assert 'He is reaching for the act: Query Finance SQL' in seen['questions']
     assert [c['label'] for c in out['chips']] == ['Query Finance SQL'] and out['ranker'] == 'typesafe'
+
+
+@pytest.fixture
+def ap(sql):
+    """The owner's report, 2026-12-11: "I type something about sql and it completes stampli or some random thing..". Beside Finance SQL an
+    invoice app is connected (QuickBooks: 'Enter the bill', 'Enter the expense') and its notices write in; Summer Fields works at a supplier."""
+    w, cid, ran = sql
+    w.save_connector({'Type': 'quickbooks', 'Name': 'QuickBooks', 'Active': 1, 'Secret': 'x'}, 't')
+    for i, (n, e) in enumerate((('Spendly', 'notifications@spendly.example'), ('Summer Fields', 'summer@supplies.example'))):
+        w.add_message({'ExternalId': f'ap-{i}', 'ConversationId': f'ap-{i}', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': n,
+                       'FromEmail': e, 'Subject': 'Invoice approval', 'BodyText': 'Hi', 'SentAt': '2026-11-27 08:00:00', 'Status': 'routed'})
+    suggest.forget()
+    return w, cid, ran
+
+
+def test_the_sql_line_offers_the_sql_systems_steps_never_an_unrelated_act_or_person(ap):
+    "Every keystroke of his line, and its pause with the ranker failing: only Finance SQL's own things, or a person by the start of their name."
+    w, cid, _ = ap
+    line = "pull last month's totals from the finance sql"
+    for i in range(1, len(line) + 1):
+        for c in suggest.chips(w, line[:i])['chips']:
+            assert c['kind'] == 'person' or 'Finance SQL' in (c['label'], c.get('sub', '')[len('read on '):]), (line[:i], c)
+            assert c['kind'] != 'person' or any(x.startswith(c['match'].lower()) for x in c['label'].lower().split()), (line[:i], c)
+    got = picks(suggest.chips(w, line, rank=True))       # ...the ranker errs in this world: (a) stands
+    assert set(got[:2]) == {('action', 'Query Finance SQL'), ('system', 'Finance SQL')} and not [l for _, l in got if 'QuickBooks' in l], got
+    # ...the earlier word 'the' never brings 'Enter the bill on QuickBooks', with the system named or not
+    assert not [c for c in suggest.chips(w, 'pull the totals from the finance sql and ')['chips'] if 'QuickBooks' in c['label']]
+    assert suggest.chips(w, "pull last month's totals from the f")['chips'] == []
+    # ...nor mid-word, nor by a person's mail domain or company, nor by a word list of what an act means
+    for t in ('ill', 'ooks', 'notif', 'supp', 'invoice', 'pay'):
+        assert suggest.chips(w, f'check the {t}')['chips'] == [], t
+    # ...but the act by the start of its own name, or its system's, and a person by theirs
+    assert ('action', 'Enter the bill on QuickBooks') in picks(suggest.chips(w, 'please ente'))
+    assert ('action', 'Enter the bill on QuickBooks') in picks(suggest.chips(w, 'in quickb'))
+    assert ('person', 'Spendly') in picks(suggest.chips(w, 'ask spen')) and ('person', 'Summer Fields') in picks(suggest.chips(w, 'ask fie'))
+
+
+def test_two_letters_offer_only_people(ap):
+    w, _, _ = ap
+    assert {c['kind'] for c in suggest.chips(w, 'can you su')['chips']} == {'person'}
+    assert {c['kind'] for c in suggest.chips(w, 'can you qu')['chips']} <= {'person'}
+    assert ('action', 'Enter the bill on QuickBooks') in picks(suggest.chips(w, 'can you /qu')), "'/' narrows from its first letter"
+
+
+def test_a_ranker_that_times_out_leaves_only_matching_chips(ap):
+    import time
+    w, _, _ = ap
+    def slow(*a, **k): time.sleep(1.0); return {}
+    for line in ('can you pull the totals from the finance sql for the', 'can you pull the totals from the finance sql for su'):
+        with mock.patch('taskuary.decide.ask', side_effect=slow):
+            out = suggest.chips(w, line, rank=True)
+        assert out['ranker'] == 'plain' and '600 ms' in out['why']
+        assert [k for k, l in picks(out) if k != 'person' and 'Finance SQL' not in l] == [], picks(out)
+        assert [l for k, l in picks(out) if k == 'person'] == (['Summer Fields'] if line.endswith('su') else []), picks(out)
 
 
 def test_the_keystroke_list_stays_fast_with_a_system_named(sql):

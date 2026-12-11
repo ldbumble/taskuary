@@ -2679,12 +2679,11 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
     full = d.get('messages') or []
     routes = d.get('routes') or []
     if not whole: _cut_messages(d, {r.get('MessageId') for r in d['reviews'] + settled} | {m['MessageId'] for m in full if m.get('Danger')})
-    memo, sigs, here = {}, {}, {m['MessageId']: m for m in full}
+    memo = {}
     many = len(outbound.mailboxes(store)) > 1
     for r in d.get('reviews') or []:
         r['CanSend'], r['SendBlock'] = _review_send_state(memo, r)
         r['Connect'] = _review_connect(memo, r)
-        r['Signature'] = signatures.for_review(store, r, here.get(r.get('MessageId')), memo=sigs)     # what goes under it: the reply box shows it
         r['From'], r['Moves'] = outbound.shown_from(store, r, many), hub_ws.press_moves(store, r)      # ...and where his press moves its task
     # ...and a settled one is not sent here at all: it rides on its own card in the task's chat (chatlog._serve: `row`), which the page reads it
     # from (chatRows.js) - one road, never a second copy of the same row (one transcript, pass 1)
@@ -5655,11 +5654,10 @@ def reviews(request: Request, status: str = None):
     # ...a session reads its own task's drafts, never every task's (guard.own_only; the owner's page reads them all, as ever)
     if (only := guard.own_only(cfg['server'], request.headers, store.get_setting('assistant_dock_task_id'))) is not None:
         rows = [r for r in rows if r.get('TaskId') == only]
-    memo, sigs, many = {}, {}, len(outbound.mailboxes(store)) > 1
+    memo, many = {}, len(outbound.mailboxes(store)) > 1
     for r in rows:
         r['CanSend'], r['SendBlock'] = _review_send_state(memo, r)
         r['Connect'] = _review_connect(memo, r)
-        r['Signature'] = signatures.for_review(store, r, memo=sigs)
         r['From'], r['Moves'] = outbound.shown_from(store, r, many), hub_ws.press_moves(store, r)      # ...and where his press moves its task
         moved, latest = context_moved(store, r)          # material change only (PW-240), never a polling timestamp
         r['Stale'] = bool(moved)
@@ -8224,8 +8222,8 @@ def hold_review_edit(rid: int, body: HeldBody):
 
 @app.patch('/api/reviews/{rid}')
 def save_review_text(rid: int, body: TextBody):
-    """Save what is in the reply box without deciding or sending it - exactly as written. The box opened on the signature (signatures.py),
-    so what he left there is his: signing it again here put the block under his own "Thanks, Alex" (2026-11-17)."""
+    """Save what is in the reply box without deciding or sending it - exactly as written: what he left there is his,
+    nothing signed or cut (signing it again here put the block under his own "Thanks, Alex", 2026-11-17)."""
     rv = store.get_review(rid)
     if not rv: raise HTTPException(404, 'review not found')
     if rv.get('Status') not in ('pending', 'held'):

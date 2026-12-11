@@ -1,68 +1,23 @@
-"""THE SIGNATURE UNDER EVERY EMAIL TASKUARY PREPARES (the owner, 2026-10-28: "on replies there was no signature with it. It should
-use the default signature always (you can put that as a setting)").
+"""HIS EMAIL AND POST SIGNATURES (the owner, 2026-10-28: "It should use the default signature always (you can put that as a setting)";
+2026-12-11: "email signs like posts").
 
-One layer, three doors:
-- what the owner sees: every review row carries `Signature`, the block that will go under it, and the reply box shows it - an
-  empty box opens on it, a draft without it gets it - so what is in the box is what goes;
-- what is made: nothing is signed by Taskuary - an agent's email is the whole letter it proposed, his saved signature a fact it is given
-  (told; the owner, 2026-12-11: "email signs like posts"), and what leaves is exactly what the card held - `verdicts.decide` signs nothing;
-- what it is: `responder.signature_for` - the sending mailbox's own (its card), else Settings → Replies → Email signature, else
-  STYLE.md's sign-off line, else the owner's name. `sign_replies` off: none anywhere.
+One design: his saved signature is a FACT his agent is given (`told`, read into memory.of_task on every road). What the agent proposes is the
+whole letter or post, the card shows exactly it, editable, and his press sends exactly the card - nothing signed, cut or swapped for the
+draft by Taskuary (verdicts.decide; locked rule 11). Kept in Settings → Replies (and per mailbox, on its card: `save_mailbox`);
+`responder.signature_for` reads the one that applies, else the mailbox's own sent mail's ending (`account`, `confident`), else his name.
+`sign_replies` off: none told. Settings offers the one read off the sent mail once (`suggest`), never saved behind his back.
 
-Chat (Teams, Slack, WhatsApp, Telegram...) never gets one, and an invite answered or booked (calwrite) keeps its own body.
-
-Neither provider puts the account's own signature on what Taskuary sends: Gmail's is added by its web and phone apps, not on SMTP,
-and Outlook's by the Outlook client, not on Graph's sendMail - so there is no auto-signature to detect, and the guard against a
-second copy is the text itself. Graph has no signature in mailboxSettings, and
-Gmail's own signature setting is not read yet - so with none set by the owner, the ending the mailbox's own sent mail plainly
-shares signs (`account`, `confident`); a weaker ending is only offered in Settings (`suggest`).
+Neither provider puts the account's own signature on what Taskuary sends (Gmail's is added by its web and phone apps, not on SMTP; Outlook's
+by the Outlook client, not on Graph's sendMail), so the text on the card is the whole of what leaves.
 """
 import threading, time
 from . import outbound
 
 ON = 'sign_replies'
 OFFERED = 'email_signature_offered'      # '1' once Settings has offered the one read off the sent mail: offered once, not every visit
-NO_SIG = ('calendar', 'zoho_invoice')    # envelopes whose body is not a letter from the owner
 
 
 def on(store) -> bool: return str(store.get_setting(ON, '1') or '1').strip().lower() not in ('0', 'false', 'off', 'no')
-
-
-def _env(rv) -> dict:
-    import json
-    try: return json.loads((rv or {}).get('Deliver') or '{}') or {}
-    except (TypeError, ValueError, AttributeError): return {}
-
-
-def is_email(store, rv: dict, msg: dict = None) -> bool:
-    """Does this review leave as an EMAIL from the owner - a reply on an email thread, or a message they started by email."""
-    env = _env(rv)
-    if env.get('kind') in NO_SIG or (rv or {}).get('Kind') == 'action': return False
-    if env.get('kind') == 'reply' or not env.get('channel'):
-        if msg is None and (rv or {}).get('MessageId'): msg = store.get_message(rv['MessageId'])
-        return str((msg or {}).get('Channel') or (rv or {}).get('Channel') or env.get('channel') or '').lower() == 'email'
-    return str(env.get('channel')).lower() == 'email'
-
-
-def for_review(store, rv: dict, msg: dict = None, memo: dict = None, box: str = None) -> str:
-    """The block that goes under this review when it is sent - '' for chat, an invite, a proposal, or with the switch off. `box`: where it
-    leaves from (outbound.leaves_from), where the caller read it already."""
-    from .responder import signature_for
-    if msg is None and (rv or {}).get('MessageId'): msg = store.get_message(rv['MessageId'])
-    if not is_email(store, rv, msg): return ''
-    box = box or outbound.leaves_from(store, rv)
-    k = str(box or '').lower()
-    if memo is not None and k in memo: return memo[k]
-    sig = signature_for(store, box)
-    if memo is not None: memo[k] = sig
-    return sig
-
-
-def unsigned(text: str, sig: str) -> str:
-    """The words above the signature: what the owner actually wrote. A box holding only the signature is an empty box."""
-    t = str(text or '').rstrip()
-    s = str(sig or '').strip()
-    return t[:-len(s)].rstrip() if s and t.endswith(s) else t
 
 
 # HIS SAVED POST SIGNATURE IS A FACT HIS AGENT IS GIVEN (the owner, 2026-12-11; it was a part Taskuary put under every post, and asked for

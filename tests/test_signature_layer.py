@@ -1,7 +1,6 @@
-"""Every email Taskuary prepares ends with the owner's signature exactly once (the owner, 2026-10-28: "on replies there was no
-signature with it. It should use the default signature always (you can put that as a setting)"). A reply they typed into the
-empty box, the AI's draft, an agent's, a forward - signed once as the draft is made, and what goes is what the box held (2026-11-17);
-chat never; the switch off, nothing."""
+"""His saved signature is a fact his agent is given (signatures.told; the owner, 2026-12-11: "email signs like posts"): what the agent
+proposes is the whole letter, the card shows it whole and editable, and his press sends exactly the box - nothing signed, cut, or swapped
+for the draft (locked rule 11)."""
 import json
 from unittest import mock
 
@@ -61,15 +60,27 @@ def test_an_already_signed_draft_is_not_signed_twice(s):
     assert body.count('Operations | Northwind') == 1
 
 
-def test_the_box_holding_only_the_signature_sends_nothing(s):
+def test_the_box_goes_exactly_as_it_holds_his_signature_and_all(s):
+    """A box holding only his saved signature was read as an EMPTY box: with a draft filed, the draft went in place of what he typed; with
+    none, the press was refused "only your signature in the box". And his edit ending in the signature was compared with the draft above it.
+    One design now: the box is the letter, whole - what it holds goes, nothing stripped, appended or swapped for the draft."""
     _, _, rid = thread(s, draft='')
-    got, body = send(s, rid, f'\n\n{SIG}')
-    assert body is None and not got['ok'] and got.get('empty')
+    got, body = send(s, rid, SIG)
+    assert got['ok'] and body == SIG, got
+    _, _, rid = thread(s, draft='Hi Erin,\n\nThe export ran.')
+    got, body = send(s, rid, SIG)
+    assert got['ok'] and body == SIG and got['status'] == 'edited', (got, body)
+    _, _, rid = thread(s, draft=f'Hi Erin,\n\nThe export ran.\n\n{SIG}')
+    mine = f'Hi Erin,\n\nThe export ran - all rows.\n\n{SIG}'
+    got, body = send(s, rid, mine)
+    assert body == mine and got['status'] == 'edited'
+    _, _, rid = thread(s, draft='Hi Erin,\n\nThe export ran.')
+    got, body = send(s, rid, f'Hi Erin,\n\nThe export ran.\n\n{SIG}')
+    assert body == f'Hi Erin,\n\nThe export ran.\n\n{SIG}' and got['status'] == 'edited', 'his signature put on is his edit, sent as typed'
 
 
 def test_a_chat_reply_gets_no_signature(s):
     _, _, rid = thread(s, channel='teams', box='Erin Blake', draft='on it')
-    assert signatures.for_review(s, s.get_review(rid)) == ''
     _, body = send(s, rid, 'on it - done by noon')
     assert body == 'on it - done by noon'
 
@@ -77,7 +88,7 @@ def test_a_chat_reply_gets_no_signature(s):
 def test_switch_off_no_signature_anywhere(s):
     s.set_setting('sign_replies', '0', 'owner')
     _, _, rid = thread(s, draft='')
-    assert responder.signature_for(s) == '' and signatures.for_review(s, s.get_review(rid)) == ''
+    assert responder.signature_for(s) == '' and 'his saved email signature' not in signatures.told(s)
     _, body = send(s, rid, 'Hi Erin,\n\nAttached.')
     assert body == 'Hi Erin,\n\nAttached.'
 
@@ -87,10 +98,8 @@ def test_each_mailbox_signs_as_itself(s):
     b = s.save_connector({'Type': 'imap', 'Name': 'Board', 'Active': 1, 'ConfigJson': json.dumps({'address': SIDE})}, 't')
     signatures.save_mailbox(s, SIDE, 'Alex Doyle\nBoard of Northwind')
     assert json.loads(s.get_connector(b)['ConfigJson'])['signatures'] == {SIDE: 'Alex Doyle\nBoard of Northwind'}
-    _, _, mine = thread(s, box=NW, draft='Hi Erin,\n\nYes.')
-    _, _, board = thread(s, box=SIDE, draft='Hi Erin,\n\nYes.')
-    assert signatures.for_review(s, s.get_review(mine)) == SIG
-    assert signatures.for_review(s, s.get_review(board)) == 'Alex Doyle\nBoard of Northwind'
+    assert responder.signature_for(s, NW) == SIG
+    assert responder.signature_for(s, SIDE) == 'Alex Doyle\nBoard of Northwind'
     view = signatures.overview(s)
     assert [m['address'] for m in view['mailboxes']] == [NW, SIDE] and view['on'] and view['default'] == SIG
 
@@ -100,12 +109,6 @@ def test_the_writer_never_signs_and_nothing_saved_signs_with_the_owners_name():
     assert responder.signature_for(s) == ''
     s.set_setting('owner_name', 'Alex Doyle', 'owner')
     assert responder.signature_for(s) == 'Alex Doyle'
-
-
-def test_an_invite_answer_keeps_its_own_body(s):
-    tid, mid, _ = thread(s)
-    rid = Factory(s).review(tid, mid, kind='outbound', draft='See you then', Deliver=json.dumps({'kind': 'calendar'}))
-    assert signatures.for_review(s, s.get_review(rid)) == ''
 
 
 def test_settings_offers_the_signature_read_off_the_sent_mail_once():

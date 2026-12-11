@@ -353,7 +353,7 @@ def _refuses(e):
     return send
 
 
-def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=None, send_fn=None, anyway=False, bcc=None, subject=None, box=None):
+def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=None, send_fn=None, anyway=False, bcc=None, subject=None):
     """Claim, send or reconcile, persist the outcome, then settle the task.
 
     Review status stays pending until delivery is confirmed. The durable claim and
@@ -387,7 +387,7 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
     # a NEW email on a task leaves from the one mailbox answer (outbound.from_box) - not the first Outlook card, which sent a second mailbox's
     # business out under the first one's address; where every mailbox is another profile's the send fails as any send does: kept on its card, with its fix
     if outgoing and not env.get('kind') and str(env.get('channel') or '').lower() == 'email' and not env.get('mailbox'):
-        try: box = box or outbound.from_box(store, rv.get('TaskId'))      # ...read once for the press (its card's signature read it: leaves_from)
+        try: box = outbound.from_box(store, rv.get('TaskId'))
         except outbound.Fixable as e: box, send_fn = None, _refuses(e)
         if box: env['mailbox'] = box
     # ...A FILE THAT CAME ON THE TASK'S MAIL GOES ONLY WHILE THAT MAIL IS STILL THE TASK'S (agenttools.mail_file): checked at the door it was
@@ -962,8 +962,6 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         out = decide(store, rv, verb_in, final_text, note, actor)
         if not out.get('ok') or not rv.get('TaskId'): return out
         if reply := _reply_waiting(store, rv['TaskId']):
-            from . import signatures         # the signature alone in the box is no reply text: the filed draft goes, as with an empty box
-            if not signatures.unsigned(reply_text, signatures.for_review(store, reply)).strip(): reply_text = ''
             sent =(_post_with_closeout(store, rv, reply, reply_text, actor) if _carried(store, rv, reply)
                     else decide(store, reply, 'approve', reply_text, None, actor, cc, bcc=bcc, subject=subject))
             out['reply'] = sent
@@ -1020,20 +1018,12 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         return {'ok': True, 'status': 'closed_unsent', 'sent': None, 'send_error': None}
     # ONE approve: if the text differs from the draft, it was edited - no need to declare it
     if verb_in in ('approve', 'edit'):
-        # THE SIGNATURE IS NOT ADDED HERE (signatures.py): it went on when the draft was made and the box shows it, so a box holding only
-        # the signature is an empty box, the owner's words are compared with the draft above it, and what goes is what the box held -
-        # signing again here put the block under his own "Thanks, Alex" (2026-11-17)
-        from . import signatures
-        sig = signatures.for_review(store, rv, box=(box := outbound.leaves_from(store, rv)))
-        if sig and (final_text or '').strip() and not signatures.unsigned(final_text, sig).strip(): final_text = ''
-        if sig and not (final_text or '').strip() and not signatures.unsigned(rv.get('DraftText'), sig).strip():
-            return {'ok': False, 'status': 'pending', 'sent': None, 'empty': True,
-                    'send_error': 'there is only your signature in the box - write the reply (or let the AI draft it) and send that'}
+        # WHAT GOES IS THE BOX, WHOLE (rule 11; the owner, 2026-12-11: "email signs like posts"): his saved signature is a fact its agent is given
+        # (signatures.told), so nothing is signed, cut or swapped here - a box holding only his signature is his words, never "empty" for the draft
         final = final_text if (final_text or '').strip() or (cal and final_text is not None) else rv.get('DraftText')
-        bare = lambda t: signatures.unsigned(t, sig).strip()
-        verb = 'edit' if bare(final) != bare(_drafted(rv)) else 'approve'
+        verb = 'edit' if str(final or '').strip() != str(_drafted(rv) or '').strip() else 'approve'
     else:
-        final, verb, box = None, verb_in, None
+        final, verb = None, verb_in
     # a PROPOSAL is not a draft reply: approving it RUNS the action the agent asked for
     # (proposals.execute re-validates - the approval never grants the permission), and
     # nothing is ever sent to a sender for it
@@ -1127,7 +1117,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):
-        result = _deliver_review(store, rv, final, verb, actor, note, cc, anyway=anyway, bcc=bcc, subject=subject, box=box)
+        result = _deliver_review(store, rv, final, verb, actor, note, cc, anyway=anyway, bcc=bcc, subject=subject)
         if not result.get('ok') or result.get('send_error'): return result
         sent, send_err = result.get('sent'), None
         # A confirmed edit still teaches the owner's voice below.

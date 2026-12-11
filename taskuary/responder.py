@@ -60,14 +60,6 @@ BREVITY = ('LENGTH: under 60 words; asked what you think of something they sent 
 CHAT = ('This is a CHAT or a COMMENT THREAD (Teams, Slack, a GitHub issue...), not email. NO greeting and NO sign-off or name at the end - '
         'the channel already says who you are. One short paragraph, written the way a person types '
         'in a chat window.')
-EMAIL = ('This is EMAIL. Use the greeting STYLE.md specifies. Nothing else ceremonial. Write PLAIN TEXT, as a person types an email: '
-         'no Markdown at all - no **bold**, no # headings, no tables - even when what you were given is written that way; a list '
-         'is plain lines, each starting with "- ".')
-
-
-def email_rule(store, mailbox: str = None) -> str:
-    """The email line of the writer's prompt, with the signature of the mailbox it leaves from as a fact: what it writes is the whole letter."""
-    return EMAIL + (f'\nYour saved email signature: "{" / ".join(sig.splitlines())}"' if (sig := signature_for(store, mailbox)) else '')
 
 
 _COMMENT = re.compile(r'<!--.*?-->', re.S)

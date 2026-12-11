@@ -18,7 +18,7 @@ SEND = "agent-desktop click '@s8f3k2p9:e8'"
 BUTTON = {'role': 'button', 'name': 'Send'}
 
 
-def turn_on(s, on=True): s.cx.execute('UPDATE connector SET Active=? WHERE Type=?', (1 if on else 0, ad.TYPE))
+def turn_on(s, on=True): s.cx.execute('UPDATE connector SET Active=? WHERE Type=?', (1 if on else 0, ad.TYPE)); s.cx.commit()
 def installed(where=r'C:\npm\agent-desktop.cmd'): return mock.patch.object(ad, 'path', return_value=where)
 def names(ctl=BUTTON): return mock.patch.object(ad, 'control', return_value=ctl)
 

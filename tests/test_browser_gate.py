@@ -1629,6 +1629,21 @@ class NothingAfterHisNo(unittest.TestCase):
         post()                                                   # ...a new card of its own: his no was about the one before
         self.assertNotIn('dismissed', bg.card_first(s, tid, 'https://bsky.app/login'))
 
+    def test_his_line_after_his_no_is_his_new_word(self):
+        """The replay of his social-posts task: he dismissed one LinkedIn card, then typed "can you post the mp4 in that folder now?" - and the
+        agent was refused LinkedIn's pages as "his no stands". His no was for THAT card; a line of his after it is his new word. A line of his
+        BEFORE the no lifts nothing (walk 42 kept)."""
+        from taskuary.general import USER_TYPE
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+        s.add_comment(tid, 'owner', USER_TYPE, 'post about the ledger portal on Bluesky')
+        rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'post on Bluesky',
+                            'DraftText': json.dumps({'action': 'run_tool', 'type': 'bluesky_post', 'text': 'The ledger portal is live.'})})
+        next_second(); s.decide_review(rid, 'rejected', None, 'owner')
+        self.assertIn('dismissed the Bluesky card', bg.card_first(s, tid, 'https://bsky.app/login'), 'his line before the no lifts nothing')
+        next_second(); s.add_comment(tid, 'owner', USER_TYPE, 'can you post the mp4 in that folder now?')
+        self.assertNotIn('dismissed', bg.card_first(s, tid, 'https://bsky.app/login'))
+
 
 def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
     """Both engines' eval round (a supplier registration, reviewed, a restart, then his Submit): the agent was told the address the press left -
@@ -1725,3 +1740,18 @@ def test_a_fill_into_a_box_the_page_makes_editable_says_what_it_holds_never_empt
     assert after('', 'Day four, done.').endswith(' - the box holds it') and not bg.failed(after('', 'Day four, done.'))
     assert after('', 'something else').endswith(' - the box holds "something else"')
     assert bg.failed(after('', '')), 'empty only where its text is empty too'
+
+
+def test_a_connected_networks_site_says_what_its_connection_carries_from_the_catalogue():
+    """The replay of his social-posts task: on x.com, connected, the agent was told the card carries "its picture or video" - X's connection
+    refuses any video, so a video for X had no road that worked. What a connection carries is the catalogue's one fact (connectorcatalog.carries),
+    said the same on its site as in its post tool."""
+    from taskuary import connectorcatalog as cat
+    s = MemoryStore()
+    for t in ('linkedin', 'x'):
+        c = s.get_connector_by_type(t)
+        s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Secret': 'stand-in',
+                          'ConfigJson': json.dumps({'member_name': 'Alex Doyle', 'author': 'urn:li:person:ALEX1', 'handle': 'alexdoyle'})}, 'owner')
+    on_li, on_x = bg.card_site(s, 'https://www.linkedin.com/feed/'), bg.card_site(s, 'https://x.com/home')
+    assert cat.carries(cat.action_for('linkedin_post'))[1:-1] in on_li and 'video' in on_li, on_li
+    assert cat.carries(cat.action_for('x_post'))[1:-1] in on_x and 'no video' in on_x, on_x

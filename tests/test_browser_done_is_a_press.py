@@ -517,7 +517,7 @@ class DoneIsAPress(unittest.TestCase):
         with mock.patch('taskuary.llm.build_llm', return_value=brain):
             got = browserview.hand_over(self.s, self.tid, 'Sign in to LinkedIn so I can attach the video to the draft', 'linkedin.com', 'run1', watch=None)
             self.assertFalse(got['ok'], got); self.assertEqual(self.open(), [], 'nothing was handed to him')
-            for want in ('LinkedIn is connected', 'its card', 'with its picture or video', 'still open and read'): self.assertIn(want, got['why'])
+            for want in ('LinkedIn is connected', 'its card', 'one picture or video', 'still open and read'): self.assertIn(want, got['why'])
             self.assertIn('LinkedIn', asked[0][0]); self.assertIn('attach the video', asked[0][1])
             got = browserview.hand_over(self.s, self.tid, 'Sign in to LinkedIn so I can read your recent posts', 'linkedin.com', 'run1', watch=None)
             self.assertTrue(got['ok'], got); self.assertEqual(len(self.open()), 1)

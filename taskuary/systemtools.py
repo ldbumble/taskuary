@@ -31,19 +31,18 @@ def types() -> frozenset:
     return frozenset(t for t in REGISTRY if not t.startswith('_') and t not in at.TOOLS and t not in at.ALIAS and t not in at.RENAMED and t not in at.BROWSER_WAS)
 
 
-@lru_cache(maxsize=1)
-def _modelled() -> dict:
-    "{tool name: (its type, its operation's key in that model)} of every modelled card whose model can be read here - {} where none can."
-    out = {}
-    for t, mod in MODELLED.items():
-        try: ops = importlib.import_module(f'.{mod}', __package__).operations()
-        except Exception: continue                  # ...its model is not on this computer (no boto3): the card's one tool stands alone
-        out.update({n: (t, k) for k in ops if len(n := f'{t}_{k}') <= NAME_MAX})
-    return out
+# ...EACH TYPE'S OPERATIONS READ ONLY ONCE A CARD OF IT IS ASKED OF (the adversary review, 2026-12-11: a start that read every modelled type's index
+# read AWS's model for a task that never touches AWS): a search reads the types of its connected cards, a name the type it starts with
+@lru_cache(maxsize=None)
+def _modelled(t: str) -> dict:
+    "{tool name: its operation's key in the model} of modelled type `t` - {} where its model cannot be read here (no boto3: its one tool stands alone)."
+    try: ops = importlib.import_module(f'.{MODELLED[t]}', __package__).operations()
+    except Exception: return {}
+    return {n: k for k in ops if len(n := f'{t}_{k}') <= NAME_MAX}
 def _op(name: str):
     "(type, module, operation key) of a modelled operation's tool - None for any other name."
-    if not str(name).startswith(tuple(f'{t}_' for t in MODELLED)) or not (hit := _modelled().get(name)): return None
-    return hit[0], importlib.import_module(f'.{MODELLED[hit[0]]}', __package__), hit[1]
+    t = next((t for t in MODELLED if str(name).startswith(f'{t}_')), None)
+    return (t, importlib.import_module(f'.{MODELLED[t]}', __package__), k) if t and (k := _modelled(t).get(name)) else None
 
 
 def known(name) -> bool: return isinstance(name, str) and (name in types() or _op(name) is not None)
@@ -84,10 +83,11 @@ def spec(name: str) -> tuple:
         own = {k: v for k, v in (('region', {'type': 'string'}), ('connector_id', CONNECTOR), *_many(name)) if k not in schema['properties']}
         title = (by_type(card_of(op[0])) or {}).get('title') or op[0]
         return f"{title} {op[2].replace('_', ' ')}: {_does(does)}" + (f' {PRESS}' if writes(name) else ''), {**schema, 'properties': {**schema['properties'], **own}}
+    from .connectorcatalog import action_for, carries
     does, fields = tool_fields(name)
     title = (by_type(card_of(name)) or {}).get('title') or str(card_of(name) or name)
     said = _does(does) or name.replace('_', ' ')
-    return (f'{title}: {said}' + (f' {PRESS}' if writes(name) and PRESS not in said else ''),
+    return (f'{title}: {said}' + (f' {c}' if (c := carries(action_for(name))) else '') + (f' {PRESS}' if writes(name) and PRESS not in said else ''),
             {'type': 'object', 'properties': {**dict(_many(name)), **{k: _prop(k, kind, s) for k, kind, s in fields}, 'connector_id': CONNECTOR}, 'required': []})
 
 
@@ -132,7 +132,7 @@ def search(q: str, cards, most: int = 40) -> list:
     `cards` is a modelled one."""
     have = {t for _, kinds in cards for t in kinds if t in MODELLED}
     if not have or not (ws := [w for w in re.findall(r'[a-z0-9]+', str(q or '').lower()) if len(w) > 2 and w not in have]): return []
-    if known(n := str(q or '').strip().lower()) and type_of(n) in have: return [n]
+    if any((n := str(q or '').strip().lower()) in _modelled(t) for t in have): return [n]
     score = lambda n: sum(w in n for w in ws)
-    hits = sorted((n for n, (t, _) in _modelled().items() if t in have and 2 * score(n) > len(ws)), key=lambda n: (-score(n), len(n)))
+    hits = sorted((n for t in have for n in _modelled(t) if 2 * score(n) > len(ws)), key=lambda n: (-score(n), len(n)))
     return hits[:most]

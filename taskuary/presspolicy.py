@@ -282,6 +282,18 @@ def answer(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: 
     return '', ''
 
 
+def his_no(store, r: dict | None) -> bool:
+    """HIS NO IS FOR THAT CARD, UNTIL HE WRITES AGAIN (the replay of his social-posts task: he dismissed one LinkedIn card, then asked "can you
+    post the mp4 in that folder now?", and the agent was refused LinkedIn as "his no stands"): review row `r` dismissed by him, and no line of
+    his on its task since. answer() reads the same rule off its turn; every other reader of a dismissal asks here."""
+    from .general import USER_TYPE
+    from .kinds import OWNER_ACTORS
+    if not r or r.get('Status') != 'rejected' or r.get('DecidedBy') not in OWNER_ACTORS: return False
+    at = str(r.get('DecidedAt') or '').replace('T', ' ')[:19]
+    return not any(c.get('ActorType') == USER_TYPE and str(c.get('CreatedAt') or '').replace('T', ' ')[:19] > at
+                   for c in store.list_comments(r['TaskId'], internal=True))
+
+
 def remember(store, tid: int, ks: list, said: str) -> None:
     "Write down his decision on these steps: 'approved' or 'dismissed' - where answer() reads it."
     if not ks or not str(tid or '').isdigit(): return

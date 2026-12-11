@@ -231,12 +231,11 @@ def _carded(url) -> dict | None:
     return c if c and c.get('actions') else None
 def _connected(store, url) -> str:
     "'' unless `url` is on the site of a service whose card is connected - then that fact: what goes there is its card's, and what the card carries."
-    from . import outbound
-    from .proposals import MEDIA
+    from . import connectorcatalog as cat, outbound
     if not (c := _carded(url)) or outbound.connect_fix(store, c['type']): return ''
-    press, tools = ', '.join(a['press'] for a in c['actions'] if a.get('press')), {a.get('tool') for a in c['actions']}
-    carries = ', with its picture or video' if tools & MEDIA else ''
-    return f"{c.get('title') or c['type']} is connected: what goes there is its card ({press}){carries}, done through the connection at the owner's press"
+    press = ', '.join(a['press'] for a in c['actions'] if a.get('press'))
+    carries = ' '.join(x for a in c['actions'] if (x := cat.carries(a)))          # ...as its post tool says it (connectorcatalog.carries)
+    return f"{c.get('title') or c['type']} is connected: what goes there is its card ({press}), done through the connection at the owner's press" + (f'; {carries[0].lower()}{carries[1:].rstrip(".")}' if carries else '')
 def card_site(store, url) -> str:
     "'' unless `url` is on the site of a service whose card is connected - then that fact, as the agent is told it for an act there."
     return f'{fact} - not this press on its site, which you may still open and read' if (fact := _connected(store, url)) else ''
@@ -290,16 +289,17 @@ def refused_press(store, tid, sid, what: str, brain=None, wait: float = None) ->
 # card raised at all). A page of such a service is his step only once his press on its card handed the act to the agent (cardqueue.handed)
 def card_first(store, tid, url) -> str:
     """'' unless `url` is on the site of a service with a card, not connected, and no press of his on task `tid` handed its act over - or
-    of a service Taskuary reads itself (read_card), or whose newest card on the task he dismissed - then that fact."""
+    of a service Taskuary reads itself (read_card), or whose newest card on the task he dismissed with no line of his since - then that fact."""
     from . import cardqueue, outbound
-    from .kinds import OWNER_ACTORS
     if (fact := read_card(store, tid, url)): return fact
     if not (c := _carded(url)): return ''
     tools, name = {a.get('tool') for a in c['actions']}, c.get('title') or c['type']
     mine = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (int(tid),)) if cardqueue._p(r).get('type') in tools]
     # ...NOR AFTER HIS NO (locked rule 5: nothing is put to him beside or after it; walk 42: he dismissed the Bluesky card, and the agent opened
     # bsky.app and handed him its sign-in for that same post): connected or not, the newest card of that service on the task, dismissed by him
-    if mine and mine[-1]['Status'] == 'rejected' and mine[-1].get('DecidedBy') in OWNER_ACTORS:
+    # with no line of his since (presspolicy.his_no) - his line after it is his new word
+    from .presspolicy import his_no
+    if mine and his_no(store, mine[-1]):
         return f"the owner dismissed the {name} card on this task - his no stands, and nothing of it is put to him, its sign-in neither"
     if not outbound.connect_fix(store, c['type']): return ''
     if any(cardqueue.handed(r) and r['Status'] in ('approved', 'edited') for r in mine): return ''

@@ -220,6 +220,17 @@ def field(act: dict, key: str) -> dict | None: return next((f for f in (act or {
 # agent was told to put the video in was `image`): `as` is that name - what an agent is told and gives - and `key` what the card keeps. The
 # key itself is taken as before
 def given(f: dict) -> str: return f.get('as') or f['key']
+# WHAT A POST CARRIES THROUGH ITS CONNECTION, AS A FACT (a replay, 2026-12-11: LinkedIn was connected, its agent had a video for it, was never
+# told the connection carries one, and went round it through the site to a sign-in). Read off the act's own fields - its words' `max` (the
+# limit too_long refuses by) and its picture field, `video` where that network's upload takes a video too - so no list beside it drifts
+def takes_video(act: dict) -> bool: return any(f['type'] == 'image' and f.get('video') for f in (act or {}).get('fields') or ())
+def carries(act: dict) -> str:
+    "'carries text up to 3000 characters and one picture or video' - what a post act's connection carries; '' for an act that is no post."
+    if (act or {}).get('kind') != 'post': return ''
+    n = next((f['max'] for f in act.get('fields') or () if f['type'] == 'text' and f.get('max')), None)
+    pic = next((f for f in act.get('fields') or () if f['type'] == 'image'), None)
+    media = f"one picture or video in `{given(pic)}`" if takes_video(act) else f"one picture in `{given(pic)}`, no video" if pic else 'no picture or video'
+    return f"Carries {f'text up to {n} characters' if n else 'text'} and {media}."
 def keyed(act: dict, p: dict) -> dict:
     "`p` with each field given by its `as` name kept under its key - one given by the key stands."
     names = {f['as']: f['key'] for f in (act or {}).get('fields') or [] if f.get('as')}

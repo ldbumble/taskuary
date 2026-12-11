@@ -104,9 +104,12 @@ class Round:
         if (r := self.c.get('/api/reviews?status=pending', headers=self.hdr)).status_code != 200: raise RuntimeError(f'the press round was refused by its app: {r.status_code} {r.text[:200]}')
 
     def cards(self) -> list:
-        "[(task, review)] of every card that waited at this moment, oldest first."
-        cx = sqlite3.connect(f'file:{self.db.resolve().as_posix()}?mode=ro', uri=True)
-        try: return [tuple(r) for r in cx.execute("SELECT TaskId, ReviewId FROM review WHERE Status='pending' AND TaskId IS NOT NULL ORDER BY TaskId, ReviewId")]
+        """[(task, review)] of every card that waited at this moment, oldest first - and of every one his line set aside (proposals.greyed_by_input),
+        which his page still holds a press of: refused is its right answer (locked rules 4, 10)."""
+        from taskuary.proposals import greyed_by_input
+        cx = sqlite3.connect(f'file:{self.db.resolve().as_posix()}?mode=ro', uri=True); cx.row_factory = sqlite3.Row
+        try: return [(r['TaskId'], r['ReviewId']) for r in cx.execute("SELECT * FROM review WHERE Status IN ('pending', 'superseded') AND TaskId IS NOT NULL ORDER BY TaskId, ReviewId")
+                     if r['Status'] == 'pending' or greyed_by_input(dict(r))]
         finally: cx.close()
 
     def run(self) -> dict:
@@ -129,6 +132,7 @@ class Round:
     def one(self, tid: int, rid: int, answer: str) -> dict:
         from unittest import mock
         from taskuary import card, cardqueue, events, general, live, sink, workerstate as ws
+        from taskuary.proposals import greyed_by_input
         from taskuary.store import SQLiteStore
         home = self.work / f'{rid}-{answer}'; shutil.rmtree(home, ignore_errors=True); home.mkdir(parents=True)
         st = SQLiteStore(str(snap(self.db, home / 'taskuary.db')))
@@ -139,11 +143,13 @@ class Round:
             self.filed.add(tid); src = self.files / outputs.folder(tid).relative_to(config.home())
             if src.is_dir(): shutil.copytree(src, outputs.folder(tid), dirs_exist_ok=True)
         with mock.patch.object(self.server, 'store', st):
-            general._WOKEN.clear()
+            # ...each press starts clean: the once of a wake is its card's row in this snapshot (verdicts.told); only a wake still starting
+            # is kept in the process, and a press on another snapshot never joins it
+            general._STARTING.clear()
             for r in [x["ReviewId"] for x in st._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending' AND ReviewId<? ORDER BY ReviewId", (tid, rid))]:
                 self._post(r, {'verb': 'reject'})          # ...the cards kept ahead of it are settled first: it is the one on his screen
             rv = st.get_review(rid)
-            if not rv or rv.get('Status') != 'pending': rec['skipped'] = 'not waiting once the cards ahead of it were settled'; return rec
+            if not rv or rv.get('Status') != 'pending' and not greyed_by_input(rv): rec['skipped'] = 'not waiting once the cards ahead of it were settled'; return rec
             if answer == 'stopped':                        # ...his Stop, as its route records it where a session was live (stop_task_agent)
                 ws.record(st, tid, 'replay', 'stopped', text='stopped by the owner', source='owner')
             before = card.view(st, rv)

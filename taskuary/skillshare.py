@@ -14,8 +14,8 @@ What it saves is marked `imported` (skills.set_origin), so every list an agent r
 
 AN AGENT'S SKILL COMES IN BY THE SAME ROAD (the owner, 2026-12-04: asked for a routine running a skill he keeps in his own Claude, the agent
 found it, was walled from the skills folder, and handed him the file to import by hand - "garbage"): `pack` reads what it names exactly as an
-import does, into a card's draft; his one press (`keep`) saves what that card showed, his edit of its words where he made one. The card is
-add_skill's, or the routine's that uses it - one card either way.
+import does; `keep` saves it - at add_skill's call (the owner, 2026-12-11: "it should just do it"), or at his press on the routine card that
+carries it, his edit of its words where he made one.
 """
 import hashlib, io, re, stat, zipfile
 from pathlib import PurePosixPath

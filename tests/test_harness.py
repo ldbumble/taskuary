@@ -800,3 +800,10 @@ def test_the_clocks_look_reads_the_cards_once_a_pass_whatever_their_number(here,
     harness.look_all_soon(s)
     assert len(reads) == 1, f'{len(reads)} reads of the cards for one look'
 
+
+
+def test_a_long_chat_is_compacted_at_a_fixed_size_on_every_codex_card():
+    "Told a 1M window (a card with none set), Codex compacted only near 900k tokens: every step of a long task re-sent the whole chat."
+    for w in (0, None, 400_000):
+        c = tomllib.loads(harness.codex_config(1, 'AI', 'https://gateway.example/v1', 'hydrogen', w))
+        assert c['model_auto_compact_token_limit'] == harness.COMPACT_AT == 200_000

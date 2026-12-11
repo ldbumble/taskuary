@@ -446,6 +446,9 @@ def direct_catalog() -> str:
     return str(f).replace(chr(92), '/')
 
 
+COMPACT_AT = 200_000   # tokens: past this a Codex chat is summarised before its next step
+
+
 def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, catalog: str = '') -> str:
     """config.toml for a card's own CODEX_HOME: the card as Codex's model provider, and every road out of this computer but the card's own
     endpoint closed - nothing reaches OpenAI. Each switch is named where it is set."""
@@ -456,6 +459,9 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
     top = {'model': model, 'model_provider': prov,
            # a model Codex has no metadata for warns on every run without it - None: a model of Codex's own catalogue, its window there
            **({} if window is None else {'model_context_window': int(window or 1_000_000)}),
+           # ...and A LONG CHAT IS COMPACTED AT A FIXED SIZE, whatever the window (the owner, 2026-12-11: "add that of course so we compact"): told a
+           # 1M window, Codex compacted only near its top, and every step of a long task sent the whole chat again
+           'model_auto_compact_token_limit': COMPACT_AT,
            'check_for_update_on_startup': False,      # the update check (it asks GitHub / OpenAI for the latest release)
            'web_search': 'disabled',                  # hosted web_search is OpenAI's tool: the model's own search or Taskuary's web tools
            'forced_login_method': 'api',              # no ChatGPT login: the key in the env is the only sign-in

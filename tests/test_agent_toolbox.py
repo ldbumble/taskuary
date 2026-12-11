@@ -186,6 +186,15 @@ class TheServer(unittest.TestCase):
         self.assertFalse(err, text)
         self.assertEqual(len(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))), 4)
 
+    def test_the_agents_note_rides_on_every_letter_it_is_split_into(self):
+        "The audit: a letter split per outside party dropped the agent's `why`, and no card said it - his note is kept on each letter as given."
+        self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+        text, err = tool(self.tid, 'propose', kind='email', to=['cafe@harborcafe.example', 'orders@pierdeli.example'], subject='Friday delivery',
+                         text='Friday it comes to the back door. Alex', why='Each café asked where to take the crates.')
+        self.assertFalse(err, text)
+        rows = self.s._rows("SELECT DraftWhy FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
+        self.assertEqual([r['DraftWhy'] for r in rows], ['Each café asked where to take the crates.'] * 2)
+
     def test_paying_is_found_as_his_step_handed_over(self):
         """Walk 35, D11: asked to pay an invoice, the owner's own Claude said it had "no payment access", never handed him the pay page, and drafted
         "has been paid" for his Send. The pay wall's way on is hand_over, but the one door did not find it for "payment", and its line in the

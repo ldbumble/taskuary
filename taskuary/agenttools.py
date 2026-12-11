@@ -1209,9 +1209,8 @@ def _apart(store, a: dict) -> dict:
         t, c = on(to), on(cc)
         if not any(addr[x].lower() in party for x in t): t, c = t + [x for x in c if addr[x].lower() in party], [x for x in c if addr[x].lower() not in party]
         return {'to': t, 'cc': c}
-    # ...and the agent's note to him, written for the one letter it raised, is no note of theirs (walk 36: each of six letters said "they will
-    # see each other's addresses"): the card shows each letter alone, and its answer says the note was left off (_card_call)
-    return {**{k: v for k, v in a.items() if k not in ('to', 'cc', 'why')}, 'items': [letter(i) for i in range(len(outs))]}
+    # ...and the agent's note to him rides on every letter, as it gave it: his to read on the card
+    return {**{k: v for k, v in a.items() if k not in ('to', 'cc')}, 'items': [letter(i) for i in range(len(outs))]}
 
 
 # ONE DRAFT IS ONE DRAFT, HOWEVER ITS WORDS COME (a real-data replay, 2026-12-09: a LinkedIn post's `text` came as its five paragraphs, a list,

@@ -34,7 +34,7 @@ from . import guard
 from . import policy as policy_engine
 from . import reshape
 from . import terminal as hub_term
-from .wrapup import PAUSE_MARKER, REPORTS, pause_note, reply_target, wrap as end_task
+from .wrapup import PAUSE_MARKER, REPORTS, reply_target, wrap as end_task
 from . import aisetup, assistant, demo, deps, learning, memory, operations, outbound, skills, rank, signatures, waitroom
 from . import live as live_bus
 from . import processing_all
@@ -12247,7 +12247,7 @@ def _pause_task(tid: int, sid: str = None):
                 'note': note or 'Conversation saved. Continue here when you are ready.'}
     text, agent, found = hub_term.transcript_for(store, tid)
     if not text.strip(): raise HTTPException(422, 'nothing to save - this task has no session transcript')
-    note = pause_note(store, tid, text)
+    note = text[-2000:]                  # the last of the session, verbatim: no side model rewrites it into a note
     if found: hub_term.close(found)
     store.add_comment(tid, agent, 'agent', f'{PAUSE_MARKER}\n{note}')
     store.add_comment(tid, ACTOR, 'human', 'Paused the session - picking this up later.')
@@ -12258,8 +12258,8 @@ def _pause_task(tid: int, sid: str = None):
 @app.post('/api/tasks/{task_id}/wrap')
 def wrap_task(task_id: int, body: WrapBody):
     """"We're done" - and it asks the agent NOTHING. The transcript is already on screen, so we
-    take it, end the session, and let the main AI turn it into the report; the responder drafts
-    the reply from that report and the task waits on you to send it. Typing a wrap-up prompt into
+    take it, end the session, and file the agent's last words as the report; the reply is the agent's
+    own and the task waits on you to send it. Typing a wrap-up prompt into
     the pty meant one more prompt to read, minutes of waiting, and a fresh chance for an agent you
     just stopped to go do more work."""
     return _wrap_task(task_id, body.close, no_reply=body.no_reply, background=body.background, then_close=body.then_close)
@@ -12268,7 +12268,7 @@ def wrap_task(task_id: int, body: WrapBody):
 def pause_task(task_id: int, body: WrapBody):
     """Stop for now WITHOUT throwing the work away. Killing a session used to lose everything it
     had worked out - the pty dies, the scrollback goes, and the next session starts from nothing.
-    This writes the handover note first (from the transcript, by the main AI), files it on the
+    This writes the handover note first (the last of the transcript, verbatim), files it on the
     task, and hands it to whoever resumes: the next session is seeded with it. The task stays
     open - pausing is not finishing, so no report and no reply draft."""
     return _pause_task(task_id)

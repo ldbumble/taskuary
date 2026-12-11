@@ -25,8 +25,7 @@ def _task_with_a_sender(s, body='the importer drops the last row'):
 class EndingTheRunTests(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore()
-        self.summary = mock.patch.object(wrapup, 'report_from_transcript',
-                                          return_value={'summary': 'fixed the off-by-one', 'done': True})
+        self.summary = mock.patch('taskuary.llm.build_llm', return_value=None)
         self.told = mock.patch.object(general, 'to_agent', return_value='told')
 
     def test_save_and_end_session_raises_the_reply_owed_and_leaves_the_task_open(self):

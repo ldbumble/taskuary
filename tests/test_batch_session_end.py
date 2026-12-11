@@ -247,8 +247,7 @@ class WrapOnceTests(unittest.TestCase):
         wrapup.forget(self.tid)
         self.p = [mock.patch.object(term, 'transcript_for', return_value=('$ gh pr view 7\nmerged', 'coding', 'sid-w')),
                   mock.patch.object(term, 'close'), mock.patch.object(term, 'session_for', return_value=None),
-                  mock.patch('taskuary.handbook.enabled', return_value=False),
-                  mock.patch.object(wrapup, 'report_from_transcript', return_value={'determination': 'merged', 'actions': '', 'summary': 'Merged it.'})]
+                  mock.patch('taskuary.handbook.enabled', return_value=False)]
         for p in self.p: p.start()
 
     def tearDown(self):
@@ -267,10 +266,9 @@ class WrapOnceTests(unittest.TestCase):
 
     def test_a_wrap_that_lands_while_the_first_is_still_writing_files_nothing(self):
         inner = []
-        def slow(store, tid, text, agent='', **k):                                  # the second settle arrives mid-report
+        def slow(store, tid, *a, **k):                                              # the second settle arrives mid-report
             if not inner: inner.append(wrapup.wrap(store, tid, close=True, actor='coding', no_reply=True))
-            return {'determination': '', 'actions': '', 'summary': 'Merged it.'}
-        with mock.patch.object(wrapup, 'report_from_transcript', side_effect=slow):
+        with mock.patch('taskuary.session_artifacts.coding', side_effect=slow):
             wrapup.wrap(self.s, self.tid, close=True, actor='coding', no_reply=True)
         self.assertEqual(inner[0].get('wrap'), 'already')
         self.assertEqual((len(self.reports()), len(self.closes())), (1, 1))
@@ -287,23 +285,6 @@ class WrapOnceTests(unittest.TestCase):
         wrapup.wrap(self.s, self.tid, close=True, actor='owner', no_reply=True) # ...then Done
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
         self.assertEqual(len(self.reports()), 1)
-
-
-class ScreenFallbackTests(unittest.TestCase):
-    SCREEN = '● Bash(cd /c/work; gh pr view 7 --json state)\n  ⎿  MERGED\n✢ Swooping… (32s · ↓ 1.1k tokens)'
-
-    def test_no_ai_never_files_the_raw_screen_as_the_summary(self):
-        s = MemoryStore(); tid = s.create_task({'Title': 'Fix the export', 'Kind': 'coding'}, 'o')
-        with mock.patch('taskuary.llm.build_llm', return_value=None):
-            rep = wrapup.report_from_transcript(s, tid, self.SCREEN)
-        self.assertNotIn('Bash(', rep['summary']); self.assertNotIn('●', rep['summary'])
-        self.assertTrue(rep['summary'].strip())
-
-    def test_no_ai_files_the_agents_own_last_word_when_there_is_one(self):
-        s = MemoryStore(); tid = s.create_task({'Title': 'Fix the export', 'Kind': 'coding'}, 'o')
-        with mock.patch('taskuary.llm.build_llm', return_value=None):
-            rep = wrapup.report_from_transcript(s, tid, self.SCREEN, final_message='Merged pull request 7.')
-        self.assertIn('Merged pull request 7.', rep['summary'])
 
 
 class LastMessageTests(unittest.TestCase):
@@ -329,12 +310,10 @@ class LastMessageTests(unittest.TestCase):
         live = SimpleNamespace(sid='sid-m', alive=True, witness=w)
         with mock.patch.object(term, 'transcript_for', return_value=('$ gh pr merge 7', 'coding', 'sid-m')), \
              mock.patch.object(term, 'close'), mock.patch.object(term, 'session_for', return_value=live), \
-             mock.patch('taskuary.handbook.enabled', return_value=False), \
-             mock.patch.object(wrapup, 'report_from_transcript', return_value={'summary': 'Merged it.'}):
+             mock.patch('taskuary.handbook.enabled', return_value=False):
             wrapup.wrap(s, tid, close=True, actor='owner', no_reply=True)
         rep = next(c['Body'] for c in s.list_comments(tid) if wrapup.is_report(c['Body']))
         self.assertNotIn('I recommend merging', rep)
-        self.assertIn('LAST MESSAGE', rep)
         self.assertIn('still working', rep)
         wrapup.forget(tid)
 
@@ -346,8 +325,7 @@ class LastMessageTests(unittest.TestCase):
         dead = SimpleNamespace(sid='sid-d', alive=False, witness=w)            # it exited on its own; its object is still here
         with mock.patch.object(term, 'transcript_for', return_value=('$ gh pr merge 7', 'coding', 'sid-d')), \
              mock.patch.object(term, 'close'), mock.patch.object(term, 'session_for', return_value=dead), \
-             mock.patch('taskuary.handbook.enabled', return_value=False), \
-             mock.patch.object(wrapup, 'report_from_transcript', return_value={'summary': 'Merged it.'}):
+             mock.patch('taskuary.handbook.enabled', return_value=False):
             wrapup.wrap(s, tid, close=True, actor='router', no_reply=True)
         rep = next(c['Body'] for c in s.list_comments(tid) if wrapup.is_report(c['Body']))
         self.assertNotIn('I recommend merging', rep)

@@ -77,12 +77,7 @@ export default function CanvasItem({ card, height, expanded, onExpand, onNext, b
   // a task opened "and start it" or "with this dialog up" (TaskHubPage.openTask): once, then it is spent
   const [auto, setAuto] = useState(card.autostart ? { taskId: card.tid, ...card.autostart } : null);
   const [act, setAct] = useState(card.act ? { taskId: card.tid, act: card.act } : null);
-  // a view put on the table is brought into view whole - the chat's own scroll pinned its bottom, which left a task opened
-  // by a link showing only its heading under a screenful of earlier lines. ...to the SAME top the chat's pin holds it at (keepTable): with
-  // an 8px scroll margin here the two smooth scrolls fought, this one won, and the pin put the card back 8px when the answer landed -
-  // seconds after Next on a real brain (browser/next-steady.test.mjs)
   const box = useRef(null);
-  useEffect(() => { box.current?.scrollIntoView({ block: "start" }); }, [card.key]);
   const [phoneH] = useState(() => phoneItemHeight(typeof window === "undefined" ? 0 : window.innerHeight));
   // where the box sits in the page, taken the moment it is pinned - the pinned box keeps exactly this width
   const [pin, setPin] = useState(null);

@@ -375,29 +375,32 @@ export const anchorOf = (view, root, depth = 5) => {
 export const SHRINK_HOLD = 500;
 export const shrinkHeld = (held, tall, now) => (held && now < tall - 1 ? tall : 0);
 export const anchorShift = (view, a) => (a?.el?.isConnected ? a.el.getBoundingClientRect().top - view.getBoundingClientRect().top - a.off : 0);
-/* A CHAT OPENS AT THE START OF ITS NEWEST REPLY (the owner, 2026-11-24): opened at its very bottom, a long answer was read from its last lines up.
-   The top of the newest row - the turn its trailing cards belong to - goes to the top of the view, or the end where that is nearer (a short
-   reply, a chat that fits). -> the scrollTop to open at. Held there for OPEN_HOLD ms while rows measure themselves in, unless he moves first */
-export const OPEN_HOLD = 1000;
-// ...AND A CHAT WITH A CARD WAITING ON HIM OPENS ON THAT CARD (round-3 walk, F4: reloaded, it opened on the reply's top, the waiting question a
-// screen under it): its foot at the view's foot, its top where it is taller - every time, whatever reply stands above it (revealAt). A settled card
+/* WHERE A CHAT OPENS - ONE RULE FOR EVERY CHAT (the owner, 2026-12-11: "most recent spot it was open to or on card approval"), in its first frame:
+   (a) the card that waits on his press, its foot at the view's foot (revealAt; round-3 walk F4); else (b) where he left it (leftAt); else (c) the
+   top of its newest reply, or the end where nearer (2026-11-24: opened at its bottom, a long answer was read from its last lines up) */
+// ...the newest card that waits on his press, as he can see it: never a tab not shown (inert) nor a row inside another card. A settled card
 // whose next step is his (ReviewDecision: a page step of putting a post up) is that card
-// ...the newest card that waits on his press, as he can see it: never a tab not shown (inert) nor a row inside another card
 const waitingCard = (root) => [...(root?.querySelectorAll?.('[data-tq-act-state="waiting"], [data-tq-step-waits]') || [])]
   .filter((c) => !c.closest("[inert]") && !c.parentElement?.closest("[data-tq-act-state]")).pop();
-export const openAt = (view, root) => {
-  const end = view.scrollHeight - view.clientHeight;
-  if (end <= 0 || !root) return Math.max(0, end);
-  const wait = waitingCard(root);
+const rowsOf = (root) => [...(root?.querySelectorAll?.("[data-tq-item]") || [])].filter((r) => !r.parentElement?.closest("[data-tq-item]"));
+const newest = (root) => { const rows = rowsOf(root); let i = rows.length - 1; while (i > 0 && rows[i].hasAttribute("data-tq-row-cards")) i -= 1; return rows[i] || null; };
+// ...WHERE HE LEFT IT, per chat, for the page's life: it survives switching tasks
+const spots = new Map();
+export const leaveAt = (key, top) => spots.set(String(key), top), leftAt = (key) => spots.get(String(key)) ?? null;
+export const openAt = (view, root, key = null) => {
+  const end = Math.max(0, view.scrollHeight - view.clientHeight), wait = waitingCard(root), left = leftAt(key);
   if (wait) return revealAt({ scrollTop: 0, scrollHeight: view.scrollHeight, clientHeight: view.clientHeight,
     getBoundingClientRect: () => ({ top: view.getBoundingClientRect().top - view.scrollTop }) }, wait);
-  const rows = [...root.querySelectorAll("[data-tq-item]")].filter((r) => !r.parentElement?.closest("[data-tq-item]"));
-  let i = rows.length - 1;
-  while (i > 0 && rows[i].hasAttribute("data-tq-row-cards")) i -= 1;
-  if (i < 0) return end;
-  const top = rows[i].getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
-  return Math.max(0, Math.min(end, Math.round(top)));
+  if (left != null) return Math.min(end, Math.max(0, left));
+  const row = newest(root);
+  if (!end || !row) return end;
+  return Math.max(0, Math.min(end, Math.round(row.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop)));
 };
+// ...what the open holds still while rows above it measure in: the card, or the newest reply (where he left it: the top row, anchorOf). And
+// held at its foot only what is NEW moves it - a row under the last, a turn at work; a report's chart measuring into its row is not (2026-12-11)
+export const openRow = (root, key = null) => waitingCard(root) || (leftAt(key) != null ? null : newest(root));
+export const lastRow = (root) => rowsOf(root).pop() || null;
+export const followsNew = (root, last) => lastRow(root) !== last || !!root?.querySelector?.('[data-tq-turn="working"], [data-tq-turn="starting"]');
 /* ...AND HELD AT ITS END IT FOLLOWS WHAT IS DRAWN UNDER IT, WHOLE (the card gallery, 2026-11-25: a view taller than the window, drawn a beat after
    its chat opened, carried its title off the top; 2026-12-03: a card drawn under a short reply at rest was left half under the fold - the chat
    held the reply's top). One rule for every kind of thing drawn at the foot: the chat goes to its new end, but never so far that the top of what

@@ -120,6 +120,7 @@ import { pressable } from "./pressable.js";
 import { coalesce } from "./coalesce.js";
 import { takeAsk } from "./askAssistant.js";
 import { digestLabel } from "./digestLabel.js";
+import { AT_END, leaveAt, openAt } from "./chatStream.js";
 import "./assistantView.css";
 
 // Which walk-through this tab was in. Per-browser and deliberately thin - one task id - because the
@@ -3660,7 +3661,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // ...at most HALF the screen (the owner, 2026-10-28: "not go all the way up - max 50%"), never past the canvas top
   const winH = phone ? Math.round(vh * 0.85) : Math.min(room || vh, Math.round(vh * 0.5));
   const popH = Math.max(140, winH - boxH);
-  useLayoutEffect(() => { const el = popBodyRef.current; if (el && popOpen) el.scrollTop = el.scrollHeight; }, [popOpen, isMini, winLines.length, popPending, words, popH]);
+  const popHeld = useRef(true), popGap = (el) => el.scrollHeight - el.scrollTop - el.clientHeight;   // ...opened as every chat (chatStream.openAt), followed only at its foot
+  useLayoutEffect(() => { const el = popBodyRef.current; if (el && popOpen) { el.scrollTop = openAt(el, el, "assistant"); popHeld.current = popGap(el) < AT_END; } }, [popOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { const el = popBodyRef.current; if (el && popOpen && popHeld.current) el.scrollTop = el.scrollHeight; }, [isMini, winLines.length, popPending, words, popH]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...and on a desk the window STANDS ON THE BOX in the bar, edge to edge (the owner, 2026-10-28: "the chat should come out of the bottom
   // bar"): its right edge on the box's, its foot on the box's top - measured, since the two sit in different parents
   useLayoutEffect(() => {
@@ -3921,7 +3924,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
                   : <Tooltip title="Minimize - keeps this conversation"><IconButton size="small" aria-label="Minimize the chat" data-tq-box-mini="" onClick={minimize}><CloseFullscreenIcon sx={{ fontSize: 15, color: DIM }} /></IconButton></Tooltip>}
                 {/* ...its ×: the one way, with Esc, the window shuts to the pill - what is typed stays for the next time it opens */}
                 <Tooltip title="Close (Esc)"><IconButton size="small" aria-label="Close the chat" data-tq-box-close="" onClick={(e) => { e.stopPropagation(); shutBox(); }}><CloseIcon sx={{ fontSize: 16, color: DIM }} /></IconButton></Tooltip></div>
-              <div className="tq-chat-pop-body" ref={popBodyRef}>
+              <div className="tq-chat-pop-body" ref={popBodyRef} onScroll={(e) => { const el = e.currentTarget; popHeld.current = popGap(el) < AT_END; leaveAt("assistant", el.scrollTop); }}>
                 {!winLines.length && !popPending && !popErr && <p className="tq-chat-pop-empty">{browsing ? "Ask about this page, or anything on your list." : currentItem?.ref ? `Ask about ${currentItem.ref}, or anything on your list.` : "Ask about anything on your list."}</p>}
                 {winLines.map(([m, i]) => <Line key={m.id} m={m} lastBrief={m.id === lastBriefId} live={false} last={!old && i === lastSaidIdx} moves={!old && i === movesIdx} tableChips={tableChips} barHolds={barHolds} pageOver={pageOver}
                   actions={actions} fresh={tableItem} canvas={canvasState} />)}

@@ -57,3 +57,8 @@ Approve once the plan (i) asks the owner before §4 or drops it; (ii) names and 
   `439d8de` shellgate: reset --hard / clean -f / branch -D run in the task's own checkout - not a control, but the SECURITY LOOSENING of gate
   item 1, landed without the owner's OK (pillar 4 still lists them under "waits"). Hold it until he says yes, or revert.
   Still open: items 5, 6, 8-12 (markers + rewrite at turnend.py:22-23, transcript replay, steer, '' wake, screen judge terminal.py:2523).
+- 06:04 UTC, 9 commits, none adds a control:
+  `f1c38a9` goes_on, `fbe7ad5` _unanswered/_owed/STOPPED_ON, `ba33185` fake Stop: three self-started turns removed (locked 3).
+  `364fb4d` one decision + wait for hook and ACP; PermissionRequest hook deleted - CHECK: a PTY pane's own Claude safety ask must still
+  reach him (pillar 4: "never answered for him"); pin it with a test. `7a55b78`, `9c3aa7f`, `e7e38be`, `4f670f6`, `59f2867`: dead readers - fine.
+  Still open: gate items 5, 6, 8-12; item 9's steer stands (gate.py:515-526) now goes_on is gone - its `told` fallback should be the one road.

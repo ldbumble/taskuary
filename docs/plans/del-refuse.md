@@ -24,4 +24,5 @@ via `{{s2}}`). Deleted: `concierge.moves_on`, `asks.not_just_said`, and `wrapup.
 - Landing's "no Push card" refusal: the landing card is no review row, and the page hides it outside Developer mode.
 - The meeting road's other "Tell the owner" refusals (answer-invite, share, an unreadable calendar) go through `calwrite.draft`, which his own buttons use too.
 **Dead now, in files outside this run:** the `start_task` action (proposals.py, sink.py), selfclose's `asks` branches, `memory.has_said` (used by tests only), and responder's BREVITY helpers.
+Forced, outside this run's files: `shellgate.check` answered a held step whose card the queue refused with a press-wait on no card. The deleted comment's write had been waking it, and the invariants' timeline caught it (I4); the refusal is now the call's answer.
 No locked contract test pinned any of these behaviours, and tests/contract is untouched.

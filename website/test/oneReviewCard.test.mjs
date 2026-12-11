@@ -146,10 +146,13 @@ test("a routine's change is the one card: its new words marked where they change
   assert.equal(one(html), 1);
   assert.match(html, /data-tq-review-label="">Change routine: Social post drafts</);
   assert.match(html, /data-tq-held-lead="[^"]*"[^>]*>Make future posts short\.</, "why, once");
-  assert.match(html, /data-tq-change="flow.s1.prompt" data-tq-marks="on"/);
-  assert.match(html, /Write three <del data-tq-removed="">long <\/del><ins data-tq-added="">short <\/ins>posts\./, "where it changed, in the full text");
+  assert.match(html, /data-tq-change="flow.s1.prompt"/);
+  assert.match(html, /<textarea[^>]*data-tq-change-box="flow.s1.prompt"[^>]*>Write three short posts\.<\/textarea>/, "the new words whole, in his box");
+  assert.doesNotMatch(html, /<del|<ins|line-through/, "nothing struck through");
   assert.match(html, /data-tq-change-label="">The routine will say</);
-  assert.match(html, /Hide what changed/);
+  assert.match(html, /data-tq-change-count="">1 sentence changed</);
+  assert.match(html, /data-tq-change-before=""[^>]*>Show before</);
+  assert.doesNotMatch(html, /Write three long posts/, "the words before are folded");
   assert.doesNotMatch(html, /-&gt;|→/, "no old -> new dump");
   assert.doesNotMatch(html, /only if you approve|saved steps|Agent works it/, "no line that says it again");
   assert.ok(press(html).includes("Approve"), press(html).join("|"));
@@ -167,7 +170,7 @@ test("a routine's change says how long its words are and shows the routine as th
   assert.match(html, /data-tq-change-length="">24 characters · was 23</);
   assert.match(html, /data-tq-facts="after"/);
   assert.match(html, /data-tq-fact="Goal"[^>]*>Drafts for manual posting\.</, "a stale field is there to see");
-  assert.match(html, /data-tq-fact="Browser" data-tq-fact-changed=""[^>]*><ins data-tq-added="">off<\/ins> <del data-tq-removed="">on<\/del>/);
+  assert.match(html, /data-tq-fact="Browser" data-tq-fact-changed=""[^>]*>off<(?:style[^<]*<\/style>)?<span[^>]*data-tq-fact-was=""[^>]*> · was on<\/span>/);
   assert.match(html, /data-tq-fact="Skill"[^>]*>social-posts</);
   assert.equal((html.match(/>Browser</g) || []).length, 1, "what the facts say is not a row above them too");
   assert.ok(html.indexOf('data-tq-facts="after"') < html.indexOf('data-tq-change="flow.s1.prompt"'), "the facts stand over the long words");
@@ -179,22 +182,15 @@ test("a skill's change is its page with the edits marked; a new skill is all add
   const edit = card(act({ action: "save_skill", slug: "social-posts", text: PAGE.replace("Plain words.", "Short, plain words."), was_text: PAGE, used_by: ["Social posts"], why: "punchier" }));
   assert.equal(one(edit), 1);
   assert.match(edit, /data-tq-review-label="">Change skill: Social posts</);
-  assert.match(edit, /data-tq-change="draft" data-tq-marks="on"/);
-  assert.match(edit, /One idea a post\. <del data-tq-removed="">Plain <\/del><ins data-tq-added="">Short, plain <\/ins>words\./, "the page whole, the edit in place");
+  assert.match(edit, /data-tq-change="draft"/);
+  assert.match(edit, /data-tq-change-box="draft"[^>]*>---\nname: social-posts[\s\S]*One idea a post\. Short, plain words\.\n<\/textarea>/, "the page whole, as it will read");
+  assert.match(edit, /data-tq-change-count="">1 sentence changed</);
   assert.match(edit, /data-tq-change-length="">\d+ characters · was \d+</);
   assert.match(edit, />Used by</); assert.match(edit, />Social posts</);
   const fresh = card(act({ action: "save_skill", slug: "social-posts", text: PAGE }));
-  assert.match(fresh, /data-tq-change="draft" data-tq-marks="on"/);
-  assert.equal((fresh.match(/<ins data-tq-added/g) || []).length, 1, "one run, the page whole"); assert.doesNotMatch(fresh, /<del /);
+  assert.match(fresh, /data-tq-change="draft"/);
+  assert.match(fresh, /data-tq-change-count="">\d+ sentences added</); assert.doesNotMatch(fresh, /data-tq-change-before=/, "nothing before to show");
   assert.match(fresh, /characters · new</);
-  // ...ITS UNCHANGED HEADER IS FOLDED, A PRESS AWAY (walk 28 S2: the card opened on the file's raw "---\nname: ...\n---"): the page the change
-  // is in leads, the header the change leaves as it was is one line that opens it - a new page's, or a changed one, is drawn whole
-  assert.doesNotMatch(edit, /name: social-posts/, "the unchanged header is not drawn open");
-  assert.match(edit, /data-tq-change-head=""[^>]*>Show the header it keeps</);
-  assert.match(fresh, /name: social-posts/, "a new page's header is what it adds - drawn");
-  const renamed = card(act({ action: "save_skill", slug: "social-posts", text: PAGE.replace("Write the social posts", "Write every post"), was_text: PAGE }));
-  assert.match(renamed, /name: social-posts/, "a header the change touches stands open");
-  assert.doesNotMatch(renamed, /data-tq-change-head=/);
 });
 
 test("a setting's change reads each switch as it is and as it will be, said once", async () => {

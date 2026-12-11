@@ -11,7 +11,7 @@ instruction; a rejection's note stays triage feedback for LEARNED.md.
 import json, unittest
 from unittest import mock
 
-from taskuary import outbox, responder, verdicts, learning, memory
+from taskuary import responder, verdicts, learning, memory
 from taskuary.store import MemoryStore
 from tests.memlines import note as put_note
 
@@ -39,25 +39,6 @@ def thread(s):
                          'BodyText': 'Could you send the August export? The distinctive phrase is quetzal.', 'Status': 'routed'})
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'needs a reply'})
     return tid, mid, rid
-
-
-def capture():
-    seen = {}
-    return seen, (lambda system, user, **k: (seen.update(system=system, user=user), 'Here it is.\n\nBest, Alex')[1])
-
-
-class VoiceTests(unittest.TestCase):
-    def assertVoice(self, seen):
-        self.assertIn('quokka', seen['system'])                      # STYLE.md: voice and signature
-        self.assertIn('wombat', seen['system'])                      # an explicit writing instruction
-        self.assertNotIn('capybara', seen['system'])                 # LEARNED.md is triage's
-        self.assertNotIn('marmoset', seen['system'])                 # a triage verdict is not a writing note
-
-
-    def test_a_new_outbound_message(self):
-        s = store(); seen, llm = capture()
-        outbox.draft_message(s, 'email', ['dana@vendor.example'], 'tell Dana the export ships Friday', llm=llm)
-        self.assertVoice(seen)
 
 
 class FeedbackRoutingTests(unittest.TestCase):

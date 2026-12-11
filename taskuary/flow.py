@@ -501,7 +501,7 @@ def _task(store, step, ctx, llm, tid, dry, warns, title):
 
 
 def _draft(store, step, ctx, llm, tid, dry, warns, title):
-    from . import outbox, slots
+    from . import slots
     # an address an earlier step read was not fixed at setup - a mail or a page could have chosen it - so that email waits for his Send
     if read := bool(_refs(step.get('to')) or _refs(step.get('cc'))): warns.append('who it goes to comes from an earlier step - check the address before you send it')
     n = len(warns)
@@ -517,8 +517,8 @@ def _draft(store, step, ctx, llm, tid, dry, warns, title):
     ch, ccs = step.get('channel') or 'email', [a for x in (cc if isinstance(cc, list) else [cc]) for a in _addrs(x)]
     tos = _addrs(to) if ch == 'email' else [to]
     if not tos or not tos[0]: raise RuntimeError('say who it goes to')
-    text = outbox.draft_message(store, ch, tos, about, llm=llm, cc=tos[1:] + ccs)
-    subject = subject or (outbox.subject_for(store, about, llm) if ch == 'email' else '')
+    # ...its words are the step's own, as its AI step wrote them ({{s2}}): no second writer redrafts them
+    text, subject = about.strip(), subject or (title if ch == 'email' else '')
     out = slots.draft(store, tid, text, to=tos[0], subject=subject, agent=slots.ROUTINE, channel=ch, cc=tos[1:] + ccs, sends=not read)
     if not out.get('ok'): raise RuntimeError(out.get('why') or 'the email could not be laid on the run task')
     if out.get('sent'): return {'head': f'sent to {to}', 'task_id': tid, 'body': text}

@@ -288,9 +288,8 @@ class EveryRoadIsOffered(unittest.TestCase):
         notice(s, 0, 'Gail Moreno', 'gail@northwind.example', 'May close', 'Numbers attached.')
         # a recipient it can place: a task of its own, opened (the owner, 2026-11-12: "open task directly"), and his ask is its agent's line -
         # the agent writes it and raises its card (the owner, 2026-11-27: "side model should never work in agent canvas") - never sent
-        from taskuary import general, outbox
-        with mock.patch.object(outbox, 'draft_message', side_effect=AssertionError('a side model wrote it')), \
-                mock.patch.object(concierge, 'start_refusal', return_value=''), mock.patch.object(general, 'to_agent', return_value='started') as asked:
+        from taskuary import general
+        with mock.patch.object(concierge, 'start_refusal', return_value=''), mock.patch.object(general, 'to_agent', return_value='started') as asked:
             out = call(s, 'task.create_from_text', kind='send', text='the May numbers', to='Gail Moreno')
         tid = int(out['open'].split('=')[1])
         self.assertNotIn('new', out); self.assertEqual(out['say'], f'Asked the agent on TQ-{tid:04d} to write it - its card waits for your Send.')

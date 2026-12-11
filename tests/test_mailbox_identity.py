@@ -33,6 +33,12 @@ def asked_on(s, box, title='Budget numbers'):
     return tid, mid
 
 
+def test_a_card_signature_wins_and_a_blank_one_keeps_the_global(s):
+    assert responder.signature_for(s, CT) == 'Alex Doyle\nContoso board'
+    assert responder.signature_for(s, NW) == responder.signature_for(s) == 'Alex Doyle\nNorthwind'
+    assert responder.signature_for(s, 'who@else.example') == 'Alex Doyle\nNorthwind'      # no card sends as it
+
+
 def test_the_task_mailbox_is_where_its_mail_came_in(s):
     tid, _ = asked_on(s, CT)
     assert outbound.task_mailbox(s, tid) == CT

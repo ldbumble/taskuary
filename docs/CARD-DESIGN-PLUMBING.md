@@ -32,3 +32,9 @@ The card design pass (docs/CARD-DESIGN.md) changed presentation only. The items 
    - A settled card's greyed buttons are kept from how it waited (`PRESSES` in `Artifact.jsx`), in memory.
    - After a reload they are rebuilt from the caller's `keptMoves`, which can differ from what stood (for example, an Advisor's lit pick).
    - Storing the shown press row on the review row when it is pressed would make the settled card exactly what he saw. That is a data change to the review's receipt.
+
+7. **A held form's boxes carry no names.**
+   - A press that sends a form shows the boxes the agent filled (`browsergate` `fields`: `{t, v}`).
+   - With no box's name kept, the card can show the values but not what each one is: the first stands as a title, the rest as bare lines (for example "Northwind" over "Gail Moreno").
+   - Keeping each box's label, aria-label or placeholder as `n` would let the card set them as a To and Subject header is set: a column of names, then their values.
+   - It is not done here because it changes what the gate records.

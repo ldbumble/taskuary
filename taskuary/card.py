@@ -512,10 +512,10 @@ def _as_drawn(store, r: dict) -> dict:
     return out
 
 
-def settle(store, tid, key: str, rows: list, on: bool = False, past=()) -> bool:
-    "Write card `key`'s settled view (final) into task `tid`'s chat: from then on it is drawn as stored. -> whether it settled now."
+def settle(store, tid, key: str, rows: list, on: bool = False, past=(), row: dict | None = None) -> bool:
+    "Write card `key`'s settled view (final) into task `tid`'s chat: from then on it is drawn as stored (`row`: its chat row as just read, chatlog.keep). -> whether it settled now."
     from . import chatlog
-    return bool((f := final(store, rows, on, past)) and chatlog.keep(store, tid, key, f))
+    return bool((f := final(store, rows, on, past)) and chatlog.keep(store, tid, key, f, row))
 
 
 # ...a post's card is kept as `card`, beside the view's own `post` (where it stands: walk 6, kept over it as `post`, every settled post read

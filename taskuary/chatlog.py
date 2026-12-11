@@ -167,12 +167,13 @@ def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
     return True
 
 
-def keep(store, tid: int, key: str, view: dict) -> bool:
+def keep(store, tid: int, key: str, view: dict, row: dict | None = None) -> bool:
     """Card `key` is over: its view as it settled (card.final), the one copy its chat draws from then on - no step left on it, written once:
-    what comes of it later is a new line at the chat's foot (went). -> whether it settled now."""
+    what comes of it later is a new line at the chat's foot (went). `row`: its row as the caller just read it in this same write, not read
+    again. -> whether it settled now."""
     j = json.dumps(view, default=str, sort_keys=True)
     with store.lock:
-        if not (old := _row(store, tid, key)) or old.get('View'): return False
+        if not (old := row or _row(store, tid, key)) or old.get('View'): return False
         # ...its body keeps what it is (its review, its kind, where it stood); how it settled - when, the words it stood with - is its View's
         b = {k: v for k, v in json.loads(old['Body'] or '{}').items() if k not in ('step', 'status', 'decided', 'was')}
         store.cx.execute('UPDATE chatlog SET View=?, Body=?, Rev=Rev+1 WHERE Id=?', (j, json.dumps(b, default=str), old['Id']))
@@ -1577,10 +1578,10 @@ def _advance(store, tid: int) -> None:
     with store.lock:
         foot = store.cx.execute(f"SELECT MAX(Id) AS i FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Kind IN ('turn',{','.join('?' * len(INPUTS))})",
                                 (tid, *INPUTS)).fetchone()['i'] or 0
-    def settle(k, r, rv):
+    def settle(k, r, rv, row=None):
         rids = {*(r.get('b', {}).get('rids') or ()), rv['ReviewId']}
         rs = [y for y in by.values() if y['ReviewId'] in rids or rv.get('Batch') and y.get('Batch') == rv['Batch']]
-        settle_card(store, tid, k, rs, on=foot > (r.get('Parent') or r['Id']), past=q['past'])
+        settle_card(store, tid, k, rs, on=foot > (r.get('Parent') or r['Id']), past=q['past'], row=row)
     bare = _bare
     # ...every card that stood reads as its review does now: pressed, withdrawn, moved past - in its place
     for k, r in list(rows.items()):
@@ -1648,7 +1649,7 @@ def _advance(store, tid: int) -> None:
         with store.one_write():
             _unqueue(store, tid, rid)
             put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _foot_turn(store, tid, live=False), state=c['status'], src=f'review:{rid}')
-            if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv)
+            if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv, r)      # ...the row just put, kept from this read (keep)
 
 
 def _bare(c: dict) -> dict: return {k: v for k, v in c.items() if k != 'status'}      # ...where a card stands is its row's State, never a copy in its body

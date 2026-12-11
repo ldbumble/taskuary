@@ -234,7 +234,7 @@ def _git(cwd, *args, ok=(0,)):
     the files DIFFER, which is the entire question we are asking it."""
     import subprocess
     try:
-        p = spawn.run([*spawn.git(cwd), *args], capture_output=True, text=True,
+        p = spawn.git_run(cwd, *args, capture_output=True, text=True,
                            encoding='utf-8', errors='replace', timeout=30)
         return p.stdout if p.returncode in ok else ''
     except Exception as e:

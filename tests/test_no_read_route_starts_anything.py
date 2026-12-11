@@ -64,7 +64,7 @@ def home(tmp_path, monkeypatch):
     from taskuary import acpcoding, spawn
     repo = tmp_path / 'ledger'; repo.mkdir(); (repo / 'a.txt').write_text('one', encoding='utf-8')
     for cmd in (['init', '-q'], ['add', '.'], ['-c', 'user.name=Alex Doyle', '-c', 'user.email=alex@northwind.example', 'commit', '-qm', 'one']):
-        spawn.run([*spawn.git(str(repo)), *cmd], capture_output=True, timeout=30)
+        spawn.git_run(str(repo), *cmd, capture_output=True, timeout=30)
     (repo / 'a.txt').write_text('two', encoding='utf-8')
     run = acpcoding.ACPCoding(s, {}, ['claude-agent-acp'], [], str(repo), 'Fix the ledger', ids['task_id'], 'claude', 'claude')
     monkeypatch.setitem(terminal.SESSIONS, run.sid, run)

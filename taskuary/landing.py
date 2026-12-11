@@ -31,7 +31,7 @@ def _run(cwd, *args, timeout=60) -> tuple:
     "(exit code, stdout, stderr) - landing reads git's own exit, never an empty string; -1 where git could not be run at all."
     from . import spawn
     try:
-        p = spawn.run([*spawn.git(cwd), *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+        p = spawn.git_run(cwd, *args, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
         return p.returncode, (p.stdout or '').strip(), (p.stderr or '').strip()
     except Exception as e: return -1, '', str(e)
 
@@ -692,7 +692,7 @@ def _land(store, tid: int, how: str, actor: str) -> dict:
 def _raw(cwd, *args) -> bytes:
     "git's stdout as BYTES: a patch is applied as git wrote it - a text read loses a CRLF file's \\r and a last line's trailing spaces."
     from . import spawn
-    p = spawn.run([*spawn.git(cwd), *args], capture_output=True, timeout=60)
+    p = spawn.git_run(cwd, *args, capture_output=True, timeout=60)
     if p.returncode: raise Refused(f"git {args[0]} failed: {(p.stderr or b'').decode('utf-8', 'replace')[:200]}")
     return p.stdout or b''
 

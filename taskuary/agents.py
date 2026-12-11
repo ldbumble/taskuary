@@ -41,7 +41,7 @@ def shutdown_cli_children():
 
 def _git(cwd, *args):
     try:
-        p = spawn.run([*spawn.git(cwd), *args], capture_output=True, text=True,
+        p = spawn.git_run(cwd, *args, capture_output=True, text=True,
                            encoding='utf-8', errors='replace', timeout=30)
         return p.stdout.strip() if p.returncode == 0 else ''
     except Exception:
@@ -53,7 +53,7 @@ def _git_rc(cwd, *args, timeout=30):
     answers '' for both 'nothing to say' and 'refused', which is how a rejected push was filed as
     pushed (audit 2026-09-02); git also writes push output to stderr, which _git never read."""
     try:
-        p = spawn.run([*spawn.git(cwd), *args], capture_output=True, text=True,
+        p = spawn.git_run(cwd, *args, capture_output=True, text=True,
                            encoding='utf-8', errors='replace', timeout=timeout)
         return p.returncode, ((p.stdout or '') + (p.stderr or '')).strip()
     except Exception as e:

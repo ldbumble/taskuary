@@ -638,7 +638,7 @@ def _remote(cwd: str, push: bool = False, said: tuple = None) -> list:
     if not cwd: return []
     from . import spawn
     try: out = (said[1] if said[0] == 0 else '') if said is not None else \
-        spawn.run([*spawn.git(cwd), 'remote', 'get-url', *(['--push', '--all'] if push else []), 'origin'], capture_output=True, text=True, timeout=5).stdout
+        spawn.git_run(cwd, 'remote', 'get-url', *(['--push', '--all'] if push else []), 'origin', capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError): return []
     urls = [u.strip() for u in str(out or '').splitlines() if u.strip()]
     return [host_repo(u) for u in urls if push or 'github' in u or 'gitlab' in u]       # a push's every URL counts: the card's host decides
@@ -976,8 +976,8 @@ def _where(a: list, cwd: str) -> tuple:
         return f, url, os.path.normpath(os.path.join(f or '.', to[0] if to else re.sub(r'\.git$', '', url.rstrip('/').rsplit('/', 1)[-1])))
     r = pos[0] if pos else 'origin'
     if '://' in r: return f, r, ''
-    try: url = spawn.run([*spawn.git(f), 'remote', 'get-url', *(['--push'] if verb == 'push' else []), r], capture_output=True, text=True, timeout=5,
-                         env=_no_git_env(), stdin=subprocess.DEVNULL).stdout.strip()
+    try: url = spawn.git_run(f, 'remote', 'get-url', *(['--push'] if verb == 'push' else []), r, capture_output=True, text=True, timeout=5,
+                             env=_no_git_env(), stdin=subprocess.DEVNULL).stdout.strip()
     except (OSError, subprocess.SubprocessError): url = ''
     return f, url, ''
 

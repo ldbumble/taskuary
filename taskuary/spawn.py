@@ -30,7 +30,7 @@ A child holds the folder three ways, and `guard` + `clean_dll_dir` close all thr
     my parent" and runs out of the parent's folder (the trap update.py's helper fell into, 2026-09-24).
 And no child inherits our handles (close_fds): a child keeping one of our open files keeps it open.
 """
-import os, subprocess, sys, threading
+import functools, os, re, subprocess, sys, threading
 from contextlib import contextmanager
 
 # defined on Windows Python 3.7+; the literal keeps this importable (and testable) anywhere
@@ -71,9 +71,83 @@ def git_top(cwd) -> str:
     return d.replace('\\', '/') if d else ''
 
 def git(cwd) -> list:
-    "The argv every git Taskuary runs in `cwd` starts with: that checkout's own top named safe (git_top)."
+    "The argv a git of Taskuary's in `cwd` starts with: that checkout's own top named safe (git_top), no hook, no fsmonitor - alone, only to read its config (own_config); any other git goes by git_run."
     t = git_top(cwd) if cwd else ''
-    return ['git', *(['-c', f'safe.directory={t}'] if t else []), '-C', cwd or os.getcwd()]
+    return ['git', *(['-c', f'safe.directory={t}'] if t else []), '-c', f'core.hooksPath={nohooks()}', '-c', 'core.fsmonitor=false', '-C', str(cwd or os.getcwd())]
+
+
+# ...AND NOTHING OF THE CHECKOUT'S OWN RUNS IN IT (the parity security review, 2026-12-11): the agent writes the checkout Taskuary's git runs in
+# as him - a hook, a filter, a merge or diff driver, an fsmonitor, any key of .git/config that names a program - and a status, a diff or a
+# merge of his ran it. So no system config, a global one Taskuary writes (git_global), no hook, and every key the repo's own config sets past
+# KEEPS (what a plain clone writes) set empty for that run: a filter or driver it names is then none, and a key not yet invented alike, unnamed.
+# diff, log and show also take no external diff and no textconv, which an empty one would leave failing
+KEEPS = re.compile(r'remote\..+\.(url|fetch|pushurl)|branch\..+|user\..+|init\..+'
+                   r'|core\.(repositoryformatversion|bare|filemode|logallrefupdates|ignorecase|autocrlf|symlinks|precomposeunicode)', re.I)
+_INCLUDE = re.compile(r'include(if\..*)?\.path', re.I)     # ...a directive, not a value: what it includes is listed and judged itself
+_NO_DRIVER = {'diff': ('--no-ext-diff', '--no-textconv'), 'log': ('--no-ext-diff', '--no-textconv'), 'show': ('--no-ext-diff', '--no-textconv')}
+
+
+def nohooks() -> str:
+    "An empty folder in Taskuary's home - the hooks every git of Taskuary's runs with (the agent cannot write there)."
+    from . import config
+    (d := config.home() / 'nohooks').mkdir(parents=True, exist_ok=True)
+    return str(d)
+
+
+def _his_name() -> tuple:
+    "((key, value), ...) of user.name / user.email as his own global git config says them - plain values, nothing else of it."
+    from pathlib import Path
+    fs = [os.environ.get('GIT_CONFIG_GLOBAL') or '', str(Path.home() / '.gitconfig'), str(Path.home() / '.config' / 'git' / 'config')]
+    return _name_at(tuple((f, os.stat(f).st_mtime_ns if f and os.path.isfile(f) else 0) for f in fs))
+
+@functools.lru_cache(maxsize=4)
+def _name_at(_stamp) -> tuple:
+    from . import config
+    try: r = run(['git', 'config', '--global', '-z', '--get-regexp', r'^user\.(name|email)$'], capture_output=True, text=True, timeout=10,
+                 cwd=str(config.home()), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError): return ()
+    return tuple(tuple(kv.split('\n', 1)) for kv in (r.stdout or '').split('\0') if '\n' in kv)
+
+
+def git_global(safe=()) -> str:
+    "The global git config every git of Taskuary's runs with, written here: his name and email as plain values, and the folders `safe` names safe."
+    import hashlib
+    from . import config
+    q = lambda s: '"' + str(s).replace('\\', '\\\\').replace('"', '\\"').replace('\n', ' ') + '"'
+    text = ''.join(f'[user]\n\t{k[5:]} = {q(v)}\n' for k, v in _his_name()) + ''.join(f'[safe]\n\tdirectory = {q(str(s).replace(chr(92), "/"))}\n' for s in safe)
+    (g := config.home() / 'git' / f'global-{hashlib.sha1(text.encode()).hexdigest()[:12]}.gitconfig').parent.mkdir(parents=True, exist_ok=True)
+    if not g.exists(): g.write_text(text, encoding='utf-8')
+    return str(g)
+
+
+def git_env(env=None, safe=()) -> dict:
+    "`env` (else ours, no GIT_* carried in) with no system git config and Taskuary's global one (git_global) - one already of Taskuary's is kept."
+    from . import config
+    e = dict(env) if env is not None else {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+    if safe or not inside(e.get('GIT_CONFIG_GLOBAL') or '', str(config.home() / 'git')): e['GIT_CONFIG_GLOBAL'] = git_global(safe)
+    return {**e, 'GIT_CONFIG_NOSYSTEM': '1'}
+
+
+def own_config(cwd, env=None) -> list | None:
+    "[(key, value)] git's config sets in the repo at `cwd` itself (its local and worktree scopes, their includes too) - [] where it is no repo, None where git could not say."
+    if not os.path.isdir(str(cwd or '')): return []
+    try: r = run([*git(cwd), 'config', '--list', '--show-scope', '-z'], capture_output=True, text=True, timeout=10, env=git_env(env), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError): return None
+    if r.returncode: return None
+    z = (r.stdout or '').split('\0')                                       # -z: scope NUL key LF value NUL - a value's own newline forges no row
+    return [tuple(kv.split('\n', 1)) if '\n' in kv else (kv, '') for sc, kv in zip(z[::2], z[1::2]) if sc in ('local', 'worktree')]
+
+
+def git_run(cwd, *args, env=None, **kw):
+    """THE ONE ROAD EVERY GIT OF TASKUARY'S RUNS BY, in `cwd`, as him (subprocess.run's answer): nothing of the checkout's own runs (above).
+    A checkout whose own config could not be read is not run in at all (OSError)."""
+    e = git_env(env)
+    if (own := own_config(cwd, e)) is None: raise OSError(f"{cwd}'s own git config could not be read - no git of Taskuary's runs there")
+    kv = [(k, '') for k, _ in own if not (KEEPS.fullmatch(k) or _INCLUDE.fullmatch(k))]
+    n = int(e.get('GIT_CONFIG_COUNT') or 0) if str(e.get('GIT_CONFIG_COUNT') or '0').isdigit() else 0
+    e.update({'GIT_CONFIG_COUNT': str(n + len(kv)), **{f'GIT_CONFIG_{w}_{n + i}': x for i, (k, v) in enumerate(kv) for w, x in (('KEY', k), ('VALUE', v))}})
+    a = [*args[:1], *_NO_DRIVER.get(args[0] if args else '', ()), *args[1:]]
+    return run([*git(cwd), *a], env=e, **kw)
 
 
 def cwd_for(cwd=None):

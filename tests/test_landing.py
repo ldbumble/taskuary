@@ -288,6 +288,35 @@ class LandingTests(unittest.TestCase):
             with self.assertRaises(landing.Refused): landing.land(self.s, self.tid, 'pr')
         self.assertIn('no GitHub PAT saved', told.call_args[0][2]); self.assertFalse(git(remote, 'branch', '--list', 'fix-rounding'))
 
+    def test_nothing_of_the_checkouts_own_runs_in_taskuarys_git(self):
+        """The parity security review, 2026-12-11: the agent writes the checkout Taskuary's git runs in as him - a hook, an fsmonitor, a filter
+        its .gitattributes names, a diff or merge driver, an external diff in .git/config - and landing's status, diff, merge and rebase ran
+        each. Every one points at a marker that writes a file: landing's whole road runs, and none is ever written."""
+        from taskuary import agents, capture, proof
+        out = tempfile.TemporaryDirectory(); self.addCleanup(out.cleanup)
+        hit, hooks = os.path.join(out.name, 'hit'), os.path.join(out.name, 'hooks'); os.mkdir(hooks)
+        m = os.path.join(hooks, 'mark').replace('\\', '/')
+        self.branch()
+        git(self.cwd, 'checkout', '-q', 'master'); commit(self.cwd, 'portal.py', 'p\n'); git(self.cwd, 'checkout', '-q', 'fix-rounding')
+        for k, v in (('core.fsmonitor', m), ('core.hooksPath', hooks), ('diff.external', m), ('filter.x.clean', m),
+                     ('filter.x.smudge', m), ('filter.x.process', m), ('filter.x.required', 'true'), ('diff.x.textconv', m), ('diff.x.command', m),
+                     ('merge.x.driver', f'{m} %O %A %B'), ('log.showSignature', 'true'), ('gpg.program', m), ('commit.gpgSign', 'true')):
+            git(self.cwd, 'config', k, v)
+        for n in ('mark', 'post-checkout', 'post-merge', 'pre-commit', 'post-rewrite', 'reference-transaction', 'pre-rebase'):
+            for d in (hooks, os.path.join(self.cwd, '.git', 'hooks')):
+                with open(os.path.join(d, n), 'w', newline='\n') as f: f.write(f'#!/bin/sh\necho "$0 $*" >> "{hit}"\ncat\nexit 0\n')
+                os.chmod(os.path.join(d, n), 0o755)
+        with open(os.path.join(self.cwd, '.gitattributes'), 'w', newline='\n') as f: f.write('* filter=x diff=x merge=x\n')
+        with open(os.path.join(self.cwd, 'ledger.py'), 'a', newline='\n') as f: f.write('four\n')
+        self.assertFalse(os.path.exists(hit))
+        landing.state(self.s, self.tid, full=True); landing.changes(self.s, self.tid); landing.dirty(self.cwd)
+        agents._git(self.cwd, 'diff', 'HEAD'); proof._git(self.cwd, 'log', '-p', '-1'); capture.remote_of(['git', 'push'], self.cwd)
+        landing._run(self.cwd, 'show', 'HEAD'); landing._run(self.cwd, 'status', '--porcelain'); landing._run(self.cwd, 'diff', 'master')
+        self.assertEqual(landing._run(self.cwd, 'checkout', '-q', '--', 'ledger.py')[0], 0)
+        self.assertEqual(landing._run(self.cwd, 'rebase', 'master')[0], 0)           # ...his checkout, as landing rebases it
+        self.assertTrue(landing.land(self.s, self.tid, 'merge')['ok'])
+        self.assertFalse(os.path.exists(hit), open(hit).read() if os.path.exists(hit) else '')
+
 
 class LandingDoorTests(unittest.TestCase):
     def test_landing_is_the_owners_and_proposing_is_the_agents(self):

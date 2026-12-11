@@ -185,7 +185,7 @@ def fetch(store, tid, repo: str) -> str:
         if is_checkout(dest) and remote_of(dest)[1] == url: return dest
         if not (auth := shellgate.sign_in(store, tid, f'https://{shellgate.card_host(c)}/{repo}', c)): continue
         env = shellgate.his_git('', scratch(tid), auth)[0] or {}
-        try: r = spawn.run(['git', 'clone', '-q', url, dest], env={**env, 'GIT_TERMINAL_PROMPT': '0'}, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+        try: r = spawn.git_run(scratch(tid), 'clone', '-q', url, dest, env={**env, 'GIT_TERMINAL_PROMPT': '0'}, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError) as e: said = f'{c.get("Name") or c["Type"]}: {type(e).__name__}'; continue
         if r.returncode == 0 and is_checkout(dest): return dest
         said = f"{c.get('Name') or c['Type']}: {redact.secrets(str(r.stderr or '')).strip()[-300:] or f'git exited {r.returncode}'}"

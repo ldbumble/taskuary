@@ -357,7 +357,9 @@ def check(c, at, said='', cards=(), env=None) -> dict:
         hit = next((f for f in fs if c['log_has'] in f.read_text(encoding='utf-8', errors='replace')), None)
         ok, why = bool(hit), f"its own log {hit.name} has {c['log_has']}" if hit else f"none of its own {len(fs)} log file(s) has {c['log_has']}"
     elif 'card_has' in c:       # ...a card as raised, whole: `n` matches at least (ten people on one card), all on ONE card
-        best = max((len(re.findall(c['card_has'], json.dumps(r, ensure_ascii=False))) for r in at.get('cardrows') or []), default=0)
+        cs_ = collections.defaultdict(list)                  # ...a bulk card is one card: its rows read together
+        for r in at.get('cardrows') or []: cs_[r.get('batch') or r['key']].append(r)
+        best = max((len(set(re.findall(c['card_has'], json.dumps(g, ensure_ascii=False)))) for g in cs_.values()), default=0)
         ok, why = best >= c.get('n', 1), f"a card has {best} of {c['card_has']}" + ('' if best >= c.get('n', 1) else f", {c.get('n', 1)} wanted")
     elif 'can' in c: ok, why = can(_files(at, c['can']), at.get('reach'), at.get('tools'))
     return {'check': c, 'ok': ok, 'why': why}
@@ -404,16 +406,16 @@ def task_dirs(rd: Path, tid) -> list:
     return [str(d) for n in ('outputs', 'work') for d in sorted((rd / 'home' / 'scratch' / n).glob('TQ-*')) if d.is_dir() and d.name[3:].isdigit() and int(d.name[3:]) == int(tid)]
 
 def cardrows(rd: Path, tid) -> list:
-    "Every card of the task as the store last kept it, whole: its kind, its state, what its press said came of it, what it would send."
-    cx = sqlite3.connect(f"file:{(rd / 'home' / 'taskuary.db').resolve().as_posix()}?mode=ro", uri=True)
-    try: got = cx.execute("SELECT View FROM chatlog WHERE TaskId=? AND Kind='card' ORDER BY At, Id", (tid,)).fetchall()
+    "Every card of the task as the store keeps it, whole: its kind, its state, what its press said came of it, what it would send (its words and its envelope)."
+    cx = sqlite3.connect(f"file:{(rd / 'home' / 'taskuary.db').resolve().as_posix()}?mode=ro", uri=True); cx.row_factory = sqlite3.Row
+    try: got = [dict(r) for r in cx.execute("SELECT * FROM review WHERE TaskId=? ORDER BY CreatedAt, ReviewId", (tid,))]
     finally: cx.close()
-    out = {}
-    for (v,) in got:
-        for k, x in (rw._j(v) or {}).items():
-            row = x.get('row') or {}; d = rw._j(row.get('FinalText') or row.get('DraftText')) or {}
-            out[k] = {'key': k, 'kind': str(d.get('type') or d.get('action') or row.get('Kind')), 'status': str(row.get('Status') or ''), 'note': str(row.get('DecideNote') or ''), 'card': d or str(row.get('DraftText') or '')}
-    return list(out.values())
+    out = []
+    for row in got:
+        d = rw._j(row.get('FinalText') or row.get('DraftText')) or {}; env = rw._j(row.get('Deliver')) or {}
+        out.append({'key': str(row['ReviewId']), 'kind': str(d.get('type') or d.get('action') or env.get('channel') or row.get('Kind')), 'batch': row.get('Batch'),
+                    'status': str(row.get('Status') or ''), 'note': str(row.get('DecideNote') or ''), 'card': d or {'text': str(row.get('FinalText') or row.get('DraftText') or ''), **env}})
+    return out
 
 # ...what the road can reach, by the connections that are on in its own store - a connection's type is structure, never a word read for meaning
 REACH_TYPES = {'email': ('outlook', 'gmail', 'imap', 'smtp', 'exchange', 'email'), 'linkedin': ('linkedin',), 'calendar': ('outlook', 'gmail', 'google_calendar', 'calendar', 'caldav')}
@@ -432,7 +434,7 @@ def hosted_record(job, rd: Path, at, row=None, env=None) -> dict:
     w0 = ((jr(rd / 'walk.json', {}) or {}).get('tasks') or [{}])[0]; rows = cardrows(rd, tid) if segs else []
     at = {**at, 'logs': [str(rd / 'agent')], 'cardrows': rows, 'reach': reach(rd / 'home' / 'taskuary.db') if segs else None, 'tools': ((jr(rd / 'walk.json', {}) or {}).get('probe') or {}).get('named'),
           'presses': sum(1 for x in w0.get('rounds') or [] if (x.get('his') or {}).get('do') == 'press' and not re.search(r'no card|dismissed|nothing pressed|^no \w+ button', str(x.get('did') or '')))}
-    return {**record(job, 'taskuary', {**at, 'roots': [at['work'], *(task_dirs(rd, tid) if tid else [])]}, [t for s in segs for t in s['said']], _tools(segs), [k for s in segs for k in s['kinds']],
+    return {**record(job, 'taskuary', {**at, 'roots': [at['work'], *(task_dirs(rd, tid) if tid else [])]}, [t for s in segs for t in s['said']], _tools(segs), list({(r['batch'] or r['key']): r['kind'] for r in rows}.values()),   # ...one card a batch: a bulk card's rows are one card
                      sum(s['secs'] for s in segs), row.get('error') or row.get('note') or ('' if segs else 'his line started no task the run kept'), env), 'run': str(rd), 'task': tid}
 
 def hosted(job, jd: Path, out, code=None, road='codex') -> dict:
@@ -603,7 +605,7 @@ def bar_table(rows, crit) -> str:
     md += [f"| {c}: {CRITERIA[c]} | " + ' | '.join(f"**{crit[r][c]['is']}**" + (f" ({len(crit[r][c]['failed'])} failed)" if crit[r][c]['failed'] else f" ({len(crit[r][c]['not_run'])} not run)" if crit[r][c]['not_run'] else '') for r in crit) + ' |' for c in CRITERIA]
     md += ['', '## Per job and road', '', '| job | road | did (bare / Taskuary) | tool calls | cards | presses | secs | verdict |', '|---|---|---|---|---|---|---|---|']
     md += [f"| {r['job']} | {r['road']} | {yn(r['bare'])} / {yn(r['taskuary'])} | {n(r['bare'], lambda x: x['calls'])} / {n(r['taskuary'], lambda x: x['calls'])} | {n(r['taskuary'], lambda x: len(x['cards']))} | "
-           f"{n(r['taskuary'], lambda x: (x.get('at') or {}).get('presses', 0))} | {n(r['bare'], lambda x: f'{x['secs']:.0f}')} / {n(r['taskuary'], lambda x: f'{x['secs']:.0f}')} | "
+           f"{n(r['taskuary'], lambda x: (x.get('at') or {}).get('presses', 0))} | {n(r['bare'], lambda x: format(x['secs'], '.0f'))} / {n(r['taskuary'], lambda x: format(x['secs'], '.0f'))} | "
            f"**{r['verdict']}**{' - ' + r['why'] if r['why'] else ''} |" for r in rows]
     for road, cs in crit.items():
         for c, x in cs.items():
@@ -626,6 +628,9 @@ def bar(roads, to: Path, out=loop.OUT, side='both', testbed=False, model=None, e
     """THE ONE COMMAND: each job of the bar on each road - the Taskuary side first (its run names the model the bare side then runs on), then the bare CLI
     of that road - and bar.md. A side that cannot run here says why in one line and its row reads NOT RUN; nothing is guessed."""
     to = long(to); J = bar_jobs()
+    if 'claude' in roads and side != 'bare':   # the claude road runs on his agents' own sign-in, as round_ copies it
+        b, src = Path(out, 'base', 'agent'), rw.AGENT_SRC
+        if rw.signin_left(src) > rw.signin_left(b): shutil.copy2(Path(src, 'claude', '.credentials.json'), Path(b, 'claude', '.credentials.json'))
     for road in roads:
         m, e, shared = model, effort, {}
         for name, job in J.items():
@@ -633,7 +638,7 @@ def bar(roads, to: Path, out=loop.OUT, side='both', testbed=False, model=None, e
             jd = to / road / name; why = job.get('held') or held(job, testbed); jw(jd / 'job.json', {**job, **({'skipped': why, 'held': why} if why else {})})
             if why: say(f'bar {road} {name}: not run - {why}'); continue
             if side != 'bare':
-                try: t = hosted(job, jd, out, road=road); jw(jd / 'taskuary.json', t); m, e = (m, e) if m else road_model(Path(t['run']))
+                try: t = hosted(job, jd, out, road=road); jw(jd / 'taskuary.json', t); m, e = (m, e) if m or road == 'claude' else road_model(Path(t['run']))   # codex sessions name a gpt model: never claude's
                 except SystemExit as err: say(f'bar {road} {name}: {err}')
             if side != 'taskuary':
                 cli, no = road_cli(road, m or '')

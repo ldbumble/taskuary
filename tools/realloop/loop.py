@@ -371,12 +371,22 @@ def slot_take(out, road) -> Path:
     return P
 def slot_give(P: Path, rd: Path):
     "The slot back from run `rd`, which keeps its database and its agents' logs."
+    for n in ('home', 'agent'):
+        for i in range(15):                     # ...a run's last process may hold a file a few seconds after it exits (Windows: Access is denied)
+            try:
+                if (rd / n).is_dir() and not (P / n).exists(): os.rename(rd / n, P / n)
+                break
+            except PermissionError:
+                if i == 14:                     # ...still held: the run keeps its folders whole, and this slot stays out of use (the next run takes a fresh one)
+                    say(f'slot {P.name}: {n} still held after 30 s - the run keeps it, the slot is left out'); return
+                time.sleep(2)
     try:
-        for n in ('home', 'agent'):
-            if (rd / n).is_dir() and not (P / n).exists(): os.rename(rd / n, P / n)
         (rd / 'home').mkdir(exist_ok=True)
         for f in ('taskuary.db', 'taskuary.db-wal'):
             if (P / 'home' / f).exists(): shutil.copy2(P / 'home' / f, rd / 'home' / f)
+        for n in ('outputs', 'work'):             # ...and what its tasks made: a check reads the files a task saved in its own folders
+            for d in (P / 'home' / 'scratch' / n).glob('TQ-*'):
+                if d.is_dir(): shutil.copytree(d, rd / 'home' / 'scratch' / n / d.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns('node_modules', '.git'))
         for a, b in (('codex', 'sessions'), ('claude', 'projects')):
             if (P / 'agent' / a / b).is_dir(): shutil.copytree(P / 'agent' / a / b, rd / 'agent' / a / b, dirs_exist_ok=True)
         (P / 'run.txt').unlink(missing_ok=True)

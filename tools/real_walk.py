@@ -114,7 +114,9 @@ def signin_left(agent) -> float:
     "Hours the agents' Claude access token has left. Claude rotates its refresh token: a walk that refreshed it in the copy would sign his own agents out."
     f = Path(agent, 'claude', '.credentials.json')
     cr = _j(f.read_text(encoding='utf-8') if f.exists() else '')
-    return round((((cr.get('claudeAiOauth') or {}).get('expiresAt') or 0) / 1000 - time.time()) / 3600, 2)
+    o = cr.get('claudeAiOauth') or {}
+    if o.get('accessToken') and not o.get('expiresAt'): return float('inf')   # a setup token: expiresAt 0 means it never expires
+    return round(((o.get('expiresAt') or 0) / 1000 - time.time()) / 3600, 2)
 
 def snapshot(out):
     "The copy as it is now, kept: each road starts from it (restore)."

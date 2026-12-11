@@ -308,6 +308,11 @@ async function move(tid, m, ev, L, r, root = ev) {
 // same kind of card (the scenario's `card`); one the replay cannot read is taken for one.
 const outwardOf = (d) => d == null ? "unknown" : /"action"\s*:\s*"(browser_act|page_step)"/.test(d) ? "browser" : /"type"\s*:\s*"\w+_post"|"kind"\s*:\s*"post"/.test(d) ? "post" : "";
 async function outward(w) {
+  if (w.kind === "bulk" && /^[0-9a-f]+$/.test(w.key)) {   // ...a bulk card's key is its batch: outward if any of its rows is
+    const b = await api(`/api/reviews/batch/${w.key}`), rs = (b.data && (b.data.rows || b.data.views)) || [];
+    const os = (Array.isArray(rs) ? rs : Object.values(rs)).map((x) => outwardOf(String(x.FinalText || x.DraftText || JSON.stringify(x))));
+    return os.length ? (os.find((o) => o) || "") : "unknown";
+  }
   if (!/^\d+$/.test(w.key)) return w.key.startsWith("held") ? "browser" : "unknown";
   const r = await api("/api/reviews?status=pending"), x = (r.data || []).find((y) => String(y.ReviewId) === w.key);
   return outwardOf(x ? String(x.FinalText || x.DraftText || "") : null);

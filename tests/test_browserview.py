@@ -769,3 +769,11 @@ class ChatLinkTests(unittest.TestCase):
         with mock.patch.object(bv, 'open_link') as opened:
             r = c.post(f'/api/tasks/{self.tid}/browser/open', json={'url': 'http://testserver/#task=1'})
         self.assertEqual(r.status_code, 422); opened.assert_not_called()
+
+
+def test_the_browser_guide_says_facts_never_whose_turn_or_what_a_message_is():
+    """The audit's IN THE WAY row: the guide told the agent "the shape of phishing" and that a human check "is the owner's to do" - judgement
+    and orders, where the facts serve (a check refuses an agent's clicks; hand_over gives him the page). Facts only."""
+    g = bv.guide()
+    assert 'phishing' not in g and "is the owner's to do" not in g, g
+    assert "refuses an agent's clicks" in g and 'hand_over' in g

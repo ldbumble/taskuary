@@ -2911,10 +2911,6 @@ class GeneralSession(Session):
                 # 2026-11-09: every wake cleared it, so the agent asked "who runs the portal?" again on six turns to keep it on screen)
                 ws.record(self.store, self.task_id, self.sid, 'working', text=ws.WAKE if brief or not as_owner else '', source='api')
             except Exception: pass
-            # ...AND THE TABS ITS LAST TURN LEFT ARE PUT AWAY as this one begins - every road's turn begins here (a CLI's, an API card's), so a
-            # browser opened on demand, or by an API card's agent, is tidied as a CLI's is (the owner, 2026-12-02: "does it clean it out on each agent?")
-            from . import browserview
-            shut = browserview.put_away(self.store, self.task_id, self.sid)
             # ...and a run under way is not a session saved: a mark left on the task spoke over this run's own ending (2026-11-04)
             from . import terminal
             self.store.tag_task(self.task_id, terminal.SAVED, False, 'assistant')
@@ -2970,7 +2966,7 @@ class GeneralSession(Session):
                 # the next (a page opened, a set-up done), and in the system prompt each change reopened the warm conversation (2026-11-16)
                 if self.browser_wanted and (browserview.state(self.sid, fresh=True).get('open') or (last and browserview.start(self.sid, last))):
                     browser_tools = True
-                    late.append(browserview.brief() + ((' ' + t) if (t := browserview.tabs_now(self.sid, shut)) else ''))
+                    late.append(browserview.brief() + ((' ' + t) if (t := browserview.tabs_now(self.sid)) else ''))
                 elif self.browser_wanted and not last and browserview.installed():
                     browser_tools, browser_offer = True, True
                     late.append(browserview.offer()

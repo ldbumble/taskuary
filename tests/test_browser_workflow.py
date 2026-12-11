@@ -250,21 +250,6 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
         self.assertEqual([c.args[0] for c in run.call_args_list], [['agent-browser', '--session', 'tq-run-a', 'close']])
         self.assertEqual(browserview._listed(), {})
 
-    def test_a_turn_closes_the_tabs_it_left_but_the_one_it_works_and_the_owners(self):
-        """Walk 12: three sign-up providers' tabs stood open after the agent had moved on from each. When a turn ends its browser keeps the tab
-        it works and any a step waits on the owner in; the rest close. Nothing closes where a held step names no tab."""
-        from taskuary import browsergate
-        tabs = [{'id': t, 'url': f'https://{t.lower()}.example/'} for t in ('T1', 'T2', 'T3', 'T4')]
-        def tidy(owners):
-            closed = []
-            with mock.patch.object(browserview, 'state', return_value={'open': True}), mock.patch.object(browserview, 'pages', return_value=tabs), \
-                 mock.patch.object(browserview, 'active_tab', return_value='T4'), mock.patch.object(browsergate, 'owner_tabs', return_value=owners), \
-                 mock.patch.object(browserview, '_devtools', lambda sid, path: closed.append(path)):
-                self.assertEqual(browserview.tidy(MemoryStore(), 1, 'run-a'), [p.rsplit('/', 1)[-1] for p in closed])
-            return closed
-        self.assertEqual(tidy({'T2': 'live.example'}), ['/json/close/T1', '/json/close/T3'])
-        self.assertEqual(tidy({'': 'proton.example'}), [])
-
     def test_a_browser_lives_as_long_as_its_tasks_work_and_closes_once_the_task_is_closed(self):
         """The owner, 2026-12-09: "browser opening and closing random times is weird." A browser is closed with its session - idled out, or its
         task closed - never while the task is open: the sweep leaves an open task's browser, and closes a done task's at once."""
@@ -278,43 +263,28 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
             s.update_task(tid, {'Status': 'done'}, 'owner')
             general.idle_sweep(); close.assert_called_once_with('run-a', tid)
 
-    def test_the_tabs_a_turn_left_close_as_the_next_begins_never_under_its_last_words_and_that_turn_is_told(self):
-        """Walk 13: the turn ended "open the Trello sign-up tab in the browser pane" and that tab was closed a beat later, at the turn's end. A
-        turn's end closes nothing; the next turn's start puts them away, and that turn is told which tabs stand and which were closed."""
-        import threading
-        from taskuary import browsergate, workerstate as ws
-        s = MemoryStore(); tid = s.create_task({'Title': 'Trello board', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        with mock.patch.object(browserview, 'tidy') as tidy:
-            ws.record(s, tid, 'run-a', 'turn_end', text='Open the Trello sign-up tab in the browser pane.')
-            for t in threading.enumerate():
-                if t.name.startswith('tidy-tabs'): t.join(2)
-        tidy.assert_not_called()
-        tabs = [{'id': 'T1', 'url': 'https://trello.example/signup'}, {'id': 'T2', 'url': 'https://mail.example/inbox'}]
-        def close(sid, path): tabs[:] = [t for t in tabs if not path.endswith('/' + t['id'])]
-        with mock.patch.object(browserview, 'state', return_value={'open': True}), mock.patch.object(browserview, 'pages', lambda sid: list(tabs)),              mock.patch.object(browserview, 'active_tab', return_value='T2'), mock.patch.object(browsergate, 'owner_tabs', return_value={}),              mock.patch.object(browserview, '_devtools', close):
-            said = browserview.tabs_now('run-a', browserview.put_away(s, tid, 'run-a'))
-        self.assertEqual(said, 'ITS TABS NOW: https://mail.example/inbox (the one you work). Closed since your last turn: https://trello.example/signup.')
-
-    def test_every_road_puts_away_the_tabs_its_last_turn_left_as_the_next_begins_a_settled_steps_tab_with_them(self):
-        """The owner, 2026-12-02: "how many tabs stay open on the browser? does it clean it out on each agent?" Only a Claude CLI's own hook put
-        them away; a Codex chat with a browser opened on demand, or an API card's agent, kept every tab it ever opened. Every road's turn begins
-        at general's turn start: three tabs left - one a step of his waited on, settled since - and the next turn begins with the one it works."""
-        from taskuary import browsergate, general, llm as llm_mod
+    def test_a_turn_begins_with_every_tab_its_last_left_and_is_told_them(self):
+        """The audit's IN THE WAY row: every tab but the one it worked was closed as each turn began (walks 12-13; the owner, 2026-12-02) - a tab
+        it meant to come back to gone, the choice made for it. Every road's turn begins at general's turn start: it closes nothing, and the
+        turn is told which tabs stand, as a fact; the agent closes what it wants with its own tool."""
+        from taskuary import general, llm as llm_mod
         s = MemoryStore(); tid = s.create_task({'Title': 'Compare the vendor portals', 'Kind': 'general', 'Status': 'open'}, 'owner')
         tabs = [{'id': t, 'url': f'https://{t.lower()}.vendor.example/'} for t in ('T1', 'T2', 'T3', 'T4')]
-        def close(sid, path):
+        closed = []
+        def dev(sid, path):
             if path == '/json/list': return [{**t, 'type': 'page'} for t in tabs]
-            tabs[:] = [t for t in tabs if not path.endswith('/' + t['id'])]
+            closed.append(path)
         for road in ('cli:codex', 'gateway:7'):
-            tabs[:] = [{'id': t, 'url': f'https://{t.lower()}.vendor.example/'} for t in ('T1', 'T2', 'T3', 'T4')]
             sess = general.GeneralSession(s, tid)
-            sess.pick, sess.provider, sess.model, sess.browser_wanted = road, 'Codex (your CLI)', '', False     # ...its browser opened on demand
+            sess.pick, sess.provider, sess.model, sess.browser_wanted = road, 'Codex (your CLI)', '', False
             with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': '', 'port': 1}), \
-                 mock.patch.object(browserview, '_devtools', close), mock.patch.object(browserview, 'active_tab', return_value='T4'), \
-                 mock.patch.object(browsergate, 'owner_tabs', return_value={}), \
+                 mock.patch.object(browserview, '_devtools', dev), mock.patch.object(browserview, 'active_tab', return_value='T4'), \
                  mock.patch.object(llm_mod, 'build_llm', return_value=None), mock.patch.object(browserview, 'start', return_value=True):
-                with self.assertRaises(RuntimeError): sess.send_prompt('go on', echo=False)       # ...no brain: the turn stops once begun
-            self.assertEqual([t['id'] for t in tabs], ['T4'], f'{road}: the next turn begins with only the tab it works')
+                with self.assertRaises(RuntimeError): sess.send_prompt('go on', echo=False)
+            self.assertEqual(closed, [], f'{road}: no tab of its was closed')
+        with mock.patch.object(browserview, 'pages', lambda sid: tabs), mock.patch.object(browserview, 'active_tab', return_value='T2'):
+            self.assertEqual(browserview.tabs_now('run-a'), 'ITS TABS NOW: https://t1.vendor.example/; https://t2.vendor.example/ (the one you work); '
+                                                            'https://t3.vendor.example/; https://t4.vendor.example/.')
 
     def test_the_helper_its_launch_started_ends_with_the_browser_and_only_that_one(self):
         """The browser audit, 2026-11-15: fourteen agent-browser helpers ran on with no Chrome under them a day after their browsers had

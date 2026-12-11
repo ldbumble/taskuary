@@ -1417,7 +1417,6 @@ def acp_tracer(trace, name: str, held: dict = None) -> ACPSteps: return ACPSteps
 
 
 # ── the ACP road ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-_FELL_BACK: set = set()
 # THE STORE AND TASK A RUN IS FOR, beside run_cli's arguments rather than in them: the ACP road's permission answers need both
 # (gate - the send filter's verdicts, a step held on this task), and run_cli's signature is the one every caller and test fake
 # shares. make_cli_llm sets it around its call; a run with none holds nothing on a task.
@@ -1742,8 +1741,8 @@ _prime_adapters = prime_adapters      # ...the real one, for its own test (tests
 
 def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, fresh_if_gone: bool = False, base: dict = None):
     """A connected session, ready for a prompt: started, initialized, the conversation opened (resumed where there is one),
-    its mode, model and effort set. ACPStartError for anything before the session exists - nothing has run, so run_cli takes
-    the argv road instead. `base`: the environment with nothing of this task in it - given, claude's adapter runs on it (one started
+    its mode, model and effort set. ACPStartError for anything before the session exists - nothing has run, so run_cli tries once
+    more, then says so. `base`: the environment with nothing of this task in it - given, claude's adapter runs on it (one started
     ahead where there is one) and the task's own part rides with its session."""
     # ...EACH PHASE OF A START TIMED, in the log (the owner, 2026-11-22: "still takes 40 seconds" under "Waiting for the agent to start"): spawn,
     # connect, session - so where a slow start spends its seconds is read, never guessed
@@ -1924,7 +1923,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     The session id is RETURNED by session/new rather than scraped out of a vendor's temp directory, the progress arrives as typed
     events, and every tool call the agent asks to make is answered by gate - Taskuary's rules, not a bypass flag. A kept
     conversation (keep_alive: a general agent's task, the Assistant) holds its connection between turns in clipool, as the argv
-    road holds its claude process, so a turn after the first pays no start-up. ACPStartError means nothing ran: run_cli falls back.
+    road holds its claude process, so a turn after the first pays no start-up. ACPStartError means nothing ran: run_cli tries once more.
     """
     profile = with_cmd(profile, store); name = profile['cmd']
     launch, cwd, keep = acp_launch(profile), _long(profile.get('cwd')), profile.get('keep_alive')
@@ -2058,13 +2057,6 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
 HELD_ONLY = "{cli} couldn't start just now, so nothing ran{why}. Try again, or pick another AI for this task"
 
 
-def _fell_back(name: str, why, trace):
-    "An ACP start that failed: said once in the log per CLI, and on this run's launch line; the run goes on over argv."
-    if name not in _FELL_BACK:
-        _FELL_BACK.add(name); logger.warning(f'acp: {name} did not start over ACP ({why}) - running it on its command line instead')
-    trace('tool', 'acp', f'{name} over acp did not start ({str(why)[:200]}) - this run uses the command line')
-
-
 def spawn_env(profile: dict, extra_env: dict = None) -> dict:
     "A headless CLI's environment: the process's own, or - for a stranger's task (profile strict_env) - only what terminal.STRICT_ENV lets through."
     from .terminal import strict_ok          # lazy: terminal imports this module
@@ -2090,10 +2082,9 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # in the run's own trace two lines below. task_context() writes each message's BodyText in
     # verbatim, so mail is the likeliest way one arrives here. See redact.py.
     prompt = redact.scrub(prompt)
-    # The ACP road, for the profiles marked for it: the general agent's tool-using runs, on a CLI that speaks the protocol natively
-    # or through its adapter (claude, codex). Triage, the drafter, coding
-    # sessions and every pane stay on the argv road below - and so does a run whose agent did not start over ACP (ACPStartError:
-    # nothing ran), said once in the log. See docs/acp-transport.md.
+    # The ACP road, for the profiles marked for it: every run with hands, on a CLI that speaks the protocol natively or through its
+    # adapter (claude, codex) - there or not at all: its steps are asked for in ACP's permission request, and a command line would run
+    # them outside it. No-tool judgements (triage, the drafter), a stranger's look and every pane stay on the argv road below.
     if _acp_road(profile):
         try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
         except acp_mod.ACPStartError as first:
@@ -2105,10 +2096,8 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
                 logger.info(f'acp: {profile.get("cmd")} did not start ({str(first)[:160]}) - trying once more')
                 try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
                 except acp_mod.ACPStartError as again: e = again
-            if profile.get('held_only'):
-                logger.warning(f"acp: {profile.get('cmd')} did not start twice - {str(e)[:300]}")
-                raise RuntimeError(HELD_ONLY.format(cli=_cli_name(str(profile.get('cmd') or '')).capitalize(), why='')) from e
-            _fell_back(str(profile.get('cmd') or ''), e, trace)
+            logger.warning(f"acp: {profile.get('cmd')} did not start twice - {str(e)[:300]}")
+            raise RuntimeError(HELD_ONLY.format(cli=_cli_name(str(profile.get('cmd') or '')).capitalize(), why='')) from e
     profile = with_cmd(profile, store); name = profile['cmd']
     family = _cli_name(name)
     args = list(profile.get('args') or preset_args(name) or ['-p'])
@@ -2446,7 +2435,7 @@ def warm_cli(profile: dict, resume: str = None, extra_env: dict = None, store=No
     brain, a CLI with no stream-json input): there is nothing to have ready."""
     profile = with_cmd(profile, store); name = profile['cmd']
     args = list(profile.get('args') or preset_args(name) or ['-p'])
-    if profile.get('keep_alive') and _acp_road(profile) and (ok := _warm_acp(profile, resume, extra_env, store, swap)) is not None: return ok
+    if profile.get('keep_alive') and _acp_road(profile): return _warm_acp(profile, resume, extra_env, store, swap)
     if not _keeps(profile, _cli_name(name), args): return False
     from . import clipool
     try: return clipool.warm(profile['keep_alive'], _resolve_cmd(name) + _own_settings(profile, name, args) + _model_args(profile, name),
@@ -2456,8 +2445,7 @@ def warm_cli(profile: dict, resume: str = None, extra_env: dict = None, store=No
 
 def _warm_acp(profile: dict, resume, extra_env, store, swap: bool) -> bool:
     """warm_cli for a kept conversation on the ACP road: its connection opened and its session ready before the first turn - the
-    adapter's start-up (3-5 s, measured) paid while the owner reads. None for a start that fails: warm_cli warms the argv
-    process instead, the one the turn will fall back to."""
+    adapter's start-up (3-5 s, measured) paid while the owner reads. False for a start that fails: the turn tries again itself."""
     from . import clipool
     try:
         name, launch, cwd = profile['cmd'], acp_launch(profile), _long(profile.get('cwd'))
@@ -2466,7 +2454,7 @@ def _warm_acp(profile: dict, resume, extra_env, store, swap: bool) -> bool:
         return clipool.warm_with(profile['keep_alive'], sig, lambda: acp_mod.Conversation(
             _acp_open(name, launch, cwd, env, resume, profile.get('timeout'), lambda *a: None, fresh_if_gone=True, base=base), sig), resume, swap=swap)
     except acp_mod.ACPStartError as e:
-        logger.info(f"acp: {profile['cmd']} not warmed over ACP - {e}"); return None
+        logger.info(f"acp: {profile['cmd']} not warmed over ACP - {e}"); return False
 
 
 def _run_live(profile: dict, name: str, cmd: list, prompt: str, trace, keep: str, resume, cancel, extra_env, spare: bool = False, images=None):

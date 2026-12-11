@@ -51,7 +51,7 @@ kept but emptied can keep a contract green while its meaning goes. Each pass bel
 **Verdict on the plan: NOT YET** - fix §4 (BREAKS), add HIPAA search (BREAKS), and the MISSES of goals 1, 2, 3, 7, 8.
 
 ## Pass 2+ - commits (updated each ~40 min)
-(none past 73b8c48 yet)
+- Check 1 (about 40 min after the plan): no commits past 73b8c48.
 
 ## Final
 (at the end: READY TO MERGE / NOT YET, with the four gates run on the branch head)

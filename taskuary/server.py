@@ -7458,7 +7458,7 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
     # is a few rows a card. A copy, never the cached card; an idea is the Advisor's own row and carries none
     if current:
         from . import rulebook
-        cur = funnel.next_item(store, current, items=funnel.full_items(store))
+        cur = funnel.worn(store, funnel.next_item(store, current, items=funnel.full_items(store)))
         p = {**p, 'current': {**cur, 'recommended': rulebook.recommended(store, cur, unlit=True)} if cur and cur.get('kind') != 'idea' else cur}
     try: walk = railwalk.peek(store, ACTOR, rows=cached['items'])      # ...on the rows this answer carries: a write since is the next read's, never a second build here
     except Exception as e: logger.debug(f'no walk beside the rail: {e}'); walk = None

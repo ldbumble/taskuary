@@ -2212,10 +2212,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const calOn = notDone && !calCard ? detail?.calendar || null : null, calOff = liveSession ? { disabled: true, why: "an agent is working on it" } : {};
   const calVerbs = calMoves(calOn, { accept: () => calAnswer("accept"), decline: () => calAnswer("decline"),
     propose: () => calAnswer("propose"), find: () => calAnswer("schedule") }, { label: btn, hint: btnHint }, calOff);
-  // THE STATUS IN THE HEADER IS THE TASK'S ONE STATUS (railStatus.taskStatus): the same object its rail row and its chat carry, the newest the
-  // server said - nothing of the session, the lane or the draft is read here. A row of his open task that says more than it (an arrival's own
-  // words: a person asked, a meeting - funnel.one_state) is drawn as that row is
-  const status = notDone && rail?.lane && !rail.State?.key ? railStatus(rail, !!pendingReview && cantSend) : taskStatus({ tid: selected, server: taskState1 });
+  // THE STATUS IN THE HEADER IS ITS RAIL ROW'S, BY THE ROW'S OWN FUNCTION (railStatus): a row wearing its task's one status reads the newest
+  // the server said (statusOf), one saying more (an arrival's own words: a person asked, a meeting - funnel.one_state) its own. With no row, or
+  // the task closed, the task's one status. The header read the card's raw lane where it wore no State, "on you" under "you answered" (rule-checks)
+  const status = notDone && rail?.lane ? railStatus(rail, !!pendingReview && cantSend) : taskStatus({ tid: selected, server: taskState1 });
   const continueHere = !liveSession && notDone && (barContinue || (stage !== "agent" && canContinue));
   const ranBefore = !!(report || detail?.transcript);
   // held on where the code is: before any run that is a start waiting, after one it is the agent asking to move the work (wrapup.asks_to_move)

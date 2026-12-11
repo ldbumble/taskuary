@@ -1701,6 +1701,12 @@ def one_state(store, payload: dict, observed=_OBSERVE) -> dict:
     return payload
 
 
+def worn(store, row: dict | None) -> dict | None:
+    """ONE ROW AS THE RAIL DRAWS IT (one_state): the row on the table - the chat's card, the pile's `current` - read off the raw build wore its
+    arrival's lane with no State, the header drawing "on you" under a rail row "you answered" for the same task (rule-checks truth.no_flicker)."""
+    return one_state(store, {'items': [row]})['items'][0] if isinstance(row, dict) else row
+
+
 def _present_one(store, item: dict | None) -> dict | None:
     return present(store, {'items': [item]})['items'][0] if item is not None else None
 

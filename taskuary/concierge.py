@@ -365,7 +365,7 @@ def restore_current(store, tid: int = None) -> dict | None:
     # the first rail after a restart is still being built: the item is shown from its own rows
     if not key.startswith('fyis:') and funnel.cold(store):
         quick = funnel.item_for_key(store, key)
-        if quick: return card_for(quick) | {'presentation_revision': quick.get('presentation_revision')}
+        if quick: return card_for(funnel.worn(store, quick)) | {'presentation_revision': quick.get('presentation_revision')}
     from . import railwalk
     # ...off the rail the walk knows, as the walk's own open reads it; built for its key only where that rail lacks it or a press moved it
     try: item = railwalk.known_item(store, key) or (funnel.batch_item(store, key) if key.startswith('fyis:') else
@@ -379,6 +379,7 @@ def restore_current(store, tid: int = None) -> dict | None:
     # a new line on its thread is being triaged: not drawable THIS moment, still the row the owner is on - back when triage lands
     if not item or item.get('settling'): return None
     if item.get('tid') and (store.get_task(int(item['tid'])) or {}).get('Status') in ('done', 'dropped'): item = item | {'closed': True}
+    item = funnel.worn(store, item)
     card = card_for(item) | {'presentation_revision': item.get('presentation_revision')}
     if item.get('kind') == 'fyis': card['items'] = [card_for(i) for i in item.get('items') or []]   # the handful, entry by entry
     return card
@@ -4437,7 +4438,9 @@ def card_for(item: dict) -> dict:
                                        'danger', 'danger_aim', 'subject',
                                        'presentation_revision', 'order_band', 'processing_id', 'member_ids', 'members', 'aliases', 'unread', 'deferred', 'watching', 'actionable', 'paused', 'closed',
                                        # ...and an FYI row speaking for its email thread: the mails it opens on (processing_unread.fold_fyi_threads)
-                                       'brief_today', 'thread', 'thread_n', 'thread_items')} | ({'dashboard': True} if item.get('dashboard') else {})   # a dashboard's row draws the dashboard
+                                       'brief_today', 'thread', 'thread_n', 'thread_items',
+                                       # ...and the task's one status the rail row wears (funnel.worn): the header draws the row's own
+                                       'State', 'answered', 'chat_done')} | ({'dashboard': True} if item.get('dashboard') else {})   # a dashboard's row draws the dashboard
 
 
 def _fyi_card(item: dict, batch: list, gists: dict) -> tuple:

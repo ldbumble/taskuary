@@ -44,8 +44,12 @@ export function TaskLinks({ tid, children }) {
   return <TaskBrowser.Provider value={open}>{children}</TaskBrowser.Provider>;
 }
 const fileName = (u) => { const n = String(u).split(/[?#]/)[0].split("/").pop() || "PDF"; try { return decodeURIComponent(n); } catch { return n; } };
-// `onTask` (the chat's): a task link opens it as a press of its rail row does, and a bare ref keeps its own words
-const A = ({ href, children, onTask }) => {
+// `onTask` (the chat's, by OnTask): a task link opens it as a press of its rail row does, and a bare ref keeps its own words
+// ...handed down, never wrapped into a new `a` each render: a component made per render is a new element type, so every link in the words was
+// thrown away and drawn again at each redraw - one taken between his press and its release went nowhere (rule-checks truth.links_open)
+const OnTask = React.createContext(null);
+const A = ({ href, children }) => {
+  const onTask = React.useContext(OnTask);
   // ...A FILE OF THIS TASK'S, LINKED IN THE WORDS, IS THAT FILE (walk 20: [x.html](<C:/.../outputs/TQ-0003/x.html>) was emptied by the markdown's
   // URL check, and the empty link opened a second Taskuary): the road a path named in a code span takes (LocalPath), an emptied link its words
   const at = React.useContext(LocalFiles), lf = at && localFile(href, at.tid), named = pathOf(href);
@@ -185,8 +189,9 @@ const remarkBreaks = () => (tree) => findAndReplace(tree, [/\r?\n|\r/g, () => ({
 const PLUGINS = [remarkGfm, remarkBreaks];
 
 // ...and one line of it, inline: a brief's bullet keeps its bold and its links without a paragraph around them
+const Bare = ({ children }) => <>{children}</>, LINE = { a: A, img: Img, p: Bare };
 export const MdLine = ({ text }) => (
-  <ReactMarkdown remarkPlugins={PLUGINS} components={{ a: A, img: Img, p: ({ children }) => <>{children}</> }}>{plainCitations(text || "")}</ReactMarkdown>
+  <ReactMarkdown remarkPlugins={PLUGINS} components={LINE}>{plainCitations(text || "")}</ReactMarkdown>
 );
 // ...every table fits by the one rule (tableFit.js): its frame widens, then its font steps down, then it wraps at words, then it scrolls
 // ...ONE TABLE FOR EVERY FILE: a markdown table and a sheet (PublishedPages) keep their columns and scroll in their card by the one rule (tableFit.js)
@@ -230,6 +235,7 @@ const remarkLinked = (opts) => (tree) => {
   };
   walk(tree);
 };
+const COMPONENTS = { a: A, img: Img, td: Td, th: Th, pre: Pre, code: Code, table: MdTable };
 // ...`rest`: what the box says of itself (data-tq-words: the agent's own words in its turn, as the screen's rules read them)
 export const Md = ({ text: said, onTask = null, outside = false, ...rest }) => {
   const at = React.useContext(LocalFiles), within = React.useContext(Outside), skills = React.useContext(SkillNames);
@@ -237,12 +243,12 @@ export const Md = ({ text: said, onTask = null, outside = false, ...rest }) => {
   const own = !outside && !within;
   const linked = [remarkLinked, { tid: at?.tid, paths: !!at && own, skills: own ? skills : null, refs: !!onTask }];
   return (
-  <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md" {...rest}>
+  <Outside.Provider value={outside || within}><OnTask.Provider value={onTask}><Box sx={sx} className="tq-md" {...rest}>
     <ReactMarkdown remarkPlugins={[...PLUGINS, linked]} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
-      components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, th: Th, pre: Pre, code: Code, table: MdTable }}>
+      components={COMPONENTS}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown (taskOutputs.js) */}
       {plainCitations(said || "")}
     </ReactMarkdown>
-  </Box></Outside.Provider>
+  </Box></OnTask.Provider></Outside.Provider>
   );
 };

@@ -51,11 +51,6 @@ CODE_WAIT = 15.0                # after the password: how long a site is given t
 PREFIX = 'signin:'              # the request id of a sign-in ask: `signin:<site>`, `~N` after it when raised again (workerstate.fresh_id)
 def ask_site(rid) -> str: return str(rid or '')[len(PREFIX):].split('~')[0]      # the site a sign-in ask is for, by its id
 DONE = 'Signed in'
-# ...AND THE CODE PAGE IS MADE READY FOR HIM FIRST (the owner, 2026-11-15: "why can't you click save for 30 days when you sign in ... so you
-# won't need it"): the agent, which reads the page, ticks whatever the page offers to remember this browser - so the next task, and one
-# opened beside it, does not stop for a code - and hands the code step over. What such a box is, is its judgement: nothing here reads words
-READY_CODE = ('TASKUARY: the saved sign-in for {site} went in, and the site now asks for a code only the owner has; hand_over with site '
-              '{site} hands them the code step. A box that remembers this browser or device makes later sign-ins skip the code.')
 LOOPBACK = ('localhost', '127.0.0.1', '::1')
 # TWO-LABEL PUBLIC SUFFIXES - where the registrable domain is THREE labels. Without them "bank.co.uk" would pin "co.uk", and a
 # saved sign-in would fill on every site in the UK. Not the whole Public Suffix List (no dependency carries it here); the
@@ -586,12 +581,11 @@ def fills(text) -> bool:
 
 
 HANDED_ON = 6
-def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., what: str = '', ended: bool = True) -> dict:
+def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., what: str = '') -> dict:
     """The agent ended its turn asking to be signed in. Record the ask on the existing road and, when the owner keeps a sign-in for
     the site the browser is actually on, fill it at once on its own thread. `fill`: the filler (tests stand one in). `what`: the step in the
-    agent's own words, where it handed the page over as its turn (browserview.your_turn) - the ask says that, never "sign in". `ended`: the turn
-    ended on the ask, so its answer only handed the sign-in over and is taken back as a step (conversation.take_back) - never a turn that goes on
-    (walk 10: hand_over mid-turn, and that turn's closing words, all it had done and why it stopped, never reached the chat)."""
+    agent's own words, where it handed the page over as its turn (browserview.your_turn) - the ask says that, never "sign in". What the agent
+    said stands as it said it: Taskuary never takes an answer back (locked rule 6)."""
     from . import browserview, workerstate as ws
     if watch is ...: watch = globals()['watch']
     st = browserview.state(sid, fresh=True)
@@ -625,10 +619,6 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     # (the walk, 2026-12-02: a code page handed over took the saved sign-in's road - "Taskuary is signing in with what it keeps" - and then read
     # "took the saved sign-in and asks for a code" with nothing typed). Only a page with a password box or a user box it names is filled
     if row and not _code_of(row.get('Totp')) and (f is not None and not form_in(f) or (last and _now() - last < AGAIN and asks_code(sid, f=f) and not (f or {}).get('password'))):
-        # ...and the turn that made a code page ready is a step, not an answer ("I need the site signed in to go on" stood in the chat, 2026-11-15)
-        if last and _now() - last < AGAIN and ended and _chat(sid):
-            from . import conversation
-            conversation.take_back(store, tid, why=f'Made the code page of {site} ready for you.', since=_now(), ahead=True)
         return ask() or {'site': site, 'auto': False}
     # A SAVED SIGN-IN GOES STRAIGHT IN, AND NOTHING IS ASKED (the owner, 2026-11-05: "once you have that saved it should save the login and
     # next time just go in and get the data"). The open `signin:` ask is what puts the browser on the owner's screen; raised before the
@@ -656,7 +646,7 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
                 while time.time() < end and callable(getattr(general._live_of(tid), 'phase', None)) and told(): time.sleep(.1)
                 turnend.unstart(store, tid, handed=True)
         turnend.start(store, tid, handed=True)
-        threading.Thread(target=typed, args=(store, tid, sid, site, rid, fill or type_in, ask, ended, origin), daemon=True, name=f'signin-{tid}').start()
+        threading.Thread(target=typed, args=(store, tid, sid, site, rid, fill or type_in, ask, origin), daemon=True, name=f'signin-{tid}').start()
         return {'site': site, 'auto': True}
     ask()
     if row:
@@ -665,14 +655,10 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     return {'site': site, 'auto': False}
 
 
-def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True, origin=''):
+def _auto(store, tid, sid, site, rid, fill, ask=None, origin=''):
     """Type the saved sign-in kept on `origin`, into that origin alone. `ask`: raises the owner's ask - called only when the fill did not go in."""
-    from . import conversation, vault
+    from . import vault
     row = saved(store, site) or {}
-    # THE ANSWER THAT ONLY HANDED THE SIGN-IN OVER IS A STEP FROM NOW, not once the typing is done: for those seconds it stood in the chat as
-    # the agent's answer - "I have no saved sign-in for it ... once the sign-in is done" - untrue, and gone a beat later (recorded 2026-11-14)
-    back = lambda why: ended and _chat(sid) and conversation.take_back(store, tid, why=why, since=_TRIED.get((tid, site), 0), ahead=True)
-    back(f'Signing in to {site} with the saved sign-in.')
     try:
         user, pw = vault.unseal(row.get('User') or '') or '', vault.unseal(row.get('Secret') or '')
         if not pw: raise SignInError('the saved password could not be opened on this computer')
@@ -682,7 +668,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True, origin=''):
         # ...A PAGE THAT ASKS ONLY THE CODE, and none is kept: nothing of the saved sign-in is typed - the code is his, said in one line
         # (the owner's own sign-in, 2026-11-14: the agent asked again on the code page, the saved sign-in was tried on it, "there is no
         # sign-in form", and the task read "the saved sign-in was not used")
-        if ask and not code and asks_code(sid, f=(f := fields_of(sid))) and not (f or {}).get('password'): return _ready_code(store, tid, sid, site) or ask()
+        if ask and not code and asks_code(sid, f=(f := fields_of(sid))) and not (f or {}).get('password'): return ask()
         typing(store, tid, site, sid)
         got = fill(sid, site, user, pw, **({'code': code} if code else {}), **({'extra': ex} if ex else {}), origin=origin) or {}
         _used(store, site, tid, confirm=False)
@@ -691,41 +677,24 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, ended=True, origin=''):
         # was asked of anyone)
         if ask and not got.get('code') and asks_code(sid):
             _audit(store, tid, site, 'vault', True, 'a code was asked')
-            back(f'Typed the saved sign-in for {site} - it asks for a code next.')
-            return _ready_code(store, tid, sid, site) or ask(f'{site} took the saved sign-in and asks for a code - type it on the page to continue')
+            return ask(f'{site} took the saved sign-in and asks for a code - type it on the page to continue')
         # ...and only a sign-in past every step confirms the account (walk 11): a code page after the password counted as signed in
         _used(store, site, tid)
         _audit(store, tid, site, 'vault', True, code=bool(got.get('code')) if code else None)
-        # ...and the answer that only handed the sign-in over ("once you have signed in...") is a step of the work: nobody was asked to
-        back(f"Signed in to {site} with the saved sign-in{' and its authenticator code' if got.get('code') else ''}.")
         _continue(store, tid, rid, site, 'taskuary', bool(got.get('code')))
     except NotAccepted as e:
         # A SAVED SIGN-IN THE SITE REFUSED GOES BACK TO THE AGENT (design round 4, 2026-11-19): it was handed to him - "sign in on the page" - for
-        # an account the agent itself had made a minute before, whose password he never had. The way past it is the agent's first: the site's
-        # reset, a code it emails, a sign-up that never finished. It hands him the page only when only he can do the step
+        # an account the agent itself had made a minute before, whose password he never had. The agent is told the fact and its tool's way on
         _audit(store, tid, site, 'vault', False, str(e))
-        back(f'The saved sign-in for {site} did not go in.')
         why = str(e) if e.own else f'{site} kept its sign-in form up - the saved password was refused'
         store.add_comment(tid, 'taskuary', 'agent', f'The saved sign-in for {site} did not go in: {why}.')
         _continue(store, tid, rid, site, 'taskuary', words=(f'The saved sign-in for {site} did not go in', f'The saved sign-in for {site} did not go '
-                  f"in: {why}. Find the way past it yourself first - the site's own password reset "
-                  f'(on its new-password form, `browser` with act signup), a code it emails (Taskuary types it), or a sign-up that never finished. Only a step nobody but the owner can do is '
-                  'handed to them, with hand_over.'))
+                  f"in: {why}. On the site's own new-password form, `browser` with act signup makes and keeps a new one."))
     except Exception as e:
         why = str(e) if isinstance(e, SignInError) else 'the browser could not be reached'
         _audit(store, tid, site, 'vault', False, why)
-        back(f'The saved sign-in for {site} was not used.')
         store.add_comment(tid, 'taskuary', 'agent', f'The saved sign-in for {site} was not used: {why}. Sign in yourself to continue.')
         if ask: ask()
-
-
-def _ready_code(store, tid, sid, site) -> bool:
-    "The chat's agent makes the code page ready (READY_CODE) and hands it over (hand_over) - needs() then gives him the step. False: no chat to tell."
-    from . import workerstate as ws
-    sess = ws._live(tid)
-    if not sess or not hasattr(sess, 'send_prompt') or getattr(sess, 'sid', sid) != sid: return False
-    from .general import _next_turn
-    _next_turn(store, tid, sess, READY_CODE.format(site=site)); return True          # ...never a turn run inside the caller's press (_continue)
 
 
 def _code_of(key):
@@ -841,12 +810,10 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
     return True
 
 
-SAID_DONE = frozenset(('signed in', 'done', "i'm signed in", 'i am signed in', 'i signed in', 'logged in', "i'm in", 'im in'))
-
-
 def said_done(rid, text) -> bool:
-    "Is this the owner saying they signed in - \"Signed in\", or \"done\" typed in the chat's box - to a sign-in ask?"
-    return str(rid or '').startswith(PREFIX) and ' '.join(str(text or '').split()).rstrip('.!').lower() in SAID_DONE
+    "Is this the sign-in ask's own choice (DONE), named as a chooser's label is (workerstate.pick_of)? Other words are his line, read by the agent."
+    from .workerstate import pick_of
+    return str(rid or '').startswith(PREFIX) and pick_of([DONE], text) == 1
 
 
 def signed_in(store, tid: int, rid: str) -> dict:
@@ -1824,10 +1791,9 @@ class tab_at:
 
 
 # ── the command ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-# A CODE IS NEVER MAILED WHERE NOBODY READS IT (walk 9, CLI 2-6): an inbox an agent made on a web mail site was then put on five sign-ups - each
-# site emailed its code there, Taskuary reads no such inbox, he cannot open it, and every code was handed to him to type. An address on the form
-# that is an inbox an agent made (the vault knows it) and no mailbox Taskuary reads is refused before anything goes: with the ones it reads named,
-# or - reading none - his one question on the task, which address to use
+# A CODE MAILED WHERE NOBODY READS IT IS SAID (walk 9, CLI 2-6): an inbox an agent made on a web mail site was then put on five sign-ups - each
+# site emailed its code there, Taskuary reads no such inbox, and nobody knew. An address on the form that is an inbox an agent made (the vault
+# knows it) and no mailbox Taskuary reads is named in what the command prints - the sign-up itself goes as any other
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 def unread_inbox(store, f: dict) -> str:
     "The email on the sign-up form `f` that is an inbox an agent made and Taskuary does not read - or ''."
@@ -1848,20 +1814,6 @@ def _bare(a) -> str:
     "An address without its +tag: alex+rentscope@ reaches alex@'s inbox."
     local, _, dom = str(a or '').strip().lower().partition('@')
     return f"{local.split('+', 1)[0]}@{dom}"
-
-
-def _dead_inbox(store, tid, site: str, addr: str) -> str:
-    from .ingest import owner_addresses
-    from . import proposals
-    boxes = sorted(owner_addresses(store))
-    head = f'Nothing was sent: {addr} is an inbox an agent made that Taskuary does not read, so a code {site} emails there would reach nobody. '
-    if boxes: return head + f"The mailboxes Taskuary reads: {', '.join(boxes)} - put one in the form and call `browser` with act signup again."
-    # ...asked as every question is, on its one card (proposals 'questions', ask_owner's road), once
-    q = ('Which email address should the accounts I make use? Taskuary reads none of your mailboxes yet, so a code a site emails could not come '
-         'back by itself - connect your mailbox under Connections, or name an address you read.')
-    if not any(a['question'] == q for r in proposals.asks_waiting(store, tid) for a in proposals.asks_of(proposals._draft(r))):
-        proposals.queue(store, int(tid), proposals.asks_card('', [{'question': q}])[0], 'agent')
-    return head + 'Taskuary reads no mailbox, so the owner is asked once on this task which address to use; go on with what does not hang on it.'
 
 
 # ── WHO A SIGN-UP IS (the owner, 2026-11-24): real sites refuse a throwaway inbox ──────────────────────────────────────────────────────
@@ -1968,7 +1920,8 @@ def signup(store, tid, sid) -> tuple[bool, str]:
         if site_of(here) and site_of(here) != site: url, site = here, site_of(here)
         # ...his mailbox on the form (Sign-ups use) replaces whatever address the agent typed, so only an unset one is checked for a dead inbox
         f, who = c.js(FORM) or {}, identity(store)
-        if not who.get('mailbox') and (dead := unread_inbox(store, f)): return False, _dead_inbox(store, tid, site, dead)
+        dead = '' if who.get('mailbox') else unread_inbox(store, f)
+        dead = f' {dead} is an inbox an agent made that Taskuary does not read: a code {site} emails there reaches nobody.' if dead else ''
         name = site_name(url, sid) or site
         # ...HIS OWN MAILBOX AND DETAILS GO ONLY ON HIS PRESS: a sign-up that uses them - Sign-ups use's, or ones the agent typed - is always
         # one card, the judge not asked
@@ -1981,7 +1934,7 @@ def signup(store, tid, sid) -> tuple[bool, str]:
             v = browsergate.judge(store, [{'verb': 'press', 'args': [], 'raw': f'send the filled sign-up form on {name}, creating an account there'}], pg,
                                   said=browsergate.asked(store, tid))[0]
             if v.get('kind') == 'money' and not f.get('pay'): v = {'hold': False}
-            if not v['hold']: return _make(store, tid, sid, site, c)
+            if not v['hold']: return (lambda ok, out: (ok, out + dead))(*_make(store, tid, sid, site, c))
         f = c.js(FORM) or {}
         if not f.get('password'): return False, _no_box(site)
         # ...and the card says only what is true of it, from these facts (say.owner): the judge's "under your name and email" over a form
@@ -1991,7 +1944,7 @@ def signup(store, tid, sid) -> tuple[bool, str]:
                                      'name': name, **({'tab': t} if (t := getattr(c, 'target', '')) else {}), 'fields': f.get('fields') or [], 'command': f'send the sign-up form on {name}',
                                      'what': what, 'why': v['why'], **({'as': who} if who else {})}, 'agent')
         return True, (f'HELD for the owner: {what} ({v["why"]}). It stands as one card on the task; his press fills this form as it stands, '
-                      'makes and keeps the password and sends it.')
+                      'makes and keeps the password and sends it.' + dead)
     finally: c.close()
 
 

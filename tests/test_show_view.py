@@ -329,18 +329,24 @@ class TheTool(unittest.TestCase):
         self.assertTrue(err, text); self.assertIn('Nothing was shown in his chat', text)
         self.assertEqual(len(views()), 1)
 
-    def test_a_file_outside_the_agents_folders_is_never_read(self):
+    def test_a_file_in_his_checkout_is_shown_and_one_the_read_gate_keeps_out_is_not(self):
+        """The audit (show drew only outputs, scratch and temp): a screenshot in his checkout or on his Desktop was refused though the agent
+        may read it and attach it. show judges a file as attach does (readgate); Taskuary's own folder is still never read."""
+        import shutil, tempfile
         from pathlib import Path
         from taskuary import config
-        secret = config.home().parent / 'outside-scratch.png'
-        secret.write_bytes(PNG + b'not yours')
-        with mock.patch.object(agenttools, '_show_roots', lambda: [(config.home() / 'scratch').resolve()]):
-            text, err = tool(self.tid, 'show', files=[str(secret)])
-        self.assertTrue(err); self.assertIn("only a file in your task's outputs folder", text)
-        self.assertFalse([a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown'])
+        repo = Path(tempfile.mkdtemp(prefix='.show-checkout-', dir=Path(__file__).resolve().parent))
+        self.addCleanup(shutil.rmtree, repo, True)
+        (repo / 'shot.png').write_bytes(PNG + b'the login page')
+        text, err = tool(self.tid, 'show', files=[str(repo / 'shot.png')])
+        self.assertFalse(err, text); self.assertIn('shot.png', text.split(agenttools.FILES_MARK)[1])
+        secret = config.home() / 'outside-scratch.png'
+        secret.write_bytes(PNG + b'not yours'); self.addCleanup(secret.unlink, True)
+        text, err = tool(self.tid, 'show', files=[str(secret)])
+        self.assertTrue(err); self.assertIn('outside-scratch.png', text); self.assertNotIn(agenttools.FILES_MARK, text)
+        self.assertEqual([a['Name'] for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown'], ['shot.png'])
         text, err = tool(self.tid, 'show')
         self.assertTrue(err); self.assertIn('give `files`', text)
-
 
 if __name__ == '__main__': unittest.main()
 
@@ -352,7 +358,6 @@ def test_every_show_tool_carries_the_one_sentence_on_showing_what_it_makes():
     from taskuary import selfclose
     assert selfclose.SHOW_WHAT in agenttools.TOOLS['show'][1], 'the tool a CLI session is handed'
     assert selfclose.SHOW_WHAT in agenttools.rpc({'id': 1, 'method': 'initialize'}, None)['result']['instructions'], 'what a CLI session is told'
-    assert selfclose.SHOW_WHAT in selfclose.SHOW_LINE, 'the line a chat with no tool reads'
 
 
 def test_a_query_saved_as_a_file_is_shown_as_text_by_its_bytes():
@@ -485,8 +490,12 @@ def test_a_path_without_its_root_is_read_in_the_tasks_own_folders():
     for name in ('sample-invoice.png', f'outputs/{task_ref(tid)}/sample-invoice.png'):
         said = agenttools.show_files(s, tid, [name])
         assert 'only a file in' not in said and 'no such file' not in said, (name, said)
-    try: agenttools.show_files(s, tid, ['../../../../../../etc/hosts']); raise AssertionError('a path climbing out is never read')
-    except ValueError as e: assert 'only a file in' in str(e) or 'no such file' in str(e), e
+    # ...and one climbing out to Taskuary's own folder is what the read gate keeps out, as attach does
+    from taskuary import config
+    (config.home() / 'kept.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'\0' * 32)
+    try: agenttools.show_files(s, tid, ['../../../../kept.png']); raise AssertionError('a path climbing out to Taskuary\'s own is never read')
+    except ValueError as e: assert 'kept.png' in str(e) and agenttools.FILES_MARK not in str(e), e
+    finally: (config.home() / 'kept.png').unlink(missing_ok=True)
 
 
 def test_a_file_shown_comes_back_as_what_it_reads():
@@ -608,15 +617,15 @@ def test_one_show_call_is_one_set_of_rows_at_its_step_in_the_order_handed_each_w
 
 def test_a_file_of_the_tasks_folder_shown_is_drawn_as_that_file_never_a_copy_beside_it():
     """The owner, 2026-11-27: a GIF written and shown in a turn at work "and the whole page flickered" - drawn as a copy, then swapped for the
-    file. A file of the task's folder is its folder row in the call's answer, with no copy kept; one from the scratch folder is a kept copy."""
+    file. A file of the task's folder is its folder row in the call's answer, with no copy kept; one from its work folder is a kept copy."""
     import shutil, tempfile
     from pathlib import Path
-    from taskuary import config, outputs
+    from taskuary import outputs
     s = MemoryStore(); tid = s.create_task({'Title': 'Slow down the dancing GIF', 'Kind': 'general'}, 'owner')
     out = outputs.folder(tid); shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True, exist_ok=True)
     gif = b'GIF89a' + bytes([0x40, 1, 0x20, 1]) + b'\0' * 16
     (out / 'dance-slow.gif').write_bytes(gif)
-    scratch = Path(tempfile.mkdtemp(dir=config.home() / 'scratch')); (scratch / 'before.gif').write_bytes(gif)
+    scratch = Path(tempfile.mkdtemp(dir=outputs.work_folder(tid))); (scratch / 'before.gif').write_bytes(gif)
     try:
         said = agenttools.show_files(s, tid, [str(out / 'dance-slow.gif'), str(scratch / 'before.gif')])
         got = json.loads(said.partition(agenttools.FILES_MARK)[2])
@@ -825,3 +834,17 @@ def test_words_given_with_a_view_whose_type_does_not_draw_them_stand_under_it():
     assert [e['type'] for e in json.loads(twice.split(viewspec.MARK, 1)[1])['elements'].values()] == ['list']
     one = json.loads(viewspec.shown({'type': 'table', 'label': 'Quotes', 'rows': [{'Vendor': 'Trainly'}]}).split(viewspec.MARK, 1)[1])
     assert [e['type'] for e in one['elements'].values()] == ['table']
+
+
+def test_a_file_in_his_own_folders_is_shown_where_the_read_gate_lets_its_agent_read_it():
+    """show drew only files in Taskuary's scratch or the temp folder: a chart the agent made in his repo, or a picture on his Desktop, was
+    refused as "outside", though the same agent could read and attach it. What it may read is the read gate's to say, as attach's is."""
+    import os, shutil, tempfile
+    from pathlib import Path
+    s = MemoryStore(); tid = s.create_task({'Title': 'Chart the quarter', 'Kind': 'general'}, 'owner')
+    home = Path(tempfile.mkdtemp(dir=os.path.expanduser('~')))                # never under temp: his own folder
+    try:
+        (home / 'quarter.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'\0' * 32)
+        said = agenttools.show_files(s, tid, [str(home / 'quarter.png')])
+        assert agenttools.FILES_MARK in said and 'quarter.png' in said, said
+    finally: shutil.rmtree(home, ignore_errors=True)

@@ -190,19 +190,19 @@ def test_many_pushes_in_one_task_ask_once_and_his_yes_stands_for_that_repo_and_b
     assert len(_cards(s, tid)) == 2
 
 
-def test_his_dismiss_is_told_to_the_agent_not_asked_again_until_he_writes(tmp_path):
-    from taskuary.general import USER_TYPE
+def test_his_dismiss_is_told_to_the_agent_once_as_his_and_the_same_step_called_again_is_a_new_card(tmp_path):
+    """His no is told to the agent once, as his (locked rule 3). The same step called again is a new card he may dismiss again - never a
+    refusal in his name until he writes (the adversary's finding: a second "since he wrote" road vetoed a new ask)."""
+    from taskuary import events
     s, tid = _world('read')
     _held(s, tid, 'git push origin main', str(tmp_path))
     [p] = _cards(s, tid)
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
-    with mock.patch('taskuary.spawn.run', side_effect=_Git()), mock.patch.object(shellgate, '_tell'): shellgate.declined(s, tid, p)
+    with mock.patch('taskuary.spawn.run', side_effect=_Git()): shellgate.declined(s, tid, p)
     s.decide_review(rv['ReviewId'], 'rejected', None, 'owner', 'dismissed')
     again = _held(s, tid, 'git push origin main', str(tmp_path))['hookSpecificOutput']['permissionDecisionReason']
-    assert 'dismissed this same step' in again and len(_cards(s, tid)) == 1
-    s.add_comment(tid, 'owner', USER_TYPE, 'Go ahead and push it after all.')
-    _held(s, tid, 'git push origin main', str(tmp_path))
-    assert len(_cards(s, tid)) == 2                        # he wrote again: it may be put to him again
+    assert 'Taskuary held this' in again and 'dismissed' not in again and len(_cards(s, tid)) == 2, again
+    assert events.take(s, tid)[0].count('The owner did not approve it') == 1
 
 
 def test_his_yes_stands_for_the_exact_line_not_for_another_amount_number_or_repo(tmp_path):
@@ -412,3 +412,16 @@ def test_the_launcher_runs_his_own_client_where_the_server_says_the_line_is_his_
         assert gate.main([str(tmp_path / 'gate'), 'psql', '-h', 'db.example', '-c', 'select 1']) == 0
     assert [[os.path.normcase(ran[0][0]), *ran[0][1:]]] == [[os.path.normcase(str(exe)), '-h', 'db.example', '-c', 'select 1']]
     assert 'psql' in gate.gated() and 'mysql' in gate.gated()
+
+
+def test_a_code_host_steps_kind_is_its_keys_line_never_the_words_he_is_shown(monkeypatch):
+    """One table (scopes.CODE_HOST): each act's words, the Authority its trust needs and its kind in his rulebook. The kind was matched back
+    from the display words (a set of phrases in shellgate): reword what a merge reads as on its card and it stopped being a ship."""
+    from taskuary import scopes
+    kinds = lambda cmd: [(a['kind'], a.get('host_act')) for a in shellgate._outward(cmd)]
+    assert kinds('gh pr merge 12') == [('ship', 'github_pr_merge')] and kinds('gh issue delete 3 --yes') == [('destroy_repo', 'github_issue_delete')]
+    assert kinds('gh secret set TOKEN -b x') == [('dangerous_system', 'github_secret')] and kinds('gh pr create --fill') == [('post', 'github_pr')]
+    assert kinds('npm publish') == [('ship', None)] and kinds('git push origin main')[0][0] == 'ship'
+    for key, said in (('github_pr_merge', 'land a pull request'), ('github_issue_delete', 'remove an issue for good')):
+        monkeypatch.setitem(scopes.CODE_HOST, key, (said, *scopes.CODE_HOST[key][1:]))
+    assert kinds('gh pr merge 12') == [('ship', 'github_pr_merge')] and kinds('gh issue delete 3 --yes') == [('destroy_repo', 'github_issue_delete')]

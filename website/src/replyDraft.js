@@ -1,9 +1,7 @@
 // A REPLY IS THE TASK'S AGENT'S (the owner, 2026-11-27: "side model should never work in agent canvas"): Reply, Redraft and Draft with AI
 // are his ask to that agent (server.open_reply) - it writes the reply and raises its card. Nothing here drafts.
-import { withSignature } from "./signature.js";
-
-// The owner's own edit always stands; the filed draft shows under it otherwise.
-export const boxText = ({ text, draft, drafting, signature }) => text ?? (drafting && !draft ? "" : withSignature(draft, signature));
+// The owner's own edit always stands; the filed draft, exactly as proposed, shows otherwise (nothing put on or cut: rule 11).
+export const boxText = ({ text, draft, drafting }) => text ?? (drafting && !draft ? "" : String(draft || ""));
 
 // A NEW DRAFT FILED UNDER AN OPEN CARD IS SHOWN (2026-11-04): the owner's edit was kept only for the draft it was made on when the card was
 // drawn again - a card left open kept its edit over every draft after it, and an emptied box stayed empty under "✓ Rewritten". What the box

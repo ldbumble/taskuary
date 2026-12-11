@@ -10,6 +10,7 @@ agent_reply, the close-out redirect) reads draft kinds, so a slot can never be m
 """
 import json
 import re
+from . import card as cards
 from .card import UNSENT, sent as card_sent
 from email.utils import parseaddr
 from .timewords import plural
@@ -147,8 +148,9 @@ def drop(store, tid: int, slot_id: str, actor: str) -> bool:
     chat, heard by the task's agent with their next one (general.PRESSES) - drafted or not, by who it was to."""
     hit = next((i for i in all_(store, tid) if i['id'] == slot_id), None)
     if not hit: return False
+    from . import verdicts
     rv = store.get_review(hit['rid']) if hit.get('rid') else None
-    if rv and rv.get('Status') == 'pending': store.decide_review(rv['ReviewId'], 'rejected', None, actor, DROPPED)
+    if rv and rv.get('Status') == 'pending': verdicts.settle(store, rv['ReviewId'], 'rejected', None, actor, DROPPED)
     mark(store, tid, slot_id, done=True, actor=actor)
     # ...one drafted is said by its card, "Not sent - you said don't send" (general.presses: a card's own act), never a line under the next card too
     store.audit('task', tid, 'slot_dropped', actor, detail={'to': hit['out'].get('name') or hit['out'].get('to'), 'kind': hit['out'].get('kind') or 'email',
@@ -203,7 +205,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     # ask what should i reply?"): nothing is filed, and the agent is told its two ways on
     if not text: return {'ok': False, 'why': NO_WORDS}
     from .wrapup import blank_why, theirs
-    if agent != 'owner' and (why := blank_why(text, store)): return {'ok': False, 'why': why}       # a blank left to fill is no letter (wrapup.blanks)
+    facts = [blank_why(text, store)] if agent != 'owner' else []
     mailbox = str(mailbox or '').strip()
     if mailbox:
         if channel != 'email': return {'ok': False, 'why': f'{channel} has no From - only an email leaves from a mailbox'}
@@ -249,35 +251,23 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         if channel == 'email' and '@' in to and not is_address(to):
             return {'ok': False, 'why': f"{to} is not an email address - `to` is a list of them, one to an entry. Nothing was drafted."}
     want = ' '.join(str(to or '').split()).casefold()
-    if channel == 'email' and agent != 'owner' and (no := theirs(store, tid, to=want)): return no
-    # A GUESS WHERE HIS MAIL KNOWS THE COMPANY IS NOT MADE (the owner, 2026-11-17: an email to a made-up address at a bank bounced while the
-    # bank's contact had written three months before - "give it tool to search emails"): refused before anything stands, with the people at
-    # that company his mail knows, so the agent drafts to one of them or asks him. A company his mail never saw still takes a marked guess
-    # ...and one his mail knows is no guess, whatever the agent called it: it was refused for the others at its company, itself unlisted
-    # ...AND NEVER A GO-BETWEEN (a walk, 2026-11-18): refused a guessed accounts-payable mailbox, told "draft to the one this is for", the
-    # agent sent the payment note to the colleague who had shared a vendor sheet, "as the route to AP". Who it is for, or the one question
+    facts += [theirs(store, tid, to=want)] if channel == 'email' and agent != 'owner' else []
+    # AN ADDRESS HIS MAIL DOES NOT KNOW IS RAISED AS A MARKED GUESS, WHAT HIS MAIL DOES KNOW SAID ON ITS CARD (a fact, never a refusal): the person
+    # whose name the address spells writing from another one (structure, never meaning), or who writes from its company
     if channel == 'email' and agent != 'owner':
         from .people import at_domain, said_by_owner
         his = said_by_owner(store, tid)
-        # ...EVERY ADDRESS ON IT, called a guess or not (walk 5, 2026-11-22: the agent wrote "I guessed her address" in its answer and passed none as
-        # guessed - gail.moreno@ stood on a Send card 20 seconds after Gail wrote from gail@): one his mail never saw, at a company it knows
-        # - is refused where that PERSON writes from another address: their name is the address's own words (structure, never meaning)
-        for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc, *bcc]) if '@' in a and a not in guessed and a not in his]:
-            known = at_domain(store, g.rpartition('@')[2])
-            if g in {a.lower() for a, _ in known}: continue
-            local = set(re.findall(r'[a-z]+', g.partition('@')[0]))
-            same = next(((a, n) for a, n in known if n and (ws := set(re.findall(r'[a-z]+', n.lower()))) and len(ws) > 1 and ws <= local), None)
-            if same: return {'ok': False, 'why': f"{g} is in none of the owner's mail, and {same[1]} writes from {same[0]} - draft to that address, "
-                                                  'or ask the owner in one question if this is someone else. Nothing was drafted.'}
         for g in [a for a in dict.fromkeys(guessed) if '@' in a]:
             if g in his: guessed = [a for a in guessed if a != g]; continue        # ...an address he gave is no guess (people.owner_lines)
             known = at_domain(store, g.rpartition('@')[2])
             if g in {a.lower() for a, _ in known}: guessed = [a for a in guessed if a != g]; continue
-            if known: return {'ok': False, 'why': f"{g} is your guess, and the owner's mail knows {g.rpartition('@')[2]}: "
-                                                    + ', '.join(f'{a} ({n})' if n else a for a, n in known[:5])
-                                                    + ' - draft to one of them only where their mail shows this is theirs (search_messages and '
-                                                      'person tell you who each is), never one as a go-between; else ask the owner in one '
-                                                      f'question with {g} as the answer you recommend. Nothing was drafted.'}
+            if known: facts.append(', '.join(f'{n} <{a}>' if n else a for a, n in known[:5]) + f" write{'s' if len(known) == 1 else ''} from {g.rpartition('@')[2]}")
+        for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc, *bcc]) if '@' in a and a not in guessed and a not in his]:
+            known = at_domain(store, g.rpartition('@')[2])
+            if g in {a.lower() for a, _ in known}: continue
+            local = set(re.findall(r'[a-z]+', g.partition('@')[0]))
+            if same := next(((a, n) for a, n in known if n and (ws := set(re.findall(r'[a-z]+', n.lower()))) and len(ws) > 1 and ws <= local), None):
+                guessed.append(g); unlisted.append(g); facts.append(f'{same[1]} writes from {same[0]}')
         # ...AND ONE IN NONE OF HIS RECORDS IS A GUESS, WHATEVER THE AGENT CALLED IT (walk 34: a sales@ address at a company his mail never saw
         # stood on a Send card as plain as a real one): the card marks it, and the agent is told it is in none of his mail or contacts
         for g in [a for a in dict.fromkeys([*str(to or '').lower().split(', '), *cc, *bcc]) if '@' in a and a not in guessed and a not in his]:
@@ -344,17 +334,16 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     # him - his version is closed as replaced with his words on it, the agent's letter is a new card, and the agent is told what he had left
     his, stands = '', False
     if rv and rv.get('Status') == 'pending' and agent != 'owner':
-        from . import wrapup
+        from . import verdicts, wrapup
         from .store import his_words
         # ...only where the agent wrote OTHER words (the owner, 2026-11-26): the same letter saved again is no rewrite - his version stands
-        from .signatures import agent_signed
         # ...NOR THE SAME WORDS TO SOMEONE ELSE, UNDER ANOTHER SUBJECT OR WITH ANOTHER FILE (wrapup.his_hand, repoints - red team round 6): that is
         # another letter too, and one he has put his hand to that this save leaves as it is stands whole, its envelope not written again
-        same = wrapup._words(rv.get('DraftText')) == wrapup._words(agent_signed(store, rv, text) or text) and not wrapup.repoints(rv, json.loads(deliver), carries)
+        same = wrapup._words(rv.get('DraftText')) == wrapup._words(text) and not wrapup.repoints(rv, json.loads(deliver), carries)
         mine = wrapup.his_hand(store, rv)
         his, stands = '' if same else his_words(rv), mine and same
         if (mine and not same) or wrapup._turn_after(store, tid, rv):
-            store.decide_review(rv['ReviewId'], 'closed_unsent', his or None, agent, note=wrapup.REPLACED); rv = stands = None
+            verdicts.settle(store, rv['ReviewId'], 'closed_unsent', his or None, agent, note=wrapup.REPLACED); rv = stands = None
     # ...THE CARD IS FILED WHOLE, ITS ROW AND ITS WORDS ONE WRITE (the black-box spec, 2026-12-10: a press that read the row between the two
     # found a card that waited with no words, and was answered "there is no draft to send" - his press lost, its call held for good)
     with store.one_write():
@@ -367,12 +356,9 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
             mark(store, tid, hit['id'], rid=rid, actor=f'agent:{agent}')
         was = str((store.get_review(rid) or {}).get('Reason') or '')
         if (agent != 'owner' and guessed) or found or missing or GUESSED in was or NEEDS in was: store.update_review_reason(rid, with_guess(was, guessed, missing))
-        if agent != 'owner':                          # the agent's sign-off off, the saved block on once (signatures.agent_signed)
-            from .signatures import agent_signed
-            text = agent_signed(store, store.get_review(rid), text) or text
         store.update_review_draft(rid, text, None, by=f'agent:{agent}')
     from .outbound import leaves_from
-    return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
+    return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **cards.fact(store, rid, *facts), **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
             **({'from': sent_from} if (sent_from := leaves_from(store, store.get_review(rid) or {})) else {}),
             **({'to_missing': to_missing(missing)} if missing else {}), **({'replaced_the_owners_version': his} if his else {}), **moves_said(store, tid, move, box),
             **({'not_on_record': f"{', '.join(unlisted)}: not in the owner's mail or contacts - the card marks it a guess for him to check before Send"}
@@ -394,10 +380,9 @@ NEW_SLOT = 'new'                 # the old `slot` of a second letter to someone 
 
 
 def _same(store, rv: dict, text: str, agent: str) -> bool:
-    "Is `text` the letter card `rv` already holds - its words as the agent's signing leaves them?"
+    "Is `text` the letter card `rv` already holds?"
     from . import wrapup
-    from .signatures import agent_signed
-    return wrapup._words(rv.get('DraftText')) == wrapup._words(text if agent == 'owner' else agent_signed(store, rv, text) or text)
+    return wrapup._words(rv.get('DraftText')) == wrapup._words(text)
 
 
 # A ROUTINE'S OWN EMAIL GOES (the owner, 2026-11-17: "routines should send on their own too" - approval is only for what answers input from

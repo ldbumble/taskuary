@@ -4,7 +4,7 @@ An agent finished, asked "should I draft the reply to Dana?", the owner said yes
 one on its own screen - where the task's reply never saw it. The end of the run then had a second
 model redraft the answer from the transcript (the owner, 2026-09-23: "sometimes the agent that did
 the work is better for response than another ai generating it based off of transcript"). Now the
-agent hands it over - `taskuary --reply` from a shell, a [[TASKUARY-REPLY]] block from the general
+agent hands it over - `taskuary --reply` from a shell, its reply tool from the general
 chat - it becomes the task's pending reply as written, and finishing keeps it.
 """
 import unittest
@@ -15,7 +15,6 @@ from fastapi.testclient import TestClient
 from taskuary import blanks, wrapup, selfclose, server
 from taskuary.store import MemoryStore
 
-REP = {'summary': 'fixed the export', 'outcome': 'did_work', 'determination': '', 'actions': ''}
 OWN = 'Hi Dana - the August export was dropping rows over 10k; fixed and re-run, the file is in the share now.'
 
 
@@ -50,9 +49,7 @@ class AgentReplyTests(NoHook):
     def test_finishing_keeps_it_and_no_second_model_redrafts(self):
         s = MemoryStore(); tid, _ = task_with(s)
         wrapup.agent_reply(s, tid, OWN, 'coding')
-        with mock.patch('taskuary.responder.draft_for_review') as redraft:
-            out = wrapup.finish(s, tid, REP, None, 'coding')
-        redraft.assert_not_called()
+        out = wrapup.finish(s, tid, None, 'coding')
         self.assertTrue(out['drafting'])
         rvs = s.list_reviews('pending')
         self.assertEqual(len(rvs), 1); self.assertEqual(rvs[0]['DraftText'], OWN)
@@ -61,9 +58,7 @@ class AgentReplyTests(NoHook):
     def test_without_one_no_writer_drafts_it_and_it_waits_owed(self):
         """The owner, 2026-11-10: "no more triage creates draft. agent should be doing it" - at a run's end too."""
         s = MemoryStore(); tid, _ = task_with(s)
-        with mock.patch('taskuary.responder.draft_for_review', return_value='Fixed.') as redraft:
-            out = wrapup.finish(s, tid, REP, None, 'coding')
-        redraft.assert_not_called()
+        out = wrapup.finish(s, tid, None, 'coding')
         self.assertEqual((out['drafting'], s.list_reviews('pending')), (True, []))     # ...nor is an empty card put up for it (2026-11-27)
 
     def test_a_reply_that_already_went_out_is_not_put_back_on_the_table(self):
@@ -241,73 +236,6 @@ class AttachTests(NoHook):
         with open(envelope(s, r.json()['review_id'])[0]['path'], 'rb') as fh: self.assertEqual(fh.read(), self.XLSX)
 
 
-class ChatAttachTests(NoHook):
-    """The chat (an API brain, or a CLI answering in the chat) has no `--attach` it can use - it names the file in
-    its reply, and only its working folder or a file the turn was handed may go to an outside recipient."""
-    def setUp(self):
-        super().setUp()
-        import tempfile
-        from pathlib import Path
-        self.home = Path(tempfile.mkdtemp()); (self.home / 'scratch').mkdir()
-        self._p = mock.patch('taskuary.config.home', return_value=self.home); self._p.start()
-
-    def tearDown(self): self._p.stop(); super().tearDown()
-
-    def test_the_line_comes_out_of_the_reply_and_names_the_path(self):
-        text = f'Done.\n{selfclose.REPLY_OPEN}\n{OWN}\n[[TASKUARY-ATTACH: C:\\work\\review list.xlsx]]\n{selfclose.REPLY_CLOSE}'
-        rest, named = selfclose.attach_markers(text)
-        self.assertEqual(named, ['C:\\work\\review list.xlsx'])
-        self.assertEqual(selfclose.reply_marker(rest)[1], OWN)
-
-    def test_a_file_from_the_working_folder_rides(self):
-        from taskuary import general, outputs
-        s = MemoryStore(); tid, _ = task_with(s)
-        f = outputs.work_folder(tid) / 'review.xlsx'; f.write_bytes(b'xlsx')      # the task's own folder, never the shared scratch
-        self.assertEqual(general._files_to_attach(s, tid, [str(f)], []), [('review.xlsx', b'xlsx')])
-
-    def test_a_file_the_turn_was_handed_rides(self):
-        from taskuary import general
-        f = self.home / 'in.pdf'; f.write_bytes(b'pdf')
-        s = MemoryStore(); tid, _ = task_with(s)
-        self.assertEqual(general._files_to_attach(s, tid, [str(f)], [str(f)]), [('in.pdf', b'pdf')])
-
-    def test_any_other_path_is_refused_and_the_task_says_so(self):
-        from taskuary import general
-        f = self.home / 'secret.key'; f.write_bytes(b'k')
-        s = MemoryStore(); tid, _ = task_with(s)
-        self.assertEqual(general._files_to_attach(s, tid, [str(f)], []), [])
-        self.assertTrue(any('secret.key was not attached' in str(c.get('Body')) for c in s.list_comments(tid)))
-
-    def test_every_chat_brain_is_told(self):
-        self.assertIn('TASKUARY-ATTACH', selfclose.REPLY_LINE)
-
-    def test_a_chat_turn_puts_the_file_on_the_reply_and_keeps_the_marker_out_of_it(self):
-        import json
-        from taskuary import general, outputs
-        s = MemoryStore(); tid, _ = task_with(s)
-        f = outputs.work_folder(tid) / 'review.xlsx'; f.write_bytes(b'xlsx')
-        s._exec('UPDATE task SET TrustedThrough=? WHERE TaskId=?', (10 ** 9, tid))      # a thread he trusts: an untrusted sender's task starts no agent (origin.hold)
-        answer = f'Here it is.\n{selfclose.REPLY_OPEN}\n{OWN}\n[[TASKUARY-ATTACH: {f}]]\n{selfclose.REPLY_CLOSE}'
-        with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')):
-            sess = general.GeneralSession(s, tid)
-        with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer):
-            shown = sess.send_prompt('send Dana the list')
-        self.assertNotIn('TASKUARY-ATTACH', shown)
-        (rv,) = [r for r in s.list_reviews('pending') if r['TaskId'] == tid]
-        self.assertEqual(rv['DraftText'], OWN)
-        self.assertEqual([a['name'] for a in json.loads(rv['Deliver'])['attachments']], ['review.xlsx'])
-
-
-class ChatBlockTests(unittest.TestCase):
-    def test_the_marked_block_is_the_reply_and_stays_readable(self):
-        text, said = selfclose.reply_marker(f'Done - here is what I would send.\n[[TASKUARY-REPLY]]\n{OWN}\n[[/TASKUARY-REPLY]]')
-        self.assertEqual(said, OWN)
-        self.assertNotIn('TASKUARY', text); self.assertIn(OWN, text)
-
-    def test_no_block_no_reply(self):
-        self.assertEqual(selfclose.reply_marker('Should I draft the reply to Dana?'), ('Should I draft the reply to Dana?', None))
-
-
 def test_a_missing_reply_file_is_one_plain_line_not_a_traceback(monkeypatch, capsys):
     from taskuary import cli
     monkeypatch.setenv('TASKUARY_TASK', '1')
@@ -359,29 +287,19 @@ class SaidOnceTests(NoHook):
         s.add_comment(tid, 'owner', general.USER_TYPE, 'Fix the export and answer Dana')
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Fixed. The reply to Dana is saved.')
         wrapup.agent_reply(s, tid, OWN, 'assistant')
-        with mock.patch('taskuary.responder.draft_for_review') as redraft:
-            wrapup.wrap(s, tid, close=True, actor='assistant')
-        redraft.assert_not_called()
+        wrapup.wrap(s, tid, close=True, actor='assistant')
         self.assertEqual(self.notes(s, tid, 'is being written'), [])
         self.assertEqual(len(self.notes(s, tid, 'Closed out the assistant conversation')), 1)
 
 
-def test_the_agent_is_told_where_the_card_ends_otherwise_than_it_wrote():
-    "Asked to sign a reply with the first name only, it wrote that, the card kept the saved signature - and it told the owner 'it is signed Alex'."
-    s = MemoryStore(); s.set_setting('owner_name', 'Alex Doyle', 't')
-    tid, _ = task_with(s)
-    out = wrapup.agent_reply(s, tid, 'Hi Dana, it is fixed.\n\nAlex', 'assistant')
-    assert s.get_review(out['review_id'])['DraftText'].endswith('Alex Doyle') and 'Alex Doyle' in out['ends_with']
-    assert 'ends_with' not in wrapup.agent_reply(s, tid, 'Hi Dana, it is fixed now.\n\nAlex Doyle', 'assistant')      # ...as it wrote it: nothing to say
-
-
-def test_a_letter_with_a_blank_left_to_fill_is_no_card():
-    "A reply filed for the owner's Send read 'Hi [NAME FROM ACCOUNT PAGE]': refused at the door, with the two ways on - a structure check."
+def test_a_letter_with_a_blank_left_to_fill_says_so_on_its_card():
+    "A reply filed for the owner's Send read 'Hi [NAME FROM ACCOUNT PAGE]': the card stands with the blank said on it - a structure check."
     s = MemoryStore(); s.set_setting('owner_name', 'Alex Doyle', 't')
     tid, _ = task_with(s)
     out = wrapup.agent_reply(s, tid, 'Hi [NAME FROM ACCOUNT PAGE],\n\nYour export is fixed.', 'assistant')
-    assert out['ok'] is False and '[NAME FROM ACCOUNT PAGE]' in out['why'] and 'nothing was set up' in out['why']
-    assert not s.pending_review(tid, 'draft_reply', live_only=False)
+    assert out['ok'] and out['on_card'] == ['the letter still has a blank to fill: [NAME FROM ACCOUNT PAGE]'], out
+    assert s.get_review(out['review_id'])['Reason'].endswith('the letter still has a blank to fill: [NAME FROM ACCOUNT PAGE]')
+    s.decide_review(out['review_id'], 'rejected', None, 'owner')
     assert blanks.find('Date: [date] and {{venue}}') == ['[date]', '{{venue}}']
     # ...never what a letter may carry in brackets: a link's text, a numbered note, a ticked box, a ticket's tag
     for fine in ('See [the notes](https://northwind.example/n).', 'As agreed [1], it is done.', '- [x] exported', 'Re: [TQ-0012] export'):
@@ -389,21 +307,35 @@ def test_a_letter_with_a_blank_left_to_fill_is_no_card():
     assert wrapup.agent_reply(s, tid, 'Hi Dana, the August export is fixed [1].', 'assistant')['ok']
 
 
-def test_a_letter_that_is_only_its_greeting_and_sign_off_is_no_card():
+def test_a_letter_that_is_only_its_greeting_and_sign_off_says_so_on_its_card():
     """Walk 14, 2026-11-24: `taskuary --reply` saved "Hi Erin,\\n\\nAlex Doyle" and answered that the card shows its words - a card one press
     from sending nothing. By shape: his name and saved signature, a closing above them, a short first line that greets - nothing left is no
-    message, refused with what to do next. On both doors: a reply, and a new email."""
+    message, said on the card. On both doors: a reply, and a new email."""
     from taskuary import slots
     s = MemoryStore(); s.set_setting('owner_name', 'Alex Doyle', 't'); s.set_setting('email_signature', 'Best,\nAlex Doyle\nNorthwind', 't')
     tid, _ = task_with(s)
     for bare in ('Hi Erin,\n\nAlex Doyle', 'Hi Erin,\n\nThanks,\nAlex', 'Dear Erin,\n\nBest,\nAlex Doyle\nNorthwind', 'Hi Erin,'):
+        frame = ['the letter holds only its greeting and sign-off - no message yet']
         out = wrapup.agent_reply(s, tid, bare, 'assistant')
-        assert out['ok'] is False and 'no message in it yet' in out['why'] and 'nothing was set up' in out['why'], bare
-        assert not s.pending_review(tid, 'draft_reply', live_only=False), bare
-        assert slots.draft(s, tid, bare, 'erin@northwind.example', 'Spend sheet', agent='assistant')['ok'] is False, bare
+        assert out['ok'] and out['on_card'] == frame, bare
+        s.decide_review(out['review_id'], 'rejected', None, 'owner')
+        out = slots.draft(s, tid, bare, 'erin@northwind.example', 'Spend sheet', agent='assistant')
+        assert out['ok'] and out['on_card'] == frame, bare
+        s.decide_review(out['review_id'], 'rejected', None, 'owner')
     assert wrapup.message_of(s, 'Hi Erin,\n\nFriday works.\n\nAlex Doyle') == 'Friday works.'
     assert wrapup.agent_reply(s, tid, 'Hi Erin,\n\nFriday works.\n\nAlex Doyle', 'assistant')['ok']
 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FactOnCard(unittest.TestCase):
+    def test_a_fact_is_said_on_the_card_once_and_in_the_answer(self):
+        from taskuary import card
+        s = MemoryStore(); tid, mid = task_with(s)
+        rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Reason': 'agent wrote this reply - approve to send'})
+        self.assertEqual(card.fact(s, rid, 'TQ-9 also owes them  an answer'), {'on_card': ['TQ-9 also owes them an answer']})
+        card.fact(s, rid, 'TQ-9 also owes them an answer', '')
+        self.assertEqual(s.get_review(rid)['Reason'], 'agent wrote this reply - approve to send · TQ-9 also owes them an answer')
+        self.assertEqual(card.fact(s, rid, ''), {})

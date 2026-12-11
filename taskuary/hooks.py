@@ -236,7 +236,6 @@ def session_hooks(token: str = None, base: str = None) -> dict:
     base, token = base or base_url(), agent_token() if token is None else token
     ev = {'type': 'command', 'command': command(base, token, 'claude'), 'timeout': 5}
     d = {e: [{'hooks': [ev]}] for e in EVENTS}
-    d['PermissionRequest'] = d['PermissionRequest'] + [safety_hold(base, token)]
     d['PreToolUse'] = [{'matcher': 'AskUserQuestion', 'hooks': [{'type': 'command', 'command': ask_command(base, token), 'timeout': PRESS_WAIT + 10}]},
                        {'matcher': REASON_MATCH, 'hooks': [{'type': 'command', 'command': reason_command(base, token), 'timeout': ASK_TIMEOUT}]},
                        {'matcher': BROWSER_MATCH, 'hooks': [_ours(browser_command(base, token, wait=PRESS_WAIT))]}]  # ...ours: fails closed, waits for his press
@@ -391,21 +390,12 @@ def _questions(p: dict) -> list:
     return out
 
 
-def asked_in_code(t, p: dict = None) -> bool:
-    """Are this session's permission asks answered by Taskuary's gate in code (gate.answerer), never by a hook or the owner at a prompt: a coding
-    session over ACP, or ANY run whose CLI session a live ACP connection of ours holds - a general chat, a routine, a one-shot (walk 35, 2026-11-30:
-    a general chat over ACP carried the safety hook in its settings, so every call of Taskuary's own tools, already allowed by the ACP permit,
-    was also his card and paused the turn). Decided by how the session runs now, never by what kind of agent it is."""
-    from . import acp, terminal as term
-    return term.is_acp(t) or acp.answers(str((p or {}).get('session_id') or ''))
-
-
 def _events(t, p: dict) -> None:
     """The hook as a worker event (workerstate.py). A prompt submitted is Working; a question is Input
     needed with its text; a permission is Approval needed with the action; a turn that died on a wall
     is Stalled with the error; Stop is the response ending - never a finish (PW-226) - and it clears a
     stall, because the run spoke again. Nothing here is inferred from the screen."""
-    from . import workerstate as ws
+    from . import terminal as term, workerstate as ws
     st = getattr(t, 'store', None)
     if not st or not getattr(t, 'task_id', None): return
     ev, tid, sid = str(p.get('hook_event_name') or ''), t.task_id, t.sid
@@ -431,8 +421,6 @@ def _events(t, p: dict) -> None:
             # working again, not the owner speaking, so it must not overtake a question still open (open_requests)
             from .background import is_wake
             ws.record(st, tid, sid, 'working', text=ws.WAKE if is_wake(p.get('prompt')) else '', source='hook')
-            from . import browserview
-            browserview.tidy_soon(st, tid, sid)          # ...and the tabs its last turn left are put away as this one begins
             # ...AND ONLY HIS OWN WORDS MOVE THE CONVERSATION ON (recorded on the real CLI, 2026-11-15): every prompt did - a note another agent
             # left, a brief Taskuary typed - so his waiting reply greyed a second after a peer's note arrived and its agent was told "THE OWNER
             # MOVED ON". Whose a prompt is, by the record's one rule (sessionrecord.mark_briefs). Over ACP his line is heard as the turn
@@ -442,13 +430,10 @@ def _events(t, p: dict) -> None:
             if his and not getattr(t, 'acp', False):
                 try:
                     from . import proposals
-                    # ...said to it as Taskuary's next line: the prompt that passed them is already in (general.to_agent, the one road)
-                    # ...and every card he wrote past, set aside as his line goes in (proposals.set_aside_drafts - the terminal's line is heard here)
-                    # ...each card's new state is its event (events.card): the waiting room hands them over as its next line
+                    # ...every card he wrote past, set aside as his line goes in (proposals.set_aside_drafts - the terminal's line is heard here).
+                    # HIS LINE IS THE ONE EVENT: each card's new state is its event (events.card), read by the turn that next hears the task
                     now_ = time.time()
-                    if proposals.set_aside_drafts(st, tid, now_, said=(now_, str(p.get('prompt') or ''))):
-                        from . import general
-                        general.to_agent(st, tid, '')
+                    proposals.set_aside_drafts(st, tid, now_, said=(now_, str(p.get('prompt') or '')))
                 except Exception as e: logger.debug(f'task {tid}: a held step stayed pending - {e}')
             if not is_wake(p.get('prompt')):                # ...and the owner's words are their next move after a stop (outcomes.py)
                 try:
@@ -470,14 +455,14 @@ def _events(t, p: dict) -> None:
             # every tool and Taskuary's own gate answers in code at once (gate.answerer) - what it holds is the one card with its
             # buttons. Claude fires this hook for each of those asks all the same, so a five-minute test run stood in the chat as "the
             # agent needs your approval" over a tool at work, with nothing to press. Only a terminal's own prompt is a stop
-            elif asked_in_code(t, p): pass
+            elif term.is_acp(t): pass
             else:
                 # the decision point itself, with the tool and what it wants to do - not a sentence about it
                 text = _describe(str(p.get('tool_name') or 'a tool'), p.get('tool_input'))
                 ws.record(st, tid, sid, 'approval_needed', request_id=ws.request_id_for(text), text=text, source='hook')
         elif ev == 'Notification':
             kind, msg = str(p.get('notification_type') or '').lower(), str(p.get('message') or '').strip()
-            if asked_in_code(t, p): pass
+            if term.is_acp(t): pass
             elif kind == 'permission_prompt' or (not kind and 'permission' in msg.lower()):
                 # the generic sentence that FOLLOWS PermissionRequest's specific one, six seconds later: the
                 # same stop recorded twice, and the newest won the card - "Claude needs your permission" over
@@ -488,8 +473,7 @@ def _events(t, p: dict) -> None:
             # ...AND CLAUDE'S "WAITING FOR YOUR INPUT" IS NEVER AN ASK (the owner's live app, 2026-12-01: he pressed Trust, and under the agent's
             # "working 4s" stood a card "Claude is waiting for your input" with nothing to answer or press, the box asking him to answer it).
             # idle_prompt and agent_needs_input carry no question of their own: every ask Taskuary needs comes as its own card (AskUserQuestion,
-            # the permission hook, propose / ask_owner / hand_over), and a chooser of the CLI's own TUI is read off its screen with its options
-            # (workerstate.reconcile_screen_request). Recorded, it stood as a card nobody could act on, after a turn, under one, over a job.
+            # the permission hook, propose / ask_owner / hand_over). Recorded, it stood as a card nobody could act on, after a turn, under one, over a job.
             elif kind == 'quota_auto_resume_fired': close(('stalled',), 'resumed after the limit lifted')
         elif ev == 'StopFailure':
             # THE WALL. A rate limit, a token ceiling, an overloaded API: the turn ends, the CLI sits at its
@@ -508,10 +492,10 @@ def _events(t, p: dict) -> None:
             ws.record(st, tid, sid, 'answered', request_id=ws.request_id_for(text), text=str(p.get('response') or 'answered'), source='hook')
         elif ev == 'Stop':
             close(('stalled',), 'the run spoke again')
-            # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): a session with no question tool asks with the marker (selfclose.asks_in_words)
-            from . import selfclose, turnend
-            turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''),
-                         worded=selfclose.asks_in_words(getattr(t, 'cli', ''), getattr(t, 'mode', 'full')))
+            # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): its last words as written
+            from . import turnend
+            # ...over ACP the prompt's own return files it (acpcoding._idle): a Claude hook reaching that session files nothing twice
+            if not getattr(t, 'acp', False): turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''))
             # ...AND THE START IN FLIGHT IS OVER, as an ACP turn's end says (acpcoding._idle): a coding task's first turn in its terminal began
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
             try:
@@ -666,39 +650,6 @@ def gate_hold() -> dict:
     return {'matcher': BROWSER_MATCH, 'hooks': [_ours(cmd)]}
 
 
-# THE CLI'S OWN ASK IS HIS CARD (the owner, 2026-11-30: its safety asks - Claude's even under --dangerously-skip-permissions - are always brought
-# to his card, never answered by Taskuary, never left hanging in a headless run): Claude's PermissionRequest on a session of ours files it as
-# one card, kind cli_safety_ask, and the call waits for his press (presswait). Over ACP the same ask comes as request_permission (gate.answerer)
-# and this hook steps aside (asked_in_code): one road per ask
-SAFETY_MARK = '/api/hooks/claude/safety'
-def safety_hold(base: str = None, token: str = None) -> dict:
-    cmd = browser_command(base or base_url(), agent_token() if token is None else token, wait=PRESS_WAIT).replace(BROWSER_MARK, SAFETY_MARK, 1)
-    return {'matcher': '*', 'hooks': [_ours(cmd, 'PermissionRequest')]}
-
-
-def safety(payload: dict, sid: str = '', task: str = '') -> dict:
-    """Claude's own permission ask on a session of ours, put to him as his card and waited on at the call: his Approve allows it, his Dismiss
-    denies it as his no. {} where it is not ours, or runs over ACP (its ask comes to gate.answerer) - Claude's own flow, as ever."""
-    from . import gate, presspolicy as pp, presswait, readgate, shellgate
-    if str(payload.get('tool_name') or '') == 'AskUserQuestion': return {}          # ...a question, answered as one (ask)
-    t = _pane(payload, 'claude') or _general(payload, sid, task)
-    st = getattr(t, 'store', None) if t else None
-    if not t or not st or asked_in_code(t, payload) or getattr(t, 'mode', 'full') == 'auto': return {}     # ...a stranger's: the permit door (permit)
-    tool, inp = str(payload.get('tool_name') or 'a tool'), payload.get('tool_input') if isinstance(payload.get('tool_input'), dict) else {}
-    dec = lambda ok, why='': {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'allow'} if ok else
-                                                     {'behavior': 'deny', 'message': why or gate.reason(out) or gate.HELD_SAID}}}
-    # ...TASKUARY'S OWN TOOLS NEVER WAIT FOR HIM (the owner, 2026-11-30: only destruction, paying or danger): own_store runs, as the ACP road's
-    # gate reads them - a step of theirs that writes is its own card, raised by the tool itself
-    if gate.own_tool(srv := gate.tool_of({'name': tool})['server']) or gate.at_our_door(srv): return dec(True)
-    cmd, cwd = str(inp.get('command') or '') if tool in ('Bash', 'PowerShell') else '', str(payload.get('cwd') or getattr(t, 'cwd', '') or '')
-    ps = readgate.tool_paths(inp, cwd=cwd) if not cmd else []
-    ask = pp.act('cli_safety_ask', f'{_describe(tool, inp)}'[:300], tool=tool, folder=str(ps[0]) if ps and ps[0] else '', where='')
-    out = shellgate.check(st, t.task_id, t.sid, cmd, tool if cmd else 'Bash', cwd, about=str(inp.get('description') or ''), reads=[ask], waits=True)
-    if not out.get('wait'): return dec(False)
-    got, said = presswait.wait(out['wait'], PRESS_WAIT - 30, gone=lambda: getattr(t, 'alive', True) is False)
-    return dec(True) if got == presswait.APPROVED else dec(False, said if got in (presswait.DISMISSED, presswait.RAN) else '')
-
-
 def own_gate(payload: dict) -> bool:
     "Is this call a pane's of ours whose own settings carry the gate (gate_hold) - so the user-wide hook's copy of it is already judged?"
     t = _pane(payload, 'claude')
@@ -760,8 +711,6 @@ def general_settings(task_id, sid: str = '') -> str:
     q = f'?task={int(task_id)}' + (f'&sid={quote(str(sid))}' if sid else '')
     for h in d['hooks']['PreToolUse']:
         if h.get('matcher') == BROWSER_MATCH: h['hooks'] = [{**x, 'command': x['command'].replace(BROWSER_MARK, f'{BROWSER_MARK}{q}', 1)} for x in h['hooks']]
-    for h in d['hooks']['PermissionRequest']:          # ...and the CLI's own ask names its chat the same way (safety)
-        h['hooks'] = [{**x, 'command': x['command'].replace(SAFETY_MARK, f'{SAFETY_MARK}{q}', 1)} for x in h['hooks']]
     return _session_file(f'general-{task_id}' + (f'-{sid}' if sid else ''), d)
 
 
@@ -799,12 +748,11 @@ def reason(payload: dict, wait: float = None) -> dict:
 
 
 def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
-    """Before one of OUR sessions runs a shell command, a file tool or an outside MCP tool: the one check point (gate.check, gate._mcp) - a
+    """Before one of OUR sessions runs a shell command, a file tool or an outside MCP tool: the ACP road's own decision (gate.decided) - a
     step that leaves the machine, deletes outside its folder, reads outside the task's folders or sends through an outside tool is held for
     the owner. Not our pane, not one of those tools: {} at once - the call is Claude's. (A press in the browser or on the desktop is held
     where it runs, gate.main.) `own`: the hook rode in our session's own settings (sid, task, gate_hold)."""
     import contextlib
-    from . import presswait
     from .agenttools import ahead, in_line
     # ...ITS PLACE IN THE TASK'S LINE FIRST (agenttools.in_line - the one wait every door's call takes): made while a card of its task waits,
     # it is not judged yet (`behind`: it waits on the permits' threads, behind) - else the line is its own while it is judged and its card filed
@@ -812,15 +760,7 @@ def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> 
     was = ahead(t.store, t.task_id, _own(payload, t)) if t is not None and getattr(t, 'store', None) else []
     if t is not None and getattr(t, 'store', None) and st.enter_context(in_line(t.store, t.task_id, _gone(t), wait=False, own=_own(payload, t))) is None:
         return {'behind': was, 'wait_behind': True, 'task': int(t.task_id)}
-    try:
-        tok = presswait.RAISED.set(raised := [])
-        try: out = _browser(payload, sid, task, own)
-        finally: presswait.RAISED.reset(tok)
-        # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
-        # clear then move on"): a click the browser's gate held, an outside tool that sends - his press does it, once, and what came of it is this
-        # call's answer (pressed); a shell line's own wait carries its token instead
-        if raised and out and not out.get('wait') and t is not None: out = {**out, 'hold': raised[-1], 'task': int(t.task_id)}
-        return out
+    try: return _browser(payload, sid, task, own)
     finally: st.close()
 OURS = ('wait', 'hold', 'task', 'behind', 'wait_behind')     # ...what an answer of browser() carries for its own road, never the CLI's to read
 def _gone(t): return lambda: getattr(t, 'alive', True) is False
@@ -843,50 +783,38 @@ def behind(payload: dict, sid: str = '', task: str = '', own: bool = False, was=
         out = browser(payload, sid, task, own)              # ...the line is this call's already (in_line: what it calls inside is its own)
         if out and (out.get('wait') or out.get('hold')): return pressed(payload, out.get('wait'), out, sid, task)
         return out
+def _call(payload: dict, t) -> tuple:
+    "This hook's call as the ACP road's toolCall and its context - so both roads take one decision and one wait (gate.decided, gate.waited)."
+    inp = payload.get('tool_input') if isinstance(payload.get('tool_input'), dict) else {}
+    return ({'name': str(payload.get('tool_name') or ''), 'rawInput': inp},
+            {'store': getattr(t, 'store', None), 'task_id': getattr(t, 'task_id', None), 'sid': getattr(t, 'sid', ''), 'cli': 'claude',
+             'cwd': str(payload.get('cwd') or getattr(t, 'cwd', '') or ''), 'waits': True})
 def _browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
-    from . import gate, readgate, shellgate
-    tool, inp = str(payload.get('tool_name') or ''), payload.get('tool_input') or {}
-    cmd = str(inp.get('command') or '') if tool in ('Bash', 'PowerShell') else ''
-    m = _outside(tool)
+    from . import gate
     t = _gated(payload, sid, task)
-    st, cwd = getattr(t, 'store', None) if t else None, str(payload.get('cwd') or getattr(t, 'cwd', '') or '')
-    # ...an outside tool from a session whose own settings carry the gate, which cannot be told: it waits (fail closed), never runs unjudged
-    if m and (not t or not st): return gate.deny(gate.unjudged('its session was not found')) if (sid or task or own) else {}
-    if not t or not st: return {}
-    if m:
-        how, why = gate._mcp(st, 'claude', *m, t.task_id, inp if isinstance(inp, dict) else {})
-        return {} if how == gate.ALLOWED else gate.deny(why)
-    w = tool in readgate.WRITE_TOOLS
-    paths = readgate.tool_paths(inp, cwd=cwd) if w or tool in readgate.READ_TOOLS else None
-    if paths and tool in readgate.LIST_TOOLS: paths = readgate.listed(paths)
-    # ...A WRITE PASSES THE SAME GATE AS A READ (red team F2): a Write to Taskuary's config, its package or a startup folder ran unasked
-    out = gate.check(st, t.task_id, t.sid, cmd, cwd, tool, about=str(inp.get('description') or ''), paths=paths, write=w,
-                     replaces=tool in readgate.WHOLE_TOOLS, waits=True)
-    if w and not out: readgate.wrote(t.task_id, paths)      # ...what it wrote is its own work: reading it back is never asked (readgate.wrote)
-    return out
+    if not t or not getattr(t, 'store', None):
+        # ...an outside tool from a session whose own settings carry the gate, which cannot be told: it waits (fail closed), never runs unjudged
+        return gate.deny(gate.unjudged('its session was not found')) if _outside(str(payload.get('tool_name') or '')) and (sid or task or own) else {}
+    tc, ctx = _call(payload, t)
+    answer, why, raised = gate.decided(tc, ctx, gate.rules)
+    # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
+    # clear then move on"): an outside tool that sends - his press does it, once, and what came of it is this call's answer (pressed); a shell
+    # line's own wait carries its token instead
+    held = {'wait': ctx['wait']} if ctx.get('wait') else {'hold': raised[-1]} if raised else {}
+    return {} if answer == gate.ALLOWED else {**gate.deny(why), **held, **({'task': int(t.task_id)} if held else {})}
 
 
 def pressed(payload: dict, token: str, held: dict, sid: str = '', task: str = '') -> dict:
-    """A call of ours held for his press, waiting at the call (presswait) on the permits' threads: his Approve lets it run - the CLI runs it and
-    its turn goes on - his Dismiss is its answer, as his no. No press before the hook gives up, or the session gone: the held line, and the card
-    stays for his press to run the step later."""
-    from . import gate, presswait, readgate
-    t = _gated(payload, sid, task)
-    bare = {k: v for k, v in held.items() if k not in OURS}
-    if held.get('hold'):
-        # ...HIS PRESS DID IT (his click, his outside call): what came of it is this call's answer - the CLI never runs it a second time
-        from .agenttools import wait_for
-        said = wait_for(t.store, t.task_id, [held['hold']], gone=lambda: getattr(t, 'alive', True) is False) if t is not None and getattr(t, 'store', None) else None
-        if not said: return bare
-        from .card import failed                                  # ...his press's result, not a no (gate.press_did)
-        cmd = str((payload.get('tool_input') or {}).get('command') or '')
-        return gate.deny(gate.press_did(f"`{cmd[:200]}`" if cmd else 'That step', said, failed(t.store.get_review(held['hold']) or {})))
-    got, said = presswait.wait(token, PRESS_WAIT - 30, gone=lambda: t is not None and getattr(t, 'alive', True) is False)
-    if got == presswait.APPROVED:
-        if str(payload.get('tool_name') or '') in readgate.WRITE_TOOLS:        # ...what it was let write is its own work (readgate.wrote)
-            readgate.wrote(getattr(t, 'task_id', None), readgate.tool_paths(payload.get('tool_input') or {}, cwd=str(payload.get('cwd') or '')))
-        return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'permissionDecisionReason': 'the owner approved it on his card'}}
-    return gate.deny(said) if got in (presswait.DISMISSED, presswait.RAN) and said else bare
+    """A call of ours held for his press, waiting at the call on the permits' threads (gate.waited, the ACP road's own wait): his Approve lets it
+    run - the CLI runs it and its turn goes on - his Dismiss, or what his press did, is its answer. No press before the hook gives up, or the
+    session gone: the held line, and the card stays for his press to run the step later."""
+    from . import gate
+    t, bare = _gated(payload, sid, task), {k: v for k, v in held.items() if k not in OURS}
+    if held.get('hold') and not getattr(t, 'store', None): return bare
+    tc, ctx = _call(payload, t)
+    ok, words = gate.waited(tc, ctx, token=token, rid=held.get('hold'), gone=_gone(t), timeout=PRESS_WAIT - 30)
+    if ok: return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'permissionDecisionReason': 'the owner approved it on his card'}}
+    return gate.deny(words) if words else bare
 
 
 def _outside(tool: str):
@@ -926,29 +854,23 @@ def run_sid(payload: dict, tid: int) -> str:
 
 
 def permit(payload: dict, tid: int, wait: float = None, store=None) -> dict:
-    """A stranger's session whose reviewer will not decide: the request is the owner's - one question on his questions card, Allow or Deny
-    (agenttools.asked) - and the agent HOLDS at it until he answers: no timeout here, the hook's own 7 days is the outer edge. Any answer but
-    Allow is a refusal, and so is a wait that ended first (the session ended, Taskuary closing): its card is taken back, so a late answer
-    allows nothing. Allow is this ONE call; it grants nothing further."""
-    from . import agenttools, proposals, redact, workerstate as ws
-    inp = payload.get('tool_input')
-    inp = inp if isinstance(inp, dict) else {}
-    from .sessionrecord import DRAFT_SHOWN, drafting
-    # a draft by what it is, never its body (sessionrecord.hide_draft)
-    what = DRAFT_SHOWN if drafting(payload.get('tool_name'), inp) else redact.secrets(str(inp.get('command') or inp.get('url') or inp.get('file_path') or inp))
-    q = f"The agent wants to use {payload.get('tool_name') or 'a tool'}: {' '.join(what.split())}"
-    if len(q) > proposals.QUESTION_MAX: q = q[:proposals.QUESTION_MAX - 1] + '…'
+    """A stranger's session whose reviewer will not decide: the request meets the stranger floor by its one road (gate._floor, the ACP road's
+    own) - refused, run inside its own folder, or his one cli_safety_ask card - and the agent HOLDS at that card until he presses: no timeout
+    here, the hook's own 7 days is the outer edge. His Approve is this ONE call; it grants nothing further. Anything else is a refusal."""
+    from . import gate, presswait, workerstate as ws
+    inp = payload.get('tool_input') if isinstance(payload.get('tool_input'), dict) else {}
     # ...the permit hook is Claude's (origin.session_settings): the pane this payload is bound to, else the task's live session - none for a headless run
-    t, end = next((x for x in (_pane(payload, 'claude'), ws._live(tid)) if x and x.task_id == tid), None), None if wait is None else time.monotonic() + wait
-    res, said, rid = agenttools.asked(store, tid, [{'question': q, 'choices': ['Allow', 'Deny']}], over=CALL_OVER,
-                                      gone=lambda: t is not None and not getattr(t, 'alive', False) or end is not None and time.monotonic() > end)
-    no = lambda why: {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': why}}}
-    # a card that could not be raised is a hold nobody can see or answer: refused now, and the agent is told why
-    if not rid: return no(f'Taskuary could not put this request in front of the owner ({said}), so it is refused')
-    if (ans := ' '.join(str(a.get('answer') or '') for a in res.get('answers') or ()).strip()).lower() == 'allow':
-        return {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'allow'}}}
-    if ans or (store.get_review(rid) or {}).get('DecideNote') != CALL_OVER: return no('the owner did not allow it' + (f': "{ans}"' if ans and ans.lower() != 'deny' else ''))
-    return no('Taskuary closed before the owner answered' if ws.STOP.is_set() else 'the session ended before the owner answered')
+    t = next((x for x in (_pane(payload, 'claude'), ws._live(tid)) if x and x.task_id == tid), None)
+    tc = {'name': str(payload.get('tool_name') or ''), 'rawInput': {**inp, 'cwd': str(payload.get('cwd') or '')}}
+    ctx = {'store': store, 'task_id': tid, 'sid': run_sid(payload, tid), 'cwd': str(getattr(t, 'cwd', '') or ''), 'waits': True}
+    dec = lambda why='': {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': why} if why else {'behavior': 'allow'}}}
+    how, why = (gate.ALLOWED, '') if gate.own_tool((c := gate.tool_of(tc))['server']) else gate._floor(tc, c, ctx)
+    if how == gate.ALLOWED: return dec()
+    if not ctx.get('wait'): return dec(why or gate.NOT_RUN_SAID)
+    got, said = presswait.wait(ctx['wait'], PRESS_WAIT - 30 if wait is None else wait, gone=lambda: t is not None and not getattr(t, 'alive', False))
+    if got == presswait.APPROVED: return dec()
+    return dec(said if got in (presswait.DISMISSED, presswait.RAN) and said else
+               'Taskuary closed before the owner answered' if ws.STOP.is_set() else 'the session ended before the owner answered')
 CALL_OVER = 'its call ended before he answered'          # ...the note a question's card is taken back with, its hook's wait over (agenttools.asked)
 
 

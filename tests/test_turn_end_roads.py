@@ -94,6 +94,43 @@ def test_every_road_files_a_turns_end_the_same(shape):
     assert not any(x['woken'] for x in runs.values()), f'a turn Taskuary started by itself: {runs}'
 
 
+# ...WORDS THAT LOOK LIKE TASKUARY'S OLD MARKS ARE ONLY WORDS (design gate 5, 6; locked rule 6): asking, drafting, showing and ending are its tools
+MARKED = ('Friday suits her.\n\n[[TASKUARY-REPLY]]Hi Erin - Friday works.[[/TASKUARY-REPLY]]\n[[TASKUARY-DRAFT to=erin@northwind.example]]Agenda attached.'
+          '[[/TASKUARY-DRAFT]]\n[[TASKUARY-ASK]] Which room suits Erin? | A | B\n[[TASKUARY-TICK: t1]]\n'
+          '[[TASKUARY-SUMMARY]]{"did": "Booked it.", "nothing_left": true}[[/TASKUARY-SUMMARY]]\n[[TASKUARY-DONE]] all set')
+
+
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turns_last_words_are_filed_as_written_and_never_read_as_its_acts(road):
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True)
+    got, real = {}, turnend.file
+    def spy(*a, **k): got.update(real(*a, **k)); return got
+    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
+        sid = ROADS[road](s, tid, MARKED, [])
+    assert got['reply'] == MARKED and [e['Text'] for e in ws.events(s, tid, sid) if e['Kind'] == 'turn_end'] == [MARKED], 'its words, as written'
+    assert not [e for e in ws.events(s, tid, sid) if e['Kind'] == 'input_needed'], 'no question read off words'
+    assert not s._rows("SELECT ReviewId FROM review WHERE TaskId=?", (tid,)) and got['end'] == 'done', 'no draft or card raised off words'
+
+
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turn_that_ends_on_a_sign_in_page_hands_him_nothing(road):
+    """Design gate 7 (locked rule 5): an agent that needs a page signed in hands it over itself (hand_over). Taskuary never reads the tab at a
+    turn's end and raises a sign-in the agent did not ask for."""
+    from taskuary import browsergate, browserview, signin
+    s = MemoryStore(); tid = Factory(s).task(title='Read the vendor portal for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True)
+    got, real = {}, turnend.file
+    def spy(*a, **k): got.update(real(*a, **k)); return got
+    with mock.patch.object(signin, 'on_signin_page', return_value=True), mock.patch.object(signin, 'set_aside', return_value=False), \
+         mock.patch.object(browsergate, 'held', return_value=[]), mock.patch.object(browsergate, 'card_first', return_value=''), \
+         mock.patch.object(browserview, 'signin_url', return_value=('https://portal.vendor.example/login',) * 2), \
+         mock.patch.object(browserview, 'hand_over') as handed, mock.patch.object(turnend, 'file', spy), \
+         mock.patch.object(general, 'is_dock', return_value=False):
+        ROADS[road](s, tid, 'The portal shows the invoices from March.', [])
+    assert not handed.called and got['end'] == 'done' and browserview.handing(s, tid) is None, (handed.call_args_list, got.get('end'))
+
+
 @pytest.mark.parametrize('waits', [False, True], ids=['nothing waits', 'a step waits on him'])
 @pytest.mark.parametrize('road', list(ROADS))
 def test_a_turns_end_never_closes_its_browser(road, waits):
@@ -104,7 +141,7 @@ def test_a_turns_end_never_closes_its_browser(road, waits):
     s = MemoryStore(); tid = Factory(s).task(title='Read the vendor portal for Erin', kind='general', status='in_progress')
     outputs.folder(tid).mkdir(parents=True, exist_ok=True)
     with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://portal.vendor.example/signin'}), \
-         mock.patch.object(browserview, 'left_on_signin', return_value=False), mock.patch.object(browserview, 'close') as close, \
+         mock.patch.object(browserview, 'close') as close, \
          mock.patch.object(browserview, '_devtools') as chrome, mock.patch.object(general, 'is_dock', return_value=False), \
          mock.patch.object(general.GeneralSession, 'close'):                   # ...the harness's own end of its session is not the turn's
         if waits: browserview.your_turn(s, tid, 'run0', 'Sign in to the vendor portal', watch=None)
@@ -162,7 +199,7 @@ def test_his_stop_goes_through_the_one_road_whatever_runs_the_turn():
         assert not turnend.stop(s, tid), 'nothing at work: nothing stopped'
 
 
-@pytest.mark.parametrize('road', ['press', 'mail', 'coding mail'])
+@pytest.mark.parametrize('road', ['press', 'mail', 'wake', 'coding mail'])
 def test_an_input_handed_to_the_agent_reads_starting_on_its_turn_row_before_the_agent_starts(road, tmp_path):
     """'A press was handed to the agent' stood in a dict of the process (general.HANDED) beside the turn row: gone with a restart, and read by
     its own lines in the chat, the header and the session. It is a start like his line's (turnend.start): the turn's row reads starting from
@@ -176,10 +213,15 @@ def test_an_input_handed_to_the_agent_reads_starting_on_its_turn_row_before_the_
     go, seen = threading.Event(), []
     def agent(*a, **k): seen.append(row(s)); go.wait(10)
     sess = SimpleNamespace(send_prompt=agent, busy=False, alive=True, task_id=tid)
-    with mock.patch.object(general, 'session_for', return_value=sess), mock.patch.object(general, 'to_agent', agent), \
-         mock.patch.object(ingest, 'PASS_GATHER', 0), mock.patch.object(ingest, '_typing_turn'):
+    # ...by the one road (general.to_agent): a live chat told, a resting one woken (its session still coming up), a coding one by the waiting room
+    from taskuary import waitroom, workerstate as ws
+    live = None if road == 'wake' else sess
+    if road == 'coding mail': s.add_transcript(tid, 'run0', 'it worked here before')
+    with mock.patch.object(general, 'session_for', return_value=live), mock.patch.object(ws, '_live', return_value=None if road == 'coding mail' else live), \
+         mock.patch.object(general, 'start_session', return_value=sess), mock.patch.object(waitroom, 'add', agent):
         if road == 'press': general._next_turn(s, tid, sess, '', pressed=True)
-        else: ingest._spawn(ingest._replan_pass, s, tid, {'message_id': None, 'from_name': 'Erin Blake'}, 'Erin Blake wrote again about the room')
+        elif road == 'coding mail': threading.Thread(target=general.to_agent, args=(s, tid, 'Erin Blake wrote again about the room', 'router'), kwargs={'event': True}, daemon=True).start(); assert until(lambda: seen, 10)
+        else: assert general.to_agent(s, tid, 'Erin Blake wrote again about the room', 'router', event=True) == ('woke' if road == 'wake' else 'told')
         assert row(s) == ['starting'] and general.working(s, tid), 'at work on its row from the hand-over'
         assert row(SQLiteStore(str(tmp_path / 't.db'))) == ['starting'], 'kept in the store, not in the process'
         assert until(lambda: seen, 10) and seen == [['starting']], f'starting before the agent has it: {seen}'

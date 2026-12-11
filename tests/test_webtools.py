@@ -216,6 +216,20 @@ class TheBrowserTool(unittest.TestCase):
             said = agenttools.call(s, tid, 'browser', {'act': 'open', 'url': 'https://mill.vendor.example', 'tab': True}, {})
         self.assertEqual(seen, [('browser_open', {'act': 'open', 'url': 'https://mill.vendor.example'})]); self.assertTrue(said.startswith(agenttools.DONE), said)
 
+    def test_opening_a_connected_services_site_says_it_is_connected_the_tool_that_posts_there_and_what_it_carries(self):
+        """The adversary round: Codex, asked to post a video on LinkedIn with LinkedIn connected, opened linkedin.com and stopped at its sign-in
+        - nothing told it LinkedIn was connected until a press was refused. The open itself answers with that fact, before the choice."""
+        from taskuary import agenttools, outbound, workerstate as ws
+        s = MemoryStore(); tid = s.create_task({'Title': 'Post the launch video', 'Kind': 'general'}, 'owner')
+        def said(url, fix):
+            with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run1')), mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': True}), \
+                 mock.patch.object(webtools, '_browser', lambda *a: 'PAGE ' + url), mock.patch.object(outbound, 'connect_fix', return_value=fix):
+                return agenttools.call(s, tid, 'browser', {'act': 'open', 'url': url}, {})
+        got = said('https://www.linkedin.com/feed/', None)
+        for want in ('LinkedIn is connected', 'linkedin_post', 'picture or video', 'PAGE https://www.linkedin.com/feed/'): self.assertIn(want, got)
+        self.assertNotIn('is connected', said('https://www.linkedin.com/feed/', 'connect it'))
+        self.assertNotIn('is connected', said('https://mill.vendor.example/', None))
+
     def test_a_browser_that_closed_under_its_task_opens_again_on_its_last_page_before_any_act(self):
         """The HIPAA AI eval round (a registration, a restart between its Submit card and his press): the press ran, its agent was woken in a new
         session, and its read answered "this task's browser has no page open" - its last call a failure. A browser that closed under its task
@@ -372,3 +386,25 @@ class WorkdirTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+def test_a_hipaa_profiles_search_goes_through_its_gateway_or_nowhere():
+    """A HIPAA profile's web_search fell through to a connected public search card, then a search engine's results page: the query - a
+    patient's words - left for a hosted service. There only the task's HIPAA AI card searches; without its search, one line, nothing sent."""
+    from taskuary import harness
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Wound care follow-up', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    gw = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1, 'ConfigJson': '{}'}, 't')
+    s.save_connector({'Type': 'tavily', 'Name': 'Tavily', 'Active': 1, 'ConfigJson': '{}', 'Secret': 'k'}, 't')
+    on_gw = mock.patch.object(harness, '_task_card', return_value={'ConnectorId': gw, 'Type': 'hipaa_ai'})
+    q = 'pressure ulcer stage 3 dressing for Gail Moreno'
+    for brain, card in ((mock.Mock(spec=[]), on_gw), (mock.Mock(**{'search.side_effect': RuntimeError('400')}), on_gw),
+                        (mock.Mock(**{'search.return_value': 'public answer'}), mock.patch.object(harness, '_task_card', return_value=None))):
+        system, fetch = mock.Mock(return_value='card results'), mock.Mock(return_value='PAGE results')
+        with card: out = webtools.search(s, tid, q, brain, system, fetch)
+        system.assert_not_called(); fetch.assert_not_called()
+        assert out.startswith('Not searched: this is a HIPAA profile') and '\n' not in out and 'web_fetch' in out, out
+        assert not getattr(brain, 'search', mock.Mock()).called or card is on_gw      # ...another card's own search is a hosted service too
+    system, fetch = mock.Mock(), mock.Mock()
+    with on_gw: out = webtools.search(s, tid, q, mock.Mock(**{'search.return_value': 'Stage 3: moist dressing'}), system, fetch)
+    assert out == 'Stage 3: moist dressing'; system.assert_not_called(); fetch.assert_not_called()

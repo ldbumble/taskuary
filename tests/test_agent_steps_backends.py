@@ -82,7 +82,9 @@ class EachBackendTracesTheTurn(unittest.TestCase):
         website/test/agentSteps.test.mjs reads the trace and asserts each step's words against the stream-json spelling of it."""
         from taskuary import shellgate
         ev, trace = recorder()
-        show = agents.acp_tracer(trace, 'gemini', held={'k-held': f'{shellgate.HELD}: push the agent\'s commits out of this computer'})
+        from taskuary import chatlog
+        chatlog.answer('k-held', f'{shellgate.HELD}: push the agent\'s commits out of this computer')     # ...the gate's own answer (gate._no)
+        show = agents.acp_tracer(trace, 'gemini')
         for u in json.loads((D / 'kinds_acp.json').read_text(encoding='utf-8')):
             if '_ask' in u: show.asked(u['_ask'])
             else: show(u)

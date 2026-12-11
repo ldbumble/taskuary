@@ -37,9 +37,7 @@ def letter(s, tid, **kw):
 
 def ask(s, tid, body):
     told = []
-    with mock.patch.object(server, 'store', s), mock.patch.object(general, 'to_agent', side_effect=lambda st, t, said, *a, **k: told.append((t, said, k.get('frm'))) or 'woke'), \
-         mock.patch('taskuary.outbox.draft_message', side_effect=AssertionError('a side model wrote it')), \
-         mock.patch('taskuary.outbox.subject_for', side_effect=AssertionError('a side model wrote its subject')):
+    with mock.patch.object(server, 'store', s), mock.patch.object(general, 'to_agent', side_effect=lambda st, t, said, *a, **k: told.append((t, said, k.get('frm'))) or 'woke'):
         r = TestClient(server.app).post(f'/api/tasks/{tid}/emails', json=body)
     return r, told
 
@@ -70,7 +68,7 @@ def test_a_chat_target_is_named_by_its_name_and_channel(s):
 
 
 def test_the_writer_road_is_gone():
-    assert not hasattr(outbox, 'task_email') and not hasattr(outbox, 'redraft_review')
+    assert not any(hasattr(outbox, f) for f in ('task_email', 'redraft_review', 'draft_message', 'subject_for'))
 
 
 def test_the_files_on_its_card_go_with_it_when_it_is_sent(s):
@@ -126,16 +124,6 @@ def test_a_chat_message_goes_to_the_chat_and_leaves_the_task_open_when_sent(s):
          mock.patch('taskuary.learning.learn_from'):
         verdicts.decide(s, s.get_review(rid), 'approve')
     assert sent.call_args.args[1:3] == ('teams', ['19:ops@thread.v2']) and s.get_task(tid)['Status'] == 'open'
-
-
-def test_it_signs_with_the_owners_own_name(s):
-    s.set_setting('owner_name', 'Alex Doyle', 'test'); s.set_setting('owner_title', 'Head of Operations', 'test')
-    seen = {}
-    def llm(system, user, max_tokens=0):
-        seen['system'] = system
-        return 'Done.'
-    outbox.draft_message(s, 'email', ['erin@northwind.example'], 'tell her', llm=llm)
-    assert 'Alex Doyle' in seen['system'] and 'Head of Operations' in seen['system']
 
 
 def test_a_task_email_with_no_message_behind_it_still_offers_send(s):

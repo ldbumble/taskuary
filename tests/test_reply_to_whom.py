@@ -143,18 +143,17 @@ class OnePersonManyShapes(NoHook):
 
 class SendGoesToThem(NoHook):
     def approve(self, s, rid, text):
-        with mock.patch.object(server, 'store', s), mock.patch('taskuary.responder.draft_reply', return_value='Perfect, thanks.') as redraft, \
-             mock.patch('taskuary.outbound.reply_to_message', side_effect=lambda st, m, body, to=None, cc=None, attachments=None:
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.outbound.reply_to_message', side_effect=lambda st, m, body, to=None, cc=None, attachments=None:
                         {'channel': 'email', 'to': to or [m['FromEmail']], 'cc': cc or []}) as send:
             data = TestClient(server.app).post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': text, 'note': None}).json()
-        return data, send, redraft
+        return data, send
 
     def test_a_later_line_on_another_thread_does_not_stop_or_retarget_the_send(self):
         s = MemoryStore(); tid, gail, _ = world(s)
         rid = wrapup.agent_reply(s, tid, ASK, 'coding', follow_up=True, to='Gail Moreno')['review_id']
         mail(s, tid, 'p3', 'AAQk-paula', 'Paula Vance', 'paula@northwind.example', '2026-11-02 12:40:00', 'One more: the census line too?')
-        data, send, redraft = self.approve(s, rid, ASK)
-        self.assertTrue(data['ok'], data); send.assert_called_once(); redraft.assert_not_called()
+        data, send = self.approve(s, rid, ASK)
+        self.assertTrue(data['ok'], data); send.assert_called_once()
         msg, body = send.call_args[0][1], send.call_args[0][2]
         self.assertEqual((msg['MessageId'], msg['FromEmail'], send.call_args[1]['to']), (gail, 'gail@northwind.example', ['gail@northwind.example']))
         self.assertIn('Which room rate', body)
@@ -168,8 +167,8 @@ class SendGoesToThem(NoHook):
         mail(s, tid, 'g2', 'AAQk-gail', 'Gail Moreno', 'gail@northwind.example', '2026-11-02 12:40:00', 'Also - the bad debt rate is .015.')
         rv = s.get_review(rid)
         self.assertEqual((rv['DraftText'], rv['DraftBy'], rv['MessageId'], rv['Status']), (ASK, 'agent:coding', gail, 'pending'))
-        data, send, redraft = self.approve(s, rid, ASK)
-        self.assertTrue(data['ok'], data); redraft.assert_not_called(); self.assertEqual(send.call_args[1]['to'], ['gail@northwind.example'])
+        data, send = self.approve(s, rid, ASK)
+        self.assertTrue(data['ok'], data); self.assertEqual(send.call_args[1]['to'], ['gail@northwind.example'])
 
     def test_a_draft_pinned_to_an_fyi_is_not_stale_forever(self):
         # the reply answered a filed "Perfect!", which the material check skips - without a pinned revision it was never current

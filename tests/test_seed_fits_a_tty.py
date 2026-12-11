@@ -36,13 +36,13 @@ class ATypedSeedFits(unittest.TestCase):
     def test_it_says_it_cut_something(self):
         """An agent cannot ask for the rest of something it was not told was cut."""
         s = 'TASK TQ-1 - x. FROM Dana on email, subject "y": ' + ('word ' * 400)
-        self.assertIn('truncated here', fit_typed(s))
+        self.assertIn('cut at', fit_typed(s))
 
     def test_a_seed_with_no_message_in_it_still_fits(self):
         """No 'FROM ' to give: it still must not exceed the line, so the whole thing is cut."""
         out = fit_typed('TASK TQ-1 - ' + ('x' * 3000))
         self.assertLessEqual(len(out), TTY_CANON)
-        self.assertIn('truncated here', out)
+        self.assertIn('cut at', out)
 
     def test_the_limit_is_the_smallest_one_we_might_meet(self):
         """1024 is macOS/BSD; Linux is 4096. We do not know whose tty this is."""
@@ -50,6 +50,17 @@ class ATypedSeedFits(unittest.TestCase):
 
     def test_whitespace_is_flattened_because_a_newline_submits(self):
         self.assertNotIn('\n', fit_typed('TASK TQ-1\n- do it\n\nnow'))
+
+    def test_a_cut_names_the_file_that_holds_the_whole_and_still_fits(self):
+        """The cut says where the rest is - a file path as long as the home - and the typed line still fits the tty."""
+        import re
+        from pathlib import Path
+        from taskuary.store import MemoryStore
+        st = MemoryStore(); tid = st.create_task({'Title': 'x', 'Kind': 'coding'}, 't')
+        s = 'TASK TQ-1 - x. FROM Erin Blake on email, subject "y": ' + ' '.join(f'w{i}' for i in range(600)) + ' TAIL'
+        out = fit_typed(s, store=st, tid=tid)
+        self.assertLessEqual(len(out), TTY_CANON)
+        self.assertEqual(Path(re.search(r'whole text in (\S+?)\]', out).group(1)).read_text(encoding='utf-8-sig'), s.partition('FROM ')[2])
 
 
 if __name__ == '__main__':

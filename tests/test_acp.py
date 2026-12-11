@@ -8,6 +8,7 @@ Scope is the general agent's tool-using runs. A classifier call and a coding ses
 road they have, and the last class here pins that.
 """
 import json
+import pytest
 import sys
 import unittest
 from pathlib import Path
@@ -185,21 +186,109 @@ class NothingElseChangesTests(unittest.TestCase):
 
     def test_a_cli_with_no_system_channel_hears_its_instructions_once_per_conversation(self):
         """codex had the whole ~30K-character system typed above every resumed turn, ~7.5K tokens more history each turn (the cache audit,
-        2026-11-14). Said with the first turn, again only when they change."""
+        2026-11-14). Said with the first turn, again only when they change - on a CLI with no system channel (codex has one now: below)."""
         from taskuary import llm
         s = MemoryStore()
-        s.upsert_agent('codex', 'general', 'cli', json.dumps({'cmd': 'codex', 'args': ['exec']}))
-        brain, typed = llm.make_cli_llm(s, 'codex', keep='general:1:sx'), []
+        s.upsert_agent('gemini', 'general', 'cli', json.dumps({'cmd': 'gemini', 'args': ['-p']}))
+        brain, typed = llm.make_cli_llm(s, 'gemini', keep='general:1:sx'), []
         with mock.patch.object(agents, 'run_cli', side_effect=lambda prof, prompt, *a, **k: (typed.append(prompt), ('ok', 'codex-sess-1', None))[1]):
             brain('SYSTEM v1', 'first'); brain('SYSTEM v1', 'second'); brain('SYSTEM v2', 'third')
         self.assertIn('SYSTEM v1', typed[0]); self.assertEqual(typed[1], 'second'); self.assertIn('SYSTEM v2', typed[2])
         # ...AND ACROSS A RESTART (the review, 2026-11-23): the conversation picked up by a new process after his Continue or a press was
         # typed the whole system - the owner block and all - again over a conversation that held it
         llm._SAID.clear()
-        again = llm.make_cli_llm(s, 'codex', keep='general:1:sx', resume='codex-sess-1')
+        again = llm.make_cli_llm(s, 'gemini', keep='general:1:sx', resume='codex-sess-1')
         with mock.patch.object(agents, 'run_cli', side_effect=lambda prof, prompt, *a, **k: (typed.append(prompt), ('ok', 'codex-sess-1', None))[1]):
             again('SYSTEM v2', 'after the restart')
         self.assertEqual(typed[3], 'after the restart')
+
+    def test_who_the_owner_is_rides_the_system_channel_of_every_turn_on_every_road(self):
+        """A replay of a real task: its agent wrote "I run IT" for an owner whose SOUL.md and JOB.md say otherwise. Codex heard them typed
+        above its FIRST turn only, and a long conversation it compacted, or one resumed, kept no copy of them. Every road now carries them in
+        its system channel on every call: Claude's system-prompt file (argv and the ACP adapter's options), Codex's developer instructions
+        (argv, and CODEX_CONFIG on the ACP road) - and an AI card's agent, which runs on its Codex harness, the same."""
+        from taskuary.climodels import tomllib
+        from taskuary import llm, general
+        s = MemoryStore()
+        s.save_doc('soul', '## Who\nAlex Doyle leads the finance office at Northwind; Ray Colton runs IT.', 't')
+        s.save_doc('job', '## The job\nCloses the month and owns payroll at Northwind.', 't')
+        tid = s.create_task({'Title': 'Answer the vendor', 'Kind': 'general', 'Status': 'open'}, 'o')
+        system = general.prompt_parts(s, tid)[0]
+        for fact in ('leads the finance office', 'owns payroll'): self.assertIn(fact, system)        # ...the one system every road is handed
+        def sent(cli, args, card=None, resume=None):
+            s.upsert_agent(cli, 'general', 'cli', json.dumps({'cmd': cli, 'args': args, **({'card': card} if card else {})}))
+            calls = []
+            with mock.patch.object(agents, 'run_cli', side_effect=lambda prof, prompt, *a, **k: (calls.append((prof, prompt)), ('ok', 'sess-1', None))[1]):
+                brain = llm.make_cli_llm(s, cli, keep=f'general:{tid}:sx', resume=resume, task_id=tid)
+                brain(system, 'first'); brain(system, 'second')        # ...a turn of a conversation that goes on
+            return calls
+        def claude_flag(prof): return next(a for a in prof['args'] if a in ('--append-system-prompt-file', '--system-prompt-file'))
+        def claude_said(prof): return Path(prof['args'][prof['args'].index(claude_flag(prof)) + 1]).read_text(encoding='utf-8')
+        def codex_said(prof): return agents.codex_instructions(prof)
+        for resume in (None, 'sess-0'):                                  # a first turn, and a conversation picked back up
+            llm._SAID.clear()
+            for prof, prompt in sent('claude', ['-p', '--output-format', 'stream-json'], resume=resume):
+                self.assertIn('leads the finance office', claude_said(prof)); self.assertIn('owns payroll', claude_said(prof))
+                said = agents.claude_acp_options(prof['args'])['systemPrompt']                 # ...the ACP adapter's session options
+                self.assertIn('leads the finance office', said if isinstance(said, str) else said['append'])
+            for card in (None, 7):                                       # his own Codex, and an AI card's harness
+                for prof, prompt in sent('codex', ['exec', '--json'], card=card, resume=resume):
+                    self.assertIn('leads the finance office', codex_said(prof)); self.assertIn('owns payroll', codex_said(prof))
+                    self.assertNotIn('leads the finance office', prompt)                       # ...never typed into the turn instead
+                    self.assertEqual(prof['args'][:3], ['exec', '-p', agents.codex_profile(prof['args'])])   # ...a profile file, before `resume`
+                    self.assertNotIn('developer_instructions', ' '.join(map(str, prof['args'])))
+        # ...and a kept ACP connection opened on other instructions is not the one a turn takes (clipool), as Claude's options are not
+        sig = lambda said: agents._acp_sig({'cmd': ['codex-acp'], 'meta': None, 'mode': 'x', 'env': {}, 'system': said}, '.', {})
+        self.assertNotEqual(sig('the owner leads finance'), sig('the owner leads finance and payroll'))
+
+    @pytest.mark.acp
+    def test_codex_instructions_read_on_python_310(self):
+        """Python 3.10 has no tomllib (the owner's machine runs 3.10): a bare `import tomllib` in the Codex road failed EVERY codex turn with
+        "No module named 'tomllib'". Its file is read the way every other reader takes it - tomli where tomllib is not."""
+        from taskuary import llm
+        s = MemoryStore(); s.upsert_agent('codex', 'general', 'cli', json.dumps({'cmd': 'codex', 'args': ['exec', '--json']}))
+        calls = []
+        with mock.patch.dict(sys.modules, {'tomllib': None}),              mock.patch.object(agents, 'run_cli', side_effect=lambda prof, prompt, *a, **k: (calls.append(prof), ('ok', 'sess-1', None))[1]):
+            llm.make_cli_llm(s, 'codex', keep='general:1:py310')('Alex Doyle leads the finance office at Northwind.', 'first')
+            self.assertEqual(agents.codex_instructions(calls[0]), 'Alex Doyle leads the finance office at Northwind.')
+
+    @pytest.mark.acp
+    def test_a_40k_system_never_rides_argv_or_one_env_value(self):
+        """Windows caps a whole command line and each environment value at 32,767 characters, and a real SOUL/JOB puts Codex's system at
+        30-40K: as `-c developer_instructions=` on argv, or inside CODEX_CONFIG on the ACP road, the Codex road would not start there. It
+        rides a profile file `-p` names, and session/new's systemPrompt on ACP - on a first turn and a resumed one, his own profile kept."""
+        from taskuary.climodels import tomllib
+        from taskuary import llm
+        s, big = MemoryStore(), 'Alex Doyle leads the finance office at Northwind. ' * 800 + 'END-OF-SYSTEM \U0001F600'
+        self.assertGreater(len(big), 40_000)
+        home = Path(agents.codex_home({}))
+        home.mkdir(parents=True, exist_ok=True); (home / 'mine.config.toml').write_text('model = "m-own"\n', encoding='utf-8')
+        for args in (['exec', '--json'], ['exec', '-p', 'mine', '--json']):
+            s.upsert_agent('codex', 'general', 'cli', json.dumps({'cmd': 'codex', 'args': args}))
+            for resume in (None, 'sess-0'):
+                calls = []
+                with mock.patch.object(agents, 'run_cli', side_effect=lambda prof, prompt, *a, **k: (calls.append((prof, prompt)), ('ok', 'sess-1', None))[1]):
+                    brain = llm.make_cli_llm(s, 'codex', keep='general:1:sx', resume=resume)
+                    brain(big, 'first'); brain(big, 'post the mp4 now')
+                for prof, prompt in calls:
+                    argv = [prof['cmd'], *prof['args'], *agents.resume_argv(prof, 'sess-1'), prompt]
+                    self.assertLess(len(' '.join(map(str, argv))), 30_000)
+                    self.assertEqual(agents.codex_instructions(prof), big)                       # ...the whole of it reaches the call
+                    self.assertNotIn('END-OF-SYSTEM', prompt)
+                    f = home / f"{agents.codex_profile(prof['args'])}.config.toml"
+                    if 'mine' in args: self.assertEqual(tomllib.loads(f.read_text(encoding='utf-8'))['model'], 'm-own')   # his profile kept
+                    with mock.patch.object(agents.acpadapter, 'kept', return_value='/bin/codex-acp'), \
+                         mock.patch.object(agents.acpadapter, 'runs_pinned', return_value=True), \
+                         mock.patch.object(agents, '_resolve_cmd', return_value=['codex']):
+                        launch = agents.acp_launch({k: v for k, v in prof.items() if k != 'acp'})
+                    for v in launch['env'].values(): self.assertLess(len(str(v)), 30_000)
+                    self.assertEqual(launch['system'], big)
+        sent = []
+        client = acp.ACPClient.__new__(acp.ACPClient)
+        client.request = lambda method, p, **k: (sent.append((method, p)), {'sessionId': 's'})[1]
+        client.can_resume, client.options = (lambda: True), []
+        client.new_session('.', system=big); client.load_session('s', '.', system=big)
+        for method, p in sent: self.assertEqual(p['systemPrompt'], {'mode': 'append', 'content': [{'type': 'text', 'text': big}]})
 
     def test_a_general_agent_run_with_hands_is_marked_for_the_acp_road(self):
         from taskuary import llm
@@ -265,16 +354,6 @@ class TheAdaptersOwnLinesTests(unittest.TestCase):
         c = _stub_turn([_chunk('Looking.', 'item_1'), {'sessionUpdate': 'tool_call', 'toolCallId': 'c1'}, _chunk('Not found. Is it ', 'item_2'), upd,
                         _chunk('on another drive?', 'item_2')])
         self.assertEqual(c.prompt('q'), ('end_turn', 'Not found. Is it on another drive?'))
-
-    def test_a_question_asked_before_one_more_tool_call_is_part_of_the_answer(self):
-        """The agent audit, 2026-11-22: the agent asked, ticked a to-do, and ended - the answer was its last message alone, the question never
-        recorded, and the turn read "agent done" over it. What it wrote for the app before its last call goes with the answer."""
-        from taskuary import selfclose
-        c = _stub_turn([_chunk('Which account should it bill - Payworth or Spendly?\n[[TASKUARY-ASK]]', 'item_1'),
-                        {'sessionUpdate': 'tool_call', 'toolCallId': 'c1'}, _chunk('Ticked the first to-do.', 'item_2')])
-        stop, said = c.prompt('q')
-        self.assertTrue(said.startswith('Ticked the first to-do.'))
-        self.assertEqual(selfclose.asked_inline(said)[1], [('Which account should it bill - Payworth or Spendly?', [])])
 
     def test_a_turn_that_only_failed_raises_and_reads_as_one_plain_line(self):
         from taskuary import say

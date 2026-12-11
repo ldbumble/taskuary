@@ -150,13 +150,17 @@ def test_an_old_watch_with_no_start_of_its_own_ends_quietly(s):
 
 def test_a_reply_watch_never_keeps_the_advisors_chase_off_a_closed_task(s):
     """The live miss (2026-11-24): a watched reply on a closed task "covered" its thread for the Advisor, whose nudge then said nothing
-    anywhere - a vendor's silence sat a week. Past the window the watched thread is the Advisor's to chase."""
-    from taskuary import concierge
+    anywhere - a vendor's silence sat a week. The watch waits for the answer; the chase is the Advisor's candidate, and reaches its model."""
+    from taskuary import assistant, concierge, sentjudge
+    from taskuary.store import task_ref
     tid, rid = asked(s); send(s, rid); concierge.close_task(s, tid, 'owner')
     s._exec('UPDATE task SET ClosedAt=?, AskedToldAt=? WHERE TaskId=?', (ago(days=7), ago(days=7), tid))
-    asks.touched(s, 1)                                                            # the ledger's table, made on first read
-    s._exec('UPDATE ledger SET At=?', (ago(days=7),))                             # a week since the send
-    assert s.get_task(tid)['AskedWatch'] == 'reply' and tid not in asks.touched(s, 24)['tids']
+    s._exec('UPDATE message SET SentAt=? WHERE TaskId=?', (ago(days=7), tid))       # a week since the send, nothing back
+    s._exec("UPDATE message SET SentAt=? WHERE TaskId=? AND Direction='in'", (ago(days=8), tid))
+    sentjudge.judge(s, brain(SAID))                                                   # the sent words, read as an ask
+    out = assistant.candidates(s, {'producers': ('followup',), 'cold_d': 3, 'followup_h': 24})
+    [c] = [c for c in out if c['key'] == f'followup:rw-thread-{tid}']
+    assert s.get_task(tid)['AskedWatch'] == 'reply' and c['action']['tid'] == tid and f'On {task_ref(tid)}, done.' in c['facts']
 
 
 def test_a_whatsapp_reply_that_asks_waits_on_them_by_name(s):

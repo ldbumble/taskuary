@@ -11,11 +11,10 @@ import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
-import { SIG, actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, postWords, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
+import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, isOpen, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard, HANDING } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
-import { withSignature, withoutSignature } from "./signature.js";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
 import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { timeAgo, cleanText, splitQuoted } from "./ui.jsx";
@@ -27,10 +26,10 @@ import { acted, announce, useLit, useVerbs } from "./actionRow.js";
 import { useFoldBar } from "./foldBar.js";
 import { hint as btnHint, label as btn } from "./buttons.js";
 import { boxText, editAfterRefile, heldWords } from "./replyDraft.js";
-import ApprovalInterrupt from "./ApprovalInterrupt.jsx";
-import { interruptOf, resolveInterrupt } from "./approvalInterrupt.js";
 import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
 import { failLine, landed, landedSend, press } from "./press.js";
+import { settle } from "./chatStore.js";
+import { liveUp } from "./live.js";
 import { openAppLink } from "./appLinks.js";
 import { howToOpen } from "./bugReportOpen.js";
 import { pageOpen, pageWhy, PAGE_SHOW } from "./browserSplit.js";
@@ -142,6 +141,11 @@ export function SharedDashboard({ report, title }) {
 // ...an act a connector declares a card for (a post, a tracker comment) is drawn as that card (ActionCard.jsx), wherever its proposal shows -
 // the same decide road, its own face
 // `past`: the chat moved past it - the card as it stood while it waited, every button greyed, nothing registered on the row (MovedPast)
+// A PRESS WHOSE ANSWER SETTLED ITS ROW READS NOTHING AGAIN (design gap 2: approve is one POST and no GET - it was guessed, then the task, the
+// rail and the chat were each read again behind it): the page's one copy of the chat says what came of it (press.js `settled`), and whatever the
+// press set moving - the agent's next turn, the rail's row - is pushed as it is written, and the chat is polled once by its name (chatStore
+// settle -> useConversation), so a lost push never leaves the next card undrawn. With the socket down nothing is pushed: read as before
+export const reads = (o) => !(o?.settled && liveUp());
 // ...every card is drawn again when any read of the page brings a newer word on a card (cardView.noteRead): never by the read it came with alone
 export const useNewestViews = () => useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
 export default function ReviewDecision({ past = false, ...props }) {
@@ -199,8 +203,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...a pick's press that failed is pressed again by his next pick (questionsCard.pickSends)
   useEffect(() => { if (err || sendErr) picks.current.again(); }, [err, sendErr]);
   // ...and after a reload the review says so itself (savedSendFailure) - until he presses again: never closed away (locked rule 2)
-  const [interrupt, setInterrupt] = useState(null); // PW-239: the click that did not send
-  const [compare, setCompare] = useState(null);     // the refreshed draft, shown beside the owner's edit
   // A NEW DRAFT UNDER THE OPEN CARD IS SHOWN (editAfterRefile, 2026-11-04): the Assistant's rewrite landed and an emptied box stayed empty,
   // Send grey, under "✓ Rewritten" - the edit followed the card, not the draft it was made on. Another review in the same card starts from its own.
   const filed = reviewText(r), was = useRef({ rid: r.ReviewId, filed });
@@ -211,7 +213,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...BUT NEVER OVER WORDS HE TYPED (the owner, 2026-11-26): they stay in the box whatever is filed under them - the server writes no draft
     // over words it holds for him, so a new draft here is one he asked for himself (Redraft, a rewrite: his words taken back there), or one
     // filed in the moment before his keystrokes were saved, which keeps them
-    const keep = !!interrupt || compare?.reviewId === r.ReviewId || unsaved(r.ReviewId) || !!String(heldWords(r.OwnerEdit)).trim();
+    const keep = unsaved(r.ReviewId) || !!String(heldWords(r.OwnerEdit)).trim();
     const now = editAfterRefile({ text, keep });
     if (now == null && text != null) hold(r, { text: null });
     setTextNow(now);
@@ -222,10 +224,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const filedDelivery = delivery.frozen ? { ...r, Deliver: JSON.stringify(delivery.envelope) } : r;
   const proposal = proposalPresentation(r);
   const changedWords = Object.fromEntries((proposal?.texts || []).filter((t) => words2[t.key] != null && words2[t.key] !== t.now).map((t) => [t.key, words2[t.key]]));
-  // the signature that goes under this email (signatures.py) is in the box: an empty one opens on it, a draft gets it once - and
-  // a box holding only it is still "write the reply first"
-  const value = delivery.frozen ? delivery.body : boxText({ text, draft: reviewText(r), signature: r.Signature });
-  const words = withoutSignature(value, r.Signature);
+  // ...WHAT GOES IS THE BOX, WHOLE (rule 11; the owner, 2026-12-11: "email signs like posts"): his saved signature is a fact its agent is given, so
+  // nothing is put on or taken off here - a box holding only his signature holds words, and they go as shown
+  const value = delivery.frozen ? delivery.body : boxText({ text, draft: reviewText(r) });
   const ccNow = delivery.frozen ? deliveryCc(filedDelivery) : cc ?? deliveryCc(r);
   const bccNow = delivery.frozen ? deliveryBcc(filedDelivery) : bcc ?? deliveryBcc(r);
   // the subject the card shows: the owner's, else the envelope's (an agent's email), else "Re:" the mail it answers
@@ -293,9 +294,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     setBusy(true); setErr(""); setSendErr(""); setCoFail(null);
     try {
       const out = await press(api, closeout.ReviewId,
-        { verb, reply_text: verb !== "reject" && sendable && words.trim() ? value : null, cc: sendable ? ccNow : null, ...(sendable ? envelopeEdits("approve") : {}) }), data = out.data;
-      // no answer in a minute: the review's own delivery state says where it stands (press.js `unknown`) - never a line of ours
-      if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
+        { verb, reply_text: verb !== "reject" && sendable && value.trim() ? value : null, cc: sendable ? ccNow : null, ...(sendable ? envelopeEdits("approve") : {}) }), data = out.data;
+      // still going, or no answer in a minute: the card's own row says where it stands (press.js `working`) - never a line of ours
+      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
       // refused before anything happened is not "approved, but it did not send"
       if (!data.ok && data.send_error) setCoFail({ text: data.send_error, offers: data.offers || [] });
       else if (data.send_error) setSendErr(replySendFailure(data));
@@ -330,11 +331,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
           ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), asked), ...(askPics.paths.length ? { files: askPics.paths } : {}) } } : {}) }), data = out.data;
-      // NO ANSWER IN A MINUTE is not "nothing was sent": the server may be sending still. The card reads the review again and its
-      // its delivery draws Sending… or Check delivery (cardView.deliveryState) - the check it already has, not a line of ours
-      if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
-      const it = interruptOf(data, r.ReviewId);
-      if (it) { setInterrupt(it); onChanged?.(); setBusy(false); return; }
+      // STILL GOING - the server answered with the card's row, running - or no answer in a minute, which is not "nothing was sent": the card
+      // reads its row again and draws Sending… or Check delivery from it (cardView.deliveryState); what comes of it is that row, pushed
+      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
       // DECIDED ALREADY - answered in the chat itself (channels.retire_draft_answered_elsewhere), or by another window - is not a
       // delivery problem: it read "The reply was not sent ... correct the delivery problem" over a reply the owner had sent in Teams
       if (data.already) { onChanged?.(); setBusy(false); return; }
@@ -357,7 +356,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       else if (data.ok && verb === "approve" && !proposal) setSent(true);
       // ...and an act's Approve that landed stays pressed until the re-read has it decided - never Approve lit again between (walk 9)
       else if (data.ok && verb === "approve") setMark({ state: "landed", pressed: "approve" });
-      onChanged?.();
+      if (reads(out)) onChanged?.();
     } catch (e) { setErr(e?.response?.data?.detail || "That didn't go through - nothing was sent. Try the button again."); }      // what the page did after the answer (onSent), not the press
     finally { acted(no(verb)); }
     setBusy(false);
@@ -405,7 +404,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const setMoves = useCallback((el) => { movesRef.current = el; bar.ref(el); }, [bar.ref]);
   const rejectTitle = "Dismisses it - nothing runs and nothing is sent";
   // the alternative (Decline) sends WHAT IS IN THE BOX, edited or not - and with the box empty it just closes the pull request, sending nothing
-  const altSends = sendable && !!words.trim();
+  const altSends = sendable && !!value.trim();
   const altTitle = co?.alt ? `${co.alt.label} ${co.alt.then}${altSends ? ", then sends the text above exactly as you have it - edit it first if it reads as an accept" : ". The box is empty, so nothing is sent"}.` : "";
   // A SEND NOBODY CAN CONFIRM has its way past beside Check delivery, as in the chat (concierge.recover): Send anyway - the owner's
   // own word that a second copy is fine. For when it went, the task's own Mark done stands on the task
@@ -426,8 +425,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       ...(unconfirmed ? [{ id: no("anyway"), label: btn("approve", "unknown"), tone: "s", disabled: off, run: sendAnyway, title: btnHint("approve", "unknown") }] : []),
     ] : co && !r.Stale ? [
       { id: no("approve"), label: busy ? sentOr(co.busyLabel) : co.approveLabel, tone: "p",
-        title: blocked ? gh.reason : thenLine, disabled: off || blocked || (sendable && !words.trim()), run: () => decideBoth("approve"),
-        why: blocked ? gh.reason.split(" - ")[0] : sendable && !words.trim() ? "write the reply first" : "" },
+        title: blocked ? gh.reason : thenLine, disabled: off || blocked || (sendable && !value.trim()), run: () => decideBoth("approve"),
+        why: blocked ? gh.reason.split(" - ")[0] : sendable && !value.trim() ? "write the reply first" : "" },
       ...(co.alt ? [{ id: no("alt"), label: altSends ? `${co.alt.label} & send your text` : co.alt.label, tone: "s", title: altTitle, disabled: off, run: () => decideBoth(co.alt.verb) }] : []),
     ] : proposal ? [
       // ...a questions card has a Send only where he has to type (questionsCard.typed): his click on a choice is its press, the box answers the rest
@@ -441,15 +440,15 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ] : !canSendIt ? [
       // A DRAFT THAT CANNOT LEAVE FROM HERE has no Send: why is its hover on the card's Dismiss row, and the task's own Mark done closes
       // ...and its Copy, as the server names its press (card.presses; walk 28: a Teams reply with only Dismiss, "draft to copy" over it)
-      { id: no("copy"), label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "p", disabled: off || !words.trim(), title: hint("copy"),
+      { id: no("copy"), label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "p", disabled: off || !value.trim(), title: hint("copy"),
         attrs: { "data-tq-draft-copy": "" }, run: () => { try { navigator.clipboard?.writeText(value); setCopied(true); } catch { /* the words stay on the card */ } } },
     ] : chatFile ? [
       { id: no("email-file"), label: "Reply by email with the file", tone: "p", disabled: off, run: byEmail,
         title: `A ${channel} message cannot carry a file - the same words and file go as an email to them instead, waiting here for your yes` },
-      { id: no("approve"), label: busy ? sentOr(pw.busy) : `${sendWord} without the file`, tone: "s", disabled: off || !words.trim(), why: words.trim() ? "" : "write the reply first",
+      { id: no("approve"), label: busy ? sentOr(pw.busy) : `${sendWord} without the file`, tone: "s", disabled: off || !value.trim(), why: value.trim() ? "" : "write the reply first",
         run: () => decide("approve"), title: `Sends only the words to ${replyContext(r)} - no file goes with them` },
     ] : [
-      { id: no("approve"), label: busy ? sentOr(simulated ? "Simulating…" : pw.busy) : simulated ? "Simulate approval" : `${sendWord}${ccNow.length && !isCal ? `, copying ${ccNow.length}` : ""}`, tone: "p", disabled: off || (!words.trim() && !isCal), why: words.trim() || isCal ? "" : "write the reply first",
+      { id: no("approve"), label: busy ? sentOr(simulated ? "Simulating…" : pw.busy) : simulated ? "Simulate approval" : `${sendWord}${ccNow.length && !isCal ? `, copying ${ccNow.length}` : ""}`, tone: "p", disabled: off || (!value.trim() && !isCal), why: value.trim() || isCal ? "" : "write the reply first",
         run: () => decide("approve"), title: simulated ? "Complete this temporary demo; no email is sent" : isCal ? thenLine : `Sends this response to ${replyContext(r)}` },
     ]),
     ...(proposal?.alt ? [{ id: no("palt"), label: proposal.alt.label, tone: "s", disabled: off, run: () => decide(proposal.alt.verb), title: `${proposal.alt.label} - ${proposal.alt.then}` }] : []),
@@ -572,7 +571,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...the words, the card's own box
     // ...AND THE VERSIONS ITS AGENT GAVE OF IT ARE A PICK ON THIS ONE CARD (versionsOf; walk 22, 2026-11-25: "Yes - Thursday" and "No - keep Friday"
     // stood as one card holding only the last): the one picked fills the box, his to change, and Send sends the box
-    ...(!proposal ? versionPick(versionsOf(r), shut ? String(sp?.text || r.FinalText || r.DraftText || "") : value, !(off || delivery.frozen || shut), setText, (t) => withSignature(t, r.Signature)) : []),
+    ...(!proposal ? versionPick(versionsOf(r), shut ? String(sp?.text || r.FinalText || r.DraftText || "") : value, !(off || delivery.frozen || shut), setText) : []),
     // ...and once it went, or did not, THE SAME BOX WITH THE SAME WORDS, only read (the owner, 2026-12-03: "same layout, same height"; 2026-12-04:
     // "Keep the cards the same. Never change them." - a query he approved stood as its title and ✓ Done, the query gone): every kind's, what went
     ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: proposal?.bare, placeholder: "" }]
@@ -590,7 +589,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // press's error, a send that did not go and its way past, the close-out refused or blocked - else what the checks or its delivery say now
   const coSays = coFail ? `Not now - nothing is merged or sent. ${coFail.text.replace(/ - nothing was merged or sent$/, "")}` : gh && blocked ? `Not now - nothing is merged or sent. ${gh.reason}` : "";
   const rowSays = err || (shut && viewOf(r).state === "failed" ? viewOf(r).error || "It failed - nothing of it was done." : "") || (failure ? [failureHead(failure, !!proposal) && `**${failureHead(failure, !!proposal)}**`, failureWhy(failure),
-    failure.unknown ? "Check the original attempt before sending by any other route. A missing receipt will not cause Taskuary to send it again."
+    failure.stale ? failure.arrived : failure.unknown ? "Check the original attempt before sending by any other route. A missing receipt will not cause Taskuary to send it again."
       : proposal ? "" : fix ? `The draft stays on the task - ${fix.label}, then send it again.` : "The draft stays on the task. Correct the delivery problem, then send it again."].filter(Boolean).join(" ")
     : coSays || (said ? `${said}. Press ${btn("approve", "action")} again once the checks pass.` : "")
       || (gh?.note ? { text: gh.note, tone: "info" } : !going && delivery.line ? { text: delivery.line, tone: "info" } : ""));
@@ -618,11 +617,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit */}
         {why && String(lit || "").startsWith(`${r.ReviewId}:`) && <Typography component="span" data-tq-lit-why="" variant="body2"
           sx={{ alignSelf: "center", color: "var(--tq-link, #55697a)", fontSize: 12.5, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
-      before={<>{!shut && <>
-        <ApprovalInterrupt it={interrupt} onResolve={(choice) => {
-          const res = resolveInterrupt(interrupt, choice, { [r.ReviewId]: value });
-          setText(res.edits[r.ReviewId] ?? value); setCompare(res.compare); setInterrupt(null);
-        }} /></>}
+      before={<>
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{proposal.context}</Typography>
@@ -648,15 +643,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* what the one word does HERE - the buttons never change, this line does; it stays as the card settles (one shell: the same rows) */}
         {thenSaid && <Typography data-tq-then-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{thenSaid}</Typography>}
       </>}>
-      {!shut && compare?.reviewId === r.ReviewId && <Box sx={{ mt: 0.75, border: "1px solid var(--tq-border, #d2d6cf)", borderRadius: 1.5, px: 1.25, py: 0.75, bgcolor: PANEL2 }}>
-        <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", fontWeight: 600, display: "block" }}>
-          Refreshed draft - written after the new message. Your edit stays in the box above.</Typography>
-        <Typography variant="body2" sx={{ color: INK, whiteSpace: "pre-wrap", fontSize: 12.5, mt: 0.5 }}>{compare.refreshed || "(no refreshed draft)"}</Typography>
-        <Box sx={{ display: "flex", gap: 0.75, mt: 0.75 }}>
-          <Button size="small" variant="outlined" disabled={off || delivery.frozen || !compare.refreshed} onClick={() => { setText(compare.refreshed); setCompare(null); }}>Use the refreshed draft</Button>
-          <Button size="small" sx={{ color: DIM }} onClick={() => setCompare(null)}>Keep mine</Button>
-        </Box>
-      </Box>}
     </ReviewCard>
   );
 }
@@ -779,7 +765,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   // ...EVERY POST CARRIES ITS PICTURE (the owner, 2026-11-20): one its network takes no upload for is shown all the same, to save and add by hand
   const img = fs.find((f) => f.type === "image" && f.value) || (p.image ? { key: "image", value: p.image, manual: true } : null);
   const pic = img ? outputRow(tid ?? row?.TaskId, img.value) : null;
-  const box = fs.find((f) => f.key === tk), max = box?.max, n = lengthOf(box, postWords(text, vals[SIG])), over = max && n > max;
+  const box = fs.find((f) => f.key === tk), max = box?.max, n = lengthOf(box, text), over = max && n > max;
   const go = done?.url || st.url, gone = !!done || st.done;
   // ...a press that failed before this card was drawn is still said on it: the review keeps it (store.review_act_failed)
   const failed = err || (!busy && !gone && ["pending", "failed"].includes(viewOf(row).state) && viewOf(row).error) || "";
@@ -788,21 +774,21 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     setBusy(verb); setErr("");
     const o = await press(api, row.ReviewId, pressOf(verb, act, p, text, vals), 2);
     const line = landed(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
-    // ...the card's view as the server answered it (card.view), his failed press said in the words it failed with
-    const v = o.data?.view || { ...viewOf(given), state: "done", mark: status === "rejected" ? "dismissed" : "approved", waits: false, lit: false };
+    // ...the card's view as the server answered it (card.view) - never one worked out here - his failed press said in the words it failed with
+    const v = o.data?.view;
     if (status && status !== "pending") { setSettled({ Status: status, view: line ? { ...v, state: "failed", mark: "failed", error: line } : v, url: o.data.result?.url || "", mine: o.kind !== "already" });
       inLine?.(row.ReviewId, { failed: !!line }); }
     else setErr(line);
     setFix(o.data?.connect || null);
-    if (o.kind !== "error") onChanged?.();
+    if (o.kind !== "error" && reads(o)) onChanged?.();
     setBusy("");
   };
   const viaBrowser = async () => {
     setBusy("browser"); setErr("");
     try { const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, ...edits });
-      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view || { ...viewOf(given), state: "handed", mark: "handed", words: "", waits: false, lit: false, post: data.posting ? "posting" : "handing" } });
+      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view });
       else setErr(data?.why || "It could not be handed over.");
-      onChanged?.(); }
+      if (reads({ settled: settle(data?.row) })) onChanged?.(); }
     catch (e) { setErr(e?.response?.data?.detail || e?.message || "It could not be handed over."); }
     setBusy("");
   };
@@ -811,7 +797,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     setBusy(`step:${verb}`); setErr("");
     const o = await press(api, step.review, { verb }, 2);
     setErr(landed(o) || o.kind === "already" ? "" : failLine(o, "done"));
-    if (o.kind !== "error") onChanged?.();
+    if (o.kind !== "error" && reads(o)) onChanged?.();
     setBusy("");
   };
   const set = (k) => (v) => setVals((x) => ({ ...x, [k]: v }));
@@ -828,8 +814,6 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     ...versionPick(versionsOf(row), text, edit && !gone, setText),
     ...(hasBox(act) ? [{ key: tk, type: "text", label: fs.find((f) => f.key === tk)?.label || "Words", box: true, value: boxWords(gone, text, shown, tk),
       editable: edit && !gone, onChange: setText, dim: !gone && !st.live, over: over ? `${n} of ${max} characters` : "" }] : []),
-    ...(SIG in p ? [{ key: SIG, type: "text", label: "Signature", box: true, value: gone ? String(shown[SIG] ?? "") : vals[SIG] ?? "", editable: edit && !gone, onChange: set(SIG),
-      dim: !gone && !st.live, placeholder: "No signature on this post" }] : []),
     ...(pic ? [{ key: "image", type: "picture", value: img.value, file: pic, alt: p.alt || pic.name }] : []),
   ];
   const ok = !busy && actPressable(act, p, text, vals) && !over;

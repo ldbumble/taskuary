@@ -263,13 +263,14 @@ class TaskOutputsTests(unittest.TestCase):
         """His profile, 2026-12-09: every poll of a task's chat walked its folder twice, drew every file's row again (four stats each), and read
         its turns' records three times. A poll walks the folder once and reads the turns once; a file's row is drawn once per file as it stands."""
         cid = self.store.add_comment(self.tid, 'assistant', 'agent', 'Here is the comparison.')
-        outputs.keep_turn(self.tid, cid, 0)
+        outputs.keep_turn(self.store, self.tid, cid, 0)
         self.client.get(f'/api/tasks/{self.tid}/assistant').raise_for_status()
         drawn, walked, turns = [], [], []
-        real_row, real_scandir, real_turns = outputs.row, os.scandir, outputs.turns_folder
+        real_row, real_scandir, real_read = outputs.row, os.scandir, type(self.store)._read
         def scandir(d, *a): walked.extend([d] if str(d) == str(self.dir) else []); return real_scandir(d, *a)
         with mock.patch.object(outputs, 'row', lambda *a, **k: drawn.append(a[2]) or real_row(*a, **k)), \
-                mock.patch.object(os, 'scandir', scandir), mock.patch.object(outputs, 'turns_folder', lambda t: turns.append(t) or real_turns(t)):
+                mock.patch.object(os, 'scandir', scandir), \
+                mock.patch.object(type(self.store), '_read', lambda st, q, p=(): (turns.append(q) if 'FROM task_file' in q else None) or real_read(st, q, p)):
             got = self.client.get(f'/api/tasks/{self.tid}/assistant').json()
             self.assertEqual((drawn, len(walked), len(turns)), ([], 1, 1), 'a poll drew no file again, walked the folder once and read its turns once')
             self.assertIn('notes.md', {r['name'] for r in got['outputs']})
@@ -440,16 +441,17 @@ def test_a_file_written_back_as_it_was_is_no_change_of_that_turn():
     """The walk, 2026-11-18: the agent saved its posts file again each turn, word for word, and the chat drew it whole under every answer. A
     turn that writes a file back as it was is not the turn that made it; one that changes a word is."""
     import time
-    tid, f = 41, outputs.folder(41) / 'posts.txt'
+    from taskuary.store import MemoryStore
+    s, tid, f = MemoryStore(), 41, outputs.folder(41) / 'posts.txt'
     f.parent.mkdir(parents=True, exist_ok=True)
     try:
         f.write_text('LinkedIn: the portal launches Monday.', encoding='utf-8'); t0 = time.time() - 5
-        assert [k['path'] for k in outputs.keep_turn(tid, 3, t0)] == ['posts.txt']
+        assert [k['path'] for k in outputs.keep_turn(s, tid, 3, t0)] == ['posts.txt']
         os.utime(f, (time.time() + 2, time.time() + 2)); f.write_text('LinkedIn: the portal launches Monday.', encoding='utf-8')
-        assert outputs.keep_turn(tid, 9, t0) == []
-        assert outputs.made_by(tid) == {'posts.txt': 'comment-3'} and outputs.turn_versions(tid) == []
+        assert outputs.keep_turn(s, tid, 9, t0) == []
+        assert outputs.made_by(s, tid) == {'posts.txt': 'comment-3'} and outputs.turn_versions(s, tid) == []
         f.write_text('LinkedIn: the portal launches Tuesday.', encoding='utf-8')
-        assert [k['path'] for k in outputs.keep_turn(tid, 12, t0)] == ['posts.txt'] and outputs.made_by(tid)['posts.txt'] == 'comment-12'
+        assert [k['path'] for k in outputs.keep_turn(s, tid, 12, t0)] == ['posts.txt'] and outputs.made_by(s, tid)['posts.txt'] == 'comment-12'
     finally:
         shutil.rmtree(outputs.folder(tid), True); shutil.rmtree(outputs.turns_folder(tid), True)
 
@@ -527,17 +529,18 @@ def test_a_task_reopened_resolves_and_compares_no_file_again():
     turn's kept copy compared whole with the file, on every open. A file unchanged since a turn is a stat; a comparison is made once while both
     files stand as they are."""
     import filecmp, time
-    tid, f = 43, outputs.folder(43) / 'deck.md'
+    from taskuary.store import MemoryStore
+    s, tid, f = MemoryStore(), 43, outputs.folder(43) / 'deck.md'
     f.parent.mkdir(parents=True, exist_ok=True)
     try:
         t0 = time.time() - 5
-        f.write_text('version one', encoding='utf-8'); outputs.keep_turn(tid, 3, t0)
-        f.write_text('version two, longer', encoding='utf-8'); os.utime(f, (time.time() + 2, time.time() + 2)); outputs.keep_turn(tid, 9, t0)
+        f.write_text('version one', encoding='utf-8'); outputs.keep_turn(s, tid, 3, t0)
+        f.write_text('version two, longer', encoding='utf-8'); os.utime(f, (time.time() + 2, time.time() + 2)); outputs.keep_turn(s, tid, 9, t0)
         real_cmp, real_resolve, cmps, bare = filecmp.cmp, outputs.resolve, [], []
         def cmp(a, b, shallow=True): cmps.append((a, b)); return real_cmp(a, b, shallow)
         def resolve(t, rel, base=None): (bare.append(rel) if base is None else None); return real_resolve(t, rel, base)
         with mock.patch.object(filecmp, 'cmp', cmp), mock.patch.object(outputs, 'resolve', resolve):
-            first = outputs.turn_versions(tid); again = outputs.turn_versions(tid)
+            first = outputs.turn_versions(s, tid); again = outputs.turn_versions(s, tid)
         assert [o['turn'] for o in first] == ['comment-3'] and first == again
         assert bare == [] and len(cmps) <= 1
     finally:
@@ -564,3 +567,22 @@ def test_a_file_not_taken_says_whether_it_is_missing_or_kept_out_and_a_bare_name
     finally: shutil.rmtree(home, True)
     assert 'This computer' in said and 'no file at' not in said, said
     shutil.rmtree(outputs.folder(tid), True)
+
+
+# WHICH TURN MADE A FILE IS ITS STORED ROW, NEVER ITS CLOCK (design-gaps 9: "which turn made a file is an mtime guess"): a file too big for a turn
+# to keep a copy of, touched during a later turn with not a word changed, was that later turn's - by its mtime alone - and stood under its answer.
+def test_a_file_touched_later_is_still_the_turn_that_made_its():
+    import time
+    from taskuary.store import MemoryStore
+    s, tid, f = MemoryStore(), 44, outputs.folder(44) / 'book.csv'
+    f.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with mock.patch.object(outputs, 'TURN_COPY_MAX', 10):
+            f.write_text('a,b\n' * 20, encoding='utf-8'); t0 = time.time() - 5
+            assert [k['path'] for k in outputs.keep_turn(s, tid, 3, t0)] == ['book.csv']
+            os.utime(f, (time.time() + 60, time.time() + 60))                     # ...touched while turn 9 worked: opened and saved, a sync, a copy
+            assert outputs.keep_turn(s, tid, 9, time.time()) == [], 'a later turn took a file it only touched'
+        assert outputs.made_by(s, tid) == {'book.csv': 'comment-3'} and outputs.turn_versions(s, tid) == []
+        assert [(r['Turn'], r['Path']) for r in s._rows('SELECT * FROM task_file WHERE TaskId=?', (tid,))] == [(3, 'book.csv')], 'one row says it'
+    finally:
+        shutil.rmtree(outputs.folder(tid), True); shutil.rmtree(outputs.turns_folder(tid), True)

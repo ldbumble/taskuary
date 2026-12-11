@@ -97,11 +97,11 @@ def session(tid: int) -> str:
     return str(getattr(ws._live(int(tid)), 'sid', '') or f'post{int(tid)}')
 
 
-def _note(store, rid: int, **got) -> dict:
-    "Write `got` into the result of post `rid` as it stands (None takes a key out). -> the post."
+def _note(store, rid: int, post: str = None, **got) -> dict:
+    "Write `got` into the result of post `rid` as it stands (None takes a key out) - and where it stands now (`post`, cardqueue's). -> the post."
     p = cq._pressed(store.get_review(int(rid)) or {})
     res = {k: v for k, v in {**(p.get('result') or {}), **got}.items() if v is not None}
-    store.review_result(int(rid), json.dumps({**p, 'result': res}))
+    store.review_result(int(rid), json.dumps({**p, 'result': res}), post)
     return {**p, 'result': res}
 
 
@@ -110,7 +110,7 @@ def start(store, rid: int) -> bool:
     to write it on, no browser on this computer): its agent takes it, as before."""
     r = store.get_review(int(rid)) or {}
     if not ((page := compose(p := cq._pressed(r))) and can()): return False
-    _note(store, rid, posting=page, sid=session(r['TaskId']))
+    _note(store, rid, cq.POSTING, sid=session(r['TaskId']))
     threading.Thread(target=run, args=(store, int(rid)), daemon=True, name=f'sitepost-{rid}').start()
     return True
 
@@ -141,9 +141,9 @@ RESTARTED = {'signin': 'Taskuary restarted while it waited on your sign-in, so n
 def sweep(store) -> list:
     "Every post left posting by a process that is gone, moved on to its agent (_left), the sign-in it waited on closed. -> their ids."
     from . import pagestep, workerstate as ws
-    rows = [r for r in store._rows("SELECT * FROM review WHERE Kind='action' AND Status IN ('approved','edited') AND FinalText LIKE '%\"posting\"%'") if cq.posting(r)]
+    rows = store._rows("SELECT * FROM review WHERE Kind='action' AND Status IN ('approved','edited') AND Post=?", (cq.POSTING,))
     for r in rows:
-        tid, res = int(r['TaskId']), cq._pressed(r)['result']
+        tid, res = int(r['TaskId']), cq._pressed(r).get('result') or {}
         why = RESTARTED['signin' if res.get('signin') else 'sent' if res.get('sent') else 'writing']
         own = lambda q: q['Sid'] == res.get('sid') and ((c := pagestep.card_id(store, tid, q['RequestId'])) is None
                                                         or str(cq._p(store.get_review(c) or {}).get('card')) == str(r['ReviewId']))
@@ -242,7 +242,7 @@ def _sign_in(store, rid: int, sid: str, net: str) -> None:
     from . import pagestep
     r = store.get_review(int(rid)) or {}
     _note(store, rid, signin=True)
-    signin.needs(store, int(r['TaskId']), sid, signin.site_of(browserview.state(sid, fresh=True).get('url')), what=f'Sign in to {net}', ended=False)
+    signin.needs(store, int(r['TaskId']), sid, signin.site_of(browserview.state(sid, fresh=True).get('url')), what=f'Sign in to {net}')
     pagestep.sync(store, int(r['TaskId']))
 
 

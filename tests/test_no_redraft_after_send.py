@@ -3,7 +3,7 @@
 The agent drafted the reply, the owner sent it, the owner pressed Continue - and the agent drafted ANOTHER reply to the same
 sender, which sat in Close out waiting for approval although nothing had come from them since (the owner, 2026-10-20: "I
 replied with what the agent created, then reran the agent and it recreated some reply???"). Both sides: the woken agent is
-told its reply went, and the `taskuary --reply` door takes a second letter to an answered message only as a follow-up.
+told its reply went, and the `taskuary --reply` door raises a second letter to an answered message as a follow-up, saying so.
 """
 import os, unittest
 from datetime import date
@@ -15,7 +15,6 @@ from taskuary import continuity, general, server, terminal, wrapup
 from taskuary.store import MemoryStore
 
 T = date.today().isoformat()
-REP = {'summary': 'fixed the export', 'outcome': 'did_work', 'determination': '', 'actions': ''}
 FIRST = 'Hi Gail - the August export was dropping rows over 10k; fixed and re-run, the file is in the share now.'
 AGAIN = 'Hi Gail - following up: the August export is fixed and the file is in the share.'
 
@@ -54,12 +53,12 @@ class Base(unittest.TestCase):
 
 
 class TheDoor(Base):
-    def test_a_second_reply_with_nothing_new_from_them_is_refused_and_says_why(self):
+    def test_a_second_reply_with_nothing_new_from_them_is_a_follow_up_card_that_says_so(self):
         out = wrapup.agent_reply(self.s, self.tid, AGAIN, 'coding')
-        self.assertFalse(out['ok']); self.assertTrue(out['already_answered'])
-        self.assertIn('a reply to Gail Moreno already went at 5:33 PM', out['why'])
-        self.assertIn('--follow-up', out['why'])
-        self.assertEqual(pending(self.s, self.tid), [], 'nothing waits in Close out')
+        self.assertTrue(out['ok'], out)
+        [fact] = out['on_card']; self.assertRegex(fact, r'^a reply to Gail Moreno already went at 5:33 PM.*; nothing new from them since$')
+        rv = self.s.get_review(out['review_id'])
+        self.assertTrue(wrapup.is_follow_up(rv)); self.assertTrue(rv['Reason'].endswith(fact))
 
     def test_new_mail_from_them_is_a_new_message_to_answer(self):
         new = mail(self.s, self.tid, 'g-2', 'One more - can you also add September?', '18:00:00')
@@ -73,8 +72,7 @@ class TheDoor(Base):
         rv = self.s.get_review(out['review_id'])
         # ...its time, and its day when that is not today ("5:33 PM on Oct 27") - CI ran past midnight UTC and the bare time no longer matched
         self.assertRegex(rv['Reason'], r'^a follow-up to your 5:33 PM( on \w{3} \d{1,2})? reply', rv['Reason'])
-        with mock.patch('taskuary.responder.draft_for_review') as redraft: wrapup.finish(self.s, self.tid, REP, None, 'coding')
-        redraft.assert_not_called()
+        wrapup.finish(self.s, self.tid, None, 'coding')
         [rv] = pending(self.s, self.tid)
         self.assertEqual(rv['DraftText'], AGAIN); self.assertTrue(wrapup.is_follow_up(rv), rv['Reason'])
 
@@ -87,8 +85,8 @@ class TheDoor(Base):
     def test_the_shell_door_carries_follow_up(self):
         with mock.patch.object(server, 'store', self.s), mock.patch.object(server, '_own_task_only', lambda *a: None):
             c = TestClient(server.app)
-            self.assertFalse(c.post('/api/agent/reply', json={'task_id': self.tid, 'text': AGAIN, 'agent': 'claude'}).json()['ok'])
-            self.assertTrue(c.post('/api/agent/reply', json={'task_id': self.tid, 'text': AGAIN, 'agent': 'claude', 'follow_up': True}).json()['ok'])
+            out = c.post('/api/agent/reply', json={'task_id': self.tid, 'text': AGAIN, 'agent': 'claude', 'follow_up': True}).json()
+            self.assertTrue(out['ok']); self.assertNotIn('on_card', out, 'asked for: no fact to say')
 
 
 class AckBeforeWork(unittest.TestCase):
@@ -103,18 +101,14 @@ class AckBeforeWork(unittest.TestCase):
 
 class TheEnding(Base):
     def test_a_continued_run_ending_with_nothing_new_drafts_no_second_reply(self):
-        with mock.patch('taskuary.responder.draft_for_review') as redraft:
-            out = wrapup.finish(self.s, self.tid, REP, None, 'coding')
-        redraft.assert_not_called()
+        out = wrapup.finish(self.s, self.tid, None, 'coding')
         self.assertFalse(out['drafting']); self.assertEqual(pending(self.s, self.tid), [])
         self.assertTrue(any('already went at 5:33 PM' in c['Body'] for c in self.s.list_comments(self.tid)))
 
     def test_with_new_mail_the_ending_raises_the_reply_as_before(self):
         mail(self.s, self.tid, 'g-2', 'One more - can you also add September?', '18:00:00')
-        with mock.patch('taskuary.responder.draft_for_review', return_value='Sure.') as redraft:
-            out = wrapup.finish(self.s, self.tid, REP, None, 'coding')
+        out = wrapup.finish(self.s, self.tid, None, 'coding')
         self.assertTrue(out['drafting']); self.assertEqual(pending(self.s, self.tid), [])     # ...its card the agent's to raise (2026-11-27)
-        redraft.assert_not_called()                     # ...the agent's to write (2026-11-10), never a second voice's
 
 
 class TheAgentIsTold(Base):

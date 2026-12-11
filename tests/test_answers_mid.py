@@ -56,23 +56,20 @@ def test_answers_names_the_mail_the_owner_means():
     assert bad['ok'] is False and bad['why'].startswith('there is no message m999 - nothing was saved')
 
 
-def test_a_line_another_task_holds_is_refused_with_where_it_is_and_what_works():
-    """The replay, 2026-12-09: on his own ask the agent read Paula's chat line - held by a finished task - and wrote its reply to it. The answer
-    was "not a mail on this task - use a number from THE MAIL ON THIS TASK in your brief, or leave --answers out": a shell's flag and a
-    brief's heading, no word of where the line is or what does work. It emailed her and put the app's limit on the card as its note."""
+def test_a_line_another_task_holds_is_answered_here_with_that_task_said_on_the_card():
+    """The replay, 2026-12-09: on his own ask the agent read Paula's chat line - held by another task - and wrote its reply to it. It was refused,
+    then refused again as "that task's card": the reply is raised here, and while that task is live its card says that task owes her an answer too."""
     s, tid, ids = thread(asks=[0])
     other = s.create_task({'Title': 'Print costs', 'Kind': 'reply', 'Status': 'done', 'Source': 'teams'}, 'router')
     paula = s.add_message({'TaskId': other, 'ExternalId': 'p1', 'ConversationId': 'chat-7', 'Channel': 'teams', 'SourceName': 'teams', 'FromName': 'Paula Vance',
                            'FromEmail': 'paula@northwind.example', 'SentAt': '2026-11-04 09:20:00', 'BodyText': 'Is the daily export live?', 'Status': 'routed'})
     out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live Monday.', 'agent', answers=paula)
-    assert out['ok'] is False and s.get_message(paula)['TaskId'] == other and not s.pending_review(tid), 'her line stays where it is, and no card stands'
-    # ...a closed task too (the second walk, 2026-12-10): work handed to it brings its agent back, so the refusal never offers the way round
-    assert f'm{paula} is on TQ-{other:04d}' in out['why'] and 'add_to_task' in out['fix'] and 'kind email' not in out['why'] + out['fix'], out
-    assert '--answers' not in out['why'] and 'brief' not in out['why']
-    # ...and while that task is live the letter is its card, by whatever kind (wrapup.theirs): the way on is its agent, never an email round it
+    assert out['ok'] and s.get_message(paula)['TaskId'] == other and 'on_card' not in out, 'a closed task owes nothing: no fact'
+    s.decide_review(out['review_id'], 'rejected', None, 'owner')
     s.update_task(other, {'Status': 'in_progress'}, 'owner')
-    out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live Monday.', 'agent', answers=paula)
-    assert out['ok'] is False and 'add_to_task' in out['fix'] and 'kind email' not in out['why'] + out['fix'], out
+    out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live on Monday.', 'agent', answers=paula)
+    assert out['ok'] and out['on_card'] == [f'TQ-{other:04d} also owes them an answer'], out
+    assert s.get_review(out['review_id'])['Reason'].endswith(f'TQ-{other:04d} also owes them an answer')
     mine = s.add_message({'TaskId': tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Direction': 'out',
                           'Subject': 'Export', 'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'SentAt': '2026-11-04 09:30:00', 'BodyText': 'On it.',
                           'Status': 'context'})
@@ -90,7 +87,9 @@ def test_a_mail_no_task_holds_joins_the_task_at_the_reply_door_by_every_road():
     assert 'erin@northwind.example' in json.dumps(s.review_envelope(out['review_id'])['to'])
 
 
-def test_a_reply_to_everyone_on_the_thread_answers_the_newest_of_them_and_copies_the_rest():
+def test_a_reply_to_everyone_on_the_thread_answers_the_one_it_names_first_and_copies_the_rest():
+    # the audit (Reply To kept as the agent gave it): [Ray, Erin, Gail] was re-sorted to whoever wrote last - the agent's To is kept, in its
+    # order, the first the one it answers, every other one copied
     # walk 28, A1: Erin asked when everyone can meet, Gail and Ray answered on the thread; the agent's reply "Thanks, Ray ..." with `to`
     # [Erin, Gail, Ray] went To Erin alone, answering her first mail - the list was read as one line, and its first address won
     from unittest import mock
@@ -105,11 +104,12 @@ def test_a_reply_to_everyone_on_the_thread_answers_the_newest_of_them_and_copies
     s.cx.execute('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps({'asks': [{'mid': ids[0], 'about': 'a time'}]}), tid))
     doors = {'reply': lambda t, text, to='', files=(), **who: wrapup.agent_reply(s, t, text, files=files, to=to, **{k: who[k] for k in ('answers', 'only', 'cc') if k in who})}
     with mock.patch('taskuary.wrapup.reads_replies', return_value=True):
-        out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'reply', 'to': [x for x, *_ in people],
-                                                             'text': 'Thanks, Ray. Wednesday 3:00-4:00 PM works for all of us.'}, doors))
-    r, env = s.get_review(out['review']), s.review_envelope(out['review'])
-    assert (r['AnswersMid'] or r['MessageId']) == ids[2], 'it answers Ray, whose mail is the newest'
-    assert 'ray@northwind.example' in json.dumps(env['to']) and {'erin@northwind.example', 'gail@northwind.example'} <= set(env['to'] + env['cc'])
+        for first in (1, 0):
+            out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'reply', 'to': [people[first][1], *(x for i, (x, *_) in enumerate(people) if i != first)],
+                                                                 'text': f'Thanks, {people[first][1].split()[0]}. Wednesday 3:00-4:00 PM works for all of us.'}, doors))
+            r, env = s.get_review(out['review']), s.review_envelope(out['review'])
+            assert (r['AnswersMid'] or r['MessageId']) == ids[first], f'it answers {people[first][1]}, named first - not the newest sender'
+            assert people[first][0] in json.dumps(env['to']) and {x for x, *_ in people} <= set(env['to'] + env['cc']), env
 
 
 def test_the_cli_and_floor_know_answers():
@@ -151,65 +151,6 @@ def test_a_plain_re_save_keeps_the_answers_mid_already_pinned():
     s.set_review_answers(rid, ids[0])
     wrapup.agent_reply(s, tid, 'Hi Ray - second.', 'coding')
     assert s.get_review(rid)['AnswersMid'] == ids[0]
-
-
-def drafted(s, tid, ids, said, channel=None):
-    from taskuary import responder
-    if channel: s.cx.execute('UPDATE message SET Channel=?', (channel,))
-    rid = s.add_review({'TaskId': tid, 'MessageId': ids[2], 'Kind': 'draft_reply', 'Status': 'pending'})
-    responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: said)
-    return rid
-
-
-def test_why_is_taken_off_and_kept():
-    s, tid, ids = thread(asks=[0], aside=[1, 2])
-    r = s.get_review(drafted(s, tid, ids, 'Friday works.' + chr(10) + 'WHY: He asked for a pay date; the run is Friday.' + chr(10) + 'FILES PROMISED: unnamed'))
-    assert r['DraftText'].startswith('Friday works.') and 'WHY:' not in r['DraftText'] and r['DraftWhy'].startswith('He asked') and r['FilesPromised'] == '{"named": []}'
-
-
-def test_the_drafter_answers_the_ask_to_everyone_on_it():
-    s, tid, ids = thread(asks=[0], aside=[1, 2])
-    rid = drafted(s, tid, ids, 'Hi Ray - done.'); r, env = s.get_review(rid), s.review_envelope(rid)
-    assert (r['AnswersMid'], r['MessageId']) == (ids[0], ids[2]) and 'ray@northwind.example' in json.dumps(env['to']) and 'gail@northwind.example' in json.dumps(env['cc'])
-
-
-def test_a_chat_has_no_reply_all():
-    s, tid, ids = thread(asks=[0], aside=[1, 2])
-    rid = drafted(s, tid, ids, 'Hi Ray - done.', channel='teams')
-    assert s.review_envelope(rid) == {} and s.get_review(rid)['AnswersMid'] == ids[0]
-
-
-def test_no_reading_no_change():
-    s, tid, ids = thread()
-    rid = drafted(s, tid, ids, 'Hi Ray - done.'); r = s.get_review(rid)
-    assert r['AnswersMid'] is None and not r['DraftWhy'] and r['MessageId'] == ids[2]
-
-
-def test_no_reading_outbound_last_keeps_the_prompt_from_the_last_message():
-    from taskuary import responder
-    s, tid, ids = thread()
-    s.add_message({'TaskId': tid, 'ExternalId': 'e9', 'ConversationId': 'conv-1', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Direction': 'out',
-                   'Subject': 'Export', 'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'SentAt': '2026-11-04 09:30:00', 'BodyText': 'On it.',
-                   'Status': 'routed', 'RecipientsJson': json.dumps({'to': ['ray@northwind.example']})})
-    seen = []
-    responder.draft_reply(s, tid, llm=lambda sys, user, **k: seen.append(user) or 'Done.')
-    assert 'From: Alex Doyle <alex@northwind.example>' in seen[0]
-
-
-def test_a_wrapped_why_is_all_taken_off():
-    from taskuary import responder
-    nl = chr(10)
-    assert responder._answer(lambda *a, **k: 'Hi.' + nl + nl + 'WHY: he asked' + nl + 'for a date.', 's', 'u', 10) == ('Hi.', None, 'he asked for a date.')
-    assert responder._answer(lambda *a, **k: 'Hi.' + nl + 'FILES PROMISED: a.pdf' + nl + nl + 'WHY: one' + nl + 'two', 's', 'u', 10) == ('Hi.', ['a.pdf'], 'one two')
-    assert responder._answer(lambda *a, **k: 'Hi.' + nl + nl + 'WHY: one' + nl + 'two' + nl + 'FILES PROMISED: a.pdf', 's', 'u', 10) == ('Hi.', ['a.pdf'], 'one two')
-    assert responder._answer(lambda *a, **k: 'NO REPLY' + nl + nl + 'WHY: nothing owed' + nl + 'to them.', 's', 'u', 10) == ('NO REPLY', None, 'nothing owed to them.')
-
-
-def test_a_why_heading_inside_the_body_is_not_a_why():
-    from taskuary import responder
-    nl = chr(10); body = nl.join(['Hi Ray.', 'Why: the run moved.', 'It is Friday now and the file goes Thursday.', 'Thanks, Alex'])
-    assert responder._answer(lambda *a, **k: body, 's', 'u', 10) == (body, None, None)
-    assert responder._answer(lambda *a, **k: body + nl + 'WHY: he asked.', 's', 'u', 10) == (body, None, 'he asked.')
 
 
 # SEND GOES TO THE ASK; AN ASIDE MOVES NOTHING (2026-11-04): a "thanks" on the thread is not news the draft is behind, and Send answers the

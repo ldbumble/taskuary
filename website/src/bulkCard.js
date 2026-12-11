@@ -57,8 +57,13 @@ export const tabsOf = (rows, run, step = null) => {
   return rows.map((r, i) => ({ key: String(r.ReviewId), name: r.Tab, done: !st[i].waiting, front: i === front, ...(st[i].waiting || st[i].done ? {} : { no: true }),
     ...(st[i].failed && !st[i].waiting ? { failed: true } : {}) }));
 };
+// ITS RUN AS THE PAGE KNOWS IT NEWEST: what its card's row served, or the count pushed since (taskuary/bulkcard._push) - the pushed one until
+// what is served OF THAT SAME RUN (`id`: one press's) has gone further. A push of another run is the newer press's: a retry starts with the rows
+// that failed counted again, so by the counts alone the read of the run before it - "5 of 5 · finished" - stood over the one at work
+const far = (run) => (run?.done || 0) + (run?.failed || 0) + (run?.left || 0);
+export const newest = (served, pushed) => (!pushed || (served && served.id === pushed.id && far(served) > far(pushed)) ? served : pushed);
 // the bar: what of this run is over, of its total
-export const progress = (run) => (run?.total ? Math.round((100 * ((run.done || 0) + (run.failed || 0) + (run.left || 0))) / run.total) : 0);
+export const progress = (run) => (run?.total ? Math.round((100 * far(run)) / run.total) : 0);
 
 // ── ANY PROCESS IS THIS ONE CARD (the owner, 2026-12-09: "the card should be a bulk card for any purpose and it can display the process"): its bar
 // is {shown, value - null while nothing counts it, a moving bar - and said}, a bulk run's or a command's his press started (ProcessCard)
@@ -67,7 +72,7 @@ export const bulkBar = (run, { total, waiting = 0, past = false } = {}) => {
   if (!ran) return { shown: false, value: 0, said: `0 of ${total}` };
   const end = run.state === "stopped" ? ` · stopped${waiting && !past ? " - the rest still waits" : ""}` : run.state === "cancelling" ? " · stopping after this one"
     : run.state === "finished" ? " · finished" : "";
-  return { shown: true, value: progress(run), said: `${(run.done || 0) + (run.failed || 0) + (run.left || 0)} of ${run.total} · ${run.done || 0} done`
+  return { shown: true, value: progress(run), said: `${far(run)} of ${run.total} · ${run.done || 0} done`
     + `${run.failed ? ` · ${run.failed} failed` : ""}${run.left ? ` · ${run.left} left out` : ""}${end}` };
 };
 // ...A COMMAND IN ONE LINE, AS THE SERVER SAYS IT (serve.said): "Running · batch 3/5 · 12 min", "Finished · exit 0 · 47 min", "Failed · exit 1 · 3 min" -

@@ -4,7 +4,7 @@ import EventIcon from "@mui/icons-material/Event";
 import api from "./api.js";
 import { remindDay, remindWaiting, usualLabel, usualLine, usualWhy } from "./taskFilter.js";
 import { hint, label } from "./buttons.js";
-import { pressBeat, pressOver } from "./pressResult.js";
+import { pressOver, pressSaid } from "./pressResult.js";
 
 // REMIND ME (the owner, 2026-09-25): put an open task away until a day - "remind me of this in 2 weeks, or
 // whenever I want". Until then it is Upcoming in Tasks and off the work rail; that morning it is back. One road
@@ -34,12 +34,12 @@ export function RemindPicker({ task, anchor, onClose, onDone, path, act = null, 
     api.get(`/api/tasks/${task.TaskId}/remind/usual`).then(({ data }) => on && setUsual(data || {})).catch(() => on && setUsual({}));
     return () => { on = false; };
   }, [reads, task?.TaskId]);
-  // `day`: the day as the press named it ("tomorrow", "Mon 24 Nov") - what the Remind me button says it did, for a beat before the walk moves
+  // `day`: the day as the press named it ("tomorrow", "Mon 24 Nov") - what the Remind me button says it did as the walk moves
   // (pressResult, the owner 2026-11-23); the picker shuts at the press, the button under it is what was pressed
   const set = async (until, day = "") => {
     setBusy(true); setErr("");
     const leaving = until !== "none";
-    if (leaving && onLeave) { onClose?.(); await pressBeat("remind", { day: day || remindDay(until) }); onLeave(); }
+    if (leaving && onLeave) { onClose?.(); pressSaid("remind", { day: day || remindDay(until) }); onLeave(); }
     try {
       const data = act && leaving ? await act(until) : (await api.post(path || `/api/tasks/${task.TaskId}/remind`, { until })).data;
       onClose?.(); onDone?.(data);

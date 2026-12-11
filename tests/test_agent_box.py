@@ -117,7 +117,8 @@ class OwnerWordsLeadThePrompt(unittest.TestCase):
         s = MemoryStore()
         t = s.create_task({'Title': 'Plan the launch', 'Kind': 'general', 'Status': 'open'}, 'owner')
         s.add_comment(t, 'owner', general.USER_TYPE, 'three options please')
-        self.assertTrue(general._prompt(s, t)[1].startswith('TASK'))
+        from taskuary.store import GOAL_HEAD                  # ...the task's goal heads every turn (general.on_goal); nothing leads before it
+        self.assertTrue(general._prompt(s, t)[1].startswith(GOAL_HEAD + 'Plan the launch\n'))
 
 
 def armed():

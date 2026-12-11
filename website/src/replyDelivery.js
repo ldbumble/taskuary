@@ -87,16 +87,15 @@ export const sentCardOf = (review, text = "") => ({ id: review.ReviewId, text: t
 // THE VERSIONS OF A CARD'S WORDS ITS AGENT GAVE FOR HIM TO PICK FROM (agenttools.versions_of: `versions` [{label, text}] on a reply, an email or
 // a post - walk 22, 2026-11-25; 2026-11-27): its own list, [] for words of one. And the pick the card draws for them - VISIBLE CHOICES, a
 // button each by its label, as every card with choices draws them (Artifact `picks`; the owner, 2026-11-29): the one the box holds lit, none
-// once he changed the words, and a pick puts that version in the box. `put`: a version as the box holds it (a letter's box carries his
-// signature) - what it is compared as, and what a pick puts in
+// once he changed the words, and a pick puts that version in the box, exactly as its agent wrote it.
 export const versionsOf = (review) => {
   try { const v = JSON.parse(review?.Versions || "[]");
     return Array.isArray(v) && v.length > 1 ? v.map((x, i) => (x && typeof x === "object" ? { label: String(x.label || `Version ${i + 1}`), text: String(x.text ?? "") }
       : { label: `Version ${i + 1}`, text: String(x) })) : []; } catch { return []; }
 };
-export const versionPick = (versions, text, editable, onPick, put = (t) => t) => {
+export const versionPick = (versions, text, editable, onPick) => {
   if (versions.length < 2) return [];
-  const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim(), at = versions.findIndex((v) => same(put(v.text), text));
-  return [{ key: "version", type: "picks", label: "Versions", value: at, editable, onChange: (i) => onPick(put(versions[Number(i)].text)),
+  const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim(), at = versions.findIndex((v) => same(v.text, text));
+  return [{ key: "version", type: "picks", label: "Versions", value: at, editable, onChange: (i) => onPick(versions[Number(i)].text),
     choices: versions.map((v, i) => ({ value: i, label: v.label })) }];
 };

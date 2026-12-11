@@ -1,5 +1,5 @@
-"""A sign-in the agent only SAID in words is raised all the same (the owner, 2026-11-05: an agent wrote "the sign-in page is open" and ended its
-turn; the browser shows only for an open sign-in ask, so nothing showed). Invented sites only."""
+"""A sign-in the agent only SAID in words raises nothing (the owner, 2026-12-10: "yes remove both and fix all the 7/8 items" - a turn's end
+reads nothing into its words or the page its browser was left on): hand_over is the one road a sign-in is put to him. Invented sites only."""
 from unittest import mock
 from taskuary import general, signin, llm
 from taskuary.store import MemoryStore
@@ -27,28 +27,6 @@ def _turn(answer, on_login):
          mock.patch.object(signin, 'on_signin_page', return_value=on_login), mock.patch.object(signin, 'needs') as needs:
         session.send_prompt('Get the statement')
     return needs
-
-
-def test_a_turn_that_ends_on_a_login_form_raises_the_sign_in():
-    assert _turn('The sign-in page is open in the browser - sign in and I will go on.', True).called
-
-
-def test_a_sign_in_he_set_aside_in_words_is_not_put_back_in_front_of_him():
-    """Recorded on a real site (2026-11-15): a code was asked of him, he wrote "leave it for today", the agent left it - and its turn ending on
-    the code page raised the sign-in again by itself. His words answered that ask; only the agent asking again puts it back."""
-    from taskuary import workerstate as ws
-    s = MemoryStore()
-    tid = s.create_task({'Title': 'Pull the portal statement', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    session = general.GeneralSession(s, tid); session.pick, session.provider = 'cli:claude', 'claude'
-    with mock.patch.object(llm, 'build_llm', return_value=lambda *a, **k: 'Left where it is.'), \
-         mock.patch.object(signin, 'on_signin_page', return_value=True), mock.patch.object(signin, 'needs') as needs:
-        ws.record(s, tid, session.sid, 'input_needed', request_id='signin:portal.example', text='portal.example asks for a code', source='api')
-        session.send_prompt('Leave it for today.')
-        assert not needs.called
-        # ...and with no ask of that kind set aside, a turn ending on the form still raises it (the next time he asks for the statement)
-        ws.record(s, tid, session.sid, 'answered', request_id='signin:portal.example', text='x', source='owner')
-        session.send_prompt('Get the statement now.')
-        assert needs.called
 
 
 def test_a_turn_that_ends_elsewhere_raises_nothing():

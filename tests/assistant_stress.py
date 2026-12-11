@@ -96,18 +96,6 @@ def setting(key, want):
 
 
 # ---- the faults ---------------------------------------------------------------------------------------------------------------------
-def drafter(text):
-    "The drafting AI answers `text` (None: it raises; '': nothing; 'SAME': the words already in the box)."
-    def f(st):
-        from taskuary import responder
-        def write(store, tid, rid, *a, **k):
-            if text is None: raise RuntimeError('the drafting AI timed out')
-            if text == 'SAME': return (store.get_review(rid) or {}).get('DraftText') or ''
-            return text
-        st.enter_context(mock.patch.object(responder, 'draft_for_review', write))
-        st.enter_context(mock.patch.object(responder, 'draft_for_message', lambda store, m, rid, **k: write(store, None, rid)))
-    return f
-
 def no_effect(kind):
     "The operation's handler comes back as if it ran, and changes nothing - the shape a silent no-op has."
     def f(st):
@@ -158,15 +146,15 @@ ASKS = [
         "Rewriting it.\n" + d('redraft', text="say we pay on Friday's run and I'll send the remittance"), draft(rid=2)),
     Ask('redraft', 'make the draft shorter and warmer', 'review:3', d('redraft', text='shorter and warmer'), draft(rid=3)),
     Ask('redraft', 'redraft it with my points: the cutover stays Thursday, Ray signs off the schema first', 'review:3',
-        d('redraft', text='the cutover stays Thursday, Ray signs off the schema first'), draft(rid=3), fault=drafter(''), note='drafter returns nothing'),
+        d('redraft', text='the cutover stays Thursday, Ray signs off the schema first'), draft(rid=3)),
     Ask('redraft', 'rewrite it to say the numbers go out tomorrow morning', 'review:4', d('redraft', text='the numbers go out tomorrow morning'),
-        draft(rid=4), fault=drafter('SAME'), note='drafter returns the same words'),
+        draft(rid=4)),
     Ask('redraft', 'redo the draft - decline politely, I am out that week', 'review:5', d('redraft', text='decline politely, out that week'),
-        draft(rid=5), fault=drafter(None), note='drafter times out'),
+        draft(rid=5)),
     Ask('reply', "reply to this: thanks, the laptop and accounts will be ready Monday", 'msg:2',
         d('reply', text='thanks, the laptop and accounts will be ready Monday'), draft(tid=2)),
     Ask('reply', "answer them: we'll have the audit list by Wednesday", 'msg:15', d('reply', text="we'll have the audit list by Wednesday"),
-        draft(tid=11), fault=drafter(''), note='drafter returns nothing'),
+        draft(tid=11)),
     # change To/Cc
     Ask('cc', 'copy Gail Moreno on this reply', 'review:2', d('reply', text='', cc=['Gail Moreno']), cc_has(2, 'moreno')),
     # mark done, remind me, watch it, not a task

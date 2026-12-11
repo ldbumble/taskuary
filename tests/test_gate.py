@@ -48,12 +48,17 @@ def test_a_free_sign_up_he_asked_for_runs_with_no_card():
     assert cards(s, tid) == [] and len(calls) == 1, 'one ask, for the button; the boxes were facts'
 
 
-def test_a_purchase_waits_for_him_and_is_never_the_agents_press():
+def test_a_purchase_waits_as_his_card_and_his_yes_to_it_is_no_yes_for_the_next():
     s, tid, calls = *world('Buy the Pro plan for me.'), []
-    with page('- button "Pay $49" [ref=e9]'), model({'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Pay $49 for Pro'}, calls):
+    v = {'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Pay for Pro', 'amount': '49', 'currency': 'USD', 'payee': 'Spendly'}
+    with page('- button "Pay $49" [ref=e9]'), model(v, calls):
         out = gate.check(s, tid, 'run1', 'agent-browser click @e9', run=True, brain=Brain())
-    from taskuary import presspolicy as pp
-    assert held(out) and pp.why('pay') in gate.reason(out) and 'hand_over' in gate.reason(out) and cards(s, tid) == []
+        from taskuary import presspolicy as pp
+        assert held(out) and pp.why('pay') in gate.reason(out) and 'hand_over' not in gate.reason(out)
+        [c] = cards(s, tid)
+        assert c['pays'] == {'amount': '49', 'currency': 'USD', 'payee': 'Spendly'} and '49 USD to Spendly' in c['what']
+        gate.remember(s, tid, c['keys'])                                # his press on that card
+        assert held(gate.check(s, tid, 'run1', 'agent-browser click @e9', run=True, brain=Brain())), 'never a standing yes'
 
 
 def test_a_post_waits_as_one_card_until_his_press_covers_it():
@@ -65,7 +70,7 @@ def test_a_post_waits_as_one_card_until_his_press_covers_it():
         from taskuary import presspolicy as pp
         assert held(out) and pp.why('post') in gate.reason(out)
         [c] = cards(s, tid)
-        gate.remember(s, tid, c['keys'], 'approved')                                # his press on that card
+        gate.remember(s, tid, c['keys'])                                # his press on that card
         assert gate.check(s, tid, 'run1', 'agent-browser click @e5', run=True, brain=Brain()) == {}, 'the same post, his press covers it'
     assert len(calls) == 1, 'one verdict for the control on that page'
 

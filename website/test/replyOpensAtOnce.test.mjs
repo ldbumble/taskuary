@@ -5,7 +5,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 
-import { withSignature } from "../src/signature.js";
 import * as replyDraft from "../src/replyDraft.js";
 import { askReply, boxText } from "../src/replyDraft.js";
 
@@ -25,9 +24,8 @@ test("Reply and Redraft are one call: his ask to the task's agent, nothing draft
   for (const gone of ["openReply", "draftBehind", "draftJob", "useDraftJob", "rewriteReceipt"]) assert.equal(replyDraft[gone], undefined, gone);
 });
 
-test("the box holds the owner's words over the draft, and the signature under an empty one", () => {
-  const sign = "Alex Doyle\nNorthwind";
-  assert.equal(boxText({ text: null, draft: "", signature: sign }), withSignature("", sign), "nothing drafted: the signature to write over");
-  assert.equal(boxText({ text: null, draft: "Yes.", signature: sign }), withSignature("Yes.", sign));
-  assert.equal(boxText({ text: "my own words", draft: "Yes.", signature: sign }), "my own words", "the owner's edit is never wiped");
+test("the box holds the owner's words over the draft, and the draft exactly as proposed", () => {
+  assert.equal(boxText({ text: null, draft: "" }), "", "nothing drafted: nothing put in the box");
+  assert.equal(boxText({ text: null, draft: "Yes.\n\nAlex Doyle" }), "Yes.\n\nAlex Doyle", "a draft is shown exactly as proposed");
+  assert.equal(boxText({ text: "my own words", draft: "Yes." }), "my own words", "the owner's edit is never wiped");
 });

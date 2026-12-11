@@ -24,7 +24,7 @@ import { RemindPicker } from "./RemindMe.jsx";
 import { steady } from "./steadyAnchor.js";
 import { onPressing, useVerbs } from "./actionRow.js";
 import { BUTTONS_AT, FOCUS_EDGE, MOVES_AT, PaneMoves, SEC_NAME, SpineMoves, TaskButtons } from "./TaskRow.jsx";
-import { closedBy, closedResult, pressBeat, pressOver, pressedOn } from "./pressResult.js";
+import { closedBy, closedResult, pressOver, pressSaid, pressedOn } from "./pressResult.js";
 import { calMoves, taskMoves } from "./taskMoves.js";
 import { keptAgain, keptKey } from "./keptPress.js";
 import { senderName } from "./personName.js";
@@ -68,7 +68,7 @@ import { Reshape } from "./Reshape.jsx";
 import { RepoPicker } from "./RepoPicker.jsx";
 import { WorkstreamSelect } from "./Workstream.jsx";
 import { Attachments, mentionsPicture } from "./Attachments.jsx";
-import { remotePicture, wordsOnly } from "./mailLinks.js";
+import { openIn, remotePicture, wordsOnly } from "./mailLinks.js";
 import ChatThread from "./ChatThread.jsx";
 import { MailChain, NoteText } from "./MailText.jsx";
 import { ChannelIcon, asUtc, tsMs, useAgents, codingAgent, RunTrace, DiffFiles, timeAgo, fmtDateTime, cleanText, LinkedText, Empty, TaskuaryMark, assignedAgent } from "./ui.jsx";
@@ -226,7 +226,7 @@ function ConversationRows({ rows, open, onOpen, onExpand, files = new Map(), fet
           <Box sx={{ display: "flex", gap: 0.75, alignItems: "baseline", flexWrap: "wrap" }}>
             <Typography sx={{ color: INK, fontSize: 11.5, fontWeight: 600 }}>{r.m.who}</Typography>
             <Typography variant="caption" sx={{ color: FAINT }}>{channelName(r.m.Channel)}{r.m.SentAt ? ` · ${fmtDateTime(r.m.SentAt)}` : ""}</Typography>
-            {r.m.SourceLink && <Link href={r.m.SourceLink} target="_blank" rel="noopener" sx={{ fontSize: 11 }}>open the original</Link>}
+            {r.m.SourceLink && <Link href={r.m.SourceLink} target="_blank" rel="noopener" sx={{ fontSize: 11 }}>{openIn(r.m)} ↗</Link>}
           </Box>
           {r.m.Subject && !sameWords(r.m.Subject, subject) && <Typography variant="body2" sx={{ color: INK, fontWeight: 600, mt: 0.1 }}>{r.m.Subject}</Typography>}
           {/* WHERE IT CAME FROM IS THE WHOLE MESSAGE, in full and scrolling - three lines of it were never enough to check the ask
@@ -1056,9 +1056,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // 2026-10-01). The FYI is right; the steps between were the flicker. A delete that fails puts it back with the reason.
   // ...AND IS TAKEN BACK (the owner, 2026-10-21: act at once + Undo): the server kept the task (recentlydeleted.keep_task), and the
   // list it leaves - the rail, the Tasks list - draws "Removed <title> - Undo" (Removed.jsx UndoLine, kind "task")
-  // ...WHAT IT DID SHOWN ON IT FIRST (pressResult, the owner 2026-11-23): "Not for you - filed" on the button for a beat, then the walk moves
+  // ...WHAT IT DID SHOWN ON IT (pressResult, the owner 2026-11-23): "Not for you - filed" on the button as the walk moves, in the same beat
   const notATask = async () => {
-    await pressBeat("nat");
+    pressSaid("nat");
     onLeave?.();
     let out;
     try { out = walkLeave ? (await walkLeave("not_task"))?.left : await runOperation(api, "task.not_a_task", selected); }
@@ -1175,13 +1175,13 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
 
   // Closing it is this view's; what comes NEXT is the page around it (TasksView moves to the next live row, the canvas
   // walks on) - `onFinish(status, close)` runs the close itself so the list can pre-record the state it is about to see.
-  // `beaten`: the press's result was shown already
-  const finish = async (status, note, beaten = false) => {
+  const finish = async (status, note) => {
     setFinishing(true);
     // PUT DOWN AT THE PRESS (the owner, 2026-10-01: "you hit mark done it closes ... why does it take an extra second or 2?"): the
     // walk folds the task now and the close runs behind the "…"; a close that fails hands it back with the reason
-    // ...ONCE THE PRESS HAS SAID WHAT IT DID, on its own button (pressResult, the owner 2026-11-23): "Done" for a beat, then the move
-    if (!beaten) await pressBeat(note ? "close-note" : "done");
+    // ...AND DONE ASKS AT THE PRESS, as Next does (the owner, 2026-12-10: "hitting done should be instant as well, basically like hitting
+    // next.."): what it did is said on its own button (pressResult) while the walk moves - it stood there 900 ms before the close was even asked
+    pressSaid(note ? "close-note" : "done");
     closedBy(selected, note ? "close-note" : "done");
     onLeave?.();
     // the shared road (PW-215), the Wall's Close agent too (closeAgent.jsx) - on the walk's table, the walk's one close (railwalk.leave)
@@ -1218,7 +1218,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const watchLine = watching ? String(detail?.watch || "") : "";       // ...what it waits for, and when it is back (watch.line)
   const watchIt = async () => {
     const off = watching;
-    if (!off) { await pressBeat("watch"); onLeave?.(); }
+    if (!off) { pressSaid("watch"); onLeave?.(); }
     try { if (walkLeave && !off) await walkLeave("watch"); else await runOperation(api, "task.watching", selected, off ? { off: true } : {}); }
     catch (e) { const msg = opError(e, "Could not watch it - it is still here; press Watch it again."); pressOver(); setErr(msg); if (!off) onStay?.(msg); return; }
     loadDetail(selected); loadTasks(); onListChanged?.(); onChanged?.();
@@ -2212,10 +2212,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const calOn = notDone && !calCard ? detail?.calendar || null : null, calOff = liveSession ? { disabled: true, why: "an agent is working on it" } : {};
   const calVerbs = calMoves(calOn, { accept: () => calAnswer("accept"), decline: () => calAnswer("decline"),
     propose: () => calAnswer("propose"), find: () => calAnswer("schedule") }, { label: btn, hint: btnHint }, calOff);
-  // THE STATUS IN THE HEADER IS THE TASK'S ONE STATUS (railStatus.taskStatus): the same object its rail row and its chat carry, the newest the
-  // server said - nothing of the session, the lane or the draft is read here. A row of his open task that says more than it (an arrival's own
-  // words: a person asked, a meeting - funnel.one_state) is drawn as that row is
-  const status = notDone && rail?.lane && !rail.State?.key ? railStatus(rail, !!pendingReview && cantSend) : taskStatus({ tid: selected, server: taskState1 });
+  // THE STATUS IN THE HEADER IS ITS RAIL ROW'S, BY THE ROW'S OWN FUNCTION (railStatus): a row wearing its task's one status reads the newest
+  // the server said (statusOf), one saying more (an arrival's own words: a person asked, a meeting - funnel.one_state) its own. With no row, or
+  // the task closed, the task's one status. The header read the card's raw lane where it wore no State, "on you" under "you answered" (rule-checks)
+  const status = notDone && rail?.lane ? railStatus(rail, !!pendingReview && cantSend) : taskStatus({ tid: selected, server: taskState1 });
   const continueHere = !liveSession && notDone && (barContinue || (stage !== "agent" && canContinue));
   const ranBefore = !!(report || detail?.transcript);
   // held on where the code is: before any run that is a start waiting, after one it is the agent asking to move the work (wrapup.asks_to_move)
@@ -2339,7 +2339,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const drawCard = (c) => { const rs = [...(c.row ? [{ ...c.row, view: c.view }] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
     // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
     const set = rs.filter((r) => r.Batch);
-    if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} tid={t?.TaskId} onChanged={decided} /> }] : [];
+    if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} run={c.run} tid={t?.TaskId} onChanged={decided} /> }] : [];
     // ...A CARD THE SERVER SERVES AS WAITING IS DRAWN WITH ITS PRESS (its row's State, the one copy: `status`) - the page asks nothing again
     const waits = c.status === "pending", reply = (waits && rs.find((r) => r.Kind !== "action" && r.Kind !== "slot")) || null;
     const asks = waits ? rs.filter((p) => p.Kind === "action" && !(reply && closeoutOf(p)) && !isCardReview(p)) : [];
@@ -2718,9 +2718,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                           source (chatStream.chatSource) - a coding task's sessions, or the general agent's conversation - and the branch's landing
                           card joins it wherever the task works in a checkout */}
                       <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!watching} switchAi={openAi}
-                        queued={!liveSession && queuedRow && !queuedRow.retryTurn ? <QueuedStart taskId={t.TaskId} queued={queuedRow} line onChanged={() => { loadTasks(); loadDetail(t.TaskId); }} /> : null}
-                        setupWait={!!queuedRow?.retryTurn && !!queuedRow.setup}
-                        stopTries={queuedRow?.retryTurn ? () => api.delete(`/api/tasks/${t.TaskId}/dispatch`).then(() => { loadTasks(); loadDetail(t.TaskId); }).catch(() => {}) : null}
+                        queued={!liveSession && queuedRow ? <QueuedStart taskId={t.TaskId} queued={queuedRow} line onChanged={() => { loadTasks(); loadDetail(t.TaskId); }} /> : null}
                         liveSid={term?.alive && term.mode === "assistant" ? term.sid : ""}
                         mails={storedMessages} reviews={detail?.reviews || []} checklist={detail?.checklist || null} next={chatCards}
                         onAnswered={() => { findTerm(selected); loadTasks(); loadDetail(selected); onChanged?.(); }}

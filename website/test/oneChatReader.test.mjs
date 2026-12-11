@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ownTemp } from "../browser/tempdirs.mjs";
-import { grown, patchSteps } from "../src/chatStream.js";
+import { chatOf, forget, put, stream } from "../src/chatStore.js";
 
 // ...the server: every GET is recorded; the chat's read answers what the test holds (globalThis.__READ), everything else answers empty
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
@@ -55,7 +55,8 @@ const line = { id: "l:1", kind: "line", text: "Send Erin the close." };
 const press1 = { id: "p:1", kind: "press", text: "You approved it" }, press2 = { id: "p:2", kind: "press", text: "You sent it" };
 const said = (n) => ({ k: "said", id: `s${n}`, text: `S${n} done.` });
 const turn = (state, n) => ({ id: "t:l:1:0", kind: "turn", state, steps: Array.from({ length: n }, (_, i) => said(i + 1)), cards: [], at: "2026-12-09 09:00:00" });
-const list = (rev, items, more = {}) => ({ rev: String(rev), items, pending: [], working: false, chat: STATE, ...more });
+// ...each answer at its place in the server's order (`n`, chatlog.nth)
+const list = (rev, items, more = {}) => ({ rev: String(rev), n: [rev, rev], items, pending: [], working: false, chat: STATE, ...more });
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // ...what is drawn, top to bottom: each row of the chat by its id, each streamed step by its own words
@@ -106,23 +107,23 @@ test("each wake is one read of the one route, and the chat drawn only grows in i
 });
 
 // ...AND ACROSS EVERY ORDER THE READS LAND IN (an older one after a newer one, an empty one, one taken mid-stream), the rows drawn only grow and
-// keep their order: a read lands on the list drawn by id (chatStream.grown), a streamed step goes in by id (patchSteps)
-test("whatever order reads land in, the rows drawn only grow and keep their order", () => {
+// keep their order: the page's one copy is replaced only by an answer later in the server's order (chatStore.put), a streamed step goes in by id
+test("whatever order reads land in, the rows drawn only grow and keep their order, and the highest in the server's order is what stands", () => {
   const ids = (l) => (l?.items || []).flatMap((x) => [x.id, ...(x.steps || []).map((s) => s.id)]);
   const r1 = list(1, [mail, line]), r2 = list(2, [mail, line, turn("working", 2)], { working: true }), empty = list(0, []);
   const r3 = list(3, [mail, line, turn("working", 4)], { working: true }), r4 = list(4, [mail, line, turn("done", 4), { id: "l:2", kind: "line", text: "Thanks." }]);
-  const streamed = (l) => patchSteps(l, [{ tid: 7, turn: "t:l:1:0", step: said(5) }, { tid: 7, turn: "t:l:1:0", step: said(6) }], 7);
+  const pushed = [{ tid: 7, turn: "t:l:1:0", step: said(5) }, { tid: 7, turn: "t:l:1:0", step: said(6) }];
   const reads = [r1, r2, empty, r3, r4];
   const orders = (xs) => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((o) => [x, ...o])));
   for (const order of orders(reads)) {
-    let held = null, was = [];
+    forget(7); let was = [];
     for (const [i, r] of order.entries()) {
-      held = grown(held, r);
-      if (i === 1) held = streamed(held);
-      const now = ids(held); grows(was, now, order.map((x) => x.rev).join(">")); was = now;
+      put(7, r);
+      if (i === 1) stream(7, pushed);
+      const now = ids(chatOf(7)); grows(was, now, order.map((x) => x.rev).join(">")); was = now;
     }
+    // ...and fed in any order, what stands is the answer highest in the server's order: the turn ended, in its place
+    assert.deepEqual(chatOf(7).items.map((x) => [x.id, x.state || ""]), [["m:1", ""], ["l:1", ""], ["t:l:1:0", "done"], ["l:2", ""]], order.map((x) => x.rev).join(">"));
   }
-  // ...and a row a read holds is updated where it stands: the turn that ended reads done, in its place
-  const end = grown(grown(r1, r3), r4);
-  assert.deepEqual(end.items.map((x) => [x.id, x.state || ""]), [["m:1", ""], ["l:1", ""], ["t:l:1:0", "done"], ["l:2", ""]]);
+  forget(7);
 });

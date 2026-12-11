@@ -6,7 +6,6 @@ import json
 
 import pytest
 
-from taskuary import responder
 from taskuary.store import MemoryStore
 
 ME, ERIN, GAIL = 'alex@northwind.example', 'erin@northwind.example', 'gail@northwind.example'
@@ -31,41 +30,6 @@ def thread(s, body, to=(ERIN,), cc=(ME,), verdict=None):
                          'RecipientsJson': json.dumps({'to': list(to), 'cc': list(cc)})})
     if verdict: s.add_route(mid, tid, 'attach', 1.0, f"triage: {verdict['why']}", [], 'triage', verdict=verdict)
     return tid
-
-
-def prompt(s, tid, said='NO REPLY'):
-    got = {}
-    def llm(system, user, **k): got.update(system=system, user=user); return said
-    try: responder.draft_reply(s, tid, llm=llm)
-    except responder.NoReply: pass
-    return got['system'], got['user']
-
-
-def test_a_copied_mail_tells_the_writer_who_it_is_to_by_name(s):
-    v = {'intent': 'fyi', 'why': 'Gail asks Erin whether the list is final; Alex is only copied'}
-    _, user = prompt(s, thread(s, 'Erin, is this the final list? Can you confirm before Friday?', verdict=v))
-    assert 'To: Erin Blake\n' in user and 'Cc: you\n' in user and 'You are: only copied (Cc)' in user
-    assert ERIN not in user.split('From:')[1].split('\n', 1)[1]          # names on the To/Cc lines, never the addresses
-    assert 'HOW TRIAGE READ THIS MESSAGE' not in user                    # the writer reads the mail, never triage's reading of it
-
-
-def test_an_unknown_recipient_is_their_domain_never_their_address(s):
-    _, user = prompt(s, thread(s, 'Can you confirm?', to=('paula@vendor.example',)))
-    assert 'To: someone at vendor.example\n' in user and 'paula@' not in user
-
-
-def test_named_on_the_cc_line_nothing_stops_the_reply(s):
-    """The judgment cuts both ways: "Alex, can you..." is the owner's to answer, and nothing in code holds that draft."""
-    v = {'intent': 'reply_only', 'why': 'Gail asks Alex directly to confirm the room'}
-    tid = thread(s, 'Alex, can you confirm the room is booked?', verdict=v)
-    system, user = prompt(s, tid, said='Yes - the room is booked for Friday.')
-    assert 'Cc: you\n' in user
-    assert responder.draft_reply(s, tid, llm=lambda *a, **k: 'Yes - the room is booked for Friday.') == 'Yes - the room is booked for Friday.'
-
-
-def test_on_the_to_line_the_writer_is_told_so(s):
-    _, user = prompt(s, thread(s, 'Can you send the list?', to=(ME,), cc=(ERIN,)))
-    assert 'To: you\n' in user and 'Cc: Erin Blake\n' in user and 'You are: on the To line' in user and 'HOW TRIAGE' not in user
 
 
 def test_a_stored_list_of_addresses_as_one_string_is_named_per_address_never_per_letter():

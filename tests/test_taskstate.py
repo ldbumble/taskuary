@@ -13,6 +13,11 @@ def task(s, **kw):
 
 
 def row(s, tid, **extra): return {**s.get_task(tid), **extra}
+def card_waits(s, tid):
+    "A reply its agent wrote waits for his Send: its card stands in the task's chat (the row every surface reads whether one waits)."
+    from taskuary import chatlog
+    rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'DraftText': 'Hi Ray - fixed.', 'Status': 'pending'}); chatlog.settled()
+    return rid
 
 
 class StateTests(unittest.TestCase):
@@ -35,9 +40,11 @@ class StateTests(unittest.TestCase):
         # the email walk, 2026-10-29: one Board card said "agent waiting on you" and "ready to send" - the rail said the reply
         s = MemoryStore(); t = task(s, Kind='general')
         parked, asking = {'alive': True, 'waiting': True, 'state': 'parked'}, {'alive': True, 'waiting': True, 'state': 'asking', 'request': {'text': 'Which date?'}}
-        self.assertEqual(taskstate.state(s, row(s, t, ReviewStatus='pending'), parked), 'approve')
+        card_waits(s, t)
+        self.assertEqual(taskstate.state(s, row(s, t), parked), 'approve')
         self.assertEqual(taskstate.column('approve'), 'agentdone')
-        self.assertEqual(taskstate.state(s, row(s, t, ReviewStatus='pending'), asking), 'blocked')      # a question still outranks it
+        self.assertEqual(taskstate.state(s, row(s, t), asking), 'blocked')      # a question still outranks it
+        t = task(s, Kind='general')                                               # ...another chat, with no card
         # ...A CHAT SESSION THAT NEVER BEGAN A TURN IS NO AGENT AT REST (recorded on the real CLI, 2026-11-13: a start refused behind Trust left
         # its session open, parked - "agent done", Mark done lit, over a chat holding only the sender's message): it reads as with no session
         self.assertEqual(taskstate.state(s, row(s, t), parked), 'yours')
@@ -59,7 +66,7 @@ class StateTests(unittest.TestCase):
             def waiting(self): return True
             def info(self, details=True): return {'sid': self.sid, 'alive': True, 'waiting': True, 'state': 'parked', 'request': None, 'mode': 'full'}
         with mock.patch.dict(terminal.SESSIONS, {'live-1': Parked()}, clear=True):
-            s.add_review({'TaskId': t, 'Kind': 'draft_reply', 'DraftText': 'Hi Ray - fixed.', 'Status': 'pending'})
+            card_waits(s, t)
             st = taskstate.task_state(s, tid=t)
             self.assertEqual((st.key, st.left), ('approve', ''))
             self.assertEqual(funnel.idle_state(s, t)['kind'], 'live', funnel.idle_state(s, t))       # ...never "left without finishing it"
@@ -90,7 +97,8 @@ class StateTests(unittest.TestCase):
     def test_a_reply_ready_and_a_task_waiting_on_them_are_different_things(self):
         s = MemoryStore(); t = task(s, Status='waiting')
         self.assertEqual(taskstate.state(s, row(s, t)), 'theirs')
-        self.assertEqual(taskstate.state(s, row(s, t, ReviewStatus='pending')), 'approve')
+        rid = card_waits(s, t)
+        self.assertEqual(taskstate.state(s, row(s, t)), 'approve')
 
     def test_a_queued_start_stays_waiting_to_start_even_when_it_failed(self):
         s = MemoryStore(); t = task(s, Assignee='agent:coding')

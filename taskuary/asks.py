@@ -467,38 +467,6 @@ def listing(store, p: dict) -> str:
 def _since(hours: float) -> str: return (datetime.now() - timedelta(hours=hours)).isoformat(' ', 'seconds')
 
 
-def touched(store, hours: float) -> dict:
-    """What the owner's tasks already cover: every OPEN ask (its thread is being worked), and in the window every task
-    that said something at its door, sent something, or closed - their threads, and the people a task's email or reply
-    reached. The Advisor's follow-ups on any of these are not news yet."""
-    cut = _since(hours)
-    tids = {r['TaskId'] for r in store._rows(
-        # ...never a reply watch: it waits for the answer, and the chase after a quiet stretch is the Advisor's (see watch_reply)
-        "SELECT TaskId FROM task WHERE (AskedVia IS NOT NULL AND Status NOT IN ('done','dropped')) OR ClosedAt>=? "
-        f"OR (AskedToldAt>=? AND AskedTold IN ({','.join('?' * len(SAID))}))", (cut, cut, *SAID))}
-    people = set()
-    from . import ledger                                   # ...what went, off the record of it (ledger.py)
-    for r in ledger.rows(store, ('sent', 'act'), since=cut):
-        if r.get('TaskId'): tids.add(r['TaskId'])
-        people |= set(r['detail'].get('to') or [])
-    ids = sorted(tids)
-    convs = {r['ConversationId'] for r in store._rows(
-        f"SELECT DISTINCT ConversationId FROM message WHERE ConversationId IS NOT NULL AND TaskId IN ({','.join('?' * len(ids))})", ids)} if ids else set()
-    return {'tids': tids, 'convs': convs, 'people': people}
-
-
-def not_just_said(store, cands: list, hours: float) -> list:
-    """Drop the Advisor candidates a task already covers - before the model sees them. Past the window, with the other
-    side still quiet and no open ask on it, they come back: that chase is what the Advisor is for."""
-    t = touched(store, hours)
-    def covered(c):
-        a = c.get('action') or {}
-        if a.get('tid') in t['tids'] or str(c.get('key') or '').split(':', 1)[-1] in t['convs']: return True
-        m = store.get_message(a['mid']) if a.get('mid') else None
-        return bool(m and (m.get('TaskId') in t['tids'] or m.get('ConversationId') in t['convs'] or str(m.get('FromEmail') or '').lower() in t['people']))
-    return [c for c in cands if not covered(c)]
-
-
 def told_lines(store, days: float = 7) -> str:
     """What tasks already told the owner this week, with what the agent found - the Advisor reads it beside its own lines,
     and does not say it again."""

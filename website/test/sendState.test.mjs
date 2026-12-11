@@ -1,18 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendBlockLine, draftState, failureHead, replyEnvelope, replySendFailure } from "../src/sendState.js";
+import { draftState, failureHead, replySendFailure } from "../src/sendState.js";
 import { deliveryState as reviewDeliveryState, sendFix } from "../src/cardView.js";
-
-test("reply envelopes preserve exact saved To and CC and distinguish other delivery kinds", () => {
-  const env = { kind: "reply", to: ["a@example.test", "b@example.test"], cc: ["c@example.test"], delivery: "unknown" };
-  // ...and now what RIDES with it: an envelope written before attachments existed reads as none
-  const read = { ...env, attachments: [] };
-  assert.deepEqual(replyEnvelope({ Deliver: JSON.stringify(env) }), read);
-  assert.deepEqual(replyEnvelope({ Deliver: env }), read);
-  for (const Deliver of [undefined, "{", "null", '{"kind":"outbound","to":["hidden@example.test"]}']) {
-    assert.equal(replyEnvelope({ Deliver }), null);
-  }
-});
 
 test("a delivery timeout is unknown, while an explicit failed send remains a failure", () => {
   assert.deepEqual(replySendFailure({ send_error: "provider timeout", delivery: "unknown" }),
@@ -56,17 +45,6 @@ test("a live claim disables another check and failed sends keep normal editing",
   assert.equal(legacy.body, "Legacy attempt."); assert.equal(legacy.canCheck, true);
 });
 
-// PW-044/PW-046: a draft is always there to read and edit; whether it can be SENT is a separate
-// fact the server states, and every surface shows the same reason instead of a send button.
-
-test("a blocked channel yields the server's reason, an open one yields nothing", () => {
-  assert.equal(sendBlockLine({ CanSend: false, Channel: "teams", SendBlock: "replies are off for teams (Settings → Replies)" }),
-    "Cannot send from here: replies are off for teams (Settings → Replies). The draft stays here to copy or edit.");
-  assert.equal(sendBlockLine({ CanSend: false, Channel: "github", SendBlock: "" }), "Cannot send from here: GitHub replies are off (GitHub card). The draft stays here to copy or edit.");
-  assert.equal(sendBlockLine({ CanSend: true, Channel: "email", SendBlock: "" }), "");
-  assert.equal(sendBlockLine(null), "");
-});
-
 test("the draft state names a failed draft with its reason and offers the retry", () => {
   assert.deepEqual(draftState({ HasDraft: 0, DraftError: "no AI connector is set up to write replies" }),
     { state: "failed", line: "Draft failed: no AI connector is set up to write replies. Ask its agent in the task's box, or write the answer yourself.", retry: true });
@@ -86,3 +64,15 @@ test("a failed send keeps the place that fixes it - from the answer, and after a
   assert.equal(sendFix({ Deliver: "{" }, null), null);
 });
 
+
+test("a thread that moved under his Send says what arrived beside his kept words, from the answer's `latest`", () => {
+  const data = { ok: false, status: "pending", stale: true, sent: null,
+    send_error: "A new message arrived after this draft. Nothing was sent. Your words are kept as you wrote them. Read it, then Send sends this as it stands.",
+    latest: { MessageId: 7, FromName: "Erin Blake", FromEmail: "erin@northwind.example", SentAt: "2026-11-06 10:30:00", preview: "Actually -\n September too, please." } };
+  const f = replySendFailure(data);
+  assert.equal(f.stale, true);
+  assert.equal(f.arrived, 'Erin Blake wrote: "Actually - September too, please."');
+  assert.match(f.message, /Your words are kept/);
+  assert.equal(replySendFailure({ ...data, latest: null }).arrived, "", "no message named, nothing made up");
+  assert.equal(replySendFailure({ send_error: "rejected", delivery: "failed" }).stale, undefined);
+});

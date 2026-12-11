@@ -24,7 +24,7 @@ def win_install() -> tuple:
     from . import sandbox_win
     return ('-m', 'taskuary.sandbox_win', *sandbox_win.prepare())
 STEP = 'Agent sandbox'                 # the wall's step in Setup (firstrun.RAIL)
-WAITING: set = set()                   # tasks whose start waits for the wall (general.queue_retry): tried again once it is set up
+WAITING: set = set()                   # tasks whose start waits for the wall, as this process noted them (the locked contract reads it); the stored queue row is what is retried
 
 def cli_env() -> dict:
     "Where the agents' own Claude and Codex keep their config and sign-in: the agent home, never his - the walled start's own (sandbox._HOMES)."
@@ -404,14 +404,8 @@ def waits() -> bool:
     return sandbox.on() and bool(sandbox.why_not())
 
 def ready_again(store):
-    "The wall is up: every start that waited for it is tried at once (the start queue's own row, general.queue_retry)."
-    if not WAITING: return
-    from datetime import datetime
-    from . import blackboard, general
-    for tid in list(WAITING):
-        WAITING.discard(tid)
-        if store.get_dispatch(tid):                  # ...a turn's try again, or a coding session's start (terminal.start_on_task)
-            store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
-    blackboard.drain_later(store, 0.5)
+    "The wall is up - at his Set up, or found up at a launch: every start that waited for it, a chat's and a coding session's alike, is due now (general.setup_ready)."
+    from . import general
+    WAITING.clear(); general.setup_ready(store, lambda on: on == general.WALL)
 
 if __name__ == '__main__': sys.exit(main())

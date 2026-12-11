@@ -40,7 +40,10 @@ def test_after_the_owner_sends_a_chat_agent_is_done_until_typed_to_again():
     rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Hi Gail, Friday. Alex'})
     live = {'alive': True, 'waiting': True, 'state': 'parked'}
     assert not taskstate.chat_moved_on(s, tid), 'a draft waits: the agent waits on you'
-    s._exec("UPDATE review SET Status='approved', FinalText=DraftText, DecidedAt='2999-01-01 00:00:00' WHERE ReviewId=?", (rid,))
+    # ...pressed by the store's own write, which settles its card row (cardrow.waiting): a bare UPDATE left the row pending or not by whether
+    # the card worker's pass ran before it - the state read "agentdone" over a turn typed to again whenever it did
+    assert s.decide_review(rid, 'approved', 'Hi Gail, Friday. Alex', 'owner')
+    s._exec("UPDATE review SET DecidedAt='2999-01-01 00:00:00' WHERE ReviewId=?", (rid,))
     assert taskstate.chat_moved_on(s, tid)
     assert taskstate.state(s, s.get_task(tid), session=live) == 'agentdone'
     assert taskstate.state(s, s.get_task(tid), session={**live, 'waiting': False}) == 'working', 'typed to again: working'

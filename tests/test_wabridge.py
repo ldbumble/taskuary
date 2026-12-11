@@ -259,7 +259,10 @@ class PortInUseTests(unittest.TestCase):
     def test_restart_ends_the_old_bridge_on_the_port_not_only_the_dead_pid_it_recorded(self):
         wabridge._STATE.update(phase='running', pid=1111)                    # the copy that died late, called running
         who = {1111: ('', ''), 4242: NODE}
+        # ...the old bridge on the port is one this home launched (its record, _launched): a `node bridge.mjs` alone is any home's (two homes)
+        pids = self.saved.parent / 'wa-bridge.pids'; pids.write_text('4242')
         with mock.patch.object(wabridge, '_proc', side_effect=lambda pid: who[pid]), self.popen([None] * 5) as pop, \
+             mock.patch.object(wabridge, '_pids_file', return_value=pids), \
              mock.patch.object(wabridge, '_listening', side_effect=[False, True, True]), mock.patch.object(wabridge, '_status', return_value=None):
             self.assertEqual(wabridge.restart(wait=True)['phase'], 'running')
         self.assertEqual(self.killed, [4242]); pop.assert_called_once(); self.assertEqual(wabridge.state()['pid'], 5150)

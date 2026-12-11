@@ -43,7 +43,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(writeup, '_folder', lambda store: str(tmp_path))
     closed, order = [], []
     def transcript_for(store, tid): order.append('harvest'); return SESSION, 'coding', f'sid-{tid}'
-    def close(sid): order.append('close'); closed.append(sid); return True
+    def close(sid, behind=False, then=None): order.append('close'); closed.append(sid); return True
     stack = [mock.patch('taskuary.terminal.transcript_for', transcript_for), mock.patch('taskuary.terminal.close', close),
              mock.patch('taskuary.terminal.session_for', lambda tid, *_: None), mock.patch('taskuary.llm.build_llm', return_value=brain)]
     for p in stack: p.start()
@@ -86,13 +86,18 @@ def test_stop_and_save_in_the_background_leaves_what_it_left(world):
     assert rows(s) == today and (s.get_task(tid) or {}).get('Status') != 'done'
 
 
-def test_a_close_pressed_during_the_write_up_waits_for_it_and_the_task_ends_closed_with_its_report(world):
+def test_a_close_pressed_during_the_write_up_never_cuts_it_short_and_the_task_ends_closed_with_its_report(world):
+    # ...the press itself no longer waits (the owner, 2026-12-10: "hitting done should be instant"): the row closes at once, and the
+    # session is ended behind it, after the harvest (concierge._stop_behind)
+    from taskuary import concierge
     make, order = world
     s, tid = make(); c = TestClient(server.app)
     c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
     op = c.post('/api/operations', json={'kind': 'task.complete', 'target': tid, 'params': {}}).json()     # Mark done from elsewhere, at once
     c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']})
-    assert not writeup.running(tid), 'the second close waited for the write-up'
+    assert writeup.wait_for(tid, 30), 'the write-up ran to its end under the close'
+    until = time.monotonic() + 30
+    while concierge._STOPPING and time.monotonic() < until: time.sleep(0.02)     # ...and the stop behind the close
     assert order.index('harvest') < order.index('close'), 'the session was harvested before anything closed it'
     assert (s.get_task(tid) or {}).get('Status') == 'done'
     assert any(str(x.get('Body') or '').startswith(wrapup.REPORT) for x in s.list_comments(tid)), 'the report was kept'
@@ -217,9 +222,10 @@ def test_stop_and_save_says_each_stage_it_reaches_and_the_detail_carries_it(worl
 def test_the_press_answers_while_the_job_writes_and_the_detail_says_where_it_is(world):
     make, _ = world
     s, tid = make(); c = TestClient(server.app)
-    gate = threading.Event()
-    def slow(system, user, **kw): gate.wait(10); return brain(system, user, **kw)
-    with mock.patch('taskuary.llm.build_llm', return_value=slow):
+    from taskuary import session_artifacts
+    gate, filed = threading.Event(), session_artifacts.coding
+    def slow(*a, **kw): gate.wait(10); return filed(*a, **kw)          # ...held where it files the session: no model writes the report now
+    with mock.patch('taskuary.session_artifacts.coding', slow):
         r = c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'background': True}).json()
         st = c.get(f'/api/tasks/{tid}').json()['writeup']
         assert st['job'] == r['job'] and st['running'] and st['stage'] in ('reading', 'report')
@@ -255,9 +261,10 @@ def test_stop_pressed_twice_from_two_places_runs_one_write_up(world, monkeypatch
     real, calls = wrapup.wrap, []
     def counted(*a, **kw): calls.append(a[1]); return real(*a, **kw)
     monkeypatch.setattr(wrapup, 'wrap', counted)
-    gate = threading.Event()
-    def slow(system, user, **kw): gate.wait(10); return brain(system, user, **kw)
-    with mock.patch('taskuary.llm.build_llm', return_value=slow):
+    from taskuary import session_artifacts
+    gate, filed = threading.Event(), session_artifacts.coding
+    def slow(*a, **kw): gate.wait(10); return filed(*a, **kw)          # ...held where it files the session: no model writes the report now
+    with mock.patch('taskuary.session_artifacts.coding', slow):
         a = c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'background': True}).json()
         b = c.post(f'/api/terminals/sid-{tid}/wrap', json={'task_id': tid, 'close': False, 'background': True}).json()
         gate.set(); assert writeup.wait_for(tid, 30)

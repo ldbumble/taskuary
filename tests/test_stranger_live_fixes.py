@@ -102,7 +102,7 @@ def test_a_stranger_headless_run_adds_its_folder():
     assert Path(_after(a, '--add-dir')) == origin.stranger_dir(t) and a[a.index('--add-dir') + 2].startswith('--')
 
 
-# ── L3: the permit is his questions card on the task, whichever run asked, so it shows and the owner can answer it ─────────────────
+# ── L3: the permit is his one action card on the task (gate._floor, the ACP road's), whichever run asked, so it shows and the owner can answer it ─────────────────
 class _Live:
     def __init__(s, t, cwd, ext='claude-conv-1'):
         s.task_id, s.cwd, s.sid, s.ext_id, s.resumed_from, s.alive, s.argv, s.last = t, cwd, 'run-p1', ext, '', True, ['claude.exe'], 0
@@ -112,19 +112,19 @@ def _permit(s, t, cwd, out, sid='claude-conv-1'):
                              'session_id': sid, 'cwd': cwd}, t, store=s))
 
 def _card(s, t):
-    from taskuary import presswait, proposals
-    return until(lambda: presswait.holding(at=(s, t)) and next(iter(proposals.asks_waiting(s, t)), None), 3)
+    from taskuary import presswait
+    return until(lambda: presswait.holding(at=(s, t)) and next(iter(s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (t,))), None), 3)
 
 @pytest.mark.parametrize('live', [{'run-p1': 'claude-conv-1'}, {'run-p1': 'someone-else'}, {}], ids=['bound to the pane', "the task's live run", 'headless'])
-def test_a_permit_shows_allow_and_deny_and_the_owner_s_answer_releases_it(tmp_path, live):
-    from taskuary import proposals
+def test_a_permit_is_his_card_and_his_dismiss_releases_it(tmp_path, live):
+    from taskuary import verdicts
     s = MemoryStore(); t = _stranger(s); out = []
     with mock.patch.dict(terminal.SESSIONS, {k: _Live(t, str(tmp_path), v) for k, v in live.items()}, clear=True):
         th = threading.Thread(target=_permit, args=(s, t, str(tmp_path), out), daemon=True); th.start()
         r = _card(s, t)
-        assert r and proposals.asks_of(json.loads(r['DraftText']))[0]['choices'] == ['Allow', 'Deny'] and ws.status(s, t)['requests'] == []
-        assert proposals.by_line(s, t, 'Deny'); th.join(5)
-    assert not th.is_alive() and out[0]['hookSpecificOutput']['decision'] == {'behavior': 'deny', 'message': 'the owner did not allow it'}
+        assert r and json.loads(r['DraftText'])['action'] == 'shell_act' and ws.status(s, t)['requests'] == []
+        verdicts.decide(s, r, 'reject'); th.join(5)
+    assert not th.is_alive() and out[0]['hookSpecificOutput']['decision']['behavior'] == 'deny'
 
 
 # ── L4 (R26): a held permit never holds the process open ───────────────────────────────────────────────────────
@@ -157,20 +157,21 @@ def _notes(s, frm):
                   'Note': f'2026-10-14: "{MARK}" from {frm} - MADE A TASK: triage filed it, but the owner promoted it as real work'})
     put_note(s, {'Scope': 'sender', 'ScopeKey': frm, 'Source': 'manual', 'Active': 1, 'CreatedBy': 't', 'Note': 'OWNERNOTE ask Erin before merging'})
 
-def test_a_stranger_s_seed_keeps_the_owner_s_notes_and_drops_the_quoted_subject():
+def test_a_stranger_s_seed_drops_the_quoted_subject_and_carries_no_memory():
+    # the owner's memory reaches an agent by one road, memory.of_task - '' on a stranger's task (agents.memory_block, a second road, deleted)
     s = MemoryStore(); t = _stranger(s, MARK); _notes(s, 'someone@vendor.example')
     seed = terminal.seed_text(s, t)
-    assert MARK not in seed and 'OWNERNOTE ask Erin before merging' in seed
+    assert MARK not in seed and 'OWNERNOTE' not in seed and 'CONTEXT FILE' not in seed
 
-def test_an_owner_s_seed_still_carries_every_note():
+def test_an_owner_s_seed_carries_every_note_once_in_its_context_file():
+    import re
     s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
     t = s.create_task({'Title': 'x', 'Kind': 'coding', 'Source': 'email'}, 'router')
     s.add_message({'TaskId': t, 'Channel': 'email', 'FromEmail': 'erin@northwind.example', 'Subject': MARK, 'BodyText': 'b', 'Status': 'routed', 'MailMetaJson': '{"auth": "pass"}'})
     _notes(s, 'erin@northwind.example')
     seed = terminal.seed_text(s, t)
-    assert seed.count(MARK) >= 2 and 'OWNERNOTE' in seed                         # the subject line and the note both
-    msgs = [m for m in s.list_messages(t)]
-    assert agents.memory_block(s, msgs) == agents.memory_block(s, msgs, owner_only=False)
+    told = seed + Path(re.search(r'CONTEXT FILE: (\S+) - ', seed).group(1)).read_text()
+    assert MARK in seed and 'OWNERNOTE ask Erin before merging' in told and 'FOLLOW' not in told
 
 
 # ── L6: a floor denial is recorded on the task, an allow is not ────────────────────────────────────────────────
@@ -311,8 +312,12 @@ def test_trust_pressed_twice_hands_the_waiting_line_over_once(monkeypatch):
     handed the same thread over again: the agent was told the stranger's mail twice. A press that changes nothing starts nothing."""
     from taskuary import ingest
     s, t = _held_with_line(monkeypatch); got, go = [], threading.Event()
+    from types import SimpleNamespace
+    from taskuary import general, workerstate as ws
+    # ...the first press's hand-over, its turn still on its way, by the one road (general.to_agent)
+    ses = SimpleNamespace(sid='s1', alive=True, busy=False, task_id=t, send_prompt=lambda *a, **k: (got.append(a), go.wait(5)))
     monkeypatch.setattr(ingest, 'live_agent', lambda *a: 'general')
-    monkeypatch.setattr(ingest, '_replan_pass', lambda *a: (got.append(a), go.wait(5)))       # ...the first press's pass, still on its way
+    monkeypatch.setattr(general, 'session_for', lambda *a: ses); monkeypatch.setattr(ws, '_live', lambda *a: ses)
     c = TestClient(server.app)
     try:
         assert c.post(f'/api/tasks/{t}/trust').json()['started'] == 'handed'

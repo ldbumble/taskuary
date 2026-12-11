@@ -14,8 +14,8 @@ comes from (tests/test_presspolicy.py pins it; the AST check there fails the bui
   press - one card for his press; the call WAITS for it like Claude CLI's own permission prompt (presswait), and his Approve runs it;
   never - a wall no yes moves: said with why and the way on (gate.wall), never a dead end.
 The strictest act of a call decides (never > press > run). A standing answer (answer()) can move press to run - a repo he trusts to act on its
-own, the same exact step he approved earlier on this task, a routine step he set to always run - or to his no (dismissed since his last line);
-it never moves never. A CLI's own safety ask is at least press: it is always his, never answered by Taskuary.
+own, the same exact step he approved earlier on this task, a routine step he set to always run; it never moves never, nor a FLOOR act (a payment,
+the CLI's own ask). His no is told to the agent once, as his: a step raised again is a new card. A CLI's own safety ask is at least press.
 
 The owner changes a rule here: one line, and its row in tests/test_presspolicy.py.
 """
@@ -49,6 +49,9 @@ TABLE = {
     'cli_safety_ask':    Rule(PRESS, "the agent's own program asks before it does this", _ASK),
     'unknown':           Rule(PRESS, 'what it reaches or changes cannot be read until it runs', _ASK),
     'spend':             Rule(PRESS, 'it spends your money past what you set for one task', _ASK),     # (the owner, 2026-12-06: "ask me above $X per task")
+    # a payment is one card showing how much, in what, to whom - paid on his press, exactly as shown, once; never a standing yes (FLOOR)
+    # (the owner, 2026-12-11: "paying is a card he presses" - it was a wall no yes moved, so a payment he wanted had no road)
+    'pay':               Rule(PRESS, 'it pays money from you', _ASK),
     # a command its sandbox refused for want of the network, a port or his sign-in (agents.sandbox_fact), asked again outside it: his press
     # runs it in its folder, and one that keeps listening stays up for its task (serve.py) - never a command handed to him to type
     'outside_sandbox':   Rule(PRESS, "its sandbox refused it (no network, no port, none of your sign-in), so it runs outside the sandbox on your press", _ASK),
@@ -57,9 +60,6 @@ TABLE = {
     # it to every agent from then on (sandboxsetup.let_in)
     'outside_wall':      Rule(PRESS, "the wall agents run in doesn't reach it - your yes opens it to every agent from then on", _ASK),
     # ── never, even on his yes - each with the way on ───────────────────────────────────────────────────────────────────────────
-    'pay':               Rule(NEVER, 'a payment is his to make himself',             # (#5)
-                             
-                              'Call hand_over with that page: he pays there himself.'),
     'own_data':          Rule(NEVER, "Taskuary's own data and settings are never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
     # ...and of that data, his skills: they come in through their own door, on his press (the owner, 2026-12-04: walled from the folder, an agent
@@ -78,8 +78,9 @@ TABLE = {
                               "Use the routine that runs it, or do the step with the task's own tools."),
 }
 KINDS = frozenset(TABLE)
-# A press that is the agent's own program asking can never be answered run by anything here (one-way: tests pin it)
-FLOOR = {'cli_safety_ask': PRESS}
+# A press no standing answer moves to run (one-way: tests pin it): the agent's own program asking, and a payment - his press every time, never a
+# yes kept from an earlier card, a trusted repo or a routine's "always approve"
+FLOOR = {'cli_safety_ask': PRESS, 'pay': PRESS}
 
 
 # ── THIS COMPUTER (the owner, 2026-12-01: "we should have card for local machine where you can turn off so it can't access ... but on by
@@ -228,17 +229,16 @@ def wall_of(acts) -> tuple:
 
 def rows() -> list:
     "What waits for his press and what never runs, each as the rulebook says it - the rows This computer shows (Connections)."
-    return [{'kind': k, 'outcome': r.outcome, 'why': r.why} for k, r in TABLE.items() if r.outcome != RUN and k not in FLOOR]
+    return [{'kind': k, 'outcome': r.outcome, 'why': r.why} for k, r in TABLE.items() if r.outcome != RUN and k != 'cli_safety_ask']
 
 
-# ── STANDING ANSWERS: what he already said moves press to run, or to his no - never a never ───────────────────────────────────────
+# ── STANDING ANSWERS: what he already approved moves press to run - never a never ───────────────────────────────────────────────────────
 DECIDED = 'act_decided'
-DISMISSED = 'The owner dismissed this same step'      # ...his no, said as his: never "Taskuary's own answer"
 
 
 # HIS PRESS IS SIGNED BY THE SERVER THAT SAW IT (the gates' review, 2026-12-05): a standing yes was read from an audit row any process of his could
 # insert into the database. Each decision is sealed with an HMAC under the server's own key (guard._key: from the owner token, in this server's
-# memory alone); a yes whose seal does not match grants nothing. His no needs none - a forged no only holds
+# memory alone); a yes whose seal does not match grants nothing
 _KEY: list = []
 def _seal(tid, ks, said: str, turn) -> str:
     import hashlib, hmac
@@ -248,45 +248,36 @@ def _seal(tid, ks, said: str, turn) -> str:
     return hmac.new(_KEY[0], json.dumps([int(tid), sorted(map(str, ks)), str(said), int(turn or 0)]).encode(), hashlib.sha256).hexdigest()
 
 
-def _rows(store, tid: int) -> list:
+def _yes(store, tid: int) -> set:
+    "The steps he approved on task `tid`, each yes under a seal that matches."
     import hmac
-    out = []
+    out = set()
     for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action=? ORDER BY Id", (int(tid), str(tid), DECIDED)):
         try: d = json.loads(r.get('Detail') or '{}')
         except (TypeError, ValueError): continue
-        if d.get('answer') != 'approved' or hmac.compare_digest(str(d.get('sig') or ''), _seal(tid, d.get('keys') or [], 'approved', d.get('turn'))): out.append(d)
+        if d.get('answer') == 'approved' and hmac.compare_digest(str(d.get('sig') or ''), _seal(tid, d.get('keys') or [], 'approved', d.get('turn'))): out |= set(d.get('keys') or [])
     return out
 
 
 def answer(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: str = '') -> tuple:
-    """(how, words) for steps decide() holds: ('trusted' | 'approved', a line for the task) runs them; ('dismissed', words for the agent)
-    refuses them as his no; ('', '') - put them to him as one card. `big`: a card an agent proposes (an email, a post, a payment, a PR -
-    proposals.queue) stays a card whatever he approved before or a connection allows; only his no is read for it. A never act, or the
-    agent's own program asking, is never answered here."""
+    """(how, words) for steps decide() holds: ('trusted' | 'approved', a line for the task) runs them; ('', '') - put them to him as one
+    card. His no is told to the agent once, as his (locked rule 3) - a step raised again is a new card he may dismiss again. `big`: a card an
+    agent proposes (an email, a post, a payment, a PR) stays a card whatever he approved before. A never act is never answered here."""
     from . import gate, shellgate
     if not todo: return 'approved', ''
     if any(outcome(a.get('kind')) == NEVER for a in todo): return '', ''
-    floor = any(a.get('kind') in FLOOR for a in todo)
-    if not big and not floor and (repo := shellgate.trusted(store, cwd, todo)):
-        return 'trusted', f"The agent went on to {'; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo))} on {repo} - a repo you trust to act on its own."
-    ks = gate.keys(todo, cwd, line)
-    if not ks: return '', ''
-    rows, turn = _rows(store, tid), shellgate.turn_of(store, tid)
-    yes = {k for r in rows if r.get('answer') == 'approved' for k in r.get('keys') or []}
-    no = {k for r in rows if r.get('answer') == 'dismissed' and int(r.get('turn') or 0) >= turn for k in r.get('keys') or []}
+    if big or any(a.get('kind') in FLOOR for a in todo): return '', ''
     what = '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo))
-    if set(ks) & no: return 'dismissed', (f"{DISMISSED} ({what}) on an earlier card since he last wrote - it was NOT run, "
-                                          "and it is not put to him again until he writes.")
-    if big or floor: return '', ''
-    if set(ks) <= yes: return 'approved', f"The agent went on to {what} - you approved the same earlier in this task."
-    return '', ''
+    if (repo := shellgate.trusted(store, cwd, todo)): return 'trusted', f"The agent went on to {what} on {repo} - a repo you trust to act on its own."
+    ks = gate.keys(todo, cwd, line)
+    return ('approved', f"The agent went on to {what} - you approved the same earlier in this task.") if ks and set(ks) <= _yes(store, tid) else ('', '')
 
 
-def remember(store, tid: int, ks: list, said: str) -> None:
-    "Write down his decision on these steps: 'approved' or 'dismissed' - where answer() reads it."
+def remember(store, tid: int, ks: list) -> None:
+    "Write down his yes to these steps - answer() reads it. His no is told to the agent once, as his, and kept nowhere it is read again."
     if not ks or not str(tid or '').isdigit(): return
     from .shellgate import turn_of
     try:
         turn = turn_of(store, int(tid))
-        store.audit('task', int(tid), DECIDED, 'owner', 'human', {'keys': list(ks), 'answer': said, 'turn': turn, 'sig': _seal(tid, ks, said, turn)})
-    except Exception as e: logger.warning(f'presspolicy: task {tid} - his {said} was not written down - {e}')
+        store.audit('task', int(tid), DECIDED, 'owner', 'human', {'keys': list(ks), 'answer': 'approved', 'turn': turn, 'sig': _seal(tid, ks, 'approved', turn)})
+    except Exception as e: logger.warning(f'presspolicy: task {tid} - his yes was not written down - {e}')

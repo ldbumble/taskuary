@@ -258,6 +258,66 @@ def _claim_act(store, rid) -> bool:
         _RUNNING.add(rid); return True
 
 
+# HIS PRESS ON A HELD STEP WHILE ITS AGENT'S TURN WORKS IN THAT FOLDER IS QUEUED (locked rule 2: a press never leaves nothing happening): claimed
+# at once, so its card reads working and a second press runs nothing again; run by the one decide door, once, when that turn ends (after_turn),
+# its card then showing what came of it and its agent told as for any press its call no longer waits on. Kept in the process, as the claim is
+QUEUED = "Queued - it runs as soon as the agent's turn in that folder ends."
+_QUEUED: dict = {}                                      # task id -> [(review id, verb, final_text, actor, fields)], in the order pressed
+_OVER = contextvars.ContextVar('turn_over', default=None)  # the task whose turn has ended: its queued presses run now (after_turn)
+
+
+def _queue(store, rv, verb, final_text, actor, fields) -> dict:
+    rid = rv['ReviewId']
+    if not _claim_act(store, rid): return _act_busy(store, rid)
+    with _RUNNING_LOCK: _QUEUED.setdefault(int(rv['TaskId']), []).append((rid, verb, final_text, actor, fields))
+    store.audit('review', rid, 'act_queued', actor, detail=_sealed(rv['TaskId'], rid, verb, final_text, fields))
+    store._review_changed(rid)                         # ...said on its card at once: working (card.state_of reads the claim)
+    return {'ok': True, 'status': 'pending', 'sent': None, 'queued': QUEUED, 'send_error': None}
+
+
+def _sealed(tid, rid, verb, text, fields) -> dict:
+    "What his queued press was, under the server's seal: a row any process wrote (an agent's own sqlite3) replays nothing (resume_queued)."
+    from . import presspolicy as pp
+    said = json.dumps([verb, text, fields], sort_keys=True, default=str)
+    return {'task': int(tid), 'said': said, 'sig': pp._seal(tid, [rid], said, 0)}
+
+
+def resume_queued(store) -> None:
+    """A RESTART BETWEEN HIS PRESS AND ITS RUN KEEPS IT (locked rule 7): no turn outlives the process, so each press queued behind one and not yet
+    settled runs now, in order, once - only a row under the server's seal, its card still waiting."""
+    import hmac
+    from . import presspolicy as pp
+    for r in store._rows("SELECT EntityId, Actor, Detail FROM audit WHERE EntityType='review' AND Action='act_queued' ORDER BY rowid"):
+        try:
+            d = json.loads(r['Detail'] or '{}'); rid, tid = int(r['EntityId']), int(d['task'])
+            if not hmac.compare_digest(str(d.get('sig') or ''), pp._seal(tid, [rid], d['said'], 0)): continue
+            rv = store.get_review(rid) or {}
+            if rv.get('Status') not in ('pending', 'held') or int(rv.get('TaskId') or 0) != tid: continue
+            verb, text, fields = json.loads(d['said'])
+            with _RUNNING_LOCK:
+                if rid in _RUNNING: continue
+                _RUNNING.add(rid); _QUEUED.setdefault(tid, []).append((rid, verb, text, r['Actor'], fields))
+        except (KeyError, TypeError, ValueError) as e: logger.warning(f'a queued press not resumed - {e}')
+    for tid in list(_QUEUED): after_turn(store, tid)
+
+
+def after_turn(store, tid: int) -> None:
+    """Task `tid`'s turn ended (turnend.file / cut): the presses queued behind it run now, in order, through the one door - a turn's held steps
+    as one card does (shellgate.approve_steps: stops at the first that fails, its agent told once). Off the turn's own thread."""
+    with _RUNNING_LOCK:
+        held = _QUEUED.pop(int(tid), None) or []
+        for q in held: _RUNNING.discard(q[0])          # ...let go, so the door claims each again as it runs it
+    if not held: return
+    from . import shellgate
+    door = {q[0]: q for q in held}
+    def run():
+        _OVER.set(int(tid))
+        try: shellgate.approve_steps(store, list(door), lambda st, rv, v, actor='owner': decide(
+                st, rv, door[rv['ReviewId']][1], door[rv['ReviewId']][2], actor=actor, fields=door[rv['ReviewId']][4]), held[0][3], 'approve')
+        except Exception as e: logger.warning(f'task {tid}: the presses queued behind its turn did not run - {e}')
+    threading.Thread(target=run, name=f'queued-presses-{tid}', daemon=True).start()
+
+
 def _act_busy(store, rid):
     "The answer to a press that lost the claim: already answered says so, still running says nothing ran again."
     out = _delivery_busy(store, rid)
@@ -353,7 +413,7 @@ def _refuses(e):
     return send
 
 
-def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=None, send_fn=None, anyway=False, bcc=None, subject=None, box=None):
+def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=None, send_fn=None, anyway=False, bcc=None, subject=None):
     """Claim, send or reconcile, persist the outcome, then settle the task.
 
     Review status stays pending until delivery is confirmed. The durable claim and
@@ -387,7 +447,7 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
     # a NEW email on a task leaves from the one mailbox answer (outbound.from_box) - not the first Outlook card, which sent a second mailbox's
     # business out under the first one's address; where every mailbox is another profile's the send fails as any send does: kept on its card, with its fix
     if outgoing and not env.get('kind') and str(env.get('channel') or '').lower() == 'email' and not env.get('mailbox'):
-        try: box = box or outbound.from_box(store, rv.get('TaskId'))      # ...read once for the press (its card's signature read it: leaves_from)
+        try: box = outbound.from_box(store, rv.get('TaskId'))
         except outbound.Fixable as e: box, send_fn = None, _refuses(e)
         if box: env['mailbox'] = box
     # ...A FILE THAT CAME ON THE TASK'S MAIL GOES ONLY WHILE THAT MAIL IS STILL THE TASK'S (agenttools.mail_file): checked at the door it was
@@ -712,6 +772,22 @@ def _post_with_closeout(store, closeout: dict, reply: dict, text: str, actor: st
 
 
 # ...ONE OF A BULK CARD'S ROWS (bulkcard.run): its agent hears the whole run once, at its end - never once a row
+def settle(store, rid, status, final, by, note=None, **kw) -> bool:
+    """A CARD SETTLED BY NO PRESS ON IT - set aside, replaced, taken back, ended upstream, its task closed or folded away - BY THE PRESS'S OWN
+    RULE (_pressed), in one write: its review decided (store.decide_review, as given), the call held at it answered with why, and where none
+    waits its row reads answered. Nobody is woken: what came of it is its card's event, heard with its agent's next turn. -> was it decided."""
+    from . import card, cardrow, presswait, proposals
+    with store.one_write():
+        if not store.decide_review(rid, status, final, by, note, **kw): return False
+        if not (tid := (rv := store.get_review(rid) or {}).get('TaskId')): return True
+        # ...a hook's held step waits on its card's token, which only a release ends (presswait.wait: a close, a fold or an upstream end left
+        # it waiting at a decided card for good); an agent's own call reads the store as it stands (presswait.hold)
+        why = proposals.passed_why(store, rv) if proposals.passed(rv) or card.closed_with(rv) else note
+        presswait.release(proposals._draft(rv).get('wait'), presswait.DISMISSED, why or 'the chat moved past its card')
+        if not presswait.holding(rid, (store, tid)): cardrow.answer(store, tid, rid)
+    return True
+
+
 QUIET = contextvars.ContextVar('verdicts_quiet', default=False)
 
 
@@ -740,19 +816,19 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     tid, rid = rv.get('TaskId'), rv.get('ReviewId')
     with store.one_write():
         # ...DOES A CALL OF ITS AGENT WAIT AT THE CARD AS HE PRESSES: read off its row, in the write that settles it (cardrow.answer, below)
-        held = bool(tid and rid) and presswait.holding(rid, (store, tid))
+        # ...ITS ROW READ ONCE for the press (design-gaps 3: five reads of it a press): who waits at it, and the write that answers it
+        crow = cardrow.row(store, tid, rid) if tid and rid else None
+        held = crow is not None and presswait.holding(rid, (store, tid), crow)
         was = workstreams.moved_by(store, rv, a[2] if len(a) > 2 else kw.get('actor', 'owner')) if verb_in in ('approve', 'edit') else None
         out = _decide(store, rv, verb_in, *a, **kw)
         if was is not None and not out.get('ok') and out.get('delivery') not in ('failed', 'unknown', 'sent'): workstreams.set_task(store, int(rv['TaskId']), was, 'taskuary')
         if always and out.get('ok'):
             from . import flow
             out['always'] = flow.grant(store, fr, a[2] if len(a) > 2 else kw.get('actor', 'owner'), ran=True)
-        # ...his answer on a proposed card is written down for the one rule (gate): the same card raised again after his no is refused as his.
-        # A held act's own gate writes its own (perform, declined)
-        if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit', 'reject'):
+        # ...his yes on a proposed card is written down for the one rule (gate). A held act's own gate writes its own (perform)
+        if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit'):
             from . import gate, proposals
-            if proposals._action(rv) not in proposals.HELD_ACTS:
-                gate.remember(store, rv['TaskId'], [gate.card_key(proposals._draft(rv))], 'dismissed' if verb_in == 'reject' else 'approved')
+            if proposals._action(rv) not in proposals.HELD_ACTS: gate.remember(store, rv['TaskId'], [gate.card_key(proposals._draft(rv))])
         # ...and a yes that WENT is recorded by Taskuary itself - the to-do its card does is ticked (card.went) - one of a bulk card's rows too
         went = verb_in in ('approve', 'edit', 'merge_anyway') and out.get('ok') and not out.get('send_error') and rv.get('TaskId')
         if went:
@@ -761,7 +837,7 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         # ...and a card settled with no call at it - pressed and gone or failed, his no - reads answered from this write on: the wake below is its
         # once. One a call waits at is written by that call as it leaves with what came of it (presswait), a command his press started run to its end
         now = store.get_review(rid) if tid and rid and not held else None
-        if now and (now.get('Status') not in ('pending', 'held') or card.press_failed(now)): cardrow.answer(store, tid, rid)
+        if now and (now.get('Status') not in ('pending', 'held') or card.press_failed(now)): cardrow.answer(store, tid, rid, crow)
     # ...and what his edit or his no on words in his voice says about him is learned, as every verdict of his is (learning.from_card) - read once
     # his press is in
     if out.get('ok') and verb_in in ('approve', 'edit', 'reject') and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner' and rv.get('ReviewId'):
@@ -946,8 +1022,6 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         out = decide(store, rv, verb_in, final_text, note, actor)
         if not out.get('ok') or not rv.get('TaskId'): return out
         if reply := _reply_waiting(store, rv['TaskId']):
-            from . import signatures         # the signature alone in the box is no reply text: the filed draft goes, as with an empty box
-            if not signatures.unsigned(reply_text, signatures.for_review(store, reply)).strip(): reply_text = ''
             sent =(_post_with_closeout(store, rv, reply, reply_text, actor) if _carried(store, rv, reply)
                     else decide(store, reply, 'approve', reply_text, None, actor, cc, bcc=bcc, subject=subject))
             out['reply'] = sent
@@ -1004,21 +1078,12 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         return {'ok': True, 'status': 'closed_unsent', 'sent': None, 'send_error': None}
     # ONE approve: if the text differs from the draft, it was edited - no need to declare it
     if verb_in in ('approve', 'edit'):
-        # THE SIGNATURE IS NOT ADDED HERE (signatures.py): it went on when the draft was made and the box shows it, so a box holding only
-        # the signature is an empty box, the owner's words are compared with the draft above it, and what goes is what the box held -
-        # signing again here put the block under his own "Thanks, Alex" (2026-11-17)
-        from . import signatures
-        sig = signatures.for_review(store, rv, box=(box := outbound.leaves_from(store, rv)))
-        if sig and (final_text or '').strip() and not signatures.unsigned(final_text, sig).strip(): final_text = ''
-        if sig and not (final_text or '').strip() and not signatures.unsigned(rv.get('DraftText'), sig).strip():
-            return {'ok': False, 'status': 'pending', 'sent': None, 'empty': True,
-                    'send_error': 'there is only your signature in the box - write the reply (or let the AI draft it) and send that'}
+        # WHAT GOES IS THE BOX, WHOLE (rule 11; the owner, 2026-12-11: "email signs like posts"): his saved signature is a fact its agent is given
+        # (signatures.told), so nothing is signed, cut or swapped here - a box holding only his signature is his words, never "empty" for the draft
         final = final_text if (final_text or '').strip() or (cal and final_text is not None) else rv.get('DraftText')
-        bare = lambda t: signatures.unsigned(t, sig).strip()
-        verb = 'edit' if bare(final) != bare(_drafted(rv)) else 'approve'
-        if final is not None: final = signatures.as_sent(final, sig, bool(sig) or signatures.is_email(store, rv))     # ...an email as plain text (chatformat.plain_text)
+        verb = 'edit' if str(final or '').strip() != str(_drafted(rv) or '').strip() else 'approve'
     else:
-        final, verb, box = None, verb_in, None
+        final, verb = None, verb_in
     # a PROPOSAL is not a draft reply: approving it RUNS the action the agent asked for
     # (proposals.execute re-validates - the approval never grants the permission), and
     # nothing is ever sent to a sender for it
@@ -1026,14 +1091,14 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         return {'ok': False, 'status': 'pending', 'sent': None, 'send_error': 'only a pull request close-out can be closed or merged that way'}
     if rv.get('Kind') == 'action':
         from . import proposals
-        # ...A HELD STEP ITS AGENT IS STILL WORKING BESIDE is not run, and not failed (shellgate.mid_turn): it waits, lit, for the press it asks
-        # for - raised inside the act, it was settled as failed under "press it again" and its agent, mid-turn, was woken with "IT FAILED"
-        # ...a read let in runs nothing in that folder, so it never waits on the turn (readgate)
+        # ...A HELD STEP ITS AGENT IS STILL WORKING BESIDE is not run beside it, and not failed (shellgate.mid_turn): his press is QUEUED, the card
+        # working, and runs once that turn ends (after_turn) - it answered "press it again once its turn has ended", a press that left nothing
+        # happening (locked rule 2). ...a read let in runs nothing in that folder, so it never waits on the turn (readgate)
         if verb in ('approve', 'edit') and proposals._action(rv) == 'shell_act' and (p_ := json.loads(rv.get('DraftText') or '{}') or {}).get('command'):
             from . import shellgate
             from . import presswait          # ...a call that waits for this press is the turn: his press is what it waits on
-            if not presswait.live(p_.get('wait')) and (busy := shellgate.mid_turn(store, rv['TaskId'], p_.get('sid'))):
-                return {'ok': False, 'status': 'pending', 'sent': None, 'busy': busy, 'send_error': busy}
+            if not presswait.live(p_.get('wait')) and _OVER.get() != rv['TaskId'] and shellgate.mid_turn(store, rv['TaskId'], p_.get('sid')):
+                return _queue(store, rv, verb, final_text, actor, fields)
         # ...AN ACT ON A NETWORK NOT CONNECTED runs nothing (the walk, 2026-11-18): Post to LinkedIn on a card never connected went out to LinkedIn
         # and came back in developer words, the card set aside. Refused before it runs, in the card's own Connect words; the card waits with its Connect
         from . import outbound
@@ -1112,7 +1177,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):
-        result = _deliver_review(store, rv, final, verb, actor, note, cc, anyway=anyway, bcc=bcc, subject=subject, box=box)
+        result = _deliver_review(store, rv, final, verb, actor, note, cc, anyway=anyway, bcc=bcc, subject=subject)
         if not result.get('ok') or result.get('send_error'): return result
         sent, send_err = result.get('sent'), None
         # A confirmed edit still teaches the owner's voice below.

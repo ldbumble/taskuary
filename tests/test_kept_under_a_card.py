@@ -115,3 +115,22 @@ def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his
     with mock.patch.object(general, 'to_agent', lambda *a, **k: w.woken.append('') or 'woke'):
         assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'reject'}).status_code == 200
     assert len(w.woken) == 1, f'handed on once, by the settle: {w.woken}'
+
+
+def test_a_dismiss_of_the_card_its_turn_ended_at_leaves_the_mail_that_came_in_before_it_owed(w):
+    """A mail found its agent's turn at work and was owed one turn (general.to_agent); that turn ended at a card, and the owed row was thrown
+    away as "nothing to start under a card" - his Dismiss wakes nobody, so the mail was unheard and nothing owed it (the review, 2026-12-10).
+    The row stays through the card and his Dismiss, and the queue's next look hands the mail on, once. Through the real routes."""
+    from taskuary import events
+    mid = w.s.add_message({'TaskId': w.tid, 'ExternalId': 'eb-9', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                           'Subject': 'Vendor plans', 'BodyText': 'And the July file too, please. Erin', 'Status': 'routed'})
+    assert general._unheard(w.s, w.tid), 'her mail is an event no turn was handed'
+    general._owe(w.s, w.tid)                          # ...as to_agent owes it behind the turn at work
+    rid = w.post(); w.read()                          # ...and that turn ends at its card: its end tries the row (blackboard.freed)
+    with w.wakes(): assert general.run_owed(w.s, w.tid) == 'queued' and w.woken == [], 'nothing starts under the card'
+    assert (w.s.get_dispatch(w.tid) or {}).get('Turn') == general.TURN_OWED, 'still owed'
+    with w.wakes():
+        assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'reject'}).status_code == 200
+        assert w.woken == [], 'his Dismiss wakes nobody'
+        assert (w.s.get_dispatch(w.tid) or {}).get('Turn') == general.TURN_OWED and general._unheard(w.s, w.tid), 'her mail is still owed its turn'
+        assert general.run_owed(w.s, w.tid) in ('told', 'woke') and len(w.woken) == 1 and w.s.get_dispatch(w.tid) is None, f'handed on once: {w.woken}'

@@ -143,16 +143,6 @@ def test_a_coding_pane_opens_on_the_strong_gear_only_in_auto(s):
         assert brainroute.for_session(s, s.get_task(_task(s)), 'claude') == ('claude', None)     # nothing judged it: standard (he chose it, 2026-12-04)
 
 
-def test_a_reply_to_a_hard_task_is_written_on_the_strong_model(s):
-    from taskuary import responder
-    s.set_setting('ai_route_mode', 'auto', 'owner'); tid = _task(s, 'hard'); seen = []
-    s.add_message({'TaskId': tid, 'Channel': 'email', 'FromEmail': 'erin@northwind.example', 'FromName': 'Erin Blake',
-                   'Subject': 'Board pack', 'BodyText': 'Can you pull the board pack together by Thursday?', 'Status': 'routed'})
-    with mock.patch.object(llm, 'make_llm', lambda t, conf, key: seen.append(conf['model']) or (lambda *a, **k: 'Yes - by Thursday.')):
-        responder.draft_reply(s, tid)
-    assert seen == ['claude-opus-5'] and s.brain_routes(tid, limit=1)[0]['Rule'] == 'hard-work'
-
-
 def test_general_work_triage_judged_quick_runs_light_in_auto(s):
     """The owner, 2026-11-05: "haiku or sonnet instead of opus for regular agent stuff based off triage complexity" - quick -> light,
     plain -> standard (the card's model), hard -> strong. Fixed mode is the cards, as before."""

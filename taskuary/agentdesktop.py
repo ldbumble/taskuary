@@ -254,12 +254,13 @@ def _judge(store, todo: list, ctls: list, brain=None) -> list:
 
 def _verdict(v: dict | None, w: str) -> dict:
     "One verdict read by the table (browsergate.rule_of), as the browser's is."
-    from .browsergate import rule_of
+    from .browsergate import pays, pays_said, rule_of
     if v is None: return {'hold': True, 'what': w, 'why': "the AI's answer could not be read, so it waits for you"}
     said, app = ' '.join(str(v.get('what') or '').split())[:200] or w, ' '.join(str(v.get('app') or '').split())[:60]
     hold, why, _k = rule_of(v)
     if not hold: return {'hold': False, 'what': said, 'why': ''}
-    return {'hold': True, 'what': said, 'why': _unsure() if why == rule_of({})[1] else why, **({'app': app} if app else {})}
+    return {'hold': True, 'what': said + pays_said(p := pays(v)), 'why': _unsure() if why == rule_of({})[1] else why, **({'app': app} if app else {}),
+            **({'pays': p} if p else {})}          # ...a payment: how much, to whom, on its card - his press every time (presspolicy.FLOOR)
 
 
 def key(act: dict, ctl: dict, v: dict) -> str:
@@ -303,15 +304,14 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
         if not v['hold']: continue
         if not a['args']: return _deny(wall('a desktop command it could not read', 'Run each agent-desktop command on its own line.'))
         # ...THE STANDING ANSWER (presspolicy.answer), as the browser's: the same press on the same control of the same app he already approved on this
-        # task runs; one he dismissed since his last line is his no, never a second card
+        # task runs
         from . import gate
-        step = {'what': v['what'], 'why': v['why'], 'key': key(a, c, v)}
+        step = {'what': v['what'], 'why': v['why'], 'key': key(a, c, v), **({'kind': 'pay'} if v.get('pays') else {})}
         from . import presspolicy
         how, told = presspolicy.answer(store, tid, [step])
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
             continue
-        if how == 'dismissed': return _deny(told)
         if watched(tid, sid): return ready(store, tid, sid, a, v)
         if not _pending(store, tid, sid, a['args']):
             from . import proposals
@@ -366,7 +366,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     as "nothing was done", never retried on a guess. `run`: the runner (tests stand one in)."""
     from .browsergate import _tell
     from . import gate
-    gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this press on this control stands for the task
+    gate.remember(store, tid, p.get('keys'))       # his yes to this press on this control stands for the task
     args = list(p.get('args') or [])
     if not args: raise RuntimeError('this held act names no desktop command')
     if not on(store): raise RuntimeError('Agent Desktop is off on this computer now - nothing was done. Turn it on under Connections, and '

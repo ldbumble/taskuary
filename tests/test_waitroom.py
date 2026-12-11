@@ -144,18 +144,8 @@ class PhaseTests(unittest.TestCase):
 
 
 class QuestionTests(unittest.TestCase):
-    """A chooser on screen is the CLI's own chrome - its key hints, its cursor on a numbered option. A question mark in
-    the agent's prose is not (2026-10-11): `looks_like_question` and its word list are gone."""
-    def test_a_chooser_the_cli_draws_is_a_question(self):
-        for tail in (['Do you want to proceed?', '❯ 1. Yes', '  2. No'], ['Pick one', '↑↓ to select · enter to confirm'],
-                     ['› 1. Yes, proceed (y)', '  2. No, and tell Codex what to do differently']):
-            self.assertTrue(terminal.chooser_in(tail), tail)
-
-    def test_a_question_in_prose_is_not(self):
-        for tail in (['Should I also update the tests?'], ['Overwrite config.toml (y/n)'], ['Which of these files is the right one?'],
-                     ['Done. Tests pass (12 passed).', 'Committed as 3f1a2c.'], ['I wondered whether x? No - it is y.', 'Finished.'], [],
-                     ['Plan:', '1. Read the export', '2. Fix it']):
-            self.assertFalse(terminal.chooser_in(tail), tail)
+    """A question mark in the agent's prose is no question (2026-10-11): `looks_like_question` and its word list are gone."""
+    def test_no_word_list_reads_prose_for_a_question(self):
         self.assertFalse(hasattr(waitroom, 'looks_like_question'))
 
     def test_a_report_ending_in_a_rhetorical_question_is_parked_not_asking(self):
@@ -167,16 +157,7 @@ class QuestionTests(unittest.TestCase):
 
 
 class ChooserTests(unittest.TestCase):
-    """A parked pane showing a chooser is ASKING, and only the owner answers it (2026-09-20: a
-    queued note typed into Claude's trust dialog chose "No, exit" and respawned the session in a loop)."""
-    def test_a_chooser_only_the_rendered_screen_shows_is_a_question(self):
-        s = MemoryStore(); tid = task(s)
-        t = FakeTerm(tid, idle=60, tail=['? for shortcuts'])                 # the raw stream: an older frame
-        t.status_tail = lambda n=8: ['Yes, I trust this folder', 'Enter to confirm · Esc to cancel']
-        t.waiting = lambda: True
-        with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
-            self.assertEqual(waitroom.state(s, tid)[0], 'asking')
-
+    """A pane is ASKING when its run says so (a hook's request) - never read off its screen (the design gate, 2026-12-11)."""
     def test_the_runs_own_open_request_is_a_question_whatever_the_screen_says(self):
         from taskuary import workerstate as ws
         s = MemoryStore(); tid = task(s)
@@ -603,9 +584,9 @@ class OwnerTypingTests(unittest.TestCase):
         t = ScreenTerm(tid)
         t.keyed('also if you cl'); t.show('also if you cl')
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
-            self.assertTrue(terminal.say_to_task(s, tid, {'FromName': 'Erin Blake', 'Channel': 'whatsapp', 'BodyText': 'use the shared folder'}, new=True))
+            self.assertTrue(terminal.say_to_task(s, tid, {'FromName': 'Erin Blake', 'Channel': 'whatsapp', 'BodyText': 'use the shared folder'}))
             self.assertTrue(stays(lambda: t.writes == []))
-            self.assertEqual([n['Note'][:22] for n in s.waiting_notes(tid)], ['Erin Blake wrote again'])
+            self.assertEqual([n['Note'][:19] for n in s.waiting_notes(tid)], ['Erin Blake answered'])
             self.assertTrue(any('until you send what you are typing' in c['Body'] for c in s.list_comments(tid)))
 
 

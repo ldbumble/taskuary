@@ -69,7 +69,7 @@ def test_no_npm_still_finishes_the_cli_install_and_says_so(npm, monkeypatch):
     out = cliinstall.install('claude', runner=npm)
     assert out['phase'] == 'done' and out['path']                                     # the CLI is installed all the same
     assert npm.ran == [['claude-installer']]
-    assert 'npm is not on this machine' in out['detail'] and 'still work' in out['detail']
+    assert 'npm is not on this machine' in out['detail'] and 'Node.js' in out['detail'] and 'still work' not in out['detail']   # ...agents start only through it
 
 
 def test_a_connector_that_fails_to_install_never_fails_the_cli(npm):

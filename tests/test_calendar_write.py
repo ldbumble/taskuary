@@ -413,6 +413,21 @@ class TheWriteScope(unittest.TestCase):
             self.assertEqual(e.exception.fix, {'label': 'Sign in again', 'href': '#connector=outlook'})
             self.assertEqual(s.reviews_for_message(out['message_id']), [], 'nothing drafted')
 
+    def test_a_meeting_the_calendar_cannot_write_is_its_card_with_the_fact_and_connect(self):
+        """The agent's meeting on a calendar that may only read was refused ("Tell the owner: Sign in again") - nothing to press. It is the
+        invite card, the fact on it and its Connect beside it, until the sign-in grants the write; then Send is back."""
+        from taskuary import outbound
+        s = outlook_store('offline_access User.Read Mail.Send Calendars.Read')
+        t = s.create_task({'Title': 'Audit list', 'Kind': 'general'}, 'owner')
+        out = calwrite.meeting(s, t, [ERIN], 'Audit list', start=f'{D} 10:00', end=f'{D} 10:30')
+        r = s.get_review(out['review'])
+        self.assertEqual((r['Status'], calwrite.env_of(r)['act']), ('pending', 'schedule'))
+        self.assertIn('Calendar access needs to be granted', r['Reason']); self.assertIn('Calendar access needs to be granted', out['on_card'][0])
+        self.assertEqual({k: outbound.review_connect(s, r)[k] for k in ('label', 'href')}, {'label': 'Sign in again', 'href': '#connector=outlook'})
+        ol = s.get_connector_by_type('outlook')
+        s.save_connector({'ConnectorId': ol['ConnectorId'], 'ConfigJson': json.dumps({'auth': 'user', 'account': ME, 'granted_scope': 'Calendars.ReadWrite'})}, 't')
+        self.assertIsNone(outbound.review_connect(s, s.get_review(out['review'])), 'signed in with the write: its Send is back')
+
     def test_with_no_calendar_connected_accept_and_find_a_time_say_so_with_the_connect_step(self):
         """B15 (the email walk, 2026-10-29): no mailbox card at all, an invite read off IMAP (provider google) - Accept talked about a
         Google refresh token and offered "Open the Gmail card", Find a time "Sign in again"; nothing had ever been signed in."""

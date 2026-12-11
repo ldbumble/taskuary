@@ -458,6 +458,44 @@ def _general(store, task_id) -> bool:
     except (TypeError, ValueError): return False
 
 
+# THE CLIS WHOSE INSTRUCTIONS RIDE THEIR OWN SYSTEM CHANNEL on every call (make_cli_llm.shaped) - every other CLI hears them typed once per
+# conversation, above its first turn
+SYSTEM_CHANNEL = ('claude', 'codex')
+def toml_str(text) -> str:
+    "`text` as a TOML basic string: JSON's escapes, every character as itself (a \\u escape of half an emoji is no TOML)."
+    return json.dumps(str(text), ensure_ascii=False).replace('\x7f', '\\u007f')
+
+
+def codex_layer(prof: dict, args: list, system: str) -> list | None:
+    """Codex's argv with `system` as its developer instructions, from a FILE: a profile `$CODEX_HOME/<name>.config.toml` that `-p <name>`
+    layers on his config (codex 0.177 `exec --help`). On argv as `-c developer_instructions=` the ~30-40K-character system broke Windows'
+    32,767-character command line, and CODEX_CONFIG's one env value on the ACP road (agents.codex_instructions reads the file there, and
+    session/new carries it). A profile his argv already names is kept inside it; files no launch used for a week go."""
+    from .climodels import tomllib     # ...3.10 has none: tomli, as every other reader takes it
+    from .agents import codex_home, codex_profile
+    from .agenttools import insert
+    from .harness import _toml
+    home, theirs = codex_home(prof), codex_profile(args)
+    cfg = {}
+    if theirs:
+        try: cfg = tomllib.loads((home / f'{theirs}.config.toml').read_text(encoding='utf-8'))
+        except (OSError, ValueError): cfg = {}
+        args = [a for i, a in enumerate(args) if not (a in ('-p', '--profile') or (i and args[i - 1] in ('-p', '--profile')))]
+    if cfg.get('developer_instructions'): system = f"{cfg['developer_instructions']}\n\n{system}"
+    text = ''.join(f'{json.dumps(k)} = {toml_str(v) if isinstance(v, str) else _toml(v)}\n' for k, v in {**cfg, 'developer_instructions': str(system)}.items())
+    name = f"taskuary-{hashlib.sha1(text.encode('utf-8')).hexdigest()[:16]}"
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+        f = home / f'{name}.config.toml'
+        if f.exists(): f.touch()
+        else: f.write_text(text, encoding='utf-8')
+        for old in home.glob('taskuary-*.config.toml'):
+            if time.time() - old.stat().st_mtime > 7 * 86400: old.unlink(missing_ok=True)
+    except OSError as e:
+        __import__('loguru').logger.warning(f'codex: its instructions file was not written ({e}) - they are typed above the turn instead'); return None
+    return insert(args, ['-p', name])
+
+
 def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, trace=None, cancel=None,
                  resume=None, cli_tools: bool = False, extra_env: dict = None, read_only: bool = None,
                  research: bool = False, gear: str = 'light', keep: str = None, extra_args: list = None, task_id=None,
@@ -472,7 +510,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
     from . import agents as hub_agents
     row = hub_agents.agent_row(store, agent_name, model)         # ...a card's harness lists the model picked for this run (harness.row)
     if not row: return None
-    prof = {k: v for k, v in json.loads(row.get('Config') or '{}').items() if k not in ('cwd', 'cwd_map')}
+    prof = {k: v for k, v in json.loads(row.get('Config') or '{}').items() if k not in ('cwd', 'cwd_map', 'acp_ok', 'held_only')}
     # A ROLE'S ROW THAT NAMES NO CLI (synced before any brain was chosen) runs on the brain chosen for it, else on a ready one - it
     # used to run `claude` by default, on a machine where the person had only set up Codex (2026-10-21). No brain: no CLI brain.
     if not prof.get('cmd'): prof = {**prof, **hub_agents.brain_command(store)}
@@ -544,7 +582,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             from . import agenttools                    # ...and the owner's harmless tools, Remind me's among them (agenttools.STRANGER_TOOLS)
             prof['args'] = agenttools.insert(['', *prof['args']], agenttools.stranger_args(hub_agents.cli_of(prof, agent_name), task_id, prof['args']))[1:]
             # ...over ACP where its adapter's session carries that reviewer (clis.ADAPTERS `reviewer`; the floor there: gate._floor) - these same
-            # flags are what the adapter is handed, and the command line a start that failed falls back to
+            # flags are what the adapter is handed
             prof['acp_ok'] = bool(clis.acp_adapter(c).get('reviewer'))
         elif stranger_mode == 'look':                                  # its floor is argv's alone (the CLI's own sandbox, or no tools), and its card tool rides it (agenttools.card_argv)
             from . import agenttools                                   # ...an agent's chat only: a headless research run gets no tools at all
@@ -557,16 +595,17 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             extra_env = terminal.stranger_env({**terminal.session_env(agent_name, task_id), **(extra_env or {})}, task_id)
             # a conversation is kept in the folder it ran in: one from before the move cannot be picked up from here
             if resume and resume != store.get_setting(f'stranger_sid:{task_id}'): resume = None
-    if not no_hands: prof.setdefault('acp_ok', True)
-    else: prof['acp_ok'] = False         # a run with every tool off has nothing to permit, whatever a saved profile says
+    # EVERY RUN WITH HANDS GOES OVER ACP, whatever a saved profile says (a stranger's auto only where its adapter carries the reviewer, above);
+    # a run with every tool off has nothing to permit
+    prof['acp_ok'] = not no_hands and prof.get('acp_ok', True)
     # AN AGENT'S CHAT ON A CLI WHOSE READS NO COMMAND LINE CAN KEEP (clis.confines - codex: even its read-only sandbox reads the whole disk,
     # and its only way to act alone is the bypass) works on the held road, its look and its hands alike (the owner, 2026-11-16: Codex quick
     # work listed his Documents folder without asking): over ACP every read outside the task asks and every gated act holds (gate), and
-    # where that road cannot start nothing runs on the command line instead (agents.run_cli, `held_only`)
+    # where that road cannot start nothing runs (agents.run_cli)
     # ...AND ONE WHOSE TOOLS OF OURS COME ONLY OVER ACP (agenttools.acp_servers): its command line would run it told of tools it does not have
     from . import clis as clis_mod, agenttools
     held = not clis_mod.confines(prof['cmd']) and clis_mod.acp_adapter(prof['cmd']) or agenttools.acp_only(hub_agents.cli_of(prof, agent_name))
-    if task_id and keep and stranger_mode not in ('auto', 'look') and held: prof['acp_ok'] = prof['held_only'] = True
+    if task_id and keep and stranger_mode not in ('auto', 'look') and held: prof['acp_ok'] = True
     if extra_args:
         from .clis import preset_args
         prof['args'] = list(prof.get('args') or preset_args(prof['cmd']) or ['-p']) + list(extra_args)
@@ -592,10 +631,6 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
         from . import agenttools
         args = prof['args']
         prof['args'] = agenttools.insert(['', *args], agenttools.session_args(store, cli, task_id, args))[1:]
-        # ...and A GENERAL TASK'S AGENT ON A CARD'S CODEX IS NOT CODEX'S CODING PERSONA (harness.general_args)
-        if cli == 'codex' and prof.get('card') and _general(store, task_id):
-            from . import harness
-            prof['args'] = agenttools.insert(['', *prof['args']], harness.general_args())[1:]
     # WHICH GEAR this job rides. Session work - coding and general alike - takes the MAIN model;
     # the light gear is for the one-message jobs (triage, drafts, summaries, the digest). A
     # general worker session used to fall through to light whenever no main model was set, so
@@ -647,7 +682,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
         # ...A CLI WITH NO SYSTEM CHANNEL HEARS ITS INSTRUCTIONS ONCE PER CONVERSATION (the cache audit, 2026-11-14): codex and gemini had the
         # whole ~30K-character system typed above every resumed turn, ~7.5K tokens more history each turn. A changed system is said again
         sid0, said = (llm.session_id if keep else resume), hashlib.sha1(str(system).encode('utf-8')).hexdigest()
-        if system and cli != 'claude' and sid0 and said_to(sid0) == said: prompt = user
+        if system and cli not in SYSTEM_CHANNEL and sid0 and said_to(sid0) == said: prompt = user
         if run_prof.get('model'): aiusage.note(str(run_prof['model']).split('@')[0])
         # A KEPT conversation goes on with the session its last call was on, not the id this brain was built with: a new
         # chat's second round (a look-up, the gate's retry) went out with no id, which clipool reads as New chat - so it
@@ -659,7 +694,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
                                       resume=llm.session_id if keep else resume, **({'images': images} if images else {}), **kwargs)
         # what the caller needs to CONTINUE this conversation instead of starting another one
         llm.session_id = sid or resume
-        if system and cli != 'claude' and llm.session_id: say_to(llm.session_id, said)
+        if system and cli not in SYSTEM_CHANNEL and llm.session_id: say_to(llm.session_id, said)
         if stranger_mode in ('auto', 'look') and sid: store.set_setting(f'stranger_sid:{task_id}', sid, 'router')   # born in the stranger's folder
         return out
     def shaped(system, user):
@@ -687,6 +722,15 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             from .clis import preset_args
             base = list(prof.get('args') or preset_args(prof['cmd']) or ['-p'])
             run_prof, prompt = {**prof, 'args': base + [flag, str(path)]}, user
+        elif system and cli == 'codex':
+            # ...AND CODEX'S AS ITS DEVELOPER INSTRUCTIONS, on every launch - a resume's and the ACP road's alike (agents.codex_instructions):
+            # typed above a first turn, who the owner is (SOUL.md, JOB.md) went when Codex compacted a long conversation and its agent
+            # wrote as someone he is not (a replay, 2026-12-11). Codex keeps these through a resume and says them again after it compacts
+            from .clis import preset_args
+            from .agenttools import insert
+            if getattr(system, 'blocks', None) and system.rest.strip(): system, user = ''.join(system.blocks), f'{system.rest.strip()}\n\n{user}'
+            base = list(prof.get('args') or preset_args(prof['cmd']) or ['exec'])
+            if (layered := codex_layer(prof, base, system)) is not None: run_prof, prompt = {**prof, 'args': layered}, user
         return run_prof, prompt
     def warm(system, swap: bool = False) -> bool:
         """A kept conversation's process started before its first call, on these instructions (agents.warm_cli). False when

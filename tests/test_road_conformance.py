@@ -40,12 +40,10 @@ ROADS = {'claude': {'cli': 'claude', 'acp': False},
          'card-codex': {'cli': 'codex', 'acp': True, 'card': True},
          'card-opencode': {'cli': 'opencode', 'acp': True, 'card': True}}
 
-# ...the roads that hand their agent no tool server of Taskuary's: what each agent does is read off marker lines in its answer
-# (general.marker_lines), so find_tools, propose and ask_owner are never offered to it. Every ACP road is handed ours - in its
+# ...the roads that hand their agent no tool server of Taskuary's: each agent answers in words, so find_tools, propose and ask_owner are never offered to it. Every ACP road is handed ours - in its
 # session/new (agenttools.acp_servers), or the file of its own a CLI that starts none of those reads (agenttools.own_file); this is a CLI
 # with no ACP to hand it on (muse)
-UNWIRED = ("handed no Taskuary tool server: it has no ACP mode (clis.KNOWN `acp`) - its acts are marker lines in its answer "
-           "(general.marker_lines)")
+UNWIRED = ("handed no Taskuary tool server: it has no ACP mode (clis.KNOWN `acp`) - it answers in words")
 # ...and the road whose own binary the launch reads before anything runs: no stand-in can take its place without faking the launch away
 VENDOR = {'card-codex': "harness.row builds an AI card's Codex from Codex's own binary - `codex debug models --bundled` for its model catalogue "
                         "and its version check (harness.MIN) - before the session starts; its session is codex-acp's (the codex-acp case), "
@@ -109,7 +107,7 @@ OWN_WIRE = {r for r, v in ROADS.items() if not v['acp'] and v['cli'] != 'claude'
 
 
 # ── THE TURN'S ROW HAS ONE WRITER (consolidation step 2) ──────────────────────────────────────────────────────────────────────────────
-STATES = ('starting', 'working', 'needs_him', 'done', 'stopped', 'failed')
+STATES = ('starting', 'working', 'done', 'stopped', 'failed')
 def watch_turns(s) -> list:
     """Every write of a turn row's State on store `s`, as sqlite itself sees it (a trigger on the table): -> the list the rogue ones land in -
     one no verb of turnend made (its frame is not on the stack), or one that wrote a state no turn has."""
@@ -296,11 +294,13 @@ def test_a_turns_row_keeps_the_road_it_ran_on():
     turnend.cut(s, tid, 'another', 'live', 'stopped'); assert road() == 'acp'
 
 
-# ── A TURN HELD AT HIS CARD SAYS SO ON ITS ROW (consolidation step 3) ───────────────────────────────────────────────────────────────────────
+# ── A TURN HELD AT HIS CARD: ITS CARD'S ROW SAYS SO, ITS OWN STAYS AT WORK ───────────────────────────────────────────────────────────────────────
 def _turn(s, tid) -> tuple:
-    "(State, waits_on) of the newest turn row of the task."
-    r = s._rows("SELECT State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id DESC LIMIT 1", (tid,))
-    return (r[0]['State'], json.loads(r[0]['Body']).get('waits_on')) if r else (None, None)
+    "(State of the newest turn row of the task, the review of the card a call of this process waits at - its card's row, cardrow.waiting)."
+    from taskuary import cardrow, chatlog
+    r = s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id DESC LIMIT 1", (tid,))
+    c = cardrow.waiting(s, tid) if chatlog.call_waits(s, tid) else None
+    return (r[0]['State'] if r else None, c and json.loads(c['Body']).get('review'))
 def _by_a_tool(s, tid, rid, gone):
     "A tool's call held at the card it raised (agenttools.wait_for -> presswait.hold); -> how his press lets it go."
     from taskuary import presswait
@@ -317,8 +317,8 @@ def _by_its_token(s, tid, rid, gone):
 HOLDS = {'a tool': _by_a_tool, 'its token': _by_its_token}
 @pytest.mark.parametrize('ends', ['his press', 'its turn is over', 'no turn was open'])
 @pytest.mark.parametrize('by', HOLDS)
-def test_a_turn_held_at_his_card_reads_needs_him_on_its_row_until_the_call_is_let_go(by, ends, monkeypatch):
-    "Whatever road holds the call and however the hold ends: needs_him and the card on the turn's own row while it waits, written by turnend alone."
+def test_a_turn_held_at_his_card_reads_held_on_its_cards_row_until_the_call_is_let_go(by, ends, monkeypatch):
+    "Whatever road holds the call and however the hold ends: its card's row reads waits while it does (cardrow), the turn's own row at work, written by turnend alone."
     from taskuary import chatlog, conversation, presswait, turnend
     monkeypatch.setattr(presswait, 'SETTLE_EVERY', 0.02)
     s = MemoryStore(); tid = s.create_task({'Title': 'Move the renewal call', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
@@ -328,8 +328,8 @@ def test_a_turn_held_at_his_card_reads_needs_him_on_its_row_until_the_call_is_le
                                                                                                          'wait': f'tok-{by}-{ends}'.replace(' ', '-')})})
     over = threading.Event()
     th, press = HOLDS[by](s, tid, rid, over.is_set)
-    assert until(lambda: _turn(s, tid) == ('needs_him', rid), 5), f'held {by}, its row reads {_turn(s, tid)}'
-    assert presswait.holding(rid, (s, tid)) and turnend.held(s, tid) == rid
+    assert until(lambda: _turn(s, tid) == ('working', rid), 5), f'held {by}, its rows read {_turn(s, tid)}'
+    assert presswait.holding(rid, (s, tid))
     assert [x['state'] for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn'][-1] == 'working', "to the chat's readers it is one turn, still open"
     if ends == 'its turn is over':
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Stopped here.'); over.set(); th.join(10)
@@ -337,12 +337,12 @@ def test_a_turn_held_at_his_card_reads_needs_him_on_its_row_until_the_call_is_le
     else:
         press(); th.join(10)
         assert _turn(s, tid) == ('working', None), f'his press answered the call: the same row is at work again, not {_turn(s, tid)}'
-    assert not th.is_alive() and not presswait.holding(at=(s, tid)) and turnend.held(s, tid) is None
+    assert not th.is_alive() and not presswait.holding(at=(s, tid))
     assert not rogue, f"a turn's State written outside turnend: {rogue}"
 
 
 def test_a_card_logged_before_the_turn_its_held_call_opens_stands_in_that_turn():
-    """CI's flake on 'no turn was open': the chat's worker logged the card before turnend.hold opened the turn its call is held in, the turn's
+    """CI's flake on 'no turn was open': the chat's worker logged the card before the hold opened the turn its call is held in, the turn's
     row landed under the waiting card, and nothing under a waiting card is drawn - the turn was gone from the chat. Forced here in that order:
     the card is that turn's, drawn in it, whichever was written first."""
     from taskuary import chatlog, turnend
@@ -350,7 +350,7 @@ def test_a_card_logged_before_the_turn_its_held_call_opens_stands_in_that_turn()
     rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'git push', 'wait': 'tok-first'})})
     chatlog.advance(s, tid)
     assert s._rows("SELECT 1 FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{rid}')), 'the card is logged before the hold begins'
-    assert turnend.held(s, tid) == rid, 'the raise wrote what its turn is held at, with the card'
+    assert _turn(s, tid)[1] == rid, 'the raise wrote which call waits at it, with the card'
     turns = [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn']
     assert turns and turns[-1]['state'] == 'working', 'the turn holding at the card is drawn'
     assert [c.get('review') for c in turns[-1].get('cards') or []] == [rid], 'and the card stands in it'
@@ -488,7 +488,7 @@ def lifecycle(w: World):
     time.sleep(1)       # the sleep is the point: a call that does not hold answers within it
     [letter] = w.cards()
     assert not w.calls('propose'), f'{w.road}: propose answered before his press: {w.calls("propose")}'
-    assert _turn(w.s, w.tid) == ('needs_him', letter['ReviewId']), f"{w.road}: held at its card, its turn's row reads {_turn(w.s, w.tid)}"
+    assert _turn(w.s, w.tid) == ('working', letter['ReviewId']), f"{w.road}: held at its card, its rows read {_turn(w.s, w.tid)}"
     w.press(letter['ReviewId'])
     assert until(lambda: w.calls('propose'), 20), f'{w.road}: the held propose never answered after his press'
     [went] = w.calls('propose')
@@ -498,7 +498,7 @@ def lifecycle(w: World):
     time.sleep(1)       # the sleep is the point: a call that does not hold answers within it
     asked = w.cards()[1]
     assert not w.calls('ask_owner'), f'{w.road}: ask_owner answered before his answer'
-    assert _turn(w.s, w.tid) == ('needs_him', asked['ReviewId']), f"{w.road}: held at its question, its turn's row reads {_turn(w.s, w.tid)}"
+    assert _turn(w.s, w.tid) == ('working', asked['ReviewId']), f"{w.road}: held at its question, its rows read {_turn(w.s, w.tid)}"
     w.press(asked['ReviewId'], shown=json.loads(asked['DraftText']), fields={'answers': ['Thursday']})
     assert until(lambda: w.calls('ask_owner'), 20), f'{w.road}: the held ask_owner never answered after his answer'
     assert 'Thursday' in w.calls('ask_owner')[0]['answer'], w.calls('ask_owner')

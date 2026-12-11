@@ -35,20 +35,19 @@ class ChatFreshnessTests(unittest.TestCase):
                               'FromName': 'Robin', 'SentAt': stamp(),
                               'BodyText': 'Actually, the account works now. No need to reset it.', 'Status': 'routed'})
 
-    def test_approve_refreshes_stale_draft_and_requires_another_yes(self):
-        s, tid, _first, rid = self.thread()
-        later = self.add_later(s, tid)
-        with mock.patch.object(server, 'store', s), \
-             mock.patch('taskuary.responder.draft_reply', return_value='Glad it is working — I will leave it alone.'), \
-             mock.patch('taskuary.outbound.reply_to_message') as send:
+    def test_approve_under_a_newer_line_sends_nothing_shows_it_and_writes_nothing_over_the_draft(self):
+        "The owner, 2026-12-10: no side model redrafts under his Send - a rewrite is the task's agent's own new card."
+        s, tid, first, rid = self.thread()
+        was = s.get_review(rid)['DraftText']; later = self.add_later(s, tid)
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.outbound.reply_to_message') as send:
             data = TestClient(server.app).post(
                 f'/api/reviews/{rid}/decide',
                 json={'verb': 'approve', 'final_text': 'ok give me 5 mins', 'note': None}).json()
         self.assertTrue(data['stale'])
         self.assertFalse(data['ok'])
         self.assertFalse(send.called)
-        self.assertEqual(s.get_review(rid)['MessageId'], later)
-        self.assertIn('Glad it is working', s.get_review(rid)['DraftText'])
+        self.assertEqual(data['latest']['MessageId'], later)
+        self.assertEqual((s.get_review(rid)['MessageId'], s.get_review(rid)['DraftText']), (first, was))
 
     def test_action_refresh_detects_a_message_that_lands_during_the_sync(self):
         s, tid, first, _rid = self.thread()

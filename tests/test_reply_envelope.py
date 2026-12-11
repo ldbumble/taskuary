@@ -56,6 +56,11 @@ class EnvelopeTests(unittest.TestCase):
         self.assertIsNone(outbound.reply_envelope(s, s.get_message(mid)))
 
 
+def drafted(s, rid, mid, text='Here it is.'):
+    "A reply filed on its review with the envelope its message asks for (outbound.reply_envelope) - as its task's agent's card holds it."
+    s.update_review_draft(rid, text, None); s.set_review_envelope(rid, outbound.reply_envelope(s, s.get_message(mid)))
+
+
 class PinnedAndSentTests(unittest.TestCase):
     def thread(self):
         s = store()
@@ -66,7 +71,7 @@ class PinnedAndSentTests(unittest.TestCase):
 
     def test_the_draft_is_pinned_to_its_envelope_and_approval_sends_exactly_that(self):
         s, tid, mid, rid = self.thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
+        drafted(s, rid, mid)
         env = json.loads(s.get_review(rid)['Deliver'])
         self.assertEqual((env['kind'], env['mode'], env['to'], env['cc']), ('reply', 'reply_all', ['dana@vendor.example', 'sam@vendor.example'], ['pat@vendor.example']))
         sent = {}
@@ -76,7 +81,7 @@ class PinnedAndSentTests(unittest.TestCase):
 
     def test_the_owner_edits_the_envelope_and_approval_sends_the_edited_one(self):
         s, tid, mid, rid = self.thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
+        drafted(s, rid, mid)
         with mock.patch.object(server, 'store', s):
             c = TestClient(server.app)
             r = c.put(f'/api/reviews/{rid}/envelope', json={'mode': 'reply_to'}).json()
@@ -91,14 +96,14 @@ class PinnedAndSentTests(unittest.TestCase):
     def test_a_to_saved_back_with_its_name_keeps_the_address(self):
         # the To line wears "Dana Ruiz <dana@…>" (replyDelivery.deliveryTo); saved back as it stood it was kept as the address
         s, tid, mid, rid = self.thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
+        drafted(s, rid, mid)
         with mock.patch.object(server, 'store', s):
             r = TestClient(server.app).put(f'/api/reviews/{rid}/envelope', json={'to': ['Dana Ruiz <Dana@vendor.example>', 'boss@vendor.example']}).json()
         self.assertEqual(r['to'], ['dana@vendor.example', 'boss@vendor.example'])
 
     def test_the_approved_text_leaves_exactly_as_reviewed(self):
         s, tid, mid, rid = self.thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
+        drafted(s, rid, mid)
         sent = {}
         with mock.patch.object(outbound, 'reply_to_message', side_effect=lambda st, m, body, to=None, cc=None, attachments=None: sent.update(body=body) or {'channel': 'email', 'to': to, 'cc': cc}):
             verdicts.decide(s, s.get_review(rid), 'edit', 'Attached - the numbers are final.\n\nBest,\nAlex Doyle\nNorthwind Trading')
@@ -114,7 +119,7 @@ class PerConnectorEnvelopeTests(unittest.TestCase):
         tid = s.create_task({'Title': 'August export', 'Kind': 'reply', 'Status': 'open', 'Priority': 'normal', 'Source': 'email'}, 'router')
         mid = mail(s, tid, ext=ext)
         rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'needs a reply'})
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
+        drafted(s, rid, mid)
         return s, s.get_message(mid), json.loads(s.get_review(rid)['Deliver'])
 
     def test_the_imap_mailbox_puts_the_envelope_on_the_headers_and_in_the_smtp_conversation(self):
@@ -202,23 +207,6 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(responder.signature_for(s), 'Regards,\nAlex')
         s.set_setting('email_signature', '', 'owner'); s.set_setting('owner_name', 'Alex Doyle', 'owner')
         self.assertEqual(responder.signature_for(s), 'Alex Doyle', "STYLE.md's sign-off line is no second home")
-
-    def test_a_draft_and_a_redraft_carry_it_once_and_a_hand_edit_stays_as_written(self):
-        s, tid, mid, rid = self.thread()
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is.')
-        text = s.get_review(rid)['DraftText']
-        self.assertTrue(text.endswith('Best,\nAlex Doyle\nNorthwind Trading')); self.assertEqual(text.count('Northwind Trading'), 1)
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Here it is again.\n\nBest,\nAlex Doyle\nNorthwind Trading')   # the model signed already
-        self.assertEqual(s.get_review(rid)['DraftText'].count('Northwind Trading'), 1)
-        # the box showed the block, so a hand edit is saved exactly as he left it - never signed again (2026-11-17)
-        with mock.patch.object(server, 'store', s):
-            r = TestClient(server.app).patch(f'/api/reviews/{rid}', json={'body': 'Attached.\n\nThanks,\nAlex'}).json()
-        self.assertEqual(r['draft'], 'Attached.\n\nThanks,\nAlex')
-
-    def test_chat_gets_no_signature(self):
-        s, tid, mid, rid = self.thread('teams')
-        responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'on it')
-        self.assertNotIn('Northwind Trading', s.get_review(rid)['DraftText'])
 
 
 class OneAnswerToWhomTests(unittest.TestCase):

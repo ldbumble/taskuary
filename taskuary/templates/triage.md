@@ -29,6 +29,8 @@ Weigh four questions.
 
 **Is somebody already on it?** `open_work` and `recently_closed` list tasks this touches. A closed task whose finding already answers what arrived makes this fyi - say which task. A closure is evidence, not a gate: where the message and the finding disagree, the message wins. `assistant_said` is what the Advisor already raised on this thread and what the owner did with it. A colleague answering is the everyday sign a request is in hand.
 
+**A person decides.** A sender who is upset, a sensitive topic, an unknown sender demanding action, two systems that disagree where the fix means choosing which is right: the owner's to decide - a task, never fyi.
+
 **When torn:** between task and reply_only, lean task. Between task and fyi, lean task unless nothing in it is asked of the owner - a task glanced at and dropped costs less than a job nobody did. If your `why` says the move is another person's, the verdict is fyi or watch. What the verdict causes: a task or reply_only lands where the owner works; a watch waits; a person's fyi is one quiet line; a system's fyi never reaches them.
 
 ## 2. Reading each kind of arrival

@@ -1,52 +1,10 @@
 """How a coding task ENDS. The work itself happens in a live session you watch (terminal.py);
-this closes the loop: the transcript becomes the report, the reply the sender gets is the agent's
+this closes the loop: the agent's own last words are the report, the reply the sender gets is the agent's
 (written in the run, or asked of it at the end), and the task waits on you to send it.
 """
 import json, re, threading, time
 from loguru import logger
-from . import aiusage, card as cards
-from . import shipped
-
-FIELDS = ('determination', 'actions', 'summary')
-
-
-TRANSCRIPT_SYSTEM = shipped.prompt('wrapup-transcript')
-# HOW THE RUN ENDED IS THE AGENT'S TO SAY (the owner's rule: "no second voice drafts, judges or edits for it"): an agent that ran
-# `taskuary --done` said it finished the work here - `--no-reply` when nobody should hear back - and the report's model is never asked
-# to second-guess that. This clause is put only for a run that ended WITHOUT the agent saying: the owner's Stop, a killed or crashed CLI,
-# an old one with no --done - the one place the transcript is all there is.
-OUTCOME_ASK = shipped.prompt('wrapup-outcome')
-
-
-@aiusage.named('summary.report')
-def report_from_transcript(store, task_id: int, transcript: str, agent: str = '', final_message: str = '', said: bool = False) -> dict:
-    """The report, written from what is already on screen. The agent is never asked for prose:
-    by the time you click Done you are done talking to it, and a transcript cannot argue. No AI
-    configured (or a bad answer) files the agent's own last word, or says plainly that there is no summary - never the screen
-    itself: "Summary: ● Bash(cd ...; gh pr view ..." was filed as a report (TQ-1112 shape, 2026-10-16). The record does not
-    disappear for it - the transcript is kept with the session (terminal's transcript row).
-    `said`: the agent ended the run itself (`taskuary --done`) - its outcome is its own, and the model writes only the report's prose."""
-    from .llm import build_llm
-    blank = dict.fromkeys(FIELDS, '')
-    if not (transcript or '').strip(): return blank | {'summary': '(the session ended with nothing on screen)'}
-    try:
-        llm = build_llm(store, job='summary')
-        if not llm: raise RuntimeError('no AI connector is set up to write the report')
-        out = llm(TRANSCRIPT_SYSTEM + ('' if said else OUTCOME_ASK), f"Task: {(store.get_task(task_id) or {}).get('Title') or ''}\n\n"
-                                                                      f'Transcript:\n{transcript}', max_tokens=900)
-        j = json.loads(re.sub(r'^```(json)?|```$', '', (out or '').strip(), flags=re.M))
-        rep = blank | {k: str(j.get(k) or '') for k in FIELDS}
-        if not any(rep.values()): raise ValueError('empty report')
-        # a flag, not prose: resolution_text never renders it, finish() reads it (moves). Absent or unrecognised is the work done here.
-        # Work that lives in another repository is not done here: that ending ASKS to move it (asks_to_move), never closes
-        if not said and j.get('outcome') == ELSEWHERE: rep |= {'outcome': ELSEWHERE, 'elsewhere': ' '.join(str(j.get('elsewhere') or '').split())[:120]}
-        return rep
-    except Exception as e:
-        logger.warning(f'transcript report failed for task {task_id}: {e}')
-        last = ' '.join(str(final_message or '').split())
-        return blank | {'summary': last[:1200] if last else
-                        f'No summary could be written ({str(e)[:120]}) - the session transcript is kept with the task.'}
-
+from . import card as cards
 
 # The note a finished session files (its old 'CODER REPORT' marker is healed at start, store.py)
 REPORT = 'AGENT REPORT'
@@ -55,32 +13,11 @@ def is_report(body) -> bool: return str(body or '').startswith(REPORT)
 def report_body(body) -> str: return str(body or '').removeprefix(REPORT).strip()
 
 PAUSE_MARKER = 'HANDOVER NOTE'
-PAUSE_SYSTEM = shipped.prompt('wrapup-pause')
-
-
-@aiusage.named('summary.pause')
 def pause_note(store, task_id: int, transcript: str) -> str:
-    """What a paused session knew, in the words the next session needs. A pty has no resumable
-    id (no --resume for a TUI), so the note IS the continuity - it gets typed into the next
-    session by terminal.seed_text. No AI, or a bad answer, keeps the transcript tail instead."""
-    from .llm import build_llm
+    """What a paused session leaves the next one: the agent's own last words (last_words), else the last of its screen verbatim - never a
+    retelling (locked rule 6). A pty has no resumable id, so this note IS the continuity: terminal.seed_text types it into the next session."""
     if not (transcript or '').strip(): return 'Nothing on screen - the session was paused before it did anything.'
-    try:
-        llm = build_llm(store, job='summary')
-        if not llm: raise RuntimeError('no AI connector is set up to write the note')
-        out = llm(PAUSE_SYSTEM, f"Task: {(store.get_task(task_id) or {}).get('Title') or ''}\n\n"
-                                f'Transcript:\n{transcript}', max_tokens=900)
-        j = json.loads(re.sub(r'^```(json)?|```$', '', (out or '').strip(), flags=re.M))
-        note = '\n'.join(f'{k.capitalize()}: {j[k]}' for k in ('found', 'did', 'next') if str(j.get(k) or '').strip())
-        if not note: raise ValueError('empty note')
-        return note
-    except Exception as e:
-        logger.warning(f'pause note failed for task {task_id}: {e}')
-        return f'(no AI note - the last of the session, verbatim)\n{transcript[-2000:]}'
-
-
-def resolution_text(rep: dict) -> str:
-    return '\n'.join(f'{k.capitalize()}: {rep[k]}' for k in ('determination', 'actions', 'summary') if rep.get(k))
+    return last_words(store, task_id)[0] or transcript[-2000:]
 
 
 def from_owner(store, m: dict, own: set = None) -> bool:
@@ -224,22 +161,6 @@ def addressee(store, task_id: int, to: str):
                   else f'nobody called "{to}" wrote on this task - the people on it: {names}. To write to someone else, use --draft with --to')
 
 
-# A REPLY TO SEVERAL PEOPLE ANSWERS THE NEWEST OF THEM (walk 28, A1: `to` [Erin, Gail, Ray] was read as one line, matched Erin, and "Thanks, Ray"
-# went To Erin alone, answering her first mail): the one whose newest message on the task is the newest is who it answers, the rest are copied
-def newest_of(store, task_id: int, tos: list) -> tuple:
-    "(the one of `tos` the reply answers - whose message is the newest on the task, the others' addresses to copy) - (None, why) for one nobody is."
-    at = {m['MessageId']: i for i, m in enumerate(store.list_messages(task_id))}
-    hits = []
-    for x in tos:
-        m, why = addressee(store, task_id, x)
-        if not m and '@' not in str(x): return None, why
-        hits.append((x, m))
-    on = [h for h in hits if h[1]]
-    if not on: return tos[0], [str(x) for x in tos[1:]]
-    first = max(on, key=lambda h: at.get(h[1]['MessageId'], -1))
-    return first[0], [str(m.get('FromEmail') or x) if m else str(x) for x, m in hits if (x, m) is not first]
-
-
 def by_email(store, rid: int, actor: str = 'owner') -> dict:
     """THE SAME CARD, BY EMAIL (HIPAA walk 6, H7: a reply to Gail stood on her chat line, which cannot carry its three files, and "Reply by
     email with the file" opened another feature that threw the words, the files and the person away): a reply waiting on a chat line is
@@ -270,7 +191,7 @@ def by_email(store, rid: int, actor: str = 'owner') -> dict:
 # that did the work is better for response than another ai generating it based off of transcript").
 # It used to have no way to hand that answer over - it asked "should I draft the reply?", wrote it
 # on its own screen, and the task's reply stayed empty until the responder wrote a different one.
-# Now it says so: `taskuary --reply` (a shell) or a [[TASKUARY-REPLY]] block (the general chat), the
+# Now it says so: `taskuary --reply` (a shell) or its reply tool, the
 # text becomes the task's pending reply as written, and the end of the run keeps it.
 AGENT_DRAFT = 'agent:'
 
@@ -389,7 +310,6 @@ def attach_files(store, rid: int, files, agent: str = 'agent') -> dict:
 # attached" turn after turn. Every save's answer carries each file the reply does not carry - this save's refusals and the ones still standing
 # on the review (verdicts.refused) - with what to do about it, and the next turn's brief says the same (general._prompt) while one stands.
 REFUSED_HEAD = 'THE REPLY YOU SAVED DOES NOT CARRY EVERY FILE YOU HANDED OVER'
-REFUSED_TELL = ''
 def refused_files(store, rid) -> list:
     """`name: why` of each file the review's envelope keeps as not attached."""
     from .verdicts import _envelope
@@ -398,7 +318,7 @@ def refused_line(store, task_id: int) -> str:
     """The next turn's brief: the files the pending reply does not carry, and what to do - '' while it carries every one."""
     rv = store.pending_review(task_id, 'draft_reply', live_only=False) or {}
     got = refused_files(store, rv.get('ReviewId'))
-    return f'{REFUSED_HEAD}\n' + '\n'.join(f'- {w}' for w in got) + f'\n{REFUSED_TELL}' if got else ''
+    return f'{REFUSED_HEAD}\n' + '\n'.join(f'- {w}' for w in got) if got else ''
 # ...AND WHAT THE CARD CARRIES IS TOLD BACK EVERY TIME, FROM THE CARD (the Hydrogen walk, 2026-11-19: "I've attached the working spreadsheet"
 # in letters that went with no file): the agent reads the files its card really has, and with none, that it must not say one is attached
 NO_FILES = "This card carries no file."
@@ -412,7 +332,7 @@ def carries(store, rid) -> dict:
 def _told(store, rid, out: dict) -> dict:
     no = list(out.get('not_attached') or [])
     no += [w for w in refused_files(store, rid) if not any(x.split(':')[0] == w.split(':')[0] for x in no)]
-    return {**out, 'not_attached': no, **({'tell': f"Not attached: {'; '.join(no)}. {REFUSED_TELL}"} if no else {})}
+    return {**out, 'not_attached': no, **({'tell': f"Not attached: {'; '.join(no)}."} if no else {})}
 
 
 def _words(t) -> str: return re.sub(r'\s+', ' ', str(t or '')).strip().lower()
@@ -475,18 +395,16 @@ def _addrs(v) -> list | None:
     return out
 
 
-# A LETTER WITH A BLANK LEFT TO FILL IS NO CARD (the recorded walk, 2026-11-11: a reply filed for the owner's Send read "Hi [NAME FROM ACCOUNT
-# PAGE]" - one press from going out so). The slots blanks.py finds, the one rule the draft box marks too: refused here, at the raise.
+# A LETTER WITH A BLANK LEFT TO FILL, OR ONLY ITS FRAME, IS RAISED WITH THAT SAID ON ITS CARD (a fact, never a refusal): the slots blanks.py
+# finds, the one rule the draft box marks too
 def blank_why(text, store=None) -> str:
-    "'' or what to tell the agent whose letter still holds a blank, or holds no words but its frame: what it can do next."
+    "'' or the fact of a letter that still holds a blank, or holds no words but its frame - for its card."
     from .blanks import find
-    b = find(text)
-    if b: return f"the letter still has a blank left to fill ({', '.join(b[:3])}) - nothing was set up; a letter with it filled is."
-    return ("the letter holds only its greeting and sign-off - there is no message in it yet, so nothing was set up."
-            ) if store is not None and not message_of(store, text) else ''
+    if (b := find(text)): return f"the letter still has a blank to fill: {', '.join(b[:3])}"
+    return 'the letter holds only its greeting and sign-off - no message yet' if store is not None and not message_of(store, text) else ''
 
 
-# ...AND A LETTER THAT IS ONLY ITS FRAME IS NO CARD (walk 14, 2026-11-24: "Hi Erin,\n\nAlex Doyle" was saved and answered "the card shows its
+# ...ITS FRAME (walk 14, 2026-11-24: "Hi Erin,\n\nAlex Doyle" was saved and answered "the card shows its
 # words"). By shape, not words: the sign-off the app itself knows - his name and saved signature, a closing line ending in a comma above it
 # (responder.strip_signoff) - and a greeting, one short first line ending in a comma. Nothing left is no message.
 def message_of(store, text) -> str:
@@ -529,21 +447,19 @@ def not_answered_here(store, task_id: int, mid) -> str:
     return ''
 
 
-# A LETTER TO SOMEONE ANOTHER TASK OWES ITS ANSWER IS THAT TASK'S CARD, BY WHATEVER KIND IT IS ASKED (the walk, 2026-12-10: refused a reply to a
-# mail that is a task of its own - "an email to them from this task is kind email with `to`" - his opening task's agent raised the email, and
-# two letters to one sender waited on two tasks): ONE answer for a reply to the mail (`m`) and an email to its sender alone (`to`, slots.draft)
-def theirs(store, task_id: int, m: dict = None, to: str = '') -> dict:
-    "{} unless message `m`, or the newest mail from `to` that no answer of his followed, is on another task - then its refusal: where, and the way on."
+# A LETTER TO SOMEONE ANOTHER TASK OWES ITS ANSWER IS RAISED HERE, THAT TASK SAID ON ITS CARD (a fact, never a refusal): ONE line for a reply to
+# the mail (`m`) and an email to its sender alone (`to`, slots.draft)
+def theirs(store, task_id: int, m: dict = None, to: str = '') -> str:
+    "'' unless message `m`, or the newest mail from `to` that no answer of his followed, is on another live task - then that fact, for the card."
     from .store import task_ref
     from .workstreams import of_task
     if m is None:
         ts = [t['TaskId'] for t in store.live_tasks_from_sender(to)]
-        if int(task_id) in ts: return {}                       # ...their mail is on this task too: its own reply road answers them
+        if int(task_id) in ts: return ''                       # ...their mail is on this task too: its own reply road answers them
         m = next((x for t in ts if of_task(store, t) == of_task(store, task_id) and (x := store.last_inbound_on_task(t))
                   and str(x.get('FromEmail') or '').lower() == to and not answered_elsewhere(store, x, t)), None)
-    if not m or m['TaskId'] == int(task_id): return {}
-    return {'ok': False, 'why': f"m{m['MessageId']} is on {task_ref(m['TaskId'])}, not this task, and a letter to its sender is that task's card - nothing was saved",
-            'fix': f"add_to_task with task {task_ref(m['TaskId'])} hands its agent your words"}
+    if not m or not m.get('TaskId') or m['TaskId'] == int(task_id) or (store.get_task(m['TaskId']) or {}).get('Status') in ('done', 'dropped'): return ''
+    return f"{task_ref(m['TaskId'])} also owes them an answer"
 
 
 PLACE_MAX = 30.                 # seconds a reply waits for triage to place the mail it answers (arrivals land, then are read: seconds)
@@ -572,7 +488,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     person"): `answers` - the mail it replies to, an earlier one included; `only` - that mail's sender alone; `cc` - who else is copied, ON
     TOP of the thread's own (with `only`: those alone), an address not on the thread said so on the card; `why` - its note to him, drawn on the card.
     `mailbox`: the From the agent named - checked as an email's is (slots.from_box), and a reply leaves from where its mail came in."""
-    text, note = str(text or '').strip(), ' '.join(str(why or '').split())
+    text, note, facts = str(text or '').strip(), ' '.join(str(why or '').split()), []
     if not text and files:
         rv = store.pending_review(task_id, 'draft_reply', live_only=False) or store.pending_review(task_id, 'draft', live_only=False)
         if not rv: return {'ok': False, 'why': 'there is no pending reply to attach to - save one with --reply first'}
@@ -581,7 +497,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
                                         'again with its words and the file: that is a card of its own, beside his.'}
         return {'ok': True, 'review_id': rv['ReviewId'], **_told(store, rv['ReviewId'], attach_files(store, rv['ReviewId'], files, agent))}
     if not text: return {'ok': False, 'why': "no reply text - put the letter's words in the reply and save it again"}
-    if (why := blank_why(text, store)): return {'ok': False, 'why': why}
+    facts.append(blank_why(text, store))
     # THE SAME LETTER TWICE IS A MISTAKE, never a new draft: a resumed session saved its first session's reply again after the
     # owner had sent it, and it went back on the table aimed at the sender's "Thanks!" (2026-10-16) - one press from a resend
     if (sent := already_sent(store, task_id, text)):
@@ -595,7 +511,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         try: joined(store, task_id, answers)
         except Walled as e: return {'ok': False, 'why': str(e)}
         if (why := not_answered_here(store, task_id, answers)): return {'ok': False, 'why': why}
-        if (no := theirs(store, task_id, store.get_message(answers))): return no
+        facts.append(theirs(store, task_id, store.get_message(answers)))
     held = store.held_review(task_id) or {}
     # A LETTER TO SOMEONE NAMED, WITH NOBODY ON THE TASK TO ANSWER, IS A NEW EMAIL TO THEM (walk 34: "draft the email to Grainco" on an idea's
     # task - no thread - was kept as a hidden result under "agent done"): one email card for his press, its To found or left for him to fill
@@ -623,10 +539,9 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
             return {'ok': False, 'why': f"{len(waiting)} people wait on this task ({', '.join(f'{n} <{a}>' if n and '@' in a else n or a for a, n, *_ in waiting)}) "
                                         "- say whom this answers as `to`; nothing was saved"}
         mid = reply_target(store, task_id, heard=True) or held.get('MessageId')
-    # ...and a machine reads no reply (NOTICE): refused at the door, saying what to do instead - nothing is kept as a result, the write-up is
-    # the agent's own last words to the owner
+    # ...and a machine reads no reply: said on the card, his press is his to make
     if mid and nobody_waiting(store, mid):
-        return {'ok': False, 'no_reply': True, 'why': f'{NOTICE} Nothing was saved.'}
+        facts.append(f"{(store.get_message(mid) or {}).get('FromEmail') or 'its sender'} is an automated sender - nobody may read a reply")
     # ...AND A `from` IS NEVER DROPPED IN SILENCE (walk 25: a reply "from" another profile's mailbox answered ok, its card said no From, and
     # the agent told him it went from there): the one check an email's From gets, then the fact of where a reply leaves from
     move = ''
@@ -658,20 +573,15 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         from . import session_artifacts
         art = session_artifacts.result(store, task_id, text, agent)
         store.add_comment(task_id, agent, 'agent', f'{agent} saved its answer on the task as the result - nobody is waiting on a reply, so nothing will be sent.')
-        # ...and what the agent reads back says so as a fact to act on, never a refusal to tell the owner about
         return {'ok': True, 'saved': 'result', 'artifact_id': art.get('ArtifactId'),
-                'says': f"{OWN_ASK} Your words are kept as the task's result, shown in the chat - nothing failed, so say nothing about saving "
-                        "them. A letter for someone is a new email: saved again with `to` (who it goes to), it is a card for his Send.",
+                'says': f"{OWN_ASK} Your words are kept as the task's result, shown in the chat. A letter for someone is a new email: saved again "
+                        "with `to` (who it goes to), it is a card for his Send.",
                 'not_attached': [f'{n}: nobody is waiting on a reply, so there is nothing to attach it to' for n, *_ in files or []]}
     sent = answered_by_work(store, task_id, mid)
+    # ...and another letter to it, unasked, is raised as the follow-up it is, that fact on its card
     if sent and not (follow_up or owner_asked_since(store, task_id, sent.get('DecidedAt'))):
         from .continuity import clock, sent_to
-        to, at = sent_to(store, sent), clock(sent.get('DecidedAt'))
-        store.add_comment(task_id, agent, 'agent', f'{agent} tried to save another reply to {to}, but yours went at {at} and nothing new came from them since - '
-                                                   'nothing was put on the table.')
-        return {'ok': False, 'already_answered': True, 'review_id': sent['ReviewId'],
-                'why': f'a reply to {to} already went at {at}, and nothing new has come from them since - nothing was saved. '
-                       '`taskuary --follow-up --reply "<text>"` saves another, on the owner\'s ask.'}
+        facts.append(f"a reply to {sent_to(store, sent)} already went at {clock(sent.get('DecidedAt'))}; nothing new from them since")
     # an EARLIER SESSION'S draft is not rewritten into this one: it is closed as superseded, its words kept, and this is a new review
     sid = str(sid or _sid_now(store, task_id) or '') or None
     if sid and held and stale_draft(store, held, sid): supersede(store, held, agent); held = {}
@@ -748,13 +658,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     # ...and the move its press makes, and the From it leaves with, ride on its envelope - none where this save names none
     if not stands and (env := store.review_envelope(rid)) and (env.get('move') or move):
         store.set_review_envelope(rid, {**{k: v for k, v in env.items() if k not in ('move', 'mailbox')}, **({'move': move, 'mailbox': box} if move else {})})
-    from .signatures import agent_signed, for_review
-    wrote = str(text or '').strip()
-    text = agent_signed(store, store.get_review(rid) or rv, text, m) or text
-    # ...and where the card ends otherwise than the agent wrote it, the answer says how (the recorded walk, 2026-11-11: asked to "sign it
-    # Alex" it wrote that, the card kept the saved block, and it told the owner "it's signed Alex")
-    sig = for_review(store, store.get_review(rid) or rv, m).strip()
-    ends = {'ends_with': f'the owner\'s saved signature ("{" / ".join(sig.split(chr(10)))[:200]}"), in place of any sign-off you wrote'} if sig and not wrote.endswith(sig) else {}
+    text = str(text or '').strip()            # the whole letter as the agent proposed it: the card shows it, his press sends it (signatures.told)
     # ...said once per letter: the same reply saved twice - its marker and its `--reply` in one turn - wrote "agent drafted the reply
     # itself" and "assistant drafted the reply itself" one under the other (the email walk, 2026-10-29)
     same = agent_drafted(rv) and ' '.join(str(rv.get('DraftText') or '').split()) == ' '.join(text.split())
@@ -775,13 +679,13 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     att = _told(store, rid, attach_files(store, rid, [] if stands else files, agent))
     from .outbound import leaves_from
     from .slots import moves_said
-    return {'ok': True, 'review_id': rid, 'message_id': mid, 'answers': ans or mid, 'to': m.get('FromName') or m.get('FromEmail') or '', **ends, **carries(store, rid),
+    return {'ok': True, 'review_id': rid, 'message_id': mid, 'answers': ans or mid, 'to': m.get('FromName') or m.get('FromEmail') or '', **carries(store, rid),
             **({'from': box} if (box := leaves_from(store, store.get_review(rid) or {})) else {}),
             **({'new_on_thread': new} if new else {}), **moves_said(store, task_id, move, box),
             **({'replaced_the_owners_version': str(typed(mine) or mine.get('DraftText') or '')} if mine else {}),
             **({'recipients': {'to': env.get('to') or [], 'cc': env.get('cc') or []}} if env else {}),
             **({'new_on_thread': new} if new else {}),
-            **({'people': many} if len(many) > 1 else {}), **att}
+            **({'people': many} if len(many) > 1 else {}), **att, **cards.fact(store, rid, *facts)}
 
 
 # ── the cheap ending ────────────────────────────────────────────────────────────────────
@@ -891,37 +795,7 @@ def left_open(asked: list) -> str:
 def with_left_open(body: str, left: str) -> str: return f'{left}\n\n{body}'.strip() if left else body
 
 
-# ── the work is somewhere else ──────────────────────────────────────────────────────────
-# A coding agent started in the wrong repository searched it, found the job was not there, and closed the task "Nothing to do"
-# with "not a <repo> problem - it has to be diagnosed in the repo that runs that job" (the owner, 2026-10-27: "coding agent should
-# be able to at least ask can I change repos"). The work was real; only its place was wrong. So that ending ASKS: the task stays
-# open, held on where the code is (funnel.HELD_REPO) - the row's own Change where the code is is its move, and choosing starts
-# the agent there - and the question names the repository the agent thinks the work is in, when it said one.
-ELSEWHERE = 'elsewhere'
-def moves(rep) -> bool: return (rep or {}).get('outcome') == ELSEWHERE
-
-
-def move_question(store, task_id: int, rep: dict) -> str:
-    "The question the ending asks, from the agent's finding: where it looked, and where it thinks the work is."
-    from .terminal import repo_tag
-    here, there = repo_tag(store.get_task(task_id) or {}), str((rep or {}).get('elsewhere') or '').strip()
-    here = f'in {here}' if here and here != there else 'in the code it was opened in'
-    return (f'The agent found this is not {here} - it looks like {there}. Move it there?' if there
-            else f'The agent found this is not {here}. Which code should it move to?')
-
-
-def asks_to_move(store, task_id: int, rep: dict, actor: str = 'agent', keep_open: bool = False) -> dict:
-    "The run ends on the move question: no reply drafted, nothing closed, the task held until the owner says where the code is."
-    from . import funnel
-    store.tag_task(task_id, funnel.HELD_REPO, True, actor)
-    store.add_comment(task_id, actor, 'agent', f'{move_question(store, task_id, rep)} It was left open and no reply was drafted - '
-                                               'change where the code is and the agent starts there.')
-    if not keep_open: store.update_task(task_id, {'Status': 'open'}, actor)
-    store.audit('task', task_id, 'asks_to_move', actor, detail={'elsewhere': (rep or {}).get('elsewhere') or ''})
-    return {'drafting': False, 'message_id': None, 'can_send': False, 'send_block': '', 'freshness': 'unchecked', 'asks': 'repo'}
-
-
-def finish(store, task_id: int, rep: dict, run_id: int = None, actor: str = 'agent',
+def finish(store, task_id: int, run_id: int = None, actor: str = 'agent',
            owner_done: bool = False, keep_open: bool = False, no_reply: bool = False) -> dict:
     """The end of finished work: the conversation is refreshed, the ask reassessed, and the reply the
     sender gets waits on you to send it - the agent's own, where it wrote one (raise_reply). Nothing to reply to means nothing to wait
@@ -930,9 +804,6 @@ def finish(store, task_id: int, rep: dict, run_id: int = None, actor: str = 'age
     `keep_open` is ENDING THE RUN without ending the task: everything here still happens - the
     refresh, the reassessment, the reply - and the task's own status is left exactly as it was. The
     session's end is not a verdict on the work."""
-    # THE WORK IS IN ANOTHER REPOSITORY: not done, and nobody is answered yet - the owner says where it moves (asks_to_move).
-    # The owner's own Mark done is still theirs to make.
-    if moves(rep) and not owner_done: return asks_to_move(store, task_id, rep, actor, keep_open)
     # a held draft is itself proof there is someone waiting on an answer, so it names the message
     # to reply to when reply_target cannot find one (a chat thread, a promoted feed item)
     held = store.held_review(task_id) or {}
@@ -1033,7 +904,7 @@ def _ended(store, tid: int, close: bool, actor: str):
 
 def wrap(store, tid: int, close: bool = True, actor: str = 'owner', sid: str = None,
          final_message: str = '', no_reply: bool = False, harvested: dict = None, on_harvest=None) -> dict:
-    """"We're done" - the whole ending, in one callable. The transcript becomes the report, the
+    """"We're done" - the whole ending, in one callable. The agent's last words become the report, the
     session dies, proposals become reviews, and finish() raises the reply the sender gets.
 
     It lived inside the HTTP handler, which meant the ONLY way a task could be closed out was a
@@ -1092,7 +963,7 @@ def wrap(store, tid: int, close: bool = True, actor: str = 'owner', sid: str = N
         fin = {}
         if task.get('Status') not in ('done', 'dropped'):
             _stage(tid, 'reply')
-            fin = finish(store, tid, {'summary': last}, None, 'assistant', owner_done=close and actor == 'owner', keep_open=not close,
+            fin = finish(store, tid, None, 'assistant', owner_done=close and actor == 'owner', keep_open=not close,
                          no_reply=no_reply) or {}
             if close:
                 from . import selfclose; selfclose.unclaim(store, tid, actor)
@@ -1127,15 +998,12 @@ def _stage(tid, name):
     from . import writeup; writeup.stage(tid, name)
 
 
-def _harvest(store, tid, final_message) -> tuple:
-    """(transcript, agent, session id, final message, cut off) - everything a wrap reads off the live session, taken before the
-    session is closed."""
-    from . import terminal as term
+def last_words(store, tid, final_message: str = '') -> tuple:
+    """(the agent's own last words, cut off) - read off the live session, before it is closed. THE RUN'S REPORT IS ITS LAST WORDS (locked rule
+    6): the explicit `--done` sentence recorded as the run's Finished event, the whole final turn the witness kept (witness.turn_text: the reply
+    written just before a `--done` summary was in neither, 2026-10-13), and said plainly when it was cut off mid-turn - never a model's retelling."""
+    from . import terminal as term, workerstate as ws
     live = term.session_for(tid)
-    # The agent's OWN final answer, matched to the run (PW-230): the explicit `--done` sentence recorded as the
-    # run's Finished event first, then the Stop hook's last message the witness kept - never a second AI's
-    # reconstruction from scrollback when the agent said it itself.
-    from . import workerstate as ws
     word = ws.status(store, tid)
     spoken = str(word.get('result') or '') if word.get('state') == 'finished' and (not live or str(word.get('sid')) == str(getattr(live, 'sid', ''))) else ''
     # ...never a turn the owner has moved past: closed while it worked on the next prompt, the session's "last message" was the
@@ -1147,12 +1015,17 @@ def _harvest(store, tid, final_message) -> tuple:
     # ...live or not: a session that died on its own mid-turn was cut off just the same, and its object (kept until reaped) still
     # holds the witness that says so (batch: a close waiting on the turn when the CLI crashed)
     cut = live is not None and callable(cut_) and cut_() is True and not spoken
-    # ...and the whole final TURN beside it (witness.turn_text): a `--done` sentence is a summary, and the reply the agent wrote
-    # just before it was in neither - the drafter wrote a placeholder from "the reply above is ready" (2026-10-13)
     spoken, witnessed = spoken.strip(), witnessed.strip()
     turn = witnessed + (f'\n\n{spoken}' if spoken and spoken not in witnessed else '') if witnessed else spoken
     if cut and not final_message: turn = (turn + '\n\n' if turn else '') + CUT_OFF
-    final_message = str(final_message or turn).strip()
+    return str(final_message or turn).strip(), cut
+
+
+def _harvest(store, tid, final_message) -> tuple:
+    """(transcript, agent, session id, final message, cut off) - everything a wrap reads off the live session, taken before the
+    session is closed."""
+    from . import terminal as term
+    final_message, cut = last_words(store, tid, final_message)
     text, agent, found = term.transcript_for(store, tid)
     return text, agent, found, final_message, cut
 
@@ -1173,61 +1046,7 @@ def _wrap_once(store, tid, task, close, actor, sid, final_message, no_reply, tex
     return out
 
 
-# THE QUESTIONS AT ONCE, THE ANSWERS IN ORDER (2026-10-20): a wrap asked the report, then the handbook
-# one after another - 18 s of a Mark done with a 6-second brain. The handbook's question does not depend on
-# the report: it is asked AHEAD, beside it, exactly as it will be asked (the real function is run up to its question, which
-# is caught and not answered - _question). At its own place in the ending each function runs as it always did, and when it
-# asks the very question that was asked ahead it gets that answer; anything it asks differently - the state moved - is asked
-# then, as before. So what is written, and in what order, is today's. At most two are asked ahead at a time (with the report
-# beside them, three at once for a CLI brain).
-_AHEAD = None
-_AHEAD_LOCK = threading.Lock()
-
-
-class _Asked(BaseException):
-    """A question caught before it is put: BaseException, so the functions' own `except Exception` lets it through."""
-
-
-def _question(fn, *args, **kwargs):
-    """(system, user, kwargs) of the question fn would put to the brain now - or None when it would put none."""
-    asked = []
-    def record(system, user, **kw):
-        asked.append((system, user, tuple(sorted(kw.items())))); raise _Asked()
-    try: fn(*args, llm=record, **kwargs)
-    except _Asked: pass
-    return asked[0] if asked else None
-
-
-def _ask_ahead(store, questions: list) -> dict:
-    """{question: future answer} for each question, asked on the shared pool."""
-    global _AHEAD
-    from .llm import build_llm
-    from concurrent.futures import ThreadPoolExecutor
-    with _AHEAD_LOCK:
-        if _AHEAD is None: _AHEAD = ThreadPoolExecutor(max_workers=2, thread_name_prefix='wrap-ahead')
-    out = {}
-    # ...a brain built only for a question there is: the functions build theirs only once they ask, and asking ahead is never
-    # what fails an ending - a brain that cannot be built here is built (and its failure handled) at the function's own place
-    for q in questions:
-        if q is None or q in out: continue
-        try: brain = build_llm(store, job='summary')
-        except Exception as e: logger.debug(f'wrap: not asked ahead - {e}'); continue
-        if brain: out[q] = _AHEAD.submit(lambda b=brain, q=q: b(q[0], q[1], **dict(q[2])))
-    return out
-
-
-def _answered(store, ahead: dict):
-    """The brain a function asks at its place in the ending: a question asked ahead is answered from there."""
-    from .llm import build_llm
-    if not ahead: return None                                   # nothing asked ahead: the function builds its own, as it always did
-    def llm(system, user, **kw):
-        f = ahead.get((system, user, tuple(sorted(kw.items()))))
-        if f is not None: return f.result()
-        brain = build_llm(store, job='summary')                                # ...and one asked differently builds its brain then, as before
-        return brain(system, user, **kw) if brain else None
-    return llm
-
-
+NOTHING_SAID = '(The session ended without a word from the agent - its transcript is kept with the task.)'
 CUT_OFF = '(The session was closed while the agent was still working on this turn - it had not finished, so there is no final message.)'
 _WRAP_LOCK = threading.Lock()
 _ACTIVE = {}                            # (store, session id) -> task id, while that session is being wrapped; once wrapped, the audit says so
@@ -1253,7 +1072,7 @@ def _close_again(store, tid, close, actor, agent, text, no_reply) -> dict:
     "The session's ending is on the task already: Done on a saved session still closes the task, and files nothing more."
     fin = {}
     if close and (store.get_task(tid) or {}).get('Status') not in ('done', 'dropped'):
-        fin = finish(store, tid, {}, None, agent, owner_done=actor == 'owner', no_reply=no_reply) or {}
+        fin = finish(store, tid, None, agent, owner_done=actor == 'owner', no_reply=no_reply) or {}
         from . import selfclose; selfclose.unclaim(store, tid, actor)
     return {'wrap': 'already', 'taskId': tid, 'report': '', 'proposed': [], 'drafting': bool(fin.get('drafting')),
             'can_send': bool(fin.get('can_send')), 'send_block': fin.get('send_block') or '', 'freshness': fin.get('freshness') or 'unchecked'}
@@ -1261,19 +1080,11 @@ def _close_again(store, tid, close, actor, agent, text, no_reply) -> dict:
 
 def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut) -> dict:
     """wrap's coding ending, once per session: the report, the result, the pty closed, proposals, the reply."""
-    from . import proposals, terminal as term, handbook
-    # the handbook's question, asked now beside the report's - answered at its own place below (_AHEAD)
-    ahead = _ask_ahead(store, [
-        _question(handbook.learn_from_session, store, tid, text, agent, repo=term.repo_tag(task) or '') if handbook.enabled(store) else None])
+    from . import terminal as term, handbook
     _stage(tid, 'report')
-    asked = unanswered(store, tid)                 # read while the session is still up: its questions lead the result
-    # ...and whether the agent ended it itself: the run's Finished event is its `--done` (selfclose._finished), the only one there is
-    from . import workerstate as ws
-    said = ws.status(store, tid).get('state') == 'finished'
-    rep = report_from_transcript(store, tid, text, agent, final_message='' if cut else final_message, said=said)
-    # ...and so does the move it asks for, when the work turned out to be in another repository (asks_to_move)
-    left = left_open(asked + ([{'text': move_question(store, tid, rep)}] if moves(rep) and not (close and actor == 'owner') else []))
-    report = with_left_open(resolution_text(rep), left)
+    # THE REPORT IS THE AGENT'S OWN LAST WORDS (locked rule 6), led by what it was still asking - read while the session is still up
+    left = left_open(unanswered(store, tid))
+    report = with_left_open(final_message or NOTHING_SAID, left)
     # SAVE FIRST, close after (PW-231/233): the result and the final answer land before the pty goes. A save that fails raises here - the session stays, the report is
     # not written, nothing reads as finalised - and the caller may retry.
     from . import session_artifacts
@@ -1286,15 +1097,9 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
     # tomorrow after the review". Nothing in the brief gives the agent an item id to report, so there is no honest match;
     # a close ticks every box (store.update_task, done-ticks-every-box) and a wrap that leaves the task open leaves them.
     # ...and the task card shows the LAST MESSAGE over the summary when there is one, so the question leads that too
-    store.add_comment(tid, agent, 'agent', f'{REPORT}\n{report}' + (f'\n\nLAST MESSAGE\n{with_left_open(final_message, left)}' if final_message else ''))
+    store.add_comment(tid, agent, 'agent', f'{REPORT}\n{report}')
     if found: term.close(found)              # done means done - the pty and its shells go too, once the result is safe
     store.add_comment(tid, actor, 'human', 'Closed the session - wrapped up from what was on screen.')
-    # anything the agent PROPOSED becomes a pending review here, at the one moment its whole
-    # transcript is in hand - and refusals are recorded rather than dropped (proposals.py)
-    proposed = []
-    if store.get_setting('proposals_enabled', '1') == '1':
-        try: proposed = proposals.collect(store, tid, text, agent)
-        except Exception as e: logger.warning(f'proposal collection failed for task {tid}: {e}')
     # 'drafting' must be what finish() ACTUALLY did, not a second guess at it: recomputing it from
     # reply_target alone skipped the can-this-channel-even-reply rule, so a GitHub task with
     # replies off closed with no draft while the card still promised one on the task.
@@ -1306,7 +1111,7 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
     fin = {}
     if (store.get_task(tid) or {}).get('Status') not in ('done', 'dropped'):
         _stage(tid, 'reply')
-        fin = finish(store, tid, rep, None, agent, owner_done=close and actor == 'owner', keep_open=not close, no_reply=no_reply) or {}
+        fin = finish(store, tid, None, agent, owner_done=close and actor == 'owner', keep_open=not close, no_reply=no_reply) or {}
         if close:
             from . import selfclose; selfclose.unclaim(store, tid, actor)   # the owner ended it; the mark that kept it open has done its job
     # ...and the one question worth asking the transcript that is NOT about this task: did the
@@ -1315,13 +1120,13 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
     # run between the pty closing and finish(), its AI call left the task in_progress with no session (TQ-1112 shape).
     _stage(tid, 'learning')           # ...the reply is filed: Close out draws it now, while the two last questions are asked
     if handbook.enabled(store):
-        try: handbook.learn_from_session(store, tid, text, agent, repo=term.repo_tag(task) or '', llm=_answered(store, ahead))
+        try: handbook.learn_from_session(store, tid, text, agent, repo=term.repo_tag(task) or '')
         except Exception as e: logger.debug(f'handbook: nothing filed for task {tid} - {e}')
     store.audit('terminal', tid, 'wrap', actor, detail={'sid': found or sid, 'close': close})
     _ended(store, tid, close, actor)
-    return {'wrap': 'done', 'taskId': tid, 'report': report, 'proposed': proposed,
+    return {'wrap': 'done', 'taskId': tid, 'report': report, 'proposed': [],
             'drafting': bool(fin.get('drafting')), 'can_send': bool(fin.get('can_send')), 'send_block': fin.get('send_block') or '',
-            'freshness': fin.get('freshness') or 'unchecked', 'artifacts': [artifact] if artifact else [], 'asks': fin.get('asks')}
+            'freshness': fin.get('freshness') or 'unchecked', 'artifacts': [artifact] if artifact else []}
 
 
 def cut_short(store, task_id: int) -> bool:

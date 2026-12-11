@@ -83,10 +83,10 @@ class NoBlanketSoulTests(unittest.TestCase):
         self.assertTrue((s.doc('soul') or '').strip())
         self.assertIn('soul', inspect.signature(triage.classify_intent).parameters)
 
-    def test_a_sign_off_is_the_saved_signature_and_no_worker_is_told_a_name_to_sign_with(self):
-        """The walk, 2026-11-21: told "I sign every email 'Best, Alex'", the agent kept it as a memory line, its prompt still read SOUL.md's
-        "Sign letters and emails as Alex Doyle", and every card ended "Alex Doyle". A sign-off said is the saved signature (memory.remember
-        section signature -> signatures.keep), the signer puts it on, and a SOUL.md written before keeps its words in the owner's file only."""
+    def test_a_sign_off_said_is_the_saved_signature_his_agent_is_given_as_a_fact(self):
+        """The walk, 2026-11-21: told "I sign every email 'Best, Alex'", the agent kept it as a memory line. A sign-off said is the saved
+        signature (memory.remember section signature -> signatures.keep), a fact every agent is given (the owner, 2026-12-11: "email signs like
+        posts") - no card waiting is rewritten, and SOUL.md stays his own words."""
         from taskuary import signatures, memory
         s = MemoryStore(); s.set_setting('owner_name', 'Alex Doyle', 't')
         s.save_doc('soul', "# SOUL.md\n\n## How we respond\n- Plain, brief. Sign letters and emails as Alex Doyle; an answer in chat to Alex is never signed.", 'owner')
@@ -94,18 +94,10 @@ class NoBlanketSoulTests(unittest.TestCase):
         rid = s.add_review({'TaskId': tid0, 'Kind': 'reply', 'Status': 'pending', 'Deliver': json.dumps({'kind': 'email', 'channel': 'email'}),
                             'DraftText': 'Hi Gail,\n\nCould we meet next week?\n\nThanks,\n\nAlex Doyle'})       # ...a draft waiting, signed with his name
         r = memory.remember(s, 'Best,\nAlex', signature=True)
-        self.assertEqual(s.get_review(rid)['DraftText'], 'Hi Gail,\n\nCould we meet next week?\n\nBest,\nAlex')    # ...re-signed, never asked about
+        self.assertEqual(s.get_review(rid)['DraftText'], 'Hi Gail,\n\nCould we meet next week?\n\nThanks,\n\nAlex Doyle')    # ...a card is never rewritten (rule 11)
         self.assertEqual((r['signature'], s.get_setting('email_signature')), (True, 'Best,\nAlex'))
         self.assertNotIn('Best', s.get_doc('learned') or '')                              # ...never a memory line fighting the signer
-        rv = {'Deliver': json.dumps({'kind': 'email', 'channel': 'email'})}                  # an email of its own, as propose_email files it
-        self.assertEqual(signatures.agent_signed(s, rv, 'Hi Gail,\n\nThe contract is attached.\n\nThanks,\nAlex Doyle'),
-                         'Hi Gail,\n\nThe contract is attached.\n\nBest,\nAlex')
-        self.assertEqual(signatures.agent_signed(s, rv, 'Hi Paula,\n\nDoes Tuesday at 10:00 suit you?\n\nThanks,'),     # ...a closing left nameless
-                         'Hi Paula,\n\nDoes Tuesday at 10:00 suit you?\n\nBest,\nAlex')
-        tid = make(s, 'general')
-        told = ' '.join(general._prompt(s, tid)[0].split())
-        self.assertNotIn('Sign letters and emails as Alex Doyle', told)
-        self.assertIn("Letters and emails end with Alex Doyle's saved signature", told)
+        self.assertIn('his saved email signature: "Best, / Alex"', signatures.told(s))         # ...a fact his agent is given
         self.assertIn('Sign letters and emails as Alex Doyle', s.get_doc('soul'))     # the owner's own file as he left it
 
     def test_a_rule_the_owner_gave_about_himself_rides_in_every_agents_brief(self):
@@ -121,6 +113,17 @@ class NoBlanketSoulTests(unittest.TestCase):
             self.assertIn('before 10am, and none on Fridays', read)
             self.assertNotIn('Gail Moreno', read)                                       # Gail is nobody on this task
 
+    def test_the_shipped_soul_is_identity_and_triage_keeps_its_rules(self):
+        """The audit, 2026-12-11: the shipped SOUL carried triage's sorting and escalation rules ("when unsure, escalate", "do not
+        speculate") that every agent read as his - rules he never wrote. SOUL ships who he is; the rules live where triage reads them."""
+        from taskuary import triage
+        shipped = ' '.join((TEMPLATES / 'soul.md').read_text(encoding='utf-8').split()).lower()
+        for no in ('what counts as a task', 'reply_only', 'escalate', 'speculate', 'lean task', 'point to the earlier answer'):
+            self.assertNotIn(no, shipped)
+        self.assertIn('you work for **', shipped)
+        guide = ' '.join(triage.INTENT_SYSTEM.split())
+        for kept in ('reply_only', 'lean task', 'an unknown sender demanding action', 'two systems that disagree'): self.assertIn(kept, guide)
+
     def test_the_triage_role_reaches_triage_and_no_worker(self):
         """The agent walk, 2026-11-10: a coding agent's background opened "You are the funnel between everything inbound and the
         owner's attention: triage every message" - SOUL.md's opening, written to the one reader that sorts mail. A worker is told
@@ -128,8 +131,7 @@ class NoBlanketSoulTests(unittest.TestCase):
         the shipped document, and out of a worker's copy of one written before it moved (the owner's file is never rewritten)."""
         from taskuary import context, interview
         shipped = (TEMPLATES / 'soul.md').read_text(encoding='utf-8')
-        before = shipped.index('## What counts as a task')
-        self.assertNotIn('funnel', shipped[:before]); self.assertIn('You are the funnel', shipped[before:])
+        self.assertNotIn('funnel', shipped)                                     # triage's role is TRIAGE.md's, not SOUL's
         plain = interview._plain({'who': 'Alex Doyle'}, {})
         self.assertNotIn('funnel', plain[:plain.index('## What counts as a task')])
         was = ("# SOUL.md\n\nYou work for **Alex Doyle** (alex@northwind.example). You are the funnel between\neverything inbound and "
@@ -143,7 +145,7 @@ class NoBlanketSoulTests(unittest.TestCase):
                 flat = ' '.join(told.split())
                 for no in ('the funnel', 'triage every message'): self.assertNotIn(no, flat, (soul or 'shipped')[:40])
                 for kept in ('You work for **', 'Nothing sends or ships without'): self.assertIn(kept, flat)
-            self.assertIn('You are the funnel', s.doc('soul'))                  # triage reads the document whole
+            if soul: self.assertIn('You are the funnel', s.doc('soul'))         # triage reads an old document whole
             if soul: self.assertEqual(s.get_doc('soul'), soul)                  # ...and the owner's own is as they left it
 
 

@@ -655,16 +655,12 @@ def idle_state(store, tid, st=None) -> dict:
         return out('interrupted', f'Taskuary closed while {agent} had this, so its work stopped there. Nothing restarts by itself.' + old)
     if held_for_repo(t):
         # plain words: "repository" is on the jargon list (words.json) - the row's own Choose where the code is answers it
-        # ...and a run that found the work is in other code asked to move it (wrapup.asks_to_move): it did start, so it never says "before it can start"
-        if st.transcript:
-            return out('held', f'Waiting for you. {agent[:1].upper() + agent[1:]} found the work is not in this code and asks where to move it - '
-                               'change where the code is and it starts there.', 'asks to move - where is the code?')
         return out('held', f'Waiting for you. It needs to know where the code is before {agent} can start.' + old, 'not started - it needs to know where the code is')
     # THE QUEUE SAYS WHY (A3, 2026-09-25): a full house, a start that keeps failing and a CLI that is not installed all
     # read "nothing has started it" - only the Tasks list showed the queue
     q = store.get_dispatch(tid) or {}
     from . import general
-    if q.get('Turn') == general.RETRY_TURN and general.at_work(store, tid): q = {}        # ...its try is at work now: said as live, below
+    if q.get('Turn') == general.SETUP_TURN and general.at_work(store, tid): q = {}        # ...its try is at work now: said as live, below
     if q:
         err = ' '.join(str(q.get('LastError') or '').split()).rstrip('.')[:160]
         short = err.split(': ', 1)[0] if len(err) > 60 else err
@@ -672,8 +668,8 @@ def idle_state(store, tid, st=None) -> dict:
             return out('failed', failed_line(err or 'the start failed') + old,
                        f"couldn't start: {short or 'the start failed'}")
         # ...the AI's own try again (general.queue_retry): what is wrong and when, as the newest failed try's line says it
-        if q.get('Turn') == general.RETRY_TURN:
-            said = general.retry_said(err or 'The AI could not answer', q.get('NextAt'), tid)
+        if q.get('Turn') == general.SETUP_TURN:
+            said = general.retry_said(err or 'The AI could not answer', q.get('NextAt'))
             return out('retrying', said, said[:1].lower() + said[1:].rstrip('.'))
         if q.get('State') == 'retrying':
             at = str(q.get('NextAt') or '')[11:16]
@@ -1437,15 +1433,12 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         # every card's read state anyway, and the pile is its unread subset (processing_unread.build)
         from .processing_unread import rail_of
         full = _patched(store, mark, workers) or build(store, keep_surfaced=True)
-        items = rail_of(full['items'])
-        p = {**full, 'items': items, 'lanes': [{**l, 'n': sum(i['lane'] == l['lane'] for i in items)} for l in full['lanes']],
-             'counts': {**full['counts'], 'unread': len(items), 'actionable': sum(i['actionable'] for i in items)}}
+        p = _of(full, rail_of(full['items']))
         # A CLOSE ON ITS WAY IS CLOSED (the owner, 2026-11-09: "i marked task done, the one before came back and then disappeared again"):
         # Mark done on an agent's task writes it up first and closes after (writeup.closing); a read meanwhile drew it again for a read or two
         from . import writeup
         if (gone := {i['tid'] for i in p['items'] if i.get('tid') and writeup.closing(i['tid'])}):
-            items = [i for i in p['items'] if i.get('tid') not in gone]
-            p = {**p, 'items': items, 'lanes': [{**l, 'n': sum(i['lane'] == l['lane'] for i in items)} for l in p.get('lanes') or []]}
+            p = _of(p, [i for i in p['items'] if i.get('tid') not in gone])
         for i in p['items']: _attach(i)                  # how each row reads, once, for the rail and the phone alike
         _label_workstreams(store, p['items'])            # ...and which workstream each task row is under, for its small label
         p['alerts'] = alerts(store, p['items'])
@@ -1562,6 +1555,18 @@ def rail_item(store, key: str) -> dict | None:
     return next((i for i in full or () if i['key'] == key or key in i.get('aliases', [])), None)
 
 
+def _of(p: dict, items: list) -> dict:
+    "The rail `p` with `items` as its rows, its headings and counts saying them."
+    return {**p, 'items': items, 'lanes': [{**l, 'n': sum(i['lane'] == l['lane'] for i in items)} for l in p.get('lanes') or []],
+            'counts': {**p['counts'], 'unread': len(items), 'actionable': sum(i['actionable'] for i in items)}}
+
+
+def known_with(store, rows: list) -> dict | None:
+    """The rail last built with `rows` as its rows - the ones a walk move holds, its own effect in them - under that build's own stamps
+    (`stood`, as a read answered while a build runs): the page knows how old it is. None before the first build. Never a build, never a wait."""
+    return {**_of(p, list(rows)), 'stood': _KNOWN['wall']} if (p := known(store)) else None
+
+
 def cached_pile(store) -> dict | None:
     """The rail as last built, or None - never a build (the Tasks list asks, and must not pay for one)."""
     return _CACHE['pile'] if _CACHE.get('store') is store else None
@@ -1641,7 +1646,10 @@ def invalidate(written: bool = False, store=None):
     makes again only what that write moved (_patched); else whatever moved is not in them, and the next read builds the whole rail. `store`:
     the store written - another's write (a second store in the process) never lets this one's rail go."""
     if store is not None and _CACHE.get('store') not in (None, store): return
-    _CACHE.update(at=0.0, pile=None) if written else _CACHE.update(at=0.0, pile=None, store=None, full=None, mark=None, workers=None)
+    # ...a write the dirty rows name leaves the pile standing where they can tell what it moved (_moved: the Assistant's own chat moves nothing)
+    if written and _CACHE.get('mark') is not None: pass
+    elif written: _CACHE.update(at=0.0, pile=None)
+    else: _CACHE.update(at=0.0, pile=None, store=None, full=None, mark=None, workers=None)
     _SOURCES.update(at=0.0, by={})
 def forget_states(): _STATE.clear(); _SEEN.clear(); _WATCHED[0] = False; _THREADS.update(store=None, by={})
 
@@ -1691,6 +1699,12 @@ def one_state(store, payload: dict, observed=_OBSERVE) -> dict:
         elif st['key'] in LANES: i['lane'] = st['key']
         i['State'] = st
     return payload
+
+
+def worn(store, row: dict | None) -> dict | None:
+    """ONE ROW AS THE RAIL DRAWS IT (one_state): the row on the table - the chat's card, the pile's `current` - read off the raw build wore its
+    arrival's lane with no State, the header drawing "on you" under a rail row "you answered" for the same task (rule-checks truth.no_flicker)."""
+    return one_state(store, {'items': [row]})['items'][0] if isinstance(row, dict) else row
 
 
 def _present_one(store, item: dict | None) -> dict | None:

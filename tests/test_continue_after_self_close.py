@@ -1,6 +1,6 @@
 """CONTINUE ON AN AGENT THAT CLOSED ITSELF MAY FINISH AGAIN (the email walk, 2026-10-29).
 
-An agent answered, said [[TASKUARY-DONE]], and its task closed. The owner pressed Continue with new information; the agent
+An agent answered, said it was done, and its task closed. The owner pressed Continue with new information; the agent
 reconsidered, updated the reply and said it was done again - and the task sat "agent waiting on you" for minutes. The in-process
 mark a self-close leaves (selfclose._DONE, there so two hooks for one turn do not both wrap) outlived its turn: the second
 finish was refused "a self-close already ran". A new turn, or a new session, is a new run and clears it.

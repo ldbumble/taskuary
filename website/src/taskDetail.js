@@ -1,4 +1,5 @@
 import { noteChat } from "./chatRows.js";
+import { put as putChat } from "./chatStore.js";
 import { noteStatus, statusOf } from "./railStatus.js";
 import { liveUp, onLive, taskIdsOf } from "./live.js";
 import { reading, rested } from "./wrote.js";
@@ -46,11 +47,11 @@ export const prefetchTask = (api, tid, ahead = false) => {
     if (data.task.DoneWhen) api.get(`/api/tasks/${id}/steps`).then(({ data: d }) => { rec.steps = d?.steps || []; }).catch(() => {});
     return data;
   }).catch(() => { if (held.get(id) === rec) held.delete(id); return null; });
-  // ...stamped with when it was ASKED: the chat draws whichever list was asked last, this or its own (GeneralWorkspace newerList)
+  // ...its chat lands in the page's one copy (chatStore.put): drawn where it is the newest the server has said, by the server's own order
   // ...and once it has ANSWERED it is no longer ahead, whatever it said (aheadChat)
   // ...its chat one list: the transcript and what it stands on (server _chat_read)
   rec.chatP = all.then(({ conversation: conv }) => {
-    if (Array.isArray(conv?.items)) rec.conv = Object.assign(conv, { _at: asked });
+    if (Array.isArray(conv?.items)) { rec.conv = conv; putChat(id, conv, asked); }
     return rec.conv || null;
   }).catch(() => null).finally(() => { rec.chatDone = true; rec.at = now(); const w = painted.get(id); if (w?.rec === rec) w.at = rec.at; });
   held.set(id, rec);
@@ -58,13 +59,9 @@ export const prefetchTask = (api, tid, ahead = false) => {
 };
 // ...A WRITE LETS THE TASK'S READ GO, NOT ITS CHAT'S FIRST PAINT (the bug hunt, 2026-11-12: a job just made and started writes to its task
 // over and over in its first seconds, and the view opened on its head over an empty chat, reading it all again): the chat is drawn from what
-// was read for PAINT ms more - the view reads it again on mount and the newer read wins (GeneralWorkspace newerList) - never its buttons
+// was read for PAINT ms more - the view reads it again on mount and the newer answer wins (chatStore.put) - never its buttons
 // ...counted from when it LANDED, and waited for however long it takes: a read slower than PAINT was dropped as it arrived, and asked again
 const PAINT = 5000, painted = new Map();             // tid -> { at, rec }: a read a write let go of, for its chat's first paint
-// ...the held read's, else the one a write let go of: a task read kept since (keepTask) carries no chat of its own
-const chatOf = (tid, k) => { const id = Number(tid), e = held.get(id), w = painted.get(id);
-  return (fresh(e) && e[k]) || (w && now() - w.at < PAINT && w.rec[k]) || null; };
-export const heldConversation = (tid) => chatOf(tid, "conv");
 // ...AND WHILE THAT ONE READ IS THE NEWEST WORD the view asks none of it again on mount: no write has let it go (task-changed, a press here -
 // forgetTasks), which under the live socket is all there is to know (fresh), however long ago the rail read it ahead - a row held for a minute
 // was opened by its task read again, its chat read again and the list of sessions, three requests for what was in hand (the walk of
@@ -103,7 +100,8 @@ export const keepTask = (tid, data, _wait = undefined, asked = now()) => { const
 // the open read, so the chat draws every line where it stands, the turn at work under them, and asks none of it again while it is the newest word
 export const keepOpen = (o) => { const id = Number(o?.task?.task?.TaskId), at = now();
   if (!id) return;
-  const conv = Array.isArray(o.conversation?.items) ? Object.assign(o.conversation, { _at: at }) : null, e = held.get(id);
+  const conv = Array.isArray(o.conversation?.items) ? o.conversation : null, e = held.get(id);
+  if (conv) putChat(id, conv, at);
   held.set(id, { at, data: o.task, p: Promise.resolve(o.task), steps: e?.steps, conv, chatDone: true });
   touchTask(id);                        // ...its session began with this very answer
   noteRead(id, o.task, at); };

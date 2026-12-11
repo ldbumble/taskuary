@@ -10,7 +10,7 @@ export function outcomeOf(data) {
   const who = d.agent || (d.dispatch === "assistant" ? "the assistant" : "the agent");
   const ref = d.ref || "";
   // ...a start that waits on Setup's Agent sandbox step is queued, never refused (server.StartWaits): its line says so
-  if (d.waits === "setup") return { state: "queued", text: String(d.line || "it starts once Setup's Agent sandbox step is done").replace(/\.$/, ""), taskId: d.taskId };
+  if (d.waits === "setup" || d.waits === "ai") return { state: "queued", text: String(d.line || "it starts once Setup's Agent sandbox step is done").replace(/\.$/, ""), taskId: d.taskId };
   if (d.dispatch === "needs_repo")
     return { state: "needs_repo", text: `Which repository? ${d.reason || "pick one before the agent starts"}`, taskId: d.taskId, agent: d.agent };
   if (d.existing || (d.started === false && d.dispatch !== "needs_repo"))

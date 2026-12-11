@@ -74,12 +74,15 @@ class _Writer(sqlite3.Connection):
         head = q.lstrip()[:10].upper() if isinstance(q, str) else ''
         # ...a PRAGMA writes no table's rows: the check-in road's busy_timeout (_touch) moved every count, twice a check-in
         if head.startswith(('SELECT', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'END', 'PRAGMA')): return
-        gen = self.__dict__.setdefault('gen', {})
+        # ...nor does a WITH that only reads (the rail's lineage walks): read on the writer inside his one transaction, each was taken for a
+        # write nobody could name and let every kept read go
+        if head.startswith('WITH') and not _WRITES_IN.search(q): return
+        gen = self.__dict__.setdefault('gen', {}); self.__dict__['nw'] = self.__dict__.get('nw', 0) + 1
         m = _WRITES.match(q) if isinstance(q, str) else None
         if not m: gen.clear(); self.__dict__['epoch'] = self.__dict__.get('epoch', 0) + 1; self.__dict__.pop('fires', None); return
         for x in self._fires(m[1].lower()): gen[x] = gen.get(x, 0) + 1
         # ...and a write that changed no row moves no mark, as a trigger fired for none (an UPDATE that found nothing, an INSERT OR IGNORE kept out)
-        if n: _marks(self.__dict__.setdefault('marks', {'gens': set(), 'rail': set(), 'chat': set()}), m[1].lower(), q, p, many)
+        if n: _marks(self.__dict__.setdefault('marks', {'gens': set(), 'rail': set(), 'chat': set()}), m[1].lower(), q, p, many, self.__dict__.get('unmarked', ()))
     # CHANGE MARKS, ONCE A TRANSACTION (the owner, 2026-12-09: "why does typing a line take 245 database writes, it should be one no?" - "You are
     # doing 100's of writes and 46 trigger steps"): what moved - the rail's freshness, the census's inputs, who is trusted, the connection cards -
     # is noted as each statement runs (_marks, from its grammar) and written once, just before the transaction commits, by one road: a trigger
@@ -129,20 +132,26 @@ class _Writer(sqlite3.Connection):
         "Begun at its first write, so one that writes nothing (a pass that finds every card as it stands) is no transaction at all."
         if self.__dict__.get('held') and not self.in_transaction: sqlite3.Cursor(self).execute('BEGIN IMMEDIATE')   # ...a bare cursor: ours comes back here
     def _savepoint(self):
-        sp = self.__dict__.setdefault('sps', []); sp.append(f'h{len(sp)}'); return f'SAVEPOINT {sp[-1]}'
+        d = self.__dict__; sp = d.setdefault('sps', []); sp.append(f'h{len(sp)}'); d.setdefault('spw', {})[sp[-1]] = d.get('nw', 0)
+        return f'SAVEPOINT {sp[-1]}'
     def commit(self):
         if self.__dict__.get('held'):
             if (sp := self.__dict__.get('sps')): super().execute(f'RELEASE {sp.pop()}')
             return
         if self.in_transaction: self._flush()
-        self.__dict__.pop('marks', None); self.__dict__.pop('flushed', None)
+        self.__dict__.pop('marks', None); self.__dict__.pop('flushed', None); self.__dict__['nw0'] = self.__dict__.get('nw', 0)
         return super().commit()
+    def _undid(self, since):
+        "Writes were undone: what was read of them is no read - a new epoch for every kept read (read_gen). A read-only step undone moves nothing."
+        d = self.__dict__
+        if d.get('nw', 0) != since: d['epoch'] = d.get('epoch', 0) + 1
     def rollback(self):
-        if self.__dict__.get('held'):
-            if (sp := self.__dict__.get('sps')):
-                n = sp.pop(); super().execute(f'ROLLBACK TO {n}'); super().execute(f'RELEASE {n}'); self._repend()
+        d = self.__dict__
+        if d.get('held'):
+            if (sp := d.get('sps')):
+                n = sp.pop(); super().execute(f'ROLLBACK TO {n}'); super().execute(f'RELEASE {n}'); self._repend(); self._undid(d.get('spw', {}).pop(n, -1))
             return
-        self.__dict__.pop('marks', None); self.__dict__.pop('flushed', None)
+        d.pop('marks', None); d.pop('flushed', None); self._undid(d.get('nw0', 0)); d['nw0'] = d.get('nw', 0)
         return super().rollback()
     def _fires(self, tbl):
         "The table and every table its triggers write, and theirs (read once from the schema; a DDL statement reads it again)."
@@ -227,8 +236,9 @@ def _rules() -> dict:
     return _RULES
 
 
-def _marks(m, tbl, q, p, many):
-    "Note in `m` what a write to `tbl` moves (_Writer._flush writes it): the generations its readers watch, and a setting's own marks."
+def _marks(m, tbl, q, p, many, skip=()):
+    """Note in `m` what a write to `tbl` moves (_Writer._flush writes it): the generations its readers watch, and a setting's own marks.
+    `skip`: marks its writer says this write cannot move (SQLiteStore._no_went)."""
     if tbl == 'setting':
         from .processing_membership import CENSUS_SETTINGS
         for n in (names := _setting_names(q, p, many)) or ['*']:
@@ -240,7 +250,7 @@ def _marks(m, tbl, q, p, many):
     if not (rules := _rules().get(tbl)): return
     sets = _set_cols(q) if q.lstrip()[:6].upper() == 'UPDATE' else None
     for mark, on in rules:
-        if sets is None or on is None or (sets - on[1] if isinstance(on, tuple) else sets & on): m['gens'].add(mark)
+        if mark not in skip and (sets is None or on is None or (sets - on[1] if isinstance(on, tuple) else sets & on)): m['gens'].add(mark)
 _WRITES_IN = re.compile(r"\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+[\"`\[]?(\w+)", re.I)
 # ...a read whose tables are not each named after FROM or JOIN (a comma join, a schema's name before its table) is never kept
 _UNSURE = re.compile(r"\bFROM\s+[\w\"`\[\]]+(?:\s+(?:AS\s+)?(?!WHERE|ORDER|GROUP|LIMIT|LEFT|JOIN|INNER|CROSS|ON|UNION)\w+)?\s*,|\b(?:FROM|JOIN)\s+\w+\.", re.I)
@@ -362,6 +372,21 @@ def _shown_title(fields: dict) -> dict:
 TASK_COLS = ('Title', 'Summary', 'Kind', 'Status', 'Priority', 'Assignee', 'Source', 'SourceRef', 'Tags', 'RemindAt', 'AskedVia', 'DueAt',
              'DoneWhen', 'ParentId', 'OriginBase', 'TrustedThrough', 'JoinedLate', 'Origin', 'OriginWhy', 'WatchedAt', 'WatchBack', 'ThreadJson',
              'CheckBackAt', 'CheckBackWhat', 'Files')
+# A TASK'S GOAL IS STORED ONCE, WHEN IT IS MADE (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try to accomplish it
+# and its updates along the way of an email chain or chat"): task.Goal - the task's name as it was made, or what the door that made it hands
+# in: his exact words (New, the Assistant), triage's own title for the message he put to work - none where triage gave none, for that
+# task's name is the mail's subject, a sender's line. NEVER ITS SUMMARY: a task he makes of a mail keeps the mail there, and a sender's
+# words stood under "The task:" outside their fence (review 3). ONE WRITER,
+# create_task - Goal is no TASK_COL, so no update reaches it: a later mail, a retitle or his next line never resets it, they are updates on
+# it. ONE READER, goal_of: the agent's every turn is headed with it (goal_line).
+GOAL_CHARS, GOAL_HEAD = 600, 'The task: '
+def _goal(fields: dict) -> str:
+    g = str((fields['Goal'] if 'Goal' in fields else fields.get('Title')) or '').strip()
+    return g if len(g) <= GOAL_CHARS else g[:GOAL_CHARS - 1] + '…'
+def goal_of(t) -> str: return str((t or {}).get('Goal') or '').strip()
+def goal_line(t) -> str: return f'{GOAL_HEAD}{g}' if (g := goal_of(t)) else ''
+
+
 # ATTACHMENTS ARE A FIELD (the design loop, 2026-11-20): what the owner attached to a line of his (comment.Files), to the ask that made a task
 # (task.Files) or to a note kept for a coding agent (waitroom.Files) is a JSON list of paths beside his words - never a block at the end of them,
 # which every door wrote and ~40 readers parsed: a door that wrote it slightly differently lost his files from his bubble. The block is built
@@ -718,7 +743,7 @@ CREATE TABLE IF NOT EXISTS task (TaskId INTEGER PRIMARY KEY, Title TEXT, Summary
   Assignee TEXT, Source TEXT DEFAULT 'manual', SourceRef TEXT, Tags TEXT,
   CreatedBy TEXT, CreatedAt TEXT, UpdatedBy TEXT, UpdatedAt TEXT, ClosedAt TEXT, RemindAt TEXT,
   AskedVia TEXT, AskedTold TEXT, AskedToldAt TEXT, AskedWatch TEXT, AskedSeenMid INTEGER, RemindVia TEXT, RemindOwed TEXT,
-  AskedWatchAt TEXT, AskedNudgedAt TEXT, DueAt TEXT, DueSaid TEXT, DueRaised TEXT, DoneWhen TEXT, ParentId INTEGER, Files TEXT);
+  AskedWatchAt TEXT, AskedNudgedAt TEXT, DueAt TEXT, DueSaid TEXT, DueRaised TEXT, DoneWhen TEXT, ParentId INTEGER, Files TEXT, Goal TEXT);
 CREATE TABLE IF NOT EXISTS message (MessageId INTEGER PRIMARY KEY, TaskId INTEGER, ExternalId TEXT,
   ConversationId TEXT, Channel TEXT, SourceName TEXT, Subject TEXT, FromName TEXT, FromEmail TEXT,
   SentAt TEXT, BodyText TEXT, SourceLink TEXT, Status TEXT DEFAULT 'routed', CreatedAt TEXT,
@@ -759,6 +784,10 @@ CREATE TABLE IF NOT EXISTS connector (ConnectorId INTEGER PRIMARY KEY, Type TEXT
   Scope TEXT);
 -- every write to the connectors, from any process, moves its generation (the writer's marks): list_connectors keeps its read until it moves
 CREATE TABLE IF NOT EXISTS change_gen (Tbl TEXT PRIMARY KEY, Gen INTEGER NOT NULL DEFAULT 0);
+-- WHICH TURN MADE A FILE (outputs.keep_turn): one row for each version a turn of the task's agent wrote - what it said (Hash), how it stood
+-- (Size, Mtime) and whether its copy was kept. Written as the turn ends; the newest turn's row is the file as it is now
+CREATE TABLE IF NOT EXISTS task_file (TaskId INTEGER NOT NULL, Path TEXT NOT NULL, Turn INTEGER NOT NULL, Size INTEGER, Mtime REAL, Hash TEXT,
+  Kept INTEGER DEFAULT 0, PRIMARY KEY (TaskId, Path, Turn));
 INSERT OR IGNORE INTO change_gen (Tbl, Gen) VALUES ('connector', 0);
 CREATE TABLE IF NOT EXISTS setting (Name TEXT PRIMARY KEY, Value TEXT, Description TEXT, UpdatedBy TEXT);
 CREATE TABLE IF NOT EXISTS deleted (DeletedId INTEGER PRIMARY KEY, Kind TEXT, Title TEXT, DataJson TEXT, DeletedAt REAL, KeepUntil REAL);
@@ -1176,6 +1205,7 @@ CHAT_INPUTS = (
     ('chatlog', '{r}.TaskId', ''), ('comment', '{r}.TaskId', ''), ('review', '{r}.TaskId', ''), ('message', '{r}.TaskId', ''),
     ('route', '{r}.TaskId', ''), ('kept', '{r}.TaskId', ''), ('task', '{r}.TaskId', ''),
     ('worker_event', '{r}.TaskId', ''), ('origin_hold', '{r}.TaskId', ''), ('audit', '{r}.EntityId', "{r}.EntityType='task'"),
+    ('task_file', '{r}.TaskId', ''),
     ('setting', 'CAST(substr({r}.Name, 9) AS INTEGER)', "{r}.Name LIKE 'landing:%'"),
 )
 # ...and WHAT A TASK'S AGENT HEARD (the heard ledger) moves its name once a write, by this statement in the one module that writes it
@@ -1197,6 +1227,10 @@ PILE_BLIND_SETTINGS = (
     'landing:',                  # landing.KEY - a coding agent's edits and commits, written by its hook on every Edit (the task page's landing card
                                  # reads it; no rail card does) - each one emptied the pile while an agent worked (2026-11-09)
     'ci_landed:',                # ci.KEY - where a task's work went and its CI's last look, written on every CI poll; no rail card reads it
+    'learn_pending',             # learning._tick - how many of his decisions wait to be learned from, counted at every Dismiss and Send; only
+                                 # learning reads it, and each count moved every open chat's name (chatlog.stamp; design-gaps 3)
+    'assistant_dock_task_id',    # general.dock_task - which task is the Assistant's chat, written once as the first screen asks for it; no rail
+                                 # card reads it (the dock task's own write is funnel._chat_only's), and it dropped the whole rail cold
 )
 
 # Settings whose key changed: (old, new), moved once as the store opens (Store.__init__) so an install keeps its value.
@@ -1303,12 +1337,12 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     # needs its card's 'Reply to issue/PR authors'; the read-only trackers
                     # can never carry one - see outbound.can_reply
                     'reply_channels': 'email,teams,slack,telegram,whatsapp,imessage,discord,github',
-                    # the owner's email signature, exactly as it goes under every email (responder.signed); read off their
-                    # sent mail at setup or by Settings' button, checked by them - blank: STYLE.md's sign-off line, else the owner's name
+                    # the owner's email signature, offered to his agent as a fact (signatures.told) and opening his own empty reply box;
+                    # read off their sent mail at setup or by Settings' button, checked by them
                     'email_signature': '',
-                    # that signature under every email Taskuary prepares - drafts, the owner's own typed replies, forwards (signatures.py)
+                    # that signature offered at all (signatures.on) - off: none told, none in his box
                     'sign_replies': '1',
-                    # the owner's own footer under every post an agent sets up, exactly as saved (signatures.post_signed) - blank: none
+                    # how the owner signs off a post, offered to his agent as a fact (signatures.told) - blank: none
                     'post_signature': '',
                     # watch the CI of a task's pull request and hand red builds back to the
                     # agent that wrote the code: off | watch (status only) | feedback
@@ -1611,6 +1645,21 @@ class SQLiteStore:
             if 'ActRetry' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN ActRetry INTEGER')
             # ...and that its agent was told its press failed (card.told_failed): a fact of its own, never a sentence searched for in its error
             if 'ActTold' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN ActTold INTEGER')
+            # ...and WHERE A POST HE PRESSED FOR THE BROWSER STANDS (cardqueue.post_state): handing | posting | handed | unconfirmed | posted |
+            # done - the one store of it. It was keys of its FinalText's result (browser, posting, told, acted), found by LIKE: read out of
+            # the rows of a build before this once, and taken out of them
+            # ...and A STEP HANDED TO HIM ON A PAGE, on its step card (pagestep.hand): the tab it is on, when it was handed, which process
+            # watches it, and its onces (closed, pressed) - they lived in the memory of the process that handed it over
+            if 'Hand' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Hand TEXT')
+            if 'Post' not in rvcols:
+                self.cx.execute('ALTER TABLE review ADD COLUMN Post TEXT')
+                had = "Kind='action' AND json_valid(FinalText) AND json_extract(FinalText, '$.result.browser')"
+                self.cx.execute(f"""UPDATE review SET Post=CASE WHEN json_extract(FinalText, '$.result.done')='posted' THEN 'posted'
+                    WHEN json_extract(FinalText, '$.result.done') IS NOT NULL THEN 'done' WHEN json_extract(FinalText, '$.result.posting') IS NOT NULL THEN 'posting'
+                    WHEN json_extract(FinalText, '$.result.acted') IS NOT NULL THEN 'unconfirmed' WHEN json_extract(FinalText, '$.result.told') IS NOT NULL THEN 'handed'
+                    ELSE 'handing' END WHERE {had}""")
+                self.cx.execute("UPDATE review SET FinalText=json_remove(FinalText, '$.result.browser', '$.result.posting', '$.result.told', '$.result.acted') "
+                                "WHERE Post IS NOT NULL")
             # A CARD THAT IS OVER IS NEVER LIT AGAIN, BY ANY ROAD (the owner, 2026-11-30: "You can never even relight an action card once we are
             # past it by next turn" ... "Please make sure this never ever changes"): no write moves a settled review back to waiting - only one
             # held back stands (unhold_review), and his own Try again on an act whose press failed (review_try_again: ActRetry 1 -> 2). What still
@@ -1623,6 +1672,14 @@ class SQLiteStore:
             if 'NotNeeded' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN NotNeeded TEXT')
             # ...and the BULK CARD it is one row of (bulkcard.py): many of the same act raised together, one card, one press for them all
             if 'Batch' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Batch TEXT')
+            # ...WHICH CARD OF MANY ITS CALL CHOSE (`Form`: tabs, else the list - cardrow.tabs) and WHAT ITS RUN DID WITH THIS ROW (`Went`: ok | left |
+            # why not - bulkcard.run), each on the row itself. Rows filed before the form was kept read as they were drawn then, written once
+            if 'Form' not in rvcols:
+                self.cx.execute('ALTER TABLE review ADD COLUMN Form TEXT'); self.cx.execute('ALTER TABLE review ADD COLUMN Went TEXT')
+                self.cx.execute("""UPDATE review SET Form='tabs' WHERE Batch IN (SELECT Batch FROM review WHERE Batch IS NOT NULL GROUP BY Batch
+                    HAVING MIN(Kind)='action' AND MAX(Kind)='action' AND COUNT(DISTINCT CASE WHEN json_valid(DraftText) THEN
+                    IFNULL(json_extract(DraftText, '$.type'), json_extract(DraftText, '$.action')) END) > 1)""")
+                self.cx.execute("DELETE FROM setting WHERE Name LIKE 'batch:%'")       # ...the run's old home, one blob a card
             # ...and THE VERSIONS OF ITS WORDS its agent gave for him to pick from (one call's `items` for one letter): one card, a pick on it
             if 'Versions' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Versions TEXT')
             # ...and WHY THE CHAT MOVED PAST IT, said once as it is set aside, from the one input that did it (proposals.aside)
@@ -1690,6 +1747,10 @@ class SQLiteStore:
                       WHERE TaskId = NEW.TaskId AND IFNULL(TrustedThrough, 0) >= NEW.MessageId; END''')
             # triage's newest reading of the conversation (triage.thread_of), its mid 0 already the mail's own id
             if 'ThreadJson' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN ThreadJson TEXT')
+            # ...and its goal (goal_of): a task made before the column reads what create_task stores of a row with no words handed in (_goal) - once
+            if 'Goal' not in tcols:
+                self.cx.execute('ALTER TABLE task ADD COLUMN Goal TEXT')
+                self.cx.executemany('UPDATE task SET Goal=? WHERE TaskId=?', [(_goal({'Title': r[1]}), r[0]) for r in self.cx.execute('SELECT TaskId, Title FROM task').fetchall()])
             # an email slot an agent addressed as "Name <address>" handed the provider the whole string (TQ-0957): the
             # recipient is the address, the name rides beside it (slots.split) - repaired once, on start
             from .slots import split
@@ -1835,7 +1896,8 @@ class SQLiteStore:
             for col, typ in (('Value', 'REAL'), ('Floor', 'REAL'), ('Why', 'TEXT'),    # rank.py: value-ordered queue
                              ('Attempts', 'INTEGER DEFAULT 0'), ('LastError', 'TEXT'), ('NextAt', 'TEXT'), ('State', 'TEXT'),   # PW-085: the retry budget
                              ('Brief', 'TEXT'),         # what a general start was to be asked (ingest._auto_general), kept for the drain
-                             ('Turn', 'TEXT')):         # a stopped agent's next turn waiting for a slot, not a fresh start (ingest.queue_turn)
+                             ('Turn', 'TEXT'),          # a stopped agent's next turn waiting for a slot, not a fresh start (general.to_agent)
+                             ('WaitsOn', 'TEXT')):      # what of his setup a start waits on (general.queue_retry)
                 if col not in qcols: self.cx.execute(f'ALTER TABLE dispatchq ADD COLUMN {col} {typ}')
             have = {r[1] for r in self.cx.execute('PRAGMA table_info(connector)')}
             if 'Roles' not in have: self.cx.execute('ALTER TABLE connector ADD COLUMN Roles TEXT')
@@ -1892,6 +1954,8 @@ class SQLiteStore:
             # this generation) - marked by the writer that wrote it (_Writer._flush), as the rail's, the census's and the connection cards' are
             self.cx.execute("INSERT OR IGNORE INTO change_gen (Tbl, Gen) VALUES ('trust', 0)")
             self.cx.execute('CREATE TABLE IF NOT EXISTS origin_hold (TaskId INTEGER PRIMARY KEY, Sig TEXT, HoldJson TEXT)')
+            # A STOP A CLOSE OWES (concierge.stop_owed): the session live at the press and who pressed, kept until the stop is true - a restart too
+            self.cx.execute('CREATE TABLE IF NOT EXISTS owed_stop (TaskId INTEGER PRIMARY KEY, Sid TEXT, Actor TEXT)')
             from . import processing_rail
             # ...a row from before `Tbl` names no table, and is read as one the census reads (processing_rail.census_moved)
             if 'Tbl' not in {r[1] for r in self.cx.execute('PRAGMA table_info(processing_dirty_row)')}:
@@ -2514,9 +2578,12 @@ class SQLiteStore:
         k, now = (id(self), q, repr(p)), time.monotonic()
         gen = self._written(sorted({x.lower() for x in _READS.findall(q)}))
         if (got := m.get(k)) and got[0] == gen and now - got[1] < READ_KEPT: return [dict(r) for r in got[2]]
-        open_ = self.cx.in_transaction
+        # ...AND INSIDE HIS ONE TRANSACTION TOO (one_write, held by this thread: its reads are the writer's own, its writes counted table by
+        # table as they run, a savepoint undone a new epoch - _Writer.rollback): unkept there, a walk's move read its task 28 times
+        # (design-gaps 3). Any other open transaction is read across by no memo
+        open_ = self.cx.in_transaction and not (self.cx.__dict__.get('held') and self.lock._is_owned())
         rows = self._read(q, p)
-        if not open_ and not self.cx.in_transaction: m[k] = (gen, now, [dict(r) for r in rows])
+        if not open_ and (gen == self._written(sorted({x.lower() for x in _READS.findall(q)})) if self.cx.in_transaction else True): m[k] = (gen, now, [dict(r) for r in rows])
         return rows
     def _written(self, tables):
         "The writer's own count of what it wrote to `tables` (_Writer._wrote: every statement, whatever road ran it) - a look, no query."
@@ -2646,7 +2713,7 @@ class SQLiteStore:
         if self.lock._is_owned() and self.cx.__dict__.get('held'): yield; return
         with self.one_poke():
             with self.lock:
-                self._clear_stale(); self.cx.__dict__.update(held=True, after=[])
+                self._clear_stale(); self.cx.__dict__.update(held=True, after=[], setpatch=None)
                 try: yield
                 except BaseException:
                     self.cx.__dict__.update(held=False, sps=[], after=[]); self.cx.rollback(); self._soon(); raise
@@ -2745,8 +2812,8 @@ class SQLiteStore:
         from .processing_order import level
         fields = {**_shown_title(fields), 'Priority': level(fields.get('Priority')), **({'Files': files_json(fields['Files'])} if 'Files' in fields else {})}
         with self.idlock:
-            tid = self._insert('task', {**fields, 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
-                                TASK_COLS + ('TaskId',), {'CreatedBy': actor, 'CreatedAt': _now()})
+            tid = self._insert('task', {**fields, 'Goal': _goal(fields), 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
+                                TASK_COLS + ('TaskId', 'Goal'), {'CreatedBy': actor, 'CreatedAt': _now()})
         # ...his ask on the record (ledger.his_line): the files New attached to it, the addresses he gave in it
         if fields.get('Files') or (fields.get('OriginBase') == 'owner' and '@' in str(fields.get('Summary') or '')):
             from . import ledger
@@ -5935,6 +6002,9 @@ class SQLiteStore:
             from . import chatlog                    # ...a line of his filed with no name to hear it by: his line where it is filed
             chatlog.opener(self, task_id, his=True)  # ...under what made the task, where it opens it
             chatlog.put(self, task_id, 'line', f'c:{cid}', {'at': at, **chatlog.his({'Body': body, 'Files': fj})}, src=f'comment:{cid}')
+        if task_id and actor_type in ('assistant_user', 'assistant_waiting'):     # ...his line, typed or kept (proposals.inputs_since) - never a press's record
+            from . import chatlog
+            chatlog.settle_rows(self, task_id, True)       # ...a line that moves the chat past a card sets it aside, in this write
         return cid
     def add_comment_once(self, task_id, actor, actor_type, body, files=None):
         """Append a turn unless it is already the last turn on this task.
@@ -6220,7 +6290,10 @@ class SQLiteStore:
         if review.get('TaskId'):                # ...raised, pressed, sent, withdrawn, set aside or failed: its card says so where it stood
             from . import chatlog                # ...put by the log's own worker, never under what this write's caller holds (advance_soon)
             # ...and a card settled lets in what came while it waited (chatlog.came_in): the settle is that write, never a later read
-            chatlog.settle_rows(self, review['TaskId'])          # ...its row's state in this write (the one state: cardrow.waiting)
+            # ...its row's state in this write (the one state: cardrow.waiting) - one still pending settles nothing: its claim, its words, its failure
+            if review.get('Status') != 'pending': chatlog.settle_rows(self, review['TaskId'])
+            # ...and a card that only now has its words (a reply written a beat after it was raised) gets its row in the write that wrote them
+            if review.get('Status') == 'pending' and review.get('ReviewId'): chatlog.raise_card(self, review['TaskId'], review['ReviewId'])
             chatlog.advance_soon(self, review['TaskId'], whole=review.get('Status') not in ('pending', 'held'))
             from . import events                 # ...and its state, once, for the agent (events.card)
             events.card(self, review)
@@ -6244,13 +6317,16 @@ class SQLiteStore:
         fields = dict(fields)
         if (title := fields.pop('_task_title', None)) and not fields.get('TaskId'):
             fields['TaskId'] = self.create_task({'Title': str(title)[:140], 'Kind': 'task', 'Status': 'open', 'Source': 'review'}, 'system')
-        with self.lock: rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
         from . import chatlog, presswait, turnend
-        # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row
-        # written here, by that call, in this write - the call waits at it from now on (chatlog.raise_card; cardrow)
-        if (presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or '')) and fields.get('TaskId'):
-            turnend.raising(self, fields['TaskId']); chatlog.raise_card(self, fields['TaskId'], rid)
-        self._poke_review((fields.get('TaskId') and self.get_review(rid)) or {**fields, 'ReviewId': rid})
+        # ...A CARD AND ITS CHAT ROW ARE ONE WRITE (chatlog.raise_card; cardrow): pending at the foot, or kept behind the card that waits. One the
+        # agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row written by that
+        # call - it waits at it from now on
+        with self.one_write():
+            rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
+            if (tid := fields.get('TaskId')):
+                if (held := bool(presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or ''))): turnend.raising(self, tid)
+                chatlog.raise_card(self, tid, rid, held=held)
+            self._poke_review((tid and self.get_review(rid)) or {**fields, 'ReviewId': rid})
         # Sync and triage run independently. If the owner answered in WhatsApp/Teams/mail while
         # triage was still drafting, the context row can beat this insert. Reconcile in both
         # directions so thread timing -- rather than worker timing -- decides whether a draft lives.
@@ -6292,7 +6368,7 @@ class SQLiteStore:
         return self._stands(self.list_reviews('pending'))
     def _stands(self, rows) -> list:
         """THE ONE RULE FOR WHAT WAITS ON HIS PRESS, over pending review rows: less any reply draft the thread has moved past
-        (proposals.written_past - the one rule the chat greys it by) and an obsolete read request. waiting_reviews (every task) and waiting_on_owner (one) read it."""
+        (proposals.written_past - the one rule the chat greys it by) and an obsolete read request. waiting_reviews (every task) reads it; one task's is its chat's card row (card.waiting_row)."""
         from . import cardqueue
         off = {}
         gone = lambda t: off[t] if t in off else off.setdefault(t, self.off_table(t))
@@ -6445,13 +6521,23 @@ class SQLiteStore:
             except Exception as e: logger.warning(f'review {rid}: sent, and not written to the ledger - {e}')
         if changed: self._review_changed(rid)
         return changed
-    def decide_review(self, rid, status, final, by, note=None, was=('pending', 'held'), why=None):
+    @contextlib.contextmanager
+    def _no_went(self, *statuses):
+        """A CARD'S STATUS MOVING BETWEEN STATES THAT NEVER WENT MOVES NOBODY'S TRUST: trust reads a review only for whether it went
+        (wrote_to_locally: approved, edited, sent). His Dismiss and a card set aside moved change_gen 'trust' - the name of every open chat
+        (chatlog.stamp) - so each one's next poll was a full serve (design-gaps 3). Its own task's chat still moves (CHAT_INPUTS)."""
+        d = self.cx.__dict__
+        if set(statuses) & {'approved', 'edited', 'sent'} or d.get('unmarked'): yield; return
+        d['unmarked'] = ('trust',)
+        try: yield
+        finally: d.pop('unmarked', None)
+    def decide_review(self, rid, status, final, by, note=None, was=('pending', 'held'), why=None, post=None):
         """`was`: the states it may be decided from - a draft the chat set aside ('superseded') is still the agent's to retire (verdicts.not_needed).
-        `why`: a card set aside, why (proposals.aside)."""
-        with self.lock:
-            cur = self.cx.execute(f"UPDATE review SET Status=?, FinalText=?, DecidedBy=?, DecidedAt=?, DecideNote=?, AsideWhy=? WHERE ReviewId=? "
+        `why`: a card set aside, why (proposals.aside). `post`: his press hands a post to the browser - where it stands from this write (Post)."""
+        with self.lock, self._no_went(status, *was):
+            cur = self.cx.execute(f"UPDATE review SET Status=?, FinalText=?, DecidedBy=?, DecidedAt=?, DecideNote=?, AsideWhy=?, Post=? WHERE ReviewId=? "
                                   f"AND Status IN ({','.join('?' * len(was))}) AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'')<>'sent'",
-                                  (status, final, by, _now(), note, why, rid, *was))
+                                  (status, final, by, _now(), note, why, post, rid, *was))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
@@ -6460,7 +6546,7 @@ class SQLiteStore:
         than it, and one statement each made his line's cost grow with the cards on the task. -> the ids it settled, in the order given."""
         if not whys: return []
         ids = list(whys)
-        with self.lock:
+        with self.lock, self._no_went('superseded', *was):
             rows = [dict(r) for r in self.cx.execute(
                 f"UPDATE review SET Status='superseded', FinalText=NULL, DecidedBy=?, DecidedAt=?, DecideNote=?, "
                 f"AsideWhy=CASE ReviewId {' '.join('WHEN ? THEN ?' for _ in ids)} END WHERE ReviewId IN ({','.join('?' * len(ids))}) "
@@ -6473,20 +6559,12 @@ class SQLiteStore:
     def pending_review(self, task_id, kind=None, live_only=True):
         """The task's newest pending review ROW, for a road that DECIDES about it - re-draft into it, answer it, retire it, dismiss it on a
         close. It is NOT what waits on his press: a draft held behind another card or one the thread moved past is still found here.
-        Whatever is SHOWN or LIT for him asks waiting_on_owner (the one rule, _stands). live_only=False reaches a row the queue hides."""
+        Whatever is SHOWN or LIT for him asks card.waiting_row (the card row of its chat). live_only=False reaches a row the queue hides."""
         q = f"SELECT rv.* {_REVIEW_FROM} WHERE rv.TaskId=? AND rv.Status='pending'"
         if kind:      q += ' AND rv.Kind=?'
         else:         q += " AND rv.Kind<>'slot'"             # a task's emails (slots.py) are never its reply
         if live_only: q += f' AND {_NOT_ORPHAN} AND {_VISIBLE_PENDING}'
         return self._one(q + ' ORDER BY rv.ReviewId DESC LIMIT 1', (task_id, kind) if kind else (task_id,))
-    def _waiting_on_owner(self, task_id, kinds=()):
-        """The newest pending row of this task that stands (_stands: never one held behind another, never one the thread moved past) - the SQL
-        under card.waiting_row, which every surface that shows or lights a card asks (the audit, 2026-11-19: the desk lit Send on a reply the
-        queue held). Read through card.py only."""
-        rows = self._rows(f"SELECT rv.* {_REVIEW_FROM} WHERE rv.TaskId=? AND rv.Status='pending' AND {_NOT_ORPHAN} AND {_VISIBLE_PENDING} "
-                          "ORDER BY rv.ReviewId DESC", (task_id,))
-        return next(iter(self._stands([r for r in rows if not kinds or r['Kind'] in kinds])), None)
-    waiting_on_owner = _waiting_on_owner        # ...the name the owner's contract and older tests read; the app asks card.waiting_row
     def sent_reply(self, message_id=None, task_id=None):
         """The newest reply that actually passed the send gate for this message/task.
 
@@ -6672,7 +6750,7 @@ class SQLiteStore:
                                  "c.Kind='card' AND (c.Key=? OR EXISTS (SELECT 1 FROM json_each(c.Body, '$.rids') WHERE value=r.ReviewId)) ORDER BY c.Id LIMIT 1",
                                  (rid, f'r:{int(rid)}')).fetchone()
             if not (at and self.cx.execute('SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? LIMIT 1', (at['TaskId'], at['a'])).fetchone()):
-                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
+                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, Post=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
                 self.cx.commit(); self._writes += 1
                 if cur.rowcount: self._review_changed(rid)
                 return rid if cur.rowcount else 0
@@ -6699,10 +6777,19 @@ class SQLiteStore:
     def his_words_back(self, rid):
         "His own ask for other words (Redraft, a rewrite he asked for) takes the ones he typed back: the draft written for it stands in the box."
         if his_words(rv := self.get_review(rid)): self.hold_review_edit(rid, {**his_edit(rv), 'text': None})
-    def review_result(self, rid, final) -> bool:
-        "What came of an act already pressed (cardqueue.done): its FinalText, its status as it was."
+    def review_result(self, rid, final, post=None) -> bool:
+        "What came of an act already pressed (cardqueue.done): its FinalText, its status as it was - and, in that write, where its post stands now (`post`)."
         with self.lock:
-            cur = self.cx.execute("UPDATE review SET FinalText=? WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')", (final, rid))
+            cur = self.cx.execute("UPDATE review SET FinalText=?, Post=COALESCE(?, Post) WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')", (final, post, rid))
+            self.cx.commit(); self._writes += 1
+        if cur.rowcount: self._review_changed(rid)
+        return bool(cur.rowcount)
+    def review_post(self, rid, post, was=None) -> bool:
+        """THE ONE STORE OF WHERE A POST HE PRESSED FOR THE BROWSER STANDS (cardqueue.post_state): written `post`, only from one of `was` where
+        given - a write that comes late (its agent told after the post already went up) moves nothing back."""
+        with self.lock:
+            cur = self.cx.execute(f"UPDATE review SET Post=? WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')"
+                                  + (f" AND Post IN ({','.join('?' * len(was))})" if was else ''), (post, rid, *(was or ())))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
@@ -6714,11 +6801,11 @@ class SQLiteStore:
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
-    def review_overcome(self, rid, final, note) -> bool:
+    def review_overcome(self, rid, final, note, post=None) -> bool:
         "An act's press that failed, done since by a later step (browsergate.overcome): settled as done, with what came of it - its error gone."
         with self.lock:
-            cur = self.cx.execute("UPDATE review SET Status='approved', FinalText=?, ActError=NULL, DecideNote=? WHERE ReviewId=? AND Kind='action' "
-                                  "AND Status IN ('pending','held','superseded')", (final, note, rid))
+            cur = self.cx.execute("UPDATE review SET Status='approved', FinalText=?, Post=COALESCE(?, Post), ActError=NULL, DecideNote=? WHERE ReviewId=? AND Kind='action' "
+                                  "AND Status IN ('pending','held','superseded')", (final, post, note, rid))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
@@ -6943,11 +7030,13 @@ class SQLiteStore:
         cards' count was asked of the database on every call, 33-60% of an 11 s read). The kept value itself: a caller copies what it
         hands on. The writer's own thread reads afresh. `args`: `sql`'s arguments - each kept on its own (a task's rows), the newest KEPT_MAX."""
         read = lambda cur: whole([shape(dict(r)) for r in cur.execute(sql, args)])
-        if not self._off_writer():
-            with self.lock: return read(self.cx)
         at = (tbl, *args) if args else tbl
         key, got = (self._written((tbl,)), self._others()), self._kept.get(at)
+        # ...what is kept under the count as it stands is the table as the writer's own thread reads it too: nothing was written to it since,
+        # inside his one transaction or out of it (a move's reads of the cards and its agents' events, design-gaps 3)
         if got is not None and got[0] == key: return got[1]
+        if not self._off_writer():
+            with self.lock: return read(self.cx)
         # ...the count moves at the statement, the rows at its commit: what is read while the writer's transaction is open is not kept
         open_ = self.cx.in_transaction
         with self._snapshot_read() as cur: got = (key, read(cur))             # ...read after the count: never older than it
@@ -7122,7 +7211,10 @@ class SQLiteStore:
         """{Name: Value} as stored, KEPT UNTIL A WRITE MOVES IT (the owner's restart, 2026-12-08: a task open and the rail read the whole table -
         1,500 rows, 400 KB - again and again, 45-71% of 6-8 s requests): this process's writes count themselves and another
         process's commits show in data_version (_kept_rows), so a write pays nothing and a read is a look at those counts. None on the writer's own thread - its open transaction is read there, never kept."""
-        return self._kept_rows('setting', 'SELECT Name, Value FROM setting', whole=lambda rs: {r['Name']: r['Value'] for r in rs}) if self._off_writer() else None
+        if self._off_writer(): return self._kept_rows('setting', 'SELECT Name, Value FROM setting', whole=lambda rs: {r['Name']: r['Value'] for r in rs})
+        # ...but what is kept under the count as it stands is the table as the writer reads it too (_kept_rows): no setting written since
+        got = self._kept.get('setting')
+        return got[1] if got is not None and got[0] == (self._written(('setting',)), self._looked[1]) else None
     def _blank(self, name, v): return BLANK_DEFAULTS[name] if name in BLANK_DEFAULTS and not str(v or '').strip() else v
     def get_settings(self):
         kept = self._settings_kept()
@@ -7156,11 +7248,23 @@ class SQLiteStore:
         # arrivals, let the whole kept table go each time, and every reader's next setting read all of it again): where what is kept was the
         # newest word at this write, it is still, with this one in it. Text as the column keeps it; any other value is read back
         with self.lock:
-            got = self._kept.get('setting')
-            cur = got is not None and not self.cx.in_transaction and (value is None or isinstance(value, str)) and got[0] == (self._written(('setting',)), self._looked[1])
+            got, d = self._kept.get('setting'), self.cx.__dict__
+            count = lambda: (self._written(('setting',)), self._looked[1])
+            text, was = value is None or isinstance(value, str), count()
+            cur = got is not None and not self.cx.in_transaction and not d.get('held') and text and got[0] == was
+            # ...and one written inside his one transaction (one_write) is in what is kept once that has landed - never before: no other
+            # reader is handed a row not yet committed. Unkept there, a walk's own place let every setting go at each Next
+            sp = d.get('setpatch') if d.get('held') else None
+            if d.get('held') and sp is None and got is not None and got[0] == was:
+                sp = d['setpatch'] = {'got': got, 'at': was, 'vals': {}}
+                self.after_write(lambda sp=sp: self._kept.__setitem__('setting', (sp['at'], {**sp['got'][1], **sp['vals']}))
+                                 if sp['vals'] is not None and self._kept.get('setting') is sp['got'] and count() == sp['at'] else None)
             self._exec('INSERT INTO setting (Name, Value, UpdatedBy) VALUES (?,?,?) ON CONFLICT(Name) DO UPDATE SET Value=?, UpdatedBy=?',
                        (name, value, actor, value, actor))
-            if cur: self._kept['setting'] = ((self._written(('setting',)), self._looked[1]), {**got[1], name: value})
+            if cur: self._kept['setting'] = (count(), {**got[1], name: value})
+            if sp is not None:          # ...every setting write since the first was this road's, each as text - else what is kept is let go
+                if text and sp['vals'] is not None and sp['at'] == was: sp['vals'][name] = value; sp['at'] = count()
+                else: sp['vals'] = None
         if name == 'ingest_status':
             # This setting is an ephemeral progress clock. It is intentionally absent from every
             # processing projection, so do not make it invalidate otherwise reusable DB work.

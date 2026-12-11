@@ -159,14 +159,17 @@ def test_a_text_steps_answer_is_its_text_and_a_draft_from_nothing_is_never_writt
     steps = [read_dupes(db), {'id': 's2', 'kind': 'ai', 'label': 'Write it', 'prompt': 'Summarise {{s1}}', 'output': 'text'},
              {'id': 's3', 'kind': 'draft', 'label': 'Tell Erin', 'to': 'erin@northwind.example', 'about': 'Status: {{s2.answer}}'}]
     src = source(s, steps)
-    with mock.patch('taskuary.outbox.draft_message', return_value='Hi Erin, one duplicate. Alex') as made, mock.patch('taskuary.slots.routine_sends', return_value={}):
-        flow.execute(s, src, run_task(s, src), llm=answering('One duplicate: Payworth INV-1.'))
-    assert made.call_args.args[3] == 'Status: One duplicate: Payworth INV-1.'
+    # ...and the email is the words its AI step wrote, as the step lays them out - one model call, no second writer redrafting them
+    with mock.patch('taskuary.slots.routine_sends', return_value={}):
+        out = flow.execute(s, src, tid := run_task(s, src), llm=answering('One duplicate: Payworth INV-1.'))
+    assert out['steps'][2]['status'] == 'ok', out['steps'][2]
+    [rv] = s._rows("SELECT * FROM review WHERE Status='pending'")
+    assert rv['TaskId'] == tid and rv['DraftText'] == 'Status: One duplicate: Payworth INV-1.'
+    assert json.loads(rv['Deliver'])['subject'] == 'Duplicate bill check'          # no subject set: the routine's own title
     # ...and a token that still names nothing stops the draft step, said where it happened - never an email written around the hole
     ctx = flow.context({'title': 'Weekly'}, 'manual', None)
-    with mock.patch('taskuary.outbox.draft_message') as made:
-        rec = flow.run_step(s, {'id': 's3', 'kind': 'draft', 'label': 'Tell Erin', 'to': 'erin@northwind.example', 'about': '{{s9.why}}'}, ctx, None, task_id=7)
-    assert not made.called and rec['status'] == 'failed' and '{{s9.why}}' in rec['error']
+    rec = flow.run_step(s, {'id': 's3', 'kind': 'draft', 'label': 'Tell Erin', 'to': 'erin@northwind.example', 'about': '{{s9.why}}'}, ctx, None, task_id=7)
+    assert rec['status'] == 'failed' and '{{s9.why}}' in rec['error']
 
 
 def test_a_step_may_be_named_by_its_label(db):

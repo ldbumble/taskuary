@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 from fastapi.testclient import TestClient
 
-from taskuary import agents, config, general, selfclose, server, terminal
+from taskuary import agents, config, general, server, terminal
 from taskuary.store import MemoryStore, agent_tick
 
 
@@ -68,9 +68,8 @@ class TickTests(unittest.TestCase):
         self.assertFalse(any(x['done'] for x in self.s.task_checklist(self.tid)))
 
 
-class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
-    """A general chat the owner set to look things up only has no shell for `taskuary --tick`: it is told the mark instead, and
-    the mark takes the command's own road - the same refusals, the line out of what the owner reads."""
+class AChatsToolsTests(unittest.TestCase):
+    """A general chat is told one road for each act, by the tools its session has."""
     def setUp(self):
         self.s = MemoryStore(); self.tid, self.ids = _task(self.s)
         real, conns = config.load, {'claude': {'cmd': 'claude', 'args': ['-p', '--dangerously-skip-permissions']}}
@@ -89,10 +88,6 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
             general.start_session(self.s, self.tid, pick='cli:claude').send_prompt('Go ahead', pick='cli:claude')
         return seen['prompt']
 
-    def test_a_chat_on_a_wired_cli_is_told_no_mark_with_hands_or_without(self):
-        "One set to look things up only has its one card tool (agenttools.card_argv), so nothing it does is a mark in its answer."
-        for hands in ('look', 'cli'): self.assertNotIn(selfclose.TICK_MARKER, self._turn('ok', hands))
-
     def test_a_strangers_chat_on_codex_is_launched_with_the_card_tool_it_is_told_it_has(self):
         """His live app (0.4.7.1): an Advisor task citing a stranger's mail ran on Codex read-only, told no marks because its CLI is wired
         (general `carded`) - but launched with no server of ours, as a headless report is (the chat passes `research`), and ended
@@ -110,7 +105,7 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
         self.assertTrue(any(f'mcp_servers.{agenttools.SERVER}.url=' in x for x in a), a)
 
     def test_a_chat_is_told_one_road_for_an_email_by_the_tools_it_has(self):
-        """The agent walk, 2026-11-10: one agent was handed the propose_email tool, the [[TASKUARY-DRAFT]] block and `taskuary --slot ...
+        """The agent walk, 2026-11-10: one agent was handed the propose_email tool, a marked draft block and `taskuary --slot ...
         --draft` for the same email, and wrote it as a second email beside the line that asked for it. A session with Taskuary's tools
         hears the tool - one set to look things up only too, by its one card tool (agenttools.card_argv; the owner, 2026-12-03: "All cards
         should work the same") - never the block, and both read the id of the line the email fills."""
@@ -121,56 +116,32 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
         for said in (tooled, plain):
             self.assertIn(f'-> email to sales@vendor.example, slot {vendor} - to draft', said)
             for shell in ('taskuary --slot', 'taskuary --draft', 'taskuary --reply "'): self.assertNotIn(shell, said)
-        for mark in (selfclose.DRAFT_OPEN, selfclose.REPLY_OPEN): self.assertNotIn(mark, tooled); self.assertNotIn(mark, plain)
         for tool in ('propose_email', 'propose_reply'): self.assertNotIn(tool, plain)
 
-    def test_the_mark_ticks_the_box_and_leaves_the_reply(self):
-        seats, vendor = self.ids['Check the seat count'], self.ids['Confirm the renewal with the vendor']
-        self._turn(f'Twelve seats are in use.\n[[TASKUARY-TICK: {seats}]]\n[[ taskuary_tick {vendor} ]]\n[[TASKUARY-TICK: nope1234]]', 'look')
-        boxes = {x['id']: x['done'] for x in self.s.task_checklist(self.tid)}
-        self.assertTrue(boxes[seats]); self.assertFalse(boxes[vendor])               # an email box ticks when its email goes
-        self.assertFalse(boxes[self.ids['Ask Gail Moreno for the PO']])
-        said = [c['Body'] for c in self.s.list_comments(self.tid) if 'Twelve seats' in (c['Body'] or '')]
-        self.assertTrue(said); self.assertFalse(any('TASKUARY' in b.upper() for b in said))
 
-    def test_tick_lines_come_out_whole_and_in_order(self):
-        self.assertEqual(selfclose.tick_markers('Done.\n[[TASKUARY-TICK: ab12cd34]]\n  [[taskuary tick:ef56]]\n[[TASKUARY-TICK: ab12cd34]]'),
-                         ('Done.', ['ab12cd34', 'ef56']))
-        self.assertEqual(selfclose.tick_markers('Plain [[link]] text'), ('Plain [[link]] text', []))
-
-
-class NeverDoneOverAFailedAct(unittest.TestCase):
+class ATickAfterAFailedActSaysIt(unittest.TestCase):
     """HIPAA walk 6: "Summarise the lease, then set up a meeting with Ray next week" was ticked in the same second set_up_meeting answered
-    "No calendar is connected" - the two calls ran side by side - and the phone read "To do - 1 of 1 done". An act that failed in the turn
-    undoes the tick made beside it, and refuses one after it."""
-    def test_a_tick_beside_a_failed_act_is_undone_and_one_after_it_refused(self):
+    "No calendar is connected". The audit: refusing the tick, or unticking it behind the agent's back, overrode what the agent gave - the tick
+    goes as given, and its answer names the act that failed in this turn, a fact for the agent to weigh."""
+    def test_a_tick_beside_a_failed_act_stands_and_says_the_failure(self):
         import json, time
         from taskuary import agenttools, conversation
         s = MemoryStore(); tid, ids = _task(s); item = ids['Check the seat count']
         conversation.hear(s, tid, turn=True)                                            # ...the turn begins
         doors = {'tick': lambda t, i, done: {'ok': bool(agent_tick(s, t, i, done)[0]), 'item': i, 'done': done},
                  'meeting': lambda t, a: {'ok': False, 'says': 'No calendar is connected - connect one.'}}
+        box = lambda: next(i for i in s.task_checklist(tid) if i['id'] == item)['done']
         agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
         with self.assertRaises(ValueError): agenttools.call(s, tid, 'set_up_meeting', {'with': ['ray@northwind.example'], 'title': 'Lease review'}, doors)
-        self.assertFalse(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'], 'the tick beside the failed act is undone')
-        with self.assertRaises(ValueError) as no: agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertIn('set_up_meeting failed in this turn', str(no.exception))
-        # ...and what went in front of him after it makes it good (the design loop, 2026-12-06: a post refused for naming no network, the post
-        # shown as a file instead, and its to-do could never be ticked): the work done another way is the agent's to judge
+        self.assertTrue(box(), 'the tick beside the failed act stands')
+        said = agenttools.call(s, tid, 'tick', {'item': item}, doors)
+        self.assertTrue(box()); self.assertEqual(json.loads(said)['failed_this_turn'], 'set_up_meeting')
+        # ...and what went in front of him after it makes it good: the tick then says nothing of it
         agenttools.call(s, tid, 'show', {'type': 'list', 'title': 'Times Ray is free', 'items': ['Tuesday 10:00']}, doors)
-        agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
-        agenttools.call(s, tid, 'tick', {'item': item, 'done': False}, doors)
-        # ...a question asked after it too: he was asked where a post should go and said to write it here, and its to-do stayed open
+        self.assertNotIn('failed_this_turn', agenttools.call(s, tid, 'tick', {'item': item}, doors))
         agenttools._failed(s, tid, 'propose')
-        with mock.patch.object(agenttools, '_call', return_value='{"done": "rv1 approved", "came_of_it": "He answered: write it here"}'):
-            agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'Where should it go?'}]}, doors)
-        agenttools.call(s, tid, 'tick', {'item': item}, doors); agenttools.call(s, tid, 'tick', {'item': item, 'done': False}, doors)
         time.sleep(0.01); conversation.hear(s, tid, turn=True)                         # ...a new turn: the failure is its past (the sleep is the point: a later stamp)
-        agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
-
+        self.assertNotIn('failed_this_turn', agenttools.call(s, tid, 'tick', {'item': item}, doors))
 
 if __name__ == '__main__':
     unittest.main()

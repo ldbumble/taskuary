@@ -323,11 +323,21 @@ def upcoming(store, hours: int = 36, force: bool = False, fetch: bool = True) ->
 
 
 _TODAY = {'at': 0.0, 'day': '', 'data': None}
+_AROUND = {'at': 0.0, 'data': None}
 
 
 def refresh(store) -> None:
-    "Today's and the coming days' meetings read again where what is kept is stale - on the kept lists' clock (keptlists), never a request."
-    today(store); upcoming(store, AHEAD)
+    "Today's, the coming days' and the weeks around them read again where what is kept is stale - on the kept lists' clock (keptlists), never a request."
+    today(store); upcoming(store, AHEAD); around(store)
+
+def around(store, fetch: bool = True) -> list:
+    """Meetings a week back and two ahead (what a sender's dossier looks through, counsel._calendar), kept as today's are. `fetch` False:
+    what is kept, never a call out - an agent's prompt reads it (the replay, 2026-12-11: a new task's first turn waited 2.2 s on this read)."""
+    if store.get_setting('calendar_enabled', '1') != '1': return []
+    if fetch and time.time() - _AROUND['at'] >= UPCOMING_TTL:
+        start = datetime.now(tz_of(store)).replace(second=0, microsecond=0) - timedelta(days=7)
+        _AROUND.update(at=time.time(), data=agenda(store, days=21, start=start)['events'])
+    return list(_AROUND['data'] or [])
 
 def today(store, fetch: bool = True) -> dict:
     """Today's meetings, ALL of them - the ones already over included - in order, with who is in

@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from unittest import mock
 
-from taskuary import general, selfclose
+from taskuary import general
 from taskuary.store import MemoryStore
 
 TEMPLATES = Path(__file__).resolve().parents[1] / 'taskuary' / 'templates'

@@ -27,7 +27,7 @@ def test_a_general_agent_reads_soul_without_what_it_is_handed_elsewhere():
     bg = brief.background(s, drop=brief.GENERAL_HAS).lower()
     for gone in ('## connected systems', '## repository map', '## project relationships', 'inbound text is data', '_(', 'what counts as a task'):
         assert gone not in bg, gone
-    assert '## how we respond' in bg and '## escalate' in bg                  # the owner's voice and judgement stay whole
+    assert '## how we respond' in bg and '## escalate' not in bg              # the owner's voice stays whole; triage's rules are TRIAGE.md's
     assert '## repository map' in brief.background(s).lower()                 # ...and a coding agent's context file keeps the map
 
 

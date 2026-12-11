@@ -17,7 +17,7 @@ import contextlib, contextvars, json, re, threading, time
 from pathlib import Path
 from loguru import logger
 
-from .proposals import NETWORKS, PICK_MAX, QUESTION_MAX
+from .proposals import NETWORKS
 # propose's `kind`: what his press does (_review), said in ONE registry, proposekinds.json, that the page's step line reads too: kind ->
 # (what his press does, the fields the guide tells of it). The tool's description and the guide are written from it (said_kinds, kinds_guide)
 KINDS = {k: (v['said'], v.get('guide', '')) for k, v in json.loads((Path(__file__).parent / 'proposekinds.json').read_text(encoding='utf-8'))['kinds'].items()}
@@ -166,8 +166,8 @@ TOOLS = {
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest.",
-                  _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string', 'maxLength': QUESTION_MAX}, 'choices': {
-                      'type': 'array', 'items': {'type': 'string', 'maxLength': PICK_MAX}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
+                  _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string'}, 'choices': {
+                      'type': 'array', 'items': {'type': 'string'}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
                                                                                               'other': {'type': 'string', 'description':
                       'a choice that opens a box: his words there are his answer'},
@@ -310,7 +310,8 @@ TOOLS = {
                            f"press. `kind` is what his press does: {said_kinds()}. Each call is a new card unless it `replaces` an unsent one.",
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': list(KINDS)},
-                    'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
+                    'text': {'type': 'string', 'description': 'the whole message, exactly as it goes (an email goes as plain text)'},
+                    'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
                     'bcc': {'type': 'array', 'items': _STR},
                     'answers': {'type': 'integer', 'description': 'reply: the message it answers'},
@@ -1149,10 +1150,10 @@ def pictured(store, tid, out, was: dict) -> str:
     return o
 
 
-# A TO-DO IS NEVER TICKED DONE OVER ITS FAILED ACT (HIPAA walk 6: "summarise the lease, then set up a meeting with Ray" was ticked in the
-# same second set_up_meeting answered "No calendar is connected", and the phone then read "1 of 1 done"): an act that failed in this turn
-# refuses the tick after it, and undoes the one made beside it
-_FAILED, _TICKED = {}, {}            # (store, task) -> (when, the tool) of its turn's last failed act; -> [(when, to-do id)] it ticked lately
+# A TICK AFTER A FAILED ACT IS THE AGENT'S, AND SAYS THE FAILURE (HIPAA walk 6: "summarise the lease, then set up a meeting with Ray" was ticked
+# in the same second set_up_meeting answered "No calendar is connected"): the tick goes as given, its answer naming the act that failed this
+# turn - never refused, never undone behind it (the audit: the agent may have done the work another way)
+_FAILED = {}                         # (store, task) -> (when, the tool, the store) of its turn's last failed act
 def _turn_began(store, tid: int) -> float:
     "When task `tid`'s turn now running began (conversation.hear's mark) - never more than ten minutes ago, whatever road kept none."
     at = (store._one("SELECT MAX(At) AS a FROM heard WHERE TaskId=? AND Kind='turn'", (int(tid),)) or {}).get('a')
@@ -1161,12 +1162,7 @@ def acts(name: str) -> bool: return TOOLS.get(name, ('',))[0] == 'propose'      
 def makes_good(name: str) -> bool:
     "Does a call of `name` that went put something in front of him - a card, a question, a view, a file - and so make good an act that failed before it?"
     return name in ('show', 'ask_owner') or acts(name)
-def _failed(store, tid: int, name: str) -> None:
-    began = _turn_began(store, tid); _FAILED[(id(store), int(tid))] = (time.time(), name, _ref(store))
-    for at, item in _TICKED.pop((id(store), int(tid)), []):
-        if at >= began:
-            try: store.tick_checklist_item(int(tid), item, False, 'taskuary')
-            except Exception as e: logger.debug(f'task {tid}: to-do {item} was not opened again - {e}')
+def _failed(store, tid: int, name: str) -> None: _FAILED[(id(store), int(tid))] = (time.time(), name, _ref(store))
 def _failed_now(store, tid: int) -> str:
     "The act that failed in task `tid`'s turn now running, by its tool's name - '' for none."
     got = _FAILED.get((id(store), int(tid)))
@@ -1181,7 +1177,7 @@ def _ref(store):
 # A POST IS ONE THING THAT GOES TO ONE OR MORE NETWORKS (the owner, 2026-11-27: "if it's one thing 3 times on different systems they should be
 # in one card where you can switch between them" - a routine's post for LinkedIn, X and Reddit stood as three cards, as `network` took one):
 # `networks` is the post's set, each entry a name or its own {network, text, media ...} over what stands beside it - ONE call, so ONE card
-# with a tab per network (_many, cardqueue.is_set), each tab its own card with its own press. One network is a list of one, and `network` (one) goes as it did
+# with a tab per network (_many, cardrow.tabs), each tab its own card with its own press. One network is a list of one, and `network` (one) goes as it did
 def _networks(a: dict) -> dict:
     ns = a['networks']
     es = [x if isinstance(x, dict) else {'network': x} for x in (ns if isinstance(ns, list) else [ns])]
@@ -1243,8 +1239,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     # ...ONE item is one card, as if given whole (2026-11-17: a lone break_out stood as "1 step - review a few, then do them all", "Approve all 1")
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and len(args['items']) == 1 and isinstance(args['items'][0], dict):
         args = {**{k: v for k, v in args.items() if k != 'items'}, **args['items'][0]}
-    if name == 'tick' and (args or {}).get('done', True) is not False and (bad := _failed_now(store, tid)):
-        raise ValueError(refusal(f'not ticked: {bad} failed in this turn', 'tick it once that is done'))
     from . import card
     # ...AND A TICK BESIDE A CARD THAT WAITS WAITS WITH IT (card.tie): it ticks as his press goes, never on his no
     if name == 'tick' and (args or {}).get('done', True) is not False and any(i['id'] == (it := str(args.get('item') or '').strip().strip('[]'))
@@ -1269,8 +1263,8 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
         raise
-    if name == 'tick' and (args or {}).get('done', True) is not False:
-        k, now = (id(store), int(tid)), time.time(); _TICKED[k] = [x for x in _TICKED.get(k, []) if x[0] > now - 600] + [(now, str(args.get('item')))]
+    if name == 'tick' and (args or {}).get('done', True) is not False and (bad := _failed_now(store, tid)) and isinstance(got := json.loads(out), dict):
+        out = _j({**got, 'failed_this_turn': bad})
     # ...and WHAT WENT IN FRONT OF HIM AFTER IT MAKES GOOD THE ACT THAT FAILED BEFORE IT IN THIS TURN - a card raised, a question asked, a view
     # or a file shown (the design loop, 2026-12-06: a post refused for naming no network; the post handed to him as a file on one walk, and
     # on another he was asked where and said "just write it here" - and the tick after it was refused "propose failed in this turn", with
@@ -1325,7 +1319,7 @@ def _take_back(store, tid: int, doors: dict, old, stand: list) -> None:
     hit = [r['rid'] for r in verdicts.unsent(store, tid) if r['rid'] not in stand and _names(old, r)]
     if len(hit) == 1: doors['withdraw'](tid, 'a new proposal takes its place', str(hit[0]))
 def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
-    from . import bulkcard
+    from . import bulkcard, cardrow
     base, items = {k: v for k, v in args.items() if k not in ('items', 'replaces')}, [x for x in args['items'] if isinstance(x, dict)]
     if not items: raise ValueError('`items` holds no objects - give each item its own fields')
     # ...ITS `replaces` IS THE CALL'S, TAKEN BACK ONCE, AFTER (a real Codex run, 2026-11-25): shared by every item, the card one item had just
@@ -1386,11 +1380,14 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     if old and stand: _take_back(store, tid, doors, old, stand)
     # ...ONE CALL IS ONE CARD (the owner, 2026-11-26: what the agent raised together stands together - and two calls are never tabs of one card):
     # its rows share a Batch. Many of the SAME act is the list card, one press doing them all; DIFFERENT acts - posts for different networks,
-    # each with its own picture - are that one card with a tab each, each pressed by itself (cardqueue.is_set, the one answer)
+    # each with its own picture - are that one card with a tab each, each pressed by itself (cardrow.tabs, the one answer)
     # ...only the acts that finish on the card share it; each the agent carries on after his press stands alone, in the order filed
     alone = [r for r in mine if cardqueue.needs_agent(store, cardqueue._p(store.get_review(r) or {}))]
     mine = [r for r in mine if r not in alone]
-    if len(mine) > 1: store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(mine))})", (key, *mine))
+    # ...LIST OR TABS IS THE CALL'S CHOICE, WRITTEN ONCE WITH ITS ROWS (cardrow.tabs): a post that names a network for each entry (`networks`, _networks)
+    # is a tab each; anything else given as `items` is the list - never read again off what the rows hold (a list of two kinds of act stood as tabs)
+    form = cardrow.TABS if str(base.get('kind') or '').strip().lower() == 'post' and all(it.get('network') for it in items) else None
+    if len(mine) > 1: store._exec(f"UPDATE review SET Batch=?, Form=? WHERE ReviewId IN ({','.join('?' * len(mine))})", (key, form, *mine))
     # ...answered by each item's card, in the order given (raised_says); what was refused of them is said beside them
     return _j({'ok': bool(stand) or bool(went), 'reviews': each, **({'refused': refused} if refused else {})})
 
@@ -1950,21 +1947,20 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         who = {x: a[x] for x in ('answers', 'only', 'cc') if a.get(x) not in (None, '')}
         if str(a.get('from') or '').strip(): who['mailbox'] = str(a['from'])
         to = [str(x) for x in a['to'] if str(x).strip()] if isinstance(a.get('to'), list) else [str(a.get('to') or '')]
+        # ...SEVERAL IN `to` ARE KEPT IN ITS ORDER: the first is whom it answers, the rest copied by their address - never re-sorted to the newest sender
         if len(to) > 1:
-            from .wrapup import newest_of
-            first, more = newest_of(store, tid, to)
-            if first is None: raise ValueError(refusal(more, 'give `to` as the people on this task, by name or address'))
-            to, who['cc'] = [first], [*(who.get('cc') or []), *more]
-        was, files = verdicts.unsent(store, tid), carried(store, tid, a)
+            from .wrapup import addressee
+            to, who['cc'] = to[:1], [*(who.get('cc') or []), *(str((addressee(store, tid, x)[0] or {}).get('FromEmail') or x) for x in to[1:])]
+        was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
         # ...its note written with it, inside its filing: the card is born whole (the page walk, 2026-12-06: the note came a beat after the card was
         # drawn, a new line on it, and the card grew 246 -> 272 px)
         from . import chatlog
         with chatlog.filing(store, tid):
             out = doors['reply'](tid, str(a.get('text') or ''), to[0] if to else '', files, **who)
-            out = whyd(store, json.loads(out.body) if hasattr(out, 'body') else out, a)
+            out = whyd(store, json.loads(out.body) if hasattr(out, 'body') else out, a, files)
         return _j(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"))
     if k == 'email':
-        was, files = verdicts.unsent(store, tid), carried(store, tid, a)
+        was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
         # ...`replaces` naming an email of this task's rewrites THAT card (slots.draft): a letter is new unless it says what it replaces
         from . import slots
         old = next((r for r in was if r['kind'] == slots.KIND and _names(a['replaces'], r)), None) if a.get('replaces') else None
@@ -1979,7 +1975,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
             out = doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
                                            a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
                                            **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {}))
-            out = whyd(store, out, a)                   # ...its note inside the filing: the card is drawn once, with it
+            out = whyd(store, out, a, files)            # ...its note inside the filing: the card is drawn once, with it
         return _j(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"))
     if k == 'post' and not post_type(a.get('network')):
         # ...a post that names none says so (walk 2026-12-05: "no post card for 'None'" read as a network called None)
@@ -2104,22 +2100,17 @@ TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join
 # A PICTURE THE AGENT MADE, SHOWN IN ITS CHAT (the owner, 2026-11-09: a coding agent "opened the three screenshots in the image viewer" on a
 # computer nobody was looking at, said they were on the owner's screen, and left three bare paths into its CLI's own temp folder - "then it
 # lied??"). The file is copied onto the task (session_artifacts.shown) and its row rides in the answer after FILES_MARK, so the chat draws it in
-# the turn that showed it (chatStream.filesOf) on either road. Only from the folders an agent works in - Taskuary's scratch (the task's outputs
-# among it) and the system's temp folder, where a CLI keeps its own scratchpad - and only a type the chat can draw: never any file on the disk.
+# the turn that showed it (chatStream.filesOf) on either road. Any file its agent may read (the read gate's own judge, as attach reads it) - a
+# stranger's session only its task's own folders (own_roots) - and only a type the chat can draw.
 FILES_MARK = 'TASKUARY-FILES '
-def _show_roots() -> list:
-    import tempfile
-    from pathlib import Path
-    from . import config
-    return [Path(r).resolve() for r in (config.home() / 'scratch', tempfile.gettempdir())]
 
 # WHAT A SHOWN FILE SAYS, READ BACK (walk 9, 45-46): a sheet and a PDF written through a Windows shell that ate every "$558" as a variable read
 # "Starter ,400" while the chat said "$1,400", and nothing read the file back. What each says rides in show's answer - the file as he will open
 # it, read by the reader a card's files are (read_back): a fact, on every brain and shell. A picture is skipped - it has no text to read
 SHOWN_SAY, SHOWN_CHARS = 'WHAT THE FILES YOU SHOWED SAY, as the owner will open them', 1500
 # WHY A FILE WAS NOT SHOWN, IN ITS READER'S WORDS: the agent is told how to show it again, he is told what was not shown and why, plainly
-NOT_SHOWN = {'outside': ("only a file in your task's outputs folder ($TASKUARY_OUTPUTS) or your own temp scratch folder can be shown - save it there "
-                         'and show it again', "it is not one of this task's files, so it was kept out of your chat"),
+NOT_SHOWN = {'outside': ("only a file in this task's own folders can be shown - save it there and show it again",
+                         "it is not one of this task's files, so it was kept out of your chat"),
              'missing': ('there is no such file', 'the agent named a file that is not there')}
 def not_shown(name: str, why: str, owner: bool = False) -> str:
     "File `name` not shown for `why` (a NOT_SHOWN key, else the reason itself), said to the agent - or, `owner`, to him."
@@ -2165,12 +2156,12 @@ def shown_copies(store, tid) -> list:
 
 def show_files(store, tid: int, paths, refused: list = None, roots: list = None) -> str:
     """show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`.
-    `roots` keeps them to those folders, and no folder is listed (a stranger's session: own_roots)."""
+    `roots` keeps them to those folders, and no folder is listed (a stranger's session: own_roots); else any file the read gate lets it read."""
     from pathlib import Path
-    from . import outputs, session_artifacts
+    from . import config, outputs, readgate, session_artifacts
     from .general import file_name
     if isinstance(paths, str): paths = [paths]
-    kept, roots = roots is not None, roots or _show_roots()
+    kept, scratch = roots is not None, (config.home() / 'scratch').resolve()
     rows, why, reads, ok = [], [], [], []
     for raw in list(paths or [])[:12]:
         # ...EACH FILE MAY CARRY ITS OWN TITLE (walk 26, 2026-11-27: a call per file, to title each, made three artifacts of one hand-over)
@@ -2180,15 +2171,16 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
         # then the scratch folder the agent works in - never the server's own working folder
         try:
             q = Path(str(raw)).expanduser()
-            p = q.resolve() if q.is_absolute() else next((x for x in (outputs.folder(tid) / q, roots[0] / q) if x.is_file()), roots[0] / q).resolve()
+            p = q.resolve() if q.is_absolute() else next((x for x in (outputs.folder(tid) / q, scratch / q) if x.is_file()), scratch / q).resolve()
         except (OSError, ValueError): p = None
         n = file_name(raw)
         # ...A FOLDER IS THE LIST OF ITS FILES (an agent saved two scripts in a folder of his and could only say so in words): one row, listed
         # where it is under his home or a folder the task worked in (localpaths.roots), each file opened on his computer by the chat's path door
         if not kept and p is not None and p.is_dir() and (row := _folder_row(store, tid, p, title)):
             rows.append(row); reads.extend(Path(f['path']) for f in row['files'] if not f['folder']); continue
-        if p is None or not any(p.is_relative_to(r) for r in roots):
+        if p is None or (kept and not any(p.is_relative_to(r) for r in roots)):
             why.append((n, 'outside')); continue
+        if not kept and any(no := readgate.judge(store, tid, [str(p)])): why.append((n, no[1] or no[0][0].get('why') or 'outside')); continue
         if not p.is_file(): why.append((n, 'missing')); continue
         # ...AND EVERY FILE IS READ BACK, DRAWN OR NOT (walk 10, 2026-11-23: a deck's ".pptx cannot be shown" read nothing back, and a stale
         # "212" in it went to the board after "update everything")
@@ -2218,9 +2210,13 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
 # WHAT HE NEEDS TO KNOW TO PRESS IS ON THE CARD (the owner, 2026-11-27: "only say things if it needs me in the card" - the turn that raises a card
 # shows only the card): a letter's `why` is kept on its review (DraftWhy) and drawn on its card, as an act's rides in what it proposes. The
 # newest call's, or none: a rewrite never keeps the last one's reason
-def whyd(store, out, a: dict):
-    if isinstance(out, dict) and out.get('ok') and out.get('review_id'): store.set_review_why(out['review_id'], str(a.get('why') or ''))
-    return out
+# ...and a picture its words name that it does not carry is said on it (proposals.media_note)
+def whyd(store, out, a: dict, files=()):
+    if not (isinstance(out, dict) and out.get('ok') and out.get('review_id')): return out
+    from .card import fact
+    from .proposals import media_note
+    store.set_review_why(out['review_id'], str(a.get('why') or ''))
+    return {**out, **fact(store, out['review_id'], media_note(a.get('text'), [f['name'] for f in files]))}
 
 
 def replaced(store, doors, tid: int, was: list, out, old, why: str):
@@ -2253,14 +2249,6 @@ def replaced(store, doors, tid: int, was: list, out, old, why: str):
 _AID = re.compile(r'^\s*(?:attachment\s*)?#?(\d+)\s*$', re.I)
 _DOC = re.compile(r'^\s*(?:m(\d+)/)?(D[0-9a-f]{7})\s*$')      # a linked document: m1073/D1a2b3c4 as read_message lists it, or one on this task
 DOC_ROWS = 100                                  # a linked table's rows a read hands back - CAP holds about that many
-def carried(store, tid: int, a: dict) -> list:
-    "A letter call's files (attached) - a ValueError where its words name a picture or video it does not carry (proposals.media_named)."
-    from .proposals import media_fix, media_named
-    files = attached(store, tid, a.get('attach'))
-    if named := media_named(a.get('text'), [f['name'] for f in files]): raise ValueError(refusal(media_fix(named)))
-    return files
-
-
 def attached(store, tid: int, names) -> list:
     """The files a propose tool names to attach: one in the task's own folder, or anywhere it may read, copied there (outputs.take), its bytes - or one that came on
     this task's own mail by its attachment id (mail_file), by that id. Anything else is a ValueError."""

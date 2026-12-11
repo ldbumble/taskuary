@@ -93,17 +93,6 @@ def test_agents_that_can_act_never_step_up(s):
     assert brainroute.choose(s, 'triage').escalate == 'strong'
 
 
-def test_a_stepped_up_draft_is_still_only_a_draft(s):
-    from taskuary import responder
-    tid = s.create_task({'Title': 'Meeting time', 'Status': 'open'}, 'owner')
-    s.add_message({'TaskId': tid, 'Channel': 'email', 'FromEmail': 'erin@northwind.example', 'FromName': 'Erin Blake',
-                   'Subject': 'Thursday?', 'BodyText': 'Does Thursday at 2 work?', 'Status': 'routed'})
-    make, _calls = _brains('Thursday at 2 works.')
-    with mock.patch.object(llm, 'make_llm', make), mock.patch('taskuary.outbound.send_out', side_effect=AssertionError('sent')) as send:
-        responder.draft_reply(s, tid)
-    assert not send.called and not [m for m in s.list_messages(tid) if m.get('Direction') == 'out' and m.get('Status') == 'sent']
-
-
 def test_an_answer_of_false_is_an_answer_never_asked_again():
     """Round 4, 2026-11-22: the turn-end check ran twice on every finished turn - `unfinished: false` read as a field left out, and a strong
     model (on Codex, a whole session) was asked again."""

@@ -209,7 +209,7 @@ ON_DONE: list = []          # what hears a CLI installed or updated, by name - a
 def _set(phase, name='', detail='', path='', verb='install'):
     pathcache.forget()      # an install/update starts or ends: the next look at PATH is a fresh scan, whoever asks
     _STATE.update(phase=phase, name=name, verb=verb, detail=str(detail)[-400:], path=path, at=time.time())
-    for f in ON_DONE if phase == 'done' and verb in ('install', 'update') else ():
+    for f in ON_DONE if phase == 'done' and verb in ('install', 'update', 'connector') else ():
         try: f(name)
         except Exception as e: logger.warning(f'{name}: what waited on it was not told it is ready - {e}')
 
@@ -276,6 +276,10 @@ def connector(name: str, runner=None) -> dict:
     from . import acpadapter
     if not acpadapter.row(name):
         _set('failed', name, f'{name} needs no agent connector', verb='connector'); return state()
+    # ...NODE FIRST where none is here and Windows can fetch it (get_node): the connector is npm's, and a CLI's agents start only through it
+    if not npm() and can_get_node():
+        _set('installing', name, 'Installing Node.js…', verb='connector')
+        if (why := get_node(runner)): _set('failed', name, why, verb='connector'); return state()
     _set('installing', name, acpadapter.STEP, verb='connector')
     try: st = acpadapter.install(name, runner=runner)
     except Exception as e: st = {'said': f'the agent connector did not install: {e}'}

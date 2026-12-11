@@ -70,25 +70,112 @@ class HeldStepsOneCard(unittest.TestCase):
                          'The held step failed: error: failed to push some refs')
         self.assertEqual(sg.failed('', 3), 'The held step failed: exit 3')
 
-    def test_a_press_while_its_agent_works_in_that_folder_runs_nothing_and_says_so(self):
-        busy = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, busy=True)
-        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True):
-            ids, out, ran, told, _ = self.run_all([0, 0, 0])
-        self.assertFalse(out['ok']); self.assertEqual(out['busy'], sg.BUSY); self.assertEqual(ran, [])
-        self.assertEqual([self.s.get_review(i)['Status'] for i in ids], ['pending'] * 3); self.assertEqual(told, [])
+    def ended(self):
+        "The turn's end as every road files it (turnend.file); the queued presses it lets go run, and are waited for here."
+        import threading
+        from taskuary import turnend
+        turnend.file(self.s, self.tid, 'run1', 'hook', 'merged it')
+        for t in [t for t in threading.enumerate() if t.name.startswith('queued-presses-')]: t.join(10)
 
-    def test_a_single_press_while_its_agent_works_waits_lit_and_wakes_nobody(self):
-        # the phone's or the assistant's Approve on one held step (verdicts.decide, not the card's /steps): the busy refusal was raised inside
-        # the act, so the card was settled as failed - "press it again once its turn has ended" over a card with no Approve left - and the
-        # agent, mid-turn, was woken with "IT FAILED"
-        rv, told = self.hold('git push origin deploy'), []
+    def test_a_card_pressed_while_its_agent_works_is_queued_and_runs_once_its_turn_ends(self):
+        # locked rule 2, a press never leaves nothing happening: it answered "press it again once its turn has ended", nothing run and nothing
+        # queued. Now the press is kept, its card working, and the steps run in order, once, when the turn ends - the agent told once
         busy = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, busy=True)
-        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True), \
+        ids = [self.hold(c)['ReviewId'] for c in ('git push origin deploy', 'git push origin master')]
+        ran, told = [], []
+        def run(argv, **k): ran.append(argv[-1]); return SimpleNamespace(returncode=0, stdout=b'ok', stderr=b'')
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
+             mock.patch.object(sg, '_tell', lambda st, tid, t, **k: told.append(t)):
+            out = sg.approve_steps(self.s, ids, verdicts.decide, 'owner')
+            self.assertNotIn('press it again', json.dumps(out)); self.assertTrue(out['ok'], out); self.assertEqual(ran, [])
+            self.assertEqual([card.state_of(self.s.get_review(i)) for i in ids], ['pressed'] * 2, 'working on its card, never lit for a second press')
+            again = verdicts.decide(self.s, self.s.get_review(ids[0]), 'approve')
+            self.assertFalse(again['ok']); self.assertEqual(ran, [], 'a second press runs nothing and queues nothing twice')
+            busy.busy = False
+            self.ended()
+            self.assertEqual(ran, ['git push origin deploy', 'git push origin master'])
+            self.assertEqual([self.s.get_review(i)['Status'] for i in ids], ['approved'] * 2); self.assertEqual(len(told), 1, told)
+            self.ended()
+            self.assertEqual(len(ran), 2, 'once')
+
+    def test_a_single_press_while_its_agent_works_is_queued_and_its_card_shows_what_came_of_it(self):
+        # the phone's or the assistant's Approve on one held step (verdicts.decide, not the card's /steps): it was refused "press it again" - a
+        # press that left nothing happening; raised inside the act before that, the card was settled as failed and the agent woken "IT FAILED"
+        rv, told, ran = self.hold('git push origin deploy'), [], []
+        def run(argv, **k): ran.append(argv[-1]); return SimpleNamespace(returncode=0, stdout=b'pushed', stderr=b'')
+        busy = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, busy=True)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
              mock.patch.object(general, 'to_agent', lambda st, t, said, *a, **k: told.append(said) or 'told'):
             out = verdicts.decide(self.s, rv, 'approve')
-        self.assertFalse(out['ok']); self.assertEqual(out['busy'], sg.BUSY); self.assertFalse(out.get('act_failed'))
-        r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'pending', 'still lit for the press it asks for'); self.assertFalse(r.get('ActError'))
-        self.assertEqual(told, [], 'nothing ran, nothing to tell')
+            self.assertTrue(out['ok'], out); self.assertEqual(out['queued'], verdicts.QUEUED); self.assertNotIn('press it again', json.dumps(out))
+            r = self.s.get_review(rv['ReviewId']); self.assertEqual((r['Status'], card.state_of(r)), ('pending', 'pressed')); self.assertFalse(r.get('ActError'))
+            self.assertEqual((ran, told), ([], []), 'nothing ran yet, nothing to tell')
+            busy.busy = False
+            self.ended()
+        self.assertEqual(ran, ['git push origin deploy'])
+        r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'approved'); self.assertNotEqual(card.state_of(r), 'pressed')
+
+    def test_a_press_queued_behind_a_turn_runs_once_when_its_pane_dies_with_no_turns_end_filed(self):
+        # locked rule 4, no dead ends: a pane whose CLI dies mid-turn files no turn's end (turnend.file/cut), so the press queued behind it read
+        # working on its card, a second press refused by its claim, until a restart. The session's own exit (Term._pump's end) runs it, once
+        import os, sys, threading
+        from taskuary import terminal
+        gone = threading.Event()
+        class Pty:
+            def __init__(self, *a, **k): pass
+            def read(self): gone.wait(20); return ''           # ...its CLI dies when the test says so: EOF
+            def write(self, s): pass
+            def resize(self, r, c): pass
+            def alive(self): return not gone.is_set()
+            def kill(self): gone.set()
+        rv, ran = self.hold('git push origin deploy'), []
+        def run(argv, **k):
+            if 'push' not in ' '.join(map(str, argv)): return SimpleNamespace(returncode=0, stdout='' if k.get('text') else b'', stderr='' if k.get('text') else b'')
+            ran.append(argv[-1]); return SimpleNamespace(returncode=0, stdout=b'pushed', stderr=b'')
+        with mock.patch.object(terminal, '_WinPty', Pty), mock.patch.object(terminal, '_UnixPty', Pty), \
+             mock.patch.object(sg.subprocess, 'run', run), ran_by(run), mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), \
+             mock.patch.object(sg, 'git_bash', return_value='bash'), mock.patch.object(general, 'to_agent', lambda *a, **k: 'told'), \
+             mock.patch.object(terminal, 'release_task'), mock.patch('taskuary.wrapup.wrap'):
+            pumped, pump = threading.Event(), terminal.Term._pump
+            def whole(self_):
+                try: pump(self_)
+                finally: pumped.set()
+            with mock.patch.object(terminal.Term, '_pump', whole):
+                t = terminal.Term([sys.executable, '-c', "print('hello-from-pty')"], os.getcwd(), 'coding', self.tid, 'coding', store=self.s, cli='claude')
+                t.sid, t.busy, t.on_purpose = 'run1', True, True
+                with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': t}, clear=True):
+                    self.assertEqual(verdicts.decide(self.s, rv, 'approve')['queued'], verdicts.QUEUED)
+                    self.assertEqual(ran, [])
+                    gone.set()                                 # ...the CLI dies: no turn's end is filed
+                    self.assertTrue(pumped.wait(20), 'its reader ran to its end')
+                    for q in [q for q in threading.enumerate() if q.name.startswith('queued-presses-')]: q.join(10)
+        self.assertEqual(ran, ['git push origin deploy'], 'his press ran once, when the session ended')
+        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+        verdicts.after_turn(self.s, self.tid); self.assertEqual(len(ran), 1, 'once')
+
+    def test_a_press_queued_behind_a_turn_runs_once_after_a_restart_and_a_forged_queue_row_runs_nothing(self):
+        # locked rule 7: a restart between his press and its run keeps it - the queue lived in the process, so the card lit again and his
+        # press was lost. Now the press's own sealed row replays it at start, once; a row an agent wrote itself (no seal) replays nothing
+        import threading
+        rv, forged, ran = self.hold('git push origin deploy'), self.hold('git push origin master'), []
+        def run(argv, **k): ran.append(argv[-1]); return SimpleNamespace(returncode=0, stdout=b'pushed', stderr=b'')
+        busy = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, busy=True)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
+             mock.patch.object(general, 'to_agent', lambda *a, **k: 'told'):
+            self.assertEqual(verdicts.decide(self.s, rv, 'approve')['queued'], verdicts.QUEUED)
+            self.s.audit('review', forged['ReviewId'], 'act_queued', 'owner', detail={'task': self.tid, 'said': '["approve", null, null]', 'sig': 'x'})
+        verdicts._QUEUED.clear(); verdicts._RUNNING.clear()                         # ...the restart: nothing of the process survives
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {}, clear=True), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
+             mock.patch.object(general, 'to_agent', lambda *a, **k: 'told'):
+            for _ in range(2):
+                verdicts.resume_queued(self.s)
+                for t in [t for t in threading.enumerate() if t.name.startswith('queued-presses-')]: t.join(10)
+        self.assertEqual(ran, ['git push origin deploy'], 'his press ran once; the forged row ran nothing')
+        self.assertEqual((self.s.get_review(rv['ReviewId'])['Status'], self.s.get_review(forged['ReviewId'])['Status']), ('approved', 'pending'))
 
     def test_a_read_let_in_while_its_agent_works_is_granted_at_once(self):
         # a read outside the task's folders runs nothing in the agent's folder: its yes never waits on the turn
@@ -244,6 +331,7 @@ def test_closing_the_task_ends_the_server_its_press_kept(tmp_path, allow_test_po
             _until(lambda: _answers(port))                                   # ...up at the press, or soon after it on a slow runner
         assert serve.of_task(tid)
         concierge.close_task(s, tid)
+        _until(lambda: not serve.of_task(tid))                               # ...behind the press: the row closes first (concierge._stop_behind)
         assert not serve.of_task(tid) and not _answers(port), 'nothing of a closed task runs on'
     finally: serve.stop_task(tid)
 
@@ -475,3 +563,20 @@ def test_how_far_a_run_is_is_read_off_its_outputs_counter_or_percent():
     assert serve.said({'phase': 'running', 'secs': 720, 'task': 12, 'progress': {'text': 'batch 3/5'}}) == 'Running · batch 3/5 · 12 min'
     assert serve.said({'phase': 'finished', 'exit': 0, 'secs': 2820}) == 'Finished · exit 0 · 47 min'
     assert serve.said({'phase': 'failed', 'exit': 1, 'secs': 30}) == 'Failed · exit 1 · 30 s'
+
+
+@pytest.mark.timeout(60)
+def test_a_restart_follows_a_kept_run_only_while_its_task_is_open(tmp_path):
+    "He quit between Done and the stop behind it: at the next start a closed task's run is ended, as its close would have, never followed again."
+    s, tid, rv, flag = _long_card(tmp_path)
+    told = []
+    try:
+        with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)), mock.patch.object(serve, '_follow', lambda *a: None):
+            _, _, res = _press(s, rv)
+            serve.RUNS.clear(); serve._WATCHED.clear()                         # ...the app went down, and all it held in memory is gone
+            s.update_task(tid, {'Status': 'done'}, 'owner')
+            assert serve.state(res['run'])['running'], 'running still, by its record'
+            assert serve.resume(s) == 0 and res['run'] not in serve._WATCHED, 'a closed task\'s run is not followed'
+            _until(lambda: not serve.state(res['run'])['running'])
+        assert not serve.of_task(tid) and not told, 'it was ended, and nothing of it is told to a closed task'
+    finally: flag.exists() or flag.write_text('0')

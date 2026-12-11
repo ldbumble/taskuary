@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import ReviewDecision, { ActReview, useNewestViews } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
-import { bulkBar, countOf, drawnRow, pressOf, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
+import { bulkBar, countOf, drawnRow, newest, pressOf, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
 import { rowState } from "./cardView.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { CardLine, InBulk, ReviewCard } from "./Artifact.jsx";
 import { DIM, FAINT } from "./theme.jsx";
 import api from "./api";
+import { onLive } from "./live.js";
 import { savedEdit } from "./heldEdits.js";
 import { cardWhy } from "./reviewProposal.js";
 
@@ -19,18 +20,15 @@ import { cardWhy } from "./reviewProposal.js";
 // bar IN the card says how far it is, failures counted as they come, Stop for the rest. Its agent hears the run once.
 const SAMPLE = 2;      // ...review a few: the first ones stand open in their single form
 // `step`: the step held on the browser road of one of its tabs (chatlog.advance) - drawn on that tab's own card, its next press
-export default function BulkReview({ rows = [], tid, onChanged, past: given = false, step = null }) {
+// `run`: its run as its card's row serves it (chatlog.serve: where it stands and its counts, off the rows themselves)
+export default function BulkReview({ rows = [], run: served = null, tid, onChanged, past: given = false, step = null }) {
   useNewestViews();
-  const key = rows[0]?.Batch, [run, setRun] = useState(null), [skip, setSkip] = useState(() => new Set()), [open, setOpen] = useState(() => new Set());
+  const key = rows[0]?.Batch, [pushed, setRun] = useState(null), [skip, setSkip] = useState(() => new Set()), [open, setOpen] = useState(() => new Set());
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const read = useCallback(() => api.get(`/api/reviews/batch/${key}`).then(({ data }) => setRun(data)).catch(() => {}), [key]);
-  // ...read again whenever the rows it counts change (recorded: every row stood ✓ while the bar read "0 of 30" a second behind them)
-  const marks = rows.map((r) => `${r.ReviewId}:${r.Status}`).join(",");
-  useEffect(() => { read(); }, [read, marks]);
-  // ...and while it runs, keyed on WHETHER it runs, never on the page's onChanged (2026-11-17: a poll keyed on it was torn down each redraw)
-  const changedRef = useRef(onChanged); changedRef.current = onChanged;
-  const live = running(run);
-  useEffect(() => { if (!live) return undefined; const t = setInterval(() => { read(); changedRef.current?.(); }, 1000); return () => clearInterval(t); }, [live, read]);
+  // ...HOW FAR IT IS IS PUSHED AS EACH ITEM LANDS (bulkcard._push: the count rides the wake-up): the bar draws from it - no poll, no read of its
+  // own, and the rows come with the task's one read as every write to it does. The socket back (hello): only what is served is known
+  useEffect(() => onLive("task-changed", (ev) => { if (ev?.type === "hello") setRun(null); else if (ev?.batch?.key === key) setRun(ev.batch); }), [key]);
+  const run = newest(served, pushed), live = running(run);
   const raw = rows.map((r) => [r, rowState(r, run)]), past = given || (!live && raw.some(([, s]) => s.aside) && !raw.some(([, s]) => s.waiting));
   const states = raw.map(([r, s]) => [r, s.aside ? { waiting: true } : s]), waiting = states.filter(([, s]) => s.waiting), n = waiting.filter(([r]) => !skip.has(r.ReviewId)).length;
   const go = async () => {
@@ -44,6 +42,11 @@ export default function BulkReview({ rows = [], tid, onChanged, past: given = fa
     finally { setBusy(false); onChanged?.(); }
   };
   const stop = () => api.post(`/api/reviews/batch/${key}/cancel`).then(({ data }) => setRun(data)).catch(() => {});
+  // ...HIS NO ON THE WHOLE CARD (bulkcard.dismiss): every row that waits dismissed by a single card's own Dismiss road - nothing runs or is sent
+  const dismiss = async () => { setBusy(true); setErr("");
+    try { const { data } = await api.post(`/api/reviews/batch/${key}/dismiss`); setRun(data); }
+    catch (e) { setErr(e?.response?.data?.detail || "It was not dismissed - try again"); }
+    finally { setBusy(false); onChanged?.(); } };
   const flip = (setter, id) => setter((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
   // ...an item as the card of its own act: a list row opened to review, and a set's tab
   const own = (r) => (isCardReview(r) ? <ActReview row={cardOf(r)} tid={tid} onChanged={onChanged} past={past} step={step?.card === r.ReviewId ? step : null} /> : <ReviewDecision review={r} onChanged={onChanged} past={past} />);
@@ -61,8 +64,9 @@ export default function BulkReview({ rows = [], tid, onChanged, past: given = fa
     <ReviewCard id={key} kind="bulk" state={live ? "going" : waiting.length ? "waiting" : "done"} data-tq-bulk-card={key} label={`${countOf(rows)} - review a few, then do them all`}
       why={why} before={processBar(bulkBar(run, { total: rows.length, waiting: waiting.length, past }))} items={items}
       press={live ? [{ id: "stop", label: "Stop the rest", tone: "s", disabled: run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
-        : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } }]}
-      settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : true)}
+        : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } },
+          { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
+      settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : true)}
       tail={<>{!!err && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>{err}</Typography>}
         {!live && skip.size > 0 && <Typography variant="caption" sx={{ color: FAINT, ml: "auto" }}>{skip.size} left out</Typography>}</>} />
   </MovedPast>);

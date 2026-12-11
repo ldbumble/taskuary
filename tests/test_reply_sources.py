@@ -11,7 +11,7 @@ instruction; a rejection's note stays triage feedback for LEARNED.md.
 import json, unittest
 from unittest import mock
 
-from taskuary import outbox, responder, verdicts, learning, memory
+from taskuary import responder, verdicts, learning, memory
 from taskuary.store import MemoryStore
 from tests.memlines import note as put_note
 
@@ -39,53 +39,6 @@ def thread(s):
                          'BodyText': 'Could you send the August export? The distinctive phrase is quetzal.', 'Status': 'routed'})
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'needs a reply'})
     return tid, mid, rid
-
-
-def capture():
-    seen = {}
-    return seen, (lambda system, user, **k: (seen.update(system=system, user=user), 'Here it is.\n\nBest, Alex')[1])
-
-
-class VoiceTests(unittest.TestCase):
-    def assertVoice(self, seen):
-        self.assertIn('quokka', seen['system'])                      # STYLE.md: voice and signature
-        self.assertIn('wombat', seen['system'])                      # an explicit writing instruction
-        self.assertNotIn('capybara', seen['system'])                 # LEARNED.md is triage's
-        self.assertNotIn('marmoset', seen['system'])                 # a triage verdict is not a writing note
-
-    def test_a_task_draft_and_its_redraft(self):
-        s = store(); tid, mid, rid = thread(s)
-        seen, llm = capture()
-        responder.draft_for_review(s, tid, rid, llm=llm)
-        self.assertVoice(seen); self.assertIn('quetzal', seen['user'])
-        seen2, llm2 = capture()
-        responder.draft_for_review(s, tid, rid, llm=llm2)
-        self.assertVoice(seen2)
-
-    def test_a_message_only_draft(self):
-        s = store(); tid, mid, rid = thread(s)
-        m = s.get_message(mid); seen, llm = capture()
-        responder.draft_for_message(s, m, rid, llm=llm)
-        self.assertVoice(seen); self.assertIn('quetzal', seen['user'])
-
-    def test_the_owners_words_on_a_task_draft_are_theirs_not_a_follow_up(self):
-        # framed "This reply is a FOLLOW-UP ... nudge" under "why you are writing again", "thanks, I'll go through it tonight"
-        # came back as the finished report mailed again (2026-10-06)
-        s = store(); tid, mid, rid = thread(s); seen, llm = capture()
-        responder.draft_for_review(s, tid, rid, llm=llm, nudge="say thanks, I'll read it tonight")
-        self.assertIn("say thanks, I'll read it tonight", seen['user'])
-
-    def test_a_message_only_draft_follows_the_owners_instruction(self):
-        # "ask whether the office reopens Tuesday" was dropped on this road; the draft answered the FYI instead (2026-10-06)
-        s = store(); tid, mid, rid = thread(s)
-        m = s.get_message(mid); seen, llm = capture()
-        responder.draft_for_message(s, m, rid, llm=llm, instruction="THE OWNER'S INSTRUCTION FOR THIS REPLY - follow it: ask about Tuesday")
-        self.assertIn('ask about Tuesday', seen['user'])
-
-    def test_a_new_outbound_message(self):
-        s = store(); seen, llm = capture()
-        outbox.draft_message(s, 'email', ['dana@vendor.example'], 'tell Dana the export ships Friday', llm=llm)
-        self.assertVoice(seen)
 
 
 class FeedbackRoutingTests(unittest.TestCase):

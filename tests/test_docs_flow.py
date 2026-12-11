@@ -2,13 +2,12 @@
 that claims to use it. Nothing here reads code for intent - a unique marker goes into each doc
 and each memory scope, the real consumer runs, and either the marker arrives or it does not.
 
-It caught agents.memory_block: it had built a "Standing notes (FOLLOW these)" block since the
-day it was written and NOTHING called it, so every verdict the owner gave reached the triage
-brain and the reply writer and never the agent doing the work.
+It caught the owner's verdicts reaching the triage brain and the reply writer and never the agent
+doing the work; they reach it now by memory.of_task, the one memory road.
 """
 import unittest
 
-from taskuary import agents, ingest, responder, terminal
+from taskuary import ingest, responder, terminal
 from taskuary.store import MemoryStore
 from tests.memlines import note as put_note
 
@@ -62,37 +61,21 @@ class DocsReachThePromptTests(unittest.TestCase):
         self.assertFlows(seen['p'], [MARK['triage'], MARK['soul'], MARK['job'], MARK['learned'], NOTE],
                          forbid=[MARK['coding'], MARK['style']])
 
-    def test_both_reply_paths_get_soul_style_and_writing_notes(self):
-        """PW-058/060: a reply is written from SOUL (identity), STYLE (voice) and explicit writing instructions - and the owner's
-        memory in use as a task reads it (memory.for_task, one road: what he said and what he confirmed)."""
-        s = seeded()
-        tid = _task(s, 'reply', 'Can you confirm the date?')
-        seen = {}
-        responder.draft_reply(s, tid, llm=lambda sysm, usr, **k: (seen.update(p=sysm + usr), 'ok')[1])
-        self.assertFlows(seen['p'], [MARK['soul'], MARK['style'], WNOTE], forbid=[MARK['coding'], MARK['job']])
-        mid = s.add_message({'ExternalId': 'r2', 'Channel': 'email', 'Subject': 'quick question',
-                             'FromEmail': 'a@b.com', 'BodyText': 'Can you confirm the date?', 'Status': 'filed'})
-        rid = s.add_review({'MessageId': mid, 'Kind': 'draft', 'Status': 'pending'})
-        seen2 = {}
-        responder.draft_for_message(s, s.get_message(mid), rid,
-                                    llm=lambda sysm, usr, **k: (seen2.update(p=sysm + usr), 'ok')[1])
-        self.assertFlows(seen2['p'], [MARK['soul'], MARK['style'], WNOTE], forbid=[MARK['coding']])
 
-    def test_the_coding_agent_gets_the_notes_and_no_rule_document(self):
+    def test_the_coding_agent_gets_the_notes_once_and_no_rule_document(self):
         """The notes are the part that was missing: an agent was handed the operator rules and
-        the coding rules, and none of the verdicts the owner had actually given. The rule documents
-        no longer ride the seed (the owner, 2026-11-23: an agent gets context, tools and one sentence)."""
+        the coding rules, and none of the verdicts the owner had actually given. They reach it by the one
+        memory road (memory.of_task, in the context file) - once, as facts: a second block in the seed told
+        it to "FOLLOW these" and "ask before assuming" (agents.memory_block, deleted 2026-12-11).
+        The rule documents no longer ride the seed (the owner, 2026-11-23: an agent gets context, tools and one sentence)."""
+        import re
+        from pathlib import Path
         s = seeded()
-        # the sender is on the owner's own domain: a stranger's seed carries only the owner's own notes, never a verdict that
-        # quotes mail (tests/test_stranger_live_fixes.py)
         s.set_setting('owner_email', 'owner@b.com', 't')
-        # PW-184: SOUL stays with triage; JOB.md too - a worker that knows the mission starts helping with the mission instead of the ticket
-        self.assertFlows(terminal.seed_text(s, _task(s)), [NOTE], forbid=[MARK['soul'], MARK['job'], MARK['agent'], MARK['coding']])
-
-    def test_task_context_carries_them_too(self):
-        s = seeded()
-        tid = _task(s)
-        self.assertFlows(agents.task_context(s, tid), [NOTE])
+        seed = terminal.seed_text(s, _task(s))
+        brief = Path(re.search(r'CONTEXT FILE: (\S+) - ', seed).group(1)).read_text()
+        self.assertFlows(brief, [NOTE]); self.assertFlows(seed, [], forbid=[NOTE, MARK['soul'], MARK['job'], MARK['agent'], MARK['coding']])
+        for told in (seed, brief): self.assertNotIn('FOLLOW', told); self.assertNotIn('ask before assuming', told)
 
     def test_style_holds_an_untouched_template_out_of_prompts(self):
         """The one doc that is deliberately silent until it says something real - headings alone

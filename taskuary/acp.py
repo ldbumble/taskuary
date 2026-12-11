@@ -22,7 +22,7 @@ Scope: every headless CLI run of the general agent, on a CLI that speaks ACP nat
 adapter (claude, codex: clis.ADAPTERS), and a coding session on claude or codex (acpcoding.py - the pty
 stays its fallback). See docs/acp-transport.md.
 """
-import json, os, queue, subprocess, threading, time, weakref
+import json, os, queue, subprocess, threading, time
 from loguru import logger
 
 from . import spawn
@@ -40,6 +40,11 @@ ALLOW_KINDS, REJECT_KINDS = ('allow_once', 'allow_always'), ('reject_once', 'rej
 # the session/update kinds that are the session's state - {kind: (where it is kept, the field that carries it)}
 SESSION_STATE = {'available_commands_update': ('commands', 'availableCommands'), 'current_mode_update': ('mode', 'currentModeId'),
                  'usage_update': ('usage', None), 'config_option_update': ('options', 'configOptions')}      # ...None: the update is the state
+
+
+def _system(text) -> dict:
+    "session/new's and session/resume's `systemPrompt`, appended to the agent's own instructions - on stdin, so no length limit of a command line."
+    return {'systemPrompt': {'mode': 'append', 'content': [{'type': 'text', 'text': str(text)}]}} if text else {}
 
 
 class ACPAgentError(RuntimeError):
@@ -64,27 +69,22 @@ def asked_update(params: dict) -> dict:
     return {**{k: v for k, v in tc.items() if k != 'status'}, 'sessionUpdate': 'tool_call_update', '_meta': meta}
 
 
-# EVERY CONNECTION OF OURS THAT IS UP: its session's permission asks come to us as request_permission and are answered in code (gate.answerer).
-# Claude fires its PermissionRequest hook for the same ask beside canUseTool (claude-agent-acp: whichever answers first wins) - so the hook reads
-# here whether this ask is already ours to answer, and steps aside (hooks.asked_in_code): one road per ask, never a second card
-_OPEN = weakref.WeakSet()
-def answers(sid: str) -> bool:
-    "Is this CLI session one a live ACP connection of ours holds - its asks answered in code, never by a hook?"
-    return bool(sid) and any(c.session_id == sid and c.alive() for c in list(_OPEN))
-
-
 class Later:
     """A permission the owner answers on his card (presswait): run(gone) waits for his press - `gone()` true ends the wait, the session or
     its turn being over - and returns the outcome to send."""
     def __init__(self, run): self.run = run
 
 
+ENDS_TURN = ('cancel', 'abort')     # the optionIds of a reject that aborts its turn (codex-acp), picked only where no other reject is offered
+
+
 def pick(options: list, allow: bool) -> dict:
     "The outcome for a permission request: the first option of the wanted kind, in ALLOW_KINDS/REJECT_KINDS order."
     kinds = ALLOW_KINDS if allow else REJECT_KINDS
     # ...A NO THAT LETS THE TURN GO ON BEFORE ONE THAT CANCELS IT (codex-acp: "No, continue without running it" beside "No, and tell Codex what
-    # to do differently", both reject_once - the second aborts the turn, HIPAA AI's Dismiss then a new prompt)
-    o = next((o for k in kinds for last in (False, True) for o in options or [] if o.get('kind') == k and (str(o.get('optionId')) == 'cancel') == last), None)
+    # to do differently", both reject_once - the second aborts the turn: Codex's own `abort` beside its `denied`). The no is never re-prompted
+    # (locked 3): a reject that cancels ends the turn there and its words are told at the next turn (agents.tell_rest)
+    o = next((o for k in kinds for last in (False, True) for o in options or [] if o.get('kind') == k and (str(o.get('optionId')) in ENDS_TURN) == last), None)
     return {'outcome': 'selected', 'optionId': o['optionId']} if o else {'outcome': 'cancelled'}
 
 
@@ -101,6 +101,7 @@ def _why(err) -> str:
 class ACPClient:
     """One connection to one agent process: one session, one task's. A kept conversation holds it between turns (clipool)."""
     joins, _turn = False, False          # a prompt sent mid-turn joins that turn (clis `joins`, steer); a turn is at work (prompt)
+    cancels, owed = 0, ()                # ...read by prompt() before any request (a client built bare has them too)
 
     def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None, task=None):
         self.timeout, self.on_update, self.session_id, self.permit = timeout, on_update, None, permit
@@ -121,7 +122,6 @@ class ACPClient:
         except PermissionError: raise
         except OSError as e: raise ACPStartError(f'{cmd} did not start: {e}') from e
         self._err = []
-        _OPEN.add(self)
         threading.Thread(target=self._pump, daemon=True).start()
         self._err_reader = threading.Thread(target=lambda: self._err.append(self.p.stderr.read()), daemon=True); self._err_reader.start()
 
@@ -278,17 +278,18 @@ class ACPClient:
         self.session_id, self.options = r.get('sessionId') or session_id, r.get('configOptions') or self.options
         return self.session_id
 
-    def new_session(self, cwd, mcp=None, meta=None, dirs=None) -> str:
-        "`dirs`: folders the session works in beside `cwd` (the spec's additionalDirectories - codex-acp's writable roots of its sandbox)."
-        r = self.request('session/new', {'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []),
+    def new_session(self, cwd, mcp=None, meta=None, dirs=None, system=None) -> str:
+        """`dirs`: folders the session works in beside `cwd` (the spec's additionalDirectories - codex-acp's writable roots of its sandbox).
+        `system`: instructions the adapter appends to its agent's own (codex-acp 2.5.0: `systemPrompt`, its thread's developer instructions)."""
+        r = self.request('session/new', {'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []), **_system(system),
                                          **({'additionalDirectories': list(dirs)} if dirs else {}), **({'_meta': meta} if meta else {})}, timeout=120)
         return self._opened(r)
 
-    def load_session(self, session_id, cwd, mcp=None, meta=None, dirs=None) -> str:
+    def load_session(self, session_id, cwd, mcp=None, meta=None, dirs=None, system=None) -> str:
         """Continue the agent's OWN conversation. session/resume where it is offered: the same conversation, nothing replayed.
         Else session/load, which replays the whole thread as session/update first - muted here, or every step of every earlier
         turn would be traced again as this turn's work."""
-        p = {'sessionId': session_id, 'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []),
+        p = {'sessionId': session_id, 'cwd': str(cwd or os.getcwd()), 'mcpServers': list(mcp or []), **_system(system),
              **({'additionalDirectories': list(dirs)} if dirs else {}), **({'_meta': meta} if meta else {})}
         if self.can_resume(): return self._opened(self.request('session/resume', p, timeout=120), session_id)
         outer, self.on_update = self.on_update, None
@@ -373,12 +374,7 @@ class ACPClient:
         self.last_turn = r              # ...the whole PromptResponse: its `usage` and _meta are what the turn used (aiusage.acp)
         if own and r.get('stopReason') != 'cancelled' and (tail or not ''.join(x for x in said if x).strip()): raise ACPAgentError(''.join(tail or own).strip())
         last = ''.join(x for x in said[cut[0]:] if x).strip()
-        if not last: return r.get('stopReason'), ''.join(x for x in said if x).strip()
-        # ...and what it wrote FOR THE APP before its last tool call goes with the answer (selfclose.carried): a question asked, then one more
-        # call (a tick, a card), was never recorded, and the turn read "agent done" over it (the agent audit, 2026-11-22)
-        from .selfclose import carried
-        more = carried(''.join(x for x in said[:cut[0]] if x), last)
-        return r.get('stopReason'), f'{last}\n\n{more}' if more else last
+        return r.get('stopReason'), last or ''.join(x for x in said if x).strip()
 
     def cancel(self):
         self.cancels += 1                # ...a call that waited for his press is over with the turn (Later)

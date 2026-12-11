@@ -185,9 +185,7 @@ def test_thirty_messages_from_all_sides_each_stand_once_in_the_order_they_were_h
             else: mail(f'Q3 numbers {i:02d}: thanks, one more thing about region {i}', teams=i % 2 == 0, **(GAIL if i % 5 == 0 else {}))
         while not r.quiet(secs=.4): r.turn(f'Noted - working through what came in ({r.wakes}).')
         for i in range(20, 31): mail(f'Q3 numbers {i:02d}: closing note {i}', teams=i % 2 == 0, **(GAIL if i % 2 else {}))
-        # ...quiet for longer than a burst is gathered (ingest.PASS_GATHER): the turn its last lines wait for has started by then
-        from taskuary import ingest
-        while not r.quiet(secs=ingest.PASS_GATHER + 1): r.turn(f'All of it is in the sheet now ({r.wakes}).')
+        while not r.quiet(secs=1): r.turn(f'All of it is in the sheet now ({r.wakes}).')
         c = r.conv()
         drawn = ' '.join(str(x.get('words') or x.get('text') or '') + ' '.join(str(e.get('words') or '') for e in x.get('earlier') or []) for x in c['items'] if x['kind'] in W.INPUTS)
         assert not c['pending'] and not c['working'], (c['pending'], c['working'])

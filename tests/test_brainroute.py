@@ -469,3 +469,26 @@ def test_a_cli_marked_failed_that_is_signed_in_again_takes_work_again_without_a_
         for t in [t for t in threading.enumerate() if t.name == 'cli-recheck-codex']: t.join(5)
     assert agents._rechecked and json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True
     assert brainroute.off(s, 'cli:codex') == ''
+
+
+def test_a_sign_in_found_again_makes_the_start_queued_on_it_due_and_no_agent_is_told_he_pressed():
+    """The review of 2026-12-10: the recheck above reached general.again and told the agent "The owner pressed Try again" - no press was made.
+    A start he asked for that waits on a sign-in is one stored queued start (general.queue_retry): the sign-in found again makes it due on
+    the queue's own drain, which tells its agent the fact (general.SETUP_FACT) - and a CLI that is not the one it waits on moves nothing."""
+    import threading
+    from datetime import datetime
+    from taskuary import clisetup, harness
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors', kind='general', status='in_progress')
+    out = agents.engine_failed('codex', 'Failed to authenticate: OAuth session expired', 'codex')
+    now = lambda: datetime.now().isoformat(sep=' ', timespec='seconds')
+    with mock.patch('taskuary.blackboard.drain_later'), mock.patch.object(general, 'to_agent') as to:
+        general.queue_retry(s, tid, out, str(out), turn=general.SETUP_TURN)
+        agents.record_cli_test(s, 'codex', False); agents._rechecked.clear()
+        assert general.waits_on(s.get_dispatch(tid)) == 'codex' and s.get_dispatch(tid)['NextAt'] > now(), 'stored with what it waits on'
+        harness.ready_again(s, 'claude'); assert s.get_dispatch(tid)['NextAt'] > now(), 'another CLI mended is not this one'
+        with mock.patch.object(clisetup, 'signed_in', lambda name: True):
+            brainroute.off(s, 'cli:codex')
+            for t in [t for t in threading.enumerate() if t.name == 'cli-recheck-codex']: t.join(5)
+        assert json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True and s.get_dispatch(tid)['NextAt'] <= now() and not to.called
+    assert general.AGAIN_PRESS not in general.SETUP_FACT and 'pressed' not in general.SETUP_FACT

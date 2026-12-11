@@ -1,5 +1,5 @@
 // Pages the agent published with Claude Code's Artifact tool (claude_artifacts.py), and files a chat chose to SHOW the owner
-// (selfclose.SHOW_LINE: a chart, a picture, a table or a small page, only when it makes the answer easier to understand).
+// (the show tool: a chart, a picture, a table or a small page, only when it makes the answer easier to understand).
 // The link opens a published page on claude.ai; the preview draws the copy the task kept, in place - claude.ai refuses to be
 // framed by another site, and the copy is the same file the agent published (the owner, 2026-10-02: "show it in the
 // agent session on bottom as link or if you click in it as rendered in line"). In the chat each sits under the answer that

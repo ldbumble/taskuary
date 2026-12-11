@@ -66,9 +66,11 @@ def test_an_acp_session_is_refused_the_same(w):
     t.say.assert_not_called()
 
 def test_new_work_joined_by_triage_is_held_not_called_a_dead_session(w):
-    live(w)
-    assert ingest._said_coding(w.s, w.tid, MSG) is True
-    ingest._pass_coding(w.s, w.tid, MSG)
+    live(w); w.s.add_transcript(w.tid, 'run1', 'it worked here')
+    msg = {'from_name': 'Erin Blake', 'from_email': 'erin@northwind.example', 'channel': 'email', 'body': 'Use the March numbers.'}
+    # ...by the one road a line on a task takes (ingest.thread_moved), past its gate: the session's own floor still holds it (the waiting room)
+    with mock.patch.object(ingest, 'reach_why', return_value=''): ingest.thread_moved(w.s, w.tid, msg, None, {'intent': 'task'}, 'router')
+    assert w.s.waiting_notes(w.tid) == [] or term.stranger_now(w.s, w.tid) == NOW
     bodies = [c['Body'] for c in w.s.list_comments(w.tid)]
     assert not any('session ended' in b for b in bodies) and w.lines() == 1
     nothing_went_in(w)

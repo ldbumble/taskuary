@@ -145,8 +145,8 @@ def record(store, tid: int) -> dict:
 
 def _save(store, tid: int, r: dict):
     store.set_setting(f'{KEY}:{int(tid)}', json.dumps(r), 'system')
-    from . import chatlog                           # ...its card's row written as the record changes (chatlog._land_row), never at a read
-    chatlog.advance_soon(store, int(tid))
+    from . import chatlog                           # ...its card's row written by this write, as every card's is (chatlog.raise_land), never at a read
+    chatlog.raise_land(store, int(tid)); chatlog.advance_soon(store, int(tid))
 def keep(store, tid: int, k: str, v: str):
     "What the landing question just raised carries from its call (card.raising): `then`, the agent's own step after his press; `found` - '' for none."
     if (r := record(store, tid)).get('proposal'):
@@ -484,10 +484,10 @@ def _repo(cwd) -> str:
 NO_GITHUB = "this checkout's origin is not a GitHub repository"          # ...one sentence for the raise (propose) and the press (_pr)
 def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> dict:
     """The agent's own read of how its branch should land: the close-out's question shows it marked. It lands nothing. A push is never
-    asked here - it is the agent's own `git push` (PUSHED_BY_SHELL)."""
+    asked here - it is the agent's own `git push` (PUSHED_BY_SHELL). `how` '': it asked to land with no pick of its own, and none is marked."""
     how = str(how or '').strip().lower()
     if how in ('push', 'deploy'): raise ValueError(PUSHED_BY_SHELL)
-    if how not in HOW: raise ValueError(f"how is one of: {', '.join(HOW)}")
+    if how and how not in HOW: raise ValueError(f"how is one of: {', '.join(HOW)}")
     r = record(store, tid)
     # ...raised again after it was passed (pass_over): asking is the agent's to judge, never refused - its card is live again
     prev = dict(r.get('proposal') or {})
@@ -509,8 +509,8 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
         from .agenttools import refusal
         raise ValueError(refusal(NO_GITHUB, "point the checkout's origin at its GitHub repository (git remote set-url origin <url>) and ask again; "
                                             'where you do not know it, ask him for it in one question'))
-    if how not in {a['how'] for a in s['answers']}: raise ValueError(f"how is one of: {', '.join(a['how'] for a in s['answers'])} here - {s['line']}")
-    r = record(store, tid)
+    if how and how not in {a['how'] for a in s['answers']}: raise ValueError(f"how is one of: {', '.join(a['how'] for a in s['answers'])} here - {s['line']}")
+    r, named = record(store, tid), HOW.get(how) or 'landing'
     # ...and asked again while it still stands (a press refused, a better why) it keeps its place in the line of cards (cardqueue): recorded
     # on the real CLI, 2026-11-16 - a Push refused and raised again went behind the email announcing it, and the agent took the email back
     stands = prev.get('at') and not prev.get('passed') and str((r.get('landed') or {}).get('at') or '') < str(prev['at'])
@@ -518,7 +518,7 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
                      'raised': prev.get('raised') if stands and prev.get('raised') else time.time(),       # ...its place among its turn's steps (chatlog._land)
                      **({'first': prev.get('first') or prev['at']} if stands else {})}
     _save(store, tid, r)
-    store.add_comment(tid, actor, 'agent', f"Proposes to land {s['branch']}: {HOW[how]}" + (f" - {r['proposal']['why']}" if r['proposal']['why'] else '') + '.')
+    store.add_comment(tid, actor, 'agent', f"Proposes to land {s['branch']}" + (f": {named}" if how else '') + (f" - {r['proposal']['why']}" if r['proposal']['why'] else '') + '.')
     store.audit('task', tid, 'land_proposed', actor, detail={'how': how})
     try:                                          # ...and asked on a chat bound to the task (agentchannels.py): answered there by the owner alone
         from . import agentchannels
@@ -530,7 +530,7 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
     from . import cardrow, presswait
     from .cardqueue import LAND
     if presswait.raised(LAND): cardrow.raised(store, tid, presswait.land(store, tid))    # ...the call that raised it holds at it (agenttools.held), as at any card
-    return {'ok': True, 'says': f"The owner sees the {HOW[how]} card now - nothing lands until they press it." + again}
+    return {'ok': True, 'says': f"The owner sees the {named} card now - nothing lands until they press it." + again}
 
 
 # A GIT ACT PROPOSED ANY WAY IS THE CARD'S BUTTONS (the owner, 2026-11-09: "actions should be cards/buttons"): `land` or `open_pr` on a task
@@ -546,14 +546,10 @@ def from_proposal(store, tid: int, p: dict) -> dict | None:
     "A proposed git act as the landing card's question (propose) - None when it is not one, or the task has no branch of its own to land."
     a = str((p or {}).get('action') or '').strip()
     if a not in GIT_ACTS: return None
-    if a == 'push_direct':
-        # ...BUT FROM INSIDE THE WALL its shell has none of his sign-ins: Taskuary pushes it, as him (shellgate.push_for)
-        from . import sandbox, shellgate
-        if not sandbox.on(): raise ValueError(PUSHED_BY_SHELL)
-        return shellgate.push_for(store, tid, str(p.get('cwd') or '') or checkout(store, tid), str(p.get('text') or ''))
+    if a == 'push_direct': raise ValueError(PUSHED_BY_SHELL)       # ...walled too: its shell's `git` is the gate's, run as him (shellgate.git_run)
     s = state(store, tid)
     if not (s and s['own'] and (s['owed'] or s.get('passed'))): return None       # ...a passed question is raised again
-    return propose(store, tid, 'pr', str(p.get('why') or ''))
+    return propose(store, tid, 'pr' if a == 'open_pr' else '', str(p.get('why') or ''))       # ...the agent's own pick: `land` marks none
 
 
 def asked(store, tid) -> bool:

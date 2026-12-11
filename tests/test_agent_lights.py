@@ -4,8 +4,9 @@ reads it. The bar has no Reply or Hand it to a person while an AI is connected: 
 import json
 from unittest import mock
 
-from taskuary import capabilities, concierge, general, selfclose, rulebook
+from taskuary import capabilities, concierge, general, linkedin, rulebook, terminal as term, verdicts
 from taskuary.store import MemoryStore
+from tests.contract.test_agent_job_contract import OWNER, World, c
 
 
 def agent_task(s, summary=None):
@@ -44,12 +45,27 @@ def test_with_an_ai_the_row_has_no_reply_or_hand_off_and_without_one_it_does():
     with mock.patch.object(capabilities, 'has_ai', return_value=True): assert not {'reply', 'forward'} & verbs()
 
 
-def test_a_wake_starts_one_turn_per_answer():
-    s = MemoryStore(); tid = agent_task(s, {'about': 'a', 'did': 'Drafted the forward to Ray'})
-    with mock.patch.object(general, 'start_session') as go, mock.patch.object(general.threading, 'Thread') as th:
-        th.side_effect = lambda target, **kw: mock.Mock(start=target)
-        assert general.follow_up(s, tid) and go.return_value.send_prompt.call_args.kwargs['as_owner'] is False
-        assert not general.follow_up(s, tid), 'once per turn'
+def test_a_wake_starts_one_turn_per_answer(tmp_path):
+    """One answer, one turn (locked rule 3; follow_up's own mark `general._WOKEN` is gone - the once is the press's). A post its agent raised
+    by a call that is over, the app started again: his press runs it and starts one turn; pressed again - the desk and the phone - nothing
+    more starts, and its wake asked again for the same card (verdicts.told) starts none. Through the real route and the real wake down to
+    the session start, which is counted."""
+    w = World(tmp_path / 'taskuary.db')
+    try:
+        rid, said = w.post('linkedin', 'The Northwind ledger portal is live Monday.')
+        assert rid, said
+        w.restart()
+        with mock.patch.dict(term.SESSIONS, {}, clear=True), mock.patch.object(general, 'start_session') as go, \
+             mock.patch.object(general.threading, 'Thread', lambda target, **kw: mock.Mock(start=target)), \
+             mock.patch.multiple(linkedin.requests, get=w.net.get, post=w.net.post, put=w.net.put):
+            press = lambda: c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'final_text': w.proposal(rid)['text'], 'shown': w.proposal(rid)}).json()
+            assert press()['ok'] and w.net.posted == ['The Northwind ledger portal is live Monday.']
+            assert go.return_value.send_prompt.call_count == 1 and go.return_value.send_prompt.call_args.kwargs['as_owner'] is False
+            again = press()
+            assert go.return_value.send_prompt.call_count == 1, f'one turn per answer: a second press starts none - {again}'
+            assert not again['ok'] and len(w.net.posted) == 1, 'and runs nothing again'
+            assert not verdicts.told(w.s, w.s.get_review(rid)) and go.return_value.send_prompt.call_count == 1, 'its wake asked again for the same answer starts none'
+    finally: w.close()
 
 
 def test_a_turn_cut_twice_before_any_answer_is_woken_by_each_cards_press():

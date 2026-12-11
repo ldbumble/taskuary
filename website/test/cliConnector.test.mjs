@@ -22,6 +22,7 @@ test("installed, installing and no npm are said, with nothing to press", () => {
   assert.deepEqual(connectorLine(at("installed", "0.101.0")), { text: "Agent connector", state: "0.101.0 installed", press: "" });
   assert.equal(connectorLine(at("installing")).press, "");
   assert.match(connectorLine(at("no_npm")).state, /needs npm/);
+  assert.equal(connectorLine(at("no_npm")).press, "Install connector");     // ...agents start only through it: its press fetches Node where it can
 });
 
 test("no line for a CLI that is not here, or needs no connector", () => {

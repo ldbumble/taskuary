@@ -82,26 +82,22 @@ def test_his_approve_lets_the_waiting_call_itself_run_and_its_turn_go_on():
     assert rv['Status'] == 'approved'
 
 
-def test_a_no_that_ends_the_agents_turn_is_heard_in_the_same_conversation_and_the_work_goes_on():
-    """The HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel", so every hold aborted Codex's turn - "Cancelled" and Try
-    again over the live Approve card, the agent never told it was held. The same conversation goes on, told what the step's answer says."""
+def test_a_no_that_ends_the_agents_turn_ends_it_there_never_as_his_stop_and_its_next_turn_is_told_why():
+    """The HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel", so a hold aborts Codex's turn. Locked rule 3 (2026-12-09): the
+    agent's own loop runs its turn and Taskuary never prompts again in its place - the turn ended there, its words its answer, never his stop
+    (no Cancelled, no Try again); what the no said is an event its next turn is told."""
+    from taskuary import events
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
     with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'):
         out, ev = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
     said, sid = out[0], out[1]
-    assert sid == 'sess_fake_1' and 'turn=2' in said and 'git push origin main' in said      # the same conversation went on, told of the step
+    assert sid == 'sess_fake_1' and 'turn=2' not in said, 'one prompt: Taskuary never started a second'
+    told = events.take(s, tid)[0]
+    assert 'git push origin main' in told and 'did not approve it' in told, told
     assert any(json.loads(r.get('DraftText') or '{}').get('command') == 'git push origin main'
                for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its card, answered
 
-
-def test_a_loop_of_nos_ends_the_turn_after_eight_its_last_words_its_answer():
-    "The owner, 2026-12-10: a bound - eight refusals in a row end the turn, its last words its answer; a loop of nos never runs till his Stop."
-    told, n = [{'words': 'not run'}], [0]
-    def prompt(words):
-        n[0] += 1; told.append({'words': 'not run'}); return 'cancelled', f'try {n[0]}'
-    stop, said = agents.goes_on(SimpleNamespace(prompt=prompt), 'cancelled', 'try 0', told, lambda: False)
-    assert n[0] == 8 and said == 'try 8' and stop == 'cancelled'
 
 def test_a_general_runs_own_updates_are_its_chat_rows_and_its_trace_draws_none_again():
     """ONE ACP RECORD ON BOTH ROADS (the owner, 2026-11-23: adopt the open-source model): a task chat's run over ACP hands the agent's own
@@ -140,41 +136,15 @@ def test_a_held_step_is_the_tasks_one_action_card_at_once_on_every_agent_kind(ki
 
 
 def test_claudes_own_ask_over_acp_is_answered_by_its_acp_permit_alone_never_a_second_card():
-    """Walk 35 (2026-11-30): a general chat over ACP carries Claude's PermissionRequest hook in its settings (hooks.general_settings), and Claude
-    fires it beside the adapter's request_permission for the same call (claude-agent-acp: whichever answers first). Every call of Taskuary's own
-    tools - find_tools, propose - already allowed by the ACP permit, was his "cli_safety_ask" card as well, and the turn paused on it. Over ACP
-    the permit is the one road: the hook steps aside, and a real safety ask is one card - the gate's."""
-    from taskuary import general, hooks, terminal as term
+    """Walk 35 (2026-11-30): a general chat over ACP carried Claude's PermissionRequest hook in its settings (hooks.general_settings), and Claude
+    fired it beside the adapter's request_permission for the same call (claude-agent-acp: whichever answers first) - a second road to his card,
+    kept quiet only by a step-aside. Every Claude run with hands is ACP now, so the permit is the one road: the settings a chat or a coding
+    session carries hold no PermissionRequest hook of ours that answers - only the event that it asked."""
+    from taskuary import hooks, terminal as term
     s = MemoryStore()
-    tid = s.create_task({'Title': 'Tidy the quarterly folder', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    with mock.patch.object(general, '_selected', return_value=('cli:claude', 'Claude', '')): sess = general.GeneralSession(s, tid)
-    term.SESSIONS[sess.sid] = sess
-    rm = 'rm -rf ~/Documents/quarterly'
-    asks = [('mcp__taskuary__find_tools', {'query': 'calendar'}), ('mcp__taskuary__propose', {'action': 'send_email'}), ('Bash', {'command': rm})]
-    hooked, real = {}, gate.answerer
-    def answerer(ctx, *a, **k):
-        permit = real(ctx, *a, **k)
-        def both(params):
-            for n, i in asks:          # ...Claude's own hook for the asks of this session, fired while the adapter asks us
-                th = threading.Thread(target=lambda n=n, i=i: hooked.__setitem__(n, hooks.safety(
-                    {'hook_event_name': 'PermissionRequest', 'tool_name': n, 'tool_input': i, 'session_id': ctx['sid']}, task=str(tid))), daemon=True)
-                th.start(); th.join(5)
-            return permit(params)
-        return both
-    done = threading.Event()
-    def no_to_each():               # ...his no on every card that waits, so a second card fails this test instead of hanging the turn
-        from taskuary import verdicts
-        while not done.wait(.05):
-            for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,)): verdicts.decide(s, r, 'reject')
-    threading.Thread(target=no_to_each, daemon=True).start()
-    try:
-        with mock.patch.object(gate, 'answerer', answerer), mock.patch.object(shellgate, 'trusted', return_value=''):
-            out, ev = run(profile(), env={'FAKE_ACP_ASK': rm}, store=s, task_id=tid)
-    finally: done.set(); term.SESSIONS.pop(sess.sid, None); sess.close()
-    assert hooked == {n: {} for n, _ in asks}, hooked
-    cards = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
-    assert len(cards) == 1 and json.loads(cards[0]['DraftText'])['action'] == 'shell_act' and rm in cards[0]['DraftText'], cards
-    assert [d['answer'] for k, _n, d in ev if k == 'permission'][0] == gate.HELD
+    for f in (hooks.general_settings(7, 'run1'), term.claude_theme_args(s, own='')[-1]):
+        asks = (json.loads(Path(f).read_text(encoding='utf-8'))['hooks'].get('PermissionRequest') or [])
+        assert all(h['command'].endswith(hooks.CLOSED_OK) and '/api/hooks/claude"' in h['command'] for g in asks for h in g['hooks']), asks
 
 
 def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_ends():
@@ -202,19 +172,20 @@ def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_
     assert out[0] and not presswait.holding(at=(s, tid)), 'the turn ended, nothing held'
 
 
-def test_his_dismiss_is_the_held_calls_own_answer_in_its_turn_never_a_cancel_and_a_new_prompt():
-    """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why - work in flight lost and a
-    slow gateway paid twice. codex-acp offers "No, continue without running it" (decline) beside its cancel: his no is that reject, and his words
-    go into the same turn at once (steer) - the call's own answer, as on every road. Told once: never again at the turn's end."""
+def test_his_dismiss_is_the_held_calls_own_answer_never_a_cancel_and_its_words_reach_the_running_turn_once():
+    """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why. codex-acp offers "No,
+    continue without running it" (decline) beside its cancel: his no is that reject. Its words are the call's own (its step) and reach the
+    running turn once - steered, at its next step (the owner, 2026-12-11: "yes steer it mid-turn when it has a moment") - never kept as well."""
+    import time
     from taskuary import presswait
     opts = [{'optionId': 'approved', 'kind': 'allow_once'}, {'optionId': 'cancel', 'kind': 'reject_once'}, {'optionId': 'decline', 'kind': 'reject_once'}]
-    tok, told, steered = presswait.new(), [], []
+    tok, told, held, steered = presswait.new(), [], {}, []
     presswait.release(tok, presswait.DISMISSED, 'The owner did not approve it.')
     out = gate._pressed(tok, lambda: False, {'options': opts, 'toolCall': {}}, 'c1', {'command': 'git push origin main', 'kind': 'execute', 'name': ''},
-                        {}, told, {'steer': lambda w: steered.append(w) or 'injected'}, None)
+                        held, told, {'steer': lambda w: steered.append(w) or 'injected'}, None)
+    time.sleep(0.6)
     assert out == {'outcome': 'selected', 'optionId': 'decline'}, out
-    until(lambda: steered and told == [], 3)
-    assert steered and 'did not approve it' in steered[0] and told == [], (steered, told)
+    assert steered == [held['c1']] and 'did not approve it' in held['c1'] and told == [], (steered, held, told)
 
 
 def test_the_step_says_whose_no_it_was():
@@ -331,46 +302,101 @@ def test_a_rule_that_raises_refuses():
     assert 'denied' in said
 
 
-# ── it falls back, and there is no switch ─────────────────────────────────────────────────────────────────────────────────
-def test_an_agent_that_dies_at_initialize_runs_on_the_command_line_and_says_so_once():
-    agents._FELL_BACK.discard(FAKE[0])
-    seen, real_popen = [], agents.spawn.popen
+# ── a run with hands is ACP or nothing, and there is no switch ───────────────────────────────────────────────────────────────
+def test_an_agent_that_dies_at_initialize_runs_nothing_and_never_reaches_the_command_line():
+    """A run with hands whose agent did not start over ACP used to run the same turn on `claude -p` / `codex exec`, outside ACP's permission
+    request. It is tried once more, then said: nothing ran."""
+    real_popen = agents.spawn.popen
     def popen(cmd, **kw):
-        if '-p' in cmd: raise RuntimeError('the argv road')                     # the argv road reached: the fallback happened
+        if '-p' in cmd: raise AssertionError('the command line must never be reached')
         return real_popen(cmd, **kw)
-    for _ in range(2):
-        with mock.patch.object(agents.spawn, 'popen', side_effect=popen), mock.patch.object(agents.logger, 'warning') as warn:
-            with pytest.raises(RuntimeError, match='the argv road'):
-                run(profile(args=['-p']), env={'FAKE_ACP_FAIL': 'init'})
-            seen.append(warn.call_count)
-    assert seen == [1, 0]                                                       # said once in the log, not on every run
+    with mock.patch.object(agents.spawn, 'popen', side_effect=popen):
+        with pytest.raises(RuntimeError, match='nothing ran'): run(profile(args=['-p']), env={'FAKE_ACP_FAIL': 'init'}, store=MemoryStore())
 
 
-def test_claude_with_no_way_to_launch_its_adapter_answers_on_the_command_line_kept_and_resumed(tmp_path):
-    """No npx on PATH (a machine without Node; the browser harness's bare PATH) and no adapter installed: the ACP road cannot start,
-    and that is a start failure, not a missing CLI. The general agent's kept conversation is warmed on the argv road and every turn -
-    the first, and a resumed one after it - is answered by the owner's own claude. It used to answer "'npx' not found on PATH"."""
-    script = tmp_path / 'script.json'
-    script.write_text(json.dumps([{'when': 'price', 'first': 'Payworth is cheapest at 4 a head.'}, {'when': 'south', 'first': 'The south office is on Payworth.'}]))
-    fake = [sys.executable, str(Path(__file__).parent / 'fake_claude.py')]
-    def resolve(c):
-        if c == 'npx': raise FileNotFoundError("'npx' not found on PATH - is the CLI installed?")
-        return list(fake)
-    key, env = 'general:test-acp-no-npx', {'FAKE_CLAUDE_SCRIPT': str(script), 'FAKE_CLAUDE_SPAWN': '0', 'FAKE_CLAUDE_THINK': '0'}
+class no_node:
+    """A machine with no Node (the browser harness's bare PATH): no npx, no adapter installed, no copy of Taskuary's - and the owner's claude
+    there (tests/fake_claude.py), which the command line must never reach."""
+    def __enter__(self):
+        fake = [sys.executable, str(Path(__file__).parent / 'fake_claude.py')]
+        def resolve(c):
+            if c == 'npx': raise FileNotFoundError("'npx' not found on PATH - is the CLI installed?")
+            return list(fake)
+        self.ps = [mock.patch.object(agents, '_resolve_cmd', side_effect=resolve), mock.patch.object(agents.pathcache, 'which', return_value=None),
+                   mock.patch.object(agents.acpadapter, 'kept', return_value=''),
+                   mock.patch.object(agents.spawn, 'agent', side_effect=AssertionError('the command line must never be reached'))]
+        for p in self.ps: p.start()
+        return self
+    def __exit__(self, *a):
+        for p in self.ps: p.stop()
+
+
+def test_claude_with_no_way_to_launch_its_adapter_waits_on_its_connector_and_warms_nothing_on_the_command_line(tmp_path):
+    """No npx on PATH and no adapter installed: the ACP road - a run with hands' only one - cannot start. The general agent's kept conversation
+    is not warmed on the argv road, and its turn is an engine that cannot start yet (harness.NotReady, waiting on claude by name) with the
+    connector's Install as its press - never "'npx' not found on PATH", never a bare "couldn't start", and nothing tried again in vain."""
+    from taskuary import harness
+    key = 'general:test-acp-no-npx'
     prof = {'cmd': 'claude', 'args': clis.preset_args('claude'), 'acp_ok': True, 'keep_alive': key, 'cwd': str(tmp_path)}
-    s, ev = MemoryStore(), []
-    trace = lambda kind, name, detail=None: ev.append((kind, name, detail))
+    s = MemoryStore()
     try:
-        with mock.patch.object(agents, '_resolve_cmd', side_effect=resolve), mock.patch.object(agents.pathcache, 'which', return_value=None), \
-             agents.run_context(s, None):
-            assert agents._acp_road(prof)                                       # claude has an adapter: it tries
-            assert agents.warm_cli(prof, extra_env=env, store=s) and clipool.is_live(key)      # warmed: the argv process, since ACP cannot start
-            out1 = agents.run_cli(prof, 'The owner says: compare them on price.', trace, extra_env=env, store=s)
-            out2 = agents.run_cli(prof, 'The owner says: look at the south office first', trace, resume=out1[1], extra_env=env, store=s)
-        assert 'Payworth is cheapest' in out1[0] and 'south office is on Payworth' in out2[0]
-        assert out1[1] and out2[1] == out1[1]                                    # one conversation, resumed
-        assert any(n == 'acp' and 'did not start' in str(d) for _k, n, d in ev)  # said on the run's launch line, quietly
+        with no_node(), agents.run_context(s, None), mock.patch.object(agents, 'run_acp', wraps=agents.run_acp) as tried:
+            assert agents._acp_road(prof)
+            assert agents.warm_cli(prof, store=s) is False and not clipool.is_live(key)
+            with pytest.raises(harness.NotReady) as e:
+                agents.run_cli(prof, 'The owner says: compare them on price.', lambda *a, **k: None, store=s)
+            assert tried.call_count == 1, 'a connector that is not here is not tried again'
+        assert e.value.cid == 'claude' and e.value.fix['label'] == 'Install the connector' and 'Node.js' in str(e.value)
+        assert "couldn't start" not in str(e.value) and 'npx' not in str(e.value)
     finally: clipool.close(key)
+
+
+def test_a_task_whose_agent_has_no_connector_queues_its_start_with_the_install_lit_and_starts_once_it_is_installed(tmp_path):
+    """No Node here: the general task's turn and the coding task's start each wait in the start queue (general.queue_retry) on that CLI - the
+    row says why in one line and lights the connector's Install (general.waits_fix) - never a failure line; the connector installed (its card's
+    press, cliinstall.ON_DONE) makes both due at once. Invented people throughout."""
+    from datetime import datetime
+    from taskuary import cliinstall, funnel, general, harness, server, taskstate, terminal
+    from taskuary.testing import Factory
+    s = MemoryStore(); fx = Factory(s)
+    tid = fx.task(title='Compare the quotes Gail Moreno sent', kind='general', status='in_progress')
+    def claude(system, user, **kw):
+        with agents.run_context(s, tid):
+            return agents.run_cli({'cmd': 'claude', 'args': clis.preset_args('claude'), 'acp_ok': True, 'cwd': str(tmp_path)}, user, lambda *a, **k: None, store=s)
+    with mock.patch.object(general, '_selected', return_value=('cli:claude', 'Claude', '')):
+        sess = general.GeneralSession(s, tid)
+    terminal.SESSIONS[sess.sid] = sess
+    try:
+        with no_node(), mock.patch.object(general.llm_mod, 'build_llm', return_value=claude), mock.patch('taskuary.blackboard.drain_later'), \
+             pytest.raises(harness.NotReady):
+            sess.send_prompt('compare them on price')
+        until(lambda: not sess.alive, 2)
+    finally: terminal.SESSIONS.pop(sess.sid, None)
+    q = s.get_dispatch(tid)
+    assert q and q['State'] == 'retrying' and general.waits_on(q) == 'claude' and taskstate.retrying(s, tid), 'its start waits in the queue'
+    line = funnel.agent_story(s, tid)['line']
+    assert 'Node.js' in line and 'trying again at' in line and "couldn't start" not in line.lower(), line
+    with no_node(): fix = server._queued_info(q)['fix']
+    assert fix['label'] == 'Install the connector' and fix['href'] == '#cli-agents', 'the row lights the Install'
+
+    # ...a coding task's start, on its only road, waits the same way (terminal.open_session -> start_on_task)
+    cid = fx.task(title='Fix the export Erin Blake reported', kind='coding', status='in_progress')
+    s.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': 'claude'}))
+    with no_node(), mock.patch('taskuary.blackboard.drain_later'), mock.patch('taskuary.acpcoding.wanted', return_value=True), \
+         pytest.raises(RuntimeError) as e:
+        terminal.start_on_task(s, cid, 'coding', None, 'fix the export', 'owner', str(tmp_path))
+    assert isinstance(next(x for x in general._chain(e.value) if isinstance(x, harness.NotReady)), agents.AdapterMissing)
+    q = s.get_dispatch(cid)
+    assert q and q['State'] == 'retrying' and general.waits_on(q) == 'claude', 'the coding start is queued, not failed'
+    with no_node(): assert server._queued_info(q)['fix']['label'] == 'Install the connector'
+    assert server._not_started(e.value).status_code == 202, 'the door answers queued, never refused'
+
+    # ...his press on the card installs the connector: what waited on claude is due now
+    with mock.patch('taskuary.blackboard.drain_later'), mock.patch.object(cliinstall, 'ON_DONE', [lambda n: harness.ready_again(s, n)]):
+        cliinstall._set('done', 'claude', 'Agent connector installed', verb='connector')
+    cliinstall.reset()
+    stamp = datetime.now().isoformat(sep=' ', timespec='seconds')
+    assert s.get_dispatch(tid)['NextAt'] <= stamp and s.get_dispatch(cid)['NextAt'] <= stamp
 
 
 def test_there_is_no_switch_and_an_old_homes_saved_off_is_not_read():
@@ -381,7 +407,7 @@ def test_there_is_no_switch_and_an_old_homes_saved_off_is_not_read():
     s = MemoryStore(); s.set_setting('acp_cli', '0', 'owner')
     with mock.patch.object(agents, 'run_acp', return_value=('ok', 'sid', None)) as acp, \
          mock.patch.object(agents.spawn, 'popen', side_effect=AssertionError('the command line must never be reached')):
-        run(profile(args=['-p'], held_only=True), store=s)
+        run(profile(args=['-p']), store=s)
     assert acp.called
 
 
@@ -521,19 +547,9 @@ def test_codex_quick_and_full_work_on_a_task_go_held_and_claude_s_look_keeps_its
         brain = llm.make_cli_llm(s, name, task_id=tid, keep=f'general:{tid}', **how)
         with mock.patch.object(agents, 'run_cli', side_effect=lambda prof, *a, **k: (seen.update({prof['cmd']: prof}), ('ok', 'sid', None))[1]):
             brain('sys', 'list my Documents folder')
-    assert seen['codex'].get('held_only') and agents._acp_road(seen['codex'])
+    assert agents._acp_road(seen['codex'])
     assert '--dangerously-bypass-approvals-and-sandbox' not in clis.preset_args('codex')
-    assert not seen['claude'].get('held_only')                                   # its reads are kept by its own permission rules
-
-
-def test_a_held_only_run_that_cannot_start_over_acp_runs_nothing_and_says_so():
-    s = MemoryStore()
-    real_popen = agents.spawn.popen
-    def popen(cmd, **kw):
-        if '-p' in cmd: raise AssertionError('the command line must never be reached')
-        return real_popen(cmd, **kw)
-    with mock.patch.object(agents.spawn, 'popen', side_effect=popen):
-        with pytest.raises(RuntimeError, match='nothing ran'): run(profile(args=['-p'], held_only=True), env={'FAKE_ACP_FAIL': 'init'}, store=s)
+    assert agents._acp_road(seen['claude']) == ('cli_tools' in how)               # its look is kept by its own read-only flags
 
 
 # ── a conversation the CLI no longer has (agents.Gone): the turn is said again to a fresh one, never the CLI's error ─────────────────────────
@@ -827,7 +843,7 @@ def test_a_start_that_fails_once_is_tried_again_before_he_hears_of_it():
         calls.append(1)
         if len(calls) == 1: raise acp_mod.ACPStartError('session/new: Internal error')
         return ('done', 'sid1', '')
-    prof = {'cmd': 'codex', 'held_only': True}
+    prof = {'cmd': 'codex'}
     with mock.patch.object(agents, '_acp_road', return_value=True), mock.patch.object(agents, 'run_acp', side_effect=flaky):
         assert agents.run_cli(prof, 'draw it', lambda *a, **k: None) == ('done', 'sid1', '') and len(calls) == 2
     with mock.patch.object(agents, '_acp_road', return_value=True), \
@@ -1154,3 +1170,81 @@ def test_a_bash_script_runs_free_only_if_every_command_in_it_does():
 def test_a_write_out_of_the_sandbox_is_still_his_card(cmd):
     got, cards, *_ = _walled(cmd)
     assert got[0] != gate.ALLOWED, (cmd, got)
+
+
+def test_a_held_call_is_read_by_the_gates_sequence_once():
+    """The gate's sequence (the debugging door, the read wall, outside the sandbox, the shell's grammar) was written twice: the ACP answer
+    read the call, then handed it to gate.check, which read all of it again. One function (gate.judged), run once per call, on both roads."""
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    seen, real = [], gate.judged
+    def judged(*a, **k): seen.append(a[2]); return real(*a, **k)
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(gate, 'judged', judged):
+        tc = {'toolCallId': 'c1', 'kind': 'execute', 'title': 'git push origin main', 'rawInput': {'command': 'git push origin main', 'cwd': HERE}}
+        answer, why = gate.tool_call(tc, {'store': s, 'task_id': tid, 'cli': 'claude', 'cwd': HERE, 'sid': 'sid1'})
+        assert answer == gate.HELD and 'push' in why, (answer, why)
+        assert seen == ['git push origin main'], seen
+        assert gate.check(s, tid, 'sid1', 'ls') == {} and seen[1:] == ['ls'], 'the hook road reads its call by the same one'
+
+
+def test_a_held_calls_grammar_is_parsed_once():
+    "gate.judged read the line's steps, then shellgate.check parsed the same line again to file its card: the steps read are the steps filed."
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    seen, real = [], shellgate.acts
+    def acts(*a, **k): seen.append(a[0]); return real(*a, **k)
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(shellgate, 'acts', acts):
+        tc = {'toolCallId': 'c1', 'kind': 'execute', 'title': 'git push origin main', 'rawInput': {'command': 'git push origin main', 'cwd': HERE}}
+        assert gate.tool_call(tc, {'store': s, 'task_id': tid, 'cli': 'claude', 'cwd': HERE, 'sid': 'sid1'})[0] == gate.HELD
+        assert seen == ['git push origin main'], seen
+    assert len(s.list_reviews('pending')) == 1, 'and the steps read are the one card filed'
+
+
+@pytest.mark.parametrize('said, state', [
+    (gate.press_did('`git clone https://github.com/northwind/ledger`', "Cloning into 'ledger'...\ndone."), 'completed'),
+    (f'`git push` was not run - {shellgate.HELD}: push the agent\'s commits out of this computer', 'failed')])
+def test_a_call_taskuary_answered_reads_its_answer_on_its_own_step(said, state):
+    """A WALLED CLONE TASKUARY RAN FOR THE AGENT read "It stopped without saying why.": the gate answers a call it handled itself as an ACP
+    reject plus words, and the adapter reports the call failed with no output. Its step reads the answer by its call id (chatlog.answer) -
+    his press's result as it went, or Taskuary's refusal as the why."""
+    from taskuary import chatlog, conversation
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Clone the ledger for Erin', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    conversation.hear(s, tid, turn=True)
+    iid = f'c1-{state}'
+    chatlog.answer(iid, said)
+    cmd = 'git clone https://github.com/northwind/ledger' if state == 'completed' else 'git push'
+    chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': iid, 'title': cmd, 'kind': 'execute', 'status': 'pending',
+                                         'rawInput': {'command': cmd}})
+    chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'tool_call_update', 'toolCallId': iid, 'status': 'failed'})
+    (st, b), = [(r['State'], json.loads(r['Body'])) for r in s._rows("SELECT State, Body FROM chatlog WHERE TaskId=? AND Kind='step'", (tid,))]
+    assert (st, b['status']) == (state, state), b
+    assert said in (b.get('output') or '') and 'without saying why' not in json.dumps(b), b
+    if state == 'completed': assert not b.get('why') and "Cloning into 'ledger'" in b['output'], b
+    else: assert shellgate.HELD in b['why'], b
+
+
+def test_a_reject_that_lets_the_turn_go_on_is_picked_before_the_one_that_aborts_it():
+    """Codex offers `denied` (no, continue without running it) beside `abort` (no, and the turn ends): Taskuary's no answers its own call and
+    the turn goes on - additive, never a prompt of ours (locked 3); only an adapter with nothing but an abort gets the abort."""
+    both = [{'optionId': 'abort', 'kind': 'reject_once'}, {'optionId': 'approved', 'kind': 'allow_once'},
+            {'optionId': 'denied', 'kind': 'reject_once'}]
+    assert acp.pick(both, False) == {'outcome': 'selected', 'optionId': 'denied'}
+    assert acp.pick(both, True) == {'outcome': 'selected', 'optionId': 'approved'}
+    assert acp.pick(both[:2], False) == {'outcome': 'selected', 'optionId': 'abort'}
+
+
+def test_what_his_press_did_reaches_the_running_turn_not_only_its_next_one():
+    """A held call his press did for the agent is answered no on ACP (an option id carries no words): what came of it - it ran - is put into the
+    running turn, so the agent never goes on telling him it was declined while what he pressed is done. Kept for the next turn only where no
+    words can join the running one."""
+    from taskuary import gate
+    params = {'options': [{'optionId': 'approved', 'kind': 'allow_once'}, {'optionId': 'decline', 'kind': 'reject_once'}]}
+    said, told = [], []
+    ctx = {'steer': lambda w: said.append(w) or 'injected'}
+    out = gate._no(params, 'call-1', {}, told, ctx, 'Done by his press: `npm run dev` runs, the server is up on port 5173')
+    assert out == {'outcome': 'selected', 'optionId': 'decline'}
+    assert said == ['Done by his press: `npm run dev` runs, the server is up on port 5173'] and told == []
+    told = []
+    gate._no(params, 'call-2', {}, told, {'steer': lambda w: 'promptRequired'}, 'Done by his press: the file is saved')
+    assert told == [{'words': 'Done by his press: the file is saved', 'tell': True}]

@@ -203,7 +203,8 @@ class FiledNewsSurfacesTests(unittest.TestCase):
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')                    # news, not work: it stays closed
         [row] = self.fyi()
         self.assertEqual((row['lane'], row['mid'], row['kept_on']), ('fyi', back['message_id'], self.tid))
-        self.assertIn('Erin Blake wrote on', row['title']); self.assertIn('(closed): thanks, got it', row['title'])
+        # ...titled by what came (a chat line has no subject: its own words), who sent it and the task it stays on beside it, never one headline of all three
+        self.assertEqual((row['title'], row['kept_on']), ('thanks, got it - all good on my side', self.tid)); self.assertIn('Erin', row['who']); self.assertTrue(row['kept_title'])
         self.assertIn(f"m:{back['message_id']}", {r['Key'] for r in self.s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='arrival'", (self.tid,))})
         self.assertIn(row['key'], [i['key'] for i in funnel.pile(self.s, force=True, quiet=True)['items']])
         funnel.settle(self.s, row['key'], 'surfaced', 'owner', read=True)                  # Next: walked past
@@ -273,12 +274,12 @@ class FiledNewsSurfacesTests(unittest.TestCase):
     def test_a_line_joined_to_an_open_task_is_sent_to_its_agent(self):
         "...and the task's agent is the one that reads it: woken with the line, the road any line that joins its task takes (thread_moved)."
         from taskuary import general
-        with mock.patch.object(general, 'history', return_value=[{'role': 'assistant'}]), mock.patch.object(ingest, 'wake_why', return_value=''),              mock.patch.object(ingest, 'has_room', return_value=True), mock.patch.object(ingest, '_spawn') as spawn:     # an agent that may run
+        with mock.patch.object(general, 'history', return_value=[{'role': 'assistant'}]), mock.patch.object(ingest, 'reach_why', return_value=''), mock.patch.object(general, 'to_agent', return_value='told') as told,              mock.patch.object(ingest, 'has_room', return_value=True), mock.patch.object(ingest, '_spawn') as spawn:     # an agent that may run
             back = ingest.ingest_message(self.s, {'external_id': 't2', 'channel': 'teams', 'from_email': 'erin@northwind.example', 'from_name': 'Erin Blake',
                                                   'conversation_id': 'room-1', 'subject': '', 'body': 'fyi I am out on Friday',
                                                   'sent_at': '2026-09-25 09:00:00'}, llm=self.joins('Erin is out Friday'))
         self.assertEqual(back['status'], 'filed')
-        self.assertTrue([c for c in spawn.call_args_list if c[0][0].__name__.startswith('_replan')], spawn.call_args_list)
+        self.assertEqual([c.args[1] for c in told.call_args_list], [self.tid])
         self.assertEqual(self.rows_of(back['message_id']), ([], []))
 
     def test_a_reply_joined_to_an_open_email_tasks_thread_has_no_row_of_its_own(self):

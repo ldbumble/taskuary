@@ -237,35 +237,6 @@ export const foldShown = (parts, answer, live = false) => {
 };
 // ...and a fold is drawn round its steps, or round its words where it holds only words
 export const folding = (parts) => workCount(parts) > 0 || (parts || []).some((p) => p.type === "said" && String(p.text || "").trim());
-// THE ROWS THE SERVER PUSHED AS IT WROTE THEM (chatlog.pushed - a message as it streams, a call as it moves): each patched into its turn in
-// place, by its own id, or added at the turn's foot where it is new - the list's next read is the same rows, so nothing moves when it lands
-export const patchSteps = (list, pushed, tid) => {
-  const by = new Map();
-  for (const p of pushed || []) if (p?.step?.id && String(p.tid) === String(tid)) by.set(p.turn, [...(by.get(p.turn) || []), p.step]);
-  if (!list?.items || !by.size) return list;
-  let hit = false;
-  const items = list.items.map((x) => {
-    const ss = x.kind === "turn" && by.get(x.id);
-    if (!ss) return x;
-    const steps = [...(x.steps || [])];
-    for (const s of ss) { const i = steps.findIndex((y) => y.id === s.id); if (i >= 0) steps[i] = s; else steps.push(s); }
-    hit = true;
-    return { ...x, steps };
-  });
-  return hit ? { ...list, items } : list;
-};
-// ...AND A READ ONLY EVER GROWS THE LIST DRAWN (the owner, 2026-12-09: "we made this one chat, append only, how can it not be?"): it lands on
-// that list by id - a row it holds is updated where it stands, a row new to it goes at the foot, a row it lacks stays where it was - and a turn's
-// steps the same way (run-tail's, patchSteps; every level keeps every row of a turn, chatlog.detailed). No read - an older one, an empty one,
-// one taken mid-stream - takes a row away or moves one
-const byId = (was, now) => { const of = new Map(now.map((x) => [x.id, x])), had = new Set(was.map((x) => x.id));
-  return [...was.map((x) => (of.has(x.id) ? of.get(x.id) : x)), ...now.filter((x) => !had.has(x.id))]; };
-export const grown = (held, read) => {
-  if (!held?.items?.length || !read?.items) return read || held || null;
-  const was = new Map(held.items.map((x) => [x.id, x]));
-  const kept = (x) => (x.kind === "turn" && was.get(x.id)?.steps?.length ? { ...x, steps: byId(was.get(x.id).steps, x.steps || []) } : x);
-  return { ...read, items: byId(held.items, read.items.map(kept)) };
-};
 // A ROUTINE'S CHAT STARTS OVER EACH RUN (the owner, 2026-11-30: "it should clear the chat and start over every day no?"): every run after its
 // first begins at the arrival its run wrote (workflows._run, key `s:<task>:<when>`), and what came before the newest one - the earlier runs,
 // their greyed cards and questions - is one fold over it, kept and opened by his press (locked rule 10: folded, nothing gone).
@@ -446,16 +417,8 @@ export const revealAt = (view, el) => {
   const want = foot - top + 16 <= view.clientHeight ? foot + 8 - view.clientHeight : top - 8;
   return Math.round(Math.max(view.scrollTop, Math.min(end, want)));
 };
-// THE CHAT'S OWN LIST ON THE PAGE (GeneralWorkspace): what is drawn is the server's list (conversation.items), with two things of the page's -
-// THE LIST ASKED LAST: the one this view last read, or one read ahead with its task as he came back to it (taskDetail.prefetchTask) - an older
-// read is never drawn over a newer one (the owner's live task, 2026-11-12: he left a task and came back); `_at` is when each was ASKED
-export const newerList = (a, b) => (!a ? b || null : !b ? a : (b._at || 0) > (a._at || 0) ? b : a);
-// ...WHAT A CHAT MAY PAINT BEFORE ITS OWN READ LANDS (the owner, 2026-11-13: a long task opened on messages from his last visit, the rest
-// coming in after - "if you need time to load full convo then just spin, don't open with weird data"): only a list read a moment ago - the
-// view drawn again as its session starts, one read ahead for Next. An older one is not painted; the chat spins until its read lands
-export const HELD_FOR = 15000;
-export const paintable = (own, ahead, now = Date.now()) => newerList(own && now - (own._at || 0) < HELD_FOR ? own : null, ahead || null);
-/* ...AND HIS OWN LINES: a line it sent is drawn at once - in the conversation when the agent was at rest (it is heard as it is sent, its turn
+// THE CHAT'S OWN LIST ON THE PAGE (GeneralWorkspace): what is drawn is the server's list, the page's one copy of it (chatStore) -
+/* with HIS OWN LINES: a line it sent is drawn at once - in the conversation when the agent was at rest (it is heard as it is sent, its turn
    under it), by the box when a turn was at work - and the server's copy takes over by the same name.
    ...ABOVE THE TURN HIS LINE BEGAN (the owner's live task, 2026-11-12: back on a task, he typed - the dots stood above "try now"): a read that
    already has that turn starting, with nothing in it, and not yet his line - the line goes over it, never under */
@@ -500,7 +463,7 @@ export const flowBreaks = (now, was = null) => {
   old.forEach((i) => { const x = was.items.find((y) => y.id === i); if (!ids.includes(i) && !(live(x) && !x.text && !(x.steps || []).length)) out.push(`c: ${i} was on the canvas and is gone`); });
   return out;
 };
-// THE WAITING ROOM'S MESSAGES ARE COUNTS ON THEIR SENDER'S CHIP (the owner, 2026-11-12: "From Cat Priem · 2 new"): what came in and the agent
+// THE WAITING ROOM'S MESSAGES ARE COUNTS ON THEIR SENDER'S CHIP (the owner, 2026-11-12: "From Erin Blake · 2 new"): what came in and the agent
 // has not heard yet, one chip per sender - his own replies on another channel one per channel ("You on WhatsApp · 1") - each naming the
 // items it stands for (`ids`), so one item is in one place. `came`: the label of the chip the box already wears for where the task came
 // from - a sender's count joins it rather than stand beside it
@@ -566,8 +529,7 @@ const working_ = (parts, label, { starting = false, later = false, ask = "", thi
 const flat = (t) => String(t || "").replace(/\s+/g, " ").replace(/[.…]+$/, "").trim();
 // a thought as one short line: its last sentence, cut at a word
 export const thinkingLine = (text) => {
-  // ...never Taskuary's own marker as it streams in (the goal walk on Codex, 2026-11-22: "Writing: [["): words stop where one opens, even half-written
-  const t = String(text || "").replace(/\[\[[\s\S]*$|\[$/, "").replace(/\s+/g, " ").trim().replace(/[.…]+$/, "");
+  const t = String(text || "").replace(/\s+/g, " ").trim().replace(/[.…]+$/, "");
   const s = t.split(/(?<=[.!?])\s+/).filter(Boolean).at(-1) || "";
   return s.length > 110 ? `…${s.slice(-108).replace(/^\S*\s/, "")}` : s;
 };

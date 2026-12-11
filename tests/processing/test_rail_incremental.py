@@ -367,7 +367,7 @@ def test_a_turn_s_row_re_presents_its_task_and_what_it_holds_leaves_no_mark(db, 
     db.reconcile_processing_membership()
     asked = _watch_states(db, monkeypatch)
     for write in (lambda t: turnend.begin(db, t, 't:1', {'started': 1.0, 'text': ''}), lambda t: turnend.working(db, t, 'sid'),
-                  lambda t: turnend.hold(db, t, 7), lambda t: turnend.release(db, t), lambda t: turnend.close_row(db, t, 't:1', 'done')):
+                  lambda t: turnend.close_row(db, t, 't:1', 'done')):
         chatlog.settled(); funnel.pile(db, force=True); funnel.pile(db); asked.clear()
         assert write(tids[1])
         got = funnel.pile(db)

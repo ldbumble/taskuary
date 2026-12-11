@@ -59,6 +59,14 @@ class LandingTests(unittest.TestCase):
         landing.propose(self.s, self.tid, 'rebase')
         self.assertTrue(landing.state(self.s, self.tid)['ask'])
 
+    def test_a_land_the_agent_asks_raises_the_card_with_its_own_pick_never_rewritten_to_a_pull_request(self):
+        # `land` was rewritten to an Open a PR pick - refused outright where the origin is no GitHub repository; it is the card, no pick marked
+        self.branch(ask=False)
+        self.assertTrue(landing.from_proposal(self.s, self.tid, {'action': 'land', 'why': 'the fix is ready'})['ok'])
+        s = landing.state(self.s, self.tid)
+        self.assertTrue(s['ask']); self.assertEqual((s['proposal']['how'], s['proposal']['why']), ('', 'the fix is ready'))
+        self.assertEqual([a['how'] for a in s['answers']], ['rebase', 'merge', 'discard'])
+
     def test_an_own_branch_shows_its_diff_and_all_four_answers(self):
         self.branch()
         with mock.patch('taskuary.shellgate.repo_of', return_value='northwind/ledger'): s = landing.state(self.s, self.tid, full=True)

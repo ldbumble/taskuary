@@ -40,15 +40,14 @@ class OpenQuestionAtWrap(unittest.TestCase):
     def tearDown(self): wrapup.REFRESH = self._prev
 
     def finish(self, s, tid):
-        with mock.patch('taskuary.responder.draft_for_review', return_value='draft') as wd:
-            out = wrapup.finish(s, tid, {'summary': NOTE}, None, 'assistant', keep_open=True)
-        return out, wd
+        out = wrapup.finish(s, tid, None, 'assistant', keep_open=True)
+        return out
 
     def test_a_run_ended_on_an_unanswered_question_drafts_no_reply(self):
         s = MemoryStore(); tid, mid = vendor_task(s)
         ev(s, tid, 'working'); ev(s, tid, 'turn_end', NOTE); ev(s, tid, 'input_needed', ASK, rid='q1')
-        out, wd = self.finish(s, tid)
-        wd.assert_not_called(); self.assertFalse(out['drafting'])
+        out = self.finish(s, tid)
+        self.assertFalse(out['drafting'])
         self.assertEqual(s.list_reviews('pending'), [])
         self.assertTrue(any('waiting on your answer - no reply drafted' in c['Body'] for c in s.list_comments(tid)))
 
@@ -56,8 +55,8 @@ class OpenQuestionAtWrap(unittest.TestCase):
         s = MemoryStore(); tid, mid = vendor_task(s)
         ev(s, tid, 'working'); ev(s, tid, 'turn_end', 'Retried from the allowed host - it connects and the files came through.')
         s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage', 'Reason': 'needs a reply'})
-        out, wd = self.finish(s, tid)
-        wd.assert_not_called(); self.assertTrue(out['drafting'])         # the reply owed, its agent's to write (2026-11-10)
+        out = self.finish(s, tid)
+        self.assertTrue(out['drafting'])         # the reply owed, its agent's to write (2026-11-10)
         self.assertTrue(s.list_reviews('pending')[0]['Reason'].startswith('the agent finished without writing the reply'))
 
     def test_a_run_stopped_mid_turn_says_stopped_not_finished(self):
@@ -73,7 +72,7 @@ class OpenQuestionAtWrap(unittest.TestCase):
         ev(s, tid, 'input_needed', ASK, rid='q1'); ev(s, tid, 'working', 'It passed - the files came through.')
         ev(s, tid, 'turn_end', 'Confirmed working.')
         self.assertEqual(wrapup.unanswered(s, tid), [])
-        self.assertTrue(self.finish(s, tid)[0]['drafting'])
+        self.assertTrue(self.finish(s, tid)["drafting"])
 
     def test_an_approval_it_was_waiting_on_is_unfinished_work_too(self):
         s = MemoryStore(); tid, mid = vendor_task(s)
@@ -85,9 +84,8 @@ class OpenQuestionAtWrap(unittest.TestCase):
         s.add_comment(tid, 'owner', general.USER_TYPE, 'Payworth says it is fixed - retry the login.')
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, NOTE)
         ev(s, tid, 'turn_end', NOTE); ev(s, tid, 'input_needed', ASK, rid='q1')
-        with mock.patch('taskuary.responder.draft_for_review') as wd:
-            out = wrapup.wrap(s, tid, close=False, actor='owner')
-        wd.assert_not_called(); self.assertFalse(out['drafting'])
+        out = wrapup.wrap(s, tid, close=False, actor='owner')
+        self.assertFalse(out['drafting'])
         general.report_note(s, tid)                                    # the session's own close, after: the same answer, not a second note
         self.assertEqual(reports(s, tid), [f'AGENT REPORT\nLEFT OPEN - the agent was waiting on your answer: {ASK}\n\n{NOTE}'])
 

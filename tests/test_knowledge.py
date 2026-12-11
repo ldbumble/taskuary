@@ -5,7 +5,7 @@ import io, json, os, sys, time, unittest, zipfile
 from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import agents, context, knowledge as kb, reports, server
+from taskuary import context, knowledge as kb, reports, server
 from taskuary.store import MemoryStore
 
 c = TestClient(server.app)
@@ -136,16 +136,12 @@ class ReindexTests(unittest.TestCase):
         b = kb.block(self.s, 'A resident asks when the refund arrives after move-out')
         self.assertIn('policy.docx', b)
         self.assertEqual(kb.block(self.s, 'zebra'), '')
-        # agent task context and the coding agent context file carry it for a thread that touches the documents
+        # the agent's context file carries it for a thread that touches the documents
         tid = self.s.create_task({'Title': 'refund after move-out', 'Kind': 'coding'}, 'o')
         mid = self.s.add_message({'TaskId': tid, 'Channel': 'email', 'Subject': 'resident refund', 'BodyText': 'When is the refund paid after move-out?',
                                   'FromEmail': 'a@b.test', 'FromName': 'A', 'SentAt': '2026-08-30 10:00', 'Status': 'new'})
         self.s.update_task(tid, {'TrustedThrough': mid}, 'owner')      # a sender he trusts: a stranger's words reach no agent (origin.withheld)
-        self.assertIn('policy.docx', agents.task_context(self.s, tid))
         self.assertIn('policy.docx', context.build(self.s, tid))
-        # ...and the task's mail and thread reach its agent whole: what a long letter ends on is in its material
-        self.s.update_message_body(mid, 'x ' * 2000 + 'the deposit was 1,250'); self.s.add_comment(tid, 'owner', 'human', 'y ' * 400 + 'pay it Friday')
-        ctx = agents.task_context(self.s, tid); self.assertIn('the deposit was 1,250', ctx); self.assertIn('pay it Friday', ctx)
 
 
 class SharePointWalkTests(unittest.TestCase):

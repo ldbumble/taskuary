@@ -8,7 +8,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import ingest, responder, triage
+from taskuary import ingest, triage
 from taskuary.store import MemoryStore
 
 ME, GAIL, PAULA, ERIN = 'alex@northwind.example', 'gail@northwind.example', 'paula@northwind.example', 'erin@northwind.example'
@@ -88,16 +88,6 @@ def test_the_guide_says_a_question_to_a_named_other_is_theirs_and_one_to_everyon
         assert '`addressed_to`, `copied` - where the owner stands on the mail and who it is put to, by name' in doc
 
 
-def test_the_writer_sees_the_to_line_by_name_and_is_told_a_named_question_is_not_yours(s):
-    history(s)
-    tid = s.create_task({'Title': 'Review call', 'Kind': 'reply', 'Status': 'open', 'Source': 'email'}, 'router')
-    say(s, GAIL, 'Gail Moreno', ASK, '2026-10-05 10:00:00', to=(ME, PAULA), cc=(ERIN,), tid=tid)
-    got = {}
-    def llm(system, user, **k): got.update(system=system, user=user); return 'NO REPLY'
-    with pytest.raises(responder.NoReply): responder.draft_reply(s, tid, llm=llm)
-    assert 'To: you, Paula Vance\n' in got['user'] and 'Cc: Erin Blake\n' in got['user'] and 'You are: on the To line' in got['user']
-
-
 # ── a bare "<name>?" after the owner already answered (2026-11-02): the sender chased the colleague on Cc two minutes after the
 # owner had sent their times, and it came out a reply task with "Yes, let's include <name>" drafted. The owner's reply WAS in the
 # exchange, but the line being judged was already stored, so "last on the thread" was always its own sender.
@@ -131,11 +121,3 @@ def test_the_owner_last_with_nobody_else_on_the_thread_is_said_too(s):
     assert ingest.others_on_thread(s, judged(mid, cc=(), body='Great.'), mine={ME}) == {'last_on_thread': 'you', 'last_on_thread_is_you': True}
 
 
-def test_the_writer_reads_the_owners_last_reply_and_the_name_nudge_rule(s):
-    tid = s.create_task({'Title': 'Call today', 'Kind': 'reply', 'Status': 'open', 'Source': 'email'}, 'router')
-    scheduling(s, tid)
-    got = {}
-    def llm(system, user, **k): got.update(system=system, user=user); return 'NO REPLY'
-    with pytest.raises(responder.NoReply): responder.draft_reply(s, tid, llm=llm)
-    assert 'After 4 is better' in got['user'] and 'Cc: Paula Vance\n' in got['user']
-    assert 'your own last reply is in the thread below' in got['system']

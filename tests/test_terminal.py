@@ -749,8 +749,8 @@ class TerminalTests(unittest.TestCase):
 
     def test_wrapping_up_reads_the_screen_then_closes_everything(self):
         """"Done - wrap it up" asks the agent NOTHING. It takes the transcript that is already on
-        screen, ends the session, has the main AI write the report from it, and leaves the reply
-        drafted for approval. Nothing typed at the agent, nothing left running."""
+        screen, ends the session, files the agent's own last words as the report - no model retells them - and leaves the reply
+        owed for the agent. Nothing typed at the agent, nothing left running."""
         tid = c.post('/api/tasks', json={'Title': 'lookJobCode 325', 'Kind': 'coding'}).json()['taskId']
         server.store.add_message({'TaskId': tid, 'ExternalId': 'graph:CCC', 'Channel': 'email',
                                   'SourceName': 'me@corp.com', 'FromEmail': 'john@corp.com',
@@ -762,17 +762,17 @@ class TerminalTests(unittest.TestCase):
         self.assertTrue(_wait(lambda: not t.alive))     # the CLI exited by itself - wrap-up must still work
         typed = []
         t.write = typed.append
-        report = '{"determination": "325 was Y/Y", "actions": "flipped it to N/N", "summary": "no mailbox now"}'
+        from taskuary import workerstate as ws
+        ws.record(server.store, tid, t.sid, 'finished', text='325 was Y/Y: flipped it to N/N, no mailbox now.', source='cli')
         try:
             # the handbook is OFF for this one. It is on by default now and asks the transcript
             # its own question during wrap (wrapup.wrap -> handbook.learn_from_session), which
             # would eat one of the two brains below and leave the reply undrafted. What wrap does
             # with the handbook is tests/test_handbook.py's subject, not this test's.
-            with mock.patch('taskuary.handbook.enabled', return_value=False),                  mock.patch('taskuary.llm.build_llm', side_effect=[lambda s, u, **kw: report,
-                                                                   lambda s, u, **kw: 'Done - 325 no longer gets a mailbox.']):
+            with mock.patch('taskuary.handbook.enabled', return_value=False), \
+                 mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model writes the report')):
                 out = c.post(f'/api/terminals/{t.sid}/wrap', json={'task_id': tid}).json()
             self.assertEqual(out['wrap'], 'done')
-            self.assertIn('flipped it to N/N', out['report'])
             self.assertEqual(typed, [])                                        # the agent was never asked
             self.assertNotIn(t.sid, [x['sid'] for x in terminal.listing()])     # session gone
             pend = [r for r in server.store.list_reviews('pending') if r['TaskId'] == tid]
@@ -781,6 +781,7 @@ class TerminalTests(unittest.TestCase):
             self.assertEqual(pend, [])
             self.assertEqual(server.store.get_task(tid)['Status'], 'waiting')  # the reply owed is what it waits on
             self.assertNotIn('stay:open', server.store.get_task(tid).get('Tags') or '')   # ...because the owner's mark came off (2026-09-07)
+            self.assertIn('flipped it to N/N', out['report'])
             self.assertTrue(any('flipped it to N/N' in cm['Body'] for cm in server.store.list_comments(tid)))
         finally:
             terminal.close(t.sid)
@@ -795,9 +796,10 @@ class TerminalTests(unittest.TestCase):
         terminal.SESSIONS[t.sid] = t
         self.assertTrue(_wait(lambda: 'hello-from-pty' in t.scrollback()))
         self.assertTrue(_wait(lambda: not t.alive))     # same for pausing an exited session
-        note = '{"found": "a malformed date kills the batch", "did": "nothing yet", "next": "patch the date parse"}'
+        from taskuary import workerstate as ws
+        ws.record(server.store, tid, t.sid, 'finished', text='A malformed date kills the batch - next, patch the date parse.', source='cli')
         try:
-            with mock.patch('taskuary.llm.build_llm', return_value=lambda s, u, **kw: note):
+            with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model writes the note')):
                 out = c.post(f'/api/terminals/{t.sid}/pause', json={'task_id': tid}).json()
             self.assertEqual(out['pause'], 'done')
             self.assertIn('malformed date', out['note'])
@@ -1024,18 +1026,10 @@ class TerminalTests(unittest.TestCase):
             self.assertIn('run_pto_intacct.py', got)
             self.assertNotIn('Levitating', got)                       # spinner frames stay out
             self.assertNotIn('esc to interrupt', got)
-            seen = []                       # the wrap calls the AI twice: report, then reply draft
-            def fake_llm(system, user, **kw):
-                seen.append(user)
-                return '{"determination": "adjustment rows took the first line date", "actions": "fixed the batch date", "summary": "posts to the right month now"}'
-            with mock.patch('taskuary.llm.build_llm', return_value=fake_llm):
+            # the report is the agent's own last words, never a model's retelling of the screen
+            with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model writes the report')):
                 out = c.post(f'/api/terminals/{t.sid}/wrap', json={'task_id': tid, 'close': True}).json()
-            self.assertIn('fixed the batch date', out['report'])
-            self.assertIn('run_pto_intacct.py', seen[0])               # the AI read the real transcript
-            self.assertNotIn('Levitating', seen[0])
-            self.assertNotIn('esc to interrupt', seen[0])
-            # ...and not the prompt WE typed in, echoed back by the pty as if the agent said it
-            self.assertNotIn('taskuary --help', seen[0])
+            for noise in ('Levitating', 'esc to interrupt', 'taskuary --help'): self.assertNotIn(noise, out['report'])
         finally:
             terminal.close(ses['sid'])
 
@@ -1286,10 +1280,9 @@ class DurableWrapTests(unittest.TestCase):
         self.assertEqual((agent, sid), ('coding', t.sid))
         # ...and the buttons still have somewhere to point
         self.assertTrue(c.get(f'/api/tasks/{tid}').json()['transcript'])
-        with mock.patch('taskuary.llm.build_llm', return_value=None):   # no AI: says so - the screen is never the summary (TQ-1112 shape)
-            out = c.post(f'/api/tasks/{tid}/wrap', json={'close': True})
+        out = c.post(f'/api/tasks/{tid}/wrap', json={'close': True})     # no last words: says so - the screen is never the report (TQ-1112 shape)
         self.assertEqual(out.status_code, 200)
-        self.assertIn('No summary could be written', out.json()['report'])
+        self.assertIn(wrapup.NOTHING_SAID, out.json()['report'])
         self.assertIn('hello-from-pty', server.store.last_transcript(tid)['Text'], 'the transcript itself is kept')
 
     def test_pause_works_off_a_dead_session_too(self):
@@ -1331,10 +1324,9 @@ class DurableWrapTests(unittest.TestCase):
         self.assertIn(rid, held)                                                # but visible, not vanished
         self.assertTrue(_wait(lambda: server.store.last_transcript(tid) is not None))
         terminal.SESSIONS.pop(t.sid, None)
-        with mock.patch('taskuary.responder.draft_for_review', return_value='The import is fixed.') as wd:
-            with mock.patch('taskuary.llm.build_llm', return_value=None):
-                out = c.post(f'/api/tasks/{tid}/wrap', json={'close': True}).json()
-        self.assertTrue(out['drafting']); wd.assert_not_called()
+        with mock.patch('taskuary.llm.build_llm', return_value=None):
+            out = c.post(f'/api/tasks/{tid}/wrap', json={'close': True}).json()
+        self.assertTrue(out['drafting'])
         self.assertIn(rid, pending())                        # the SAME review back in the queue, not a second one
         self.assertIn("the agent's to write", server.store.get_review(rid)['Reason'])
         self.assertEqual(server.store.get_review(rid)['Stale'], 1)       # ...its words from before the work never go as the answer
@@ -1574,12 +1566,26 @@ class SeedCompletenessTests(unittest.TestCase):
         self.assertIn('x' * 10900, seed)              # 3000 used to be the whole allowance
 
     @_owner
-    def test_when_it_does_cut_it_says_so_and_says_how_much(self):
-        s, tid = self._task('y' * 40000)
+    def test_when_it_does_cut_it_says_how_much_and_where_the_whole_is(self):
+        """The fact, not a how-to: it said "Ask the owner for the rest before assuming anything" - the rest is in a file it can read."""
+        import re
+        from pathlib import Path
+        s, tid = self._task('y' * 39990 + 'THE-END')
         seed = terminal.seed_text(s, tid)
-        self.assertIn('truncated here', seed)
-        self.assertIn('40,000 characters', seed)
-        self.assertIn('Ask the owner for the rest', seed)
+        self.assertIn('cut at', seed); self.assertIn('of 39,997 characters', seed)
+        self.assertNotIn('Ask the owner', seed); self.assertNotIn('before assuming', seed)
+        whole = re.search(r'whole text in (\S+?)\]', seed).group(1)
+        self.assertTrue(Path(whole).read_text(encoding='utf-8-sig').endswith('THE-END'))
+        self.assertEqual(len(Path(whole).read_text(encoding='utf-8-sig')), 39997)
+
+    @_owner
+    def test_an_address_in_the_material_reaches_the_seed_as_it_came(self):
+        """A handover note quoting a correspondent read "[email removed]": the FROM line and the context file had the address, the note not."""
+        from taskuary.wrapup import PAUSE_MARKER
+        s, tid = self._task('please reply to them')
+        s.add_comment(tid, 'agent', 'agent', f'{PAUSE_MARKER} wrote to gail@vendor.example, waiting on her answer')
+        seed = terminal.seed_text(s, tid)
+        self.assertIn('gail@vendor.example', seed); self.assertNotIn('[email removed]', seed)
 
     @_owner
     def test_the_whole_prompt_stays_inside_a_command_line(self):
@@ -1618,12 +1624,12 @@ class SeedCompletenessTests(unittest.TestCase):
         that sentence gone. The cut must land in the message, and everything after it must survive whole."""
         s, tid = self._task('z' * 200000)
         seed = terminal.seed_text(s, tid)
-        self.assertIn('truncated here', seed)                          # it did trim something
+        self.assertIn('cut at', seed)                                  # it did trim something
         # the closing instructions and the rules survive WHOLE, not clipped mid-sentence
         from taskuary import selfclose
         self.assertIn(terminal.TOOLS_HELP + ' ' + selfclose.ONE_SENTENCE, seed)
         # the cut is IN the message, strictly ahead of the rules it must never reach
-        self.assertLess(seed.index('truncated here'), seed.index(terminal.FENCE_LINE))
+        self.assertLess(seed.index('cut at'), seed.index(terminal.FENCE_LINE))
 
     @_owner
     def test_the_NEWEST_message_is_the_ask(self):
@@ -1644,7 +1650,7 @@ class SeedCompletenessTests(unittest.TestCase):
         s, tid = self._task('the importer fails on Tuesdays')
         seed = terminal.seed_text(s, tid)
         self.assertIn('the importer fails on Tuesdays', seed)
-        self.assertNotIn('truncated here', seed)
+        self.assertNotIn('cut at', seed)
         from taskuary import selfclose
         self.assertIn(selfclose.ONE_SENTENCE, seed)
 
@@ -1777,7 +1783,6 @@ class PhaseRenderTests(unittest.TestCase):
         self._paint(t, 'Enter to select · Tab/Arrow keys to navigate · Esc to cancel')
         self._paint(t, 'Levitating… (3s · esc to interrupt)')
         self.assertEqual(terminal.phase_of(t.status_tail(8)), 'working')
-        self.assertIs(terminal.screen_asking(t), False)
 
 
 class WithBrainTests(unittest.TestCase):

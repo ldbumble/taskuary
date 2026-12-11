@@ -160,34 +160,21 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
 
 
 class AgentsNewTaskIsTheSameRoadTests(unittest.TestCase):
-    """The owner's live app, 2026-11-18: an agent on one task started "the bed board" as a new task while a chat's task for the same work was
-    open - two tasks, one job. The new_task tool asks the model first, as every start does (samework): the same work hears it there."""
-    def test_the_same_work_open_already_is_told_and_nothing_is_made(self):
+    """An agent's new_task whose work triage read as an open task's was routed there and nothing was made: the ask went to another agent in
+    Taskuary's words. It is made and started as asked; that the open task looks like the same work is a fact in the answer."""
+    def test_the_same_work_open_already_is_said_and_the_task_is_made_and_started(self):
         from taskuary import server
         s = MemoryStore()
         there = s.create_task({'Title': 'Add a daily rate to the bed boards', 'Kind': 'coding', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
         here = s.create_task({'Title': 'Weekly census review', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-        body = server.AgentNewTaskBody(task_id=here, title='Bed board daily rate', ask='Add the daily rate column to the bed board', kind='coding')
-        with mock.patch.object(server, 'store', s), mock.patch.object(server, '_own_task_only'), triage_reads(there),              mock.patch.object(general, 'to_agent') as told, mock.patch.object(server, '_start_new_task') as started:
+        body = server.AgentNewTaskBody(task_id=here, title='Bed board daily rate', ask='Add the daily rate column to the bed board', kind='general')
+        with mock.patch.object(server, 'store', s), mock.patch.object(server, '_own_task_only'), triage_reads(there), \
+             mock.patch.object(general, 'to_agent') as told, mock.patch.object(server, '_start_new_task', return_value={'started': True}) as started:
             out = server.agent_new_task(body, None)
-        self.assertEqual((out['task'], out['already']), ('TQ-%04d' % there, True)); self.assertEqual(len(s.list_tasks(None)), 2)
-        started.assert_not_called(); self.assertEqual(told.call_args.args[1], there)
-
-    def test_an_open_task_no_agent_ever_worked_starts_its_agent_with_the_ask(self):
-        """A dead end (rule 4): general.to_agent hands nothing to a task no agent ever worked, and the joined ask vanished. That task's agent is
-        started by the dispatch door with the ask as its opening Taskuary note."""
-        from taskuary import server
-        s = MemoryStore()
-        there = s.create_task({'Title': 'Add a daily rate to the bed boards', 'Kind': 'coding', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-        here = s.create_task({'Title': 'Weekly census review', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-        body = server.AgentNewTaskBody(task_id=here, title='Bed board daily rate', ask='Add the daily rate column to the bed board', kind='coding')
-        seen = []
-        with mock.patch.object(server, 'store', s), mock.patch.object(server, '_own_task_only'), triage_reads(there),              mock.patch.object(server, 'dispatch_task', side_effect=lambda tid, b, bg: seen.append((tid, b)) or {'started': True, 'taskId': tid}):
-            out = server.agent_new_task(body, None)
-        self.assertEqual(out['task'], 'TQ-%04d' % there); self.assertEqual(len(s.list_tasks(None)), 2)
-        (tid, b), = seen
-        self.assertEqual((tid, b.kind, b.app_words), (there, 'coding', True))
-        self.assertIn('Add the daily rate column to the bed board', b.instruction)
+        new = max(t['TaskId'] for t in s.list_tasks(None))
+        self.assertEqual(len(s.list_tasks(None)), 3); self.assertEqual(out['task'], 'TQ-%04d' % new)
+        self.assertEqual(out['same_work'], 'TQ-%04d looks like the same work' % there)
+        self.assertEqual(started.call_args.args[0], new); told.assert_not_called()
 
 
 class AdvisorMarkTests(unittest.TestCase):
@@ -218,20 +205,18 @@ class SameWorkIsTriagesDecisionTests(unittest.TestCase):
         self.assertEqual((msg['body'], msg['from_name'], msg['channel']), (words, ingest.OWNER_WORDS, ingest.WORDS_CHANNEL))
         self.assertIsNone(importlib.util.find_spec('taskuary.samework'), 'the second decider is gone')
 
-    def test_new_and_an_agents_new_task_join_by_the_same_reading(self):
-        """Two doors, one question: his words in New and an agent's new_task ask triage alike, and land on the same open task."""
+    def test_an_agents_new_task_asks_the_same_reading(self):
+        """His words in New and an agent's new_task ask triage alike: for the agent's it is said in its answer (New does not ask - 2026-11-22)."""
         from taskuary import server
         s = MemoryStore()
         there = s.create_task({'Title': 'Fix the ledger rounding bug', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
         here = s.create_task({'Title': 'Month-end close', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
         seen = []
-        with triage_reads(there, seen), mock.patch.object(general, 'take_line'), mock.patch.object(general, 'to_agent', return_value='told') as told,                 mock.patch('taskuary.capabilities.has_ai', return_value=True):
-            with mock.patch.object(server, 'store', s), mock.patch.object(server, '_own_task_only'):
-                agents = server.agent_new_task(server.AgentNewTaskBody(task_id=here, title='Ledger rounding', ask='Fix the ledger rounding at month end'), None)
-        # ...an agent's new_task asks whether the work is open already (New does not - the owner, 2026-11-22)
-        self.assertEqual(agents['task'], 'TQ-%04d' % there)
+        with triage_reads(there, seen), mock.patch.object(server, 'store', s), mock.patch.object(server, '_own_task_only'), \
+             mock.patch.object(server, '_start_new_task', return_value={'started': True}):
+            agents = server.agent_new_task(server.AgentNewTaskBody(task_id=here, title='Ledger rounding', ask='Fix the ledger rounding at month end'), None)
+        self.assertEqual(agents['same_work'], 'TQ-%04d looks like the same work' % there)
         self.assertEqual([m['channel'] for m in seen], [ingest.WORDS_CHANNEL])
-        self.assertEqual([c.kwargs['frm'] for c in told.call_args_list], ['taskuary'], "the agent's words as Taskuary's")
 
     def test_who_asks_skip_and_a_closed_task_are_kept(self):
         s = MemoryStore()

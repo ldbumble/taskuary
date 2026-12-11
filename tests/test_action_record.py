@@ -56,7 +56,6 @@ class Acts(unittest.TestCase):
         self.s._exec("UPDATE comment SET CreatedAt='2000-01-01 00:00:00' WHERE TaskId=?", (self.tid,))
 
 
-
 class EveryPressOfTheOwnersIsSaidInWords(Acts):
     """A press with no phrase of its own is said by its audit row's bare name (general.presses): the chat read "You check back cancelled.",
     "You merged from task.", "You closed out.", and - on the task a break-out made - "You split from task." (the stress round, 2026-11-10)."""
@@ -132,36 +131,6 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
         with mock.patch.object(waitroom, 'deliver', return_value={'delivered': 0, 'state': 'held'}): waitroom.add(self.s, self.tid, 'also check the Spendly export', 'owner')
         proposals.closed_out(self.s, self.tid, 'owner', 'Closed out.')
         self.assertEqual(self.lines(), [], 'the note is their bubble, and the close-out card says it went')
-
-
-
-class AMarkThatWasRefusedIsHeard(Acts):
-    """A mark in an answer is read once its turn is over, so nothing answers the agent that wrote it. A refused one was a line on the task
-    it never saw - under an answer reading "Proposed - it waits on the task for your yes" (the stress round, 2026-11-10)."""
-    MARK = proposals.MARK + ' ' + json.dumps({'action': 'run_tool', 'type': 'jira_comment', 'item': 'NW-12'})
-    WHY = proposals.validate(None, {'action': 'run_tool', 'type': 'jira_comment', 'item': 'NW-12'})[1]
-
-    def test_its_reason_goes_back_to_the_caller_and_into_the_agents_next_turn(self):
-        self.answered(); miss = []
-        self.assertEqual(proposals.collect(self.s, self.tid, f'The fix is in. {self.MARK}', 'assistant', miss), [])
-        self.assertEqual(miss, [self.WHY])
-        self.assertEqual(proposals.unheard(self.s, self.tid), [('run_tool', self.WHY)])
-        self.assertIn(proposals.refusal_line(self.WHY), next_turn(self.s, self.tid))
-
-    def test_one_the_tool_already_answered_is_not_said_again(self):
-        self.answered(); miss = []
-        self.assertIsNone(proposals.queue(self.s, self.tid, json.loads(self.MARK.split(' ', 1)[1]), 'agent', refused=miss))
-        self.assertEqual((miss, proposals.unheard(self.s, self.tid)), ([self.WHY], []))
-        self.assertNotIn('was not put on a card', next_turn(self.s, self.tid))
-
-    def test_one_that_was_taken_says_nothing(self):
-        self.answered(); miss = []
-        mark = proposals.MARK + ' ' + json.dumps({'action': 'open_pr', 'why': 'the fix is ready'})     # ...a PR card, the agents' push switch off
-        from taskuary import ci     # ...on a checkout with the fix committed on a branch of its own, so it can be opened (ci.pr_why)
-        with mock.patch.object(ci, 'pr_why', return_value=''):
-            self.assertEqual(len(proposals.collect(self.s, self.tid, f'The fix is in. {mark}', 'assistant', miss)), 1)
-        self.assertEqual((miss, proposals.unheard(self.s, self.tid)), ([], []))
-
 
 
 class AnActOnTheLinkedIssueNeedsOne(Acts):
@@ -433,8 +402,6 @@ class APartThatIsAnotherJob(Acts):
         self.assertIn(f"rv{one['ReviewId']}", why[0])
 
 
-
-
 class TheOwnersWordsInAnEmptyBox(Acts):
     def test_typed_over_a_merge_with_no_summary_they_are_its_body(self):
         from taskuary import ci, ghcloseout, github, outcomes
@@ -490,8 +457,6 @@ class AFileOnACardIsAPress(Acts):
                                  'Deliver': json.dumps({'kind': 'reply', 'to': ['paula@northwind.example']})})
         verdicts.attach(self.s, rid, 'made.csv', b'a,b\n', 'agent')
         self.assertEqual(general.press_lines(self.s, self.tid), [])
-
-
 
 
 def test_try_again_is_a_press_its_agent_hears_never_his_own_line():

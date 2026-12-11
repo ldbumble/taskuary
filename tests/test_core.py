@@ -420,6 +420,19 @@ class CoreTests(unittest.TestCase):
         finally:
             REGISTRY.pop('_a'); REGISTRY.pop('_boom')
 
+    def test_a_report_body_past_its_cap_is_cut_at_a_whole_row_and_says_so(self):
+        "rows_out and json_body cut at 20,000 characters mid-row and said nothing: a report read as all of it, its last row no JSON."
+        import json
+        from taskuary.reports import BODY_CHARS, json_body, rows_out
+        rows = [{'a': 'x' * 100, 'n': i} for i in range(500)]
+        head, body = rows_out(rows, 1000)
+        self.assertIn(f'of {len(chr(10).join(json.dumps(r) for r in rows)):,} characters', head)
+        self.assertTrue(len(body) <= BODY_CHARS and all(json.loads(l) for l in body.splitlines()))       # ...every row kept is whole
+        for data in (rows, {'a': 'x' * 30000}):
+            j = json_body(data)
+            self.assertLessEqual(len(j), BODY_CHARS); self.assertRegex(j.splitlines()[-1], r'cut at [\d,]+ of [\d,]+ characters')
+        self.assertEqual(json_body([{'a': 1}]), '{"a": 1}')                                          # ...and what fits is all there, unsaid
+
     def test_report_rows_admit_when_they_were_capped(self):
         from taskuary.reports import REGISTRY, render_report, rows_out
         s = MemoryStore()
@@ -783,26 +796,6 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(t.typed, [])                                # nothing was asked of the agent
         self.assertFalse(hasattr(term, 'WRAP_PROMPT'))               # and there is no prompt left to send
 
-    def test_report_comes_from_the_transcript_and_survives_a_missing_ai(self):
-        from unittest import mock
-        from taskuary.wrapup import report_from_transcript
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'importer', 'Kind': 'coding'}, 'o')
-        seen = {}
-        def fake_llm(system, user, **kw):
-            seen['user'] = user
-            return '{"determination": "bad date", "actions": "fixed run_pto.py", "summary": "runs again"}'
-        with mock.patch('taskuary.llm.build_llm', return_value=fake_llm):
-            rep = report_from_transcript(s, tid, 'Ran the importer. Fixed the date parse.')
-        self.assertEqual((rep['determination'], rep['actions'], rep['summary']), ('bad date', 'fixed run_pto.py', 'runs again'))
-        self.assertIn('Fixed the date parse', seen['user'])
-        # no AI (or a bad answer) files the agent's own last word - never the raw screen as a "summary" (TQ-1112 shape);
-        # the transcript itself is kept with the session
-        with mock.patch('taskuary.llm.build_llm', return_value=None):
-            self.assertNotIn('Ran it.', report_from_transcript(s, tid, 'Ran it. Fixed the date parse.')['summary'])
-            self.assertIn('Fixed the date parse', report_from_transcript(s, tid, 'Ran it.', final_message='Fixed the date parse.')['summary'])
-        self.assertIn('nothing on screen', report_from_transcript(s, tid, '   ')['summary'])
-
     def test_plain_resolves_repaints_and_keeps_the_gaps(self):
         """A TUI animates by rewriting the line and moves the cursor instead of printing spaces.
         Splitting on the carriage return turned one spinner into a hundred lines of debris, and
@@ -861,27 +854,6 @@ class CoreTests(unittest.TestCase):
         self.assertEqual((s.list_reviews('pending'), s.get_task(tid)['Status']), ([], 'waiting'))
         self.assertEqual(seen, {})                                     # no model was asked for it
 
-    def test_a_pressed_reply_uses_the_complete_eight_item_result(self):
-        """The task card's compact report must not become a lossy reply source. A real session
-        answered eight separate issues; all eight have to reach the writer the owner's Draft with AI asks, with room to write."""
-        from unittest import mock
-        from taskuary import wrapup, responder
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'Review all eight import issues', 'Kind': 'coding'}, 'o')
-        s.add_message({'TaskId': tid, 'ExternalId': 'eight-1', 'Channel': 'email',
-                       'Subject': 'Eight import issues', 'FromName': 'Gitty',
-                       'FromEmail': 'gitty@client.example', 'SentAt': '2026-09-02 10:00',
-                       'BodyText': '\n'.join(f'{n}. Please check issue {n}.' for n in range(1, 9))})
-        final = '\n'.join(f'{n}. Issue {n}: completed with result {n}.' for n in range(1, 9))
-        seen = {}
-        def fake_llm(system, user, **kw):
-            seen.update(system=system, user=user, tokens=kw.get('max_tokens'))
-            return final
-        with mock.patch('taskuary.llm.build_llm', return_value=fake_llm):
-            responder.draft_reply(s, tid, resolution='COMPLETE FINAL RESPONSE FROM THE WORK SESSION:\n' + final, pressed=True)
-        for n in range(1, 9):
-            self.assertIn(f'Issue {n}: completed with result {n}.', seen['user'])
-        self.assertEqual(seen['tokens'], responder.COMPLETE_REPLY_TOKENS)
 
     def test_finishing_with_nobody_to_reply_to_just_closes(self):
         from taskuary.wrapup import finish

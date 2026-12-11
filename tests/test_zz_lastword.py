@@ -60,7 +60,6 @@ class LastWordTests(unittest.TestCase):
         tid = out['task_id']
         order = []
         with mock.patch.object(terminal, 'transcript_for', return_value=('$ ran the thing', 'coding', 'sid-1')), \
-             mock.patch.object(wrapup,'report_from_transcript', side_effect=lambda *a, **k: {'summary': 'from scrollback'}), \
              mock.patch.object(terminal, 'close', side_effect=lambda *a, **k: order.append('close')), \
              mock.patch.object(terminal, 'session_for', return_value=None):
             real_add = s.add_comment
@@ -72,6 +71,27 @@ class LastWordTests(unittest.TestCase):
                 except Exception as e: self.skipTest(f'wrap needs more of the world than this fixture has: {e}')
         if 'save' in order and 'close' in order:
             self.assertLess(order.index('save'), order.index('close'), order)
+
+    def test_a_coding_turns_end_asks_no_side_model_and_files_the_agents_own_words(self):
+        """Its last words are its answer (locked rule 6): the ending asked a 'summary' brain to rewrite the screen into a report (and the
+        handbook's question ahead under the same job) - a second voice writing the task's result. Now no summary brain is built, and the
+        AGENT REPORT is the agent's words as it said them."""
+        from taskuary import handbook
+        from taskuary.store import MemoryStore
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Post the hardware store charge', 'Kind': 'coding', 'Status': 'in_progress'}, 'owner')
+        jobs = []
+        def build(store, *a, job=None, **k):
+            jobs.append(job); return lambda system, user, **kw: json.dumps({'summary': 'a side model wrote this', 'entries': []})
+        said = 'Posted bill 1043 to vendor 87 for 84.10.'
+        with mock.patch.object(terminal, 'transcript_for', return_value=('$ matched the vendor, created the bill', 'coding', 'sid-end')), \
+             mock.patch.object(terminal, 'close', return_value=True), mock.patch('taskuary.llm.build_llm', side_effect=build), \
+             mock.patch.object(handbook, 'enabled', return_value=True), mock.patch.object(handbook, 'from_stranger', return_value=False):
+            out = wrapup.wrap(s, tid, close=False, actor='owner', final_message=said, no_reply=True)
+        wrapup.forget(tid)
+        self.assertNotIn('summary', jobs)
+        filed = [wrapup.report_body(c['Body']) for c in s.list_comments(tid, internal=True) if wrapup.is_report(c.get('Body'))]
+        self.assertEqual(filed, [said]); self.assertEqual(out['report'], said)
 
     # ── the regular (general) agent: every turn is already a comment ─────────────────────────
     def test_a_regular_agent_files_each_answer_as_it_speaks_so_the_last_one_is_never_lost(self):

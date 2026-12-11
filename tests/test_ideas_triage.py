@@ -300,10 +300,10 @@ class OneProblemOneRowTests(unittest.TestCase):
         self.assertEqual([(i.get('kind'), i.get('tid')) for i in rows], [(rows[0].get('kind'), tid)])
         self.assertNotEqual(rows[0].get('kind'), 'idea')
 
-    def test_the_same_failure_again_lands_quietly_and_only_a_change_wakes_the_agent(self):
-        """The owner, 2026-11-15: repeats wake only on change. Each new line of the same failure joined its open task and woke its agent,
-        which looked again at a failure it already had. Triage reads whether it changed (`repeat`); the note lands on the task either way,
-        and the agent is woken only where it changed - it spread, its cause differs, it came back."""
+    def test_the_same_failure_again_lands_quietly_and_reaches_its_agent_as_a_change_does(self):
+        """The owner, 2026-11-15: a repeat of the same failure lands quietly on its open task, never a task of its own. And 2026-12-10
+        ("triage should never decide anything for agent", 4f986d5): what lands on a task is its agent's input - a repeat triage read as
+        nothing new reaches it exactly as a change does; the agent decides whether it is news."""
         s = MemoryStore()
         tid = s.create_task({'Title': 'Investigate the Payworth export 403', 'Kind': 'general', 'Status': 'in_progress', 'Source': 'report'}, 'router')
         shown = [{'tid': tid, 'ref': task_ref(tid), 'title': 'Investigate the Payworth export 403', 'status': 'in_progress'}]
@@ -315,7 +315,7 @@ class OneProblemOneRowTests(unittest.TestCase):
             with mock.patch('taskuary.ingest._spawn'), mock.patch('taskuary.context.recent_open', return_value=shown),                  mock.patch('taskuary.ingest.thread_moved', return_value=False) as woke:
                 assistant.triage_ideas(s, [row], verdict, report_title='Backend monitor')
             return woke.called
-        self.assertFalse(run('again', 'Payworth user export failed again at 03:10: 2 of 81 sites, HTTP 403.', 'same'))
+        self.assertTrue(run('again', 'Payworth user export failed again at 03:10: 2 of 81 sites, HTTP 403.', 'same'))
         self.assertTrue(run('spread', 'Payworth user export now fails on 30 of 81 sites, HTTP 403.', 'changed'))
         self.assertEqual(len(s.list_messages(tid)), 2, 'both lines are kept on the task')
 

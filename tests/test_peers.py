@@ -196,18 +196,18 @@ class AddToTask(unittest.TestCase):
         that asked read over, and an empty turn under the note read "needs him" with no step and no card (locked rule 6), then "working"
         once he answered. The turn stays one row, held at what it asked; the note waits by the box."""
         import json
-        from taskuary import chatlog, conversation, general, proposals, turnend
+        from taskuary import cardrow, chatlog, conversation, general, proposals
         general.wait_line(self.s, self.b, 'Ask Erin to move the renewal call', line_id='l-1'); conversation.hear(self.s, self.b, ['l-1'], turn=True)
         chatlog.at_work(self.s, self.b, 'sid1')
         proposals.queue(self.s, self.b, proposals.asks_card('', [{'question': 'Which day suits Erin?'}])[0], 'agent')
         rid = self.s._one('SELECT MAX(ReviewId) AS r FROM review')['r']
-        chatlog.advance(self.s, self.b); turnend.hold(self.s, self.b, rid)
+        chatlog.advance(self.s, self.b); cardrow.raised(self.s, self.b, rid)
         with mock.patch('taskuary.general.to_agent'):
             peers.send(self.s, self.a, task_ref(self.b), 'Please put this unsent reply on a card', wake=True)
-        turns = lambda: [(r['State'], json.loads(r['Body']).get('waits_on'), self.s._one('SELECT COUNT(*) AS n FROM chatlog WHERE Parent=?', (r['Id'],))['n'])
+        turns = lambda: [(r['State'], rid if cardrow.holding(self.s, self.b, rid) else None, self.s._one('SELECT COUNT(*) AS n FROM chatlog WHERE Parent=?', (r['Id'],))['n'])
                          for r in self.s._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (self.b,))]
-        self.assertEqual(turns(), [('needs_him', rid, 1)], 'one turn, held at the question it holds')
-        self.s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(self.s, self.b); turnend.release(self.s, self.b)
+        self.assertEqual(turns(), [('working', rid, 1)], 'one turn, held at the question it holds')
+        self.s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(self.s, self.b); cardrow.answer(self.s, self.b, rid)
         self.assertEqual(turns(), [('working', None, 1)], 'his answer puts that same turn back at work')
 
     def test_a_note_handed_to_a_task_at_work_stands_above_the_turn_that_hears_it(self):
@@ -236,15 +236,14 @@ class AddToTask(unittest.TestCase):
     def test_work_handed_to_a_task_whose_agent_cannot_start_is_answered_not_done_with_why_and_its_sender_is_told(self):
         """The burst walk, 2026-12-10: a task's agent died at start, signed out, and the agent that had handed it work was never told. Handed
         while its engine waits, the call is answered not done, with why; handed before, its sender hears it once the task comes to wait."""
-        from taskuary import agents, general, harness
-        self.addCleanup(harness.WAITING.clear)
+        from taskuary import agents, general
         signed_out = agents.engine_failed('claude', 'Failed to authenticate: OAuth session expired', 'claude')
         with mock.patch('taskuary.general.to_agent'):
             out = peers.send(self.s, self.a, task_ref(self.b), 'Tell Marcus the 14th works', wake=True)
         self.assertNotIn('not_done', out)
         with mock.patch('taskuary.blackboard.drain_later'):
-            general.queue_retry(self.s, self.b, signed_out, str(signed_out))         # ...its start failed: the task waits on the sign-in
-            general.queue_retry(self.s, self.b, signed_out, str(signed_out))         # ...tried again on the clock: told once
+            general.queue_retry(self.s, self.b, signed_out, str(signed_out), turn=general.SETUP_TURN)         # ...its start failed: the task waits on the sign-in
+            general.queue_retry(self.s, self.b, signed_out, str(signed_out), turn=general.SETUP_TURN)         # ...failed again: told once
         told = [r['Body'] for r in self.s.peer_notes(self.a)]
         self.assertEqual(len(told), 1); self.assertIn('is not done', told[0]); self.assertIn("isn't signed in", told[0])
         with mock.patch('taskuary.general.to_agent'):

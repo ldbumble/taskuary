@@ -181,7 +181,7 @@ def plain_text(text) -> str:
     """Markdown as a plain-text EMAIL reads it: the marks parsed off (bold, headings, code spans, links, tables), the words kept.
     A redrafted reply went out with **bold** and ## headings (walk 2026-10-29) - syntax, read here as syntax, never as meaning.
     ...AND A LINK KEEPS ITS ADDRESS (a walk, 2026-11-18): a reply's "[Venue parking](https://...)" was filed and sent as "Venue
-    parking" - five link labels pointing nowhere. Every email road (responder.signed, signatures.as_sent / agent_signed) reads it here."""
+    parking" - five link labels pointing nowhere. A card's why and a thinking line read it; what a card sends goes as the card shows it."""
     return render(text, 'email', links=True)
 
 

@@ -112,6 +112,14 @@ def _blocked(kind, target):
 
 
 @pytest.fixture(autouse=True)
+def _answered_calls_end_with_their_test():
+    "Taskuary's answers by call id (chatlog.answer) are the test's: a stand-in's `c1` answered in one read as answered in the next."
+    yield
+    import sys as _sys
+    if (cl := _sys.modules.get('taskuary.chatlog')) is not None: cl._ANSWERS.clear()
+
+
+@pytest.fixture(autouse=True)
 def _kept_runs_end_with_their_test():
     """A command a test's press kept running (serve.py) ends with that test, its watcher with it: never told into the next test's store."""
     yield
@@ -938,9 +946,9 @@ def no_calendar_carryover():
     """calendar._TODAY is a process-wide cache. A test that filled it with a 09:00 meeting today made every later
     "Nothing's waiting." read "...Your next meeting is Standup at 9:00 AM." - but only when the suite ran before 9."""
     from taskuary import calendar as cal
-    cal._TODAY.update(at=0.0, day='', data=None); cal._REPLY.update(at=0.0, data=None)
+    cal._TODAY.update(at=0.0, day='', data=None); cal._REPLY.update(at=0.0, data=None); cal._AROUND.update(at=0.0, data=None)
     yield
-    cal._TODAY.update(at=0.0, day='', data=None); cal._REPLY.update(at=0.0, data=None)
+    cal._TODAY.update(at=0.0, day='', data=None); cal._REPLY.update(at=0.0, data=None); cal._AROUND.update(at=0.0, data=None)
 
 
 @pytest.fixture(autouse=True)

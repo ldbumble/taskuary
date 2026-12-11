@@ -7,11 +7,7 @@ its next turn (general.BRIEF_ACTOR, as a passed-in mail is): queued behind a tur
 Nothing else moves: the task stays where it is in Tasks, nothing is sent, nobody's phone is written to; a task marked done since comes back for it (reopen), one let go has none.
 """
 from datetime import datetime
-from .say import said as _said            # a failure written to the chat is said in his words (say.py)
-from loguru import logger
-from . import turnend
 
-CLOSED = ('done', 'dropped')
 WHAT_CHARS = 300
 TURN = "TASKUARY: the check-back you set on this task is due - {what}."
 
@@ -27,12 +23,13 @@ def of_task(task) -> dict | None:
 
 def set_check(store, tid: int, when, what, actor: str = 'agent') -> dict:
     """Schedule it - `when` read as Remind me reads a day ('tomorrow 9am', 'in 2 days', '2026-11-12', 'in 3 hours'). A new one replaces the
-    one waiting. Raises ValueError, said to the agent, for a time it cannot read, one gone, no `what`, or a closed task."""
+    one waiting. Raises ValueError, said to the agent, for a time it cannot read, one gone, no `what`, or a task let go - one done takes it,
+    and comes back for it (due)."""
     from . import remind
     from .redact import secrets as scrub
     t = store.get_task(int(tid))
     if not t: raise ValueError('no such task')
-    if t.get('Status') in CLOSED: raise ValueError('this task is closed - a check-back would wake nobody')
+    if t.get('Status') == 'dropped': raise ValueError('this task was let go - a check-back would wake nobody')
     w = ' '.join(str(what or '').split())[:WHAT_CHARS]
     if not w: raise ValueError('say what to verify - "the refund cleared on the card", "Erin Blake answered the invite"')
     if scrub(w) != w: raise ValueError('the note carries something secret - say what to check, not the login')
@@ -61,15 +58,14 @@ def cancel(store, tid: int, actor: str = 'owner') -> dict:
 
 
 def due(store, now: datetime = None, spawn=None) -> int:
-    """Each check-back come due, handed to its task's agent once - run with the reminders (remind.tick). With every agent slot full it waits for
-    the next tick rather than being dropped. `spawn` runs the hand-off (a thread by default: the clock never waits on a model)."""
+    """Each check-back come due, handed to its task's agent once - run with the reminders (remind.tick). With every agent slot full its turn is
+    queued by the road every start takes (general.to_agent), never by a rule of its own here. `spawn` runs the hand-off (a thread by default: the clock never waits on a model)."""
     from . import brainroute, general, ingest
     n = 0
     for t in store._rows("SELECT TaskId, Status, Kind, CheckBackWhat FROM task WHERE IFNULL(CheckBackAt,'')<>'' AND CheckBackAt<=?", (_stamp(now),)):
         tid = t['TaskId']
         if t.get('Status') == 'dropped':
             store.update_task(tid, {'CheckBackAt': '', 'CheckBackWhat': ''}, 'assistant'); continue
-        if general.handles(t) and not general.session_for(tid) and not general.idled(tid, store) and not ingest.has_room(store): continue
         if brainroute.auto_held(store): continue           # past the day's ceiling for what nobody asked for: due again tomorrow
         # ...AND NEVER WHILE A CARD OF THE TASK WAITS FOR HIS PRESS (the owner, 2026-11-26: nothing of the agent's comes after a card until he has
         # approved or denied it): due again at the next tick, and spoken once nothing waits
@@ -84,18 +80,7 @@ def due(store, now: datetime = None, spawn=None) -> int:
 
 
 def fire(store, tid: int, what: str):
-    """The agent's next turn: the live session's (queued behind its turn - GeneralSession._take), else the task's conversation carried on - a
-    coding agent's by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes."""
+    """The agent's next turn, by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes: told, queued behind
+    the turn at work, or its conversation carried on."""
     from . import general
-    turn = TURN.format(what=what)
-    try:
-        if not general.handles(store.get_task(int(tid)) or {}): return general.to_agent(store, tid, turn, 'router', event=True)
-        ses = general.session_for(tid)
-        if ses: return ses.send_prompt(turn, brief=True)
-        turnend.start(store, tid)
-        try: return general.start_session(store, tid, actor='router').send_prompt(turn, brief=True)
-        finally: turnend.unstart(store, tid)
-    except general.Stopped: pass
-    except Exception as e:
-        logger.warning(f'check-back on task {tid} not handed to its agent: {e}')
-        store.add_comment(tid, 'router', 'agent', f"The check-back could not wake the agent: {_said(e)} - {general.CARRY_ON}.")
+    return general.event_in(store, tid, TURN.format(what=what), wait=True)        # ...on its own thread (due): through once its turn is handed over

@@ -220,6 +220,17 @@ def field(act: dict, key: str) -> dict | None: return next((f for f in (act or {
 # agent was told to put the video in was `image`): `as` is that name - what an agent is told and gives - and `key` what the card keeps. The
 # key itself is taken as before
 def given(f: dict) -> str: return f.get('as') or f['key']
+# WHAT A POST CARRIES THROUGH ITS CONNECTION, AS A FACT (a replay, 2026-12-11: LinkedIn was connected, its agent had a video for it, was never
+# told the connection carries one, and went round it through the site to a sign-in). Read off the act's own fields - its words' `max` (the
+# limit too_long refuses by) and its picture field, `video` where that network's upload takes a video too - so no list beside it drifts
+def takes_video(act: dict) -> bool: return any(f['type'] == 'image' and f.get('video') for f in (act or {}).get('fields') or ())
+def carries(act: dict) -> str:
+    "'carries text up to 3000 characters and one picture or video' - what a post act's connection carries; '' for an act that is no post."
+    if (act or {}).get('kind') != 'post': return ''
+    n = next((f['max'] for f in act.get('fields') or () if f['type'] == 'text' and f.get('max')), None)
+    pic = next((f for f in act.get('fields') or () if f['type'] == 'image'), None)
+    media = f"one picture or video in `{given(pic)}`" if takes_video(act) else f"one picture in `{given(pic)}`, no video" if pic else 'no picture or video'
+    return f"Carries {f'text up to {n} characters' if n else 'text'} and {media}."
 def keyed(act: dict, p: dict) -> dict:
     "`p` with each field given by its `as` name kept under its key - one given by the key stands."
     names = {f['as']: f['key'] for f in (act or {}).get('fields') or [] if f.get('as')}
@@ -235,18 +246,13 @@ def length(f: dict, text) -> int:
     "How long `text` is against field `f`'s `max`: its characters, each link as `link_counts` where the field declares it."
     t = str(text or '')
     return len(LINK.sub(lambda m: 'x' * int(f['link_counts']), t) if (f or {}).get('link_counts') else t)
-def too_long(act: dict, p: dict, sig: str = '') -> str:
-    """'' when every limited field of `p` is within its network's limit, else what to shorten, with the limit and its count. `sig`: the
-    owner's saved post signature (signatures.post) - where the words end with it, how much of the count is his and what is left for the rest."""
+def too_long(act: dict, p: dict) -> str:
+    "'' when every limited field of `p` is within its network's limit, else what to shorten, with the limit and its count."
     for f in (act or {}).get('fields') or []:
-        if f.get('max') and (n := length(f, t := (p or {}).get(f['key']))) > int(f['max']):
+        if f.get('max') and (n := length(f, (p or {}).get(f['key']))) > int(f['max']):
             who = (by_type(act.get('card')) or {}).get('title') or act.get('card') or 'This network'
             link = f", a link counting {f['link_counts']}" if f.get('link_counts') else ''
-            said = f"{who} allows {f['max']} characters in a {str(f.get('label') or f['key']).lower()}{link}; this one is {n}"
-            if not (sig and str(t).rstrip().endswith(sig)): return f'{said} - shorten it'
-            left = int(f['max']) - (own := length(f, sig)) - 2            # ...the blank line between the words and it
-            if left < 1: return f"{said}, and the owner's saved post signature alone is {own} - it does not fit on {who} until he shortens it in Settings"
-            return f"{said}, {own} of them the owner's saved post signature, which Taskuary puts under every post - shorten the words above it to {left} or fewer"
+            return f"{who} allows {f['max']} characters in a {str(f.get('label') or f['key']).lower()}{link}; this one is {n} - shorten it"
     return ''
 # A FIELD AS ITS CARD SAYS IT (the card gallery, 2026-11-25: a QuickBooks bill read "Write quickbooks bill on QuickBooks Online", "amount: 200" and
 # "vendor: Payworth (id 58)" in one box): money in its unit ("$200.00"), a thing the system runs on an id by its name with the id beside it,

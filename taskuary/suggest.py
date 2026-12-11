@@ -25,10 +25,12 @@ or Off. A chat model is too slow for typing. Nothing is picked for him: no card 
 
 CONTEXT, NOT LETTERS: the systems his WHOLE line points at (`named`: a token he picked, or its name, its card's title or its own `match`
 words anywhere in his words) bring their own steps into the list whatever letters stand at the caret, and stand above a thing his letters
-merely start; a fragment under three letters brings nothing by itself but a person or such a step ('on t' is no list of every act on T...).
+merely start; a fragment under three letters brings nothing by itself but a person ('on t' is no list of every act on T...).
 
 TWO STEPS, NEVER A BLANK LIST:
-(a) `rank=False`, every keystroke: candidates by plain prefix match on the words under the caret, and the steps of the systems his line names,
+(a) `rank=False`, every keystroke: candidates whose own NAME the word at his caret starts, from the start of one of its words (never its
+    sub-text, a mail domain, a word list of what it means, nor mid-word - the owner, 2026-12-11: "I type something about sql and it completes
+    stampli or some random thing.."), and the steps of the systems his line names,
     from pools read once and kept until his world changes - no model, a few ms. '@' narrows to people, '/' to actions; otherwise every kind,
     at most MAX_CHIPS. A system's objects are read from the cache only.
 (b) `rank=True`, once per pause in his typing: the objects of the systems his line names are listed where the cache is old (`refresh`, off the
@@ -83,15 +85,14 @@ def hipaa(store) -> bool:
 
 
 # ---- the things he can pick: pools read once, kept until his world changes -------------------------------------------------------
-# An act is found by its label, its card's name and the words of its kind - matched by the start of a word, nothing judged here: which
-# one he is reaching for is the decision model's to weigh (b).
-KIND_WORDS = {'email': ('email', 'mail', 'reply', 'send', 'write'), 'chat': ('message', 'chat', 'send', 'dm'),
-              'post': ('post', 'share', 'publish'), 'tracker': ('issue', 'ticket', 'bug', 'comment'),
-              'record': ('bill', 'pay', 'expense', 'invoice', 'record')}
+# A thing is found by its own NAMES only (`names`: [(words, anywhere)]) - the words he types at his caret start a word of one of them, in
+# order: an act by the start of its label or a word of the system it is on, a person by a word of their name, a system by a word of its name,
+# its card's title or its own `match` - never by a word list of what it means, its sub-text, a person's company or mail domain, nor mid-word
+# (the owner, 2026-12-11: "I type something about sql and it completes stampli or some random thing.."). Which he is reaching for is (b)'s.
 CALENDAR = ('outlook', 'gmail')                     # the mail cards whose calendar Taskuary writes (calwrite)
-MEETING = ('meeting', 'Schedule a meeting', ('meeting', 'meet', 'schedule', 'invite', 'calendar', 'call'))
-OWN_ACTS = (('report', 'Report', ('report',)), ('dashboard', 'Dashboard', ('dashboard', 'chart')),
-            ('routine', 'Routine', ('routine', 'schedule', 'every', 'daily', 'weekly', 'recurring')))
+MEETING = ('meeting', 'Schedule a meeting')
+OWN_ACTS = (('report', 'Report'), ('dashboard', 'Dashboard'), ('routine', 'Routine'))
+OWN = 'Taskuary'
 KINDS = ('action', 'person', 'system', 'object', 'task', 'file', 'note', 'skill', 'routine')
 TITLED = ('task', 'file', 'note', 'skill', 'routine')     # things found by a title of his: offered at his pause, from four letters
 SAID = {'action': 'the act', 'person': 'the person', 'system': 'the connection', 'object': 'the', 'task': 'the task', 'file': 'the file',
@@ -107,26 +108,28 @@ def actions(store) -> list:
     connected card, a meeting where a mail card's calendar is connected, and Taskuary's own report, dashboard and routine."""
     from . import connectorcatalog as cc
     by = {}
-    def add(aid, label, on, more=()):
-        a = by.setdefault(aid, {'kind': 'action', 'id': aid, 'label': label, 'on': [], 'words': set(_words(label)) | set(more)})
-        if on not in a['on']: a['on'].append(on); a['words'] |= set(_words(on))
+    def add(aid, label, on):
+        a = by.setdefault(aid, {'kind': 'action', 'id': aid, 'label': label, 'on': [], 'names': [(tuple(_words(label)), False)]})
+        if on not in a['on']:
+            a['on'].append(on)
+            if on != OWN: a['names'].append((tuple(_words(on)), True))
     live = cc.connected(store)
     for c in live:
         card, name = cc.by_type(c['Type']) or {}, str(c.get('Name') or '').strip() or (cc.by_type(c['Type']) or {}).get('title') or c['Type']
         for a in card.get('actions') or []:
             k = a.get('kind')
-            if k == 'email': add('email', 'Email', name, KIND_WORDS['email'])
-            elif k in ('chat', 'post'): add(f"{k}:{c['Type']}", f"{'Message' if k == 'chat' else 'Post'} on {name}", name, KIND_WORDS[k])
-            elif a.get('tool') and a.get('press'): add(f"{c['Type']}:{a['tool']}", f"{a['press']} on {name}", name, KIND_WORDS.get(k, ()))
+            if k == 'email': add('email', 'Email', name)
+            elif k in ('chat', 'post'): add(f"{k}:{c['Type']}", f"{'Message' if k == 'chat' else 'Post'} on {name}", name)
+            elif a.get('tool') and a.get('press'): add(f"{c['Type']}:{a['tool']}", f"{a['press']} on {name}", name)
     for c in live:
-        if c['Type'] in CALENDAR: add(MEETING[0], MEETING[1], str(c.get('Name') or '').strip() or c['Type'], MEETING[2])
-    for aid, label, more in OWN_ACTS: add(aid, label, 'Taskuary', more)
-    return [{**a, 'sub': 'on ' + ', '.join(a['on']), 'words': sorted(a['words'])} for a in by.values()] + reads(store)
+        if c['Type'] in CALENDAR: add(*MEETING, str(c.get('Name') or '').strip() or c['Type'])
+    for aid, label in OWN_ACTS: add(aid, label, OWN)
+    return [{**a, 'sub': 'on ' + ', '.join(a['on'])} for a in by.values()] + reads(store)
 
 
 def reads(store) -> list:
     """Each read a connected system's own tools take, as an act on it: a database's 'Query <its name>', another's 'Read <what> on <its name>' -
-    every tool type its card runs (docsync._kinds) that is a read (scopes.kind_of). Found by its own words ('query', 'issues'); the system's name
+    every tool type its card runs (docsync._kinds) that is a read (scopes.kind_of). Found by its label's start ('query', 'read'); the system's name
     brings it by context (`named`), never as letters to swap: 'in Finance SQL' stays his words."""
     from . import databases, scopes
     from .docsync import _kinds
@@ -137,9 +140,8 @@ def reads(store) -> list:
             if scopes.kind_of(k, {}) != 'read': continue
             what = (k[len(t):] if k.startswith(t) else k).strip('_').replace('_', ' ')
             label = f"Query {s['label']}" if k in databases.SQL else f"Read {what} on {s['label']}" if what else f"Read {s['label']}"
-            own = set(_words(label.replace(s['label'], ''))) - {'on'}
             out.append({'kind': 'action', 'id': f"read:{s['id']}:{k}", 'label': label, 'sub': f"read on {s['label']}", 'on': [s['label']],
-                        'sys': s['id'], 'tool': k, 'words': sorted(own)})
+                        'sys': s['id'], 'tool': k, 'names': [(tuple(_words(label)), False)]})
     return out
 
 
@@ -155,8 +157,7 @@ def systems(store) -> list:
         name, title = str(c.get('Name') or '').strip() or card.get('title') or c['Type'], card.get('title') or c['Type']
         out.append({'kind': 'system', 'id': str(c['ConnectorId']), 'label': name, 'sub': f'{title} connection' if title != name else 'connection',
                     'type': c['Type'], 'names': [n for n in dict.fromkeys(' '.join(_words(x)) for x in (name, title, *(card.get('match') or ())))
-                                                 if len(n) >= 3],
-                    'words': sorted(set(_words(name)) | set(_words(title)) | {w for m in card.get('match') or () for w in _words(m)})})
+                                                 if len(n) >= 3]})
     return out
 
 
@@ -165,14 +166,15 @@ def _tasks(store) -> list:
                           AND Status IN ('open','in_progress','waiting') ORDER BY UpdatedAt DESC LIMIT 300""")
     from .store import task_ref
     return [{'kind': 'task', 'id': str(r['TaskId']), 'label': f"{task_ref(r['TaskId'])} {' '.join(str(r['Title'] or '').split())[:70]}".strip(),
-             'sub': 'open task', 'words': _words(r['Title']) + ['tq', str(r['TaskId']), f"tq{r['TaskId']}", task_ref(r['TaskId']).lower().replace('-', '')]} for r in rows]
+             'sub': 'open task', 'names': [(tuple(_words(f"{task_ref(r['TaskId'])} {r['Title'] or ''}")), True),
+                                           *(((x,), False) for x in (str(r['TaskId']), f"tq{r['TaskId']}", task_ref(r['TaskId']).lower().replace('-', '')))]} for r in rows]
 
 
 def _notes(store) -> list:
     try: rows = store.lore_posts(limit=200, sort='top')
     except Exception: return []
     return [{'kind': 'note', 'id': str(r['LoreId']), 'label': ' '.join(str(r['Title'] or '').split())[:70], 'sub': f"Hub · {r.get('Topic') or 'note'}",
-             'words': _words(r['Title']) + ['hub', 'note']} for r in rows if r.get('Title')]
+             'names': [(tuple(_words(r['Title'])), True)]} for r in rows if r.get('Title')]
 
 
 def _people(store) -> list:
@@ -185,7 +187,8 @@ def _people(store) -> list:
         local, _, dom = e.partition('@')
         if not local or not dom: continue                # ...a chat handle is no address to write to
         out.append({'kind': 'person', 'id': e, 'label': str(r.get('name') or '').strip() or e, 'sub': e,
-                    'words': _words(r.get('name')) + _words(local) + _words(r.get('company')) + _words(dom.split('.')[0])})
+                    # ...by a word of their name; by the address only where '@' asks for people, or where there is no name
+                    'names': [(tuple(_words(r.get('name'))), True)] if _words(r.get('name')) else [], 'at': [(tuple(_words(local)), True)]})
     return out
 
 
@@ -200,7 +203,7 @@ def _skills(store) -> list:
     try: books = skills.offered(store)
     except Exception as e: logger.debug(f'suggest: skills not read - {e}'); return []
     return [{'kind': 'skill', 'id': b['slug'], 'label': _named(b.get('title') or b['slug'], 'skill'), 'sub': ' '.join(b['description'].split())[:80],
-             'words': _words(b['slug']) + _words(b.get('title')) + ['skill']} for b in books]
+             'names': [(tuple(_words(_named(b.get('title') or b['slug'], 'skill'))), True), (tuple(_words(b['slug'])), True)]} for b in books]
 
 
 def _routines(store) -> list:
@@ -208,7 +211,7 @@ def _routines(store) -> list:
     try: rows = workflows.setups(store)
     except Exception as e: logger.debug(f'suggest: routines not read - {e}'); return []
     return [{'kind': 'routine', 'id': r['id'], 'label': _named(r['title'], r['kind']), 'sub': f"{r['kind']} #{r['id']}", 'word': r['kind'],
-             'words': _words(r['title']) + [r['kind'], r['id']]} for r in rows if r['title']]
+             'names': [(tuple(_words(_named(r['title'], r['kind']))), True)]} for r in rows if r['title']]
 
 
 def _files(store, task_id) -> list:
@@ -217,7 +220,7 @@ def _files(store, task_id) -> list:
     try: rows = outputs.task_files(store, int(task_id))
     except Exception: return []
     return [{'kind': 'file', 'id': str(f.get('path') or f.get('id') or ''), 'label': str(f.get('name') or 'a file'), 'sub': 'file of this task',
-             'words': _words(f.get('name'))} for f in rows if not f.get('chrome') and (f.get('path') or f.get('id'))]
+             'names': [(tuple(_words(f.get('name'))), True)]} for f in rows if not f.get('chrome') and (f.get('path') or f.get('id'))]
 
 
 def pools(store, task_id=None) -> dict:
@@ -348,7 +351,7 @@ def refresh(store, ids, wait: float = OBJECT_WAIT) -> None:
 def _objects_of(store, ids) -> list:
     by = {s['id']: s['label'] for s in pools(store)['system']}
     return [{'kind': 'object', 'id': f'{sid}:{n}', 'label': f'{w} {n}', 'sub': f'in {by.get(sid, "")}', 'sys': sid, 'word': w,
-             'words': [w, *_words(n)]} for sid in ids for w, n in objects(store, sid)]
+             'names': [(tuple(_words(f'{w} {n}')), True)]} for sid in ids for w, n in objects(store, sid)]
 
 
 # ---- what is under the caret --------------------------------------------------------------------------------------------------
@@ -358,9 +361,11 @@ RUN_WORDS = 4                        # 'reply to Erin Bl': the act four words ba
 
 
 def under(text: str, caret: int, skip=()) -> tuple:
-    """(only, [(start, end, words, at_caret)]) - the runs of words before the caret that a thing may stand for. '@' or '/' starting a word narrows to
-    people or acts, its run from the mark to the caret (empty lists them all). Else every run among the last RUN_WORDS words, the caret's
-    word in each that ends at it (`at_caret`) - after a space, none is; a word inside a token (`skip`: its [start, end)) is never one."""
+    """(only, [(start, end, words, at_caret)]) - the runs of words ending at his caret that a thing may stand for. '@' or '/' starting a word
+    narrows to people or acts, its run from the mark to the caret (empty lists them all). Else every run among the last RUN_WORDS words that
+    ends with the word at his caret (`at_caret`) - or, straight after a space, with the word before it, whole; a word he typed before that
+    names nothing any more ('the', 'from' never brought an act on a system his line is not about - the owner, 2026-12-11); a word inside a
+    token (`skip`: its [start, end)) is never one."""
     before = text[:caret]
     end = caret + len(re.match(r'\S*', text[caret:]).group(0))           # ...the caret inside a word: the whole word goes
     if m := _TRIGGER.search(before):
@@ -371,11 +376,11 @@ def under(text: str, caret: int, skip=()) -> tuple:
     typing = not before[-1].isspace()            # ...after a space no word is at the caret: the words before it may still name an act or a person
     runs = []
     for i in range(len(ws)):
-        for j in range(i, len(ws)):
-            here = typing and j == len(ws) - 1
+        for j in range(len(ws) - 1, len(ws)):
+            here = typing
             s0, e0 = ws[i][0], (end if here else ws[j][1])
             q = text[s0:e0]
-            # ...a word he is typing counts from two letters; one he typed before it from three ('to', 'a' find nothing)
+            # ...a word he is typing counts from two letters (a person's, below); one he typed before the space from three
             if j == i and len(''.join(_words(q))) < (2 if here else 3): continue
             # ...and a run of words needs one of three letters: 'on t' started every act 'on' a T... (the owner's line, 2026-12-04)
             if j > i and max(map(len, _words(q)), default=0) < 3: continue
@@ -393,14 +398,22 @@ def _own(text: str, s0: int, e0: int, label: str) -> int:
     return ws[k][0] if k < len(ws) else e0
 
 
-def _fit(q: list, words) -> int:
-    "Each word of the run must start one of the thing's words: a whole word 3, the start of one 2. 0 = it does not fit."
-    total = 0
-    for w in q:
-        if w in words: total += 3
-        elif any(x.startswith(w) for x in words): total += 2
-        else: return 0
-    return total
+def _names(kind: str, thing: dict, only=None) -> list:
+    "[(words, anywhere)] a thing is matched by: its own names (pools) - a system by its name, title and card's `match`; '@' adds an address."
+    if kind == 'system': return [(tuple(n.split()), True) for n in thing.get('names') or ()]
+    return list(thing.get('names') or ()) + (list(thing.get('at') or ()) if only == 'person' or not thing.get('names') else [])
+
+
+def _fit(q: list, names: list, whole: bool = False) -> int:
+    """How the run `q` fits a thing's names: its words are a name's words in order, from the name's start (or any word of it where `anywhere`),
+    the last one the start of its word unless `whole` - each whole word 3, the last one's start 2; the best name, from its start 1 more.
+    0 = it does not fit: never mid-word, never a word out of order."""
+    best, n = 0, len(q)
+    for ws, anywhere in names:
+        for i in range(len(ws) - n + 1 if anywhere else min(1, len(ws) - n + 1)):
+            if ws[i:i + n - 1] != tuple(q[:-1]) or not (ws[i + n - 1] == q[-1] if whole else ws[i + n - 1].startswith(q[-1])): continue
+            best = max(best, 3 * (n - 1) + (3 if ws[i + n - 1] == q[-1] else 2) + (i == 0))
+    return best
 
 
 CONTEXT = 25                         # what a step of a system his line names adds to its plain score - above a word his letters merely start
@@ -438,15 +451,15 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
                 qw = _words(q)
                 if not qw:                               # ...a bare '@' or '/': all of that kind, in their own order
                     f = 1
-                elif not (f := _fit(qw, thing['words'])): continue
-                # ...words he typed before the one at his caret name an act or a person, and only whole ('the' finds nothing; 'email' its act)
-                elif not here and (kind not in ('action', 'person', 'system', 'object') or f < 3 * len(qw)): continue
+                # ...the word before his space names an act, a person, a system or an object only whole ('email ' its act)
+                elif not here and kind not in ('action', 'person', 'system', 'object'): continue
+                elif not (f := _fit(qw, _names(kind, thing, only), whole=not here)): continue
                 # ...and a thing found by its title from four letters on, where nothing narrowed the list: typing 'the' or 'si' in a sentence
-                # brought up a list of titles under every word (the intent-box recording) - four in the word at the caret, or in whole words of
+                # brought up a list of titles under every word (the intent-box recording) - four in the word at the caret, or whole words of
                 # its title before it ('user management ski' -> the user management skill)
-                elif not only and kind in TITLED and len(qw[-1]) < 4 and not (len(''.join(qw[:-1])) >= 4 and all(x in thing['words'] for x in qw[:-1])): continue
-                # ...a fragment under three letters brings a person ('er' -> Erin) or a step of a system his line names, nothing else
-                elif not only and len(''.join(qw)) < 3 and not (kind == 'person' or rel): continue
+                elif not only and kind in TITLED and len(qw[-1]) < 4 and not (len(qw) > 1 and len(''.join(qw[:-1])) >= 4): continue
+                # ...a fragment under three letters brings a person ('er' -> Erin), nothing else ('su' is no list of every act)
+                elif not only and len(''.join(qw)) < 3 and kind != 'person': continue
                 # ...a system his words already named before the caret is offered by its steps, not as its name again
                 elif not here and kind == 'system' and thing['id'] in ctx: continue
                 rank = (f * 10 + len(qw) * 5 + (CONTEXT if rel else 0), -s0, -KINDS.index(kind), -n)

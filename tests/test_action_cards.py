@@ -199,7 +199,7 @@ class OnePress(unittest.TestCase):
 
     def test_the_prompt_says_which_fields_the_agent_may_name(self):
         r = docsync.agent_systems(server.store)          # the facts every agent with hands is told of his systems
-        self.assertIn("linkedin_post - posts on LinkedIn under your name, with a picture or a video; it takes `text`, `media`", r)
+        self.assertIn("linkedin_post - posts on LinkedIn under your name; carries text up to 3000 characters and one picture or video in `media`; it takes `text`, `media`", r)
         self.assertIn("`publish` (now or draft) come from the owner's defaults on the card", r)
 
 
@@ -329,7 +329,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         """Locked rule 7 (the code judge, 2026-12-02): a restart while Taskuary put the post up left its card "posting" for good - a dead end. As
         Taskuary starts, a post still posting moves on to its agent at once, with what is left."""
         from taskuary import card, general, sitepost
-        self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {'browser': True, 'posting': 'https://www.reddit.example/r/strollers/submit'}}), 'owner')
+        self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {}}), 'owner', post='posting')
         self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'pressed')
         woken = []
         with mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: woken.append(said) or 'told'):
@@ -342,8 +342,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         """The code judge, 2026-12-02: the sweep skipped a post waiting on his sign-in - after a restart its browser was gone under the step, the
         card read "posting" and the sign-in stood open for a page nobody could reach. It moves on to its agent like any post the restart cut."""
         from taskuary import card, general, sitepost, workerstate as ws
-        self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {'browser': True, 'posting': 'https://www.reddit.example/r/strollers/submit',
-                                                                                   'sid': f'post{self.tid}', 'signin': True}}), 'owner')
+        self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {'sid': f'post{self.tid}', 'signin': True}}), 'owner', post='posting')
         ws.record(self.s, self.tid, f'post{self.tid}', 'input_needed', request_id='signin:reddit.example', text='Sign in to Reddit', source='api')
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='signin:ledger.example', text='Sign in to the ledger', source='api')
         woken = []

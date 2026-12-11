@@ -14,7 +14,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import general, ingest, responder, senders, taskstate, turnend
+from taskuary import general, ingest, senders, taskstate, turnend
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -148,12 +148,6 @@ def handed(s, tid, wrote=True):
     return s.list_reviews('pending'), [getattr(c[0][0], '__name__', '') for c in spawn.call_args_list], went
 
 
-def test_the_writer_is_told_never_to_promise_and_to_say_needs():
-    "The owner's own Draft with AI press still reaches the writer: its rule stands."
-    assert 'only promises to answer later is never sent' in responder.NOT_YET and responder.NEEDS in responder.NOT_YET
-    assert 'you will pick it up' not in responder.NOT_YET
-
-
 def test_a_reply_owed_starts_the_general_agent_and_leaves_no_draft():
     s = store(); tid = reply_task(s)
     rv, spawned, went = handed(s, tid)
@@ -275,11 +269,11 @@ def test_a_question_on_a_coding_task_whose_agent_stopped_carries_that_agent_on()
     _rv, went, ok = handed(s, tid)
     assert not ok and went == [] and [x for x in lines(s, tid) if x.startswith('No agent started: ')], lines(s, tid)
     s.set_setting('coding_auto_enabled', '1', 't')
-    with mock.patch.object(ingest, '_resumable_coding', return_value=(True, '')), mock.patch.object(ingest, 'has_room', return_value=True):
-        try: _rv, went, ok = handed(s, tid)
-        finally: turnend.unstart(s, tid)          # the start is mocked away, so nothing lets go of it
-    assert ok and went == ['_continue_coding'], (went, lines(s, tid))
-    assert any('the coding agent reopens its own session here by itself' in x for x in lines(s, tid))
+    s.add_transcript(tid, 'run1', 'Fixed late_fee and left it for review.')            # ...its agent worked it and stopped
+    with mock.patch.object(general, 'to_agent', return_value='told') as told:          # ...the one road into it: the waiting room reopens its session
+        _rv, went, ok = handed(s, tid)
+    assert ok and went == [] and [c.args[1] for c in told.call_args_list] == [tid], (went, lines(s, tid))
+    assert 'Which branch will it land on?' in told.call_args.args[2], 'a coding agent is told the line in its words'
 
 
 def test_a_second_line_while_the_first_start_is_on_its_way_starts_no_second_agent():
@@ -388,7 +382,6 @@ def test_a_reply_owed_on_a_general_task_with_a_conversation_already_starts_nothi
     with mock.patch.object(general, 'history', return_value=[{'role': 'user', 'content': 'earlier'}]):
         _rv, spawned, went = handed(s, tid)
     assert not went and spawned == [] and not s.task_has_tag(tid, ingest.REPLY_TAG) and not turnend.starting(s, tid)
-
 
 
 def test_a_start_that_fails_before_it_opens_lets_the_hold_go():

@@ -1,6 +1,7 @@
 """Setting the wall up (sandboxsetup.py): his settings copied one way into the agents' home, his Set up press and the installer's, the agents'
 own sign-in, the start that waits for the wall, the folders he let agents into, and the card's one line. No OS change anywhere: the elevation and the wall's own checks are stand-ins."""
-import json, os, sys, time
+import json, os, sys, threading, time
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -266,7 +267,7 @@ def test_the_press_is_the_owners_alone():
     assert guard.denied('POST', '/api/cli/setup/wall') and not guard.denied('GET', '/api/cli/wall')
 
 
-def test_a_start_that_waits_for_the_wall_is_queued_says_why_in_one_line_and_starts_at_his_set_up(tmp_path, monkeypatch):
+def test_a_chat_start_that_waits_for_the_wall_is_one_stored_queued_start_retried_when_the_wall_is_up_and_never_dropped(tmp_path, monkeypatch):
     s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors', kind='general', status='in_progress')
     def brain(system, user, **kw): raise sandbox.WallError("the agents' user cannot sign on")
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
@@ -277,14 +278,33 @@ def test_a_start_that_waits_for_the_wall_is_queued_says_why_in_one_line_and_star
             if not sess.alive: break
             time.sleep(0.05)
         line = funnel.agent_story(s, tid)['line']
-        assert line.startswith("The agents' user cannot sign on - press Set up on Setup's Agent sandbox step: the agent starts once its wall is up"), line
-        assert taskstate.retrying(s, tid) and tid in sandboxsetup.WAITING
-        # ...never let go by the clock, and his Set up that builds it tries it at once
-        for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, sandbox.WallError('x'), 'x')
-        assert taskstate.retrying(s, tid)
-        with mock.patch('taskuary.blackboard.drain_later') as drain: sandboxsetup.ready_again(s)
-        assert tid not in sandboxsetup.WAITING and drain.called
-    finally: terminal.SESSIONS.pop(sess.sid, None); sandboxsetup.WAITING.discard(tid)
+        assert "The agents' user cannot sign on - press Set up on Setup's Agent sandbox step: the agent starts once its wall is up" in line, line
+        # ...HIS ASK IS A STORED QUEUED START (rule 4; locked rule 7): the start queue's own row, as a coding start's is - nothing of it in memory
+        q = s.get_dispatch(tid)
+        assert q['Turn'] == general.SETUP_TURN and q['State'] == 'retrying' and general.waits_on(q) == general.WALL
+        sandboxsetup.WAITING.clear()           # ...the restart in the middle: nothing of the wait is left in memory, its row is what is retried
+        from taskuary import blackboard
+        def drained():
+            blackboard.drain(s)
+            for _ in range(60):
+                if not any(t.name == f'setup-start-{tid}' for t in threading.enumerate()): break
+                time.sleep(0.05)
+        # ...A FULL HOUSE at the retry keeps it queued; the wall up (his Set up, or found up at a launch) makes it due
+        with mock.patch.object(blackboard, 'drain_later'): sandboxsetup.ready_again(s)
+        assert s.get_dispatch(tid)['NextAt'] <= datetime.now().isoformat(sep=' ', timespec='seconds')
+        with mock.patch('taskuary.ingest.has_room', return_value=False), mock.patch.object(general, 'start_session') as start: drained()
+        assert not start.called and s.get_dispatch(tid)['State'] == 'retrying'
+        # ...the start is told the fact - what it waited on is set up, this is the start he asked for - never that he pressed Try again
+        with mock.patch.object(general, 'start_session') as start: drained()
+        [told] = [c.args[0] for c in start.return_value.send_prompt.call_args_list]
+        assert told.startswith(general.SETUP_FACT) and 'pressed' not in told and start.return_value.send_prompt.call_args.kwargs == {'as_owner': False}
+        assert s.get_dispatch(tid), 'its row stands until a turn answers'
+        # ...A START REFUSED AT THAT RETRY is never dropped silently: kept on its row as failed, why said in one line, Start the way on
+        with mock.patch.object(general, 'start_session', side_effect=RuntimeError('No AI is connected')): drained()
+        assert s.get_dispatch(tid)['State'] == 'failed'
+        [why] = [c['Body'] for c in s.list_comments(tid) if 'No AI is connected' in c['Body']]
+        assert '\n' not in why and 'Start' in why
+    finally: terminal.SESSIONS.pop(sess.sid, None)
 
 
 def test_on_linux_a_start_is_refused_in_one_line_and_never_queued(tmp_path, monkeypatch):
@@ -387,7 +407,7 @@ def test_a_coding_session_that_waits_for_the_wall_is_queued_like_every_start_and
             terminal.start_on_task(s, tid)
         assert str(e.value).startswith("The wall agents run in is not set up on this computer yet - press Set up on Setup's Agent sandbox step")
         q = s.get_dispatch(tid)
-        assert q and q['State'] == 'retrying' and not q.get('Turn') and tid in sandboxsetup.WAITING
+        assert q and q['State'] == 'retrying' and not q.get('Turn') and general.waits_on(q) == general.WALL
         # ...never dropped: a failed start's own count does not take it (record_failure), and his Set up tries it at once
         assert blackboard.record_failure(s, tid, e.value, 'coding') == s.get_dispatch(tid)
         for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, sandbox.WallError('x'), 'x', turn=None, agent='coding')

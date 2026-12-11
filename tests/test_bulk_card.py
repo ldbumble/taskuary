@@ -3,13 +3,13 @@ all out. E.g. the goal is to go through all issues on a GitHub repo and close al
 show a progress bar in the action card since it can take a long time."). The agent raises many of one act in one call (`items`); they stand
 as ONE card in the line of cards; one press does them all, each by its own road, in the background; the agent hears the run once.
 Invented people and a stand-in GitHub only."""
-import json, threading, time
+import json, re, threading, time
 from types import SimpleNamespace
 from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import bulkcard, card, cardqueue, chatlog, conversation, events, general, github, outbound, proposals, server, taskstate, turnend, verdicts
+from taskuary import bulkcard, card, cardqueue, cardrow, chatlog, conversation, events, general, github, outbound, proposals, server, taskstate, turnend, verdicts
 from taskuary.store import MemoryStore
 from test_agent_toolbox import hdr
 from test_own_ask_no_reply import own_task
@@ -52,6 +52,12 @@ def hears(told, woke=None):
     def wake(st, t, said, actor='owner', heard=None, **k):
         told.append(said); woke is not None and woke.append(said); return (heard and heard('woke')) or 'woke'
     return mock.patch.multiple(general, to_agent=wake), mock.patch.object(events, 'note', lambda st, t, text: told.append(text) or note(st, t, text))
+
+
+def mark(s, key, state):
+    "Bulk card `key`'s run reads `state`, written where the run itself writes it: its card's row (cardrow.run_set)."
+    r = bulkcard.rows(s, key)[0]
+    assert cardrow.run_set(s, r['TaskId'], r['ReviewId'], state), 'its card stands in the chat'
 
 
 def press(s, key, skip=(), told=None, woke=None):
@@ -236,11 +242,10 @@ def test_a_line_he_types_while_it_runs_never_stops_the_run():
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='duplicates', items=[{'number': n} for n in range(1, 11)])
     s._exec("UPDATE review SET CreatedAt='2026-11-16 09:00:00' WHERE Batch=?", (out['batch'],))
-    st = {**bulkcard.state(s, out['batch']), 'key': out['batch'], 'tid': tid, 'state': 'running', 'boot': bulkcard.BOOT}
-    bulkcard._save(s, st)
+    mark(s, out['batch'], 'running')
     general.wait_line(s, tid, 'how many are left?', line_id='l-left')
     assert proposals.written_past(s, tid) == set(), 'a card at work runs on to its end'
-    st['state'] = 'finished'; bulkcard._save(s, st)
+    mark(s, out['batch'], 'finished')
     assert len(proposals.written_past(s, tid)) == 10, 'one that is not running greys as any card does'
 
 
@@ -260,12 +265,11 @@ def test_a_task_whose_card_is_running_reads_at_work_not_waiting_on_him():
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='duplicates', items=[{'number': n} for n in range(1, 11)])
     assert taskstate.state(s, s.get_task(tid)) != 'working', 'before the press the card waits on him'
-    st = {**bulkcard.state(s, out['batch']), 'key': out['batch'], 'tid': tid, 'state': 'running', 'boot': bulkcard.BOOT}
-    bulkcard._save(s, st)
+    mark(s, out['batch'], 'running')
     assert taskstate.state(s, s.get_task(tid)) == 'working', 'his press is at work'
-    st['state'] = 'cancelling'; bulkcard._save(s, st)
+    mark(s, out['batch'], 'cancelling')
     assert taskstate.state(s, s.get_task(tid)) == 'working', 'stopping after the row in hand'
-    st['state'] = 'stopped'; bulkcard._save(s, st)
+    mark(s, out['batch'], 'stopped')
     assert taskstate.state(s, s.get_task(tid)) != 'working', 'what was not run waits on him again'
 
 
@@ -351,7 +355,7 @@ def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
     s._exec("UPDATE review SET CreatedAt='2026-11-16 09:00:00', DraftAt='2026-11-16 09:00:00' WHERE Batch=?", (out['batch'],))
     next_second()                                                       # (a stamp is a whole second: his line comes after the task's mail)
     general.wait_line(s, tid, 'hold off - I want to change the wording', line_id='l-hold')
-    assert len(proposals.written_past(s, tid)) == 5
+    assert sum(proposals.passed(r) for r in bulkcard.rows(s, out['batch'])) == 5, 'set aside in his line\'s own write'
     sent = []
     with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_out', lambda *a, **k: sent.append(1) or {'channel': 'email'}), \
          mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(general, 'to_agent', lambda *a, **k: 'woke'):
@@ -359,7 +363,7 @@ def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
         assert stays(lambda: sent == [])
     assert r.status_code == 409 and 'hold off' in r.json()['detail'], r.json()
     assert sent == [] and bulkcard.state(s, out['batch'])['state'] == 'idle'
-    assert len(proposals.written_past(s, tid)) == 5, 'it stays greyed where it stood'
+    assert sum(proposals.passed(r) for r in bulkcard.rows(s, out['batch'])) == 5, 'it stays greyed where it stood'
 
 
 def test_two_presses_at_once_are_one_run_and_its_agent_hears_it_once():
@@ -368,11 +372,11 @@ def test_two_presses_at_once_are_one_run_and_its_agent_hears_it_once():
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose_email', items=emails(6))
-    sent, told, slow = [], [], bulkcard.running
+    sent, told, slow = [], [], cardrow.run
     def send(*a, **k): time.sleep(0.02); sent.append(k.get('to')); return {'channel': 'email', 'to': k.get('to') or []}      # the sleep is the point: a send takes time, so the two runs overlap
     with mock.patch.object(outbound, 'send_out', send), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), \
          hears(told)[0], hears(told)[1], \
-         mock.patch.object(bulkcard, 'running', lambda *a: (slow(*a), time.sleep(0.05))[0]):      # the sleep is the point: both presses read it before either marks it
+         mock.patch.object(cardrow, 'run', lambda *a: (slow(*a), time.sleep(0.05))[0]):      # the sleep is the point: both presses read it before either marks it
         presses = [threading.Thread(target=bulkcard.run, args=(s, out['batch'])) for _ in range(2)]
         for t in presses: t.start()
         for t in presses: t.join()
@@ -382,22 +386,54 @@ def test_two_presses_at_once_are_one_run_and_its_agent_hears_it_once():
     assert len(told) == 1 and '6 done, 0 failed' in told[0], told
 
 
-def test_a_run_cut_short_by_a_restart_reads_stopped_with_the_rest_waiting_for_his_press():
+def test_a_run_cut_short_by_a_restart_reads_stopped_its_agent_is_told_once_which_went_and_the_next_press_finishes_the_rest():
     """Taskuary restarted with a run under way: its state still read "running", its thread gone with the old process - Stop the rest lit for
     good, the task "at work" with nothing at work, and a press answered with the dead run. Cut short, it reads stopped (the owner's ruling: a
-    turn cut short by a restart is not resumed by itself), and the rest waits for his press."""
+    turn cut short by a restart is not resumed by itself), and the rest waits for his press.
+    AND ITS AGENT HEARS OF IT (design-gaps 6: "80 of 200, stopped", an agent that hears nothing of the 80, then "120 items"): the run lived in
+    a thread and one setting, so startup said nothing and the next press counted from nought. Five letters, the app going down in the third:
+    stopped, ONE event naming the two that went and the three that did not, and his next press sends those three - five of five."""
     s, tid = world()
     with mock.patch.object(server, 'store', s):
-        out = call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='duplicates', items=[{'number': n} for n in range(1, 6)])
-    bulkcard._save(s, {'key': out['batch'], 'tid': tid, 'total': 5, 'done': 2, 'failed': 0, 'left': 0, 'state': 'running', 'rows': {}, 'boot': 'a-process-gone'})
-    assert not bulkcard.running(s, out['batch']) and bulkcard.state(s, out['batch'])['state'] == 'stopped'
-    bulkcard._save(s, {'key': out['batch'], 'tid': tid, 'total': 5, 'done': 2, 'state': 'running', 'rows': {}})
-    assert bulkcard.state(s, out['batch'])['state'] == 'stopped', 'one written before runs were marked: another process too'
-    assert taskstate.state(s, s.get_task(tid)) != 'working', 'nothing is at work on it'
-    gh = GitHub()
-    with mock.patch.object(github.requests, 'patch', gh.patch):
-        st, told = press(s, out['batch'])
-    assert (st['state'], st['done']) == ('finished', 5) and len(gh.closed) == 5 and len(told) == 1
+        out = call(tid, 'propose_email', items=emails(5))
+    key, sent, told, down = out['batch'], [], [], []
+    def send(*a, **k):
+        if len(sent) == 2 and not down:        # ...the app goes down with the third letter in hand, and starts again (terminal's startup: bulkcard.cut)
+            cardrow.reboot(s); down.append(bulkcard.cut(s)); down.append(bulkcard.cut(s))
+            raise ConnectionError('the connection went with the process')
+        sent.append(k.get('to')); return {'channel': 'email', 'to': k.get('to') or []}
+    with mock.patch.object(outbound, 'send_out', send), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
+        press(s, key, told=told)
+        assert down == [1, 0], 'startup finds the one run cut, once'
+        st = bulkcard.state(s, key)
+        assert (st['state'], st['done'], st['total']) == ('stopped', 2, 5) and taskstate.state(s, s.get_task(tid)) != 'working', st
+        [said] = told
+        went, rest = said.split('Did not go')
+        assert all(f'owner{i}@cedar.example' in went for i in (0, 1)) and all(f'owner{i}@cedar.example' in rest for i in (2, 3, 4)), said
+        assert not any(f'owner{i}@cedar.example' in went for i in (2, 3, 4)), 'never one that did not go among those that went'
+        st, told = press(s, key)
+    assert (st['state'], st['done'], st['failed'], st['total']) == ('finished', 5, 0, 5) and len(sent) == 5, 'the next press carries on: three more, five of five'
+    assert len(told) == 1 and '(5 items): 5 done, 0 failed' in told[0], told
+    got = bulkcard.answer(s, [r['ReviewId'] for r in bulkcard.rows(s, key)])
+    assert got['done'] == '5 of 5 done' and [i for i in range(5) if f'owner{i}@cedar.example' in got['results'][i].get('done', '')] == [0, 1, 2, 3, 4], got
+
+
+def test_a_second_press_carries_on_and_the_items_statements_do_not_grow_with_the_card():
+    """THE PRESS IS O(N) (design-gaps 6: the run read its whole state for every item and wrote it whole again - N rows of JSON, N times; and
+    asked what the chat had moved past once a row): what one item costs in statements is the same on a card of 10 and a card of 200."""
+    def per_item(n):
+        s, tid = world()
+        with mock.patch.object(server, 'store', s):
+            out = call(tid, 'propose_email', items=emails(n))
+        seen = []
+        with mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []}), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
+            chatlog.settled(30); s.cx.set_trace_callback(seen.append)
+            try: st, _ = press(s, out['batch'])
+            finally: chatlog.settled(30); s.cx.set_trace_callback(None)
+        assert st['done'] == n, st
+        return len(seen) / n
+    small, big = per_item(10), per_item(200)
+    assert big <= small * 1.1, f'{small:.0f} statements an item on a card of 10, {big:.0f} on a card of 200'
 
 
 def test_a_card_raised_beside_a_bulk_call_is_never_swept_onto_it():
@@ -568,6 +604,22 @@ def test_reading_issues_says_how_to_see_more_and_refuses_a_limit_it_cannot_read(
         assert github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in', 'limit': 'all'})[0].startswith('10 issues')
         try: github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in', 'limit': 'lots'}); raise AssertionError('read')
         except RuntimeError as e: assert 'number of issues' in str(e)
+
+def test_a_long_issue_body_says_its_cut_and_the_call_that_reads_it_whole():
+    "github_issues kept 300 characters of each body and said nothing: a long report read as its first paragraph, and no call read the rest."
+    long = 'Steps to reproduce. ' * 100
+    page = [{'number': 4, 'title': 'Totals drift', 'labels': [], 'comments': 0, 'updated_at': '2026-12-01T10:00:00Z', 'user': {'login': 'user1'},
+             'body': long, 'html_url': f'https://github.example/{REPO}/issues/4'}]
+    asked = []
+    get = lambda url, **k: asked.append(url) or SimpleNamespace(status_code=200, ok=True, text='[]', json=lambda: page if url.endswith('/issues') else page[0])
+    with mock.patch.object(github.requests, 'get', get):
+        _, body = github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in'})
+        said = json.loads(body)['body']
+        assert said.startswith(long.strip()[:300]) and f'cut at 300 of {len(long.strip()):,} characters' in said, said[-200:]
+        call = dict(re.findall(r'(\w+)=(\S+?)\]?(?=\s|$)', said.split('the whole: github_issues with ')[1]))
+        _, one = github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in', **call})
+    assert asked[-1].endswith(f'/repos/{REPO}/issues/4') and json.loads(one)['body'] == long, one[:200]
+
 
 def test_what_is_on_a_repository_is_read_through_the_connection_and_found_by_its_words():
     """The dev walk, 2026-12-10: to count a private repository's branches an agent opened github.com in its browser - not signed in, a 404 -
@@ -825,7 +877,7 @@ CARDS = {      # ...every kind of card an agent raises, by the call that raises 
 def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_every_card_kind_holder_and_road():
     """THE TURN'S STATE IS ONE FACT THE SERVER SENDS (locked rules 3 and 6; the owner's 8-move replay, 2026-12-09: dots and a running clock drawn
     under a card that waited for his press). Whatever card the agent raised and on whatever road its agent runs, while a call waits at it the
-    chat is sent needs-him - no turn at work, no clock - as its turn's row says (turnend.hold): whether the call is held by this process or by
+    chat is sent needs-him - no turn at work, no clock - as its card's row says (cardrow.waiting): whether the call is held by this process or by
     another (the row written, no waiter here - read off this process's threads, it was sent working)."""
     from taskuary import presswait, terminal as term
     for road in ('claude', 'codex', 'opencode'):
@@ -845,7 +897,7 @@ def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_ev
                     else: post()
                     rv = until(lambda: s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
                     assert rv, (road, kind)
-                    if here: assert until(lambda: turnend.at(s, tid) == 'needs_him'), (road, kind, 'its row reads held')
+                    if here: assert until(lambda: chatlog.call_waits(s, tid)), (road, kind, 'its row reads held')
                     else: assert not presswait.holding(at=(s, tid)), 'no call of this process waits at it: its row reads gone'
                     with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):
                         d = chatlog.serve(s, tid)
@@ -905,3 +957,58 @@ def test_five_commands_in_one_call_are_one_card_said_so_and_one_press_runs_them_
         with mock.patch.object(shellgate.serve, 'run', run): st, told = press(s, out['batch'])
     assert ran == [f'git push origin --delete old-{i}' for i in range(5)], 'each line, once, in order'
     assert (st['done'], st['failed'], st['left']) == (4, 1, 0) and len(told) == 1 and '4 done, 1 failed' in told[0], (st, told)
+
+
+def test_a_list_whose_first_row_he_dismissed_keeps_the_rest_lit_through_a_restart():
+    """The invariants run, seed 40: a bulk card, its first row dismissed by itself, then a restart - the rows still waiting were set aside. The
+    card is all its rows (cardrow.members): while one waits it waits, whatever its first row came to, in this process or the next."""
+    s, tid = world()
+    with mock.patch.object(server, "store", s):
+        out = call(tid, "propose_email", items=emails(6))
+        rids = [r["ReviewId"] for r in bulkcard.rows(s, out["batch"])]
+        assert verdicts.decide(s, s.get_review(rids[0]), "reject")["ok"]
+        chatlog.settled(10); cardrow.reboot(s); bulkcard.cut(s); chatlog.advance(s, tid); chatlog.settled(10)
+        d = chatlog.serve(s, tid, "steps")
+    cards = [k for x in d["items"] for k in ([x] if x["kind"] == "card" else x.get("cards") or [])]
+    assert [(k["what"], k["status"], k["n"]) for k in cards] == [("batch", "pending", 6)], "the one card, still waiting"
+    assert [s.get_review(r)["Status"] for r in rids[1:]] == ["pending"] * 5 and not proposals.written_past(s, tid), "none of the rest was set aside"
+    views = card.view_set(s, bulkcard.rows(s, out["batch"]))["rows"]
+    assert [views[r]["state"] for r in rids[1:]] == ["pending"] * 5, "each still lit"
+    assert (cardrow.waiting(s, tid) or {}).get("Key") == f"r:{rids[0]}", "and it is the card that waits on him"
+
+
+def test_his_dismiss_on_a_bulk_card_settles_every_row_as_his_no_sends_nothing_and_answers_the_held_call_once():
+    """A replay: ten emails as one bulk card drew one press, 'Send 10 emails', and no Dismiss - he could not say no, and the call waited at the
+    card for good (a dead end; locked rule 3: a card is settled pressed, dismissed or passed by). His Dismiss on it is a single card's Dismiss
+    for every row that waits (verdicts.decide 'reject'): nothing runs, nothing is sent, the call held at it answered once with his no, as his;
+    nobody woken. A second press does nothing; no agent can reach the route."""
+    from taskuary import guard, presswait, terminal as term
+    s, tid = world()
+    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='claude')
+    got, woken, sent = {}, [], []
+    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(presswait, 'HOLD_MAX', None), \
+            mock.patch.object(general, 'to_agent', lambda *a, **k: woken.append(a) or 'woke'), \
+            mock.patch.object(outbound, 'send_out', lambda *a, **k: sent.append(k) or {'channel': 'email', 'to': k.get('to') or []}):
+        t = threading.Thread(target=lambda: got.update(call(tid, 'propose_email', items=emails(10))), daemon=True); t.start()
+        rows = until(lambda: (r := s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))) and len(r) == 10 and r)
+        key = rows[0]['Batch']
+        assert until(lambda: presswait.holding(rows[0]['ReviewId'])) and t.is_alive(), 'the call waits at the card'
+        r1 = c.post(f'/api/reviews/batch/{key}/dismiss'); assert r1.status_code == 200, r1.text
+        t.join(10)
+        assert not t.is_alive(), 'his no answers the held call'
+        assert [r['Status'] for r in bulkcard.rows(s, key)] == ['rejected'] * 10 and not sent, 'every row dismissed, nothing sent'
+        assert not got.get('done') and '10 of 10 not done' in got['not_done'] and len(got['results']) == 10, got
+        assert all(x['next'] == bulkcard.HIS_NO for x in got['results']), 'each item his no, as his'
+        assert woken == [] and not presswait.holding(at=(s, tid)), 'nobody is woken'
+        before = s._rows("SELECT ReviewId, Status, DecidedAt FROM review WHERE Batch=?", (key,))
+        r2 = c.post(f'/api/reviews/batch/{key}/dismiss'); assert r2.status_code == 200, r2.text
+        assert s._rows("SELECT ReviewId, Status, DecidedAt FROM review WHERE Batch=?", (key,)) == before and woken == [], 'a second press does nothing'
+    assert guard.denied('POST', f'/api/reviews/batch/{key}/dismiss'), "his Dismiss is the owner's alone - never an agent's door"
+
+
+def test_a_bulk_card_dismissed_while_its_run_is_at_work_does_nothing():
+    s, tid = world()
+    with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=emails(3))
+    mark(s, out['batch'], cardrow.RUNNING)
+    bulkcard.dismiss(s, out['batch'])
+    assert [r['Status'] for r in bulkcard.rows(s, out['batch'])] == ['pending'] * 3, 'Stop is the press while it runs; Dismiss is not drawn'

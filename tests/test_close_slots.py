@@ -165,7 +165,7 @@ def test_a_new_inbound_message_does_not_block_a_slot(s):
 def test_a_finished_run_with_slots_open_waits_instead_of_closing(s):
     tid = typed(s, FOUR[:2]); draft(s, tid, 0)
     prev, wrapup.REFRESH = wrapup.REFRESH, None
-    try: wrapup.finish(s, tid, {'summary': 'checked', 'outcome': 'did_work'})
+    try: wrapup.finish(s, tid)
     finally: wrapup.REFRESH = prev
     assert s.get_task(tid)['Status'] == 'waiting'
     assert [r['Status'] for r in s._rows('SELECT Status FROM review WHERE TaskId=?', (tid,))] == ['pending']
@@ -258,13 +258,6 @@ def test_a_chats_checklist_names_the_slot_and_a_coding_sessions_the_command(s):
     assert f'slot {sid} - drafted' in s.checklist_markdown(tid, ids=True, shell=False)
 
 
-
-
-def test_the_chat_block_is_read_and_taken_out():
-    text, found = selfclose.draft_markers('Done.\n[[TASKUARY-DRAFT to=paula@northwind.example subject="Tab 1"]]Tab 1 is fine.[[/TASKUARY-DRAFT]]')
-    assert text == 'Done.' and found == [({'to': 'paula@northwind.example', 'subject': 'Tab 1'}, 'Tab 1 is fine.')]
-
-
 def test_the_endpoint_files_the_draft_on_the_sessions_own_task(s):
     from fastapi.testclient import TestClient
     from taskuary import server
@@ -285,7 +278,8 @@ def test_a_session_never_files_its_letter_as_the_owners_own(s):
     post = lambda **b: TestClient(server.app).post('/api/agent/draft', json={'task_id': tid, 'to': 'paula@northwind.example', **b}, headers=mine).json()
     with mock.patch.object(server, 'store', s):
         blank = post(text='Paula, please wire it to [ACCOUNT] today.', agent='owner')
-        assert not blank.get('ok') and not s._rows("SELECT 1 FROM review WHERE TaskId=?", (tid,)), 'a blank left to fill is no letter, whoever it says wrote it'
+        assert 'blank to fill: [ACCOUNT]' in s.get_review(blank['review_id'])['Reason'], 'an agent\'s checks run on it, whoever it says wrote it'
+        s.decide_review(blank['review_id'], 'rejected', None, 'owner')
         for who in ('owner', 'Owner', ' owner ', 'routine'):
             out = post(text='Paula, tab 1 is fine as it stands.', agent=who)
             rv = s.get_review(out['review_id'])
@@ -534,11 +528,10 @@ def test_a_slot_is_never_rewritten_into_a_reply_and_sends_the_words_shown(s):
     rid = slots.draft(s, tid, 'Tab 1 is fine.', to='paula@northwind.example')['review_id']
     later_inbound(s, tid)
     c, p = api(s)
-    with p, mock.patch('taskuary.server._refresh_chat_context', return_value={}), mock.patch('taskuary.responder.draft_for_review') as rewrite, \
-         mock.patch('taskuary.outbound.send_out', return_value=SENT) as sent, mock.patch.object(outbound, 'send_block', return_value=''), \
+    with p, mock.patch('taskuary.server._refresh_chat_context', return_value={}), mock.patch('taskuary.outbound.send_out', return_value=SENT) as sent, mock.patch.object(outbound, 'send_block', return_value=''), \
          mock.patch('taskuary.learning.learn_from'):
         out = c.post(f'/api/reviews/{rid}/decide', json={'verb': 'approve'}).json()
-    assert out.get('ok') and not rewrite.called and sent.called and s.get_review(rid)['DraftText'] == 'Tab 1 is fine.'
+    assert out.get('ok') and sent.called and s.get_review(rid)['DraftText'] == 'Tab 1 is fine.'
 
 
 
@@ -743,9 +736,9 @@ def _finish_with_a_written_email(s, written=None):
     prev, wrapup.REFRESH = wrapup.REFRESH, None
     try:
         with mock.patch.object(wrapup, 'raise_reply') as raised:
-            if written is None: wrapup.finish(s, tid, {'summary': 'handed it to Gail', 'outcome': 'did_work'})
+            if written is None: wrapup.finish(s, tid)
             else:
-                with mock.patch.object(slots, 'written', return_value=written): wrapup.finish(s, tid, {'summary': 'x', 'outcome': 'did_work'})
+                with mock.patch.object(slots, 'written', return_value=written): wrapup.finish(s, tid)
     finally: wrapup.REFRESH = prev
     return tid, raised
 
@@ -846,12 +839,14 @@ def test_an_address_he_gave_in_his_memory_is_no_guess(s):
     assert out['ok'], out
 
 
-def test_an_address_made_from_a_name_whose_person_writes_from_another_is_refused_with_theirs(s):
+def test_an_address_made_from_a_name_whose_person_writes_from_another_is_a_marked_guess_with_theirs_on_the_card(s):
     """Walk 5, 2026-11-22: the agent put gail.moreno@ on a Send card 20 seconds after Gail wrote from gail@ - it called it a guess in its answer
-    and passed none as guessed. Her own address is the one to use; someone new at the company is still drafted to."""
+    and passed none as guessed. It was then refused; now the card stands, the address marked a guess and her own address said on it."""
     tid = typed(s, FOUR[:1])
     s.add_message({'TaskId': tid, 'ExternalId': 'g-w5', 'Channel': 'email', 'Subject': 'Budget', 'FromName': 'Gail Moreno',
                    'FromEmail': 'gail@northwind.example', 'SentAt': '2026-11-22 08:00:00', 'BodyText': 'Can you send the total?', 'Status': 'routed'})
     out = slots.draft(s, tid, 'Hi Gail - 34.75 hours.', to='gail.moreno@northwind.example')
-    assert out['ok'] is False and 'gail@northwind.example' in out['why']
+    why = s.get_review(out['review_id'])['Reason']
+    assert out['ok'] and out['on_card'] == ['Gail Moreno writes from gail@northwind.example'], out
+    assert 'guessed, check before Send: gail.moreno@northwind.example' in why and why.endswith('Gail Moreno writes from gail@northwind.example')
     assert slots.draft(s, tid, 'Hi Omar - welcome aboard.', to='omar.keller@northwind.example')['ok'] is True

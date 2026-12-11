@@ -24,7 +24,8 @@ class Brain:
         try:
             while self.delay and n > self.let and time.time() < end: time.sleep(0.02)      # the sleep is the point: a brain at work until let go
         finally: self.inside -= 1
-        return self.said.get(n, f'Answer {n}.')
+        said = self.said.get(n, f'Answer {n}.')
+        return said() if callable(said) else said         # ...a callable: its tool calls made as it answers, then its words
     def go(self): self.let = len(self.calls)
 
 
@@ -180,7 +181,8 @@ class TheList(unittest.TestCase):
         steered = []
         with mock.patch.object(clipool, 'steerable', return_value=True), \
              mock.patch.object(clipool, 'steer', lambda key, said: steered.append(clipool._look(said)) or clipool._took(said) or True):
-            go = threading.Thread(target=ingest._pass_general, args=(self.s, self.tid, {'message_id': mid, 'from_name': 'Omar Keller'}), daemon=True); go.start()
+            # ...by the one road into its agent (general.to_agent): told, into the turn at work
+            go = threading.Thread(target=lambda: self.assertEqual(general.to_agent(self.s, self.tid, '', 'router', event=True), 'told'), daemon=True); go.start()
             self.assertTrue(until(lambda: steered and conversation.heard(self.s, self.tid, 'mail', [mid]), 10), 'his message went into the turn at work')
             self.assertIn('refund or credit?', steered[0]); self.assertIn('Omar Keller', steered[0])
             self.assertTrue(getattr(general.session_for(self.tid), 'busy', False), 'heard while the turn still works, not after it')
@@ -253,9 +255,11 @@ class TheList(unittest.TestCase):
         p = mock.patch.object(general, 'start_session', picked_up); p.start(); self.addCleanup(p.stop)
         next_second()
         mids = [self.mail('ALPHA, the first mail of the poll.'), self.mail('BRAVO, the second mail of the poll.')]
-        ingest._continue_general(self.s, self.tid, ingest._from_row(self.s.get_message(mids[0]), self.s), mids[0]); self.rest()
+        n = len(self.brain.calls)
+        self.assertEqual(general.to_agent(self.s, self.tid, '', 'router', event=True), 'woke')          # the one road: its conversation carried on
+        self.assertTrue(until(lambda: len(self.brain.calls) > n, 10)); self.rest()
         turn = self.brain.calls[-1]
-        self.assertEqual(turn.count('BRAVO'), 1, 'the mail beside the one the turn carries is said once')
+        self.assertEqual((turn.count('ALPHA'), turn.count('BRAVO')), (1, 1), 'each mail of the poll is said once, in one turn')
         self.assertTrue(conversation.heard(self.s, self.tid, 'mail', mids))
 
     def test_a_mail_delayed_in_delivery_enters_after_the_line_typed_before_it_came(self):
@@ -609,14 +613,6 @@ class TheList(unittest.TestCase):
         steps = conversation.acp_steps([said('I searched by name '), upd, said('and did not find one.')])
         self.assertEqual([s['text'] for s in steps if s['k'] == 'said'], ['I searched by name and did not find one.'])
 
-    def test_one_cleaner_reads_every_turn_the_owner_sees(self):
-        """The agent audit, 2026-11-22: clean left a done line, a show and a tick line and a whole reply block on screen - a coding turn's steps
-        drew "[[TASKUARY-DONE]] Fixed the build" and the letter above its card - and wiped a question written on its marker's own line."""
-        t = ('[[TASKUARY-DONE]] Fixed the build\n[[TASKUARY-SHOW: C:/x/chart.png]]\n[[TASKUARY-TICK: 3]]\nHere it is.\n'
-             '[[TASKUARY-REPLY]]Hi Ray - done.[[/TASKUARY-REPLY]]\nWhich branch?\n[[TASKUARY-ASK]]')
-        self.assertEqual(conversation.clean(t), 'Here it is.\nHi Ray - done.\nWhich branch?')     # ...a reply block's letter is its words (2026-12-10)
-        self.assertEqual(conversation.clean('[[TASKUARY-ASK]] Which day? | Mon | Tue'), 'Which day?', 'its choices are its buttons, not its words')
-
     def test_a_models_own_citation_markers_never_reach_his_screen(self):
         """His live app, 2026-12-04: a Codex turn's answer read "...the subreddit's rules citeturn168469view0" - the provider's citation marker,
         its private-use brackets dropped by the screen. Every form is cut by its syntax wherever the agent's words are filed: closed, several refs
@@ -850,22 +846,6 @@ class TheList(unittest.TestCase):
             self.assertTrue(conversation.unwritten({'Kind': 'draft', 'Status': 'pending', 'DraftText': '  ', **said}), said)
         self.assertFalse(conversation.unwritten({'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Friday works. Alex'}))
 
-    @mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
-    def test_a_missing_fact_is_one_question_with_no_empty_reply_card_under_it(self):
-        """Recorded on the real CLI, 2026-11-15: a sender asked for the owner's car plate. The agent could not find it and asked - and under
-        its question stood the reply card it could not write yet, captioned with the same question, an empty box over a greyed Send. The
-        owner's rule: a missing fact is ONE question in the task. While the agent waits on his answer its unwritten reply is not drawn; his
-        answer's turn writes it, and then it is a card."""
-        self.brain.said[1] = 'The plate is nowhere in your mail.\n\n[[TASKUARY-ASK]] What is the plate number of the car you will bring?'
-        self.say('Have a look.', 'l-one'); self.rest()
-        rid = self.s.add_review({'TaskId': self.tid, 'MessageId': self.s.list_messages(self.tid)[0]['MessageId'], 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage',
-                                 'Reason': 'needs a reply: a question for you'})
-        cards = lambda got: [c['review'] for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
-        got = self.list()
-        self.assertTrue(got['asking'] and got['asking'].get('said'), got['asking'])
-        self.assertEqual(cards(got), [], 'the question is the one thing asked: no empty reply card under it')
-        self.assertTrue(self.s.get_review(rid)['Status'] == 'pending' and not self.s.get_review(rid).get('DraftNeeds'))   # ...owed still, and nothing written on it
-
     def test_a_reply_card_he_writes_past_greys_in_its_place_at_once_and_the_new_turns_card_comes_when_it_ends(self):
         """The owner's live task on 0.3.11.50, 2026-11-12 ("it shows ... on top of new prompt and action card is not greyed out ... the email
         from prior prompt disappears. I thought we keep it but grey out buttons right away"; and "it should finish thinking and last thing
@@ -886,7 +866,8 @@ class TheList(unittest.TestCase):
         self.at_work()
         rid2 = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, Leeds it is. Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']
         got = self.list()
-        self.assertEqual(([c['review'] for c in got['items'][-1]['cards']], got['working']), ([rid2], True))           # drawn at once, where it was raised (2026-12-01)
+        self.assertEqual(([c['review'] for c in got['items'][-1]['cards']], got['working']), ([rid2], False))          # drawn at once, where it was raised (2026-12-01) -
+        # ...and the chat says it needs him: a card waits, before a turn at work (rule 6 in its order; the owner, 2026-12-10: "yes if card waits it needs you")
         self.brain.delay = 0; self.rest()
         got = self.list()
         self.assertEqual([x['id'] for x in got['items']][:len(ids)], ids)                                             # nothing drawn moved
@@ -1096,14 +1077,19 @@ class TheList(unittest.TestCase):
         self.brain.delay = 0
         self.assertTrue(concierge.close_task(self.s, self.tid, 'owner'))
         shut = next(x['id'] for x in self.list()['items'] if x.get('closes'))                 # drawn: "You marked it done"
+        self.assertTrue(until(lambda: not any(x.name == f'line-{self.tid}' for x in threading.enumerate())))          # ...the stopped turn has let go
         self.s.update_task(self.tid, {'Status': 'open'}, 'router')                  # ...a question reopened it
         mid = self.mail('One more - which of the two has parking?')
         busy = SimpleNamespace(busy=True, trace=[], sid='s-new', last=0, alive=True)
-        with mock.patch.object(general, 'working', return_value=True), mock.patch.object(general, 'session_for', return_value=busy):
+        turnend.start(self.s, self.tid)                                             # ...and its agent's start is in flight, as the mail's own road begins it (ingest)
+        with mock.patch.object(general, 'session_for', return_value=busy):
             got = self.list()
         ids = [x['id'] for x in got['items']]
         self.assertFalse([x['id'] for x in got['items'][:ids.index(shut)] if x.get('state') in ('working', 'starting')], self.kinds(got))
-        self.assertGreater(ids.index(f'm:{mid}'), ids.index(shut), self.kinds(got))      # ...the turn it begins is written under it at its hand-over (hear)
+        self.assertEqual((got['working'], got['items'][-1].get('state')), (True, 'starting'), self.kinds(got))         # ...at work under his close, the last thing
+        conversation.hear(self.s, self.tid, turn=True)
+        ids = [x['id'] for x in self.list()['items']]
+        self.assertGreater(ids.index(f'm:{mid}'), ids.index(shut), ids)                  # ...and what came in is under his close once that turn has it (hear)
 
     def test_what_was_drawn_keeps_its_place_through_any_read(self):
         """The chat only grows at its foot (`shown`): an item's place is the one it was first served in - an answer filed late for a turn
@@ -1420,10 +1406,12 @@ class TheList(unittest.TestCase):
         from taskuary import ingest, server
         start = general.start_session
         with mock.patch.object(server, 'store', self.s), mock.patch.object(general, 'start_session', lambda st, t, *a, **k: start(st, t)), \
-             mock.patch.object(ingest, '_spawn', lambda f, *a, **k: f(*a, **k)) if inline else nullcontext(), mock.patch.object(ingest, 'PASS_GATHER', 0):
+             mock.patch.object(ingest, '_spawn', lambda f, *a, **k: f(*a, **k)) if inline else nullcontext():
             r = TestClient(server.app).post(f'/api/tasks/{tid}/trust')
             self.assertEqual(r.status_code, 200, r.text)
             if then: self.assertTrue(until(then), self.kinds())
+            # ...the turn its hand-over began runs on a thread of its own (general.to_agent): through before the process boundary is back
+            elif inline: self.assertTrue(until(lambda: not general.starting(self.s, tid) and not getattr(general.session_for(tid), 'busy', False), 20), self.kinds())
         return r.json()
 
     def _ended(self, tid, words, n):
@@ -1557,33 +1545,6 @@ class TheList(unittest.TestCase):
         # ...one the turn did not say - a sign-in it waits on, a step handed over - is the page's own line still
         with mock.patch('taskuary.taskstate.asking', return_value={**ask, 'text': 'Sign in to the portal to continue', 'ask': 'signin'}): self.assertNotIn('said', self.list()['asking'])
 
-    @mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
-    def test_an_open_question_stands_in_the_turn_that_asked_it_and_never_follows_the_chat_s_foot(self):
-        """Recorded on the real CLI, 2026-11-13: the agent asked which city, the sender wrote again, and the turn that mail woke answered
-        without asking again. The question - still open, nobody had answered - was drawn a second time under the new turn, as a line of
-        the chat's foot, and again under the next: an item pinned at the bottom that left the turn it had stood under. The list names the
-        turn that asked (`turn`), whose words hold it (`said`): the page draws it there, once."""
-        self.brain.said[1] = 'I could not find where the offsite is.\n\n[[TASKUARY-ASK]] Which city should the offsite be in?'
-        self.brain.said[2] = 'Noted: parking for 15 cars. I still need the city before I can name venues.'
-        self.say('Suggest two.'); self.rest()
-        got = self.list(); asked = next(x for x in got['items'] if x['kind'] == 'turn')
-        self.assertEqual((got['asking']['turn'], got['asking'].get('said')), (asked['id'], True), got['asking'])
-        next_second()
-        self.say('One more thing - it needs parking for 15 cars.', wait=True); self.rest()
-        with mock.patch('taskuary.taskstate.asking', return_value={k: v for k, v in got['asking'].items() if k not in ('turn', 'said')}): now = self.list()
-        turns = [x for x in now['items'] if x['kind'] == 'turn']
-        self.assertEqual(len(turns), 2, self.kinds(now))
-        self.assertEqual((now['asking']['turn'], now['asking'].get('said')), (asked['id'], True), now['asking'])       # where it was asked, not the newest
-        # ...and one no turn's words hold (a CLI's own question tool, a step handed over) is still placed in the turn it was raised in
-        with mock.patch('taskuary.taskstate.asking', return_value={**got['asking'], 'text': 'Pick one', 'choices': ['Mill', 'Quay'], 'turn': None, 'said': None}): tool = self.list()['asking']
-        self.assertEqual((tool['turn'], tool.get('said')), (asked['id'], None), tool)
-
-    def test_the_agents_markers_never_reach_the_list(self):
-        block = f'[[TASKUARY-SUMMARY]]{{"about": "", "did": "Looked at both.", "on_you": []}}'
-        self.assertEqual(conversation.clean(f'Both are free in March.\n\n{block}[[/TASKUARY-SUMMARY]]'), 'Both are free in March.')
-        self.assertEqual(conversation.clean(f'Both are free in March.\n\n{block}'), 'Both are free in March.')       # an opening marker with no close
-        self.assertEqual(conversation.clean(block), 'Looked at both.')                                               # only the block: its own sentence, once
-
 
 
 
@@ -1591,10 +1552,6 @@ class TheCodingRoadsSignInTests(unittest.TestCase):
     """The recorded coding walk, 2026-11-12 (invented people): a coding agent ended its turn asking to be signed in. Its words drew the bare
     "[[TASKUARY-SIGNIN: ...]]" marker in the chat, and its CLI kept the turn open behind the browser it had started, so the chat read "working
     15m" over the sign-in ask."""
-    def test_no_app_marker_reaches_the_chat(self):
-        said = "Payworth is on its sign-in page.\n[[TASKUARY-SIGNIN: payworth.example]]"
-        self.assertEqual(conversation.clean(said), 'Payworth is on its sign-in page.')
-        self.assertEqual(conversation.clean("Your turn on the page.\n[[TASKUARY-YOURTURN: pick the date]]"), 'Your turn on the page.')
 
     def test_a_turn_that_waits_on_his_sign_in_is_not_at_work(self):
         from taskuary import workerstate as ws

@@ -255,4 +255,13 @@ test("a row stands only while it still completes what he typed on, like any comp
   assert.equal(fits(gail, "tell gail x"), false);
   assert.deepEqual(standing([mail, near], "emx", 3), [near]);
   assert.deepEqual(standing([mail], "   ", 3), []);
+  // ...the start of any word of its name, never mid-word (the owner, 2026-12-11: chips that "don't make sense")
+  const teams = { kind: "action", id: "chat:teams", label: "Message on Microsoft Teams", match: "tea", span: [9, 12] };
+  assert.equal(fits(teams, "check on team"), true);
+  assert.equal(fits(teams, "check on teax"), false);
+  assert.equal(fits({ ...teams, label: "Steam" }, "check on team"), false);
+  // ...and a row an earlier word found never stays once he types on: the list asked at 'the' is not the list at 'the fin'
+  const bill = { kind: "action", id: "quickbooks:quickbooks_bill", label: "Enter the bill on QuickBooks", match: "the", span: [5, 8] };
+  assert.deepEqual(standing([bill], "pull the", 8), [bill]);
+  assert.deepEqual(standing([bill], "pull the fin", 12), []);
 });

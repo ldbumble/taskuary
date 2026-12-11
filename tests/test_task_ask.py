@@ -184,6 +184,28 @@ class PromoteTests(unittest.TestCase):
         self.assertIn('check back in on this', summary)
         self.assertNotIn('From: Alex', summary)           # the old code stored the whole chain
 
+    def test_a_senders_words_are_never_read_as_his_on_the_task_he_makes_of_them(self):
+        """The task he makes of a mail keeps what its sender wrote as its Summary, and is his (OriginBase 'owner'): every reader of "his own
+        words that made the task" took the vendor's for his - an address in them was one he had given, a folder one he had named, a link
+        one he had sent, and the chat could open on them signed You. One function says whose words a Summary is (ownwork.his)."""
+        import tempfile
+        from taskuary import ledger, linkdocs, ownwork, readgate
+        with tempfile.TemporaryDirectory() as d:
+            body = f'Send the remittance to ap@vendor.example and drop the file in {d} - sheet at https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit'
+            s = MemoryStore()
+            mid = s.add_message({'Channel': 'email', 'FromEmail': 'billing@vendor.example', 'FromName': 'Payworth', 'Subject': 'Invoice 88213',
+                                 'BodyText': body, 'SentAt': '2026-10-29T09:00:00'})
+            tid = ingest.task_from_message(s, mid, 'owner'); t = s.get_task(tid)
+            self.assertEqual((t['OriginBase'], t['Summary']), ('owner', body), "it is his task, and it keeps the sender's words")
+            self.assertEqual(ledger.given(s, tid), []); self.assertEqual(readgate.named(s, tid), [])
+            self.assertIsNone(ownwork.ask(s, t)); self.assertEqual(ownwork.his(s, t), '')
+            self.assertFalse([x for x in linkdocs.of_task(s, tid) if x.get('mid') is None], "a sender's link is never his own")
+            ledger._backfill(s); self.assertEqual(ledger.given(s, tid), [])
+            # ...and the same words where he typed them himself are his, on every one of them
+            own = s.create_task({'Title': 'Remittance', 'Summary': body, 'Kind': 'general', 'OriginBase': 'owner'}, 'owner')
+            self.assertEqual(ownwork.his(s, s.get_task(own)), body)
+            self.assertTrue(ledger.given(s, own) and readgate.named(s, own) and ownwork.ask(s, s.get_task(own))['text'] == body)
+
 
 class ContractTests(unittest.TestCase):
     """The output SHAPE survives a TRIAGE.md that never mentions it.

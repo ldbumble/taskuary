@@ -286,35 +286,13 @@ def cand(tid=None, mid=None, conv='conv-1', kind='followup'):
     return {'key': f'{kind}:{conv}', 'kind': kind, 'facts': 'x', 'text': 'follow up?', 'action': {'type': kind, 'mid': mid, 'tid': tid}}
 
 
-def test_a_candidate_on_a_task_told_an_hour_ago_is_dropped_and_25h_later_comes_back(s):
-    tid = made(s); s.update_task(tid, {'Status': 'done'}, 'coding')       # closed: only the window holds it back now
-    s._exec('UPDATE task SET AskedTold=?, AskedToldAt=?, ClosedAt=? WHERE TaskId=?', ('finished', hours_ago(1), hours_ago(30), tid))
-    assert asks.not_just_said(s, [cand(tid=tid)], 24) == []
-    s._exec('UPDATE task SET AskedToldAt=? WHERE TaskId=?', (hours_ago(25), tid))
-    assert len(asks.not_just_said(s, [cand(tid=tid)], 24)) == 1
-
-
-def test_a_candidate_whose_person_just_got_an_email_from_a_task_is_dropped(s):
-    tid = made(s)
-    mid = s.add_message({'ExternalId': 'in-p', 'ConversationId': 'conv-p', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
-                         'FromName': 'Paula Vance', 'FromEmail': 'paula@northwind.example', 'Subject': 'Tabs', 'BodyText': 'Any news?',
-                         'SentAt': hours_ago(30), 'Status': 'routed'})
-    rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'approved', 'DraftText': 'Tab 1 is fine.',
-                        'Deliver': json.dumps({'channel': 'email', 'to': ['paula@northwind.example'], 'subject': 'Tab 1'})})
-    s._exec("UPDATE review SET DeliveryState='sent', DecidedAt=? WHERE ReviewId=?", (hours_ago(1), rid))
-    assert asks.not_just_said(s, [cand(mid=mid, conv='conv-p')], 24) == []
-
-
-def test_an_untouched_candidate_comes_through(s):
-    assert len(asks.not_just_said(s, [cand(conv='conv-z')], 24)) == 1
-
-
-def test_the_advisor_drops_them_before_the_model_sees_them(s):
+def test_a_candidate_a_task_just_told_reaches_the_model_beside_what_the_task_said(s):
+    # one road: told_lines tells the Advisor's model what a task already said; no code drops the candidate before it reads it
     from taskuary import assistant
-    tid = made(s)
+    tid = made(s, 'Check the four tabs'); s._exec('UPDATE task SET AskedTold=?, AskedToldAt=? WHERE TaskId=?', ('finished', hours_ago(1), tid))
     with mock.patch.object(assistant, '_asks_and_promises', return_value=[cand(tid=tid), cand(conv='conv-z')]):
         out = assistant.candidates(s, {'producers': (), 'cold_d': 3, 'followup_h': 24})
-    assert [c['key'] for c in out] == ['followup:conv-z']
+    assert [c['key'] for c in out] == ['followup:conv-1', 'followup:conv-z'] and 'Check the four tabs' in asks.told_lines(s)
 
 
 def test_already_said_carries_what_tasks_told_the_owner(s):
@@ -384,14 +362,6 @@ def test_the_desktop_chat_hears_nothing_in_the_background(s):
     # a reply, a due day, a nudge: the rail, the task's note and the Advisor say it - a line here landed above the morning card
     tid = made(s)
     assert asks._say(s, s.get_task(tid), 'TQ-0001 is back on your rail.', via='desktop') and dock_lines(s) == []
-
-
-def test_the_advisor_skips_threads_tied_to_an_open_ask(s):
-    tid = made(s)
-    mid = s.add_message({'TaskId': tid, 'ExternalId': 'in-o', 'ConversationId': 'conv-o', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
-                         'FromName': 'Ray Colton', 'FromEmail': 'ray@northwind.example', 'Subject': 'Tabs', 'BodyText': 'x',
-                         'SentAt': hours_ago(72), 'Status': 'routed'})
-    assert asks.not_just_said(s, [cand(mid=mid, conv='conv-o')], 24) == []
 
 
 def test_told_lines_carry_the_agents_summary(s):

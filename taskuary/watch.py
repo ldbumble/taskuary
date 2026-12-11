@@ -58,9 +58,9 @@ def watch(store, tid: int, actor: str = 'owner') -> dict:
     return {'taskId': tid, 'watching': True, 'quietDays': QUIET_DAYS}
 
 
-def stop(store, tid, actor: str = 'owner') -> bool:
-    """The owner pressed a move on it: the watch, and why it came back, are over. True when there was one to end."""
-    t = store.get_task(int(tid)) if tid else None
+def stop(store, tid, actor: str = 'owner', task: dict | None = None) -> bool:
+    """The owner pressed a move on it: the watch, and why it came back, are over. True when there was one to end. `task`: its row, as the caller just read it."""
+    t = task or (store.get_task(int(tid)) if tid else None)
     if not t or not (t.get('WatchedAt') or t.get('WatchBack')): return False
     store.update_task(int(tid), {'WatchedAt': '', 'WatchBack': ''}, actor)
     store.audit('task', int(tid), 'unwatch', actor)

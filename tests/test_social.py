@@ -477,18 +477,14 @@ class RedditAndXAreWired(unittest.TestCase):
         for t in ('linkedin_post', 'x_post'): proposals.queue(s, tid, {'action': 'run_tool', 'type': t, 'text': 'Q3 is in.'})
         self.assertEqual(cardqueue.what(s, cardqueue.state(s, tid)['units'][1]), 'post to X')
 
-    def test_a_post_he_dismissed_raised_again_is_his_no_not_a_second_card(self):
-        # the roads audit, 2026-11-19 (#7): a post, a payment, an email stay cards, but they ask the one rule the shell's, the browser's and
-        # the desktop's gates do (gate.decide) - the same card raised again after his Dismiss, with no word from him since, is his no
+    def test_a_post_he_dismissed_raised_again_is_a_new_card(self):
+        # his no is told to the agent once, as his (locked rule 3): the same post raised again is a new card he may dismiss again
         from taskuary import proposals, verdicts
         s = MemoryStore(); tid = Factory(s).task(title='Post the Q3 headline')
         p = {'action': 'run_tool', 'type': 'x_post', 'text': 'Q3 is in.'}
         q = proposals.queue(s, tid, dict(p))
         self.assertTrue(verdicts.decide(s, s.get_review(q['reviewId']), 'reject')['ok'])
-        miss = []
-        self.assertIsNone(proposals.queue(s, tid, dict(p), refused=miss))
-        self.assertIn('The owner dismissed this same step', miss[0])
-        self.assertTrue(proposals.queue(s, tid, {**p, 'text': 'Q3 is in - up 12%.'}), 'a changed post is another step, put to him')
+        self.assertTrue(proposals.queue(s, tid, dict(p)))
 
     def test_the_saved_card_reaches_the_executor_and_no_body_can_bring_its_own(self):
         from taskuary.reports import query_only

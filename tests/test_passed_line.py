@@ -69,11 +69,11 @@ class TypedLineLandsTests(unittest.TestCase):
 
     def test_say_to_task_files_the_outcome_it_saw(self):
         s = MemoryStore(); tid = s.create_task({'Title': 't', 'Kind': 'coding', 'Status': 'in_progress'}, 't')
-        for takes, said in (((1,), "Passed Gail Moreno's new message to the agent (typed into the live session)."),
+        for takes, said in (((1,), "Gail Moreno's answer was typed into the live session."),
                             ((), 'never took it, so it was cleared out of its box. It waits for you.')):
             tui, before = BusyTui(tid, takes), len(s.list_comments(tid))
             with mock.patch.dict(terminal.SESSIONS, {'tui1': tui}, clear=True), mock.patch.object(terminal, 'queue_codex', return_value=False):
-                self.assertTrue(terminal.say_to_task(s, tid, {'FromName': 'Gail Moreno', 'Channel': 'email', 'BodyText': 'Price site two.'}, new=True))
+                self.assertTrue(terminal.say_to_task(s, tid, {'FromName': 'Gail Moreno', 'Channel': 'email', 'BodyText': 'Price site two.'}))
                 self.assertTrue(until(lambda: len(s.list_comments(tid)) > before))
             self.assertIn(said, s.list_comments(tid)[-1]['Body'])
 
@@ -81,9 +81,9 @@ class TypedLineLandsTests(unittest.TestCase):
         s = MemoryStore(); tid = s.create_task({'Title': 't', 'Kind': 'coding', 'Status': 'in_progress'}, 't')
         with mock.patch.dict(terminal.SESSIONS, {'tui1': BusyTui(tid)}, clear=True), mock.patch.object(terminal, 'queue_codex', return_value=True), \
              mock.patch.object(terminal, 'type_into') as typed:
-            terminal.say_to_task(s, tid, {'FromName': 'Gail Moreno', 'BodyText': 'Price site two.'}, new=True)
+            terminal.say_to_task(s, tid, {'FromName': 'Gail Moreno', 'BodyText': 'Price site two.'})
         typed.assert_not_called()
-        self.assertIn('(queued for the live session)', s.list_comments(tid)[-1]['Body'])
+        self.assertIn('queued for the live session', s.list_comments(tid)[-1]['Body'])
 
 
 SIGNED = 'Gail Moreno\nAccounts lead\nPhone: 555-0100\ngail@vendor.example'
@@ -99,7 +99,7 @@ class NewWordsOnlyTests(unittest.TestCase):
         typed = []
         with mock.patch.dict(terminal.SESSIONS, {'p1': BusyTui(tid)}, clear=True), \
              mock.patch.object(terminal, 'tell', side_effect=lambda t, x, done=None: typed.append(x) or 'typed into'):
-            self.assertTrue(terminal.say_to_task(s, tid, msg, new=True))
+            self.assertTrue(terminal.say_to_task(s, tid, msg))
         return typed[0]
 
     def assertClean(self, line):
@@ -108,7 +108,7 @@ class NewWordsOnlyTests(unittest.TestCase):
     def test_own_text_is_preferred_over_the_whole_body(self):
         line = self.said({'FromName': 'Gail Moreno', 'FromEmail': 'gail@vendor.example', 'Channel': 'email',
                           'OwnText': f'{NEW}\n\n{SIGNED}', 'BodyText': f'{NEW}\n\n{SIGNED}\n\n{CHAIN}'})
-        self.assertIn('price the second site the same way?', line); self.assertIn('Gail Moreno wrote again', line)
+        self.assertIn('price the second site the same way?', line); self.assertIn('Gail Moreno answered', line)
         self.assertClean(line)
 
     def test_an_empty_own_text_falls_back_to_the_body_without_its_quoted_chain(self):
@@ -120,14 +120,15 @@ class NewWordsOnlyTests(unittest.TestCase):
         self.assertIn('second site', line); self.assertNotIn('named recipient', line)
 
     def test_the_sender_is_never_named_by_their_address(self):
-        self.assertTrue(self.said({'FromEmail': 'gail@vendor.example', 'BodyText': NEW}).startswith('the sender wrote again'))
-        self.assertTrue(self.said({'FromName': 'gail@vendor.example', 'BodyText': NEW}).startswith('the sender wrote again'))
+        self.assertTrue(self.said({'FromEmail': 'gail@vendor.example', 'BodyText': NEW}).startswith('the sender answered'))
+        self.assertTrue(self.said({'FromName': 'gail@vendor.example', 'BodyText': NEW}).startswith('the sender answered'))
 
     def test_the_assistants_road_hands_over_the_same_words(self):
-        turn = ingest._pass_turn({'from_name': 'Gail Moreno', 'from_email': 'gail@vendor.example', 'channel': 'email',
-                                  'own_text': f'{NEW}\n{SIGNED}', 'body': f'{NEW}\n{SIGNED}\n{CHAIN}'})
-        self.assertIn('from Gail Moreno', turn); self.assertIn('second site the same way?', turn); self.assertClean(turn)
-        self.assertIn('from the sender', ingest._pass_turn({'from_email': 'gail@vendor.example', 'body': NEW}))
+        # ...the words a coding agent is told a line in, by the one road (ingest.thread_moved -> replan_turn)
+        turn = ingest.replan_turn({'from_name': 'Gail Moreno', 'from_email': 'gail@vendor.example', 'channel': 'email',
+                                   'own_text': f'{NEW}\n{SIGNED}', 'body': f'{NEW}\n{SIGNED}\n{CHAIN}'})
+        self.assertIn('Gail Moreno wrote on this task', turn); self.assertIn('second site the same way?', turn); self.assertClean(turn)
+        self.assertIn('the sender wrote on this task', ingest.replan_turn({'from_email': 'gail@vendor.example', 'body': NEW}))
 
     def test_only_addresses_and_phone_numbers_go(self):
         self.assertEqual(' '.join(triage.unreachable('Ring 555-0100 or +1 540 555 0100 x12, mail <gail@vendor.example>.').split()), 'Ring or , mail .')

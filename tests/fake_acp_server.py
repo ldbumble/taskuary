@@ -34,6 +34,8 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_MODELS=<a,b>  the model values it offers (default opus,sonnet)
   FAKE_ACP_LOG=<file>    each session/new, as a line: the env its _meta handed it, and its own process's TQ_ variables
   FAKE_ACP_DUMP=<file>   each session it opens or reopens, as a line: the request as it came (method, params) and its process's whole environment
+  FAKE_ACP_PROMPTS=<file> each session/prompt's content blocks as they came, as a line: what the agent was handed (test_acp_inputs)
+  FAKE_ACP_CAPS=<json>   the promptCapabilities it advertises (default {"image": false}) - both real adapters take images and embedded files
   FAKE_ACP_MODES=<a,b>   the modes it offers (default default,auto); it starts in the first where it was in none of them
   FAKE_ACP_TOOL=<json>   the permission it asks for is that toolCall, as written - any adapter's spelling of a call
   FAKE_DIRECTOR=<folder> each turn's words come from a scenario (fake_director.py), no permission asked; a session/cancel ends it meanwhile
@@ -153,7 +155,7 @@ for line in sys.stdin:
 
     if method == 'initialize':
         if os.environ.get('FAKE_ACP_FAIL') == 'init': sys.exit(3)
-        caps = {'loadSession': True, 'promptCapabilities': {'image': False}}
+        caps = {'loadSession': True, 'promptCapabilities': json.loads(os.environ.get('FAKE_ACP_CAPS') or '{"image": false}')}
         if os.environ.get('FAKE_ACP_RESUME') == '1': caps['sessionCapabilities'] = {'resume': {}}
         reply(mid, {'protocolVersion': msg['params'].get('protocolVersion', 1), 'agentCapabilities': caps,
                     'agentInfo': {'name': 'fake-acp', 'version': '0'}, 'authMethods': [],
@@ -191,6 +193,8 @@ for line in sys.stdin:
     elif method == 'session/cancel' and _STEPS:
         _STEPS['cancelled'] = True; _STEPS['came'].set()
     elif method == 'session/prompt':
+        if os.environ.get('FAKE_ACP_PROMPTS'):
+            with open(os.environ['FAKE_ACP_PROMPTS'], 'a', encoding='utf-8') as f: f.write(json.dumps(msg['params'].get('prompt')) + chr(10))
         STARTS += 1
         if os.environ.get('FAKE_ACP_THINK'): __import__('time').sleep(float(os.environ['FAKE_ACP_THINK']))   # the sleep is the point: the stand-in model's thinking time, set by the test
         # ...said back without Taskuary's markers its brief explains: a real agent never quotes them back, and one echoed from the brief raised a
@@ -281,6 +285,7 @@ for line in sys.stdin:
         # ...echoed back first, as claude-agent-acp does when the CLI takes a steer in under a uuid of its own
         if os.environ.get('FAKE_ACP_STEER_ECHO') == '1': update('user_message_chunk', content={'type': 'text', 'text': steered})
         reply(mid, {'outcome': 'injected'})
+        if folder_of(): continue                       # ...a scenario's turn takes the words in and goes on, as a real adapter's does: it ends when its script does
         if (hold := os.environ.get('FAKE_ACP_STEER_HOLD')):
             if hold == 'said': update('agent_message_chunk', content={'type': 'text', 'text': 'On it. '})
             continue

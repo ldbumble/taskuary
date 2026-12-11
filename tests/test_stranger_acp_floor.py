@@ -121,8 +121,7 @@ def test_a_command_that_leaves_the_machine_waits_for_his_press_and_one_at_taskua
 @adapters
 def test_a_command_inside_its_folder_is_still_his_press_and_is_never_run_as_him(w, how):
     "What its CLI's reviewer would not decide is his: even a harmless line is one card - and Taskuary runs none of a stranger's lines itself."
-    with mock.patch.object(shellgate, 'walled', side_effect=AssertionError('a stranger line handed to be run as the owner')), \
-         mock.patch.object(shellgate.subprocess, 'run', side_effect=AssertionError('run by Taskuary')):
+    with mock.patch.object(shellgate.subprocess, 'run', side_effect=AssertionError('run by Taskuary')):
         held_for_him(w, CALLS[how]['run']('python -m pytest -q', w.sd), 'pytest')
 
 

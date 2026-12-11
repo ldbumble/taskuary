@@ -1,5 +1,6 @@
 """ONE CARD (the design review, change 6): whatever waits on the owner is one object with one state machine, four questions and one press
 road (card.py) - read the same by the desk, the phone and the Assistant. Each test names where two roads used to disagree. Invented people."""
+from taskuary.card import waiting_row
 import json, os
 from pathlib import Path
 from unittest import mock
@@ -55,7 +56,7 @@ def test_every_review_state_is_one_of_the_machines():
              'set_aside': r(Status='superseded', DecideNote=SET_ASIDE, DecidedBy='taskuary', DecidedAt='2026-11-23 10:00:00'),
              'withdrawn': r(Status='superseded', DecidedBy='agent', DecidedAt='2026-11-23 10:00:00'),
              'failed': r(Status='superseded', ActError='the site refused', DecidedBy='owner', DecidedAt='2026-11-23 10:00:00'),
-             'handed': r(Status='approved', DecidedBy='owner', DecidedAt='2026-11-23 10:00:00', FinalText=json.dumps({'result': {'browser': True}}))}
+             'handed': r(Status='approved', DecidedBy='owner', DecidedAt='2026-11-23 10:00:00', FinalText=json.dumps({'result': {}}), Post='handing')}
     for want, row in cases.items(): assert card.state_of(row) == want, (want, card.state_of(row))
     no = r(Status='rejected', DecidedBy='owner', DecidedAt='2026-11-23 10:00:00')
     assert (card.state_of(no), card.of_review(s, no)['verb']) == ('done', 'no'), 'his no settles the card - it is not taken back'
@@ -119,7 +120,7 @@ def test_a_card_his_press_handed_to_the_agent_is_in_front_but_the_phone_offers_n
     s = MemoryStore(); tid = task(s)
     li = act(s, tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good quarter.'})
     act(s, tid, {'action': 'run_tool', 'type': 'x_post', 'text': 'A good quarter.'})
-    s.decide_review(li, 'approved', json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'result': {'browser': True}}), 'owner')
+    s.decide_review(li, 'approved', json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'result': {}}), 'owner', post='handing')
     f = card.front(s, tid)
     assert (f['id'], f['state']) == (f'rv{li}', 'handed') and card.front_review(s, tid) == {}
     assert ra.card_picks(s, {'tid': tid, 'rid': None}) == []
@@ -162,7 +163,7 @@ def test_the_last_card_may_close_and_a_handed_one_holds_it():
     assert card.may_close(s, tid) == ''
     li = act(s, tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'x'})
     assert card.may_close(s, tid) == 'a LinkedIn post' or card.may_close(s, tid)
-    s.decide_review(li, 'approved', json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'result': {'browser': True}}), 'owner')
+    s.decide_review(li, 'approved', json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'result': {}}), 'owner', post='handing')
     assert card.may_close(s, tid, f'rv{front}'), 'an act handed to the agent is not done - the close waits for it'
 
 
@@ -285,11 +286,11 @@ def test_a_draft_its_channel_cannot_send_is_copy_everywhere_it_is_named():
     """Walk 21: Paula's Teams draft was Copy + Redraft on the desk, while the phone's poll offered Send under "draft to copy", the agent was
     told "Waiting for his press now" and said "ready to send", and the brief said "ready for your Send". The card's buttons (card.presses)
     are what every one of them says now."""
-    from taskuary import cardqueue, concierge, remote_assistant as ra, taskstate
+    from taskuary import cardqueue, chatlog, concierge, remote_assistant as ra, taskstate
     s = MemoryStore(); tid = task(s, 'PhishGuard renewal PO')
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'tm1', 'ConversationId': 'teams:c1', 'Channel': 'teams', 'FromName': 'Paula Vance',
                          'FromEmail': 'paula@northwind.example', 'SentAt': '2026-11-23 09:00:00', 'BodyText': 'Which cost center?', 'Status': 'routed'})
-    rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Paula, use IT-4410.'})
+    rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Paula, use IT-4410.'}); chatlog.settled()
     assert card.waiting(s, tid, asks=False)[0]['presses'] == ('connect:Connect Microsoft Teams', 'copy'), 'no Teams card: its Connect'
     with mock.patch('taskuary.outbound.review_connect', return_value=None):       # ...the walk's shape: a Teams card that reads, never posts
         cardqueue._SEEN.clear()                                                    # ...a patch writes nothing: the line read a beat ago is stale
@@ -334,11 +335,10 @@ STATES = {'pending': ({}, ''), 'pressed': ({'DeliveryState': 'sending'}, ''),
           'failed': ({'Status': 'superseded', 'ActError': 'the site refused it', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'failed'),
           'withdrawn': ({'Status': 'superseded', 'DecidedBy': 'agent', 'DecidedAt': AT}, 'withdrawn'),
           'set_aside': ({'Status': 'superseded', 'DecideNote': 'set aside when you moved on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside'),
-          'page_left': ({'Status': 'superseded', 'DecideNote': 'the browser left the page it was held on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside'),
           # ...his Mark done put it down (concierge.close_task): no press of his on it - greyed as set aside, never "No reply needed" beside a Dismiss
           'closed': ({'Status': 'no_reply', 'DecideNote': 'the owner closed the task', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'aside')}
 ONLY = {'handed': ('post', {'Status': 'approved', 'DecidedBy': 'owner', 'DecidedAt': AT,
-                            'FinalText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good quarter.', 'result': {'browser': True, 'told': True}})}, 'handed')}
+                            'FinalText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good quarter.', 'result': {}}), 'Post': 'handed'}, 'handed')}
 
 
 def matrix():
@@ -363,7 +363,7 @@ def test_every_card_in_every_state_has_one_view_and_every_surface_says_it():
         v, tid = card.view(s, r), r['TaskId']
         assert v['mark'] == mark, (k, st, v)
         assert v['state'] in card.STATES and v['waits'] == (st == 'pending'), (k, st, v)
-        assert bool(v['aside']) == (mark == 'aside') or st == 'page_left', (k, st, v['aside'])
+        assert bool(v['aside']) == (mark == 'aside'), (k, st, v['aside'])
         # ...the chat's row: greyed where it stood for a card set aside or taken back, failed for a failed press - never a pressed card's "rejected"
         drawn = card.drawn(r)['status']
         assert drawn == {'aside': 'passed', 'withdrawn': 'passed', 'failed': 'failed'}.get(mark, drawn), (k, st, drawn)
@@ -384,7 +384,7 @@ def test_the_rows_the_components_draw_are_the_servers_views():
     checks each says the view's mark. Written again with UPDATE_CARD_VIEWS=1 where the view changes on purpose."""
     from taskuary import server
     s, cells = matrix()
-    keep = ('ReviewId', 'TaskId', 'Kind', 'Status', 'DraftText', 'FinalText', 'Reason', 'Batch', 'DecidedBy', 'DecideNote', 'ActError', 'DeliveryState', 'view',
+    keep = ('ReviewId', 'TaskId', 'Kind', 'Status', 'DraftText', 'FinalText', 'Post', 'Reason', 'Batch', 'DecidedBy', 'DecideNote', 'ActError', 'DeliveryState', 'view',
             'CanSend', 'Connect')
     def sent(r):        # ...with what the task's read says of its send beside it (server.task_detail): whether it can go, its Connect
         memo = {}
@@ -491,7 +491,7 @@ def test_a_question_asked_while_a_card_waits_waits_too_and_one_card_waits_on_eve
         th = threading.Thread(target=ask, daemon=True); th.start(); time.sleep(.8)
         assert th.is_alive() and not got and w.waiting() == [a], f'the question waits at its call, nothing raised: {got}'
         assert [r['ReviewId'] for r in w.s.waiting_reviews() if r.get('TaskId') == w.tid] == [a], 'every list of what waits on him: one card'
-        assert w.s.waiting_on_owner(w.tid)['ReviewId'] == a
+        assert waiting_row(w.s, w.tid)['ReviewId'] == a
         assert [x['rids'] for x in card.waiting(w.s, w.tid, asks=False, trust=False) if x['front']] == [[a]], 'the one in front is the one he sees'
         assert w.press(a)['ok']
         end = time.time() + 10
@@ -554,3 +554,39 @@ def test_a_reply_owed_is_a_fact_of_the_task_and_the_agents_card_is_the_only_card
     # ...and on every one of them the task still says whose reply it is to its agent (ingest.reply_job), with no row to say it
     assert 'Gail Moreno' in ingest.reply_job(s, tid)
 
+
+
+# ── WHERE A POST HE PRESSED FOR THE BROWSER STANDS IS ONE COLUMN (design-gaps 9) ────────────────────────────────────────────────────────
+def test_where_a_browser_post_stands_is_its_one_column_and_a_late_told_moves_nothing_back(tmp_path):
+    """Its state was four keys of its FinalText's result (browser, posting, told, acted), found by LIKE, each writer rewriting the whole JSON:
+    his agent told late - after the post was already seen up - wrote the result it had read before over the one that said posted. review.Post
+    is the only store: every step is one write of it, a late one moves nothing back, and the rows of a build before this are read into it."""
+    from taskuary import cardqueue as cq, sitepost
+    from taskuary.store import SQLiteStore
+    s = SQLiteStore(str(tmp_path / 'a.db'))
+    tid = s.create_task({'Title': 'Launch post', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    post = {'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'}
+    def pressed(post_=cq.HANDING, **result):
+        rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
+        assert s.decide_review(rid, 'approved', json.dumps({**post, 'result': result}), 'owner', post=post_); return rid
+    a = pressed()
+    assert cq.post_state(s.get_review(a)) == 'handing' and cq.handed(s.get_review(a))
+    assert not any(k in json.loads(s.get_review(a)['FinalText'])['result'] for k in ('browser', 'posting', 'told', 'acted')), 'no second copy in its result'
+    assert s.review_post(a, cq.HANDED, was=(cq.HANDING, cq.POSTING)) and cq.post_state(s.get_review(a)) == 'handed'
+    assert cq.went_up(s, s.get_review(a), seen=False) and cq.post_state(s.get_review(a)) == 'unconfirmed'
+    assert cq.went_up(s, s.get_review(a), 'https://social.example/p/1') and cq.post_state(s.get_review(a)) == 'posted' and not cq.handed(s.get_review(a))
+    assert not s.review_post(a, cq.HANDED, was=(cq.HANDING, cq.POSTING)), 'told late: a post already up is not handed again'
+    assert cq.posted(s.get_review(a)).get('url') == 'https://social.example/p/1'
+    # ...a restart finds the posts still posting by the column, never by a word in their JSON
+    b, c = pressed(cq.POSTING, sid=f'post{tid}'), pressed(cq.HANDING, left='the page shows no box that says "posting"')
+    with mock.patch.object(sitepost, '_left') as left: assert sitepost.sweep(s) == [b]
+    assert left.call_args[0][1] == b and cq.post_state(s.get_review(c)) == 'handing'
+    # ...and a store written by a build before this: its rows' keys are read into the column once, and taken out of their JSON
+    old = {'handing': {'browser': True}, 'posting': {'browser': True, 'posting': 'https://social.example/compose'}, 'handed': {'browser': True, 'told': '2026-12-01 09:00:00'},
+           'unconfirmed': {'browser': True, 'told': '2026-12-01 09:00:00', 'acted': '2026-12-01 09:01:00'}, 'posted': {'browser': True, 'done': 'posted', 'url': 'https://social.example/p/2'}}
+    rids = {k: pressed(None, **v) for k, v in old.items()}
+    plain = pressed(None, headline='1 row')
+    s.cx.execute('ALTER TABLE review DROP COLUMN Post'); s.cx.commit(); s.cx.close()
+    s = SQLiteStore(str(tmp_path / 'a.db'))
+    assert {k: s.get_review(r)['Post'] for k, r in rids.items()} == {k: k for k in old} and s.get_review(plain)['Post'] is None
+    assert json.loads(s.get_review(rids['unconfirmed'])['FinalText'])['result'] == {} and cq.posted(s.get_review(rids['posted']))['url'].endswith('/p/2')

@@ -285,38 +285,6 @@ def page_step(req) -> bool:
     return bool(req) and ask_of(req.get('request_id') or req.get('RequestId'))['ask'] != 'question'
 
 
-def reconcile_screen_request(store, t, asking: bool) -> dict | None:
-    """Keep a request READ OFF THE SCREEN in step with the screen. Returns the open request, if any.
-
-    A CLI that reports its questions leaves nothing for this to do. Claude, asking inside a turn,
-    reports nothing at all - so its chooser had a question, four answers and no way to click any of
-    them: the card could only say "waiting on you" and point at the pane (the owner, 2026-09-17).
-    Recording it as an ordinary `input_needed` gives it what every other question has - the text, the
-    options, and an id an answer binds to - and every surface then works unchanged.
-
-    Both directions matter, and nothing else can keep this side of the books. Choosing an option in
-    the pane submits no prompt and fires no hook, so no other event would ever close this request and
-    the card would say "asked you" for the rest of the run. A chooser that has left the screen was
-    answered in the pane - and a chooser REPLACED BY THE NEXT ONE was too, which is the ordinary
-    shape of a walk through a plan: answer, next question, answer. The screen is what this request
-    is, so the screen is what it follows.
-    """
-    from . import terminal as term
-    tid, sid = getattr(t, 'task_id', None), str(getattr(t, 'sid', '') or '')
-    if not tid or not sid: return None
-    open_ = asking_of(store, t)
-    mine = open_ if (open_ or {}).get('source') == 'screen' else None
-    q = term.screen_question(t) if asking else None
-    if mine and (not asking or (q and q['text'] and q['text'] != mine['text'])):
-        record(store, int(tid), sid, 'answered', request_id=mine['request_id'], text='answered in the pane', source='screen')
-        open_ = None
-    if asking and not open_ and q and len(q['choices']) > 1:
-        record(store, int(tid), sid, 'input_needed', text=q['text'] or 'Choose how to go on.',
-               choices=q['choices'], source='screen')
-        return asking_of(store, t)
-    return open_
-
-
 def status(store, tid: int) -> dict:
     """{state, requests, result, sid, live}. Derived, never guessed: no event and no request is `unknown`."""
     sid = current_sid(store, tid)

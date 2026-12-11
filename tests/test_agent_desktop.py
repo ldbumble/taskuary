@@ -18,7 +18,7 @@ SEND = "agent-desktop click '@s8f3k2p9:e8'"
 BUTTON = {'role': 'button', 'name': 'Send'}
 
 
-def turn_on(s, on=True): s.cx.execute('UPDATE connector SET Active=? WHERE Type=?', (1 if on else 0, ad.TYPE))
+def turn_on(s, on=True): s.cx.execute('UPDATE connector SET Active=? WHERE Type=?', (1 if on else 0, ad.TYPE)); s.cx.commit()
 def installed(where=r'C:\npm\agent-desktop.cmd'): return mock.patch.object(ad, 'path', return_value=where)
 def names(ctl=BUTTON): return mock.patch.object(ad, 'control', return_value=ctl)
 
@@ -207,7 +207,7 @@ class Holding(unittest.TestCase):
         from taskuary import events
         self.assertTrue(stays(lambda: not self.told)); self.assertIn('did not approve it', events.take(self.s, self.tid)[0])
 
-    def test_his_yes_to_a_press_in_an_app_stands_for_the_task_and_his_no_is_told_not_asked_again(self):
+    def test_his_yes_to_a_press_in_an_app_stands_for_the_task_and_after_his_no_a_new_ask_is_a_new_card(self):
         # the roads audit, 2026-11-19 (#7): the desktop gate asks the one rule the browser's and the shell's do (gate.decide)
         self.check(); [rv] = self.pending()
         with installed(), mock.patch('taskuary.workerstate._live', return_value=self.sess),                 mock.patch.object(ad, '_run', return_value=(0, '{"ok":true,"command":"click","data":{}}')):
@@ -219,8 +219,8 @@ class Holding(unittest.TestCase):
         with mock.patch('taskuary.workerstate._live', return_value=self.sess), mock.patch.object(ad, '_run'):
             self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
         out = self.check()
-        self.assertIn('The owner dismissed this same step', out['hookSpecificOutput']['permissionDecisionReason'])
-        self.assertEqual(self.pending(), [])
+        self.assertNotIn('dismissed', out['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(len(self.pending()), 1)
 
 
 class Hook(unittest.TestCase):

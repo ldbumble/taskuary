@@ -47,13 +47,10 @@ class ANestedBillIsProposedTests(unittest.TestCase):
              '"RECORDID": "TR-2209", "APBILLITEMS": [{"ACCOUNTNO": "6400", "TRX_AMOUNT": "450.00"}]}, "why": "missing from the ledger"}\n'
              'Nothing is posted until you approve it.')
 
-    def test_the_whole_record_is_read_and_cut_from_the_report(self):
+    def test_the_whole_record_is_read(self):
         from taskuary import proposals
         [p] = proposals.parse(self.REPLY)
         self.assertEqual(p['record']['APBILLITEMS'][0]['TRX_AMOUNT'], '450.00')
-        left = proposals.strip(self.REPLY)
-        self.assertNotIn('}', left); self.assertNotIn('TASKUARY-PROPOSE', left)
-        self.assertIn('Nothing is posted until you approve it.', left)
 
     def test_it_lands_on_the_task_as_a_pending_review(self):
         from taskuary import proposals
@@ -78,7 +75,7 @@ class AFinishedAgentLeavesItsProposalForTheOwnerTests(unittest.TestCase):
         s.save_connector({'Type': 'intacct', 'Name': 'Intacct', 'Active': 1, 'Scope': 'read'}, 'o')
         tid = s.create_task({'Title': 'bills', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
         proposals.collect(s, tid, ANestedBillIsProposedTests.REPLY, 'assistant')
-        wrapup.finish(s, tid, {'summary': 'one bill proposed'}, None, 'assistant')
+        wrapup.finish(s, tid, None, 'assistant')
         return s, tid, s.list_reviews('pending')
 
     def test_the_task_waits_and_the_proposal_stays_pending(self):
@@ -100,7 +97,7 @@ class AFinishedAgentLeavesItsProposalForTheOwnerTests(unittest.TestCase):
         s, _ = setup()
         tid = s.create_task({'Title': 'bills', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
         proposals.collect(s, tid, ANestedBillIsProposedTests.REPLY, 'assistant')
-        wrapup.finish(s, tid, {'summary': 'x'}, None, 'owner', owner_done=True)
+        wrapup.finish(s, tid, None, 'owner', owner_done=True)
         self.assertEqual(s.get_task(tid)['Status'], 'done')
 
 

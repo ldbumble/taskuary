@@ -97,7 +97,7 @@
 <div class="entry">
       <a class="page" href="./faq">FAQ</a>
       <button class="chev" type="button" aria-expanded="false" aria-label="Show FAQ's sections"></button>
-      <div class="secs" hidden><a class="sec" href="./faq#does-it-run-locally">Does it run locally?</a><a class="sec" href="./faq#does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="./faq#do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="./faq#will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="./faq#can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
+      <div class="secs" hidden><a class="sec" href="./faq#how-is-taskuary-different-from-hermes-agent">How is Taskuary different from Hermes Agent?</a><a class="sec" href="./faq#does-every-message-become-a-task">Does every message become a task?</a><a class="sec" href="./faq#what-do-i-approve">What do I approve?</a><a class="sec" href="./faq#does-it-run-locally">Does it run locally?</a><a class="sec" href="./faq#can-i-install-taskuary-on-my-phone">Can I install Taskuary on my phone?</a><a class="sec" href="./faq#is-the-whatsapp-connection-official-could-my-account-be-restricted">Is the WhatsApp connection official? Could my account be restricted?</a><a class="sec" href="./faq#does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="./faq#do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="./faq#how-can-i-tell-whether-i-hit-an-ai-usage-limit">How can I tell whether I hit an AI usage limit?</a><a class="sec" href="./faq#will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="./faq#can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./troubleshooting">When something is wrong</a>
@@ -171,10 +171,10 @@ it before assembling the rest of the pipeline.</li>
 <p>Drag cards to reorder them; duplicate one to ask the same connection a second question.</p>
 <h3 id="reading-web-pages-through-monid-optional">Reading web pages through Monid (optional)<a class="anchor" href="#reading-web-pages-through-monid-optional" aria-label="Link to this section">#</a></h3>
 <p>A <strong>Reader</strong> source fetches a public page as Markdown, through Jina by default. To fetch through Monid
-instead, set <code>MONID_API_KEY</code> in Taskuary&#39;s server environment and choose <strong>Monid (pay per call)</strong> on
+instead, connect the <strong>Monid</strong> card (Connections → Agent tools) and choose <strong>Monid (pay per call)</strong> on
 each Reader source that should use it - in report JSON, <code>&quot;reader_backend&quot;: &quot;monid&quot;</code> on the <code>reader</code>
-source. Reader sources and Jina Reader tool calls you already have stay on Jina. See the
-<a href="https://docs.monid.ai">Monid docs</a>.</p>
+source. It spends from the Monid wallet with the card&#39;s key, and stops when the card is off. Reader
+sources and Jina Reader tool calls you already have stay on Jina. See the <a href="https://docs.monid.ai">Monid docs</a>.</p>
 <h2 id="letting-the-ai-write-the-source-cards">Letting the AI write the source cards<a class="anchor" href="#letting-the-ai-write-the-source-cards" aria-label="Link to this section">#</a></h2>
 <p>A source card asks you to know things first: which of thirty-odd types your data sits behind,
 what that type&#39;s config keys are called, and the query language of whatever is on the other end.

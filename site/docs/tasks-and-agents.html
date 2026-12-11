@@ -97,7 +97,7 @@
 <div class="entry">
       <a class="page" href="./faq">FAQ</a>
       <button class="chev" type="button" aria-expanded="false" aria-label="Show FAQ's sections"></button>
-      <div class="secs" hidden><a class="sec" href="./faq#does-it-run-locally">Does it run locally?</a><a class="sec" href="./faq#does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="./faq#do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="./faq#will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="./faq#can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
+      <div class="secs" hidden><a class="sec" href="./faq#how-is-taskuary-different-from-hermes-agent">How is Taskuary different from Hermes Agent?</a><a class="sec" href="./faq#does-every-message-become-a-task">Does every message become a task?</a><a class="sec" href="./faq#what-do-i-approve">What do I approve?</a><a class="sec" href="./faq#does-it-run-locally">Does it run locally?</a><a class="sec" href="./faq#can-i-install-taskuary-on-my-phone">Can I install Taskuary on my phone?</a><a class="sec" href="./faq#is-the-whatsapp-connection-official-could-my-account-be-restricted">Is the WhatsApp connection official? Could my account be restricted?</a><a class="sec" href="./faq#does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="./faq#do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="./faq#how-can-i-tell-whether-i-hit-an-ai-usage-limit">How can I tell whether I hit an AI usage limit?</a><a class="sec" href="./faq#will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="./faq#can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./troubleshooting">When something is wrong</a>
@@ -373,17 +373,12 @@ bottom.</p>
 <td>The agent&#39;s turns, each with its time and how long it ran (&quot;1:01 PM · ran 1m 42s&quot;). While a turn works, its steps show live - a line per tool call, the newest at the foot - under a running clock; once it answers they fold into one &quot;N steps&quot; line</td>
 </tr>
 </tbody></table>
-<p>Each turn reads as three short sections:</p>
-<ul>
-<li><strong>What this is about</strong> - the ask, in a sentence.</li>
-<li><strong>What I did</strong> - the result itself first: the figure, the link, the file. A file it made shows under it and
-opens in a preview - a workbook as a table, a picture, a PDF - with <strong>Download</strong>.</li>
-<li><strong>Next steps</strong> - the action it set up for one press, or what is left to you: a draft email with its To, Cc,
-attachments and <strong>Send</strong>; a LinkedIn, Bluesky or Mastodon post drawn as the post, with its picture and
-<strong>Post to LinkedIn</strong>; a step only you can take (&quot;For you to do: ...&quot;); or &quot;Nothing left to do here&quot;.</li>
-</ul>
+<p>Each turn ends on the agent&#39;s own last words - the result itself first: the figure, the link, the file. A file
+it made shows under it and opens in a preview - a workbook as a table, a picture, a PDF - with <strong>Download</strong>.
+What needs you is a card for one press: a draft email with its To, Cc, attachments and <strong>Send</strong>; a LinkedIn,
+Bluesky or Mastodon post drawn as the post, with its picture and <strong>Post to LinkedIn</strong>; or its question to you.</p>
 <p>A turn keeps its own draft. When a newer turn comes - a mail that joined the thread, a line you typed - the
-older turn folds to its &quot;What I did&quot; line and keeps the draft it wrote, read-only, with where it went since
+older turn keeps the draft it wrote, read-only, with where it went since
 (sent, not sent). Only the newest turn&#39;s card can be sent. Nothing goes out until you press it.</p>
 <p><strong>Typing always continues.</strong> What you type in the box goes to the same agent, in the same conversation, whether
 it is working, finished or stopped; a closed task&#39;s chat reopens it. There is no Continue, Run another or

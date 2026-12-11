@@ -1,5 +1,31 @@
-The questions people ask before they install, answered short. Each one links to the page that
-holds the detail.
+Common questions about getting started, connecting accounts, and reviewing what Taskuary does.
+
+## How is Taskuary different from Hermes Agent?
+
+Taskuary starts with the work already coming in. It brings connected sources into one view,
+sorts incoming items by what needs attention, and keeps the original conversation, the agent's
+work, and any approval together. For example, a vendor's invoice request can land as a task
+with a drafted reply ready for review. A receipt you only need to read can stay in **FYI**.
+
+Hermes Agent is a general-purpose assistant with tools for chat, coding, browsing, and scheduled
+work. You can set up similar workflows in Hermes. Taskuary has a work rail beside the Assistant,
+and opening a task brings up its own canvas with the source conversation, the agent's work, and
+the actions waiting for your approval.
+See [How it works](how-it-works) and the [Hermes Agent documentation](https://hermesagent.com/docs/).
+
+## Does every message become a task?
+
+Taskuary can file a message as **FYI**, draft a reply, put work on your list, or route it to an
+agent. It can also watch a thread someone else is handling. Your rules and corrections help
+decide what happens next. See [How triage works](how-it-works#what-triage-actually-decides).
+
+## What do I approve?
+
+An agent can prepare a reply or propose a change to a connected system. Review the action on
+its card and approve it when you're ready. You can also configure scheduled reports and routines,
+and the private phone Assistant can answer you in that chat. See
+[Action approvals](how-it-works#nothing-sends-itself), [Reports and routines](reports), and
+[On your phone](phone).
 
 ## Does it run locally?
 
@@ -14,6 +40,26 @@ Taskuary** walks four steps: who you are, one AI, one work source, and a first r
 
 To look before connecting anything, `taskuary --demo` runs the real interface over invented work
 and cannot reach a real system.
+
+## Can I install Taskuary on my phone?
+
+Install and run Taskuary on your computer first. The Windows download is a desktop installer.
+For phone access, connect WhatsApp or Telegram, then choose your private Assistant chat under
+**Settings → Phone & chats**. Your computer needs to be running Taskuary to answer. See
+[On your phone](phone).
+
+## Is the WhatsApp connection official? Could my account be restricted?
+
+Taskuary uses Baileys, an unofficial connection that links your WhatsApp account like a
+WhatsApp Web session. WhatsApp can restrict the linked account or change how linked sessions work.
+Local hosting, using WhatsApp only to bring in messages, and approving replies do not remove that risk.
+Meta's official WhatsApp Business API is a separate product. Taskuary's built-in WhatsApp
+connector uses Baileys even if you already have a Business API account.
+
+Keep a primary or business-critical number disconnected. If you choose to try the integration,
+use a separate number you can afford to lose. You can start with email only, and Telegram is
+another option for using the Assistant from your phone. See [On your phone](phone) and
+[WhatsApp's guidance on account restrictions](https://faq.whatsapp.com/1848531392146538/).
 
 ## Does it need internet access? What can the browser reach?
 
@@ -44,6 +90,14 @@ that costs, and you bring your own, in whichever of these you already pay for:
 Triage reads many messages and wants a small cheap model; coding wants a strong one. They can be
 different. See [Choosing the AI setup](index#choosing-the-ai-setup).
 
+## How can I tell whether I hit an AI usage limit?
+
+If Taskuary opens, go to **Connections**, open the AI connection you use, and press **Test**.
+If the result points to a limit, check usage or billing with that provider. For **Sign in with
+ChatGPT**, check the weekly allowance for Taskuary in ChatGPT settings. If Taskuary itself
+won't open, collect `taskuary.log` from the `~/.taskuary/` folder after a launch attempt.
+See [Choosing the AI setup](index#choosing-the-ai-setup).
+
 ## Will you sign a BAA? Can it handle patient data?
 
 There is no Taskuary service holding your data, so there is nothing for us to sign a BAA for —
@@ -57,8 +111,11 @@ the ones you hold with whoever *does* receive data:
   already hold with them still applies.
 
 Before a prompt reaches a hosted model, Taskuary replaces recognisable credentials with
-placeholders. It does not remove PHI: whether a given setup meets your HIPAA obligations is a
-decision for your compliance team. See [What leaves your machine](index#what-leaves-your-machine).
+placeholders. PHI may still be present. Ask your compliance team to review the full workflow
+before connecting patient data, including the device, model, connected services, access controls,
+and any required BAAs. Choosing a local model or signing a BAA with a model provider addresses
+only part of that review. See [What leaves your machine](index#what-leaves-your-machine) and
+[HHS guidance on HIPAA and cloud computing](https://www.hhs.gov/hipaa/for-professionals/special-topics/health-information-technology/cloud-computing/index.html).
 
 ## Can it be trained on our software?
 

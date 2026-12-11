@@ -97,7 +97,7 @@
 <div class="entry on">
       <a class="page" href="./faq" aria-current="page">FAQ</a>
       <button class="chev" type="button" aria-expanded="true" aria-label="Hide FAQ's sections"></button>
-      <div class="secs"><a class="sec" href="#does-it-run-locally" data-sec="does-it-run-locally">Does it run locally?</a><a class="sec" href="#does-it-need-internet-access-what-can-the-browser-reach" data-sec="does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="#do-i-need-to-buy-tokens" data-sec="do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="#will-you-sign-a-baa-can-it-handle-patient-data" data-sec="will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="#can-it-be-trained-on-our-software" data-sec="can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
+      <div class="secs"><a class="sec" href="#how-is-taskuary-different-from-hermes-agent" data-sec="how-is-taskuary-different-from-hermes-agent">How is Taskuary different from Hermes Agent?</a><a class="sec" href="#does-every-message-become-a-task" data-sec="does-every-message-become-a-task">Does every message become a task?</a><a class="sec" href="#what-do-i-approve" data-sec="what-do-i-approve">What do I approve?</a><a class="sec" href="#does-it-run-locally" data-sec="does-it-run-locally">Does it run locally?</a><a class="sec" href="#can-i-install-taskuary-on-my-phone" data-sec="can-i-install-taskuary-on-my-phone">Can I install Taskuary on my phone?</a><a class="sec" href="#is-the-whatsapp-connection-official-could-my-account-be-restricted" data-sec="is-the-whatsapp-connection-official-could-my-account-be-restricted">Is the WhatsApp connection official? Could my account be restricted?</a><a class="sec" href="#does-it-need-internet-access-what-can-the-browser-reach" data-sec="does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="#do-i-need-to-buy-tokens" data-sec="do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="#how-can-i-tell-whether-i-hit-an-ai-usage-limit" data-sec="how-can-i-tell-whether-i-hit-an-ai-usage-limit">How can I tell whether I hit an AI usage limit?</a><a class="sec" href="#will-you-sign-a-baa-can-it-handle-patient-data" data-sec="will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="#can-it-be-trained-on-our-software" data-sec="can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./troubleshooting">When something is wrong</a>
@@ -115,8 +115,27 @@
   <main id="doc">
     <p class="eyebrow">FAQ</p>
     <article>
-<p>The questions people ask before they install, answered short. Each one links to the page that
-holds the detail.</p>
+<p>Common questions about getting started, connecting accounts, and reviewing what Taskuary does.</p>
+<h2 id="how-is-taskuary-different-from-hermes-agent">How is Taskuary different from Hermes Agent?<a class="anchor" href="#how-is-taskuary-different-from-hermes-agent" aria-label="Link to this section">#</a></h2>
+<p>Taskuary starts with the work already coming in. It brings connected sources into one view,
+sorts incoming items by what needs attention, and keeps the original conversation, the agent&#39;s
+work, and any approval together. For example, a vendor&#39;s invoice request can land as a task
+with a drafted reply ready for review. A receipt you only need to read can stay in <strong>FYI</strong>.</p>
+<p>Hermes Agent is a general-purpose assistant with tools for chat, coding, browsing, and scheduled
+work. You can set up similar workflows in Hermes. Taskuary has a work rail beside the Assistant,
+and opening a task brings up its own canvas with the source conversation, the agent&#39;s work, and
+the actions waiting for your approval.
+See <a href="how-it-works">How it works</a> and the <a href="https://hermesagent.com/docs/">Hermes Agent documentation</a>.</p>
+<h2 id="does-every-message-become-a-task">Does every message become a task?<a class="anchor" href="#does-every-message-become-a-task" aria-label="Link to this section">#</a></h2>
+<p>Taskuary can file a message as <strong>FYI</strong>, draft a reply, put work on your list, or route it to an
+agent. It can also watch a thread someone else is handling. Your rules and corrections help
+decide what happens next. See <a href="how-it-works#what-triage-actually-decides">How triage works</a>.</p>
+<h2 id="what-do-i-approve">What do I approve?<a class="anchor" href="#what-do-i-approve" aria-label="Link to this section">#</a></h2>
+<p>An agent can prepare a reply or propose a change to a connected system. Review the action on
+its card and approve it when you&#39;re ready. You can also configure scheduled reports and routines,
+and the private phone Assistant can answer you in that chat. See
+<a href="how-it-works#nothing-sends-itself">Action approvals</a>, <a href="reports">Reports and routines</a>, and
+<a href="phone">On your phone</a>.</p>
 <h2 id="does-it-run-locally">Does it run locally?<a class="anchor" href="#does-it-run-locally" aria-label="Link to this section">#</a></h2>
 <p>Yes. Taskuary is an app on your own machine, not a service you sign up for. It keeps everything
 in a SQLite file under <code>~/.taskuary/</code> and serves its interface at <code>http://127.0.0.1:7787</code>, for you
@@ -127,6 +146,21 @@ Taskuary</strong> walks four steps: who you are, one AI, one work source, and a 
 <a href="index#install-on-windows">Start here</a>.</p>
 <p>To look before connecting anything, <code>taskuary --demo</code> runs the real interface over invented work
 and cannot reach a real system.</p>
+<h2 id="can-i-install-taskuary-on-my-phone">Can I install Taskuary on my phone?<a class="anchor" href="#can-i-install-taskuary-on-my-phone" aria-label="Link to this section">#</a></h2>
+<p>Install and run Taskuary on your computer first. The Windows download is a desktop installer.
+For phone access, connect WhatsApp or Telegram, then choose your private Assistant chat under
+<strong>Settings → Phone &amp; chats</strong>. Your computer needs to be running Taskuary to answer. See
+<a href="phone">On your phone</a>.</p>
+<h2 id="is-the-whatsapp-connection-official-could-my-account-be-restricted">Is the WhatsApp connection official? Could my account be restricted?<a class="anchor" href="#is-the-whatsapp-connection-official-could-my-account-be-restricted" aria-label="Link to this section">#</a></h2>
+<p>Taskuary uses Baileys, an unofficial connection that links your WhatsApp account like a
+WhatsApp Web session. WhatsApp can restrict the linked account or change how linked sessions work.
+Local hosting, using WhatsApp only to bring in messages, and approving replies do not remove that risk.
+Meta&#39;s official WhatsApp Business API is a separate product. Taskuary&#39;s built-in WhatsApp
+connector uses Baileys even if you already have a Business API account.</p>
+<p>Keep a primary or business-critical number disconnected. If you choose to try the integration,
+use a separate number you can afford to lose. You can start with email only, and Telegram is
+another option for using the Assistant from your phone. See <a href="phone">On your phone</a> and
+<a href="https://faq.whatsapp.com/1848531392146538/">WhatsApp&#39;s guidance on account restrictions</a>.</p>
 <h2 id="does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?<a class="anchor" href="#does-it-need-internet-access-what-can-the-browser-reach" aria-label="Link to this section">#</a></h2>
 <p>Taskuary itself only talks to the services you connect — your mailbox, your chat, your trackers and
 the AI you chose. With a <a href="#do-i-need-to-buy-tokens">local model</a>, the AI calls never leave the machine.</p>
@@ -167,6 +201,12 @@ that costs, and you bring your own, in whichever of these you already pay for:</
 </tbody></table>
 <p>Triage reads many messages and wants a small cheap model; coding wants a strong one. They can be
 different. See <a href="index#choosing-the-ai-setup">Choosing the AI setup</a>.</p>
+<h2 id="how-can-i-tell-whether-i-hit-an-ai-usage-limit">How can I tell whether I hit an AI usage limit?<a class="anchor" href="#how-can-i-tell-whether-i-hit-an-ai-usage-limit" aria-label="Link to this section">#</a></h2>
+<p>If Taskuary opens, go to <strong>Connections</strong>, open the AI connection you use, and press <strong>Test</strong>.
+If the result points to a limit, check usage or billing with that provider. For <strong>Sign in with
+ChatGPT</strong>, check the weekly allowance for Taskuary in ChatGPT settings. If Taskuary itself
+won&#39;t open, collect <code>taskuary.log</code> from the <code>~/.taskuary/</code> folder after a launch attempt.
+See <a href="index#choosing-the-ai-setup">Choosing the AI setup</a>.</p>
 <h2 id="will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?<a class="anchor" href="#will-you-sign-a-baa-can-it-handle-patient-data" aria-label="Link to this section">#</a></h2>
 <p>There is no Taskuary service holding your data, so there is nothing for us to sign a BAA for —
 the data stays on your machine and in the systems you already use. The agreements that matter are
@@ -179,8 +219,11 @@ of the major providers offer one), or a local model, which sends nothing out.</l
 already hold with them still applies.</li>
 </ul>
 <p>Before a prompt reaches a hosted model, Taskuary replaces recognisable credentials with
-placeholders. It does not remove PHI: whether a given setup meets your HIPAA obligations is a
-decision for your compliance team. See <a href="index#what-leaves-your-machine">What leaves your machine</a>.</p>
+placeholders. PHI may still be present. Ask your compliance team to review the full workflow
+before connecting patient data, including the device, model, connected services, access controls,
+and any required BAAs. Choosing a local model or signing a BAA with a model provider addresses
+only part of that review. See <a href="index#what-leaves-your-machine">What leaves your machine</a> and
+<a href="https://www.hhs.gov/hipaa/for-professionals/special-topics/health-information-technology/cloud-computing/index.html">HHS guidance on HIPAA and cloud computing</a>.</p>
 <h2 id="can-it-be-trained-on-our-software">Can it be trained on our software?<a class="anchor" href="#can-it-be-trained-on-our-software" aria-label="Link to this section">#</a></h2>
 <p>Not by retraining a model — it learns the way a new hire does, by being given the material and
 corrected on the job:</p>

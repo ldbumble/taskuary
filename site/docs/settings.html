@@ -97,7 +97,7 @@
 <div class="entry">
       <a class="page" href="./faq">FAQ</a>
       <button class="chev" type="button" aria-expanded="false" aria-label="Show FAQ's sections"></button>
-      <div class="secs" hidden><a class="sec" href="./faq#does-it-run-locally">Does it run locally?</a><a class="sec" href="./faq#does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="./faq#do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="./faq#will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="./faq#can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
+      <div class="secs" hidden><a class="sec" href="./faq#how-is-taskuary-different-from-hermes-agent">How is Taskuary different from Hermes Agent?</a><a class="sec" href="./faq#does-every-message-become-a-task">Does every message become a task?</a><a class="sec" href="./faq#what-do-i-approve">What do I approve?</a><a class="sec" href="./faq#does-it-run-locally">Does it run locally?</a><a class="sec" href="./faq#can-i-install-taskuary-on-my-phone">Can I install Taskuary on my phone?</a><a class="sec" href="./faq#is-the-whatsapp-connection-official-could-my-account-be-restricted">Is the WhatsApp connection official? Could my account be restricted?</a><a class="sec" href="./faq#does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="./faq#do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="./faq#how-can-i-tell-whether-i-hit-an-ai-usage-limit">How can I tell whether I hit an AI usage limit?</a><a class="sec" href="./faq#will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="./faq#can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./troubleshooting">When something is wrong</a>
@@ -167,7 +167,7 @@ agent</strong> group is not shown and every job goes to a general agent - see
 <p>On, the default: each task is judged quick, normal or hard, and runs on the AI and model set for that level.</p>
 <p>Options: <code>fixed</code>, <code>auto</code></p>
 <h3 id="ai-calls-a-day-before-automatic-work-waits">AI calls a day before automatic work waits<a class="anchor" href="#ai-calls-a-day-before-automatic-work-waits" aria-label="Link to this section">#</a></h3>
-<p><code>auto_ai_daily_calls</code> · type: number · default: <code>1500</code> · set on a card on this page</p>
+<p><code>auto_ai_daily_calls</code> · type: number · default: <code>0</code> · set on a card on this page</p>
 <p>Past this many AI calls in a day, agents stop starting by themselves until tomorrow. What you ask for still runs. 0 = no limit.</p>
 <h3 id="strong-model-calls-a-day-at-most">Strong-model calls a day, at most<a class="anchor" href="#strong-model-calls-a-day-at-most" aria-label="Link to this section">#</a></h3>
 <p><code>ai_route_strong_cap</code> · type: text · default: blank · set on a card on this page</p>

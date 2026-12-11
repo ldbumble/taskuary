@@ -97,7 +97,7 @@
 <div class="entry">
       <a class="page" href="./faq">FAQ</a>
       <button class="chev" type="button" aria-expanded="false" aria-label="Show FAQ's sections"></button>
-      <div class="secs" hidden><a class="sec" href="./faq#does-it-run-locally">Does it run locally?</a><a class="sec" href="./faq#does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="./faq#do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="./faq#will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="./faq#can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
+      <div class="secs" hidden><a class="sec" href="./faq#how-is-taskuary-different-from-hermes-agent">How is Taskuary different from Hermes Agent?</a><a class="sec" href="./faq#does-every-message-become-a-task">Does every message become a task?</a><a class="sec" href="./faq#what-do-i-approve">What do I approve?</a><a class="sec" href="./faq#does-it-run-locally">Does it run locally?</a><a class="sec" href="./faq#can-i-install-taskuary-on-my-phone">Can I install Taskuary on my phone?</a><a class="sec" href="./faq#is-the-whatsapp-connection-official-could-my-account-be-restricted">Is the WhatsApp connection official? Could my account be restricted?</a><a class="sec" href="./faq#does-it-need-internet-access-what-can-the-browser-reach">Does it need internet access? What can the browser reach?</a><a class="sec" href="./faq#do-i-need-to-buy-tokens">Do I need to buy tokens?</a><a class="sec" href="./faq#how-can-i-tell-whether-i-hit-an-ai-usage-limit">How can I tell whether I hit an AI usage limit?</a><a class="sec" href="./faq#will-you-sign-a-baa-can-it-handle-patient-data">Will you sign a BAA? Can it handle patient data?</a><a class="sec" href="./faq#can-it-be-trained-on-our-software">Can it be trained on our software?</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./troubleshooting">When something is wrong</a>
@@ -781,10 +781,14 @@ sign-in works too: save its authenticator setup key on the card, and it makes th
 signs in. X needs your own developer
 app set to <strong>Read and write</strong>, and its four user keys (API key and secret, access token and secret)
 on the X card; a post is up to 280 characters with a picture, and how many X allows is that app&#39;s plan.</p>
-<p><strong>Agent tools</strong> — <strong>treg</strong> puts thousands of endpoints across many providers behind one key, billed
-per call. Searching its catalogue is free and commits nothing, so an agent may do it unattended;
-calling an endpoint spends real money and can reach services that publish or order. The card starts
-at full authority like every connection; set it to <code>read</code> and every call becomes a proposal.</p>
+<p><strong>Agent tools</strong> — <strong>treg</strong> and <strong>Monid</strong> each put thousands of paid endpoints (scrapers, enrichment,
+search, social, people data) behind one key, billed per call. Both cards give agents the same three
+tools: search the catalogue by the job, inspect one endpoint&#39;s inputs and price, and call it.
+Searching and inspecting are free and commit nothing, so an agent does them unattended. A call
+spends real money and can reach services that publish or order, so each one waits on its task for
+your press, at any authority. The one exception: an endpoint the provider&#39;s own catalogue last
+priced at exactly 0 spends nothing, and runs. On treg, <strong>max cost</strong> on the card caps each call
+(default $0.25). Test reads your treg balance, or your Monid wallet and one free search.</p>
 <p><strong>Reason Network</strong> — your teammates&#39; coding agents and yours, messaging each other peer to peer
 (<a href="https://github.com/reason-machines/reason-network">Reason Network</a>). It is a program you install and
 keep up to date yourself; Taskuary never ships or installs it, it finds it on this computer and speaks
@@ -1020,7 +1024,9 @@ Content-Type: application/json
   &quot;channel&quot;: &quot;automation&quot;
 }
 </code></pre>
-<p>It goes through triage exactly like anything else. The full interactive API reference is at
+<p>A file rides along as <code>&quot;attachments&quot;: [{&quot;name&quot;: &quot;trace.png&quot;, &quot;contentType&quot;: &quot;image/png&quot;, &quot;contentBytes&quot;: &quot;&lt;base64&gt;&quot;}]</code>.</p>
+<p>It is on the timeline at once and goes through triage exactly like anything else; the answer carries its <code>message_id</code>.
+Add <code>&quot;wait&quot;: true</code> to have the answer wait for triage and carry the task it was put on. The full interactive API reference is at
 <code>/api/docs</code> while Taskuary is running.</p>
 
     </article>

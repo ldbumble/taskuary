@@ -236,7 +236,7 @@ class DeliveryTests(unittest.TestCase):
         # you are on", to an agent at rest). The chat still reads the typed line as Taskuary's head and the owner's words (sessionrecord.queued)
         self.assertNotIn('While you were working', t.typed()); self.assertNotIn('the step you are on', t.typed())
         from taskuary import sessionrecord
-        self.assertEqual(sessionrecord.queued(t.typed()), [('brief', 'The task: PTO import The owner left 1 note for you. Oldest first:'),
+        self.assertEqual(sessionrecord.queued(t.typed()), [('brief', 'The owner left 1 note for you. Oldest first:'),
                                                            ('you', 'now do the same for the export path')])
 
     def test_a_question_for_the_owner_is_answered_by_what_they_write_next(self):

@@ -445,7 +445,7 @@ class GoalTests(unittest.TestCase):
             return ingest_message(s, mail(), llm=llm_says(title=self.GOAL))['task_id']
 
     def test_a_task_filed_from_mail_then_three_mails_and_his_line_heads_every_turn_with_its_goal_once(self):
-        from taskuary import events, acpcoding, waitroom
+        from taskuary import events, acpcoding
         from taskuary.store import goal_of, goal_line
         s = store(); tid = self.filed(s)
         line = goal_line(s.get_task(tid))
@@ -470,15 +470,13 @@ class GoalTests(unittest.TestCase):
         s.update_task(tid, {'Title': 'Price two sites', 'Goal': 'never written here'}, 't')
         told = general.turn_events(s, tid, events.top(s, tid), his=self.HIS)
         self.assertTrue(told.startswith(line + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(self.HIS)), (1, 1), told)
-        # ...THE CODING ROADS: an ACP session's turn (Codex or OpenCode behind an AI card), and a line typed at a CLI's own prompt
+        # ...THE CODING ROAD: an ACP session's turn (Codex or OpenCode behind an AI card)
         acp = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
         acp.store, acp.task_id, acp.sid, acp.frozen = s, tid, 'c1', None
         with mock.patch.object(general, 'take_kept'):
             text = acp._begins([], f'While you were working, the owner queued 1 note for you, oldest first: (1) {self.HIS}')[0]
         self.assertTrue(text.startswith(line), text); self.assertEqual((text.count(self.GOAL), text.count(self.HIS)), (1, 1), text)
-        typed = general.on_goal(s, tid, f'The owner says: {self.HIS}', typed=True)
-        self.assertTrue(typed.startswith(line + ' ') and '\n' not in typed, typed)
-        self.assertEqual(general.on_goal(s, tid, typed, typed=True), typed, 'said once, however many doors a turn passes')
+        self.assertEqual(general.on_goal(s, tid, text), text, 'said once, however many doors a turn passes')
         # ...and its seed, a coding conversation's first turn, is headed with the same goal - not the title it has by now
         from taskuary import terminal
         self.assertTrue(terminal.seed_text(s, tid).startswith(f'TASK TQ-{tid:04d} - {self.GOAL}.'))

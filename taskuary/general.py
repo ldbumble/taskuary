@@ -1749,19 +1749,19 @@ def turn_events(store, tid: int, upto: int, his: str = '', carried=()) -> str:
     return on_goal(store, tid, told)
 
 
-def on_goal(store, tid: int, told: str, typed: bool = False) -> str:
+def on_goal(store, tid: int, told: str) -> str:
     """WHAT A LATER TURN IS TOLD, HEADED WITH ITS TASK'S GOAL (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try
     to accomplish it and its updates along the way"): the goal as stored when the task was made (store.goal_line), a fact, once - then `told`,
-    what changed since, as it stands. Every road's later turn passes here (a chat's, an ACP coding session's, a line typed at a CLI's prompt -
-    `typed`: one line, a newline is Enter there); a conversation said afresh is headed with it by its brief (prompt_parts, terminal.seed_text).
+    what changed since, as it stands. A chat's later turn and an ACP coding session's pass here; a conversation said afresh is headed with it
+    by its brief (prompt_parts, terminal.seed_text). A line typed at a CLI's own prompt is one line and is typed as it is: the goal glued onto
+    it read as part of Taskuary's sentence, and stood in the chat's brief line over his words (review 3) - that session holds its seed.
     Never on a stranger's task (its title is the stranger's words, origin.stranger_head) nor the Assistant's own chat."""
     from .store import goal_line, goal_of
     from . import origin
     t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
     g = goal_line(t) if told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger' else ''
-    if typed: g = flat(g)
     # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
-    return told if not g or flat(goal_of(t)) in flat(told) else f"{g}{' ' if typed else chr(10) * 2}{told}"
+    return told if not g or flat(goal_of(t)) in flat(told) else f'{g}\n\n{told}'
 
 
 def _turn_only(store, tid: int, text: str) -> str:

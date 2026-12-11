@@ -73,7 +73,7 @@ def test_a_payment_is_his_card_every_time_and_no_standing_yes_answers_it(monkeyp
     s = MemoryStore(); tid = Factory(s).task('Pay the toll invoice')
     pay = [pp.act('pay', 'Pay the $412.50 invoice on toll.example', key='browser|pay')]
     assert pp.decide(pay)[0] == pp.PRESS and pp.answer(s, tid, pay) == ('', ''), 'his trust on a repo is no yes to pay'
-    pp.remember(s, tid, ['browser|pay'], 'approved')
+    pp.remember(s, tid, ['browser|pay'])
     assert pp.answer(s, tid, pay) == ('', ''), 'his press on the last one is no yes to the next'
     monkeypatch.setattr(shellgate, 'trusted', lambda *a: '')
     assert pp.answer(s, tid, [pp.act('delete_outside', 'x', key='browser|pay')])[0] == 'approved'
@@ -214,3 +214,17 @@ def test_this_computer_on_by_default_lets_agents_read_anywhere_and_off_keeps_the
     assert [a['kind'] for a in readgate.judge(s, tid, [f], str(work), write=True)[0]] == ['outside_folders']
     s.set_setting(pp.THIS_COMPUTER, '1', 'owner')
     assert readgate.judge(s, tid, [f], str(work)) == ([], '')
+
+
+def test_one_call_is_decided_once(tmp_path):
+    "A held ACP call met the rulebook four times and the standing answers twice (gate.tool_call, gate.check, shellgate.check): once each now."
+    from unittest import mock
+    from taskuary import gate
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); t = s.create_task({'Title': 'Tidy the branch', 'Kind': 'coding'}, 'owner')
+    n, d, a = {'decide': 0, 'answer': 0}, pp.decide, pp.answer
+    def counted(k, f): return lambda *x, **kw: n.update({k: n[k] + 1}) or f(*x, **kw)
+    with mock.patch.object(pp, 'decide', counted('decide', d)), mock.patch.object(pp, 'answer', counted('answer', a)):
+        got = gate.tool_call({'toolCallId': 'c1', 'kind': 'execute', 'title': 'x', 'rawInput': {'command': 'git reset --hard HEAD~3'}},
+                             {'store': s, 'task_id': t, 'cwd': str(tmp_path), 'sid': 's1'})
+    assert got[0] == gate.HELD and n == {'decide': 1, 'answer': 1}, n

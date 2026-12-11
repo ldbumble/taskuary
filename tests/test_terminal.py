@@ -1575,8 +1575,8 @@ class SeedCompletenessTests(unittest.TestCase):
         self.assertIn('cut at', seed); self.assertIn('of 39,997 characters', seed)
         self.assertNotIn('Ask the owner', seed); self.assertNotIn('before assuming', seed)
         whole = re.search(r'whole text in (\S+?)\]', seed).group(1)
-        self.assertTrue(Path(whole).read_text().endswith('THE-END'))
-        self.assertEqual(len(Path(whole).read_text()), 39997)
+        self.assertTrue(Path(whole).read_text(encoding='utf-8-sig').endswith('THE-END'))
+        self.assertEqual(len(Path(whole).read_text(encoding='utf-8-sig')), 39997)
 
     @_owner
     def test_an_address_in_the_material_reaches_the_seed_as_it_came(self):

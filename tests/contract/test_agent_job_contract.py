@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from taskuary import (browsergate, browserview, card, cardqueue, config, events, general, guard, inboxes, linkedin, outputs, pagestep, presswait, proposals, selfclose, server,
                       signin, taskstate, terminal as term, workerstate as ws)
 from taskuary.store import SQLiteStore, his_edit
+from tests.waiting import until
 
 c = TestClient(server.app)
 SRV = config.load()['server']
@@ -370,11 +371,12 @@ def test_a_send_with_no_then_wakes_nobody_and_never_answers_the_agents_question(
     assert w.press(post.rid)['ok'] and w.net.posted == ['The portal is live.']
     said, err = post.answer()
     assert not err and f'rv{post.rid}' in said and w.woken == [], said
-    ask = w.held('ask_owner', question='Should the next post name the finance team?')
-    assert w.waits_on() == 'you' and ask.waits()
-    assert w.answer(ask.rid, 'Yes')['ok']
-    said, err = ask.answer()
-    assert not err and 'Yes' in said and w.woken == [], said
+    said, err = w.agent('ask_owner', question='Should the next post name the finance team?')
+    [ask] = w.cards()
+    assert not err and 'his next message' in said and w.waits_on() == 'you', said
+    heard(w)
+    assert w.answer(ask['ReviewId'], 'Yes')['ok']
+    assert len(w.woken) == 1 and 'answered your question "Should the next post name the finance team?": Yes' in heard(w)
 
 
 def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_grows_at_its_foot(w):
@@ -401,8 +403,8 @@ def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_g
         now = screen(); assert now[:len(seen)] == seen, f'what was on screen moved: {seen} -> {now}'; seen[:] = now
     said, err = w.agent('show', files=[str(outputs.folder(w.tid) / w.picture('portal.png'))]); grows()
     assert not err and seen[0].startswith('show:'), (said, seen)
-    chatlog.step(w.s, w.tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='in_progress')      # ...its call, as its trace writes it
-    ask = w.held('ask_owner', question='Should the post name the finance team?'); grows()
+    chatlog.step(w.s, w.tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__propose'}, state='in_progress')      # ...its call, as its trace writes it
+    ask = w.held('propose', kind='post', network='linkedin', text='The portal is live for the finance team.'); grows()
     assert seen[-1] == f'r:{ask.rid}', seen
     time.sleep(1.1)
     chatlog.step(w.s, w.tid, 'codex1', 'c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames portal.mp4'}, state='completed'); grows()
@@ -417,10 +419,10 @@ def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_g
         assert [r['ReviewId'] for r in w.cards()] == [ask.rid], 'and nothing was filed for later behind it'
         said, err = w.agent('end_turn', did='Made the clip.')              # ...no such tool: said so at once, never behind the card
         assert err and ask.waits(), said
-        assert [c['rids'] for c in card.waiting(w.s, w.tid, asks=False, trust=False) if c['front']] == [[ask.rid]], 'the question still waits in front'
-        assert w.answer(ask.rid, 'Yes')['ok']
+        assert [c['rids'] for c in card.waiting(w.s, w.tid, asks=False, trust=False) if c['front']] == [[ask.rid]], 'the card still waits in front'
+        assert w.press(ask.rid)['ok']
         said, _ = ask.answer()
-        assert 'Yes' in said and w.woken == [], 'his answer is the held call\'s, once'
+        assert f'rv{ask.rid}' in said and w.woken == [], 'what came of his press is the held call\'s, once'
         # ...and the calls that waited go on, each decided on its own: the file shown at the foot, the read answered
         for t in calls.values(): t.join(15)
         assert set(got) == {'show', 'read'} and not got['show'][1] and not got['read'][1], got
@@ -430,19 +432,26 @@ def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_g
 
 # ── 4. QUESTION: one, standing until he answers ───────────────────────────────────────────────────────────────────────────────────────
 
-def test_the_agents_question_stands_until_answered_and_his_answer_reaches_the_agent_once(w):
-    """A missing fact only he has is one question in the task - one card, one question or six; it waits on him until he answers, and his answer
-    is handed to the agent once: the answer of the call held at it, or - no call waiting on it any more - one wake."""
-    ask = w.held('ask_owner', question='What salary band should the post state?')
-    assert [r['ReviewId'] for r in w.cards()] == [ask.rid] and w.waits_on() == 'you'
-    assert w.answer(ask.rid, '90-110k')['ok']
-    said, _ = ask.answer()
-    assert '90-110k' in said and w.woken == []
-    assert not w.answer(ask.rid, '90-110k')['ok'] and w.woken == [], 'answered once'
-    w.agent('ask_owner', question='Which city should the post name?')              # ...asked by a session at rest: no call waits on it
+BOOKKEEPING = ('done:', 'Done:', 'Card rv', 'Answered:', 'He answered')          # ...what his answer is never wrapped in
+def heard(w) -> str:
+    "What the agent's next turn is told, as that turn takes it (events.take, then commit): each event once."
+    said, upto = events.take(w.s, w.tid); events.commit(w.s, w.tid, upto); return said
+
+
+def test_the_agents_question_ends_its_turn_and_his_pressed_answer_starts_the_next_once_in_his_words(w):
+    """A missing fact only he has is one question in the task - one card, one question or six. The owner, 2026-12-11: a question ends the turn
+    like the plain CLI - its call is answered at once, the card waits on him with no call held - and his answer starts the next turn, once, as
+    his own line: what he picked, by the question's words - never the card's id or its state."""
+    with mock.patch.object(general, 'waits', lambda st, sess: False):             # ...asked by its session at work in its turn
+        said, err = w.agent('ask_owner', question='What salary band should the post state?', choices=['80-95k', '90-110k'])
     [q] = w.cards()
-    assert w.waits_on() == 'you' and w.answer(q['ReviewId'], 'Boston')['ok']
-    assert len(w.woken) == 1 and 'Boston' in w.woken[0] + w.told(), w.woken
+    assert not err and 'his next message' in said and 'rv' not in said and w.waits_on() == 'you', said
+    assert not presswait.holding(q['ReviewId']), 'no call waits at a question'
+    heard(w)                                                                       # ...the turn that asked heard its own raise
+    assert w.answer(q['ReviewId'], '90-110k')['ok'] and len(w.woken) == 1
+    told = heard(w)
+    assert 'answered your question "What salary band should the post state?": 90-110k' in told and not [b for b in BOOKKEEPING if b in told], told
+    assert not w.answer(q['ReviewId'], '90-110k')['ok'] and len(w.woken) == 1, 'answered once'
 
 
 def test_his_line_moves_the_chat_on_and_the_card_held_before_it_is_over_for_good(w):
@@ -465,15 +474,22 @@ def test_his_line_moves_the_chat_on_and_the_card_held_before_it_is_over_for_good
     assert not w.press(post.rid, text=his)['ok'] and w.net.posted == [his], 'the old one never goes'
 
 
-def test_while_its_question_waits_the_agent_is_held_at_it_and_his_typed_answer_is_its_answer(w):
-    """The owner: "stops if it needs something". His chat showed a question with a greyed post card drawn under it. Held at its question, the
-    agent raises nothing under it; his line in the box answers it, as a press on it would, and is that call's answer - never a turn of its own."""
-    ask = w.held('ask_owner', question='What salary band should the post state?')
-    assert ask.waits() and [r['ReviewId'] for r in w.cards()] == [ask.rid], 'nothing under it while it waits'
-    got = w.line('90-110k')
-    said, err = ask.answer()
-    assert got.get('answered') and not err and '90-110k' in said and w.woken == [], (got, said)
-    assert not general.waiting_lines(w.s, w.tid) and w.s.get_review(ask.rid)['Status'] == 'approved'
+def test_his_typed_answer_to_the_question_is_his_next_line_and_the_card_is_marked_answered_by_it(w):
+    """His live app, 2026-12-11: the agent asked "Can you run the migration on production with your access?" and its call waited; he typed "I'll do
+    it by hand, give me a minute" and got it back as the held call's answer, wrapped "done: Card rv.. Answered: <the question>"; the model read it
+    mid-plan as "carry on". Now the question ended the turn, and his typed line is his ordinary line: one new turn, his words, the card answered
+    by it - nothing drawn under the card meanwhile, since nothing of the agent's runs."""
+    line = "I'll do it by hand, give me a minute"
+    with mock.patch.object(general, 'waits', lambda st, sess: False):
+        said, err = w.agent('ask_owner', questions=[{'question': 'Can you run the migration on production with your access?', 'choices': ['I ran it', "I can't"]}])
+    [q] = w.cards()
+    assert not err and 'his next message' in said and not presswait.holding(q['ReviewId']), said
+    heard(w)
+    got = w.line(line)
+    assert not got.get('answered') and w.s.get_review(q['ReviewId'])['Status'] == 'approved', got
+    told = until(lambda: heard(w), 3)
+    assert line in told and not [b for b in BOOKKEEPING if b in told] and 'Can you run the migration' not in told, told
+    assert w.woken == [] and w.cards() == [], 'his line starts its turn on its own road, once; no card is left waiting'
     post = w.held('propose', kind='post', network='linkedin', text='We are hiring a financial controller. Salary band: 90-110k.')
     assert w.press(post.rid)['ok'] and not post.answer()[1] and w.net.posted == ['We are hiring a financial controller. Salary band: 90-110k.']
 
@@ -687,7 +703,13 @@ def test_a_restart_between_the_card_and_the_press_keeps_the_card_its_then_and_th
     [q] = w.cards()
     assert proposals.asks_of(w.proposal(q['ReviewId']))[0]['question'] == 'Which customers may the next post name?' and w.waits_on() == 'you'
     assert w.answer(q['ReviewId'], 'None yet')['ok'] and len(w.woken) == 1
+    assert 'answered your question "Which customers may the next post name?": None yet' in w.told()
     assert not w.answer(q['ReviewId'], 'None yet')['ok'] and len(w.woken) == 1
+    w.agent('ask_owner', question='Which city should the post name?')
+    w.restart(); heard(w)
+    w.line('Boston, and Denver next week')                  # ...typed after the restart: his line, the question answered by it
+    told = until(lambda: heard(w), 3)
+    assert 'Boston, and Denver next week' in told and 'Which city' not in told and len(w.woken) == 1 and w.cards() == [], told
 
 
 # ── 8. BULK, AND ONE COMPONENT (the owner, 2026-11-24: "2 ways to hit the same code") ─────────────────────────────────────────────────

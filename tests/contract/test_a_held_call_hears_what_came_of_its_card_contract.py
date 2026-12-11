@@ -94,14 +94,12 @@ def _email(w): return [w.letter()], WORDS
 def _post(w): return [w.act(action='run_tool', type='linkedin_post', text=WORDS)], WORDS
 def _system(w): return [w.act(action='run_tool', type='postgresql', query="UPDATE visit SET day = 'Thursday' WHERE id = 7")], ''
 def _git(w): return [w.act(action='comment_issue', body=WORDS)], ''
-def _question(w):
-    p, why = proposals.asks_card('', [{'question': 'Which day suits you?', 'choices': ['Thursday', 'Friday']}])
-    return [proposals.queue(w.s, w.tid, p, 'agent')['reviewId']], ''
 def _versions(w):
     [rid], _ = _reply(w); w.s.set_review_versions(rid, VERSIONS); return [rid], WORDS
 def _items(w): return w.batch([w.letter(to) for to in ('marcus@northwind.example', 'gail@northwind.example', 'erin@northwind.example')]), WORDS
 def _tabs(w): return w.batch([_post(w)[0][0], w.act(action='run_tool', type='bluesky_post', text=WORDS)]), WORDS
-KINDS = {f.__name__[1:]: f for f in (_reply, _email, _post, _system, _git, _question, _versions, _items, _tabs)}
+# ...a question holds no call (the owner, 2026-12-11: it ends the turn; his answer starts the next) - it is no case here
+KINDS = {f.__name__[1:]: f for f in (_reply, _email, _post, _system, _git, _versions, _items, _tabs)}
 
 
 # ── every ending: {name: what happens to each row of the card - and the words that went by it, None where nothing did} ──────────────────
@@ -115,9 +113,6 @@ def _replaced_by_a_run(w, rid, words): workflows.land(w.s, w.s.get_task(w.tid), 
 def _restart(w, rid, words): cardrow.reboot(w.s)                 # ...the app started again: no call waits, the card stands as it stood
 ENDINGS = {f.__name__[1:]: f for f in (_approved, _edited, _dismissed, _failed, _passed_by_his_line, _replaced_by_a_run, _restart)}
 WENT = ('approved', 'edited')
-# ...a question has no words of his to change and no far side to fail, and his line under it is its answer (locked rule 4), never a passing by
-NOT_A_CASE = {('question', 'edited'), ('question', 'failed'), ('question', 'passed_by_his_line')}
-ANSWER = {'answers': [{'question': 'Which day suits you?', 'answer': 'Friday'}]}
 
 
 def _answer(w, rids) -> tuple:
@@ -129,13 +124,12 @@ def _answer(w, rids) -> tuple:
     return got, ' '.join(str(v) for k, v in got.items() if k != 'review')
 
 
-@pytest.mark.parametrize('kind,ending', [(k, e) for e in ENDINGS for k in KINDS if (k, e) not in NOT_A_CASE])
+@pytest.mark.parametrize('kind,ending', [(k, e) for e in ENDINGS for k in KINDS])
 def test_every_kind_of_card_at_every_ending_answers_its_held_call_with_its_cards_sentence_and_exactly_what_went(kind, ending):
     w = World(fail=ending == 'failed')
     try:
         rids, words = KINDS[kind](w)
-        if kind == 'question' and ending == 'approved': went = [w.s.decide_review(rids[0], 'approved', proposals.receipt(w.s.get_review(rids[0]), None, ANSWER), 'owner') and '']
-        else: went = [ENDINGS[ending](w, rid, words) for rid in (rids if ending not in ('passed_by_his_line', 'replaced_by_a_run') else rids[:1])]
+        went = [ENDINGS[ending](w, rid, words) for rid in (rids if ending not in ('passed_by_his_line', 'replaced_by_a_run') else rids[:1])]
         got, said = _answer(w, rids)
         rows = [w.s.get_review(r) for r in rids]
         # 1. its card's own sentence - the one his screen, his phone and the Assistant say (card.view) - for every row of the card
@@ -145,7 +139,6 @@ def test_every_kind_of_card_at_every_ending_answers_its_held_call_with_its_cards
         # 3. exactly what went, changed by him or not, a version by its label - and nothing said to have gone or been done where nothing was
         if ending in WENT:
             assert 'done' in got and 'not_done' not in got and all(card.state_of(r) == 'done' for r in rows), (got, [card.state_of(r) for r in rows])
-            if kind == 'question': assert 'Which day suits you? - Friday' in said, said
             for x in went:
                 if x: assert f'What went{PICKED.get(x) if kind == "versions" else ""}: "{x}"' in said, said
         else:

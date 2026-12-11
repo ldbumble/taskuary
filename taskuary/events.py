@@ -168,8 +168,17 @@ def _card(e) -> str:
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
+def _ask(a: dict) -> str:
+    """HIS ANSWER TO THE AGENT'S QUESTION IS HIS NEXT LINE, IN HIS WORDS (the owner, 2026-12-11: a question ends the turn like the plain CLI; his
+    answer starts the next one): what he picked or wrote on the card, each question by its words - never the card's id or its state."""
+    rows = [f'"{_flat(q)}": {x or "(left empty)"}' for q, x in a['asked']]
+    said = f"{a['who']} answered your question {rows[0]}" if len(rows) == 1 else f"{a['who']} answered your questions:\n" + '\n'.join(rows)
+    return said + (f"\nWith his answer he attached: {', '.join(map(str, a['files']))}" if a.get('files') else '')
+
+
 def _one(e) -> str:
     k = e['kind']
+    if k == 'card' and e.get('ask'): return _ask(e['ask'])
     if k == 'message': return _message(e)
     if k == 'said': return f"The owner wrote in this chat:\n{e.get('text') or ''}" + _files(e.get('files'))
     if k == 'card': return _card(e)
@@ -184,6 +193,7 @@ def render(rows: list, fresh: bool = False) -> str:
     """The events, each in its fixed shape under its time - '' with none. A card the agent raised itself in its turn is that tool call's own
     answer, so a conversation that made the call hears only what became of it; one said afresh hears it raised too."""
     rows = [e for e in rows if fresh or not (e['kind'] == 'card' and e.get('own') and e.get('state') in ('pending', 'set_aside', 'withdrawn') and not e.get('back') and not e.get('error'))]
+    rows = [e for e in rows if not (e['kind'] == 'card' and e.get('ask') is False)]          # ...a question his line answered: his line is told, alone
     if not rows: return ''
     return '\n\n'.join([HEAD, *(f"[{_clock(e['at'])}] {_one(e)}" for e in rows)])
 
@@ -288,11 +298,27 @@ def _state(store, r: dict) -> dict | None:
     passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
                                                          "ORDER BY Id DESC LIMIT 1", (tid,))
     by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
-    return dict(rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
+    return dict(**_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v),
                 # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)
                 **({'ran': x} if v['state'] == 'failed' and r.get('Kind') == 'action' and (x := __import__('taskuary.shellgate', fromlist=['x']).failed_as(store, r)) else {}))
+
+
+def _asked(store, r: dict) -> dict:
+    """{ask: what he answered on the agent's questions card `r` (_ask)} - False where nothing of it is told: it waits (its own call raised it and
+    was answered so) or his typed line answered it (told as that line); {} for any other card, or a question he turned down or that was set aside."""
+    from . import card
+    from .cardqueue import _pressed
+    if not card.asked(r): return {}
+    if r.get('Status') == 'pending': return {'ask': False}
+    if r.get('Status') not in ('approved', 'edited'): return {}
+    got = _pressed(r).get('result') or {}
+    if got.get('by_line'): return {'ask': False}
+    name = ' '.join(str(store.owner().get('owner') or '').split())
+    who = name.split()[0] if name and name.casefold() != 'the owner' else 'The owner'
+    return {'ask': {'who': who, 'asked': [(a.get('question'), str(a.get('answer') or '').strip()) for a in got.get('answers') or [] if isinstance(a, dict)],
+                    'files': got.get('files') or []}}
 
 
 def _picked(r: dict, final: str) -> str:

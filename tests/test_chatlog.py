@@ -875,13 +875,12 @@ def test_the_held_step_of_a_cards_browser_road_is_drawn_on_that_card_as_its_next
 
 
 def one_call(s, tid, acts) -> list:
-    """The posts one call raised together (its `networks`): their rows share a Batch and read as tabs, as agenttools._many files them - one card.
-    No Origin: the agent's own call sets none (only triage, a chase or his own press mark a card's road - chatlog._own_turn)."""
+    "The posts one call raised together (its `networks`): their rows share a Batch and read as tabs, as agenttools._many files them - one card."
     from taskuary import bulkcard, cardrow
     key, ids = bulkcard.new_key(), []
     with chatlog.filing(s, tid):
         for p in acts:
-            ids.append(s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the post you asked for', 'DraftText': json.dumps(p)}))
+            ids.append(s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'the post you asked for', 'DraftText': json.dumps(p)}))
             s._exec('UPDATE review SET Batch=?, Form=? WHERE ReviewId=?', (key, cardrow.TABS, ids[-1]))
     return ids
 
@@ -1817,15 +1816,14 @@ def test_a_step_held_on_a_cards_road_that_the_agent_went_on_without_ends_with_th
 
 
 def posts_world():
-    """Alex asked for three posts; the agent said so, then raised them in one call - one card with a tab each (cardqueue.sets) - its call held
-    at it (locked rule 3: nothing of the agent's is written under a card that waits)."""
+    "Alex asked for three posts; the agent raised them in one call - one card with a tab each (cardqueue.sets) - and said so."
     from taskuary import general
     s = MemoryStore()
     tid = s.create_task({'Title': 'Announce the ledger portal', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
     s.add_message({'TaskId': tid, 'ExternalId': 'own-1', 'Channel': 'own', 'Subject': 'Announce the ledger portal', 'FromName': 'You',
                    'BodyText': 'post about the portal on X, Reddit and LinkedIn', 'Status': 'routed'})
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Three posts are set up.')
     ids = one_call(s, tid, [{'action': 'run_tool', 'type': t, 'text': 'The ledger portal is live.'} for t in ('x_post', 'reddit_post', 'linkedin_post')])
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Three posts are set up.')
     return s, tid, ids
 
 

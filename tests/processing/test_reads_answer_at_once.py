@@ -3,21 +3,24 @@
 1.3 MB of rows, a task's read, the Assistant's history - every other request, a press among them, waited behind each. And a task's read named
 each card's recipient by reading everyone he ever mailed again, once a card (calwrite.name_of): a task with a dozen cards took 0.3 s, read
 every 3 s while it is open. Here: a home of his size - hundreds of tasks, eighteen thousand mails from fifteen hundred senders, nearly all read, a task with a
-dozen cards, a dashboard of eight thousand stored rows. Invented people only."""
-import json, os, statistics, threading, time
+dozen cards, a dashboard of eight thousand stored rows. COUNTED, NEVER TIMED (the owner, 2026-12-11: "Test the code not the speed"): each warm
+read's statements on every connection, and the address book never read again behind a read. Invented people only."""
+import json, threading
 from datetime import datetime, timedelta
 
 import pytest
 from fastapi import routing
 from fastapi.testclient import TestClient
 
-from taskuary import dashboards, funnel, server
-from tests.processing.test_cold_rail_after_restart import _two_profiles, home, restarted  # noqa: F401 - the shared home
+from taskuary import dashboards, funnel, peoplesearch, server
+from tests.processing.test_cold_rail_after_restart import _traced, _two_profiles, home, restarted  # noqa: F401 - the shared home
 
 pytestmark = pytest.mark.timeout(300)
 
-CI = bool(os.environ.get('CI'))
-READ, PRESS = (0.6, 0.8) if CI else (0.15, 0.2)      # his budgets on a desk; a shared runner is several times slower
+# TODAY'S WARM COUNT ON THIS HOME PLUS A MARGIN (2026-12-11: pile 13, concierge 4, problems 6, dashboard 3, the task 49, Next 250-258): a read
+# per row, per mail or per card anywhere under one breaks it by hundreds or thousands
+READ = {'pile': 18, 'concierge': 8, 'problems': 10, 'dashboard': 6, 'task': 65}
+NEXT = 320
 OWNER = {'X-Taskuary-Token': 'pytest-owner-token'}
 c = TestClient(server.app)
 
@@ -60,12 +63,14 @@ def his_size(restarted):
     yield s, tid, sid
 
 
-def _took(go, n=5) -> float:
-    "The middle of `n` warm reads, in seconds - one slow tick of a busy machine is not the read."
-    out = []
-    for _ in range(n):
-        a = time.perf_counter(); go(); out.append(time.perf_counter() - a)
-    return statistics.median(out)
+def _count(s, monkeypatch, go) -> int:
+    "The statements `go` runs, on every connection of the store."
+    reads = _traced(s, monkeypatch)
+    try: go()
+    finally:
+        for cx in (s.cx, s._rail_cx, *s._readers):
+            if cx is not None: cx.set_trace_callback(None)
+    return len(reads)
 
 
 def test_no_answer_is_encoded_on_the_event_loop(his_size):
@@ -83,12 +88,16 @@ def test_no_answer_is_encoded_on_the_event_loop(his_size):
     assert not loop, f'{len(loop)} answers were encoded on the event loop'
 
 
-def test_his_reads_answer_inside_their_budget(his_size):
+def test_his_reads_answer_inside_their_budget(his_size, monkeypatch):
     s, tid, sid = his_size
-    took = {p: _took(lambda: c.get(p, headers=OWNER).raise_for_status())
-            for p in ('/api/funnel/pile?fyi=50', '/api/concierge', '/api/problems', f'/api/dashboards/{sid}', f'/api/tasks/{tid}')}
-    slow = {p: f'{t * 1000:.0f} ms' for p, t in took.items() if t > READ}
-    assert not slow, f'over {READ * 1000:.0f} ms: {slow}'
+    known = []
+    monkeypatch.setattr(peoplesearch, 'known', lambda *a, **k: known.append(1) or pytest.fail('a warm read read the address book again'))
+    paths = {'pile': '/api/funnel/pile?fyi=50', 'concierge': '/api/concierge', 'problems': '/api/problems', 'dashboard': f'/api/dashboards/{sid}',
+             'task': f'/api/tasks/{tid}'}
+    ran = {k: max(_count(s, monkeypatch, lambda: c.get(p, headers=OWNER).raise_for_status()) for _ in range(3)) for k, p in paths.items()}
+    over = {k: n for k, n in ran.items() if n >= READ[k]}
+    assert not over, f'statements over the bound {READ}: {over}'
+    assert not known, 'the task\'s dozen cards named their people off the address book it kept'
 
 
 def test_a_dashboard_opens_from_its_stored_rows(his_size, monkeypatch):
@@ -99,19 +108,23 @@ def test_a_dashboard_opens_from_its_stored_rows(his_size, monkeypatch):
     assert sum(len(x['rows']) for x in got['data']['sources'].values()) >= 7_000
 
 
-def test_next_and_all_read_answer_inside_their_budget(his_size):
-    """Next and All read answer once their own write is done - the rail behind them is read by the page afterwards (light)."""
+def test_next_and_all_read_answer_inside_their_budget(his_size, monkeypatch):
+    """Next and All read answer once their own write is done - the rail behind them is read by the page afterwards (light): no Next builds
+    the rail, and none runs more than its bound of statements."""
     s, tid, sid = his_size
+    builds, real = [], funnel.build
+    monkeypatch.setattr(funnel, 'build', lambda *a, **k: (builds.append(threading.current_thread().name), real(*a, **k))[1])
     first = c.post('/api/walk/start', headers=OWNER, json={'light': True, 'fyi': 50}).json()
-    at, took = (first.get('item') or {}).get('key'), []
+    at, ran = (first.get('item') or {}).get('key'), []
     for _ in range(4):
         c.get('/api/funnel/pile?fyi=50', headers=OWNER)                          # ...the page reads the rail behind each move
-        a = time.perf_counter()
-        out = c.post('/api/walk/next', headers=OWNER, json={'light': True, 'fyi': 50, 'from_key': at, 'read': [at] if at else []}).json()
-        took.append(time.perf_counter() - a)
-        at = (out.get('item') or {}).get('key')
+        built, got = len(builds), {}
+        ran.append(_count(s, monkeypatch, lambda: got.update(c.post('/api/walk/next', headers=OWNER, json={
+            'light': True, 'fyi': 50, 'from_key': at, 'read': [at] if at else []}).json())))
+        assert len(builds) == built, 'Next built the rail inside the press'
+        at = (got.get('item') or {}).get('key')
         if not at: break
-    assert took and statistics.median(took) < PRESS, f'Next took {[round(t * 1000) for t in took]} ms'
+    assert ran and max(ran) < NEXT, f'Next ran {ran} statements'
 
 
 def test_next_answers_off_the_rail_it_knows_while_an_agent_writes(his_size, monkeypatch):

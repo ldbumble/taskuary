@@ -5,7 +5,7 @@ root under the writer's lock - 71 s on the owner's home after a restart (2026-10
 and the problems list queued behind it for up to 28 s. Here: a synthetic home of the same shape (tasks with threads,
 reviews, comments, runs, transcripts, attachments, ideas, reads and deferrals, and a long tail of FYI mail), built once.
 """
-import os, sqlite3, threading, time
+import sqlite3, threading
 from datetime import datetime, timedelta
 
 import pytest
@@ -17,14 +17,8 @@ from taskuary.store import SQLiteStore
 
 pytestmark = pytest.mark.timeout(300)   # a cold rail over a filled home runs ~30-55s
 
-CI = bool(os.environ.get('CI'))
-# Speed guards against per-root queries and a held lock (many seconds), not against a busy machine: a shared CI runner
-# is several times slower and noisier than a desk (tests/test_floor_wave_b.py's FAST).
-FAST = 1.5 if CI else 0.5
-# ...and a desk running browser tests beside it took 2.6-3.4 s (2026-10-31): the per-root regression is caught exactly by the
-# statement count above, so the clock here only has to catch a held lock
-RAIL = 6.0 if CI else 4.0         # the rail alone, on a desk: 2.6-7.7 s before the bulk build, 0.8-1.9 s after (2026-10-21)
-BUILD = 30.0 if CI else 15.0      # the whole first pile: a held lock, not a busy machine - its work is STATEMENTS
+# COUNTED, NEVER TIMED (the owner, 2026-12-11: "Test the code not the speed"): per-root queries are the statements below and the cold
+# rail's own count; a read that waited on a held build is caught by holding the build on an Event until the read has answered
 STATEMENTS = 60_000               # ...the first pile's statements: 167k with every hold judged afresh, ~38k with the stored hold
 TASKS, FYI = 600, 3000
 
@@ -139,12 +133,10 @@ def test_a_cold_rail_build_makes_no_query_per_root(restarted, monkeypatch):
     assert counts[0][0] < len(snap['items']) / 10, f'{counts[0][0]} statements for {len(snap["items"])} roots'
 
 
-def test_the_first_pile_after_a_restart_is_built_in_seconds(restarted, monkeypatch):
+def test_the_first_pile_after_a_restart_is_built_in_bounded_work(restarted, monkeypatch):
     s, _ = restarted
-    took = time.perf_counter()
     snap = s.processing_inventory_snapshot(fixed_now=datetime.now().isoformat(), live_state=[], display_only=True, history_days=60)
-    rail = time.perf_counter() - took
-    assert len(snap['items']) > 3000 and rail < RAIL, f'the cold rail took {rail:.1f}s'
+    assert len(snap['items']) > 3000
     s._processing_display_cache = {}
     # ...the pile's WORK is counted, not timed (2026-11-24): its clock failed on a loaded macOS runner at 11.7 s while the work had
     # fallen to a quarter - every task's Trust hold judged afresh was 167k statements, the stored hold (origin_hold) ~38k
@@ -155,21 +147,20 @@ def test_the_first_pile_after_a_restart_is_built_in_seconds(restarted, monkeypat
     def counted(*a, **k):
         cx = connect(*a, **k); cx.set_trace_callback(tick); return cx
     monkeypatch.setattr(sqlite3, 'connect', counted)
-    took = time.perf_counter()
     pile = server._pile_payload(force=True, fyi=50)
-    took = time.perf_counter() - took
     assert pile['items'] and n[0] < STATEMENTS, f'the first pile ran {n[0]} statements'
-    assert took < BUILD, f'the first pile took {took:.1f}s'      # ...the clock only catches a held lock
 
 
 def test_opening_a_task_never_waits_for_a_cold_pile(restarted, monkeypatch):
-    """A cold build still running (held here until the task has answered) leaves the task's own read free."""
+    """A cold build still running (held here until the task has answered) leaves the task's own read free: a read that waited on it would
+    answer only once the hold ran out and the build was done."""
     s, tids = restarted
-    entered, release, build = threading.Event(), threading.Event(), SQLiteStore._rail_build
+    entered, release, built, build = threading.Event(), threading.Event(), threading.Event(), SQLiteStore._rail_build
 
     def slow(self, *a, **kw):
         entered.set(); release.wait(15)
-        return build(self, *a, **kw)
+        try: return build(self, *a, **kw)
+        finally: built.set()
 
     monkeypatch.setattr(SQLiteStore, '_rail_build', slow)
     out = {}
@@ -178,22 +169,20 @@ def test_opening_a_task_never_waits_for_a_cold_pile(restarted, monkeypatch):
     try:
         assert entered.wait(15), 'the pile never began its build'
         c = TestClient(server.app)
-        took = time.perf_counter()
         task = c.get(f'/api/tasks/{tids[0]}')
-        took = time.perf_counter() - took
+        waited = built.is_set()
         record = c.get(f'/api/tasks/{tids[0]}/record')
         # ...and the Assistant's own look-up of the task it was asked to open answers from the task's rows
-        looked = time.perf_counter()
         item = funnel.next_item(s, f'task:{tids[0]}', include_surfaced=True)
-        looked = time.perf_counter() - looked
+        looked = built.is_set()
         still = pile.is_alive()
     finally:
         release.set(); pile.join(60)
     assert task.status_code == 200 and task.json()['task']['TaskId'] == tids[0]
     assert record.status_code == 200
     assert still, 'the build finished before the task was opened: nothing was shown'
-    assert took < FAST, f'opening a task waited {took:.1f}s on the rail'
-    assert item and item['tid'] == tids[0] and looked < FAST, f'the Assistant waited {looked:.1f}s on the rail for the task'
+    assert not waited, 'opening a task waited on the rail'
+    assert item and item['tid'] == tids[0] and not looked, 'the Assistant waited on the rail for the task'
     assert out['pile']['items']
     # ...and once it is built, the same look-up is the rail's own row again
     assert funnel.next_item(s, f'task:{tids[0]}', include_surfaced=True)['tid'] == tids[0]

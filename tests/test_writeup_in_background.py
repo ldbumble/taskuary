@@ -12,13 +12,9 @@ from taskuary import handbook, skills, server, terminal, writeup, wrapup
 from taskuary.store import MemoryStore
 
 SESSION = 'matched the hardware store to vendor 87, expense account 6120, created bill 1043 for 84.10. ' * 8
-# the brain's own time: long enough that a press which waited for it is told apart from a slow request on a busy CI
-# runner (Windows 3.12 answered a background press in 0.40 s against the old 0.3, the 0.3.9.48 run)
-LAT = 1.5
 
 
 def brain(system, user, **kw):
-    time.sleep(LAT)   # the sleep is the point: the stand-in brain's own time (LAT above), what a press must not wait for
     if 'determination' in str(system):
         return json.dumps({'determination': 'Matched the charge.', 'actions': 'Created bill 1043', 'summary': 'Posted the bill.', 'outcome': 'did_work'})
     return json.dumps({'entries': [], 'skill': None})
@@ -56,6 +52,16 @@ def world(monkeypatch, tmp_path):
     writeup._JOBS.clear(); writeup._STATE.clear()
 
 
+def held(gate):
+    """The write-up held once its harvest is saved, until `gate` is set - held on an Event, never timed (the owner, 2026-12-11: "Test the
+    code not the speed"): a press that waited for the write-up would come back only once the hold ran out, the write-up done."""
+    real = wrapup.wrap
+    def wrap(store, tid_, **k):
+        def saved(h): k['on_harvest'](h); gate.wait(30)
+        return real(store, tid_, **{**k, 'on_harvest': saved})
+    return mock.patch.object(wrapup, 'wrap', wrap)
+
+
 def press_close_today(c, tid):
     c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True})
     op = c.post('/api/operations', json={'kind': 'task.complete', 'target': tid, 'params': {}}).json()
@@ -67,10 +73,13 @@ def test_mark_done_in_the_background_leaves_what_the_two_requests_left(world):
     s, tid = make(); c = TestClient(server.app)
     press_close_today(c, tid); wrapup.forget(tid); today = rows(s)
     s, tid = make(); c = TestClient(server.app)
-    t = time.perf_counter(); r = c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
-    took = time.perf_counter() - t
-    assert r.status_code == 200 and r.json()['wrap'] == 'started' and took < LAT, f'the press came back at once ({took:.2f} s)'
-    assert writeup.wait_for(tid, 30); wrapup.forget(tid)
+    gate = threading.Event()
+    with held(gate):
+        r = c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
+        assert r.status_code == 200 and r.json()['wrap'] == 'started'
+        assert writeup.running(tid) and not gate.is_set(), 'the press came back with its write-up still held'
+        gate.set(); assert writeup.wait_for(tid, 30)
+    wrapup.forget(tid)
     assert rows(s) == today
     assert (s.get_task(tid) or {}).get('Status') == 'done'
     assert writeup.state(tid)['close'] is True, 'a close says so: Close out does not wait on it, the task leaves the table'
@@ -92,10 +101,13 @@ def test_a_close_pressed_during_the_write_up_never_cuts_it_short_and_the_task_en
     from taskuary import concierge
     make, order = world
     s, tid = make(); c = TestClient(server.app)
-    c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
-    op = c.post('/api/operations', json={'kind': 'task.complete', 'target': tid, 'params': {}}).json()     # Mark done from elsewhere, at once
-    c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']})
-    assert writeup.wait_for(tid, 30), 'the write-up ran to its end under the close'
+    gate = threading.Event()
+    with held(gate):                                                       # ...the write-up held, so the close lands during it
+        c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
+        op = c.post('/api/operations', json={'kind': 'task.complete', 'target': tid, 'params': {}}).json()     # Mark done from elsewhere, at once
+        c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']})
+        assert writeup.running(tid) and 'close' not in order, 'the close was pressed while the write-up ran, and ended nothing under it'
+        gate.set(); assert writeup.wait_for(tid, 30), 'the write-up ran to its end under the close'
     until = time.monotonic() + 30
     while concierge._STOPPING and time.monotonic() < until: time.sleep(0.02)     # ...and the stop behind the close
     assert order.index('harvest') < order.index('close'), 'the session was harvested before anything closed it'
@@ -120,19 +132,27 @@ def test_a_write_up_that_fails_keeps_the_task_open_and_says_why_on_it(world):
 def test_a_restart_mid_job_finishes_from_the_saved_harvest(world):
     make, order = world
     s, tid = make(); c = TestClient(server.app)
-    gate = threading.Event()
-    def stuck(system, user, **kw): gate.wait(10); raise RuntimeError('the process went away')
-    with mock.patch('taskuary.llm.build_llm', return_value=stuck):
+    # ...the job stalls once its harvest is saved, as a process a restart takes down mid-job: held on an Event, never raced (no AI is asked
+    # in this world, so a stalled brain held nothing and the job could end before its record was read)
+    class Gone(BaseException): "the process went away: nothing after it runs, no failure is written"
+    gate, real = threading.Event(), wrapup.wrap
+    def cut(store, tid_, **k):
+        def saved(h): k['on_harvest'](h); gate.wait(30); raise Gone()
+        return real(store, tid_, **{**k, 'on_harvest': saved})
+    with mock.patch.object(wrapup, 'wrap', cut):
         c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
         record = json.loads(s.get_setting(writeup.PREFIX + str(tid)))
         assert record['harvest'], 'the harvest is on disk before any AI answered'
         # ...the restart: this process's job is gone, the record and the harvest stay
         saved = s.get_setting(writeup.PREFIX + str(tid))
         writeup._JOBS.clear(); wrapup.forget(tid)
+    old = [t for t in threading.enumerate() if t.name == f'writeup-{tid}']
     with mock.patch('taskuary.terminal.transcript_for', side_effect=AssertionError('the session is gone after a restart')):
         s.set_setting(writeup.PREFIX + str(tid), saved, 'test')
         assert writeup.resume(s) == 1 and writeup.wait_for(tid, 30)
-    gate.set()
+    with mock.patch.object(threading, 'excepthook', lambda a: None):
+        gate.set()
+        for t in old: t.join(30)
     assert (s.get_task(tid) or {}).get('Status') == 'done'
     assert any(str(x.get('Body') or '').startswith(wrapup.REPORT) for x in s.list_comments(tid))
     assert not s.get_setting(writeup.PREFIX + str(tid))

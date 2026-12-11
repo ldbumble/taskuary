@@ -4,7 +4,7 @@ sessions, drafts. Its read (GET /api/tasks/{id}) judged where the task's words c
 each line asked the database whether the owner had answered that person - a query that tried every pair of lines in the chat against
 the lines between them. 200 lines took 1.4-2 s; 1,500 did not finish in twelve minutes. Here: a synthetic home of that shape, built once.
 Invented people throughout."""
-import os, sqlite3, threading
+import sqlite3, threading
 from datetime import datetime, timedelta
 
 import pytest
@@ -13,10 +13,10 @@ from taskuary import chatlog, origin, senders, server, terminal
 from taskuary.store import MemoryStore, SQLiteStore
 from tests.waiting import until
 
-CI = bool(os.environ.get('CI'))
 LINES = 1500
-# a guard against a read that grows with the square of the chat (minutes), not against a busy machine: ~0.6 s on a desk (2026-11-01)
-OPEN = 8.0 if CI else 3.0
+# COUNTED, NEVER TIMED (the owner, 2026-12-11: "Test the code not the speed"): an open's reads of the store, never its milliseconds. A warm
+# open read 152 (the worked home) and 160 (the heavy one) on 2026-12-11, a first open 221: a read per line or per card is hundreds over
+WARM = 190
 WHO = [('Erin Blake', '15550001@s.whatsapp.net'), ('Gail Moreno', '15550002@s.whatsapp.net'), ('Ray Colton', '15550003@s.whatsapp.net')]
 
 
@@ -346,7 +346,7 @@ def worked(worked_home, tmp_path, monkeypatch):
 def test_a_long_task_opens_in_a_beat_with_what_is_drawn_and_no_key_opened(worked, monkeypatch):
     """Which AIs run here is worked out once for the open (readonce), from the cards as listed - no key decrypted to say a card is ready - and
     the answer carries what is drawn: a finished turn's long outputs are fetched when he opens a row (chatlog.turn_outputs), never sent with it."""
-    import json, time
+    import json
     from taskuary import chatlog, harness, vault
     s, tid = worked
     assert s._one('SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=?', (tid,))['n'] >= 1600
@@ -355,7 +355,7 @@ def test_a_long_task_opens_in_a_beat_with_what_is_drawn_and_no_key_opened(worked
     monkeypatch.setattr(vault, 'unseal', lambda v: opened.append(v) or v)
     monkeypatch.setattr(harness, 'where', lambda *a, **k: asked.append(a) or where(*a, **k))
     got = server.task_open(tid)
-    took = min(t1 - t0 for t0, _, t1 in [(time.perf_counter(), server.task_open(tid), time.perf_counter()) for _ in range(3)])
+    n = _counted(s); server.task_open(tid); warm = n[0]
     assert not opened, f'{len(opened)} keys decrypted to open a task'
     assert len(asked) <= 3 * 4 * 4, f'each AI card\'s harness asked {len(asked)} times - once per card a page read, not once per brain lookup'
     size = len(json.dumps(got, default=str))
@@ -369,7 +369,7 @@ def test_a_long_task_opens_in_a_beat_with_what_is_drawn_and_no_key_opened(worked
     out, cut = server.turn_outputs(tid, row)['steps'], [st for st in turns[0]['steps'] if st.get('cut')]
     assert cut and set(out) == {st['id'] for st in cut} and all(len(out[st['id']]) < 3200 and out[st['id']].endswith('12 passed') for st in cut)
     assert server.turn_outputs(tid + 1, row)['steps'] == {}, "another task's turn answers nothing"
-    assert took < (0.6 if CI else 0.2), f'a warm open took {took * 1000:.0f} ms'
+    assert warm < WARM, f'a warm open read the store {warm} times'
 
 
 # ── OPENING A TASK IS ONE READ OF ITS STORED TRANSCRIPT (the owner, 2026-12-03, again 2026-12-04: "task loading is still slow"). Measured on a copy
@@ -467,16 +467,16 @@ def _warm_imports():
 def test_the_first_open_of_a_long_task_is_one_read_and_starts_nothing(heavy):
     """The first open answers from what is stored: no process started (an AI card's harness is read from its kept readiness, never asked), no
     routing worked out, the held reads judged once for the task, a finished turn's rows without what they wrote or ran - and in a beat."""
-    import json, time
+    import json
     from taskuary import chatlog
     s, tid, started = heavy
     assert s._one('SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=?', (tid,))['n'] >= 1600
     _warm_imports(); chatlog.settled(5)
     n = _counted(s)
-    t0 = time.perf_counter(); got = server.task_open(tid); first = time.perf_counter() - t0
+    got = server.task_open(tid)
     reads = n[0]
     chatlog.settled(5)
-    warm = min(t1 - t0 for t0, _, t1 in [(time.perf_counter(), server.task_open(tid), time.perf_counter()) for _ in range(3)])
+    n = _counted(s); server.task_open(tid); warm = n[0]
     size = len(json.dumps(got, default=str))
     assert not started
     # ...was 12.9 MB: what is left is each row's own words, ~130 bytes a finished row (the rows behind a shut fold still ride: their one line is
@@ -486,8 +486,7 @@ def test_the_first_open_of_a_long_task_is_one_read_and_starts_nothing(heavy):
     big = max(len(json.dumps(t, default=str)) for t in turns)
     assert big < 8_000, f'a finished turn rode with {big // 1024} KB'
     assert reads < 350, f'{reads} reads of the store for one open'
-    assert first < (1.0 if CI else 0.3), f'the first open took {first * 1000:.0f} ms'
-    assert warm < (0.3 if CI else 0.1), f'a warm open took {warm * 1000:.0f} ms'
+    assert warm < WARM and not started, f'a warm open read the store {warm} times'
     # ...and an edit's diff is its row's to fetch, whole, by the place its turn names - with the counts its row was drawn with
     t = next(t for t in turns if any((st.get('edit') or {}).get('cut') for st in t['steps']))
     cut = {st['id']: st['edit'] for st in t['steps'] if (st.get('edit') or {}).get('cut')}

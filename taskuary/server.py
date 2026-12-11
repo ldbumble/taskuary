@@ -5730,7 +5730,11 @@ def decide(rid: int, body: DecideBody, request: Request = None):
             return out
         except Exception as e:
             if not behind.is_set(): raise
-            logger.exception(f'rv{rid}: the press went on behind its answer and broke - {e}')        # ...its card's row says where it stands
+            logger.exception(f'rv{rid}: the press went on behind its answer and broke - {e}')
+            # ...AND ITS CARD SAYS SO (locked rule 2: a failed execution stays on its card, with the way past it): only logged, the page kept
+            # "working" for good. Kept as every failed act is (review_act_failed, which pushes the row) where its own road wrote no failure
+            if (rv := st.get_review(rid)) and rv.get('Status') in ('pending', 'held') and not card.press_failed(rv): st.review_act_failed(rid, str(e), ACTOR)
+            else: st._review_changed(rid)
     job = _PRESSES.submit(contextvars.copy_context().run, act)
     while True:
         try: return _card_now(job.result(PRESS_LOOKS), rid)

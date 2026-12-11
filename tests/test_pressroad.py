@@ -79,6 +79,29 @@ def test_a_real_card_reads_working_while_its_press_runs_and_its_result_is_its_st
     finally: gate.set(); w.close()
 
 
+def test_a_press_that_breaks_behind_its_answer_is_kept_on_its_card_never_left_working(tmp_path):
+    """Locked rule 2: a failed execution stays on its card, with the way past it. The act raised outside its own failure road after the page
+    was answered `working`: it was only logged, and the card read "working" on his page for good."""
+    w = World(tmp_path / 'taskuary.db')
+    gate = threading.Event()
+    def broke(*a, **k): assert gate.wait(10); raise RuntimeError('the disk is full')
+    try:
+        with mock.patch.dict(term.SESSIONS, {'run1': w.live}, clear=True):
+            rid, _ = w.post('linkedin', 'The Northwind ledger portal is live Monday.')
+            p = w.proposal(rid)
+            from taskuary import linkedin, proposals
+            with mock.patch.multiple(linkedin.requests, get=w.net.get, post=w.net.post, put=w.net.put), w.wakes(), mock.patch.object(proposals, 'receipt', broke):
+                r, took = pressed(f'/api/reviews/{rid}/decide', {'verb': 'approve', 'final_text': p['text'], 'shown': p})
+                assert r.json()['working'] and r.json()['view']['state'] == 'pressed' and took < AT_ONCE, (r.text, took)
+                gate.set()
+                rv = until(lambda: (x := w.s.get_review(rid)) and card.press_failed(x) and x)
+                assert rv, 'the failure is written on the card'
+                v = card.view(w.s, rv)
+                assert v['state'] != 'pressed' and 'the disk is full' in v['error'], v
+                assert [(x['Status'], 'the disk is full' in str(x.get('ActError'))) for x in w.chat()['cards'] if x['ReviewId'] == rid] == [('pending', True)], "and the chat's own read serves it"
+    finally: gate.set(); w.close()
+
+
 def test_a_caller_that_reads_no_rows_is_answered_when_its_act_has_ended(tmp_path):
     "A script, the phone's road, every test before this one: no `Prefer`, so the press's own answer is what came of it."
     w = World(tmp_path / 'taskuary.db')

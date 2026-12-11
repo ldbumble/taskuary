@@ -1,8 +1,6 @@
 # one-loop: clean review of the plan and its commits (2026-12-11)
-Reviewer did not design this. Judged against the owner's goals, CLAUDE.md (pillars, locked 1-14) and docs/AGENT-DESIGN.md.
-Lines are on `origin/one-loop` (plan `73b8c48`, base integrate `7a1ccc5`). MEETS / MISSES (how) / BREAKS (rule).
-## Pass 1 - the plan (docs/plans/one-loop.md)
-**Goals**
+Clean reviewer; judged against the owner's goals, CLAUDE.md and docs/AGENT-DESIGN.md. Lines on `origin/one-loop` unless said.
+## Pass 1 - the plan (docs/plans/one-loop.md, 73b8c48) - MEETS / MISSES (how) / BREAKS (rule)
 1. One road, ACP for every brain - MISSES. Deleting the argv fallback for runs with hands is right (agents.py:2084-2087 ran a tool turn
    outside the permission request). But "fails said" is not enough: locked/no-dead-ends says a start that cannot happen now is QUEUED and
    retried, or says why with a move lit. An adapter missing or failing must land in `queue_retry` with its Install/Update, by a test.
@@ -43,9 +41,8 @@ Lines are on `origin/one-loop` (plan `73b8c48`, base integrate `7a1ccc5`). MEETS
 8. Says clearly what it can do / equal or better than the plain CLI - MISSES: no check that each adapter lists the core + find_tools and
    keeps the CLI's own features (skills, slash commands, compaction, resume). Add a parity walk per adapter.
 9. Only one click of approval - MEETS (one request = one card; decide once per call).
-**Locked rules**: 3 (wake on real events only) MEETS; 6 MEETS but see line_pending; 7 restart unchanged; tests/contract untouched by
-plan. RISK: "internals keep their names, what they do inside may shrink" (`ACPCoding._idle`, `queue_retry`, `hooks.receive`) - a name
-kept but emptied can keep a contract green while its meaning goes. Each pass below diffs those bodies against what the contract asserts.
+**Locked rules**: 3 MEETS; 6 see line_pending; 7 unchanged. RISK: internals keep their names but "may shrink" (`ACPCoding._idle`,
+`queue_retry`, `hooks.receive`) - an emptied name can keep a contract green; each pass diffs those bodies.
 **Verdict on the plan: NOT YET** - fix §4 (BREAKS), add HIPAA search (BREAKS), and the MISSES of goals 1, 2, 3, 7, 8.
 ## Pass 2+ - commits (updated each ~40 min)
 - Check 1 (+40 min): no commits. Check 2 (head 9c3aa7f, 14 commits): locked files untouched; changed tests pin the new behaviour,

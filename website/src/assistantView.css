@@ -104,7 +104,10 @@
 .tq-pile-row.important .rail i, .tq-pile-row.important.current .rail i { background: #55697a !important; box-shadow: 0 0 0 2px var(--tq-panel, #fffdfb), 0 0 0 3.5px rgba(85, 105, 122, .5); }
 /* NEXT wears nothing: the ring is what is ON THE TABLE, and the row after it is a row like any other (the owner,
    2026-10-01: "the next one needs nothing"). The class stays - the walk and its tests find the next row by it. */
-.tq-pile-row.current { height: 54px; }
+/* ...and it is drawn ABOVE the rows gliding out from under it, on the rail's paper: a row put on the table that the rail did not hold - a task
+   picked in Search, New's - lands in its slot in the same frame as its card while the rows under it glide down out of it, and for ~10 frames
+   their words were drawn through it (the search-pick recording, 2026-12-11) */
+.tq-pile-row.current { height: 54px; z-index: 1; background: var(--tq-panel, #fffdfb); }
 /* ON THE TABLE in Taskuary's sage (the owner, 2026-09-28: "on the table circle color should be the more green color") */
 /* ...and the row ON THE TABLE takes its BAND's tint - green in On you, brass in Reports (the owner, 2026-10-06); --band and
    --tint are set on .tq-pile-band from theme.jsx LEVEL_COLOR / LEVEL_TINT */

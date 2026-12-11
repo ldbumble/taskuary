@@ -58,3 +58,10 @@ test("every row of the rail is drawn once it is in, however many a render later 
   assert.match(view, /madeRow\(n, hit\.title, \["done", "dropped"\]\.includes\(hit\.status\), hit\.arrived_at\)/);
   assert.match(view, /const coming = !row && tidOf \?/, "a row in hand asks nothing before it is drawn");
 });
+
+test("the row put on the table is drawn above the rows gliding out from under it, on the rail's paper - never words through words", () => {
+  const css = readFileSync(new URL("../src/assistantView.css", import.meta.url), "utf8");
+  const rule = css.match(/\.tq-pile-row\.current \{([^}]*)\}/)?.[1] || "";
+  assert.match(rule, /z-index:\s*1/); assert.match(rule, /background:\s*var\(--tq-panel/);
+  assert.match(css, /\.tq-pile-head \{[^}]*z-index:\s*3/, "and under the band's sticky heading");
+});

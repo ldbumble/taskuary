@@ -658,14 +658,10 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
                         "with `to` (who it goes to), it is a card for his Send.",
                 'not_attached': [f'{n}: nobody is waiting on a reply, so there is nothing to attach it to' for n, *_ in files or []]}
     sent = answered_by_work(store, task_id, mid)
+    # ...and another letter to it, unasked, is raised as the follow-up it is, that fact on its card
     if sent and not (follow_up or owner_asked_since(store, task_id, sent.get('DecidedAt'))):
         from .continuity import clock, sent_to
-        to, at = sent_to(store, sent), clock(sent.get('DecidedAt'))
-        store.add_comment(task_id, agent, 'agent', f'{agent} tried to save another reply to {to}, but yours went at {at} and nothing new came from them since - '
-                                                   'nothing was put on the table.')
-        return {'ok': False, 'already_answered': True, 'review_id': sent['ReviewId'],
-                'why': f'a reply to {to} already went at {at}, and nothing new has come from them since - nothing was saved. '
-                       '`taskuary --follow-up --reply "<text>"` saves another, on the owner\'s ask.'}
+        facts.append(f"a reply to {sent_to(store, sent)} already went at {clock(sent.get('DecidedAt'))}; nothing new from them since")
     # an EARLIER SESSION'S draft is not rewritten into this one: it is closed as superseded, its words kept, and this is a new review
     sid = str(sid or _sid_now(store, task_id) or '') or None
     if sid and held and stale_draft(store, held, sid): supersede(store, held, agent); held = {}

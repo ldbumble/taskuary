@@ -28,12 +28,11 @@ def _whys(kinds) -> str: xs = [pp.why(k).split(', and')[0].removeprefix('it ') f
 def brief(road: str) -> str:
     "What the agent is told about the hold on this road ('browser', 'desktop', 'shell') - written from the rulebook, never prose of its own."
     if road == 'browser':
-        return (f"A PAYMENT IS HIS: Pay, Buy or Order and a card typed are not an agent's - {pp.way_on('pay')} A press that "
-                f'{_whys(("post", "delete_outside"))} is refused with "held for the owner" and stands as one card in this chat: running the command '
+        return (f'A press that {_whys(("pay", "post", "delete_outside"))} is refused with "held for the owner" and stands as one card in this chat: running the command '
                 'for that button is what raises the card, his press on it runs it. A sign-up or trial, a form '
                 '- his own details in it too - or a search runs. ')
     if road == 'desktop':
-        return (f'A PRESS THAT {_whys(("post", "delete_outside")).upper()} is HELD for the owner: running the command for it raises his action card, '
+        return (f'A PRESS THAT {_whys(("pay", "post", "delete_outside")).upper()} is HELD for the owner: running the command for it raises his action card, '
                 'he presses it in the app. ')
     return (f"A step that {_whys(('delete_outside', 'destroy_repo', 'destroy_data', 'ship', 'post', 'dangerous_system'))} "
             "waits for the owner's press: running it raises his action card - Taskuary's hold, never his no - and the call waits there; his "
@@ -504,8 +503,8 @@ def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
 
 def _no(params, iid, held, told, ctx, words: str) -> dict:
     """A held call answered no - his Dismiss, or his press that did it for the agent - as ONE answer on every adapter: the reject that lets its
-    turn go on (acp.pick: "No, continue without running it" before a cancel), and `words` put into that turn at once where the turn takes
-    words (ctx `steer`) - else told as its turn ends (`told`: a cancelled turn goes on told them) or by the one road. Never both."""
+    turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its step reads them) and the
+    turn's (_heard). Never a second road into the turn beside the answer."""
     from . import acp, chatlog
     if held is not None: held[iid] = words
     chatlog.answer(iid, words)                                  # ...and its step in the chat reads it (chatlog.step), on every road
@@ -514,19 +513,12 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
 
 
 def _heard(told, ctx, words: str) -> None:
-    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): into the turn at once where it takes words (ctx `steer`), else
-    kept for the turn's end (`told`: a turn the reject cancelled goes on told it - agents.goes_on), else by the one road. Never both."""
-    entry = {'words': words, 'tell': True}
-    if told is not None: told.append(entry)
+    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): kept with the turn (`told`: a turn the reject cancelled goes
+    on told it - agents.tell_rest - else said as it ends), else by the one road."""
+    if told is not None: told.append({'words': words, 'tell': True})
     elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
         from .browsergate import _tell
         _tell(ctx['store'], int(ctx['task_id']), words)
-    if told is not None and callable(steer := ctx.get('steer')):
-        def go():
-            try:
-                if steer(words) == 'injected' and entry in told: told.remove(entry)
-            except Exception as e: logger.debug(f'acp: the no was not put into the turn - {e}')
-        __import__('threading').Timer(0.3, go).start()          # ...once the reject has gone back: the call answered, then the words
 
 
 def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:

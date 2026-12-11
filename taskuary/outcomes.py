@@ -42,7 +42,7 @@ OWNER_HEAD = 'FROM THE OWNER:'
 def _resume_at():
     import re
     from .continuity import RESUME_PROMPT
-    return r'\s+'.join(map(re.escape, RESUME_PROMPT.split()[:5]))
+    return r"\s+".join(map(re.escape, RESUME_PROMPT.split()))         # its one fact, wherever a typed seed wrapped it
 def owner_split(text) -> tuple:
     """(what the owner typed, Taskuary's rest) of a turn Taskuary wrapped round their words - "FROM THE OWNER: <words>" with news ahead of it
     and Resume's handover or the Assistant's addition behind, often flattened to one line by a typed seed. ('', text) when the head is not in

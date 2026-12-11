@@ -114,10 +114,9 @@ test("versions of one card's words are a pick on it by their labels: the box hol
   f.onChange(1); assert.equal(picked, "No - Friday.");
   // ...his own words light none, and add no choice of their own
   const [mine] = versionPick(vs, "Yes, but at 3.", true, () => {}); assert.equal(mine.value, -1); assert.deepEqual(mine.choices.map((c) => c.label), ["Yes", "Decline"]);
-  // ...a letter's box carries his signature and a version does not (walk 28 J6: an untouched version read "Your words"): each version is
-  // compared as the box would hold it, and a pick puts it in that way
-  const put = (t) => `${t}\n\nAlex Doyle`, [signed] = versionPick(vs, "No - Friday.\n\nAlex Doyle", true, (t) => { picked = t; }, put);
-  assert.equal(signed.value, 1); signed.onChange(0); assert.equal(picked, "Yes - Thursday.\n\nAlex Doyle");
+  // ...a pick puts the version in exactly as its agent wrote it - nothing put under it (the owner, 2026-12-11: "email signs like posts")
+  const [one] = versionPick(vs, "No - Friday.", true, (t) => { picked = t; });
+  assert.equal(one.value, 1); one.onChange(0); assert.equal(picked, "Yes - Thursday.");
   assert.deepEqual(versionPick([], "x", true, () => {}), []);
 });
 

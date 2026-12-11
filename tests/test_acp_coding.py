@@ -194,6 +194,10 @@ def test_quota_failure_leaves_one_notice_and_no_stale_request(world, monkeypatch
     [turn] = [x for x in got['items'] if x['kind'] == 'turn' and x['state'] == 'failed']
     assert turn['quota'] and turn['fail'] == notice and turn['steps'] == []
     assert agents.availability_failure(notice)
+    # ...and no copy of its screen is filed as a note for the next start to read back (design gate, item 8): its session resumes with its
+    # own history, and the turn's updates are on the task already
+    from taskuary.wrapup import PAUSE_MARKER
+    assert not any(str(c.get('Body') or '').startswith(PAUSE_MARKER) for c in s.list_comments(tid))
 
 
 def test_an_agent_that_dies_mid_turn_is_said_as_a_chat_cli_that_did(world, monkeypatch, tmp_path):

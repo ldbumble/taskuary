@@ -310,7 +310,8 @@ TOOLS = {
                            f"press. `kind` is what his press does: {said_kinds()}. Each call is a new card unless it `replaces` an unsent one.",
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': list(KINDS)},
-                    'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
+                    'text': {'type': 'string', 'description': 'the whole message, exactly as it goes (an email goes as plain text)'},
+                    'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
                     'bcc': {'type': 'array', 'items': _STR},
                     'answers': {'type': 'integer', 'description': 'reply: the message it answers'},

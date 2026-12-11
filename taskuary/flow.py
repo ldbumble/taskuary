@@ -35,7 +35,7 @@ from . import shipped
 
 KINDS = ('source', 'ai', 'task', 'draft', 'agent')
 KIND_WORDS = {'source': 'Read/write a system', 'ai': 'AI judgment', 'task': 'Open a task', 'draft': 'Send a message', 'agent': 'Hand to an agent'}
-USES_AI = ('ai', 'draft', 'agent')            # what "no AI used" is counted from: a draft is written by the model too
+USES_AI = ('ai', 'agent')            # what "no AI used" is counted from: a draft step lays the words its AI step wrote
 STEP_KEYS = ('id', 'kind', 'label', 'only_if')
 ONLY_IF = ('yes', 'no', 'rows', 'empty')
 OUTPUTS = ('text', 'yes_no', 'fields')
@@ -397,9 +397,14 @@ def _standing(store) -> dict:
 
 def standing(store, sid, step: dict, cfg: dict = None) -> bool:
     """Did he always approve this step of routine `sid` making exactly this call (`cfg`: as it runs; else as saved)? A yes kept before the
-    key was the call (_saved_key) stands for the step while what it runs is what was saved - no earlier step fills in its target."""
+    key was the call (_saved_key) stands for the step while what it runs is what was saved - no earlier step fills in its target. A payment
+    never has one (presspolicy.FLOOR)."""
+    if pays(step): return False
     ks = (_standing(store).get(str(sid)) or {}) if sid else {}
     return step_key(step, cfg) in ks or (_saved_key(step) in ks and (cfg is None or step_key(step) == step_key(step, cfg)))
+def pays(step: dict) -> bool:
+    from . import presspolicy, scopes
+    return scopes.kind_of((step or {}).get('type'), step) in presspolicy.FLOOR
 def _saved_key(step: dict) -> str:
     bare = {k: v for k, v in (step or {}).items() if k != 'label'}
     return f"{bare.get('type') or ''}:{bare.get('connector_id') or ''}:" + hashlib.sha256(json.dumps(bare, sort_keys=True, default=str).encode()).hexdigest()[:24]
@@ -413,7 +418,7 @@ def grant(store, fr: dict, actor: str, ran: bool = False) -> bool:
     if not src or not key: return False
     from . import workflows
     step = next((x for x in steps_of(workflows.cfg_of(src)) if x.get('id') == fr.get('step')), None)
-    if not step or (step_key(step).split(':')[:2] != key.split(':')[:2] if ran else step_key(step) != key): return False
+    if not step or pays(step) or (step_key(step).split(':')[:2] != key.split(':')[:2] if ran else step_key(step) != key): return False
     allx = _standing(store)
     allx.setdefault(sid, {})[key] = {'step': step.get('id'), 'label': step.get('label') or step.get('type') or '', 'at': datetime.now().strftime('%Y-%m-%d %H:%M')}
     store.set_setting(STANDING, json.dumps(allx), actor)
@@ -616,7 +621,7 @@ def app_fault(step: dict, err: str) -> dict | None:
     """The app's place when the error itself says the app is what broke - None when it reads like the steps' (a moved column, page
     or field), which is what a repair is for."""
     kind = step.get('kind')
-    if kind in ('ai', 'draft') and re.search(r'(?i)no AI is connected|no brain', err): return app_place('brain', '', step)
+    if kind == 'ai' and re.search(r'(?i)no AI is connected|no brain', err): return app_place('brain', '', step)
     if kind == 'source' and APP_FAULT.search(err): return app_place('connection', '', step)
     return None
 
@@ -686,7 +691,7 @@ def execute(store, src, tid, trigger='manual', llm=None, mail: dict = None) -> d
     from . import workflows
     cfg, sid = workflows.cfg_of(src), src.get('SourceId')
     steps, title = steps_of(cfg), cfg.get('title') or src.get('Address') or 'Workflow'
-    if llm is None and any(s.get('kind') in ('ai', 'draft') for s in steps): llm = _llm(store)
+    if llm is None and any(s.get('kind') == 'ai' for s in steps): llm = _llm(store)
     ctx, recs, repairs = context(cfg, trigger, sid, mail=mail), [], []
     at, ref = datetime.now().strftime('%Y-%m-%d %H:%M:%S'), task_ref(tid)
     from .conversation import ep
@@ -863,7 +868,7 @@ def resume(store, fr: dict, result: dict = None) -> dict | None:
            'trigger': trigger, 'subject': run.get('subject'), 'task_id': tid, 'steps': recs, 'run_id': run['runId']}
     with workflows._LOCK: workflows._STARTING.add(tid)
     store.set_report_run_steps(run['runId'], recs, summary='')         # walking again: a restart from here is a cut run (keep_cut_runs)
-    llm = _llm(store) if any(s.get('kind') in ('ai', 'draft') for s in steps[start:]) else None
+    llm = _llm(store) if any(s.get('kind') == 'ai' for s in steps[start:]) else None
     # ...its span from the run's own stamp, the wait for his yes in it: a span of working time alone put a resumed run's end (at + ms) before
     # the turn it went on in had started (Windows CI, 2026-12-04)
     from .conversation import ep

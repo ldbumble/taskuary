@@ -221,6 +221,8 @@ OWN_STORE = frozenset({'handbook_write', 'handbook_vote', 'hub_write', 'hub_vote
 # ...and what NO agent's call reaches at all, its press included: code on THIS machine. A script is the owner's, saved by him into a report or a
 # routine (flow_run marks a routine's own step); an agent's proposal of one would put arbitrary code behind a card's words (red team F1)
 NEVER_AGENT = frozenset({'python_script'})
+# ...and what pays his money out (the owner, 2026-12-11): 'pay', one card each time, no standing yes (presspolicy.FLOOR)
+PAYS = frozenset({'robinhood_order'})
 
 
 # WHAT SPENDS HIS MONEY, each on its own line with about what one call costs in dollars - an estimate, the provider's bill is the truth. An
@@ -270,7 +272,7 @@ def _kind(action, cfg, tool) -> str:
     from . import databases
     if a == 'graphql': return 'read' if all(_gql_op(q) in ('query', 'subscription') for q in databases.stated(cfg) or ['']) else 'send_connector'
     if a in databases.SQL: return databases.kind(cfg)          # ...a SQL statement is what its grammar does, whatever field carried it
-    return 'agent_script' if a in NEVER_AGENT else 'own_store' if a in OWN_STORE else 'read' if needs(a) == 'read' else 'send_connector'
+    return 'agent_script' if a in NEVER_AGENT else 'pay' if a in PAYS else 'own_store' if a in OWN_STORE else 'read' if needs(a) == 'read' else 'send_connector'
 
 
 def reaches(action, cfg: dict = None, tool: dict = None, store=None, tid=None) -> str:

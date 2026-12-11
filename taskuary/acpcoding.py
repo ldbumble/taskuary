@@ -372,10 +372,9 @@ class ACPCoding(Session):
         self._event('UserPromptSubmit', prompt=text)
         if (took := len(lines)): general.answered(self.task_id, took)
         self.steps = agents.ACPSteps(self._trace, self.cli)
-        # ...A NO OF OURS AS THE RUN'S IS (agents.tell_rest): into the turn where it takes words, else its next turn is told it
+        # ...A NO OF OURS AS THE RUN'S IS (agents.tell_rest): its next turn is told it
         self.told, self.his_stop = [], False
-        self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid,
-                                   'steer': lambda words: self.client.steer(words) if self.client.can_steer() else ''}, self._trace, self.held, self.told)
+        self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid}, self._trace, self.held, self.told)
         for *_x, d in items:
             if d:
                 try: d(True)
@@ -414,9 +413,6 @@ class ACPCoding(Session):
         self.stop_reason, self.turns = stop, self.turns + 1
         if quota and self.store and self.task_id:
             from . import turnend
-            from .wrapup import PAUSE_MARKER
-            if tail := self.transcript_text(2000).strip():
-                self.store.add_comment(self.task_id, self.agent, 'agent', f'{PAUSE_MARKER}\n{tail}')
             turnend.cut(self.store, self.task_id, self.sid, 'acp', quota, failed=True)
             self.client.close()
             return self._gone()
@@ -474,8 +470,8 @@ class ACPCoding(Session):
         if said: self.witness.note({'k': 'done', 'text': said})
         # ...THE PROMPT'S RETURN IS THE TURN'S END, filed by every road's one filer (turnend.file) - never a Stop hook said in its name
         if turn and self.store and self.task_id:
-            from . import selfclose, turnend
-            try: turnend.file(self.store, self.task_id, self.sid, 'acp', said, worded=selfclose.asks_in_words(self.cli, self.mode))
+            from . import turnend
+            try: turnend.file(self.store, self.task_id, self.sid, 'acp', said)
             except Exception as e: logger.warning(f'acp coding {self.sid}: the turn end was not filed - {e}')
         from . import handraise, waitroom, live
         try: live.emit('task-changed', task_id=self.task_id)

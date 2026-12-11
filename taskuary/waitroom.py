@@ -18,7 +18,6 @@ import re, threading, time
 from loguru import logger
 from .store import task_ref
 
-TAIL_LINES = 6
 WATCH_EVERY = 10          # seconds between looks - delivery lands within IDLE_WAITING + this of the agent parking
 MAX_BATCH = 6000          # how much of Taskuary's own notes one hand-over carries (together); the owner's words are never cut to it
 
@@ -135,21 +134,9 @@ def add_many(store, tid: int, text: str, actor: str) -> dict:
     return {'queued': len(items), **deliver(store, tid)}
 
 
-def _screen(t) -> list:
-    """The RENDERED tail where the session has one - a TUI's chooser is drawn in place and the raw
-    stream keeps the frames that went before it - else the raw tail the small test doubles carry."""
-    try: return t.status_tail(TAIL_LINES)
-    except (AttributeError, TypeError): return t.tail(TAIL_LINES)
-
-
 def state(store, tid: int) -> tuple:
     """('working'|'asking'|'parked'|'no_session', live Term or None) - where the agent on this
-    task stands right now: the run's own word first (an open request), then the rendered screen.
-
-    Read off the RAW tail, Claude's first-run trust dialog and its AskUserQuestion chooser both
-    read `parked`, and the next queued note was typed straight into them - Enter on "No, exit"
-    ended the session, the notes left behind reopened it, and the loop ran until the folder was
-    trusted by hand (measured 2026-09-20)."""
+    task stands right now: the run's own word first (an open request), then its latched phase."""
     from . import terminal as term, workerstate as ws
     t = next((x for x in list(term.SESSIONS.values()) if x.task_id == tid and x.alive), None)
     if t is None:
@@ -163,10 +150,8 @@ def state(store, tid: int) -> tuple:
     # with a `stalled` request open, and a note was typed into it as if it had been asked - and marked the stall
     # answered. Nothing can be answered through a rate limit; the note waits until the limit lifts.
     if (req or {}).get('kind') == 'stalled': return 'working', t
-    # ASKING = the run's own word (a hook's question, a [[TASKUARY-ASK]]) or the CLI's own chooser chrome on screen. The words on the tail used to decide it (`looks_like_question`:
-    # "?" at a line's end, "should i", "do you want") - so a report closing on a rhetorical question took the next note as
-    # its ANSWER (the owner, 2026-10-11: "everything should be ai"). Parked without either is parked: the note is typed.
-    return ('asking' if req or term.chooser_in(_screen(t)) else 'parked'), t
+    # ASKING = the run's own word (a hook's question, an ask_owner), never its screen read for one. Parked without it is parked: the note is typed.
+    return ('asking' if req else 'parked'), t
 
 
 SPEAKERS = ('owner', 'router', TEAMMATE)

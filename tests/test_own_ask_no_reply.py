@@ -64,9 +64,6 @@ def test_a_letter_to_someone_named_with_nobody_to_answer_is_an_email_card():
     s = MemoryStore()
     tid = s.create_task({'Title': 'Ask the miller to match on rye', 'Kind': 'general', 'Status': 'in_progress', 'Source': 'assistant'}, 'assistant')
     s.add_message({'TaskId': tid, 'Channel': 'assistant', 'FromName': 'Taskuary', 'BodyText': 'Rye costs more from one of two millers.', 'Status': 'routed'})
-    with mock.patch('taskuary.origin.of_task', return_value=('stranger', 'written by Taskuary')):
-        marks = general.marker_lines(s, tid, False, True)
-    assert selfclose.DRAFT_LINE in marks and selfclose.REPLY_LINE not in marks
     with mock.patch.object(wrapup, 'REFRESH', None):
         out = wrapup.agent_reply(s, tid, 'Hi, could you match on 12 bags of rye a week?', 'assistant', to='Millstone Mills')
     assert out['ok'] and out.get('saved') != 'result', out

@@ -45,15 +45,11 @@ class BlendTests(unittest.TestCase):
 
 
 class AskedOnScreenTests(unittest.TestCase):
-    """A run that says `working` and is standing on a question (TQ-0621, the owner 2026-09-17:
-    "why does coding agent say is working, when it's waiting for answer?").
-
-    Claude records `working` when the owner submits a prompt and reports nothing when it stops
-    mid-turn to ask - so its own last word stays `working` for as long as the chooser is up, and
-    every surface read it as busy. The screen is the only witness there is, and a QUESTION on it
-    outranks that word. A merely QUIET screen still does not: that is PW-228, and it stays.
-    """
-    CHOOSER = ['  1. Fillable for the one that is ready', '  2. Upload-only for now',
+    """A run that says `working` and stands on its CLI's own chooser (TQ-0621). The design gate, 2026-12-11: the screen was judged - a
+    chooser's chrome read as "the agent is asking" and raised an Input-needed request with options scraped off the pane. The harness's own
+    ask is Claude's PermissionRequest / Notification hook: only that raises a request; the screen raises none."""
+    CHOOSER = ['| How should the fillable-form half be scoped for the first build?',
+               '> 1. Fillable for the one that is ready (Recommended)', '  2. Upload-only for now, no form engine',
                'Enter to select · Tab/Arrow keys to navigate · Esc to cancel']
 
     def setUp(self):
@@ -61,107 +57,42 @@ class AskedOnScreenTests(unittest.TestCase):
         self.tid = self.s.create_task({'Title': 'Erin confirmed PDF links', 'Kind': 'coding', 'Status': 'in_progress'}, 't')
 
     def _term(self, tail):
-        t = FakeTerm(self.tid, 'run1', waiting=False, tail=tail)
+        t = FakeTerm(self.tid, 'run1', waiting=False, tail=tail); t.store, t.mode = self.s, 'full'
         terminal.stable_phase_of(t, now=0); terminal.stable_phase_of(t, now=terminal.PHASE_DWELL + 1)   # past the dwell
         return t
 
-    def test_a_chooser_outranks_the_working_word_and_a_quiet_screen_does_not(self):
-        for tail, waiting, why in ((self.CHOOSER, True, 'the screen is asking'),
-                                   (['bypass permissions on (shift+tab to cycle)'], False, 'quiet is not a question (PW-228)'),
-                                   (['> '], False, 'a bare prompt is not a question either')):
-            with self.subTest(why):
-                t = self._term(tail)
-                with mock.patch.dict(terminal.SESSIONS, {'run1': t}, clear=True):
-                    ws.record(self.s, self.tid, 'run1', 'working', source='hook')
-                    self.assertIs(ws.waiting_of(self.s, t), False, 'the run still says it is working')
-                    self.assertIs(terminal.worker_fields(self.s, t)['waiting'], waiting, why)
-
-    def test_the_hand_goes_up_once(self):
+    def test_a_question_on_screen_raises_nothing_and_only_claudes_own_hook_raises_the_request(self):
+        from taskuary import hooks
         t = self._term(self.CHOOSER)
-        with mock.patch.dict(terminal.SESSIONS, {'run1': t}, clear=True):
+        with mock.patch.dict(terminal.SESSIONS, {'run1': t}, clear=True), \
+             mock.patch.object(terminal, 'screen', lambda sid, n=32: {'lines': list(self.CHOOSER)}):
             ws.record(self.s, self.tid, 'run1', 'working', source='hook')
-            self.assertEqual(handraise.tick(self.s), 1)
+            self.assertEqual(handraise.tick(self.s), 0, 'a screen that looks like a question raises no hand')
+            self.assertEqual(ws.status(self.s, self.tid)['requests'], [], 'and no Input-needed request')
+            self.assertIs(terminal.worker_fields(self.s, t)['waiting'], False, 'the run still says it is working')
+            hooks._events(t, {'hook_event_name': 'PermissionRequest', 'session_id': 'run1', 'tool_name': 'Bash',
+                              'tool_input': {'command': 'rm -rf build'}})
+            reqs = ws.status(self.s, self.tid)['requests']
+            self.assertEqual([(r['kind'], r['source']) for r in reqs], [('approval_needed', 'hook')], reqs)
+            self.assertEqual(handraise.tick(self.s), 1, 'the hook is the hand')
             self.assertEqual(handraise.tick(self.s), 0, 'not announced twice')
+
+    def test_an_approval_the_hook_raised_is_answered_by_its_options_number_on_the_pane(self):
+        typed = []
+        t = self._term(self.CHOOSER)
+        with mock.patch.dict(terminal.SESSIONS, {'run1': t}, clear=True), \
+             mock.patch.object(terminal, 'screen', lambda sid, n=32: {'lines': list(self.CHOOSER)}), \
+             mock.patch.object(terminal, 'type_into', side_effect=lambda t, text, **kw: typed.append(text)):
+            ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Bash: rm -rf build', source='hook')
+            out = ws.answer(self.s, self.tid, 'p1', 'Upload-only for now, no form engine')
+        self.assertTrue(out['delivered'])
+        self.assertEqual(typed, ['2'], 'the pane is a chooser: it takes the option, not its words')
 
     def test_an_api_conversation_has_no_screen_to_be_asked_on(self):
         t = self._term(self.CHOOSER); t.blocks_on_owner = False
         with mock.patch.dict(terminal.SESSIONS, {'run1': t}, clear=True):
             ws.record(self.s, self.tid, 'run1', 'working', source='hook')
             self.assertIs(terminal.worker_fields(self.s, t)['waiting'], False)
-
-
-class ScreenChooserTests(unittest.TestCase):
-    """The question a CLI never reported, made answerable (the owner, 2026-09-17: a chooser with four
-    options and no way to click any of them).
-
-    The screen is the only copy of it, so it is recorded as an ordinary `input_needed` - text,
-    choices, an id - and every surface that already draws a raised hand works unchanged.
-    """
-    SCREEN = ['| How should the fillable-form half be scoped for the first build?',
-              '> 1. Fillable for the one that is ready (Recommended)',
-              '     Build the form engine and wire up the 42-field proof.',
-              '  2. Upload-only for now, no form engine',
-              '  3. Hand-author all 6 forms now',
-              'Enter to select · Tab/Arrow keys to navigate · Esc to cancel']
-
-    def setUp(self):
-        self.s = MemoryStore(); handraise.reset()
-        self.tid = self.s.create_task({'Title': 'Erin confirmed PDF links', 'Kind': 'coding', 'Status': 'in_progress'}, 't')
-        self.t = FakeTerm(self.tid, 'run1', waiting=False, tail=self.SCREEN[-3:])
-        terminal.stable_phase_of(self.t, now=0); terminal.stable_phase_of(self.t, now=terminal.PHASE_DWELL + 1)
-
-    def _showing(self, lines):
-        return mock.patch.object(terminal, 'screen', lambda sid, n=32: {'lines': list(lines)})
-
-    def test_the_chooser_becomes_a_request_with_its_options(self):
-        with mock.patch.dict(terminal.SESSIONS, {'run1': self.t}, clear=True), self._showing(self.SCREEN):
-            ws.record(self.s, self.tid, 'run1', 'working', source='hook')
-            req = ws.reconcile_screen_request(self.s, self.t, True)
-        self.assertEqual(req['kind'], 'input_needed'); self.assertEqual(req['source'], 'screen')
-        self.assertIn('fillable-form half', req['text'])
-        self.assertEqual(req['choices'], ['Fillable for the one that is ready (Recommended)',
-                                          'Upload-only for now, no form engine', 'Hand-author all 6 forms now'])
-        self.assertEqual(ws.status(self.s, self.tid)['state'], 'input_needed')
-
-    def test_the_same_chooser_redrawn_is_one_request_and_the_pane_closes_it(self):
-        with mock.patch.dict(terminal.SESSIONS, {'run1': self.t}, clear=True), self._showing(self.SCREEN):
-            for _ in range(3): ws.reconcile_screen_request(self.s, self.t, True)
-            self.assertEqual(len(ws.status(self.s, self.tid)['requests']), 1)
-            # the option was picked IN the pane: no prompt is submitted and no hook fires, so nothing
-            # else would ever take this request off the books
-            self.assertIsNone(ws.reconcile_screen_request(self.s, self.t, False))
-            self.assertEqual(ws.status(self.s, self.tid)['requests'], [])
-
-    def test_a_pick_is_delivered_as_its_number(self):
-        typed = []
-        with mock.patch.dict(terminal.SESSIONS, {'run1': self.t}, clear=True), self._showing(self.SCREEN), \
-             mock.patch.object(terminal, 'type_into', side_effect=lambda t, text, **kw: typed.append(text)):
-            req = ws.reconcile_screen_request(self.s, self.t, True)
-            out = ws.answer(self.s, self.tid, req['request_id'], 'Upload-only for now, no form engine')
-        self.assertTrue(out['delivered'])
-        self.assertEqual(typed, ['2'], 'the pane is a chooser: it takes the option, not its words')
-        # ...and what the owner CHOSE is what the task's discussion says they chose
-        self.assertTrue(any('Upload-only for now' in c['Body'] for c in self.s.list_comments(self.tid)))
-
-    def test_the_next_question_replaces_the_one_before_it(self):
-        second = ['| Which repository should the fix land in?',
-                  '> 1. northwind/importers', '  2. northwind/exports',
-                  'Enter to select · Tab/Arrow keys to navigate · Esc to cancel']
-        with mock.patch.dict(terminal.SESSIONS, {'run1': self.t}, clear=True):
-            with self._showing(self.SCREEN): first = ws.reconcile_screen_request(self.s, self.t, True)
-            with self._showing(second): now = ws.reconcile_screen_request(self.s, self.t, True)
-        self.assertNotEqual(now['request_id'], first['request_id'])
-        self.assertIn('Which repository', now['text'])
-        self.assertEqual([r['request_id'] for r in ws.status(self.s, self.tid)['requests']], [now['request_id']],
-                         'one question at a time: answering in the pane is what moved it on')
-
-    def test_prose_that_merely_contains_a_list_is_not_a_question(self):
-        prose = ['Here is what I found:', '  1. the export is stale', '  2. the job never ran',
-                 'Levitating… (3s · esc to interrupt)']
-        with mock.patch.dict(terminal.SESSIONS, {'run1': self.t}, clear=True), self._showing(prose):
-            # the screen is not asking, so nothing is read off it in the first place
-            self.assertIsNone(ws.reconcile_screen_request(self.s, self.t, False))
-            self.assertEqual(ws.status(self.s, self.tid)['requests'], [])
 
 
 class HandRaiseTests(unittest.TestCase):

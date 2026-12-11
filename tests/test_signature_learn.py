@@ -34,14 +34,6 @@ class LearnTests(unittest.TestCase):
         self.assertEqual(self.learn(), '')
 
 
-class OneSignatureTests(unittest.TestCase):
-    def test_the_writers_own_sign_off_is_replaced_by_the_saved_block(self):
-        self.assertEqual(responder.signed('Here it is.\n\nBest,\nAlex', SIG), f'Here it is.\n\n{SIG}')
-        self.assertEqual(responder.signed(f'Here it is.\n\n{SIG}', SIG), f'Here it is.\n\n{SIG}')
-        self.assertEqual(responder.signed('Friday works.', SIG), f'Friday works.\n\n{SIG}')       # a short sentence is the reply
-        self.assertEqual(responder.signed('Here it is.\n\nBest,\nAlex', ''), 'Here it is.\n\nBest,\nAlex')   # nothing saved: as written
-
-
 class ChatGptSignInTests(unittest.TestCase):
     """OpenAI's sign-in answered "error_code: 3p_delegated_access_policy_denied" on a work account (2026-10-16): said plainly."""
     def test_a_workspace_that_refuses_other_apps_is_said_in_plain_words_with_the_way_out(self):

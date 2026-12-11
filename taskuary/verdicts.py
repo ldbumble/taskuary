@@ -1032,7 +1032,6 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         final = final_text if (final_text or '').strip() or (cal and final_text is not None) else rv.get('DraftText')
         bare = lambda t: signatures.unsigned(t, sig).strip()
         verb = 'edit' if bare(final) != bare(_drafted(rv)) else 'approve'
-        if final is not None: final = signatures.as_sent(final, sig, bool(sig) or signatures.is_email(store, rv))     # ...an email as plain text (chatformat.plain_text)
     else:
         final, verb, box = None, verb_in, None
     # a PROPOSAL is not a draft reply: approving it RUNS the action the agent asked for

@@ -524,8 +524,8 @@ def of_task(store, tid) -> str:
         got = for_task(store, set().union(*map(people_of, ms)) if ms else set(), ws_of(store, tid) if tid else '', target=f'task:{tid}',
                        topic=f"{t.get('Title') or ''} {t.get('Summary') or ''}")
     except Exception as e: logger.debug(f'memory of task {tid}: {e}'); return ''
-    if not (sig := signature(store)): return got
-    line = f'- His saved email signature: {sig}'
+    from .signatures import told        # his saved signatures, and how email goes, as facts (the owner, 2026-12-11: "email signs like posts")
+    if not (line := told(store)): return got
     return got.replace(SAID_HEAD + '\n', f'{SAID_HEAD}\n{line}\n', 1) if SAID_HEAD in got else '\n\n'.join(x for x in (f'{SAID_HEAD}\n{line}', got) if x)
 
 

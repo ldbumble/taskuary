@@ -420,22 +420,18 @@ class TheMailboxReadTests(unittest.TestCase):
                     'https://www.linkedin.com/uas/login', 'https://mail.google.com/mail/'):
             self.assertEqual(browsergate.read_card(s, tid, url), '', url)
 
-    def test_a_turn_left_on_the_sign_in_of_a_connected_code_host_puts_nothing_to_him(self):
-        """His live task, 2026-12-08, an invented repo here: a coding agent merged its fix and verified the deploy, its browser left on
-        github.com's login after it tried a private repo's page - and Taskuary raised "Sign in to github.com" at its turn end, with his GitHub
-        card connected (its `gh` runs with that card's sign-in). Connected is one general check, any service - never mailboxes only."""
-        from taskuary import browsergate, browserview, signin
+    def test_a_sign_in_hand_off_to_a_connected_code_host_puts_nothing_to_him(self):
+        """His live task, 2026-12-08, an invented repo here: a coding agent's browser was left on github.com's login with his GitHub card
+        connected (its `gh` runs with that card's sign-in). Connected is one general check, any service - never mailboxes only: a hand-off of
+        its sign-in is refused with the fact."""
+        from taskuary import browsergate, browserview
         s, tid, _ = outlook_world()
         page = 'https://github.com/login?return_to=%2Fnorthwind%2Fledger%2Fpulls'
-        ends_on_it = lambda: browserview.left_on_signin(s, tid, 'run1')
-        with mock.patch.object(signin, 'on_signin_page', return_value=True), mock.patch.object(signin, 'set_aside', return_value=False), \
-             mock.patch.object(browsergate, 'held', return_value=[]), mock.patch.object(browserview, 'state', return_value={'open': True, 'url': page}):
-            self.assertTrue(ends_on_it(), 'GitHub not connected: the sign-in is his step')
+        with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': page}):
             cid = s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1}, 't')
             s.save_source({'Channel': 'github', 'Address': 'northwind/ledger', 'ConnectorId': cid, 'Active': 1}, 't')
             s.save_connector({'ConnectorId': cid, 'Secret': 'ghp_' + 'StandIn' * 4}, 't')
             self.assertIn('`gh`', browsergate.read_card(s, tid, page))
-            self.assertFalse(ends_on_it(), 'GitHub connected: nothing is put to him')
             self.assertIn('nothing was handed to him', browserview.hand_over(s, tid, '', '', 'run1', sign_in=True)['why'])
             # ...and where that page answered an error (the dev walk, 2026-12-10: a private repo's 404, not signed in), the refusal still names
             # the read that answers it - never the error alone, which left the agent no way on

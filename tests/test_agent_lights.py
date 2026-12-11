@@ -4,7 +4,7 @@ reads it. The bar has no Reply or Hand it to a person while an AI is connected: 
 import json
 from unittest import mock
 
-from taskuary import capabilities, concierge, general, linkedin, selfclose, rulebook, terminal as term, verdicts
+from taskuary import capabilities, concierge, general, linkedin, rulebook, terminal as term, verdicts
 from taskuary.store import MemoryStore
 from tests.contract.test_agent_job_contract import OWNER, World, c
 

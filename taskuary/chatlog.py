@@ -894,7 +894,7 @@ def one_step(s: dict) -> dict:
     the real command beside it (`detail`), the file it made or changed, its edit, status, output and error kept. One shape whatever the road."""
     from .sessionrecord import _args, _cut, _target
     k = s.get('k')
-    # ...the agent's words as he reads them on every road (conversation.clean): an ACP coding turn's said step drew its [[TASKUARY-ASK]] marker
+    # ...the agent's words as he reads them on every road (conversation.clean)
     if k == 'said' and s.get('text'):
         from .conversation import clean
         s = {**s, 'text': clean(s['text'])}
@@ -2233,16 +2233,16 @@ def _now(tid: int, turn: dict) -> dict:
     return {**({'opening': True} if opening else {}), **({'thinking': thinking} if thinking else {})}
 
 
-# WHAT A TURN SAID IN ITS OWN WORDS - THE ONE RULE FOR WHAT IS SAID AGAIN UNDER IT (decided 2026-11-20, walk 8: never duplicate): an ask marker's
-# text is drawn only under a turn that said nothing of its own
+# WHAT A TURN SAID IN ITS OWN WORDS - THE ONE RULE FOR WHAT IS SAID AGAIN UNDER IT (decided 2026-11-20, walk 8: never duplicate): a recorded
+# question's text is drawn only under a turn that said nothing of its own
 def turn_words(t: dict) -> str:
     "A turn's words - its answer and the lines it said while it worked - as one flat line ('' when it said nothing)."
     return ' '.join(re.sub(r'[*_`]', '', ' '.join([str(t.get('text') or ''), *(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said')])).split())
 
 
 # THE AGENT'S QUESTIONS ARE A CARD IN THE TURN THAT ASKED THEM (the owner, 2026-11-27: "shouldn't all questions if possible be a card? Like survey
-# question" - a routine's agent asked through its question tool and his chat drew a plain line). Each question it asked in its own words - its
-# marker's, a CLI's own - is read off its run's record (workerstate) and placed at the turn at work when it was asked: the
+# question" - a routine's agent asked through its question tool and his chat drew a plain line). Each question it asked in its own words - a CLI's
+# own - is read off its run's record (workerstate) and placed at the turn at work when it was asked: the
 # page draws them as one questions card at that turn's foot, answered on it or by his line in the box, and still standing once answered, with
 # what he said (locked rule 10: cards stay). -> {turn id: [{request_id, text, choices, open, answer}]}
 def asked_in(store, tid: int, turns: list) -> dict:
@@ -2330,7 +2330,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         raised = (_turn_at(store, tid, ask['at']) or {}).get('Key') if ask.get('at') else None
         on = at or next((t for t in turns if t['id'] == raised), None) or last
         # ...AND THE AGENT'S OWN WORDS ARE THE QUESTION (decided 2026-11-20, walk 8: asked in its prose and again in the marker, the turn asked
-        # Marcus's times twice): the marker sets the wait; its text is drawn only under a turn with no words of its own
+        # Marcus's times twice): the recorded ask sets the wait; its text is drawn only under a turn with no words of its own
         # ...a plain question only: a chooser's picks and a sign-in's or a hand-over's own line are drawn whatever the turn said
         mine = not ask.get('choices') and ask.get('ask', 'question') == 'question' and said(on)
         ask = {**ask, 'turn': on['id'], **({'said': True} if at or mine else {})}

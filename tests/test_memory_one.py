@@ -49,7 +49,7 @@ def test_every_road_hands_its_agent_the_same_lines_about_the_owner_his_signature
     memory.remember(s, 'Ray Colton owns the quarterly review', 'quarterly review', about=RAY)
     lines = lambda text: {l for l in text.splitlines() if l.startswith('- ')} & {l for l in memory.of_task(s, tid).splitlines() if l.startswith('- ')}
     tid = _task(s, 'general')
-    want = {'- His saved email signature: Alex Doyle / Operations lead, Northwind', '- I lead operations at Northwind; I do not run IT',
+    want = {'- his saved email signature: "Alex Doyle / Operations lead, Northwind"', '- I lead operations at Northwind; I do not run IT',
             '- Ray Colton owns the quarterly review'}
     have = {l for l in memory.of_task(s, tid).splitlines() if l.startswith('- ')}
     assert want <= {l.split(' [subject:')[0] for l in have}, have
@@ -221,8 +221,7 @@ def test_his_sign_off_has_one_home_and_every_card_carries_it():
     assert responder.signature_for(s) == 'Alex Doyle', 'STYLE.md is no home for the signature'
     r = memory.remember(s, 'Best,\nAlex', signature=True, actor='agent:coding')
     assert r['signature'] and s.get_setting('email_signature') == 'Best,\nAlex'
-    rv = {'Deliver': json.dumps({'kind': 'email', 'channel': 'email'})}
-    assert signatures.agent_signed(s, rv, 'Hi Gail,\n\nThe contract is attached.\n\nThanks,\nAlex Doyle').endswith('Best,\nAlex')
+    assert 'his saved email signature: "Best, / Alex"' in signatures.told(s), 'a fact his agent is given'
     assert not memory.rows(s), 'never a memory line fighting the signer'
     assert any(l['key'] == 'signature' and 'Best, / Alex' in l['text'] for l in memory.page(s)['lines']), 'shown among what he said'
 

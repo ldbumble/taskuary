@@ -179,6 +179,14 @@ def test_the_resumed_seed_is_the_resume_prompt_and_the_owner_s_words_only():
     assert continuity.RESUME_PROMPT.strip() == terminal.resume_seed('').strip()
 
 
+def test_resume_hands_over_where_work_stopped_as_a_fact_with_no_how_to():
+    """The design gate, 2026-12-11: Resume's prompt carried "Resume is not an approval of anything pending - a send ... still waits for its
+    own press" - a how-to sentence; the press is code (every write waits at its card). Resume says where work stopped, and nothing more."""
+    said = continuity.RESUME_PROMPT
+    assert said.count('.') == 1 and said.endswith('.'), said
+    assert not any(w in said.lower() for w in ('approval', 'press', 'wait')), said
+
+
 def test_continuing_a_coding_session_reopens_that_conversation_not_a_new_one(tmp_path):
     store = MemoryStore(); coding(store); tid = task(store)
     store.note_session_id(tid, 'pane-1', 'claude-thread', 'claude', str(tmp_path))

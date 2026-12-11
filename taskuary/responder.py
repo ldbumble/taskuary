@@ -60,15 +60,14 @@ BREVITY = ('LENGTH: under 60 words; asked what you think of something they sent 
 CHAT = ('This is a CHAT or a COMMENT THREAD (Teams, Slack, a GitHub issue...), not email. NO greeting and NO sign-off or name at the end - '
         'the channel already says who you are. One short paragraph, written the way a person types '
         'in a chat window.')
-EMAIL = ('This is EMAIL. Use the greeting STYLE.md specifies. Do NOT write a sign-off, your name or a signature - the '
-         "owner's signature is added under your text. Nothing else ceremonial. Write PLAIN TEXT, as a person types an email: "
+EMAIL = ('This is EMAIL. Use the greeting STYLE.md specifies. Nothing else ceremonial. Write PLAIN TEXT, as a person types an email: '
          'no Markdown at all - no **bold**, no # headings, no tables - even when what you were given is written that way; a list '
          'is plain lines, each starting with "- ".')
 
 
 def email_rule(store, mailbox: str = None) -> str:
-    """The email line of the writer's prompt: never sign - the signature layer (signatures.py) adds the owner's own."""
-    return EMAIL
+    """The email line of the writer's prompt, with the signature of the mailbox it leaves from as a fact: what it writes is the whole letter."""
+    return EMAIL + (f'\nYour saved email signature: "{" / ".join(sig.splitlines())}"' if (sig := signature_for(store, mailbox)) else '')
 
 
 _COMMENT = re.compile(r'<!--.*?-->', re.S)
@@ -113,32 +112,8 @@ def signature_for(store, mailbox: str = None) -> str:
     sig = str(store.get_setting('email_signature') or '').strip()
     if sig: return sig.replace('\\n', '\n')
     if mailbox and (acct := account(store, mailbox)): return acct
-    # the writer no longer signs (EMAIL), so with nothing saved the owner's own name is the signature - never none at all
+    # with nothing saved the owner's own name is the signature - never none at all
     return ' '.join(str(store.get_setting('owner_name') or '').split())
-
-
-def own_names(store) -> tuple:
-    "The owner's name as a writer signs with it - whole and first - for strip_signoff: () when no name is known."
-    n = ' '.join(str((store.owner() or {}).get('owner') or '').split())
-    return (n, n.split()[0]) if n and n != 'the owner' else ()
-
-
-def signed(text: str, sig: str, names=()) -> str:
-    """An email as it goes out: plain text (chatformat.plain_text - a writer's Markdown is syntax a mail client prints as stars), the
-    writer's own sign-off taken off and the saved signature put on, once. Nothing saved: no signature. `names` (own_names): the owner's
-    name, which a writer signs with whatever the saved block is - "Thanks, Alex Doyle" over a saved "Best, Alex" read signed twice
-    (the walk, 2026-11-21)."""
-    from .chatformat import plain_text
-    if not str(sig or '').strip(): return plain_text(text) or str(text or '').rstrip()
-    body = str(text or '').rstrip()
-    if body.endswith(sig.strip()): body = body[:-len(sig.strip())].rstrip()
-    lines = [l for l in sig.splitlines() if l.strip()]
-    body = strip_signoff(body, lines + [l.split()[0] for l in lines] + list(names)) or body
-    # ...and a closing left with no name under it ("Thanks," - the writer told its name goes on) is the letter's closing by its SHAPE: the saved
-    # block is the closing now (the fix1 walk, 2026-11-21: "Thanks,\n\nBest, Alex")
-    ls = body.rstrip().splitlines()
-    if len(ls) > 1 and ls[-1].rstrip().endswith(','): body = '\n'.join(ls[:-1]).rstrip()
-    return with_signature(plain_text(body) or body, sig)
 
 
 # THE SIGNATURE, READ OFF THE OWNER'S OWN SENT MAIL: the closing lines most of it shares, quoted history cut first. No model -
@@ -170,16 +145,6 @@ def signature_tail(store, days: int = 90, mailbox: str = None) -> tuple:
         if tails.count(top) < max(2, len(ends) // 2): break
         best, n = list(top), tails.count(top)
     return best, n, len(ends)
-
-
-def with_signature(text: str, sig: str) -> str:
-    """Append the signature once - not when the text already ends with it (the model signed, or the owner did)."""
-    text = str(text or '').rstrip()
-    if not sig or not text: return text
-    first = sig.strip().splitlines()[0].strip().lower()
-    tail = text[-max(400, len(sig) + 40):].lower()
-    if sig.strip().lower() in tail or (first and first in tail and sig.strip().splitlines()[-1].strip().lower() in tail): return text
-    return text + '\n\n' + sig.strip()
 
 
 def style_doc(store) -> str:
@@ -219,20 +184,11 @@ def own_lines(store, sig: str = '') -> list:
     return [name, name.split()[0] if name else ''] + str(sig or '').splitlines()
 
 
-def chat_said(store, text: str) -> str:
-    """A chat reply as it is filed in his box: the owner's name lines off, nothing put on, and a writer's Markdown spelled as the plain words
-    every chat send leaves as (chatformat.plain_text), each link's address written out. Left raw, the box he edits and approves showed
-    "[Calculator](https://...)" four times (design round 6, D4) - one spelling for the box and for what goes."""
-    from .chatformat import plain_text
-    t = strip_signoff(text, own_lines(store)) or str(text or '').strip()
-    return plain_text(t) or t
-
-
 def _bare(l: str) -> str: return ' '.join(str(l).split()).strip(' ,.!-').lower()
 
 
 def strip_signoff(text: str, own=()) -> str:
-    """The writer is told never to sign (CHAT, EMAIL): what is taken off here is only what it is KNOWN to have signed with - trailing
+    """A letter's frame for wrapup.message_of (is anything left but greeting and sign-off?) - never a rewrite of what goes: trailing
     lines that are the owner's own name or signature lines, from Settings. A closing-word list decided what a last line MEANT, and
     cut "Friday works." as a name (2026-10-06) and kept "Thank you!" for years behind an eaten word boundary - no word list decides
     it now (the owner, 2026-10-28: no hard-coded words). Above a cut name, a line that ends in a comma is the letter's closing by its

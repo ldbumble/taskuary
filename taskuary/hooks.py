@@ -430,13 +430,10 @@ def _events(t, p: dict) -> None:
             if his and not getattr(t, 'acp', False):
                 try:
                     from . import proposals
-                    # ...said to it as Taskuary's next line: the prompt that passed them is already in (general.to_agent, the one road)
-                    # ...and every card he wrote past, set aside as his line goes in (proposals.set_aside_drafts - the terminal's line is heard here)
-                    # ...each card's new state is its event (events.card): the waiting room hands them over as its next line
+                    # ...every card he wrote past, set aside as his line goes in (proposals.set_aside_drafts - the terminal's line is heard here).
+                    # HIS LINE IS THE ONE EVENT: each card's new state is its event (events.card), read by the turn that next hears the task
                     now_ = time.time()
-                    if proposals.set_aside_drafts(st, tid, now_, said=(now_, str(p.get('prompt') or ''))):
-                        from . import general
-                        general.to_agent(st, tid, '')
+                    proposals.set_aside_drafts(st, tid, now_, said=(now_, str(p.get('prompt') or '')))
                 except Exception as e: logger.debug(f'task {tid}: a held step stayed pending - {e}')
             if not is_wake(p.get('prompt')):                # ...and the owner's words are their next move after a stop (outcomes.py)
                 try:
@@ -476,8 +473,7 @@ def _events(t, p: dict) -> None:
             # ...AND CLAUDE'S "WAITING FOR YOUR INPUT" IS NEVER AN ASK (the owner's live app, 2026-12-01: he pressed Trust, and under the agent's
             # "working 4s" stood a card "Claude is waiting for your input" with nothing to answer or press, the box asking him to answer it).
             # idle_prompt and agent_needs_input carry no question of their own: every ask Taskuary needs comes as its own card (AskUserQuestion,
-            # the permission hook, propose / ask_owner / hand_over), and a chooser of the CLI's own TUI is read off its screen with its options
-            # (workerstate.reconcile_screen_request). Recorded, it stood as a card nobody could act on, after a turn, under one, over a job.
+            # the permission hook, propose / ask_owner / hand_over). Recorded, it stood as a card nobody could act on, after a turn, under one, over a job.
             elif kind == 'quota_auto_resume_fired': close(('stalled',), 'resumed after the limit lifted')
         elif ev == 'StopFailure':
             # THE WALL. A rate limit, a token ceiling, an overloaded API: the turn ends, the CLI sits at its
@@ -496,12 +492,10 @@ def _events(t, p: dict) -> None:
             ws.record(st, tid, sid, 'answered', request_id=ws.request_id_for(text), text=str(p.get('response') or 'answered'), source='hook')
         elif ev == 'Stop':
             close(('stalled',), 'the run spoke again')
-            # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): a session with no question tool asks with the marker (selfclose.asks_in_words)
-            from . import selfclose, turnend
+            # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): its last words as written
+            from . import turnend
             # ...over ACP the prompt's own return files it (acpcoding._idle): a Claude hook reaching that session files nothing twice
-            if not getattr(t, 'acp', False):
-                turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''),
-                             worded=selfclose.asks_in_words(getattr(t, 'cli', ''), getattr(t, 'mode', 'full')))
+            if not getattr(t, 'acp', False): turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''))
             # ...AND THE START IN FLIGHT IS OVER, as an ACP turn's end says (acpcoding._idle): a coding task's first turn in its terminal began
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
             try:

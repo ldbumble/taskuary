@@ -390,9 +390,8 @@ def _moment(tid: int) -> str:
     from . import codingchat, general, workflows
     s, lv = general._live_of(tid), codingchat._live(tid)
     if not (s or lv or workflows.at_work(tid)): return ''
-    owes = getattr(s, 'owes_stop', None)
     now = [getattr(s, 'busy', False), getattr(s, 'turn_at', 0), workflows.at_work(tid),
-           general.cold(tid), _now(tid, {}), codingchat.live_of(lv), bool(owes()) if callable(owes) else None]
+           general.cold(tid), _now(tid, {}), codingchat.live_of(lv)]
     return hashlib.sha1(json.dumps(now, default=str).encode()).hexdigest()[:8]
 
 
@@ -2216,7 +2215,7 @@ def missing(store, tid: int, got: dict, upto: int = None) -> list:
 def _halted(store, tid: int) -> str:
     """His stop or close (its audit action, ENDS) while it is the newest thing in the chat, '' else. A TURN HE STOPPED IS STOPPED FROM THE PRESS
     (the recorded stops, 2026-11-11 and 2026-11-17): its CLI takes a beat to let go, and all that time nothing works under "You stopped the
-    agent" - only the turn his waiting lines begin, or the one the stopped turn owes him (owes_stop); a close owes nothing."""
+    agent" - only the turn his waiting lines begin; a close owes nothing."""
     with store.lock:
         for r in store.cx.execute('SELECT Kind, Key FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id DESC', (int(tid),)):
             if r['Kind'] in ('turn', 'line', 'arrival'): return ''
@@ -2227,10 +2226,9 @@ def _halted(store, tid: int) -> str:
 
 
 def _owed(store, tid: int, h: str) -> bool:
-    "Under his stop or close (`h`, _halted) only the turn his waiting lines begin, or the one a stopped turn owes him, is at work."
+    "Under his stop or close (`h`, _halted) only the turn his waiting lines begin is at work."
     from . import general
-    return any(not get(store, tid, w.get('line') or f"c:{w['id']}") for w in general.waiting_lines(store, tid)) or \
-        h == 'stopped_turn' and bool(getattr(general._live_of(tid), 'owes_stop', lambda: False)())
+    return any(not get(store, tid, w.get('line') or f"c:{w['id']}") for w in general.waiting_lines(store, tid))
 
 
 def _now(tid: int, turn: dict) -> dict:

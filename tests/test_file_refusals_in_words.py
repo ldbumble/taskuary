@@ -14,5 +14,5 @@ def test_a_refused_attachment_and_show_name_the_file_without_its_path():
     general._show_files(s, tid, [outside])
     said = [c['Body'] for c in s.list_comments(tid)]
     assert said == ["vendors-2026.txt was not attached to the reply - only a file from the agent's own folder, or one that came with this task, can go with it.",
-                    "vendors-2026.txt was not shown - it is not one of this task's files, so it was kept out of your chat."]   # ...his words (agenttools.not_shown)
+                    "vendors-2026.txt was not shown - the agent named a file that is not there."]   # ...his words (agenttools.not_shown)
     assert not any('Elsewhere' in x or '\\' in x for x in said)

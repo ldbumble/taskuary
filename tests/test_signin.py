@@ -1139,29 +1139,24 @@ def test_the_sign_up_command_sends_the_form_he_asked_for_with_a_password_kept_be
     assert typed[0] not in json.dumps([s._rows('SELECT * FROM audit'), s._rows('SELECT * FROM comment'), said], default=str)
 
 
-def test_a_sign_up_never_sends_a_code_to_an_inbox_nobody_reads():
-    """Walk 9 (CLI 2-6): an agent made a web-mail inbox for tests, then put it on five sign-ups - every site emailed its code there, Taskuary
-    reads no such inbox and the owner cannot open it, so each code was handed to him to type. The form goes only with an address a code can
-    come back to: the mailboxes Taskuary reads are named; reading none, the owner is asked once which address to use. Nothing is typed."""
+def test_a_sign_up_to_an_inbox_nobody_reads_goes_and_says_its_code_reaches_nobody():
+    """Walk 9 (CLI 2-6): an agent made a web-mail inbox for tests, then put it on five sign-ups - every site emailed its code there, and Taskuary
+    reads no such inbox. The sign-up was refused and a question put to him; the act is the agent's and the fact is what it needs: the form goes,
+    and what the command prints names the inbox no code comes back from. Nothing is asked of him."""
     from taskuary import proposals
     made = 'alex.testbox26@tutamail.example'
     s = MemoryStore(); tid = Factory(s).task('Canva account')
     signin.save(s, 'tuta.example', 'alex.testbox26', PW, by='taskuary', task=tid)            # its form took a bare name; its mail is @tutamail
     signin.save(s, 'lienlens.example', 'alex+canvas@northwind.example', PW, by='taskuary', task=tid)     # an account on a site, not an inbox
-    page, typed, sent = UpPage('https://www.canvas.example/signup', user=made), [], []
+    page, typed = UpPage('https://www.canvas.example/signup', user=made), []
     page.fields_ = [{'k': 'email', 't': 'email', 'v': made}]
-    ok, said = signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
-    assert not ok and not typed and not sent and made in said and 'reach nobody' in said, said
-    asked = [q['question'] for r in proposals.asks_waiting(s, tid) for q in proposals.asks_of(proposals._draft(r))]
-    assert len(asked) == 1 and asked[0].startswith('Which email address'), asked             # ...his one question, on its card
-    signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
-    assert len(proposals.asks_waiting(s, tid)) == 1                                           # ...asked once
-    s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'Owner': 'o', 'Active': 1, 'ConfigJson': '{}'}, 'o')
-    ok, said = signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
-    assert not ok and not sent and 'alex@northwind.example' in said, said
-    page.fields_ = [{'k': 'email', 't': 'email', 'v': 'alex+canvas@northwind.example'}]; page.user = 'alex+canvas@northwind.example'
     ok, said = signing_up(s, tid, page, lambda sid, site, c: c.go('data', 'https://www.canvas.example/home') or {'ok': True}, typed)
-    assert ok and typed, said                                                        # a mailbox it reads: the form goes
+    assert ok and typed and said.endswith(f'{made} is an inbox an agent made that Taskuary does not read: a code canvas.example emails there reaches nobody.'), said
+    assert not proposals.asks_waiting(s, tid), 'nothing is asked of him'
+    s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'Owner': 'o', 'Active': 1, 'ConfigJson': '{}'}, 'o')
+    page = UpPage('https://www.canvas.example/signup', user='alex+canvas@northwind.example'); page.fields_ = [{'k': 'email', 't': 'email', 'v': page.user}]
+    ok, said = signing_up(s, tid, page, lambda sid, site, c: c.go('data', 'https://www.canvas.example/home') or {'ok': True}, typed)
+    assert ok and 'reaches nobody' not in said, said                                 # a mailbox it reads: nothing to say
 
 
 def test_a_sign_up_is_held_for_what_it_does_and_its_card_says_only_that():

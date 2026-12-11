@@ -1791,10 +1791,9 @@ class tab_at:
 
 
 # ── the command ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-# A CODE IS NEVER MAILED WHERE NOBODY READS IT (walk 9, CLI 2-6): an inbox an agent made on a web mail site was then put on five sign-ups - each
-# site emailed its code there, Taskuary reads no such inbox, he cannot open it, and every code was handed to him to type. An address on the form
-# that is an inbox an agent made (the vault knows it) and no mailbox Taskuary reads is refused before anything goes: with the ones it reads named,
-# or - reading none - his one question on the task, which address to use
+# A CODE MAILED WHERE NOBODY READS IT IS SAID (walk 9, CLI 2-6): an inbox an agent made on a web mail site was then put on five sign-ups - each
+# site emailed its code there, Taskuary reads no such inbox, and nobody knew. An address on the form that is an inbox an agent made (the vault
+# knows it) and no mailbox Taskuary reads is named in what the command prints - the sign-up itself goes as any other
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 def unread_inbox(store, f: dict) -> str:
     "The email on the sign-up form `f` that is an inbox an agent made and Taskuary does not read - or ''."
@@ -1815,20 +1814,6 @@ def _bare(a) -> str:
     "An address without its +tag: alex+rentscope@ reaches alex@'s inbox."
     local, _, dom = str(a or '').strip().lower().partition('@')
     return f"{local.split('+', 1)[0]}@{dom}"
-
-
-def _dead_inbox(store, tid, site: str, addr: str) -> str:
-    from .ingest import owner_addresses
-    from . import proposals
-    boxes = sorted(owner_addresses(store))
-    head = f'Nothing was sent: {addr} is an inbox an agent made that Taskuary does not read, so a code {site} emails there would reach nobody. '
-    if boxes: return head + f"The mailboxes Taskuary reads: {', '.join(boxes)} - put one in the form and call `browser` with act signup again."
-    # ...asked as every question is, on its one card (proposals 'questions', ask_owner's road), once
-    q = ('Which email address should the accounts I make use? Taskuary reads none of your mailboxes yet, so a code a site emails could not come '
-         'back by itself - connect your mailbox under Connections, or name an address you read.')
-    if not any(a['question'] == q for r in proposals.asks_waiting(store, tid) for a in proposals.asks_of(proposals._draft(r))):
-        proposals.queue(store, int(tid), proposals.asks_card('', [{'question': q}])[0], 'agent')
-    return head + 'Taskuary reads no mailbox, so the owner is asked once on this task which address to use; go on with what does not hang on it.'
 
 
 # ── WHO A SIGN-UP IS (the owner, 2026-11-24): real sites refuse a throwaway inbox ──────────────────────────────────────────────────────
@@ -1935,7 +1920,8 @@ def signup(store, tid, sid) -> tuple[bool, str]:
         if site_of(here) and site_of(here) != site: url, site = here, site_of(here)
         # ...his mailbox on the form (Sign-ups use) replaces whatever address the agent typed, so only an unset one is checked for a dead inbox
         f, who = c.js(FORM) or {}, identity(store)
-        if not who.get('mailbox') and (dead := unread_inbox(store, f)): return False, _dead_inbox(store, tid, site, dead)
+        dead = '' if who.get('mailbox') else unread_inbox(store, f)
+        dead = f' {dead} is an inbox an agent made that Taskuary does not read: a code {site} emails there reaches nobody.' if dead else ''
         name = site_name(url, sid) or site
         # ...HIS OWN MAILBOX AND DETAILS GO ONLY ON HIS PRESS: a sign-up that uses them - Sign-ups use's, or ones the agent typed - is always
         # one card, the judge not asked
@@ -1948,7 +1934,7 @@ def signup(store, tid, sid) -> tuple[bool, str]:
             v = browsergate.judge(store, [{'verb': 'press', 'args': [], 'raw': f'send the filled sign-up form on {name}, creating an account there'}], pg,
                                   said=browsergate.asked(store, tid))[0]
             if v.get('kind') == 'money' and not f.get('pay'): v = {'hold': False}
-            if not v['hold']: return _make(store, tid, sid, site, c)
+            if not v['hold']: return (lambda ok, out: (ok, out + dead))(*_make(store, tid, sid, site, c))
         f = c.js(FORM) or {}
         if not f.get('password'): return False, _no_box(site)
         # ...and the card says only what is true of it, from these facts (say.owner): the judge's "under your name and email" over a form
@@ -1958,7 +1944,7 @@ def signup(store, tid, sid) -> tuple[bool, str]:
                                      'name': name, **({'tab': t} if (t := getattr(c, 'target', '')) else {}), 'fields': f.get('fields') or [], 'command': f'send the sign-up form on {name}',
                                      'what': what, 'why': v['why'], **({'as': who} if who else {})}, 'agent')
         return True, (f'HELD for the owner: {what} ({v["why"]}). It stands as one card on the task; his press fills this form as it stands, '
-                      'makes and keeps the password and sends it.')
+                      'makes and keeps the password and sends it.' + dead)
     finally: c.close()
 
 

@@ -48,3 +48,12 @@ Approve once the plan (i) asks the owner before §4 or drops it; (ii) names and 
 (iv) gives the PTY pane's hooks/disk readers an end. Locked rules 2, 3, 5, 6, 10 and tests/contract stay as they are.
 ## Commits on one-loop, read every 30 minutes
 - 05:04 UTC: no new commits since `73b8c48`.
+- 05:34 UTC, 7 commits:
+  `40f763e` wrapup report/pause by the agent's own last words - removes a control (gate item 4's ask-ahead pool gone too). No control added.
+  `af82640` argv fallback deleted - no control. `6516838` hooks.permit on _floor's road - no control. `9cfe6cf` decide once - no control.
+  `6feca1f` his_no / dismissed refusal deleted, his no told once as his (locked 3) - no control.
+  `e233791` browsergate side model deleted - removes a control. Gate item 7 only half done: turnend.py:37 still raises `left_on_signin` for a
+  site not connected.
+  `439d8de` shellgate: reset --hard / clean -f / branch -D run in the task's own checkout - not a control, but the SECURITY LOOSENING of gate
+  item 1, landed without the owner's OK (pillar 4 still lists them under "waits"). Hold it until he says yes, or revert.
+  Still open: items 5, 6, 8-12 (markers + rewrite at turnend.py:22-23, transcript replay, steer, '' wake, screen judge terminal.py:2523).

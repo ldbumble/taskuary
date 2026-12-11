@@ -742,7 +742,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
             if token and waits: presswait.new(token)
         else:
             from . import proposals
-            token = presswait.new() if waits else ''
+            token, refused = (presswait.new() if waits else ''), []
             rid = (proposals.queue(store, tid, {'action': 'shell_act', 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd)[:4000], 'shell': shell, 'cwd': cwd or '',
                                          # the card's In: the folder a delete aims at, never the agent's own scratch folder it ran from
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
@@ -752,9 +752,13 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          'keys': gate.keys(todo, cwd, cmd),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders} if folders else {}),
-                                         **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent') or {}).get('reviewId')
+                                         **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent', refused) or {}).get('reviewId')
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})
         presswait.filed(token, store, tid, rid)    # ...its call waits on the card as it stands: set aside, the call is answered (presswait.wait)
+    # ...A CARD THE QUEUE REFUSED IS NO CARD: its call is told why now, never left waiting on a token nothing can press
+    if not rid:
+        presswait.release(token, 'deny')
+        return _deny(f"Nothing was held for his press - {'; '.join(refused) or 'no card was filed'}.")
     from .selfclose import CARD_TAIL
     then = 'Taskuary runs this exact command in the same folder' if cmd else 'the folder is open to agents from then on'
     out = _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")

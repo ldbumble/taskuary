@@ -425,3 +425,11 @@ def test_a_code_host_steps_kind_is_its_keys_line_never_the_words_he_is_shown(mon
     for key, said in (('github_pr_merge', 'land a pull request'), ('github_issue_delete', 'remove an issue for good')):
         monkeypatch.setitem(scopes.CODE_HOST, key, (said, *scopes.CODE_HOST[key][1:]))
     assert kinds('gh pr merge 12') == [('ship', 'github_pr_merge')] and kinds('gh issue delete 3 --yes') == [('destroy_repo', 'github_issue_delete')]
+
+
+def test_a_step_whose_card_was_refused_is_answered_at_once_never_held_on_a_card_that_is_not_there(tmp_path):
+    "A held push with no session id is refused by proposals.queue: the call is told so now, with no `wait` token for a card no one can press."
+    s, tid = _world('read')
+    with mock.patch('taskuary.spawn.run', side_effect=_Git()):
+        out = shellgate.check(s, tid, '', 'git push origin main', cwd=str(tmp_path), waits=True)
+    assert not _cards(s, tid) and 'wait' not in out and 'needs sid' in str(out)

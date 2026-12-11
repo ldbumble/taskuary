@@ -1,0 +1,63 @@
+# one-loop: the agent's own loop is the loop (2026-12-11)
+Branch `one-loop` from `origin/integrate` `7a1ccc5`. The owner's go, 12-11: "Just fix the core design ... make the big change. use the agent loop as much
+as possible." His 12-09 ruling on cards: "use whatever the existing harness uses and just add this to it. No extra machinery if it's not needed."
+**Diagnosis** (adversary, audit-in-the-way, gap-replay): Taskuary runs a second agent system beside the agent's - turn state, permission roads, wakes,
+transcript inference, shell-text parsing - and every live bug sat in the drift between the two. Lines below are on integrate `7a1ccc5`.
+**Locked**: `tests/contract/*` + LOCK, `test_contract_lock`, `test_card_invariants`, `test_presses_count_statements` green at every push; never edited.
+A contract test drives behaviour through real tools/routes, so internals it calls by name (`ACPCoding._idle`, `GeneralSession._file`,
+`hooks.receive`, `general.OPENING`, `queue_retry`) keep their names; what they do inside may shrink.
+
+## 1. One road: every brain through ACP
+- Today: `agents.run_cli` (agents.py:2059-2324) tries ACP (`_acp_road` :1434, `acp_ok` set in `llm.make_cli_llm` :548-569), retries once, then
+  `_fell_back` (:2033-2041, :2084-2087) silently runs the same tool-using turn on `claude -p`/`codex exec` - outside the permission request.
+  Assistant fast lane (concierge.py:313,:2751) and look-mode chat keep a stream-json process (`_keeps`/`_run_live` :2408-2503, `clipool.Live` :76-177).
+- Replace: a run with hands is ACP or fails said (`held_only` for every run with hands); the argv fallback for hands is DELETED (~40 + its tests).
+- Stays, and why: no-tool one-shot judgements (triage, drafter, summaries, `sentjudge`, `skill_learn`) - nothing to permit, ACP adds a 3-5 s start;
+  stranger `look` (its floor is the CLI's own read-only sandbox, no ACP mode carries it); the interactive PTY pane (a terminal, not a turn); muse
+  (no adapter). API/HIPAA cards already run Codex/OpenCode over ACP (llm.py:897-918). Estimate: -40 now, -300 more when the fast lane moves (clipool).
+
+## 2. The agent's loop is the loop
+- Today, Taskuary starts or judges turns itself: `agents.goes_on` (:1853, re-prompts after "a no of ours"), `acpcoding._unanswered/_owed/STOPPED_ON`
+  (:383-466, re-prompts after his Stop), `acpcoding._idle` (:502) files a fake Stop hook beside the prompt's own return, `turnend.stop/STOPPED_AT`
+  (:68-97, a stop starts the next turn), `waitroom.tick` + `general.run_kept` (:346, a clock starts turns), `general.RETRY_WAITS` clock retries
+  (:191-288), `line_pending/OWED` 120 s heuristic (:3562-3654), `chatlog.rest/_serve` overriding at_work from tail heuristics (:2058-2107).
+- Replace: the prompt call is the turn - working while `client.prompt()` runs, its return (stopReason + last words) filed by `turnend.file`;
+  a prompt goes only on a real event (his line, mail on the task, a check-back/job it set, his press where no call waits).
+- DELETE: goes_on, _unanswered/_owed, the fake Stop, stop's start(), the waitroom clock start, RETRY clock (keep `setup_ready` - pinned by
+  `test_a_start_before_setup_waits`), line_pending/OWED (~350). Stays: `verdicts.told`'s once-guard (pinned by `test_a_press_wakes_only_a_call_that_is_gone`).
+
+## 3. The card is the harness's permission request
+- Today one ask is decided by 5 roads: ACP `session/request_permission` (acp.py:179 -> `gate.answerer` :425), Claude PreToolUse (`hooks.browser` :801),
+  Claude PermissionRequest (`hooks.safety` :679), a stranger's PermissionRequest (`hooks.permit` :928 - a questions card, twin of `gate._floor` :391's
+  action card), and the MCP door (`agenttools.in_line` :795). `pp.decide` runs 3 times per call (gate :168, :77, shellgate :715).
+- Replace: ACP's request is the card; propose is the MCP twin; hooks stay only for the PTY pane. DELETE the stranger questions-card twin (`hooks.permit`)
+  -> one shape (`gate._floor`); decide once per call. Stays: `presswait` (the one held-token store), `in_line` (pinned: a second call waits).
+
+## 4. Security = the OS wall + the permission request
+- gap-git (merged): `git` is a launcher on the wall's PATH; network verbs go to the server one at a time with the real cwd, judged by target;
+  DELETED `LONE`, `lone_git`, `walled`, `push_for`, `MOVES_FIRST/MOVED/_way`, `gate.DID`.
+- Next: `_git_gone` (shellgate.py:378-391) holds reset --hard / clean -f / branch -D even in the task's own worktree -> the deletes' own-folder test
+  (AGENT-DESIGN: "a delete inside the task's folders runs"). Stays: the never-list (presspolicy.py:58-78), FLOOR, `_seal`, `scopes.ACTIONS`,
+  `sandbox.SECRET_PLACES`, `floor._CREDS/_CONF`, HIPAA = the provider (llm.py:33-71), no gate rule.
+
+## 5. The transcript is the agent's own events
+- Today: `wrapup.report_from_transcript` (:22) and `pause_note` (:62) have a model rewrite the screen into the report/outcome (locked rule 6: its
+  last words are its answer); `sessionrecord` reads CLI logs from disk (:146-411) for non-ACP panes; `chatlog.said_rest/unsaid` diffs comments back in.
+- DELETE now: the transcript-rewriting side model -> the agent's last words are the report (~60 + 3 prompts). Stays: disk readers while the PTY
+  pane is a road (only source of its steps); `feed` road='acp', `raise_card` placement (pinned by the cards-stay and append-only contracts).
+
+## 6. Tools say facts, before the choice
+- Merged: del-told (how-to sentences, memory_block, silent 20k cut, no_emails), del-refuse (refusals -> cards with the fact, PROPOSAL REFUSED
+  comment, side writers), del-no-index (index connected cards only). Conflict resolved: del-told's "keep `to` in its order"; `newest_of` deleted.
+- Next: "his no stands" - `presspolicy.answer`'s dismissed refusal (:276-279) and `his_no` (a 2nd "since he wrote" road; adversary: WRONG) ->
+  DELETE; his no is told once as his. `browsergate.card_act/refused_press` side model (:257-289) -> the connected-host fact on `browser open`.
+- Not merged: gap-signature - its test conflicts with the signature-part design del-told/del-refuse carry; two designs of one card part need one ruling.
+
+## Build order (each a commit with a red-before test; master never touched)
+0. Merge gap-git, del-no-index, del-told, del-refuse. 1. (§1) argv fallback for hands deleted. 2. (§2) self-started turns deleted.
+3. (§3) one stranger card shape; decide once. 4. (§4) own-worktree git deletes run. 5. (§5) wrapup side model deleted. 6. (§6) his-no refusal and
+the browsergate side model deleted. Builders work in disjoint files (agents/llm/clipool | acpcoding/turnend/waitroom/general | shellgate/hooks/gate |
+wrapup | browsergate/presspolicy), merged one by one, gates run after each.
+
+## Result
+(filled in at the end of the run)

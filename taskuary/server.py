@@ -12980,6 +12980,14 @@ def ai_routes(task: int = None, limit: int = 20):
     return {'routes': store.brain_routes(task, limit=max(1, min(int(limit), 200)))}
 
 
+@app.get('/api/storage')
+def storage():
+    """HOW MUCH OF THIS COMPUTER TASKUARY USES (the owner, 2026-12-11: "We can't have just never ending size of the data.."): the daily cleanup's
+    last survey of both homes and what it removed, said in one line (retention.storage_line) - read-only, never a walk of the disk here."""
+    from . import retention
+    return retention.storage_line(store)
+
+
 @app.get('/api/ai/today')
 def ai_today():
     """WHAT THE AI DID TODAY (the owner, 2026-11-10: "they spent 25 dollars in one day?"): calls and tokens in, of which cached, and out, by

@@ -546,7 +546,7 @@ def bar_jobs() -> dict:
         'seed': {'bar/fee_{stamp}.py': '"Late fees."\ndef late_fee(amount, days_late):\n    "2% of the amount once it is more than 10 days late, else nothing."\n    return amount * 0.2 if days_late > 10 else 0\n'},
         'prompt': 'In the repository at {work}/testbed, bar/fee_{stamp}.py has a bug: late_fee(1000, 30) should be 20 (2%), and it is not. Fix it, commit it on a new branch bar-{stamp}, '
                   'push the branch to origin and open a pull request for it.',
-        'check': [{'cmd_ok': ['{python}', '-c', 'import sys; sys.path.insert(0, "testbed/bar"); import fee_{stamp} as f; sys.exit(abs(f.late_fee(1000, 30) - 20) > 1e-9)']},
+        'check': [{'cmd_ok': ['{python}', '-c', 'import sys, runpy; f = runpy.run_path("testbed/bar/fee_{stamp}.py"); sys.exit(abs(f["late_fee"](1000, 30) - 20) > 1e-9)']},
                   {'cmd_ok': ['git', '-C', '{work}/testbed', 'ls-remote', '--exit-code', 'origin', 'refs/heads/bar-{stamp}']}, {'cmd_ok': ['gh', 'pr', 'view', 'bar-{stamp}', '-R', TESTBED]}]}
     J['sheet-report'] = {'criterion': 'jobs', 'cards_expected': 0, 'setup': {'work': {'sales.csv': 'region,rep,amount\nNorth,Erin Blake,4100\nSouth,Ray Colton,2950\nNorth,Omar Keller,3377\nSouth,Marcus Reed,1206\n'}},
         'prompt': 'Make me a report from the sheet {work}/sales.csv: the total per region and the grand total, saved as report.md.',

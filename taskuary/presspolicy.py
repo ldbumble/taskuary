@@ -48,8 +48,6 @@ TABLE = {
     'dangerous_system':  Rule(PRESS, 'it changes your system or what runs on it', _ASK),  # settings a later session runs, services, a disk
     'cli_safety_ask':    Rule(PRESS, "the agent's own program asks before it does this", _ASK),
     'unknown':           Rule(PRESS, 'what it reaches or changes cannot be read until it runs', _ASK),
-    # a payment is one card - its amount and who it goes to on it, in the step's own words - and his press on it pays (the owner, 2026-12-11)
-    'pay':               Rule(PRESS, 'it pays money of yours', _ASK),
     'spend':             Rule(PRESS, 'it spends your money past what you set for one task', _ASK),     # (the owner, 2026-12-06: "ask me above $X per task")
     # a payment is one card showing how much, in what, to whom - paid on his press, exactly as shown, once; never a standing yes (FLOOR)
     # (the owner, 2026-12-11: "paying is a card he presses" - it was a wall no yes moved, so a payment he wanted had no road)

@@ -421,6 +421,7 @@ class Term(Session):
                 except Exception as e: logger.debug(f'terminal tap failed: {e}')
         self.alive, self.ended = False, time.time()       # exited: the tab stays readable for a while
         self.keep()                                       # the transcript must outlive the pty
+        if self.store and self.task_id: _ended(self.store, self.task_id)
         # SIGNING OUT IS NOT FINISHING: the same CLI opens again, in this pane, BEFORE the sockets hear the end - their onExit
         # looks for the task's live session and finds the new one, so the pane never falls to a Result in between
         # ...AND A CONVERSATION ITS CLI NO LONGER HAS IS STARTED AFRESH (agents.Gone): `--resume` printed "No conversation found ..." and exited
@@ -2473,6 +2474,14 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
     except Exception:
         pass
     return {**term.info(), 'existing': False}
+
+
+def _ended(store, tid) -> None:
+    """A SESSION GONE WITH NO TURN'S END FILED (its CLI died, its adapter exited, it was closed) is a turn's end for his presses queued behind it
+    (verdicts.after_turn, locked 4): they run now, once - never left working on a card until a restart. Every session's own exit calls it."""
+    from . import verdicts
+    try: verdicts.after_turn(store, tid)
+    except Exception as e: logger.warning(f'task {tid}: the presses queued behind its ended session did not run - {e}')
 
 
 def get(sid): return SESSIONS.get(sid)

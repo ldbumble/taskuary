@@ -117,6 +117,44 @@ class HeldStepsOneCard(unittest.TestCase):
         self.assertEqual(ran, ['git push origin deploy'])
         r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'approved'); self.assertNotEqual(card.state_of(r), 'pressed')
 
+    def test_a_press_queued_behind_a_turn_runs_once_when_its_pane_dies_with_no_turns_end_filed(self):
+        # locked rule 4, no dead ends: a pane whose CLI dies mid-turn files no turn's end (turnend.file/cut), so the press queued behind it read
+        # working on its card, a second press refused by its claim, until a restart. The session's own exit (Term._pump's end) runs it, once
+        import os, sys, threading
+        from taskuary import terminal
+        gone = threading.Event()
+        class Pty:
+            def __init__(self, *a, **k): pass
+            def read(self): gone.wait(20); return ''           # ...its CLI dies when the test says so: EOF
+            def write(self, s): pass
+            def resize(self, r, c): pass
+            def alive(self): return not gone.is_set()
+            def kill(self): gone.set()
+        rv, ran = self.hold('git push origin deploy'), []
+        def run(argv, **k):
+            if 'push' not in ' '.join(map(str, argv)): return SimpleNamespace(returncode=0, stdout='' if k.get('text') else b'', stderr='' if k.get('text') else b'')
+            ran.append(argv[-1]); return SimpleNamespace(returncode=0, stdout=b'pushed', stderr=b'')
+        with mock.patch.object(terminal, '_WinPty', Pty), mock.patch.object(terminal, '_UnixPty', Pty), \
+             mock.patch.object(sg.subprocess, 'run', run), ran_by(run), mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), \
+             mock.patch.object(sg, 'git_bash', return_value='bash'), mock.patch.object(general, 'to_agent', lambda *a, **k: 'told'), \
+             mock.patch.object(terminal, 'release_task'), mock.patch('taskuary.wrapup.wrap'):
+            pumped, pump = threading.Event(), terminal.Term._pump
+            def whole(self_):
+                try: pump(self_)
+                finally: pumped.set()
+            with mock.patch.object(terminal.Term, '_pump', whole):
+                t = terminal.Term([sys.executable, '-c', "print('hello-from-pty')"], os.getcwd(), 'coding', self.tid, 'coding', store=self.s, cli='claude')
+                t.sid, t.busy, t.on_purpose = 'run1', True, True
+                with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': t}, clear=True):
+                    self.assertEqual(verdicts.decide(self.s, rv, 'approve')['queued'], verdicts.QUEUED)
+                    self.assertEqual(ran, [])
+                    gone.set()                                 # ...the CLI dies: no turn's end is filed
+                    self.assertTrue(pumped.wait(20), 'its reader ran to its end')
+                    for q in [q for q in threading.enumerate() if q.name.startswith('queued-presses-')]: q.join(10)
+        self.assertEqual(ran, ['git push origin deploy'], 'his press ran once, when the session ended')
+        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+        verdicts.after_turn(self.s, self.tid); self.assertEqual(len(ran), 1, 'once')
+
     def test_a_press_queued_behind_a_turn_runs_once_after_a_restart_and_a_forged_queue_row_runs_nothing(self):
         # locked rule 7: a restart between his press and its run keeps it - the queue lived in the process, so the card lit again and his
         # press was lost. Now the press's own sealed row replays it at start, once; a row an agent wrote itself (no seal) replays nothing

@@ -610,6 +610,9 @@ class ACPCoding(Session):
         self._wake.set()
         if self.client: self.client.close()
         self._emit(None)
+        if self.store and self.task_id:
+            from . import terminal as term
+            term._ended(self.store, self.task_id)
 
     def _gone(self):
         "Its process ended by itself: filed, and the task released as a pty's exit releases it (Term._pump's ending)."
@@ -619,6 +622,7 @@ class ACPCoding(Session):
         self._wake.set()
         self.keep(); self._emit(None)
         from . import blackboard, browserview as bv, handraise, terminal as term, waitroom
+        if self.store and self.task_id: term._ended(self.store, self.task_id)
         bv.close(self.sid, self.task_id)
         if self.store and self.task_id:
             if not getattr(self, 'on_purpose', False): term.release_task(self.store, self.task_id)

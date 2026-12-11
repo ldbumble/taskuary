@@ -413,13 +413,11 @@ class TheServer(unittest.TestCase):
         # ...a later fact about the same person with no `replaces` is kept, and answered with her other lines - for the one it makes untrue
         text, err = tool(self.tid, 'remember', note='Gail is out until March', about='Gail', subject='Gail is out until March')
         self.assertFalse(err); self.assertIn('other lines about', text); self.assertIn('send payroll questions to Gail now', text)
-        # ...A TASK'S CHAT IS NOT A DIARY ("be careful not to make the memory file too big"): past a few facts a day from one task nothing
-        # more is written - but a correction, which adds no line, always is
-        from taskuary import server as srv
-        for i in range(srv.AGENT_KEEPS): tool(self.tid, 'remember', note=f'The site {i} manager wants the weekly summary on Mondays')
-        n = self.s.get_doc('learned').count('\n- ')
+        # ...no daily cap: a sixth fact from one task in a day is kept like the first (a cap answered "not kept" to what he said)
+        for i in range(5): tool(self.tid, 'remember', note=f'The site {i} manager wants the weekly summary on Mondays')
         text, err = tool(self.tid, 'remember', note='Alex likes the blue font on the summary')
-        self.assertTrue(err); self.assertIn('only what changes how future work is handled', text); self.assertEqual(self.s.get_doc('learned').count('\n- '), n)
+        self.assertFalse(err, text); self.assertIn('blue font', self.s.get_doc('learned'))
+        n = self.s.get_doc('learned').count('\n- ')
         text, err = tool(self.tid, 'remember', note='Gail is back in April', about='Gail', subject='Gail is out until March')
         self.assertFalse(err, text); self.assertEqual(self.s.get_doc('learned').count('\n- '), n)
         # ...said twice it is one line

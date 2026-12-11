@@ -4,7 +4,7 @@ The owner's ruling, 2026-12-11: his saved post signature and his email signature
 text, editable; his press sends exactly the card - nothing stripped or appended by Taskuary; a payment is a card he presses, its amount and
 payee on it, and no standing yes ("Always approve", a trusted repo, an earlier press) ever covers one.
 
-Signatures (merged from gap-sign-pay = gap-signature + the email half): `signatures.told` is read into `memory.of_task` - every road's
+Signatures (merged from gap-sign-pay @3d613dd = gap-signature + the email half + plain text said on propose): `signatures.told` is read into `memory.of_task` - every road's
 block - as `his saved email signature` / `his saved post signature`. Deleted: post_card/owned/post_words/post_said/SIG, the card's
 Signature box, agent_signed/_say_ending/as_sent, responder.signed/with_signature/own_names/chat_said, brief._SIGN_AS, wrapup's ends_with,
 general's second told road, the reply box's strip/append; on merge, one-loop's "signature is a card part he can leave off" tests and

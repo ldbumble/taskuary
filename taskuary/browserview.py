@@ -1105,7 +1105,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     site - a turn that ended on a login form - read off the page (signin.needs). `ended`: the agent's turn ended on it,
     so its answer only handed the step over; called mid-turn (the tool), the turn goes on and its answer is its own. -> {ok, says} or {ok: False, why}."""
     from . import signin, workerstate as ws
-    what, site = ' '.join(str(what or '').split())[:300], ' '.join(str(site or '').split())[:200]
+    what, site = ' '.join(str(what or '').split()), ' '.join(str(site or '').split())
     sid = sid or getattr(ws._live(int(tid)), 'sid', None)
     if not sid: return {'ok': False, 'why': 'no browser of yours is open on this task - open the page first, then hand it over'}
     if (h := handing(store, tid)):

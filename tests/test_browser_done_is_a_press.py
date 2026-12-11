@@ -467,6 +467,15 @@ class DoneIsAPress(unittest.TestCase):
             self.assertTrue(got['ok'] and not got.get('auto'), got); self.assertNotIn('signing in', got['says'].lower())
             self.assertEqual([ws.ask_of(r)['ask'] for r in self.open()], ['turn']); self.assertEqual(typed, [], 'no saved sign-in typed or sent')
 
+    def test_a_long_step_is_handed_to_him_whole(self):
+        "The audit's IN THE WAY row: the step the agent handed over was cut at 300 characters, silently - he read half of what to do."
+        what = 'Tick the three boxes under Delivery terms, ' + 'then read the clause on returns and initial it, ' * 8 + 'and press I\'m done.'
+        with mock.patch.object(bg, 'page_error', return_value=''):
+            got = browserview.hand_over(self.s, self.tid, what, '', 'run1', watch=None)
+        self.assertTrue(got['ok'], got); self.assertGreater(len(what), 300)
+        [r] = [r for r in ws.open_requests(ws.events(self.s, self.tid))]
+        self.assertIn(what, r.get('Text'))
+
     def test_a_hand_over_is_the_page_of_the_tab_it_names_and_an_error_page_is_never_his(self):
         """Walk 9 (CLI 8, 4): three sites in three tabs - "Sign in to Reddit" was handed over as "Your turn in the browser on linkedin.com", the
         tab in front; and LinkedIn's own error page was handed to him as a "security check". The tab of the site named comes to the front first,

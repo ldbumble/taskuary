@@ -1948,9 +1948,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     steps = ACPSteps(trace, name, held)
     ctx_store, task_id = _RUN.get()
     gstore = store if store is not None else ctx_store
-    # ...`steer`: his answer to a held call goes into the turn at once, as the call's own answer (gate._no) - never a new prompt after it
-    gate = gate_.answerer({'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id,
-                           'steer': lambda words: client.steer(words) if client.can_steer() else ''}, trace, held, told)
+    gate = gate_.answerer({'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id}, trace, held, told)
     # ...THE AGENT'S OWN UPDATES ARE THE CHAT'S RECORD (the owner, 2026-11-23): a run for a task's chat (a trace that takes them: general's
     # `visible.acp`) hands each one in as it comes, before its trace's echo - drawn as the agent sent it, one row per call patched in place
     # ...and a permission asked is the call's own update too (its toolCall): onto its row, the agent's options with it, before the answer

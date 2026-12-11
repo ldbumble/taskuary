@@ -509,8 +509,8 @@ def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
 
 def _no(params, iid, held, told, ctx, words: str) -> dict:
     """A held call answered no - his Dismiss, or his press that did it for the agent - as ONE answer on every adapter: the reject that lets its
-    turn go on (acp.pick: "No, continue without running it" before a cancel), and `words` put into that turn at once where the turn takes
-    words (ctx `steer`) - else told as its turn ends (`told`: a cancelled turn goes on told them) or by the one road. Never both."""
+    turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its step reads them) and the
+    turn's (_heard). Never a second road into the turn beside the answer."""
     from . import acp
     if held is not None: held[iid] = words
     _heard(told, ctx, words)
@@ -518,19 +518,12 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
 
 
 def _heard(told, ctx, words: str) -> None:
-    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): into the turn at once where it takes words (ctx `steer`), else
-    kept for the turn's end (`told`: a turn the reject cancelled goes on told it - agents.goes_on), else by the one road. Never both."""
-    entry = {'words': words, 'tell': True}
-    if told is not None: told.append(entry)
+    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): kept with the turn (`told`: a turn the reject cancelled goes
+    on told it - agents.goes_on - else said as it ends), else by the one road."""
+    if told is not None: told.append({'words': words, 'tell': True})
     elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
         from .browsergate import _tell
         _tell(ctx['store'], int(ctx['task_id']), words)
-    if told is not None and callable(steer := ctx.get('steer')):
-        def go():
-            try:
-                if steer(words) == 'injected' and entry in told: told.remove(entry)
-            except Exception as e: logger.debug(f'acp: the no was not put into the turn - {e}')
-        __import__('threading').Timer(0.3, go).start()          # ...once the reject has gone back: the call answered, then the words
 
 
 def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:

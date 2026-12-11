@@ -202,19 +202,21 @@ def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_
     assert out[0] and not presswait.holding(at=(s, tid)), 'the turn ended, nothing held'
 
 
-def test_his_dismiss_is_the_held_calls_own_answer_in_its_turn_never_a_cancel_and_a_new_prompt():
-    """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why - work in flight lost and a
-    slow gateway paid twice. codex-acp offers "No, continue without running it" (decline) beside its cancel: his no is that reject, and his words
-    go into the same turn at once (steer) - the call's own answer, as on every road. Told once: never again at the turn's end."""
+def test_his_dismiss_is_the_held_calls_own_answer_never_a_cancel_nor_words_steered_beside_it():
+    """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why. codex-acp offers "No,
+    continue without running it" (decline) beside its cancel: his no is that reject. The design gate, 2026-12-11: a 0.3 s timer then steered
+    his words into the running turn beside the answer - a second road. His words are the call's own (its step) and the turn's (told), once."""
+    import time
     from taskuary import presswait
     opts = [{'optionId': 'approved', 'kind': 'allow_once'}, {'optionId': 'cancel', 'kind': 'reject_once'}, {'optionId': 'decline', 'kind': 'reject_once'}]
-    tok, told, steered = presswait.new(), [], []
+    tok, told, held, steered = presswait.new(), [], {}, []
     presswait.release(tok, presswait.DISMISSED, 'The owner did not approve it.')
     out = gate._pressed(tok, lambda: False, {'options': opts, 'toolCall': {}}, 'c1', {'command': 'git push origin main', 'kind': 'execute', 'name': ''},
-                        {}, told, {'steer': lambda w: steered.append(w) or 'injected'}, None)
+                        held, told, {'steer': lambda w: steered.append(w) or 'injected'}, None)
+    time.sleep(0.6)
     assert out == {'outcome': 'selected', 'optionId': 'decline'}, out
-    until(lambda: steered and told == [], 3)
-    assert steered and 'did not approve it' in steered[0] and told == [], (steered, told)
+    assert steered == [], 'nothing is put into the running turn beside the answer'
+    assert 'did not approve it' in held['c1'] and [t['words'] for t in told] == [held['c1']], (held, told)
 
 
 def test_the_step_says_whose_no_it_was():

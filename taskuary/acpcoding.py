@@ -387,10 +387,9 @@ class ACPCoding(Session):
         if (took := len(lines)): general.answered(self.task_id, took)
         self._again, self._steered = False, []
         self.steps = agents.ACPSteps(self._trace, self.cli, self.held)
-        # ...A NO OF OURS AS THE RUN'S IS (agents.goes_on): into the turn where it takes words, else the turn it cancelled goes on told why
+        # ...A NO OF OURS AS THE RUN'S IS (agents.goes_on): the turn it cancelled goes on told why
         self.told, self.his_stop = [], False
-        self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid,
-                                   'steer': lambda words: self.client.steer(words) if self.client.can_steer() else ''}, self._trace, self.held, self.told)
+        self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid}, self._trace, self.held, self.told)
         for *_x, d in items:
             if d:
                 try: d(True)

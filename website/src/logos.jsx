@@ -460,6 +460,9 @@ LOGOS.subq = (p) => (
       .map(([x, y, fill]) => <rect key={fill} x={x} y={y} width="5.73" height="5.73" fill={fill} />)}
   </S>
 );
+// the Agent tools pair, each its own favicon: treg (treg.to/favicon.svg, the black tile with two white quadrants), Monid (monid.ai/favicon.svg)
+LOGOS.treg = (p) => (<S {...p}><svg viewBox="0 0 512 512" width="24" height="24"><rect width="512" height="512" rx="112" fill="#000000" /><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#ffffff" /><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#ffffff" /></svg></S>);
+LOGOS.monid = (p) => (<S {...p}><svg viewBox="0 0 1024 1024" width="24" height="24"><rect width="1024" height="1024" rx="224" fill="#0016D7" /><g transform="translate(192 192) scale(5.3333)"><path fill="#fff" d="M68 44.6777L70 0.824707C66.7578 0.282227 63.4268 0 60.0303 0C56.6123 0 53.2617 0.285645 50 0.834473L52 44.6816L10.0078 20.8594C5.7666 25.9844 2.36133 31.8257 0 38.1753L45.001 60L0 83C2.36133 89.3496 5.7666 95.1909 10.0078 100.316L52 75.3184L50 119.166C53.2617 119.714 56.6123 120 60.0303 120C63.4268 120 66.7578 119.718 70 119.175L68 75.3228L109.982 100.509C111.691 98.4463 113.265 96.2671 114.689 93.9854L116.758 90.4019C117.22 89.5332 117.661 88.6514 118.082 87.7578C118.781 86.2705 119.422 84.75 120 83.1992L75 60L120 37.3101C119.104 34.9062 118.06 32.5757 116.876 30.3291L114.556 26.3101C113.167 24.106 111.638 21.9985 109.982 20L68 44.6777Z" /></g></svg></S>);
 LOGOS.agent_desktop = (p) => <T p={p} bg="#000" text="AD" size={9} />;
 // the organisation's own AI wears Taskuary's mark (ui.jsx TaskuaryMark's file): it is no vendor's product, and the shared AI
 // sparkle read as one more provider (the owner, 2026-10-20)

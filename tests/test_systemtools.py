@@ -75,8 +75,10 @@ def test_each_operation_is_a_tool_with_a_schema_generated_from_its_connectors_ow
     assert e['name'] == t and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', t), 'a name every provider takes'
     assert e['description'].strip() and e['inputSchema']['type'] == 'object'
     ps = e['inputSchema']['properties']
-    assert set(ps) == {*(f for f, _, _ in docsync.tool_fields(t)[1]), 'connector_id', *(['items'] if systemtools.writes(t) else [])}, \
-        'its fields are its executor\'s own, which connection, and - a write - one act for many'
+    from taskuary.connectorcatalog import action_for, text_key
+    w = systemtools.can_write(t)
+    assert set(ps) == {*(f for f, _, _ in docsync.tool_fields(t)[1]), 'connector_id', *(['items'] if w else []), *(['versions'] if w and text_key(action_for(t)) else [])}, \
+        'its fields are its executor\'s own, which connection, and - a write - one act for many, its words several ways'
     assert all(p.get('type') in ('string', 'integer', 'number', 'boolean', 'array', 'object') for p in ps.values()), ps
     assert e['annotations']['readOnlyHint'] is (not systemtools.writes(t)), 'whether it only reads is its executor\'s line (scopes.ACTIONS)'
     name, args = agenttools.aliased(f'mcp__taskuary__{t}', {'connector_id': 4})

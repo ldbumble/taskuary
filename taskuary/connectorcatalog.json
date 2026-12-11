@@ -4462,7 +4462,8 @@
               "as": "media",
               "label": "Picture",
               "type": "image",
-              "agent": true
+              "agent": true,
+              "video": true
             },
             {
               "key": "visibility",

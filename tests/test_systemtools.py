@@ -84,6 +84,17 @@ def test_each_operation_is_a_tool_with_a_schema_generated_from_its_connectors_ow
     assert systemtools.back(t, {k: v for k, v in args.items() if k != agenttools.TYPED}) == {'connector_id': 4}
 
 
+def test_a_post_tool_says_what_its_connection_carries_a_video_where_it_does_and_its_limit():
+    """The replay: LinkedIn connected, its agent with a video, linkedin_post never said its connection carries one - the agent went to the
+    site and stopped at its sign-in. Each post tool says what goes through its connection, read off its card's own fields."""
+    d = lambda t: systemtools.entry(t)['description']
+    assert 'Carries text up to 3000 characters and one picture or video in `media`.' in d('linkedin_post')
+    for t, n in (('x_post', 280), ('bluesky_post', 300)):
+        assert f'Carries text up to {n} characters and one picture in `media`, no video.' in d(t), d(t)
+    assert 'no picture or video' in d('reddit_post') and 'no picture or video' in d('mastodon_post')
+    assert 'Carries' not in d('quickbooks_bill'), 'an act that is no post carries nothing to say'
+
+
 def test_a_system_named_is_found_as_its_tools_with_their_schemas_and_listed_from_then_on(s):
     task = s.create_task({'Title': 'What do we owe', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
     cid = _connected(s, 'quickbooks_vendors')

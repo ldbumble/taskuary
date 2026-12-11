@@ -89,10 +89,11 @@ def spec(name: str) -> tuple:
         own = {k: v for k, v in (('region', {'type': 'string'}), ('connector_id', CONNECTOR), *_many(name)) if k not in schema['properties']}
         title = (by_type(card_of(op[0])) or {}).get('title') or op[0]
         return f"{title} {op[2].replace('_', ' ')}: {_does(does)}" + (f' {PRESS}' if writes(name) else ''), {**schema, 'properties': {**schema['properties'], **own}}
+    from .connectorcatalog import action_for, carries
     does, fields = tool_fields(name)
     title = (by_type(card_of(name)) or {}).get('title') or str(card_of(name) or name)
     said = _does(does) or name.replace('_', ' ')
-    return (f'{title}: {said}' + (f' {PRESS}' if writes(name) and PRESS not in said else ''),
+    return (f'{title}: {said}' + (f' {c}' if (c := carries(action_for(name))) else '') + (f' {PRESS}' if writes(name) and PRESS not in said else ''),
             {'type': 'object', 'properties': {**dict(_many(name)), **{k: _prop(k, kind, s) for k, kind, s in fields}, 'connector_id': CONNECTOR}, 'required': []})
 
 

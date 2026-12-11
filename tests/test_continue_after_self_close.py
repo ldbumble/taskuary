@@ -42,4 +42,28 @@ class ANewTurnMayCloseAgainTests(unittest.TestCase):
         self.assertIn(tid, selfclose._DONE)                              # the same run's second hook still cannot wrap twice
 
 
+class ItsDoneIsSaidAndNeverCutsItsTurnTests(unittest.TestCase):
+    """THE OWNER'S LIVE APP (2026-12-11, "it never tells the user the end result?"), on a chat agent's road: its finishing call, made while its
+    turn works, is its words to him - one `said` step of the chat, whole - and the session is left to end that turn itself: never closed
+    under it, never "stopped and saved"; the task reads agent done."""
+    def setUp(self): selfclose._DONE.clear(); self.addCleanup(selfclose._DONE.clear)
+
+    def test_a_chat_agents_done_mid_turn_is_said_and_its_turn_ends_itself(self):
+        import json
+        from taskuary import taskstate, workerstate as ws
+        s = MemoryStore(); a_claude(self); tid = researcher(s)
+        summary = ('Gail Moreno renews on the 30th at the same price; the import offer is the only lever, and the brief is filed on the task.')
+        got = {}
+        def mid(sess): got.update(out=selfclose.declare(s, tid, summary, 'assistant', sid=sess.sid), alive=sess.alive, closing=getattr(sess, 'closing', False))
+        seen = turn(s, tid, '', mid=mid)
+        self.assertTrue(got['out'].get('ended'))
+        self.assertTrue(got['alive'] and not got['closing'], 'the close cut the turn its own agent was still in')
+        self.assertTrue(seen['session'].alive)
+        steps = [json.loads(r['Body']) for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step' ORDER BY Id", (tid,))]
+        self.assertEqual([b['text'] for b in steps if b.get('k') == 'said'], [summary])
+        self.assertEqual(taskstate.last_word(s, tid, seen['session'].sid), 'turn_end')
+        self.assertNotIn(terminal.SAVED, str(s.get_task(tid).get('Tags') or ''))
+        self.assertEqual(taskstate.task_state(s, tid=tid).key, 'agentdone')
+
+
 if __name__ == '__main__': unittest.main()

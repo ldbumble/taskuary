@@ -1067,6 +1067,21 @@ def flush(store, tid: int) -> None:
             for r in list(f.get('dirty') or ()): _put(store, tid, sid, f, r)
 
 
+@_safe
+def said(store, tid: int, sid: str, text: str) -> None:
+    """WHAT ITS AGENT SAYS BY A CALL IS SAID (the owner, 2026-12-11, of a --done summary drawn as a cut-off command row: "it never tells the user the
+    end result?"): a finishing call's words are its words to him - one message of its session's own record, drawn whole as any it wrote. A
+    session that hears its own updates takes it there (ACPCoding._update: its record, transcript and witness), a chat's trace keeps it
+    (_remember_trace), and the chat's log has it on the road its turn runs (feed)."""
+    if not (text := str(text or '').strip()) or not store or not tid: return
+    from . import terminal
+    u = {'sessionUpdate': 'agent_message_chunk', 'messageId': f'said.{_ms()}', 'content': {'type': 'text', 'text': text}}
+    s = next((x for x in list(terminal.SESSIONS.values()) if x.sid == sid and x.task_id == int(tid)), None)
+    if callable(own := getattr(s, '_update', None)): return own(u)
+    if callable(kept := getattr(s, '_remember_trace', None)): kept('progress', 'text', text)
+    if not callable(kept) or (_feeds(store).get((int(tid), sid)) or {}).get('acp'): feed(store, tid, sid, 'acp', u, keep=True)
+
+
 LEVELS = ('summary', 'steps', 'everything')
 SETTING = {'coding': 'chat_detail_coding', 'other': 'chat_detail_other'}
 SHIPPED = {'coding': 'everything', 'other': 'summary'}

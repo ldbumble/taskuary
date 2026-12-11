@@ -878,3 +878,38 @@ def test_its_first_turn_says_the_goal_once(world):
     t = open_(s, tid, repo, seed=terminal.seed_text(s, tid, 'add a one-line comment to the top of totals.py')); assert idle(t)
     said = next(x for k, x in t.history if k == 'said' and 'heard:' in x)
     assert said.count('Comment the ledger totals') == 1 and 'heard: TASK TQ-' in said, said[:300]
+
+
+DONE_SUMMARY = ('Run 12 had a transient connection drop; runs 13 and 14 succeeded and the database confirmed 16 rows landed for Alex Doyle. '
+                'No backfill needed. The export job retries on its own, and nothing else is owed on this task.')
+
+
+@pytest.mark.parametrize('cli', ['codex', 'claude'])
+def test_an_agent_whose_last_call_is_done_says_its_summary_whole_and_ends_its_own_turn(world, monkeypatch, tmp_path, cli):
+    """THE OWNER'S LIVE APP (2026-12-11, "it never tells the user the end result?"): a Codex agent looked into an export failure and its LAST act
+    was a shell call `taskuary --done "<summary>"` - no words after it. The chat drew the call as a command row cut off mid-sentence, the
+    session was closed under the turn and the task read "stopped and saved". What a finishing call says is said: the summary is the agent's
+    own words, whole, in its record and its transcript; the call's row stays a step; the turn ends when its agent stops, never cut; the task
+    reads agent done."""
+    from taskuary import selfclose, taskstate, workerstate as ws
+    s, tid, repo = world
+    s.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': cli, 'acp_cmd': FAKE, 'cwd': str(repo)}))
+    cmd = f'taskuary --done "{DONE_SUMMARY}"'
+    (script := tmp_path / 'done.json').write_text(json.dumps([{'when': 'export', 'silent': True,
+                                                              'steps': [{'tool': 'exec_command', 'input': {'command': cmd}, 'wait': 1.5}]}]), encoding='utf-8')
+    monkeypatch.setenv('FAKE_ACP_SCRIPT', str(script))
+    selfclose._DONE.clear()
+    t = open_(s, tid, repo, seed='why did the nightly export fail?')
+    assert until(lambda: any(u.get('sessionUpdate') == 'tool_call' for u in codingchat.acp_updates(tid, t.sid)))
+    out = selfclose.declare(s, tid, DONE_SUMMARY, cli, sid=t.sid)              # ...what /api/agent/done runs, while its shell call is at work
+    assert out.get('ended') and t.alive and t.in_turn, 'the close cut the turn its own agent was still in'
+    assert idle(t) and t.alive and t.client.p.poll() is None
+    said = [u['content']['text'] for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'agent_message_chunk']
+    assert said == [DONE_SUMMARY], said                                           # its words, whole, once
+    assert ('said', DONE_SUMMARY) in t.history and DONE_SUMMARY in t.transcript_text()
+    chatlog.flush(s, tid)
+    steps = [json.loads(r['Body']) for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step' ORDER BY Id", (tid,))]
+    assert [b['text'] for b in steps if b.get('k') == 'said'] == [DONE_SUMMARY] and any(b.get('k') == 'tool' for b in steps), steps
+    assert taskstate.last_word(s, tid, t.sid) == 'turn_end'                       # ended by its agent, never stopped
+    assert terminal.SAVED not in str(s.get_task(tid).get('Tags') or '')
+    assert taskstate.task_state(s, tid=tid).key == 'agentdone'

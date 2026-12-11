@@ -100,7 +100,9 @@ class ExplicitFinishTests(Base):
         # ...and once the owner takes the mark off, the same word is the ending
         selfclose.unclaim(self.s, self.tid)
         self.assertTrue(selfclose.declare(self.s, self.tid, 'cleared the stuck job', 'agent').get('ended'))
-        self.assertEqual(self.closed, ['run1']); self.assertEqual(ws.status(self.s, self.tid)['state'], 'finished')
+        # ...and its run is never cut under the call (the owner, 2026-12-11): the session ends its turn itself, the task never reads saved
+        self.assertEqual(self.closed, []); self.assertEqual(ws.status(self.s, self.tid)['state'], 'finished')
+        self.assertNotIn(term.SAVED, self.s.get_task(self.tid)['Tags'] or '')
         # ...the run ends, and the task stays open: the agent never closes it (the owner, 2026-11-07) - it says so, and Mark done is the owner's
         self.assertNotIn(self.s.get_task(self.tid)['Status'], ('done', 'dropped'))
         self.assertTrue(self.s.list_comments(self.tid)[-1]['Body'].startswith('The agent says it is finished: cleared the stuck job. You can close it with'))

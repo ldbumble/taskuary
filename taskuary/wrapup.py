@@ -892,20 +892,23 @@ def finish(store, task_id: int, run_id: int = None, actor: str = 'agent',
             'send_block': block if mid else '', 'freshness': fresh['state'], 'closeout': proposals._action(co) if co else None}
 
 
-def _ended(store, tid: int, close: bool, actor: str):
-    """The session is over by the owner's (or the agent's) decision. With the task kept open that is `session saved`: its
+def _ended(store, tid: int, close: bool, actor: str, own: bool = False):
+    """The session is over by the owner's decision. With the task kept open that is `session saved`: its
     result is written, nobody is working it, and it is not "left without finishing" (A1/A2, 2026-09-25). The pty's own
-    end no longer reopens the task (terminal.close is on purpose), so the status is set here."""
+    end no longer reopens the task (terminal.close is on purpose), so the status is set here. Its agent's own ending (`own`) saved nothing:
+    its session ends its turn itself, and the task reads what that turn leaves (the owner, 2026-12-11: "stopped and saved" over a --done)."""
     from . import terminal as term
-    if close: return
+    if close or own: return
     store.tag_task(tid, term.SAVED, True, actor)
     if (store.get_task(tid) or {}).get('Status') == 'in_progress': store.update_task(tid, {'Status': 'open'}, actor)
 
 
 def wrap(store, tid: int, close: bool = True, actor: str = 'owner', sid: str = None,
-         final_message: str = '', no_reply: bool = False, harvested: dict = None, on_harvest=None) -> dict:
+         final_message: str = '', no_reply: bool = False, harvested: dict = None, on_harvest=None, own: bool = False) -> dict:
     """"We're done" - the whole ending, in one callable. The agent's last words become the report, the
     session dies, proposals become reviews, and finish() raises the reply the sender gets.
+    `own`: the ending its own agent called from inside its turn (selfclose.declare) - CLOSING NEVER CUTS THE TURN (the owner, 2026-12-11):
+    its session is left to end that turn itself, the call answered, and nothing reads it stopped or saved.
 
     It lived inside the HTTP handler, which meant the ONLY way a task could be closed out was a
     person clicking Done in the browser. An agent that has finished knows it has finished long
@@ -940,7 +943,7 @@ def wrap(store, tid: int, close: bool = True, actor: str = 'owner', sid: str = N
         # what it was still asking leads its result (left_open) - filed BEFORE the session's own close files the answer plain
         left = left_open(unanswered(store, tid))
         if left: general.report_note(store, tid, lead=left)
-        if session: term.close(session.sid)
+        if session and not own: term.close(session.sid)
         store.audit('terminal', tid, 'wrap', actor, detail={'sid': sid or getattr(session, 'sid', None), 'close': close, 'mode': 'assistant'})
         last = next((m['content'][0]['text'] for m in reversed(general.history(store, tid)) if m['role'] == 'assistant'), '')
         # THE RESULT IS FILED, NOT JUST HANDED BACK. This branch returned `report: last` to whoever
@@ -967,7 +970,7 @@ def wrap(store, tid: int, close: bool = True, actor: str = 'owner', sid: str = N
                          no_reply=no_reply) or {}
             if close:
                 from . import selfclose; selfclose.unclaim(store, tid, actor)
-        store.add_comment(tid, actor, 'human', ('Closed the general-work session.' if session else 'Closed out the assistant conversation.')
+        if not own: store.add_comment(tid, actor, 'human', ('Closed the general-work session.' if session else 'Closed out the assistant conversation.')
                           # "is drafted for you to approve" was said over three closes that drafted nothing (the owner, 2026-10-14)
                           # ...and one the agent wrote itself is not "being written": its own line said it is waiting (agent_reply) - this
                           # came after it, as if a second were on the way (the email walk, 2026-10-29). Nothing writes one it did not (raise_reply)
@@ -978,19 +981,19 @@ def wrap(store, tid: int, close: bool = True, actor: str = 'owner', sid: str = N
                              else ' The task waits for your answer to what the agent proposed.' if close and (store.get_task(tid) or {}).get('Status') == 'waiting'
                              else ' Marked the task done.' if close else ''))
         # ...no ending drafts a skill: the agent that did the job offers one itself, as a card of the line (the owner, 2026-11-26)
-        _ended(store, tid, close, actor)
+        _ended(store, tid, close, actor, own)
         return {'wrap': 'done', 'taskId': tid, 'report': last, 'proposed': [],
                 'drafting': bool(fin.get('drafting')), 'can_send': bool(fin.get('can_send')),
                 'send_block': fin.get('send_block') or '', 'freshness': fin.get('freshness') or 'unchecked'}
     if harvested and 'text' in harvested:          # harvested already - by a write-up that was interrupted (writeup.resume): the session is gone
         text, agent, found, final_message, cut = (harvested[k] for k in ('text', 'agent', 'found', 'final_message', 'cut'))
-    else: text, agent, found, final_message, cut = _harvest(store, tid, final_message)
+    else: text, agent, found, final_message, cut = _harvest(store, tid, final_message, cuts=not own)
     if not text.strip(): raise ValueError('nothing to wrap up - this task has no session transcript')
     if on_harvest: on_harvest({'text': text, 'agent': agent, 'found': found, 'final_message': final_message, 'cut': cut})
     # ONE SESSION, ONE ENDING (TQ-1112 shape): a settle retried while the first ending was still writing wrapped the same session
     # again, and twice more - two AGENT REPORTs, the second from a screen already gone. A wrap of a session being wrapped now does
     # nothing; one wrapped before only closes the task, if this caller asks for that and it is still open.
-    return _wrap_once(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut)
+    return _wrap_once(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut, own)
 
 
 def _stage(tid, name):
@@ -998,7 +1001,7 @@ def _stage(tid, name):
     from . import writeup; writeup.stage(tid, name)
 
 
-def last_words(store, tid, final_message: str = '') -> tuple:
+def last_words(store, tid, final_message: str = '', cuts: bool = True) -> tuple:
     """(the agent's own last words, cut off) - read off the live session, before it is closed. THE RUN'S REPORT IS ITS LAST WORDS (locked rule
     6): the explicit `--done` sentence recorded as the run's Finished event, the whole final turn the witness kept (witness.turn_text: the reply
     written just before a `--done` summary was in neither, 2026-10-13), and said plainly when it was cut off mid-turn - never a model's retelling."""
@@ -1014,23 +1017,23 @@ def last_words(store, tid, final_message: str = '') -> tuple:
     witnessed = witnessed if isinstance(witnessed, str) else ''
     # ...live or not: a session that died on its own mid-turn was cut off just the same, and its object (kept until reaped) still
     # holds the witness that says so (batch: a close waiting on the turn when the CLI crashed)
-    cut = live is not None and callable(cut_) and cut_() is True and not spoken
+    cut = cuts and live is not None and callable(cut_) and cut_() is True and not spoken
     spoken, witnessed = spoken.strip(), witnessed.strip()
     turn = witnessed + (f'\n\n{spoken}' if spoken and spoken not in witnessed else '') if witnessed else spoken
     if cut and not final_message: turn = (turn + '\n\n' if turn else '') + CUT_OFF
     return str(final_message or turn).strip(), cut
 
 
-def _harvest(store, tid, final_message) -> tuple:
+def _harvest(store, tid, final_message, cuts: bool = True) -> tuple:
     """(transcript, agent, session id, final message, cut off) - everything a wrap reads off the live session, taken before the
     session is closed."""
     from . import terminal as term
-    final_message, cut = last_words(store, tid, final_message)
+    final_message, cut = last_words(store, tid, final_message, cuts)
     text, agent, found = term.transcript_for(store, tid)
     return text, agent, found, final_message, cut
 
 
-def _wrap_once(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut) -> dict:
+def _wrap_once(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut, own=False) -> dict:
     key = (id(store), str(found)) if found else None
     if key:
         with _WRAP_LOCK:
@@ -1038,7 +1041,7 @@ def _wrap_once(store, tid, task, close, actor, sid, final_message, no_reply, tex
             before = _wrapped_before(store, tid, key[1])
             if not before: _ACTIVE[key] = tid
         if before: return _close_again(store, tid, close, actor, agent, text, no_reply)
-    try: out = _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut)
+    try: out = _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut, own)
     except BaseException:
         with _WRAP_LOCK: _ACTIVE.pop(key, None)
         raise
@@ -1078,7 +1081,7 @@ def _close_again(store, tid, close, actor, agent, text, no_reply) -> dict:
             'can_send': bool(fin.get('can_send')), 'send_block': fin.get('send_block') or '', 'freshness': fin.get('freshness') or 'unchecked'}
 
 
-def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut) -> dict:
+def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, text, agent, found, cut, own=False) -> dict:
     """wrap's coding ending, once per session: the report, the result, the pty closed, proposals, the reply."""
     from . import terminal as term, handbook
     _stage(tid, 'report')
@@ -1098,8 +1101,8 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
     # a close ticks every box (store.update_task, done-ticks-every-box) and a wrap that leaves the task open leaves them.
     # ...and the task card shows the LAST MESSAGE over the summary when there is one, so the question leads that too
     store.add_comment(tid, agent, 'agent', f'{REPORT}\n{report}')
-    if found: term.close(found)              # done means done - the pty and its shells go too, once the result is safe
-    store.add_comment(tid, actor, 'human', 'Closed the session - wrapped up from what was on screen.')
+    if found and not own:              # done means done - the pty and its shells go too, once the result is safe; never under its own agent's turn
+        term.close(found); store.add_comment(tid, actor, 'human', 'Closed the session - wrapped up from what was on screen.')
     # 'drafting' must be what finish() ACTUALLY did, not a second guess at it: recomputing it from
     # reply_target alone skipped the can-this-channel-even-reply rule, so a GitHub task with
     # replies off closed with no draft while the card still promised one on the task.
@@ -1123,7 +1126,7 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
         try: handbook.learn_from_session(store, tid, text, agent, repo=term.repo_tag(task) or '')
         except Exception as e: logger.debug(f'handbook: nothing filed for task {tid} - {e}')
     store.audit('terminal', tid, 'wrap', actor, detail={'sid': found or sid, 'close': close})
-    _ended(store, tid, close, actor)
+    _ended(store, tid, close, actor, own)
     return {'wrap': 'done', 'taskId': tid, 'report': report, 'proposed': [],
             'drafting': bool(fin.get('drafting')), 'can_send': bool(fin.get('can_send')), 'send_block': fin.get('send_block') or '',
             'freshness': fin.get('freshness') or 'unchecked', 'artifacts': [artifact] if artifact else []}

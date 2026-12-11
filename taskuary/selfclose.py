@@ -164,6 +164,8 @@ def declare(store, tid: int, summary: str = '', agent: str = 'agent', no_reply: 
         if left: return {'closed': False, 'why': f"item{'s' if len(left) > 1 else ''} {', '.join(left)} of this batch "
                                                  f"{'are' if len(left) > 1 else 'is'} still open - report each with `{batch.REPORT} <n>` first"}
     line = ' '.join(str(summary or '').split())[:1200]
+    from . import chatlog
+    chatlog.said(store, tid, sid or getattr(term.session_for(tid), 'sid', None) or '', summary)     # ...its words to him, whole (chatlog.said)
     if stays_open(store, tid):
         store.add_comment(tid, agent, 'agent', f'{DONE_SAID}{line}' if line else 'The agent says it is finished.')
         return {'closed': False, 'why': OWNER_ENDS}
@@ -222,7 +224,7 @@ def _wrap(store, tid: int, agent: str, why: str, final_message: str = '', no_rep
     from .store import task_ref
     try:
         # ...the ending runs (report, drafted reply, proposals) and the task stays open: closing it is the owner's (nothing_left)
-        out = wrapup.wrap(store, tid, close=False, actor=agent or 'agent', final_message=final_message, no_reply=no_reply)
+        out = wrapup.wrap(store, tid, close=False, actor=agent or 'agent', final_message=final_message, no_reply=no_reply, own=True)
         # ...and a reply already waiting (triage's early draft, one the agent saved) goes down with it: nobody hears back
         if no_reply:
             for rv in (store.pending_review(tid, 'draft_reply', live_only=False), store.pending_review(tid, 'draft', live_only=False),

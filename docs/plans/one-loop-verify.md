@@ -44,26 +44,24 @@ Clean reviewer; judged against the owner's goals, CLAUDE.md and docs/AGENT-DESIG
 **Locked rules**: 3 MEETS; 6 see line_pending; 7 unchanged. RISK: internals keep their names but "may shrink" (`ACPCoding._idle`,
 `queue_retry`, `hooks.receive`) - an emptied name can keep a contract green; each pass diffs those bodies.
 **Verdict on the plan: NOT YET** - fix §4 (BREAKS), add HIPAA search (BREAKS), and the MISSES of goals 1, 2, 3, 7, 8.
-## Pass 2+ - commits (updated each ~40 min)
-- Check 1 (+40 min): no commits. Check 2 (head 9c3aa7f, 14 commits): locked files untouched; changed tests pin the new behaviour,
-  old assertions removed with the code they covered (goes_on, argv fallback, wrapup model, permit). None loosened to stay green.
-  - af82640 argv fallback deleted - MEETS the plan; MISSES goal 1: no Node/npx now = no Claude agent at all (test_acp_road
-    `..._says_so_and_warms_nothing`), "couldn't start just now" raised, never queue_retry'd; a feature narrowed unasked (design rule 6).
-  - f1c38a9 goes_on deleted - MISSES as predicted: on codex-acp (every API/HIPAA card) a no of ours ends the turn; the why waits in
-    events.note until a real event. A never-list refusal mid-task = turn over, work undone, nothing running (rule 4).
-  - 439d8de own-checkout git deletes - BREAKS as predicted: `_git_own` runs ALL of `_git_gone` (branch -D, update-ref -d, stash
-    clear, reflog expire, gc --prune) when git_top is in the task folder - a linked worktree of HIS repo there shares his refs,
-    stash and objects. AGENT-DESIGN pillar 4 still lists them under "Waits"; owner not asked.
-  - 6feca1f/7a55b78/9c3aa7f "his no" deleted - BREAKS AGENT-DESIGN:181 ("standing answers can move a press ... to his no"), not
-    edited; a dismissed step can be raised again at once (test_presspolicy now asserts it is a new card).
-  - 6516838 hooks.permit -> gate._floor, 9cfe6cf decide once, ba33185/fbe7ad5 no fake Stop / no re-prompt after Stop, 40f763e
-    wrapup side model, e233791 connected-site fact - MEETS.
-  - Not done yet: HIPAA search (still webtools.py:296-307), line_pending, RETRY clock, inputs, parity walk; plan Result empty.
-- Check 3 (head c37ecdb, 15 more): locked files untouched again. 364fb4d hooks take gate.decided/waited, the safety hook and
-  tests/data/cli_safety_asks.json deleted - MEETS (FLOOR still pinned: test_presspolicy:42, test_stranger_acp_floor:85; the pane's own
-  ask now stands in its terminal, not a card). Stranger floor unchanged (PreToolUse never carried it; permit/ACP do). Browser/sign-in
-  commits (44cf776, 9a81dd9, 592d13e, signin x5, 2e9830b, 25ca7cc) - MEETS: model/word-list judges removed, facts said.
-  Still open: everything listed in check 2 (git deletes, his no, goes_on, npx, HIPAA, line_pending, RETRY clock, inputs, parity).
-  Gates on 9c3aa7f: 1151 passed, 2 failed (card_invariants seeds 17, 47); alone on the head 64/64 pass, on the base 73b8c48 the
-  same file fails 3 (17, 47 among them) - flaky before this branch, not caused by it.
-## Final - (at the end: READY TO MERGE / NOT YET, with the four gates run on the branch head)
+## Pass 2+ - commits (each ~40 min; tests/ diffed each time)
+- Check 1 (+40 min): no commits. Check 2 (9c3aa7f, 14): locked files untouched; changed tests pin new behaviour, old ones went with their code.
+  - af82640 argv fallback gone - MEETS plan; MISSES goal 1: no Node/npx = no Claude agent, "couldn't start" never queue_retry'd (rule 6 unasked).
+  - f1c38a9 goes_on gone - MISSES: on codex-acp a no of ours ends the turn; its why waits in events.note for a real event (rule 4).
+  - 439d8de own-checkout git deletes - BREAKS: `_git_own` runs all of `_git_gone` where git_top is in the task folder; AGENT-DESIGN says Waits.
+  - 6feca1f/7a55b78/9c3aa7f "his no" gone - BREAKS AGENT-DESIGN:181 (standing no), not edited. 6516838, 9cfe6cf, ba33185, fbe7ad5,
+    40f763e, e233791 - MEETS.
+- Check 3 (c37ecdb, 15): 364fb4d one decision/wait for hooks, safety hook gone - MEETS (FLOOR pinned: test_presspolicy:42,
+  test_stranger_acp_floor:85; the pane's own ask stands in its terminal). Stranger floor unchanged. Browser/sign-in x11 - MEETS.
+  Gates on 9c3aa7f: 2 card_invariants seeds red (17, 47); the file alone 64/64 on head, 3 red on base 73b8c48 - flaky before this branch.
+- Check 4 (cc0bae7, 16): deletions, merges, Result. cc0bae7 moved test_presspolicy's git rows to fit 439d8de, dropped a reply_watch pin.
+## Final (head cc0bae7, builder's Result written) - NOT YET
+Gates, run here on cc0bae7: tests/contract + test_contract_lock + test_card_invariants + test_presses_count_statements = **1153 passed,
+1 skipped, 0 failed** (14m36s). Locked files untouched across all 45 commits. Result answers my line_pending/RETRY MISSES (kept, pinned).
+Left before merge: (1) git deletes - SHOWN, not read: a worktree of his repo inside the task folder, `git -C wt branch -D his-work` ->
+shellgate.acts = [] and his branch went; stash clear, reflog expire + gc --prune the same. Ref/stash/object acts must judge the repo's
+common dir (`git rev-parse --git-common-dir`), not the worktree; test_presspolicy's reset/clean/branch -D rows moved to a fake path to fit.
+(2) HIPAA search: webtools.py:296-307 still falls to public cards / DuckDuckGo. (3) codex-acp: a no of ours ends the turn, work undone,
+nothing running - the why reaches the agent inside its turn, or this is a dead end on every API/HIPAA card. (4) no Node = no Claude agent,
+not queued. (5) AGENT-DESIGN pillar 4 (:181 standing no; the Waits list) disagrees with the code - his word, then one of them changes.
+(6) test_reply_watch's live-miss pin deleted, not ported. (7) inputs over ACP and the parity walk: not done. Plus the Result's 4 asks.

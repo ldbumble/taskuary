@@ -1338,9 +1338,14 @@ def _patched(store, top, workers) -> dict | None:
     if (not full or reads is None or _CACHE.get('store') is not store or None in (mark, top, workers) or top == mark
             or workers != _CACHE.get('workers') or time.time() - _CACHE.get('whole', 0.0) >= PILE_EVERY): return None
     try:
-        if not store.rail_cards_only(mark, top) or (tids := store.rail_touched_tasks(mark, top)) is None: return None
+        if not store.rail_cards_only(mark, top, rows=True) or (got := store.rail_touched(mark, top)) is None: return None
     except Exception: return None
-    stale = [i for i in full if i.get('tid') in tids or i['key'] in reads and (reads[i['key']] is None or reads[i['key']] & tids)]
+    # ...and A ROW OPENED IS THAT ROW MADE AGAIN (a replay of a real task, 2026-12-11: the rail read behind a task's open took 1.1-1.3 s, the
+    # open 83 ms - its "+N" read, a receipt and a state on that row alone, built every row again): a write that names only its own row
+    # (processing_rail.ROW_ONLY) makes again the row of each root it touched
+    roots, tids = got
+    own = {f'processing:{r}' for r in roots}
+    stale = [i for i in full if i.get('tid') in tids or i['key'] in own or i['key'] in reads and (reads[i['key']] is None or reads[i['key']] & tids)]
     if any(map(folds, stale)): return None
     names = {k for i in stale for k in (i['key'], *(i.get('aliases') or ()))} | {f'task:{t}' for t in tids}
     got = build(store, keep_surfaced=True, keys=sorted(names))
@@ -2066,7 +2071,8 @@ def settle(store, key: str, verb: str, by: str = 'owner', hours: float = None, n
         # each other over and over - the walk table's world took 0.6s, then 1, 3, 10, 48, 300s (CI, 2026-11-04)
         try: settle(store, k, verb, by, hours, note, read=read, thread=())
         except Exception as e: logger.debug(f'funnel: {k} under {key} not settled - {e}')
-    invalidate()
+    # ...its writes are the store's dirty rows (a state, a receipt, a deferral): the next read makes again what they moved (_patched)
+    invalidate(written=True, store=store)
     # BULK PROCESSING: an item leaving the head is what pays for the next one to be judged - triage
     # is spent as the owner makes room, not 300 times on arrival (rank.py). `later` counts: it holds
     # the ITEM, never the queue behind it (the owner, 2026-09-18: "later should open the slot").

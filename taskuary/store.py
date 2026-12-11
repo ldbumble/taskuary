@@ -4726,12 +4726,13 @@ class SQLiteStore:
                 return {(str(k), str(i)) for k, i in cx.execute(sql[1], (low, high))}
         except sqlite3.OperationalError: return None
 
-    def rail_cards_only(self, low, high) -> bool:
-        "Was every write in (low, high] one that moves only its own task's card (processing_rail.CARD_ONLY)? False when that cannot be told."
+    def rail_cards_only(self, low, high, rows: bool = False) -> bool:
+        """Was every write in (low, high] one that moves only its own task's card (processing_rail.CARD_ONLY) - `rows`: or only the row it names
+        (ROW_ONLY)? False when that cannot be told."""
         from . import processing_rail
         try:
             cx, lock = (self._rail_cx, self._rail_lock) if self._rail_cx is not None else (self.cx, self.lock)
-            with lock: return processing_rail.cards_only(cx, low, high)
+            with lock: return processing_rail.cards_only(cx, low, high, rows)
         except sqlite3.OperationalError: return False
 
     def rail_task_moved(self, tid: int, low) -> bool:
@@ -4746,6 +4747,10 @@ class SQLiteStore:
     def rail_touched_tasks(self, low, high):
         """The tasks a write in (low, high] can have moved, by the rail's own reading of its dirty rows (processing_rail.touched): its own
         rows and every item it sits in - None when that cannot be told (rows trimmed, a setting or a connector every card reads)."""
+        return got[1] if (got := self.rail_touched(low, high)) else None
+
+    def rail_touched(self, low, high):
+        "(the roots, the tasks) a write in (low, high] can have moved - rail_touched_tasks, with the items' roots it read them by. None as there."
         from . import processing_rail
         rows = self.rail_written(low, high)
         if rows is None or any(k in ('setting', 'connector') for k, _ in rows): return None
@@ -4759,7 +4764,7 @@ class SQLiteStore:
                                                         f"AND ItemId IN ({','.join('?' * len(part))})", part)}
             for part in (mids[o:o + 400] for o in range(0, len(mids), 400)):
                 tids |= {r[0] for r in cur.execute(f"SELECT TaskId FROM message WHERE TaskId IS NOT NULL AND MessageId IN ({','.join('?' * len(part))})", part)}
-        return tids
+        return roots, tids
 
     def rail_cold_building(self) -> bool:
         """A first rail build is running - a restart's - and there is no rail yet: a read of it would wait for that build."""

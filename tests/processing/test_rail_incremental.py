@@ -581,6 +581,29 @@ def test_an_agent_s_step_cards_again_only_the_rows_that_read_its_task(db, write,
     assert shown(patched) == shown(whole) and patched['counts'] == whole['counts']
 
 
+def test_a_row_opened_cards_again_only_that_row(db, monkeypatch):
+    """A replay of a real task, 2026-12-11: the rail read behind a task's open took 1.1-1.3 s while the open took 83 ms - the open reads the
+    row's "+N" (a receipt, a state on that row alone) and the next read built every row of the rail again. It makes that row again, and the
+    rail reads exactly as a whole build does."""
+    from taskuary import processing_unread, chatlog, origin
+    [mail(db, n) for n in range(1, 7)]
+    tids = [db.create_task({'Title': f'Rail task {n}', 'Assignee': 'agent:coding', 'Kind': 'coding'}, 'fixture') for n in range(3)]
+    for t, n in zip(tids, (2, 3, 4)): db._exec('UPDATE message SET TaskId=? WHERE ExternalId=?', (t, f'rail:{n}'))
+    for t in tids: origin.judge(db, t)
+    assert chatlog.settled(30); db.reconcile_processing_membership()
+    first = funnel.pile(db, force=True)
+    row = next(i for i in first['items'] if i.get('tid') == tids[1] and i.get('unread'))
+    carded, real = [], processing_unread._card
+    monkeypatch.setattr(processing_unread, '_card', lambda store, kept, item, *a: carded.append(item['item_id']) or real(store, kept, item, *a))
+    funnel.settle(db, row['key'], 'surfaced', 'owner', read=True)          # ...what opening it writes (railwalk.open)
+    assert chatlog.settled(30); db.reconcile_processing_membership()
+    patched = funnel.pile(db)
+    assert len(set(carded)) == 1, f'{len(set(carded))} rows carded again for one row opened'
+    shown = lambda p: [(i['key'], i['lane'], i['title'], i['unread'], i.get('tid')) for i in p['items']]
+    funnel.invalidate(); whole = funnel.pile(db, force=True)
+    assert shown(patched) == shown(whole) and patched['counts'] == whole['counts']
+
+
 def test_a_forced_read_of_a_rail_nothing_moved_under_builds_nothing(db, monkeypatch):
     """The replay on his data, 2026-12-09 [root d4dda2f6]: the page's force=1 polls rebuilt the whole rail each time, 3 s apiece while
     nothing had changed. Fresh is what the dirty rows and the workers say; a write still makes the next forced read build."""

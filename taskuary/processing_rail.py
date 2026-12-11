@@ -73,10 +73,18 @@ def census_moved(cur, mark) -> bool:
                        (mark, *CENSUS_TABLES)).fetchone() is not None
 
 
-def cards_only(cur, low, high) -> bool:
-    "Was every write in (low, high] to a table that moves only its own task's card (CARD_ONLY)?"
-    return cur.execute(f"SELECT 1 FROM processing_dirty_row WHERE Id>? AND Id<=? AND (Tbl IS NULL OR Tbl NOT IN ({','.join('?' * len(CARD_ONLY))})) LIMIT 1",
-                       (low, high, *CARD_ONLY)).fetchone() is None
+# ...and these move nothing but the one row they name, by its own entity or its own key: his read of it, its state, its summary - what opening
+# a row writes (railwalk.open: its "+N" read). A state under a key that names no row (a batch, a chat's mark) is not one of them
+ROW_ONLY = ('processing_read_receipt', 'funnel_state', 'processing_display_summary')
+
+
+def cards_only(cur, low, high, rows: bool = False) -> bool:
+    """Was every write in (low, high] to a table that moves only its own task's card (CARD_ONLY) - `rows`: or only the row it names
+    (ROW_ONLY)?"""
+    tbls = (*CARD_ONLY, *ROW_ONLY) if rows else CARD_ONLY
+    keyed = " OR Tbl IN ('funnel_state', 'processing_display_summary') AND NOT (Kind='state' AND LocalId LIKE 'processing:%')" if rows else ''
+    return cur.execute(f"SELECT 1 FROM processing_dirty_row WHERE Id>? AND Id<=? AND (Tbl IS NULL OR Tbl NOT IN ({','.join('?' * len(tbls))}){keyed}) "
+                       'LIMIT 1', (low, high, *tbls)).fetchone() is None
 
 
 def follow(redirect, item_id):

@@ -251,11 +251,6 @@ def deletes(cmd: str, cwd: str = '', env: dict = None, since=None) -> list:
 
 
 _CD = ('cd', 'chdir', 'set-location', 'sl', 'pushd', 'push-location')
-def _cd(w: list, env: dict, cwd: str, here):
-    "Where a `cd` moves the line to, from `here` ('' the agent's own folder still) - None where it cannot be read."
-    to = _path(_x(next((x for x in w[1:] if not x.startswith('-') and not re.match(r'^/\w$', x)), '~'), env))       # cmd's `cd /d X`
-    base = cwd if here == '' else here
-    return None if re.search(r'[$`(%]', to) or (not os.path.isabs(to) and not base) else os.path.normpath(os.path.join(base or '', to))
 def _mirrored(tool: str, w: list) -> list:
     "The folder a mirror empties of what its source lacks - robocopy /MIR or /PURGE, rsync --delete - else []."
     pos = [x for x in w[1:] if not x.startswith(('-', '/')) or os.path.isabs(_path(x)) and len(x) > 2]
@@ -280,7 +275,12 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
         w = launched(w, _tool)
         if not w: continue
         tool = _name(w[0])
-        if tool in _CD: here = _cd(w, c.env, cwd, here); continue
+        if tool in _CD:
+            to = next((x for x in w[1:] if not x.startswith('-') and not re.match(r'^/\w$', x)), '~')       # cmd's `cd /d X`
+            to = _path(_x(to, c.env))
+            base = cwd if here == '' else here
+            here = None if re.search(r'[$`(%]', to) or (not os.path.isabs(to) and not base) else os.path.normpath(os.path.join(base or '', to))
+            continue
         mirror, finds = _mirrored(tool, w), tool == 'find' and '-delete' in w
         if tool not in DELETERS and not finds and not mirror: continue
         args, skip = [], False
@@ -313,7 +313,7 @@ def acts(cmd: str, cwd: str = '', since=None, gated: bool = False) -> list:
     (deletes; `since` when its task began - began()), and one that reads what another program holds or stops Taskuary (_kept) -
     [{'tool', 'what', 'why', 'command'}]. `gated`: a walled agent's line, whose `git` is the gate's launcher - a push whose repo the line
     cannot name (a cd or a variable before it, a repo not made yet) is judged where it runs, by its one call (git_run), never guessed here."""
-    return [_push(a, cwd) for a in _outward(cmd) if not (gated and _there(a, cwd))] + deletes(cmd, cwd, since=since) + _kept(cmd) + _local(cmd, cwd, since)
+    return [_push(a, cwd) for a in _outward(cmd) if not (gated and _there(a, cwd))] + deletes(cmd, cwd, since=since) + _kept(cmd) + _local(cmd, cwd)
 
 
 def _there(a: dict, cwd: str) -> bool:
@@ -383,20 +383,6 @@ def _sql_text(argv: list, raw: str, cwd: str) -> str:
 # GIT'S OTHER DOORS TO THE SAME LOSS (the review, 2026-12-05): a checkout forced or of the whole tree, a ref deleted, the reflog expired and the
 # objects pruned with it, history rewritten - each throws away work as `reset --hard` does
 _WHOLE = {'.', '*', ':/', ':/*', ':/.'}
-# ...AND IN THE TASK'S OWN FOLDERS THEY RUN, as a delete there does (AGENT-DESIGN pillar 4: "a branch, a worktree, a commit, a delete inside the
-# task's folders"): the checkout git works in - its `cd`, its `-C`, up to its top - is the agent's own by the deletes' own test (_target: inside
-# its working folder, or made in temp since its task began). His checkout the session runs in, another git dir, or a place unread waits
-def _git_own(argv: list, cwd: str, here, since) -> bool:
-    a = [str(t) for t in argv]
-    lead = a[:next((i for i, t in enumerate(a) if _name(t) == 'git'), len(a))]      # ...git itself on the line, never run by another (ssh, timeout)
-    if here is None or getattr(argv, 'via', '') or any(not re.match(r'^[A-Za-z_]\w*=', t) for t in lead) or \
-            any(t.startswith(('--git-dir', '--work-tree', 'GIT_DIR=', 'GIT_WORK_TREE=')) for t in a): return False
-    at = os.path.join(cwd if here == '' else here, *[_path(_x(a[i + 1], getattr(argv, 'env', {}))) for i, t in enumerate(a[:-1]) if t == '-C'])
-    if not os.path.isabs(at) or re.search(r'[$`(%]', at) or sp.UNREAD in at: return False
-    from .spawn import git_top
-    return _target(git_top(at) or at, cwd, '', literal=True, since=since)[0]
-
-
 def _git_gone(argv: list, w: list, flags: list) -> bool:
     sub, path = w[:1], [t for t in w[1:]]
     return ((sub == ['reset'] and '--hard' in flags) or (sub == ['clean'] and any(re.fullmatch(r'-[a-zA-Z]*f[a-zA-Z]*|--force', f) for f in flags)
@@ -449,17 +435,16 @@ _SYSTEM_SUB = {'reg': {'add', 'delete', 'import', 'restore', 'load', 'unload', '
                'schtasks': {'/create', '/delete', '/change'}, 'systemctl': {'enable', 'disable', 'mask', 'stop', 'kill', 'isolate', 'poweroff', 'reboot'},
                'icacls': {'/grant', '/deny', '/setowner', '/reset', '/remove'}, 'takeown': None, 'chown': {'-r', '-R'}, 'chmod': {'-r', '-R'}}
 _LOCAL = ('git', 'dd', *_SQL, *_SYSTEM, *_SYSTEM_SUB, *_CLOUD)
-def _local(cmd: str, cwd: str = '', since=None) -> list:
+def _local(cmd: str, cwd: str = '') -> list:
     raw = shell_text(str(cmd or ''))
-    out, here = [], ''
+    out = []
     for c in sp.walk(raw):
-        if c and _name(c[0]) in _CD: here = _cd(list(c), c.env, cwd, here); continue
         argv = launched(_unalias(c), lambda t: _name(t) in _LOCAL)
         if not argv: continue
         tool, w, flags = _name(argv[0]), _words(argv)[1], [str(t) for t in argv[1:] if str(t).startswith('-')]
         line = ' '.join(argv)[:400]
         if tool == 'git':
-            if _git_gone(argv, w, flags) and not _git_own(c, cwd, here, since):
+            if _git_gone(argv, w, flags):
                 out.append(pp.act('destroy_repo', f"throw away work in the repository (git {' '.join([*w[:1], *flags[:2]])})", tool='git', command=line))
         elif tool in _SQL and destroys(_sql_text(argv, raw, cwd)):
             out.append(pp.act('destroy_data', f'delete data in a database ({tool})', tool=tool, command=line))

@@ -16,7 +16,8 @@ SKIP = ('site/demo/', 'taskuary/web/', 'site/docs/search.json')      # built cop
 def _reserved(host: str) -> bool:
     h = host.split(':')[0].strip('.').lower()
     return (h in ('localhost', '127.0.0.1', '0.0.0.0') or h.rsplit('.', 1)[-1] in ('example', 'test', 'invalid', 'localhost', 'internal')
-            or h in ('example.com', 'example.net', 'example.org') or '{' in h or '.' not in h)
+            or h in ('example.com', 'example.net', 'example.org') or '{' in h or '.' not in h
+            or h.endswith('.gov'))     # a government's public guidance (the FAQ's HHS page), never where a gateway lives
 
 
 def _files():

@@ -1775,7 +1775,7 @@ def _promote(store, tid: int) -> None:
             rs = of[r['Id']]; by = {x: every[x] for x in rs if x in every}
             live = (rv := by.get(rs[0])) and rv['Status'] == 'pending' and rs[0] not in past and cardqueue.in_line(rv)
             if live and waits: continue
-            _unqueue(store, tid, rs[0])
+            store.cx.execute('DELETE FROM chatlog WHERE Id=?', (r['Id'],))      # ...the kept row in hand, read under this lock (_unqueue reads it again)
             if live: waits = _at_foot(store, tid, rv, {**_bare(_card_of(rv, by.values())), 'rids': rs}, True); _requeued(store, tid, rs[0], r)
         store.cx.commit()
 

@@ -59,3 +59,8 @@ export const bareLine = ({ drawn = 0, files = 0, remote = false } = {}) => drawn
   : remote ? "This message is a picture on the sender's site, and Taskuary does not load outside pictures - open the original to see it."
   : files ? "Nothing written in this message - only what is attached."
   : "Nothing written in this message, and nothing attached came through - open the original to see it.";
+
+// THE WAY OUT TO WHERE A MESSAGE LIVES, named for the app it opens (the owner, 2026-12-11: "Not sure which button to press to see whole
+// email"): "open the original" sat under "Show the whole email" and read as the same thing. The server names the app by its connection
+// (server._source_app); one it cannot name still says it leaves Taskuary
+export const openIn = (doc) => (doc?.SourceApp ? `Open in ${doc.SourceApp}` : "Open where it came from");

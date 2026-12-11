@@ -315,6 +315,19 @@ class FiledLineJoinsTheWorkTests(unittest.TestCase):
         m = s.get_message(pic['message_id'])
         self.assertEqual((m['TaskId'], m['Status'], s.get_task(tid)['Status']), (tid, 'routed', 'open'))      # moved onto the work, never deleted
 
+    def test_a_line_filed_on_a_closed_task_is_titled_by_its_own_subject_and_names_the_task_apart(self):
+        # the owner, 2026-12-11: the row read "<who> wrote on <task> (closed): <first line>", the subject faint under it, the line again below
+        from datetime import datetime
+        from taskuary import processing_unread as pu
+        s = store(); tid = finished_task(s); s.set_setting(pu.FILED_SINCE, '2026-01-01 00:00:00', 't')
+        arrived(s, mail(**WORDS, subject='Re: September numbers'), 'fyi')
+        [c] = pu.filed_news(s, datetime.now())
+        self.assertEqual((c['title'], c['who'], c['kept_title']), ('Re: September numbers', 'Erin Blake', s.get_task(tid)['Title']))
+        self.assertNotIn('wrote on', c['title'])
+        arrived(s, mail(**{**WORDS, 'external_id': 'x4', 'sent_at': '2026-10-28 12:30:00'}, subject=''), 'fyi')
+        [c] = pu.filed_news(s, datetime.now())
+        self.assertEqual(c['title'], WORDS['body'])                              # ...no subject: its first line stands for one
+
 
 if __name__ == '__main__': unittest.main()
 

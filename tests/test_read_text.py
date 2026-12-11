@@ -40,5 +40,22 @@ class ReadTextTests(unittest.TestCase):
         self.assertEqual(got['BodyText'], MAIL)                          # the mail as stored, whole
         self.assertNotIn('555-0100', got['ReadText'])
 
+    def test_its_link_out_is_named_for_the_app_its_connection_is(self):
+        # the owner, 2026-12-11: "open the original" under "Show the whole email" read as the same press - the link says where it goes
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        from taskuary.store import MemoryStore
+        s = MemoryStore()
+        cid = s.save_connector({'Type': 'outlook', 'Name': 'Outlook', 'Active': 1}, 't')
+        s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': cid, 'Active': 1}, 't')
+        at = lambda **kw: s.add_message({'Channel': 'email', 'FromName': 'Erin Blake', 'Subject': 'refund', 'BodyText': MAIL,
+                                         'SentAt': '2026-09-23 09:00:00', 'Status': 'open', **kw})
+        mids = (at(ExternalId='o1', SourceName='alex@northwind.example', SourceLink='https://mail.example/o1'),
+                at(ExternalId='o2', SourceName='else@northwind.example', SourceLink='https://mail.example/o2'),
+                at(ExternalId='o3', SourceName='alex@northwind.example'))
+        with unittest.mock.patch.object(server, 'store', s):
+            got = [TestClient(server.app).get(f'/api/messages/{m}').json()['SourceApp'] for m in mids]
+        self.assertEqual(got, ['Outlook', '', ''])                       # ...a mailbox no connection owns, or no link at all: no name
+
 
 import unittest.mock  # noqa: E402

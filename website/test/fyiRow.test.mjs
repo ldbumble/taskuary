@@ -39,3 +39,31 @@ test("it compares the words, not the whitespace or the case", () => {
   assert.equal(gistFor({ title: "x", preview: "" }), "");
   assert.equal(gistFor(null), "");
 });
+
+// THE OWNER, 2026-12-11: "more clear what is this email and subject looks weird. Not sure which button to press to see whole email." An opened
+// FYI on a closed task read "<who> wrote on <task> (closed): <first line>" in bold, "Subject: ..." faint under it, the first line again in
+// the body, then "Show the whole email" over "open the original"
+import { fyiHead } from "../src/fyiRow.js";
+import { openIn } from "../src/mailLinks.js";
+
+test("an opened FYI is titled by its own subject, the task it stays on a line apart", () => {
+  const kept = { who: "Erin Blake", title: "Re: September numbers", subject: "Re: September numbers", kept_title: "Move the budget review to Friday" };
+  assert.deepEqual(fyiHead(kept), { title: "Re: September numbers", within: "in: Move the budget review to Friday" });
+  // ...triage's title stands only where the mail had no subject; no task, no line
+  assert.deepEqual(fyiHead({ title: "Lunch moved to noon" }), { title: "Lunch moved to noon", within: "" });
+  assert.deepEqual(fyiHead({ title: "Budget review moved", subject: "Fwd: calendar" }).title, "Fwd: calendar");
+});
+
+test("the opened row draws that head once - no 'Subject:' line under a second title", () => {
+  const src = read("assistantCards.jsx");
+  const row = src.slice(src.indexOf("export function FyiMessage"), src.indexOf("// AN FYI - one or a handful"));
+  assert.match(row, /fyiHead\(item\)/);
+  assert.doesNotMatch(row, /Subject: \{/);
+});
+
+test("the way out is named for the app it opens, never 'open the original' beside 'Show the whole email'", () => {
+  assert.equal(openIn({ SourceApp: "Outlook" }), "Open in Outlook");
+  assert.equal(openIn({ SourceApp: "Gmail" }), "Open in Gmail");
+  assert.equal(openIn({}), "Open where it came from");
+  for (const f of ["assistantCards.jsx", "gameItem.jsx", "TaskPage.jsx"]) assert.doesNotMatch(read(f), />open the original/, f);
+});

@@ -14,7 +14,7 @@ import TerminalIcon from "@mui/icons-material/Terminal";
 import OutlinedFlagIcon from "@mui/icons-material/OutlinedFlag";
 import InsertChartOutlinedIcon from "@mui/icons-material/InsertChartOutlined";
 import api from "./api.js";
-import { gistFor, sortedSays } from "./fyiRow.js";
+import { fyiHead, gistFor, sortedSays } from "./fyiRow.js";
 import { dangerLine } from "./strangerLine.js";
 import { runOperation } from "./taskOps.js";
 import { ChannelIcon, LinkedText, TaskuaryMark, channelColor, cleanText, fmtDateTime, fmtTime12 } from "./ui.jsx";
@@ -41,7 +41,7 @@ import { progressLine } from "./checklist.js";
 import { RepoPicker } from "./RepoPicker.jsx";
 import { AgentAsk } from "./RunForm.jsx";
 import { Attachments, mentionsPicture } from "./Attachments.jsx";
-import { remotePicture } from "./mailLinks.js";
+import { openIn, remotePicture } from "./mailLinks.js";
 import { WholeMail, wholeOf } from "./MailText.jsx";
 import { useCliSetup, SetupButton, CliPane, canSetup } from "./cliSetup.jsx";
 import OwnerForm from "./OwnerForm.jsx";
@@ -486,7 +486,7 @@ export function FullText({ mid, revision }) {
       {/* ...and the pictures pasted into it, drawn - the screenshot is often the whole ask */}
       {!none && !morning && <Attachments messageId={mid} canFetch={String(doc.Channel || "") === "email" && mentionsPicture(doc.BodyText)} dense bare={bare} />}
       {read !== raw && <button type="button" className="tq-card-more" onClick={() => setWhole((v) => !v)}>{whole ? "Just what they wrote" : "Show the whole email"}</button>}
-      {doc.SourceLink && <div className="tq-card-note"><a href={doc.SourceLink} target="_blank" rel="noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>open the original</a></div>}
+      {doc.SourceLink && <div className="tq-card-note"><a href={doc.SourceLink} target="_blank" rel="noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>{openIn(doc)} ↗</a></div>}
     </div>
   );
 }
@@ -1291,7 +1291,7 @@ export function BriefCard({ card, onStart }) {
 // ONE MESSAGE IN AN FYI'S CAME FROM, an entry in the batch's one list (FyiSections' .tq-item-msgs). FOLDED UNTIL OPENED (the owner,
 // 2026-10-28: "this should be closed if it's a fyi email unless you open it" - two mails' signatures and logos filled the screen): one
 // line - who, the subject, when - and a line of what they wrote (gistFor: their words, no quoted chain, no pictures). Its line is the press
-// that opens it: its whole text, pictures and "open the original" (children, mounted only then) and, in a batch, its own moves. `open` and
+// that opens it: its whole text, pictures and its way out ("Open in Outlook") (children, mounted only then) and, in a batch, its own moves. `open` and
 // `onHead` hand the state to the batch (one open at a time); without them the message keeps its own
 // the mail's own subject, beside triage's title when the two differ (B3): what it was sent as, and what triage made of it
 export const shownSubject = (item) => (item?.subject && item.subject !== item.title ? item.subject : "");
@@ -1306,7 +1306,7 @@ export const MovedLine = ({ moved, onRef, className = "tq-item-msg-g" }) => !mov
 
 export function FyiMessage({ item, onHead = null, open: held = null, moved = null, onRef = null, children }) {
   const [mine, setMine] = useState(false);
-  const open = held ?? mine, gist = gistFor(item);
+  const open = held ?? mine, gist = gistFor(item), head = fyiHead(item);
   return (
     <div className="tq-item-msg" data-tq-fyi-msg={item.key || ""} data-tq-open={open ? "" : undefined}>
       <button type="button" className="tq-item-msg-h press" onClick={onHead || (() => setMine((o) => !o))} aria-expanded={open} title={open ? "Fold it" : "Read it here"}>
@@ -1319,8 +1319,8 @@ export function FyiMessage({ item, onHead = null, open: held = null, moved = nul
       <DangerNote danger={item.danger} aim={item.danger_aim} />
       <MovedLine moved={moved} onRef={onRef} />
       {!open && gist && <div className="tq-item-msg-g">{gist}</div>}
-      {open && item.title && <div className="tq-item-msg-t">{item.title}</div>}
-      {open && shownSubject(item) && <div className="tq-item-msg-g" data-tq-subject="">Subject: {shownSubject(item)}</div>}
+      {open && head.title && <div className="tq-item-msg-t" data-tq-subject="">{head.title}</div>}
+      {open && head.within && <div className="tq-item-msg-g" data-tq-within="">{head.within}</div>}
       {open && children}
     </div>
   );

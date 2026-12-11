@@ -4400,6 +4400,17 @@ def _drop_task(tid: int):
         logger.warning(f'could not close the session on deleted task {tid}: {e}')
     store.delete_task(tid)
 
+def _source_app(m: dict) -> str:
+    "The name of the app a message's own link opens - its connection's (funnel.CONN_LABELS) - '' with no link or no connection known."
+    if not m.get('SourceLink'): return ''
+    from .outbound import _source_connector_id
+    from .funnel import CONN_LABELS
+    try:
+        cid = _source_connector_id(store, m.get('Channel'), m.get('SourceName'))
+        return CONN_LABELS.get(str((store.get_connector(cid) or {}).get('Type') or '') if cid else '', '')
+    except Exception: return ''          # a name is a nicety: the message reads the same without it
+
+
 def _readable(m: dict, verdict=False) -> dict:
     """A message with its ReadText beside the body as stored (triage.read_text) - what every screen shows, less the wrapper its
     triage named (a banner, a stamp, a legal footer: the verdict's `wrapper`). `verdict`: its verdict when already read (task_verdicts)."""
@@ -4408,7 +4419,9 @@ def _readable(m: dict, verdict=False) -> dict:
     try:
         v = store.message_verdict(m['MessageId']) if m and verdict is False else verdict
         # ...and its own links behind words, for the screens to draw as links (mailLinks.js opens them in the system browser)
-        return m | {'ReadText': read_text(m.get('BodyText') or '', m.get('OwnText'), wrapper_of(v)), 'Links': kept_links(m)} if m else m
+        # ...and the app its link opens, by the connection it came in through: "Open in Outlook", never a bare "open the original"
+        return m | {'ReadText': read_text(m.get('BodyText') or '', m.get('OwnText'), wrapper_of(v)), 'Links': kept_links(m),
+                    'SourceApp': _source_app(m)} if m else m
     except Exception: return m
 
 

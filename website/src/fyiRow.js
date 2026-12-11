@@ -28,3 +28,11 @@ export const gistFor = (item, n = 48) => {
 export const sortedSays = (card) => card?.lane === "unjudged"
   ? { label: WORD.unjudged, foot: `⚠ ${WORD.unjudged}`, note: card.why || LANE.unjudged.hint }
   : { label: "FYI", foot: "✓ Sorted: FYI", note: null };
+
+// AN OPENED FYI SAYS WHAT IT IS (the owner, 2026-12-11: "more clear what is this email and subject looks weird"): its title is the mail's own
+// subject - never a task's title or the body's first line, which the text below already reads - and the task it stays on, if any, a small line
+// apart. Who and when are the row's own line above it
+export const fyiHead = (item) => ({
+  title: String(item?.subject || item?.title || "").trim(),
+  within: item?.kept_title ? `in: ${item.kept_title}` : "",
+});

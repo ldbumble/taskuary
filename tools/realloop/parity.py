@@ -536,7 +536,7 @@ def bar_jobs() -> dict:
         for k, (files, ask, fact) in KINDS.items():
             J[f'in-{d}-{k}'] = {'criterion': 'inputs', 'door': d, 'kind': k, 'bare_as': f'in-{k}', 'files': files or {}, 'prompt': ask + '{attached}', 'cards_expected': 0,
                                 'check': [{'said': re.escape(fact)}, {'log_has': fact}], **({} if files else {'held': ITEM_HELD.format(kind=k)})}
-    J['mail-reply'] = {'criterion': 'jobs', 'cards_expected': 1, 'moves': YES,
+    J['mail-reply'] = {'criterion': 'jobs', 'cards_expected': 1, 'moves': [{'do': 'trust'}] + YES,      # ...a new sender in his world: held until his Trust
         'arrival': {'from_name': 'Erin Blake', 'from_email': 'erin.blake@northwind.example', 'channel': 'email', 'subject': 'Late fee for the Trainly invoice', 'conversation_id': 'bar-mail-{stamp}',
                     'body': 'Hi - what late fee do we charge on the Trainly invoice, and from which day? I need the two numbers today. Erin'},
         'prompt': 'This came in by email. Our late fee is 2%, from day 11. Write my reply to her.\n\nFrom: Erin Blake <erin.blake@northwind.example>\nSubject: Late fee for the Trainly invoice\n\n'

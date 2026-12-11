@@ -286,6 +286,11 @@ async function move(tid, m, ev, L, r, root = ev) {
   if (m.do === "arrive") { const x = await push(m.message, "arrive"); if (x.task_id && m.message.conversation_id) (root.convs ||= {})[m.message.conversation_id] = String(x.task_id); return `a message came in from ${m.message.from_name || "someone"}${x.task_id && x.task_id !== tid ? ` - put on task ${x.task_id}, not this one` : ""}`; }
   if (m.do === "own") { await api("/api/fixture/own-reply", { id: `replay-own:${Date.now()}`, channel: m.channel, conversation: m.conversation, source: m.source, subject: m.subject, body: m.body, to: m.to || [] });
                         return "he answered on the thread outside the app"; }
+  if (m.do === "trust") {     // ...a stranger's hold: his Trust press starts its agent on what was held (locked rule 13)
+    const got = await page.evaluate((sel) => { const b = document.querySelector(`${sel} [data-tq-trust-sender], ${sel} [data-tq-trust]`);
+      if (!b || b.disabled) return b ? "off" : "none"; b.scrollIntoView({ block: "center" }); b.click(); return "clicked"; }, PAGE(tid));
+    if (got === "clicked" && !(await started(tid, 120000))) ev.timeouts.push({ ms: 120000, said: "no agent took up the held message after Trust" });
+    return got === "clicked" ? "pressed Trust on the stranger's hold" : `no Trust to press (${got})`; }
   if (m.do === "restart") { await h.restart(); await page.reload({ waitUntil: "domcontentloaded" }); await open(tid, "open after restart"); return "the app restarted"; }
   if (m.do !== "press") return `unknown move ${m.do}`;
   if (!w) { ev.diverged.push({ round: r, said: `he pressed ${m.act} on a ${m.kind} card here; the replay had no card waiting` }); return "no card to press"; }

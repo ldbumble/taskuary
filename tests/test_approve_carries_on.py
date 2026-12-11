@@ -459,7 +459,8 @@ def test_a_prompt_that_is_not_his_never_sets_his_waiting_reply_aside(acp, tmp_pa
         hooks._events(sess, {'hook_event_name': 'UserPromptSubmit', 'prompt': 'Actually make the reply shorter.'})
     # ...his own line in a terminal is heard here; over ACP the hook leaves it to the turn's own beginning
     assert s.get_review(rid)['Status'] == ('pending' if acp else 'superseded')
-    assert bool(told) == (not acp)
+    # ...and HIS LINE IS THE ONE EVENT (design gate, item 10): the card set aside is an event his next turn reads, never a wake of Taskuary's
+    assert not told and (acp or f'Card rv{rid} ' in events.take(s, tid)[0]), told
 
 
 

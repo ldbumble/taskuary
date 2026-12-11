@@ -1149,7 +1149,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
             # ...into the turn at work where its road takes words mid-turn (steer), as his own line goes; else owed to it, stored. WHAT CAME IN
             # UNDER A CARD IS ITS NEXT TURN'S (rules 3, 10): steered into the turn his press let go on, the card it raised stood in that turn
             if not events.came_under(store, tid) and sess.steer() and not brief and not _unheard(store, tid): return 'told'
-            _owe(store, tid, brief=brief)
+            if not _owe(store, tid, brief=brief): return ''
             # ...A TURN THAT ENDED BETWEEN THE LOOK AT IT AND THE ROW drained a queue the row was not in yet (the review, 2026-12-10): its end
             # is past, so the row is run as that end would have run it
             if sess.busy is not True:
@@ -1172,7 +1172,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         if heard: heard('told')
         return 'told'
     if event and wake and t and handles(t):
-        # ...A MESSAGE OR A CHECK-BACK CARRIES A RESTING CHAT ON, a turn of Taskuary's and never his (a stranger's words stay held): queued in a
+        # ...A MESSAGE OR A CHECK-BACK CARRIES A RESTING CHAT ON, that event's turn and never his (a stranger's words stay held): queued in a
         # full house; a start that failed is the queue's to say and count (blackboard.record_failure)
         from . import blackboard, ingest
         if not ingest.has_room(store): return _owe(store, tid, ingest.busy_words(store), brief)
@@ -1203,8 +1203,11 @@ def event_in(store, tid: int, said: str = '', actor: str = 'router', **kw) -> st
         return 'failed'
 TURN_OWED = 'carry_on'            # dispatchq.Turn: one turn owed to the task's agent for what came in while it could not take it
 def _owe(store, tid: int, why: str = '', brief: str = '') -> str:
-    """The turn owed, written down - once, whatever else comes in before it runs. `why`: a full house, said on the task as a queued start is.
-    `brief`: Taskuary's own words that turn is handed, each kept once in the order they came."""
+    """THE TURN A REAL EVENT OWES (locked rule 3: new mail, a check-back it set, his press where no call waits), written down - once, whatever
+    else comes in before it runs. `why`: a full house, said on the task as a queued start is. `brief`: the event's own words, each kept once
+    in the order they came. An event with nothing in it - no words, nothing past the cursor - owes no turn: ''."""
+    from . import events
+    if not brief and not events.pending(store, tid): return ''
     q = store.get_dispatch(tid) or {}
     if q and not q.get('Turn'): return 'queued'          # ...a START still queued opens on the task with everything on it: its row stays a start
     if why and not q: store.add_comment(tid, 'router', 'agent', f'Waiting its turn: {why}, and it starts by itself when there is room.')

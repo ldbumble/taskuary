@@ -376,6 +376,25 @@ class OneRoadTests(unittest.TestCase):
         self.assertLess(fresh.turns[0].index(AGAIN['body']), fresh.turns[0].index(MORE['body']), 'in the order they came')
         self.assertIsNone(s.get_dispatch(tid))
 
+    def test_no_turn_is_owed_without_a_real_event_and_every_owed_row_carries_its_input(self):
+        """Locked rule 3, design gate item 10: what wakes the agent is a real event - new mail on its task, a check-back it set, his line, his
+        press. A turn owed behind the turn at work is that event's, written down; an event with nothing in it (a mail a turn already took)
+        owes no turn of Taskuary's."""
+        from taskuary import events
+        s = store(); tid = worked_task(s); ses = Chat(s, tid, busy=True)
+        owed = lambda: (q := s.get_dispatch(tid)) and q.get('Turn') == general.TURN_OWED and q
+        a, b = self.live(ses)
+        with a, b:
+            general.event_in(s, tid, '')
+            self.assertFalse(owed(), 'nothing came in: no turn is owed')
+            ingested(s, mail(**MORE))
+            self.assertTrue(owed()); self.assertIn(MORE['body'], events.take(s, tid)[0], 'the row owes the mail, past the cursor')
+            events.commit(s, tid, events.top(s, tid)); s.clear_dispatch(tid)
+            general.event_in(s, tid, 'Your check-back: has Erin Blake answered about the August totals?')
+            self.assertTrue(owed())
+            self.assertTrue(owed().get('Brief') or events.pending(s, tid), 'the check-back rides the turn it owes')
+        self.assertEqual(ses.turns, [], 'nothing is told over the turn at work')
+
     def owed_then_restart(self):
         "A mail found its agent's turn at work, a turn is owed on the row, and the app restarted: no session, only the store."
         s = store(); tid = worked_task(s)

@@ -421,6 +421,16 @@ def test_the_agents_one_question_is_the_one_questions_card_drawn_in_his_chat_the
 
 PICK = 'Should Erin start with a sample walkthrough, or run live reviews across every site?'
 SAYS = f'I checked her access and the review schedule.\n\n{PICK}\n[[TASKUARY-ASK]]'
+def _turn_ends(w, reply: str):
+    "The turn's end filed by both roads that read asks off its words, each under its own ids: the chat's (general._file) and Codex's Stop (hooks)."
+    from taskuary import selfclose
+    asks = selfclose.asked_inline(reply)[1]
+    for g in (ws.group_key('run1:' + '|'.join(q for q, _ in asks)), ws.group_key('|'.join(q for q, _ in asks))):
+        for i, (q, ch) in enumerate(asks, 1):
+            ws.record(w.s, w.tid, 'run1', 'input_needed', request_id=ws.question_id(g, i), text=q, choices=ch, source='api')
+    return asks
+
+
 def _drawn_asks(w) -> list:
     "Every question his chat draws: the questions cards' and those read off the run's record (chatlog.asked_in), in order."
     items = chatlog.read(w.s, w.tid)['items']

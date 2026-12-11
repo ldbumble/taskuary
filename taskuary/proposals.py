@@ -701,9 +701,6 @@ def validate(store, p: dict) -> tuple:
     # post himself): a card that cannot be pressed is never shown, and its agent is answered with what it lacks
     if is_post(p) and not str(p.get('text') or '').strip():
         return False, f"the {POSTS[p['type']]} post has no words, and a card with nothing to say cannot be pressed - give the post's words in `text`"
-    # ...NOR ONE WHOSE WORDS NAME A PICTURE IT DOES NOT CARRY (a replay, 2026-12-09: "chart.png" in the words, nothing on the card): the card's
-    # `media` is its one picture, so its agent is told the field to give, or the name to take out
-    if is_post(p) and (named := media_named(p.get('text'), [p.get('image')])): return False, media_fix(named)
     from . import trackers
     if (a == 'close_item' or p.get('type') in trackers.TYPES) and (why := trackers.check(p)): return False, why
     return True, words
@@ -717,9 +714,9 @@ def media_named(text, carried) -> list:
     have = {str(c).replace('\\', '/').rsplit('/', 1)[-1].lower() for c in carried or () if c}
     names = [(m[1] or m[2]).replace('\\', '/').rsplit('/', 1)[-1] for m in _MEDIA_NAME.finditer(_URL.sub(' ', str(text or '')))]
     return list(dict.fromkeys(n for n in names if n.lower() not in have))
-def media_fix(named: list) -> str:
-    return (f"its words name {', '.join(named)}, which the card does not carry - no card was raised. Give the picture as `media` (a post) or "
-            "`attach` (a letter), or take its name out of the words, and call again")
+def media_note(text, carried) -> str:
+    "The fact on a card whose words name a picture it does not carry (card.fact) - raised all the same, never checked at his press; '' for none."
+    return f"names {', '.join(named)}, not attached" if (named := media_named(text, carried)) else ''
 
 
 def collect(store, task_id: int, transcript: str, actor='agent', refused: list | None = None) -> list:
@@ -1006,7 +1003,8 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     rid = store.add_review({'TaskId': task_id, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p), 'Reason': reason, 'NextStep': then or None})
     store.audit('review', rid, 'proposed', actor, detail={'action': p['action']})
     logger.info(f'task {task_id}: proposal queued - {p["action"]} (rv{rid})')
-    return {'reviewId': rid, 'action': p['action']}
+    from .card import fact
+    return {'reviewId': rid, 'action': p['action'], **(fact(store, rid, media_note(p.get('text'), [p.get('image')])) if is_post(p) else {})}
 
 
 # ── the close-out ────────────────────────────────────────────────────────────────────────

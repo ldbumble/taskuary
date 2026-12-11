@@ -1588,7 +1588,7 @@ def create_task(body: TaskBody):
     if his or len(fields['Title']) > 120:
         fields = {**fields, 'Title': general.title_of(fields['Title']), **({'Summary': words} if len(fields['Title']) > 120 else {})}
     # made by the owner on the page: an ask from the desktop once an agent works it (asks.py)
-    tid = store.create_task({**fields, 'AskedVia': 'desktop', 'OriginBase': 'owner', 'Goal': words}, ACTOR)      # ...his words as typed are its goal (store._goal)
+    tid = store.create_task({**fields, 'AskedVia': 'desktop', 'OriginBase': 'owner', 'Goal': fields.get('Summary')}, ACTOR)      # ...his words as typed are its goal; a title alone is its name (store._goal)
     # ...and a file attached in New is the task's own, in its folder - named under attachments/, its agent's Read was refused (2026-11-17)
     from . import outputs
     outputs.take_in_ask(store, tid, ACTOR)

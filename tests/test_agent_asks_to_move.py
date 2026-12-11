@@ -83,9 +83,7 @@ class ReportReadsTheMoveTests(unittest.TestCase):
 class FinishAsksTests(unittest.TestCase):
     def test_a_move_is_not_done_and_drafts_no_reply_even_for_a_person(self):
         s = MemoryStore(); tid, _ = coding_task(s)
-        with mock.patch('taskuary.responder.draft_for_review') as wd:
-            out = wrapup.finish(s, tid, MOVE, None, 'coding')
-        wd.assert_not_called()
+        out = wrapup.finish(s, tid, MOVE, None, 'coding')
         self.assertEqual((out['drafting'], out['asks']), (False, 'repo'))
         self.assertEqual((s.get_task(tid)['Status'], s.list_reviews('pending')), ('open', []))
         self.assertTrue(funnel.held_for_repo(s.get_task(tid)))

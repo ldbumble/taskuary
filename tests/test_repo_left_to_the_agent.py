@@ -116,7 +116,7 @@ class StructureStillPlacesItTests(unittest.TestCase):
 
 class UseRepoTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(); root = self.tmp.name
+        self.tmp = tempfile.TemporaryDirectory(); root = os.path.realpath(self.tmp.name)       # ...a checkout is where it is, no link on its way
         self.code, self.elsewhere = os.path.join(root, 'code'), os.path.join(root, 'elsewhere')
         os.makedirs(self.code); os.makedirs(self.elsewhere)
         self.ledger = checkout(self.code, 'ledger', 'git@github.com:northwind/ledger.git')
@@ -213,6 +213,19 @@ class UseRepoTests(unittest.TestCase):
         self.assertEqual(repochoice.use(self.s, self.tid, self.outside, 'found it', 'owner', mine=True)['repo'], 'org/app')     # ...his press
         self.s.set_setting(repochoice.FOLDERS_KEY, f'{self.code}\n{self.elsewhere}', 'owner')
         self.assertEqual(repochoice.use(self.s, self.tid, self.outside, 'found it')['repo'], 'org/app')
+
+    def test_a_link_inside_a_checkout_is_asked_about_where_it_points_and_nothing_is_kept(self):
+        """The parity recheck (2026-12-11): `ln -s ~ ledger/x` then use_repo ledger/x passed as inside the ledger checkout and was kept in
+        cwd_map - the wall then granted writes on his home. The pick is judged where it points: outside, his card - and nothing is saved."""
+        home = os.path.join(self.elsewhere, 'home'); os.makedirs(os.path.join(home, '.git'))
+        link = os.path.join(self.ledger, 'x'); os.symlink(home, link)
+        with self.assertRaises(repochoice.Asks) as e: repochoice.use(self.s, self.tid, link, 'the code is here')
+        self.assertEqual(e.exception.path, home, 'his card names where it points, never the link')
+        terminal.remember_path.assert_not_called()
+        self.assertFalse(any(x.startswith('agent-repo:') for x in str(self.s.get_task(self.tid).get('Tags') or '').split(',')))
+        # ...and a known checkout swapped for a link is no folder its own pick is allowed under
+        os.rename(self.ledger, self.ledger + '.was'); os.symlink(home, self.ledger)
+        with self.assertRaises(repochoice.Asks): repochoice.use(self.s, self.tid, 'ledger', 'the ledger export')
 
     def test_the_owners_pick_is_never_overruled_and_a_strangers_task_picks_nothing(self):
         self.s.tag_task(self.tid, 'repo:northwind/ledger', actor='owner')

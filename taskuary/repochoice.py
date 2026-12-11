@@ -25,7 +25,10 @@ DEPTH, BUDGET, SECONDS, CACHE_S, LISTED, ABOUT = 3, 4000, 4.0, 90, 40, 160
 _found: dict = {}                            # tuple(folders) -> (at, rows)
 
 
-def norm(p) -> str: return os.path.normcase(os.path.normpath(os.path.abspath(os.path.expanduser(str(p))))) if str(p or '').strip() else ''
+def norm(p) -> str: return os.path.normcase(os.path.realpath(os.path.expanduser(str(p)))) if str(p or '').strip() else ''
+def real(p) -> bool:
+    "Is `p` its own folder, no link or junction on its way? A link swapped in widens what it names to wherever it points."
+    return bool(str(p or '').strip()) and norm(p) == os.path.normcase(os.path.abspath(os.path.expanduser(str(p))))
 def inside(p, root) -> bool:
     a, b = norm(p), norm(root)
     return bool(a and b) and (a == b or a.startswith(b.rstrip('\\/') + os.sep))
@@ -219,7 +222,7 @@ def resolve(store, target: str, tid=None) -> tuple:
 def allowed(store, path: str, tid=None) -> bool:
     "A known repository's own checkout, anywhere under the folders the owner lets agents look in, or a checkout he named on task `tid`."
     from .landing import named
-    return (any(inside(path, r['path']) for r in known(store) if r['path']) or any(inside(path, f) for f in folders(store))
+    return (any(inside(path, r['path']) for r in known(store) if real(r['path'])) or any(inside(path, f) for f in folders(store))
             or bool(tid) and any(inside(path, n) for n in named(store, int(tid))))
 
 
@@ -243,6 +246,7 @@ def use(store, tid: int, target: str, why: str = '', actor: str = 'agent', mine:
         raise PermissionError("a stranger's task stays in its own folder - the owner picks its code with Change where the code is")
     pinned = term.repo_tag(t)
     path, name = resolve(store, target, tid)
+    path = os.path.realpath(path)                            # ...where a link points is what he is asked about and what is kept, never the link
     if not is_checkout(path):
         from .agenttools import echo, refusal
         raise ValueError(refusal(f'{echo(path)} is not a git checkout', 'pick the folder that holds .git', see=('find_repos', 'lists them')))

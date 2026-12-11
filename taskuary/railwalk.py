@@ -103,10 +103,11 @@ def _known(store) -> list:
     the newer of the two, however much has been written since. A close answers off it (leave) - the row it closed taken out - and the
     page reads the rail behind the answer (MARK DONE TOOK ~45 S, the owner, 2026-11-09: a press built the whole rail twice, before
     and after its own close, each one 20-60 s on a busy home - the next task drew a minute after the press)."""
-    hand = list(_HAND['rows']) if _HAND.get('store') is store and time.time() - _HAND['at'] < KNOWN_FOR else None
-    cached, at = funnel.cached_pile(store), funnel.cached_at(store)
-    if cached and (hand is None or at >= _HAND['at']): return list(cached['items'])
-    if hand is not None: return hand
+    # ...THE NEWER OF THE TWO by when each was taken, the build by when it began (_in_hand's own test) - never by the pile's cache, which
+    # a write empties: a line held before triage finished a chat line won over the rail built since, the page drew the line at its
+    # arrival place, and Next opened the batch below it - the line passed over (the owner, 2026-12-11: "fyi skipped first one??")
+    if _HAND.get('store') is store and time.time() - _HAND['at'] < KNOWN_FOR and funnel.began(store) <= _HAND['held']:
+        return list(_HAND['rows'])
     # ...and the rail last built, emptied from the cache by a write since: a busy agent writes every few seconds, so the cache was empty
     # at almost every press and Mark done waited out a whole build behind the Advisor's and the tabs' (67 s, 2026-11-09)
     last = funnel.known(store)

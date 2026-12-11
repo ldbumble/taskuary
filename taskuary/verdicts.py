@@ -712,6 +712,22 @@ def _post_with_closeout(store, closeout: dict, reply: dict, text: str, actor: st
 
 
 # ...ONE OF A BULK CARD'S ROWS (bulkcard.run): its agent hears the whole run once, at its end - never once a row
+def settle(store, rid, status, final, by, note=None, **kw) -> bool:
+    """A CARD SETTLED BY NO PRESS ON IT - set aside, replaced, taken back, ended upstream, its task closed or folded away - BY THE PRESS'S OWN
+    RULE (_pressed), in one write: its review decided (store.decide_review, as given), the call held at it answered with why, and where none
+    waits its row reads answered. Nobody is woken: what came of it is its card's event, heard with its agent's next turn. -> was it decided."""
+    from . import card, cardrow, presswait, proposals
+    with store.one_write():
+        if not store.decide_review(rid, status, final, by, note, **kw): return False
+        if not (tid := (rv := store.get_review(rid) or {}).get('TaskId')): return True
+        # ...a hook's held step waits on its card's token, which only a release ends (presswait.wait: a close, a fold or an upstream end left
+        # it waiting at a decided card for good); an agent's own call reads the store as it stands (presswait.hold)
+        why = proposals.passed_why(store, rv) if proposals.passed(rv) or card.closed_with(rv) else note
+        presswait.release(proposals._draft(rv).get('wait'), presswait.DISMISSED, why or 'the chat moved past its card')
+        if not presswait.holding(rid, (store, tid)): cardrow.answer(store, tid, rid)
+    return True
+
+
 QUIET = contextvars.ContextVar('verdicts_quiet', default=False)
 
 
@@ -740,7 +756,9 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     tid, rid = rv.get('TaskId'), rv.get('ReviewId')
     with store.one_write():
         # ...DOES A CALL OF ITS AGENT WAIT AT THE CARD AS HE PRESSES: read off its row, in the write that settles it (cardrow.answer, below)
-        held = bool(tid and rid) and presswait.holding(rid, (store, tid))
+        # ...ITS ROW READ ONCE for the press (design-gaps 3: five reads of it a press): who waits at it, and the write that answers it
+        crow = cardrow.row(store, tid, rid) if tid and rid else None
+        held = crow is not None and presswait.holding(rid, (store, tid), crow)
         was = workstreams.moved_by(store, rv, a[2] if len(a) > 2 else kw.get('actor', 'owner')) if verb_in in ('approve', 'edit') else None
         out = _decide(store, rv, verb_in, *a, **kw)
         if was is not None and not out.get('ok') and out.get('delivery') not in ('failed', 'unknown', 'sent'): workstreams.set_task(store, int(rv['TaskId']), was, 'taskuary')
@@ -761,7 +779,7 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         # ...and a card settled with no call at it - pressed and gone or failed, his no - reads answered from this write on: the wake below is its
         # once. One a call waits at is written by that call as it leaves with what came of it (presswait), a command his press started run to its end
         now = store.get_review(rid) if tid and rid and not held else None
-        if now and (now.get('Status') not in ('pending', 'held') or card.press_failed(now)): cardrow.answer(store, tid, rid)
+        if now and (now.get('Status') not in ('pending', 'held') or card.press_failed(now)): cardrow.answer(store, tid, rid, crow)
     # ...and what his edit or his no on words in his voice says about him is learned, as every verdict of his is (learning.from_card) - read once
     # his press is in
     if out.get('ok') and verb_in in ('approve', 'edit', 'reject') and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner' and rv.get('ReviewId'):

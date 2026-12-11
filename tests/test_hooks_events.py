@@ -193,6 +193,10 @@ class AQuestionInProseIsNoRequest(Base):
         self.fire('Stop', last_assistant_message='Two ways to refund this. Should it go to the card or the bank?')
         self.assertEqual((self.read, self.state()['requests']), ([], []))
 
+    def test_the_question_a_session_with_no_question_tool_asked_with_its_marker_still_stands(self):
+        t = self.session(argv=('codex',)); t.cli, t.mode = 'codex', 'look'
+        self.fire('Stop', cli='codex', last_assistant_message='Need a pick. [[TASKUARY-ASK]] Which account? | Card | Bank')
+        self.assertEqual([(r['source'], r['text']) for r in self.state()['requests']], [('hook', 'Which account?')])
 
     def test_a_session_with_ask_owner_asks_by_it_alone_never_by_a_marker_read_off_its_words(self):
         """The owner's live app, 2026-12-01 ("same thing twice"): a Codex with ask_owner was told the marker too, asked by both, and its Stop

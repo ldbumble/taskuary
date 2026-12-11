@@ -250,9 +250,9 @@ def test_what_a_pressed_card_did_is_said_in_words_and_a_post_for_the_browser_nev
     anything was posted, and a LinkedIn post's answer carried the connector's raw row dict. What came of a press is said as it is, in words."""
     s = store(); tid = task(s)
     post = {'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'}
-    for result in ({'browser': True}, {'headline': '1 row', 'output': json.dumps([{'url': 'https://social.example/p/1', 'id': 'urn:1'}])}):
+    for result in ({}, {'headline': '1 row', 'output': json.dumps([{'url': 'https://social.example/p/1', 'id': 'urn:1'}])}):
         rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
-        s.decide_review(rid, 'approved', json.dumps({**post, 'result': result}), 'owner')
+        s.decide_review(rid, 'approved', json.dumps({**post, 'result': result}), 'owner', post=None if result else 'handing')
     told = events.render(events.pending(s, tid), fresh=True)
     assert "Nothing is posted until the site's own Post goes" in told and "{'browser': True}" not in told, told
     assert 'https://social.example/p/1' in told and "'headline'" not in told and 'urn:1' not in told, told

@@ -67,6 +67,29 @@ def ended(s, tid):
     return out
 
 
+@pytest.mark.parametrize('close', [False, True])
+def test_asked_ahead_the_ending_writes_what_the_serial_ending_wrote(close, monkeypatch, tmp_path):
+    monkeypatch.setattr(skills, 'folder', lambda: tmp_path / 'skills')
+    monkeypatch.setattr(handbook, 'enabled', lambda store: True)
+    monkeypatch.setattr(handbook, 'from_stranger', lambda store, tid: False)
+    runs = {}
+    for how in ('serial', 'ahead'):
+        s, tid = world(); brain = Brain()
+        with mock.patch('taskuary.terminal.transcript_for', return_value=(SESSION, 'coding', f'sid-{how}')), \
+             mock.patch('taskuary.terminal.close', return_value=True), \
+             mock.patch('taskuary.llm.build_llm', return_value=brain), \
+             mock.patch.object(wrapup, '_ask_ahead', (lambda store, qs: {}) if how == 'serial' else wrapup._ask_ahead):
+            t = time.perf_counter(); out = wrapup.wrap(s, tid, close=close, actor='owner', no_reply=True); took = time.perf_counter() - t
+        wrapup.forget(tid)
+        runs[how] = (ended(s, tid), sorted(brain.asked), {k: v for k, v in out.items() if k != 'artifacts'}, took, brain.most)
+    (a, qa, oa, _, _), (b, qb, ob, _, most) = runs['serial'], runs['ahead']
+    assert b == a, {k: (a[k], b[k]) for k in a if a[k] != b.get(k)}
+    # ...no ending asks whether the job was a skill: the agent that did it offers one itself, as a card (the owner, 2026-11-26)
+    assert qb == qa and len(qa) == 2, 'the brain was asked the same questions'
+    assert ob == oa
+    written = json.dumps(a)
+    assert 'Card charges map to vendor 87' in written and 'save_skill' not in written and 'AGENT REPORT' in written, 'every answer was applied'
+    assert 2 <= most <= 3, f'asked at once: {most} questions were in flight together'  # a count, not a clock: CI runners are too noisy to time
 
 
 def test_a_question_whose_inputs_moved_is_asked_again_at_its_place(monkeypatch, tmp_path):

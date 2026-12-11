@@ -747,6 +747,43 @@ class TerminalTests(unittest.TestCase):
         mine = outputs.folder(tid) / 'header.png'
         self.assertIn(str(mine), got['i']); self.assertNotIn(str(shot), got['i']); self.assertEqual(mine.read_bytes(), b'\x89PNG-header')
 
+    def test_wrapping_up_reads_the_screen_then_closes_everything(self):
+        """"Done - wrap it up" asks the agent NOTHING. It takes the transcript that is already on
+        screen, ends the session, has the main AI write the report from it, and leaves the reply
+        drafted for approval. Nothing typed at the agent, nothing left running."""
+        tid = c.post('/api/tasks', json={'Title': 'lookJobCode 325', 'Kind': 'coding'}).json()['taskId']
+        server.store.add_message({'TaskId': tid, 'ExternalId': 'graph:CCC', 'Channel': 'email',
+                                  'SourceName': 'me@corp.com', 'FromEmail': 'john@corp.com',
+                                  'BodyText': 'all CNA should be restricted', 'Status': 'routed'})
+        t = terminal.Term(ECHO, os.getcwd(), 'test')
+        t.task_id, t.agent = tid, 'coding'
+        terminal.SESSIONS[t.sid] = t
+        self.assertTrue(_wait(lambda: 'hello-from-pty' in t.scrollback()))     # something on screen to harvest
+        self.assertTrue(_wait(lambda: not t.alive))     # the CLI exited by itself - wrap-up must still work
+        typed = []
+        t.write = typed.append
+        report = '{"determination": "325 was Y/Y", "actions": "flipped it to N/N", "summary": "no mailbox now"}'
+        try:
+            # the handbook is OFF for this one. It is on by default now and asks the transcript
+            # its own question during wrap (wrapup.wrap -> handbook.learn_from_session), which
+            # would eat one of the two brains below and leave the reply undrafted. What wrap does
+            # with the handbook is tests/test_handbook.py's subject, not this test's.
+            with mock.patch('taskuary.handbook.enabled', return_value=False),                  mock.patch('taskuary.llm.build_llm', side_effect=[lambda s, u, **kw: report,
+                                                                   lambda s, u, **kw: 'Done - 325 no longer gets a mailbox.']):
+                out = c.post(f'/api/terminals/{t.sid}/wrap', json={'task_id': tid}).json()
+            self.assertEqual(out['wrap'], 'done')
+            self.assertIn('flipped it to N/N', out['report'])
+            self.assertEqual(typed, [])                                        # the agent was never asked
+            self.assertNotIn(t.sid, [x['sid'] for x in terminal.listing()])     # session gone
+            pend = [r for r in server.store.list_reviews('pending') if r['TaskId'] == tid]
+            # the sender is still owed the answer - the agent's to write and its card to raise, never a second voice's (2026-11-10) nor an
+            # empty card of Taskuary's own (2026-11-27)
+            self.assertEqual(pend, [])
+            self.assertEqual(server.store.get_task(tid)['Status'], 'waiting')  # the reply owed is what it waits on
+            self.assertNotIn('stay:open', server.store.get_task(tid).get('Tags') or '')   # ...because the owner's mark came off (2026-09-07)
+            self.assertTrue(any('flipped it to N/N' in cm['Body'] for cm in server.store.list_comments(tid)))
+        finally:
+            terminal.close(t.sid)
 
     def test_pausing_keeps_what_it_found_and_hands_it_to_the_next_session(self):
         """Killing a session threw away everything it had worked out. Pausing writes the handover
@@ -921,6 +958,86 @@ class TerminalTests(unittest.TestCase):
         finally:
             terminal.close(t.sid)
 
+    def test_end_to_end_a_real_tui_gets_the_prompt_submitted_and_the_report_is_real(self):
+        """The whole lifecycle against a REAL pty running a TUI that only works on a full line:
+        seed it, and the work only happens if Enter actually went in. Then the wrap-up has to
+        write the report from what the TUI said - not from its spinner."""
+        fake = str(Path(__file__).parent / 'fake_tui.py')
+        server.store.upsert_agent('faketui', 'coding', 'cli', json.dumps({'cmd': sys.executable, 'args': [fake]}))
+        # fake_tui reads stdin in CANONICAL mode: macOS caps a line at 1024 bytes and drops the
+        # overflow at the tty layer. Real TUIs are raw-mode (no cap) - so trim what only bloats
+        # this test's prompt, and assert it fits, or the failure mode is invisible.
+        saved = {n: server.store.get_doc(n) for n in ('agent', 'coding', 'soul', 'learned')}   # AGENT.md rides in the seed too (PW-182)
+        for n in saved: server.store.save_doc(n, '', 'test')
+        # ...and the wall, the owner's standing notes, the semantic layer, and the CONTEXT FILE
+        # line below. Every one of them is real prompt content that grows with whatever other
+        # tests left in the shared store, and this test measures the SEED - so it owns every
+        # input to it.
+        server.store._exec('DELETE FROM boardnote')
+        server.store._exec('DELETE FROM lore')          # ...and the hub: another test's entry rides into the seed
+        server.store._exec('DELETE FROM metric')
+        self.addCleanup(lambda: [server.store.save_doc(n, v or '', 'test') for n, v in saved.items()])
+        # the sender is a colleague on the owner's domain: an unvouched one is a stranger's, whose seed is longer and points at a file
+        was = server.store.get_setting('owner_email'); server.store.set_setting('owner_email', 'alex@northwind.example', 'test')
+        self.addCleanup(lambda: server.store.set_setting('owner_email', was or '', 'test'))
+        tid = c.post('/api/tasks', json={'Title': 'payroll adjustments post to the wrong month',
+                                         'Kind': 'coding'}).json()['taskId']
+        server.store.add_message({'TaskId': tid, 'ExternalId': 'graph:E2E', 'Channel': 'email',
+                                  'FromName': 'Dana Reyes', 'FromEmail': 'dreyes@northwind.example',
+                                  'Subject': 'Payroll File Imports', 'SentAt': '2026-08-19 15:03',
+                                  'BodyText': 'files with adjustments import in the wrong month'})
+        # the context file is the last variable input, and the one that bit: it is written only
+        # when there IS a sender history or a past task to write about, so this measured 921
+        # characters alone and 1111 in a full run, where forty other tests have filled the store
+        # and its temp-dir path joins the prompt. Its LENGTH is a property of the machine's temp
+        # directory, not of the prompt, so it is not what this budget is about.
+        # the browser line rides only on a machine with agent-browser installed, so it is the machine's, not the prompt's, too
+        # ...and the fence and tick lines every seed carries (the owner, 2026-11-23: no rule blocks, so they ride on their own): the same
+        # words on every seed, and this test is about a whole line reaching the TUI, not about them - nor about AGENTS.md, the owner's own
+        # file read at every turn (selfclose.guidance), whose length is his
+        # ...nor about his SKILLS by name (skills.brief): his own library - on CI another test's starter skills rode in (1,245, 2026-11-29)
+        with mock.patch('taskuary.context.write', return_value=None), mock.patch('taskuary.browserview.hint', return_value=''), \
+                mock.patch.object(terminal, 'FENCE_LINE', ''), mock.patch.object(terminal, 'TICK_LINE', ''), \
+                mock.patch('taskuary.selfclose.guidance', return_value=''), mock.patch('taskuary.skills.brief', return_value=''):
+            seed = terminal.seed_text(server.store, tid)
+        # Back to 1000. Switching the handbook on briefly pushed this to 1100 by adding a line
+        # about how to write an entry - and a longer seed takes longer to type into a real TUI,
+        # which is what turned this end-to-end test red on CI while passing locally. The rule
+        # moved to CODING.md instead of the ceiling moving: "belongs in a document" was already
+        # the right answer, written in this comment, one line above where it was ignored.
+        self.assertLess(len(seed), 1000, seed)
+        ses = c.post('/api/terminals', json={'agent': 'faketui', 'task_id': tid, 'seed': True,
+                                             'cwd': os.getcwd()}).json()
+        t = terminal.get(ses['sid'])
+        try:
+            # the TUI echoes the ask only when a whole line arrives, so this passing IS the proof
+            # that the prompt was submitted and not just typed into the box
+            # A loaded macOS runner can spend most of the first 40 seconds proving the canonical
+            # PTY accepted the prompt (the failure transcript had already reached "Working…" at
+            # the cutoff). The seed path deliberately owns a longer retry window, so this test
+            # must allow the work line to arrive instead of racing that recovery machinery.
+            self.assertTrue(_wait(lambda: 'run_pto_intacct.py' in terminal.plain(t.scrollback()), 75),
+                            terminal.plain(t.scrollback())[-400:])
+            self.assertIn('Payroll File Imports', terminal.plain(t.scrollback()))   # the mail rode in
+            got = terminal.harvest(t)
+            self.assertIn('wrong month', got)
+            self.assertIn('run_pto_intacct.py', got)
+            self.assertNotIn('Levitating', got)                       # spinner frames stay out
+            self.assertNotIn('esc to interrupt', got)
+            seen = []                       # the wrap calls the AI twice: report, then reply draft
+            def fake_llm(system, user, **kw):
+                seen.append(user)
+                return '{"determination": "adjustment rows took the first line date", "actions": "fixed the batch date", "summary": "posts to the right month now"}'
+            with mock.patch('taskuary.llm.build_llm', return_value=fake_llm):
+                out = c.post(f'/api/terminals/{t.sid}/wrap', json={'task_id': tid, 'close': True}).json()
+            self.assertIn('fixed the batch date', out['report'])
+            self.assertIn('run_pto_intacct.py', seen[0])               # the AI read the real transcript
+            self.assertNotIn('Levitating', seen[0])
+            self.assertNotIn('esc to interrupt', seen[0])
+            # ...and not the prompt WE typed in, echoed back by the pty as if the agent said it
+            self.assertNotIn('taskuary --help', seen[0])
+        finally:
+            terminal.close(ses['sid'])
 
 
     @_owner
@@ -1154,6 +1271,26 @@ class DurableWrapTests(unittest.TestCase):
         finally:
             terminal.SESSIONS.pop(t.sid, None)
 
+    def test_the_transcript_outlives_the_pty_and_the_task_can_still_be_wrapped(self):
+        tid = self._task()
+        t = terminal.Term(ECHO, os.getcwd(), 'coding', tid, 'coding', store=server.store)
+        terminal.SESSIONS[t.sid] = t
+        self.assertTrue(_wait(lambda: not t.alive))                     # it exited by itself
+        self.assertTrue(_wait(lambda: server.store.last_transcript(tid) is not None))
+        self.assertIn('hello-from-pty', server.store.last_transcript(tid)['Text'])
+        # now the session is gone entirely, as the reaper would leave it
+        terminal.SESSIONS.pop(t.sid, None)
+        self.assertIsNone(terminal.session_for(tid))
+        text, agent, sid = terminal.transcript_for(server.store, tid)
+        self.assertIn('hello-from-pty', text)
+        self.assertEqual((agent, sid), ('coding', t.sid))
+        # ...and the buttons still have somewhere to point
+        self.assertTrue(c.get(f'/api/tasks/{tid}').json()['transcript'])
+        with mock.patch('taskuary.llm.build_llm', return_value=None):   # no AI: says so - the screen is never the summary (TQ-1112 shape)
+            out = c.post(f'/api/tasks/{tid}/wrap', json={'close': True})
+        self.assertEqual(out.status_code, 200)
+        self.assertIn('No summary could be written', out.json()['report'])
+        self.assertIn('hello-from-pty', server.store.last_transcript(tid)['Text'], 'the transcript itself is kept')
 
     def test_pause_works_off_a_dead_session_too(self):
         tid = self._task('paused after exit')

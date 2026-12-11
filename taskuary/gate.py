@@ -61,22 +61,32 @@ def press_state(text) -> str | None:
 
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
 def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', about: str = '', argv: list = None,
-          paths: list = None, run: bool = False, brain=None, write: bool = False, replaces: bool = False, waits: bool = False) -> dict:
+          paths: list = None, run: bool = False, brain=None, write: bool = False, replaces: bool = False, waits: bool = False, steps: tuple = None) -> dict:
     """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason. Every road calls this:
       - before a shell line runs (a hook, ACP, the API agent): what it does by the shell's grammar - a step out of this computer, a delete
         outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line);
       - `run`: where an `agent-browser` / `agent-desktop` command runs (the launcher, the API agent's browser): its press, judged on the page
-        or the app it lands on - never before, when the line's earlier commands have not yet moved the page."""
-    from . import agentdesktop, browsergate, readgate, shellgate
+        or the app it lands on - never before, when the line's earlier commands have not yet moved the page.
+    `steps`: the call as a road already read it (judged) - never read twice."""
+    from . import agentdesktop, browsergate, shellgate
     if run:
         if browsergate.names(cmd, agentdesktop.EXE): return agentdesktop.check(store, tid, sid, cmd, brain)
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
-    if cmd and (no := browsergate.devtools(cmd)): return deny(no)
+    no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces)
+    if no: return deny(no)
+    if pp.decide([*reads, *out_, *acts])[0] == pp.RUN: return shellgate.walled(store, tid, cmd, cwd)
+    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits, steps=acts)
+
+
+def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False) -> tuple:
+    """THE GATE'S SEQUENCE, WRITTEN ONCE - every road's call is read by it, once: (no, reads, outside, acts). `no`: why it never runs (the
+    browser's own debugging door, a path behind the wall) - else what it reads outside the task's folders, what it asks to run outside its
+    sandbox, and its steps by the shell's grammar. Whether those wait for his press is presspolicy's to say (check; the ACP answer)."""
+    from . import browsergate, readgate, shellgate
+    if cmd and (no := browsergate.devtools(cmd)): return no, [], [], []
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
-    if never: return deny(wall(never, instead(never)))
-    reads = [*reads, *outside(tid, cmd, cwd)]
-    if pp.decide([*reads, *(shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else [])])[0] == pp.RUN: return shellgate.walled(store, tid, cmd, cwd)
-    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=reads, argv=argv, waits=waits)
+    if never: return wall(never, instead(never)), [], [], []
+    return '', reads, outside(tid, cmd, cwd), shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else []
 
 
 # ── A COMMAND ITS SANDBOX REFUSED (agents.sandbox_fact: no network, no port, none of his sign-in - read off the sandbox's own error codes) is
@@ -318,17 +328,15 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if t['server']:
         raw = _raw(tc)
         return _mcp(store, ctx.get('cli') or '', t['server'], t['tool'], ctx.get('task_id'), raw.get('arguments') if 'arguments' in raw else raw)
-    from . import browsergate, readgate, shellgate
+    from . import readgate, shellgate
     raw = _raw(tc)
     cwd, tid = str(raw.get('cwd') or ctx.get('cwd') or ''), ctx.get('task_id')
     paths, w = _paths(tc, cwd), _writes(tc)
     over = w and t['name'] in readgate.WHOLE_TOOLS           # ...a file written whole: one of his already there is written over
     if not t['command'] and paths is None: return ALLOWED, ''          # ...a press in the browser or on the desktop is held where it runs
-    if t['command'] and (no := browsergate.devtools(t['command'])): return REFUSED, no
-    reads, never = readgate.judge(store, tid, paths, cwd, w, replaces=over) if paths is not None else readgate.of_command(store, tid, t['command'], cwd)
-    if never: return REFUSED, wall(never, instead(never))
-    out_ = outside(tid, t['command'], cwd)
-    todo = pp.held((shellgate.acts(t['command'], cwd, shellgate.began(store, tid)) if t['command'] else []) + reads + out_)
+    no, reads, out_, acts = steps = judged(store, tid, t['command'], cwd, paths, w, over)
+    if no: return REFUSED, no
+    todo = pp.held(acts + reads + out_)
     if not todo: return did(shellgate.walled(store, tid, t['command'], cwd)) if store is not None and str(tid or '').isdigit() else (ALLOWED, '')
     if store is None or not str(tid or '').isdigit():
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
@@ -336,7 +344,7 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     how, said = pp.answer(store, int(tid), todo, cwd)
     if how == 'dismissed': return REFUSED, said
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
-                paths=paths, write=w, replaces=over,
+                paths=paths, write=w, replaces=over, steps=steps,
                 # ...one its sandbox refused is run by Taskuary at his press (serve.run - a server kept up), never let back into the sandbox's
                 # own run: the call waits at the card it raised, and hears what came of it (answerer: _settled)
                 waits=bool(ctx.get('waits')) and not out_)

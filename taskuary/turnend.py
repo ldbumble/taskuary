@@ -10,30 +10,46 @@ STOPPED_AT: dict = {}      # task id -> when his Stop was heard on the turn at w
 _STOP_LOCK = threading.Lock()
 
 
-def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *, none_said: str = '', answer: bool = False, t0: float = None, wire: str = '') -> dict:
+def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *, worded: bool = False,
+         none_said: str = '', closing=None, answer: bool = False, t0: float = None, wire: str = '') -> dict:
     """File one turn's end on task `tid` - the same rows whatever `road` ('api', 'acp', 'hook') ran it. THE AGENT'S OWN LOOP RAN THE TURN (the
-    owner, 2026-12-09): it ended when its model stopped, its last words are its answer, and nothing here reads them for a question, reads its
-    browser for a sign-in, or starts another turn - what it asks of him it asked by a call (ask_owner, hand_over, a card). `none_said`: its
-    words where it said none; `answer`: its words are filed as the task's answer (a chat's - a coding road's are its record); `wire`: the wire
-    it ran on where `road` names its kind of session (a chat's 'api' on ACP or a kept CLI: ran_on).
-    -> {end: needs_him|done, filed, cards, reply}: needs_him where a card waits on him - a fact - else done."""
-    from . import card, chatlog, general, selfclose, workerstate as ws
-    reply = selfclose.for_screen(reply) or none_said
+    owner, 2026-12-09): it ended when its model stopped, its last words are its answer, and nothing here reads whether its job is met or
+    starts another turn. `worded`: it asks with the marker; `none_said`: its words where it said none;
+    `closing`: its close marker's sentence; `answer`: its words are filed as the task's answer (a chat's - a coding road's are its record);
+    `wire`: the wire it ran on where `road` names its kind of session (a chat's 'api' on ACP or a kept CLI: ran_on).
+    -> {end: needs_him|done, filed, cards, reply}: needs_him where a question, a sign-in or a card waits on him - a fact - else done."""
+    from . import browserview, card, chatlog, general, selfclose, workerstate as ws
+    reply = selfclose.without_summary(reply).strip() or none_said
+    reply, asks = selfclose.asked_inline(reply) if worded else (reply, [])
+    reply = selfclose.unmark(reply) or closing or ''
     # ...ITS END AND ITS WORDS ARE ONE FILING (chatlog.ending): the chat is not at rest between the two, so its turn is never closed without them
     with chatlog.ending(store, tid):
-        try: ws.record(store, tid, sid, 'turn_end', text=reply[:4000], source=road)
+        try:
+            ws.record(store, tid, sid, 'turn_end', text=reply[:4000], source=road, asks=bool(asks))
+            # ...each question one group, a button each for the choices it offered (walk 13): his press is his answer as his next line
+            g = ws.group_key(f'{sid}:' + '|'.join(q for q, _ in asks)) if len(asks) > 1 else None
+            for i, (q, c) in enumerate(asks, 1):
+                ws.record(store, tid, sid, 'input_needed', request_id=ws.question_id(g, i) if g else ws.request_id_for(q), text=q, choices=c, source=road)
         except Exception as e: logger.debug(f'task {tid}: the turn end was not recorded - {e}')
+        # ...AND ONE IT ONLY SAID IN WORDS (the owner, 2026-11-05): a page left asking for a password raises the ask - the vault's sign-in, else the page
+        signing = False
+        if not asks:
+            try: signing = browserview.left_on_signin(store, tid, sid)
+            except Exception as e: logger.debug(f'task {tid}: the browser could not be read for a sign-in - {e}')
+        if signing:
+            try: browserview.hand_over(store, tid, '', '', sid, sign_in=True, ended=True)
+            except Exception as e: logger.warning(f'task {tid}: the sign-in it left was not raised - {e}')
         rid = general.file_answer(store, tid, reply) if answer else None
         cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     ran_on(store, tid, sid, wire or road)
-    return {'end': 'needs_him' if cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
+    return {'end': 'needs_him' if asks or signing or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
 
 
 def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:
     "The files the turn filed as answer `rid` wrote, kept as it left them; the tasks sharing them told; its steps kept under it."
     from . import outputs, sessionrecord, sharedfiles
-    try: made = outputs.keep_turn(tid, rid, t0)
+    try: made = outputs.keep_turn(store, tid, rid, t0)
     except Exception as e: made = logger.debug(f'task {tid}: the files of this turn were not kept with it - {e}') or []
     try: sharedfiles.turn_ended(store, tid, trace, t0, made)
     except Exception as e: logger.warning(f'task {tid}: the tasks sharing its files were not told of its changes - {e}')

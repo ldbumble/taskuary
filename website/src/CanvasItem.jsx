@@ -11,7 +11,6 @@ import TaskPage from "./TaskPage.jsx";
 import ActionRow from "./ActionRow.jsx";
 import { adviceShown, stripWord } from "./advice.js";
 import { TableVerbs, useHost, useVerbs } from "./actionRow.js";
-import { useBeat } from "./pressResult.js";
 import { rowWhy } from "./railStatus.js";
 import { hint as btnHint, label as btnLabel } from "./buttons.js";
 
@@ -73,7 +72,7 @@ function useHeldHeight(box, key) {
 // arrow - full screen, and still never a resize: the box it pins is measured in place, the same width and height.
 export const phoneItemHeight = (innerHeight) => Math.max(420, Math.round((innerHeight || 0) - 16));
 
-export default function CanvasItem({ card, height, expanded, onExpand, onNext, busy, onFold, onWalkLeave, onLeave, onStay, onListChanged, onChanged, onOpenTask, onReminded, phone = false, lit = null, advice = null }) {
+export default function CanvasItem({ card, height, expanded, onExpand, onNext, busy, nextOff = busy, onFold, onWalkLeave, onLeave, onStay, onListChanged, onChanged, onOpenTask, onReminded, phone = false, lit = null, advice = null }) {
   // a task opened "and start it" or "with this dialog up" (TaskHubPage.openTask): once, then it is spent
   const [auto, setAuto] = useState(card.autostart ? { taskId: card.tid, ...card.autostart } : null);
   const [act, setAct] = useState(card.act ? { taskId: card.tid, act: card.act } : null);
@@ -102,10 +101,9 @@ export default function CanvasItem({ card, height, expanded, onExpand, onNext, b
   const held = useHeldHeight(box, card.key);
   // NEXT, in the row: the walk's ONE button on a task (the owner, 2026-09-29), the same handler as the button it replaces
   useHost(phone);
-  // ...greyed from a press until its move lands (the owner, 2026-11-03: one move at a time - ten fast clicks are one move, not a queue)
-  // ...greyed through a press's beat too (pressResult): what the press did is on its button, and the walk moves only after it
-  const beat = useBeat();
-  useVerbs("next", [{ id: "next", group: "next", label: btnLabel("next"), disabled: !!busy || beat, run: () => onNext(), title: btnHint("next") }]);
+  // ...lit through a walk move that is out: a press then is queued and sent after it, never refused (`nextOff`, the owner 2026-12-10:
+  // "everything has to feel snappy and instant") - greyed only while the Assistant's own turn is at work
+  useVerbs("next", [{ id: "next", group: "next", label: btnLabel("next"), disabled: !!nextOff, run: () => onNext(), title: btnHint("next") }]);
   // A NARROW WINDOW'S ROW FILLS THE CANVAS'S ONE PICK (`advice`, AssistantView): the task's own recommended move - the field its task and
   // its rail item are served with (the owner, 2026-11-09: "the agents while running should recommend actions, no assistant") - and on an
   // idea row the Advisor's decision. It read /api/advice for itself here, a second ask for a second answer; nothing is asked now

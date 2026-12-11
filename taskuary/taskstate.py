@@ -84,12 +84,12 @@ def asking(store, task: dict, session=None) -> dict | None:
     from . import acpcoding, browsergate, general
     tid = task['TaskId']
     # ...a chat's live run that asks nothing of its own leaves the question its task still holds standing (open_question); a pane's screen is its own
-    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return browsergate.shown_ask(q)
+    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return browsergate.shown_ask(q, (store, tid))
     rests =general.handles(task) or acpcoding.idled(tid, store)
     # ...a task he closed asks nothing (walk 5, 2026-11-22: "Answer the agent's question..." stood in the box of a task he had marked done) - his
     # typing reopens it, as a new line
     if task.get('Status') in ('done', 'dropped'): return None
-    return browsergate.shown_ask({**q, 'resting': True}) if rests and (q := open_question(store, tid)) else None
+    return browsergate.shown_ask({**q, 'resting': True}, (store, tid)) if rests and (q := open_question(store, tid)) else None
 
 
 def browser_acts(store, tid: int) -> list:
@@ -132,7 +132,7 @@ def _standing(store, tid, key: str = None) -> dict:
     out['watch'] = watch.line(store, t)          # ...what a watch on it waits for, whoever's move it is now
     cb, w = checkback.of_task(t), waiton.on_them(store, t)
     out.update(next=cb['at'] if cb else None, them=w, check=cb)
-    if (key or TaskState(store, tid=int(tid)).base) == 'working': return {**out, 'waits_on': 'agent'}
+    if (key or TaskState(store, tid=int(tid)).base) == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his to press as well (card.waiting keeps only those) - never "agent done" over it (walk 28)
     mine = [c for c in card.waiting(store, tid) if c['state'] in ('pending', 'failed')]         # ...by its state alone: one with no words of its own waits all the same
@@ -457,6 +457,14 @@ def state(store, t: dict, session=None, queued=None) -> str:
 # with the three readings the page laid over them: a chat task's waiting move is its agent's (chat_ready, chat_done - the owner, 2026-11-05
 # and 11-06), a reply owed that nothing has written yet (owed - 2026-10-27), and a start that failed (start_failed - 2026-11-06).
 CHAT_READY, CHAT_DONE = ('blocked', 'approve'), ('agentdone', 'wrapup', 'chat_done')
+def retrying(store, tid) -> bool:
+    """Is a turn Taskuary tries again by itself queued on this task (general.queue_retry)? Then it is the app's move, never his: every surface
+    reads "trying again" - the header did while the rail read "Failed" and "waiting on you" (the walk, 2026-11-22)."""
+    from .general import SETUP_TURN, at_work
+    q = store.get_dispatch(int(tid)) if tid and hasattr(store, 'get_dispatch') else None
+    return bool(q and q.get('Turn') == SETUP_TURN and q.get('State') == 'retrying' and not at_work(store, int(tid)))
+
+
 RUNNING = 'running a command'
 def ran_on(tid) -> dict | None:
     "The command his press started for task `tid` that still runs (serve.running) - None where none does, or where it cannot be read."
@@ -591,6 +599,9 @@ def _status(store, t: dict, k: str, queued) -> dict:
     from .general import handles, is_dock
     words = lambda x: {'key': x, 'word': lanes.word(x), 'hint': lanes.hint(x), 'mark': lanes.MARK.get(x, '')}
     if k == 'queued' and str((queued or {}).get('State') or (queued or {}).get('state') or '') == 'failed': return {**words('start_failed'), 'spins': False}
+    # ...AND A TURN TASKUARY TRIES AGAIN BY ITSELF IS ITS OWN, NEVER HIS (the judge's look, 2026-11-20: "agent waiting on you" over a turn the queue
+    # was about to try again): while the try is queued (general.queue_retry) the task reads trying again
+    if k not in ('working', 'approve') and retrying(store, t['TaskId']): return {**words('retrying'), 'spins': False}
     # ...A REPLY OWED THAT NOBODY IS WRITING is the task's own fact (triage's mark, ingest.REPLY_TAG), on a task still his: never a card
     # with no words filed to say so (the walk, 2026-12-10: it stood beside the agent's own card, "reply owed" over a reply ready to send)
     if owed(t, k): return {**words('owed'), 'spins': False}

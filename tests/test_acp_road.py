@@ -1154,3 +1154,31 @@ def test_a_bash_script_runs_free_only_if_every_command_in_it_does():
 def test_a_write_out_of_the_sandbox_is_still_his_card(cmd):
     got, cards, *_ = _walled(cmd)
     assert got[0] != gate.ALLOWED, (cmd, got)
+
+
+def test_a_held_call_is_read_by_the_gates_sequence_once():
+    """The gate's sequence (the debugging door, the read wall, outside the sandbox, the shell's grammar) was written twice: the ACP answer
+    read the call, then handed it to gate.check, which read all of it again. One function (gate.judged), run once per call, on both roads."""
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    seen, real = [], gate.judged
+    def judged(*a, **k): seen.append(a[2]); return real(*a, **k)
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(gate, 'judged', judged):
+        tc = {'toolCallId': 'c1', 'kind': 'execute', 'title': 'git push origin main', 'rawInput': {'command': 'git push origin main', 'cwd': HERE}}
+        answer, why = gate.tool_call(tc, {'store': s, 'task_id': tid, 'cli': 'claude', 'cwd': HERE, 'sid': 'sid1'})
+        assert answer == gate.HELD and 'push' in why, (answer, why)
+        assert seen == ['git push origin main'], seen
+        assert gate.check(s, tid, 'sid1', 'ls') == {} and seen[1:] == ['ls'], 'the hook road reads its call by the same one'
+
+
+def test_a_held_calls_grammar_is_parsed_once():
+    "gate.judged read the line's steps, then shellgate.check parsed the same line again to file its card: the steps read are the steps filed."
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    seen, real = [], shellgate.acts
+    def acts(*a, **k): seen.append(a[0]); return real(*a, **k)
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(shellgate, 'acts', acts):
+        tc = {'toolCallId': 'c1', 'kind': 'execute', 'title': 'git push origin main', 'rawInput': {'command': 'git push origin main', 'cwd': HERE}}
+        assert gate.tool_call(tc, {'store': s, 'task_id': tid, 'cli': 'claude', 'cwd': HERE, 'sid': 'sid1'})[0] == gate.HELD
+        assert seen == ['git push origin main'], seen
+    assert len(s.list_reviews('pending')) == 1, 'and the steps read are the one card filed'

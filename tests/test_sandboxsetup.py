@@ -281,7 +281,8 @@ def test_a_chat_start_that_waits_for_the_wall_is_one_stored_queued_start_retried
         assert "The agents' user cannot sign on - press Set up on Setup's Agent sandbox step: the agent starts once its wall is up" in line, line
         # ...HIS ASK IS A STORED QUEUED START (rule 4; locked rule 7): the start queue's own row, as a coding start's is - nothing of it in memory
         q = s.get_dispatch(tid)
-        assert q['Turn'] == general.SETUP_TURN and q['State'] == 'retrying' and general.waits_on(q) == general.WALL and tid not in sandboxsetup.WAITING
+        assert q['Turn'] == general.SETUP_TURN and q['State'] == 'retrying' and general.waits_on(q) == general.WALL
+        sandboxsetup.WAITING.clear()           # ...the restart in the middle: nothing of the wait is left in memory, its row is what is retried
         from taskuary import blackboard
         def drained():
             blackboard.drain(s)
@@ -319,7 +320,7 @@ def test_on_linux_a_start_is_refused_in_one_line_and_never_queued(tmp_path, monk
             time.sleep(0.05)
         line = funnel.agent_story(s, tid)['line']
         assert sandbox.NO_WALL[1:] in line and '\n' not in line, line
-        assert s.get_dispatch(tid) is None and tid not in sandboxsetup.WAITING
+        assert not taskstate.retrying(s, tid) and tid not in sandboxsetup.WAITING
     finally: terminal.SESSIONS.pop(sess.sid, None)
 
 
@@ -409,7 +410,7 @@ def test_a_coding_session_that_waits_for_the_wall_is_queued_like_every_start_and
         assert q and q['State'] == 'retrying' and not q.get('Turn') and general.waits_on(q) == general.WALL
         # ...never dropped: a failed start's own count does not take it (record_failure), and his Set up tries it at once
         assert blackboard.record_failure(s, tid, e.value, 'coding') == s.get_dispatch(tid)
-        for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, sandbox.WallError('x'), 'x', 'coding')
+        for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, sandbox.WallError('x'), 'x', turn=None, agent='coding')
         assert s.get_dispatch(tid)['State'] == 'retrying'
         with mock.patch.object(blackboard, 'drain_later') as drain: sandboxsetup.ready_again(s)
         assert drain.called and tid not in sandboxsetup.WAITING

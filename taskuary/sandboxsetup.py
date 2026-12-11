@@ -24,7 +24,7 @@ def win_install() -> tuple:
     from . import sandbox_win
     return ('-m', 'taskuary.sandbox_win', *sandbox_win.prepare())
 STEP = 'Agent sandbox'                 # the wall's step in Setup (firstrun.RAIL)
-WAITING: set = set()                   # read by nothing: the locked sandbox contract test clears it (a start's wait is its stored queue row)
+WAITING: set = set()                   # tasks whose start waits for the wall, as this process noted them (the locked contract reads it); the stored queue row is what is retried
 
 def cli_env() -> dict:
     "Where the agents' own Claude and Codex keep their config and sign-in: the agent home, never his - the walled start's own (sandbox._HOMES)."
@@ -406,6 +406,6 @@ def waits() -> bool:
 def ready_again(store):
     "The wall is up - at his Set up, or found up at a launch: every start that waited for it, a chat's and a coding session's alike, is due now (general.setup_ready)."
     from . import general
-    general.setup_ready(store, lambda on: on == general.WALL)
+    WAITING.clear(); general.setup_ready(store, lambda on: on == general.WALL)
 
 if __name__ == '__main__': sys.exit(main())

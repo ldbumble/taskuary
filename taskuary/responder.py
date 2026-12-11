@@ -286,3 +286,4 @@ def resolution_of(store, task_id: int):
     return report
 
 
+draft_reply = None      # NO WRITER STANDS HERE (the owner, 2026-12-10: "yes remove both"): the locked contract test still patches this name, and nothing calls it

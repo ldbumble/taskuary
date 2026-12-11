@@ -82,6 +82,21 @@ def test_withdraw_closes_the_draft_with_why():
     assert s.pending_review(tid) is None and verdicts.withdraw(s, tid, 'again', 'assistant')['ok'] is False
 
 
+def test_withdraw_by_its_marker_and_by_the_cli_door():
+    s = MemoryStore(); tid, _, _, rid = the_owners_day(s)
+    summ = f"[[TASKUARY-SUMMARY]]{json.dumps({'did': 'Withdrew it'})}[[/TASKUARY-SUMMARY]]"
+    answer = f"You're right - that was October.\n[[TASKUARY-WITHDRAW: wrong month]]\n{summ}"
+    with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
+    # ...the marker's own road: his line sets a draft older than it aside as it is heard (proposals.set_aside_drafts) - held off here, so the
+    # marker is what settles it
+    with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer), \
+            mock.patch('taskuary.proposals.set_aside_drafts', return_value=[]):
+        reply = sess.send_prompt('so withdraw it')
+    assert 'TASKUARY-WITHDRAW' not in reply and s.get_review(rid)['DecideNote'] == wrapup.WITHDRAWN + 'wrong month'
+    s2 = MemoryStore(); tid2, _, _, rid2 = the_owners_day(s2)
+    with mock.patch.object(server, 'store', s2), mock.patch.object(server, '_own_task_only'):
+        r = TestClient(server.app).post('/api/agent/withdraw-draft', json={'task_id': tid2, 'why': 'wrong month'})
+    assert r.json() == {'ok': True, 'review_id': rid2}
 
 
 def test_the_cli_and_tools_offer_withdraw():

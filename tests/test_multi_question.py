@@ -44,6 +44,9 @@ class ChatAnswerTests(Base):
         self.assertEqual(ws.split_answers('stream it', qs), {'a': 'stream it', 'b': 'stream it', 'c': 'stream it'})
 
 class RegularAgentTests(unittest.TestCase):
+    def test_every_marker_is_a_question(self):
+        reply = 'Half done.\n[[TASKUARY-ASK]] Which branch? | main | release\n[[TASKUARY-ASK]] Backfill September? | Yes | No'
+        self.assertEqual(selfclose.ask_markers(reply), ('Half done.', [('Which branch?', ['main', 'release']), ('Backfill September?', ['Yes', 'No'])]))
 
     def test_a_general_agent_hears_its_answers_as_one_message(self):
         s = MemoryStore(); tid = Factory(s).task(title='Research vendors')
@@ -67,6 +70,15 @@ class CodexTests(Base):
         super().setUp()
         self.t.argv, self.t.cli, self.t.mode = ['codex'], 'codex', 'look'
 
+    def test_its_last_message_is_read_for_every_question(self):
+        said = 'Found the cap.\n[[TASKUARY-ASK]] Which branch? | main | release\n[[TASKUARY-ASK]] Backfill September? | Yes | No'
+        hooks.receive({'hook_event_name': 'Stop', 'session_id': 'sess-1', 'cwd': CWD, 'last_assistant_message': said}, cli='codex')
+        qs = ws.question_group(self.s, self.t)
+        # ...with the choices it offered, a button each (walk 13: written as prose, nothing to press); its answers still go as words
+        self.assertEqual([(q['text'], q['choices']) for q in qs], [('Which branch?', ['main', 'release']), ('Backfill September?', ['Yes', 'No'])])
+        turn = [e for e in ws.events(self.s, self.tid, 'run1') if e['Kind'] == 'turn_end'][-1]
+        # ...the question stays in its words, as every road files them (turnend.file - selfclose.asked_inline); the marker never reaches the card
+        self.assertEqual(turn['Text'], 'Found the cap.\n\nWhich branch?\n\nBackfill September?')
 
     def test_its_answers_go_back_as_one_turn_through_its_queue(self):
         for i, q in enumerate(['Which branch?', 'Backfill September?'], 1):
@@ -76,6 +88,17 @@ class CodexTests(Base):
         self.assertTrue(out['delivered'])
         self.assertEqual(queued.call_args[0][1], '1. Which branch? - main\n2. Backfill September? - Yes')
 
+    def test_a_cli_with_ask_owner_is_never_told_the_marker(self):
+        """The owner, 2026-12-01 ("remove all second way of doing things"): the owner's Codex has ask_owner, and told the marker as well it asked
+        one question by both. Only a Codex with none of Taskuary's tools is told it (selfclose.asks_in_words)."""
+        from taskuary import agents
+        for cli, told in (('codex', False), ('claude', False)):
+            s = MemoryStore(); tid = Factory(s).task(title='Fix the export', kind='coding')
+            s.upsert_agent(cli, 'coding', 'cli', json.dumps({'cmd': cli, 'args': []}))
+            with mock.patch.object(agents, '_resolve_cmd', return_value=[cli]), mock.patch.dict(term.SESSIONS, {}, clear=True), \
+                 mock.patch.object(term, 'Term') as Term, tempfile.TemporaryDirectory() as here:
+                term.open_session(s, cli, tid, None, here, actor='owner', seed_fn=lambda cwd: 'fix the export')
+            self.assertEqual(selfclose.ASK_MARKER in ' '.join(map(str, Term.call_args.args[0])), told, cli)
 
 
 class PhoneTests(unittest.TestCase):
@@ -112,6 +135,28 @@ class InstallAndGuardTests(unittest.TestCase):
         for path in ('/api/tasks/7/worker/answer', '/api/tasks/7/worker/answers'):
             self.assertTrue(guard.denied('POST', path), path)
         self.assertEqual(guard.denied('POST', '/api/hooks/claude/ask'), '')
+
+
+class OneGrammarTests(unittest.TestCase):
+    def test_words_after_the_marker_are_the_answers_never_the_question(self):
+        """The agent audit, 2026-11-22: "Meanwhile I drafted the agenda" written after the marker was recorded as the question, and cut from
+        the answer. The question is the marker's own line after it, else the paragraph above it."""
+        reply, asks = selfclose.ask_markers('Which account? I recommend Payworth.\n[[TASKUARY-ASK]]\nMeanwhile I drafted the agenda.')
+        self.assertEqual(asks, [('Which account? I recommend Payworth.', [])])
+        self.assertIn('Meanwhile I drafted the agenda.', reply)
+        self.assertEqual(selfclose.ask_markers('[[TASKUARY-ASK]] Which day? | Mon | Tue')[1], [('Which day?', ['Mon', 'Tue'])])
+
+
+class MarkerTrailerTests(unittest.TestCase):
+    # walk 2, 2026-11-21: a bare ask marker, then the turn's summary block - the chat drew the summary's JSON tail as the question
+    def test_a_bare_marker_before_the_summary_asks_the_paragraph_above_it(self):
+        t = ('I looked in Documents.\n\nCould the file be in another folder?\n[[TASKUARY-ASK]]\n\n'
+             '[[TASKUARY-SUMMARY]]{"did": "looked", "answer_is_result": false}[[/TASKUARY-SUMMARY]]')
+        said, asks = selfclose.asked_inline(t)
+        self.assertEqual(asks, [('Could the file be in another folder?', [])])
+        self.assertNotIn('false}', said)
+        _, asks = selfclose.ask_markers('[[TASKUARY-ASK]] Which day? | Mon | Tue\n[[TASKUARY-SUMMARY]]{"a": 1}[[/TASKUARY-SUMMARY]]')
+        self.assertEqual(asks, [('Which day?', ['Mon', 'Tue'])])
 
 
 if __name__ == '__main__':

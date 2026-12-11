@@ -19,7 +19,7 @@ const TAKERS = ["agent", "assistant", "taskuary"], VERBS = { approved: "yes", se
 const MARKS = { failed: "failed", handed: "handed", set_aside: "aside", withdrawn: "withdrawn" };
 const parse = (v) => { try { return (typeof v === "string" ? JSON.parse(v || "{}") : v) || {}; } catch { return {}; } };
 const result = (r) => parse(r?.FinalText)?.result || {};
-const handedRow = (r) => r?.Kind === "action" && ["approved", "edited"].includes(r?.Status) && !!result(r).browser && !result(r).done;
+const handedRow = (r) => r?.Kind === "action" && ["approved", "edited"].includes(r?.Status) && ["handing", "posting", "handed", "unconfirmed"].includes(r?.Post);
 const stateOfRow = (r) => {
   const s = r?.Status, n = String(r?.DecideNote || "");
   if (["pending", "held"].includes(s)) return r.DeliveryClaim || r.DeliveryState === "sending" ? "pressed" : "pending";
@@ -136,10 +136,10 @@ export const stepState = (r) => { const v = viewOf(r);
   return ["pending", "pressed"].includes(v.state) ? "waiting" : ["approved", "handed"].includes(v.mark) ? "ran" : v.state === "failed" ? "failed" : "dismissed"; };
 
 // WHERE EACH ROW OF A BULK CARD STANDS (bulkCard): done, failed (its error), left out, set aside as the chat moved on, or waiting.
-// `run`: the card's run, and what it said of each row (bulkcard.summary rows)
+// `run`: where the card's run stands; what it did with each row is on the row itself (`Went`: ok | left | why it did not go - taskuary/bulkcard.run)
 export const running = (run) => ["running", "cancelling"].includes(run?.state);
 export const rowState = (r, run) => {
-  const v = viewOf(r), said = run?.rows?.[String(r.ReviewId)], open = ["pending", "pressed"].includes(v.state);
+  const v = viewOf(r), said = r.Went, open = ["pending", "pressed"].includes(v.state);
   if (said === "ok" || ["approved", "handed"].includes(v.mark)) return { done: true };
   if (said === "left") return { left: true };
   // ...a send that did not go still waits on the card (bulkcard.summary): once the run is over, ticked for the next press, its error beside it

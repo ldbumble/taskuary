@@ -43,7 +43,7 @@ def press(w, rid, verb='approve', text=None):
 def restart(w):
     "A restart between his edit and his press: nothing in memory carries over."
     from taskuary import browsergate, general, selfclose
-    cardqueue._SEEN.clear(); browsergate.HANDS.clear()
+    cardqueue._SEEN.clear()
 
 
 def fail(w): w.net.fail = True

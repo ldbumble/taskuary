@@ -3,18 +3,20 @@
 // corpora build); the page must not undo it with its own caches or its own lines. Invented people only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flowBreaks, newerList, waitingChips, withMine } from "../src/chatStream.js";
+import { flowBreaks, waitingChips, withMine } from "../src/chatStream.js";
+import { chatOf, put } from "../src/chatStore.js";
 
 const mail = { id: "m:1", kind: "arrival", words: "Can you make Thursday?" };
 const answer = { id: "t:m:1:0", kind: "turn", state: "done", text: "Drafted a yes.", steps: [], cards: [{ id: "r:1", review: 1, status: "pending" }] };
 
-test("back on a task, the list asked last is drawn - never an older one over it", () => {
-  const left = { items: [mail, answer], working: false, _at: 1000 };
-  const ahead = { items: [mail, { ...answer, cards: [{ id: "r:1", review: 1, status: "passed" }] }, { id: "l-2", kind: "line", text: "try now" }], working: true, _at: 2000 };
-  assert.equal(newerList(left, ahead), ahead);
-  assert.equal(newerList(ahead, left), ahead);
-  assert.equal(newerList(null, left), left);
-  assert.deepEqual(flowBreaks(newerList(left, ahead), left), []);
+test("back on a task, the newest answer in the server's order is drawn - never an older one over it, whichever landed last", () => {
+  const left = { items: [mail, answer], working: false, n: [4, 10] };
+  const ahead = { items: [mail, { ...answer, cards: [{ id: "r:1", review: 1, status: "passed" }] }, { id: "l-2", kind: "line", text: "try now" }], working: true, n: [5, 11] };
+  for (const [tid, order] of [[901, [left, ahead]], [902, [ahead, left]]]) {
+    for (const d of order) put(tid, d);
+    assert.equal(chatOf(tid), ahead);
+  }
+  assert.deepEqual(flowBreaks(ahead, left), []);
 });
 
 test("his line sent at rest stands over the turn it began, even when the read already has that turn starting", () => {
@@ -67,11 +69,11 @@ test("his line greys a card of several emails above it from the same frame", () 
 });
 
 test("what came in waits as a count on its sender's chip, his outside replies as their own, each naming the items it stands for", () => {
-  const p = [{ id: "m:5", kind: "arrival", who: "Cat Priem", channel: "email" }, { id: "m:6", kind: "arrival", who: "Cat Priem", channel: "email" },
+  const p = [{ id: "m:5", kind: "arrival", who: "Erin Blake", channel: "email" }, { id: "m:6", kind: "arrival", who: "Erin Blake", channel: "email" },
     { id: "m:7", kind: "arrival", who: "Gail Moreno", channel: "email" }, { id: "m:8", kind: "arrival", own: true, who: "You", channel: "whatsapp" },
     { id: "l-9", kind: "line", text: "and the dates" }];
-  assert.deepEqual(waitingChips(p, "From Cat Priem"), [
-    { key: "From Cat Priem", came: true, ids: ["m:5", "m:6"], label: "From Cat Priem · 2 new" },
+  assert.deepEqual(waitingChips(p, "From Erin Blake"), [
+    { key: "From Erin Blake", came: true, ids: ["m:5", "m:6"], label: "From Erin Blake · 2 new" },
     { key: "From Gail Moreno", came: false, ids: ["m:7"], label: "From Gail Moreno · 1 new" },
     { key: "You on WhatsApp", came: false, ids: ["m:8"], label: "You on WhatsApp · 1" }]);
 });

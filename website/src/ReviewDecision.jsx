@@ -27,10 +27,10 @@ import { acted, announce, useLit, useVerbs } from "./actionRow.js";
 import { useFoldBar } from "./foldBar.js";
 import { hint as btnHint, label as btn } from "./buttons.js";
 import { boxText, editAfterRefile, heldWords } from "./replyDraft.js";
-import ApprovalInterrupt from "./ApprovalInterrupt.jsx";
-import { interruptOf, resolveInterrupt } from "./approvalInterrupt.js";
 import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
 import { failLine, landed, landedSend, press } from "./press.js";
+import { settle } from "./chatStore.js";
+import { liveUp } from "./live.js";
 import { openAppLink } from "./appLinks.js";
 import { howToOpen } from "./bugReportOpen.js";
 import { pageOpen, pageWhy, PAGE_SHOW } from "./browserSplit.js";
@@ -142,6 +142,11 @@ export function SharedDashboard({ report, title }) {
 // ...an act a connector declares a card for (a post, a tracker comment) is drawn as that card (ActionCard.jsx), wherever its proposal shows -
 // the same decide road, its own face
 // `past`: the chat moved past it - the card as it stood while it waited, every button greyed, nothing registered on the row (MovedPast)
+// A PRESS WHOSE ANSWER SETTLED ITS ROW READS NOTHING AGAIN (design gap 2: approve is one POST and no GET - it was guessed, then the task, the
+// rail and the chat were each read again behind it): the page's one copy of the chat says what came of it (press.js `settled`), and whatever the
+// press set moving - the agent's next turn, the rail's row - is pushed as it is written, and the chat is polled once by its name (chatStore
+// settle -> useConversation), so a lost push never leaves the next card undrawn. With the socket down nothing is pushed: read as before
+export const reads = (o) => !(o?.settled && liveUp());
 // ...every card is drawn again when any read of the page brings a newer word on a card (cardView.noteRead): never by the read it came with alone
 export const useNewestViews = () => useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
 export default function ReviewDecision({ past = false, ...props }) {
@@ -199,8 +204,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...a pick's press that failed is pressed again by his next pick (questionsCard.pickSends)
   useEffect(() => { if (err || sendErr) picks.current.again(); }, [err, sendErr]);
   // ...and after a reload the review says so itself (savedSendFailure) - until he presses again: never closed away (locked rule 2)
-  const [interrupt, setInterrupt] = useState(null); // PW-239: the click that did not send
-  const [compare, setCompare] = useState(null);     // the refreshed draft, shown beside the owner's edit
   // A NEW DRAFT UNDER THE OPEN CARD IS SHOWN (editAfterRefile, 2026-11-04): the Assistant's rewrite landed and an emptied box stayed empty,
   // Send grey, under "✓ Rewritten" - the edit followed the card, not the draft it was made on. Another review in the same card starts from its own.
   const filed = reviewText(r), was = useRef({ rid: r.ReviewId, filed });
@@ -211,7 +214,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...BUT NEVER OVER WORDS HE TYPED (the owner, 2026-11-26): they stay in the box whatever is filed under them - the server writes no draft
     // over words it holds for him, so a new draft here is one he asked for himself (Redraft, a rewrite: his words taken back there), or one
     // filed in the moment before his keystrokes were saved, which keeps them
-    const keep = !!interrupt || compare?.reviewId === r.ReviewId || unsaved(r.ReviewId) || !!String(heldWords(r.OwnerEdit)).trim();
+    const keep = unsaved(r.ReviewId) || !!String(heldWords(r.OwnerEdit)).trim();
     const now = editAfterRefile({ text, keep });
     if (now == null && text != null) hold(r, { text: null });
     setTextNow(now);
@@ -294,8 +297,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     try {
       const out = await press(api, closeout.ReviewId,
         { verb, reply_text: verb !== "reject" && sendable && words.trim() ? value : null, cc: sendable ? ccNow : null, ...(sendable ? envelopeEdits("approve") : {}) }), data = out.data;
-      // no answer in a minute: the review's own delivery state says where it stands (press.js `unknown`) - never a line of ours
-      if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
+      // still going, or no answer in a minute: the card's own row says where it stands (press.js `working`) - never a line of ours
+      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
       // refused before anything happened is not "approved, but it did not send"
       if (!data.ok && data.send_error) setCoFail({ text: data.send_error, offers: data.offers || [] });
       else if (data.send_error) setSendErr(replySendFailure(data));
@@ -330,11 +333,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
           ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), asked), ...(askPics.paths.length ? { files: askPics.paths } : {}) } } : {}) }), data = out.data;
-      // NO ANSWER IN A MINUTE is not "nothing was sent": the server may be sending still. The card reads the review again and its
-      // its delivery draws Sending… or Check delivery (cardView.deliveryState) - the check it already has, not a line of ours
-      if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
-      const it = interruptOf(data, r.ReviewId);
-      if (it) { setInterrupt(it); onChanged?.(); setBusy(false); return; }
+      // STILL GOING - the server answered with the card's row, running - or no answer in a minute, which is not "nothing was sent": the card
+      // reads its row again and draws Sending… or Check delivery from it (cardView.deliveryState); what comes of it is that row, pushed
+      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
       // DECIDED ALREADY - answered in the chat itself (channels.retire_draft_answered_elsewhere), or by another window - is not a
       // delivery problem: it read "The reply was not sent ... correct the delivery problem" over a reply the owner had sent in Teams
       if (data.already) { onChanged?.(); setBusy(false); return; }
@@ -357,7 +358,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       else if (data.ok && verb === "approve" && !proposal) setSent(true);
       // ...and an act's Approve that landed stays pressed until the re-read has it decided - never Approve lit again between (walk 9)
       else if (data.ok && verb === "approve") setMark({ state: "landed", pressed: "approve" });
-      onChanged?.();
+      if (reads(out)) onChanged?.();
     } catch (e) { setErr(e?.response?.data?.detail || "That didn't go through - nothing was sent. Try the button again."); }      // what the page did after the answer (onSent), not the press
     finally { acted(no(verb)); }
     setBusy(false);
@@ -618,11 +619,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit */}
         {why && String(lit || "").startsWith(`${r.ReviewId}:`) && <Typography component="span" data-tq-lit-why="" variant="body2"
           sx={{ alignSelf: "center", color: "var(--tq-link, #55697a)", fontSize: 12.5, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
-      before={<>{!shut && <>
-        <ApprovalInterrupt it={interrupt} onResolve={(choice) => {
-          const res = resolveInterrupt(interrupt, choice, { [r.ReviewId]: value });
-          setText(res.edits[r.ReviewId] ?? value); setCompare(res.compare); setInterrupt(null);
-        }} /></>}
+      before={<>
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{proposal.context}</Typography>
@@ -648,15 +645,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* what the one word does HERE - the buttons never change, this line does; it stays as the card settles (one shell: the same rows) */}
         {thenSaid && <Typography data-tq-then-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{thenSaid}</Typography>}
       </>}>
-      {!shut && compare?.reviewId === r.ReviewId && <Box sx={{ mt: 0.75, border: "1px solid var(--tq-border, #d2d6cf)", borderRadius: 1.5, px: 1.25, py: 0.75, bgcolor: PANEL2 }}>
-        <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", fontWeight: 600, display: "block" }}>
-          Refreshed draft - written after the new message. Your edit stays in the box above.</Typography>
-        <Typography variant="body2" sx={{ color: INK, whiteSpace: "pre-wrap", fontSize: 12.5, mt: 0.5 }}>{compare.refreshed || "(no refreshed draft)"}</Typography>
-        <Box sx={{ display: "flex", gap: 0.75, mt: 0.75 }}>
-          <Button size="small" variant="outlined" disabled={off || delivery.frozen || !compare.refreshed} onClick={() => { setText(compare.refreshed); setCompare(null); }}>Use the refreshed draft</Button>
-          <Button size="small" sx={{ color: DIM }} onClick={() => setCompare(null)}>Keep mine</Button>
-        </Box>
-      </Box>}
     </ReviewCard>
   );
 }
@@ -788,21 +776,21 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     setBusy(verb); setErr("");
     const o = await press(api, row.ReviewId, pressOf(verb, act, p, text, vals), 2);
     const line = landed(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
-    // ...the card's view as the server answered it (card.view), his failed press said in the words it failed with
-    const v = o.data?.view || { ...viewOf(given), state: "done", mark: status === "rejected" ? "dismissed" : "approved", waits: false, lit: false };
+    // ...the card's view as the server answered it (card.view) - never one worked out here - his failed press said in the words it failed with
+    const v = o.data?.view;
     if (status && status !== "pending") { setSettled({ Status: status, view: line ? { ...v, state: "failed", mark: "failed", error: line } : v, url: o.data.result?.url || "", mine: o.kind !== "already" });
       inLine?.(row.ReviewId, { failed: !!line }); }
     else setErr(line);
     setFix(o.data?.connect || null);
-    if (o.kind !== "error") onChanged?.();
+    if (o.kind !== "error" && reads(o)) onChanged?.();
     setBusy("");
   };
   const viaBrowser = async () => {
     setBusy("browser"); setErr("");
     try { const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, ...edits });
-      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view || { ...viewOf(given), state: "handed", mark: "handed", words: "", waits: false, lit: false, post: data.posting ? "posting" : "handing" } });
+      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view });
       else setErr(data?.why || "It could not be handed over.");
-      onChanged?.(); }
+      if (reads({ settled: settle(data?.row) })) onChanged?.(); }
     catch (e) { setErr(e?.response?.data?.detail || e?.message || "It could not be handed over."); }
     setBusy("");
   };
@@ -811,7 +799,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     setBusy(`step:${verb}`); setErr("");
     const o = await press(api, step.review, { verb }, 2);
     setErr(landed(o) || o.kind === "already" ? "" : failLine(o, "done"));
-    if (o.kind !== "error") onChanged?.();
+    if (o.kind !== "error" && reads(o)) onChanged?.();
     setBusy("");
   };
   const set = (k) => (v) => setVals((x) => ({ ...x, [k]: v }));

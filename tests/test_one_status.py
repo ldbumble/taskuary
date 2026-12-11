@@ -154,6 +154,13 @@ def test_every_surface_carries_the_one_status_object(monkeypatch):
         assert was['working'] and not got['list']['working'] and got['list']['on_you'] and got['list']['rev'] > was['rev'], (was, got['list'])
 
 
+# ── the readings laid over a key ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_retrying_reads_trying_again_on_the_row_too():
+    # the rail's row kept its lane's word while the header said "trying again"
+    s = MemoryStore(); tid = task(s, kind='general', Assignee='agent:general')
+    s.enqueue_dispatch(tid, None, 'general', 'a turn to try again', turn=general.SETUP_TURN); s.dispatch_failed(tid, 'the AI did not answer')
+    assert taskstate.retrying(s, tid)
+    agree(s, tid, 'retrying', 'trying again', working=False)
 
 
 def test_a_failed_start_reads_couldnt_start_on_the_row_too():

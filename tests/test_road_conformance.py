@@ -220,6 +220,11 @@ def _refused(s, tid, mp):
     mp.setattr(general, 'say_line', no)
     with pytest.raises(RuntimeError): general.take_line(s, tid, 'Ask Erin to move the renewal call')
     return 'done'
+def _failed_as_it_started(s, tid, mp):
+    def no(*a, **k): raise RuntimeError('the CLI did not come up')
+    mp.setattr(general, 'provider_options', lambda store: [{'pick': 'connector:1'}]); mp.setattr(general, 'start_session', no)
+    assert general.retry_turn(s, tid) and until(lambda: 'starting' not in _rows(s, tid), 5), _rows(s, tid)
+    return 'done'
 def _stopped_while_starting(s, tid, mp):
     from taskuary import turnend
     at, go = _gated(mp, general, '_start_behind')
@@ -242,7 +247,7 @@ def _a_restart_read_at_its_first_open(s, tid, mp):
     turnend._BEHIND.clear()
     chatlog.rest(s, tid)
     return 'done'
-STARTS = {f.__name__[1:]: f for f in (_his_line_at_rest, _his_press_queued_it, _a_check_back, _the_house_is_full, _refused,
+STARTS = {f.__name__[1:]: f for f in (_his_line_at_rest, _his_press_queued_it, _a_check_back, _the_house_is_full, _refused, _failed_as_it_started,
                                       _stopped_while_starting, _a_restart_as_the_app_comes_up, _a_restart_read_at_its_first_open)}
 
 

@@ -46,7 +46,7 @@ class ChatFreshnessTests(unittest.TestCase):
         self.assertTrue(data['stale'])
         self.assertFalse(data['ok'])
         self.assertFalse(send.called)
-        self.assertEqual(data['interrupt']['latest']['MessageId'], later)
+        self.assertEqual(data['latest']['MessageId'], later)
         self.assertEqual((s.get_review(rid)['MessageId'], s.get_review(rid)['DraftText']), (first, was))
 
     def test_action_refresh_detects_a_message_that_lands_during_the_sync(self):

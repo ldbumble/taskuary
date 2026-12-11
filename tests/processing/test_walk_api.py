@@ -10,7 +10,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import concierge, funnel, general, server, terminal
+from taskuary import concierge, funnel, general, railwalk, server, terminal
 from taskuary.store import SQLiteStore
 
 
@@ -65,7 +65,9 @@ def test_the_rail_carries_the_walk_and_the_row_below_is_the_row_the_press_brings
     assert walk['on'] == first['item']['key'] and walk['above'] is None
     done = post(client, '/api/walk/next', from_key=first['item']['key'])
     assert done['item']['key'] == walk['below'], 'the key the rail carried is the row Next brought'
-    assert done['pile']['walk']['above'] == first['item']['key'], 'the rail rides along with the walk as the move left it'
+    # ...and the walk's word rides in the answer itself, off the rows the move held: no press builds the rail to carry it (2026-12-10)
+    assert done['walk']['above'] == first['item']['key'] and 'below' in done['walk'], 'the answer says where the walk stands, above and below'
+    assert done['pile'] is None and 'wrote' in done, 'the move wrote, so no rail rides: the page reads it behind the answer'
 
 
 def test_a_write_landing_mid_press_never_refuses_it(api):
@@ -110,6 +112,38 @@ def test_the_concierge_routes_are_wrappers_of_the_walk(api):
     text = client.post('/api/concierge/stream', json={'mode': 'back', 'from_key': done['item']['key']}).text
     back = next(json.loads(l) for l in text.splitlines() if l.strip() and json.loads(l)['type'] == 'done')
     assert back['item']['key'] == first['item']['key']
+
+
+def cold(db, monkeypatch):
+    "A rail nobody has built or holds (a relaunch, a write since) - and every build from here on, with whether the store's one transaction was open."
+    funnel.invalidate(); railwalk._HAND.clear()
+    built, real = [], funnel.build
+    monkeypatch.setattr(funnel, 'build', lambda store, *a, **k: (built.append(bool(store.cx.__dict__.get('held') and store.lock._is_owned())), real(store, *a, **k))[1])
+    return built
+
+
+def test_next_with_no_row_on_screen_reads_a_cold_rail_before_its_transaction(api, monkeypatch):
+    """gap-review-2, gap-speed 1: Next opened its one transaction, then built the rail inside it and read it empty - "Nothing's waiting."
+    over a full rail. The rail is read first, and no build runs with the transaction open."""
+    db, _ = api
+    built = cold(db, monkeypatch)
+    out = railwalk.next(db)
+    assert out['item'] and out['walk']['on'] == out['item']['key'] and not out.get('ended'), 'a full rail read as empty'
+    assert built and not any(built), 'the rail was built inside the move\'s transaction'
+    built = cold(db, monkeypatch)                                         # ...and with a row on screen, cold again
+    two = railwalk.next(db, out['item']['key'])
+    assert two['item'] and two['item']['key'] != out['item']['key'] and built and not any(built)
+
+
+def test_back_never_builds_the_rail_under_the_stores_lock(api, monkeypatch):
+    "gap-review-2, gap-speed 2: Back built the rail inside its transaction - every other writer waited out the build behind the store's lock."
+    db, _ = api
+    first = railwalk.start(db)
+    second = railwalk.next(db, first['item']['key'])
+    built = cold(db, monkeypatch)
+    back = railwalk.back(db, second['item']['key'])
+    assert back['item'] and back['item']['key'] == first['item']['key']
+    assert not any(built), 'the rail was built with the store\'s one transaction open'      # ...here Back answers off the rail known: it builds none at all
 
 
 def test_leave_closes_and_brings_the_row_that_was_below(api):

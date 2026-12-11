@@ -568,6 +568,52 @@ class OneReadPerRequestTests(unittest.TestCase):
             self.s.update_task(self.tid, {'Title': 'Gail: October close'}, 'owner')
             self.assertEqual(self.s.get_task(self.tid)['Title'], 'Gail: October close', 'a write to its table is seen at once')
 
+    # INSIDE HIS ONE TRANSACTION (store.one_write) a read asked again is kept too (design-gaps 3: unkept there, a walk's move read its task 28
+    # times): its own write to the table is seen at once, and what was read of a write later undone is never kept
+    def test_inside_one_write_a_read_is_kept_and_its_own_write_is_seen(self):
+        with self.req(), self.s.one_write():
+            self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')       # ...the transaction is open
+            for _ in range(5): self.assertEqual(self.s.get_task(self.tid)['Title'], 'Erin: October close')
+            self.assertEqual(self.reads('task'), 1, 'a read asked again inside his one transaction was read again')
+            self.s.update_task(self.tid, {'Title': 'Gail: October close'}, 'owner')
+            self.assertEqual(self.s.get_task(self.tid)['Title'], 'Gail: October close', 'its own write to the table is seen at once')
+            self.assertEqual(self.s.get_setting('owner_email'), 'alex@northwind.example', 'a setting it wrote is seen at once')
+        self.assertEqual(self.s.get_task(self.tid)['Title'], 'Gail: October close')
+
+    def test_a_rollback_leaves_no_kept_read_of_what_it_undid(self):
+        with self.req():
+            with self.assertRaises(RuntimeError), self.s.one_write():
+                self.s.update_task(self.tid, {'Title': 'Gail: October close'}, 'owner')
+                self.assertEqual(self.s.get_task(self.tid)['Title'], 'Gail: October close')    # ...read, and kept, inside it
+                self.s.list_connectors(); self.s.get_setting('owner_name')
+                raise RuntimeError('the press failed')
+            self.assertEqual(self.s.get_task(self.tid)['Title'], 'Erin: October close', 'a read of what was rolled back was kept')
+            # ...a road's own step undone inside it (its BEGIN is a savepoint there) likewise, and what stood before it stands
+            with self.s.one_write():
+                self.s.cx.execute('BEGIN'); self.s.cx.execute("UPDATE task SET Title='Paula: October close' WHERE TaskId=?", (self.tid,))
+                self.assertEqual(self.s.get_task(self.tid)['Title'], 'Paula: October close')
+                self.s.cx.rollback()
+                self.assertEqual(self.s.get_task(self.tid)['Title'], 'Erin: October close', 'a read of a step undone was kept')
+        # ...and no other thread is ever handed rows a transaction had not committed (the kept tables: _kept_rows)
+        import threading
+        seen = []
+        with self.s.one_write():
+            self.s._exec("UPDATE setting SET Value='Marcus Reed' WHERE Name='owner_name'"); self.s.get_setting('owner_name'); self.s.get_settings()
+            t = threading.Thread(target=lambda: seen.append(self.s._kept.get('setting'))); t.start(); t.join()
+            self.assertFalse(seen[0] and seen[0][1].get('owner_name') == 'Marcus Reed', 'rows not yet committed were kept for every reader')
+
+    def test_a_setting_written_inside_one_write_is_kept_once_it_lands_and_never_when_undone(self):
+        whole = lambda: len([q for q in self.seen if q.startswith('SELECT Name, Value FROM setting')])
+        self.s.set_setting('owner_name', 'Alex Doyle', 'owner'); self.s.get_setting('owner_name'); n = whole()
+        with self.s.one_write():
+            self.s.set_setting('rail_walk', '{"on": "task:1"}', 'system'); self.s.set_setting('owner_name', 'Alex D.', 'owner')
+            self.assertEqual(self.s.get_setting('owner_name'), 'Alex D.', 'its own write is seen inside it')
+        self.assertEqual((self.s.get_setting('rail_walk'), self.s.get_setting('owner_name')), ('{"on": "task:1"}', 'Alex D.'))
+        self.assertEqual(whole(), n, 'a setting written inside his one transaction read every setting again')
+        with self.assertRaises(RuntimeError), self.s.one_write():
+            self.s.set_setting('owner_name', 'Marcus Reed', 'owner'); raise RuntimeError('the press failed')
+        self.assertEqual(self.s.get_setting('owner_name'), 'Alex D.', 'a setting whose write was undone was kept')
+
     def test_one_setting_written_is_not_the_whole_table_read_again(self):
         """The walk of 2026-12-10: a sync's progress line is a setting written at every phase, and each write let go of every kept setting -
         the next reader of any setting read the whole table again (1,500 rows on his home), a /api/settings among them at a second."""

@@ -48,12 +48,6 @@ from .gate import HELD_SAID as HELD          # ...one wording for every road's h
 _FILING = threading.Lock()
 # each tool's own words for a step that goes out, as (what it does, in the owner's words): its subcommand, or (subcommand, action)
 from .scopes import CODE_HOST
-# ...AND EACH ONE'S KIND IN THE OWNER'S RULEBOOK (presspolicy, 2026-11-30): a merge, a release or a run ships; an opened pull request, an issue or a
-# comment speaks for him (post); a delete throws work away (destroy_repo); a secret set changes what runs (dangerous_system)
-_SHIP = {'merge a pull request', 'merge a merge request', 'publish a release', 'upload files to a release', 'start a workflow run', 'cancel a workflow run',
-         'archive a repository', 'rename a repository', 'mark a pull request ready', 'publish a package'}
-_GONE = {'delete an issue', 'delete a release', 'delete a repository', 'delete a secret', 'delete a workflow run'}
-def _kind_of(what: str) -> str: return 'ship' if what in _SHIP else 'destroy_repo' if what in _GONE else 'dangerous_system' if what == 'set a secret' else 'post'
 # each CLI's subcommand as its act's key in the one table (scopes.CODE_HOST): its words, and what a trusted repository's card lets run
 GH = {('pr', 'merge'): 'github_pr_merge', ('pr', 'create'): 'github_pr', ('pr', 'comment'): 'github_pr_comment', ('pr', 'review'): 'github_pr_review',
       ('pr', 'close'): 'github_pr_close', ('pr', 'ready'): 'github_pr_ready', ('issue', 'create'): 'github_issue', ('issue', 'comment'): 'github_comment',
@@ -536,11 +530,11 @@ def _outward(cmd: str, comments: bool = True) -> list:
         if tool in MOVES: moved = True
         push = tool == 'git' and w[:1] in (['push'], ['send-pack'])
         key = 'git_push' if push else _host_key(tool, argv, w) if tool in HOST_READS else ''
-        what = (CODE_HOST[key][0] if key else
-                'publish a package' if (tool in PUBLISH and w[:1] in (['publish'], ['push'])) or (tool == 'twine' and w[:1] == ['upload'])
-                or (tool == 'docker' and w[:1] == ['push']) else MAIL.get(tool))
-        k = ('ship' if tool == 'git' else 'post' if tool in MAIL else
-             'destroy_repo' if key == 'code_host_api' and (_api_writes(argv) == 'delete' or w[1:2] in (['delete'], ['remove'], ['rm'])) else _kind_of(what)) if what else ''
+        pub = (tool in PUBLISH and w[:1] in (['publish'], ['push'])) or (tool == 'twine' and w[:1] == ['upload']) or (tool == 'docker' and w[:1] == ['push'])
+        what = CODE_HOST[key][0] if key else 'publish a package' if pub else MAIL.get(tool)
+        # ...its kind is its key's line in the one table (scopes.CODE_HOST), never matched from the words he is shown
+        k = ('destroy_repo' if key == 'code_host_api' and (_api_writes(argv) == 'delete' or w[1:2] in (['delete'], ['remove'], ['rm'])) else
+             CODE_HOST[key][2] if key else 'ship' if pub else 'post') if what else ''
         if not what and tool in _HTTP and (h := _http(tool, argv))[0]: what, k, key = h
         if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if moved or tool in _HTTP else _to(tool, whole, w),
                                    **({'host_act': key} if key else {}),
@@ -685,7 +679,7 @@ def repo_card(store, repo: str, host: str = '') -> dict | None:
 
 def may(card, act: str) -> bool:
     "His trust on a repo's card lets `act` run unpressed: the act's line in the one table (scopes.CODE_HOST) and the card's Authority."
-    need = CODE_HOST.get(act, ('', None))[1]
+    need = CODE_HOST.get(act, ('', None, ''))[1]
     return bool(card) and need is not None and _level(card) >= RANK[need]
 
 
@@ -708,7 +702,7 @@ def trusted(store, cwd: str, todo: list) -> str:
 
 
 def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', about: str = '', reads: list = (),
-          argv: list = None, waits: bool = False, hold: bool = False) -> dict:
+          argv: list = None, waits: bool = False, hold: bool = False, steps: list = None) -> dict:
     """The hook's answer for one shell command: {} lets it run; else it is his one card - never the CLI's own prompt in a pane (the owner,
     2026-11-30: every ask is his card, on every road) - and a refusal says so where the call cannot wait (`waits`). ONE step holds the whole command - the line is the agent's, and half of it is not what it asked.
     `about`: the agent's own words for the call (a CLI's shell tool takes a `description`) - the card leads with them (the owner, 2026-11-09)
@@ -716,8 +710,9 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     `argv`: the call as the brain's own tool made it, where it gave a list (Codex) - replayed as it is on Approve (replay).
     `waits`: the road that made the call holds it at the call for his press (presswait) - the answer then carries the card's `wait` token,
     and its refusal is what the call is told only if the wait ends with no press (the card stays; his press runs it then).
-    `hold`: the agent asked it run as him (command_for) - his card whatever the rulebook lets run, since only his press runs it as him."""
-    o, todo = pp.decide((acts(cmd, cwd, began(store, tid)) if cmd else []) + list(reads or []))
+    `hold`: the agent asked it run as him (command_for) - his card whatever the rulebook lets run, since only his press runs it as him.
+    `steps`: the line's steps as the gate's sequence already read them (gate.judged) - never read twice."""
+    o, todo = pp.decide((steps if steps is not None else acts(cmd, cwd, began(store, tid)) if cmd else []) + list(reads or []))
     if o == pp.RUN and not hold: return walled(store, tid, cmd, cwd)
     from . import gate
     if o == pp.NEVER: return _deny(gate.wall(*pp.wall_of(todo)))

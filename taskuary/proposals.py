@@ -217,8 +217,9 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     except ValueError as e: return {'ok': False, 'why': str(e)}
     words = str(p.get('text') or '').strip()
     if not words: return {'ok': False, 'why': 'The post has no words to put up.'}
-    p = {**p, 'text': words, 'result': {'browser': True}}
-    if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
+    from . import cardqueue
+    p = {**p, 'text': words, 'result': {}}
+    if not store.decide_review(int(rid), 'approved', json.dumps(p), actor, post=cardqueue.HANDING):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
     from . import sitepost
     # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words), its other tabs
@@ -232,23 +233,29 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     from . import cardqueue, connectorcatalog as cat, general, outputs
     rv = store.get_review(int(rid)) or {}
     p, tid = cardqueue._pressed(rv), int(rv['TaskId'])
-    p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin')}, **({'left': left} if left else {})}}
+    p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k != 'signin'}, **({'left': left} if left else {})}}
     # ...and its title or content warning as he left them, told with the words: the agent's own proposal holds the ones before his edit
     lines = ''.join(f', {f["label"].lower()} "{p[f["key"]]}"' for f in (cat.action_for(p['type']) or {}).get('fields') or []
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
     pic = f" with the picture {outputs.folder(tid) / p['image']}" if p.get('image') else ''
     said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=p['text']) + (f' {left}' if left else '')
     # ...AND ITS CARD SAYS HANDED ONLY ONCE THE AGENT HAS IT (the owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave
-    # user hanging"): `told` on its result is written where the words reached the agent; until then the card reads as handing it over
+    # user hanging"):
+    # ...`handed` is written where the words reached the agent; until then the card reads as handing it over. One its Post already ran on
+    # (unconfirmed), or up since, stays as it is: a write that comes late moves nothing back
+    out = (cardqueue.HANDING, cardqueue.POSTING)
     def mark(how):
         store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': tid, 'how': how})
-        store.review_result(int(rid), json.dumps({**p, 'result': {**p['result'], 'told': time.strftime('%Y-%m-%d %H:%M:%S')}}))
+        store.review_post(int(rid), cardqueue.HANDED, was=out)
     # ...AND A CALL OF ITS AGENT THAT WAITS AT THIS CARD IS ANSWERED WITH IT, NOBODY WOKEN (locked rule 3; the replay, 2026-12-09: the held call
     # was let go by the press's first write with "Handing it over", went on to its next card, and what Taskuary could not do came 25 s later
     # as a turn queued behind that card): the words are on the task before the one write that lets the call go (agenttools.wait_for)
     from . import events, presswait
-    if presswait.holding(int(rid), (store, tid)): events.note(store, tid, said); mark('told'); return 'told'
-    store.review_result(int(rid), json.dumps(p))
+    if presswait.holding(int(rid), (store, tid)):
+        events.note(store, tid, said); store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': tid, 'how': 'told'})
+        store.review_result(int(rid), json.dumps(p), cardqueue.HANDED if rv.get('Post') in out else None); return 'told'
+    # ...no longer Taskuary's to put up on its card: handing it over, from this write
+    store.review_result(int(rid), json.dumps(p), cardqueue.HANDING if rv.get('Post') == cardqueue.POSTING else None)
     told = general.to_agent(store, tid, said, actor, start=True, heard=mark, pressed=True)        # ...his press handed it over: it starts
     if not told:                                          # ...no agent took it: nothing runs - said on its card
         store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)
@@ -1016,11 +1023,12 @@ SKILLS_LEARN = 'skills learn from the work now - this card is not needed'
 def retire_skill_cards(store) -> int:
     """At startup: each skill card still waiting (and one of the names before it) greyed where it stands, and the mark that once held its task
     open taken off. How many."""
+    from .verdicts import settle
     n = 0
     for r in store._rows("SELECT ReviewId, TaskId FROM review WHERE Kind='action' AND Status IN ('pending','held') AND (DraftText LIKE '%save_skill%' "
                          "OR DraftText LIKE '%write_playbook%' OR DraftText LIKE '%amend_playbook%')"):
         if _action(store.get_review(r['ReviewId']) or {}) not in (SKILL, 'write_playbook', 'amend_playbook'): continue
-        n += bool(store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=SKILLS_LEARN))
+        n += settle(store, r['ReviewId'], 'superseded', None, 'taskuary', note=SKILLS_LEARN)
     for t in store._rows("SELECT TaskId, Tags FROM task WHERE Tags LIKE ?", (f'%{HELD}%',)):
         store.update_task(t['TaskId'], {'Tags': ','.join(x for x in str(t['Tags']).split(',') if x.strip() and x != HELD)}, 'taskuary')
     return n
@@ -1063,14 +1071,14 @@ def finished_without(store, tid: int, card: int = None) -> list:
     the way to a post, the agent went on without it, the post went up on its own Approve - and the look stayed pending on a card that read
     "Posted", with no button anywhere and the task "waiting for your input" for good). -> the review ids."""
     from .shellgate import turn_of
-    from .verdicts import pressing
+    from .verdicts import pressing, settle
     turn, out = turn_of(store, int(tid)), []
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)):
         try: p = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): p = {}
         if pressing(r['ReviewId']): continue
         if isinstance(p, dict) and p.get('action') in HELD_ACTS and (p.get('turn') == turn if card is None else p.get('card') == card) \
-                and store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=NOT_NEEDED):
+                and settle(store, r['ReviewId'], 'superseded', None, 'taskuary', note=NOT_NEEDED):
             out.append(r['ReviewId'])
     if out: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': out, 'why': NOT_NEEDED})
     return out
@@ -1186,15 +1194,16 @@ def _older(store, tid: int, inputs) -> dict:
     if not inputs: return {}
     from .verdicts import pressing
     rows = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)) if not pressing(r['ReviewId'])]
-    from . import bulkcard
-    words = lambda r: bool(str(r.get('DraftText') or '').strip())
+    from . import cardrow
+    words, at_work = (lambda r: bool(str(r.get('DraftText') or '').strip())), None
     # ...A REPLY'S WORDS BY WHEN THEY WERE WRITTEN (DraftAt), not when its card was raised: one owed is raised empty as its mail lands and the
     # agent writes it later - a line between the two is one it saw (CI, 2026-11-15). ORDERED BY THE CHAT'S OWN SEQUENCE where there is one
     # (review.After, the newest comment when its words were written, against his line's comment): a stamp is no finer than its second, and a
     # card raised in his line's own second - before it - stood ungreyed beside it (queue-rec B, 2026-12-02); a message's, by its time
     def card(r):
         # ...but a bulk card at work runs on to its end, and shows it (bulkcard: the owner, 2026-11-16)
-        if r.get('Batch') and bulkcard.running(store, r['Batch']): return False
+        nonlocal at_work
+        if r.get('Batch') and r['Batch'] in (at_work := cardrow.running(store, tid) if at_work is None else at_work): return False
         if r['Kind'] == 'slot': return words(r) and not str(r.get('Reason') or '').startswith('your email')
         return r['Kind'] == 'action' or words(r) or r['Kind'] not in ('draft_reply', 'draft')
     def by(r, t):

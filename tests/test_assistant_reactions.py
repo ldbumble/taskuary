@@ -975,7 +975,7 @@ class AgentEndingsTests(unittest.TestCase):
             run(s, p, live=live)
         self.assertEqual(s.get_task(tid)['Status'], 'done')
         # Mark done stops the agent and closes the task - no write-up behind it, the chat is the record (the owner, 2026-11-27)
-        closed.assert_called_once_with('s1'); saved.assert_not_called()
+        closed.assert_called_once_with('s1', behind=True); saved.assert_not_called()
 
     def test_done_on_a_parked_agent_closes_the_task_and_the_session(self):
         s, tid, live, item = self._parked()
@@ -986,7 +986,7 @@ class AgentEndingsTests(unittest.TestCase):
              mock.patch.object(wrapup, 'wrap') as saved:
             found.return_value = mock.Mock(sid='s1', alive=True)
             run(s, p, live=live)
-        self.assertEqual(s.get_task(tid)['Status'], 'done'); closed.assert_called_once_with('s1'); saved.assert_not_called()
+        self.assertEqual(s.get_task(tid)['Status'], 'done'); closed.assert_called_once_with('s1', behind=True); saved.assert_not_called()
 
     def test_wrap_it_up_with_nothing_to_wrap_says_so(self):
         s, tid, live, item = self._parked()

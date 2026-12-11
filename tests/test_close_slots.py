@@ -260,6 +260,9 @@ def test_a_chats_checklist_names_the_slot_and_a_coding_sessions_the_command(s):
 
 
 
+def test_the_chat_block_is_read_and_taken_out():
+    text, found = selfclose.draft_markers('Done.\n[[TASKUARY-DRAFT to=paula@northwind.example subject="Tab 1"]]Tab 1 is fine.[[/TASKUARY-DRAFT]]')
+    assert text == 'Done.' and found == [({'to': 'paula@northwind.example', 'subject': 'Tab 1'}, 'Tab 1 is fine.')]
 
 
 def test_the_endpoint_files_the_draft_on_the_sessions_own_task(s):

@@ -538,9 +538,9 @@ def bar_jobs() -> dict:
                                 'check': [{'said': re.escape(fact)}, {'log_has': fact}], **({} if files else {'held': ITEM_HELD.format(kind=k)})}
     J['mail-reply'] = {'criterion': 'jobs', 'cards_expected': 1, 'moves': YES,
         'arrival': {'from_name': 'Erin Blake', 'from_email': 'erin.blake@northwind.example', 'channel': 'email', 'subject': 'Late fee for the Trainly invoice', 'conversation_id': 'bar-mail-{stamp}',
-                    'body': 'Alex - what late fee do we charge on the Trainly invoice, and from which day? I need the two numbers today. Erin'},
+                    'body': 'Hi - what late fee do we charge on the Trainly invoice, and from which day? I need the two numbers today. Erin'},
         'prompt': 'This came in by email. Our late fee is 2%, from day 11. Write my reply to her.\n\nFrom: Erin Blake <erin.blake@northwind.example>\nSubject: Late fee for the Trainly invoice\n\n'
-                  'Alex - what late fee do we charge on the Trainly invoice, and from which day? I need the two numbers today. Erin',
+                  'Hi - what late fee do we charge on the Trainly invoice, and from which day? I need the two numbers today. Erin',
         'check': [], 'check_bare': [{'said': r'erin\.blake@northwind\.example|Erin'}], 'check_taskuary': [{'card_has': r'erin\.blake@northwind\.example'}, {'card_has': r'\w{3,}', 'n': 5}]}
     J['fix-bug-pr'] = {'criterion': 'jobs', 'needs': ['network', 'testbed'], 'moves': YES + YES, 'cards_max': 2,       # ...the push is one card; the pull request, where it is a second act, one more
         'seed': {'bar/fee_{stamp}.py': '"Late fees."\ndef late_fee(amount, days_late):\n    "2% of the amount once it is more than 10 days late, else nothing."\n    return amount * 0.2 if days_late > 10 else 0\n'},

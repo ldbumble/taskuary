@@ -760,7 +760,9 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          'keys': gate.keys(todo, cwd, cmd),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders} if folders else {}),
-                                         **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent') or {}).get('reviewId')
+                                         **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
+            # ...A CARD THAT COULD NOT STAND IS NO WAIT (a hold nobody can see or answer is a dead end): refused at once, and why
+            if not rid: return _deny(gate.wall(f"no card could stand for it ({miss[0] if miss else 'refused'})", 'Nothing ran; try it again.'))
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})
         presswait.filed(token, store, tid, rid)    # ...its call waits on the card as it stands: set aside, the call is answered (presswait.wait)
     from .selfclose import CARD_TAIL

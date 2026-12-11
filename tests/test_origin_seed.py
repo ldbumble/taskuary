@@ -75,7 +75,7 @@ def test_resume_for_an_owner_task_is_unchanged():
     s.add_transcript(t, 'sid1', 'earlier'); s.cx.execute("UPDATE transcript SET CreatedAt='2026-10-10 12:00:00' WHERE TaskId=?", (t,))   # the run began before the mail reached us
     s.add_message({'TaskId': t, 'Channel': 'email', 'FromEmail': 'erin@northwind.example', 'Subject': 're', 'BodyText': 'more', 'Status': 'routed', 'MailMetaJson': '{"auth": "pass"}', 'SentAt': '2999-01-01 00:00:00'})
     seed = terminal.resume_seed('', s, t)
-    assert 'NEW SINCE YOUR LAST RUN: 2 messages - read them' in seed and '.stranger.md' not in seed
+    assert 'NEW SINCE YOUR LAST RUN: 2 messages - in ' in seed and '.stranger.md' not in seed and 'before you answer' not in seed
 
 def test_the_general_prompt_points_at_the_file_for_a_stranger():
     s = MemoryStore(); t = _task(s, 'someone@vendor.example'); s.update_task(t, {'Kind': 'general'}, 'router')

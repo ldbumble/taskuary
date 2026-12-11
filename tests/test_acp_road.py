@@ -1135,3 +1135,27 @@ def test_a_held_calls_grammar_is_parsed_once():
         assert gate.tool_call(tc, {'store': s, 'task_id': tid, 'cli': 'claude', 'cwd': HERE, 'sid': 'sid1'})[0] == gate.HELD
         assert seen == ['git push origin main'], seen
     assert len(s.list_reviews('pending')) == 1, 'and the steps read are the one card filed'
+
+
+@pytest.mark.parametrize('said, state', [
+    (gate.press_did('`git clone https://github.com/northwind/ledger`', "Cloning into 'ledger'...\ndone."), 'completed'),
+    (f'`git push` was not run - {shellgate.HELD}: push the agent\'s commits out of this computer', 'failed')])
+def test_a_call_taskuary_answered_reads_its_answer_on_its_own_step(said, state):
+    """A WALLED CLONE TASKUARY RAN FOR THE AGENT read "It stopped without saying why.": the gate answers a call it handled itself as an ACP
+    reject plus words, and the adapter reports the call failed with no output. Its step reads the answer by its call id (chatlog.answer) -
+    his press's result as it went, or Taskuary's refusal as the why."""
+    from taskuary import chatlog, conversation
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Clone the ledger for Erin', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    conversation.hear(s, tid, turn=True)
+    iid = f'c1-{state}'
+    chatlog.answer(iid, said)
+    cmd = 'git clone https://github.com/northwind/ledger' if state == 'completed' else 'git push'
+    chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': iid, 'title': cmd, 'kind': 'execute', 'status': 'pending',
+                                         'rawInput': {'command': cmd}})
+    chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'tool_call_update', 'toolCallId': iid, 'status': 'failed'})
+    (st, b), = [(r['State'], json.loads(r['Body'])) for r in s._rows("SELECT State, Body FROM chatlog WHERE TaskId=? AND Kind='step'", (tid,))]
+    assert (st, b['status']) == (state, state), b
+    assert said in (b.get('output') or '') and 'without saying why' not in json.dumps(b), b
+    if state == 'completed': assert not b.get('why') and "Cloning into 'ledger'" in b['output'], b
+    else: assert shellgate.HELD in b['why'], b

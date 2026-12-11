@@ -175,8 +175,7 @@ def news_block(store, tid) -> str:
         body = ' '.join(str(m.get('BodyText') or '').split())[:1500]
         return f"- {m.get('FromName') or ''} <{m.get('FromEmail') or ''}> at {m.get('SentAt') or m.get('CreatedAt')}: {m.get('Subject') or ''}\n  {body}"
     return (f"NEW SINCE YOUR LAST TURN ({at}): {plural(len(mail), 'message')} came in on this task's thread after "
-            "the conversation you remember - it is from BEFORE them, and the task was reopened because of them. Read them first; "
-            "what they ask is the work now, not what you finished last time.\n" + '\n'.join(one(m) for m in mail[-NEWS_SHOWN:])
+            "the conversation you remember, and the task was reopened because of them.\n" + '\n'.join(one(m) for m in mail[-NEWS_SHOWN:])
             + (f'\n{s}' if (s := sent_block(store, tid)) else ''))     # ...unless the owner already answered them
 
 # ...AND IN A CONVERSATION SAID AFRESH ITS MAIL IS SAID ONCE (the CI fixer, 2026-11-24): that prompt's SOURCE MATERIAL carries every message, fenced

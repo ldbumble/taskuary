@@ -505,15 +505,16 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
     """A held call answered no - his Dismiss, or his press that did it for the agent - as ONE answer on every adapter: the reject that lets its
     turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its step reads them) and the
     turn's (_heard). Never a second road into the turn beside the answer."""
-    from . import acp
+    from . import acp, chatlog
     if held is not None: held[iid] = words
+    chatlog.answer(iid, words)                                  # ...and its step in the chat reads it (chatlog.step), on every road
     _heard(told, ctx, words)
     return acp.pick(params.get('options'), False)
 
 
 def _heard(told, ctx, words: str) -> None:
     """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): kept with the turn (`told`: a turn the reject cancelled goes
-    on told it - agents.goes_on - else said as it ends), else by the one road."""
+    on told it - agents.tell_rest - else said as it ends), else by the one road."""
     if told is not None: told.append({'words': words, 'tell': True})
     elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
         from .browsergate import _tell

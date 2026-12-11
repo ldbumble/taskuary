@@ -112,6 +112,14 @@ def _blocked(kind, target):
 
 
 @pytest.fixture(autouse=True)
+def _answered_calls_end_with_their_test():
+    "Taskuary's answers by call id (chatlog.answer) are the test's: a stand-in's `c1` answered in one read as answered in the next."
+    yield
+    import sys as _sys
+    if (cl := _sys.modules.get('taskuary.chatlog')) is not None: cl._ANSWERS.clear()
+
+
+@pytest.fixture(autouse=True)
 def _kept_runs_end_with_their_test():
     """A command a test's press kept running (serve.py) ends with that test, its watcher with it: never told into the next test's store."""
     yield

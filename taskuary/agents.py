@@ -1303,8 +1303,8 @@ class ACPSteps:
     and its title, as it goes, is the run's live line. Words and thoughts arrive a token at a time and are traced as whole paragraphs. `flush`
     at the end of the turn ends whatever is still open, so nothing spins after the turn is over."""
 
-    def __init__(self, trace, name: str, held: dict = None):
-        self.trace, self.name, self.held = trace, name, held if held is not None else {}
+    def __init__(self, trace, name: str):
+        self.trace, self.name = trace, name
         self.calls, self.said, self.thought, self.live_at, self.mid, self.asks = {}, [], [], -1e9, None, {}
 
     # ...AND WHAT IT IS THINKING IS SAID AS IT GROWS (the owner, 2026-11-16: "Thinking..." for three minutes with nothing else): about once a
@@ -1369,7 +1369,8 @@ class ACPSteps:
         self.trace('tool_call', name, {'tool_call_id': c['id'], 'args': args, **({'parent': c['parent']} if c.get('parent') else {})})
         out = ''.join(c['out']).strip() or c.get('text') or c.get('raw_out') or ''
         bad = (c.get('status') == 'failed' or c.get('exit') not in (None, 0)) if failed is None else failed
-        if c['id'] in self.held: out, bad = self.held[c['id']], True          # Taskuary's own answer, not the adapter's "user refused"
+        from .chatlog import answer_of
+        if (w := answer_of(c['id'])) is not None: out, bad = w, True          # Taskuary's own answer (gate._no), not the adapter's "user refused"
         self.trace('tool_result', c['id'], {'result': out, 'is_error': bool(bad)})
 
     def asked(self, tc: dict):
@@ -1412,7 +1413,7 @@ class ACPSteps:
             if not c['done'] and (c['raw'] or c.get('title')): self._finish(c, failed=None if c.get('status') in ('completed', 'failed') else stop not in (None, 'end_turn'))
 
 
-def acp_tracer(trace, name: str, held: dict = None) -> ACPSteps: return ACPSteps(trace, name, held)
+def acp_tracer(trace, name: str) -> ACPSteps: return ACPSteps(trace, name)
 
 
 # ── the ACP road ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1931,7 +1932,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
                          + (f' resume={resume}' if resume else '') + (f' live={keep}' if keep else ''))
     head0 = _git(cwd, 'rev-parse', 'HEAD') if cwd else ''
     held, asked, told = {}, threading.Event(), []            # `asked`: this turn's prompt is on its way to the agent; `told`: what each no says
-    steps = ACPSteps(trace, name, held)
+    steps = ACPSteps(trace, name)
     ctx_store, task_id = _RUN.get()
     gstore = store if store is not None else ctx_store
     gate = gate_.answerer({'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id}, trace, held, told)
@@ -2064,8 +2065,8 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     `images` [(media type, base64)]: shown to a one-shot claude as image blocks (sees_images); dropped elsewhere.
     Returns (result, session_id, diff)."""
     # Whatever built this prompt, a credential in it would go to the CLI's provider and be filed
-    # in the run's own trace two lines below. task_context() writes each message's BodyText in
-    # verbatim, so mail is the likeliest way one arrives here. See redact.py.
+    # in the run's own trace two lines below. Mail rides in verbatim, so it is the likeliest way
+    # one arrives here. See redact.py.
     prompt = redact.scrub(prompt)
     # The ACP road, for the profiles marked for it: every run with hands, on a CLI that speaks the protocol natively or through its
     # adapter (claude, codex) - there or not at all: its steps are asked for in ACP's permission request, and a command line would run

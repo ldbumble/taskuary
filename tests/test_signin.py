@@ -355,13 +355,11 @@ class Asking(unittest.TestCase):
             from taskuary import conversation, general
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The sign-in page is open. Once you have signed in I will read the balance.')
             self.wait_for(lambda: sess.said)
-        # ...and is a step of the work, never an answer telling him to sign in where nobody was asked to (the recorded walk, 2026-11-11)
-        # ...read once its taking back is written down (take_back follows the prompt it sent - on a slow runner a read between the two found
-        # the answer not yet taken back, macOS 2026-11-12): waited on as state, never a sleep
-        last = lambda: next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn'), None)
-        self.wait_for(lambda: (last() or {}).get('steps'), secs=15)
-        turn = last()
-        self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Signed in to bank.example with the saved sign-in.'))
+        # ...and the agent's answer stands as it said it: Taskuary never takes it back for a line of its own (locked rule 6)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
+            turn = next(x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn')
+        self.assertEqual(chatlog.turn_words(turn), 'The sign-in page is open. Once you have signed in I will read the balance.')
+        self.assertFalse([st for st in turn.get('steps') or [] if 'saved sign-in' in st['text']], 'no Taskuary line in its place')
         self.assertEqual(typed, [('sess1', 'bank.example', USER, PW)])
         self.assertEqual(raised, [('open while typing', None)])
         self.assertIsNone(signin.pending(self.s, self.tid))
@@ -398,74 +396,6 @@ class Asking(unittest.TestCase):
             go.set(); self.wait_for(lambda: sess.said)
             self.wait_for(lambda: not general.starting(self.s, self.tid), secs=15)
         self.assertTrue(parked.waiting(), 'and waits on him again once it has handed on')
-
-    def test_while_the_saved_sign_in_is_typed_the_answer_that_handed_it_over_is_already_a_step(self):
-        """Recorded (the browser round, 2026-11-14): the agent ended its turn "I have no saved sign-in for it ... once the sign-in is done I
-        will read it", and for the seconds Taskuary typed the saved one that stood in the chat as its answer - untrue, and gone a beat
-        later. It is a step of the work from the moment the saved sign-in starts, under a line that says what is happening; the line
-        says how it ended once it has."""
-        import threading
-        from taskuary import conversation, general
-        signin.save(self.s, 'https://login.bank.example', USER, PW)
-        class Chat:
-            sid, alive, task_id = 'sess1', True, self.tid
-            def __init__(self): self.said = []
-            def send_prompt(self, text, as_owner=True): self.said.append(text)
-        sess, typing, go = Chat(), threading.Event(), threading.Event()
-        def fill(*a, **k): typing.set(); go.wait(10)
-        def last():        # ...read as the chat reads it (the turn that handed it over; the one it wakes starts under it); the stand-in session is no session to read steps from
-            with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-                return next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn' and x.get('steps')), None)
-        with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
-            self.assertTrue(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=fill)['auto'])
-            # ...the answer is filed a moment after the ask (general._file), while the saved one is going in
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I have no saved sign-in for it. Once the sign-in is done I will read the balance.')
-            self.assertTrue(typing.wait(10))
-            turn = last()
-            self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Signing in to bank.example with the saved sign-in.'))
-            go.set(); self.wait_for(lambda: sess.said)
-            self.wait_for(lambda: [st['text'] for st in last()['steps']][-1] == 'Signed in to bank.example with the saved sign-in.', secs=15)
-        self.assertEqual(chatlog.turn_words(last()), '')
-
-    def test_an_answer_taken_back_on_a_chat_already_in_its_log_is_a_step_and_says_how_it_ended(self):
-        """The chat is its log (chatlog): a task already drawn once never reads the old list again, so the take-back is written there - the
-        answer that only handed the sign-in over lands as the turn's step, and the step says how it ended in the same line."""
-        from taskuary import chatlog, conversation, general
-        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Looking at the toll account first.')
-            self.s._exec("UPDATE comment SET CreatedAt=datetime('now','localtime','-1 minute')")        # ...said a minute before the ask
-            conversation.items(self.s, self.tid)
-            since = time.time()
-            conversation.take_back(self.s, self.tid, why='Signing in to bank.example with the saved sign-in.', since=since, ahead=True)
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I have no saved sign-in for it. Once the sign-in is done I will read it.')
-            turns = lambda: [x for x in conversation.items(self.s, self.tid)['items'] if x['kind'] == 'turn']
-            self.assertEqual((chatlog.turn_words(turns()[-1]), [st['text'] for st in turns()[-1]['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
-            self.assertEqual(chatlog.turn_words(turns()[0]), 'Looking at the toll account first.', 'only the answer after the mark is taken back')
-            conversation.take_back(self.s, self.tid, why='Signed in to bank.example with the saved sign-in.', since=since, ahead=True)
-            self.assertEqual([st['text'] for st in turns()[-1]['steps']], ['Signed in to bank.example with the saved sign-in.'], 'one line, ended in place')
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The balance is $12.')
-            self.assertEqual(chatlog.turn_words(turns()[-1]), 'The balance is $12.', 'the next answer is an answer')
-
-    def test_an_answer_filed_while_the_take_back_reads_the_record_is_still_taken_back(self):
-        """macOS CI, 2026-12-01: the saved sign-in's thread read the record a beat before the answer was filed, and marked the next answer to
-        come - after that answer had landed in the log, so nothing applied the mark and "I have no saved sign-in" stood as the agent's answer
-        over a sign-in that was going in. The read and the mark are one step with the filing (the store's lock)."""
-        import threading
-        from taskuary import conversation, general
-        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-            read, files = self.s.list_comments, []
-            def racing(*a, **k):
-                got = read(*a, **k)
-                if not files:          # ...the answer is filed by another thread the moment the record has been read
-                    files.append(t := threading.Thread(target=self.s.add_comment, args=(self.tid, 'assistant', general.ASSISTANT_TYPE,
-                                                                                          'I have no saved sign-in for it.')))
-                    t.start(); t.join(.3)
-                return got
-            with mock.patch.object(self.s, 'list_comments', racing):
-                conversation.take_back(self.s, self.tid, why='Signing in to bank.example with the saved sign-in.', since=time.time(), ahead=True)
-            files[0].join(5)
-            turn = [x for x in conversation.items(self.s, self.tid)['items'] if x['kind'] == 'turn'][-1]
-            self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
 
     def test_while_the_saved_sign_in_is_typed_the_task_is_at_work_not_done(self):
         """Seen in the browser round (2026-11-14): for the seconds a saved sign-in was typed the agent's turn had ended and nothing of its
@@ -516,6 +446,8 @@ class Asking(unittest.TestCase):
             self.wait_for(lambda: sess.said)
         self.assertIsNone(signin.pending(self.s, self.tid), 'nothing is handed to him')
         self.assertIn('did not go in', sess.said[0]); self.assertIn('`browser` with act signup', sess.said[0])
+        # ...told as facts, the way on its tool's - never how to work ("Find the way past it yourself first ... Only a step nobody but ...")
+        self.assertNotIn('yourself', sess.said[0]); self.assertNotIn('Only a step', sess.said[0])
         # ...and a sign-in kept anew since (the agent reset it) is tried at once, never "asked again within minutes"
         typed = []
         signin.save(self.s, 'https://login.bank.example', USER, 'a-new-one-9!')
@@ -536,22 +468,10 @@ class Asking(unittest.TestCase):
         with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}), \
              mock.patch.object(signin, 'asks_code', return_value=True):
             self.assertTrue(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=lambda *a, **k: {}, watch=None)['auto'])
-            # ...THE CODE PAGE IS MADE READY FIRST (the owner, 2026-11-15: "why can't you click save for 30 days"): its agent is told to tick
-            # whatever the page offers to remember this browser and to hand the code step back - never that it is signed in
-            self.wait_for(lambda: sess.said)
-            self.assertEqual(sess.said, [signin.READY_CODE.format(site='bank.example')])
-            self.assertIsNone(signin.pending(self.s, self.tid))
-            # ...its turn ends with the marker: the code step is his at once - nothing typed again, no "asked again within minutes"
-            self.assertFalse(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=lambda *a, **k: self.fail('typed again'), watch=None)['auto'])
-            # ...and that turn is a step of the work, never an answer standing in the chat
-            from taskuary import conversation, general
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I need the site signed in to go on.')
-        with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-            turn = next(x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn')
-        self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Made the code page of bank.example ready for you.'))
-        self.assertNotIn('took the saved sign-in', signin.pending(self.s, self.tid)['text'], 'nothing was typed: no word says it was')
-        self.assertFalse(any('asked to sign in again' in r['Body'] for r in self.s._rows('SELECT Body FROM comment WHERE TaskId=?', (self.tid,))))
-        self.assertEqual(len(sess.said), 1)
+            # ...THE CODE STEP IS HIS AT ONCE, on the page: no turn of the agent's is started by Taskuary to hand it over (locked rule 3)
+            self.wait_for(lambda: signin.pending(self.s, self.tid))
+            self.assertEqual(sess.said, [], 'the agent is not prompted, and never told it is signed in')
+        self.assertEqual(sess.said, [])
 
     def test_a_code_page_handed_over_with_a_saved_sign_in_is_his_step_in_the_agents_words_and_nothing_is_typed(self):
         """The walk, 2026-12-02: a sign-in he did on the page was kept; the agent then handed him the code page ("Enter the 6-digit code ...") and
@@ -887,11 +807,12 @@ class TheOwnerSignsInOnThePage(Asking):
         self.assertFalse(signin.past(step('https://www.bank.example/reset', user=True, named=True), 'bank.example', code['href']))
         for want in ('digits,', "named: !!user && (named(user)"): self.assertIn(want, signin.FIELDS)
 
-    def test_done_typed_in_the_chat_box_still_says_signed_in(self):
-        self.assertTrue(signin.said_done('signin:bank.example', 'done'))
+    def test_only_the_asks_own_choice_is_its_hand_back_and_other_words_are_his_line(self):
+        """Rule 2: no word list reads what his words mean. The ask's own choice (DONE), as a chooser's label is matched (workerstate.pick_of),
+        is the hand-back; "done", "I'm in" or "not yet" are his line, for the agent to read."""
         self.assertTrue(signin.said_done('signin:bank.example', 'Signed in.'))
-        self.assertFalse(signin.said_done('signin:bank.example', 'not yet'))
-        self.assertFalse(signin.said_done('abc123', 'done'))
+        for words in ('done', "I'm in", 'logged in', 'not yet'): self.assertFalse(signin.said_done('signin:bank.example', words), words)
+        self.assertFalse(signin.said_done('abc123', 'Signed in'))
 
 
 class Removing(unittest.TestCase):
@@ -1133,8 +1054,8 @@ def test_a_sign_up_the_site_crashed_on_or_never_answered_is_no_account():
 
 
 def test_a_saved_sign_in_whose_site_emails_a_code_types_the_code_from_the_mail():
-    """The saved sign-in went in and the site emailed a login code as the password was sent. The code step was raised a turn later (its agent
-    made the page ready first), and its watch read mail only from then on - the code, already in the inbox, was never typed."""
+    """The saved sign-in went in and the site emailed a login code as the password was sent. Its watch read mail only from the code step on -
+    the code, already in the inbox, was never typed."""
     s = MemoryStore(); tid = Factory(s).task('Rent data'); signin._TRIED.clear()
     site, rid = 'rentscope.example', 'signin:rentscope.example'
     signin.save(s, f'https://{site}', USER, PW)
@@ -1143,7 +1064,7 @@ def test_a_saved_sign_in_whose_site_emails_a_code_types_the_code_from_the_mail()
                        'BodyText': 'Your RentScope sign-in code is 552019.', 'Status': 'filed'})
         return {}
     asked = []
-    with mock.patch.object(signin, 'asks_code', side_effect=[False, True]), mock.patch.object(signin, '_ready_code', return_value=False):
+    with mock.patch.object(signin, 'asks_code', side_effect=[False, True]):
         signin._auto(s, tid, 'sess1', site, rid, fill, lambda said=None: asked.append(said), origin=f'https://{site}')
     assert asked == [f'{site} took the saved sign-in and asks for a code - type it on the page to continue'], asked
     ws.record(s, tid, 'sess1', 'input_needed', request_id=rid, text=asked[0], choices=None, source='api')
@@ -1215,29 +1136,24 @@ def test_the_sign_up_command_sends_the_form_he_asked_for_with_a_password_kept_be
     assert typed[0] not in json.dumps([s._rows('SELECT * FROM audit'), s._rows('SELECT * FROM comment'), said], default=str)
 
 
-def test_a_sign_up_never_sends_a_code_to_an_inbox_nobody_reads():
-    """Walk 9 (CLI 2-6): an agent made a web-mail inbox for tests, then put it on five sign-ups - every site emailed its code there, Taskuary
-    reads no such inbox and the owner cannot open it, so each code was handed to him to type. The form goes only with an address a code can
-    come back to: the mailboxes Taskuary reads are named; reading none, the owner is asked once which address to use. Nothing is typed."""
+def test_a_sign_up_to_an_inbox_nobody_reads_goes_and_says_its_code_reaches_nobody():
+    """Walk 9 (CLI 2-6): an agent made a web-mail inbox for tests, then put it on five sign-ups - every site emailed its code there, and Taskuary
+    reads no such inbox. The sign-up was refused and a question put to him; the act is the agent's and the fact is what it needs: the form goes,
+    and what the command prints names the inbox no code comes back from. Nothing is asked of him."""
     from taskuary import proposals
     made = 'alex.testbox26@tutamail.example'
     s = MemoryStore(); tid = Factory(s).task('Canva account')
     signin.save(s, 'tuta.example', 'alex.testbox26', PW, by='taskuary', task=tid)            # its form took a bare name; its mail is @tutamail
     signin.save(s, 'lienlens.example', 'alex+canvas@northwind.example', PW, by='taskuary', task=tid)     # an account on a site, not an inbox
-    page, typed, sent = UpPage('https://www.canvas.example/signup', user=made), [], []
+    page, typed = UpPage('https://www.canvas.example/signup', user=made), []
     page.fields_ = [{'k': 'email', 't': 'email', 'v': made}]
-    ok, said = signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
-    assert not ok and not typed and not sent and made in said and 'reach nobody' in said, said
-    asked = [q['question'] for r in proposals.asks_waiting(s, tid) for q in proposals.asks_of(proposals._draft(r))]
-    assert len(asked) == 1 and asked[0].startswith('Which email address'), asked             # ...his one question, on its card
-    signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
-    assert len(proposals.asks_waiting(s, tid)) == 1                                           # ...asked once
-    s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'Owner': 'o', 'Active': 1, 'ConfigJson': '{}'}, 'o')
-    ok, said = signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
-    assert not ok and not sent and 'alex@northwind.example' in said, said
-    page.fields_ = [{'k': 'email', 't': 'email', 'v': 'alex+canvas@northwind.example'}]; page.user = 'alex+canvas@northwind.example'
     ok, said = signing_up(s, tid, page, lambda sid, site, c: c.go('data', 'https://www.canvas.example/home') or {'ok': True}, typed)
-    assert ok and typed, said                                                        # a mailbox it reads: the form goes
+    assert ok and typed and said.endswith(f'{made} is an inbox an agent made that Taskuary does not read: a code canvas.example emails there reaches nobody.'), said
+    assert not proposals.asks_waiting(s, tid), 'nothing is asked of him'
+    s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'Owner': 'o', 'Active': 1, 'ConfigJson': '{}'}, 'o')
+    page = UpPage('https://www.canvas.example/signup', user='alex+canvas@northwind.example'); page.fields_ = [{'k': 'email', 't': 'email', 'v': page.user}]
+    ok, said = signing_up(s, tid, page, lambda sid, site, c: c.go('data', 'https://www.canvas.example/home') or {'ok': True}, typed)
+    assert ok and 'reaches nobody' not in said, said                                 # a mailbox it reads: nothing to say
 
 
 def test_a_sign_up_is_held_for_what_it_does_and_its_card_says_only_that():

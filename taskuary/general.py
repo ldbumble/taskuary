@@ -1760,25 +1760,30 @@ def turn_events(store, tid: int, upto: int, his: str = '', carried=()) -> str:
 
 def on_goal(store, tid: int, told: str) -> str:
     """WHAT A LATER TURN IS TOLD, HEADED WITH ITS TASK'S GOAL (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try
-    to accomplish it and its updates along the way"): the goal as stored when the task was made (store.goal_line), a fact, once - then `told`,
+    to accomplish it and its updates along the way"): the goal as stored when the task was made (store.goal_of), a fact, once - then `told`,
     what changed since, as it stands. A chat's later turn and an ACP coding session's pass here; a conversation said afresh is headed with it
     by its brief (prompt_parts, terminal.seed_text). A line typed at a CLI's own prompt is one line and is typed as it is: the goal glued onto
     it read as part of Taskuary's sentence, and stood in the chat's brief line over his words (review 3) - that session holds its seed.
-    Never on a stranger's task (its title is the stranger's words, origin.stranger_head) nor the Assistant's own chat."""
-    from .store import goal_line, goal_of
-    from . import origin
+    Never on a stranger's task (its title is the stranger's words, origin.stranger_head) nor the Assistant's own chat.
+    SAID AS WHAT IT IS, THE FIRST ASK, WITH HIS NEWEST LINE (adversary, 2026-12-11): "The task: draft three posts" over "post the mp4 now"
+    read as still drafting. His newest line rides with it where `told` does not carry it (a press, a mail, a check-back woke the turn)."""
+    from .store import goal_of
+    from . import origin, workerstate
     t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
-    g = goal_line(t) if told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger' else ''
+    g = goal_of(t) if told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger' else ''
     # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
-    return told if not g or flat(goal_of(t)) in flat(told) else f'{g}\n\n{told}'
+    if not g or flat(g) in flat(told): return told
+    his = next((w for _, w in reversed(workerstate.his_lines(store, tid))), '')
+    late = f'\nHis latest line: {his}' if his and flat(his) != flat(g) and flat(his) not in flat(told) else ''
+    return f'First asked: {g}{late}\n\n{told}'
 
 
 def _turn_only(store, tid: int, text: str) -> str:
     """What to say to a CLI that already HAS this conversation: the new turn, and nothing it
     was told a minute ago. The system prompt still rides along - a resumed CLI keeps its
-    history, not our instructions."""
+    history, not our instructions. His line goes whole, as its event says it (events.render)."""
     from .store import task_ref
-    return f'{task_ref(tid)} - the owner says:\n\n{_cut(text, 8_000)}'
+    return f'{task_ref(tid)} - the owner says:\n\n{text}'
 
 
 def setup_skill() -> str:

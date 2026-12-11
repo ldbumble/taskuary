@@ -9793,7 +9793,8 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
-    return {'ok': True, 'headline': head, 'output': (out or '')[:20000]}
+    # ...whole: cut here at 20,000 with nothing said, the agent's own cap (agenttools._out) then said "of 20,000" for an answer of 50,000
+    return {'ok': True, 'headline': head, 'output': out or ''}
 
 def proposals_words(t: str, conn: dict, body: dict) -> str:
     "An agent's connector call in the words its card would say it (proposals.tool_words) - the `then` of the card that stands in its way."

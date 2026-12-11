@@ -2943,3 +2943,17 @@ def test_every_choice_a_tools_schema_offers_is_one_its_handler_takes():
                     said, _ = tool(tid, name, **{field: choice}, **({'kind': 'git'} if (name, field) == ('propose', 'how') else {}))
                     assert 'keyword argument' not in said and 'positional argument' not in said, (name, field, choice, said)
                     for r in s._rows("SELECT ReviewId FROM review WHERE Status='pending'"): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+
+
+def test_a_long_system_answer_is_cut_once_and_the_cut_says_its_whole_length():
+    """server._tool_ran cut every answer at 20,000 characters and said nothing: the agent's own cap (agenttools._out) then read
+    "cut at 12,000 of 20,000" over an answer of 51,234, and a shell agent's call got the first 20,000 as if they were all of it."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Read the ledger', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    cid = s.save_connector({'Type': 'aws', 'Name': 'AWS', 'Active': 1, 'Roles': 'report,tool', 'Scope': 'read',
+                            'ConfigJson': json.dumps({'access_key_id': 'k', 'secret_access_key': 'x', 'region': 'us-east-1'})}, 'test')
+    with mock.patch.object(server, 'store', s), mock.patch.object(server, 'system_ran', lambda t, cfg: ('ok', 'x' * 51234)):
+        r = c.post('/api/tools/run', json={'type': 'aws', 'connector_id': cid, 'service': 'ec2', 'operation': 'describe_instances'}).json()
+        said = agenttools._system(s, tid, {'type': 'aws', 'connector_id': cid, 'service': 'ec2', 'operation': 'describe_instances'},
+                                  {'tool_run': lambda b: server._tool_ran('aws', s.get_connector(cid), b, 'owner', mock.MagicMock(headers={}))}, (), '')
+    assert len(r['output']) == 51234, len(r['output'])
+    assert int(re.search(r'cut at [\d,]+ of ([\d,]+)', said)[1].replace(',', '')) > 51234, said[-300:]      # ...the whole, never the server's 20,000

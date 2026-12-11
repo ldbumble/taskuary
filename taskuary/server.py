@@ -3654,7 +3654,7 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     if (s := general.session_for(task_id)) and not coding and s.pick == pick and (model or s.model) == s.model:
         # ...THE AI ALREADY ON IT IS NO HAND-OVER: its live session, context and process stay, and Continue's road goes on with it - stopping
         # it, closing it and opening the same AI again cost every Continue a fresh CLI and a reload (the replay walk, 2026-12-11: 20 s against 13)
-        return None, at_work or bool(s.busy)
+        return None, at_work                 # ...nothing stopped, so nothing owed: a turn at work goes on as it is, and a bare pick only switches
     if s:
         at_work = at_work or bool(s.busy)
         if s.busy and turnend.stop(store, task_id):

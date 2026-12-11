@@ -129,3 +129,7 @@ Gates at each push: contract, LOCK, card_invariants, presses_count_statements gr
 5 test_wabridge restart-port - TEST ported `b3d91bf`: since two-homes a bare node bridge is any home's; the test now gives this home's launch record.
 6 test_agent_ticks failed-act - CODE `e58d9dd`: a merge had restored the untick 29acb8d deleted; re-applied.
 xdist: full suite -n 4 on e58d9dd: 17,978 passed, 1 failed (acp_inputs codex-continue-sheet, a 40 s wait under load, green alone); shell_gate x10, presspolicy, finished_agent_one_state passed - no isolation change made, none reproduced.
+
+## Owner's word (E5)
+- `pay` is PRESS: a card he presses, never NEVER (the owner, 2026-12-11: "A card I press"). One row in presspolicy.py.
+- A start that cannot happen now is QUEUED, not refused (CLAUDE.md no-dead-ends: "queued and retried, or says why in one line") - the safe side taken during the drive, kept.

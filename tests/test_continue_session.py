@@ -170,6 +170,19 @@ class OneRoadTests(unittest.TestCase):
         closed.assert_not_called(); start.assert_not_called()          # the same AI, its live session: nothing closed, nothing opened again
         self.assertFalse([a for a in s._rows("SELECT Action FROM audit WHERE Action='ai_switched'")], 'no hand-over is said or filed')
 
+    def test_a_bare_pick_of_the_ai_at_work_on_the_chat_only_switches(self):
+        """Its turn at work, he picks the SAME AI with no line: nothing was stopped, so nothing is owed - no brief is written into the chat (under
+        a card that may wait) and no second turn is queued behind the one running (locked 3, 10)."""
+        from taskuary import general, terminal
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Total the vendor sheet', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
+        live = mock.Mock(alive=True, busy=True, sid='live', pick='cli:codex', model='gpt-6.2')
+        ready = [{'pick': 'cli:codex', 'label': 'Codex CLI'}]
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.general.handles', return_value=True),              mock.patch('taskuary.general.provider_options', return_value=['x']), mock.patch('taskuary.general.brain_options', return_value=ready),              mock.patch('taskuary.general.session_for', return_value=live), mock.patch.object(terminal, 'close') as closed,              mock.patch('taskuary.general.say_line') as said:
+            out = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'pick': 'cli:codex'}).json()
+        self.assertEqual((out.get('continued'), out.get('switched')), (False, True)); said.assert_not_called(); closed.assert_not_called()
+        self.assertFalse([c for c in s.list_comments(tid, internal=True) if general.BRIEF_ACTOR in (c.get('Author'), c.get('Actor'))], 'no brief written into the chat')
+
     def test_his_line_stopped_then_a_pick_answers_at_once_and_the_line_goes_on_on_the_pick(self):
         """The live order (2026-12-08): his line, its turn at work, his Stop, then another AI picked. The pick waited 71 s on the old session's
         memory call to the gateway, and a pick after a Stop only switched - his line stood unanswered with nothing running (rule 13)."""

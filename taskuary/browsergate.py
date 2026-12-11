@@ -611,10 +611,11 @@ def system(thing: str = 'browser', where: str = 'PAGE') -> str:
     return shipped.prompt('browsergate-guard', thing=thing, where=where, where_lower=where.lower())
 SYSTEM = system()
 ITEM = {'type': 'object', 'properties': {'big': {'type': 'boolean'}, 'kind': {'type': 'string', 'enum': ['money', 'private', 'speaks', 'deletes', '']},
-                                         'sure': {'type': 'boolean'}, 'irreversible': {'type': 'boolean'}, 'what': {'type': 'string'}},
+                                         'sure': {'type': 'boolean'}, 'irreversible': {'type': 'boolean'}, 'what': {'type': 'string'},
+                                         **{k: {'type': 'string'} for k in ('amount', 'currency', 'payee')}},
         'required': ['big', 'sure', 'irreversible']}
 # ...why a big step waits, in his words, by the kind the model named - plain code, the same every time
-# THE GUARD MODEL ONLY CLASSIFIES (the owner, 2026-11-30): its verdict is read as one kind of the rulebook - money is his to pay (pay), speaking for
+# THE GUARD MODEL ONLY CLASSIFIES (the owner, 2026-11-30): its verdict is read as one kind of the rulebook - money is his press (pay), speaking for
 # him is a post, a delete is a delete, his own details sent run (#4: "only paying waits") - and presspolicy.decide says what waits. A verdict it
 # could not give, or one it is not sure of, is 'unknown'
 KIND = {'money': 'pay', 'speaks': 'post', 'deletes': 'delete_outside', 'private': 'private_fill'}
@@ -885,7 +886,18 @@ def _verdict(act: dict, v: dict | None, pg: dict, said: str, mine: bool = False)
     # a step cannot be undone: anything else it says so of waits for his press (rule_of)
     elif v.get('big') is not True and pg.get('pw'): v = {**v, 'irreversible': False}
     hold, why, kind = rule_of(v)
-    return {'hold': hold, 'what': what, 'why': why, **({'kind': kind} if hold and kind else {})}
+    return {'hold': hold, 'what': what, 'why': why, **({'kind': kind} if hold and kind else {}), **({'pays': paid} if hold and (paid := pays(v)) else {})}
+
+
+# A PAYMENT'S CARD SAYS HOW MUCH, IN WHAT, AND TO WHOM (the owner, 2026-12-11: "paying is a card he presses"), as the page showed the guard - read
+# off its verdict, never guessed: a part the page did not show is said as not shown
+PAYS = ('amount', 'currency', 'payee')
+def pays(v: dict) -> dict:
+    return {k: ' '.join(str(v.get(k) or '').split())[:80] for k in PAYS} if v.get('kind') == 'money' and v.get('big') is True else {}
+def pays_said(p: dict) -> str:
+    "' - 412.50 USD to Payworth', its card's words for the payment."
+    amt = ' '.join(x for x in (p.get('amount'), p.get('currency')) if x) or 'an amount the page did not show'
+    return f" - {amt} to {p.get('payee') or 'a payee the page did not name'}" if p else ''
 
 
 # HIS PRESS ON A CARD COVERS EXACTLY ITS ACT - THE ONE GATE'S ONE EXCEPTION (the owner, 2026-12-02: "these fixes sound very specific. this is bad
@@ -1126,11 +1138,14 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         if not args: return _deny(wall('a browser act it could not read', 'Give its ref and words again.'))
         if not pg['url']: return _deny(wall(*NO_PAGE))
         site = signin.site_name(pg['url']) or 'the page'
+        # ...A PAYMENT IS HIS CARD (the owner, 2026-12-11): how much, in what, to whom on it; his press pays exactly that, once - never a standing yes
+        if v.get('pays'): v = {**v, 'what': v['what'] + pays_said(v['pays'])}
         # ...THE STANDING ANSWER (presspolicy.answer): the same press on the same site he already approved on this task runs; one he dismissed is his no
         from . import gate
         # ...REMEMBERED AS THE EXACT ACT (security round 7, R7-01): one approved "Send" on a site let every later Send there run, whatever the
         # form held - the key is the act's own words and what the page's boxes hold for it to send
-        step = {'kind': KIND.get(v.get('kind'), 'unknown'), 'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, sorted(_norm(f.get('v')) for f in _written(pg))], ensure_ascii=False)}
+        step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, sorted(_norm(f.get('v')) for f in _written(pg))], ensure_ascii=False),
+                **({'kind': 'pay'} if v.get('pays') else {})}                    # ...a payment: no earlier yes runs it (presspolicy.FLOOR)
         how, told = pp.answer(store, tid, [step], cwd)
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
@@ -1144,7 +1159,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                                          # ...WITH THE TAB IT WAS HELD ON (held_tab): his press runs there, and only while that tab is on this page
                                          'url': (tab_ := _held_at(sid))[1] or pg['url'], **({'tab': tab_[0]} if tab_[0] else {}),
                                          'site': site, 'name': signin.named(pg.get('name') or site, sid), 'what': v['what'], 'why': v['why'], **({'cwd': cwd} if cwd else {}),
-                                         'keys': [step['key']],
+                                         'keys': [step['key']], **({'pays': v['pays']} if v.get('pays') else {}),
                                          'fields': pg.get('fields') or [],
                                          **({'control': {'name': c['name'], 'role': c['role']}} if c.get('role') else {})}, 'agent')
             store.audit('task', tid, 'browser_act_held', 'taskuary', 'system', {'verb': a['verb'], 'site': site, 'why': v['why']})

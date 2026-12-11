@@ -51,6 +51,9 @@ TABLE = {
     # a payment is one card - its amount and who it goes to on it, in the step's own words - and his press on it pays (the owner, 2026-12-11)
     'pay':               Rule(PRESS, 'it pays money of yours', _ASK),
     'spend':             Rule(PRESS, 'it spends your money past what you set for one task', _ASK),     # (the owner, 2026-12-06: "ask me above $X per task")
+    # a payment is one card showing how much, in what, to whom - paid on his press, exactly as shown, once; never a standing yes (FLOOR)
+    # (the owner, 2026-12-11: "paying is a card he presses" - it was a wall no yes moved, so a payment he wanted had no road)
+    'pay':               Rule(PRESS, 'it pays money from you', _ASK),
     # a command its sandbox refused for want of the network, a port or his sign-in (agents.sandbox_fact), asked again outside it: his press
     # runs it in its folder, and one that keeps listening stays up for its task (serve.py) - never a command handed to him to type
     'outside_sandbox':   Rule(PRESS, "its sandbox refused it (no network, no port, none of your sign-in), so it runs outside the sandbox on your press", _ASK),
@@ -77,8 +80,8 @@ TABLE = {
                               "Use the routine that runs it, or do the step with the task's own tools."),
 }
 KINDS = frozenset(TABLE)
-# A press no standing yes answers - the agent's own program asking, and a payment (the owner, 2026-12-11: never a trusted repo, an earlier
-# yes or a routine's "Always approve"): only his press on its own card runs it (one-way: tests pin it)
+# A press no standing answer moves to run (one-way: tests pin it): the agent's own program asking, and a payment - his press every time, never a
+# yes kept from an earlier card, a trusted repo or a routine's "always approve"
 FLOOR = {'cli_safety_ask': PRESS, 'pay': PRESS}
 
 

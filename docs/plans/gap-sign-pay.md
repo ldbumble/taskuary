@@ -1,22 +1,24 @@
-# gap-sign-pay: his signatures are facts, a card's words are the whole text, a payment is one card
+# gap-sign-pay: email signs like posts; paying is a card he presses
 
-The owner's ruling, 2026-12-11: his saved post signature and his email signature are facts the agent is given; the card shows the whole
-text, editable; his press sends exactly the card - nothing stripped or appended by Taskuary; a payment is a card he presses, its amount and
-payee on it, and no standing yes ("Always approve", a trusted repo, an earlier press) ever covers one.
+The owner's answers, 2026-12-11. Audit rows 1-3 (origin/audit-in-the-way).
 
-Signatures (merged from gap-sign-pay @3d613dd = gap-signature + the email half + plain text said on propose): `signatures.told` is read into `memory.of_task` - every road's
-block - as `his saved email signature` / `his saved post signature`. Deleted: post_card/owned/post_words/post_said/SIG, the card's
-Signature box, agent_signed/_say_ending/as_sent, responder.signed/with_signature/own_names/chat_said, brief._SIGN_AS, wrapup's ends_with,
-general's second told road, the reply box's strip/append; on merge, one-loop's "signature is a card part he can leave off" tests and
-soul.md's "which Taskuary puts on". Kept: an empty box he writes in opens on his block (signature.js) - his own typing, not the agent's card.
+**1. Email.** Was: `signatures.agent_signed` → `responder.signed` cut the agent's sign-off/closing/name lines and put his saved block on,
+`as_sent`/`chat_said` rewrote its words to plain text at filing and at the send, the reply box (signature.js) did the same to any draft,
+`keep()` re-signed waiting cards, the agent was told "in place of yours", and `brief._SIGN_AS` rewrote SOUL's "Sign as".
+Now: `signatures.told` gives `his saved email signature: "..."` and his post one inside `memory.of_task`, the one block every road hands
+its agent (general's second road deleted); the propose tool's `text` says an email goes as plain text. What the agent proposes is
+the whole letter; the card shows it; his press sends it. An empty box he writes in still opens on his block. A routine's writer (outbox) gets
+the mailbox's signature as a fact. Deleted: agent_signed, replaced/_say_ending/ENDING, as_sent, signed/with_signature/own_names/chat_said,
+keep's re-sign, _SIGN_AS, wrapup's `ends_with`, signature.js's strip/append, versionPick's `put`.
+Tests: test_signature_layer (sign-off goes as shown; none goes without; Markdown goes as shown; the facts name it), website signature tests.
+Pre-existing reds, same on origin/gap-signature: test_signin code-after-saved-sign-in (2), test_card_invariants[3,17], test_agent_sends_are_proposals final-post.
 
-Payments: `presspolicy.TABLE['pay']` was NEVER (a wall: "hand_over, he pays there himself"); now PRESS and in `FLOOR`, so `answer()`
-never runs it on trust or an earlier yes. browsergate's NEVER branch is deleted: a Pay click is one `browser_act` card whose `what` is the
-guard's "Pay $49.00 to DealFlow Pro" and `site` the payee; his press runs that click, and the next Pay is another card. A held step now
-carries its `kind` (browser, desktop), and a card he pressed for a post never covers a payment. `scopes.PAYS` (robinhood_order) is kind
-`pay`; `flow.standing`/`grant` refuse a paying step. gate.brief folds pay into the held-press sentence (the hand_over sentence gone).
+**2. Paying.** Was: `pay` NEVER - refused with "hand_over, he pays there himself", no card. Now: `pay` is PRESS, and in `presspolicy.FLOOR`
+so no standing answer moves it (an earlier yes on the task, a trusted repo; no routine executor pays). The browser guard returns
+amount/currency/payee for money; the card (`browser_act`, and the desktop's) carries `pays` and says "- 412.50 USD to Payworth" (a part the
+page did not show is said as not shown). His press runs exactly that click once; a second press does nothing; the next Pay is a new card.
+`gate.brief` lists paying with posting and deleting (one sentence deleted).
+Touched in presspolicy: TABLE (~52-62), FLOOR (~83), rows() (~232: it hid FLOOR rows; now hides only cli_safety_ask). Not 270-290.
+Tests: test_presspolicy, test_gate, test_browser_gate (card with amount and payee, pays once, no standing yes).
 
-Tests: test_presspolicy::test_a_payment_is_his_card_every_time_and_no_standing_yes_answers_it (+ the pay row now press),
-test_browser_gate::Holding::test_a_payment_is_one_card_saying_what_it_pays_and_to_whom_and_each_one_waits_for_his_press (replaces
-the wall test), test_gate::test_a_purchase_waits_for_him_as_one_card, test_flow_review::test_always_approve_never_covers_a_payment;
-the signature ones in test_agent_toolbox, test_signature_layer, test_worker_brief, website/test/signature/actionCard/replyDelivery.
+No locked contract test pinned either old behaviour.

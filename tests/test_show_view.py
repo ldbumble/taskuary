@@ -834,3 +834,17 @@ def test_words_given_with_a_view_whose_type_does_not_draw_them_stand_under_it():
     assert [e['type'] for e in json.loads(twice.split(viewspec.MARK, 1)[1])['elements'].values()] == ['list']
     one = json.loads(viewspec.shown({'type': 'table', 'label': 'Quotes', 'rows': [{'Vendor': 'Trainly'}]}).split(viewspec.MARK, 1)[1])
     assert [e['type'] for e in one['elements'].values()] == ['table']
+
+
+def test_a_file_in_his_own_folders_is_shown_where_the_read_gate_lets_its_agent_read_it():
+    """show drew only files in Taskuary's scratch or the temp folder: a chart the agent made in his repo, or a picture on his Desktop, was
+    refused as "outside", though the same agent could read and attach it. What it may read is the read gate's to say, as attach's is."""
+    import os, shutil, tempfile
+    from pathlib import Path
+    s = MemoryStore(); tid = s.create_task({'Title': 'Chart the quarter', 'Kind': 'general'}, 'owner')
+    home = Path(tempfile.mkdtemp(dir=os.path.expanduser('~')))                # never under temp: his own folder
+    try:
+        (home / 'quarter.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'\0' * 32)
+        said = agenttools.show_files(s, tid, [str(home / 'quarter.png')])
+        assert agenttools.FILES_MARK in said and 'quarter.png' in said, said
+    finally: shutil.rmtree(home, ignore_errors=True)

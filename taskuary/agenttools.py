@@ -2106,22 +2106,17 @@ TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join
 # A PICTURE THE AGENT MADE, SHOWN IN ITS CHAT (the owner, 2026-11-09: a coding agent "opened the three screenshots in the image viewer" on a
 # computer nobody was looking at, said they were on the owner's screen, and left three bare paths into its CLI's own temp folder - "then it
 # lied??"). The file is copied onto the task (session_artifacts.shown) and its row rides in the answer after FILES_MARK, so the chat draws it in
-# the turn that showed it (chatStream.filesOf) on either road. Only from the folders an agent works in - Taskuary's scratch (the task's outputs
-# among it) and the system's temp folder, where a CLI keeps its own scratchpad - and only a type the chat can draw: never any file on the disk.
+# the turn that showed it (chatStream.filesOf) on either road. Any file its agent may read (the read gate's own judge, as attach reads it) - a
+# stranger's session only its task's own folders (own_roots) - and only a type the chat can draw.
 FILES_MARK = 'TASKUARY-FILES '
-def _show_roots() -> list:
-    import tempfile
-    from pathlib import Path
-    from . import config
-    return [Path(r).resolve() for r in (config.home() / 'scratch', tempfile.gettempdir())]
 
 # WHAT A SHOWN FILE SAYS, READ BACK (walk 9, 45-46): a sheet and a PDF written through a Windows shell that ate every "$558" as a variable read
 # "Starter ,400" while the chat said "$1,400", and nothing read the file back. What each says rides in show's answer - the file as he will open
 # it, read by the reader a card's files are (read_back): a fact, on every brain and shell. A picture is skipped - it has no text to read
 SHOWN_SAY, SHOWN_CHARS = 'WHAT THE FILES YOU SHOWED SAY, as the owner will open them', 1500
 # WHY A FILE WAS NOT SHOWN, IN ITS READER'S WORDS: the agent is told how to show it again, he is told what was not shown and why, plainly
-NOT_SHOWN = {'outside': ("only a file in your task's outputs folder ($TASKUARY_OUTPUTS) or your own temp scratch folder can be shown - save it there "
-                         'and show it again', "it is not one of this task's files, so it was kept out of your chat"),
+NOT_SHOWN = {'outside': ("only a file in this task's own folders can be shown - save it there and show it again",
+                         "it is not one of this task's files, so it was kept out of your chat"),
              'missing': ('there is no such file', 'the agent named a file that is not there')}
 def not_shown(name: str, why: str, owner: bool = False) -> str:
     "File `name` not shown for `why` (a NOT_SHOWN key, else the reason itself), said to the agent - or, `owner`, to him."
@@ -2167,12 +2162,12 @@ def shown_copies(store, tid) -> list:
 
 def show_files(store, tid: int, paths, refused: list = None, roots: list = None) -> str:
     """show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`.
-    `roots` keeps them to those folders, and no folder is listed (a stranger's session: own_roots)."""
+    `roots` keeps them to those folders, and no folder is listed (a stranger's session: own_roots); else any file the read gate lets it read."""
     from pathlib import Path
-    from . import outputs, session_artifacts
+    from . import config, outputs, readgate, session_artifacts
     from .general import file_name
     if isinstance(paths, str): paths = [paths]
-    kept, roots = roots is not None, roots or _show_roots()
+    kept, scratch = roots is not None, (config.home() / 'scratch').resolve()
     rows, why, reads, ok = [], [], [], []
     for raw in list(paths or [])[:12]:
         # ...EACH FILE MAY CARRY ITS OWN TITLE (walk 26, 2026-11-27: a call per file, to title each, made three artifacts of one hand-over)
@@ -2182,15 +2177,16 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
         # then the scratch folder the agent works in - never the server's own working folder
         try:
             q = Path(str(raw)).expanduser()
-            p = q.resolve() if q.is_absolute() else next((x for x in (outputs.folder(tid) / q, roots[0] / q) if x.is_file()), roots[0] / q).resolve()
+            p = q.resolve() if q.is_absolute() else next((x for x in (outputs.folder(tid) / q, scratch / q) if x.is_file()), scratch / q).resolve()
         except (OSError, ValueError): p = None
         n = file_name(raw)
         # ...A FOLDER IS THE LIST OF ITS FILES (an agent saved two scripts in a folder of his and could only say so in words): one row, listed
         # where it is under his home or a folder the task worked in (localpaths.roots), each file opened on his computer by the chat's path door
         if not kept and p is not None and p.is_dir() and (row := _folder_row(store, tid, p, title)):
             rows.append(row); reads.extend(Path(f['path']) for f in row['files'] if not f['folder']); continue
-        if p is None or not any(p.is_relative_to(r) for r in roots):
+        if p is None or (kept and not any(p.is_relative_to(r) for r in roots)):
             why.append((n, 'outside')); continue
+        if not kept and any(no := readgate.judge(store, tid, [str(p)])): why.append((n, no[1] or no[0][0].get('why') or 'outside')); continue
         if not p.is_file(): why.append((n, 'missing')); continue
         # ...AND EVERY FILE IS READ BACK, DRAWN OR NOT (walk 10, 2026-11-23: a deck's ".pptx cannot be shown" read nothing back, and a stale
         # "212" in it went to the board after "update everything")

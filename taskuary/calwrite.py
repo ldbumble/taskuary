@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, date, timezone
 from zoneinfo import ZoneInfo
 from loguru import logger
 from . import buttons, calendar as cal, net as requests
-from .card import doubt as card_doubt, sent as card_sent
+from .card import doubt as card_doubt, fact as card_fact, sent as card_sent
 
 GRAPH = cal.GRAPH
 MS_WRITE = 'Calendars.ReadWrite'
@@ -746,12 +746,13 @@ def their_busy(store, acct: dict, people: list, first: date, last: date) -> tupl
     return [e for p in people for e in got.get(p, [])], [p for p in people if p in got], [p for p in people if p not in got]
 
 
-def suggest(store, people, minutes: int = 30, within: str = '', first=None, last=None, n: int = PICKS, tid=None) -> dict:
+def suggest(store, people, minutes: int = 30, within: str = '', first=None, last=None, n: int = PICKS, tid=None, acct=None) -> dict:
     """The free times New → Meeting offers: `n` slots of `minutes` in working hours, one a day first, clear on the owner's calendar
     and on every attendee's the provider answered for - and when the days asked are full, the next free times after them (`later`).
     Raises NoAccess with its fix for a card that may not write: the press says so before a pick, not after. `tid`: the calendar it
-    goes on is one that task's agent may use (account); his free time is read off every calendar, since he is one person - only times."""
-    acct = account(store, tid=tid); require_write(store, acct)
+    goes on is one that task's agent may use (account); his free time is read off every calendar, since he is one person - only times.
+    `acct`: the calendar already picked, its write not asked again."""
+    if acct is None: acct = account(store, tid=tid); require_write(store, acct)
     tz = cal.tz_of(store); today = datetime.now(tz).date()
     try: mins = int(minutes)
     except (TypeError, ValueError): mins = 30
@@ -789,7 +790,7 @@ def _card(store, fields: dict, env: dict, head: str, actor: str, detail: dict) -
     return rid
 
 
-def _checked(store, people, subject: str, start: str, end: str, tid=None) -> tuple:
+def _checked(store, people, subject: str, start: str, end: str, tid=None, acct=None) -> tuple:
     """(addresses, subject, account) for a new meeting, or ValueError for what is missing, NoAccess for a card that may not write."""
     to, subject = _addrs(people), ' '.join(str(subject or '').split())[:200]
     if not to: raise ValueError('add who the meeting is with')
@@ -797,7 +798,7 @@ def _checked(store, people, subject: str, start: str, end: str, tid=None) -> tup
     try: a, b = _dt(start), _dt(end)
     except (TypeError, ValueError): raise ValueError('pick a time first')
     if b <= a: raise ValueError('that time ends before it starts')
-    acct = account(store, tid=tid); require_write(store, acct)
+    if acct is None: acct = account(store, tid=tid); require_write(store, acct)
     return to, subject, acct
 
 
@@ -806,13 +807,13 @@ LINK = {'outlook': 'Teams', 'google': 'Google Meet'}
 
 
 def _invite(store, tid: int, to: list, subject: str, start: str, end: str, note: str, actor: str, acct: dict, online: bool = False,
-            walled: bool = False, grid: dict = None) -> dict:
+            walled: bool = False, grid: dict = None, connect: bool = False) -> dict:
     """The invite as a review on task `tid` - the 'schedule' act every new meeting drafts, waiting on the owner's Send. {reviewId, head, clash}.
     `walled`: set up by the task's agent - a clash on a calendar its task may not use is said without its name (clash_line)."""
     line, clash = when(start, end), clash_line(store, start, end, tid=tid if walled else None)
     env = {'kind': 'calendar', 'channel': 'calendar', 'act': 'schedule', 'provider': acct['provider'], 'connector_id': acct['connector'],
            'mailbox': acct['mailbox'], 'subject': subject, 'to': to, 'clash': clash, 'start': start, 'end': end, 'when': line,
-           **({'link': LINK.get(acct['provider'], 'Teams')} if online else {}), **({'grid': grid} if grid else {})}
+           **({'link': LINK.get(acct['provider'], 'Teams')} if online else {}), **({'grid': grid} if grid else {}), **({'connect': True} if connect else {})}
     head = f'Invite {", ".join(to)} to {subject} - {line}'
     rid = _card(store, {'TaskId': tid, 'DraftText': str(note or '').strip()[:4000]}, env, head, actor, {'act': 'schedule', 'provider': acct['provider'], 'task': tid})
     return {'reviewId': rid, 'head': head, 'clash': clash}
@@ -859,18 +860,31 @@ def meeting(store, tid: int, who, subject: str, minutes: int = 30, within: str =
     if miss: raise ValueError(f"no address for {_and(miss)} in the owner's mail or directory - give the address, or your best guess "
                               "(their first name at the company's domain) named in `guessed`")
     if not can_book(store, tid): return by_email(store, tid, to, subject, minutes, within, start, end, note, actor, guessed)
+    # ...a calendar that may not write still gets its card: the fact on it, its Connect beside it (connect_of) until it may
+    acct, cant = account(store, tid=tid), None
+    try: require_write(store, acct)
+    except NoAccess as e: cant = e
     if not (start and end):
-        free = suggest(store, to, minutes, within, tid=tid)['slots']
+        free = suggest(store, to, minutes, within, tid=tid, acct=acct)['slots']
         if not free: raise ValueError('no free time in those days - name other days (within) or a start and end')
         start, end = free[0]['start'], free[0]['end']
-    to, subject, acct = _checked(store, to, subject, start, end, tid)
-    got = _invite(store, int(tid), to, subject, start, end, note, actor, acct, online, walled=True, grid=grid)
+    to, subject, acct = _checked(store, to, subject, start, end, tid, acct)
+    got = _invite(store, int(tid), to, subject, start, end, note, actor, acct, online, walled=True, grid=grid, connect=bool(cant))
+    on = card_fact(store, got['reviewId'], str(cant)) if cant else {}
     if (g := [a for a in (str(x).strip().lower() for x in guessed or ()) if a in {t.lower() for t in to}]):
         from .slots import with_guess
         store.update_review_reason(got['reviewId'], with_guess((store.get_review(got['reviewId']) or {}).get('Reason'), g))
     env = env_of(store.get_review(got['reviewId']))
     return {'ok': True, 'review': got['reviewId'], 'to': to, 'when': env['when'], 'link': env.get('link') or '',
-            'says': _told(got['head'] + (f" ({got['clash']})" if got['clash'] else ''))}
+            'says': _told(got['head'] + (f" ({got['clash']})" if got['clash'] else '')), **on}
+
+
+def connect_of(store, env: dict) -> dict | None:
+    "The Connect on a meeting card raised while its calendar could not write, until it can (require_write, asked again): {says, label, href, waits}."
+    c = store.get_connector(int(env.get('connector_id') or 0), with_secret=True) or {}
+    try: require_write(store, {'provider': env.get('provider'), 'cfg': {**_cfg(c), '_cid': c.get('ConnectorId')}, 'secret': c.get('Secret')})
+    except NoAccess as e: return {'says': str(e), 'label': e.fix['label'], 'href': e.fix['href'], 'waits': 'the invite waits here until it can'}
+    return None
 
 
 # EVERY ACT HAS A ROAD TO A CARD (walk 9, 2026-11-23: a 30-minute meeting with a known address and a chosen slot ended twice on "No calendar

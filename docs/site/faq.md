@@ -1,17 +1,52 @@
 Common questions about getting started, connecting accounts, and reviewing what Taskuary does.
 
-## How is Taskuary different from Hermes Agent?
+## How is Taskuary different from Hermes Agent, Grok and other assistants?
 
-Taskuary starts with the work already coming in. It brings connected sources into one view,
-sorts incoming items by what needs attention, and keeps the original conversation, the agent's
-work, and any approval together. For example, a vendor's invoice request can land as a task
-with a drafted reply ready for review. A receipt you only need to read can stay in **FYI**.
+Most assistants start when you type to them. Taskuary starts with the work already coming in: what
+arrives in your mail, your chats and the systems you connect is sorted onto one rail, each piece
+of work that needs doing becomes a task with its own agent, and every write - a reply, a post, a
+change to a connected system - waits as a card until you press it. It runs on your own computer.
 
-Hermes Agent is a general-purpose assistant with tools for chat, coding, browsing, and scheduled
-work. You can set up similar workflows in Hermes. Taskuary has a work rail beside the Assistant,
-and opening a task brings up its own canvas with the source conversation, the agent's work, and
-the actions waiting for your approval.
-See [How it works](how-it-works) and the [Hermes Agent documentation](https://hermesagent.com/docs/).
+The table compares what each vendor's own pages say today. "Not stated" means we found no page of
+theirs that says it, not that the feature is missing.
+
+<div class="wide">
+
+| | Taskuary | Hermes Agent | OpenClaw | Grok (app and Grok Bot) | ChatGPT | Claude (app, Cowork, Claude Code) | Microsoft 365 Copilot | Gemini with Workspace | Lindy |
+|---|---|---|---|---|---|---|---|---|---|
+| **Where it runs** | Your computer | Your computer or server; optional Hermes Cloud | Your computer or server | xAI's cloud; Grok Bot on a cloud computer | OpenAI's cloud | Cowork on Anthropic's servers; Claude Code on your computer or in Anthropic's cloud | Microsoft's cloud | Google's cloud | Lindy's cloud |
+| **Where your data lives** | A SQLite file under `~/.taskuary/`; there is no Taskuary server | Files and SQLite under `~/.hermes/` | On your hardware | xAI's cloud; location not stated | OpenAI's systems; Enterprise and Edu can choose a region | Your Claude account; Claude Code also keeps transcripts on your computer | With your other Microsoft 365 content | Google's infrastructure | Lindy's cloud, encrypted; region not stated |
+| **What starts the work** | Work arriving from your sources, sorted as it lands; or your own line | Your prompt, a chat message, a cron job | A chat message, a Gmail arrival, a scheduled automation | Your chat; Automations; Grok Bot also on Slack mentions | Your prompt; scheduled tasks; on paid plans, events such as new Gmail mail | Your prompt; scheduled tasks; Claude Code also GitHub events | Your prompt; scheduled prompts; Cowork also a matching email or Teams message | Your prompt; scheduled actions | Your ask; arriving email; routines on a schedule or event |
+| **Sources it reads** | Outlook, Gmail and IMAP mail; Teams, Slack, WhatsApp, Telegram and other chats; trackers and repositories; databases and reports; any MCP server | Chat apps, email, MCP; Google Workspace through a skill | Chat apps, Gmail, MCP, plugins | Gmail, Calendar, Drive, Outlook, Teams, SharePoint, Salesforce, custom MCP | Drive, SharePoint, Outlook, Teams, Slack, GitHub, Notion and other connected apps | Google Workspace, Microsoft 365, Slack, remote MCP servers; local files in Claude Code | Your mail, calendar, chats, meetings and files through Microsoft Graph | Gmail, Calendar, Drive, Docs, Keep, Tasks, some third-party apps | Gmail or Outlook, calendar, Slack, Drive, Notion, MCP, many integrations |
+| **Which AI it uses** | Your choice: Anthropic, OpenAI, Azure OpenAI, OpenRouter, xAI, a local model; your own Claude Code, Codex or other CLI subscription; your organisation's HIPAA AI | Many providers and local models; sign-in with some subscriptions | Hosted and local models; some subscription sign-ins | Grok models | OpenAI models | Claude models | Cowork: GPT, Claude and Grok models, as your admin allows | Gemini models | You pick the model per task; models not named |
+| **Approval before it writes** | Every write is a card you press; you can give a routine step or a trusted repository a standing yes | Asks before dangerous shell commands (configurable); before sends, not stated | Command approvals configurable; before sends, not stated | Grok Bot shows a card before actions that need you; "Ask first" rules | Can ask before acting, by setting; event tasks pause for approval | Asks before Gmail sends by default; per-tool Always ask or Allow; Claude Code asks before commands and edits | Cowork asks before sending mail, posting in Teams or editing files | Task asks before sending, buying or submitting a form | Actions with outside impact wait for your OK; drafts are never sent unapproved |
+| **Uses a browser** | Yes, with the optional `agent-browser` tool; acts that cannot be undone wait for you | Yes | Yes | Yes, Grok Bot | Yes, a cloud browser | Yes: Cowork's browser, Claude in Chrome | Yes: Cowork in your Edge (admin turns it on) | Yes: Task, in Chrome or a cloud browser | Yes |
+| **Scheduled work** | Reports, the Advisor and routines | Cron jobs | Automations | Automations | Scheduled tasks | Scheduled tasks | Scheduled prompts | Scheduled actions | Routines |
+| **On your phone** | Your Assistant over WhatsApp or Telegram, while your computer runs Taskuary | Through messaging apps | iOS and Android apps; messaging apps | iOS and Android apps | iOS and Android apps | iOS and Android apps | Copilot app for iOS and Android | Gemini mobile app | iMessage or SMS, a phone line, an iOS app |
+| **Open source** | Yes, MIT | Yes, MIT | Yes, MIT | Not stated | Not stated | Claude Code: all rights reserved; the app, not stated | Not stated | Not stated | Not stated |
+| **Price** | Free; you pay your AI provider, or nothing with a local model | Free; Hermes Cloud plans from $20 a month | Free | X subscription, free to $200 a month; Grok Bot from Premium, $30 | Free; Plus $20; Pro from $100; Business $20-25 a user | Free; Pro $20; Max from $100; Team $20-25 a seat | $30 a user a month, yearly; Copilot Business from $21 | Free; AI Pro $19.99; Workspace from $7 a user | Free trial credits; Team from $29.99 a user |
+
+</div>
+
+When another tool is the better pick:
+
+- **You want an assistant to talk to, not a work list.** If your work does not arrive as mail and
+  messages to sort, a chat assistant - ChatGPT, Claude, Grok, Gemini - asks less of you to start.
+- **Your company lives in Microsoft 365 or Google Workspace and wants it run centrally.** Copilot
+  and Gemini come with the suite, its admin controls and its data agreements; nothing to install.
+- **You want one open agent to shape yourself.** Hermes Agent and OpenClaw are open frameworks
+  with many chat channels and skills; Taskuary is a finished app with one way of doing the work.
+
+Sources, checked 2026-12-11:
+Hermes Agent [repository](https://github.com/NousResearch/hermes-agent), [messaging](https://hermesagent.com/docs/user-guide/messaging), [providers](https://hermesagent.com/docs/integrations/providers), [security](https://hermesagent.com/docs/user-guide/security), [browser](https://hermesagent.com/docs/user-guide/features/browser), [cron](https://hermesagent.com/docs/user-guide/features/cron), [memory](https://hermesagent.com/docs/user-guide/features/memory), [Hermes Cloud](https://hermesagent.com/cloud);
+OpenClaw [repository](https://github.com/openclaw/openclaw), [channels](https://docs.openclaw.ai/channels), [model providers](https://docs.openclaw.ai/concepts/model-providers), [exec approvals](https://docs.openclaw.ai/tools/exec-approvals), [browser](https://docs.openclaw.ai/tools/browser), [cron jobs](https://docs.openclaw.ai/automation/cron-jobs), [Gmail](https://docs.openclaw.ai/automation/gmail-pubsub), [iOS](https://docs.openclaw.ai/platforms/ios), [Android](https://docs.openclaw.ai/platforms/android);
+Grok [Grok Bot](https://docs.grok.com/grok-bot/overview), [Grok Bot setup](https://docs.grok.com/grok-bot/get-started), [approvals](https://docs.grok.com/grok-bot/approvals-security-and-privacy), [connectors](https://docs.grok.com/grok/connectors), [Automations](https://grok.com/news/grok-automations), [apps](https://docs.grok.com/grok/overview), [pricing](https://docs.grok.com/x-subscription/pricing);
+ChatGPT [Work](https://help.openai.com/en/articles/11752874-chatgpt-agent), [scheduled tasks](https://help.openai.com/en/articles/10291617-scheduled-tasks-in-chatgpt), [connectors](https://help.openai.com/en/articles/11487775-connectors-in-chatgpt), [data](https://help.openai.com/en/articles/7039943-how-openai-handles-data-in-consumer-services), [residency](https://help.openai.com/en/articles/9903489-data-residency-and-inference-residency-for-chatgpt), [Plus](https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus), [Pro](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers), [Business](https://help.openai.com/en/articles/8792828-what-is-chatgpt-business);
+Claude [Cowork](https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork), [Cowork on mobile](https://support.claude.com/en/articles/15520349-use-claude-cowork-on-web-desktop-and-mobile), [connectors](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities), [Google Workspace](https://support.claude.com/en/articles/10166901-use-google-workspace-connectors), [Claude in Chrome](https://support.claude.com/en/articles/12012173-get-started-with-claude-in-chrome), [Claude Code](https://code.claude.com/docs/en/overview), [routines](https://code.claude.com/docs/en/routines), [permissions](https://code.claude.com/docs/en/permissions), [data](https://code.claude.com/docs/en/data-usage), [licence](https://github.com/anthropics/claude-code/blob/main/LICENSE.md), [pricing](https://claude.com/pricing);
+Microsoft [privacy](https://learn.microsoft.com/en-us/copilot/microsoft-365/microsoft-365-copilot-privacy), [Cowork](https://learn.microsoft.com/en-us/microsoft-365/copilot/cowork/use-cowork), [Cowork FAQ](https://learn.microsoft.com/en-us/microsoft-365/copilot/cowork/cowork-faq), [Cowork models](https://learn.microsoft.com/en-us/microsoft-365/copilot/cowork/cowork-models), [Cowork browser](https://learn.microsoft.com/en-us/microsoft-365/copilot/cowork/cowork-local-browser), [scheduled prompts](https://support.microsoft.com/en-us/microsoft-365-copilot/schedule-your-most-used-copilot-prompts), [pricing](https://www.microsoft.com/en-us/microsoft-365-copilot/pricing), [enterprise](https://www.microsoft.com/en-us/microsoft-365-copilot/enterprise);
+Gemini [scheduled actions](https://support.google.com/gemini/answer/16316416), [Task](https://support.google.com/gemini/answer/16596215), [Workspace privacy](https://knowledge.workspace.google.com/admin/gemini/generative-ai-in-google-workspace-privacy-hub), [plans](https://gemini.google/subscriptions/), [Workspace pricing](https://workspace.google.com/pricing);
+Lindy [overview](https://www.lindy.ai/), [security](https://www.lindy.ai/security), [routines](https://docs.lindy.ai/teammate/routines), [integrations](https://docs.lindy.ai/integrations/overview), [email drafts](https://docs.lindy.ai/features/inbox-management/email-drafting), [iMessage and SMS](https://docs.lindy.ai/features/imessage-sms), [pricing](https://www.lindy.ai/pricing).
+Taskuary's own column is this documentation: [Start here](index#choosing-the-ai-setup), [Connections](connections), [Reports](reports), [On your phone](phone).
 
 ## Does every message become a task?
 

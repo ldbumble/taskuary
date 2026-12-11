@@ -227,7 +227,7 @@ class Holding(unittest.TestCase):
 
     def test_the_prompt_hook_sets_a_held_step_aside_when_he_writes_never_on_a_wake(self):
         """2026-11-12, one rule for every card: a line he types past a held step greys it in its place and the agent is told so - raised again
-        if still needed. A background job's wake is no line of his: the step stays lit."""
+        if still needed. A background job's wake is no line of his: the step stays lit. His line is the one event: nothing else wakes it."""
         from taskuary import proposals
         self.held(); [rv] = self.pending()
         t = SimpleNamespace(store=self.s, task_id=self.tid, sid='run1', bg={})
@@ -240,7 +240,7 @@ class Holding(unittest.TestCase):
         from taskuary import events
         said = events.take(self.s, self.tid)[0]
         from taskuary import card
-        self.assertTrue(told and card.view(self.s, self.s.get_review(rv['ReviewId']))['words'] in said.split(f"Card rv{rv['ReviewId']} ")[-1], said)
+        self.assertTrue(not told and card.view(self.s, self.s.get_review(rv['ReviewId']))['words'] in said.split(f"Card rv{rv['ReviewId']} ")[-1], said)
 
     def test_the_agents_own_words_for_the_call_ride_on_the_card(self):
         sg.check(self.s, self.tid, 'run1', 'git push origin fix-export', 'Bash', r'C:\work\ledger', about='  ship the export fix  ')

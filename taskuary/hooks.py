@@ -442,13 +442,10 @@ def _events(t, p: dict) -> None:
             if his and not getattr(t, 'acp', False):
                 try:
                     from . import proposals
-                    # ...said to it as Taskuary's next line: the prompt that passed them is already in (general.to_agent, the one road)
-                    # ...and every card he wrote past, set aside as his line goes in (proposals.set_aside_drafts - the terminal's line is heard here)
-                    # ...each card's new state is its event (events.card): the waiting room hands them over as its next line
+                    # ...every card he wrote past, set aside as his line goes in (proposals.set_aside_drafts - the terminal's line is heard here).
+                    # HIS LINE IS THE ONE EVENT: each card's new state is its event (events.card), read by the turn that next hears the task
                     now_ = time.time()
-                    if proposals.set_aside_drafts(st, tid, now_, said=(now_, str(p.get('prompt') or ''))):
-                        from . import general
-                        general.to_agent(st, tid, '')
+                    proposals.set_aside_drafts(st, tid, now_, said=(now_, str(p.get('prompt') or '')))
                 except Exception as e: logger.debug(f'task {tid}: a held step stayed pending - {e}')
             if not is_wake(p.get('prompt')):                # ...and the owner's words are their next move after a stop (outcomes.py)
                 try:

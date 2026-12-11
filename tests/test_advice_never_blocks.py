@@ -4,7 +4,7 @@ the rail through funnel.pile: GET /api/advice took 84 s, its press 72 s, and a M
 Pinned here by counting builds and lock waits, never by a timer: a press and the Advisor answer with the cache emptied and the pile's
 lock held by a build in progress; readers queued behind one build share it; a coding agent's landing note keeps the cache; a poll's
 heartbeat never waits out SQLite's busy timeout while holding the store's lock."""
-import json, sqlite3, threading, time
+import json, sqlite3, threading
 from contextlib import ExitStack
 from unittest import mock
 
@@ -131,10 +131,11 @@ def test_a_poll_heartbeat_never_waits_on_a_busy_database(tmp_path):
     real = s.cx.execute
     with mock.patch.object(s, 'cx', wraps=s.cx) as cx:
         cx.execute.side_effect = lambda q, *a: (waits.append(q) if str(q).startswith('PRAGMA busy_timeout') else None) or real(q, *a)
-        t0 = time.monotonic(); s.touch_source(sid); took = time.monotonic() - t0
+        s.touch_source(sid)
     other.rollback(); other.close()
-    assert waits[0] == f'PRAGMA busy_timeout={s.TOUCH_WAIT_MS}' and waits[-1] == 'PRAGMA busy_timeout=5000'
-    assert took < 2.5, f'the heartbeat waited {took:.1f}s'
+    # ...its wait is the short busy timeout it set for the stamp, read off what it asked SQLite - never a clock
+    assert waits[0] == f'PRAGMA busy_timeout={s.TOUCH_WAIT_MS}' and waits[-1] == 'PRAGMA busy_timeout=5000' and s.TOUCH_WAIT_MS < 5000
+    assert not s.get_source(sid)['LastPolledAt'], 'the busy database skipped the stamp: it did not wait it out'
     assert not s.cx.in_transaction
     s.touch_source(sid)                                         # free again: stamped
     assert s.get_source(sid)['LastPolledAt']

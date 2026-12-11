@@ -34,10 +34,16 @@ def hold(s, most=3.0):
     return release
 
 
+def held_elsewhere(s):
+    "Another thread still sits on the writer's lock - so whatever just answered did not wait it out (counted, never timed)."
+    if not s.lock.acquire(blocking=False): return True
+    s.lock.release(); return False
+
+
 class LockEvidence(unittest.TestCase):
     def test_a_long_wait_names_the_waiter_and_the_holder(self):
         s = MemoryStore()
-        with mock.patch.object(store_mod, 'LOCK_SLOW_WAIT', 0.05), Logs() as log:
+        with mock.patch.object(store_mod, 'LOCK_SLOW_WAIT', 0.0), Logs() as log:      # any wait at all: the line, never a race with the clock
             release = hold(s); threading.Timer(0.2, release.set).start()
             s.get_setting('anything')
         line, = log.having('store.lock:')[:1] or [None]
@@ -64,9 +70,9 @@ class LockEvidence(unittest.TestCase):
         s = MemoryStore()
         release = hold(s); threading.Timer(0.3, release.set).start()
         with store_mod.lock_wait_meter() as m: s.get_setting('x')
-        self.assertGreater(m[0], 0.15)
+        self.assertGreater(m[0], 0, 'the wait behind the holder is counted')
         with store_mod.lock_wait_meter() as m2: s.get_setting('x')
-        self.assertLess(m2[0], 0.05)
+        self.assertEqual(m2[0], 0.0, 'a free lock is no wait')
 
 
 class ReadsOffTheWriter(unittest.TestCase):
@@ -79,23 +85,24 @@ class ReadsOffTheWriter(unittest.TestCase):
     def test_a_select_inside_does_not_wait_for_a_held_writer(self):
         release = hold(self.s)
         try:
-            t0 = time.perf_counter()
             with self.s.reads_off_writer(): v = self.s.get_setting('owner_email')
-            took = time.perf_counter() - t0
+            still = held_elsewhere(self.s)
         finally: release.set()
-        self.assertEqual(v, 'alex@northwind.example'); self.assertLess(took, 1.0, 'it read on a reader connection')
+        self.assertEqual(v, 'alex@northwind.example'); self.assertTrue(still, 'it read on a reader connection, the writer still held')
 
     def test_outside_it_reads_no_longer_queue_on_the_writer(self):
         "Every plain read is off the writer now (2026-10-28) - a setting read behind a census was the console's whole flood."
         release = hold(self.s)
-        try: t0 = time.perf_counter(); v = self.s.get_setting('owner_email'); took = time.perf_counter() - t0
+        try: v = self.s.get_setting('owner_email'); still = held_elsewhere(self.s)
         finally: release.set()
-        self.assertEqual(v, 'alex@northwind.example'); self.assertLess(took, 1.0)
+        self.assertEqual(v, 'alex@northwind.example'); self.assertTrue(still, 'answered while the writer was still held')
 
     def test_a_memory_store_still_reads_under_the_lock(self):
-        s = MemoryStore(); release = hold(s); threading.Timer(0.3, release.set).start()
-        t0 = time.perf_counter(); s.get_setting('owner_email')
-        self.assertGreater(time.perf_counter() - t0, 0.2, 'one connection: nowhere else to read')
+        s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 'test'); release = hold(s, most=30); got = []
+        th = threading.Thread(target=lambda: got.append(s.get_setting('owner_email'))); th.start()
+        try: th.join(0.2); self.assertTrue(th.is_alive(), 'one connection: nowhere else to read'); self.assertEqual(got, [])
+        finally: release.set(); th.join(10)
+        self.assertEqual(got, ['alex@northwind.example'], 'and it reads once the writer lets go')
 
     def test_writes_and_reads_in_a_writer_transaction_stay_on_the_writer(self):
         with self.s.reads_off_writer():
@@ -154,34 +161,36 @@ class TheLoopStaysFree(unittest.TestCase):
         t = httpx.ASGITransport(app=server.app)
         self.send = lambda m, path, **kw: t.handle_async_request(httpx.Request(m, 'http://testserver' + path, headers={**hdr, **kw.pop('headers', {})}, **kw))
 
-    def beside(self, method, path, **kw):
-        "(the stuck request, still in flight?, how much later than asked /api/health answered meanwhile)"
-        release = hold(self.s, most=5)
+    def beside(self, method, path, free=None, **kw):
+        """(the stuck request, still in flight when /api/health answered?, health's status). Held 30 s at most: on the loop, the stuck one
+        would hold the health check until the hold ran out, and be done by then - in_flight is the proof, never a clock. `free` is let go
+        with the store, for a stand-in that blocks on its own."""
+        release = hold(self.s, most=30)
         async def main():
-            t0 = time.monotonic(); stuck = asyncio.create_task(self.send(method, path, **kw))
-            await asyncio.sleep(0.3)            # the sleep is the point (the window measured): on the loop, the stuck one would hold this sleep, and the health check behind it
-            h = await self.send('GET', '/api/health'); took = time.monotonic() - t0 - 0.3
-            in_flight = not stuck.done(); release.set()
+            stuck = asyncio.create_task(self.send(method, path, **kw))
+            await asyncio.sleep(0.3)            # a beat for the stuck one to reach the lock - on the loop it would hold it from its first step
+            h = await self.send('GET', '/api/health')
+            in_flight = not stuck.done(); release.set(); free and free.set()
             r = await asyncio.wait_for(stuck, 10); await r.aread()
-            return r, in_flight, took, h.status_code
+            return r, in_flight, h.status_code
         with mock.patch.object(server, 'store', self.s): return asyncio.run(main())
 
     def test_a_task_read_behind_the_lock(self):
-        r, in_flight, took, health = self.beside('GET', f'/api/tasks/{self.tid}')
-        self.assertTrue(in_flight); self.assertLess(took, 1.0); self.assertEqual((r.status_code, health), (200, 200))
+        r, in_flight, health = self.beside('GET', f'/api/tasks/{self.tid}')
+        self.assertTrue(in_flight); self.assertEqual((r.status_code, health), (200, 200))
 
     def test_an_image_paste_behind_the_lock(self):
-        r, in_flight, took, health = self.beside('POST', f'/api/tasks/{self.tid}/waitroom/image', content=b'\x89PNG....',
-                                                 headers={'content-type': 'image/png'})
-        self.assertTrue(in_flight, 'it waited on the store - off the loop'); self.assertLess(took, 1.0)
-        self.assertEqual(r.status_code, 200)
+        r, in_flight, health = self.beside('POST', f'/api/tasks/{self.tid}/waitroom/image', content=b'\x89PNG....',
+                                           headers={'content-type': 'image/png'})
+        self.assertTrue(in_flight, 'it waited on the store - off the loop'); self.assertEqual((r.status_code, health), (200, 200))
 
     def test_a_transcription_never_holds_the_loop(self):
         from taskuary import voice
-        def slow(store, data, mime, name, mic=False, **kw): time.sleep(1.0); return {'text': 'call Erin back'}   # the sleep is the point: a slow service
+        talking, done = threading.Event(), threading.Event()
+        def slow(store, data, mime, name, mic=False, **kw): talking.set(); done.wait(30); return {'text': 'call Erin back'}   # a service still talking
         with mock.patch.object(voice, 'transcribe', slow):
-            r, in_flight, took, health = self.beside('POST', '/api/voice/transcribe', content=b'audio', headers={'content-type': 'audio/webm'})
-        self.assertLess(took, 0.6, 'the loop answered while the service was still talking')
+            r, in_flight, health = self.beside('POST', '/api/voice/transcribe', free=done, content=b'audio', headers={'content-type': 'audio/webm'})
+        self.assertTrue(in_flight, 'the loop answered while the service was still talking'); self.assertEqual(health, 200)
         self.assertEqual(json.loads(r.content), {'text': 'call Erin back'})
 
     def test_a_slow_request_says_what_it_waited_on(self):
@@ -221,7 +230,7 @@ class TheLoopStaysFree(unittest.TestCase):
         import anyio
         from taskuary import agenttools, slowwhere
         busy, free = threading.Event(), threading.Event()
-        def stuck(*a, **k): busy.set(); free.wait(5); return {}          # a page read holding its thread
+        def stuck(*a, **k): busy.set(); free.wait(30); return {}         # a page read holding its thread - until let go, never by a clock
         def tool(*a, **k): time.sleep(0.4); return 'Renew the vendor contract'   # the sleep is the point: the tool's own work
         rpc = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'my_task', 'arguments': {}}}
         async def main():
@@ -229,17 +238,17 @@ class TheLoopStaysFree(unittest.TestCase):
             try:
                 read = asyncio.create_task(self.send('GET', f'/api/tasks/{self.tid}'))
                 await asyncio.to_thread(busy.wait, 5)
-                t0 = time.monotonic(); r = await asyncio.wait_for(self.send('POST', f'/api/mcp?task={self.tid}', json=rpc), 10)
-                took, held = time.monotonic() - t0, not read.done()
+                r = await asyncio.wait_for(self.send('POST', f'/api/mcp?task={self.tid}', json=rpc), 30)
+                held = not read.done()
                 free.set(); await asyncio.wait_for(read, 10); await r.aread()
-                return r, took, held
+                return r, held
             finally: free.set(); lim.total_tokens = was
         with mock.patch.object(server, 'store', self.s), mock.patch.object(server, '_task_detail', stuck), \
              mock.patch.object(agenttools, 'call', tool), mock.patch.object(server, 'SLOW_REQUEST', 0.1), \
              mock.patch.object(slowwhere, 'AFTER', 0.05), Logs() as log:
-            r, took, held = asyncio.run(main())
+            r, held = asyncio.run(main())
         self.assertEqual(r.status_code, 200); self.assertIn('Renew the vendor contract', r.content.decode())
-        self.assertTrue(held, 'the read still held the shared thread'); self.assertLess(took, 2.0)
+        self.assertTrue(held, 'it answered while the read still held the shared thread')
         line = next((l for l in log.having('POST /api/mcp -> 200')), '')
         self.assertIn('ran my_task', line); self.assertRegex(line, r'it sat in (.* < )?server\.py:\d+ _run < ')
 

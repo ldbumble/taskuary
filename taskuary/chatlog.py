@@ -1704,7 +1704,7 @@ def raise_card(store, tid: int, rid, rids=None, held: bool = False) -> bool:
         body = {**_bare(_card_of(rv, by.values())), 'rids': rs}
         waits = (w := cardrow.waiting(store, tid)) or _land_waits(store, tid) or store.cx.execute('SELECT 1 FROM chatlog WHERE TaskId=? AND Kind=? LIMIT 1', (tid, QUEUED)).fetchone()
         # ...a row of another card is that card's to draw (_advance) - but the card a call raises with nothing waiting is its own, where it raised it
-        if (waits or not held) and _of_another(store, tid, rv): return False
+        if (waits or not held) and cardqueue.of_another(store, tid, rv): return False
         if waits:
             store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,0,?,?,?,?)',
                              (tid, f'r:{rid}', QUEUED, time.time(), f'review:{rid}', json.dumps(body, default=str), QUEUED))
@@ -1731,18 +1731,6 @@ def _land_waits(store, tid: int) -> bool:
     "Does the landing question wait on task `tid` (cardqueue._land) - asked, its row perhaps not put yet (_land_row)? A card raised after it never stands before it."
     from . import cardqueue
     return bool((l := cardqueue._land(store, tid)) and l['done'] is None)
-def _of_another(store, tid: int, rv: dict) -> bool:
-    "Is pending review `rv` a row of another card's unit (cardqueue._units): a step of the card he pressed, a command of a turn whose card waits, a close-out pressed with its reply?"
-    from . import cardqueue
-    from .proposals import HELD_ACTS
-    if cardqueue.obsolete_read(store, tid, rv): return True          # ...a read the gate lets through now is no card at all
-    if rv['Kind'] == 'action' and (p := cardqueue._p(rv)).get('action') in HELD_ACTS and p.get('card'): return True
-    if not rv.get('Batch') and cardqueue._turn(rv) == f"rv{rv['ReviewId']}" and not cardqueue._closeout(rv): return False
-    rs = store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND ReviewId!=?", (tid, rv['ReviewId']))
-    if cardqueue._closeout(rv): return any(r['Kind'] not in ('action', 'slot') and cardqueue.in_line(r) for r in rs)
-    return any(r['ReviewId'] < rv['ReviewId'] and cardqueue._turn(r) == cardqueue._turn(rv) for r in rs)
-
-
 def _at_foot(store, tid: int, rv: dict, body: dict, waited: bool, step=None) -> bool:
     """Card `rv`'s row, pending at the chat's foot (_foot_turn) - the thread it was raised on above it (cards-stay A8, 2026-12-06: what came in
     before a card is written as its row is put, never after), one that `waited` behind another never in a turn that closed above it. WHERE IT

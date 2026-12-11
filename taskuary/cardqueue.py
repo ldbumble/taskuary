@@ -182,6 +182,7 @@ def _turn(r) -> str:
 
 def _units(store, tid: int, past: set) -> list:
     "Every card of the line on task `tid`, waiting or settled, oldest first: [{'rids', 'at', 'done', 'rows'}] - the landing question among them."
+    from .card import press_failed
     from .conversation import ep
     from .proposals import HELD_ACTS
     out, by, of = [], {}, {}
@@ -192,7 +193,9 @@ def _units(store, tid: int, past: set) -> list:
     # waiting stands as a card of its own. `of`: each row's card - a set's tab is a row of its Batch's card, and its step joins that card
     for r in store._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId", (int(tid),)):
         if r['ReviewId'] in past or obsolete_read(store, tid, r): continue
-        if r['Kind'] == 'action' and (p := _p(r)).get('action') in HELD_ACTS and (c := of.get(p.get('card'))) and (r['Status'] != 'pending' or c[1]['Status'] in ('approved', 'edited')):
+        # ...and so is one naming a card that still waits unpressed (gap-review-3: the raise read it so, this rule not - one road now, of_another)
+        if r['Kind'] == 'action' and (p := _p(r)).get('action') in HELD_ACTS and (c := of.get(p.get('card'))) and (
+                r['Status'] != 'pending' or c[1]['Status'] in ('approved', 'edited') or c[1]['Status'] == 'pending' and not press_failed(c[1])):
             c[0]['rids'].append(r['ReviewId']); c[0]['rows'].append(r); continue
         # ...a settled one by what it was while it waited: its run tells how many came together ("2 of 3")
         if r['Status'] != 'pending' and not r.get('DecidedAt'): continue
@@ -212,6 +215,11 @@ def _units(store, tid: int, past: set) -> list:
     for u in out: u['done'] = None if any(r['Status'] == 'pending' or handed(r) for r in u['rows']) else max(ep(r.get('DecidedAt')) for r in u['rows'])
     if (l := _land(store, tid)): out.append(l); out.sort(key=lambda u: u['at'])
     return out
+def of_another(store, tid: int, rv: dict) -> bool:
+    """Is review `rv` no card of its own in the line on task `tid` (_units, the one rule): a row drawn on another card - a step of the card he
+    pressed, a command of a turn whose card waits, a close-out pressed with its reply, a tab of a set - or no card at all (a read the gate lets
+    through now). The write that raises a card asks this (chatlog.raise_card), so it and the worker's pass never place a card two ways."""
+    return next((u['rids'][0] != rv['ReviewId'] for u in _units(store, tid, set()) if rv['ReviewId'] in u['rids']), True)
 def _land(store, tid: int) -> dict | None:
     "The landing question's unit on task `tid` (landing.record), where one was put and the chat has not moved past it."
     from . import landing

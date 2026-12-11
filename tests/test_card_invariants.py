@@ -409,6 +409,24 @@ def test_a_card_no_call_raised_has_its_row_and_the_header_its_card_with_the_work
     assert cardrow.waiting(s, tid)['Key'] == f'r:{two}' and lit() == [two], 'the write that settles the first brings the second to the foot'
 
 
+def test_a_card_is_placed_by_the_lines_one_unit_rule_where_it_is_raised(monkeypatch):
+    """gap-review-3: the write that raises a card judged "a row of another card" by a copy of cardqueue's unit rule (chatlog._of_another), and the
+    copy drifted: a held step naming a card he did not press (dismissed) was "of another" to the raise and a card of its own to the line - with
+    the worker late or dead it waited with no row (I9). One rule now (cardqueue.of_another, off _units): the raise writes its row."""
+    import json
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    assert chatlog.settled()
+    monkeypatch.setattr(chatlog, '_queue', lambda *a, **k: None)             # ...the worker never runs
+    act = lambda d: s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps(d)})
+    post = act({'action': 'linkedin_post', 'text': 'The Northwind ledger portal is live Monday.'})
+    s.decide_review(post, 'rejected', None, 'owner')
+    step = act({'action': 'browser_act', 'card': post, 'what': 'Press Post on the page', 'url': 'https://social.example/compose'})
+    units = [u['rids'] for u in cardqueue.state(s, tid)['units']]
+    assert [step] in units, f'the line reads the step as a card of its own: {units}'
+    assert (w := cardrow.waiting(s, tid)) and w['Key'] == f'r:{step}', 'the raise read it by another rule: the card waits with no row'
+
+
 def test_another_process_opening_the_file_ends_no_wait(tmp_path):
     "A `taskuary` command an agent runs opens the same file under another boot: a call waiting at its card still waits - only the app's own start marks older waits gone."
     from taskuary.store import SQLiteStore

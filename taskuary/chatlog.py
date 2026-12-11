@@ -5,7 +5,7 @@ at work that ends, a card he presses - is updated in place (`State`, `Body`, `Re
 
 Every producer writes through `put`/`update`/`step`; the reader is `read`. The rule for when a running turn is split by his line lives in
 `step`, at write time, decided once."""
-import hashlib, itertools, json, logging, os, re, sqlite3, threading, time, weakref
+import functools, hashlib, itertools, json, logging, os, re, sqlite3, threading, time, weakref
 from . import turnend            # ...every closer of a turn's row ends it there (turnend.close_row: its state and when it ended)
 
 logger = logging.getLogger(__name__)
@@ -1764,13 +1764,14 @@ def _promote(store, tid: int, waits: dict | None = None) -> None:
     tid = int(tid)
     with store.lock:
         if not (qs := [dict(r) for r in store.cx.execute('SELECT * FROM chatlog WHERE TaskId=? AND Kind=? ORDER BY Id', (tid, QUEUED))]): return
-        past, waits = written_past(store, tid), waits or cardrow.waiting(store, tid) or _land_waits(store, tid)
+        # ...what the chat moved past is read once a kept card is otherwise live - a line of settled or taken-back rows never asks it
+        past, waits = functools.cache(lambda: written_past(store, tid)), waits or cardrow.waiting(store, tid) or _land_waits(store, tid)
         of = {r['Id']: [int(x) for x in json.loads(r['Body'] or '{}').get('rids') or [r['Key'][2:]]] for r in qs}
         # ...the line's reviews in one read, never one a kept card: nothing here writes a review
         every = {x['ReviewId']: x for x in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(al))})", al)} if (al := sorted({x for rs in of.values() for x in rs})) else {}
         for r in qs:
             rs = of[r['Id']]; by = {x: every[x] for x in rs if x in every}
-            live = (rv := by.get(rs[0])) and rv['Status'] == 'pending' and rs[0] not in past and cardqueue.in_line(rv)
+            live = (rv := by.get(rs[0])) and rv['Status'] == 'pending' and cardqueue.in_line(rv) and rs[0] not in past()
             if live and waits: continue
             store.cx.execute('DELETE FROM chatlog WHERE Id=?', (r['Id'],))      # ...the kept row in hand, read under this lock (_unqueue reads it again)
             if live: waits = _at_foot(store, tid, rv, {**_bare(_card_of(rv, by.values())), 'rids': rs}, True); _requeued(store, tid, rs[0], r)

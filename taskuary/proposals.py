@@ -23,6 +23,7 @@ from .timewords import plural
 from . import buttons
 
 MARK = 'TASKUARY-PROPOSE'
+BLOCK = re.compile(MARK + r'\s*(\{.*?\})', re.S)     # only for cutting junk a decode could not read (strip)
 _DEC = json.JSONDecoder()
 
 
@@ -38,6 +39,15 @@ def spans(text: str):
         yield m.start(), end, obj if isinstance(obj, dict) else None
 
 
+def strip(text: str) -> str:
+    """The text with every proposal cut out - whole, nested braces and all - so none of it reaches a report."""
+    text, out, at = text or '', [], 0
+    for a, b, obj in spans(text):
+        if obj is None: continue
+        out.append(text[at:a]); at = b
+    # ...and the brackets a marker was written in (round 4, 2026-11-22: "[[TASKUARY-PROPOSE {...}]]" left "[[]]" - an answer that was not empty,
+    # so the line saying the proposal was not put on a card never showed: a dead end)
+    return re.sub(r'\[\[\s*\]\]', '', BLOCK.sub('', ''.join(out) + text[at:]))
 
 
 MAX = 5                      # per transcript: a loop proposing 200 pushes is a bug, not intent

@@ -47,6 +47,7 @@ import { adviceShown, stripWord } from "./advice.js";
 import { Md, looksMd } from "./md.jsx";
 import { chatMd, refParts, refNumber } from "./mdText.js";
 import { ChannelIcon, MicButton, TaskuaryMark, fmtDateTime, fmtTime12 } from "./ui.jsx";
+import { GrowBox } from "./growBox.jsx";
 import { ASSISTANT_NAME } from "./kinds.js";
 // TASKUARY'S MARK IN THE CHAT (the owner, 2026-09-28: "the taskuary logo is blue and very obvious ... you can change the
 // taskuary logo ... at least how it shows in the assistant"): its six-point star drawn in Taskuary's sage, outlined like
@@ -1274,16 +1275,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const [round, setRound] = useState(0), roundRef = useRef(0);
   useEffect(() => onPressing((id) => { if (!walkMove(id)) setRound((roundRef.current += 1)); }), []);
   const [, setChanged] = useState(null);   // {for, reading}: a press refused as changed since the Advisor looked (B6) - said by no strip now
-  // THE BOX GROWS WITH WHAT YOU TYPE, like every chat app: one row empty, a row per line after that, up to the CSS
-  // cap (40% of the window) - then it scrolls inside. rows={1} alone held a paragraph in a one-and-a-half-line slot
-  // (the owner, 2026-09-24: "how do we deal with this when you type in many lines?")
+  // THE BOX GROWS WITH WHAT YOU TYPE, like every chat app, to six lines, then scrolls inside: the one box's own (growBox.GrowBox)
   const composeRef = useRef(null);
-  useLayoutEffect(() => {
-    const el = composeRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [text]);
   const phone = useMediaQuery("(max-width:600px)");     // the composer's hint is one line there
   const deskChat = useMediaQuery("(min-width:760px)");  // ...and from 760px the chat is its own unit in the corner (composeBox)
   const [chatsOpen, setChatsOpen] = useState(false);
@@ -3733,7 +3726,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     {/* a phone's composer is one line tall and the long hint wrapped under its own edge, cut
         mid-word ("name or a subject pulls it in" lost its tail, 2026-09-20): the short hint there - and the pill's at rest, and the open
         box's over the canvas, a column as narrow as a phone's line (2026-10-27) */}
-    <textarea ref={composeRef} rows={1} value={heard ? (text.trim() ? `${text.trimEnd()} ${heard}` : heard) : text} disabled={resetting} aria-label={tableSays.name}
+    <GrowBox ref={composeRef} value={heard ? (text.trim() ? `${text.trimEnd()} ${heard}` : heard) : text} disabled={resetting} aria-label={tableSays.name}
       placeholder={!boxWide && isMini && winLines.length ? (phone || deskChat ? "Continue…" : "Continue chat…")
         : boxNarrow && !boxWide ? "Ask…" : tableSays.phone /* the chat window's words: "Talk to Taskuary…" on a task (the owner, 2026-10-28) */}
       onChange={(e) => { const v = e.target.value; setText(heard && v.endsWith(heard) ? v.slice(0, -heard.length).trimEnd() : v); openBox(); }} onKeyDown={(e) => {

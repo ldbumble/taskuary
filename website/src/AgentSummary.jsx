@@ -16,6 +16,7 @@ import { senderName } from "./personName.js";
 import { AttachRow, IMAGE_ACCEPT, INLINE_CHIPS, fileChips, fileState, useSendWhenUp } from "./promptImages.jsx";
 import { DIM, FAINT, INK } from "./theme.jsx";
 import { SuggestChips, useSuggest, useWordsOf } from "./SuggestChips.jsx";
+import { GrowBox } from "./growBox.jsx";
 
 // ...a chatbot's answer, split into sections to read (the owner, 2026-11-05): a short bold heading over each, no rules, no boxes but the email's
 const HEAD = { display: "block", color: INK, fontSize: 13.5, fontWeight: 700, mt: 1.5, mb: 0.25 };
@@ -124,7 +125,7 @@ export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachB
 export const micInto = (put) => (t) => put((w) => (w.trim() ? `${w.trimEnd()} ${t}` : t));   // dictated words after the typed ones
 // ...HIS WORDS AND THE SEND THEY LIGHT are the two parts of the box that follow his key (useWordsOf) - the box around them is drawn once
 const Words = React.forwardRef(function Words({ words, ...p }, ref) {
-  return <Box component="textarea" ref={ref} {...p} value={useWordsOf(words)} onChange={(e) => words.set(e.target.value)} />;
+  return <GrowBox ref={ref} {...p} value={useWordsOf(words)} onChange={(e) => words.set(e.target.value)} />;
 });
 const Lit = ({ words, off, children }) => children(useWordsOf(words, off));
 

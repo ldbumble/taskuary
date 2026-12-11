@@ -649,7 +649,7 @@
 .tq-dock .tq-arow { width: 100%; margin: 0; min-height: 0; justify-content: center; padding: 3px 12px; box-sizing: border-box; border-bottom: 1px solid var(--tq-border, #ece7de); }
 .tq-dock .tq-compose-box { width: 100%; min-height: 40px; align-items: center; border: 0; border-radius: 0; box-shadow: none; padding: 3px 8px; }
 .tq-compose-box { width: min(980px, 100%); margin: 0 auto; display: flex; align-items: flex-end; gap: 5px; padding: 6px 7px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
-.tq-compose-box textarea { flex: 1; min-width: 0; min-height: 34px; box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 7px 5px; max-height: min(40vh, 280px); overflow-y: auto; }
+.tq-compose-box textarea { flex: 1; min-width: 0; min-height: 34px; box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 7px 5px; }   /* ...its cap and scroll the one box's (growBox.css) */
 .tq-compose-box textarea::placeholder { color: var(--tq-muted, #8f8b84); }
 /* the mic arrives wrapped in a Tooltip <span>; inline descender space under it lifted the
    icon above the emoji next door. Both controls are flex items of the same height now. */
@@ -677,7 +677,7 @@
 .tq-dock-line:has(> .tq-arow) > .tq-compose-box:not([data-tq-open]) .tq-compose-tools { display: none; }
 .tq-dock-line:has(> .tq-arow) > .tq-compose-box textarea { min-height: 30px; padding: 5px 4px; }
 /* ...its "Ask…" in the MIDDLE of the pill's height (the owner, 2026-10-27: "not centered in the height"): one 30px line, no padding to sit it high */
-/* ...!important over the box's own grow-as-you-type height (AssistantView sets it inline from scrollHeight): measured on the day's opener,
+/* ...!important over the box's own grow-as-you-type height (growBox.grow sets it inline from scrollHeight): measured on the day's opener,
    where the box is the whole line, it held 34px into every task opened after - and the 30px line sat 2px high in it (the 2026-10-27 sweep) */
 .tq-dock-line:has(> .tq-arow) > .tq-compose-box:not([data-tq-open]) textarea { height: 30px !important; min-height: 30px; padding: 0 4px; line-height: 30px; overflow: hidden; }
 /* ...and USED, IT IS THE CHAT WINDOW (the owner, 2026-10-28: "let's make that a chat box when you click on the chat box ui to pop up" - "like
@@ -704,7 +704,7 @@
 }
 /* ...ITS FLOOR IS A FIELD YOU CAN SEE (the owner, 2026-10-28, of a flat white strip of icons and words: "it does not look like a prompt input
    box?"): under the window's hairline, a bordered, rounded field as in a support chat - the tools inside it on the left, the words beside
-   them growing upward to five lines, send inside on the right, filled once there is something to send. At rest the field is nothing
+   them growing upward to six lines (growBox.css), send inside on the right, filled once there is something to send. At rest the field is nothing
    (display: contents) and the pill is unchanged */
 .tq-compose-field { display: contents; }
 .tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] > .tq-compose-field { flex: 1; min-width: 0; box-sizing: border-box; display: grid;
@@ -713,9 +713,9 @@
 .tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] > .tq-compose-field:hover { border-color: var(--tq-border-strong, #b5aea3); }
 .tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] > .tq-compose-field:focus-within { border-color: #55697a; box-shadow: 0 0 0 3px #55697a29; }
 /* ...THE WORDS ON A LINE OF THEIR OWN, the tools and send under them (the owner, 2026-10-28, of a 280px field whose words started after the
-   paperclip, mic and emoji and lost their first line: ChatGPT's layout) - the words the field's full width, wrapping, up to five lines and
+   paperclip, mic and emoji and lost their first line: ChatGPT's layout) - the words the field's full width, wrapping, up to six lines and
    scrolling inside past that; attach, mic and emoji on the left under them, send on the right */
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] textarea { grid-area: words; width: 100%; min-height: 34px; max-height: 114px; padding: 7px 6px 3px; line-height: 20px; }
+.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] textarea { grid-area: words; width: 100%; min-height: 34px; padding: 7px 6px 3px; line-height: 20px; }
 .tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] .tq-compose-tools { grid-area: tools; display: flex; align-items: center; gap: 0; min-width: 0; }
 .tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] .tq-compose-tools > * { flex: 0 0 auto; }
 .tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] .tq-send { grid-area: send; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; background: #55697a; transition: background-color .12s, color .12s; }
@@ -1052,7 +1052,7 @@
 .tq-chat-unit > .tq-compose-box[data-tq-open] > .tq-compose-field { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; }
 /* ...open it is the window's floor, the conversation flush on it */
 .tq-chat-unit > .tq-compose-box[data-tq-open] > .tq-compose-field { border-radius: 0 0 16px 16px; border-top-color: var(--tq-border, #ece7de); }
-.tq-chat-unit > .tq-compose-box textarea { grid-area: words; width: 100%; min-height: 32px; max-height: 114px; padding: 6px 6px 2px; line-height: 20px; }
+.tq-chat-unit > .tq-compose-box textarea { grid-area: words; width: 100%; min-height: 32px; padding: 6px 6px 2px; line-height: 20px; }
 .tq-chat-unit > .tq-compose-box:not([data-tq-open]) textarea { overflow: hidden; cursor: text; }
 .tq-chat-unit > .tq-compose-box textarea::placeholder { color: var(--tq-muted, #8f8b84); white-space: nowrap; }
 .tq-chat-unit > .tq-compose-box .tq-compose-tools { grid-area: tools; display: flex; align-items: center; gap: 0; min-width: 0; }

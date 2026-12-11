@@ -1562,7 +1562,7 @@ def _page_after(sid: str) -> str:
 # THE OWNER'S NO IS SAID AS THEIRS, AND ONCE (agent walk 2, 2026-11-10): Reject on a held push reached the agent as the adapter's "User
 # refused permission to run tool" - the sentence it also gets when Taskuary blocks a step by itself - so it ended its turn asking for the
 # same push again. One sentence for every road a no comes by (a dismissed card, the held steps of a turn, the Allow/Reject buttons)
-OWNER_NO = "That is the owner's own answer, not a block of Taskuary's; the same step is refused until he writes again."
+OWNER_NO = "That is the owner's own answer, not a block of Taskuary's."
 def not_approved(what) -> str: return f'The owner did not approve it: {what} was NOT done. {OWNER_NO}'
 def declined(store, tid: int, p: dict) -> None:
     _no(store, tid, not_approved(p.get('what') or p.get('command')))

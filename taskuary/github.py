@@ -1,5 +1,5 @@
 """Minimal GitHub helpers (optional): a fine-grained PAT is all the config."""
-import os, re
+import json, os, re
 
 import requests
 from loguru import logger
@@ -181,10 +181,15 @@ def run_github_issue(cfg):
 # A REPOSITORY'S ISSUES, READ - AND ONE CLOSED ON THE OWNER'S PRESS (the owner, 2026-11-16: "go through all issues on a GitHub repo and close all
 # that don't matter"): the agent reads the open issues, judges them, and sets up the ones to close - many at once, one bulk card (bulkcard.py)
 def run_github_issues(cfg):
-    """GitHub: a repository's open issues, newest activity first - {repo: owner/name, limit (default 100, at most 500)}. Read-only."""
+    """GitHub: a repository's open issues, newest activity first - {repo: owner/name, limit (default 100, at most 500), number (one issue, its
+    body whole)}. Read-only."""
     repo = str(cfg.get('repo') or '').strip()
     if not REPO.match(repo): raise RuntimeError('github_issues needs `repo` - owner/name')
     if not cfg.get('token'): raise RuntimeError('the GitHub connection has no token saved - paste one under Connections')
+    if n := str(cfg.get('number') or '').strip().lstrip('#'):
+        if not n.isdigit(): raise RuntimeError(f'github_issues `number` is an issue number, not {n!r}')
+        x = _ok(requests.get(f'{GH}/repos/{repo}/issues/{n}', headers=_h(cfg['token']), timeout=20), f'read #{n}').json()
+        return f"{repo}#{n}", json.dumps({**_row(x), 'body': str(x.get('body') or ''), 'url': x.get('html_url')}, default=str)
     lim = str(cfg.get('limit') or 100).strip().lower()
     if lim != 'all' and not lim.isdigit(): raise RuntimeError(f'github_issues `limit` is a number of issues (at most 500), not {lim!r}')
     want, out, page = min(500 if lim == 'all' else max(1, int(lim)), 500), [], 1
@@ -192,14 +197,21 @@ def run_github_issues(cfg):
         r = _ok(requests.get(f'{GH}/repos/{repo}/issues', headers=_h(cfg['token']), params={'state': 'open', 'per_page': 100, 'page': page, 'sort': 'updated'},
                              timeout=20), 'list the issues')
         got = [x for x in r.json() if 'pull_request' not in x]
-        out += [{'number': x['number'], 'title': x.get('title'), 'labels': ', '.join(l.get('name', '') for l in x.get('labels') or []),
-                 'comments': x.get('comments'), 'updated': x.get('updated_at'), 'author': (x.get('user') or {}).get('login'),
-                 'body': ' '.join(str(x.get('body') or '').split())[:300]} for x in got]
+        out += [{**_row(x), 'body': _gist(x, repo)} for x in got]
         if len(r.json()) < 100: break
         page += 1
     from .reports import rows_out
     # (headline, body), saying so when the list was cut - and how to see more: this tool's own `limit`, not a source's "max rows"
     return rows_out(out[:want + 1], want, 'issues', how='call again with a larger `limit` (at most 500)' if want < 500 else 'close some first')
+
+def _row(x: dict) -> dict:
+    return {'number': x['number'], 'title': x.get('title'), 'labels': ', '.join(l.get('name', '') for l in x.get('labels') or []),
+            'comments': x.get('comments'), 'updated': x.get('updated_at'), 'author': (x.get('user') or {}).get('login')}
+
+def _gist(x: dict, repo: str, n: int = 300) -> str:
+    "An issue's body on one line, its first `n` characters - cut silently, a long report read as its first paragraph and nothing said."
+    t = ' '.join(str(x.get('body') or '').split())
+    return t if len(t) <= n else f"{t[:n]}…[cut at {n} of {len(t):,} characters - the whole: github_issues with repo={repo} number={x['number']}]"
 
 def run_github_repos(cfg):
     """GitHub: the repositories the card's token reaches, most recently pushed first - {}. Read-only."""

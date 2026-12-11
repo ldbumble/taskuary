@@ -538,7 +538,7 @@ class Term(Session):
             start = time.time()
             while self.alive and not self.n and time.time() - start < SEED_WAIT: time.sleep(.1)
             if not self.settle(3): return                 # a breath after first output - the toe probes the rest
-            self.seeded = fit_typed(text)
+            self.seeded = fit_typed(text, store=getattr(self, 'store', None), tid=getattr(self, 'task_id', None))
             # ...the toe never ends on a space: a TUI's box trims it, and "FROM THE OWNER: try now" landed "trynow" (2026-11-09)
             cut = next((i for i in range(20, len(self.seeded)) if not self.seeded[i - 1].isspace()), len(self.seeded))
             toe, rest = self.seeded[:cut], self.seeded[cut:]
@@ -1795,18 +1795,20 @@ def paragraphs(text: str) -> str:
     return '\n\n'.join(' '.join(b.split()) for b in re.split(r'\n\s*\n', str(text or '')) if b.strip())
 
 
-def fit_typed(text: str, ceiling: int = TTY_CANON) -> str:
+def fit_typed(text: str, ceiling: int = TTY_CANON, store=None, tid=None) -> str:
     """A seed trimmed to what a tty will actually take. The MESSAGE gives, never the rules that
     keep an agent inside its checkout - the same order seed_text uses against SEED_CEILING - and
-    it gives out loud, because an agent cannot ask for the rest of something it was not told was
+    it gives out loud, because an agent cannot read the rest of something it was not told was
     cut."""
     out = ' '.join((text or '').split())
     if len(out) <= ceiling: return out
     over = len(out) - ceiling
     head, sep, tail = out.partition('FROM ')
-    if sep and len(tail) > over + 300:
-        return closed(head + sep + _cut(tail, len(tail) - over - 180, 'message'))
-    return closed(_cut(out, max(40, ceiling - 180), 'prompt'))
+    def fit(x, room, what):    # the note names its file, as long as the home it is under: cut, measured, cut again by what it ran over
+        got = _cut(x, max(40, room - 180), what, store, tid)
+        return got if len(got) <= room else _cut(x, max(40, room - 180 - (len(got) - room) - 8), what, store, tid)
+    if sep and len(tail) > over + 300: return closed(head + sep + fit(tail, len(tail) - over - 1, 'message'))
+    return closed(fit(out, ceiling - 1, 'prompt'))
 
 
 # THEIR WORDS ARE FENCED (security backlog 2026-10-14). A trusted sender's message rode in the prompt as plain prose beside
@@ -1856,37 +1858,40 @@ def closed(text: str) -> str:
     return text + FENCE_CLOSE if text.count(FENCE_OPEN) > text.count(FENCE_CLOSE) else text
 
 
-def _cut(text: str, n: int, what: str = 'message') -> str:
-    """Truncate, and SAY SO. Silence here is the expensive kind: an agent cannot ask for the
-    rest of something it does not know was cut."""
+def _cut(text: str, n: int, what: str = 'message', store=None, tid=None) -> str:
+    """Truncate, and SAY SO with where the whole is (_whole): an agent cannot read the rest of something it does not know was cut."""
     text = text or ''
     if len(text) <= n: return text
-    return (text[:n] + f' …[{what} truncated here: {n:,} of {len(text):,} characters. '
-            'Ask the owner for the rest before assuming anything past this point.]')
+    at = _whole(store, tid, what, text)
+    return text[:n] + f' …[{what} cut at {n:,} of {len(text):,} characters' + (f'; whole text in {at}' if at else '') + ']'
 
-_CUT_NOTE = re.compile(r' …\[message truncated here: [\d,]+ of ([\d,]+) characters\. Ask the owner for the rest before assuming anything past this point\.\]')
+def _whole(store, tid, what: str, text: str) -> str:
+    "The whole of a cut text, filed where its session reads: the task's work folder, a stranger's its own folder (origin). '' with no task."
+    if not (store and tid): return ''
+    import hashlib
+    from . import origin, outputs
+    from .context import put
+    from .store import task_ref
+    try:
+        d = origin.stranger_dir(tid) if origin.of_task(store, tid)[0] == 'stranger' else outputs.work_folder(tid)
+        return put(d / f"{task_ref(tid)}-{'-'.join(what.split())}-{hashlib.sha1(text.encode()).hexdigest()[:8]}.txt", text)
+    except Exception as e: logger.warning(f'the whole {what} of task {tid} not filed: {e}'); return ''
 
-def _recut(ask: str, n: int) -> str:
-    """The ask cut again to n for the command line. A message already cut (ASK_CHARS) keeps its note's TRUE size - cut over it, the
-    note said "of 12,000" for a 40,000-character mail - and what follows it stays."""
+_CUT_NOTE = re.compile(r' …\[message cut at [\d,]+ of ([\d,]+) characters([^\]]*)\]')
+
+def _recut(ask: str, n: int, store=None, tid=None) -> str:
+    """The ask cut again to n for the command line. A message already cut (ASK_CHARS) keeps its note's TRUE size and its file - cut over
+    it, the note said "of 12,000" for a 40,000-character mail - and what follows it stays."""
     m = _CUT_NOTE.search(ask)
-    if not m: return _cut(ask, n, 'message')
+    if not m: return _cut(ask, n, 'message', store, tid)
     after = ask[m.end():]
-    keep = max(0, n - len(after) - 160)
-    return (ask[:m.start()][:keep] + f' …[message truncated here: {keep:,} of {m.group(1)} characters. '
-            'Ask the owner for the rest before assuming anything past this point.]' + after)
+    keep = max(0, n - len(after) - 160 - len(m.group(2)))
+    return ask[:m.start()][:keep] + f' …[message cut at {keep:,} of {m.group(1)} characters{m.group(2)}]' + after
 
 
-# An agent working a repository has no use for anybody's email address, and every prompt is
-# a copy handed to a third-party CLI, written into its transcript and its own logs. So the
-# addresses come out of everything we inject: SOUL.md carries the owner's, the coding rules and
-# handover notes quote correspondents, and none of it changes a line of code. The NAME stays -
-# a "sign as <the owner's name>" instruction still means something without the mailbox next to it.
-_EMAIL = re.compile(r'\b[\w.+-]+@[\w-]+\.[\w.-]+')
-
-
-def no_emails(text: str) -> str:
-    return _EMAIL.sub('[email removed]', text or '')
+# no_emails lived here: it wrote "[email removed]" over every address in a previous result, a conversation and a handover note, while
+# the FROM line and the context file carried them - the agent replying to a person was handed his words without their address.
+# A credential is still scrubbed on every prompt and file (redact.scrub); an address is the material, as it came.
 
 
 def repo_line(store, tid: int, t: dict, repo: str = None, cwd: str = None) -> str:
@@ -1928,6 +1933,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from .store import goal_of
     flat = lambda x: ' '.join(str(x or '').split())
     parts = [f"TASK {task_ref(tid)} - {(g if (g := flat(goal_of(t))) != flat(t.get('Summary')) else '') or t.get('Title') or ''}."]
+    cut = lambda x, n, what='message': _cut(x, n, what, store, tid)     # every cut files its whole (_whole)
     def say(text, theirs_too=False): (theirs if stranger and theirs_too else parts).append(text)
     if (where := repo_line(store, tid, t, repo, cwd)): parts.append(where)
     # the blackboard: agents sharing THIS checkout, told to a newcomer once, up front. Another
@@ -1967,15 +1973,15 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from .wrapup import is_report, report_body
     previous = next((report_body(c.get('Body')) for c in reversed(store.list_comments(tid)) if is_report(c.get('Body'))), '')
     if previous:
-        say(f'PREVIOUS SESSION RESULT: {no_emails(_cut(previous, 3000, "previous result"))}', theirs_too=True)
+        say(f'PREVIOUS SESSION RESULT: {cut(previous, 3000, "previous result")}', theirs_too=True)
     from .triage import strip_boilerplate
     # the one task brief both worker kinds read (brief.py, PW-183): objective, checklist, the latest
     # message in full and the conversation it sits in - history included, budgeted the way triage reads it
     from . import brief as _brief
     b = _brief.build(store, tid, instruction=instruction, repo=repo or cwd, context_budget=BRIEF_CONTEXT)
-    if b['objective'] and not m: say(f"ASK: {fence(_cut(strip_boilerplate(b['objective']), ASK_CHARS))}", theirs_too=True)
-    elif b['objective']: say(f"OBJECTIVE: {fence(_cut(b['objective'], 600))}", theirs_too=True)
-    if b.get('handoff'): say(f"TASKUARY'S BRIEF - what the Assistant made of the owner's ask and the talk before it: {fence(_cut(b['handoff'], ASK_CHARS))}", theirs_too=True)
+    if b['objective'] and not m: say(f"ASK: {fence(cut(strip_boilerplate(b['objective']), ASK_CHARS))}", theirs_too=True)
+    elif b['objective']: say(f"OBJECTIVE: {fence(cut(b['objective'], 600))}", theirs_too=True)
+    if b.get('handoff'): say(f"TASKUARY'S BRIEF - what the Assistant made of the owner's ask and the talk before it: {fence(cut(b['handoff'], ASK_CHARS))}", theirs_too=True)
     md = b['checklist']
     if md: say('CHECKLIST - what was asked for, as triage read it; the source message follows, and it is the authority'
                + (f' ({TICK_HEAD}: `taskuary --tick <id>`)' if _tickable(md) else '') + ':\n' + fence(md), theirs_too=True)
@@ -1983,10 +1989,10 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     if m: say(f"FROM {m.get('FromName') or m.get('FromEmail')} on {m.get('Channel')}, "
               f"subject \"{m.get('Subject') or ''}\": "
               + ''.join(f'{r}\n' for r in [_reply_line(_replied(store, m))] if r)
-              + f"{fence(_cut(strip_boilerplate(m.get('BodyText') or ''), ASK_CHARS))}", theirs_too=True)
+              + f"{fence(cut(strip_boilerplate(m.get('BodyText') or ''), ASK_CHARS))}", theirs_too=True)
     if m and len(b['message_ids']) > 1 and b['context']:
         say('CONVERSATION so far, oldest first (history included; the message above is the latest): '
-            + fence(no_emails(_cut(b['context'], BRIEF_CONTEXT, 'conversation'))), theirs_too=True)
+            + fence(cut(b['context'], BRIEF_CONTEXT, 'conversation')), theirs_too=True)
     # the source's standing instruction: a PR is judged before it is worked, a Jira item may
     # have its own house rules - configured per connector card, defaulted for GitHub
     from .ingest import source_rules
@@ -2001,7 +2007,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from .wrapup import PAUSE_MARKER
     note = next((c['Body'] for c in reversed(store.list_comments(tid))
                  if str(c.get('Body') or '').startswith(PAUSE_MARKER)), None)
-    if note: say(f'HANDOVER: an earlier session on this task was paused and left this: {no_emails(_cut(note, 3000, "handover note"))}', theirs_too=True)
+    if note: say(f'HANDOVER: an earlier session on this task was paused and left this: {cut(note, 3000, "handover note")}', theirs_too=True)
     # SOUL.md rides in WITH the coding rules, because the coding rules refer to it: CODING.md says
     # "work only in the repository the task names (see the repository map in SOUL.md)" and
     # claimed it is "stacked on top of SOUL.md for every coding run" - and for a live session it
@@ -2027,13 +2033,8 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
         no = ', '.join(f"--{a.replace('_', '-')}" for a in AGENT_ACTS if a not in STRANGER_ACTS)
         parts.append(f'THIS SESSION: a stranger\'s task runs none of taskuary {no}; '
                      '--note still posts to this task\'s own wall.')
-    # ...and the owner's own standing notes about THIS thread. agents.memory_block has built
-    # this block since it was written and nothing ever called it, so every verdict the owner
-    # gave - who to defer to, what is not ours, what never gets touched - reached the triage
-    # brain and the reply writer, and never the agent that does the work.
-    from .agents import memory_block
-    mem = memory_block(store, msgs, owner_only=stranger)
-    if mem: parts.append(no_emails(' '.join(mem.split())[:DOC_CHARS]))
+    # the owner's memory rides the CONTEXT FILE below (context.build reads memory.of_task, the one road): agents.memory_block, a second
+    # road that told the seed to 'FOLLOW these' and 'ask before assuming', is gone (audit-in-the-way, deletion 6)
     # Everything else the hub knows goes in a FILE, not the command line: the sender's history,
     # the topic elsewhere, the calendar, the learned profile, the whole thread - and PAST WORK, the
     # reports of closed tasks on this sender/subject/repo, which no agent ever saw before. Under
@@ -2089,9 +2090,9 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
         # grew). The LAST one: a mail body quoting the label sits before the real one.
         ask, rsep, rest = tail.rpartition(f'\n\n{FENCE_LINE}')
         if sep and rsep and len(ask) > over + 400:
-            out = closed(head + sep + _recut(ask, len(ask) - over - 220)) + rsep + rest
+            out = closed(head + sep + _recut(ask, len(ask) - over - 220, store, tid)) + rsep + rest
         else:
-            out = closed(_cut(out, SEED_CEILING - 20, 'prompt'))
+            out = closed(_cut(out, SEED_CEILING - 20, 'prompt', store, tid))
         logger.warning(f'seed for task {tid} trimmed to fit the command line ({len(out)} chars)')
     # ...and a coding routine with a skill opens ON that skill: its slash command leads the first prompt, so Claude Code resolves it in the
     # repository it started in or the user's own skills, never a copy pasted from Taskuary's folder (workflows.slash_of)

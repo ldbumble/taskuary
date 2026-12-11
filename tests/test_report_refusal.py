@@ -99,6 +99,12 @@ class AgentSaysItFailedTests(unittest.TestCase):
     def test_the_contract_is_in_the_agents_instructions(self):
         self.assertIn(reports.FAILED_MARK, reports.AGENT_SYSTEM)
 
+    def test_the_agent_is_told_its_job_and_the_failed_line_never_how_to_write(self):
+        "The report agent read a style guide - no preamble, no questions back, the result FIRST, \"How I got this\" LAST: coaching, not its job."
+        told = reports.AGENT_SYSTEM.lower()
+        for how in ('no questions back', 'comes first', 'preamble', 'how i got this', 'busy operator'): self.assertNotIn(how, told)
+        self.assertIn('scheduled report', told)
+
     def test_a_short_report_about_rate_limits_files_as_a_report(self):
         subject, body = _run(RATE_REPORT)
         self.assertIn('claude ran a prompt', subject)

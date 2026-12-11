@@ -1450,7 +1450,7 @@ def _acp_args(profile: dict) -> list:
 _CLAUDE_DROP = {'-p', '--print', '--verbose', '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions', '--include-partial-messages'}
 _CLAUDE_DROP_VALUED = {'--output-format', '--input-format', '--model', '--resume', '-r', '--permission-mode', '--fallback-model'}
 _CODEX_DROP = {'exec', 'e', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', '--dangerously-bypass-hook-trust', '--full-auto'}
-_CODEX_DROP_VALUED = {'--sandbox', '-s', '--model', '-m', '--ask-for-approval', '-a'}
+_CODEX_DROP_VALUED = {'--sandbox', '-s', '--model', '-m', '--ask-for-approval', '-a', '--profile', '-p'}
 
 
 def _read(path) -> str:
@@ -1512,6 +1512,26 @@ def codex_acp_config(args: list) -> dict:
     return cfg
 
 
+def codex_home(profile: dict) -> Path:
+    "The CODEX_HOME this profile's Codex reads: an AI card's own (harness.row), else the owner's (child_env)."
+    env = {**child_env(), **(profile.get('env') or {})}
+    return Path(env.get('CODEX_HOME') or Path.home() / '.codex')
+
+
+def codex_profile(args) -> str:
+    "The `-p`/`--profile` a Codex argv names, '' where none."
+    a = [str(x) for x in args or []]
+    return next((a[i + 1] for i, x in enumerate(a[:-1]) if x in ('-p', '--profile')), '')
+
+
+def codex_instructions(profile: dict, args=None) -> str:
+    "The developer instructions the profile file its argv names carries (llm.codex_layer) - '' where it names none."
+    import tomllib
+    if not (name := codex_profile(args if args is not None else profile.get('args'))): return ''
+    try: return str(tomllib.loads((codex_home(profile) / f'{name}.config.toml').read_text(encoding='utf-8')).get('developer_instructions') or '')
+    except (OSError, ValueError): return ''
+
+
 def acp_launch(profile: dict) -> dict:
     """How this profile's CLI is started as an ACP agent: {'cmd', 'env', 'mode', 'meta', 'adapter'}.
     A native CLI is its own binary with its ACP arguments (`gemini --acp`); claude and codex are their adapter (clis.ADAPTERS)
@@ -1545,7 +1565,7 @@ def acp_launch(profile: dict) -> dict:
     cli = (_resolve_cmd(name) or [name])[-1]
     env = {k: v.replace('{cli}', cli) for k, v in ad['env'].items()}
     args = _own_settings(profile, name, list(profile.get('args') or clis_mod.preset_args(name) or []))
-    meta, dirs = None, []
+    meta, dirs, system = None, [], ''
     if family == 'claude':
         opts = claude_acp_options(_asks_off(_ours_off(args)) if profile.get('strict_env') else _ours_off(args))
         if opts: meta = {'claudeCode': {'options': opts}}
@@ -1553,6 +1573,7 @@ def acp_launch(profile: dict) -> dict:
         # ...ChatGPT's apps and plugins are closed in the config.toml its app-server starts on (harness.OWNER_KEYS), not here: this is one session's
         cfg = codex_acp_config(args)
         env['CODEX_CONFIG'] = json.dumps(cfg)
+        system = codex_instructions(profile, args)      # ...its instructions on session/new's own channel, never in one env value (Windows: 32,767)
         # ...AND ITS WRITABLE ROOTS ARE THE SESSION'S OWN FOLDERS (the egress walk, 2026-11-29): codex-acp sends each turn its mode's sandbox
         # with no writable roots but the session's additionalDirectories, so the -c key above never reached the sandbox - a script writing the
         # task's outputs asked to leave it, and out of the sandbox that is a card. The same roots the argv road writes (codex_roots), handed in
@@ -1563,7 +1584,7 @@ def acp_launch(profile: dict) -> dict:
     # ...NO CONNECTOR IS STARTED AHEAD THROUGH NPX WHILE TASKUARY'S OWN COPY IS ON ITS WAY (`ahead`; the real loop, 2026-12-09: a first Claude
     # start waited 30-70 s on its connector beside two more downloads of the same package - the copy being kept, and a connector started ahead
     # that no task ever took: once the copy lands the next start runs IT, a different launch, and the npx one was left running for good)
-    return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs, 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
+    return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs, 'meta': meta, 'adapter': ad['pkg'], 'system': system, 'unnamed_own': bool(ad.get('unnamed_own')),
             'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card'), 'mcp': not ad.get('own_mcp'),
             'ahead': bool(own) or not acpadapter.fetching(ad), 'session_env': tuple(ad.get('session_env') or ()), 'joins': bool(ad.get('joins'))}
 
@@ -1619,10 +1640,10 @@ def _acp_sig(launch: dict, cwd, env: dict) -> tuple:
     find_tools' `run` runs it. Whether a session listed again is known only to its client."""
     from .agenttools import found_on
     tid = str((env or {}).get('TASKUARY_TASK') or '')
-    # ...and Codex's session config by its words, as Claude's options are (meta): its developer instructions changed is a new opening, as a changed
-    # system prompt is Claude's (llm.make_cli_llm.shaped)
+    # ...and Codex's session config and instructions by their words, as Claude's options are (meta): changed instructions are a new opening, as
+    # a changed system prompt is Claude's (llm.make_cli_llm.shaped)
     return (tuple(launch['cmd']), str(cwd or ''), hash(tuple(sorted(env))), json.dumps(launch['meta'], sort_keys=True, default=str), launch['mode'],
-            str((launch.get('env') or {}).get('CODEX_CONFIG') or ''),
+            str((launch.get('env') or {}).get('CODEX_CONFIG') or ''), str(launch.get('system') or ''),
             tuple(launch.get('dirs') or ()), tuple(sorted(found_on(tid))) if tid.isdigit() else ())
 
 
@@ -1756,14 +1777,14 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
         at['connect'] = time.time()
         try:
             if resume and (caps.get('loadSession') or client.can_resume()):
-                try: client.load_session(resume, cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'))
+                try: client.load_session(resume, cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'), system=launch.get('system'))
                 except acp_mod.ACPAgentError as e:
                     if not fresh_if_gone or _SIGNED_OUT.search(str(e)): raise
                     logger.info(f'acp: {name} could not reopen {resume} ({str(e)[:160]}) - a fresh conversation instead')
-                    client.new_session(cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs')); client.fresh_from = resume      # the caller says it once (said_afresh)
+                    client.new_session(cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'), system=launch.get('system')); client.fresh_from = resume      # the caller says it once (said_afresh)
             else:
                 if resume: trace('progress', 'acp', f'{name} cannot reload a session; starting a fresh one')
-                client.new_session(cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'))
+                client.new_session(cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'), system=launch.get('system'))
         except acp_mod.ACPAgentError as e:
             # a CLI that is not signed in answers session/new in its own words: said as a sign-in, not as a broken app (2026-10-25)
             if f := failure_of(name, str(e), launch['cmd'][0], card=launch.get('card')): raise f from e
@@ -2504,47 +2525,6 @@ def _run_live(profile: dict, name: str, cmd: list, prompt: str, trace, keep: str
     out = str(final.get('result') or '').strip()
     trace('output', name, out[-1000:])
     return out, final.get('session_id'), None
-
-
-def task_context(store, task_id: int) -> str:
-    d = store.task_detail(task_id)
-    t = d['task']
-    lines = [f"Task {d['ref']}: {t.get('Title')}", f"Kind: {t.get('Kind')}  Status: {t.get('Status')}",
-             f"Summary: {t.get('Summary') or ''}", '', 'Messages:']
-    for m in d['messages']:
-        lines += [f"- [{m.get('SentAt')}] {m.get('FromName') or m.get('FromEmail')}: {m.get('Subject') or ''}",
-                  f"  {m.get('BodyText') or ''}"]
-    lines += ['', 'Thread:'] + [f"- {c.get('Actor')}: {c.get('Body')}" for c in d['comments']]
-    mem = memory_block(store, d['messages'])
-    if mem: lines += ['', mem]
-    from . import knowledge
-    kb = knowledge.block(store, ' '.join(f"{m.get('Subject') or ''} {m.get('BodyText') or ''}" for m in d['messages'])[:4000])
-    if kb: lines += [kb.strip()]
-    # the owner's people (orgchart.py), so "send it to whoever owns payroll" has a name - not on a stranger's task (context.build's rule)
-    from . import orgchart, origin
-    if (org := orgchart.block(store)) and origin.of_task(store, task_id)[0] != 'stranger': lines += ['', "The owner's people:", org]
-    return '\n'.join(lines)
-
-
-# A VERDICT note is written by Taskuary and quotes the mail it was given on - its subject, its sender (server._learn_promotion
-# and its siblings). On a stranger's task that is the stranger's text, and under "learned from the owner - FOLLOW these" the
-# reviewer and the agent read it as the owner's (task 10 live check: a stranger's subject line rode into the first prompt).
-OWNER_SOURCES = ('manual', 'writing', 'owner')     # 'owner': a line the owner said (memory.notes)
-
-def memory_block(store, messages: list, owner_only: bool = False) -> str:
-    """The standing notes an agent working this thread has to follow - the ones that bear on
-    THIS thread, not every note on file. It used to be every match with no cap at all, which
-    grows without limit as the owner keeps giving verdicts; ranking by what the thread actually
-    says puts the ones that matter at the top and says how many were left out."""
-    from .ingest import relevant_notes
-    text = ' '.join(f"{m.get('Subject') or ''} {m.get('BodyText') or ''}" for m in messages)[:4000]
-    keep = (lambda n: n.get('Source') in OWNER_SOURCES) if owner_only else None   # a stranger's task: only notes in the owner's own words
-    notes, left = relevant_notes(store, [(m.get('FromEmail') or '') for m in messages], text, keep=keep)
-    if not notes: return ''
-    return ('Standing notes (learned from the owner - FOLLOW these):\n'
-            + '\n'.join(f'- {n}' for n in notes)
-            + (f'\n({left} more apply to this thread but did not fit - ask before assuming '
-               'nothing else was said.)' if left else ''))
 
 
 # dispatch() lived here: one open->close HEADLESS run on a task, the CLI working and closing

@@ -139,38 +139,29 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
         self.assertEqual(selfclose.tick_markers('Plain [[link]] text'), ('Plain [[link]] text', []))
 
 
-class NeverDoneOverAFailedAct(unittest.TestCase):
+class ATickAfterAFailedActSaysIt(unittest.TestCase):
     """HIPAA walk 6: "Summarise the lease, then set up a meeting with Ray next week" was ticked in the same second set_up_meeting answered
-    "No calendar is connected" - the two calls ran side by side - and the phone read "To do - 1 of 1 done". An act that failed in the turn
-    undoes the tick made beside it, and refuses one after it."""
-    def test_a_tick_beside_a_failed_act_is_undone_and_one_after_it_refused(self):
+    "No calendar is connected". The audit: refusing the tick, or unticking it behind the agent's back, overrode what the agent gave - the tick
+    goes as given, and its answer names the act that failed in this turn, a fact for the agent to weigh."""
+    def test_a_tick_beside_a_failed_act_stands_and_says_the_failure(self):
         import json, time
         from taskuary import agenttools, conversation
         s = MemoryStore(); tid, ids = _task(s); item = ids['Check the seat count']
         conversation.hear(s, tid, turn=True)                                            # ...the turn begins
         doors = {'tick': lambda t, i, done: {'ok': bool(agent_tick(s, t, i, done)[0]), 'item': i, 'done': done},
                  'meeting': lambda t, a: {'ok': False, 'says': 'No calendar is connected - connect one.'}}
+        box = lambda: next(i for i in s.task_checklist(tid) if i['id'] == item)['done']
         agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
         with self.assertRaises(ValueError): agenttools.call(s, tid, 'set_up_meeting', {'with': ['ray@northwind.example'], 'title': 'Lease review'}, doors)
-        self.assertFalse(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'], 'the tick beside the failed act is undone')
-        with self.assertRaises(ValueError) as no: agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertIn('set_up_meeting failed in this turn', str(no.exception))
-        # ...and what went in front of him after it makes it good (the design loop, 2026-12-06: a post refused for naming no network, the post
-        # shown as a file instead, and its to-do could never be ticked): the work done another way is the agent's to judge
+        self.assertTrue(box(), 'the tick beside the failed act stands')
+        said = agenttools.call(s, tid, 'tick', {'item': item}, doors)
+        self.assertTrue(box()); self.assertEqual(json.loads(said)['failed_this_turn'], 'set_up_meeting')
+        # ...and what went in front of him after it makes it good: the tick then says nothing of it
         agenttools.call(s, tid, 'show', {'type': 'list', 'title': 'Times Ray is free', 'items': ['Tuesday 10:00']}, doors)
-        agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
-        agenttools.call(s, tid, 'tick', {'item': item, 'done': False}, doors)
-        # ...a question asked after it too: he was asked where a post should go and said to write it here, and its to-do stayed open
+        self.assertNotIn('failed_this_turn', agenttools.call(s, tid, 'tick', {'item': item}, doors))
         agenttools._failed(s, tid, 'propose')
-        with mock.patch.object(agenttools, '_call', return_value='{"done": "rv1 approved", "came_of_it": "He answered: write it here"}'):
-            agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'Where should it go?'}]}, doors)
-        agenttools.call(s, tid, 'tick', {'item': item}, doors); agenttools.call(s, tid, 'tick', {'item': item, 'done': False}, doors)
         time.sleep(0.01); conversation.hear(s, tid, turn=True)                         # ...a new turn: the failure is its past (the sleep is the point: a later stamp)
-        agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
-
+        self.assertNotIn('failed_this_turn', agenttools.call(s, tid, 'tick', {'item': item}, doors))
 
 if __name__ == '__main__':
     unittest.main()

@@ -186,6 +186,15 @@ class TheServer(unittest.TestCase):
         self.assertFalse(err, text)
         self.assertEqual(len(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))), 4)
 
+    def test_the_agents_note_rides_on_every_letter_it_is_split_into(self):
+        "The audit: a letter split per outside party dropped the agent's `why`, and no card said it - his note is kept on each letter as given."
+        self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+        text, err = tool(self.tid, 'propose', kind='email', to=['cafe@harborcafe.example', 'orders@pierdeli.example'], subject='Friday delivery',
+                         text='Friday it comes to the back door. Alex', why='Each café asked where to take the crates.')
+        self.assertFalse(err, text)
+        rows = self.s._rows("SELECT DraftWhy FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
+        self.assertEqual([r['DraftWhy'] for r in rows], ['Each café asked where to take the crates.'] * 2)
+
     def test_paying_is_found_as_his_step_handed_over(self):
         """Walk 35, D11: asked to pay an invoice, the owner's own Claude said it had "no payment access", never handed him the pay page, and drafted
         "has been paid" for his Send. The pay wall's way on is hand_over, but the one door did not find it for "payment", and its line in the
@@ -356,7 +365,7 @@ class TheServer(unittest.TestCase):
         call = lambda n, **a: rpc(theirs, 'tools/call', {'name': n, 'arguments': a}, headers=st).json()['result']
         # ...a file of the owner's elsewhere - another task's outputs, the shared scratch, the temp folder - is never put before him
         out = outputs.folder(theirs); out.mkdir(parents=True, exist_ok=True)
-        others = [outputs.folder(self.tid) / 'ledger.txt', config.home() / 'scratch' / 'notes.txt', agenttools._show_roots()[1] / 'tq-stranger-probe.txt']
+        others = [outputs.folder(self.tid) / 'ledger.txt', config.home() / 'scratch' / 'notes.txt', __import__('pathlib').Path(__import__('tempfile').gettempdir()) / 'tq-stranger-probe.txt']
         for f in others:
             f.parent.mkdir(parents=True, exist_ok=True); f.write_text('private')
             self.addCleanup(f.unlink, missing_ok=True)
@@ -570,6 +579,15 @@ class TheServer(unittest.TestCase):
         text, _ = tool(self.tid, 'search_tasks', query=f'TQ-{self.tid:04d}')
         self.assertIn('Brief Alex before the renewal call', text)
 
+    def test_search_tasks_says_its_cut_and_the_way_to_the_rest(self):
+        "The audit (deletion 7): hits past forty were dropped with nothing said - the answer read as all there was."
+        from taskuary import search
+        hits = [{'type': 'message', 'id': i, 'title': f'Spendly invoice {i}'} for i in range(45)]
+        with mock.patch.object(search, 'everything', lambda *a, **k: {'hits': hits}):
+            text, err = tool(self.tid, 'search_tasks', query='invoice')
+        self.assertFalse(err, text); self.assertIn('Spendly invoice 39', text); self.assertNotIn('Spendly invoice 40', text)
+        self.assertIn('40 of 45 shown - narrow the search to see the rest', text)
+
     def test_search_tasks_answers_each_task_as_it_stands_now_and_no_words_are_his_open_tasks(self):
         """The walk, 2026-12-10 (his line: "go through this morning with me, and tell me what still needs me"): a reply sent days before on a task
         long done was told him as "already waiting for approval" - its agent's last words, served as what the task settled; a task whose reply
@@ -732,6 +750,16 @@ class TheTable(unittest.TestCase):
             self.assertTrue(any(m == method and re.fullmatch(re.sub(r'\{[^}]+\}', r'[^/]+', p), path) for m, p in routes), f'{name}: {path}')
             self.assertIn(cls, ('read', 'reach', 'own', 'propose'))
         self.assertEqual(guard.classify('POST', '/api/mcp')[0], 'agent')
+
+    def test_a_memory_tool_says_what_it_does_not_how_to_call_it(self):
+        """The audit (pillar 3): the memory tools told the agent how to call them - "two facts are two calls", "not the owner himself",
+        "a sender's are not his", "in your brief already". What each does and takes stays."""
+        mem, rem = agenttools.TOOLS['owner_memory'][1], agenttools.TOOLS['remember'][1]
+        for gone in ('in your brief already', 'two facts are two calls', 'not the owner himself', "a sender's are not his"):
+            self.assertNotIn(gone, mem + rem)
+        self.assertIn('narrows it to them', mem); self.assertIn('kept with `remember`', mem)
+        for kept in ('`note`: one fact', '`about`: the person it is about', 'saved signature', 'Nothing of it shows on his screen'):
+            self.assertIn(kept, rem)
 
     def test_claude_gets_our_server_with_no_secret_written(self):
         argv = agenttools.session_args(MemoryStore(), 'claude', 7)
@@ -1595,7 +1623,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def test_every_post_and_letter_card_owns_its_picture_and_his_signature_whatever_its_words_say(self):
         """A replay, 2026-12-09 (8 moves, Codex and API roads): posts stood naming the picture he asked for without it, and with his footer twice
         - the agent's own copy, its lines broken another way, over the card's. The card owns both: its signature is its own part, once, every
-        copy in the words taken off; words naming a picture or video the card does not carry are refused at raise with the fix, on every kind."""
+        copy in the words taken off; words naming a picture or video a post does not carry are refused at raise with the fix."""
         from taskuary import signatures
         self.s.set_setting('post_signature', self.SIG, 'owner')
         rebroken = ' '.join(self.SIG.split())
@@ -1614,12 +1642,13 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         # ...a link to a picture on the web is the network's to show, never a file the card must carry
         said, err = tool(self.tid, 'propose', kind='post', network='x', text='See https://northwind.example/chart.png')
         self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
-        # ...and a letter the same: the picture its words name is one it attaches
-        before = self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n']
+        # ...and a letter whose words name a picture it does not attach is raised all the same, the fact on its card (the audit:
+        # refusing it threw the letter away - his press, his edit, decide)
         for kind, more in (('email', {'to': ['erin@northwind.example'], 'subject': 'Chart'}), ('reply', {'answers': self.mid})):
-            said, err = tool(self.tid, 'propose', kind=kind, text='Hi Erin, the chart is in ![chart](tools-compared.png).', **more)
-            self.assertTrue(err, said); self.assertIn('`attach`', said)
-        self.assertEqual(self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n'], before, 'no letter was filed')
+            said, err = tool(self.tid, 'propose', kind=kind, text='Hi Erin, the chart is in ![chart](tools-compared.png).', why='She asked for the chart.', **more)
+            last = self.s._rows("SELECT ReviewId, DraftWhy FROM review WHERE TaskId=? ORDER BY ReviewId DESC LIMIT 1", (self.tid,))[0]
+            self.assertFalse(err, said); self.assertEqual(last['DraftWhy'], 'She asked for the chart. - names tools-compared.png, not attached')
+            self.s.decide_review(last['ReviewId'], 'rejected', None, 'owner')
         said, err = tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Chart', text='Hi Erin, tools-compared.png attached.',
                          attach=['tools-compared.png'])
         self.assertFalse(err, said)
@@ -2328,6 +2357,16 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
             said, err = tool(self.tid, 'web_search', query='freight rates', queries=['shipping rates'])
             self.assertTrue(err, said); self.assertNotIn(agenttools.DONE, said)
 
+    def test_searches_past_six_in_one_call_are_said_not_searched(self):
+        "The audit (deletion 7): a seventh query was dropped with nothing said, and the answer read as every search done."
+        from taskuary import harness, webtools
+        qs = [f'chair price {i}' for i in range(8)]
+        with mock.patch.object(webtools, 'search', lambda store, tid, q, *a: f'{q}: found'), mock.patch.object(harness, 'on_card', lambda *a: True):
+            said, err = tool(self.tid, 'web_search', queries=qs)
+        self.assertFalse(err, said); self.assertIn('chair price 5: found', said)
+        rest = said.split(agenttools.NOT_DONE, 1)[1]
+        for q in qs[6:]: self.assertIn(f"'{q}': not searched - one call runs six", rest)
+
 def test_every_tool_failing_or_late_says_a_read_as_a_read_and_a_write_as_a_write():
     """ONE invariant over every tool (pillar 3, rule 9): its answer when it fails or has no answer says what it left by whether it only reads -
     Taskuary's own by its declared class, a system's by its executor's line (scopes.ACTIONS) - never guessed per tool."""
@@ -2891,3 +2930,17 @@ def test_every_choice_a_tools_schema_offers_is_one_its_handler_takes():
                     said, _ = tool(tid, name, **{field: choice}, **({'kind': 'git'} if (name, field) == ('propose', 'how') else {}))
                     assert 'keyword argument' not in said and 'positional argument' not in said, (name, field, choice, said)
                     for r in s._rows("SELECT ReviewId FROM review WHERE Status='pending'"): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+
+
+def test_a_long_system_answer_is_cut_once_and_the_cut_says_its_whole_length():
+    """server._tool_ran cut every answer at 20,000 characters and said nothing: the agent's own cap (agenttools._out) then read
+    "cut at 12,000 of 20,000" over an answer of 51,234, and a shell agent's call got the first 20,000 as if they were all of it."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Read the ledger', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    cid = s.save_connector({'Type': 'aws', 'Name': 'AWS', 'Active': 1, 'Roles': 'report,tool', 'Scope': 'read',
+                            'ConfigJson': json.dumps({'access_key_id': 'k', 'secret_access_key': 'x', 'region': 'us-east-1'})}, 'test')
+    with mock.patch.object(server, 'store', s), mock.patch.object(server, 'system_ran', lambda t, cfg: ('ok', 'x' * 51234)):
+        r = c.post('/api/tools/run', json={'type': 'aws', 'connector_id': cid, 'service': 'ec2', 'operation': 'describe_instances'}).json()
+        said = agenttools._system(s, tid, {'type': 'aws', 'connector_id': cid, 'service': 'ec2', 'operation': 'describe_instances'},
+                                  {'tool_run': lambda b: server._tool_ran('aws', s.get_connector(cid), b, 'owner', mock.MagicMock(headers={}))}, (), '')
+    assert len(r['output']) == 51234, len(r['output'])
+    assert int(re.search(r'cut at [\d,]+ of ([\d,]+)', said)[1].replace(',', '')) > 51234, said[-300:]      # ...the whole, never the server's 20,000

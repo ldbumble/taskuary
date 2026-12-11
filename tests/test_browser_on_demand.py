@@ -40,6 +40,18 @@ class NothingLaunchesWithoutAnAddress(unittest.TestCase):
         self.assertTrue(seen.get('cli_tools'), 'it can still RUN agent-browser - its first open launches the browser')
         self.assertIn('AGENT_BROWSER_SESSION', seen.get('extra_env') or {})
 
+    def test_the_page_it_was_last_on_is_said_as_a_fact(self):
+        from taskuary import llm as llm_mod
+        session = general.GeneralSession(self.s, self.tid)
+        session.pick, session.provider, session.model, session.browser_wanted = 'cli:claude', 'Claude Code (your CLI)', '', True
+        seen = {}
+        def answer(system, user, **kw): seen.update(told=f'{system}\n{user}'); return 'Looked.'
+        with mock.patch.object(bv, 'last_page', return_value='https://air.example/search'), \
+             mock.patch.object(llm_mod, 'build_llm', return_value=answer), mock.patch.object(bv, 'start', return_value=True):
+            session.send_prompt('go', echo=False)
+        self.assertIn('It was last on https://air.example/search.', seen['told'])
+        self.assertNotIn('only if the work', seen['told'])
+
     def test_starting_the_session_launches_nothing(self):
         from taskuary import agents
         with mock.patch.object(agents, 'runs_here', lambda p: True), mock.patch.dict(terminal.SESSIONS, {}, clear=True), \

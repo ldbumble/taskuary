@@ -90,7 +90,9 @@ def test_a_mail_no_task_holds_joins_the_task_at_the_reply_door_by_every_road():
     assert 'erin@northwind.example' in json.dumps(s.review_envelope(out['review_id'])['to'])
 
 
-def test_a_reply_to_everyone_on_the_thread_answers_the_newest_of_them_and_copies_the_rest():
+def test_a_reply_to_everyone_on_the_thread_answers_the_one_it_names_first_and_copies_the_rest():
+    # the audit (Reply To kept as the agent gave it): [Ray, Erin, Gail] was re-sorted to whoever wrote last - the agent's To is kept, in its
+    # order, the first the one it answers, every other one copied
     # walk 28, A1: Erin asked when everyone can meet, Gail and Ray answered on the thread; the agent's reply "Thanks, Ray ..." with `to`
     # [Erin, Gail, Ray] went To Erin alone, answering her first mail - the list was read as one line, and its first address won
     from unittest import mock
@@ -105,11 +107,12 @@ def test_a_reply_to_everyone_on_the_thread_answers_the_newest_of_them_and_copies
     s.cx.execute('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps({'asks': [{'mid': ids[0], 'about': 'a time'}]}), tid))
     doors = {'reply': lambda t, text, to='', files=(), **who: wrapup.agent_reply(s, t, text, files=files, to=to, **{k: who[k] for k in ('answers', 'only', 'cc') if k in who})}
     with mock.patch('taskuary.wrapup.reads_replies', return_value=True):
-        out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'reply', 'to': [x for x, *_ in people],
-                                                             'text': 'Thanks, Ray. Wednesday 3:00-4:00 PM works for all of us.'}, doors))
-    r, env = s.get_review(out['review']), s.review_envelope(out['review'])
-    assert (r['AnswersMid'] or r['MessageId']) == ids[2], 'it answers Ray, whose mail is the newest'
-    assert 'ray@northwind.example' in json.dumps(env['to']) and {'erin@northwind.example', 'gail@northwind.example'} <= set(env['to'] + env['cc'])
+        for first in (1, 0):
+            out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'reply', 'to': [people[first][1], *(x for i, (x, *_) in enumerate(people) if i != first)],
+                                                                 'text': f'Thanks, {people[first][1].split()[0]}. Wednesday 3:00-4:00 PM works for all of us.'}, doors))
+            r, env = s.get_review(out['review']), s.review_envelope(out['review'])
+            assert (r['AnswersMid'] or r['MessageId']) == ids[first], f'it answers {people[first][1]}, named first - not the newest sender'
+            assert people[first][0] in json.dumps(env['to']) and {x for x, *_ in people} <= set(env['to'] + env['cc']), env
 
 
 def test_the_cli_and_floor_know_answers():

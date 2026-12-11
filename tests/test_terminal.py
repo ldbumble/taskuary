@@ -1573,12 +1573,26 @@ class SeedCompletenessTests(unittest.TestCase):
         self.assertIn('x' * 10900, seed)              # 3000 used to be the whole allowance
 
     @_owner
-    def test_when_it_does_cut_it_says_so_and_says_how_much(self):
-        s, tid = self._task('y' * 40000)
+    def test_when_it_does_cut_it_says_how_much_and_where_the_whole_is(self):
+        """The fact, not a how-to: it said "Ask the owner for the rest before assuming anything" - the rest is in a file it can read."""
+        import re
+        from pathlib import Path
+        s, tid = self._task('y' * 39990 + 'THE-END')
         seed = terminal.seed_text(s, tid)
-        self.assertIn('truncated here', seed)
-        self.assertIn('40,000 characters', seed)
-        self.assertIn('Ask the owner for the rest', seed)
+        self.assertIn('cut at', seed); self.assertIn('of 39,997 characters', seed)
+        self.assertNotIn('Ask the owner', seed); self.assertNotIn('before assuming', seed)
+        whole = re.search(r'whole text in (\S+?)\]', seed).group(1)
+        self.assertTrue(Path(whole).read_text().endswith('THE-END'))
+        self.assertEqual(len(Path(whole).read_text()), 39997)
+
+    @_owner
+    def test_an_address_in_the_material_reaches_the_seed_as_it_came(self):
+        """A handover note quoting a correspondent read "[email removed]": the FROM line and the context file had the address, the note not."""
+        from taskuary.wrapup import PAUSE_MARKER
+        s, tid = self._task('please reply to them')
+        s.add_comment(tid, 'agent', 'agent', f'{PAUSE_MARKER} wrote to gail@vendor.example, waiting on her answer')
+        seed = terminal.seed_text(s, tid)
+        self.assertIn('gail@vendor.example', seed); self.assertNotIn('[email removed]', seed)
 
     @_owner
     def test_the_whole_prompt_stays_inside_a_command_line(self):
@@ -1617,12 +1631,12 @@ class SeedCompletenessTests(unittest.TestCase):
         that sentence gone. The cut must land in the message, and everything after it must survive whole."""
         s, tid = self._task('z' * 200000)
         seed = terminal.seed_text(s, tid)
-        self.assertIn('truncated here', seed)                          # it did trim something
+        self.assertIn('cut at', seed)                                  # it did trim something
         # the closing instructions and the rules survive WHOLE, not clipped mid-sentence
         from taskuary import selfclose
         self.assertIn(terminal.TOOLS_HELP + ' ' + selfclose.ONE_SENTENCE, seed)
         # the cut is IN the message, strictly ahead of the rules it must never reach
-        self.assertLess(seed.index('truncated here'), seed.index(terminal.FENCE_LINE))
+        self.assertLess(seed.index('cut at'), seed.index(terminal.FENCE_LINE))
 
     @_owner
     def test_the_NEWEST_message_is_the_ask(self):
@@ -1643,7 +1657,7 @@ class SeedCompletenessTests(unittest.TestCase):
         s, tid = self._task('the importer fails on Tuesdays')
         seed = terminal.seed_text(s, tid)
         self.assertIn('the importer fails on Tuesdays', seed)
-        self.assertNotIn('truncated here', seed)
+        self.assertNotIn('cut at', seed)
         from taskuary import selfclose
         self.assertIn(selfclose.ONE_SENTENCE, seed)
 

@@ -136,7 +136,9 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // ...AND ITS FIELDS THE SAME, NONE HIS TO CHANGE OR FOCUS (the owner, 2026-12-09: an Accepted invite drew its empty note box with a caret in
   // it, "some weird box"): greyed like its buttons, holding what went - whatever its caller said of them
   if (over) fields = fields.map((f) => ({ ...f, editable: false, over: true }));
-  if (id !== "" && id != null && !over && press.length && !press.some((v) => v.spin)) PRESSES.set(String(id), keptRow(press));
+  // ...never a row caught mid-press: a working label ("Sending…", "Checking delivery…") is not a button it waited with - kept, a sent card
+  // stood "Sending…" greyed beside its "✓ Sent" (the card gallery, 2026-12-11)
+  if (id !== "" && id != null && !over && press.length && !press.some((v) => v.spin || /…$/.test(String(v.label ?? "")))) PRESSES.set(String(id), keptRow(press));
   const keptPress = over ? PRESSES.get(String(id)) || keptRow(press) : [];
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
   // ...THE CONNECTION HIS PRESS'S ANSWER NAMED (verdicts: "press Connect LinkedIn on this card first") IS ON THE CARD AT ONCE (walk 42: the words
@@ -485,9 +487,12 @@ function Field({ f, onView }) {
     <Typography data-tq-act-text="" data-tq-sent-text="" {...(fold ? { "data-tq-folded": "" } : {})} {...(fold && f.editable ? { ...pressable(() => setOpen(true)) } : {})}
       sx={{ fontSize: 13, lineHeight: 1.5, color: f.dim ? DIM : INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere", ...(fold ? FOLDED : {}),
         ...(fold && f.editable ? { cursor: "text", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>{f.value}</Typography>{press}</>;
+  // ...SETTLED, ITS WORDS STAY READ (docs/CARD-DESIGN.md rule 9: what went is shown - locked rule 11): the box greyed with its card, its words in the
+  // secondary ink - MUI's disabled grey read under 2:1, and a sent email's body was a ghost of itself (the card gallery, 2026-12-11)
   return <Box ref={f.boxRef} data-tq-draft-box="" data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(f.hidden ? { display: "none" } : {}) }}>
     {f.spin && <CircularProgress size={14} data-tq-drafting-spin="" sx={{ position: "absolute", top: 12, right: 12, zIndex: 1, color: FAINT }} />}
     <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open} disabled={!!f.over}
+      sx={{ "& .MuiInputBase-input.Mui-disabled": { color: DIM, WebkitTextFillColor: "currentColor" } }}
       inputProps={{ readOnly: !f.editable, "aria-label": f.label || "Reply draft", style: { fontSize: 13, lineHeight: 1.5, ...(f.code ? CODE_WRAP : {}) }, ...(f.code ? { "data-tq-code": "" } : {}) }} />
     {press}
     {f.over && <Typography sx={{ fontSize: 11.5, color: ALERT_INK, mt: 0.25 }}>{f.over}</Typography>}

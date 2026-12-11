@@ -1889,16 +1889,9 @@ def _recut(ask: str, n: int, store=None, tid=None) -> str:
     return ask[:m.start()][:keep] + f' …[message cut at {keep:,} of {m.group(1)} characters{m.group(2)}]' + after
 
 
-# An agent working a repository has no use for anybody's email address, and every prompt is
-# a copy handed to a third-party CLI, written into its transcript and its own logs. So the
-# addresses come out of everything we inject: SOUL.md carries the owner's, the coding rules and
-# handover notes quote correspondents, and none of it changes a line of code. The NAME stays -
-# a "sign as <the owner's name>" instruction still means something without the mailbox next to it.
-_EMAIL = re.compile(r'\b[\w.+-]+@[\w-]+\.[\w.-]+')
-
-
-def no_emails(text: str) -> str:
-    return _EMAIL.sub('[email removed]', text or '')
+# no_emails lived here: it wrote "[email removed]" over every address in a previous result, a conversation and a handover note, while
+# the FROM line and the context file carried them - the agent replying to a person was handed his words without their address.
+# A credential is still scrubbed on every prompt and file (redact.scrub); an address is the material, as it came.
 
 
 def repo_line(store, tid: int, t: dict, repo: str = None, cwd: str = None) -> str:
@@ -1980,7 +1973,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from .wrapup import is_report, report_body
     previous = next((report_body(c.get('Body')) for c in reversed(store.list_comments(tid)) if is_report(c.get('Body'))), '')
     if previous:
-        say(f'PREVIOUS SESSION RESULT: {no_emails(cut(previous, 3000, "previous result"))}', theirs_too=True)
+        say(f'PREVIOUS SESSION RESULT: {cut(previous, 3000, "previous result")}', theirs_too=True)
     from .triage import strip_boilerplate
     # the one task brief both worker kinds read (brief.py, PW-183): objective, checklist, the latest
     # message in full and the conversation it sits in - history included, budgeted the way triage reads it
@@ -1999,7 +1992,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
               + f"{fence(cut(strip_boilerplate(m.get('BodyText') or ''), ASK_CHARS))}", theirs_too=True)
     if m and len(b['message_ids']) > 1 and b['context']:
         say('CONVERSATION so far, oldest first (history included; the message above is the latest): '
-            + fence(no_emails(cut(b['context'], BRIEF_CONTEXT, 'conversation'))), theirs_too=True)
+            + fence(cut(b['context'], BRIEF_CONTEXT, 'conversation')), theirs_too=True)
     # the source's standing instruction: a PR is judged before it is worked, a Jira item may
     # have its own house rules - configured per connector card, defaulted for GitHub
     from .ingest import source_rules
@@ -2014,7 +2007,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from .wrapup import PAUSE_MARKER
     note = next((c['Body'] for c in reversed(store.list_comments(tid))
                  if str(c.get('Body') or '').startswith(PAUSE_MARKER)), None)
-    if note: say(f'HANDOVER: an earlier session on this task was paused and left this: {no_emails(cut(note, 3000, "handover note"))}', theirs_too=True)
+    if note: say(f'HANDOVER: an earlier session on this task was paused and left this: {cut(note, 3000, "handover note")}', theirs_too=True)
     # SOUL.md rides in WITH the coding rules, because the coding rules refer to it: CODING.md says
     # "work only in the repository the task names (see the repository map in SOUL.md)" and
     # claimed it is "stacked on top of SOUL.md for every coding run" - and for a live session it

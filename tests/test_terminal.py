@@ -1586,6 +1586,15 @@ class SeedCompletenessTests(unittest.TestCase):
         self.assertEqual(len(Path(whole).read_text()), 39997)
 
     @_owner
+    def test_an_address_in_the_material_reaches_the_seed_as_it_came(self):
+        """A handover note quoting a correspondent read "[email removed]": the FROM line and the context file had the address, the note not."""
+        from taskuary.wrapup import PAUSE_MARKER
+        s, tid = self._task('please reply to them')
+        s.add_comment(tid, 'agent', 'agent', f'{PAUSE_MARKER} wrote to gail@vendor.example, waiting on her answer')
+        seed = terminal.seed_text(s, tid)
+        self.assertIn('gail@vendor.example', seed); self.assertNotIn('[email removed]', seed)
+
+    @_owner
     def test_the_whole_prompt_stays_inside_a_command_line(self):
         """It travels as one argv element now; Windows refuses past 32767 without a word."""
         s, tid = self._task('z' * 200000)

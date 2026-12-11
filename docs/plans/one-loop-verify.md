@@ -52,6 +52,21 @@ kept but emptied can keep a contract green while its meaning goes. Each pass bel
 
 ## Pass 2+ - commits (updated each ~40 min)
 - Check 1 (about 40 min after the plan): no commits past 73b8c48.
+- Check 2 (head 9c3aa7f, 14 commits): the locked files (tests/contract, LOCK, CLAUDE.md, agents.md, presses test) are untouched.
+  Tests changed were rewritten to pin the new behaviour, and their old assertions were removed with the code they covered
+  (goes_on, argv fallback, the wrapup model, the questions-card permit). None was loosened to stay green.
+  - af82640 argv fallback deleted - MEETS the plan; MISSES goal 1: no Node/npx now = no Claude agent at all (test_acp_road
+    `..._says_so_and_warms_nothing`), "couldn't start just now" raised, never queue_retry'd; a feature narrowed unasked (design rule 6).
+  - f1c38a9 goes_on deleted - MISSES as predicted: on codex-acp (every API/HIPAA card) a no of ours ends the turn; the why waits in
+    events.note until a real event. A never-list refusal mid-task = turn over, work undone, nothing running (rule 4).
+  - 439d8de own-checkout git deletes - BREAKS as predicted: `_git_own` runs ALL of `_git_gone` (branch -D, update-ref -d, stash
+    clear, reflog expire, gc --prune) when git_top is in the task folder - a linked worktree of HIS repo there shares his refs,
+    stash and objects. AGENT-DESIGN pillar 4 still lists them under "Waits"; owner not asked.
+  - 6feca1f/7a55b78/9c3aa7f "his no" deleted - BREAKS AGENT-DESIGN:181 ("standing answers can move a press ... to his no"), not
+    edited; a dismissed step can be raised again at once (test_presspolicy now asserts it is a new card).
+  - 6516838 hooks.permit -> gate._floor, 9cfe6cf decide once, ba33185/fbe7ad5 no fake Stop / no re-prompt after Stop, 40f763e
+    wrapup side model, e233791 connected-site fact - MEETS.
+  - Not done yet: HIPAA search (still webtools.py:296-307), line_pending, RETRY clock, inputs, parity walk; plan Result empty.
 
 ## Final
 (at the end: READY TO MERGE / NOT YET, with the four gates run on the branch head)

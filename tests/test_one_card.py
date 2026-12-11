@@ -335,7 +335,6 @@ STATES = {'pending': ({}, ''), 'pressed': ({'DeliveryState': 'sending'}, ''),
           'failed': ({'Status': 'superseded', 'ActError': 'the site refused it', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'failed'),
           'withdrawn': ({'Status': 'superseded', 'DecidedBy': 'agent', 'DecidedAt': AT}, 'withdrawn'),
           'set_aside': ({'Status': 'superseded', 'DecideNote': 'set aside when you moved on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside'),
-          'page_left': ({'Status': 'superseded', 'DecideNote': 'the browser left the page it was held on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside'),
           # ...his Mark done put it down (concierge.close_task): no press of his on it - greyed as set aside, never "No reply needed" beside a Dismiss
           'closed': ({'Status': 'no_reply', 'DecideNote': 'the owner closed the task', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'aside')}
 ONLY = {'handed': ('post', {'Status': 'approved', 'DecidedBy': 'owner', 'DecidedAt': AT,
@@ -364,7 +363,7 @@ def test_every_card_in_every_state_has_one_view_and_every_surface_says_it():
         v, tid = card.view(s, r), r['TaskId']
         assert v['mark'] == mark, (k, st, v)
         assert v['state'] in card.STATES and v['waits'] == (st == 'pending'), (k, st, v)
-        assert bool(v['aside']) == (mark == 'aside') or st == 'page_left', (k, st, v['aside'])
+        assert bool(v['aside']) == (mark == 'aside'), (k, st, v['aside'])
         # ...the chat's row: greyed where it stood for a card set aside or taken back, failed for a failed press - never a pressed card's "rejected"
         drawn = card.drawn(r)['status']
         assert drawn == {'aside': 'passed', 'withdrawn': 'passed', 'failed': 'failed'}.get(mark, drawn), (k, st, drawn)

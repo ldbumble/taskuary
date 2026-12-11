@@ -1035,13 +1035,12 @@ LAND = 'land'                  # move_on's mark for the landing question (landin
 
 
 NOT_NEEDED = 'not needed - the agent finished without it'
-PAGE_LEFT = 'the browser left the page it was held on'      # browsergate.left_page: greyed where it stood, no line of why
 RUN_REPLACED = "replaced by the routine's next run"          # workflows.land: a routine's last run's card, when its next run takes up the task
 
 
 def passed(rv: dict | None) -> bool:
     "Whether review `rv` is a card the conversation moved past (move_on) - not pressable, and its press route says so (passed_why)."
-    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, PAGE_LEFT, RUN_REPLACED, SKILLS_LEARN)
+    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, RUN_REPLACED, SKILLS_LEARN)
 
 
 def greyed_by_input(rv: dict | None) -> bool:
@@ -1246,7 +1245,6 @@ def passed_why(store, r: dict) -> str:
     from .card import closed_with
     if closed_with(r): return CLOSED_WHY
     if r.get('DecideNote') == NOT_NEEDED: return 'Not needed - the agent finished without it'
-    if r.get('DecideNote') == PAGE_LEFT: return ''
     if r.get('DecideNote') == RUN_REPLACED: return "Replaced by the routine's next run - nothing of it was done"
     if r.get('AsideWhy'): return r['AsideWhy']
     if r.get('TaskId') and (got := moved_past(store, int(r['TaskId'])).get(r.get('ReviewId'))): return aside(store, got[0], *got[1])

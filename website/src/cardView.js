@@ -7,7 +7,7 @@ import { actionFor, wordsOf } from "./actionCard.js";
 import { label } from "./buttons.js";
 
 // ── the server's rules, for a row that came without its view (taskuary/card.py state_of, view; proposals.passed; cardqueue.handed) ──
-const PASSED = ["set aside when you moved on", "not needed - the agent finished without it", "the browser left the page it was held on", "replaced by the routine's next run"];
+const PASSED = ["set aside when you moved on", "not needed - the agent finished without it", "replaced by the routine's next run"];
 // ...and one his close put down (card.closed_with): he pressed nothing on it
 const CLOSED = "the owner closed the task";
 const FAILED = ["it failed - the agent was told and goes on from there", "not run - a step before it failed"];

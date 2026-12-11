@@ -609,8 +609,8 @@ REPLACED_SAID = "Replaced by the agent's later reply"      # ...a draft a later 
 def _aside(store, r: dict, mark: str) -> str:
     if mark == 'withdrawn': from .wrapup import REPLACED; return REPLACED_SAID if note(r) == REPLACED else ''
     if mark != 'aside': return ''
-    from .proposals import PAGE_LEFT, passed_why
-    return passed_why(store, r) or ('' if note(r) == PAGE_LEFT else 'Greyed - the chat moved past it')     # ...the page left: greyed, no why
+    from .proposals import passed_why
+    return passed_why(store, r) or 'Greyed - the chat moved past it'
 
 
 def on_row(store, tid) -> set:

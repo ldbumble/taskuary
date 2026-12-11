@@ -98,20 +98,18 @@ TOOLS = {
                          _S({'query': _STR}, ('query',)), ('GET', '/api/knowledge/search')),
     'owner_memory': ('read', "Look up the owner's memory: what they said (their rules, their hours, who handles what - each with the subject "
                              "it is kept under), the facts about their people, and what was learned from what they did that they confirmed. "
-                             "`about`: one person (a name or address) narrows it to them. What bears on this task is in your brief already. "
-                             "Read-only: a fact they tell you is kept with `remember`.",
+                             "`about`: one person (a name or address) narrows it to them. Read-only: a fact they tell you is kept with `remember`.",
                      _S({'about': _STR}), ('GET', '/api/agent/memory')),
     # WHAT THE OWNER TELLS ONE AGENT, EVERY READER KNOWS (the owner, 2026-11-14: "if the user tells you something, they should not have to say
     # it again"): kept in his words in the memory's store of what he said (memory.remember), in use at once for triage, every agent and the
     # Assistant, and never drawn
     'remember': ('own', "Keep a fact the owner tells you in this chat that will change how FUTURE work is handled - who handles what now, "
                         "who left or moved, their hours, what they do or do not care about, how they want a kind of work done or written - "
-                        "in their memory, at once: triage, every agent and the Assistant read it from then on. `note`: one fact, in their "
-                        "words - two facts are two calls. "
+                        "in their memory, at once: triage, every agent and the Assistant read it from then on. `note`: one fact, in their words. "
                         + __import__('taskuary.memory', fromlist=['SUBJECT_WORDS']).SUBJECT_WORDS + ". `about`: the person it is about "
-                        "(name or address) - not the owner himself. `signature`: true when `note` IS how they sign - the closing block "
+                        "(name or address). `signature`: true when `note` IS how they sign - the closing block "
                         "itself, as it goes under every email, one line per line (\"Best,\" then \"Alex\") - it becomes their "
-                        "saved signature. It keeps the owner's own words; a sender's are not his. Nothing of it shows on his screen.",
+                        "saved signature. Nothing of it shows on his screen.",
                  _S({'note': _STR, 'subject': _STR, 'about': _STR, 'signature': {'type': 'boolean'}}, ('note',)), ('POST', '/api/agent/remember')),
     'calendar': ('read', "The owner's meetings from `since` through `until`, past or ahead - each today, tomorrow, yesterday or YYYY-MM-DD; "
                          "today through two weeks on by default - from every connected calendar, with who and where. Read-only.",

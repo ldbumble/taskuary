@@ -733,6 +733,16 @@ class TheTable(unittest.TestCase):
             self.assertIn(cls, ('read', 'reach', 'own', 'propose'))
         self.assertEqual(guard.classify('POST', '/api/mcp')[0], 'agent')
 
+    def test_a_memory_tool_says_what_it_does_not_how_to_call_it(self):
+        """The audit (pillar 3): the memory tools told the agent how to call them - "two facts are two calls", "not the owner himself",
+        "a sender's are not his", "in your brief already". What each does and takes stays."""
+        mem, rem = agenttools.TOOLS['owner_memory'][1], agenttools.TOOLS['remember'][1]
+        for gone in ('in your brief already', 'two facts are two calls', 'not the owner himself', "a sender's are not his"):
+            self.assertNotIn(gone, mem + rem)
+        self.assertIn('narrows it to them', mem); self.assertIn('kept with `remember`', mem)
+        for kept in ('`note`: one fact', '`about`: the person it is about', 'saved signature', 'Nothing of it shows on his screen'):
+            self.assertIn(kept, rem)
+
     def test_claude_gets_our_server_with_no_secret_written(self):
         argv = agenttools.session_args(MemoryStore(), 'claude', 7)
         self.assertEqual(argv[0], '--mcp-config')

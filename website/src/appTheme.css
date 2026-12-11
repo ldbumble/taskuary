@@ -74,7 +74,8 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
    so the values under each other start at one edge, as a mail client sets them. The .tq-turn-frame.tq-card-pad pair beats a frame's own nothing */
 .tq-card-pad.tq-card-pad { padding: 12px 16px; }
 .tq-card-title.tq-card-title { font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--tq-text, #262521); }
-.tq-head-col.tq-head-col { min-width: 4.5em; }
+/* ...a column only where there are two labelled rows to line up: a lone "On  portal.example" stood its value a column away from its label */
+.tq-turn-frame:has(:is([data-tq-field-row], [data-tq-to-line]) ~ :is([data-tq-field-row], [data-tq-to-line])) .tq-head-col.tq-head-col { min-width: 4em; }
 /* ...A ROW OF A BULK CARD OPENED TO REVIEW IS NOT A SECOND BOX (docs/CARD-DESIGN.md rule 1; the card gallery, 2026-12-11: each opened email stood
    in a bordered card inside the bordered bulk card): it lies flat under its row, a rule at its side tying it to that row */
 [data-tq-bulk-row] .tq-turn-frame.tq-turn-frame { border: 0; border-left: 2px solid var(--tq-border-strong, #d6cfc4); border-radius: 0; padding: 4px 0 4px 16px; margin: 4px 0 8px; }

@@ -65,7 +65,7 @@ I read these sources for this standard on 2026-12-11:
      - A free question keeps its line: his answer, *"Your answer is your message below"*, or *"No answer"*.
    - No choice is preselected.
 7. **An email reads like a mail client's preview.**
-   - The labels To, Cc, Bcc and Subject stand in one column (`.tq-head-col`, 4.5em), so their values start at one edge.
+   - The labels To, Cc, Bcc and Subject stand in one column (`.tq-head-col`, 4em), so their values start at one edge.
    - The address is bold INK, with Change beside it.
    - The body is in the one draft box.
    - Attachments are chips (name and size).

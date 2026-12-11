@@ -357,7 +357,10 @@ const PICK_ROW = { textTransform: "none", justifyContent: "flex-start", alignIte
   "& [data-tq-pick-n]": { opacity: 1, color: FAINT } };
 const PICK_OPEN = { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "transparent",
   "&:hover": { borderColor: ACCENT, bgcolor: "var(--tq-inset, #f3f0eb)" } };
-const PICK_ON = { "& [data-tq-pick-n]": { opacity: 1, color: "inherit" } };
+// ...PICKED WHILE IT WAITS IS A CHOICE, NEVER A SECOND PRESS (rule 5: one filled button a card): the slate tint, the accent edge, its ✓ - a
+// version picked stood filled beside the filled Send, two presses the eye could not tell apart (the card gallery, 2026-12-11)
+const PICK_ON = { color: INK, borderColor: ACCENT, bgcolor: "var(--tq-tint-slate, #e4e9ee)", boxShadow: `inset 0 0 0 1px ${ACCENT}`,
+  "&:hover": { bgcolor: "var(--tq-tint-slate, #e4e9ee)", borderColor: ACCENT }, "& [data-tq-pick-took]": { color: ACCENT, fontWeight: 600 } };
 const PICK_LEFT = { "&.Mui-disabled": { color: FAINT, borderColor: BORDER, bgcolor: "transparent" } };
 const PICK_TOOK = { "&.Mui-disabled": { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "var(--tq-inset, #f3f0eb)" },
   "& [data-tq-pick-took]": { color: "var(--tq-ok, #3d7a4f)", fontWeight: 600 } };
@@ -365,11 +368,11 @@ export const Picks = ({ label, choices, value, onPick, disabled = false, attr })
   <Box component="ol" role="group" aria-label={label} data-tq-picks-rows="" sx={{ listStyle: "none", m: 0, p: 0, mb: 0.5, display: "flex", flexDirection: "column", gap: 0.5 }}>
     {choices.map((c, i) => { const on = c.on ?? value === c.value;
       return <Box component="li" key={String(c.value)} sx={{ m: 0 }}>
-        <Button size="small" disableElevation fullWidth variant={on ? "contained" : "outlined"} aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
+        <Button size="small" disableElevation fullWidth variant={on && disabled ? "contained" : "outlined"} aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
           onClick={() => onPick(c.value)} sx={{ ...PICK_ROW, ...(disabled ? on ? PICK_TOOK : PICK_LEFT : on ? PICK_ON : PICK_OPEN) }}>
           <Box component="span" aria-hidden="true" data-tq-pick-n="" sx={{ minWidth: "1.6em", flexShrink: 0, fontVariantNumeric: "tabular-nums", opacity: 0.75 }}>{i + 1}.</Box>
           <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{c.label}</Box>
-          {disabled && on && <Box component="span" data-tq-pick-took="" aria-label="picked" sx={{ ml: "auto", pl: 0.75, flexShrink: 0 }}>✓</Box>}</Button></Box>; })}
+          {on && <Box component="span" data-tq-pick-took="" aria-label="picked" sx={{ ml: "auto", pl: 0.75, flexShrink: 0 }}>✓</Box>}</Button></Box>; })}
   </Box>);
 
 // ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, and a pick where it gave choices - pressed again it is let go. One with no

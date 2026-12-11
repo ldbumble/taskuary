@@ -1137,8 +1137,9 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     # task one who joined never holds back Taskuary's word of his own press (the Codex walk, 2026-11-19: Push's hand-back sat unheard)
     if sess is not None and hasattr(sess, 'send_prompt') and not _asking(store, sess) and not origin.keeps_him(store, tid):
         if event and getattr(sess, 'busy', False) is True:
-            # ...into the turn at work where its road takes words mid-turn (steer), as his own line goes; else owed to it, stored
-            if sess.steer() and not brief and not _unheard(store, tid): return 'told'
+            # ...into the turn at work where its road takes words mid-turn (steer), as his own line goes; else owed to it, stored. WHAT CAME IN
+            # UNDER A CARD IS ITS NEXT TURN'S (rules 3, 10): steered into the turn his press let go on, the card it raised stood in that turn
+            if not events.came_under(store, tid) and sess.steer() and not brief and not _unheard(store, tid): return 'told'
             _owe(store, tid, brief=brief)
             # ...A TURN THAT ENDED BETWEEN THE LOOK AT IT AND THE ROW drained a queue the row was not in yet (the review, 2026-12-10): its end
             # is past, so the row is run as that end would have run it

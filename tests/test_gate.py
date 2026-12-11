@@ -57,7 +57,7 @@ def test_a_purchase_waits_as_his_card_and_his_yes_to_it_is_no_yes_for_the_next()
         assert held(out) and pp.why('pay') in gate.reason(out) and 'hand_over' not in gate.reason(out)
         [c] = cards(s, tid)
         assert c['pays'] == {'amount': '49', 'currency': 'USD', 'payee': 'Spendly'} and '49 USD to Spendly' in c['what']
-        gate.remember(s, tid, c['keys'], 'approved')                                # his press on that card
+        gate.remember(s, tid, c['keys'])                                # his press on that card
         assert held(gate.check(s, tid, 'run1', 'agent-browser click @e9', run=True, brain=Brain())), 'never a standing yes'
 
 

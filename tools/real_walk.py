@@ -25,6 +25,14 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 OUT = Path(tempfile.gettempdir()) / 'tq-walk'
 SRC, AGENT_SRC = Path.home() / '.taskuary', Path.home() / '.taskuary-agent'
+# ...A WALK NEVER COPIES HIS AGENTS' SIGN-IN: Claude and Codex rotate their refresh tokens, so a copy that refreshed left his own agents
+# holding a dead one ("OAuth session expired and could not be refreshed", 2026-12-10/11). Walks sign in once, in a folder of their own
+SIGNIN_FILES, WALK_SIGNIN = (('claude', '.credentials.json'), ('codex', 'auth.json')), Path(os.environ.get('TASKUARY_WALK_SIGNIN') or Path.home() / '.taskuary-walk-signin')
+def walk_signin(agent):
+    "The walks' own sign-in put into a copied agent home; a CLI with none there is signed out in the copy, never handed his."
+    for d, f in SIGNIN_FILES:
+        t = Path(agent, d, f); t.unlink(missing_ok=True)
+        if (s := WALK_SIGNIN / d / f).exists(): t.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(s, t)
 HOME_PARTS = ('config.toml', 'wall.key', 'connectors', 'context', 'prompts', 'skills', 'harness', 'bin', 'hooks', 'assistant')
 # ...and the agents' browser home: its kept cookies are his live sessions, and a walk's browser signs in to nothing of his (capture.fresh_browser)
 AGENT_SKIP = {'tmp', 'session-env', 'shell-snapshots', 'telemetry', 'cache', 'backups', 'agent-browser', '.agent-browser'}
@@ -72,6 +80,7 @@ def copy(out):
     if agent.exists(): rm(agent)
     # ...a lock his live agents hold cannot be read, and means nothing in a copy
     shutil.copytree(AGENT_SRC, agent, ignore=lambda d, ns: [n for n in ns if n in AGENT_SKIP or n.startswith('logs_') or n.endswith('.lock') or n == 'thread-writer-locks'])
+    walk_signin(agent)
     # ...a task's Claude session is kept under its working folder's name: the copy's folders name the same sessions
     proj, moved = agent / 'claude' / 'projects', 0
     for d in list(proj.iterdir()) if proj.is_dir() else []:

@@ -14,6 +14,12 @@ from taskuary.testing import Factory
 from tests.waiting import stays, until
 
 
+def now() -> str:
+    "The queue's clock (dispatchq.NextAt): a start due by it is run by the next drain."
+    from datetime import datetime
+    return datetime.now().isoformat(sep=' ', timespec='seconds')
+
+
 class FailedAgent(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.fx = Factory(self.s)
@@ -198,23 +204,24 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         with mock.patch.object(general, '_selected', return_value=(f'connector:{cid}', 'HIPAA AI (API)', 'hydrogen')):
             sess = general.GeneralSession(s, tid)
         terminal.SESSIONS[sess.sid] = sess
-        self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None)); self.addCleanup(harness._FAULT.clear); self.addCleanup(harness.WAITING.clear)
+        self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None)); self.addCleanup(harness._FAULT.clear)
         with mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
              mock.patch.object(general.llm_mod, 'build_llm', return_value=codex), self.assertRaises(harness.NotReady):
             sess.send_prompt('compare them')
         until(lambda: not sess.alive, 2)
         line = funnel.agent_story(s, tid)['line']
         self.assertIn("HIPAA AI's Codex could not start (Authentication required). Open HIPAA AI on Connections and press Update Codex", line)
-        self.assertNotIn('signed in', line); self.assertNotIn('AI CLI agents', line); self.assertNotIn('trying again at', line)
-        self.assertTrue(taskstate.retrying(s, tid)); self.assertEqual(harness.WAITING.get(tid), cid)
-        # ...it never lets go by the clock (rule 4), and his press on the card starts it at once (harness.ready_again)
+        self.assertNotIn('signed in', line); self.assertNotIn('AI CLI agents', line)
+        self.assertIn('trying again at', line)        # ...a stored queued start: tried on the clock too (general.queue_retry), and said so
+        self.assertTrue(taskstate.retrying(s, tid)); self.assertEqual(general.waits_on(s.get_dispatch(tid)), cid)    # ...stored: a restart keeps it
+        # ...it never lets go by the clock (rule 4), and his press on the card makes it due at once (harness.ready_again -> general.setup_ready)
         for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, harness.not_ready(s, cid, 'Authentication required'), 'x')
         self.assertTrue(taskstate.retrying(s, tid))
         with mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
              mock.patch('taskuary.blackboard.drain_later') as drain:
             self.assertTrue(harness.why_not(s, cid))                  # ...the start waits on the fault while the same Codex is there
             harness.ready_again(s, 'codex')
-            self.assertEqual(harness.why_not(s, cid), ''); self.assertNotIn(tid, harness.WAITING); self.assertTrue(drain.called)
+            self.assertEqual(harness.why_not(s, cid), ''); self.assertLessEqual(s.get_dispatch(tid)['NextAt'], now()); self.assertTrue(drain.called)
 
     def test_a_cli_signed_out_at_start_keeps_the_task_waiting_with_its_sign_in_and_starts_it_once_signed_in(self):
         """The burst walk, 2026-12-10: a task's agent failed at start - "Failed to authenticate: OAuth session expired and could not be
@@ -228,19 +235,19 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         with mock.patch.object(general, '_selected', return_value=('cli:claude', 'Claude', '')):
             sess = general.GeneralSession(s, tid)
         terminal.SESSIONS[sess.sid] = sess
-        self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None)); self.addCleanup(harness.WAITING.clear)
+        self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None))
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=claude), self.assertRaises(harness.NotReady) as got:
             sess.send_prompt('answer her')
         until(lambda: not sess.alive, 2)
         self.assertEqual(failures.classify(got.exception)['fix']['label'], 'Sign it in')
         line = funnel.agent_story(s, tid)['line']
-        self.assertIn("isn't signed in on this machine", line); self.assertNotIn('trying again at', line)
-        self.assertTrue(taskstate.retrying(s, tid)); self.assertEqual(harness.WAITING.get(tid), 'claude')
+        self.assertIn("isn't signed in on this machine", line); self.assertIn('trying again at', line)
+        self.assertTrue(taskstate.retrying(s, tid)); self.assertEqual(general.waits_on(s.get_dispatch(tid)), 'claude')
         for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, got.exception, 'x')
         self.assertTrue(taskstate.retrying(s, tid), 'it never lets go by the clock')
         with mock.patch('taskuary.blackboard.drain_later') as drain:
             agents.record_cli_test(s, 'claude', True)                # ...signed in again (agents.recheck, his Test): it starts now
-        self.assertNotIn(tid, harness.WAITING); self.assertTrue(drain.called)
+        self.assertLessEqual(s.get_dispatch(tid)['NextAt'], now()); self.assertTrue(drain.called)    # ...due now, on the queue's own drain
 
     def test_a_refused_request_is_said_in_the_gateways_words_and_not_tried_again(self):
         s, tid, line = self.turn(400, b'{"error": {"message": "/responses: Invalid model name passed in model=gpt-x", "type": "invalid_request_error"}}')

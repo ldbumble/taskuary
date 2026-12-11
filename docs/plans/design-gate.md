@@ -62,3 +62,5 @@ Approve once the plan (i) asks the owner before §4 or drops it; (ii) names and 
   `364fb4d` one decision + wait for hook and ACP; PermissionRequest hook deleted - CHECK: a PTY pane's own Claude safety ask must still
   reach him (pillar 4: "never answered for him"); pin it with a test. `7a55b78`, `9c3aa7f`, `e7e38be`, `4f670f6`, `59f2867`: dead readers - fine.
   Still open: gate items 5, 6, 8-12; item 9's steer stands (gate.py:515-526) now goes_on is gone - its `told` fallback should be the one road.
+- 06:26 UTC (last read, time limit), 2 commits, no control: `63e6077` a held command's card keeps the whole line (locked 2: what was shown
+  runs); `85d0f74` an unfiled card drops its wait token. Final state: verdict stays CHANGES - items 1 (439d8de unasked), 5, 6, 8-12 open.

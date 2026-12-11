@@ -121,6 +121,17 @@ class NoBlanketSoulTests(unittest.TestCase):
             self.assertIn('before 10am, and none on Fridays', read)
             self.assertNotIn('Gail Moreno', read)                                       # Gail is nobody on this task
 
+    def test_the_shipped_soul_is_identity_and_triage_keeps_its_rules(self):
+        """The audit, 2026-12-11: the shipped SOUL carried triage's sorting and escalation rules ("when unsure, escalate", "do not
+        speculate") that every agent read as his - rules he never wrote. SOUL ships who he is; the rules live where triage reads them."""
+        from taskuary import triage
+        shipped = ' '.join((TEMPLATES / 'soul.md').read_text(encoding='utf-8').split()).lower()
+        for no in ('what counts as a task', 'reply_only', 'escalate', 'speculate', 'lean task', 'point to the earlier answer'):
+            self.assertNotIn(no, shipped)
+        self.assertIn('you work for **', shipped)
+        guide = ' '.join(triage.INTENT_SYSTEM.split())
+        for kept in ('reply_only', 'lean task', 'an unknown sender demanding action', 'two systems that disagree'): self.assertIn(kept, guide)
+
     def test_the_triage_role_reaches_triage_and_no_worker(self):
         """The agent walk, 2026-11-10: a coding agent's background opened "You are the funnel between everything inbound and the
         owner's attention: triage every message" - SOUL.md's opening, written to the one reader that sorts mail. A worker is told
@@ -128,8 +139,7 @@ class NoBlanketSoulTests(unittest.TestCase):
         the shipped document, and out of a worker's copy of one written before it moved (the owner's file is never rewritten)."""
         from taskuary import context, interview
         shipped = (TEMPLATES / 'soul.md').read_text(encoding='utf-8')
-        before = shipped.index('## What counts as a task')
-        self.assertNotIn('funnel', shipped[:before]); self.assertIn('You are the funnel', shipped[before:])
+        self.assertNotIn('funnel', shipped)                                     # triage's role is TRIAGE.md's, not SOUL's
         plain = interview._plain({'who': 'Alex Doyle'}, {})
         self.assertNotIn('funnel', plain[:plain.index('## What counts as a task')])
         was = ("# SOUL.md\n\nYou work for **Alex Doyle** (alex@northwind.example). You are the funnel between\neverything inbound and "
@@ -143,7 +153,7 @@ class NoBlanketSoulTests(unittest.TestCase):
                 flat = ' '.join(told.split())
                 for no in ('the funnel', 'triage every message'): self.assertNotIn(no, flat, (soul or 'shipped')[:40])
                 for kept in ('You work for **', 'Nothing sends or ships without'): self.assertIn(kept, flat)
-            self.assertIn('You are the funnel', s.doc('soul'))                  # triage reads the document whole
+            if soul: self.assertIn('You are the funnel', s.doc('soul'))         # triage reads an old document whole
             if soul: self.assertEqual(s.get_doc('soul'), soul)                  # ...and the owner's own is as they left it
 
 

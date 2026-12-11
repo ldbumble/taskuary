@@ -1708,19 +1708,32 @@ class WhoPage(UpPage):
         return super().js(expr)
 
 
-def test_a_sign_up_uses_his_mailbox_and_details_on_his_press_and_its_code_comes_back_to_that_mailbox():
-    """A trial site refused the address an agent made for itself. With Sign-ups use set, the sign-up is one card that names his mailbox and
-    details - nothing of his typed before the press, the judge not asked - and his press fills the form's email (the agent's throwaway replaced),
-    company and name boxes, makes and keeps the password under his mailbox, and the code the site emails to that mailbox is typed from it."""
+def test_a_sign_up_with_his_details_runs_as_the_rulebook_says_and_fills_them_now():
+    """His own details typed into a form are the rulebook's private_fill, which runs (presspolicy; the owner: "only paying waits"). A sign-up
+    with Sign-ups use set was held as one card whatever the rulebook said, the judge not asked. Now the judge's verdict decides, as for every
+    sign-up: where nothing of it waits, his mailbox, company and name go into their boxes and the account is kept under his mailbox at once."""
+    s = MemoryStore(); tid = Factory(s).task('Trial account on RentScope')
+    his_mailbox(s, company='Northwind', name='Alex Doyle')
+    page = WhoPage(user='alex.trial77@tempbox.example')
+    ok, said = signing_up(s, tid, page, lambda sid, site, c: c.go('data', 'https://www.rentscope.example/data') or {'ok': True})
+    assert ok and not said.startswith('HELD'), said
+    assert page.who == [{'email|email|': MAILBOX, 'text|company|': 'Northwind', 'text|fullname|': 'Alex Doyle'}], page.who
+    assert vault.unseal(signin.saved(s, 'rentscope.example')['User']) == MAILBOX
+    assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
+
+
+def test_a_held_sign_up_names_his_mailbox_and_details_and_his_press_fills_them_and_its_code_comes_back_to_that_mailbox():
+    """A sign-up that waits - it takes a card (money) - is one card that names his mailbox and details, nothing of his typed before the
+    press; his press fills the form's email (the agent's throwaway replaced), company and name boxes, makes and keeps the password under his
+    mailbox, and the code the site emails to that mailbox is typed from it."""
     from taskuary import browsergate
     s = MemoryStore(); tid = Factory(s).task('Trial account on RentScope')
     his_mailbox(s, company='Northwind', name='Alex Doyle')
-    page = WhoPage(user='alex.trial77@tempbox.example'); page.fields_ = [{'k': 'email', 't': 'email', 'v': 'alex.trial77@tempbox.example'}]
-    judged = []
-    with gate(False), mock.patch.object(browsergate, 'judge', lambda *a, **k: judged.append(a) or [{'hold': False}]), on_page(page.href), \
-         mock.patch.object(signin, 'connect', return_value=page):
+    page = WhoPage(user='alex.trial77@tempbox.example'); page.fields_ = [{'k': 'email', 't': 'email', 'v': 'alex.trial77@tempbox.example'}]; page.pay = True
+    with gate(False), mock.patch.object(browsergate, 'judge', lambda *a, **k: [{'hold': True, 'kind': 'money', 'why': 'it spends your money'}]), \
+         on_page(page.href), mock.patch.object(signin, 'connect', return_value=page):
         ok, said = signin.signup(s, tid, 'sess1')
-    assert ok and said.startswith('HELD for the owner') and not judged and not page.who, said
+    assert ok and said.startswith('HELD for the owner') and not page.who, said
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
     p = json.loads(rv['DraftText'])
     assert p['what'] == f'Make an account on rentscope.example with {MAILBOX} and Northwind, Alex Doyle', p['what']
@@ -1745,15 +1758,15 @@ def test_a_sign_up_uses_his_mailbox_and_details_on_his_press_and_its_code_comes_
 
 
 def test_a_sign_up_the_agent_filled_with_his_own_details_is_his_card_and_names_them():
-    """The owner, 2026-11-25: for a sign-up he asked for the agent may use his real name, company and mailbox - each one a fact of its brief -
-    and the form is sent only on his press, the card naming them; one it filled with a throwaway is its own, as before."""
+    """The owner, 2026-11-25: for a sign-up he asked for the agent may use his real name, company and mailbox - each one a fact of its brief.
+    Where the sign-up waits for his press, the card names them; one it filled with a throwaway is its own, as before."""
     from taskuary import brief, browsergate
     s = MemoryStore(); tid = Factory(s).task('Trial account on RentScope')
     s.save_source({'Channel': 'email', 'Address': MAILBOX, 'Owner': 'o', 'Active': 1, 'ConfigJson': '{}'}, 'o')
     for k, v in (('owner_name', 'Alex Doyle'), ('owner_company', 'Northwind'), ('owner_email', MAILBOX)): s.set_setting(k, v, 'owner')
     assert all(x in brief.background(s) for x in ('Name: Alex Doyle', 'Company: Northwind', f'Email: {MAILBOX}'))
     page = WhoPage(user=MAILBOX); page.fields_ = [{'k': 'email', 't': 'email', 'v': MAILBOX}, {'k': 'fullname', 't': 'text', 'v': 'Alex Doyle'}]
-    with gate(False), mock.patch.object(browsergate, 'judge', lambda *a, **k: [{'hold': False}]), on_page(page.href), \
+    with gate(False), mock.patch.object(browsergate, 'judge', lambda *a, **k: [{'hold': True, 'why': browsergate.UNSURE}]), on_page(page.href), \
          mock.patch.object(signin, 'connect', return_value=page):
         ok, said = signin.signup(s, tid, 'sess1')
     assert ok and said.startswith('HELD for the owner') and not page.who, said

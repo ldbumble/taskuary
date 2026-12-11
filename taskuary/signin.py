@@ -1856,7 +1856,7 @@ def set_identity(store, d: dict, by='owner') -> dict:
 
 
 # ...AND HIS OWN DETAILS ARE THE AGENT'S TO USE for a sign-up he asked for (the owner, 2026-11-25): his name, company and mailbox are facts of its
-# brief (brief.background: Saved in About you); a form the agent filled with any of them is sent only on his press, one card naming them
+# brief (brief.background: Saved in About you); a card that holds a sign-up for another reason names them
 def typed_his(store, f: dict) -> dict:
     "Which of his details - a mailbox Taskuary reads for him, his saved name, his company - the agent typed into the sign-up form `f`."
     from .ingest import owner_addresses
@@ -1934,18 +1934,15 @@ def signup(store, tid, sid) -> tuple[bool, str]:
         f, who = c.js(FORM) or {}, identity(store)
         if not who.get('mailbox') and (dead := unread_inbox(store, f)): return False, _dead_inbox(store, tid, site, dead)
         name = site_name(url, sid) or site
-        # ...HIS OWN MAILBOX AND DETAILS GO ONLY ON HIS PRESS: a sign-up that uses them - Sign-ups use's, or ones the agent typed - is always
-        # one card, the judge not asked
-        if who or (mine := typed_his(store, f)): v = {'hold': True, 'why': 'it signs up with your own mailbox and details'}
-        else:
-            # ...WHAT THIS ACT DOES IS KNOWN, so the page is read as it (walk 12): it sends a password Taskuary makes with the boxes the agent
-            # filled - an account's form, never a message (pw) - and spends money only where a box of the form takes a card (`pay`: the page's
-            # own cc- marks). Neither "it spends your money" over a free sign-up nor "speaks for you" over a user name is the judge's to say
-            pg = {**browsergate.page(sid), 'pw': True}
-            v = browsergate.judge(store, [{'verb': 'press', 'args': [], 'raw': f'send the filled sign-up form on {name}, creating an account there'}], pg,
-                                  said=browsergate.asked(store, tid))[0]
-            if v.get('kind') == 'money' and not f.get('pay'): v = {'hold': False}
-            if not v['hold']: return _make(store, tid, sid, site, c)
+        # ...WHAT THIS ACT DOES IS KNOWN, so the page is read as it (walk 12): it sends a password Taskuary makes with the boxes the agent
+        # filled - an account's form, never a message (pw) - and spends money only where a box of the form takes a card (`pay`: the page's
+        # own cc- marks). Neither "it spends your money" over a free sign-up nor "speaks for you" over a user name is the judge's to say.
+        # His own details on it are the rulebook's private_fill, which runs (presspolicy): no hold of its own, his details filled now
+        pg = {**browsergate.page(sid), 'pw': True}
+        v = browsergate.judge(store, [{'verb': 'press', 'args': [], 'raw': f'send the filled sign-up form on {name}, creating an account there'}], pg,
+                              said=browsergate.asked(store, tid))[0]
+        if v.get('kind') == 'money' and not f.get('pay'): v = {'hold': False}
+        if not v['hold']: return _make(store, tid, sid, site, c, who=who)
         f = c.js(FORM) or {}
         if not f.get('password'): return False, _no_box(site)
         # ...and the card says only what is true of it, from these facts (say.owner): the judge's "under your name and email" over a form

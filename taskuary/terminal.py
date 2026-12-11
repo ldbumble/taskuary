@@ -1229,6 +1229,9 @@ def open_session(store, agent: str = None, task_id: int = None, repo: str = None
     # too - Taskuary's tools, the send filter, the theme and hooks file - carried to the adapter; what follows that is a pty's own is not
     from . import acpcoding
     acp_road = bool(agent and acpcoding.wanted(store, profile, mode, task_id))
+    # ...ITS ONLY ROAD: one whose connector cannot run here (no Node) is a start that waits on it (agents.adapter_missing; start_on_task)
+    from .agents import adapter_missing
+    if acp_road and (gone := adapter_missing(profile)): raise gone
     if task_id and not sid: acpcoding.IDLED.pop(task_id, None)       # any other start on the task supersedes a session that idled out
     # Reopening the CLI's own conversation, by its own id. The prompt is TYPED into a resumed pane
     # rather than handed over on the command line: `claude --resume <id> "..."` and its equivalents
@@ -2421,10 +2424,10 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
             break
         except Exception as e:
             last_error = e
-            # ...A START THAT WAITS FOR ITS WALL (not set up yet) waits in the start queue as every start does (general.queue_retry), its one
-            # line said once, Set up the way on - never a failed start, and never a try on a backup brain, which waits for the same wall
-            from . import sandboxsetup
-            if (w := sandboxsetup.held(e)):
+            # ...A START THAT WAITS ON HIS SETUP (its wall not set up yet, its CLI's connector not here) waits in the start queue as every
+            # start does (general.queue_retry), its one line said once, its press the way on - never a failed start, and never a try on a
+            # backup brain, which waits for the same wall
+            if (w := general.waits_for_setup(e)):
                 said = general.queue_retry(store, tid, e, w, turn=None, agent=agent)
                 store.add_comment(tid, 'router', 'agent', said)
                 raise RuntimeError(said) from e

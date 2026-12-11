@@ -112,7 +112,7 @@ def runs_pinned(ad: dict, exe: str) -> bool:
 
 def install(name: str, runner=None) -> dict:
     """`npm install -g` the pinned connector: one step of the CLI's install, or the card's own press. {..state, said}. It never fails
-    the CLI's own install - with no npm, or an npm that failed, agents still start, on the command line or through npx."""
+    the CLI's own install - an npm that failed still starts agents through npx; with no npm they wait on Node (agents.adapter_missing)."""
     from . import cliinstall
     ad = row(name)
     if not ad: return {}
@@ -125,8 +125,8 @@ def install(name: str, runner=None) -> dict:
     st = state(name, refresh=True, busy=False)
     if st['status'] == 'installed': return {**st, 'said': say(f'The agent connector ({pkg} {want}) is already installed.')}
     if st['status'] == 'no_npm':
-        return {**st, 'said': say('npm is not on this machine, so the agent connector was not installed. Agents still work: '
-                                  'Taskuary starts the CLI itself, a little slower.')}
+        return {**st, 'said': say("npm is not on this machine, so the agent connector was not installed - and this CLI's agents start only "
+                                  'through it. Install Node.js (nodejs.org), then press Install connector on its card.')}
     say(STEP)
     _BUSY.add(name)
     try: rc, _out = (runner or cliinstall._run)(cliinstall.npm_install(ad['pkg']), timeout=600)

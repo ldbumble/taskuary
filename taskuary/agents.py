@@ -1531,6 +1531,32 @@ def codex_instructions(profile: dict, args=None) -> str:
     except (OSError, ValueError): return ''
 
 
+from . import harness as _harness
+
+
+class AdapterMissing(_harness.NotReady, acp_mod.ACPStartError):
+    "A start whose CLI's agent connector cannot run here - no copy of it, and no Node (npx) to fetch one (adapter_missing)."
+
+
+def adapter_missing(profile: dict) -> Exception | None:
+    """WHAT A START WITH NO CONNECTOR WAITS ON (a machine with no Node: every general turn answered "'npx' not found on PATH", 2026-11-06; on
+    one road, ACP or nothing, it ran nothing at all): a CLI whose agents run only through its npm adapter (clis.ADAPTERS), none of it here -
+    no pinned launcher, no copy of Taskuary's, no npx to fetch it - is an engine that cannot start, as a signed-out one is (engine_failed): its
+    task waits in the start queue on that CLI by name (general.queue_retry), its line says why with the Install, and the connector's install
+    (cliinstall.ON_DONE -> harness.ready_again) starts it. None where it can launch."""
+    from . import demo, failures, words
+    ad = {} if profile.get('acp') or profile.get('acp_cmd') else clis_mod.acp_adapter(str(profile.get('cmd') or ''))
+    if not ad or demo.enabled(): return None
+    own = pathcache.which(ad['bin'])
+    if (own and acpadapter.runs_pinned(ad, own)) or acpadapter.kept(ad): return None
+    try: _resolve_cmd('npx'); return None
+    except FileNotFoundError: pass
+    cli = _cli_name(str(profile['cmd'])); name = cli.capitalize()
+    line = (f"{name}'s agents start through its agent connector, which needs Node.js - not on this computer. Install Node.js "
+            f"(nodejs.org), then Install connector on {name}'s card under {words.name('ai_apps')} - this task starts once it is ready.")
+    return AdapterMissing(line, cli, name, 'no Node.js (npx) for the agent connector', failures._fix('Install the connector', 'ai_apps'))
+
+
 def acp_launch(profile: dict) -> dict:
     """How this profile's CLI is started as an ACP agent: {'cmd', 'env', 'mode', 'meta', 'adapter'}.
     A native CLI is its own binary with its ACP arguments (`gemini --acp`); claude and codex are their adapter (clis.ADAPTERS)
@@ -1557,8 +1583,8 @@ def acp_launch(profile: dict) -> dict:
     # ...else TASKUARY'S OWN PINNED COPY (acpadapter.kept), fetched once - by the launch's prime or the first start that had none - and a start
     # that comes while it is on its way waits for that one download (acpadapter.kept_soon); npx only where it failed or outran the wait
     if not own and not profile.get('acp_cmd') and not (own := acpadapter.kept(ad)): acpadapter.keep_soon(ad); own = acpadapter.kept_soon(ad)
-    # ...and no npx is a start failure, not a missing CLI: the owner's claude is there, and the argv road runs it (a machine with no
-    # Node on PATH answered every general turn "'npx' not found on PATH" and nothing else - 2026-11-06)
+    # ...and NO NPX is no road at all (a run with hands is ACP or nothing): its start waits on the connector's install (adapter_missing)
+    if not own and not profile.get('acp_cmd') and (gone := adapter_missing(profile)): raise gone
     try: cmd = list(profile.get('acp_cmd') or ([own] if own else _resolve_cmd('npx') + ['-y', ad['pkg']]))
     except FileNotFoundError as e: raise acp_mod.ACPStartError(f"{ad['pkg']} cannot launch: {e}") from e
     cli = (_resolve_cmd(name) or [name])[-1]
@@ -2073,6 +2099,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # them outside it. No-tool judgements (triage, the drafter), a stranger's look and every pane stay on the argv road below.
     if _acp_road(profile):
         try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
+        except AdapterMissing: raise          # ...nothing to try again: its start waits on the connector (adapter_missing)
         except acp_mod.ACPStartError as first:
             # ...A START THAT FAILED IS TRIED AGAIN ONCE BEFORE HE HEARS OF IT (the owner's live app, 2026-11-22: "session/new: Internal error" after
             # 40 s, in the minute triage and another task's start were busy; both his cards started in 0.9 s a moment later): nothing ran, so a

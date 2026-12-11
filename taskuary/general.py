@@ -251,6 +251,14 @@ def waits_on(q) -> object:
     "What the queued start `q` waits on (queue_retry) - an AI card's id, a CLI's name, WALL - else None."
     try: return json.loads((q or {}).get('WaitsOn') or 'null')
     except ValueError: return None
+def waits_fix(q) -> dict | None:
+    """THE PRESS THAT CLEARS WHAT THE QUEUED START `q` WAITS ON (queue_retry), read from what is there now: an AI card's Open, a CLI of his
+    its connector's Install where nothing can run it (agents.adapter_missing), else its Sign it in. None for the wall (its own Set up) or none."""
+    from . import agents, failures
+    on = waits_on(q)
+    if on is None or on == WALL: return None
+    if not isinstance(on, str): return {'label': 'Open its card', 'href': f'#connector={int(on)}'}
+    return getattr(agents.adapter_missing({'cmd': on}), 'fix', None) or failures._fix('Sign it in', 'ai_apps')
 def setup_ready(store, fits) -> None:
     "WHAT STARTS WAITED ON IS THERE (the wall up; a CLI installed, updated, signed in): each queued start `fits(on)` says yes to is due now, by the queue's one drain."
     from . import blackboard

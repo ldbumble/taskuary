@@ -1425,7 +1425,7 @@ def processing_item_detail(item_id: str, kind: str = None, id: int = None, view_
 def _queued_info(q):
     """The card's hover text for a held-back dispatch: what it waits for, and why."""
     if not q: return None
-    from . import sandboxsetup
+    from . import general, sandboxsetup
     b = q.get('BehindTaskId')
     return {'behind': task_ref(b) if b else None, 'value': q.get('Value'), 'why': q.get('Why'),
             'behindTitle': (store.get_task(b) or {}).get('Title') if b else None,
@@ -1434,7 +1434,9 @@ def _queued_info(q):
             # ...its last error in his words (say.plain): the raw text stays on the queue row, where the start and its retries read it
             'state': q.get('State') or 'waiting', 'attempts': int(q.get('Attempts') or 0), 'lastError': _sayer().plain(q.get('LastError'), 'start'), 'nextAt': q.get('NextAt'),
             # ...and every start here waits on Setup's Agent sandbox step while the wall is not up: the page lights the move to that step
-            'setup': sandboxsetup.waits()}
+            'setup': sandboxsetup.waits(),
+            # ...and a start that waits on his AI (its connector, its sign-in, its card): the press that clears it, lit beside its line
+            'fix': general.waits_fix(q)}
 
 
 def _skill_brief(task, books=None):
@@ -5043,17 +5045,20 @@ def ignore_sender(mid: int, body: IgnoreSenderBody, background: BackgroundTasks 
 class StartWaits(HTTPException):
     """A START THAT WAITS ON SETUP IS QUEUED, NEVER REFUSED (the owner, 2026-12-07: "nothing should work until setup no?"): the wall around
     agents is not up, so the start is in the start queue (terminal.start_on_task -> general.queue_retry) and goes by itself once Setup's
-    Agent sandbox step is done. Every start door answers it the same - 202, the line, and `waits: setup`, the page's lit move to that step."""
-    def __init__(self, line: str): super().__init__(202, line)
+    Agent sandbox step is done. Every start door answers it the same - 202, the line, and `waits: setup`, the page's lit move to that step.
+    ...and one that waits on his AI (its connector, its sign-in: general.waits_for_setup) is `waits: ai`, its press `fix`."""
+    def __init__(self, line: str, waits: str = 'setup', fix: dict = None): super().__init__(202, line); self.waits, self.fix = waits, fix
 
 @app.exception_handler(StartWaits)
 async def _start_waits_answer(_request, e: StartWaits):
-    return JSONResponse(status_code=202, content={'queued': True, 'started': False, 'waits': 'setup', 'line': e.detail})
+    return JSONResponse(status_code=202, content={'queued': True, 'started': False, 'waits': e.waits, 'line': e.detail, **({'fix': e.fix} if e.fix else {})})
 
 def _not_started(e) -> HTTPException:
-    "A coding start that did not happen at a door: queued behind Setup's Agent sandbox step (StartWaits), else the door's 422."
-    from . import sandboxsetup
-    return StartWaits(str(e)) if sandboxsetup.held(e) else HTTPException(422, str(e))
+    "A coding start that did not happen at a door: queued behind what it waits on (StartWaits), else the door's 422."
+    from . import general, sandboxsetup
+    if sandboxsetup.held(e): return StartWaits(str(e))
+    if general.waits_for_setup(e): return StartWaits(str(e), 'ai', next((x.fix for x in general._chain(e) if getattr(x, 'fix', None)), None))
+    return HTTPException(422, str(e))
 
 def start_session(store_, tid: int, agent: str = None, model: str = None, instruction: str = None,
                   brain: str = None) -> dict:

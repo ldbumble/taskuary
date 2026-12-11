@@ -346,25 +346,89 @@ def test_an_agent_that_dies_at_initialize_runs_nothing_and_never_reaches_the_com
         with pytest.raises(RuntimeError, match='nothing ran'): run(profile(args=['-p']), env={'FAKE_ACP_FAIL': 'init'}, store=MemoryStore())
 
 
-def test_claude_with_no_way_to_launch_its_adapter_says_so_and_warms_nothing_on_the_command_line(tmp_path):
-    """No npx on PATH (a machine without Node; the browser harness's bare PATH) and no adapter installed: the ACP road cannot start. The
-    general agent's kept conversation is not warmed on the argv road and its turn says it did not start - never "'npx' not found on PATH",
-    and never the owner's claude answering with its hands outside the permission request."""
-    fake = [sys.executable, str(Path(__file__).parent / 'fake_claude.py')]
-    def resolve(c):
-        if c == 'npx': raise FileNotFoundError("'npx' not found on PATH - is the CLI installed?")
-        return list(fake)
+class no_node:
+    """A machine with no Node (the browser harness's bare PATH): no npx, no adapter installed, no copy of Taskuary's - and the owner's claude
+    there (tests/fake_claude.py), which the command line must never reach."""
+    def __enter__(self):
+        fake = [sys.executable, str(Path(__file__).parent / 'fake_claude.py')]
+        def resolve(c):
+            if c == 'npx': raise FileNotFoundError("'npx' not found on PATH - is the CLI installed?")
+            return list(fake)
+        self.ps = [mock.patch.object(agents, '_resolve_cmd', side_effect=resolve), mock.patch.object(agents.pathcache, 'which', return_value=None),
+                   mock.patch.object(agents.acpadapter, 'kept', return_value=''),
+                   mock.patch.object(agents.spawn, 'agent', side_effect=AssertionError('the command line must never be reached'))]
+        for p in self.ps: p.start()
+        return self
+    def __exit__(self, *a):
+        for p in self.ps: p.stop()
+
+
+def test_claude_with_no_way_to_launch_its_adapter_waits_on_its_connector_and_warms_nothing_on_the_command_line(tmp_path):
+    """No npx on PATH and no adapter installed: the ACP road - a run with hands' only one - cannot start. The general agent's kept conversation
+    is not warmed on the argv road, and its turn is an engine that cannot start yet (harness.NotReady, waiting on claude by name) with the
+    connector's Install as its press - never "'npx' not found on PATH", never a bare "couldn't start", and nothing tried again in vain."""
+    from taskuary import harness
     key = 'general:test-acp-no-npx'
     prof = {'cmd': 'claude', 'args': clis.preset_args('claude'), 'acp_ok': True, 'keep_alive': key, 'cwd': str(tmp_path)}
     s = MemoryStore()
     try:
-        with mock.patch.object(agents, '_resolve_cmd', side_effect=resolve), mock.patch.object(agents.pathcache, 'which', return_value=None), \
-             mock.patch.object(agents.spawn, 'agent', side_effect=AssertionError('the command line must never be reached')), agents.run_context(s, None):
+        with no_node(), agents.run_context(s, None), mock.patch.object(agents, 'run_acp', wraps=agents.run_acp) as tried:
             assert agents._acp_road(prof)
             assert agents.warm_cli(prof, store=s) is False and not clipool.is_live(key)
-            with pytest.raises(RuntimeError, match="couldn't start just now"):
+            with pytest.raises(harness.NotReady) as e:
                 agents.run_cli(prof, 'The owner says: compare them on price.', lambda *a, **k: None, store=s)
+            assert tried.call_count == 1, 'a connector that is not here is not tried again'
+        assert e.value.cid == 'claude' and e.value.fix['label'] == 'Install the connector' and 'Node.js' in str(e.value)
+        assert "couldn't start" not in str(e.value) and 'npx' not in str(e.value)
     finally: clipool.close(key)
+
+
+def test_a_task_whose_agent_has_no_connector_queues_its_start_with_the_install_lit_and_starts_once_it_is_installed(tmp_path):
+    """No Node here: the general task's turn and the coding task's start each wait in the start queue (general.queue_retry) on that CLI - the
+    row says why in one line and lights the connector's Install (general.waits_fix) - never a failure line; the connector installed (its card's
+    press, cliinstall.ON_DONE) makes both due at once. Invented people throughout."""
+    from datetime import datetime
+    from taskuary import cliinstall, funnel, general, harness, server, taskstate, terminal
+    from taskuary.testing import Factory
+    s = MemoryStore(); fx = Factory(s)
+    tid = fx.task(title='Compare the quotes Gail Moreno sent', kind='general', status='in_progress')
+    def claude(system, user, **kw):
+        with agents.run_context(s, tid):
+            return agents.run_cli({'cmd': 'claude', 'args': clis.preset_args('claude'), 'acp_ok': True, 'cwd': str(tmp_path)}, user, lambda *a, **k: None, store=s)
+    with mock.patch.object(general, '_selected', return_value=('cli:claude', 'Claude', '')):
+        sess = general.GeneralSession(s, tid)
+    terminal.SESSIONS[sess.sid] = sess
+    try:
+        with no_node(), mock.patch.object(general.llm_mod, 'build_llm', return_value=claude), mock.patch('taskuary.blackboard.drain_later'), \
+             pytest.raises(harness.NotReady):
+            sess.send_prompt('compare them on price')
+        until(lambda: not sess.alive, 2)
+    finally: terminal.SESSIONS.pop(sess.sid, None)
+    q = s.get_dispatch(tid)
+    assert q and q['State'] == 'retrying' and general.waits_on(q) == 'claude' and taskstate.retrying(s, tid), 'its start waits in the queue'
+    line = funnel.agent_story(s, tid)['line']
+    assert 'Node.js' in line and 'trying again at' in line and "couldn't start" not in line.lower(), line
+    with no_node(): fix = server._queued_info(q)['fix']
+    assert fix['label'] == 'Install the connector' and fix['href'] == '#cli-agents', 'the row lights the Install'
+
+    # ...a coding task's start, on its only road, waits the same way (terminal.open_session -> start_on_task)
+    cid = fx.task(title='Fix the export Erin Blake reported', kind='coding', status='in_progress')
+    s.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': 'claude'}))
+    with no_node(), mock.patch('taskuary.blackboard.drain_later'), mock.patch('taskuary.acpcoding.wanted', return_value=True), \
+         pytest.raises(RuntimeError) as e:
+        terminal.start_on_task(s, cid, 'coding', None, 'fix the export', 'owner', str(tmp_path))
+    assert isinstance(next(x for x in general._chain(e.value) if isinstance(x, harness.NotReady)), agents.AdapterMissing)
+    q = s.get_dispatch(cid)
+    assert q and q['State'] == 'retrying' and general.waits_on(q) == 'claude', 'the coding start is queued, not failed'
+    with no_node(): assert server._queued_info(q)['fix']['label'] == 'Install the connector'
+    assert server._not_started(e.value).status_code == 202, 'the door answers queued, never refused'
+
+    # ...his press on the card installs the connector: what waited on claude is due now
+    with mock.patch('taskuary.blackboard.drain_later'), mock.patch.object(cliinstall, 'ON_DONE', [lambda n: harness.ready_again(s, n)]):
+        cliinstall._set('done', 'claude', 'Agent connector installed', verb='connector')
+    cliinstall.reset()
+    stamp = datetime.now().isoformat(sep=' ', timespec='seconds')
+    assert s.get_dispatch(tid)['NextAt'] <= stamp and s.get_dispatch(cid)['NextAt'] <= stamp
 
 
 def test_there_is_no_switch_and_an_old_homes_saved_off_is_not_read():

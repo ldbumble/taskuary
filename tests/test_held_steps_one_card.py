@@ -70,25 +70,52 @@ class HeldStepsOneCard(unittest.TestCase):
                          'The held step failed: error: failed to push some refs')
         self.assertEqual(sg.failed('', 3), 'The held step failed: exit 3')
 
-    def test_a_press_while_its_agent_works_in_that_folder_runs_nothing_and_says_so(self):
-        busy = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, busy=True)
-        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True):
-            ids, out, ran, told, _ = self.run_all([0, 0, 0])
-        self.assertFalse(out['ok']); self.assertEqual(out['busy'], sg.BUSY); self.assertEqual(ran, [])
-        self.assertEqual([self.s.get_review(i)['Status'] for i in ids], ['pending'] * 3); self.assertEqual(told, [])
+    def ended(self):
+        "The turn's end as every road files it (turnend.file); the queued presses it lets go run, and are waited for here."
+        import threading
+        from taskuary import turnend
+        turnend.file(self.s, self.tid, 'run1', 'hook', 'merged it')
+        for t in [t for t in threading.enumerate() if t.name.startswith('queued-presses-')]: t.join(10)
 
-    def test_a_single_press_while_its_agent_works_waits_lit_and_wakes_nobody(self):
-        # the phone's or the assistant's Approve on one held step (verdicts.decide, not the card's /steps): the busy refusal was raised inside
-        # the act, so the card was settled as failed - "press it again once its turn has ended" over a card with no Approve left - and the
-        # agent, mid-turn, was woken with "IT FAILED"
-        rv, told = self.hold('git push origin deploy'), []
+    def test_a_card_pressed_while_its_agent_works_is_queued_and_runs_once_its_turn_ends(self):
+        # locked rule 2, a press never leaves nothing happening: it answered "press it again once its turn has ended", nothing run and nothing
+        # queued. Now the press is kept, its card working, and the steps run in order, once, when the turn ends - the agent told once
         busy = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, busy=True)
-        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True), \
+        ids = [self.hold(c)['ReviewId'] for c in ('git push origin deploy', 'git push origin master')]
+        ran, told = [], []
+        def run(argv, **k): ran.append(argv[-1]); return SimpleNamespace(returncode=0, stdout=b'ok', stderr=b'')
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
+             mock.patch.object(sg, '_tell', lambda st, tid, t, **k: told.append(t)):
+            out = sg.approve_steps(self.s, ids, verdicts.decide, 'owner')
+            self.assertNotIn('press it again', json.dumps(out)); self.assertTrue(out['ok'], out); self.assertEqual(ran, [])
+            self.assertEqual([card.state_of(self.s.get_review(i)) for i in ids], ['pressed'] * 2, 'working on its card, never lit for a second press')
+            again = verdicts.decide(self.s, self.s.get_review(ids[0]), 'approve')
+            self.assertFalse(again['ok']); self.assertEqual(ran, [], 'a second press runs nothing and queues nothing twice')
+            busy.busy = False
+            self.ended()
+            self.assertEqual(ran, ['git push origin deploy', 'git push origin master'])
+            self.assertEqual([self.s.get_review(i)['Status'] for i in ids], ['approved'] * 2); self.assertEqual(len(told), 1, told)
+            self.ended()
+            self.assertEqual(len(ran), 2, 'once')
+
+    def test_a_single_press_while_its_agent_works_is_queued_and_its_card_shows_what_came_of_it(self):
+        # the phone's or the assistant's Approve on one held step (verdicts.decide, not the card's /steps): it was refused "press it again" - a
+        # press that left nothing happening; raised inside the act before that, the card was settled as failed and the agent woken "IT FAILED"
+        rv, told, ran = self.hold('git push origin deploy'), [], []
+        def run(argv, **k): ran.append(argv[-1]); return SimpleNamespace(returncode=0, stdout=b'pushed', stderr=b'')
+        busy = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, busy=True)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': busy}, clear=True), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
              mock.patch.object(general, 'to_agent', lambda st, t, said, *a, **k: told.append(said) or 'told'):
             out = verdicts.decide(self.s, rv, 'approve')
-        self.assertFalse(out['ok']); self.assertEqual(out['busy'], sg.BUSY); self.assertFalse(out.get('act_failed'))
-        r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'pending', 'still lit for the press it asks for'); self.assertFalse(r.get('ActError'))
-        self.assertEqual(told, [], 'nothing ran, nothing to tell')
+            self.assertTrue(out['ok'], out); self.assertEqual(out['queued'], verdicts.QUEUED); self.assertNotIn('press it again', json.dumps(out))
+            r = self.s.get_review(rv['ReviewId']); self.assertEqual((r['Status'], card.state_of(r)), ('pending', 'pressed')); self.assertFalse(r.get('ActError'))
+            self.assertEqual((ran, told), ([], []), 'nothing ran yet, nothing to tell')
+            busy.busy = False
+            self.ended()
+        self.assertEqual(ran, ['git push origin deploy'])
+        r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'approved'); self.assertNotEqual(card.state_of(r), 'pressed')
 
     def test_a_read_let_in_while_its_agent_works_is_granted_at_once(self):
         # a read outside the task's folders runs nothing in the agent's folder: its yes never waits on the turn

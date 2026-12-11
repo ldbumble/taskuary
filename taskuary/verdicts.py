@@ -258,6 +258,40 @@ def _claim_act(store, rid) -> bool:
         _RUNNING.add(rid); return True
 
 
+# HIS PRESS ON A HELD STEP WHILE ITS AGENT'S TURN WORKS IN THAT FOLDER IS QUEUED (locked rule 2: a press never leaves nothing happening): claimed
+# at once, so its card reads working and a second press runs nothing again; run by the one decide door, once, when that turn ends (after_turn),
+# its card then showing what came of it and its agent told as for any press its call no longer waits on. Kept in the process, as the claim is
+QUEUED = "Queued - it runs as soon as the agent's turn in that folder ends."
+_QUEUED: dict = {}                                      # task id -> [(review id, verb, final_text, actor, fields)], in the order pressed
+_OVER = contextvars.ContextVar('turn_over', default=None)  # the task whose turn has ended: its queued presses run now (after_turn)
+
+
+def _queue(store, rv, verb, final_text, actor, fields) -> dict:
+    rid = rv['ReviewId']
+    if not _claim_act(store, rid): return _act_busy(store, rid)
+    with _RUNNING_LOCK: _QUEUED.setdefault(int(rv['TaskId']), []).append((rid, verb, final_text, actor, fields))
+    store.audit('review', rid, 'act_queued', actor)
+    store._review_changed(rid)                         # ...said on its card at once: working (card.state_of reads the claim)
+    return {'ok': True, 'status': 'pending', 'sent': None, 'queued': QUEUED, 'send_error': None}
+
+
+def after_turn(store, tid: int) -> None:
+    """Task `tid`'s turn ended (turnend.file / cut): the presses queued behind it run now, in order, through the one door - a turn's held steps
+    as one card does (shellgate.approve_steps: stops at the first that fails, its agent told once). Off the turn's own thread."""
+    with _RUNNING_LOCK:
+        held = _QUEUED.pop(int(tid), None) or []
+        for q in held: _RUNNING.discard(q[0])          # ...let go, so the door claims each again as it runs it
+    if not held: return
+    from . import shellgate
+    door = {q[0]: q for q in held}
+    def run():
+        _OVER.set(int(tid))
+        try: shellgate.approve_steps(store, list(door), lambda st, rv, v, actor='owner': decide(
+                st, rv, door[rv['ReviewId']][1], door[rv['ReviewId']][2], actor=actor, fields=door[rv['ReviewId']][4]), held[0][3], 'approve')
+        except Exception as e: logger.warning(f'task {tid}: the presses queued behind its turn did not run - {e}')
+    threading.Thread(target=run, name=f'queued-presses-{tid}', daemon=True).start()
+
+
 def _act_busy(store, rid):
     "The answer to a press that lost the claim: already answered says so, still running says nothing ran again."
     out = _delivery_busy(store, rid)
@@ -1031,14 +1065,14 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         return {'ok': False, 'status': 'pending', 'sent': None, 'send_error': 'only a pull request close-out can be closed or merged that way'}
     if rv.get('Kind') == 'action':
         from . import proposals
-        # ...A HELD STEP ITS AGENT IS STILL WORKING BESIDE is not run, and not failed (shellgate.mid_turn): it waits, lit, for the press it asks
-        # for - raised inside the act, it was settled as failed under "press it again" and its agent, mid-turn, was woken with "IT FAILED"
-        # ...a read let in runs nothing in that folder, so it never waits on the turn (readgate)
+        # ...A HELD STEP ITS AGENT IS STILL WORKING BESIDE is not run beside it, and not failed (shellgate.mid_turn): his press is QUEUED, the card
+        # working, and runs once that turn ends (after_turn) - it answered "press it again once its turn has ended", a press that left nothing
+        # happening (locked rule 2). ...a read let in runs nothing in that folder, so it never waits on the turn (readgate)
         if verb in ('approve', 'edit') and proposals._action(rv) == 'shell_act' and (p_ := json.loads(rv.get('DraftText') or '{}') or {}).get('command'):
             from . import shellgate
             from . import presswait          # ...a call that waits for this press is the turn: his press is what it waits on
-            if not presswait.live(p_.get('wait')) and (busy := shellgate.mid_turn(store, rv['TaskId'], p_.get('sid'))):
-                return {'ok': False, 'status': 'pending', 'sent': None, 'busy': busy, 'send_error': busy}
+            if not presswait.live(p_.get('wait')) and _OVER.get() != rv['TaskId'] and shellgate.mid_turn(store, rv['TaskId'], p_.get('sid')):
+                return _queue(store, rv, verb, final_text, actor, fields)
         # ...AN ACT ON A NETWORK NOT CONNECTED runs nothing (the walk, 2026-11-18): Post to LinkedIn on a card never connected went out to LinkedIn
         # and came back in developer words, the card set aside. Refused before it runs, in the card's own Connect words; the card waits with its Connect
         from . import outbound

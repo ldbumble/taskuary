@@ -909,8 +909,8 @@ def failed(said: str, rc: int, what: str = '') -> str:
 
 # THE OWNER'S PRESS NEVER RACES THE AGENT IN ITS OWN FOLDER (the owner, 2026-11-10: "no idea what this is. it's broken"): a second Approve
 # re-ran a failed push while the agent was mid-merge in that checkout, and it failed again. A step its own agent's turn is still working
-# beside waits for that turn to end - said in words, nothing run
-BUSY = 'The agent is working in that folder right now, so nothing was run - press it again once its turn has ended.'
+# beside waits for that turn to end: his press is queued and runs when it does (verdicts._queue)
+BUSY = 'The agent is working in that folder right now.'
 def mid_turn(store, tid: int, sid: str) -> str:
     "BUSY while the agent session that held a step is in a turn, else ''."
     from . import terminal as term, workerstate as ws

@@ -470,8 +470,8 @@ class ACPCoding(Session):
         if said: self.witness.note({'k': 'done', 'text': said})
         # ...THE PROMPT'S RETURN IS THE TURN'S END, filed by every road's one filer (turnend.file) - never a Stop hook said in its name
         if turn and self.store and self.task_id:
-            from . import selfclose, turnend
-            try: turnend.file(self.store, self.task_id, self.sid, 'acp', said, worded=selfclose.asks_in_words(self.cli, self.mode))
+            from . import turnend
+            try: turnend.file(self.store, self.task_id, self.sid, 'acp', said)
             except Exception as e: logger.warning(f'acp coding {self.sid}: the turn end was not filed - {e}')
         from . import handraise, waitroom, live
         try: live.emit('task-changed', task_id=self.task_id)

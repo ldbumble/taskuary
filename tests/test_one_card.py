@@ -477,7 +477,7 @@ def test_his_no_on_the_first_brings_the_second_and_one_wake_comes_only_after_the
 def test_a_question_asked_while_a_card_waits_waits_too_and_one_card_waits_on_every_surface(w):
     """Locked rule 4: no card waits beside a question, and none is raised under one; the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT
     SHOULD WAIT AND NOTHING SHOULD HAPPEN." A question asked while his card waits WAITS AT ITS OWN CALL (the owner, 2026-12-09) and raises
-    nothing until that card is settled: then it is his one card, and its call waits at it."""
+    nothing until that card is settled: then it is his one card, and its call is answered at once - a question ends the turn (2026-12-11)."""
     import threading, time
     from types import SimpleNamespace
     from tests.contract.test_cards_stay_contract import SRV, c
@@ -496,8 +496,8 @@ def test_a_question_asked_while_a_card_waits_waits_too_and_one_card_waits_on_eve
         assert w.press(a)['ok']
         end = time.time() + 10
         while time.time() < end and w.waiting() in ([], [a]): time.sleep(.05)
-        [q] = w.waiting(); assert q != a and th.is_alive(), 'asked once the card was settled: his one card now, its call waiting at it'
-        sess.alive = False; th.join(10)                                    # ...the turn over: the call is let go, the question stands
+        th.join(10)
+        [q] = w.waiting(); assert q != a and not th.is_alive() and 'his next message' in str(got), 'asked once the card was settled: his one card now, its call answered'
 
 
 def test_a_restart_keeps_the_queue_in_order_and_shows_nothing_twice(w, tmp_path):

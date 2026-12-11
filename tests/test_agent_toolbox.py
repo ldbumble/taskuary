@@ -1830,7 +1830,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         o = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['other']
         self.assertTrue(o.get('description'))
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
-        self.assertFalse(err, said); self.assertIn('waits for his press', json.loads(said)['not_done'])
+        self.assertFalse(err, said); self.assertIn(agenttools.ASKED, said)           # ...the question ends the turn (the owner, 2026-12-11)
         [rv] = proposals.asks_waiting(self.s, self.tid)
         p = json.loads(rv['DraftText'])
         self.assertEqual(proposals.asks_of(p), [{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
@@ -1866,7 +1866,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
     def test_many_questions_are_answered_as_one_card_never_by_its_number(self):
         # walk 31, C: "I sent a 6-question card (`rv17`)" - the agent repeated the id its answer handed it
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which pages?', 'choices': ['Home', 'Menu']}, {'question': 'Which tone?', 'choices': ['Warm', 'Plain']}])
-        self.assertFalse(err, said); self.assertIn('2 questions', json.loads(said)['not_done'])
+        self.assertFalse(err, said); self.assertIn(agenttools.ASKED, said); self.assertNotIn('rv', said)
 
     def test_guide_find_tools_and_routines_take_the_obvious_name(self):
         self.assertFalse(tool(self.tid, 'guide', name='browser')[1])

@@ -3582,7 +3582,8 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
         if begun[0]: answered(tid, every=True, store=store)
         raise
     if line_id is None: return wid                          # ...held behind a stranger's Trust (origin.keeps_him): kept, no turn
-    # ...AND WHERE A CALL OF ITS AGENT IS HELD AT A CARD (agenttools.held) HIS LINE IS THAT CALL'S ANSWER: his answer to its question, or the chat
+    # ...AND WHERE A CALL OF ITS AGENT IS HELD AT A CARD (agenttools.held) HIS LINE IS THAT CALL'S ANSWER: his answer to its CLI's own question
+    # (agenttools.asked - ask_owner holds nothing: its question ended the turn and his line starts the next, below), or the chat
     # moving past the card it waits at (proposals.set_aside_drafts) - heard as the call is let go, drawn under its card, and never a turn or a
     # steer of its own besides (the hold probe, 2026-12-01: a line steered into a session held in a call cut that call on Claude, and on Codex a
     # prompt into a turn at work is a cancel and a new turn - the held call's answer lost on both)

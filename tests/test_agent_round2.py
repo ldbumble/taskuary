@@ -177,9 +177,8 @@ class SkillToolTests(unittest.TestCase):
             ws.record(s, tid, 'run1', 'working', source='hook')
             chatlog.put(s, tid, 'turn', 't:1', {'started': 1e9}, state='working')
             from taskuary import proposals
-            with mock.patch.object(agenttools, 'holder', return_value=None):         # ...its call answered at once here: the hold is pinned beside it
-                said = agenttools.call(s, tid, 'ask_owner', {'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}, {})
-            self.assertIn('waits for his press', said)
+            said = agenttools.call(s, tid, 'ask_owner', {'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}, {})
+            self.assertIn(agenttools.ASKED, said)                                   # ...answered at once: the question ends the turn
             [rv] = proposals.asks_waiting(s, tid)
             self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}])
             hooks._events(sess, {'hook_event_name': 'Stop', 'last_assistant_message': 'I need one thing from you first.'})       # ...Claude's own Stop

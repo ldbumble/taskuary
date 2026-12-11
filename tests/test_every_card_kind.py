@@ -331,7 +331,7 @@ def _tool(w, name, **args):
 def test_several_questions_are_one_card_and_one_press_tells_its_agent_every_answer_once(w):
     from taskuary import events
     said, err = _tool(w, 'ask_owner', question='Before I build the site', questions=ASKED)
-    assert not err and json.loads(said).get('not_done'), said
+    assert not err and 'his next message' in said, said
     [rv] = proposals.asks_waiting(w.s, w.tid); rid = rv['ReviewId']
     assert [q['question'] for q in proposals.asks_of(json.loads(rv['DraftText']))] == [q['question'] for q in ASKED]
     drawn = w.cards()
@@ -345,7 +345,7 @@ def test_several_questions_are_one_card_and_one_press_tells_its_agent_every_answ
     after = w.cards()[rid]; kept = json.loads(w.s.get_review(rid)['FinalText'])['result']['answers']
     assert after['status'] == 'approved' and [a['answer'] for a in kept] == answers
     told = events.render(events.pending(w.s, w.tid), fresh=True)
-    assert '1. Who is the site for? - Locals and visitors to the harbour' in told and '3. What tone? - (left empty)' in told, told
+    assert '"Who is the site for?": Locals and visitors to the harbour' in told and '"What tone?": (left empty)' in told and 'Card rv' not in told, told
     c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['other', 'other', 'other']}})
     assert len(w.woken) == 1 and [a['answer'] for a in json.loads(w.s.get_review(rid)['FinalText'])['result']['answers']] == answers, 'a second press changed nothing'
     assert not proposals.asks_waiting(w.s, w.tid), 'answered, the question no longer stands'
@@ -377,7 +377,7 @@ def test_his_line_in_the_box_answers_the_questions_card_and_never_greys_it(w):
     assert [a['answer'] for a in json.loads(r['FinalText'])['result']['answers']] == ['Locals and visitors', 'One page', 'Warm']
     assert not w.woken and not proposals.asks_waiting(w.s, w.tid)
     told = events.render(events.pending(w.s, w.tid), fresh=True)
-    assert told.count('Locals and visitors') == 1 and 'answered by his line' in told, told
+    assert told.count('Locals and visitors') == 1 and 'Card rv' not in told, told            # ...his line alone, once
     out = c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['x', 'y', 'z']}}).json()
     assert not out.get('ok') and not w.woken, 'a press after his line changes nothing'
 
@@ -412,7 +412,7 @@ def test_the_agents_one_question_is_the_one_questions_card_drawn_in_his_chat_the
     question was a worker's event drawn by a component of its own while several were a card (the design review, 2026-12-01: four roads, three
     components). One question or six is the one questions card, drawn at once, its suggested answer first among his picks."""
     said, err = _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
-    assert not err and 'waits for his press' in json.loads(said)['not_done'], said
+    assert not err and 'his next message' in said, said
     [rv] = proposals.asks_waiting(w.s, w.tid)
     assert proposals.asks_of(json.loads(rv['DraftText'])) == [{'question': IDEA, 'choices': ['Skip today']}]
     assert w.cards()[rv['ReviewId']]['status'] == 'pending' and not ws.left_asking(w.s, w.tid), 'a card, never a worker event beside it'
@@ -463,130 +463,24 @@ def test_his_line_in_the_box_answers_the_one_question_card_once_and_the_card_sta
     assert not proposals.asks_waiting(w.s, w.tid)
 
 
-def test_a_question_asked_by_a_session_at_work_holds_its_call_and_his_typed_line_is_that_calls_answer(w):
-    """The owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear then move on" - one question was a
-    worker event that answered the agent at once, and his typed answer came back as a second turn. Asked mid-turn, the question card holds the
-    call; his line in the box settles it, and the call answers with his words - his line taken as that answer, never handed over again."""
-    import threading
+def test_a_question_asked_by_a_session_at_work_is_answered_at_once_and_his_typed_line_starts_its_next_turn_once(w):
+    """The owner, 2026-12-11: a question ends the turn like the plain CLI. Asked mid-turn, the call is answered at once - no call waits at the
+    card - and his line typed in the box answers the card and is his ordinary line: one turn of its own, his words told once."""
     from types import SimpleNamespace
-    from taskuary import presswait, terminal as term
+    from taskuary import events, presswait, terminal as term
     live = SimpleNamespace(sid='run1', task_id=w.tid, alive=True, waiting=lambda: False, status_tail=lambda n=8: [], send_prompt=lambda text, **k: w.woken.append(text))
     with mock.patch.dict(term.SESSIONS, {'run1': live}, clear=True), mock.patch.object(general, 'waits', lambda st, s: False):
-        box = {}
-        th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-        asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
-        [rv] = asks
-        until(lambda: presswait.holding(rv['ReviewId']), 5)
-        assert th.is_alive() and presswait.holding(rv['ReviewId']), 'the call waits at its card'
-        with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
-            got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
-        th.join(10)
-    said, err = box['out']
-    assert not th.is_alive() and not err and 'Approvals that wait for a press' in said, said
-    assert got.get('answered') and w.woken == [], 'his line is the call\'s answer, never a turn or a wake of its own'
-    assert not general.waiting_lines(w.s, w.tid), 'his line is heard as it answers'
-
-
-def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
-    """The whole-app walk (2026-12-02): he typed his answer under a question card its agent's call was held at, and the call's answer held his
-    words twice - "he answered: 1. ..." and "The owner wrote in this chat: ..." the same words again. Locked rule 4: his answer reaches the
-    agent once - the line that settles the question is taken by it, never told again as a line of its own."""
-    import threading
-    from types import SimpleNamespace
-    from taskuary import presswait, terminal as term
-    live = SimpleNamespace(sid='run1', task_id=w.tid, alive=True, waiting=lambda: False, status_tail=lambda n=8: [], send_prompt=lambda text, **k: w.woken.append(text))
-    with mock.patch.dict(term.SESSIONS, {'run1': live}, clear=True), mock.patch.object(general, 'waits', lambda st, s: False):
-        box = {}
-        th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-        asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
-        until(lambda: presswait.holding(asks[0]['ReviewId']), 5)
-        with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
-            general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
-        th.join(10)
-    said, err = box['out']
-    assert not err and said.count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
-    got = json.loads(said)          # ...the reply the agent reads: his words once, in the one shape
-    assert set(got) <= {'done', 'not_done', 'next', 'review'} and 'Approvals that wait for a press' in json.dumps(got), got
-    from taskuary import events
-    assert 'Approvals that wait for a press' not in (events.take(w.s, w.tid)[0] or ''), 'nor told again at its next turn'
-
-
-def _held(w, **live):
-    "A question card a call of a live turn waits at: (its review id, the session, the call's thread, what the call was answered)."
-    import threading
-    from types import SimpleNamespace
-    from taskuary import presswait, terminal as term
-    s = SimpleNamespace(**{'sid': 'run1', 'task_id': w.tid, 'alive': True, 'waiting': lambda: False, 'status_tail': lambda n=8: [], 'turn_mark': lambda: 1.0,
-                           'send_prompt': lambda text, **k: w.woken.append(text), **live})
-    term.SESSIONS['run1'] = s
-    box = {}
-    with mock.patch.object(general, 'waits', lambda st, x: False):
-        th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-        asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
-        until(lambda: presswait.holding(asks[0]['ReviewId']), 5)
-    return asks[0]['ReviewId'], s, th, box
-
-
-def _held_then_turn_ends(w):
-    """The owner's live routine, 2026-12-02: its Codex asked through ask_owner from inside a code cell, the cell yielded, the model polled it,
-    gave up and ended its turn - the cell, and our held call, left open. -> the card the call was held at, once that turn has ended."""
-    from taskuary import presswait
-    turn = {'mark': 1.0}
-    rid, _s, th, _box = _held(w, turn_mark=lambda: turn['mark'])
-    assert th.is_alive() and presswait.holding(rid), 'the call waits at its card while its turn is at work'
-    turn['mark'] = None                                          # ...its turn ended (end_turn), the session alive between turns
-    th.join(3)
-    assert not th.is_alive() and not presswait.holding(at=(w.s, w.tid)), 'a call whose turn ended is held no longer'
-    return rid
-
-
-def test_his_line_under_a_question_whose_held_call_outlived_its_turn_starts_the_agent_once(w):
-    """88 minutes later he typed his answer: it settled the card and was handed to the dead call, nothing started, and the session closed as
-    idle - his line swallowed. A hold lasts only as long as the turn that made the call: his line then answers the card and starts the agent."""
-    from taskuary import terminal as term
-    with mock.patch.dict(term.SESSIONS, {}, clear=True):
-        rid = _held_then_turn_ends(w)
-        with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
+        said, err = _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
+        [rv] = proposals.asks_waiting(w.s, w.tid)
+        assert not err and 'his next message' in said and not presswait.holding(rv['ReviewId']), said
+        events.commit(w.s, w.tid, events.take(w.s, w.tid)[1])            # ...the turn that asked heard its own raise
+        with mock.patch.object(general, '_start_behind', lambda *a, **k: (w.woken.append('a turn of its own'), general.take_kept(w.s, w.tid))):
             got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
             until(lambda: w.woken, 5)
     assert not got.get('answered') and w.woken == ['a turn of its own'], (got, w.woken)
-    assert w.s.get_review(rid)['Status'] == 'approved', 'his line answers the card where it stands'
-    assert general.waiting_lines(w.s, w.tid), 'his line waits for the turn it starts - never swallowed'
-
-
-def test_his_press_on_a_question_whose_held_call_outlived_its_turn_wakes_the_agent_once(w):
-    from taskuary import terminal as term
-    with mock.patch.dict(term.SESSIONS, {}, clear=True):
-        out = _answer(w, _held_then_turn_ends(w))
-    assert out.get('ok') and len(w.woken) == 1, (out, w.woken)
-
-
-def _answer(w, rid):
-    out = c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['Approvals that wait for a press']}}).json()
-    until(lambda: w.woken, 2)
-    return out
-
-
-@pytest.mark.parametrize('how', ['its session died', 'its turn ended as his answer came', 'its answer could not be put together'])
-def test_his_answer_to_a_held_question_reaches_the_agent_once_whatever_goes_wrong_with_the_call(w, how):
-    """The owner, 2026-12-02: "doesn't matter what error we get it can't drop users ever". Whatever the call that waited cannot do - its session
-    gone under it, its turn over by the time his answer is put together, its answer failing to be written - his answer reaches the agent once,
-    by the road every input takes (general.to_agent), and the dead call carries nothing."""
-    from taskuary import events, terminal as term
-    turn, render = {'mark': 1.0}, events.render
-    def broken(*a, **k):
-        if how == 'its answer could not be put together': raise RuntimeError('disk full')
-        if how == 'its turn ended as his answer came': turn['mark'] = None
-        return render(*a, **k)
-    with mock.patch.dict(term.SESSIONS, {}, clear=True):
-        rid, s, th, box = _held(w, turn_mark=lambda: turn['mark'])
-        if how == 'its session died': s.alive = False; th.join(3)
-        with mock.patch.object(events, 'render', side_effect=broken):
-            out = _answer(w, rid)
-            th.join(5)
-    assert out.get('ok') and len(w.woken) == 1, (how, out, w.woken)
-    assert not th.is_alive() and 'Approvals that wait for a press' not in str(box.get('out')), 'the dead call carried nothing'
-    assert 'Approvals that wait for a press' in (events.take(w.s, w.tid)[0] or ''), 'the agent is told his answer at its next turn'
+    assert w.s.get_review(rv['ReviewId'])['Status'] == 'approved', 'his line answers the card where it stands'
+    told = until(lambda: events.take(w.s, w.tid)[0], 5)                 # ...as the turn it started takes it
+    assert told.count('Approvals that wait for a press') == 1 and 'Card rv' not in told, told
 
 
 def _road(w, road: str):
@@ -614,59 +508,43 @@ def _road(w, road: str):
 
 ROADS = ['claude', 'codex', 'hipaa', 'api', 'acp', 'pane']
 @pytest.mark.parametrize('road', ROADS)
-@pytest.mark.parametrize('how', ['its turn ended with the call open', 'its process died', 'the app restarted'])
-def test_his_typed_answer_starts_the_agent_once_on_every_road_whatever_became_of_the_held_call(w, road, how):
+@pytest.mark.parametrize('how', ['its turn ended', 'its process died', 'the app restarted'])
+def test_his_typed_answer_starts_the_agent_once_on_every_road_whatever_became_of_the_turn_that_asked(w, road, how):
     """The owner, 2026-12-02: "make sure line being dropped is fixed on all harnesses like hipaa ai for sure". On each road's own session class:
-    a question card held by a call of its turn, then the turn ends with the call open (a code cell left), its process dies, or the app restarts -
+    a question asked by its turn (answered at once - it ends the turn, 2026-12-11), then the turn ends, its process dies, or the app restarts -
     and his line typed long after starts the agent once, carrying his words, and answers the card where it stands."""
-    import threading
     from taskuary import presswait, terminal as term
-    from taskuary.workerstate import STOP
     with mock.patch.dict(term.SESSIONS, {}, clear=True):
         s, end = _road(w, road)
         term.SESSIONS['run1'] = s
-        box = {}
         with mock.patch.object(general, 'waits', lambda st, x: False):
-            th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-            asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
-            until(lambda: presswait.holding(asks[0]['ReviewId']), 5)
-            assert presswait.holding(asks[0]['ReviewId']), f'{road}: the call waits at its card while its turn is at work'
-            if how == 'its turn ended with the call open': end()
-            elif how == 'its process died': s.alive = False
-            else: STOP.set()
-            th.join(3)
-        STOP.clear()
-        if how == 'the app restarted': term.SESSIONS.clear()          # ...a new process: nothing of the old one in memory
-        assert not th.is_alive() and not presswait.holding(at=(w.s, w.tid)), f'{road}: held no longer'
+            said, err = _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
+        [ask] = proposals.asks_waiting(w.s, w.tid)
+        assert not err and 'his next message' in said and not presswait.holding(at=(w.s, w.tid)), f'{road}: the call is answered at once'
+        if how == 'its turn ended': end()
+        elif how == 'its process died': s.alive = False
+        else: term.SESSIONS.clear()                                    # ...a new process: nothing of the old one in memory
         with mock.patch.object(general, 'waits', lambda st, x: True), \
              mock.patch.object(general, '_start_behind', lambda st, t, task, text, *a: w.woken.append(text)):
             got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
             until(lambda: w.woken, 5)
     assert not got.get('answered') and w.woken == ['Approvals that wait for a press'], (road, how, got, w.woken)
-    assert w.s.get_review(asks[0]['ReviewId'])['Status'] == 'approved', 'his line answers the card where it stands'
+    assert w.s.get_review(ask['ReviewId'])['Status'] == 'approved', 'his line answers the card where it stands'
     assert general.waiting_lines(w.s, w.tid), 'his line waits for the turn it starts - never swallowed'
 
 
-def test_his_answer_caught_by_a_restart_reaches_the_agent_by_itself_at_the_next_start_once(w):
-    """The app went down between his answer and its delivery to the call that waited: nothing may wait for his next line (something owed and
-    nothing running). Kept for the waiting room, its first look at the next start hands it to the agent - a session started for it - once."""
-    from taskuary import events, ingest, terminal as term, waitroom
-    from taskuary.workerstate import STOP
-    render, started = events.render, []
-    def going_down(*a, **k): STOP.set(); return render(*a, **k)
-    try:
-        with mock.patch.dict(term.SESSIONS, {}, clear=True):
-            rid, _s, th, box = _held(w)
-            with mock.patch.object(events, 'render', side_effect=going_down):
-                c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['Approvals that wait for a press']}})
-                th.join(5)
-    finally: STOP.clear()
-    assert not th.is_alive() and 'Approvals that wait for a press' not in str(box.get('out')) and not w.woken, 'nothing is started while it goes down'
-    with mock.patch.dict(term.SESSIONS, {}, clear=True), mock.patch.object(general, 'provider_options', return_value=['cli:claude']), \
-         mock.patch.object(ingest, 'has_room', return_value=True), mock.patch.object(general, 'start_session', return_value=object()), \
-         mock.patch.object(waitroom, 'to_general', lambda st, t, s, notes, **k: started.append(' '.join(str(x.get('Note')) for x in notes))):
-        waitroom.tick(w.s); waitroom.tick(w.s)                   # ...the next start's first look, and the one after it
-    assert len(started) == 1 and 'Approvals that wait for a press' in started[0], started
+def test_his_press_on_a_question_after_its_session_died_wakes_the_agent_once_with_his_pick(w):
+    """His pick, pressed long after the turn that asked is gone, wakes the agent once (verdicts.told), told as his line - never the card's id."""
+    from taskuary import events, terminal as term
+    with mock.patch.dict(term.SESSIONS, {}, clear=True):
+        _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
+        [rv] = proposals.asks_waiting(w.s, w.tid)
+        events.commit(w.s, w.tid, events.take(w.s, w.tid)[1])
+        out = c.post(f"/api/reviews/{rv['ReviewId']}/decide", headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['Skip today']}}).json()
+        until(lambda: w.woken, 2)
+    told = events.take(w.s, w.tid)[0]
+    assert out.get('ok') and len(w.woken) == 1, (out, w.woken)
+    assert f'answered your question "{IDEA}": Skip today' in told and 'Card rv' not in told, told
 
 
 def test_a_card_pass_that_fails_still_runs_the_one_it_was_asked_for(monkeypatch):
@@ -695,7 +573,7 @@ def test_a_deleted_task_leaves_no_chat_behind():
 
 @pytest.mark.parametrize('gone', [True, False])
 def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w, gone):
-    """The call's own request gone by the time his answer came (the CLI dropped it): what came of it was never delivered, so it stays untold and
+    """The call's own request gone by the time his press came (the CLI dropped it): what came of it was never delivered, so it stays untold and
     its agent is handed it as its next turn's input, once - never lost with the reply. Delivered, it is told once, in the call's answer alone."""
     import threading
     from types import SimpleNamespace
@@ -703,19 +581,21 @@ def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w, gon
     from taskuary import events, presswait, terminal as term
     live = SimpleNamespace(sid='run1', task_id=w.tid, alive=True, waiting=lambda: False, status_tail=lambda n=8: [], send_prompt=lambda text, **k: w.woken.append(text))
     async def left(self): return gone                 # ...the MCP door asks whether its caller is still there once the call returns
+    words = 'Approvals that wait for a press. Alex'
     with mock.patch.dict(term.SESSIONS, {'run1': live}, clear=True), mock.patch.object(general, 'waits', lambda st, s: False), \
-         mock.patch.object(Request, 'is_disconnected', left), mock.patch.object(general, 'to_agent', lambda *a, **k: w.woken.append('handed on') or 'started'):
+         mock.patch.object(Request, 'is_disconnected', left), mock.patch.object(general, 'to_agent', lambda *a, **k: w.woken.append('handed on') or 'started'), \
+         mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []}), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
         box = {}
-        th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-        asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
-        until(lambda: presswait.holding(asks[0]['ReviewId']), 5)
-        with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
-            general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
+        th = threading.Thread(target=lambda: box.update(out=_tool(w, 'propose', kind='email', to='erin@northwind.example', subject='October close', text=words)), daemon=True)
+        th.start()
+        rid = until(lambda: next((r['ReviewId'] for r in w.s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (w.tid,))), None), 5)
+        until(lambda: presswait.holding(rid), 5)
+        assert presswait.holding(rid), 'the call waits at its card'
+        c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'final_text': words})
         th.join(10)
-        assert 'Approvals that wait for a press' in box['out'][0], box
+        assert words in box['out'][0], box
     assert w.woken == ['handed on'] * gone, w.woken
-    assert ('Approvals that wait for a press' in (events.take(w.s, w.tid)[0] or '')) == gone, 'untold only where it never went back'
-
+    assert (words in (events.take(w.s, w.tid)[0] or '')) == gone, 'untold only where it never went back'
 
 
 def test_the_landing_question_no_call_waits_at_is_handed_back_with_a_step_named_after_it_or_none(w):
@@ -781,12 +661,15 @@ def test_a_questions_card_his_line_answers_keeps_the_choice_he_picked_on_it(w):
     assert (r['Status'], r['DecideNote']) == ('approved', proposals.BY_LINE)
     got = json.loads(r['FinalText'])['result']['answers']
     assert [(a['question'], a['answer']) for a in got] == [('Which vendors?', 'Only Payworth and Trainly'), ('How long?', 'One page')]
-    told = proposals.answered(json.loads(r['FinalText'])['result'])
-    assert told.startswith('He answered by his line in the chat') and '2. How long? - One page' in told, told
-    # ...and with nothing picked, his line answers it all, and the agent is told only that (his line is in its turn already)
+    from taskuary import events
+    told = events.render(events.pending(w.s, w.tid), fresh=True)
+    assert 'answered your question "How long?": One page' in told and 'Which vendors?' not in told and told.count('Only Payworth and Trainly') == 1, told
+    # ...and with nothing picked, his line answers it all, and the agent is told only that line (his line is its turn)
+    events.commit(w.s, w.tid, events.take(w.s, w.tid)[1])
     rid2 = w.act({'action': proposals.ASKS, proposals.ASKS: [{'question': 'Which vendors?', 'choices': []}]})
     _line(w, 'All of them')
-    assert proposals.answered(json.loads(w.s.get_review(rid2)['FinalText'])['result']) == 'He answered by his line in the chat'
+    told = events.take(w.s, w.tid)[0]
+    assert w.s.get_review(rid2)['Status'] == 'approved' and 'All of them' in told and 'Which vendors?' not in told, told
 
 
 @pytest.mark.parametrize('kind', WAITING)

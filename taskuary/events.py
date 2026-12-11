@@ -306,18 +306,20 @@ def _state(store, r: dict) -> dict | None:
 
 
 def _asked(store, r: dict) -> dict:
-    """{ask: what he answered on the agent's questions card `r` (_ask)} - False where nothing of it is told: it waits (its own call raised it and
-    was answered so) or his typed line answered it (told as that line); {} for any other card, or a question he turned down or that was set aside."""
+    """{ask: what he answered on the agent's questions card `r` (_ask) - where his typed line answered it, only what he picked on the card (his line
+    is told as itself)} - False where nothing of it is told: it waits (its own call raised it and was answered so), or his line answered it all;
+    {} for any other card, or a question he turned down or that was set aside."""
     from . import card
     from .cardqueue import _pressed
     if not card.asked(r): return {}
     if r.get('Status') == 'pending': return {'ask': False}
     if r.get('Status') not in ('approved', 'edited'): return {}
     got = _pressed(r).get('result') or {}
-    if got.get('by_line'): return {'ask': False}
+    rows = [a for a in got.get('answers') or [] if isinstance(a, dict) and (a.get('picked') or not got.get('by_line'))]
+    if not rows: return {'ask': False}                       # ...his line answered it all: told as that line
     name = ' '.join(str(store.owner().get('owner') or '').split())
     who = name.split()[0] if name and name.casefold() != 'the owner' else 'The owner'
-    return {'ask': {'who': who, 'asked': [(a.get('question'), str(a.get('answer') or '').strip()) for a in got.get('answers') or [] if isinstance(a, dict)],
+    return {'ask': {'who': who, 'asked': [(a.get('question'), str(a.get('answer') or '').strip()) for a in rows],
                     'files': got.get('files') or []}}
 
 

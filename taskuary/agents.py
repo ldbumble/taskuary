@@ -2067,8 +2067,8 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     `images` [(media type, base64)]: shown to a one-shot claude as image blocks (sees_images); dropped elsewhere.
     Returns (result, session_id, diff)."""
     # Whatever built this prompt, a credential in it would go to the CLI's provider and be filed
-    # in the run's own trace two lines below. task_context() writes each message's BodyText in
-    # verbatim, so mail is the likeliest way one arrives here. See redact.py.
+    # in the run's own trace two lines below. Mail rides in verbatim, so it is the likeliest way
+    # one arrives here. See redact.py.
     prompt = redact.scrub(prompt)
     # The ACP road, for the profiles marked for it: every run with hands, on a CLI that speaks the protocol natively or through its
     # adapter (claude, codex) - there or not at all: its steps are asked for in ACP's permission request, and a command line would run

@@ -36,7 +36,7 @@ def test_ask_stronger_runs_once_on_the_strong_gear_with_no_cap_and_is_on_the_fol
         return _post({'model': json['model'], 'choices': [{'message': {'content': 'B.'}}], 'usage': {'prompt_tokens': 1, 'completion_tokens': 1}})
     with mock.patch('taskuary.llm.requests.post', side_effect=heard):
         askstronger.ask(s, tid, 'Which renewal is cheaper over 3 years?')
-    assert asked == ['The task: Which contract wins\n\nThe question:\nWhich renewal is cheaper over 3 years?'], asked
+    assert asked == ['First asked: Which contract wins\n\nThe question:\nWhich renewal is cheaper over 3 years?'], asked
 
 
 def test_ask_stronger_with_nothing_stronger_says_so_and_the_tool_is_listed():

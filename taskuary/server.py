@@ -125,7 +125,7 @@ def prime_adapters():
 
 
 def _harness_ready(name: str):
-    "A CLI installed or updated (cliinstall.ON_DONE), or answering his Test: the tasks that waited on it start now (harness.ready_again)."
+    "A CLI installed or updated (cliinstall.ON_DONE): the starts queued on it are due now (harness.ready_again)."
     from . import harness
     harness.ready_again(store, name)
 from . import cliinstall as _cliinstall
@@ -10919,7 +10919,6 @@ def test_cli_connection(name: str):
     try:
         result, _, _ = hub_agents.run_cli({**connection, 'timeout': 30}, 'Reply with exactly: ok', lambda *a: None)
         hub_agents.record_cli_test(store, name, True)
-        _harness_ready(name)                  # ...his Test is the press a turn that waited on this CLI's sign-in waited for
         return {'ok': True, 'result': str(result or '')[:300]}
     except Exception as e:
         # a brain nobody chose is never one whose own test failed (ready_brains) - but one refused on its usage limit did not fail:

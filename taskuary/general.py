@@ -5,7 +5,7 @@ owns a small, persistent conversation on the task.  The object implements the sa
 live-session surface as ``terminal.Term`` so assistant-ui and xterm are only renderers: queueing,
 attachments, the Wall, browser association, and session lifetime all point at one session id.
 """
-import base64, contextvars, json, mimetypes, re, threading, time, uuid, weakref
+import base64, contextvars, json, mimetypes, re, threading, time, uuid
 from .card import waiting_row
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from datetime import datetime
@@ -189,9 +189,11 @@ def failed_line(body: str) -> tuple:
 
 
 # A PROVIDER THAT CANNOT ANSWER NOW IS ONE STATE, SAID ONCE (rule 4; locked rule 3: Taskuary starts no turn by itself): read off the failure's
-# type, never its words, the failed turn says one plain line where it failed, with its Try again. A turn that waits on his setup (its wall,
-# its AI card's harness) says that and is started by the press that mends it (wait_for_setup; again) - never by a clock, never on words of
-# Taskuary's own (the owner, 2026-12-10: "yes remove both").
+# type, never its words, the failed turn says one plain line where it failed, with its Try again. A START HE ASKED FOR THAT WAITS ON HIS SETUP
+# (its wall, its AI card's harness, a CLI's sign-in) is his ask still owed: ONE stored row in the start queue, chat and coding alike
+# (queue_retry), tried again once what it waits on is there (setup_ready; blackboard.drain -> retry_turn) - never dropped, never told as a press.
+SETUP_TURN, WALL = 'setup', 'wall'
+SETUP_FACT = 'What this start waited on is set up now. This is the start the owner asked for.'
 AGAIN_PRESS = 'The owner pressed Try again under your last turn, which stopped part-way.'
 RETRY_WAITS = (60, 120, 300, 600, 600, 600)
 DOWN = ('The AI is over its limit', 'The AI stopped before it answered', "The AI didn't answer", "The AI couldn't be reached")
@@ -221,50 +223,58 @@ def waits_for_setup(e) -> str:
     "Why a start waits on something his setup clears - its wall (sandboxsetup.held) or its AI card's harness (harness.NotReady) - else ''."
     from . import harness, sandboxsetup
     return sandboxsetup.held(e) or next((str(x) for x in _chain(e) if isinstance(x, harness.NotReady)), '')
-SETUP_WAITS, WALL = 'setup_waits', 'wall'
-_WAITS = weakref.WeakKeyDictionary()          # store -> its stored waits as read: a turn's start asks here, never the store again (a press's statements are counted)
-def setup_waits(store) -> dict:
-    "task -> [what its chat turn waits on - an AI card's id, a CLI of his by name, WALL - and its line]: STORED, so a restart keeps every wait."
-    if store not in _WAITS:
-        try: _WAITS[store] = {int(k): v for k, v in json.loads(store.get_setting(SETUP_WAITS) or '{}').items()}
-        except (TypeError, ValueError): _WAITS[store] = {}
-    return _WAITS[store]
-def setup_wait(store, tid: int, on=None, why: str = '') -> bool:
-    "Task `tid`'s turn waits on `on` (None: no longer - its turn began, or the press that mended it took it). -> did that change anything?"
-    with store.lock:
-        w = setup_waits(store); was = w.pop(int(tid), None)
-        if on is not None: w[int(tid)] = [on, why]
-        if w.get(int(tid)) != was: store.set_setting(SETUP_WAITS, json.dumps(w), 'system')
-    return (was is None) != (on is None)
-def mended(store, fits) -> None:
-    "HIS PRESS MENDED WHAT TURNS WAITED ON (Set up, Install, Update, Test): each wait `fits(on)` says yes to is let go and its turn started, once (again)."
-    for tid in [t for t, (on, _) in setup_waits(store).items() if fits(on)]:
-        if setup_wait(store, tid): again(store, tid)
-def wait_for_setup(store, tid: int, e) -> None:
-    "A CHAT'S TURN THAT WAITS ON HIS SETUP (waits_for_setup): kept as waiting on it (setup_waits), so the press that mends it starts it (mended)."
-    from . import harness, sandboxsetup
-    if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
-        if setup_wait(store, tid, card.cid, str(card)):
-            from . import peers
-            peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
-    elif (w := sandboxsetup.held(e)): setup_wait(store, tid, WALL, w)
 def again(store, tid: int, actor: str = 'owner') -> str:
-    "HIS PRESS THAT TRIES A STOPPED TURN AGAIN - Try again under it, or the Set up / Install it waited on: told to its agent on the one road a press takes (to_agent). -> how it went, '' where nothing started."
+    "HIS PRESS THAT TRIES A STOPPED TURN AGAIN (Try again under it): told to its agent on the one road a press takes (to_agent). -> how it went, '' where nothing started."
     return to_agent(store, tid, AGAIN_PRESS + ' ' + made_line(tid), actor, start=True)
-def queue_retry(store, tid: int, e, why: str, agent: str = 'assistant') -> str:
-    """A CODING SESSION'S START THAT WAITS FOR ITS WALL, kept in the start queue, which starts it again (terminal.start_on_task) on the clock
-    and at once at his Set up (sandboxsetup.ready_again) -> the one line the chat holds. `agent`: its role."""
+def queue_retry(store, tid: int, e, why: str, agent: str = 'assistant', turn: str = None) -> str:
+    """A START HE ASKED FOR THAT WAITS ON HIS SETUP (waits_for_setup) - a coding session's, or a chat's `turn` (SETUP_TURN) - kept in the start
+    queue with what it waits on (WaitsOn: an AI card's id, a CLI of his by name, WALL): tried again on the clock and at once when that is
+    there (setup_ready) -> the one line the chat holds. STORED, so a restart keeps it. `agent`: its role."""
     from datetime import datetime, timedelta
-    from . import blackboard, sandboxsetup
+    from . import blackboard, harness, sandboxsetup
     q = store.get_dispatch(tid) or {}
     n = min(1 if q.get('State') != 'retrying' else int(q.get('Attempts') or 0) + 1, len(RETRY_WAITS))
-    sandboxsetup.WAITING.add(int(tid))
+    card = next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)
+    on = card.cid if card else WALL if sandboxsetup.held(e) else None
     wait = RETRY_WAITS[n - 1]
     at = datetime.now() + timedelta(seconds=wait)
-    store.enqueue_dispatch(tid, None, agent, why)
-    store._exec("UPDATE dispatchq SET Attempts=?, LastError=?, NextAt=?, State='retrying' WHERE TaskId=?", (n, why, at.isoformat(sep=' ', timespec='seconds'), tid))
+    store.enqueue_dispatch(tid, None, agent, why, turn=turn)
+    store._exec("UPDATE dispatchq SET Turn=COALESCE(?, Turn), Attempts=?, LastError=?, NextAt=?, State='retrying', WaitsOn=? WHERE TaskId=?",
+                (turn, n, why, at.isoformat(sep=' ', timespec='seconds'), json.dumps(on), tid))
     blackboard.drain_later(store, wait + 0.5)
+    if card and not q.get('WaitsOn'):
+        from . import peers
+        peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
     return retry_said(why, at)
+def waits_on(q) -> object:
+    "What the queued start `q` waits on (queue_retry) - an AI card's id, a CLI's name, WALL - else None."
+    try: return json.loads((q or {}).get('WaitsOn') or 'null')
+    except ValueError: return None
+def setup_ready(store, fits) -> None:
+    "WHAT STARTS WAITED ON IS THERE (the wall up; a CLI installed, updated, signed in): each queued start `fits(on)` says yes to is due now, by the queue's one drain."
+    from . import blackboard
+    now = datetime.now().isoformat(sep=' ', timespec='seconds')
+    for q in store.queued_dispatches():
+        if (on := waits_on(q)) is not None and fits(on): store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (now, q['TaskId']))
+    blackboard.drain_later(store, 0.5)
+def retry_turn(store, tid: int) -> bool:
+    """A chat's queued start (queue_retry), run now: his ask carried out, told as the fact it is (SETUP_FACT) - never as a press of his. Its row
+    goes when a turn answers (_file); a start refused now is the queue's failed start, said in one line with Start lit (blackboard.record_failure)."""
+    t = store.get_task(tid) or {}
+    if not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting'): store.clear_dispatch(tid); return False
+    if at_work(store, tid): return False
+    turnend.start(store, tid)
+    def go():
+        try: start_session(store, tid, actor='router').send_prompt(' '.join(x for x in (SETUP_FACT, made_line(tid)) if x), as_owner=False)
+        except Exception as e:
+            from . import blackboard
+            blackboard.record_failure(store, tid, e, 'assistant')
+        finally: turnend.unstart(store, tid)
+    threading.Thread(target=go, daemon=True, name=f'setup-start-{tid}').start()
+    return True
+def let_go_retry(store, tid: int) -> None:
+    "A turn answered, or failed some other way: the queued start is no longer owed."
+    if (store.get_dispatch(tid) or {}).get('Turn') == SETUP_TURN: store.clear_dispatch(tid)
 def retry_said(why: str, at) -> str:
     "One line, every surface: what is wrong and when it is tried again."
     from datetime import datetime
@@ -2741,7 +2751,6 @@ class GeneralSession(Session):
                 # 2026-11-09: every wake cleared it, so the agent asked "who runs the portal?" again on six turns to keep it on screen)
                 ws.record(self.store, self.task_id, self.sid, 'working', text=ws.WAKE if brief or not as_owner else '', source='api')
             except Exception: pass
-            setup_wait(self.store, self.task_id)        # ...a turn that begins waits on no setup: what it meets now is said anew
             # ...AND THE TABS ITS LAST TURN LEFT ARE PUT AWAY as this one begins - every road's turn begins here (a CLI's, an API card's), so a
             # browser opened on demand, or by an API card's agent, is tidied as a CLI's is (the owner, 2026-12-02: "does it clean it out on each agent?")
             from . import browserview
@@ -3045,11 +3054,13 @@ class GeneralSession(Session):
             if is_dock(self.store.get_task(self.task_id)) and (nr := next((x for x in _chain(e) if isinstance(x, harness.NotReady) and not isinstance(x.cid, str)), None)):
                 said = harness.said(self.store, nr.cid, nr.why, harness.CHAT)
             # ...AN AI THAT COULD NOT ANSWER NOW says so once, in plain words, with Try again - Taskuary starts no turn by itself (locked rule 3);
-            # one that waits on his setup (its wall, its card's harness) says that, and the press that mends it starts it (wait_for_setup)
+            # one that waits on his setup (its wall, its card's harness) says that and is kept in the start queue (queue_retry)
             down = '' if quiet else provider_down(cause)
-            if down and waits_for_setup(cause): said = down.rstrip('.') + '.'; wait_for_setup(self.store, self.task_id, cause)
-            # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
-            elif down: said = str(next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), '') or down)
+            if down and waits_for_setup(cause): queue_retry(self.store, self.task_id, cause, down, turn=SETUP_TURN); said = down.rstrip('.') + '.'
+            else:
+                let_go_retry(self.store, self.task_id)
+                # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
+                if down: said = str(next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), '') or down)
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
             self._remember_trace('error', 'assistant', {'result': said, 'is_error': True, **({'stop': True} if stopped or waits else {})})
             self._out(f'\x1b[1;31merror>\x1b[0m {said}\r\n\r\n')
@@ -3129,6 +3140,7 @@ class GeneralSession(Session):
 
     def _file(self, reply: str, paths: list, t0: float, browser_tools: bool = False, browser_offer: bool = False) -> str:
         """File one turn's answer - its words, as it said them - and its end as every road's (turnend.file)."""
+        let_go_retry(self.store, self.task_id)     # ...the AI answered: the start that waited on his setup is no longer owed (queue_retry)
         # ...AND THE ANSWER IS FILED WHATEVER ONE OF ITS ACTS DOES (the agent audit, 2026-11-22): each act runs under `act`, and one that fails is
         # said on the task as its own line, where it happened
         act = lambda what, f, *a, default=None, **k: _act(self.store, self.task_id, what, f, *a, default=default, **k)

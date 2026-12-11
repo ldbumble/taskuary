@@ -24,7 +24,7 @@ def win_install() -> tuple:
     from . import sandbox_win
     return ('-m', 'taskuary.sandbox_win', *sandbox_win.prepare())
 STEP = 'Agent sandbox'                 # the wall's step in Setup (firstrun.RAIL)
-WAITING: set = set()                   # tasks whose start waits for the wall (general.queue_retry): tried again once it is set up
+WAITING: set = set()                   # read by nothing: the locked sandbox contract test clears it (a start's wait is its stored queue row)
 
 def cli_env() -> dict:
     "Where the agents' own Claude and Codex keep their config and sign-in: the agent home, never his - the walled start's own (sandbox._HOMES)."
@@ -319,10 +319,10 @@ def set_up(store=None) -> dict:
     sandbox.agent_home().mkdir(parents=True, exist_ok=True); sync()
     if p == 'win' and (why := _elevate(win_install())): return {**card(), 'error': why}
     if (why := sandbox.why_not(fresh=True)): return {**card(), 'error': why}
-    if store is not None: build(store, pressed=True)
+    if store is not None: build(store)
     return card()
 
-def build(store, pressed: bool = False):
+def build(store):
     """The wall put on his folders in the background where it is missing (at Set up and at every launch), then the folders he let agents into
     opened again (a user made anew is a new SID) and every start that waited for it tried."""
     if not _acl(): return
@@ -331,7 +331,7 @@ def build(store, pressed: bool = False):
         for f, w in folders(store).items():
             try: _open(f, w == 'write')
             except OSError as e: logger.warning(f'the wall was not opened again for {f} - {e}')
-        ready_again(store, pressed)
+        ready_again(store)
     sandbox_win.build(then=after)
 
 def main() -> int:
@@ -403,16 +403,9 @@ def waits() -> bool:
     "Does every agent start here wait for Setup's Agent sandbox step now? (a wall can be built here, and is not up)"
     return sandbox.on() and bool(sandbox.why_not())
 
-def ready_again(store, pressed: bool = True):
-    """The wall is up: every coding start that waited for it in the start queue (general.queue_retry) is tried at once; a chat's turn that
-    waited (general.setup_waits) is started where his Set up `pressed` it up - a wall found up at launch starts no turn, its Try again does."""
-    from datetime import datetime
-    from . import blackboard, general
-    if pressed: general.mended(store, lambda on: on == general.WALL)
-    if not WAITING: return
-    for tid in list(WAITING):
-        WAITING.discard(tid)
-        store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
-    blackboard.drain_later(store, 0.5)
+def ready_again(store):
+    "The wall is up - at his Set up, or found up at a launch: every start that waited for it, a chat's and a coding session's alike, is due now (general.setup_ready)."
+    from . import general
+    general.setup_ready(store, lambda on: on == general.WALL)
 
 if __name__ == '__main__': sys.exit(main())

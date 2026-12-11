@@ -1,6 +1,7 @@
 """Setting the wall up (sandboxsetup.py): his settings copied one way into the agents' home, his Set up press and the installer's, the agents'
 own sign-in, the start that waits for the wall, the folders he let agents into, and the card's one line. No OS change anywhere: the elevation and the wall's own checks are stand-ins."""
-import json, os, sys, time
+import json, os, sys, threading, time
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -184,7 +185,7 @@ def test_set_up_writes_no_switch_and_starts_what_waited_after_the_one_admin_prom
          mock.patch.object(sandbox, 'why_not', return_value=''), mock.patch.object(sandboxsetup, 'ready_again') as go, m1, m2:
         out = sandboxsetup.set_up(s)
     assert out['walled'] and 'tracker' in out['line'] and not c.get('sandbox')
-    go.assert_called_once_with(s, True); fake.grant.assert_called_once_with(str(tmp_path / 'ledger'), True)     # ...a user made anew is a new SID
+    go.assert_called_once_with(s); fake.grant.assert_called_once_with(str(tmp_path / 'ledger'), True)     # ...a user made anew is a new SID
     # ...macOS has no admin prompt: the home, the copy
     with mock.patch.object(sandbox, 'platform', lambda: 'mac'), mock.patch.object(sandboxsetup, '_elevate') as up, \
          mock.patch.object(sandbox, 'why_not', return_value=''):
@@ -266,7 +267,7 @@ def test_the_press_is_the_owners_alone():
     assert guard.denied('POST', '/api/cli/setup/wall') and not guard.denied('GET', '/api/cli/wall')
 
 
-def test_a_start_that_waits_for_the_wall_is_queued_says_why_in_one_line_and_starts_at_his_set_up(tmp_path, monkeypatch):
+def test_a_chat_start_that_waits_for_the_wall_is_one_stored_queued_start_retried_when_the_wall_is_up_and_never_dropped(tmp_path, monkeypatch):
     s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors', kind='general', status='in_progress')
     def brain(system, user, **kw): raise sandbox.WallError("the agents' user cannot sign on")
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
@@ -278,17 +279,30 @@ def test_a_start_that_waits_for_the_wall_is_queued_says_why_in_one_line_and_star
             time.sleep(0.05)
         line = funnel.agent_story(s, tid)['line']
         assert "The agents' user cannot sign on - press Set up on Setup's Agent sandbox step: the agent starts once its wall is up" in line, line
-        # ...NO CLOCK TRIES IT ON TASKUARY'S OWN WORDS (the owner, 2026-12-10): it waits for his Set up, and that press starts it, once
-        # ...THE WAIT IS STORED, NEVER MEMORY (locked rules 4, 7): a restart in the middle keeps it, and the wall found up at that launch
-        # starts no turn - Taskuary never starts one by itself (locked rule 3); his Set up is the press, and starts it once
-        assert s.get_dispatch(tid) is None and tid not in sandboxsetup.WAITING and general.setup_waits(s)[tid][0] == general.WALL
-        assert json.loads(s.get_setting(general.SETUP_WAITS)) == {str(tid): [general.WALL, sandboxsetup.held(sandbox.WallError("the agents' user cannot sign on"))]}
-        general._WAITS.clear()                 # ...the restart: nothing of the wait is left in memory
-        with mock.patch.object(general, 'again') as again:
-            sandboxsetup.ready_again(s, pressed=False)
-            assert not again.called and tid in general.setup_waits(s), 'a launch pressed nothing: its wait stands, Try again the way on'
-            sandboxsetup.ready_again(s); sandboxsetup.ready_again(s)
-        assert tid not in general.setup_waits(s) and [c.args[:2] for c in again.call_args_list] == [(s, tid)]
+        # ...HIS ASK IS A STORED QUEUED START (rule 4; locked rule 7): the start queue's own row, as a coding start's is - nothing of it in memory
+        q = s.get_dispatch(tid)
+        assert q['Turn'] == general.SETUP_TURN and q['State'] == 'retrying' and general.waits_on(q) == general.WALL and tid not in sandboxsetup.WAITING
+        from taskuary import blackboard
+        def drained():
+            blackboard.drain(s)
+            for _ in range(60):
+                if not any(t.name == f'setup-start-{tid}' for t in threading.enumerate()): break
+                time.sleep(0.05)
+        # ...A FULL HOUSE at the retry keeps it queued; the wall up (his Set up, or found up at a launch) makes it due
+        with mock.patch.object(blackboard, 'drain_later'): sandboxsetup.ready_again(s)
+        assert s.get_dispatch(tid)['NextAt'] <= datetime.now().isoformat(sep=' ', timespec='seconds')
+        with mock.patch('taskuary.ingest.has_room', return_value=False), mock.patch.object(general, 'start_session') as start: drained()
+        assert not start.called and s.get_dispatch(tid)['State'] == 'retrying'
+        # ...the start is told the fact - what it waited on is set up, this is the start he asked for - never that he pressed Try again
+        with mock.patch.object(general, 'start_session') as start: drained()
+        [told] = [c.args[0] for c in start.return_value.send_prompt.call_args_list]
+        assert told.startswith(general.SETUP_FACT) and 'pressed' not in told and start.return_value.send_prompt.call_args.kwargs == {'as_owner': False}
+        assert s.get_dispatch(tid), 'its row stands until a turn answers'
+        # ...A START REFUSED AT THAT RETRY is never dropped silently: kept on its row as failed, why said in one line, Start the way on
+        with mock.patch.object(general, 'start_session', side_effect=RuntimeError('No AI is connected')): drained()
+        assert s.get_dispatch(tid)['State'] == 'failed'
+        [why] = [c['Body'] for c in s.list_comments(tid) if 'No AI is connected' in c['Body']]
+        assert '\n' not in why and 'Start' in why
     finally: terminal.SESSIONS.pop(sess.sid, None)
 
 
@@ -392,7 +406,7 @@ def test_a_coding_session_that_waits_for_the_wall_is_queued_like_every_start_and
             terminal.start_on_task(s, tid)
         assert str(e.value).startswith("The wall agents run in is not set up on this computer yet - press Set up on Setup's Agent sandbox step")
         q = s.get_dispatch(tid)
-        assert q and q['State'] == 'retrying' and not q.get('Turn') and tid in sandboxsetup.WAITING
+        assert q and q['State'] == 'retrying' and not q.get('Turn') and general.waits_on(q) == general.WALL
         # ...never dropped: a failed start's own count does not take it (record_failure), and his Set up tries it at once
         assert blackboard.record_failure(s, tid, e.value, 'coding') == s.get_dispatch(tid)
         for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, sandbox.WallError('x'), 'x', 'coding')

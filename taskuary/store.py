@@ -1835,7 +1835,8 @@ class SQLiteStore:
             for col, typ in (('Value', 'REAL'), ('Floor', 'REAL'), ('Why', 'TEXT'),    # rank.py: value-ordered queue
                              ('Attempts', 'INTEGER DEFAULT 0'), ('LastError', 'TEXT'), ('NextAt', 'TEXT'), ('State', 'TEXT'),   # PW-085: the retry budget
                              ('Brief', 'TEXT'),         # what a general start was to be asked (ingest._auto_general), kept for the drain
-                             ('Turn', 'TEXT')):         # a stopped agent's next turn waiting for a slot, not a fresh start (ingest.queue_turn)
+                             ('Turn', 'TEXT'),          # a stopped agent's next turn waiting for a slot, not a fresh start (ingest.queue_turn)
+                             ('WaitsOn', 'TEXT')):      # what of his setup a start waits on (general.queue_retry)
                 if col not in qcols: self.cx.execute(f'ALTER TABLE dispatchq ADD COLUMN {col} {typ}')
             self.cx.execute("DELETE FROM dispatchq WHERE Turn='retry'")      # a try Taskuary once queued for itself (gone 2026-12-10): never read as a turn's words
             have = {r[1] for r in self.cx.execute('PRAGMA table_info(connector)')}

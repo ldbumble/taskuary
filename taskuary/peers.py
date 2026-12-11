@@ -126,12 +126,12 @@ def _added(store, frm: int, tid: int, text: str) -> dict:
 
 
 # ...WORK HANDED TO A TASK WHOSE AGENT CANNOT START IS NOT DONE, AND ITS SENDER HEARS SO (the burst walk, 2026-12-10: a task's agent died at start,
-# signed out, and the agent that had handed it the work was never told): its engine's line (general.setup_waits), once
+# signed out, and the agent that had handed it the work was never told): its engine's line (general.queue_retry), once
 def stuck_why(store, tid: int) -> str:
-    "Why task `tid`'s agent cannot start now - its turn waits on a press (general.setup_waits) - else ''."
+    "Why task `tid`'s agent cannot start now - its start waits on his setup, in the start queue (general.queue_retry) - else ''."
     from . import general
-    w = general.setup_waits(store).get(int(tid))
-    return (w[1] or 'its AI is not ready') if w else ''
+    q = store.get_dispatch(tid)
+    return str(q.get('LastError') or 'its AI is not ready') if general.waits_on(q) is not None else ''
 
 
 def stuck(store, tid: int) -> None:

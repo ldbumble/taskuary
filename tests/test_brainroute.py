@@ -471,22 +471,24 @@ def test_a_cli_marked_failed_that_is_signed_in_again_takes_work_again_without_a_
     assert brainroute.off(s, 'cli:codex') == ''
 
 
-def test_a_sign_in_found_again_behind_a_read_starts_no_turn_and_his_test_starts_the_one_that_waited_once():
-    """The review of 2026-12-10: the recheck above reached general.again and told the agent "The owner pressed Try again" - no press was made
-    (locked rule 3: Taskuary never starts a turn by itself). The turn's wait is stored, so a restart keeps it; the press that mends it starts it."""
+def test_a_sign_in_found_again_makes_the_start_queued_on_it_due_and_no_agent_is_told_he_pressed():
+    """The review of 2026-12-10: the recheck above reached general.again and told the agent "The owner pressed Try again" - no press was made.
+    A start he asked for that waits on a sign-in is one stored queued start (general.queue_retry): the sign-in found again makes it due on
+    the queue's own drain, which tells its agent the fact (general.SETUP_FACT) - and a CLI that is not the one it waits on moves nothing."""
     import threading
+    from datetime import datetime
     from taskuary import clisetup, harness
     from taskuary.testing import Factory
     s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors', kind='general', status='in_progress')
-    general.wait_for_setup(s, tid, agents.engine_failed('codex', 'Failed to authenticate: OAuth session expired', 'codex'))
-    agents.record_cli_test(s, 'codex', False); agents._rechecked.clear()
-    assert general.setup_waits(s)[tid][0] == 'codex' and json.loads(s.get_setting(general.SETUP_WAITS))[str(tid)][1], 'stored with its line'
-    with mock.patch.object(general, 'to_agent', return_value='started') as to:
+    out = agents.engine_failed('codex', 'Failed to authenticate: OAuth session expired', 'codex')
+    now = lambda: datetime.now().isoformat(sep=' ', timespec='seconds')
+    with mock.patch('taskuary.blackboard.drain_later'), mock.patch.object(general, 'to_agent') as to:
+        general.queue_retry(s, tid, out, str(out), turn=general.SETUP_TURN)
+        agents.record_cli_test(s, 'codex', False); agents._rechecked.clear()
+        assert general.waits_on(s.get_dispatch(tid)) == 'codex' and s.get_dispatch(tid)['NextAt'] > now(), 'stored with what it waits on'
+        harness.ready_again(s, 'claude'); assert s.get_dispatch(tid)['NextAt'] > now(), 'another CLI mended is not this one'
         with mock.patch.object(clisetup, 'signed_in', lambda name: True):
             brainroute.off(s, 'cli:codex')
             for t in [t for t in threading.enumerate() if t.name == 'cli-recheck-codex']: t.join(5)
-        agents.answered(s, 'cli:codex')
-        assert json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True and not to.called and tid in general.setup_waits(s)
-        harness.ready_again(s, 'claude'); assert not to.called, 'another CLI mended is not this one'
-        harness.ready_again(s, 'codex'); harness.ready_again(s, 'codex')          # ...his Test, his Install: the press it waited for
-    assert [c.args[1] for c in to.call_args_list] == [tid] and tid not in general.setup_waits(s)
+        assert json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True and s.get_dispatch(tid)['NextAt'] <= now() and not to.called
+    assert general.AGAIN_PRESS not in general.SETUP_FACT and 'pressed' not in general.SETUP_FACT

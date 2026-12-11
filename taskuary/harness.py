@@ -245,7 +245,7 @@ def fault(cid, why: str = '', cmd: str = ''):
     else: _FAULT.pop(int(cid), None)
 
 
-TASK, CHAT = 'this task starts', 'ask me again'     # what follows the press: a task waits for it (general.setup_waits); the Assistant's chat has no queue
+TASK, CHAT = 'this task starts', 'ask me again'     # what follows the press: a task waits for it (general.queue_retry); the Assistant's chat has no queue
 
 
 def said(store, cid, why: str = '', then: str = TASK) -> str:
@@ -280,8 +280,8 @@ def ensure(store, pick):
 
 
 def ready_again(store, name: str):
-    """`name` was installed, updated or signed in again: every task whose turn waits on it (general.setup_waits) - a CLI of his by its name, a card whose harness
-    (codex, opencode) it is - is started now, its fault let go. Called by the press that mended it alone - a recheck in the background starts no turn (locked rule 3)."""
+    """`name` was installed, updated or signed in again: every start queued on it (general.queue_retry) - a CLI of his by its name, a card whose
+    harness (codex, opencode) it is - is due now, its fault let go (general.setup_ready)."""
     if name in HARNESSES:
         for cid in list(_FAULT):
             try: t, cfg, _ = _cfg(store, cid)
@@ -294,7 +294,7 @@ def ready_again(store, name: str):
         except Exception: return False
         return harness_of(cfg, t) == name
     from . import general
-    general.mended(store, fits)               # ...the press that mended it is what its turn waited for
+    general.setup_ready(store, fits)
 
 
 def _task_card(store, tid) -> dict | None:

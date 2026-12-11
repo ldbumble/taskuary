@@ -59,5 +59,27 @@ A contract test drives behaviour through real tools/routes, so internals it call
 the browsergate side model deleted. Builders work in disjoint files (agents/llm/clipool | acpcoding/turnend/waitroom/general | shellgate/hooks/gate |
 wrapup | browsergate/presspolicy), merged one by one, gates run after each.
 
-## Result
-(filled in at the end of the run)
+## Result (2026-12-11, end of run)
+Built: 30 commits by 11 builders in disjoint files, merged one by one; gates run before every push. Lines in `taskuary/`: vs integrate +915 / -1,545
+(net **-630**); this run's own steps (vs the plan commit `73b8c48f2`) +390 / -879; tests vs integrate +1,130 / -2,025. Merged: gap-git (both heads),
+del-no-index, del-told (both heads), del-refuse (first head; `to` order and `newest_of` resolved). NOT merged: gap-signature and gap-sign-pay (the
+signature is two designs at once - a card part he can leave off vs a fact the agent is given - and paying as a card is his question in the audit);
+del-refuse's new head (its wrapup and shellgate fixes repeat `40f763e26` and `85d0f74d8` here).
+| § | built (commit) | deleted |
+|---|---|---|
+| 1 | a run with hands is ACP or "nothing ran" (`af8264040`): the rule is `acp_ok` in `llm.make_cli_llm`, `run_cli` never falls back | `_fell_back`, `_FELL_BACK`, `held_only`, the argv warm for hands |
+| 2 | `ACPCoding._idle` files the prompt's return itself (`ba3318504`) | `agents.goes_on`/`NO_GOES_ON` (`f1c38a9ec`); `acpcoding._unanswered/_owed/STOPPED_ON` (`fbe7ad5e7`); the fake Stop hook |
+| 3 | stranger ask = `gate._floor`'s one card (`6516838a4`); decided once (`9cfe6cff4`); Claude's PreToolUse takes `gate.decided`/`gate.waited`, ACP's own (`364fb4d86`) | the questions-card twin; repeat `pp.decide`/`pp.answer`; `hooks.safety`, `safety_hold`, `asked_in_code`, `acp.answers`, the safety route, `tests/data/cli_safety_asks.json` |
+| 4 | gap-git's launcher; reset --hard/clean -f/branch -D run in the task's own checkout (`439d8de72`); a card keeps the whole command (`63e607763`); a failed filing frees its wait (`85d0f74d8`) | `LONE`, `walled`, `push_for`, `MOVES_FIRST` (gap-git) |
+| 5 | the report and pause note are the agent's own last words (`40f763e26`) | `report_from_transcript`, `pause_note`'s model, the `elsewhere` outcome road, the ask-ahead pool, 3 prompts; funnel's "asks to move" (`4f670f636`) |
+| 6 | a raise after his no is a new card, his no told once (`6feca1fc4`); a connected site says so on `browser open` (`e23379148`); typing in a post box runs (`44cf7488a`); held browser cards stay lit (`9a81dd989`); tabs live with the task (`592d13ee5`); `show` judged by the read gate (`2e9830b47`); signin: his answer stands, no self-started code-page turn, no word list, no password advice, no inbox refusal (`0acb0738b`..`c37ecdb6b`) | `his_no`, `DISMISSED`, dismissal audit writes; `card_act`, `refused_press` + 2 prompts; `left_page`, `tidy`, `put_away`; `READY_CODE`, `SAID_DONE`, `_dead_inbox` |
+**Remains, and why.** §1: no-tool one-shots, stranger look, the PTY pane and muse stay on argv; `clipool.Live`/`_run_live` serve the spare one-shots and
+look chat too, so the Assistant fast lane alone deletes nothing. §2: `turnend.stop`'s start of HIS waiting lines (a real event), the waitroom clock
+(lines after a restart, panes with no end event), `RETRY_WAITS` (pinned: `test_a_start_before_setup_waits`; notices a CLI signed in outside),
+`line_pending` (the pane's only end reading), `verdicts.told` (pinned once-guard), `cardqueue.unfinished` (pinned by two agent_job tests).
+§3: Claude's PreToolUse stays on ACP sessions - the only check for tools his own allow-list lets through (taking it off is his ruling).
+§4: `moved` (cd -> '?') - Linux has no launcher. §5: `said_rest`/`unsaid` (pinned: `test_his_words_stand_once`; the API loop files words it never
+streamed); `chatlog.missing` (conftest's flow check); `_unjoin` kept (deleting it may re-add old joined mail at the foot of chats not read since 12-02).
+**Needs his word.** (1) His press on a held shell step while its agent works is refused "press it again" (`verdicts` ~1047, his 11-10 ruling:
+"never races the agent in its own folder") - run or queue it? (2) A sign-up with his details is held though `private_fill` is RUN (his 11-24 ruling).
+(3) gap-signature vs del-told's signature part. (4) Drop the PreToolUse gate on ACP sessions (needs an allow-list answer).

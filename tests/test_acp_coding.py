@@ -851,6 +851,19 @@ def test_taskuarys_own_no_that_ends_the_turn_ends_it_there_never_as_his_stop(wor
     assert not s._rows("SELECT * FROM waitroom WHERE TaskId=?", (tid,)), 'no line typed into the session after the turn'
 
 
+def test_a_turns_end_is_its_prompts_return_filed_once_never_a_stop_hook_said_in_its_name(world, monkeypatch):
+    """One road for a turn's end over ACP (locked rule 3): the prompt call returning is the end, filed by turnend.file as the 'acp' road's -
+    never a synthetic Stop handed to the hooks' worker record, as though a CLI hook had fired."""
+    from taskuary import hooks, workerstate as ws
+    s, tid, repo = world
+    said, real = [], hooks._events
+    monkeypatch.setattr(hooks, '_events', lambda t, p: (said.append(p.get('hook_event_name')), real(t, p))[1])
+    t = open_(s, tid, repo); assert idle(t)
+    assert 'Stop' not in said, said
+    ends = [e for e in ws.events(s, tid, t.sid) if e['Kind'] == 'turn_end']
+    assert len(ends) == 1 and ends[0].get('Source') == 'acp', ends
+
+
 def test_its_first_turn_says_the_goal_once(world):
     "Its seed is headed with the task's goal (terminal.seed_text) and is its first turn: the goal stood over it a second time (review 3)."
     s, tid, repo = world

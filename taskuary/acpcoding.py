@@ -472,7 +472,11 @@ class ACPCoding(Session):
         general.answered(self.task_id, 0)          # the turn is over: "at work" stays only for a line still kept for the next one
         if self.store and self.task_id: chatlog.advance_soon(self.store, self.task_id, whole=chatlog.REST)       # ...and its row says so (chatlog.rest)
         if said: self.witness.note({'k': 'done', 'text': said})
-        if turn: self._event('Stop', last_assistant_message=said)
+        # ...THE PROMPT'S RETURN IS THE TURN'S END, filed by every road's one filer (turnend.file) - never a Stop hook said in its name
+        if turn and self.store and self.task_id:
+            from . import selfclose, turnend
+            try: turnend.file(self.store, self.task_id, self.sid, 'acp', said, worded=selfclose.asks_in_words(self.cli, self.mode))
+            except Exception as e: logger.warning(f'acp coding {self.sid}: the turn end was not filed - {e}')
         from . import handraise, waitroom, live
         try: live.emit('task-changed', task_id=self.task_id)
         except Exception: pass
@@ -480,7 +484,7 @@ class ACPCoding(Session):
         waitroom.later(self.store, 0.3)
 
     def _event(self, ev: str, **p):
-        """The turn's start and end as the worker record a hook would write (hooks._events): Codex's hooks do not run over ACP, and Claude's
+        """The turn's start as the worker record a hook would write (hooks._events): Codex's hooks do not run over ACP, and Claude's
         may not reach this session - one that did this turn (its notes are the witness's) has said it already."""
         from . import hooks
         if self.cli == 'claude' and self.witness.source == 'hook': return

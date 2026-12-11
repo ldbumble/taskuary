@@ -129,8 +129,7 @@ class WrapEndpointTests(unittest.TestCase):
         if tid_out is not None: tid_out.append(tid)
         # the wrap-up itself lives in wrapup.wrap now, not in the route - the route is one line
         # over it, so that a stop hook and `taskuary --done` can end a task the same way
-        with mock.patch.object(terminal, 'transcript_for', return_value=('did the work', 'claude', None)), \
-             mock.patch.object(wrapup, 'report_from_transcript', return_value={'summary': 'fixed', 'determination': '', 'actions': ''}):
+        with mock.patch.object(terminal, 'transcript_for', return_value=('did the work', 'claude', None)):
             return c.post(f'/api/tasks/{tid}/wrap', json=body or {'close': True}).json()
 
     def test_mark_done_on_a_live_session_files_the_report_and_drafts_nothing(self):
@@ -156,11 +155,9 @@ class WrapEndpointTests(unittest.TestCase):
         resolution_of): it must be the full final response, never the card's compact report."""
         s = MemoryStore(); tid, _ = task_with(s, 'email')
         final = '\n'.join(f'{n}. Complete answer for requested item {n}.' for n in range(1, 9))
-        compact = {'summary': 'Only item 1 fits on the card.', 'determination': '', 'actions': ''}
         from taskuary import terminal
         with mock.patch.object(terminal, 'session_for', return_value=None), \
-             mock.patch.object(terminal, 'transcript_for', return_value=('full transcript', 'claude', None)), \
-             mock.patch.object(wrapup, 'report_from_transcript', return_value=compact):
+             mock.patch.object(terminal, 'transcript_for', return_value=('full transcript', 'claude', None)):
             wrapup.wrap(s, tid, close=True, actor='owner', final_message=final)
         from taskuary import responder
         source = responder.resolution_of(s, tid)

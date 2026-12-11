@@ -25,7 +25,7 @@ _ASKED = contextvars.ContextVar('tq_ai_asked', default=None)
 # the fixed names, one per asker - a new one is added here, so the breakdown's lines are a closed list
 CALLERS = ('triage.classify', 'triage.report', 'triage.idea', 'triage.proof', 'triage.eval', 'triage.repomap',
            'advisor.idea', 'advisor.think', 'advisor.run', 'advisor.lookout',
-           'reports.judge', 'reports.summary', 'reports.agent', 'sent.judge', 'summary.pause', 'memory.learn', 'memory.reflect', 'rank.rerank')
+           'reports.judge', 'reports.summary', 'reports.agent', 'sent.judge', 'memory.learn', 'memory.reflect', 'rank.rerank')
 
 
 class Asked:

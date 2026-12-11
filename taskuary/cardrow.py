@@ -142,6 +142,8 @@ def waiting(store, tid) -> dict | None:
     """THE CARD THAT WAITS ON HIM IN TASK `tid`'S CHAT - THE ONE STATE the header, the rail, the phone and the chat read: the pending card row,
     not settled. What settles it - his press, his no, his line that moves the chat past it - writes its State in that write (chatlog.settle_rows),
     so a line of his heard late, filed under a card raised after he typed it, passes nothing. None where none waits. Its `Held` says whether a call waits at it."""
+    # ...on the writer, by the store's one read (store._rows): asked again inside one answer - a walk's move asked it nine times - it is the row
+    # it read until a write touches the chat log
     with store.lock:
-        r = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
+        r = store._one("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),))
     return dict(r) if r else None

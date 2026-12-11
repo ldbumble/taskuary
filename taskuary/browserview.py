@@ -666,7 +666,10 @@ def pane(store, tid, sid: str = '', ask=..., acts=None, fresh: bool = False) -> 
     # ...HIS HIDE IS KEPT FOR THE TASK, and a step handed to him after it is shown all the same; an agent's own file (file:) waits hidden until
     # he opens it or has a step on it - only browsing takes room (the owner, 2026-10-09)
     hidden = (not step or kept == HID + step) if kept.startswith(HID) else kept != SHOWN and url.startswith('file:') and not step
+    # ...and WHAT HE PRESSED, as he pressed it (`kept`: "shown" his Show - it stays until his Hide; "hidden" his Hide): the view's turn rule reads it
+    # (website browserSplit.paneFolds) - where he pressed nothing the pane follows the agent's use of the browser
     return {'open': bool(st.get('open')), 'url': url, 'sid': sid, 'waits': bool(step), 'step': step, 'hidden': hidden, **({'filling': True} if st.get('filling') else {}),
+            'kept': 'shown' if kept == SHOWN else 'hidden' if kept.startswith(HID) else '',
             'shown': bool(st.get('open')) and bool(url) and not url.startswith('about:') and not hidden}
 
 
@@ -684,10 +687,13 @@ def _folds() -> dict:
         except (OSError, ValueError): _FOLDS[f] = {}
     return _FOLDS[f]
 def fold(store, tid, sid: str = '', hidden: bool = True) -> dict:
-    "His Hide (`hidden`) or his press to see task `tid`'s browser again, kept; -> the fact as it now reads (pane)."
+    """His Hide (`hidden`) or his press to see task `tid`'s browser again, kept; -> the fact as it now reads (pane). `hidden` None: his Hide is
+    over - a later turn of the agent's browsed again (browserSplit.paneFolds), the pane back beside the chat - and nothing of his is kept."""
     was = pane(store, tid, sid)
     with _PAGES_LOCK:
-        _folds()[str(tid or was['sid'])] = HID + was['step'] if hidden else SHOWN
+        k = str(tid or was['sid'])
+        if hidden is None: _folds().pop(k, None)
+        else: _folds()[k] = HID + was['step'] if hidden else SHOWN
         if tid:                                                   # ...a task's outlives the run; a bare session's goes with it
             try: _folds_file().write_text(json.dumps({k: v for k, v in _folds().items() if k.isdigit()}), encoding='utf-8')
             except OSError as e: logger.debug(f'his hide of the browser of task {tid} was not kept: {e}')

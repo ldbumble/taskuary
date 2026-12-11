@@ -12689,7 +12689,7 @@ def terminal_browser(sid: str):
     # ...with whether it is on his screen, the one fact his view draws by (browserview.pane)
     return {**st, **browserview.pane(store, tid, sid)}
 
-class BrowserFoldBody(BaseModel): hidden: bool = True
+class BrowserFoldBody(BaseModel): hidden: bool | None = True     # ...None: his Hide is over (browserview.fold)
 
 @app.post('/api/terminals/{sid}/browser/hide')
 def terminal_browser_hide(sid: str, body: BrowserFoldBody):

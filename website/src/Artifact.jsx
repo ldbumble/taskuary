@@ -3,7 +3,6 @@
 // email, a reply, a post, a GitHub comment, a held step, sent or waiting - stand in this one raised frame (appTheme.css .tq-turn-frame).
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
-import { keptWidth } from "./chatLayout.js";
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Popover, Typography } from "@mui/material";
@@ -25,12 +24,9 @@ import { openAppLink } from "./appLinks.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
-export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, box = null, children, ...rest }) {
-  // ...`box`: the card this frame is what came of (a pressed card's line, a draft he said no to) - it stands at the width that card had (WIDE)
-  const w = box != null && WIDE.get(String(box));
+export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, children, ...rest }) {
   return (
-    <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}
-      {...(w ? { style: { ...rest.style, ...keptWidth(w) } } : {})}>
+    <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}>
       {label != null && <Box data-tq-artifact-label="" sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{label}</Box>}
       {children}
       {press}
@@ -72,30 +68,9 @@ export const CardSources = ({ sources }) => (!sources?.length ? null :
 //     first draw clipped what settled under it (walk, 2026-12-07: a sent email's "✓ Sent" row cut off) and came back another height on a reload
 //     (403 -> 278 px). A failure is said in the row its presses stand in, one line beside the way on (locked rule 2), its whole reason a click
 //     away (FailLine) - never a row of its own (the rule check, 2026-12-06: a draft that could not post grew 164 -> 264 px to say why).
-// ...AND ITS WIDTH FROM ITS FIRST DRAW (walk 42: the browser pane opened beside the chat and every card went from 614 px to 265, and back as it
-// closed): WIDE, card id -> the width it was drawn at, held inline UNDER its frame's cap (chatLayout.keptWidth) - never past the chat: held over
-// it, a card first drawn in a wider window ran off the screen (the owner, 2026-12-05: "this should never go off the screen"). One rule for
-// every card, waiting or settled, and for one drawn again by another component
-export const WIDE = new Map();
-export { keptWidth };
-// ...the width frame `el` of card `id` was first drawn at, held for its life
-// ...AND EVERY LINE OF THE CHAT KEEPS IT TOO (GeneralWorkspace: his line's bubble, a turn's body - both engines' eval round: the browser pane opened
-// beside the chat for a sign-in and his line above it wrapped from two lines to three, moving everything under it): the same rule, one map
-export const useKeptWidth = (el, id) => {
-  const k = String(id), [wide, setWide] = useState(() => WIDE.get(k) || 0);
-  // ...its exact width, rounded UP: offsetWidth rounds, and a bubble kept a fraction narrower than its words broke "go" over two rows
-  // ...AS IT IS DRAWN, never as it was first laid (a task opened with its browser beside the chat: its section stood 1355 px wide for the beat
-  // before its 939 px slot was read, so the card kept 420 px, was drawn 368 under its cap beside the view, and grew to 420 at his Hide): read
-  // by the frame's own observer, which answers once every layout above it has had its say - and not at all while it is laid out of sight
-  useLayout(() => {
-    const e = el.current; if (wide || !e) return undefined;
-    const keep = () => { const n = Math.ceil(e.getBoundingClientRect().width || 0); if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } return n; };
-    if (typeof ResizeObserver === "undefined") { keep(); return undefined; }
-    const ro = new ResizeObserver(() => { if (keep()) ro.disconnect(); }); ro.observe(e);
-    return () => ro.disconnect();
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  return wide;
-};
+// ...AND ITS WIDTH IS THE CHAT'S SHARE, NEVER A PX IT REMEMBERS (locked rule 14; the owner's live app, 2026-12-11: a card raised while the browser
+// pane stood beside the chat kept that narrow px - ~40% of the chat once the pane folded): the frame's width is --tq-turn-item, a share of the
+// chat column (appTheme.css .tq-turn-frame, cqw), so it follows the chat as the pane opens or folds. Only its height is its content's (above)
 // ...EVERY KIND OF CARD THE SHELL DRAWS, each in the matrix (test/cardBox.test.mjs) in every state: one not on this list is marked, and fails it
 export const CARD_KINDS = new Set(["email", "reply", "calendar", "questions", "action", "skill", "closeout", "bulk",
   ...CATALOGUE.flatMap((c) => (c.actions || []).filter((a) => a.tool).map((a) => a.kind))]);
@@ -144,15 +119,14 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const fix = connect?.href && !press.some((v) => v.attrs && "data-tq-act-connect" in v.attrs);
   press = fix ? [{ id: "connect", label: connect.label, tone: "p", run: () => openAppLink(connect.href), attrs: { "data-tq-act-connect": "" } },
     ...press.map((v) => (v.tone === "p" ? { ...v, tone: "s" } : v))] : press;
-  const box = useRef(null), wide = useKeptWidth(box, id);
   const note = useMemo(() => whySources(why), [why]);
   const anyLit = press.some((v) => v.id === lit && !v.hidden);
   // ...ITS WORDS COPY FROM ITS CORNER, as an answer's and a code block's do (CopyCorner): read at the press, so his edit is what is copied
   const copy = cardCopyText(fields);
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03): nothing in a card scrolls - the chat does, and the head sticks in it
-    <Artifact frameRef={box} className={copy ? "tq-copy-host" : ""} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state}
-      sx={{ px: 1.5, py: 1.25 }} {...rest} style={{ ...rest.style, ...keptWidth(wide) }}>
+    <Artifact className={copy ? "tq-copy-host" : ""} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state}
+      sx={{ px: 1.5, py: 1.25 }} {...rest}>
       {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: 0.75, minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
           display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13 }}>{face}</Box>}
@@ -202,8 +176,7 @@ export const LineSettled = React.createContext(null);
 export function CardLine({ tabs: rows, children }) {
   const panes = React.Children.toArray(children), [settled, setSettled] = useState({});
   const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
-  const id = `line:${rows?.[0]?.key ?? ""}`, [shown, setShown] = useState(() => shownTab(tabs)), frame = useRef(null);
-  const wide = useKeptWidth(frame, id);
+  const [shown, setShown] = useState(() => shownTab(tabs));
   const at = lineAt(tabs, shown);
   // ...THE FRAME IS AS TALL AS ITS TALLEST TAB (the owner, 2026-12-03: "All cards never change size from when they're rendered ever regardless
   // of what you press, move on etc."): the panes lie side by side in one row, so the row is the tallest of them by layout - never the tab shown
@@ -224,7 +197,7 @@ export function CardLine({ tabs: rows, children }) {
       bgcolor: "transparent", color: INK, border: `1px solid ${BORDER}`, borderRadius: "50%", "&:hover": { bgcolor: "var(--tq-inset, #eef2f5)" } }}>{d < 0 ? "‹" : "›"}</Box>;
   const ease = { transition: `transform ${SLIDE}ms cubic-bezier(.2,.7,.2,1)`, "@media (prefers-reduced-motion: reduce)": { transition: "none" } };
   return (
-    <Artifact frameRef={frame} data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} sx={{ px: 1.5, py: 1.25 }} style={keptWidth(wide)}>
+    <Artifact data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} sx={{ px: 1.5, py: 1.25 }}>
       <Box data-tq-line-head="" sx={{ display: "flex", alignItems: "center", gap: 0.5, pb: 0.75, mb: 1, minWidth: 0, borderBottom: `1px solid ${BORDER}` }}>
         <Box role="tablist" aria-label="Cards in line" onKeyDown={keys} sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
           {tabs.map((t, i) => <React.Fragment key={t.key}>{i > 0 && <Box component="span" aria-hidden sx={{ color: FAINT, fontSize: 12, px: 0.25 }}>·</Box>}

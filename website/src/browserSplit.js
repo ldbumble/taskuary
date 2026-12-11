@@ -212,6 +212,21 @@ export const waitsOnPage = (asking) => isTurn(asking) || isSignin(asking);
 // only a phone's width gets the chip, the view as a link. `folded`: the server's fact says it is not on his screen - his Hide, or an agent's own file (browserview.pane)
 export const CHIP_BELOW = 420;
 export const paneLayout = (width, open, folded = false) => (!open ? "none" : width > 0 && width < CHIP_BELOW ? "chip" : folded ? "folded" : "split");
+/* ...AND IT FOLLOWS THE AGENT'S USE OF THE BROWSER, NOT CHROME BEING OPEN (the owner, 2026-12-11: an agent browsed, and the pane stood beside the
+   chat ever after - through a later talk of a skill with no browser in use - narrowing the chat). ONE RULE, read from the chat's own events, no
+   timer, so a reload reads the same: `runs`, each line of his and the agent's acts after it in order (chatStream.paneRuns: true a page act).
+   - It opens on a page act; it never folds in the middle of a run.
+   - After his line it folds only where the run's FIRST act is not the browser (a command, a file, a card, an answer); a run that browses first
+     never folds - no close and open again - and one that folds and browses later reopens, once.
+   - A step that waits on him on the page (`waits`) keeps it open; a pane HE opened (`kept` "shown") folds only at his Hide; his Hide (`kept`
+     "hidden", pressed in the run `hidAt`, the last where not known) holds through that run, and a later run that browses opens it again.
+   -> true where the pane is folded to its edge */
+export const paneFolds = ({ runs = [], kept = "", hidAt = null, waits = false }) => {
+  if (waits || kept === "shown") return false;
+  const known = runs.findIndex((r) => hidAt != null && r.line === hidAt), hid = kept !== "hidden" ? -1 : known >= 0 ? known : runs.length - 1;
+  // ...a run with acts stands open exactly where one of them was the browser: first (never folded), or later (folded at its first, then opened)
+  return !runs.reduce((open, r, i) => (i === hid ? false : r.acts.length ? r.acts.some(Boolean) : open), false);
+};
 // the layouts where the view itself is on screen, so what waits on it (a held act, the owner's turn) is drawn on it
 export const viewOnScreen = (layout) => layout === "split";
 // ...and the chat keeps CHAT_SHARE of the width whatever the ratio dragged: at a laptop's ~555px slot a pixel floor for the chat left the page

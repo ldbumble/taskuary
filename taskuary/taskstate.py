@@ -16,7 +16,6 @@ And ONE RECORD under it (TaskState, the spine audit 2026-11-09): what is true of
 rules over them, which the rail, All, the page's story and this key had each written out for themselves.
 """
 import contextlib, json, time, weakref
-from functools import cached_property
 
 from loguru import logger
 
@@ -233,6 +232,19 @@ def turn_outcome(store, tid: int) -> str | None:
     last = store._one('SELECT CommentId, Body FROM comment WHERE TaskId=? AND ActorType=? ORDER BY CommentId DESC LIMIT 1', (int(tid), ASSISTANT_TYPE))
     if not last: return None
     return 'stopped' if failed_line(last['Body'])[1] else 'agentdone'
+
+
+class cached_property:
+    """functools.cached_property WITHOUT ITS LOCK - as Python 3.12 made it. Before 3.12 it held one RLock per property for every instance
+    while it computed (the real-click walk on 3.10, 2026-12-11): Next held the store's write lock and waited on `key` for its rail rows while
+    the page's task read sat inside another task's `key` waiting on the store - the server hung for good. A record is one reading on one
+    thread (TaskState): two threads computing the same fact compute it twice, never wait on each other."""
+    def __init__(self, f): self.f, self.__doc__ = f, f.__doc__
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, cls=None):
+        if obj is None: return self
+        v = obj.__dict__[self.name] = self.f(obj)
+        return v
 
 
 class TaskState:

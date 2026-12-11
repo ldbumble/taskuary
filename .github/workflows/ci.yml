@@ -25,7 +25,7 @@ jobs:
     # ...the browser suites and the walk are gone (the owner, 2026-11-05: "remove the browser test suites"); a release is gated by the suite and the web build
     # ...and the screen checks are back as ONE small suite (the owner, 2026-12-06: "I need this perfect ... only general fixes, don't sprawl code"):
     # rule-checks pins the standing rules he kept finding regressed, as geometry and timing - never a layout, never a word
-    needs: [test, build-web, docker, rule-checks]
+    needs: [test, py310, build-web, docker, rule-checks]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every CI job to pass
@@ -176,6 +176,18 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: rule-checks, path: website/rule-checks.json, retention-days: 7 }
+
+  py310:
+    # THE OLDEST PYTHON WE INSTALL ON (requires-python >= 3.10; the owner's app runs 3.10): a lock that only older Pythons hold hung his server at
+    # the 2nd Next while every job here ran 3.12 (functools.cached_property, 2026-12-11). The thread and lock tests, on 3.10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.10" }
+      - run: pip install -e .[dev]
+      - run: python -m pytest -q -o faulthandler_timeout=120 tests/test_taskstate.py tests/contract tests/test_contract_lock.py
 
   docker:
     if: startsWith(github.event.head_commit.message, 'Release ') || github.event_name != 'push'

@@ -744,33 +744,17 @@ def answered(store, tid: int, cid: int, actor: str, body: str, created: str) -> 
     # ...the turn at work, or one his stop or a failure ended that has not said its last words yet - or one a read ended a beat before its
     # answer was filed (walk 35, every Claude task: its session idle between its last words and their comment, the read set the turn done and
     # the answer stood again as a turn of its own, every paragraph drawn twice): words its own steps already said, nothing heard since, are its
-    # ...an answer taken back before it was filed (conversation.take_back, `ahead`) is that turn's step from the moment it lands
-    from .conversation import TOOK_BACK
-    from .general import ASSISTANT_TYPE
-    with store.lock:
-        bs = store.cx.execute("SELECT * FROM heard WHERE TaskId=? AND Kind='back' AND (Ref=? OR Ref LIKE '>%')", (tid, str(cid))).fetchall()
-    # ...a mark made before any answer was filed belongs to the FIRST answer after it, never to every later one
-    first = lambda n: (store._one('SELECT MIN(CommentId) AS c FROM comment WHERE TaskId=? AND ActorType=? AND CommentId>?', (tid, ASSISTANT_TYPE, n)) or {}).get('c')
-    bs = [dict(b) for b in bs if b['Ref'] == str(cid) or b['Ref'][1:].isdigit() and int(b['Ref'][1:]) < cid and first(int(b['Ref'][1:])) == cid]
     # ...ITS WORDS WRITTEN BEFORE IT READS OVER (said_rest), in the same step as its row: read between the two, a finished turn stood empty
     if t and (t['State'] in LIVE or t['State'] in ('failed', 'stopped') and not json.loads(t['Body'] or '{}').get('answer') or _unfiled(store, t, text)):
         if t['State'] == 'stopped': done = {**done, 'text': ''}       # ...an answer filed after his stop is the record's, never the stopped turn's words
         with store.lock:
-            if not bs: said_rest(store, tid, t['Id'], done['text'], done['ended'])
+            said_rest(store, tid, t['Id'], done['text'], done['ended'])
             turnend.end(store, tid, t['Key'], 'failed' if fail or t['State'] == 'failed' else t['State'] if t['State'] == 'stopped' else 'done', **done)
     else:
         opener(store, tid)                  # ...a task's first answer with no hand-over before it still opens on what started it
         with store.lock:
             n = turnend.begin(store, tid, f'a:c{cid}', {'started': _when(created), **done}, state='failed' if fail else 'done', src=f'comment:{cid}')
-            if not bs: said_rest(store, tid, n, text, done['ended'])
-    if bs: took_back(store, tid, cid, next((b['Sid'] for b in reversed(bs) if b['Sid']), '') or TOOK_BACK)
-
-
-def _answer_turn(store, tid: int, cid: int):
-    "The turn row answer `cid` was filed on, or None."
-    with store.lock:
-        return next((dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Body LIKE ? ORDER BY Id DESC",
-                                                       (int(tid), f'%"comment-{int(cid)}"%')) if json.loads(r['Body'] or '{}').get('answer') == f'comment-{int(cid)}'), None)
+            said_rest(store, tid, n, text, done['ended'])
 
 
 def said_rest(store, tid: int, turn: int, text: str, at: float = None) -> None:
@@ -781,7 +765,6 @@ def said_rest(store, tid: int, turn: int, text: str, at: float = None) -> None:
     from .conversation import unsaid
     if not str(text or '').strip(): return
     with store.lock: said = [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step'", (int(turn),))]
-    if any(s.get('took') for s in said): return
     if (rest := unsaid(str(text), said)).strip(): put(store, tid, 'step', f'said:{int(turn)}', {'k': 'said', 'text': rest}, parent=int(turn), at=at)
 
 
@@ -793,7 +776,7 @@ def said_old(cx) -> None:
     for t in cx.execute("""SELECT Id, TaskId, Body, At FROM chatlog WHERE Kind='turn' AND Body LIKE '%"text"%'""").fetchall():
         if not (text := str(json.loads(t[2] or '{}').get('text') or '')).strip(): continue
         said = [json.loads(r[0] or '{}') for r in cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step'", (t[0],))]
-        if any(s.get('took') for s in said) or not (rest := unsaid(text, said)).strip(): continue
+        if not (rest := unsaid(text, said)).strip(): continue
         cx.execute('INSERT OR IGNORE INTO chatlog (TaskId, Key, Kind, Parent, At, Body) VALUES (?,?,?,?,?,?)',
                    (t[1], f'said:{t[0]}', 'step', t[0], t[3], json.dumps({'k': 'said', 'text': rest})))
     cx.execute("INSERT OR IGNORE INTO setting (Name, Value) VALUES ('chatlog_said', '1')")
@@ -809,25 +792,6 @@ def _unfiled(store, t, text: str) -> bool:
         steps = [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step'", (t['Id'],))]
     # ...a turn its card began (_own_turn) said nothing yet: this answer is its words
     return bool(json.loads(t['Body'] or '{}').get('card')) or unsaid(str(text), steps) != str(text)
-
-
-@_safe
-def took_back(store, tid: int, cid: int, why: str) -> None:
-    """AN ANSWER TAKEN BACK IS A STEP OF ITS TURN (conversation.take_back): one note under the turn that filed it, its words no longer drawn
-    as the answer (read) - and a later call says how it ended in that same line, never a second one. Its turn not in the log yet: answered
-    reads the mark when the answer lands."""
-    tid = int(tid)
-    if not (t := _answer_turn(store, tid, cid)): return
-    with store.lock:
-        s = next((dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id", (t['Id'],))
-                  if json.loads(r['Body'] or '{}').get('took')), None)
-        # ...the words its answer wrote (said_rest) are that line, where they stood
-        if s or (s := _row(store, tid, f"said:{t['Id']}")): _update(store, tid, s, None, {'k': 'note', 'text': why, 'took': True})
-        else:
-            store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
-                             (tid, f'back:c{int(cid)}', 'step', t['Id'], time.time(), f'comment:{int(cid)}', json.dumps({'k': 'note', 'text': why, 'took': True}), None))
-        store.cx.commit()
-    _poke(store, tid)
 
 
 def void(_): return None

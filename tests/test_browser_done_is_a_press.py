@@ -418,7 +418,7 @@ class DoneIsAPress(unittest.TestCase):
         a sign-in marker took back "the next answer" as a step - the turn's closing words (what it did, why it stopped) never reached the chat.
         Whether the turn ended or not, its answer is its own: nothing of the agent's is taken back (locked rule 6)."""
         import threading
-        from taskuary import conversation, signin, vault
+        from taskuary import signin, vault
         self.addCleanup(signin._TRIED.clear)
         for ended in (False, True):
             signin._TRIED.clear()
@@ -426,11 +426,10 @@ class DoneIsAPress(unittest.TestCase):
                     mock.patch.object(signin, 'shows_signin', return_value=True), mock.patch.object(signin, 'asks_code', return_value=False), \
                     mock.patch.object(signin, 'type_in', return_value={}), mock.patch.object(signin, '_continue'), \
                     mock.patch.object(signin, '_chat', return_value=True), mock.patch.object(signin, 'typing'), mock.patch.object(signin, '_used'), \
-                    mock.patch.object(signin, '_audit'), mock.patch.object(conversation, 'take_back') as took:
+                    mock.patch.object(signin, '_audit'):
                 got = browserview.hand_over(self.s, self.tid, 'sign in', 'vendor.example', 'run1', watch=None, ended=ended)
                 for th in [t for t in threading.enumerate() if t.name == f'signin-{self.tid}']: th.join(5)
             self.assertTrue(got.get('auto'), got)
-            self.assertFalse(took.called, f'ended={ended}: the answer stands as the agent said it')
 
     def test_a_step_named_with_its_site_on_a_page_that_asks_no_sign_in_is_his_turn_and_says_so(self):
         """Walk 10 (2026-11-23): "Enter your date of birth" on a sign-up page, handed over with its site, took the saved sign-in's road and

@@ -356,37 +356,6 @@ def not_given(store, tid: int) -> list:
 START_BY_WRITING = 'Write to the agent below and it starts.'
 # ...AND A LINE THAT CANNOT REACH THE TURN AT WORK SAYS SO (design round 3, 2026-11-18: "sign up yourself" sat 13 minutes behind a turn, unsaid)
 LATER = 'This agent takes no words while it works - it reads this when its turn ends.'
-TOOK_BACK = 'Asked for the sign-in details, then took that back: a sign-in is done on the page, never in the chat.'
-def take_back(store, tid: int, why: str = '', since: float = 0., ahead: bool = False) -> None:
-    """AN ANSWER THAT WAS ONLY A STEP ON THE WAY IS A STEP OF THE WORK, NEVER AN ANSWER (the recorded sign-in walks, 2026-11-11): one its agent
-    is made to take back - it asked him for the password, was woken to open the sign-in page instead, and the ask stood in the chat above the
-    page it opened - and one that only handed Taskuary a sign-in the saved one then did ("once you have signed in..." over a sign-in nobody
-    was asked for; `why`: the line that says what happened instead, `since`: only an answer filed from then on). Marked by the answer's own
-    row - or, read before that row is filed, as the next answer after the newest row - and drawn by `items` as that turn's work with one
-    line in place of the words, the turn that goes on under it.
-    `ahead`: the answer filed from `since` on is taken back even where it is not filed yet (the next one to be), and a later call says how
-    it ended in the same line - a saved sign-in takes seconds to type, and all that time the answer that only handed it over stood in the
-    chat as the agent's answer ("I have no saved sign-in for it ...", recorded 2026-11-14)."""
-    from .general import ASSISTANT_TYPE
-    # ...THE READ AND THE MARK ARE ONE STEP WITH THE FILING (macOS CI, 2026-12-01): an answer filed between them landed in the log before its
-    # mark, and nothing applied it after - the answer stood (add_comment files and writes the log under this same lock)
-    with store.lock:
-        rows = store.list_comments(int(tid), internal=True)
-        c = next((c for c in reversed(rows) if c.get('ActorType') == ASSISTANT_TYPE), None)
-        nxt = f">{max((r['CommentId'] for r in rows), default=0)}"
-        filed = bool(c) and ep(c['CreatedAt']) >= since - 1
-        if not filed and not ahead: return
-        ref = str(c['CommentId']) if filed else nxt
-        store._exec('INSERT OR IGNORE INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES (?,?,?,?,?,?,?)', (int(tid), 'back', ref, time.time(), 0, 0, why))
-        if ahead and why: store._exec("UPDATE heard SET Sid=? WHERE TaskId=? AND Kind='back' AND (Ref=? OR (Ref LIKE '>%' AND At>=?))", (why, int(tid), ref, since - 1))
-        store._exec(CHAT_MOVED, (int(tid),))
-        if ref[:1] != '>':                              # ...an answer already filed: its turn in the log says it in its own step, in place
-            from . import chatlog
-            chatlog.took_back(store, tid, int(ref), (store._one("SELECT Sid FROM heard WHERE TaskId=? AND Kind='back' AND Ref=?", (int(tid), ref)) or {}).get('Sid')
-                              or TOOK_BACK)
-    store._poke('task-changed', task_id=int(tid))
-
-
 def handed_since(store, tid: int, at) -> bool:
     "Was anything handed to the agent - a line of his, a turn's start - more than a second after `at`: what a session gone since never answered."
     r = store._one("SELECT MAX(At) AS a FROM heard WHERE TaskId=? AND Kind IN ('line','turn')", (int(tid),))

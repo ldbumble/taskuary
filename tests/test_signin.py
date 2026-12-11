@@ -881,11 +881,19 @@ class TheOwnerSignsInOnThePage(Asking):
         self.assertFalse(signin.past(step('https://www.bank.example/reset', user=True, named=True), 'bank.example', code['href']))
         for want in ('digits,', "named: !!user && (named(user)"): self.assertIn(want, signin.FIELDS)
 
-    def test_done_typed_in_the_chat_box_still_says_signed_in(self):
-        self.assertTrue(signin.said_done('signin:bank.example', 'done'))
-        self.assertTrue(signin.said_done('signin:bank.example', 'Signed in.'))
-        self.assertFalse(signin.said_done('signin:bank.example', 'not yet'))
-        self.assertFalse(signin.said_done('abc123', 'done'))
+    def test_words_typed_to_a_sign_in_ask_reach_the_agent_as_his_and_only_his_press_signs_in(self):
+        """Rule 2: no word list judges meaning. "done" or "logged in" typed in his box was matched against a list and told to the agent as
+        Taskuary's "Signed in to <site>" - "done, but it wants a code" was not. His words go to the agent as he wrote them, and it reads them;
+        only his press on the step's card is the sign-in's own hand-back."""
+        sess = self.chat(); p = self.ask(sess)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
+            self.assertTrue(ws.answer(self.s, self.tid, p['request_id'], 'logged in', 'owner')['delivered'])
+        self.assertEqual(sess.said, ['logged in'])
+        sess = self.chat(); p = self.ask(sess)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
+            self.assertTrue(ws.answer(self.s, self.tid, p['request_id'], '', 'owner', press=True)['delivered'])
+        self.wait_for(lambda: sess.said)
+        self.assertIn("The owner pressed I'm done", sess.said[0])
 
 
 class Removing(unittest.TestCase):

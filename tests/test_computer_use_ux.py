@@ -331,7 +331,7 @@ class SignedInIsAPressOnEveryAgent(unittest.TestCase):
         with mock.patch.dict(terminal.SESSIONS, {'run1': pty}, clear=True),                 mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://login.toll.example/', 'port': 1}),                 mock.patch.object(terminal, 'type_into', lambda t, text, brief=False: typed.append((t.sid, text))):
             signin.needs(s, tid, 'run1')
             self.assertEqual(ws.status(s, tid)['requests'][-1]['choices'], [])          # still no chooser on the pty: the card draws it
-            out = ws.answer(s, tid, 'signin:toll.example', 'Signed in', 'owner')
+            out = ws.answer(s, tid, 'signin:toll.example', '', 'owner', press=True)
             self.assertEqual(ws.status(s, tid)['requests'], [])
         self.assertTrue(out['delivered'], out)
         # ...told as the press it is (round 3, 2026-11-22: a press with nothing typed was told "the owner signed in on the page themselves")
@@ -341,11 +341,6 @@ class SignedInIsAPressOnEveryAgent(unittest.TestCase):
         self.assertEqual([c['Body'] for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.USER_TYPE], [])
         self.assertEqual(general.press_lines(s, tid), [])
         self.assertTrue(any("You pressed I'm done on toll.example" in (c.get('Body') or '') for c in s.list_comments(tid) if c.get('ActorType') == 'agent'))
-
-    def test_other_words_to_a_sign_in_ask_stay_the_owners(self):
-        self.assertTrue(signin.said_done('signin:toll.example', ' signed in. '))
-        self.assertFalse(signin.said_done('signin:toll.example', 'Signed in but it asks for a code'))
-        self.assertFalse(signin.said_done('r1', 'Signed in'))
 
 
 class TheLastFrameIsKeptOnlyOnAFailedAct(unittest.TestCase):

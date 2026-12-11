@@ -3,6 +3,7 @@ anything runs for it now (`working`), whether it is his move (`on_you`) and the 
 the rail's row, the header, the phone, the Assistant's list and the Advisor. Each case below is a state the surfaces once said their own way.
 The owner's task 1536 (2026-12-02) is pinned twice: "agent working 11m · Thinking..." over a turn that only waited on a card the chat had
 moved past, and "An agent is working on this" with no hand over a push held for his press while the agent's other steps ran. Invented people."""
+from taskuary.card import waiting_row
 import json, threading, time
 from unittest import mock
 
@@ -119,7 +120,7 @@ def test_saved_and_stopped_read_the_same_everywhere():
 
 def test_approve_reads_ready_to_send_everywhere():
     with sends():
-        s = MemoryStore(); tid = task(s, kind='reply'); reply(s, tid)
+        s = MemoryStore(); tid = task(s, kind='reply'); reply(s, tid); chatlog.settled()
         agree(s, tid, 'approve', 'ready to send', working=False)
 
 
@@ -183,7 +184,7 @@ def test_a_draft_nothing_here_can_send_reads_draft_to_copy_everywhere():
 
 def test_a_chat_tasks_waiting_move_reads_ready_for_you_everywhere():
     with sends():
-        s = MemoryStore(); tid = task(s, kind='general'); reply(s, tid)
+        s = MemoryStore(); tid = task(s, kind='general'); reply(s, tid); chatlog.settled()
         got = agree(s, tid, 'approve', lanes.word('chat_ready'), working=False)
         assert got['row']['State']['word'] == lanes.word('chat_ready')
 
@@ -304,3 +305,22 @@ def test_every_payload_carries_the_identical_state_in_every_state(monkeypatch, s
             if shape in ('card pending, no call held', 'card pending, a call held', 'question waiting'): assert not one['working'] and one['on_you'], one
             if shape == 'turn at work': assert one['working'], one
         finally: let_go()
+
+
+def test_whether_a_card_waits_is_its_chats_card_row_on_the_header_the_rail_and_the_phone():
+    """F2 (the plan's check, 2026-12-10): the header read "a card waits" off the review's Status while the chat read its card rows - "ready to
+    send" over a chat with no card to press. Every surface reads the card row the chat draws (cardrow.waiting); a review's Status says nothing."""
+    from taskuary import card, cardrow
+    s = MemoryStore(); tid = task(s, kind='reply'); rid = reply(s, tid); chatlog.settled()
+    keys = lambda: {k: (v.get('State') or v)['key'] for k, v in surfaces(s, tid).items() if k in ('header', 'row', 'phone')}
+    with sends():
+        assert cardrow.waiting(s, tid)['Key'] == f'r:{rid}' and card.waiting_row(s, tid)['ReviewId'] == rid
+        agree(s, tid, 'approve', working=False)                    # ...the header, the rail's row and the phone: one key, the chat's
+        assert set(keys().values()) == {'approve'}
+        # ...the chat moved past its card: the row reads passed, its review still pending until an agent hears the line
+        s._exec("UPDATE chatlog SET State='passed' WHERE TaskId=? AND Key=?", (tid, f'r:{rid}')); taskstate._KEPT.pop(s, None)
+        assert s.get_review(rid)['Status'] == 'pending' and cardrow.waiting(s, tid) is None
+        assert card.waiting_row(s, tid) is None and waiting_row(s, tid) is None
+        got = keys()
+        assert len(set(got.values())) == 1 and 'approve' not in got.values(), got
+        assert taskstate.standing(s, tid)['rids'] == [], 'where it stands names no card the chat does not light'

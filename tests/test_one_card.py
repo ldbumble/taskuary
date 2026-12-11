@@ -1,5 +1,6 @@
 """ONE CARD (the design review, change 6): whatever waits on the owner is one object with one state machine, four questions and one press
 road (card.py) - read the same by the desk, the phone and the Assistant. Each test names where two roads used to disagree. Invented people."""
+from taskuary.card import waiting_row
 import json, os
 from pathlib import Path
 from unittest import mock
@@ -285,11 +286,11 @@ def test_a_draft_its_channel_cannot_send_is_copy_everywhere_it_is_named():
     """Walk 21: Paula's Teams draft was Copy + Redraft on the desk, while the phone's poll offered Send under "draft to copy", the agent was
     told "Waiting for his press now" and said "ready to send", and the brief said "ready for your Send". The card's buttons (card.presses)
     are what every one of them says now."""
-    from taskuary import cardqueue, concierge, remote_assistant as ra, taskstate
+    from taskuary import cardqueue, chatlog, concierge, remote_assistant as ra, taskstate
     s = MemoryStore(); tid = task(s, 'PhishGuard renewal PO')
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'tm1', 'ConversationId': 'teams:c1', 'Channel': 'teams', 'FromName': 'Paula Vance',
                          'FromEmail': 'paula@northwind.example', 'SentAt': '2026-11-23 09:00:00', 'BodyText': 'Which cost center?', 'Status': 'routed'})
-    rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Paula, use IT-4410.'})
+    rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Paula, use IT-4410.'}); chatlog.settled()
     assert card.waiting(s, tid, asks=False)[0]['presses'] == ('connect:Connect Microsoft Teams', 'copy'), 'no Teams card: its Connect'
     with mock.patch('taskuary.outbound.review_connect', return_value=None):       # ...the walk's shape: a Teams card that reads, never posts
         cardqueue._SEEN.clear()                                                    # ...a patch writes nothing: the line read a beat ago is stale
@@ -491,7 +492,7 @@ def test_a_question_asked_while_a_card_waits_waits_too_and_one_card_waits_on_eve
         th = threading.Thread(target=ask, daemon=True); th.start(); time.sleep(.8)
         assert th.is_alive() and not got and w.waiting() == [a], f'the question waits at its call, nothing raised: {got}'
         assert [r['ReviewId'] for r in w.s.waiting_reviews() if r.get('TaskId') == w.tid] == [a], 'every list of what waits on him: one card'
-        assert w.s.waiting_on_owner(w.tid)['ReviewId'] == a
+        assert waiting_row(w.s, w.tid)['ReviewId'] == a
         assert [x['rids'] for x in card.waiting(w.s, w.tid, asks=False, trust=False) if x['front']] == [[a]], 'the one in front is the one he sees'
         assert w.press(a)['ok']
         end = time.time() + 10

@@ -1889,6 +1889,7 @@ def test_a_card_come_up_from_the_queue_after_the_turn_began_leaves_the_turn_whol
     chatlog.put(s, tid, 'turn', 't:1', {'started': time.time(), 'ended': None, 'text': ''}, state='working')
     rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Ray - call me about the Quay.', 'Reason': 'your email',
                         'Deliver': json.dumps({'channel': 'email', 'to': ['ray@northwind.example'], 'cc': [], 'subject': 'Venues'})})
+    assert chatlog.settled()                                                                 # ...the pass its raise queued is through: the worker writes nothing under the rest
     chatlog.forget(s, tid, f'r:{rid}')                                                       # ...not on his screen: it waited behind another
     s.audit('review', rid, cardqueue.QUEUED, 'taskuary', 'system', {'behind': None})        # ...which is settled now, so it comes up
     chatlog.put(s, tid, 'card', f'r:{rid}', {'id': f'r:{rid}', 'kind': 'card', 'review': rid, 'what': 'slot'}, state='pending', src=f'review:{rid}')
@@ -2191,3 +2192,54 @@ def test_what_the_agent_said_is_stored_once_and_served_byte_for_byte(road):
     road(s, tid); chatlog.flush(s, tid)
     said = [x['text'] for t in chatlog.serve(s, tid, 'everything')['items'] if t['kind'] == 'turn' for x in t['steps'] if x['k'] == 'said']
     assert said == [PIPED], [len(x) for x in said]
+
+
+# F3 (docs/plans/plan-check.md): THE CARD WORKER HELD THE STORE'S ONE LOCK FOR ITS WHOLE PASS - a pass on any task stalled every task's read
+# for as long as it ran (a pass of 8 s made GET /conversation take 8 s). A pass takes the lock per write; a read never waits on it
+@pytest.mark.timeout(60)
+def test_a_read_and_the_rail_walk_never_wait_on_a_worker_pass(monkeypatch):
+    import threading
+    from fastapi.testclient import TestClient
+    from taskuary import cardqueue, server
+    s = MemoryStore()
+    a, b = (s.create_task({'Title': f'Vendor review for {n}', 'Kind': 'general', 'Status': 'in_progress'}, 'owner') for n in ('Erin', 'Gail'))
+    in_pass, state = threading.Event(), cardqueue.state
+    def stalled(store, tid, *x, **k):
+        if threading.current_thread() is chatlog._SOON_T[0] and int(tid) == a and not in_pass.is_set(): in_pass.set(); time.sleep(2)
+        return state(store, tid, *x, **k)
+    with mock.patch.object(server, 'store', s):
+        c = TestClient(server.app)
+        for t in (a, b): c.get(f'/api/tasks/{t}/conversation')
+        c.post('/api/walk/next', json={'light': True}); assert chatlog.settled()
+        monkeypatch.setattr(cardqueue, 'state', stalled)
+        chatlog.advance_soon(s, a); assert in_pass.wait(5), 'the worker never began its pass'
+        took = {}
+        for name, go in (('another task', lambda: c.get(f'/api/tasks/{b}/conversation')), ('its own task, polled', lambda: c.get(f'/api/tasks/{a}/conversation', params={'rev': 'x'})),
+                         ('the rail walk', lambda: c.post('/api/walk/next', json={'light': True}))):
+            t0 = time.perf_counter(); r = go(); took[name] = round((time.perf_counter() - t0) * 1000)
+            assert r.status_code == 200, (name, r.text[:200])
+        print('read during a stalled pass, ms:', took)
+        assert max(took.values()) < 250, f'a read waited on the worker pass: {took} ms'
+    assert chatlog.settled(5)
+
+
+# F1 (docs/plans/plan-check.md): THE WORKER SURVIVES AN ERROR AND KEEPS ITS JOB - a pass that raised was a log line (_safe) and its job, already
+# taken off the queue, was gone: the review stood pending, the header said "approve", and no card was ever drawn
+@pytest.mark.timeout(60)
+def test_a_pass_that_fails_is_run_again_and_the_worker_lives(monkeypatch):
+    s, tid = world()
+    assert chatlog.settled()
+    real, calls = chatlog._advance, []
+    def once(store, t):
+        calls.append(t)
+        if len(calls) == 1: raise RuntimeError('the pass broke under its first card')
+        return real(store, t)
+    monkeypatch.setattr(chatlog, '_advance', once)
+    rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Paula - the numbers are attached.',
+                        'Reason': 'your email - send it when you are ready', 'Deliver': json.dumps({'channel': 'email', 'to': ['paula@northwind.example'], 'cc': []})})
+    assert chatlog.settled(5) and len(calls) >= 2, f'the pass that failed was never run again: {len(calls)} pass(es)'
+    assert chatlog._SOON_T[0].is_alive(), 'the worker died of one error'
+    assert chatlog.get(s, tid, f'r:{rid}'), 'the card of the review has no row'
+    # ...and a job that fails every time is given up, never spun: the worker is there for the next task
+    monkeypatch.setattr(chatlog, '_advance', lambda *a: (_ for _ in ()).throw(RuntimeError('poison')))
+    del calls[:]; chatlog.advance_soon(s, tid); assert chatlog.settled(5) and chatlog._SOON_T[0].is_alive() and not chatlog._TRIES

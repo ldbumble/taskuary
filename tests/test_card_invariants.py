@@ -10,6 +10,8 @@ its stream through chatlog.step, his presses and lines through the routes his pa
                      card served right after that step; every waiting card is pressable
     I7 once          each card executes at most once, with exactly the words on it - or his edit
     I8 restart-equal a restart draws the same chat; the waiting card stays lit, its Held reads gone, and its press executes and wakes once
+    I9 no orphan     every card of the line that waits (cardqueue.state) has its chat row from the write that raised it (cardrow.row) - read
+                     before the worker is waited for: pending on his screen, or kept behind the one that is
 
 Plus the live shape the owner saw: after a pressed card the turn says a line, reads, then raises a reply - drawn after its call, Send lit.
 Invented people only (CLAUDE.md)."""
@@ -20,7 +22,7 @@ import pytest
 import coreworld as W
 from coreworld import PAULA, until
 from unittest import mock
-from taskuary import acp, browsergate, browserview, bulkcard, cardrow, chatlog, gate, general, linkedin, outbound, shellgate, taskstate, terminal
+from taskuary import acp, browsergate, browserview, bulkcard, cardqueue, cardrow, chatlog, gate, general, linkedin, outbound, shellgate, taskstate, terminal
 from taskuary import workerstate as ws
 
 pytestmark = [pytest.mark.timeout(180)]
@@ -312,7 +314,11 @@ class Machine:
 
     # ── the invariants, after every step ──
     def check(self):
-        f, s, tid = self.flat(), self.s, self.tid
+        s, tid = self.s, self.tid
+        for u in cardqueue.state(s, tid)['units']:           # ...I9 first: as the step left it, before the worker is waited for (flat)
+            if u['rids'] != [cardqueue.LAND] and (ws := cardqueue._waits(u)) and not (cardrow.row(s, tid, u['rids'][0]) or cardrow.row(s, tid, ws[0]['ReviewId'])):
+                self.say('I9', f"the card of rv{ws[0]['ReviewId']} ({ws[0]['Kind']}) waits with no row in the chat")
+        f = self.flat()
         ids, was = [i for _, i, _ in f], [i for _, i, _ in self.last]
         if len(set(ids)) != len(ids): self.say('I1', f'drawn twice: {sorted({i for i in ids if ids.count(i) > 1})}')
         if (gone := [i for i in was if i not in ids]): self.say('I1', f'gone from the served read: {gone[:4]}')
@@ -382,6 +388,25 @@ def test_the_live_shape_a_reply_raised_after_a_line_and_a_read_stands_after_its_
         assert not m.bad, '\n'.join(m.bad)
         k = len(m.execs)
         assert m.press(c['rid']).get('ok') and len(m.execs) == k + 1 and norm(m.execs[-1]) == norm(m.cards[c['rid']]['went']), 'his Send sends exactly what was shown, once'
+
+
+def test_a_card_no_call_raised_has_its_row_and_the_header_its_card_with_the_worker_dead(monkeypatch):
+    """plan-check F1 / design-gaps gap 4: a mail's reply draft lived only as a review until the worker wrote its chat row - with the worker late
+    or dead the header said "approve" over a chat that drew no card. Its row is written by the write that raises it; a second one is kept
+    behind it and comes to the foot in the write that settles the first."""
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    assert chatlog.settled()
+    monkeypatch.setattr(chatlog, '_queue', lambda *a, **k: None)             # ...the worker never runs
+    draft = lambda words: s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'draft_reply', 'Channel': 'email', 'Origin': 'triage', 'DraftText': words})
+    lit = lambda: [c['review'] for x in chatlog.serve(s, tid, 'everything', 'x')['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c.get('status') == 'pending']
+    one = draft('Hi Erin - yes, Tuesday works. Alex')
+    assert (w := cardrow.waiting(s, tid)) and w['Key'] == f'r:{one}', 'the reply card has no row: only the worker would have written it'
+    assert taskstate.status(s, s.get_task(tid)).get('on_you') and lit() == [one], 'the header says needs-him and the chat draws its card'
+    two = draft('Hi Erin - and the room is booked. Alex')
+    assert cardrow.row(s, tid, two) and cardrow.waiting(s, tid)['Key'] == f'r:{one}' and lit() == [one], 'the second is kept behind the first: it has its row, and is not drawn'
+    s.decide_review(one, 'rejected', None, 'owner')
+    assert cardrow.waiting(s, tid)['Key'] == f'r:{two}' and lit() == [two], 'the write that settles the first brings the second to the foot'
 
 
 def test_another_process_opening_the_file_ends_no_wait(tmp_path):

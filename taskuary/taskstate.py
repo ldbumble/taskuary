@@ -21,7 +21,7 @@ from functools import cached_property
 from loguru import logger
 
 from . import funnel, workerstate
-from .card import waiting_row
+from . import card
 from .processing_unread import OWNER_ACTORS, finish_evidence
 
 # the Board's columns, left to right: what each holds (T2, T3)
@@ -40,11 +40,18 @@ def _general_waiting(store, t) -> bool:
     return funnel.general_not_started(t, talked, store.list_routes(t['TaskId']) or [])
 
 
+def his_press(store, tid) -> dict | None:
+    """THE CARD THAT WAITS FOR HIS PRESS ON TASK `tid`, FOR ITS STATE: the review of the card row its chat draws (card.waiting_row). The one exception:
+    a reply owed that holds no words is no card and has no row, by his rule (conversation.unwritten) - the task's own fact (`owed`), read here only."""
+    from .conversation import unwritten
+    return card.waiting_row(store, tid) or (r if tid and (r := store.pending_review(int(tid))) and unwritten(r) else None)
+
+
 def chat_moved_on(store, tid: int) -> dict:
     """THE CHAT AGENT IS DONE FOR NOW (the owner, 2026-11-06: one cycle - agent working, agent waiting on you, and after you Send "agent done"
     until you type again): the owner answered the agent's newest turn - its reply sent from here, or their own answer on the thread - and
     nothing is pending. The rail (funnel.from_agents), the task's state and the page's chip all read this, so they cannot disagree."""
-    if waiting_row(store, tid): return {}
+    if his_press(store, tid): return {}
     from .general import ASSISTANT_TYPE
     last = (store._one('SELECT MAX(CreatedAt) AS at FROM comment WHERE TaskId=? AND ActorType=?', (tid, ASSISTANT_TYPE)) or {}).get('at') or ''
     return w if (w := went(store, tid)) and w['at'] >= str(last).replace('T', ' ')[:19] else {}     # ...what went (went), truthy
@@ -104,7 +111,7 @@ def _chat_resting(store, t: dict) -> str | None:
     from .general import ASSISTANT_TYPE, handles, is_dock
     if not handles(t) or is_dock(t) or t.get('Status') not in ('open', 'in_progress'): return None
     if open_question(store, t['TaskId']): return 'blocked'
-    if waiting_row(store, t['TaskId']): return 'approve'          # an email it set up waits for your Send, never "agent done"
+    if his_press(store, t['TaskId']): return 'approve'          # an email it set up waits for your Send, never "agent done"
     return turn_outcome(store, t['TaskId'])
 
 
@@ -124,7 +131,7 @@ def standing(store, tid, key: str = None) -> dict:
     return cardqueue.fresh(store, ('standing', int(tid), key), lambda: _standing(store, tid, key))
 def _standing(store, tid, key: str = None) -> dict:
     from datetime import datetime
-    from . import card, checkback, waiton, watch
+    from . import checkback, waiton, watch
     t = store.get_task(int(tid)) or {}
     out = {'waits_on': None, 'who': '', 'what': [], 'since': None, 'next': None, 'closed': not t or t.get('Status') in ('done', 'dropped'),
            'them': [], 'check': None, 'rids': [], 'watch': ''}
@@ -134,8 +141,10 @@ def _standing(store, tid, key: str = None) -> dict:
     out.update(next=cb['at'] if cb else None, them=w, check=cb)
     if (key or TaskState(store, tid=int(tid)).base) == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
-    # ...a failed card that offers Try again is his to press as well (card.waiting keeps only those) - never "agent done" over it (walk 28)
-    mine = [c for c in card.waiting(store, tid) if c['state'] in ('pending', 'failed')]         # ...by its state alone: one with no words of its own waits all the same
+    # ...a failed card that offers Try again is his too (walk 28: never "agent done" over it); WHETHER one of the line waits is its chat's card row
+    on = card.on_row(store, tid)
+    mine = [c for c in card.waiting(store, tid) if c['state'] == 'failed' or c['state'] == 'pending' and
+            (c['kind'] in (card.TRUST, card.ANSWER, card.ON_PAGE) or on & set(c['rids']))]
     # ...each card with the buttons it draws where it has no Send (card.presses): a Copy-only draft read "ready for your Send" in the brief
     what = [say.get(c['kind'], '{}').format(c['what']) + (f' ({card.press_words(c)})' if c['kind'] == card.SEND and 'approve' not in c['presses'] else '')
             for c in mine if c['what']]
@@ -338,7 +347,7 @@ class TaskState:
             # press while the agent's other steps ran on, and the rail read "An agent is working on this", no hand): an agent parked over a reply
             # it drafted is the reply waiting too (email walk 2026-10-29) - its own question to him still comes first
             parked = (session.get('state') or 'parked') == 'parked' and not session.get('request')
-            if not session.get('request') and session.get('state') != 'asking' and waits_press(store, t): return _press(store, tid)
+            if not session.get('request') and session.get('state') != 'asking' and his_press(store, tid): return _press(store, tid)
             if working(store, tid, session): return 'working'
             # ...A CHAT SESSION THAT NEVER BEGAN A TURN IS NO AGENT AT REST (recorded on the real CLI, 2026-11-13: a start was refused - its
             # sender not trusted yet - after the session had opened; the session stayed, parked, and the task read "agent done" with Mark
@@ -368,7 +377,7 @@ class TaskState:
         # chip, the list and the Board read the word the phone said alone (lanes.json `held`) - off the tag ingest leaves, which Trust lifts.
         # ...and before a card on it where a stranger STARTED it: its one move is Trust (the judge's browser round, 2026-11-19) - one who only
         # joined a known person's task never takes Send off the reply that waits (the ruling, 2026-11-19)
-        if waits_press(store, t, row=True): return _press(store, tid)
+        if his_press(store, tid): return _press(store, tid)
         if self.held: return 'held'
         # still waiting to start, a failed start included - the row carries the error and the page offers Start now / Cancel (T10)
         if self.queued: return 'queued'
@@ -376,7 +385,7 @@ class TaskState:
         # ...and HOW ITS LAST RUN ENDED, in the run's own word (workerstate.ended) - the reading the rail takes too: a run that failed
         # or was stopped read "on you", and one that finished read "waiting to start", while the worker said what happened (G7)
         end = None if left else self.end
-        if end == 'finished': return 'approve' if waiting_row(store, tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
+        if end == 'finished': return 'approve' if his_press(store, tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
         if end: left = 'stopped'
         if left: return left
         # A CHAT AGENT NOT RUNNING - idled out, or the server restarted - reads as it did live (the owner, 2026-11-07): its open question still
@@ -400,18 +409,6 @@ def never_ran(store, t: dict, session: dict) -> bool:
     return not store._one('SELECT 1 AS x FROM comment WHERE TaskId=? AND ActorType=? LIMIT 1', (t['TaskId'], ASSISTANT_TYPE))
 
 
-def waits_press(store, t: dict, row: bool = False) -> bool:
-    """DOES SOMETHING ON THIS TASK WAIT FOR HIS PRESS - one read for the task's state: the list row's own latest ReviewStatus, and (not `row`)
-    anything else the queue shows waiting (card.waiting_row). Never a reply draft the thread has moved past (proposals.written_past):
-    its row still reads pending until an agent hears the newer message, and the pill said "ready to send" over a draft the chat had greyed
-    (the owner's live task, 2026-11-13)."""
-    from . import proposals
-    pending = t.get('ReviewStatus') == 'pending'
-    if pending and t.get('ReviewKind') != 'action' and not proposals.written_past(store, t['TaskId']): return True
-    # ...`row` trusts the list row's own column; a task row that carries none (store.get_task) asks the queue - it said "yours" over a card
-    return bool(waiting_row(store, t['TaskId'])) if pending or not row or 'ReviewStatus' not in t else False
-
-
 def last_word(store, tid: int, sid) -> str | None:
     "The session's last worker event that is not a note: 'turn_end', 'stopped', 'failed', 'input_needed'..."
     from . import workerstate as ws
@@ -425,7 +422,7 @@ def done_for_now(store, t: dict, session: dict) -> bool:
     a pane just opened has done nothing yet, and one with work still in the background is not over - and no landing question of its waits."""
     if (session.get('state') or 'parked') != 'parked' or session.get('request') or session.get('held'): return False
     tid = t['TaskId']
-    if waits_press(store, t): return False
+    if his_press(store, tid): return False
     # ...nor over any other card of his that waits - a landing question among them - as where it stands reads it (walk 36: the rail said "agent
     # done - type to carry on" beside the header's "waiting for your input" over the push it asked about). A stranger's Trust is no agent's ask
     if (st := standing(store, tid, 'agentdone'))['waits_on'] == 'you' and not st.get('trust'): return False
@@ -605,7 +602,7 @@ def _status(store, t: dict, k: str, queued) -> dict:
     # ...A REPLY OWED THAT NOBODY IS WRITING is the task's own fact (triage's mark, ingest.REPLY_TAG), on a task still his: never a card
     # with no words filed to say so (the walk, 2026-12-10: it stood beside the agent's own card, "reply owed" over a reply ready to send)
     if owed(t, k): return {**words('owed'), 'spins': False}
-    w = waiting_row(store, t['TaskId']) if k == 'approve' else None
+    w = his_press(store, t['TaskId']) if k == 'approve' else None
     if w and w.get('Kind') in ('draft', 'draft_reply') and not str(w.get('FinalText') or w.get('DraftText') or '').strip(): return {**words('owed'), 'spins': False}
     # ...and it is the FRONT card that waits (cardqueue): a held step or an act at the front waits on him, never "ready to send" over a reply
     # held behind it (the judge's look, 2026-11-19)

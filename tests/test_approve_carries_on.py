@@ -1,6 +1,7 @@
 """AN APPROVAL IS AN EVENT, AND THE AGENT GOES ON (the owner, 2026-11-09: "i hit approve why was this then an input on the right side?? ... once i
 approve it should say sent and what to do next, not a new prompt on right side"). Taskuary's note to the agent after the press is never
 recorded as the owner's line, on any transport; the press itself is an event with its result; every yes that went wakes the agent."""
+from taskuary.card import waiting_row
 import json, re, threading, time, unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -888,7 +889,7 @@ class TheChatMovedOn(unittest.TestCase):
         self.assertIn(rid, [r['ReviewId'] for r in self.s.waiting_reviews()])
         general.wait_line(self.s, self.tid, 'what needs to deploy?', line_id='l-deploy')          # ...typed while its agent works: not heard yet
         self.assertTrue(proposals.passed(self.s.get_review(rid)), 'set aside at once, in the line\'s own write, before any agent hears it')
-        self.assertNotIn(rid, [r['ReviewId'] for r in self.s.waiting_reviews()]); self.assertIsNone(self.s.waiting_on_owner(self.tid))
+        self.assertNotIn(rid, [r['ReviewId'] for r in self.s.waiting_reviews()]); self.assertIsNone(waiting_row(self.s, self.tid))
         out = verdicts.decide(self.s, self.s.get_review(rid), 'approve')
         self.assertTrue(out.get('passed') and not out['ok'], out)
         self.assertTrue(proposals.passed(self.s.get_review(rid)) and not self.s.get_review(rid).get('FinalText'), 'never pressed - and never gone: it is still its card, greyed')

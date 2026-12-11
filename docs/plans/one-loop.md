@@ -133,3 +133,11 @@ xdist: full suite -n 4 on e58d9dd: 17,978 passed, 1 failed (acp_inputs codex-con
 ## Owner's word (E5)
 - `pay` is PRESS: a card he presses, never NEVER (the owner, 2026-12-11: "A card I press"). One row in presspolicy.py.
 - A start that cannot happen now is QUEUED, not refused (CLAUDE.md no-dead-ends: "queued and retried, or says why in one line") - the safe side taken during the drive, kept.
+
+## Open for the owner's word (fresh review, 2026-12-11)
+
+An ACP answer to a permission request is an option id, no words. Where his press made Taskuary do the act itself (`gate._settled`), the
+agent's call is answered with a reject; what came of it waits in `told` for its next turn. On Codex the agent goes on in the same turn
+hearing "declined" while what he pressed ran (Claude's hook says the words at once). The way it can be said in the running turn is the
+adapter's steering (`_heard` steering instead of keeping `told`), which the design gate removed this morning as a second road beside the
+answer. Held until he says which he wants, and until it is proved on a real Codex: the core spec's stand-in counts steered words as a turn.

@@ -521,7 +521,7 @@ class Deleting(unittest.TestCase):
         sg.check(self.s, self.tid, 'g1', line + 'Get-ChildItem $base', 'PowerShell', self.cwd)
         [rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
         from taskuary import gate
-        gate.remember(self.s, self.tid, json.loads(rv['DraftText'])['keys'], 'approved')
+        gate.remember(self.s, self.tid, json.loads(rv['DraftText'])['keys'])
         self.assertEqual(sg.check(self.s, self.tid, 'g1', line, 'PowerShell', self.cwd), {}, 'the same delete in his next line runs on his yes')
         self.assertTrue(sg.check(self.s, self.tid, 'g1', line.replace('old-draft', 'budget'), 'PowerShell', self.cwd), 'another file is asked')
         self.assertEqual(self.held("Remove-Item (Join-Path $nowhere 'x.txt')")[0]['what'], 'delete files on this computer')

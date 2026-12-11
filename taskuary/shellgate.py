@@ -1222,7 +1222,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         presswait.release(p.get('wait'), presswait.RAN, ran + f"{gate.PRESS_FAILED} it was not run - {why}")
         raise RuntimeError(why)
     if presswait.release(p.get('wait'), presswait.APPROVED):
-        gate.remember(store, tid, p.get('keys'), 'approved')
+        gate.remember(store, tid, p.get('keys'))
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
         return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
     if not cmd and p.get('reads'):
@@ -1233,7 +1233,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         return {'performed': p.get('what') or 'a read', 'said': ''}
     if not cmd: raise RuntimeError('this held step names no command')
     if cwd and not os.path.isdir(cwd): raise RuntimeError(f'the folder it was held in is gone ({cwd}) - nothing was done')
-    gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this exact step (a push: to this repo and branch) stands for the task
+    gate.remember(store, tid, p.get('keys'))       # his yes to this exact step (a push: to this repo and branch) stands for the task
     # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
     rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd, env=env) if run is None else (*run(replay(p), cwd), None)
     # ...AND ONE STILL AT WORK RUNS ON, HIS PRESS ANSWERED AT ONCE (serve.py): no time limit, its card showing it running with Stop; its end
@@ -1493,8 +1493,7 @@ def _printed(store, tid: int) -> str:
 
 
 def declined(store, tid: int, p: dict) -> None:
-    from . import gate, presswait
-    gate.remember(store, tid, p.get('keys'), 'dismissed')
+    from . import presswait
     # ...his no answers the call that waits for it, as his - and nothing else is said
     if presswait.release(p.get('wait'), presswait.DISMISSED, not_approved(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")): return
     if (told := _batch.get()) is not None: return told.append(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")

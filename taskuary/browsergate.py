@@ -1409,7 +1409,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     judged on, since a ref like @e12 means another control on another page. `run`: the runner (tests stand one in). One that fails
     marks the session, so the page it failed on is kept if the session stops there (browserview.keep_last)."""
     from . import gate, browserview
-    gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this press on this site stands for the task
+    gate.remember(store, tid, p.get('keys'))       # his yes to this press on this site stands for the task
     try: return _perform(store, tid, p, run)
     except RuntimeError:
         if p.get('sid'): browserview.ended_on(str(p['sid']), 'failed', store, tid)
@@ -1565,8 +1565,6 @@ def _page_after(sid: str) -> str:
 OWNER_NO = "That is the owner's own answer, not a block of Taskuary's; the same step is refused until he writes again."
 def not_approved(what) -> str: return f'The owner did not approve it: {what} was NOT done. {OWNER_NO}'
 def declined(store, tid: int, p: dict) -> None:
-    from . import gate
-    gate.remember(store, tid, p.get('keys'), 'dismissed')
     _no(store, tid, not_approved(p.get('what') or p.get('command')))
 def _no(store, tid: int, text: str) -> None:
     """HIS NO NEVER WAKES THE AGENT, on any card (the owner, 2026-11-26: each Dismiss woke it, and it wrote under the card still waiting): it is

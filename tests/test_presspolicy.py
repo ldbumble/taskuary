@@ -78,11 +78,12 @@ def test_a_yes_written_into_the_database_by_anyone_but_the_server_grants_nothing
                    {'keys': ['delete|q3'], 'answer': 'approved', 'turn': 0, 'sig': pp._seal(tid, ['delete|q4'], 'approved', 0)}):
         s.audit('task', tid, pp.DECIDED, 'owner', 'human', forged)
         assert pp.answer(s, tid, step) == ('', ''), forged
-    pp.remember(s, tid, ['delete|q3'], 'approved')                     # ...his press, written by the server
+    pp.remember(s, tid, ['delete|q3'])                                 # ...his press, written by the server
     assert pp.answer(s, tid, step)[0] == 'approved'
     s2 = MemoryStore(); t2 = Factory(s2).task('Tidy the ledger')
-    pp.remember(s2, t2, ['delete|q3'], 'dismissed')                  # ...his no is told once, as his: asked again, a new card
-    assert pp.answer(s2, t2, step) == ('', '')
+    shellgate.declined(s2, t2, {'keys': ['delete|q3'], 'what': 'delete q3.csv', 'command': 'rm q3.csv'})
+    assert pp.answer(s2, t2, step) == ('', ''), 'his no is told once, as his: asked again, a new card'
+    assert not s2._rows("SELECT 1 FROM audit WHERE Action=?", (pp.DECIDED,)), 'and nothing writes down a no nothing reads'
 
 
 def test_this_computer_unread_keeps_agents_in_their_folders():

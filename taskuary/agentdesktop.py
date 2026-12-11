@@ -365,7 +365,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     as "nothing was done", never retried on a guess. `run`: the runner (tests stand one in)."""
     from .browsergate import _tell
     from . import gate
-    gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this press on this control stands for the task
+    gate.remember(store, tid, p.get('keys'))       # his yes to this press on this control stands for the task
     args = list(p.get('args') or [])
     if not args: raise RuntimeError('this held act names no desktop command')
     if not on(store): raise RuntimeError('Agent Desktop is off on this computer now - nothing was done. Turn it on under Connections, and '

@@ -272,11 +272,11 @@ def answer(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: 
     return ('approved', f"The agent went on to {what} - you approved the same earlier in this task.") if ks and set(ks) <= _yes(store, tid) else ('', '')
 
 
-def remember(store, tid: int, ks: list, said: str) -> None:
-    "Write down his decision on these steps: 'approved' or 'dismissed' - answer() reads his yes."
+def remember(store, tid: int, ks: list) -> None:
+    "Write down his yes to these steps - answer() reads it. His no is told to the agent once, as his, and kept nowhere it is read again."
     if not ks or not str(tid or '').isdigit(): return
     from .shellgate import turn_of
     try:
         turn = turn_of(store, int(tid))
-        store.audit('task', int(tid), DECIDED, 'owner', 'human', {'keys': list(ks), 'answer': said, 'turn': turn, 'sig': _seal(tid, ks, said, turn)})
-    except Exception as e: logger.warning(f'presspolicy: task {tid} - his {said} was not written down - {e}')
+        store.audit('task', int(tid), DECIDED, 'owner', 'human', {'keys': list(ks), 'answer': 'approved', 'turn': turn, 'sig': _seal(tid, ks, 'approved', turn)})
+    except Exception as e: logger.warning(f'presspolicy: task {tid} - his yes was not written down - {e}')

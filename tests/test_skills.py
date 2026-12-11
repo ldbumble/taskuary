@@ -298,8 +298,7 @@ class NoEndingDraftsOne(unittest.TestCase):
         def llm(system, user, **k): asked.append(system); return json.dumps({'skill': {'slug': 'card-bill', 'text': BILL, 'why': 'it recurs'}})
         s = MemoryStore(); tid = self._task(s)
         with mock.patch('taskuary.terminal.transcript_for', return_value=(SESSION, 'coding', None)), mock.patch('taskuary.llm.build_llm', return_value=llm), \
-             mock.patch('taskuary.handbook.enabled', return_value=False), \
-             mock.patch.object(wrapup, 'report_from_transcript', return_value={'summary': 'posted the bill', 'resolution': 'done'}):
+             mock.patch('taskuary.handbook.enabled', return_value=False):
             out = wrapup.wrap(s, tid, close=False, actor='assistant')
         self.assertEqual(out['proposed'], [])
         chat = s.create_task({'Title': 'Reconcile the October cash shortfall', 'Kind': 'general'}, 't')

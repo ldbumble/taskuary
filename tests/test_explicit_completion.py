@@ -34,7 +34,6 @@ class Base(unittest.TestCase):
         self.closed = []
         self.patches = [mock.patch.object(term, 'transcript_for', return_value=('the transcript\n- [x] Find why the cron fails\n- [x] Fix it', 'coding', 'run1')),
                         mock.patch.object(term, 'close', side_effect=lambda sid: self.closed.append(sid) or True),
-                        mock.patch.object(wrapup, 'report_from_transcript', return_value={'summary': 'Fixed the cron user.', 'changed': [], 'left': ''}),
                         mock.patch.object(wrapup, 'resolution_text', return_value='Fixed the cron user.'),
                         mock.patch.object(wrapup, 'finish', return_value={'drafting': False}),
                         mock.patch('taskuary.handbook.enabled', return_value=False)]

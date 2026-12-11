@@ -34,8 +34,6 @@ class Brain:
         with self.lock: self.asked.append((system, user)); self.now += 1; self.most = max(self.most, self.now)
         try:
             time.sleep(LAT); s = str(system)                  # the sleep is the point: a slow model, so questions asked at once are seen to overlap
-            if 'determination' in s:
-                return json.dumps({'determination': 'Matched the charge.', 'actions': 'Created bill 1043', 'summary': 'Posted the bill.', 'outcome': 'did_work'})
             if 'skill' in s.lower() and 'entries' not in s:
                 return json.dumps({'skill': {'slug': 'card-bill', 'text': BILL, 'why': 'card charges recur every week'}})
             return json.dumps({'entries': [{'earned': True, 'why_earned': 'took three tries to find the vendor mapping rule',
@@ -55,9 +53,10 @@ def world():
 
 def ended(s, tid):
     """Every row of every table the ending can write, without the clock (columns named *At / *Time) or the session id. Not the chat's log:
-    it is drawn from those rows, its cards by the log's own worker off the writer's thread (chatlog.advance_soon), on its own time."""
+    it is drawn from those rows, its cards by the log's own worker off the writer's thread (chatlog.advance_soon), on its own time - nor the
+    processing queue that worker drains on its own time too."""
     out = {}
-    for (name,) in s.cx.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'chatlog%' ORDER BY name"):
+    for (name,) in s.cx.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'chatlog%' AND name NOT LIKE 'processing_dirty%' ORDER BY name"):
         cur = s.cx.execute(f'SELECT * FROM "{name}"')
         cols = [d[0] for d in cur.description]
         keep = [i for i, c in enumerate(cols) if not (c.endswith('At') or c.endswith('Time') or c in ('Detail', 'StartedAt'))]
@@ -85,11 +84,11 @@ def test_asked_ahead_the_ending_writes_what_the_serial_ending_wrote(close, monke
     (a, qa, oa, _, _), (b, qb, ob, _, most) = runs['serial'], runs['ahead']
     assert b == a, {k: (a[k], b[k]) for k in a if a[k] != b.get(k)}
     # ...no ending asks whether the job was a skill: the agent that did it offers one itself, as a card (the owner, 2026-11-26)
-    assert qb == qa and len(qa) == 2, 'the brain was asked the same questions'
+    assert qb == qa and len(qa) == 1, 'the brain was asked the same question: the report is the agent\'s own last words, asked of nobody'
     assert ob == oa
     written = json.dumps(a)
     assert 'Card charges map to vendor 87' in written and 'save_skill' not in written and 'AGENT REPORT' in written, 'every answer was applied'
-    assert 2 <= most <= 3, f'asked at once: {most} questions were in flight together'  # a count, not a clock: CI runners are too noisy to time
+    assert most == 1, f'asked at once: {most} questions were in flight together'
 
 
 def test_a_question_whose_inputs_moved_is_asked_again_at_its_place(monkeypatch, tmp_path):
@@ -98,12 +97,12 @@ def test_a_question_whose_inputs_moved_is_asked_again_at_its_place(monkeypatch, 
     monkeypatch.setattr(handbook, 'enabled', lambda store: True)
     monkeypatch.setattr(handbook, 'from_stranger', lambda store, tid: False)
     s, tid = world(); brain = Brain()
-    real_report = wrapup.report_from_transcript
-    def report_then_retitle(store, task_id, *a, **k):
-        out = real_report(store, task_id, *a, **k); store.update_task(task_id, {'Title': 'Retitled while the report was written'}, 'owner'); return out
+    real = wrapup.unanswered
+    def read_then_retitle(store, task_id, *a, **k):
+        out = real(store, task_id, *a, **k); store.update_task(task_id, {'Title': 'Retitled while the report was written'}, 'owner'); return out
     with mock.patch('taskuary.terminal.transcript_for', return_value=(SESSION, 'coding', 'sid-moved')), \
          mock.patch('taskuary.terminal.close', return_value=True), mock.patch('taskuary.llm.build_llm', return_value=brain), \
-         mock.patch.object(wrapup, 'report_from_transcript', report_then_retitle):
+         mock.patch.object(wrapup, 'unanswered', read_then_retitle):
         wrapup.wrap(s, tid, close=False, actor='owner', no_reply=True)
     wrapup.forget(tid)
     users = [u for _, u in brain.asked]

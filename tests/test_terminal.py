@@ -772,7 +772,7 @@ class TerminalTests(unittest.TestCase):
                                                                    lambda s, u, **kw: 'Done - 325 no longer gets a mailbox.']):
                 out = c.post(f'/api/terminals/{t.sid}/wrap', json={'task_id': tid}).json()
             self.assertEqual(out['wrap'], 'done')
-            self.assertIn('flipped it to N/N', out['report'])
+            self.assertIn('no final message', out['report'])         # ...the agent said nothing last: no model writes one for it
             self.assertEqual(typed, [])                                        # the agent was never asked
             self.assertNotIn(t.sid, [x['sid'] for x in terminal.listing()])     # session gone
             pend = [r for r in server.store.list_reviews('pending') if r['TaskId'] == tid]
@@ -781,7 +781,7 @@ class TerminalTests(unittest.TestCase):
             self.assertEqual(pend, [])
             self.assertEqual(server.store.get_task(tid)['Status'], 'waiting')  # the reply owed is what it waits on
             self.assertNotIn('stay:open', server.store.get_task(tid).get('Tags') or '')   # ...because the owner's mark came off (2026-09-07)
-            self.assertTrue(any('flipped it to N/N' in cm['Body'] for cm in server.store.list_comments(tid)))
+            self.assertTrue(any(cm['Body'].startswith('AGENT REPORT') for cm in server.store.list_comments(tid)))
         finally:
             terminal.close(t.sid)
 
@@ -1024,15 +1024,13 @@ class TerminalTests(unittest.TestCase):
             self.assertIn('run_pto_intacct.py', got)
             self.assertNotIn('Levitating', got)                       # spinner frames stay out
             self.assertNotIn('esc to interrupt', got)
-            seen = []                       # the wrap calls the AI twice: report, then reply draft
+            seen = []                       # the report is the agent's own last words: no model rewrites the transcript into one
             def fake_llm(system, user, **kw):
-                seen.append(user)
-                return '{"determination": "adjustment rows took the first line date", "actions": "fixed the batch date", "summary": "posts to the right month now"}'
+                seen.append(user); return '{}'
             with mock.patch('taskuary.llm.build_llm', return_value=fake_llm):
                 out = c.post(f'/api/terminals/{t.sid}/wrap', json={'task_id': tid, 'close': True}).json()
-            self.assertIn('fixed the batch date', out['report'])
-            self.assertIn('run_pto_intacct.py', seen[0])               # the AI read the real transcript
-            self.assertNotIn('Levitating', seen[0])
+            self.assertIn('no final message', out['report'])
+            self.assertFalse([u for u in seen if u.startswith('Task:') and 'Transcript:' in u], 'no model wrote the report')
             self.assertNotIn('esc to interrupt', seen[0])
             # ...and not the prompt WE typed in, echoed back by the pty as if the agent said it
             self.assertNotIn('taskuary --help', seen[0])
@@ -1286,10 +1284,10 @@ class DurableWrapTests(unittest.TestCase):
         self.assertEqual((agent, sid), ('coding', t.sid))
         # ...and the buttons still have somewhere to point
         self.assertTrue(c.get(f'/api/tasks/{tid}').json()['transcript'])
-        with mock.patch('taskuary.llm.build_llm', return_value=None):   # no AI: says so - the screen is never the summary (TQ-1112 shape)
+        with mock.patch('taskuary.llm.build_llm', return_value=None):   # no last words: says so - the screen is never the summary (TQ-1112 shape)
             out = c.post(f'/api/tasks/{tid}/wrap', json={'close': True})
         self.assertEqual(out.status_code, 200)
-        self.assertIn('No summary could be written', out.json()['report'])
+        self.assertIn('no final message', out.json()['report'])
         self.assertIn('hello-from-pty', server.store.last_transcript(tid)['Text'], 'the transcript itself is kept')
 
     def test_pause_works_off_a_dead_session_too(self):

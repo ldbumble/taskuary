@@ -120,18 +120,21 @@ def test_a_write_up_that_fails_keeps_the_task_open_and_says_why_on_it(world):
 def test_a_restart_mid_job_finishes_from_the_saved_harvest(world):
     make, order = world
     s, tid = make(); c = TestClient(server.app)
-    gate = threading.Event()
-    def stuck(system, user, **kw): gate.wait(10); raise RuntimeError('the process went away')
-    with mock.patch('taskuary.llm.build_llm', return_value=stuck):
+    gate, entered, real = threading.Event(), threading.Event(), wrapup.unanswered
+    def stuck(store, t, *a, **k):                       # the first job stops mid-write-up, as a process that went away
+        if entered.is_set(): return real(store, t, *a, **k)
+        entered.set(); gate.wait(10); raise RuntimeError('the process went away')
+    with mock.patch.object(wrapup, 'unanswered', stuck):
         c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
+        assert entered.wait(10)
         record = json.loads(s.get_setting(writeup.PREFIX + str(tid)))
-        assert record['harvest'], 'the harvest is on disk before any AI answered'
+        assert record['harvest'], 'the harvest is on disk before the write-up is'
         # ...the restart: this process's job is gone, the record and the harvest stay
         saved = s.get_setting(writeup.PREFIX + str(tid))
         writeup._JOBS.clear(); wrapup.forget(tid)
-    with mock.patch('taskuary.terminal.transcript_for', side_effect=AssertionError('the session is gone after a restart')):
-        s.set_setting(writeup.PREFIX + str(tid), saved, 'test')
-        assert writeup.resume(s) == 1 and writeup.wait_for(tid, 30)
+        with mock.patch('taskuary.terminal.transcript_for', side_effect=AssertionError('the session is gone after a restart')):
+            s.set_setting(writeup.PREFIX + str(tid), saved, 'test')
+            assert writeup.resume(s) == 1 and writeup.wait_for(tid, 30)
     gate.set()
     assert (s.get_task(tid) or {}).get('Status') == 'done'
     assert any(str(x.get('Body') or '').startswith(wrapup.REPORT) for x in s.list_comments(tid))

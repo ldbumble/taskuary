@@ -25,13 +25,11 @@ def _task_with_a_sender(s, body='the importer drops the last row'):
 class EndingTheRunTests(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore()
-        self.summary = mock.patch.object(wrapup, 'report_from_transcript',
-                                          return_value={'summary': 'fixed the off-by-one', 'done': True})
         self.told = mock.patch.object(general, 'to_agent', return_value='told')
 
     def test_save_and_end_session_raises_the_reply_owed_and_leaves_the_task_open(self):
         tid = _task_with_a_sender(self.s)
-        with self.summary, self.told as told:
+        with self.told as told:
             out = wrapup.wrap(self.s, tid, close=False, actor='owner')
         self.assertTrue(out['drafting'], 'the reply is raised when the run ends')
         # the run ended, not the task: open and `session saved`, not in progress with nobody on it (A1/A2, 2026-09-25)
@@ -43,7 +41,7 @@ class EndingTheRunTests(unittest.TestCase):
 
     def test_ending_it_WITH_the_task_still_closes_it(self):
         tid = _task_with_a_sender(self.s)
-        with self.summary, self.told:
+        with self.told:
             out = wrapup.wrap(self.s, tid, close=True, actor='owner')
         self.assertTrue(out['drafting'])
         self.assertEqual((self.s.get_task(tid) or {})['Status'], 'waiting', 'a reply is owed, so the task waits on it')
@@ -53,7 +51,7 @@ class EndingTheRunTests(unittest.TestCase):
         (the owner, 2026-11-27) - the reply owed was a fact in its context from the start."""
         tid = _task_with_a_sender(self.s)
         ws.record(self.s, tid, f'sid{tid}', 'finished', text='Fixed the off-by-one.', source='cli')
-        with self.summary, self.told as told:
+        with self.told as told:
             wrapup.wrap(self.s, tid, close=False, actor='coding')
         told.assert_not_called()
         self.assertIsNone(self.s.pending_review(tid))
@@ -62,7 +60,7 @@ class EndingTheRunTests(unittest.TestCase):
         tid = _task_with_a_sender(self.s)
         ws.record(self.s, tid, f'sid{tid}', 'finished', text='Fixed the off-by-one.', source='cli')
         self.assertTrue(wrapup.agent_reply(self.s, tid, 'Fixed - it was an off-by-one.', agent='coding')['ok'])
-        with self.summary, self.told as told:
+        with self.told as told:
             wrapup.wrap(self.s, tid, close=False, actor='coding')
         told.assert_not_called()
         self.assertEqual(self.s.pending_review(tid)['DraftText'], 'Fixed - it was an off-by-one.')
@@ -74,7 +72,7 @@ class EndingTheRunTests(unittest.TestCase):
         self.s.add_message({'TaskId': tid, 'ExternalId': 'r1', 'Channel': 'report', 'Subject': 'Process Error Check',
                             'SentAt': '2026-09-22 09:00:00', 'BodyText': '2 rows', 'Status': 'routed'})
         self.s.add_transcript(tid, 'sidr', 'checked it, nothing to change', agent='coding', cwd='C:/repo')
-        with self.summary, self.told as told:
+        with self.told as told:
             out = wrapup.wrap(self.s, tid, close=False, actor='owner')
         self.assertFalse(out['drafting']); told.assert_not_called()
         self.assertEqual((self.s.get_task(tid) or {})['Status'], 'open')          # not closed - and nobody is working it

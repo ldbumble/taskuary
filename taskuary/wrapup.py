@@ -1,52 +1,11 @@
 """How a coding task ENDS. The work itself happens in a live session you watch (terminal.py);
-this closes the loop: the transcript becomes the report, the reply the sender gets is the agent's
+this closes the loop: the agent's last words become the report, the reply the sender gets is the agent's
 (written in the run, or asked of it at the end), and the task waits on you to send it.
 """
 import json, re, threading, time
 from loguru import logger
 from . import aiusage, card as cards
 from . import shipped
-
-FIELDS = ('determination', 'actions', 'summary')
-
-
-TRANSCRIPT_SYSTEM = shipped.prompt('wrapup-transcript')
-# HOW THE RUN ENDED IS THE AGENT'S TO SAY (the owner's rule: "no second voice drafts, judges or edits for it"): an agent that ran
-# `taskuary --done` said it finished the work here - `--no-reply` when nobody should hear back - and the report's model is never asked
-# to second-guess that. This clause is put only for a run that ended WITHOUT the agent saying: the owner's Stop, a killed or crashed CLI,
-# an old one with no --done - the one place the transcript is all there is.
-OUTCOME_ASK = shipped.prompt('wrapup-outcome')
-
-
-@aiusage.named('summary.report')
-def report_from_transcript(store, task_id: int, transcript: str, agent: str = '', final_message: str = '', said: bool = False) -> dict:
-    """The report, written from what is already on screen. The agent is never asked for prose:
-    by the time you click Done you are done talking to it, and a transcript cannot argue. No AI
-    configured (or a bad answer) files the agent's own last word, or says plainly that there is no summary - never the screen
-    itself: "Summary: ● Bash(cd ...; gh pr view ..." was filed as a report (TQ-1112 shape, 2026-10-16). The record does not
-    disappear for it - the transcript is kept with the session (terminal's transcript row).
-    `said`: the agent ended the run itself (`taskuary --done`) - its outcome is its own, and the model writes only the report's prose."""
-    from .llm import build_llm
-    blank = dict.fromkeys(FIELDS, '')
-    if not (transcript or '').strip(): return blank | {'summary': '(the session ended with nothing on screen)'}
-    try:
-        llm = build_llm(store, job='summary')
-        if not llm: raise RuntimeError('no AI connector is set up to write the report')
-        out = llm(TRANSCRIPT_SYSTEM + ('' if said else OUTCOME_ASK), f"Task: {(store.get_task(task_id) or {}).get('Title') or ''}\n\n"
-                                                                      f'Transcript:\n{transcript}', max_tokens=900)
-        j = json.loads(re.sub(r'^```(json)?|```$', '', (out or '').strip(), flags=re.M))
-        rep = blank | {k: str(j.get(k) or '') for k in FIELDS}
-        if not any(rep.values()): raise ValueError('empty report')
-        # a flag, not prose: resolution_text never renders it, finish() reads it (moves). Absent or unrecognised is the work done here.
-        # Work that lives in another repository is not done here: that ending ASKS to move it (asks_to_move), never closes
-        if not said and j.get('outcome') == ELSEWHERE: rep |= {'outcome': ELSEWHERE, 'elsewhere': ' '.join(str(j.get('elsewhere') or '').split())[:120]}
-        return rep
-    except Exception as e:
-        logger.warning(f'transcript report failed for task {task_id}: {e}')
-        last = ' '.join(str(final_message or '').split())
-        return blank | {'summary': last[:1200] if last else
-                        f'No summary could be written ({str(e)[:120]}) - the session transcript is kept with the task.'}
-
 
 # The note a finished session files (its old 'CODER REPORT' marker is healed at start, store.py)
 REPORT = 'AGENT REPORT'
@@ -881,36 +840,6 @@ def left_open(asked: list) -> str:
 def with_left_open(body: str, left: str) -> str: return f'{left}\n\n{body}'.strip() if left else body
 
 
-# ── the work is somewhere else ──────────────────────────────────────────────────────────
-# A coding agent started in the wrong repository searched it, found the job was not there, and closed the task "Nothing to do"
-# with "not a <repo> problem - it has to be diagnosed in the repo that runs that job" (the owner, 2026-10-27: "coding agent should
-# be able to at least ask can I change repos"). The work was real; only its place was wrong. So that ending ASKS: the task stays
-# open, held on where the code is (funnel.HELD_REPO) - the row's own Change where the code is is its move, and choosing starts
-# the agent there - and the question names the repository the agent thinks the work is in, when it said one.
-ELSEWHERE = 'elsewhere'
-def moves(rep) -> bool: return (rep or {}).get('outcome') == ELSEWHERE
-
-
-def move_question(store, task_id: int, rep: dict) -> str:
-    "The question the ending asks, from the agent's finding: where it looked, and where it thinks the work is."
-    from .terminal import repo_tag
-    here, there = repo_tag(store.get_task(task_id) or {}), str((rep or {}).get('elsewhere') or '').strip()
-    here = f'in {here}' if here and here != there else 'in the code it was opened in'
-    return (f'The agent found this is not {here} - it looks like {there}. Move it there?' if there
-            else f'The agent found this is not {here}. Which code should it move to?')
-
-
-def asks_to_move(store, task_id: int, rep: dict, actor: str = 'agent', keep_open: bool = False) -> dict:
-    "The run ends on the move question: no reply drafted, nothing closed, the task held until the owner says where the code is."
-    from . import funnel
-    store.tag_task(task_id, funnel.HELD_REPO, True, actor)
-    store.add_comment(task_id, actor, 'agent', f'{move_question(store, task_id, rep)} It was left open and no reply was drafted - '
-                                               'change where the code is and the agent starts there.')
-    if not keep_open: store.update_task(task_id, {'Status': 'open'}, actor)
-    store.audit('task', task_id, 'asks_to_move', actor, detail={'elsewhere': (rep or {}).get('elsewhere') or ''})
-    return {'drafting': False, 'message_id': None, 'can_send': False, 'send_block': '', 'freshness': 'unchecked', 'asks': 'repo'}
-
-
 def finish(store, task_id: int, rep: dict, run_id: int = None, actor: str = 'agent',
            owner_done: bool = False, keep_open: bool = False, no_reply: bool = False) -> dict:
     """The end of finished work: the conversation is refreshed, the ask reassessed, and the reply the
@@ -920,9 +849,6 @@ def finish(store, task_id: int, rep: dict, run_id: int = None, actor: str = 'age
     `keep_open` is ENDING THE RUN without ending the task: everything here still happens - the
     refresh, the reassessment, the reply - and the task's own status is left exactly as it was. The
     session's end is not a verdict on the work."""
-    # THE WORK IS IN ANOTHER REPOSITORY: not done, and nobody is answered yet - the owner says where it moves (asks_to_move).
-    # The owner's own Mark done is still theirs to make.
-    if moves(rep) and not owner_done: return asks_to_move(store, task_id, rep, actor, keep_open)
     # a held draft is itself proof there is someone waiting on an answer, so it names the message
     # to reply to when reply_target cannot find one (a chat thread, a promoted feed item)
     held = store.held_review(task_id) or {}
@@ -1257,12 +1183,10 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
         _question(handbook.learn_from_session, store, tid, text, agent, repo=term.repo_tag(task) or '') if handbook.enabled(store) else None])
     _stage(tid, 'report')
     asked = unanswered(store, tid)                 # read while the session is still up: its questions lead the result
-    # ...and whether the agent ended it itself: the run's Finished event is its `--done` (selfclose._finished), the only one there is
-    from . import workerstate as ws
-    said = ws.status(store, tid).get('state') == 'finished'
-    rep = report_from_transcript(store, tid, text, agent, final_message='' if cut else final_message, said=said)
-    # ...and so does the move it asks for, when the work turned out to be in another repository (asks_to_move)
-    left = left_open(asked + ([{'text': move_question(store, tid, rep)}] if moves(rep) and not (close and actor == 'owner') else []))
+    # ...and the report is the agent's last words, its answer (locked rule 6) - no second voice rewrites the transcript into one
+    last = '' if cut else ' '.join(str(final_message or '').split())
+    rep = {'summary': last[:1200] or 'The session ended with no final message - its transcript is kept with the task.'}
+    left = left_open(asked)
     report = with_left_open(resolution_text(rep), left)
     # SAVE FIRST, close after (PW-231/233): the result and the final answer land before the pty goes. A save that fails raises here - the session stays, the report is
     # not written, nothing reads as finalised - and the caller may retry.
@@ -1305,7 +1229,7 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
     _ended(store, tid, close, actor)
     return {'wrap': 'done', 'taskId': tid, 'report': report, 'proposed': [],
             'drafting': bool(fin.get('drafting')), 'can_send': bool(fin.get('can_send')), 'send_block': fin.get('send_block') or '',
-            'freshness': fin.get('freshness') or 'unchecked', 'artifacts': [artifact] if artifact else [], 'asks': fin.get('asks')}
+            'freshness': fin.get('freshness') or 'unchecked', 'artifacts': [artifact] if artifact else []}
 
 
 def cut_short(store, task_id: int) -> bool:

@@ -60,7 +60,6 @@ class LastWordTests(unittest.TestCase):
         tid = out['task_id']
         order = []
         with mock.patch.object(terminal, 'transcript_for', return_value=('$ ran the thing', 'coding', 'sid-1')), \
-             mock.patch.object(wrapup,'report_from_transcript', side_effect=lambda *a, **k: {'summary': 'from scrollback'}), \
              mock.patch.object(terminal, 'close', side_effect=lambda *a, **k: order.append('close')), \
              mock.patch.object(terminal, 'session_for', return_value=None):
             real_add = s.add_comment

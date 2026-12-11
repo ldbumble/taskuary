@@ -14,8 +14,17 @@ export function replySendFailure(data) {
   const message = data?.send_error || data?.reply?.send_error;
   const unknown = [data?.delivery, data?.reply?.delivery].some(state => state === "unknown" || state === "sending");
   const fix = data?.send_fix || data?.reply?.send_fix;
-  return message ? { message, unknown, ...(fix ? { fix } : {}) } : null;
+  // ...A THREAD THAT MOVED UNDER HIS SEND (server decide `stale`): what arrived is said beside his words, which stay in the box as he typed them
+  // (locked rule 11) - read from the answer's `latest`, never a draft written for it
+  return message ? { message, unknown, ...(fix ? { fix } : {}), ...(data?.stale ? { stale: true, arrived: arrivedLine(data.latest) } : {}) } : null;
 }
+// what arrived, as the press's answer says it (`latest`): who, and its words - "" when the answer names none
+export const arrivedLine = (m) => {
+  const words = String(m?.preview || "").replace(/\s+/g, " ").trim();
+  if (!words) return "";
+  const who = String(m?.FromName || m?.FromEmail || "").trim();
+  return `${who ? `${who} wrote` : "It says"}: "${words.length > 400 ? `${words.slice(0, 400)}…` : words}"`;
+};
 
 // THE FAILURE'S HEADLINE: a reply that did not go says so; a PROPOSAL that failed sent no reply at all - an approved push that failed
 // read "The reply was not sent. it ran and failed: ..." (2026-10-29) - so its own sentence stands alone ("The held step failed: ...")

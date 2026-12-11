@@ -64,3 +64,15 @@ test("a failed send keeps the place that fixes it - from the answer, and after a
   assert.equal(sendFix({ Deliver: "{" }, null), null);
 });
 
+
+test("a thread that moved under his Send says what arrived beside his kept words, from the answer's `latest`", () => {
+  const data = { ok: false, status: "pending", stale: true, sent: null,
+    send_error: "A new message arrived after this draft. Nothing was sent. Your words are kept as you wrote them. Read it, then Send sends this as it stands.",
+    latest: { MessageId: 7, FromName: "Erin Blake", FromEmail: "erin@northwind.example", SentAt: "2026-11-06 10:30:00", preview: "Actually -\n September too, please." } };
+  const f = replySendFailure(data);
+  assert.equal(f.stale, true);
+  assert.equal(f.arrived, 'Erin Blake wrote: "Actually - September too, please."');
+  assert.match(f.message, /Your words are kept/);
+  assert.equal(replySendFailure({ ...data, latest: null }).arrived, "", "no message named, nothing made up");
+  assert.equal(replySendFailure({ send_error: "rejected", delivery: "failed" }).stale, undefined);
+});

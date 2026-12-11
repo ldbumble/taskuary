@@ -363,14 +363,15 @@ TASK_COLS = ('Title', 'Summary', 'Kind', 'Status', 'Priority', 'Assignee', 'Sour
              'DoneWhen', 'ParentId', 'OriginBase', 'TrustedThrough', 'JoinedLate', 'Origin', 'OriginWhy', 'WatchedAt', 'WatchBack', 'ThreadJson',
              'CheckBackAt', 'CheckBackWhat', 'Files')
 # A TASK'S GOAL IS STORED ONCE, WHEN IT IS MADE (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try to accomplish it
-# and its updates along the way of an email chain or chat"): task.Goal - the task's name as it was made (triage's own title for the arrival, the
-# title of the item he put to work), or his exact words where the door that took them hands them in (New, the Assistant). NEVER ITS SUMMARY:
-# a task he makes of a mail keeps the mail there, and a sender's words stood under "The task:" outside their fence (review 3). ONE WRITER,
+# and its updates along the way of an email chain or chat"): task.Goal - the task's name as it was made, or what the door that made it hands
+# in: his exact words (New, the Assistant), triage's own title for the message he put to work - none where triage gave none, for that
+# task's name is the mail's subject, a sender's line. NEVER ITS SUMMARY: a task he makes of a mail keeps the mail there, and a sender's
+# words stood under "The task:" outside their fence (review 3). ONE WRITER,
 # create_task - Goal is no TASK_COL, so no update reaches it: a later mail, a retitle or his next line never resets it, they are updates on
 # it. ONE READER, goal_of: the agent's every turn is headed with it (goal_line).
 GOAL_CHARS, GOAL_HEAD = 600, 'The task: '
 def _goal(fields: dict) -> str:
-    g = str(fields.get('Goal') or fields.get('Title') or '').strip()
+    g = str((fields['Goal'] if 'Goal' in fields else fields.get('Title')) or '').strip()
     return g if len(g) <= GOAL_CHARS else g[:GOAL_CHARS - 1] + '…'
 def goal_of(t) -> str: return str((t or {}).get('Goal') or '').strip()
 def goal_line(t) -> str: return f'{GOAL_HEAD}{g}' if (g := goal_of(t)) else ''

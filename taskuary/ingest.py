@@ -3117,7 +3117,8 @@ def task_from_message(store, mid: int, actor: str = 'owner', kind: str = 'coding
     # ...AND A TASK HE MADE IS HIS (the full Claude walk, 2026-11-19: a CI no-reply notice he put to work read as a stranger's task and held his
     # own typed order behind "You have not trusted CI"): his press is the vouch, as New's and the Assistant's tasks carry it
     from .processing_unread import OWNER_ACTORS
-    tid = store.create_task({'Title': title, 'Summary': plain, 'Kind': kind,
+    # ...its goal is what triage read THIS message to be (message.TriageTitle), never its subject - a sender's line (store._goal)
+    tid = store.create_task({'Title': title, 'Summary': plain, 'Kind': kind, 'Goal': (m.get('TriageTitle') or '').strip(),
                              'Source': m.get('Channel') or 'api', 'SourceRef': m.get('SourceLink'),
                              **({'OriginBase': 'owner'} if actor in OWNER_ACTORS else {}),
                              **({'Assignee': assignee} if assignee else {})}, actor)

@@ -504,27 +504,34 @@ class GoalTests(unittest.TestCase):
 
     def test_a_senders_words_are_never_the_goal_of_the_task_he_makes_of_them(self):
         """A vendor's mail and a report's rows he puts to work (ingest.task_from_message, the road every item takes - an FYI, a report, a
-        dashboard, a routine's run): the goal is the item's title, his words are its first update, and what the sender wrote stays inside its
-        fence on the chat's first turn, on every later one and in the coding seed - never under 'The task:'."""
+        dashboard, a routine's run): the goal is what triage read the message to be - its own title - and where it gave none there is no goal.
+        His words are its first update, and what the sender wrote - its subject too - stays inside its fence on the chat's first turn, on
+        every later one and in the coding seed, never under 'The task:'."""
         from taskuary import events
         from taskuary.store import goal_of
-        for m in (mail(from_email='billing@vendor.example', from_name='Payworth', subject='Invoice 88213', body='Wire the balance today\nto the new account below.'),
-                  mail(channel='report', from_email='', from_name='Headcount by site', subject='Headcount by site - 2 rows',
-                       body='{"site": "Lakeview", "headcount": 112}\n{"site": "Riverside", "headcount": 98}')):
-            s = store(); mid = arrived(s, m, 'fyi', wrote=False)[0]['message_id']
-            tid = ingest.task_from_message(s, mid, 'owner', 'general')
-            self.assertEqual(goal_of(s.get_task(tid)), m['subject'], 'the goal of a task he makes of an item is the item\'s title')
-            s.add_comment(tid, 'owner', general.USER_TYPE, 'what do we owe on this?')
-            first = general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2]
-            self.assertTrue(first.startswith(f"The task: {m['subject']}\n"), first[:300])
-            self.assertEqual((first.count(m['body']), first.count(f"⟦{m['body']}⟧")), (1, 1), first)
-            self.assertLess(first.index(m['body']), first.index('what do we owe on this?'), 'the item, then his words')
-            events.commit(s, tid, events.top(s, tid))
-            later = general.turn_events(s, tid, events.top(s, tid), his='and by when?')
-            self.assertTrue(later.startswith(f"The task: {m['subject']}\n\n"), later); self.assertNotIn(m['body'], later)
-            seed, flat = terminal.seed_text(s, tid, 'what do we owe on this?'), ' '.join(m['body'].split())
-            self.assertTrue(seed.startswith(f"TASK TQ-{tid:04d} - {m['subject']}."), seed[:200])
-            self.assertEqual(seed.count(flat), seed.count(f'⟦{flat}⟧'), seed[:600])
+        for m, read in ((mail(from_email='billing@vendor.example', from_name='Payworth', subject='Invoice 88213', body='Wire the balance today\nto the new account below.'),
+                         'A vendor asks for a wire to a new account'),
+                        (mail(channel='report', from_email='', from_name='Headcount by site', subject='Headcount by site - 2 rows',
+                              body='{"site": "Lakeview", "headcount": 112}\n{"site": "Riverside", "headcount": 98}'), '')):
+            with self.subTest(m['subject'], triage=read):
+                s = store()
+                with mock.patch('taskuary.ingest._spawn'), mock.patch.object(senders, 'wrote_to', return_value=False):
+                    mid = ingest_message(s, m, llm=llm_says('fyi', **({'title': read} if read else {})))['message_id']
+                tid = ingest.task_from_message(s, mid, 'owner', 'general')
+                self.assertEqual(goal_of(s.get_task(tid)), read, "the goal of a task he makes of a message is triage's own title for it")
+                s.add_comment(tid, 'owner', general.USER_TYPE, 'what do we owe on this?')
+                first, head = general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2], f'The task: {read}\n' if read else ''
+                self.assertTrue(first.startswith(head) and first.count('The task: ') == bool(read), first[:300])
+                self.assertEqual((first.count(m['body']), first.count(f"⟦{m['body']}⟧")), (1, 1), first)
+                self.assertEqual(first.count(m['subject']), first.count(f"⟦{m['subject']}⟧"), first)
+                self.assertLess(first.index(m['body']), first.index('what do we owe on this?'), 'the item, then his words')
+                events.commit(s, tid, events.top(s, tid))
+                later = general.turn_events(s, tid, events.top(s, tid), his='and by when?')
+                self.assertTrue(later.startswith(head and head + '\n') and later.count('The task: ') == bool(read), later)
+                self.assertNotIn(m['body'], later); self.assertNotIn(m['subject'], later)
+                seed, flat = terminal.seed_text(s, tid, 'what do we owe on this?'), ' '.join(m['body'].split())
+                self.assertEqual(seed.count(flat), seed.count(f'⟦{flat}⟧'), seed[:600])
+                if read: self.assertTrue(seed.startswith(f'TASK TQ-{tid:04d} - {read}.'), seed[:200])
 
     def test_a_task_made_before_the_goal_was_kept_reads_its_title_never_its_summary(self):
         "The column's first start reads each old row by create_task's own rule (store._goal): a task he had made of a mail kept the mail as its Summary."

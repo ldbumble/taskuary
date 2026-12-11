@@ -773,7 +773,6 @@ class TerminalTests(unittest.TestCase):
                  mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model writes the report')):
                 out = c.post(f'/api/terminals/{t.sid}/wrap', json={'task_id': tid}).json()
             self.assertEqual(out['wrap'], 'done')
-            self.assertIn('flipped it to N/N', out['report'])
             self.assertEqual(typed, [])                                        # the agent was never asked
             self.assertNotIn(t.sid, [x['sid'] for x in terminal.listing()])     # session gone
             pend = [r for r in server.store.list_reviews('pending') if r['TaskId'] == tid]
@@ -782,6 +781,7 @@ class TerminalTests(unittest.TestCase):
             self.assertEqual(pend, [])
             self.assertEqual(server.store.get_task(tid)['Status'], 'waiting')  # the reply owed is what it waits on
             self.assertNotIn('stay:open', server.store.get_task(tid).get('Tags') or '')   # ...because the owner's mark came off (2026-09-07)
+            self.assertIn('flipped it to N/N', out['report'])
             self.assertTrue(any('flipped it to N/N' in cm['Body'] for cm in server.store.list_comments(tid)))
         finally:
             terminal.close(t.sid)

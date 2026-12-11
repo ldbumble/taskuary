@@ -1937,7 +1937,7 @@ def _soon_loop() -> None:
                 # that raised left a review with no card for good): logged, and queued again at the back - TRIES times, a beat apart, then dropped
                 except Exception as e:
                     n = _TRIES[k] = _TRIES.get(k, 0) + 1
-                    if n >= TRIES: _TRIES.pop(k); logger.error(f'chatlog: the cards of task {tid} were not written after {n} passes, given up - {e!r}')
+                    if n >= TRIES: _TRIES.pop(k); logger.error(f'chatlog: the cards of task {tid} were not written after {n} passes, given up - {e!r}'); _gave_up(st, tid, e)
                     else:
                         logger.exception(f'chatlog: a pass over the cards of task {tid} failed (try {n}), queued again')
                         time.sleep(.02 * n)
@@ -1947,6 +1947,13 @@ def _soon_loop() -> None:
             finally:
                 with _SOON_RUN: _SOON_LEFT.discard(k); _SOON_RUN.notify_all()
             del st
+def _gave_up(store, tid: int, e) -> None:
+    """A PASS GIVEN UP IS SAID IN ITS CHAT (gap-review-3, rule 4: a log line only, his cards stood undrawn and nothing said why): Taskuary's own
+    note, as its other failures are said (sessionrecord.NOTE_ACTOR), with what failed and what tries again - once, never a line per give-up."""
+    from . import general, sessionrecord
+    try: store.add_comment_once(int(tid), sessionrecord.NOTE_ACTOR, general.ASSISTANT_TYPE,
+                                f"Taskuary could not put this task's cards in its chat ({str(e)[:200] or type(e).__name__}). Its next card or answer tries again.")
+    except Exception: logger.exception(f'chatlog: task {tid}: the line saying its cards were not written was not written either')
 def settled(timeout: float = 5.) -> bool:
     "Has the worker put everything it was told of? A reader that counts the store's writes waits for it first. Waits up to `timeout`."
     # ...a job taken off the queue and not yet begun is owed too (_SOON_LEFT): read only by the queue and the one at work, the worker stood

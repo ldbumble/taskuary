@@ -2359,3 +2359,7 @@ def test_a_pass_that_fails_is_run_again_and_the_worker_lives(monkeypatch):
     # ...and a job that fails every time is given up, never spun: the worker is there for the next task
     monkeypatch.setattr(chatlog, '_advance', lambda *a: (_ for _ in ()).throw(RuntimeError('poison')))
     del calls[:]; chatlog.advance_soon(s, tid); assert chatlog.settled(5) and chatlog._SOON_T[0].is_alive() and not chatlog._TRIES
+    # ...AND SAID IN ITS CHAT, ONCE (gap-review-3: a log line only - his card stood undrawn and nothing said why): Taskuary's note, with the way on
+    said = lambda: [c['Body'] for c in s.list_comments(tid) if 'poison' in str(c['Body'])]
+    assert said() and "cards" in said()[0] and 'tries again' in said()[0], f'a pass given up is only logged: {said()}'
+    chatlog.advance_soon(s, tid); assert chatlog.settled(5) and len(said()) == 1, f'one line per give-up, never a line each time: {said()}'

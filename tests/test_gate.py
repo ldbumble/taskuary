@@ -70,7 +70,7 @@ def test_a_post_waits_as_one_card_until_his_press_covers_it():
         from taskuary import presspolicy as pp
         assert held(out) and pp.why('post') in gate.reason(out)
         [c] = cards(s, tid)
-        gate.remember(s, tid, c['keys'], 'approved')                                # his press on that card
+        gate.remember(s, tid, c['keys'])                                # his press on that card
         assert gate.check(s, tid, 'run1', 'agent-browser click @e5', run=True, brain=Brain()) == {}, 'the same post, his press covers it'
     assert len(calls) == 1, 'one verdict for the control on that page'
 

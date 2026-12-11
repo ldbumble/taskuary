@@ -322,8 +322,15 @@ def _paths(tc: dict, cwd: str):
 
 def tool_call(tc: dict, ctx: dict) -> tuple:
     "(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid - a line its CLI asks to run outside its sandbox is judged as any other."
+    t = tool_of(tc)
+    if not own_tool(t['server'] or '') and theirs(ctx.get('store'), ctx.get('task_id')): return _floor(tc, t, ctx)
+    return rules(tc, ctx)
+
+
+def rules(tc: dict, ctx: dict) -> tuple:
+    """(answer, why) of the owner's rulebook for one call, in an ACP toolCall's shape - tool_call's, and what Claude's PreToolUse hook asks before
+    the CLI's own permission flow (a stranger's session too, whose own floor is its floor hook and its ACP permit: _floor)."""
     t, store = tool_of(tc), ctx.get('store')
-    if not own_tool(t['server'] or '') and theirs(store, ctx.get('task_id')): return _floor(tc, t, ctx)
     if t['server']:
         raw = _raw(tc)
         return _mcp(store, ctx.get('cli') or '', t['server'], t['tool'], ctx.get('task_id'), raw.get('arguments') if 'arguments' in raw else raw)
@@ -414,7 +421,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     """The ACPClient `permit` callback for one turn: decide, answer with the matching option, and say it in the trace. `held` gets
     Taskuary's own words for each call it did not allow (id -> words). `told`: the turn's own list of what the agent is to hear of each no
     ({'words', 'tell'}) - said as the words it goes on with where the no ended its turn, else by the one road (`tell`)."""
-    from . import acp, presswait, readgate
+    from . import acp
     def permit(params):
         """ITS PLACE IN THE TASK'S LINE FIRST (agenttools.in_line - the one wait every door's call takes): the CLI's own command, edit or outside
         tool asked for while a card of its task waits waits at this permission until that card is settled, then is decided on its own -
@@ -444,9 +451,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         return ends(st, out)
     def decide(params):
         tc, c = params.get('toolCall') or {}, {**ctx, 'waits': True}
-        tok = presswait.RAISED.set(raised := [])
-        try: answer, why = tool_call(tc, c)
-        finally: presswait.RAISED.reset(tok)
+        answer, why, raised = decided(tc, c)
         out = acp.pick(params.get('options'), answer == ALLOWED)
         iid, t = str(tc.get('toolCallId') or ''), tool_of(tc)
         # ...A CALL THAT RAISED HIS CARD WAITS AT IT (hooks.browser says why): a held click, an outside tool - his press does it, once
@@ -459,12 +464,9 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
             logger.info(f"acp permission: {t['name'] or 'tool'} waits for his press")
             if trace: trace('permission', t['name'] or str(tc.get('title') or 'tool'), {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': str(tc.get('title') or '')[:200]})
             return acp.Later(lambda gone: _pressed(token, gone, params, iid, t, held, told, ctx, trace))
-        # ...a file it was let write is its own work from now on: reading it back is never asked (readgate.wrote)
-        if answer == ALLOWED and (t['kind'] == 'edit' or t['name'] in readgate.WRITE_TOOLS):
-            readgate.wrote(ctx.get('task_id'), readgate.tool_paths(_raw(tc), tc.get('locations'), str(_raw(tc).get('cwd') or ctx.get('cwd') or '')))
         if answer != ALLOWED and held is not None: held[iid] = why if answer == HELD else f'Taskuary refused it: {why}'
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
-        step = f"`{t['command'][:200]}`" if t['command'] else 'That step'
+        step = step_of(t['command'])
         tell = answer == REFUSED and why and ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit()
         if tell:
             _heard(told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}")
@@ -491,15 +493,12 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
 def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
     "The ACP answer to a call that raised his card, once that card is settled: refused - his press did it - and told what came of it."
     from . import acp
-    from .agenttools import wait_for
-    said = wait_for(ctx['store'], int(ctx['task_id']), [rid], gone=gone)
-    if trace: trace('permission', t['name'] or 'tool', {'tool_call_id': iid, 'answer': 'settled' if said else 'unanswered', 'why': said or why})
-    step = f"`{t['command'][:200]}`" if t['command'] else 'That step'
-    if not said:
-        if told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
+    _, words = waited(params.get('toolCall') or {}, ctx, rid=rid, gone=gone)
+    if trace: trace('permission', t['name'] or 'tool', {'tool_call_id': iid, 'answer': 'settled' if words else 'unanswered', 'why': words or why})
+    if not words:
+        if told is not None: told.append({'words': f"{step_of(t['command'])} was not run yet - {why}", 'tell': False})
         return acp.pick(params.get('options'), False)
-    from .card import failed
-    return _no(params, iid, held, told, ctx, press_did(step, said, failed(ctx['store'].get_review(rid) or {})))
+    return _no(params, iid, held, told, ctx, words)
 
 
 def _no(params, iid, held, told, ctx, words: str) -> dict:
@@ -523,19 +522,48 @@ def _heard(told, ctx, words: str) -> None:
 
 def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
     "The ACP answer to a call held for his press, once he pressed (or the turn ended first: refused, and the card stays deferred)."
-    from . import acp, presswait, readgate
-    got, said = presswait.wait(token, gone=gone)
-    if trace: trace('permission', t['name'] or 'tool', {'tool_call_id': iid, 'answer': got or 'unanswered', 'why': said})
-    if got == presswait.APPROVED:
-        if held is not None: held.pop(iid, None)
-        tc = params.get('toolCall') or {}
-        if t['kind'] == 'edit' or t['name'] in readgate.WRITE_TOOLS:     # ...what it was let write is its own work (readgate.wrote)
-            readgate.wrote(ctx.get('task_id'), readgate.tool_paths(_raw(tc), tc.get('locations'), str(_raw(tc).get('cwd') or ctx.get('cwd') or '')))
-        return acp.pick(params.get('options'), True)
-    if got == presswait.RAN: return _no(params, iid, held, told, ctx, said)
-    if got == presswait.DISMISSED and said:
-        return _no(params, iid, held, told, ctx, f"`{t['command'][:200]}` was not run - {said}" if t['command'] else f'That step was not run - {said}')
-    return acp.pick(params.get('options'), False)
+    from . import acp
+    ok, words = waited(params.get('toolCall') or {}, ctx, token=token, gone=gone)
+    if trace: trace('permission', t['name'] or 'tool', {'tool_call_id': iid, 'answer': 'unanswered' if ok is None else 'approved' if ok else 'dismissed', 'why': words})
+    if ok and held is not None: held.pop(iid, None)
+    return _no(params, iid, held, told, ctx, words) if ok is False else acp.pick(params.get('options'), bool(ok))
+
+
+# ── ONE DECISION AND ONE WAIT FOR A CLI'S OWN CALL, EVERY ROAD: the ACP permit above and Claude's PreToolUse hook (hooks.browser) each only
+# put the call in its own shape first and the answer in its own after ────────────────────────────────────────────────────────────────────
+def step_of(cmd) -> str: return f"`{str(cmd)[:200]}`" if cmd else 'That step'
+def wrote(tc: dict, ctx: dict) -> None:
+    "A file it was let write is its own work from now on: reading it back is never asked (readgate.wrote)."
+    from . import readgate
+    t, raw = tool_of(tc), _raw(tc)
+    if t['kind'] == 'edit' or t['name'] in readgate.WRITE_TOOLS:
+        readgate.wrote(ctx.get('task_id'), readgate.tool_paths(raw, tc.get('locations'), str(raw.get('cwd') or ctx.get('cwd') or '')))
+
+
+def decided(tc: dict, ctx: dict, judge=None) -> tuple:
+    "(answer, why, the cards it raised) for one call, by `judge` (tool_call) - a call let write has written its own work."
+    from . import presswait
+    tok = presswait.RAISED.set(raised := [])
+    try: answer, why = (judge or tool_call)(tc, ctx)
+    finally: presswait.RAISED.reset(tok)
+    if answer == ALLOWED: wrote(tc, ctx)
+    return answer, why, raised
+
+
+def waited(tc: dict, ctx: dict, token: str = None, rid=None, gone=None, timeout: float = None) -> tuple:
+    """A held call's wait, at the card it raised (`rid`: his press does it) or for his press (`token`, presswait): (True, '') his Approve lets
+    it run; (False, words) his no or what his press did, as the agent hears it; (None, '') the wait ended first - the card stays for his press."""
+    from . import presswait
+    step = step_of(tool_of(tc)['command'])
+    if rid:
+        from .agenttools import wait_for
+        from .card import failed
+        said = wait_for(ctx['store'], int(ctx['task_id']), [rid], gone=gone)
+        return (False, press_did(step, said, failed(ctx['store'].get_review(rid) or {}))) if said else (None, '')
+    got, said = presswait.wait(token, timeout, gone=gone)
+    if got == presswait.APPROVED: wrote(tc, ctx); return True, ''
+    if got == presswait.RAN: return False, said
+    return (False, f'{step} was not run - {said}') if got == presswait.DISMISSED and said else (None, '')
 
 
 # ── THE LAUNCHER (was gatecmd.py): every task session's `agent-browser` and `agent-desktop` is Taskuary's own ────────────

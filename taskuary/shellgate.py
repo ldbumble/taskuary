@@ -764,7 +764,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         else:
             from . import proposals
             token = presswait.new() if waits else ''
-            rid = (proposals.queue(store, tid, {'action': 'shell_act', 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd)[:4000], 'shell': shell, 'cwd': cwd or '',
+            rid = (proposals.queue(store, tid, {'action': 'shell_act', 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd), 'shell': shell, 'cwd': cwd or '',
                                          # the card's In: the folder a delete aims at, never the agent's own scratch folder it ran from
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
                                          'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)) or what, 'why': why,
@@ -775,7 +775,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          **({'reads': folders} if folders else {}),
                                          **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
             # ...A CARD THAT COULD NOT STAND IS NO WAIT (a hold nobody can see or answer is a dead end): refused at once, and why
-            if not rid: return _deny(gate.wall(f"no card could stand for it ({miss[0] if miss else 'refused'})", 'Nothing ran; try it again.'))
+            if not rid: return presswait.drop(token) or _deny(gate.wall(f"no card could stand for it ({miss[0] if miss else 'refused'})", 'Nothing ran; try it again.'))
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})
         presswait.filed(token, store, tid, rid)    # ...its call waits on the card as it stands: set aside, the call is answered (presswait.wait)
     from .selfclose import CARD_TAIL
@@ -1222,7 +1222,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         presswait.release(p.get('wait'), presswait.RAN, ran + f"{gate.PRESS_FAILED} it was not run - {why}")
         raise RuntimeError(why)
     if presswait.release(p.get('wait'), presswait.APPROVED):
-        gate.remember(store, tid, p.get('keys'), 'approved')
+        gate.remember(store, tid, p.get('keys'))
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
         return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
     if not cmd and p.get('reads'):
@@ -1233,7 +1233,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         return {'performed': p.get('what') or 'a read', 'said': ''}
     if not cmd: raise RuntimeError('this held step names no command')
     if cwd and not os.path.isdir(cwd): raise RuntimeError(f'the folder it was held in is gone ({cwd}) - nothing was done')
-    gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this exact step (a push: to this repo and branch) stands for the task
+    gate.remember(store, tid, p.get('keys'))       # his yes to this exact step (a push: to this repo and branch) stands for the task
     # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
     rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd, env=env) if run is None else (*run(replay(p), cwd), None)
     # ...AND ONE STILL AT WORK RUNS ON, HIS PRESS ANSWERED AT ONCE (serve.py): no time limit, its card showing it running with Stop; its end
@@ -1493,8 +1493,7 @@ def _printed(store, tid: int) -> str:
 
 
 def declined(store, tid: int, p: dict) -> None:
-    from . import gate, presswait
-    gate.remember(store, tid, p.get('keys'), 'dismissed')
+    from . import presswait
     # ...his no answers the call that waits for it, as his - and nothing else is said
     if presswait.release(p.get('wait'), presswait.DISMISSED, not_approved(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")): return
     if (told := _batch.get()) is not None: return told.append(f"{p.get('what') or 'the step'} (`{str(p.get('command') or '')[:200]}`)")

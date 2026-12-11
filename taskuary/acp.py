@@ -22,7 +22,7 @@ Scope: every headless CLI run of the general agent, on a CLI that speaks ACP nat
 adapter (claude, codex: clis.ADAPTERS), and a coding session on claude or codex (acpcoding.py - the pty
 stays its fallback). See docs/acp-transport.md.
 """
-import json, os, queue, subprocess, threading, time, weakref
+import json, os, queue, subprocess, threading, time
 from loguru import logger
 
 from . import spawn
@@ -67,15 +67,6 @@ def asked_update(params: dict) -> dict:
     if not isinstance(tc, dict) or not tc.get('toolCallId'): return {}
     meta = {**(tc.get('_meta') or {}), 'taskuary': {'ask': True}}
     return {**{k: v for k, v in tc.items() if k != 'status'}, 'sessionUpdate': 'tool_call_update', '_meta': meta}
-
-
-# EVERY CONNECTION OF OURS THAT IS UP: its session's permission asks come to us as request_permission and are answered in code (gate.answerer).
-# Claude fires its PermissionRequest hook for the same ask beside canUseTool (claude-agent-acp: whichever answers first wins) - so the hook reads
-# here whether this ask is already ours to answer, and steps aside (hooks.asked_in_code): one road per ask, never a second card
-_OPEN = weakref.WeakSet()
-def answers(sid: str) -> bool:
-    "Is this CLI session one a live ACP connection of ours holds - its asks answered in code, never by a hook?"
-    return bool(sid) and any(c.session_id == sid and c.alive() for c in list(_OPEN))
 
 
 class Later:
@@ -126,7 +117,6 @@ class ACPClient:
         except PermissionError: raise
         except OSError as e: raise ACPStartError(f'{cmd} did not start: {e}') from e
         self._err = []
-        _OPEN.add(self)
         threading.Thread(target=self._pump, daemon=True).start()
         self._err_reader = threading.Thread(target=lambda: self._err.append(self.p.stderr.read()), daemon=True); self._err_reader.start()
 

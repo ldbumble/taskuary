@@ -5963,17 +5963,6 @@ async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: st
     return out
 
 
-@app.post('/api/hooks/claude/safety')
-async def cli_hook_safety(payload: dict, sid: str = '', task: str = ''):
-    """Claude's own permission ask on a session of ours (hooks.safety): his card, and the call waits for his press on the permits' threads."""
-    from . import hooks
-    payload = payload if isinstance(payload, dict) else {}
-    t = hooks._pane(payload, 'claude') or hooks._general(payload, sid, task)
-    full = lambda: {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {
-        'behavior': 'deny', 'message': f'{PARK_MAX} asks of this task already wait for the owner, so this one is refused. Ask again once one is answered.'}}}
-    return await _parked(int(getattr(t, 'task_id', 0) or 0), partial(hooks.safety, payload, sid, task), full)
-
-
 @app.post('/api/hooks/claude/floor')
 def cli_hook_floor(payload: dict, task: int, request: Request):
     """A stranger's session asks, before every tool call, whether the floor allows it (floor.check). An error here is a

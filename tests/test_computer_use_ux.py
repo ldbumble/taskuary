@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import (agents, brainroute, browsergate as bg, browserview, failures, general, hooks, llm, signin, terminal, totp,
+from taskuary import (agents, brainroute, browsergate as bg, browserview, failures, gate, general, hooks, llm, signin, terminal, totp,
                       workerstate as ws)
 from taskuary.store import MemoryStore
 from test_signin import FakeKeyring
@@ -24,6 +24,7 @@ from test_general import connect_cli
 from tests.waiting import until
 
 USER = 'alex@northwind.example'
+HELD = gate.deny(f'{gate.HELD_SAID}: a push')
 
 
 def browser_task(store, title='Pay the Payworth invoice'):
@@ -41,14 +42,14 @@ class TheGeneralAgentsBrowserIsHeld(unittest.TestCase):
         self.pay = {'tool_name': 'Bash', 'tool_input': {'command': 'git push origin main'}, 'session_id': 'claude-conv-1', 'cwd': ''}
 
     def test_its_own_hook_names_it_by_session(self):
-        with mock.patch('taskuary.shellgate.check', return_value={'held': 1}) as check:
-            self.assertEqual(hooks.browser(self.pay, sid=self.sess.sid), {'held': 1})
+        with mock.patch('taskuary.shellgate.check', return_value=HELD) as check:
+            self.assertEqual(hooks.browser(self.pay, sid=self.sess.sid), HELD)
         self.assertEqual(check.call_args.args[1:4], (self.tid, self.sess.sid, 'git push origin main'))
 
     def test_the_user_wide_hook_finds_it_by_its_cli_conversation(self):
         self.sess.cli_sid = 'claude-conv-1'
-        with mock.patch('taskuary.shellgate.check', return_value={'held': 1}) as check:
-            self.assertEqual(hooks.browser(self.pay), {'held': 1})
+        with mock.patch('taskuary.shellgate.check', return_value=HELD) as check:
+            self.assertEqual(hooks.browser(self.pay), HELD)
         self.assertEqual(check.call_args.args[1], self.tid)
 
     def test_its_task_settings_find_it_before_its_first_turn_named_a_conversation(self):
@@ -58,8 +59,8 @@ class TheGeneralAgentsBrowserIsHeld(unittest.TestCase):
         f = Path(hooks.general_settings(self.tid))
         cmd = next(h['hooks'][0]['command'] for h in json.loads(f.read_text(encoding='utf-8'))['hooks']['PreToolUse'] if h['matcher'] == hooks.BROWSER_MATCH)
         self.assertIn(f'{hooks.BROWSER_MARK}?task={self.tid}', cmd)
-        with mock.patch('taskuary.shellgate.check', return_value={'held': 1}) as check:
-            self.assertEqual(hooks.browser(self.pay, task=str(self.tid)), {'held': 1})
+        with mock.patch('taskuary.shellgate.check', return_value=HELD) as check:
+            self.assertEqual(hooks.browser(self.pay, task=str(self.tid)), HELD)
             self.assertEqual(hooks.browser(self.pay, task=str(self.tid + 1)), {})                   # another task's: not this chat
         self.assertEqual(check.call_args.args[1], self.tid)
 

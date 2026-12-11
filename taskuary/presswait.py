@@ -29,6 +29,11 @@ def new(token: str = None) -> str:
     return t
 
 
+def drop(token) -> None:
+    "A token whose card never stood (shellgate.check: the filing was refused): nobody will wait on it or press it - let go."
+    with _LOCK: _W.pop(str(token or ''), None)
+
+
 def live(token) -> bool:
     "Is a call waiting on this token right now?"
     with _LOCK: return bool(token) and bool((_W.get(str(token)) or {}).get('live'))

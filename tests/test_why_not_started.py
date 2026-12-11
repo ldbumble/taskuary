@@ -35,6 +35,16 @@ class WhyNotStartedTests(unittest.TestCase):
         s.update_run(rid, {'Status': 'stopped'}, finished=True)
         self.assertIn('ran on this and stopped', funnel.not_started_why(s, t))
 
+    def test_a_start_held_for_its_code_after_an_earlier_run_never_says_the_agent_asked_to_move(self):
+        """No run asks to move its work any more (wrapup files no such outcome): a task that ran once, then held for where its code is,
+        says what holds it - never that the agent found the work elsewhere and asked."""
+        s = MemoryStore(); t = handed(s)
+        s.add_transcript(t, 'sid-1', 'Looked at the ledger checkout.', agent='coding')
+        funnel.hold_for_repo(s, t)
+        st = funnel.idle_state(s, t)
+        self.assertEqual((st['kind'], st['row']), ('held', 'not started - it needs to know where the code is'))
+        self.assertNotIn('move', st['line'])
+
     def test_triages_own_refusal_to_start_is_quoted_back(self):
         """The first-time-sender gate writes the sentence; a no-reply address never clears it. The page reads it whole,
         led by its state and followed by the one thing to do - no "<agent> did not start:" glued to a fragment."""

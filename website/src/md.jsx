@@ -20,7 +20,7 @@ import { FileView, isPdf } from "./PublishedPages.jsx";
 import { PictureDialog } from "./PictureView.jsx";
 import ViewSpec, { WordsTable } from "./ViewSpec.jsx";
 import { fencedView } from "./viewSpec.js";
-import { useTableFit } from "./tableFit.js";
+import { markNums, useTableFit } from "./tableFit.js";
 import { SkillNames } from "./skillNames.js";
 import { named, skillHref } from "./skillLinks.js";
 export { looksMd };
@@ -195,7 +195,10 @@ export const MdLine = ({ text }) => (
 );
 // ...every table fits by the one rule (tableFit.js): its frame widens, then its font steps down, then it wraps at words, then it scrolls
 // ...ONE TABLE FOR EVERY FILE: a markdown table and a sheet (PublishedPages) keep their columns and scroll in their card by the one rule (tableFit.js)
-export const FitTable = ({ children }) => { const ref = React.useRef(null); useTableFit(ref, [children]); return <div className="tbl" ref={ref}><table>{children}</table></div>; };
+// ...its columns of numbers right-aligned in tabular figures, as a view's are (tableFit.markNums; docs/CARD-DESIGN.md rule 8: a workbook's amounts
+// stood left under their head, 250.5 over 1002)
+export const FitTable = ({ children }) => { const ref = React.useRef(null); useTableFit(ref, [children]);
+  React.useLayoutEffect(() => { const t = ref.current?.querySelector("table"); if (t) markNums(t); }, [children]); return <div className="tbl" ref={ref}><table>{children}</table></div>; };
 // ...IN A TASK'S CHAT, AN AGENT'S TABLE IS DRAWN AS A VIEW'S (ViewSpec.WordsTable): one table, whether it was written or shown
 const MdTable = ({ children }) => { const at = React.useContext(LocalFiles), outside = React.useContext(Outside);
   return at && !outside ? <WordsTable>{children}</WordsTable> : <FitTable>{children}</FitTable>; };

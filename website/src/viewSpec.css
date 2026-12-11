@@ -155,7 +155,7 @@
 .tq-view .tq-view-card.flush:last-child { margin-bottom: calc(-1 * var(--v-pad)); }
 .tq-view .tq-view-grid[data-cols="1"] > .tq-view-el + .tq-view-el, .tq-view .tq-view-kids > .tq-view-el + .tq-view-el {
   border-top: 1px solid var(--d-grid); padding-top: 18px; }
-.tq-view-el > .tq-view-head h4 { font-size: 14px; color: var(--d-ink); }   /* docs/CARD-DESIGN.md rule 3: a block's head is the card's title size */
+.tq-view-el > .tq-view-head h4 { font-size: 14px; color: var(--d-ink); }
 .tq-view .tq-view-tiles { gap: 12px 28px; }
 .tq-view .tq-view-tile { display: flex; flex-flow: row wrap; align-items: baseline; align-content: flex-start; column-gap: 8px; row-gap: 4px; padding: 0; }
 .tq-view .tq-view-tile .lbl, .tq-view .tq-view-tile .note { flex-basis: 100%; font-size: 14px; }
@@ -291,3 +291,7 @@
 .tq-view-answer [data-tq-picks-rows] > .tq-view-button > span[aria-hidden] { color: var(--d-muted); opacity: 1 !important; }
 .tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-contained { min-height: 36px; padding: 6px 12px; font-size: 13px; font-weight: 500; border-radius: 8px; }
 .tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-contained > span[aria-hidden] { color: inherit; }
+/* ...THE VIEW'S TITLE HEADS IT, ITS BLOCKS' HEADS UNDER IT (docs/CARD-DESIGN.md rule 3): the title the card's 14px semibold, a block's 13px
+   semibold in the ink - at 16px a chart's head stood larger than the title of the view it was in (the card gallery, 2026-12-11) */
+.tq-view.tq-turn-frame .tq-view-head h4, .tq-view.tq-turn-frame .tq-view-el > .tq-view-head h4 { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.tq-view.tq-turn-frame .tq-view-head p { font-size: 12.5px; }

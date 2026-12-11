@@ -206,11 +206,16 @@ export function Preview({ page }) {
 const TextWait = ({ said = "" }) => <div className="tq-published-textview" data-tq-natural="" data-tq-text-wait="" aria-busy={!said}>
   <pre className="tq-published-text">{said || <CircularProgress size={12} />}{"\n ".repeat(FOLD_LINES - 1)}</pre>
   <Button size="small" data-tq-text-fold="" disabled tabIndex={-1} aria-hidden="true" style={{ visibility: "hidden" }}>Show all</Button></div>;
+// ...A DIFF READS AS ONE (docs/CARD-DESIGN.md rule 8): a unified diff's shape - its "--- a/" and "+++ b/" heads, or git's - read off its structure,
+// each added line tinted, each taken out tinted, each hunk's head quiet; the same lines at the same height, only their colour
+const isDiff = (t) => /^(diff --git |--- \S.*\n\+\+\+ \S)/.test(String(t || ""));
+const diffLines = (t) => String(t).split("\n").map((l, i, all) => <React.Fragment key={i}>
+  <span className={/^\+(?!\+\+ )/.test(l) ? "add" : /^-(?!-- )/.test(l) ? "del" : /^@@/.test(l) ? "hunk" : undefined}>{l}</span>{i < all.length - 1 ? "\n" : ""}</React.Fragment>);
 // ...`held`: its words were read after its frame was drawn - it stands in the room its wait held (TextWait), however few its lines
 export function TextView({ body, held = false }) {
   const [all, setAll] = useState(false), cut = folded(body) !== body, shown = all ? body.slice(0, 200000) : folded(body);
   return <div className="tq-published-textview" data-tq-natural="" data-tq-text-view={all || !cut ? "open" : "folded"}>
-    <pre className="tq-published-text" style={held ? { minHeight: FOLD_LINES * 18 } : undefined}>{shown}{shown.length < body.length && "\n…"}</pre>
+    <pre className="tq-published-text" style={held ? { minHeight: FOLD_LINES * 18 } : undefined}>{isDiff(body) ? diffLines(shown) : shown}{shown.length < body.length && "\n…"}</pre>
     {cut ? <Button size="small" data-tq-text-fold="" aria-expanded={all} onClick={() => setAll((x) => !x)}>
       {all ? "Show less" : `Show all ${lineCount(body)} lines`}</Button>
       : held && <Button size="small" data-tq-text-fold="" disabled tabIndex={-1} aria-hidden="true" style={{ visibility: "hidden" }}>Show all</Button>}</div>;

@@ -20,78 +20,80 @@ I read these sources for this standard on 2026-12-11:
 ## The ten rules
 
 1. **One frame, one voice.** Every card is the same surface:
-   - frame: `--tq-frame-bg`, a 1px `BORDER` hairline, 12px corners and the one soft shadow
-   - padding: 12px top and bottom, 14px at the sides
+   - frame: `.tq-turn-frame`, with `--tq-frame-bg`, a 1px `BORDER` hairline, 12px corners and the one soft shadow
+   - padding: `.tq-card-pad`, 12px top and bottom, 16px at the sides
    - head: one title line
    - body: content
    - foot: the press row
 
-   No card kind gets a frame of its own, and no card is drawn inside a second bordered box.
-2. **A 4px grid.** Use only 4, 8, 12, 16 and 24px for gaps and padding. Inside a card the steps are:
-   - 4px within a group, such as a label and its value
-   - 8px between rows of one group
-   - 12px between head, body and foot
+   No card kind draws a frame of its own. A card inside a card (a row of a bulk card opened to review, a tab of a set) lies flat: no second border, only a rule at its side.
+2. **A 4px grid.** Use only 4, 8, 12, 16 and 24px for gaps and padding:
+   - 4px within a group (a label and its value, a question and its first choice)
+   - 8px between rows of one group and between buttons
+   - 12px between head, body and foot, and between questions
+3. **One title, one body, one label.**
 
-   Never 6, 10 or 14 inside a card, except the frame's own 14px sides.
-3. **Four type sizes, three weights.** Plex is loaded at 400, 500 and 600 only. A 700 is smeared by the browser, so it is never asked for.
+   | role | size | weight | colour | where |
+   |---|---|---|---|---|
+   | title | 14px / 1.35 | 600 | INK | `.tq-card-title`: every card's head, a file's name, a view's title and its blocks' heads |
+   | body | 13px / 1.5 | 400 | INK | |
+   | label, lead, meta | 12px | 500 | FAINT for a label; DIM for a lead line that must be read | |
+   | fine print | 11.5px | | FAINT | only for a count, a time or a fold press |
 
-   | role | size | weight | colour |
-   |---|---|---|---|
-   | title | 14px | 600 | INK |
-   | body | 13px / 1.5 | 400 | INK |
-   | label, meta | 12px | 500 | FAINT, or DIM where it must be read |
-   | fine print | 11.5px | 400 | FAINT; only for a count, a time or a fold press |
-
-   Code is 12px Plex Mono. Use sentence case throughout: no capitals, no letter-spacing.
+   Code is 12px Plex Mono. Use sentence case throughout: no capitals, no letter-spacing ("Cc", never "CC").
 4. **Colour carries a role, never decoration.**
    - Text: three greys, INK > DIM > FAINT.
-   - One accent (slate) for the one press and for links.
-   - Oxblood only for a failure or a destructive no.
-   - Green only for a done tick.
+   - One accent (slate) for the one filled press, links, focus and a picked choice.
+   - Oxblood only for a failure.
+   - Green only for a thing that went (the ✓ mark).
 
-   Every state says a word as well as a colour. Body text contrast is at least 4.5:1. Borders that mark a control are at least 3:1 against the card, or the control also carries a label that says it is one.
+   A lead line is never green. A no is never red. Text is at least 4.5:1 against its surface.
 5. **One filled button per card.**
-   - The filled button is the press, named by what it does: Send, Post to LinkedIn, Delete 3 files.
-   - Other presses are outlined.
-   - Dismiss is a text button.
-   - A no in red is a red text button.
+   - The filled button is the press, named by what it does: Send, Post to LinkedIn, Send 3 emails.
+   - Other acts are outlined.
+   - A no (Dismiss, Don't send, Discard) is a quiet text button in DIM ink that darkens under the pointer.
 
-   Buttons sit at the card's left in reading order, primary first. Every button is 32px tall (WCAG target size 24px, plus room) and keeps its label on one line.
-6. **Constrained or free answers look different.**
-   - **Choices** are full-width option rows, one per line. Each row has a radio or check glyph at its left edge and its number. The whole row is the hit target and is at least 32px tall. Picked, the row is filled with the accent and the glyph is checked.
-   - **Free words** go in the one prompt box. It sits under a label that says *"Your answer"*, so a box never stands unexplained.
-   - Once settled:
-     - every option stays, greyed, and the chosen one keeps its glyph and a ✓
-     - a free answer is shown as his words in body ink, under the question
-6a. **A question is a question.** The question line is 13px/600 INK, with 4px to its first option. Questions on one card are separated by 12px. No option is preselected, because a default would be a guess entered as his answer.
+   Primary sits first, at the card's left edge. A button keeps its label on one line.
+6. **A choice is a row to press; a free answer says where it goes.**
+   - **Choices:** an agent's choices are full-width rows, one per line, numbered (`Artifact.Picks`; a view's choice is drawn the same).
+     - Each row is 36px tall: INK text on the card, a hairline edge, the accent edge under the pointer.
+     - A click on a choice is the answer. No radio and no separate submit is drawn where none exists.
+   - **No choices:** a question with no choices says under it, in DIM, *"Type your answer in the message box below"*. The card never draws a box of its own that is not one.
+   - **Settled:**
+     - Every row stays in place, greyed.
+     - The one he took stays readable: INK on the inset, with a green ✓.
+     - A free question keeps its line: his answer, *"Your answer is your message below"*, or *"No answer"*.
+   - No choice is preselected.
 7. **An email reads like a mail client's preview.**
-   - Header rows sit in a two-column grid: labels (To, Cc, Subject) right-aligned in FAINT 12px; values in INK 13px.
-   - A hairline divides the header from the body.
-   - The body is 13px/1.5 and wraps at its words, never sideways.
-   - Attachments are chips: name and size.
-   - Editable fields look exactly like the read ones. The only differences are a dashed underline on hover or focus, and the caret.
+   - The labels To, Cc, Bcc and Subject stand in one column (`.tq-head-col`, 4.5em), so their values start at one edge.
+   - The address is bold INK, with Change beside it.
+   - The body is in the one draft box.
+   - Attachments are chips (name and size).
+   - Sent, the same rows greyed and the words still readable in DIM.
 8. **Data is set for reading numbers.**
-   - Numbers use tabular figures and are right-aligned under right-aligned headers.
-   - Headers are 12px/500 DIM in sentence case.
-   - Rows are separated by hairlines, not stripes.
-   - JSON is shown as a key and value grid, with monospace only for raw values. Deep levels are folded.
-   - A chart has explicit dimensions, so nothing moves while it draws.
+   - Numbers use tabular figures and are right-aligned under right-aligned heads.
+   - Heads are in sentence case.
+   - Rows are separated by hairlines.
+   - A view's blocks lie flat in its one frame.
+   - A chart has its room before it draws.
 9. **States, each with a word.**
 
    | state | what the press row shows |
    |---|---|
-   | **waiting** | full contrast; the one press lit |
-   | **working** | a spinner and "Sending…", in the place of the press row |
-   | **done** | every press it had, greyed; the one taken drawn pressed with a ✓ and its word; where it went |
-   | **failed** | the presses still live; one oxblood line saying why; Why opens the whole reason |
-   | **set aside** | every option greyed in place; one line saying why |
+   | **waiting** | the press lit |
+   | **working** | its label with "…" and a spinner |
+   | **done** | every button it waited with, greyed in place (never removed: the owner, 2026-12-04), and beside them the one mark of what came of it ("✓ Sent"), where it went |
+   | **failed** | the presses still live, and the reason in one oxblood line beside them, with Why opening the whole reason |
+   | **set aside** | greyed in place, with the reason as its mark |
 
-   A card never changes its size or its rows between these states (`test/cardBox.test.mjs`).
+   A row caught mid-press is never what a settled card keeps.
+
+   A card never changes its rows or its size between these states (`test/cardBox.test.mjs`).
 10. **Focus is visible, and nothing moves by itself.**
-    - Focus is a 2px accent ring with 2px offset, on `:focus-visible` only.
-    - Transitions are 100–200ms, on colour, opacity and transform only, and none under `prefers-reduced-motion`.
-    - No entrance animation and no hover lift.
-    - A card is never re-laid out after its first paint. Media and charts are sized before they load.
+    - Focus is a 2px accent ring (`FOCUS_RING`).
+    - Transitions are 100–200ms, on colour and border only.
+    - No hover lift.
+    - Every room a later state needs (a bar, a result mark) is there from the first paint: an empty bar's track and "0 of 3", never a blank band.
 
 ## Anatomy, top to bottom
 
@@ -103,9 +105,9 @@ I read these sources for this standard on 2026-12-11:
 │ To      Erin Blake <erin@northwind.example>         │  fields: 12px labels, 13px values
 │ Subject The ledger portal is live Monday           │
 │ ───────────────────────────────────────────────── │  hairline
-│ Body text, 13/1.5 ...                              │
+│ ┌ the draft box: body 13/1.5 ───────────────────┐  │
 │                                                    │  12px
-│ [ Send ]  ( Edit to )  Dismiss      one-line note  │  press row, 32px buttons, 8px gaps
+│ [ Send ]  ( Edit to )  Dismiss      one-line note  │  press row: filled, outlined, quiet text
 └──────────────────────────────────────────────────┘
 ```
 

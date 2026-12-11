@@ -9,8 +9,8 @@
 .tq-published-name:not(:disabled):hover b { text-decoration: underline; text-underline-offset: 2px; }
 .tq-published-name span { color: var(--tq-muted, #8a8d86); font-size: 12px; }
 .tq-published-frame { display: block; width: 100%; height: min(70vh, 640px); border: 0; border-top: 1px solid var(--tq-border, #e3ddd2); background: var(--tq-panel, #fff); }
-.tq-published-md { border-top: 1px solid var(--tq-border, #e3ddd2); padding: 10px 14px; max-height: min(70vh, 640px); overflow: auto; font-size: 13px; }
-.tq-published-note { border-top: 1px solid var(--tq-border, #e3ddd2); padding: 10px 14px; color: var(--tq-muted, #8a8d86); font-size: 12px; }
+.tq-published-md { border-top: 1px solid var(--tq-border, #e3ddd2); padding: 12px 16px; max-height: min(70vh, 640px); overflow: auto; font-size: 13px; }
+.tq-published-note { border-top: 1px solid var(--tq-border, #e3ddd2); padding: 12px 16px; color: var(--tq-muted, #8a8d86); font-size: 12px; }
 /* what a chat SHOWED (the show tool): a picture at its own size up to the column, a CSV as a table that scrolls */
 .tq-published-picture { border-top: 1px solid var(--tq-border, #e3ddd2); padding: 8px; background: var(--tq-panel, #fff); text-align: center; }
 .tq-published-picture img { max-width: 100%; max-height: min(70vh, 640px); height: auto; }
@@ -31,7 +31,7 @@
 .tq-aui-agent-body .tq-published { margin: 8px 0 2px; }
 /* a file the agent made for the task (taskOutputs.js): a workbook's sheets as tabs over the table, plain text as itself */
 .tq-published-file { cursor: default; }
-.tq-published-tabs { display: flex; gap: 2px; padding: 6px 10px 0; border-top: 1px solid var(--tq-border, #e3ddd2); overflow-x: auto; background: var(--tq-panel, #faf8f4); }
+.tq-published-tabs { display: flex; gap: 2px; padding: 6px 12px 0; border-top: 1px solid var(--tq-border, #e3ddd2); overflow-x: auto; background: var(--tq-panel, #faf8f4); }
 .tq-published-tabs button { border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: none; padding: 4px 10px; font: inherit; font-size: 11.5px; color: var(--tq-muted, #8a8d86); cursor: pointer; white-space: nowrap; }
 .tq-published-tabs button.on { background: var(--tq-panel, #fff); border-color: var(--tq-border, #e3ddd2); color: var(--tq-secondary, #4d514b); font-weight: 600; }
 .tq-published-tabs + .tq-published-table { border-top: 0; }
@@ -51,9 +51,9 @@
 .tq-published[data-tq-turn-files] .tq-published-picture:not([data-tq-natural]) { display: flex; align-items: center; justify-content: center; }
 .tq-published[data-tq-turn-files] .tq-published-picture:not([data-tq-natural]) img { max-height: 100% !important; max-width: 100%; object-fit: contain; }
 .tq-published[data-tq-turn-files] .tq-published-picture[data-tq-natural] img { display: inline-block; vertical-align: top; max-width: 100%; }
-.tq-published-text { margin: 0; border-top: 1px solid var(--tq-border, #e3ddd2); padding: 10px 14px; max-height: min(70vh, 640px); overflow: auto; font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tq-published-text { margin: 0; border-top: 1px solid var(--tq-border, #e3ddd2); padding: 12px 16px; max-height: min(70vh, 640px); overflow: auto; font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* ...a text file's box is its lines (PublishedPages TextView): the fold right under them, no fixed body; its wait holds the folded lines' room */
-.tq-published-textview > [data-tq-text-fold] { margin: 0 8px 6px; }
+.tq-published-textview > [data-tq-text-fold] { margin: 0 11px 8px; }   /* ...its label on the 16px edge: the text button pads it 5px */
 /* an agent's files, each thing once (PublishedPages deliver): its earlier versions and the rest of a long list fold */
 .tq-published .tq-published { margin: 0; }
 .tq-published-more { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 11.5px; color: var(--tq-muted, #8a8d86); cursor: pointer; text-align: left; }
@@ -64,3 +64,11 @@
 .tq-file-view .tq-published-row { gap: 4px; }
 .tq-file-view .tq-published-name { min-width: 0; flex: 1 1 120px; }
 .tq-file-view .tq-published-name b, .tq-file-view .tq-published-name span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ...EVERY BODY OF A FILE'S CARD STARTS AT ITS NAME'S EDGE (docs/CARD-DESIGN.md rules 1-2): a text, a note, a page of words and a table's first and
+   last columns 16px in, as the head's name is - they stood at 10 and 14 under a name at 10 */
+.tq-published-table :is(th, td):first-child { padding-left: 16px; }
+.tq-published-table :is(th, td):last-child { padding-right: 16px; }
+.tq-published-text :is(.add, .del) { display: inline-block; box-sizing: content-box; min-width: 100%; margin: 0 -16px; padding: 0 16px; vertical-align: top; }
+.tq-published-text .add { background: var(--tq-added, rgba(111, 158, 110, 0.16)); }
+.tq-published-text .del { background: rgba(180, 73, 90, 0.10); }
+.tq-published-text .hunk { color: var(--tq-muted, #8a8d86); }

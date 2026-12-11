@@ -62,3 +62,21 @@ def test_a_message_that_is_gone_says_so_once_and_never_as_cant_find(s):
     assert out['item'] is None and "can't find" not in out['say'] and 'older than what I keep' not in out['say']
     railwalk.open(s, 'msg:987654')
     assert sum(out['say'] in (l.get('text') or l.get('content') or '') for l in chat(s)) == 1
+
+
+def test_a_closed_hit_says_where_the_rail_brings_it_back_and_the_pick_builds_no_rail(s, monkeypatch):
+    """THE SEARCH PICK OPENS AS A ROW CLICK DOES (the owner, 2026-12-11: "when you search and load task from search it takes a long time still to
+    load the task and for it to show up on the rail"). A closed task picked comes back onto the rail (funnel.bring_back): its open built the
+    whole rail twice for it, and the page, knowing no arrival for it, drew its row at the foot of Tasks to jump when the rail read landed. The
+    hit says the arrival the rail places it by, and the pick answers off the rail already known - the rail read after it holds the same row."""
+    shapes(s)
+    shut = next(t['TaskId'] for t in s.list_tasks('done'))
+    funnel.pile(s)                                                     # ...the rail as the page drew it
+    hit = next(h for h in search.everything(s, 'badge reprint')['hits'] if h.get('tid') == shut)
+    assert hit['arrived_at'], 'a closed hit says when it arrived'
+    builds, real = [], funnel.build
+    monkeypatch.setattr(funnel, 'build', lambda *a, **k: (k.get('keys') or builds.append(1), real(*a, **k))[1])
+    out = railwalk.open(s, f'task:{shut}', back=True)
+    assert out['item']['tid'] == shut and not builds, f'the pick built the whole rail {len(builds)} times'
+    row = next(r for r in funnel.pile(s)['items'] if r.get('tid') == shut)
+    assert row.get('brought') and row['arrived_at'] == hit['arrived_at'] == out['item']['arrived_at'], 'the hit, the answer and the rail: one place'

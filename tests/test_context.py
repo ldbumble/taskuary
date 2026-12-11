@@ -66,6 +66,22 @@ class PastWorkTests(unittest.TestCase):
         self.assertIsNone(context.write(s, tid))
 
 
+# A NEW TASK'S FIRST TURN READS THE CALENDAR THE CLOCK KEPT (the replay, 2026-12-11): the agent's read (build, for_prompt) went to every
+# connected calendar twice - three weeks for the sender's dossier, today for the owner's day - 2.5 s of a 3.2 s wait before its CLI opened
+def test_the_agents_read_of_the_calendar_is_what_is_kept_never_a_call_out():
+    from taskuary import calendar as cal
+    s = _store(); s.set_setting('calendar_enabled', '1', 't'); s.set_setting('owner_email', 'owner@vendor.com', 't')     # a colleague, not a stranger
+    tid = s.create_task({'Title': 'Renewal terms', 'Kind': 'general'}, 't')
+    _mail(s, DANA, 'Renewal terms', 'Can we go over the renewal?', days=0, tid=tid)
+    day = datetime.now().strftime('%Y-%m-%d')
+    ev = {'start': f'{day} 23:00', 'end': f'{day} 23:30', 'subject': 'Renewal review', 'who': [DANA], 'organizer': ME, 'all_day': False}
+    cal._AROUND.update(at=1.0, data=[ev]); cal._TODAY.update(at=1.0, day=day, data={'date': day, 'events': [ev]})
+    with mock.patch.object(cal, 'agenda', side_effect=AssertionError('a calendar read in front of the turn')) as live:
+        text = context.build(s, tid, general=True)
+    live.assert_not_called()
+    assert 'CALENDAR, a week back and two ahead' in text and "## Today's meetings" in text and text.count('Renewal review') == 2
+
+
 # WHAT IS ALREADY KNOWN LEADS THE BRIEF (the owner, 2026-11-16: "It should know to look in [the app] without spending a bunch of tokens"). The live
 # shape: a colleague nobody has written to before asks about one user's record in an internal app; the Hub holds notes on that app among
 # better-voted ones on other things, closed tasks from OTHER senders settled the same kind of case in its repository, and semantic search is

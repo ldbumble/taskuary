@@ -1873,23 +1873,20 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         tool(self.tid, 'ask_owner', withdraw=True)
         self.assertFalse(tool(self.tid, 'ask_owner', question='Which plan?')[1], 'the old one-question call still asks')
 
-    def test_a_choice_too_long_for_the_card_is_no_card_and_his_pick_reaches_the_agent_whole(self):
+    def test_a_long_choice_is_its_card_whole_and_his_pick_reaches_the_agent_whole(self):
         """The real-AI walk, 2026-12-08: a choice was cut at 80 characters mid-word ("...and build the table fro") on the card, and his pick of it
-        reached the agent cut. Over its length, nothing is raised and the agent is answered the exact limit (locked rule 1); within it, his pick
-        is the whole choice, as written."""
+        reached the agent cut. A long question or choice is neither cut nor refused (audit-in-the-way, deletion 4): the card holds it whole and
+        wraps it, his pick is the whole choice, and the schema the call is made from sets no length."""
         from taskuary import proposals
-        q = 'Payworth has no email draft on this task. How should I go on?'
+        q = 'Payworth has no email draft on this task. How should I go on? ' + 'Say which of the two suits the renewal best. ' * 8
         long_ = 'Redraft the renewal email to vendor.example for Payworth, and build the table from the sheet'
-        said, err = tool(self.tid, 'ask_owner', questions=[{'question': q, 'choices': ['Leave it', long_]}])
-        self.assertTrue(err, said); self.assertIn(f'is {len(long_)} characters', said); self.assertIn(f'at most {proposals.PICK_MAX}', said)
-        self.assertEqual(proposals.asks_waiting(self.s, self.tid), [], 'no card with a cut choice')
-        self.assertTrue(tool(self.tid, 'ask_owner', questions=[{'question': 'x' * (proposals.QUESTION_MAX + 1), 'choices': ['Yes']}])[1], 'nor a cut question')
-        fits = long_[:proposals.PICK_MAX].rstrip()
-        self.assertFalse(tool(self.tid, 'ask_owner', questions=[{'question': q, 'choices': ['Leave it', fits]}])[1])
+        said, err = tool(self.tid, 'ask_owner', questions=[{'question': q, 'choices': ['Leave it', long_], 'recommend': long_}])
+        self.assertFalse(err, said)
         [rv] = proposals.asks_waiting(self.s, self.tid)
-        self.assertEqual(proposals.answers_of(json.loads(rv['DraftText']), {'answers': [fits]}), [fits])
-        limit = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['choices']['items']
-        self.assertEqual(limit.get('maxLength'), proposals.PICK_MAX, 'the limit is in the schema the call is made from')
+        self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': ' '.join(q.split()), 'choices': [long_, 'Leave it']}])
+        self.assertEqual(proposals.answers_of(json.loads(rv['DraftText']), {'answers': [long_]}), [long_])
+        limit = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']
+        self.assertNotIn('maxLength', limit['question']); self.assertNotIn('maxLength', limit['choices']['items'])
 
     def test_a_choice_for_his_own_words_is_its_card_and_his_pick_alone_answers_nothing(self):
         """His coding task, 2026-11-30: he picked "Change something first" on the agent's card, and the agent was told just that - it had to ask

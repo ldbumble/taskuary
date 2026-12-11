@@ -17,7 +17,7 @@ import contextlib, contextvars, json, re, threading, time
 from pathlib import Path
 from loguru import logger
 
-from .proposals import NETWORKS, PICK_MAX, QUESTION_MAX
+from .proposals import NETWORKS
 # propose's `kind`: what his press does (_review), said in ONE registry, proposekinds.json, that the page's step line reads too: kind ->
 # (what his press does, the fields the guide tells of it). The tool's description and the guide are written from it (said_kinds, kinds_guide)
 KINDS = {k: (v['said'], v.get('guide', '')) for k, v in json.loads((Path(__file__).parent / 'proposekinds.json').read_text(encoding='utf-8'))['kinds'].items()}
@@ -166,8 +166,8 @@ TOOLS = {
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest.",
-                  _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string', 'maxLength': QUESTION_MAX}, 'choices': {
-                      'type': 'array', 'items': {'type': 'string', 'maxLength': PICK_MAX}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
+                  _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string'}, 'choices': {
+                      'type': 'array', 'items': {'type': 'string'}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
                                                                                               'other': {'type': 'string', 'description':
                       'a choice that opens a box: his words there are his answer'},

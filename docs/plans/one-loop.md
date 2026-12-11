@@ -120,3 +120,12 @@ shared state under xdist, as on integrate). Website npm test 2143/2143.
 3. presspolicy: the shadowed duplicate 'pay' row deleted, the PRESS row of 12-11 kept. browserview.left_on_signin kept: tests/contract/test_agent_job_contract.py calls it (locked).
 4. card_invariants[47] I8: a restart ended the session under a line kept behind a turn, and say_line's fresh session took it under a card that still waited. Now a kept line stays by the box while a card waits (general.say_line). [47]: 3/12 red under load before, 12/12 under load and 10/10 serial after.
 Gates at each push: contract, LOCK, card_invariants, presses_count_statements green (a random seed or the rail count red under -n 4 load at times, green alone). No bound raised; tests/contract and LOCK untouched.
+## Release prep (2026-12-11)
+`57d6433` origin/bulk-dismiss merged --no-ff, clean; gates (contract, LOCK, bulk card) 1121 passed, npm 2144/2144; bundle rebuilt `201f082`->rebased.
+1 test_load_reads_once first-screen - CODE `d0a6f05`: the dock's creation (since 21942db at /api/concierge) emptied the pile and its id setting dropped every kept card; a dirty-row write leaves the pile to _moved, the dock id is pile-blind. 156 -> under 70.
+2 test_agent_sends_are_proposals final-post - CODE `a5b7b48`: _promote (64f4494) drew the next kept card over a step waiting on the card he pressed; that card now holds the line.
+3 test_chatlog status-with-card - TEST ported `b041d65`: a card no call waits at is drawn by the filing's pass (advance_soon); writing it at raise reddened the invariants (98f78c4/5c2bcf5).
+4 test_ideas_triage same-failure - TEST ported `79b0d98`: pinned the repeat veto 4f986d5 removed (owner 12-10); a repeat reaches its agent.
+5 test_wabridge restart-port - TEST ported `b3d91bf`: since two-homes a bare node bridge is any home's; the test now gives this home's launch record.
+6 test_agent_ticks failed-act - CODE `e58d9dd`: a merge had restored the untick 29acb8d deleted; re-applied.
+xdist: full suite -n 4 on e58d9dd: 17,978 passed, 1 failed (acp_inputs codex-continue-sheet, a 40 s wait under load, green alone); shell_gate x10, presspolicy, finished_agent_one_state passed - no isolation change made, none reproduced.

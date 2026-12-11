@@ -215,6 +215,15 @@ def open_turn(store, tid: int):
     return None if after else t
 
 
+_ANSWERS, _ANSWERS_LOCK = {}, threading.Lock()
+def answer(iid, words: str) -> None:
+    "Taskuary's own answer to the tool call `iid` (gate._no), kept for its step's row (step) - the newest 500."
+    with _ANSWERS_LOCK:
+        _ANSWERS.pop(str(iid), None); _ANSWERS[str(iid)] = str(words)
+        while len(_ANSWERS) > 500: _ANSWERS.pop(next(iter(_ANSWERS)))
+def answer_of(iid) -> str | None: return _ANSWERS.get(str(iid))
+
+
 def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: bool = False) -> int:
     """One tool, thought or said item of the turn at work, merged in place by its `ref` (a tool call updated as it runs). If his line, a
     message or a press was appended after that turn began, the rest of the turn is a NEW turn row under it ({cont: the turn it goes on from})
@@ -222,6 +231,12 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
     `turns`: the row is the turn's that last updated it (a plan) - updated after his line, it is drawn anew below it, the old one left as it stood."""
     key = f's:{sid}:{ref}'
     step = with_stat(step)
+    # ...A CALL TASKUARY ANSWERED ITSELF (gate._no: his press did it, or its own refusal) reads that answer, never its CLI's bare "failed"
+    if step.get('k') == 'tool' and step.get('status') == 'failed' and (w := answer_of(step.get('id') or ref) or answer_of(ref.partition('.')[2])):
+        from .gate import press_state
+        from .say import step_why
+        st = press_state(w) or 'failed'
+        step, state = {**step, 'output': w, 'out': None, 'status': st, 'why': step_why(w) if st == 'failed' else None}, st
     # ...A CALL HIS PRESS DID reads as his press went (gate.press_did): its CLI flags Taskuary's answer an error, never the act
     if step.get('k') == 'tool' and step.get('status') == 'failed':
         from .gate import press_state

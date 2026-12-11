@@ -744,7 +744,6 @@ def parse_decision(text: str) -> tuple[str, dict | None]:
     # done" called close with ref TQ-0004 and the ref was thrown away (2026-11-02)
     if (on := str(p.get('on') or p.get('ref') or '').strip()): d['on'] = on
     if p.get('new') is True or str(p.get('new')).lower() == 'true': d['new'] = True  # a job of its own, not the item's hand-off
-    if _yes(p.get('correction')): d['correction'] = True                          # the model read the turn as a correction (moves_on)
     if verb in ('next', 'remember') and str(p.get('section') or '').strip(): d['section'] = str(p['section']).strip()[:40]   # a rail heading (rail_section); a memory's place
     return text[:m.start()].strip(), d
 
@@ -781,19 +780,6 @@ def handoff_verb(store, verb):
     off and ended "I can't" (the real-model check, 2026-11-27) - the turn that ends there with nothing done is the general agent's."""
     from .toolcatalog import CODING_ONLY
     return 'regular_agent' if verb in CODING_ONLY and store is not None and not _coding(store) else verb
-
-
-# A CORRECTION LEAVES THE ITEM WHERE IT STANDS (the real-model check, 2026-11-27): "that's wrong - I already sent Marcus the answer" closed
-# the task with a note once COUNSEL no longer said so. The model marks a correction (params.correction) as it reads any decision; a put-down
-# or Next on that turn is refused here and the model is told what is open to it instead - never a word list
-MOVES_ON = ('close', 'close_note', 'next', 'task.complete', 'item.settle')
-UNMOVED = 'Nothing was put down - it stays where it was.'
-
-def moves_on(decision: dict | None, call: dict | None, marked: bool = False) -> str:
-    """The put-down or Next a correction asked for ('' when none): on a turn the model marked a correction, or any once `marked` (its retry)."""
-    if decision and (marked or decision.get('correction')) and decision.get('verb') in MOVES_ON: return decision['verb']
-    if call and (marked or _yes((call.get('params') or {}).get('correction'))) and call.get('kind') in MOVES_ON: return call['kind']
-    return ''
 
 
 def no_agent(store) -> str:
@@ -6100,14 +6086,6 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
         logger.warning(f'concierge: the model pass failed - {e}'); failed = e
     if cancel is not None and cancel.is_set(): raise Stopped('stopped by the owner')
     if isinstance(failed, TurnOut): call = None          # ...the time is up: no look-up is run again for a question nobody will be asked
-    if not failed and (what := moves_on(decision, call)):
-        try: raw = _view_lines(str(llm(system, f"{table}\n\n{OWNER_SAYS}{text}\nYou called {what}. {shipped.prompt('concierge-corrected', what=what)}",
-                                       max_tokens=MAX_TOKENS) or '').strip())
-        except Exception as e: logger.warning(f'concierge: the pass after a refused put-down failed - {e}'); raw = ''
-        raw, call = parse_call(raw); raw, decision = parse_decision(raw); reply, options = parse_options(raw)
-        if moves_on(decision, None, marked=True): decision = None
-        if moves_on(None, call, marked=True): call = None
-        if not (reply or call or decision): reply = UNMOVED
     # A TURN THAT ASKED FOR CODING WORK WITH NO CODING HERE ENDS ON SEND TO AGENT, never on "I can't" (handoff_verb): it read a coding-only
     # look-up and stopped there with words alone - the owner's words are the general agent's brief
     if coded and not (failed or call or decision or options): decision, reply = {'verb': 'coding_agent', 'text': text, **({} if item else {'new': True})}, ''

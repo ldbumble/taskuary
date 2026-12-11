@@ -164,6 +164,16 @@ class Holding(unittest.TestCase):
         th.join(5)
         self.assertEqual(heard[0][0], presswait.APPROVED, 'the call goes on, in the wall')
 
+    def test_a_card_that_could_not_be_filed_leaves_no_wait_behind(self):
+        "proposals.queue refused the card: the call is refused at once, and the token made for its wait is let go with it - no wait for nobody."
+        from taskuary import presswait
+        made, new = [], presswait.new
+        with mock.patch('taskuary.shellgate.os.path.isdir', side_effect=self.held_dir), mock.patch.object(proposals, 'queue', return_value=None), \
+             mock.patch.object(presswait, 'new', lambda *a: made.append(new(*a)) or made[-1]):
+            out = sg.check(self.s, self.tid, 'run1', 'git push --force origin fix-export:main', 'Bash', r'C:\work\ledger', waits=True)
+        self.assertIn('no card could stand for it', json.dumps(out)); self.assertNotIn('wait', out)
+        self.assertEqual(len(made), 1); self.assertFalse(presswait.live(made[0])); self.assertNotIn(made[0], presswait._W)
+
     def test_a_push_is_refused_and_put_on_the_task_once(self):
         d = self.held()['hookSpecificOutput']
         self.assertEqual((d['hookEventName'], d['permissionDecision']), ('PreToolUse', 'deny'))

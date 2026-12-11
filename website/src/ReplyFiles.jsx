@@ -13,7 +13,7 @@ import { label, hint } from "./buttons.js";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import api from "./api.js";
-import { ALERT_INK, DIM } from "./theme.jsx";
+import { ALERT_INK, DIM, FAINT } from "./theme.jsx";
 import { sizeText } from "./replyFiles.js";
 import { useVerbs } from "./actionRow.js";
 import { FileDialog } from "./PublishedPages.jsx";
@@ -78,7 +78,8 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
           <AttachChip key={f.name} name={f.name} note={sizeText(f.size)} title={`Open ${f.name}`} onClick={() => setViewing(asViewed(reviewId, f))}
             onRemove={disabled || busy === f.name ? null : () => drop(f.name)} data-tq-reply-file={f.name} />
         ))}</AttachRow>}
-        {over ? null : mail ? (
+        {/* ...once it went with none, that room says so - held blank, it read as a gap in the card (the design judge, 2026-12-11) */}
+        {over ? (!files.length && mail ? <Typography data-tq-no-files="" sx={{ fontSize: 12, color: FAINT }}>No files attached</Typography> : null) : mail ? (
           <Button size="small" onClick={() => pick.current?.click()} disabled={disabled || busy === "adding"}
             startIcon={busy === "adding" ? <CircularProgress size={11} /> : <AttachFileIcon sx={{ fontSize: 14 }} />}
             sx={{ color: DIM, textTransform: "none", fontSize: 11.5 }}>

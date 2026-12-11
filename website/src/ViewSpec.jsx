@@ -260,8 +260,9 @@ function Answer({ id, asked, options, pickOf = (o) => ({ value: o }), one }) {
       onClick={() => press(o)}>{one ? o : <><span aria-hidden="true" style={{ minWidth: "1.6em", opacity: 0.75 }}>{i + 1}.</span>{o}</>}</Button>)}</div>
     {/* ...ITS LINE IS THERE FROM THE FIRST FRAME (the owner, 2026-12-03: nothing drawn changes size): his pick, or why it did not go, said in it
         - drawn again, his pick read back a beat later fills the line it held, never one that grows under the buttons */}
-    <div className={err ? "tq-view-err" : "tq-view-said"} role={err ? "alert" : "status"} data-tq-view-said="" style={picked == null && !err ? { visibility: "hidden" } : undefined}>
-      {err || (picked != null ? `${one ? "You answered" : "You picked"}: ${picked}` : "You picked")}</div>
+    {/* ...and while it waits that line says what a pick does - held unseen, it stood as 44 px of nothing under the options (the design judge, 2026-12-11) */}
+    <div className={err ? "tq-view-err" : "tq-view-said"} role={err ? "alert" : "status"} data-tq-view-said="" style={picked == null && !err && !answer ? { visibility: "hidden" } : undefined}>
+      {err || (picked != null ? `${one ? "You answered" : "You picked"}: ${picked}` : answer ? `Your ${one ? "answer" : "pick"} goes to the agent` : "You picked")}</div>
   </div>;
 }
 

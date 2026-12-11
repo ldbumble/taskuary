@@ -1436,7 +1436,9 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
     catch (e) { setErr(e?.response?.data?.detail || "could not change who it goes to"); }
   };
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, flexWrap: "wrap", minWidth: 0 }}>
+    // ...ONE LINE AT ANY WIDTH WHILE IT READS (the design judge, 2026-12-11: at phone width Change fell to a line of its own under the address):
+    // the address gives way with "…", whole on hover, and Change stays beside it; the picker and its words wrap as before
+    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, flexWrap: open || needs || err ? "wrap" : "nowrap", minWidth: 0 }}>
       <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>To</Typography>
       {open ? (
         <ContactPicker people={people} value={text} onChange={setText} onPick={save} autoFocus
@@ -1448,11 +1450,11 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
           sx={{ ...FOCUS_RING, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
       ) : (
         <>
-          <Typography variant="body2" sx={{ color: INK, fontWeight: 600 }} noWrap>{to || "nobody yet"}</Typography>
+          <Typography variant="body2" title={to || undefined} sx={{ color: INK, fontWeight: 600, minWidth: 0, flexShrink: 1 }} noWrap>{to || "nobody yet"}</Typography>
           {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21). Greyed, never
               taken away, once it cannot change (a settled card keeps every option): taken away, the row's line moved and the card with it */}
           <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change
-            sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, ...(disabled ? { color: FAINT, cursor: "default" }
+            sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, flexShrink: 0, whiteSpace: "nowrap", ...(disabled ? { color: FAINT, cursor: "default" }
               : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>Change</Typography>
         </>
       )}

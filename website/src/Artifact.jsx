@@ -109,7 +109,8 @@ const MarkRoom = ({ failed = "" }) => <Box data-tq-mark-room="" sx={{ display: "
 // px): one line beside the presses that are the way on, ended "…" where it is longer than the room, and its whole reason a click away (Why)
 // ...`text`: what failed, or {text, tone: "info"} - what stands for now (a close-out's checks, a delivery not yet confirmed), said in the same place
 export function FailLine({ text: said }) {
-  const text = typeof said === "string" ? said : said?.text || "", info = said?.tone === "info", ink = info ? DIM : ALERT_INK, el = useRef(null), [cut, setCut] = useState(false), [at, setAt] = useState(null);
+  // ...a press still at work when its answer was due (press.STILL, the app's own words) is a state, never a failure: said in the secondary ink
+  const text = typeof said === "string" ? said : said?.text || "", info = said?.tone === "info" || /^Still going - what comes of it shows on its card\./.test(text), ink = info ? DIM : ALERT_INK, el = useRef(null), [cut, setCut] = useState(false), [at, setAt] = useState(null);
   useLayout(() => { const e = el.current; if (!e) return undefined;
     const fit = () => setCut(e.scrollWidth > e.clientWidth + 1), ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     fit(); ro?.observe(e); return () => ro?.disconnect(); }, [text]);

@@ -465,7 +465,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       label: co ? co.approveLabel : proposal ? proposal.approveLabel : !canSendIt ? btn("copy") : simulated ? "Simulate approval" : sendWord }]),
     ...(proposalFrom(r)?.flow_run?.key ? [{ id: no("always"), label: "Always approve this step", tone: "s" }] : []),
     ...(proposal?.alt ? [{ id: no("palt"), label: proposal.alt.label, tone: "s" }] : []),
-    ...(isSlot ? [{ id: no("drop"), label: "Don't send", tone: "s" }] : [{ id: no("reject"), label: proposal?.rejectLabel || "Dismiss", tone: "x" }]),
+    ...(isSlot ? [{ id: no("drop"), label: "Don't send", tone: "q" }] : [{ id: no("reject"), label: proposal?.rejectLabel || "Dismiss", tone: "x" }]),
   ];
   // The draft's own buttons are drawn under it, never on the task's bar (2026-10-06) - but they are REGISTERED as `card` verbs, so
   // the row knows the card holds the move and the Advisor's Send finds this Send instead of drawing a second one (B4, 2026-10-17)
@@ -606,7 +606,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ...calOthers.map(([a, w]) => ({ id: `cal:${a}`, label: switching === a ? "Setting up…" : w, tone: "s", disabled: off || !!switching, run: () => answerInstead(a), title: calTitle(w, a),
       hidden: !bar.shown(`cal:${a}`), attrs: { "data-tq-cal-instead": a, "data-tq-bar-item": `cal:${a}` } })),
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
-    ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "s", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
+    ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "q", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
     <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" data-tq-review={r.ReviewId} {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}

@@ -31,9 +31,11 @@ const PRESS_LINE = `${12.5 * 1.75}px`;
 export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed), open = pressed === "handed"; return (
   // ...one line, never past its card: a long result ("Sent - not yet seen on the site; ...") ends in "…", whole in its title
   <Box component="span" role="status" data-tq-pressed={pressed} title={label || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
-    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no || open ? { color: open ? INK : FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
+    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no || open ? { color: open ? INK : DIM, bgcolor: "var(--tq-tint-neutral, #efece6)" } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {label || (pressed === "failed" ? "✗ Failed" : no ? "✗ Dismissed" : "✓ Approved")}</Box>); };
 
+// ...A NO OR A SET-ASIDE IS A MARK, NEVER A BUTTON (the design judge, 2026-12-11: "Not sent - you wrote…" stood in an outlined box, read as one to
+// press): the neutral tint in the secondary ink, the shape the done mark has in green
 // A SETTLED CARD KEEPS EVERY BUTTON IT HAD, GREYED (the owner, 2026-12-04: "You should keep the options that were there just gray them out..
 // Keep the cards the same. Never change them."): its press row as it stood, nothing to press - the one he took marked ✓ - and what came of it
 // beside them (PressedButton). Not a stop for Tab or a screen reader: the mark beside them says it. ONE row for every card that was pressed

@@ -6565,9 +6565,8 @@ class AgentNewTaskBody(BaseModel): task_id: int; title: str = ''; ask: str = '';
 def agent_new_task(body: AgentNewTaskBody, request: Request):
     """The new_task tool: a separate job the owner asked for on this task, made a task of its own and started at once (the owner, 2026-11-17:
     "I think it should be able to create new task from the agent"). It is the owner's own work - made as New makes it, started by the task
-    page's own dispatch door - so nothing is held for a press: nothing leaves. Never from a stranger's task; on one the owner never spoke on, a
-    card for his press."""
-    from . import general, origin
+    page's own dispatch door - so nothing is held for a press: nothing leaves. Never from a stranger's task."""
+    from . import origin
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     if origin.stranger(store, body.task_id):
@@ -6577,17 +6576,6 @@ def agent_new_task(body: AgentNewTaskBody, request: Request):
     if not title or not ask: raise HTTPException(422, 'give `title` (a line) and `ask` (the whole brief) - nothing was started')
     kind = str(body.kind or 'general').strip().lower()
     if kind not in task_kinds.AGENT: raise HTTPException(422, f'`kind` is general or coding, not {kind!r} - nothing was started')
-    # ...ON A TASK HE NEVER SPOKE ON, ONE CARD: "Start <title> as its own task" (the owner, 2026-11-25: "it should find a way around it") -
-    # it was a refusal the agent could only turn into words; his press makes it and starts it (new_task_from), the same road as this one
-    if not general.owner_spoke(store, body.task_id):
-        from . import proposals
-        from .selfclose import CARD_TAIL
-        p = {'action': 'start_task', 'title': title, 'ask': ask, 'kind': kind, **({'repo': body.repo} if body.repo else {}),
-             **({'model': body.model} if body.model else {})}
-        q = proposals.queue(store, body.task_id, p, 'taskuary', refused=(miss := []))
-        if not q: raise HTTPException(422, f"not started: {miss[0] if miss else 'it was not put to him'}")
-        return {'ok': True, 'queued': True, 'review': q['reviewId'], 'started': False,
-                'next': f'Not started: the owner has not asked for new work on this task. Starting "{title}": {CARD_TAIL}'}
     return new_task_from(body.task_id, title, ask, kind, body.model, body.repo, body.agent)
 
 

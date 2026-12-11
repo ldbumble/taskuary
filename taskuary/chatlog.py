@@ -1671,14 +1671,16 @@ def settle_rows(store, tid: int, line: bool = False) -> None:
         # cards that wait are the rows it read
         cs = store._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL AND Key LIKE 'r:%'", (int(tid),))
         if not cs: return _promote(store, tid)
+        still = None        # ...a card read here that this write leaves waiting: the line behind it stays kept (_promote asks no second read)
         for c in cs:
             b = json.loads(c['Body'] or '{}')
             rs = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))}) ORDER BY rv.ReviewId", o) if (o := [int(x) for x in b.get('rids') or [] if str(x).isdigit()]) else []
-            if not rs or b.get('step') is not None or any(r['Status'] == 'pending' for r in rs): continue
+            if not rs or b.get('step') is not None or any(r['Status'] == 'pending' for r in rs): still = still or dict(c); continue
             # ...A CARD OF MANY ROWS SET ASIDE READS PASSED, never its first row's own end (seed 40: one row dismissed, the rest set aside, read rejected)
             st = 'passed' if any(_card_of(r, [r])['status'] == 'passed' for r in rs) else _card_of(rs[0], rs)['status']
             if st and st != 'pending' and _update(store, tid, dict(c), st, {}): store.cx.commit()
-        _promote(store, tid)
+            else: still = still or dict(c)
+        _promote(store, tid, still)
 
 
 QUEUED = 'queued'        # a card kept behind the one on his screen: a row of this Kind, in no turn (Parent 0) - no read draws it, no foot is it
@@ -1752,16 +1754,17 @@ def _requeued(store, tid: int, rid: int, was) -> None:
     if was and was.get('Held'): store.cx.execute('UPDATE chatlog SET Held=?, Boot=? WHERE TaskId=? AND Key=?', (was['Held'], was['Boot'], int(tid), f'r:{int(rid)}'))
 
 
-def _promote(store, tid: int) -> None:
+def _promote(store, tid: int, waits: dict | None = None) -> None:
     """THE NEXT OF THE LINE COMES TO THE FOOT IN THE WRITE THAT SETTLED THE ONE BEFORE IT (locked rule 8: "appears at the bottom the moment the
     first is pressed or dismissed"; settle_rows), never a beat later by the worker - which runs this too. One kept that no longer waits (taken
-    back, replaced, set aside by his line) was never on his screen and is never drawn (rule 10): its kept row goes."""
+    back, replaced, set aside by his line) was never on his screen and is never drawn (rule 10): its kept row goes. `waits`: a card row the
+    caller read under this lock and left pending (settle_rows) - the card that waits, not read again."""
     from . import cardqueue, cardrow
     from .proposals import written_past
     tid = int(tid)
     with store.lock:
         if not (qs := [dict(r) for r in store.cx.execute('SELECT * FROM chatlog WHERE TaskId=? AND Kind=? ORDER BY Id', (tid, QUEUED))]): return
-        past, waits = written_past(store, tid), cardrow.waiting(store, tid) or _land_waits(store, tid)
+        past, waits = written_past(store, tid), waits or cardrow.waiting(store, tid) or _land_waits(store, tid)
         of = {r['Id']: [int(x) for x in json.loads(r['Body'] or '{}').get('rids') or [r['Key'][2:]]] for r in qs}
         # ...the line's reviews in one read, never one a kept card: nothing here writes a review
         every = {x['ReviewId']: x for x in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(al))})", al)} if (al := sorted({x for rs in of.values() for x in rs})) else {}

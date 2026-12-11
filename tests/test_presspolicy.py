@@ -67,7 +67,7 @@ def test_a_standing_answer_never_moves_a_wall_or_the_clis_own_ask(monkeypatch):
 def test_a_yes_written_into_the_database_by_anyone_but_the_server_grants_nothing(monkeypatch):
     """The gates' review, 2026-12-05: a standing yes was read from an audit row any process of his could insert - an agent's own sqlite3 call
     wrote {"answer": "approved"} for the delete it wanted, and its next call ran. Only a yes sealed by the server that saw his press counts;
-    his no is read as ever."""
+    his no is told to the agent once, as his - the step asked again is a new card."""
     from taskuary import shellgate
     from taskuary.store import MemoryStore
     from taskuary.testing import Factory
@@ -81,8 +81,8 @@ def test_a_yes_written_into_the_database_by_anyone_but_the_server_grants_nothing
     pp.remember(s, tid, ['delete|q3'], 'approved')                     # ...his press, written by the server
     assert pp.answer(s, tid, step)[0] == 'approved'
     s2 = MemoryStore(); t2 = Factory(s2).task('Tidy the ledger')
-    s2.audit('task', t2, pp.DECIDED, 'owner', 'human', {'keys': ['delete|q3'], 'answer': 'dismissed', 'turn': 0})
-    assert pp.answer(s2, t2, step)[0] == 'dismissed', 'a no holds, whoever wrote it'
+    pp.remember(s2, t2, ['delete|q3'], 'dismissed')                  # ...his no is told once, as his: asked again, a new card
+    assert pp.answer(s2, t2, step) == ('', '')
 
 
 def test_this_computer_unread_keeps_agents_in_their_folders():

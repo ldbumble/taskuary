@@ -289,21 +289,14 @@ def refused_press(store, tid, sid, what: str, brain=None, wait: float = None) ->
 # card raised at all). A page of such a service is his step only once his press on its card handed the act to the agent (cardqueue.handed)
 def card_first(store, tid, url) -> str:
     """'' unless `url` is on the site of a service with a card, not connected, and no press of his on task `tid` handed its act over - or
-    of a service Taskuary reads itself (read_card), or whose newest card on the task he dismissed with no line of his since - then that fact."""
+    of a service Taskuary reads itself (read_card) - then that fact."""
     from . import cardqueue, outbound
     if (fact := read_card(store, tid, url)): return fact
-    if not (c := _carded(url)): return ''
-    tools, name = {a.get('tool') for a in c['actions']}, c.get('title') or c['type']
-    mine = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (int(tid),)) if cardqueue._p(r).get('type') in tools]
-    # ...NOR AFTER HIS NO (locked rule 5: nothing is put to him beside or after it; walk 42: he dismissed the Bluesky card, and the agent opened
-    # bsky.app and handed him its sign-in for that same post): connected or not, the newest card of that service on the task, dismissed by him
-    # with no line of his since (presspolicy.his_no) - his line after it is his new word
-    from .presspolicy import his_no
-    if mine and his_no(store, mine[-1]):
-        return f"the owner dismissed the {name} card on this task - his no stands, and nothing of it is put to him, its sign-in neither"
-    if not outbound.connect_fix(store, c['type']): return ''
-    if any(cardqueue.handed(r) and r['Status'] in ('approved', 'edited') for r in mine): return ''
-    return (f"{name} is not connected: what goes there is raised as its card first, and the owner's press on that card "
+    if not (c := _carded(url)) or not outbound.connect_fix(store, c['type']): return ''
+    tools = {a.get('tool') for a in c['actions']}
+    if any(cardqueue.handed(r) and r['Status'] in ('approved', 'edited') and cardqueue._p(r).get('type') in tools
+           for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (int(tid),))): return ''
+    return (f"{c.get('title') or c['type']} is not connected: what goes there is raised as its card first, and the owner's press on that card "
             "(Post via the browser) hands it to you for the site - its sign-in is his step then, not before")
 # ...NOR A SIGN-IN TO A SERVICE TASKUARY ALREADY READS (the owner, 2026-12-02, to "a sign-in hand-off on a service that's connected with a read
 # tool is refused with the fact": "Yes"; his live task: asked for six months of his Outlook mail, an agent handed him the Microsoft sign-in of
@@ -1130,7 +1123,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         # card and press Pay, and the gate then held the agent's own Pay on the empty form as an Approve card - two roads for one payment
         if pp.decide([pp.act(KIND.get(v.get('kind'), 'unknown'), v['what'])])[0] == pp.NEVER:
             return _deny(wall(f"{v['what']} - {pp.why('pay')}, on the page", pp.way_on('pay')))
-        # ...THE STANDING ANSWER (presspolicy.answer): the same press on the same site he already approved on this task runs; one he dismissed is his no
+        # ...THE STANDING ANSWER (presspolicy.answer): the same press on the same site he already approved on this task runs
         from . import gate
         # ...REMEMBERED AS THE EXACT ACT (security round 7, R7-01): one approved "Send" on a site let every later Send there run, whatever the
         # form held - the key is the act's own words and what the page's boxes hold for it to send
@@ -1139,7 +1132,6 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
             continue
-        if how == 'dismissed': return _deny(told)
         browserview.ended_on(sid)                                              # past any failure; a held act keeps no frame (keep_last)
         if not _pending(store, tid, sid, args, pg['url']):
             from . import proposals

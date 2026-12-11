@@ -583,8 +583,8 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     to that run, and say what happened - delivered, resolved already, stale (the run changed),
     disconnected (no live worker: open the workspace), or failed. `press`: the Done on the browser view for a step handed to the owner
     on the page - their press, with no words of theirs (browsergate.done)."""
-    from . import browsergate, browserview, terminal as term
-    text, press = ' '.join(str(text or '').split()), press and str(request_id).startswith(browserview.TURN_PREFIX)
+    from . import browsergate, browserview, signin, terminal as term
+    text, press = ' '.join(str(text or '').split()), press and str(request_id).startswith((browserview.TURN_PREFIX, signin.PREFIX))
     if not text and not press: raise ValueError('say something')
     if (held := _stranger_held(store, tid, [request_id])): return held
     # the request is looked up across every run of the task: one that belongs to a run that is no longer the
@@ -595,12 +595,11 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     if not asked or request_id in answered: return {'delivered': False, 'state': 'resolved', 'why': 'that request is no longer outstanding'}
     req = asked
     sess = _live(tid)
-    from . import signin
-    # THE STEP'S OWN HAND-BACK - the view's Done, a sign-in's Signed in - closes it and Taskuary tells the agent: the one that asked, or none
-    # running (it is started on it: walk 11, a sign-in whose CLI died under its held call answered "no live worker"). A different run on the
-    # task is never handed it: stale, below
-    if (press or signin.said_done(request_id, text)) and (not sess or str(sess.sid) == str(req['sid'])):
-        if not press: return signin.signed_in(store, tid, request_id)
+    # THE STEP'S OWN HAND-BACK - his press of the view's Done, or of a sign-in's (words he types are his line, read by the agent) - closes it
+    # and Taskuary tells the agent: the one that asked, or none running (it is started on it: walk 11, a sign-in whose CLI died under its held
+    # call answered "no live worker"). A different run on the task is never handed it: stale, below
+    if press and (not sess or str(sess.sid) == str(req['sid'])):
+        if str(request_id).startswith(signin.PREFIX): return signin.signed_in(store, tid, request_id)
         return ({'delivered': True, 'state': 'delivered'} if browsergate.done(store, tid, request_id)
                 else {'delivered': False, 'state': 'resolved', 'why': 'that request is no longer outstanding'})
     text = text or browserview.TURN_DONE

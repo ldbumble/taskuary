@@ -168,10 +168,8 @@ def open_page(store, tid: int, watch=...) -> dict:
 def perform(store, tid: int, p: dict, run=None) -> dict:
     "His I'm done on the card: the step's own hand-back (workerstate.answer), which closes it and tells its agent once."
     from . import browserview, workerstate as ws
-    from .signin import DONE
     rid = str(p.get('request') or '')
-    signin = ws.ask_of(rid)['ask'] == 'signin'
-    out = ws.answer(store, int(tid), rid, DONE if signin else '', 'owner', press=not signin)
+    out = ws.answer(store, int(tid), rid, '', 'owner', press=True)
     if not out.get('delivered') and out.get('state') != 'resolved': raise RuntimeError(out.get('why') or 'the agent could not be told')
     f = fact(store, tid, store.get_review(c) or {}) if (c := card_id(store, tid, rid)) else ''
     return {'performed': f"told the agent: {browserview.TURN_DONE}", **({'fact': f} if f else {})}

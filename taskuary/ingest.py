@@ -2457,8 +2457,9 @@ def asked(store, tid) -> str:
 def queued_turn(store, tid, said: str = '') -> str:
     "-> how its agent has it now ('told', 'woke'), 'queued' where it still waits, '' where nothing is owed. `said`: words a row of an older build kept."
     from . import general
-    # ...under its card or its question nothing starts (locked rule 3): the press that settles it wakes it on what came under it (verdicts.told)
-    if asked(store, tid): return ''
+    # ...under its card or its question nothing starts (locked rule 3) - and it is STILL OWED: his Dismiss wakes nobody, and a mail that came in
+    # before the card was raised is no press's to hand on (the review, 2026-12-10: the row went, the mail was unheard, nothing owed it)
+    if asked(store, tid): return 'queued'
     # ...and what a turn since took already (a start that opened on it, a line of his that began one) is owed no more: no turn is begun to say nothing
     if not said and not general._unheard(store, tid): return ''
     return general.event_in(store, tid, said)

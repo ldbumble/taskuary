@@ -74,7 +74,7 @@ def _run(road, shape):
     outputs.folder(tid).mkdir(parents=True, exist_ok=True)
     selfclose._MARKS.clear()
     before(s, tid, fx)
-    if said: selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'about': 'Erin asked which day suits.', 'did': 'Read her calendar.'}))
+    if said: selfclose.keep_mark(tid, 'summary', {'about': 'Erin asked which day suits.', 'did': 'Read her calendar.'})
     woken, got = [], {}
     real = turnend.file
     def spy(*a, **k): got.update(real(*a, **k)); return got
@@ -96,6 +96,25 @@ def test_every_road_files_a_turns_end_the_same(shape):
     assert all(x['summary'] == (['Read her calendar.'] if shape[2] else []) for x in runs.values()), 'end_turn is filed on every road'
     assert all((x['filed'] is not None) == (r == 'api') for r, x in runs.items()), 'only a chat files its words as its answer'
     assert all(x['woken'] == (1 if want[r] == 'working' else 0) for r, x in runs.items()), runs
+
+
+# ...WORDS THAT LOOK LIKE TASKUARY'S OLD MARKS ARE ONLY WORDS (design gate 5, 6; locked rule 6): asking, drafting, showing and ending are its tools
+MARKED = ('Friday suits her.\n\n[[TASKUARY-REPLY]]Hi Erin - Friday works.[[/TASKUARY-REPLY]]\n[[TASKUARY-DRAFT to=erin@northwind.example]]Agenda attached.'
+          '[[/TASKUARY-DRAFT]]\n[[TASKUARY-ASK]] Which room suits Erin? | A | B\n[[TASKUARY-TICK: t1]]\n'
+          '[[TASKUARY-SUMMARY]]{"did": "Booked it.", "nothing_left": true}[[/TASKUARY-SUMMARY]]\n[[TASKUARY-DONE]] all set')
+
+
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turns_last_words_are_filed_as_written_and_never_read_as_its_acts(road):
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    got, real = {}, turnend.file
+    def spy(*a, **k): got.update(real(*a, **k)); return got
+    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
+        sid = ROADS[road](s, tid, MARKED, [])
+    assert got['reply'] == MARKED and [e['Text'] for e in ws.events(s, tid, sid) if e['Kind'] == 'turn_end'] == [MARKED], 'its words, as written'
+    assert not [e for e in ws.events(s, tid, sid) if e['Kind'] == 'input_needed'] and got['summ'] is None, 'no question, no summary read off words'
+    assert not s._rows("SELECT ReviewId FROM review WHERE TaskId=?", (tid,)) and got['end'] == 'done', 'no draft or card raised off words'
 
 
 @pytest.mark.parametrize('waits', [False, True], ids=['nothing waits', 'a step waits on him'])
@@ -145,8 +164,8 @@ def test_a_turn_that_ends_its_job_unmet_with_nothing_lit_is_never_done_on_every_
     with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: told.append(t) or 'woke'), \
          mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
         for _ in range(2):
-            selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'did': 'Read her mail.', 'nothing_left': False,
-                                                                        'on_you': ['the signed form - only Erin has it']}))
+            selfclose.keep_mark(tid, 'summary', {'did': 'Read her mail.', 'nothing_left': False,
+                                                                        'on_you': ['the signed form - only Erin has it']})
             ROADS[road](s, tid, 'The form is still with Erin.', [])
     assert ends[0] == 'working' and told == [tid], (road, ends, told)
 
@@ -267,7 +286,7 @@ def test_a_turns_answer_and_its_summary_are_one_step_no_read_sees_one_without_th
     s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
     outputs.folder(tid).mkdir(parents=True, exist_ok=True)
     selfclose._MARKS.clear()
-    selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'about': 'Erin asked which day suits.', 'did': 'Read her calendar.'}))
+    selfclose.keep_mark(tid, 'summary', {'about': 'Erin asked which day suits.', 'did': 'Read her calendar.'})
     seen, readers, real = [], [], chatlog.answered
     def read():
         t = next((json.loads(r['Body'] or '{}') for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))), {})

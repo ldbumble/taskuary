@@ -63,9 +63,6 @@ class Sites(unittest.TestCase):
         self.assertFalse(signin.on_site('https://mallory.github.io/', 'alice.github.io'))
         self.assertEqual(signin.registrable('co.uk'), '')                                  # a bare suffix belongs to nobody
 
-    def test_a_sign_in_marker_is_no_hand_over_and_never_shown(self):
-        self.assertNotIn('SIGNIN', selfclose.for_screen('going to sign in [[TASKUARY-SIGNIN: bank.example]]'))
-
 
 class Links(unittest.TestCase):
     def setUp(self): self.s = MemoryStore(); self.tid = Factory(self.s).task('Pay the toll')

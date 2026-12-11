@@ -332,7 +332,7 @@ class AnOwnersAskAnsweredWithNothingTests(unittest.TestCase):
     card and no question. The agent is asked once to answer what he asked; if it says nothing again, its one question is "I could not draft
     anything for that. What should I say, or what should I do?". An email nobody wrote is no debt the app chases ("goal is to help user not to
     do action"): a turn that answered leaves it alone."""
-    EMPTY = '[[TASKUARY-DRAFT to="office@vendor.example" subject="Hello"]] [[/TASKUARY-DRAFT]]'
+    EMPTY = ''
     def no_judge(self, *a, **k): raise AssertionError('the rows already say the turn said nothing')
 
     def test_it_is_woken_once_to_answer_and_an_empty_turn_again_asks_its_one_question(self):
@@ -388,7 +388,7 @@ class AnOwnersAskAnsweredWithNothingTests(unittest.TestCase):
 
     def test_a_turn_that_answered_or_set_up_a_card_is_not_woken_whatever_the_task_lists(self):
         from taskuary import slots
-        for said in ('Done.', '[[TASKUARY-DRAFT to="office@vendor.example" subject="Hello"]]Hi - checking in.[[/TASKUARY-DRAFT]]'):
+        for said in ('Done.',):
             with self.subTest(said[:20]):
                 s = MemoryStore(); a_claude(self); tid = researcher(s)
                 slots.add(s, tid, [{'to': 'gail@vendor.example', 'about': 'the renewal'}], 'owner')     # an email nobody wrote: not chased

@@ -3,16 +3,13 @@ to the reply - C:\\Users\\...\\files\\vendors-2026.txt: only a file from the wor
 import tempfile
 from pathlib import Path
 
-from taskuary import general
+from taskuary import agenttools
 from taskuary.store import MemoryStore
 
 
-def test_a_refused_attachment_and_show_name_the_file_without_its_path():
+def test_a_refused_show_names_the_file_without_its_path():
     s = MemoryStore(); tid = s.create_task({'Title': 'Vendor list', 'Kind': 'general', 'Status': 'open'}, 't')
     outside = str(Path(tempfile.gettempdir()).parent / 'Elsewhere' / 'files' / 'vendors-2026.txt')
-    assert general._files_to_attach(s, tid, [outside], []) == []
-    general._show_files(s, tid, [outside])
-    said = [c['Body'] for c in s.list_comments(tid)]
-    assert said == ["vendors-2026.txt was not attached to the reply - only a file from the agent's own folder, or one that came with this task, can go with it.",
-                    "vendors-2026.txt was not shown - it is not one of this task's files, so it was kept out of your chat."]   # ...his words (agenttools.not_shown)
-    assert not any('Elsewhere' in x or '\\' in x for x in said)
+    try: agenttools.call(s, tid, 'show', {'files': [outside]}, {})
+    except ValueError as e: said = str(e)
+    assert 'vendors-2026.txt' in said and 'Elsewhere' not in said and '\\' not in said, said

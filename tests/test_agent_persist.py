@@ -103,36 +103,17 @@ def test_the_thread_a_task_was_built_from_is_in_its_material():
     assert '50,114.55' not in '\n'.join(wrote.call_args[0][2])
 
 
-# ── the draft filter takes only the draft ───────────────────────────────────────────────────
-LETTER = 'Hi Gail,\n\nThe three-year term works for us at a 6% uplift. I will send the signed copy on Friday.\n\nThanks, Gail.'
-
-def test_a_short_line_that_is_also_in_the_draft_stays():
-    said = 'I read the thread.\n\nThanks, Gail.'
-    assert selfclose.without_draft(said, LETTER) == said
-
-
-def test_the_draft_written_out_whole_goes():
-    said = f'I drafted your yes.\n\n---\n\n{LETTER}\n\n---\n\nSend it when ready.'
-    assert selfclose.without_draft(said, LETTER) == 'I drafted your yes.\n\nSend it when ready.'
-    assert selfclose.without_draft(LETTER, LETTER) == ''
-
-
 # ── the agent says whether its words are the result ─────────────────────────────────────────
 def test_answer_is_result_rides_the_summary_only_when_said():
-    block = lambda **kw: f"{selfclose.SUMMARY_OPEN}{json.dumps({'about': 'a', 'did': 'b', **kw})}{selfclose.SUMMARY_CLOSE}"
-    assert selfclose.summary_marker(f'The list.\n{block(answer_is_result=True)}')[1]['answer_is_result'] is True
-    assert selfclose.summary_marker(f'The list.\n{block(answer_is_result=False)}')[1]['answer_is_result'] is False
-    assert 'answer_is_result' not in selfclose.summary_marker(f'The list.\n{block(answer_is_result="yes")}')[1]
-    assert 'answer_is_result' not in selfclose.summary_marker(f'The list.\n{block()}')[1]
+    of = lambda **kw: selfclose.summary_of({'about': 'a', 'did': 'b', **kw})
+    assert of(answer_is_result=True)['answer_is_result'] is True and of(answer_is_result=False)['answer_is_result'] is False
+    assert 'answer_is_result' not in of(answer_is_result='yes') and 'answer_is_result' not in of()
 
 
 # ── a nothing-new turn is one line (the owner, 2026-11-06) ────────────────────────────────────
-def test_a_one_line_turn_files_its_line_alone_and_the_agent_is_told_it_may():
-    said = f"Ray thanked you.\n{selfclose.SUMMARY_OPEN}{json.dumps({'did': 'Ray thanked you.', 'about': '', 'on_you': []})}{selfclose.SUMMARY_CLOSE}"
-    rest, out = selfclose.summary_marker(said)
-    assert rest == 'Ray thanked you.' and out['did'] == 'Ray thanked you.' and out['about'] == '' and out['on_you'] == []
-    # ...the model judges it, never a list of words to match - and how short its turn is, is its own (no scripted "ONE line")
-    assert 'thanked' not in selfclose.SUMMARY_LINE
+def test_a_one_line_turn_files_its_line_alone():
+    out = selfclose.summary_of({'did': 'Ray thanked you.', 'about': '', 'on_you': []})
+    assert out['did'] == 'Ray thanked you.' and out['about'] == '' and out['on_you'] == []
 
 
 # ── a refusal says why, and what to do next ─────────────────────────────────────────────────

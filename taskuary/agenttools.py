@@ -1783,9 +1783,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...UNDER A CARD THAT WAITS ITS FACTS ARE KEPT AND NOTHING IS DRAWN (the owner's ruling, 2026-12-02: "a card that waits is never pushed
         # down"): whether its job is met still decides who his press wakes (card.unmet); its words stay off the chat (chatlog.read: `held`)
         if (c := front(store, tid)):
-            selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({**keep, 'held': True}))
+            selfclose.keep_mark(tid, 'summary', {**keep, 'held': True})
             return f"Kept; card {c['id']} ({c['what'] or 'a card'}) still waits for his press - nothing drawn."
-        selfclose.keep_mark(tid, 'summary', selfclose.summary_mark(keep))
+        selfclose.keep_mark(tid, 'summary', keep)
         # ...ITS JOB UNMET, ITS CARD NEVER ANSWERED AND NOTHING IN FRONT OF HIM IS A DEAD END, SO THE TURN IS NOT ANSWERED "Kept." (five walks on
         # three brains, 2026-12-06: told the fact, each agent answered his question under the reply to Gail, said its goal was not met, and
         # stopped - nothing waited and the reply never went): its end is kept, and the call answers what is owed and the way on, as a failure

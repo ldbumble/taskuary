@@ -260,12 +260,6 @@ def _wrap(store, tid: int, agent: str, why: str, final_message: str = '', no_rep
 
 
 # ── the general chat's version of the same thing ────────────────────────────────────────
-# A conversational agent has no shell to run a command in, and half the time no CLI behind it at
-# all, so it says it in the reply instead. A marker, not a judge: a chat is a conversation and
-# most turns in one are not endings - guessing here would close tasks out from under someone
-# mid-thought.
-MARKER = '[[TASKUARY-DONE]]'
-_MARK_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?DONE\s*\]\]\s*:?\s*(.*)', re.I)
 
 
 # ...SAID ONCE (the agent walk, 2026-11-10): each draft stood twice - its subject and body quoted in the answer, over the card that showed the
@@ -320,57 +314,14 @@ NEVER_CLOSES = ('Taskuary did not close the task - closing it is the owner\'s, w
                 'they press it. Your sentence is filed on the task.')
 
 
-# ...and its reply. The chat writes the answer the sender gets inside a marked block; the words between
-# the markers become the task's pending reply as written (wrapup.agent_reply) and stay in the chat too.
-REPLY_OPEN, REPLY_CLOSE = '[[TASKUARY-REPLY]]', '[[/TASKUARY-REPLY]]'
-# ...its opening may say who hears it (2026-11-06): [[TASKUARY-REPLY answers=12 only=yes cc="a@x.example, b@y.example" why="..."]] (reply_who)
-_REPLY_UNCLOSED = re.compile(r'\[\[\s*TASKUARY[-_ ]?REPLY\b.*', re.I | re.S)
-_REPLY_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?REPLY(?:\s+(?P<who>[^\]]*?))?\s*\]\](?P<said>.*?)\[\[\s*/\s*TASKUARY[-_ ]?REPLY\s*\]\]', re.I | re.S)
-_WHO_RE = re.compile(r'(to|answers|only|cc|why)\s*=\s*(?:"([^"]*)"|(\S+))', re.I)
-REPLY_LINE = (f'REPLYING FOR THE OWNER: the answer the person who asked will get goes exactly between {REPLY_OPEN} and {REPLY_CLOSE} - '
-              f'the block IS the draft waiting on the owner\'s approval, so its words are written once, there, and nowhere else in your '
-              f'answer. A file rides only when named on its own line: [[TASKUARY-ATTACH: <full path>]] - one you made in your working '
-              f'folder, or one under ATTACHED FILES. Who hears it is yours to decide, in the opening '
-              f'marker, each optional: [[TASKUARY-REPLY answers=<the mail number it replies to, when an earlier one> only=yes (its sender '
-              f'alone, nobody copied) cc="<who else is copied, instead of the thread>" why="<one line: why it goes to whom it goes>"]].')
 
-
-# ...and EVERY TURN ENDS WITH WHERE THE OWNER STANDS (Task 3.4, 2026-11-04): the general agent's one goal is to get the owner to done, so
-# each turn closes on a block the page draws as three parts - what the task wants, what the agent did, what is on the owner (the parser
-# is Task 3.5's). Not `SUMMARY:`, which the brief already uses as the task-summary label.
-SUMMARY_OPEN, SUMMARY_CLOSE = '[[TASKUARY-SUMMARY]]', '[[/TASKUARY-SUMMARY]]'
-SUMMARY_LINE = (f'ENDING EVERY TURN: {SUMMARY_OPEN}{{"name": "<the task in three to six words>", "about": "<two or three sentences: which '
-                f'conversation, who asked, for whom>", "did": "<the result itself first (the path, link, figure or name), then what you did; any '
-                f'part unmet or unchecked>", "on_you": ["<an owner-only step no card or question carries, with why>"], "nothing_left": <the goal '
-                f'is met once the cards you raised are pressed as shown>, "answer_is_result": <your words above are what was asked>, "retry": <another try may work>}}{SUMMARY_CLOSE} - valid JSON, "you" to the owner. When his newest message corrects you: '
-                f'"corrections": [{{"kind": "redraft" (his words for the draft) or "ask" (the task was misread), "review": <the draft\'s id or '
-                f'null>, "said": "<the correction, in his words>"}}], never shown.')
-_SUMMARY_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?SUMMARY\s*\]\](.*?)\[\[\s*/\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I | re.S)
-# ...and one that never closed: a live line is cut to 300-400 characters before it is drawn (agents.py), and a turn can end without
-# the closing tag - the opening tag through to the end goes, and so does a tag cut off part-way at the very end ("[[TASKUA")
-_SUMMARY_CUT = re.compile(r'\[\[\s*TASKUARY[-_ ]?SUMMARY\s*\]\].*\Z', re.I | re.S)
-_SUMMARY_TAGS = re.compile(r'\[\[\s*/?\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
-_TAG_STUB = re.compile('(?:' + '|'.join(re.escape(SUMMARY_OPEN[:k]) for k in range(len(SUMMARY_OPEN) - 1, 2, -1)) + r')\s*\Z', re.I)
-def without_summary(text: str) -> str:
-    "`text` with every summary block, an unclosed one and a cut-off tag at its end taken out."
-    return _TAG_STUB.sub('', _SUMMARY_CUT.sub('', _SUMMARY_RE.sub('', str(text or ''))))
-
-
-def summary_marker(text: str, letters=()) -> tuple:
-    """(text with every summary block taken out, {about, did, on_you, nothing_left}) - the dict None when it wrote none, or none that
-    reads as JSON or says nothing. The block comes out either way, closed or not: a broken one is Taskuary's plumbing, never words for
-    the owner - unless it was all the answer said, when its words are kept without the tags. `on_you` is there only when the agent
-    gave a list: a summary without one leaves the owner's steps as they are. `letters`: the pending drafts' bodies, each of their
-    lines said as SEE_DRAFT (without_letters) before the fields are cut to size."""
-    t = str(text or ''); m = _SUMMARY_RE.search(t)
-    if not m and not _SUMMARY_CUT.search(t): return text, None
-    rest, bare = without_summary(t).strip(), lambda: (rest or _SUMMARY_TAGS.sub('', t).strip(), None)
-    if not m: return bare()
-    # ...read however the model wrapped it: Gemini and Claude behind a gateway put a ```json fence inside the tags (llm.json_of)
-    from .llm import json_of
-    try: j = json_of(m.group(1))
-    except ValueError: return bare()
-    if not isinstance(j, dict): return bare()
+# WHAT end_turn SAYS FOR THE TURN'S END (the owner, 2026-11-23: "everything else the agent can do is a tool"): its fields, kept by its call and
+# read by the one reader of a turn's end (general.read_summary). A second end_turn replaces the first. Never read off the agent's words: its
+# answer is its words as written (locked rule 6)
+def summary_of(j, letters=()) -> dict | None:
+    """end_turn's fields as a turn's end files them - {about, did, on_you, nothing_left, ...}, None where they say nothing. `letters`: the
+    pending drafts' bodies, each of their lines said as SEE_DRAFT (without_letters) before the fields are cut to size."""
+    if not isinstance(j, dict): return None
     # ...cut on a sentence, never mid-word: a step cut at 200 characters read "then ask me again and." under the answer (2026-11-16)
     from .store import ON_YOU_MAX, by_sentence
     flat = lambda x, n: by_sentence(without_letters(' '.join(str(x or '').split()), letters), n)
@@ -388,9 +339,7 @@ def summary_marker(text: str, letters=()) -> tuple:
     if cs := [{'kind': c['kind'], 'review': c['review'] if isinstance(c.get('review'), int) else None, 'said': ' '.join(c['said'].split())[:1000]}
               for c in j.get('corrections') or [] if isinstance(c, dict) and c.get('kind') in ('redraft', 'ask') and isinstance(c.get('said'), str) and c['said'].strip()]:
         out['corrections'] = cs[:6]
-    # ...and the turn's check-back (general.CHECK_BACK_LINE): taken off the summary, never drawn
-    if isinstance(c := j.get('check_back'), dict) and isinstance(c.get('what'), str) and c['what'].strip(): out['check_back'] = c
-    return (rest, out) if out['about'] or out['did'] or out.get('on_you') else bare()
+    return out if out['about'] or out['did'] or out.get('on_you') else None
 
 
 # ...and never a second copy of the letter (the owner, 2026-11-04): what goes to the sender - a login in it above all - lives in the draft
@@ -404,186 +353,8 @@ def without_letters(s: str, letters=()) -> str:
     return s
 
 
-def reply_marker(text: str) -> tuple:
-    """(reply with the markers taken out, the marked reply text) - or (text, None) when it wrote none."""
-    m = _REPLY_RE.search(text or '')
-    if not m: return text, None
-    said, rest = m.group('said').strip(), text[:m.start()] + text[m.end():]
-    # ...said once: an agent that wrote the answer out and then marked the same words had both left on screen (2026-10-15)
-    flat = lambda s: ' '.join(s.split())
-    if said and flat(said) in flat(rest): return rest.strip(), said
-    # ...and a paragraph of its own where it stood: glued to the words before it ("Drafted.Hi Ray - ..."), the letter was no paragraph
-    # without_draft could find, and the chat drew it in the answer AND as its card (the scenario run, 2026-11-06)
-    return '\n\n'.join(x for x in (text[:m.start()].rstrip(), said, text[m.end():].lstrip()) if x).strip(), said or None
-
-
-def reply_who(text: str) -> dict:
-    """Who the marked reply goes to, as its opening marker says - {to, answers, only, cc, why}, each only when given (wrapup.agent_reply's
-    own names: answers an int, only a bool, cc a list, why its note to him)."""
-    m = _REPLY_RE.search(text or '')
-    if not m: return {}
-    a = {k.lower(): (x or y).strip() for k, x, y in _WHO_RE.findall(m.group('who') or '')}
-    out = {**({'to': a['to']} if a.get('to') else {}), **({'why': a['why']} if a.get('why') else {})}
-    if str(a.get('answers') or '').lstrip('#').isdigit(): out['answers'] = int(a['answers'].lstrip('#'))
-    if str(a.get('only') or '').lower() in ('yes', 'true', '1'): out['only'] = True
-    if a.get('cc'): out['cc'] = [c.strip() for c in re.split(r'[,;]', a['cc']) if c.strip()]
-    return out
-
-
-# ...and said in ONE place: the draft is Close out's to show (the owner, 2026-11-02: "in agent we should just say 'agent drafted a message'").
-# A model that wrote the reply out in its answer as well as filing it left the whole letter in the agent's pane over the same letter in
-# Close out (the overnight run, 2026-11-03) - its words around the letter stay, the letter's own paragraphs and their rules go
-_RULE = re.compile(r'^\s*([-*_=~])(\s*\1){2,}\s*$')
-# ...only the letter itself: a run of paragraphs that together are substantially the whole draft. Any paragraph found anywhere in a draft
-# used to go, so "Thanks, Gail." - the agent's own line, and the draft's sign-off too - vanished from its answer (the owner, 2026-11-05)
-DRAFT_WHOLE = 0.6
-def without_draft(text: str, draft: str) -> str:
-    "`text` with the run of paragraphs that IS `draft` (with the rules inside it) taken out - '' when it was nothing else."
-    flat = lambda s: ' '.join(str(s or '').split()).lower()
-    d, paras = flat(draft), [p for p in re.split(r'\n\s*\n', str(text or '')) if flat(p)]
-    if not d: return str(text or '').strip()
-    runs, cur = [], []
-    for i, p in enumerate(paras):
-        if _RULE.match(p) or flat(p) in d: cur.append(i)
-        elif cur: runs.append(cur); cur = []
-    if cur: runs.append(cur)
-    gone = {i for r in runs if sum(len(flat(paras[i])) for i in r if not _RULE.match(paras[i])) >= DRAFT_WHOLE * len(d) for i in r}
-    if not gone: return str(text or '').strip()
-    return '\n\n'.join(p.strip('\r\n') for i, p in enumerate(paras) if i not in gone and not _RULE.match(p)).strip()
-
-
-# ...and the files that go with it. A chat brain has no `taskuary --attach` it can use: an API provider has no shell, and a
-# CLI's command would run mid-turn, before the reply block above is read. So it names the file and the turn's end attaches it.
-_ATTACH_RE = re.compile(r'^[ \t]*\[\[\s*TASKUARY[-_ ]?ATTACH\s*:?\s*(.+?)\s*\]\][ \t]*\n?', re.I | re.M)
-
-def attach_markers(text: str) -> tuple:
-    """(text with every attach line taken out, [the paths it named])."""
-    return _ATTACH_RE.sub('', text or '').strip(), [m.strip().strip('"\'') for m in _ATTACH_RE.findall(text or '')]
-
-
-# ...and what it SHOWS the owner. Words are the answer; a picture, a chart or a page only when it makes the answer easier
-# to understand (the owner, 2026-10-09: "only if the agent thinks it's a good way to understand things - random scratch
-# stuff not"). Nothing it writes on the way is shown: only a file it names this way lands in the chat, under this turn.
-# LATEST MESSAGE WINS (the owner, 2026-11-06: "Latest message should recalculate all the prior messages. it's just resending the original
-# response that was already sent"): corrected after a draft was waiting, the agent answered the first ask of the thread again and left that
-# draft standing under its newest turn, reading as the answer to the correction. Every turn is told it answers the NEWEST message, read
-# against all before it, what is pending and what already went (its events, events.py) - and how to take a draft back: this marker, on a road
-# with no shell, or `taskuary --withdraw-draft` / the withdraw_draft tool (verdicts.withdraw). The model judges; no word list does
-# ...AND A NEWER MESSAGE NEVER RETIRES WHAT IS STILL OWED (the walk, 2026-11-19: asked for three caterer options, then "did you hear back?",
-# the agent called the options "no longer needed" and drafted only "Not yet" - "never an earlier ask again" read as dropping it)
-WITHDRAW_MARK = '[[TASKUARY-WITHDRAW: <why, one line>]]'
-# ...and any unsent thing it set up, as withdraw_draft takes it (verdicts.withdraw): an agent with no shell took back only the reply draft,
-# so an email to the wrong person stood beside the right one with its Send (agent-flow audit, 2026-11-07)
-WITHDRAW_LINE = (f'Withdraw it with {WITHDRAW_MARK} on its own line (shell: `taskuary --withdraw-draft "<why>"`; the withdraw_draft '
-                 'tool), another proposal you set up with [[TASKUARY-WITHDRAW which=<its review id or who it was to>: <why>]] - kept under '
-                 'Not sent, never deleted.')
-_WITHDRAW_RE = re.compile(r'^[ \t]*\[\[\s*TASKUARY[-_ ]?WITHDRAW\b\s*(?:which\s*=\s*(?:"([^"]*)"|([^\s:\]]+)))?\s*:?\s*(.*?)\s*\]\][ \t]*\n?',
-                          re.I | re.M)
-def withdraw_markers(text: str) -> tuple:
-    "(text with every withdraw line taken out, [(which, why)]) - which '' for the reply draft, why '' when it gave no reason."
-    found = [(' '.join((a or b or '').split()), ' '.join(w.split())) for a, b, w in _WITHDRAW_RE.findall(text or '')]
-    return (text, []) if not found else (_WITHDRAW_RE.sub('', text).strip(), found)
-
-
-# ...a VIEW freely, a FILE only when it truly helps (the owner, 2026-11-09: "use visuals ... ensure they are used liberally"; the 2026-10-09
-# "random scratch stuff not" stands for files): "either way" here held the views back as well
-# WHAT IT MAKES FOR HIM TO LOOK AT, IT SHOWS (the owner, 2026-11-15, of a query he asked to review that the agent saved as a file and only
-# said was ready: "anything an agent creates should not be hidden" - and the ruling: the agent decides, as it does on Claude.ai and ChatGPT,
-# and code draws what it showed). ONE sentence, in the show tool's own words on every road: the tool a CLI session is handed
-# (agenttools), and the line a chat with no tool reads (SHOW_LINE)
+# WHAT IT MAKES FOR HIM TO LOOK AT, IT SHOWS (the owner, 2026-11-15): ONE sentence, in the show tool's own words (agenttools)
 SHOW_WHAT = 'A file only saved is not in front of the owner; a shown one is.'
-_SHOW_RE = re.compile(r'^[ \t]*\[\[\s*TASKUARY[-_ ]?SHOW\s*:?\s*(.+?)\s*\]\][ \t]*\n?', re.I | re.M)
-SHOW_LINE = ('SHOWING: a table, a chart, a few numbers or a checklist is drawn in the chat by the `show` tool. A file named on its own '
-             'line, [[TASKUARY-SHOW: <full path>]] (or show\'s `files`), appears under this answer and stays on the task. ' + SHOW_WHAT +
-             ' An .html page runs with no network.')
-
-
-def show_markers(text: str) -> tuple:
-    """(text with every show line taken out, [the paths it named])."""
-    return _SHOW_RE.sub('', text or '').strip(), [m.strip().strip('"\'') for m in _SHOW_RE.findall(text or '')]
-
-
-# ...and the emails that close a task (slots.draft): one block per email, its attributes say which slot or who.
-DRAFT_OPEN, DRAFT_CLOSE = '[[TASKUARY-DRAFT', '[[/TASKUARY-DRAFT]]'
-_DRAFT_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?DRAFT\b([^\]]*)\]\](.*?)\[\[\s*/\s*TASKUARY[-_ ]?DRAFT\s*\]\]', re.I | re.S)
-_ATTR_RE = re.compile(r'(slot|to|subject)\s*=\s*(?:"([^"]*)"|(\S+))', re.I)
-# ONE ROAD A SESSION (the agent walk, 2026-11-10): a chat was told the block, the tool and `taskuary --slot` at once, and wrote "an email to
-# Ray Colton" a second time beside the checklist line that asked for it. The block is how a session with none of Taskuary's tools writes an
-# email - one the checklist owes or one the work turned up; a session with the tools hears DRAFT_TOOL_LINE in its place (general.by_tool)
-DRAFT_LINE = (f'EMAILS: {DRAFT_OPEN} slot=<id> subject="<subject>"]]<the email>{DRAFT_CLOSE} is one email draft - the block IS the '
-              'draft. A checklist line marked "-> email to" is filled by the block with its `slot` id; an email the checklist does not list '
-              'takes to=<address> in place of slot (beside slot, the address found for a person the line names).')
-
-
-def draft_markers(text: str) -> tuple:
-    """(reply with every draft block taken out, [(attrs, body)]) - attrs keyed slot / to / subject."""
-    found = [({k.lower(): (a or b) for k, a, b in _ATTR_RE.findall(m.group(1))}, m.group(2).strip()) for m in _DRAFT_RE.finditer(text or '')]
-    return _DRAFT_RE.sub('', text or '').strip(), [f for f in found if f[1]]
-
-
-def chat_marker(text: str) -> tuple:
-    """(cleaned reply, the agent's closing sentence) - or (text, None) when it did not say so."""
-    m = _MARK_RE.search(text or '')
-    if not m: return text, None
-    return (text[:m.start()].rstrip(), ' '.join((m.group(1) or '').split())[:600])
-
-
-# ...and the to-dos it finished. A chat with no shell (an API card, or a CLI the owner set to look things up only) cannot run
-# `taskuary --tick`, so it was told to and could not: its boxes stayed empty until the close ticked them all (2026-11-02). It says
-# so with a mark instead, and the mark takes the same road the command does (store.agent_tick).
-TICK_MARKER = '[[TASKUARY-TICK: <id>]]'
-_TICK_RE = re.compile(r'^[ \t]*\[\[\s*TASKUARY[-_ ]?TICK\s*:?\s*([A-Za-z0-9_-]+)\s*\]\][ \t]*\n?', re.I | re.M)
-TICK_CHAT_LINE = (f'TO-DOS HERE: this session has no shell; a line {TICK_MARKER} in your reply - the id in brackets after the to-do - '
-                  f'ticks it, one line per to-do.')
-
-
-# ...and a session that HAS the tick tool (an AI card whose Taskuary toolbox answered) is told the tool, never "you have no shell"
-
-
-def tick_markers(text: str) -> tuple:
-    "(reply with every tick line taken out, [ids] in the order said)."
-    return _TICK_RE.sub('', text or '').strip(), list(dict.fromkeys(_TICK_RE.findall(text or '')))
-
-
-# ── ...and its question (PW-225) ────────────────────────────────────────────────────────
-# A regular worker has no AskUserQuestion tool and no hook: when it cannot go on without the owner it says
-# so with a marker, and Taskuary records the exact question as an Input-needed request - the one the
-# owner's answer is bound to (workerstate.answer). A marker, again, not a judge reading prose for a '?'.
-# ...and the question is plain words, answered in the box under it (the owner, 2026-11-03): option chips are only for a CLI's own
-# question tool or its on-screen chooser, so the line no longer offers `| choice | choice` - and one written anyway stays text.
-# ...and A QUESTION, NEVER PERMISSION (the agent walk, 2026-11-10): "cannot continue without their answer" read as leave to ask "shall I send
-# it?" over the Send card that already asks it, while the summary line said the card IS the confirmation - the two now say one thing
-ASK_MARKER = '[[TASKUARY-ASK]]'
-_ASK_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?ASK\s*\]\]\s*:?\s*(.*)', re.I | re.S)
-ASK_LINE = (f'ASKING THE OWNER: {ASK_MARKER} on its own line at the end of the reply marks the question above it as one you wait on him '
-            f'for; his answer comes to you. A card\'s Send, Post or Approve is already its own question.')
-
-
-# ONE ROAD FOR A QUESTION (the owner, 2026-12-01: "remove all second way of doing things"): a session with Taskuary's tools asks through
-# ask_owner (and Claude's AskUserQuestion), never in words. Only a session with none of them is told the marker and has it read off its turn
-def asks_in_words(cli: str, mode: str) -> bool: return cli == 'codex' and mode != 'full'
-
-
-def without_ask(text: str) -> str:
-    """The marker taken out of anything the owner READS. It was stripped from the filed reply and
-    nowhere else, so a CLI that put its question in a progress line printed Taskuary's own plumbing
-    into the middle of the agent's thinking - `[[TASKUARY-ASK]] Have you signed in? | Signed in |
-    Login failed`, verbatim, on screen (2026-09-15). The question itself is shown as a question."""
-    return _ASK_RE.sub('', str(text or '')).rstrip()
-
-
-# the done line as a progress line carries it: its sentence is filed as the task's comment (or is the answer), never progress
-_DONE_LINE = re.compile(r'[ \t]*\[\[\s*TASKUARY[-_ ]?DONE\s*\]\][^\n]*', re.I)
-
-
-# EVERY TAG TASKUARY TOLD AN AGENT TO WRITE, out of what the owner reads (the 2026-11-18 walk: "[[TASKUARY-FULL-AGENT]] Paying on ... needs a
-# browser" stood in his chat - the quick lane's hand-on mark, written by a turn of the same session the quick road no longer read). The
-# markers a turn acts on are read first, each by its own road; this is the last word on what is left: the [[TASKUARY-...]] tags, the Hub's
-# <TASKUARY-HUB>...</TASKUARY-HUB> with what it carries, and a bare TASKUARY-PROPOSE (proposals.MARK)
-_TAG = re.compile(r'<\s*TASKUARY-HUB[^>]*>.*?<\s*/\s*TASKUARY-HUB[^>]*>|\[\[\s*/?\s*TASKUARY[^\]]*\]\][ 	]*|<\s*/?\s*TASKUARY[^>]*>|TASKUARY-PROPOSE', re.I | re.S)
-def unmark(text) -> str:
-    "Every Taskuary tag out: words for the owner."
-    return _TAG.sub('', str(text or '')).strip()
 
 
 # A TURN STORED AS ONE CALL'S RAW OBJECT (until 2026-11-13 a quick answer was one JSON object, and a few were filed whole, fenced or cut
@@ -596,89 +367,22 @@ def report_of(text) -> str:
     "The report a raw stored answer holds - or the text as it is, when it is not one."
     t = str(text or '')
     if not is_raw(t): return t
-    clean = lambda x: unmark(for_screen(draft_markers(reply_marker(str(x or ''))[0])[0]))
     body = re.sub(r'^\s*```(?:json)?\s*|\s*```\s*$', '', t)
     try: d = json.loads(body)
     except ValueError: d = None
-    if isinstance(d, dict) and d.get('report'): return clean(d['report'])
+    if isinstance(d, dict) and d.get('report'): return str(d['report']).strip()
     m = _REPORT.search(body)                       # cut short: the report as far as it got, its last escape whole or dropped
     if not m: return ''
-    try: return clean(json.loads('"' + re.sub(r'\\u?[0-9a-fA-F]{0,3}$|\\$', '', m.group(1)) + '"'))
-    except ValueError: return clean(m.group(1).replace('\\n', '\n'))
+    try: return json.loads('"' + re.sub(r'\\u?[0-9a-fA-F]{0,3}$|\\$', '', m.group(1)) + '"').strip()
+    except ValueError: return m.group(1).replace('\\n', '\n').strip()
 
 
-def for_screen(text: str) -> str:
-    """A progress line as the owner reads it: no ask marker, no attach lines, no done line, and no reply block - the reply is shown
-    once, as the answer. A CLI's final text streams in as a progress line too, so the box drew the markers and the answer twice
-    (2026-10-15); a done line left in kept the last paragraph from matching the answer, so it was drawn twice again (walk 2026-10-29)."""
-    # ...and no show line: its file is drawn under the answer, and left in it kept the answer drawn twice again (stress test 2026-11-02)
-    # ...and no summary block: it is the turn's three parts, drawn under the answer from the row it is filed as (Task 3.5)
-    # ...and a reply block still open - its close not streamed yet, or never written - to the end of the text, as a summary's is (walk 8,
-    # 2026-12-03: "[[TASKUARY-REPLY answers=6 only=yes ..." stood in the chat): the letter is its card's, never the chat's
-    return unmark(show_markers(attach_markers(_DONE_LINE.sub('', without_summary(_REPLY_UNCLOSED.sub('', _REPLY_RE.sub('', without_ask(text))))))[0])[0])
-
-
-_ASK_ONE = re.compile(r'\[\[\s*TASKUARY[-_ ]?ASK\s*\]\]\s*:?', re.I)
-_ASK_TAIL = re.compile(r'\[\[\s*TASKUARY[-_ ]?ASK\s*\]\][^\n]*', re.I)          # a marker and the rest of its line: its question, if any
-
-
-def ask_markers(text: str) -> tuple:
-    """(cleaned reply, [(question, choices)]) - EVERY marker, in order (the owner, 2026-09-28: a regular agent's three
-    questions reached the card as one; the first marker swallowed the rest as its own choices)."""
-    t = without_summary(str(text or ''))
-    cuts = [m for m in _ASK_TAIL.finditer(t)]
-    if not cuts: return text, []
-    asks, prev = [], 0
-    for m in cuts:
-        # ...ONE GRAMMAR (the agent audit, 2026-11-22: words written after the marker - "Meanwhile I drafted the agenda..." - were recorded as the
-        # question, and cut from the answer): the question is what the marker's own line says after it, its choices split by '|' - or, where
-        # the marker stands bare (ASK_LINE: asked in its own words), the paragraph above it. What follows on later lines is the answer's
-        parts = [' '.join(p.split()) for p in _ASK_ONE.sub('', m.group(0), 1).split('|')]
-        q = parts[0] or ' '.join((re.split(r'\n\s*\n', t[prev:m.start()].strip()) or [''])[-1].split())
-        if q: asks.append((q, [p for p in parts[1:] if p]))          # ...whole: a cap cut it mid-word ("Can you send th", walk 13)
-        prev = m.end()
-    return re.sub(r'\n{3,}', '\n\n', _ASK_TAIL.sub('', t)).strip(), asks
-
-
-def carried(earlier: str, last: str) -> str:
-    """What the turn wrote FOR THE APP before its last message, which that message does not carry: a question (its paragraph and its marker),
-    a reply or draft block, a tick, attach, show, withdraw or done line - and its summary where the last message has none.
-    The answer is the last message (acp.prompt); read off it alone, a question asked before one more tool call was never recorded, and the
-    turn read "agent done" over it (the agent audit, 2026-11-22). One reader of markers (general._file) then reads them all."""
-    e, out = str(earlier or ''), []
-    held = lambda x: x.strip() and x.strip() not in str(last or '')
-    for rx in (_REPLY_RE, _DRAFT_RE): out += [m.group(0) for m in rx.finditer(e) if held(m.group(0))]
-    if not _SUMMARY_RE.search(str(last or '')): out += [m.group(0) for m in _SUMMARY_RE.finditer(e)][-1:]
-    for rx in (_ATTACH_RE, _SHOW_RE, _TICK_RE, _WITHDRAW_RE, _DONE_LINE):
-        out += [m.group(0).strip() for m in rx.finditer(e) if held(m.group(0))]
-    # ...a question: the marker's own line, and the paragraph above it where the marker stands bare (ASK_LINE: asked in its own words)
-    bare = without_summary(e)
-    for m in _ASK_LINE.finditer(bare):
-        asked = _ASK_ONE.sub('', m.group(0)).strip(' :\t')
-        above = '' if asked else (re.split(r'\n\s*\n', bare[:m.start()].strip()) or [''])[-1]
-        if held(q := '\n'.join(x for x in (above, m.group(0).strip()) if x)): out.append(q)
-    return '\n\n'.join(out)
-_ASK_LINE = re.compile(r'[^\n]*\[\[\s*TASKUARY[-_ ]?ASK\s*\]\][^\n]*', re.I)
-
-
-def asked_inline(text: str) -> tuple:
-    """(the answer with its questions as plain lines, [(question, choices)]). THE QUESTION STAYS IN THE ANSWER: the marker line IS the question,
-    and cutting the marker cut the question with it - the chat showed "the laptop spend needs your yes first" and never what to say yes to (walk
-    2026-10-21). Every chat's answer reads so: a coding turn's over ACP drew the bare marker (the audit, 2026-11-10)."""
-    # ...ITS CHOICES ARE NO WORDS OF IT (walk 13: written as "(a / b / c)" after the question, prose he could not press): they ride on its
-    # recorded ask, a button each, and his press is his answer (general._file)
-    reply, asks = ask_markers(text)
-    said = '\n\n'.join(q for q, _c in asks if q not in reply)
-    return '\n\n'.join(x for x in (reply, said) if x), asks
-
-
-# WHAT end_turn SAYS FOR THE TURN'S END (the owner, 2026-11-23: "everything else the agent can do is a tool"): kept here as the summary marker the
-# one reader of a turn's end (general._file) already reads, and handed over with the answer. A second end_turn replaces the first
 _MARKS: dict = {}
-def keep_mark(tid, kind: str, line: str) -> None: _MARKS[int(tid)] = [x for x in _MARKS.get(int(tid), []) if x[0] != kind] + [(kind, line)]
-def take_marks(tid) -> str:
-    "The marks this task's tool calls left since the last take, as lines to end the answer with - '' with none."
-    return '\n\n'.join(l for _k, l in _MARKS.pop(int(tid), []))
-def summary_mark(a: dict) -> str:
-    import json
-    return f'{SUMMARY_OPEN}{json.dumps(a, ensure_ascii=False)}{SUMMARY_CLOSE}'
+def keep_mark(tid, kind: str, said) -> None: _MARKS[int(tid)] = [x for x in _MARKS.get(int(tid), []) if x[0] != kind] + [(kind, said)]
+def take_marks(tid) -> dict:
+    "What this task's tool calls kept since the last take, by kind ({'summary': end_turn's fields}) - {} with none."
+    return dict(_MARKS.pop(int(tid), []))
+def ask_markers(marks) -> tuple:
+    """(marks, [(question, choices)]): the questions a turn's kept marks carry - none, since ask_owner raises its own card at its call and a
+    turn's words are never read for one."""
+    return marks, []

@@ -509,10 +509,9 @@ def _events(t, p: dict) -> None:
             ws.record(st, tid, sid, 'answered', request_id=ws.request_id_for(text), text=str(p.get('response') or 'answered'), source='hook')
         elif ev == 'Stop':
             close(('stalled',), 'the run spoke again')
-            # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): a session with no question tool asks with the marker (selfclose.asks_in_words)
-            from . import selfclose, turnend
-            turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''), s=t, failed=bool(p.get('taskuary_failed')),
-                         worded=selfclose.asks_in_words(getattr(t, 'cli', ''), getattr(t, 'mode', 'full')))
+            # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): its last words as written
+            from . import turnend
+            turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''), s=t, failed=bool(p.get('taskuary_failed')))
             # ...AND THE START IN FLIGHT IS OVER, as an ACP turn's end says (acpcoding._idle): a coding task's first turn in its terminal began
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
             try:

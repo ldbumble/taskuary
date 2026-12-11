@@ -71,7 +71,7 @@ class ThreadChangeReplans(unittest.TestCase):
         self.assertIn('Gail Moreno', turn); self.assertIn('it ships Friday, I booked the courier', turn)
         self.assertIn('Gail Moreno - answered: it ships Friday', turn)                    # triage's reading rides with it
         self.assertIn("THE THREAD CHANGED: Gail Moreno wrote on this task (by Email) - their words, not the owner's", turn)   # the fact; re-planning is the agent's
-        self.assertNotIn('TASKUARY-SUMMARY', turn)                 # ...how a turn ends is said once, in the startup context (selfclose.SUMMARY_LINE)
+        self.assertNotIn('TASKUARY-SUMMARY', turn)                 # ...how a turn ends is said once, in the startup context
         self.assertTrue(turnend.starting(s, tid))
 
     def test_under_a_reply_that_waits_for_his_send_it_wakes_nobody_and_his_press_wakes_the_agent_once_with_it(self):

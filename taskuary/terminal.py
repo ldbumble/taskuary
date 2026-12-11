@@ -1267,10 +1267,6 @@ def open_session(store, agent: str = None, task_id: int = None, repo: str = None
     # One scrub for BOTH roads: the prompt is about to go either into argv (seed_argv) or be
     # typed into the pane, and either way it reaches the CLI's provider. See redact.py.
     seed = redact.scrub(paragraphs(seed_fn(cwd))) if (seed_fn and agent) else None
-    # A CODEX WITH NONE OF TASKUARY'S TOOLS ASKS IN WORDS (the owner, 2026-09-28: "you can't do this for codex"): told the marker, its Stop hook
-    # reads it (hooks._events). One with them asks through ask_owner only - told both, it asked twice (selfclose.asks_in_words)
-    from . import selfclose as _sc
-    if seed and _sc.asks_in_words(cli_named(profile, argv), mode): seed = f'{seed}\n\n{_sc.ASK_LINE}'
     # ...kept as sent, so the record can tell Taskuary's instructions from what the owner typed into the pane (sessionrecord.keep_seed)
     if seed and task_id:
         from . import sessionrecord as _sr
@@ -1772,7 +1768,7 @@ BRIEF_CONTEXT = 4000        # the conversation behind the latest message, in the
 # command line built by list2cmdline, which takes 32,767 UTF-16 units, the terminating NUL included. Linux caps one argument at
 # 128 KiB (MAX_ARG_STRLEN) and macOS the whole argv at 1 MiB, so Windows is the binding one. Under 32,767 must also fit the exe
 # (node.exe + cli.js through an npm shim), the flags (--add-dir/--settings paths, --session-id, auto args - ~1,500 measured
-# generously), a backslash list2cmdline adds before every " in the text, the line Codex is handed after the seed (ASK_LINE) and a
+# generously), a backslash list2cmdline adds before every " in the text and a
 # routine's /skill prefix: 28,000 leaves ~4,700 for those. (A prompt that goes over STDIN - agents.py, the general road - has no
 # such limit; this is the interactive terminal's.) Past it the ASK gives, never the rules (seed_text's trim).
 SEED_CEILING = 28000

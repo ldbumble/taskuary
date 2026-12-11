@@ -9,7 +9,6 @@
 // Here each becomes a step {kind, summary, detail, status}: the summary is built mechanically from the tool's name and its arguments -
 // a file name instead of a path, the search's query, a page's host, a task's id - and never by guessing intent from words. The raw call
 // and its output stay in `detail`, which the canvas keeps behind the row's disclosure for debugging.
-import { forScreen } from "./agentMarkers.js";
 import { plural } from "./timeWords.js";
 import stepKinds from "../../taskuary/stepkinds.json" with { type: "json" };
 import ownTools from "../../taskuary/owntools.json" with { type: "json" };
@@ -569,7 +568,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
   const steps = [], byId = new Map(), called = new Set();
   // ...each by the id its row has in the log (chatlog.feed: the agent's own message id), so a row is the same row on every read
   const say = (kind, text, id = "") => {
-    const t = forScreen(text);
+    const t = String(text || "").trim();
     if (!t || QUICK_RAW.test(t)) return;
     const last = steps[steps.length - 1];
     // ...and Claude's retries while it cannot reach its servers are ONE line, the newest try's: each was appended to the last, seven

@@ -37,38 +37,6 @@ def owner_task(s, title='Post the Payworth card charge', **kw):
     return s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner', **kw}, 'owner')
 
 
-def summary(**extra):
-    return selfclose.SUMMARY_OPEN + json.dumps({'about': 'a card charge', 'did': 'Posted the bill', 'on_you': [], 'nothing_left': False, **extra}) + selfclose.SUMMARY_CLOSE
-
-
-# ── 5. a turn leaves no lesson: an agent's takeaway is never memory (the owner, 2026-11-13) ─────────────────────────────────
-class NoLessonTests(unittest.TestCase):
-    def setUp(self): fresh_books(('bill', BILL))
-
-    def test_the_summary_carries_the_check_back_and_no_lesson(self):
-        text, summ = selfclose.summary_marker('Done.\n' + summary(lesson={'skill': 'bill', 'text': 'Payworth is vendor 4471'},
-                                                                 check_back={'when': 'tomorrow 9am', 'what': 'the bill posted'}))
-        self.assertEqual(text, 'Done.')
-        self.assertNotIn('lesson', summ); self.assertEqual(summ['check_back']['what'], 'the bill posted')
-
-    def test_a_strangers_task_schedules_nothing(self):
-        s = MemoryStore(); tid = owner_task(s)
-        with mock.patch('taskuary.origin.of_task', return_value=('stranger', 'unknown sender')):
-            general.take_check(s, tid, {'when': 'tomorrow', 'what': 'y'})
-        self.assertFalse(s.get_task(tid).get('CheckBackAt'))
-
-    def test_a_real_turn_leaves_its_check_back_and_teaches_the_memory_nothing(self):
-        s = MemoryStore(); a_claude(self); tid = owner_task(s)
-        reply = 'Posted the bill as Payworth (vendor 4471).\n' + summary(lesson={'skill': 'bill', 'text': 'Payworth is vendor 4471'},
-                                                                          check_back={'when': 'in 2 days', 'what': 'the bill shows paid'})
-        with mock.patch('taskuary.learning.learn_from') as lf: seen = turn(s, tid, reply)
-        self.assertNotIn('A LESSON FOR NEXT TIME', seen['prompt'])
-        self.assertFalse(any('Payworth is vendor 4471' in c[0][1] for c in lf.call_args_list), "the agent's takeaway is not learned")
-        t = s.get_task(tid); self.assertEqual(t['CheckBackWhat'], 'the bill shows paid'); self.assertTrue(t['CheckBackAt'])
-        kept = [json.loads(c['Body']) for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.SUMMARY_TYPE]
-        self.assertTrue(kept and not any('lesson' in k or 'check_back' in k for k in kept))     # taken off the summary, never drawn
-
-
 # ── 6. skills are a tool, and a plain task is handed context and one sentence (the owner, 2026-11-23) ──────────────────────
 class SkillToolTests(unittest.TestCase):
     def setUp(self): fresh_books(('bill', BILL), ('w9', W9))
@@ -200,13 +168,11 @@ class SkillToolTests(unittest.TestCase):
         s = MemoryStore(); tid = owner_task(s)
         agenttools.call(s, tid, 'ask_owner', {'question': 'Which card should it go on?'}, {})
         agenttools.call(s, tid, 'end_turn', {'name': 'Post the card charge', 'did': 'Matched the vendor', 'on_you': [], 'nothing_left': False}, {})
-        said = selfclose.take_marks(tid)
-        text, summ = selfclose.summary_marker('Matched it.\n\n' + said)
-        self.assertEqual(summ['did'], 'Matched the vendor'); self.assertEqual(summ['name'], 'Post the card charge')
-        self.assertEqual(selfclose.ask_markers(text)[1], [], 'the question is its card, never a mark the turn files')
+        _text, summ = general.read_summary(s, tid, general.with_marks(tid, 'Matched it.'))
+        self.assertEqual((summ['did'], summ['name']), ('Matched the vendor', 'Post the card charge'))
         from taskuary import proposals
         self.assertEqual([q['question'] for r in proposals.asks_waiting(s, tid) for q in proposals.asks_of(json.loads(r['DraftText']))], ['Which card should it go on?'])
-        self.assertEqual(selfclose.take_marks(tid), '')                  # taken once
+        self.assertEqual(selfclose.take_marks(tid), {})                  # taken once
 
     def test_a_question_asked_mid_turn_is_his_card_at_once_whatever_ends_the_turn(self):
         """His coding task, 2026-11-30: Claude over ACP ends its turn by its own Stop hook, which never sees ask_owner's mark - the turn read

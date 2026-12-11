@@ -417,24 +417,6 @@ def _waiting_post(s, tid) -> int:
     return _raised(s, tid, {'action': 'run_tool', 'type': 'bluesky_post', 'text': 'Our AP team closed October in four days.', 'what': 'Post it on Bluesky'})
 
 
-def test_a_greyed_card_is_never_raised_again_under_the_agents_open_question_nor_after_his_answer():
-    """Walk 24 (2026-11-25, all three roads): a post waited; his line asked for something new "but ask me first"; the line greyed the post, the
-    agent asked its one question and raised nothing (its own propose is refused there) - and at the turn's end Taskuary raised the greyed post
-    again, live with every button, directly under the question. Locked rule 4: nothing is raised under his question, on any road. And nothing
-    comes back after his answer either (the owner, 2026-11-30: "it's not reposted"): what still applies is the agent's new card. Invented people."""
-    from taskuary import taskstate
-    s = MemoryStore(); tid = Factory(s).task('Post about the October close')
-    post = _waiting_post(s, tid)
-    live = lambda: [r['ReviewId'] for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,))]
-    _turn(s, tid, 'Also email Gail that we closed in four days - but ask me first whether to copy Paula.', f'{selfclose.ASK_MARKER} Copy Paula on it? | Copy Paula | Gail only')
-    assert taskstate.open_question(s, tid)['text'] == 'Copy Paula on it?' and proposals.passed(s.get_review(post))
-    assert live() == [], 'a card stands live under his open question'
-    assert 'Greyed for good' in cardqueue.screen(s, tid)
-    _turn(s, tid, 'Gail only', 'Understood - Gail only.')
-    assert not taskstate.open_question(s, tid)
-    assert live() == [] and proposals.passed(s.get_review(post)), 'his answer brought the old post back by itself'
-
-
 @pytest.mark.parametrize('acp', [False, True])
 def test_a_prompt_that_is_not_his_never_sets_his_waiting_reply_aside(acp, tmp_path, monkeypatch):
     """Recorded on the real CLI, 2026-11-15: a coding session's prompt hook set every waiting card aside on ANY prompt - a note another agent
@@ -1071,12 +1053,12 @@ class ASendIsSaidByItsCard(unittest.TestCase):
                     self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=rid), '', f'at work: {busy}')
             told.assert_not_called()
             self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=step), 'told')    # ...a step of its own follows
-        self.assertNotIn('after_press', agenttools.TOOLS['end_turn'][1] + json.dumps(agenttools.TOOLS['end_turn'][2]) + selfclose.SUMMARY_LINE)
+        self.assertNotIn('after_press', agenttools.TOOLS['end_turn'][1] + json.dumps(agenttools.TOOLS['end_turn'][2]))
 
     def test_a_summary_silent_on_its_job_is_unknown_and_its_send_wakes_nobody(self):
         """Locked rule 3 wakes the agent at his press where its last turn said its job is unmet (card.unmet). A turn that said nothing of it said
         neither: its summary keeps no nothing_left, and his Send wakes nobody. end_turn itself cannot leave it out."""
-        _text, summ = selfclose.summary_marker('Drafted.' + selfclose.SUMMARY_OPEN + json.dumps({'did': 'Drafted the reply'}) + selfclose.SUMMARY_CLOSE)
+        summ = selfclose.summary_of({'did': 'Drafted the reply'})
         self.assertNotIn('nothing_left', summ)
         self.s.add_comment(self.tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summ))
         with mock.patch.object(general, 'to_agent', return_value='told') as told, mock.patch.object(general, 'at_work', return_value=False):

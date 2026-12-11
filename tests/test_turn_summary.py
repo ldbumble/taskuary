@@ -1,11 +1,11 @@
 """EVERY AGENT TURN ENDS WITH WHERE THE OWNER STANDS (Task 3.5, 2026-11-04).
 
-The general agent closes each turn on a [[TASKUARY-SUMMARY]] block - what the task is about, what it did, what is on the owner, and
-whether anything is left. The block never reaches the screen: it is filed as the turn's summary row, and its `on_you` steps become the
-task's On you to-dos - a later turn replaces the ones not yet ticked. A turn without the block, or with a broken one, files as before.
+The general agent ends each turn by its end_turn tool - what the task is about, what it did, what is on the owner, and whether anything
+is left. It is filed as the turn's summary row, and its `on_you` steps become the task's On you to-dos - a later turn replaces the ones not
+yet ticked. A turn without it files as before; its words are its answer, as written.
 A reply task that no agent works takes its On you from triage's reading instead.
 """
-import json
+import json, re
 from unittest import mock
 
 from taskuary import byrecipient, general, ingest, selfclose
@@ -15,7 +15,9 @@ STEP = 'confirm the pay date with AP before sending'
 
 
 def block(**kw):
-    return f"{selfclose.SUMMARY_OPEN}{json.dumps({'about': 'Gail wants the pay date', 'did': 'Read the pay calendar: the run is Friday', 'on_you': [STEP], 'nothing_left': False, **kw})}{selfclose.SUMMARY_CLOSE}"
+    "end_turn's fields, as the brain below calls it while it answers (agenttools end_turn) - never words of its answer."
+    return f"\0{json.dumps({'about': 'Gail wants the pay date', 'did': 'Read the pay calendar: the run is Friday', 'on_you': [STEP], 'nothing_left': False, **kw})}\0"
+CALLS = re.compile(r'\s*\0(.*?)\0', re.S)
 
 
 def task(s):
@@ -26,7 +28,10 @@ def turn(s, tid, answer, sess=None, draft=None):
     "One turn answering `answer`; `draft`: the reply it writes as it works (after his line - a draft older than his line is one he moved past)."
     if sess is None:
         with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-    brain = lambda system, user, **kw: (draft and s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': draft}), answer)[1]
+    def brain(system, user, **kw):
+        if draft: s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': draft})
+        for c in CALLS.findall(answer): selfclose.keep_mark(tid, 'summary', json.loads(c))
+        return CALLS.sub('', answer).strip()
     with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain), mock.patch('taskuary.hooks.judge_ended'):
         return sess.send_prompt('when is payday?'), sess
 
@@ -35,20 +40,9 @@ def summaries(s, tid): return [c for c in s.list_comments(tid, internal=True) if
 def on_you(s, tid): return [i for i in s.task_checklist(tid) if i.get('on_you')]
 
 
-def test_the_block_is_read_and_always_taken_out():
-    text, summ = selfclose.summary_marker(f'The run is Friday.\n{block()}')
-    assert text == 'The run is Friday.' and summ == {'about': 'Gail wants the pay date', 'did': 'Read the pay calendar: the run is Friday',
-                                                     'on_you': [STEP], 'nothing_left': False}
-    assert selfclose.summary_marker(f'Hi.\n{selfclose.SUMMARY_OPEN}{{not json{selfclose.SUMMARY_CLOSE}') == ('Hi.', None)
-    assert selfclose.SUMMARY_OPEN not in selfclose.for_screen(f'Working on it.\n{block()}')
-
-
-# A STEP IS NEVER CUT MID-SENTENCE (the live chat, 2026-11-16: "For you to do: ... then ask me again and." - a 200-character cut of the agent's
-# step, its last word an "and"): a long step reaches the screen and the To do whole up to its last full sentence, the same in both places
 def test_a_long_step_is_kept_to_its_last_whole_sentence():
     long = 'Open the vendor portal and download the October statement as a PDF. ' * 4 + 'Then forward it to Erin Blake, check the totals, and then ask me again and I will pay it.'
-    _, summ = selfclose.summary_marker(block(on_you=[long, 'Approve the draft']))
-    (cut, short) = summ['on_you']
+    (cut, short) = selfclose.summary_of(json.loads(block(on_you=[long, 'Approve the draft']).strip('\0')))['on_you']
     assert cut.endswith('as a PDF.') and long.startswith(cut) and short == 'Approve the draft'
     s = MemoryStore(); tid = task(s)
     turn(s, tid, f'Done.\n{block(on_you=[long])}')
@@ -87,9 +81,8 @@ def test_a_turn_without_the_block_is_today():
     s = MemoryStore(); tid = task(s)
     s.set_task_checklist(tid, ['find the pay date'], 'triage')
     before = s.task_checklist(tid)
-    for answer in ('The pay run is Friday.', f'The pay run is Friday.\n{selfclose.SUMMARY_OPEN}{{not json{selfclose.SUMMARY_CLOSE}'):
-        shown, _ = turn(s, tid, answer)
-        assert shown == 'The pay run is Friday.'
+    shown, _ = turn(s, tid, 'The pay run is Friday.')
+    assert shown == 'The pay run is Friday.'
     assert summaries(s, tid) == [] and s.task_checklist(tid) == before
     assert all('summary' not in m for m in general.shown_history(s, tid))
 
@@ -104,27 +97,6 @@ def test_the_drafted_reply_is_never_kept_in_the_summary():
     assert 'Tern-Vault-9081' not in row['Body'] and '(see the drafted reply)' in json.loads(row['Body'])['did']
     assert all('Tern-Vault-9081' not in i['text'] for i in s.task_checklist(tid))
     assert STEP in [i['text'] for i in on_you(s, tid)]
-
-
-# ── fix round 1 ──────────────────────────────────────────────────────────────────────────
-def test_a_block_cut_short_never_reaches_the_screen():
-    # a live line is cut to 300 or 400 characters before it is drawn (agents.py), so the tag can arrive with half its JSON - or half itself
-    line = ('I read the pay calendar and the AP thread. ' * 4 + block())[:300]
-    assert selfclose.SUMMARY_OPEN in line and selfclose.SUMMARY_CLOSE not in line
-    assert selfclose.for_screen(line) == ('I read the pay calendar and the AP thread. ' * 4).strip()
-    assert selfclose.for_screen('Reading the calendar.\n[[TASKUA') == 'Reading the calendar.'
-
-
-def test_a_turn_whose_block_never_closes():
-    s = MemoryStore(); tid = task(s)
-    shown, _ = turn(s, tid, f'The pay run is Friday.\n{selfclose.SUMMARY_OPEN}{{"about": "Gail wants the pay date", "did": "Read')
-    assert shown == 'The pay run is Friday.' and summaries(s, tid) == []
-
-
-def test_a_broken_block_that_was_the_whole_answer_files_its_words():
-    s = MemoryStore(); tid = task(s)
-    shown, _ = turn(s, tid, f'{selfclose.SUMMARY_OPEN}The pay run is Friday.{selfclose.SUMMARY_CLOSE}')
-    assert shown == 'The pay run is Friday.' and summaries(s, tid) == []
 
 
 def test_an_owner_tick_landing_mid_write_is_kept():
@@ -153,9 +125,9 @@ def test_a_summary_with_no_on_you_list_leaves_the_steps():
     s = MemoryStore(); tid = task(s)
     _, sess = turn(s, tid, f'Friday.\n{block()}')
     turn(s, tid, f'Still Friday.\n{block(on_you="nothing")}', sess)
-    turn(s, tid, f'Still Friday.\n{selfclose.SUMMARY_OPEN}{{}}{selfclose.SUMMARY_CLOSE}', sess)
+    turn(s, tid, 'Still Friday.\n\0{}\0', sess)
     assert [i['text'] for i in on_you(s, tid)] == [STEP] and len(summaries(s, tid)) == 2
-    assert selfclose.summary_marker(f'Hi.{selfclose.SUMMARY_OPEN}{{"about": " ", "on_you": []}}{selfclose.SUMMARY_CLOSE}') == ('Hi.', None)
+    assert selfclose.summary_of({'about': ' ', 'on_you': []}) is None
 
 
 def test_a_restated_step_keeps_its_place_and_note():
@@ -229,12 +201,6 @@ def test_an_empty_or_secret_correction_or_one_with_no_owner_message_is_dropped()
     lf.assert_not_called(); assert 'sk-' not in (review(s, rid).get('Instructions') or '')
 
 
-def test_corrections_ride_the_summary_block_and_stay_off_the_screen():
-    c = [{'kind': 'ask', 'review': None, 'said': 'the pay date'}, {'kind': 'redraft', 'review': 7, 'said': 'Cc Gail'}, {'kind': 'x', 'said': 'no'}, 'junk']
-    text, summ = selfclose.summary_marker(f'Done.\n{block(corrections=c)}')
-    assert text == 'Done.' and summ['corrections'] == c[:2]
-
-
 def test_the_rows_recommended_move_reads_the_agents_own_word():
     from taskuary import rulebook
     s = MemoryStore(); tid = task(s)
@@ -281,3 +247,8 @@ def test_the_kept_draft_never_puts_its_words_in_the_summary():
     assert 'Tern-Vault-9081' in general.shown_history(s, tid)[-1]['drafts_then'][0]['text']
     s.delete_task(tid)
     assert s._rows('SELECT * FROM draft_snapshot WHERE TaskId=?', (tid,)) == []
+
+
+def test_corrections_ride_end_turn_and_stay_off_the_screen():
+    c = [{'kind': 'ask', 'review': None, 'said': 'the pay date'}, {'kind': 'redraft', 'review': 7, 'said': 'Cc Gail'}, {'kind': 'x', 'said': 'no'}, 'junk']
+    assert selfclose.summary_of(json.loads(block(corrections=c).strip('\0')))['corrections'] == c[:2]

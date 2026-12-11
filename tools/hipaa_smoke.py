@@ -1,8 +1,8 @@
 """Does the HIPAA AI card answer, model by model? `python tools/hipaa_smoke.py [--db PATH] [--card ID] [--models a,b]`.
 
 Two calls per model, each the shape the app really sends: a TRIAGE call (triage.classify_intent on an invented email, the verdict
-schema on the wire, at the low effort Auto gives quick jobs) and an AGENT call (the general agent's turn: its summary-block contract
-in the system prompt, room for a long answer). One line each: model, ok/FAIL, tokens in/out, seconds, and what the wire settled on -
+schema on the wire, at the low effort Auto gives quick jobs) and an AGENT call (the general agent's turn: room for a long
+answer). One line each: model, ok/FAIL, tokens in/out, seconds, and what the wire settled on -
 the response format the gateway took and whether it kept the effort.
 
 The gateway address and the access code are read from the card at run time, from a COPY of the database (`--db`, default the
@@ -47,7 +47,7 @@ def card_of(store, cid=None) -> dict:
 
 def run(store, cid=None, models=None, say=print) -> list:
     "Every call's row, said as it lands. `models` defaults to what the gateway lists for this code."
-    from taskuary import firstrun, llm, selfclose, triage
+    from taskuary import firstrun, llm, triage
     c = card_of(store, cid); cfg, key = c['cfg'], c['key']
     try: base = llm.gateway_base(cfg)
     except ValueError as e: base = ''; say(f'card {c["id"]}: {e}'); return []
@@ -68,10 +68,9 @@ def run(store, cid=None, models=None, say=print) -> list:
             return f"intent={v['intent']}"
         def agent_call(m=m):
             brain = llm.make_llm('hipaa_ai', {**cfg, 'model': m}, key)
-            said = str(brain(f'You are a general agent working for Alex at Northwind.\n\n{selfclose.SUMMARY_LINE}', AGENT_ASK, max_tokens=8000) or '')
-            text, summ = selfclose.summary_marker(said, [])
-            if not (text or summ): raise RuntimeError('an empty answer')
-            return 'summary block read' if summ else 'answered, but wrote no summary block'
+            said = str(brain('You are a general agent working for Alex at Northwind.', AGENT_ASK, max_tokens=8000) or '').strip()
+            if not said: raise RuntimeError('an empty answer')
+            return 'answered'
         for kind, call in (('triage', triage_call), ('agent', agent_call)):
             llm._NO_EFFORT.clear(); llm._FORMAT_FROM.clear()
             out, use, secs, walk = _metered(call)

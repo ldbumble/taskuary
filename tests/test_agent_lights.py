@@ -53,8 +53,7 @@ def test_with_an_ai_the_row_has_no_reply_or_hand_off_and_without_one_it_does():
 
 def test_the_summary_keeps_no_press_to_wait_on_its_card_does():
     """Whether his press wakes the agent is the card's `then` (card.carries_on): a summary's after_press is read by nothing, and kept by nothing."""
-    b = f"{selfclose.SUMMARY_OPEN}{json.dumps({'about': 'a', 'did': 'b', 'after_press': 'send'})}{selfclose.SUMMARY_CLOSE}"
-    assert 'after_press' not in selfclose.summary_marker(b)[1]
+    assert 'after_press' not in selfclose.summary_of({'about': 'a', 'did': 'b', 'after_press': 'send'})
 
 
 def test_a_wake_starts_one_turn_per_answer():
@@ -78,6 +77,5 @@ def test_a_turn_worth_another_try_says_so_in_its_summary_and_never_asks_for_a_me
     """The 2026-11-18 walks: "For you to do: Send any message on this task when you want the portal tried again." A turn that could not finish
     and may on another go says `retry` in its summary - the page draws Try again under it (GeneralWorkspace) - and is told never to ask."""
     from taskuary import selfclose
-    _, summ = selfclose.summary_marker('The portal never loaded. [[TASKUARY-SUMMARY]]{"did": "Tried the portal", "retry": true}[[/TASKUARY-SUMMARY]]')
-    assert summ['retry'] is True
-    assert 'retry' not in selfclose.summary_marker('[[TASKUARY-SUMMARY]]{"did": "x", "retry": "maybe"}[[/TASKUARY-SUMMARY]]')[1]
+    assert selfclose.summary_of({'did': 'Tried the portal', 'retry': True})['retry'] is True
+    assert 'retry' not in selfclose.summary_of({'did': 'x', 'retry': 'maybe'})

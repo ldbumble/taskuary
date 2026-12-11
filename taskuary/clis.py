@@ -18,7 +18,7 @@ from loguru import logger
 # ...and what its ACP server needs beside them, as data (agents.acp_launch): `acp_env` its environment, `acp_model_arg` '' where it takes
 # no model on its command line (the session's model option sets it), `mcp_file` where it starts none of the servers session/new hands it
 # (agenttools.acp_servers): the file of its own, under the session's folder, that it reads them from instead - an `mcpServers` object whose
-# ${VAR}s it expands from its own environment (agenttools.own_file). A CLI with neither writes its acts as marks (general.marker_lines).
+# ${VAR}s it expands from its own environment (agenttools.own_file). A CLI with neither answers in words.
 KNOWN = [
     {'name': 'claude', 'cmd': 'claude', 'label': 'Claude Code',
      # --dangerously-skip-permissions: headless claude otherwise blocks on approvals forever.

@@ -46,20 +46,8 @@ def clean(text) -> str: return _clean(str(text or ''))
 
 
 def _cleaned(text) -> str:
-    """THE AGENT'S WORDS, WITHOUT WHAT IT WROTE FOR THE APP - one function for every road's turn (a chat's answer, a quick answer, a coding
-    session's words, the turn at work): the summary block it is asked to end on (selfclose.SUMMARY_OPEN), closed or not - an opening marker
-    with no close goes to the end of the text - and the marker of a question. A turn that said nothing but the block says the block's own
-    sentence, once."""
-    from .selfclose import asked_inline, for_screen, without_summary
-    # ...ONE CLEANER FOR EVERY SURFACE (the agent audit, 2026-11-22: this one left a done line, a show and a tick line and a whole reply block on
-    # screen - a coding turn's steps drew "[[TASKUARY-DONE]] Fixed the build" and the letter above its own card - where for_screen took them
-    # out): what of an agent's text the owner reads is selfclose.for_screen's - every marker out, a question kept as its words
-    # ...the question first made its plain words (asked_inline), so the marker's own line is never wiped with the question on it
-    t = _LOCAL_LINK.sub(lambda m: m.group(1), uncited(text)); out = for_screen(asked_inline(without_summary(t))[0]).strip()
-    if out or not t.strip(): return out
-    try: j = json.loads(t[t.index('{'):t.rindex('}') + 1])
-    except ValueError: return ''
-    return str(j.get('did') or j.get('about') or '').strip() if isinstance(j, dict) else ''
+    "THE AGENT'S WORDS AS IT WROTE THEM (locked rule 6), one function for every road's turn: only a provider's citation syntax and a local link's target go."
+    return _LOCAL_LINK.sub(lambda m: m.group(1), uncited(text)).strip()
 # ...AND NO CITATION MARKER OF ITS PROVIDER'S (his live app, 2026-12-04: an answer read "...in the subreddit's rules citeturn168469view0"): a
 # Codex/OpenAI model writes its sources as \ue200cite\ue202turn1view0\ue201 - private-use brackets round a reference to its own tool results,
 # which no screen draws and which name no address - and an older one as 【3†source】. The marker is the provider's syntax, so it is cut by its
@@ -116,28 +104,6 @@ def said_once(t: str, seen: set) -> str:
 
 
 _PARA, _RUN = re.compile(r'\n\s*\n'), 40
-_OPEN = re.compile(r'\[\[\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
-_CLOSE = re.compile(r'\[\[\s*/\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
-
-
-def _unsummarized(steps: list) -> list:
-    """The said steps read as the one stream they are: a summary block that opens in one and closes in a later one is cut whole. Each step
-    cleaned alone drew the block's JSON tail - '"about": ...', '_left": false}' - as the agent's words (walk 2, 2026-11-21, a Codex turn)."""
-    out, inside = [], False
-    for s in steps:
-        if s.get('k') != 'said' or not s.get('text'): out.append(s); continue
-        t, keep = str(s['text']), ''
-        while t:
-            if inside:
-                if not (m := _CLOSE.search(t)): t = ''; break
-                t, inside = t[m.end():], False
-            if (m := _OPEN.search(t)): keep, t, inside = keep + t[:m.start()], t[m.end():], True
-            else: keep, t = keep + t, ''
-        # ...and a tag cut off at a step's end opens the block the next step goes on with
-        from .selfclose import _TAG_STUB
-        if not inside and (m := _TAG_STUB.search(keep)): keep, inside = keep[:m.start()], True
-        if keep.strip(): out.append({**s, 'text': keep})
-    return out
 
 
 def unsaid(text: str, steps: list) -> str:
@@ -154,7 +120,6 @@ def _said(steps: list, body: str = '', seen: set = None) -> list:
     """A turn's steps with its words cleaned (clean) - and a step that says only what the turn's answer says, or nothing, or is machinery, left
     out; each message's opener once (said_once, `seen`: the openers the turn has said - the answer's own read against them after)."""
     out, seen = [], set() if seen is None else seen
-    steps = _unsummarized(steps)
     ps, fb = {_flat(p) for p in _PARA.split(body)}, _flat(body)
     for s in steps:
         if machinery(s): continue
@@ -567,18 +532,13 @@ def acp_steps(updates: list) -> list:
         # ...each new step keeps its update's exact clock (`_t`, record_update): a stamp to the millisecond put the words said right after his
         # press, in the press's own millisecond, ABOVE it - the ledger's hand-over time is finer (a CI runner, 2026-11-12)
         if u.get('_t'): [x.setdefault('_t', u['_t']) for x in out[n0:]]
-    # ...AND WHAT IS SAID READS AS THE OWNER READS IT (the ACP rows, 2026-11-23: words now stream into their own row, and an agent with no
-    # end_turn tool still writes Taskuary's [[TASKUARY-...]] marks into its message): the app's own marks are cut, a mark still arriving
-    # is cut from its opening brackets, and a row left empty goes
-    from .selfclose import for_screen
+    # ...a row left empty goes
     from .sessionrecord import did
     for s in out:
         s.pop('open', None); s.pop('mid', None)
         # ...what a call's output says it did, read off it ONCE, whole: read at every update, a command streaming its output was searched
         # from its start again for each piece of it (a replayed task, 2026-12-09: up to 56% of a 10 s read of the task)
         if s['k'] == 'tool': did(s, s.get('output') or s.get('out'))
-        if s['k'] == 'said' and '[[' in str(s.get('text') or ''):
-            t = for_screen(s['text']); s['text'] = re.sub(r'\[\[[^\]]*$', '', t).rstrip()
     return [s for s in out if not (s['k'] == 'said' and not str(s.get('text') or '').strip())]
 
 

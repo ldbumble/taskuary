@@ -104,9 +104,11 @@ class AJoin(unittest.TestCase):
         self.assertIn(self.tid, [t['tid'] for t in self.seen[-1][1]['room_tasks']])
 
     def test_a_live_agent_is_handed_the_line(self):
-        with mock.patch.object(ingest, 'live_agent', return_value='coding'), mock.patch.object(ingest, 'pass_in_why', return_value=''):
-            out, spawned = self.line()
-        self.assertEqual(out['task_id'], self.tid); self.assertIn('_pass_coding', spawned)
+        from taskuary import general
+        with mock.patch.object(ingest, 'live_agent', return_value='coding'), mock.patch.object(ingest, 'reach_why', return_value=''), \
+             mock.patch.object(general, 'to_agent', return_value='told') as told:
+            out, _spawned = self.line()
+        self.assertEqual(out['task_id'], self.tid); self.assertEqual([c.args[1] for c in told.call_args_list], [self.tid])
 
     def test_a_task_closed_this_week_reopens(self):
         self.s.update_task(self.tid, {'Status': 'done'}, 't')

@@ -118,6 +118,7 @@ class StepTests(unittest.TestCase):
         self.assertEqual((r['task_id'], self.s.get_task(c)['Status']), (self.g, 'dropped'))
 
     def test_the_goal_itself_is_never_set_working_by_its_mail(self):
-        with mock.patch.object(ingest, '_carry_on') as go: r = self.serve('b', kind='general')
-        self.assertEqual(r['task_id'], self.g); go.assert_not_called()
+        from taskuary import general
+        with mock.patch.object(ingest, 'first_agent') as go, mock.patch.object(general, 'to_agent') as told: r = self.serve('b', kind='general')
+        self.assertEqual(r['task_id'], self.g); go.assert_not_called(); told.assert_not_called()
         self.assertEqual(self.s.get_task(self.g)['Kind'], 'task')

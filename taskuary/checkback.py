@@ -7,9 +7,6 @@ its next turn (general.BRIEF_ACTOR, as a passed-in mail is): queued behind a tur
 Nothing else moves: the task stays where it is in Tasks, nothing is sent, nobody's phone is written to; a task marked done since comes back for it (reopen), one let go has none.
 """
 from datetime import datetime
-from .say import said as _said            # a failure written to the chat is said in his words (say.py)
-from loguru import logger
-from . import turnend
 
 CLOSED = ('done', 'dropped')
 WHAT_CHARS = 300
@@ -61,15 +58,14 @@ def cancel(store, tid: int, actor: str = 'owner') -> dict:
 
 
 def due(store, now: datetime = None, spawn=None) -> int:
-    """Each check-back come due, handed to its task's agent once - run with the reminders (remind.tick). With every agent slot full it waits for
-    the next tick rather than being dropped. `spawn` runs the hand-off (a thread by default: the clock never waits on a model)."""
+    """Each check-back come due, handed to its task's agent once - run with the reminders (remind.tick). With every agent slot full its turn is
+    queued by the road every start takes (general.to_agent), never by a rule of its own here. `spawn` runs the hand-off (a thread by default: the clock never waits on a model)."""
     from . import brainroute, general, ingest
     n = 0
     for t in store._rows("SELECT TaskId, Status, Kind, CheckBackWhat FROM task WHERE IFNULL(CheckBackAt,'')<>'' AND CheckBackAt<=?", (_stamp(now),)):
         tid = t['TaskId']
         if t.get('Status') == 'dropped':
             store.update_task(tid, {'CheckBackAt': '', 'CheckBackWhat': ''}, 'assistant'); continue
-        if general.handles(t) and not general.session_for(tid) and not general.idled(tid, store) and not ingest.has_room(store): continue
         if brainroute.auto_held(store): continue           # past the day's ceiling for what nobody asked for: due again tomorrow
         # ...AND NEVER WHILE A CARD OF THE TASK WAITS FOR HIS PRESS (the owner, 2026-11-26: nothing of the agent's comes after a card until he has
         # approved or denied it): due again at the next tick, and spoken once nothing waits
@@ -87,7 +83,4 @@ def fire(store, tid: int, what: str):
     """The agent's next turn, by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes: told, queued behind
     the turn at work, or its conversation carried on."""
     from . import general
-    try: return general.to_agent(store, tid, TURN.format(what=what), 'router', event=True)
-    except Exception as e:
-        logger.warning(f'check-back on task {tid} not handed to its agent: {e}')
-        store.add_comment(tid, 'router', 'agent', f"The check-back could not wake the agent: {_said(e)} - {general.CARRY_ON}.")
+    return general.event_in(store, tid, TURN.format(what=what), wait=True)        # ...on its own thread (due): through once its turn is handed over

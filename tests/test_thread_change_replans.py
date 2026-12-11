@@ -65,6 +65,25 @@ class ThreadChangeReplans(unittest.TestCase):
 
 
 
+    def test_under_a_reply_that_waits_for_his_send_it_wakes_nobody_and_his_press_wakes_the_agent_once_with_it(self):
+        """The owner, 2026-12-03: what comes in while a card waits is a pending input by the box - the card stands as shown, lit - and
+        "once the card is settled it enters the transcript in its place and the agent hears it": one wake, with her words."""
+        from taskuary import chatlog, events, proposals
+        s = store(); tid, rid = drafted_task(s)
+        with mock.patch.object(general, 'to_agent', return_value='told') as told:
+            ingested(s, mail(**GAIL), intent='fyi', thread=ANSWERED)
+            ingested(s, mail(**{**GAIL, 'external_id': 'x3', 'body': 'Thanks Gail!', 'from_name': 'Ray Colton',
+                                'from_email': 'ray@northwind.example', 'sent_at': '2026-11-03 10:10'}), intent='fyi')
+        told.assert_not_called()                                                           # nothing wakes it while a card waits
+        self.assertFalse(turnend.starting(s, tid)); self.assertIsNone(s.get_dispatch(tid), 'and no turn is queued under the card')
+        self.assertTrue(chatlog.card_waits(s, tid)); self.assertEqual(proposals.written_past(s, tid), set(), 'the card stands lit: no message moved the chat past it')
+        self.assertEqual(ingest.code_of(ingest.asked(s, tid)), 'card')
+        with mock.patch.object(general, 'to_agent', return_value='told') as told:
+            self.assertTrue(verdicts.decide(s, s.get_review(rid), 'reject', None, None, 'owner')['ok'])
+        told.assert_called_once()                                                          # his press settled the card: the one wake
+        turn = events.take(s, tid)[0]
+        self.assertLess(turn.index('I booked the courier'), turn.index('Thanks Gail!'))     # ...with all of it, in the order it came
+
     def test_the_agent_puts_its_draft_down_and_the_task_stays_open(self):
         s = store(); tid, rid = drafted_task(s)
         # the stand-in agent decides no reply is needed: the draft is put down - kept under Not sent, no card, no Send - and the task stays open

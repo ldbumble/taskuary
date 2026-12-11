@@ -31,18 +31,58 @@ class FoldTellsAgentTests(unittest.TestCase):
                                   'FromEmail': 'erin@northwind.example', 'BodyText': 'The March export is missing 14 rows.', 'SentAt': '2026-11-08 09:00'})
         self.rid = s.add_review({'TaskId': self.a, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Erin - the blank cost centers drop out.'})
 
-    def fold(self):
-        with mock.patch('taskuary.ingest._spawn') as spawn, \
+    def folded(self, room=True):
+        "The fold, its survivor's agent woken by the one road (general.to_agent): (merge's answer, each turn the agent was handed: (words, keywords))."
+        from tests.waiting import until
+        from types import SimpleNamespace
+        turns = []; ses = SimpleNamespace(send_prompt=lambda text, **k: turns.append((text, k)))
+        with mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(ingest, 'has_room', return_value=room), \
              mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
             out = reshape.merge_tasks(self.s, self.a, self.b)
-        turnend.unstart(self.s, self.b)
-        return out, spawn.call_args_list
+            if room: self.assertTrue(until(lambda: turns and not turnend.starting(self.s, self.b), 5))
+        return out, turns, ses
 
+    def test_a_stopped_agent_gets_one_turn_with_the_fold(self):
+        out, turns, _ = self.folded()
+        self.assertTrue(out['agent_told'])
+        self.assertEqual(len(turns), 1)                                                                 # one turn for the whole fold
+        turn, kw = turns[0]
+        self.assertTrue(kw.get('brief') and kw.get('as_owner') is False, "Taskuary's brief, drawn in the chat - never his words")
+        self.assertTrue(turn.startswith(f'{general.FOLD_HEAD}{task_ref(self.a)}: Payworth export, again'))
+        self.assertIn('The March export is missing 14 rows.', turn)                                    # the moved mail, in its sender's words
+        self.assertIn(f'From {task_ref(self.a)} (folded in): its agent last said - Found the export drops rows', turn)
+        self.assertIn('Now waiting for your input', turn)          # ...where it stood, as every surface says it (taskstate.standing)
+        self.assertIn('Hi Erin - the blank cost centers drop out.', turn)                              # its draft, as text
+        self.assertNotIn('TRANSCRIPT-OF-Payworth export, again', turn)                                                     # never A's transcript
+        self.assertNotIn('TRANSCRIPT-OF-Payworth export, again', ' '.join(c['Body'] for c in self.s.list_comments(self.b, internal=True)))
+        self.assertEqual(self.s.get_message(self.mid)['TaskId'], self.b)
+        self.assertEqual(self.s.get_review(self.rid)['Status'], 'superseded')                          # no Send left on a dropped task
 
+    def test_the_chat_draws_the_fold_as_an_input_with_the_mail_it_brought(self):
+        self.s._exec("UPDATE comment SET CreatedAt='2026-11-08 08:00:00' WHERE TaskId=?", (self.b,))  # B's last turn, before the fold
+        _out, turns, _ = self.folded()
+        self.s.add_comment(self.b, general.BRIEF_ACTOR, general.USER_TYPE, turns[0][0])               # the turn, as send_prompt files a brief
+        fold = [m for m in general.shown_history(self.s, self.b) if m.get('fold')]
+        self.assertEqual(len(fold), 1)
+        self.assertEqual(fold[0]['fold'], f'Folded in {task_ref(self.a)}: Payworth export, again')
+        self.assertEqual([x['who'] for x in fold[0]['mail']], ['Erin Blake'])
+
+    def test_a_full_house_queues_the_fold_turn_and_a_free_slot_runs_it(self):
+        # ...it waits its turn and runs when a slot frees (the owner, 2026-11-10: "job of agent is to be helpful and do as much as possible")
+        from taskuary import blackboard
+        from tests.waiting import until
+        out, turns, ses = self.folded(room=False)
+        q = self.s.get_dispatch(self.b)
+        self.assertEqual((out['agent_told'], turns, q['Turn']), (True, [], general.TURN_OWED))
+        self.assertTrue(q['Brief'].startswith(f'{general.FOLD_HEAD}{task_ref(self.a)}'))
+        with mock.patch.object(general, 'start_session', return_value=ses):
+            blackboard.drain(self.s)
+            self.assertTrue(until(lambda: turns and not turnend.starting(self.s, self.b), 5))
+        self.assertTrue(turns[0][0].startswith(general.FOLD_HEAD) and turns[0][1].get('brief')); self.assertIsNone(self.s.get_dispatch(self.b))
 
     def test_a_held_draft_is_dropped_too(self):
         self.s._exec("UPDATE review SET Status='held' WHERE ReviewId=?", (self.rid,))
-        self.fold()
+        self.folded()
         self.assertEqual(self.s.get_review(self.rid)['Status'], 'superseded')
 
 

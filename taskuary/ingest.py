@@ -13,7 +13,7 @@ from . import kinds as task_kinds
 from .timewords import plural
 from .routing import first_line, draft_task_fields, norm_subject, CHAT_CHANNELS     # ...and the one list of chat channels
 from .policy import evaluate
-from .triage import agent_words, classify_intent, person_name, sender_called, wrapper_of
+from .triage import agent_words, classify_intent, person_name, sender_called
 from .store import task_ref, auto_code_enabled, _now, INTERNAL_TASK_BASE
 from . import aiusage, brainroute, buttons, remind, senders, textsim, turnend, watch, wrapup, words, workstreams
 from .categories import agent_word, route_head
@@ -2364,10 +2364,8 @@ def live_agent(store, tid) -> str:
 
 # WHY A LINE DID NOT REACH AN AGENT - ONE TABLE (the owner's rules, 2026-11-10: the same fact reads the same everywhere): the code each road
 # matches, and the words the owner reads. Roads compare the code, never the sentence, so a sentence reworded here changes nothing else
-WHY = {'not_new': 'not new work', 'live': 'an agent is live on it', 'closed': 'the task is closed', 'off': 'passing lines to the agent is switched off',
-       'no_session': 'no live session to pass it to', 'not_assistant': 'not an assistant task', 'no_conversation': 'no agent conversation',
-       'degraded': 'triage could not read it', 'another': 'another agent is live on it',
-       'no_carry': 'no conversation to carry on', 'queued': 'its agent is queued to start and hears it then', 'own_task': 'it is your own task, so no agent works it', 'no_coding_session': 'no saved coding session to reopen',
+WHY = {'closed': 'the task is closed', 'off': 'passing lines to the agent is switched off', 'degraded': 'triage could not read it',
+       'another': 'another agent is live on it', 'no_coding_session': 'no saved coding session to reopen',
        'asked': "its agent's question to you stands - the turn your answer starts hears it",
        'card': "its agent's card waits for your press - it hears this once the card is settled"}
 class Why(str): code = ''
@@ -2459,9 +2457,12 @@ def asked(store, tid) -> str:
 def queued_turn(store, tid, said: str = '') -> str:
     "-> how its agent has it now ('told', 'woke'), 'queued' where it still waits, '' where nothing is owed. `said`: words a row of an older build kept."
     from . import general
-    # ...under its card or its question nothing starts (locked rule 3): the press that settles it wakes it on what came under it (verdicts.told)
-    if asked(store, tid): return ''
-    return general.to_agent(store, tid, said, 'router', event=True)
+    # ...under its card or its question nothing starts (locked rule 3) - and it is STILL OWED: his Dismiss wakes nobody, and a mail that came in
+    # before the card was raised is no press's to hand on (the review, 2026-12-10: the row went, the mail was unheard, nothing owed it)
+    if asked(store, tid): return 'queued'
+    # ...and what a turn since took already (a start that opened on it, a line of his that began one) is owed no more: no turn is begun to say nothing
+    if not said and not general._unheard(store, tid): return ''
+    return general.event_in(store, tid, said)
 
 
 # NEW WORK ON A TASK NO AGENT HAS WORKED STARTS ONE - ONE ROAD (the owner, 2026-11-09: a colleague's bug reports joined a watched row and each
@@ -2504,7 +2505,7 @@ def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str, ope
 # answered "not an agent's task" and wrote it nowhere, so a task that needed an agent sat looking as if nobody had got round to it.
 # Silent only where nothing was asked of an agent, the owner switched it off, one is already on it or another road is its own (the line
 # went nowhere an agent was ever going to be): ONE list for carrying on, passing in and waking - three had drifted apart
-QUIET_WHY = ('not_new', 'live', 'queued', 'closed', 'asked', 'card', 'off', 'no_session', 'not_assistant', 'no_conversation', 'degraded')
+QUIET_WHY = ('closed', 'asked', 'card', 'off', 'degraded')
 NOT_STARTED, REOPENED = 'No agent started:', 'Reopened'
 
 
@@ -2619,7 +2620,12 @@ def reply_to_agent(store, tid, mid=None, msg: dict = None) -> bool:
             # work takes (thread_moved: its session reopened, or a first start, where one may start by itself - else the task says why)
             # ...and the assistant's the same where it has no conversation here to wake (the second walk, 2026-12-10)
             # ...by the one road a line on a task takes (thread_moved), which says why where it may not
-            return False if msg.get('_went') else thread_moved(store, tid, msg, mid, {'intent': 'task', 'kind': t.get('Kind'), 'why': why}, 'triage')
+            if not general.handles(t) or not general.history(store, tid):
+                return False if msg.get('_went') else thread_moved(store, tid, msg, mid, {'intent': 'task', 'kind': t.get('Kind'), 'why': why}, 'triage')
+            # ...its conversation's own road took the line where it could (thread_moved, at arrival); what that road keeps quiet - his switch -
+            # is said here: a reply owed that nobody is writing never looks as if somebody were
+            if code_of(w := reach_why(store, tid, msg, mid, None, 'general')) in QUIET_WHY and w: not_started(store, tid, f'{w} - {general.carry_on(t)}')
+            return False
         try: return bool(first_agent(store, tid, msg, mid, {'intent': 'task', 'kind': 'general', 'why': why}, 'triage', opening=True))
         except Exception as e: logger.warning(f'the reply on task {tid} was not handed to an agent: {e}'); return False
 
@@ -2725,15 +2731,17 @@ def thread_moved(store, tid, msg: dict, mid, follow: dict | None, actor: str, ow
     from . import chatlog, general
     t = store.get_task(tid) or {}
     if t.get('Status') in ('done', 'dropped'): return False
-    if not own and asked(store, tid): return True
+    if not own and asked(store, tid): return bool(worked(store, tid))      # ...owed to the agent whose card or question it is; with no agent, nobody has it
     if not own and (went := start_lifted(store, tid, msg, mid, actor)) is not None: return went
-    if (q := store.get_dispatch(tid)) and not q.get('Turn'): return False       # a start still queued opens on the task with every message on it
+    # ...a start still queued opens on the task with every message on it - one the queue is running now hands it over by this road (hand_unheard)
+    from . import blackboard
+    if (q := store.get_dispatch(tid)) and not q.get('Turn') and tid not in blackboard._STARTING: return False
     if not worked(store, tid): return False if own else bool(first_agent(store, tid, msg, mid, follow, actor))
     if not _reach(store, tid, msg, mid, follow, own, vouched): return False
     store.audit('task', tid, 'thread_moved', actor, 'agent', {'message_id': mid, 'own': own})
     chatlog.came_in(store, tid)                # ...the message stands in the chat, its turn starting under it
     # ...a chat's turn reads the events past its cursor, this message among them; a coding session is typed its words by the waiting room
-    return bool(general.to_agent(store, tid, '' if general.handles(t) else replan_turn(msg, follow, own), 'router', event=True))
+    return bool(general.event_in(store, tid, '' if general.handles(t) else replan_turn(msg, follow, own)))
 
 
 # A FOLD IS NEW INPUT, ONE TURN FOR ALL OF IT (the owner, 2026-11-09): folding TQ-A into TQ-B moved A's mail and appended its ask, and B's
@@ -2763,7 +2771,7 @@ def folded_in(store, tid, src, title: str, msgs: list, result: str = '', drafts:
     if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped') or not worked(store, tid): return False
     if not _reach(store, tid, {'from_name': task_ref(src)}, None, None, own=True): return False
     store.audit('task', tid, 'fold_to_agent', actor, 'agent', {'from_task': src, 'messages': [m['MessageId'] for m in msgs]})
-    return bool(general.to_agent(store, tid, fold_turn(store, src, title, msgs, result, drafts), actor, event=True))
+    return bool(general.event_in(store, tid, fold_turn(store, src, title, msgs, result, drafts), actor))
 
 
 def _asker(msg: dict) -> str: return person_name(msg.get('from_name')) or msg.get('from_email') or 'someone'

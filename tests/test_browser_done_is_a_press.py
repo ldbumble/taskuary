@@ -379,8 +379,8 @@ class DoneIsAPress(unittest.TestCase):
         from taskuary import senders
         senders.vouch(self.s, [self.s.get_message(mid)])                 # ...a colleague he knows, never held behind Trust
         with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(ingest, 'start_lifted', return_value=None), \
-                mock.patch.object(ingest, '_pass_in', return_value=True) as passed_in:
-            ingest._carry_on(self.s, self.tid, {'channel': 'email'}, mid, {'intent': 'task'}, 'triage')
+                mock.patch.object(general, 'to_agent', return_value='told') as passed_in:
+            ingest.thread_moved(self.s, self.tid, {'channel': 'email'}, mid, {'intent': 'task'}, 'triage')
         self.assertEqual(passed_in.call_count, 0, 'passed into the held turn - under the card that waits')
         self.assertFalse(conversation.heard(self.s, self.tid, 'mail', [mid]), 'kept by the box while the card waits')
         verdicts.decide(self.s, self.s.get_review(rid), 'reject', None, None, 'owner')

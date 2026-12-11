@@ -125,44 +125,50 @@ def test_an_agent_held_at_its_card_holds_no_desk_and_the_next_arrival_starts():
             assert until(lambda: start.called), s.queued_dispatches()    # ...so the next arrival's agent starts, never "waiting its turn"
         assert out['task_id'] != tid and not s.queued_dispatches()
 
+MORE = 'Erin Blake: also, can Gail Moreno come?'
+def more_mail(s, tid):
+    "Her next mail lands on the task and takes the one road to its agent (ingest.thread_moved -> general.to_agent) -> whether its agent has it."
+    mid = s.add_message({'TaskId': tid, 'ExternalId': 'q2', 'ConversationId': 'conv-partner', 'Channel': 'email', 'Subject': 'partner day', 'Status': 'routed',
+                         'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'BodyText': MORE})
+    with mock.patch.object(senders, 'wrote_to', return_value=True):
+        return ingest.thread_moved(s, tid, {**mail(body=MORE, external_id='q2'), 'message_id': mid}, mid, {'intent': 'task', 'kind': 'general'}, 'triage')
+
+def settle_reply(s, tid):
+    # ...its reply settled first: under one still waiting for his Send it wakes nobody (the owner, 2026-12-03: what comes in under a waiting
+    # card waits by the box, and is heard once the card is settled - tests/test_core_scenarios.py)
+    if (r := s.pending_review(tid, 'draft_reply')): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+
 def test_more_mail_on_a_live_task_is_the_same_agents_next_turn():
-    s = home(); tid, _ = arrived(s)
+    s = home(); tid, _ = arrived(s); brain = Brain(ANSWER)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(general, 'start_session', side_effect=opened), \
-         mock.patch.object(general, 'provider_options', return_value=CLAUDE), mock.patch.object(llm, 'build_llm', return_value=Brain(ANSWER)) as build:
-        ingest._start_general(s, tid); ses = general.session_for(tid)
-        ingest._pass_general(s, tid, {**mail(body='Erin Blake: also, can Gail Moreno come?'), 'message_id': None})
-        assert general.session_for(tid) is ses
+         mock.patch.object(general, 'provider_options', return_value=CLAUDE), mock.patch.object(llm, 'build_llm', return_value=brain) as build:
+        ingest._start_general(s, tid); ses = general.session_for(tid); settle_reply(s, tid)
+        assert more_mail(s, tid) and until(lambda: len(brain.calls) == 2 and not ses.busy, 10)
+        assert general.session_for(tid) is ses and 'can Gail Moreno come' in brain.calls[1][1]
         assert [c.kwargs['job'] for c in build.call_args_list if c.kwargs.get('job') != 'judge'] == ['general', 'general']
 
 def test_more_mail_after_the_session_ended_carries_the_conversation_on():
-    s = home(); tid, _ = arrived(s)
+    s = home(); tid, _ = arrived(s); brain = Brain(ANSWER)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(general, 'start_session', side_effect=opened), \
-         mock.patch.object(general, 'provider_options', return_value=CLAUDE), mock.patch.object(llm, 'build_llm', return_value=Brain(ANSWER)):
-        ingest._start_general(s, tid); general.session_for(tid).alive = False
-        new = {**mail(body='Erin Blake: also, can Gail Moreno come?', external_id='q2')}
-        mid = s.list_messages(tid)[0]['MessageId']
-        with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(senders, 'wrote_to', return_value=True):
-            # ...its reply settled first: under one still waiting for his Send it wakes nobody (the owner, 2026-12-03: what comes in under
-            # a waiting card waits by the box, and is heard once the card is settled - tests/test_core_scenarios.py)
-            s.decide_review(s.pending_review(tid, 'draft_reply')['ReviewId'], 'rejected', None, 'owner')
-            assert ingest._carry_on(s, tid, new, mid, {'intent': 'task', 'kind': 'general'}, 'triage')
-        turnend.unstart(s, tid)
-    assert spawn.call_args[0][0] is ingest._continue_general
+         mock.patch.object(general, 'provider_options', return_value=CLAUDE), mock.patch.object(llm, 'build_llm', return_value=brain):
+        ingest._start_general(s, tid); general.session_for(tid).alive = False; settle_reply(s, tid)
+        assert more_mail(s, tid)
+        assert until(lambda: len(brain.calls) == 2 and not general.at_work(s, tid), 10), 'its conversation carried on, by itself'
+        assert 'can Gail Moreno come' in brain.calls[1][1]
 
-def test_a_line_landing_mid_turn_is_passed_in_however_long_the_turn_takes():
+def test_a_line_landing_mid_turn_is_owed_however_long_the_turn_takes_and_told_when_it_ends():
     s = home(); tid, _ = arrived(s)
     gate, calls = threading.Event(), []
-    def slow(system, user, **k): calls.append(user); gate.wait(5); return said(ANSWER)
+    def slow(system, user, **k): calls.append(user); gate.wait(5) if len(calls) == 1 else None; return said({**ANSWER, 'draft': None})
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(llm, 'build_llm', return_value=slow), \
-         mock.patch.object(general, 'provider_options', return_value=CLAUDE), \
-         mock.patch.object(general, 'start_session', side_effect=opened), mock.patch.object(ingest, 'PASS_WAIT', .1):     # the turn outlasts the wait
+         mock.patch.object(general, 'provider_options', return_value=CLAUDE), mock.patch.object(general, 'start_session', side_effect=opened):
         first = threading.Thread(target=ingest._start_general, args=(s, tid)); first.start()
         assert until(lambda: calls, 5)
-        line = threading.Thread(target=ingest._pass_general, args=(s, tid, {**mail(body='Erin Blake: also, can Gail Moreno come?'), 'message_id': None}))
-        line.start(); assert stays(line.is_alive, .3), 'still waiting for its turn, past PASS_WAIT'
-        gate.set()
-        first.join(10); line.join(10)
-    assert len(calls) == 2 and 'can Gail Moreno come' in calls[1]                 # the same agent's next turn, behind the first
+        assert more_mail(s, tid) and (s.get_dispatch(tid) or {}).get('Turn') == general.TURN_OWED, 'owed on the stored row - no thread waits on the turn'
+        assert stays(lambda: len(calls) == 1, .3), 'nothing is told over the turn at work'
+        gate.set(); first.join(10)
+        assert until(lambda: len(calls) == 2, 10), "the turn's own end hands it over"
+    assert 'can Gail Moreno come' in calls[1] and s.get_dispatch(tid) is None           # the same agent's next turn, behind the first
     assert not any('could not be passed in' in c['Body'] for c in s.list_comments(tid))
 
 

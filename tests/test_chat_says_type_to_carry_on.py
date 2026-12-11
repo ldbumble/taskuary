@@ -31,18 +31,21 @@ class TypeToCarryOn(unittest.TestCase):
         # ...nor "(the CLI exited (3))" after it: machinery words the coding chat never showed (the overnight walk, 2026-11-11)
         self.assertEqual(str(got.exception), clipool.MID_TURN)
 
-    def test_a_check_back_that_could_not_wake_the_agent(self):
-        with mock.patch.object(general, 'session_for', return_value=None), \
+    def woken_but_broken(self, wake):
+        "A wake of the chat's agent whose start breaks: said on the task once, with the way on lit (its queue row, failed: Start) - never Continue."
+        from tests.waiting import until
+        with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(general, 'idled', return_value=False), \
              mock.patch.object(general, 'start_session', side_effect=RuntimeError('the CLI is signed out')):
-            checkback.fire(self.s, self.chat, 'whether Erin answered')
+            wake()
+            self.assertTrue(until(lambda: (self.s.get_dispatch(self.chat) or {}).get('State') == 'failed', 5))
         said = self.s.list_comments(self.chat)[-1]['Body']
-        self.assertIn('type to carry on', said); self.assertNotIn('Continue', said)
+        self.assertIn('the CLI is signed out', said); self.assertIn('Start', said); self.assertNotIn('Continue', said)
+
+    def test_a_check_back_that_could_not_wake_the_agent(self):
+        self.woken_but_broken(lambda: checkback.fire(self.s, self.chat, 'whether Erin answered'))
 
     def test_a_mail_that_could_not_be_passed_in(self):
-        with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(general, 'idled', return_value=False):
-            ingest._pass_general(self.s, self.chat, {'from_name': 'Erin Blake', 'from_email': 'erin@northwind.example'})
-        said = self.s.list_comments(self.chat)[-1]['Body']
-        self.assertIn('type to carry on', said); self.assertNotIn('Continue', said)
+        self.woken_but_broken(lambda: general.to_agent(self.s, self.chat, '', 'router', event=True))
 
     def test_a_bulk_stop_says_each_kinds_way_on(self):
         row = lambda tid, chat: {'tid': tid, 'title': 't', 'chat': chat}

@@ -132,9 +132,13 @@ class AutoStartTests(unittest.TestCase):
         s = store()
         out, spawned = ingested(s, mail(), 'general')
         self.assertEqual(spawned, ['_auto_general'])
-        out2, spawned2 = ingested(s, mail(external_id='x2', body='Also - can you bring the Q2 numbers?', sent_at='2026-09-06 09:05'), 'general')
-        # ...the line reaches the agent on its way as its next input (core-strip, rule 1), never a second start
-        self.assertEqual((out2['task_id'], spawned2), (out['task_id'], ['_pass_general']))
+        from taskuary import general, turnend
+        turnend.start(s, out['task_id'])                 # ...as its start set it going (ingest._spawn), its session still coming up
+        with mock.patch.object(general, 'start_session') as start:
+            out2, spawned2 = ingested(s, mail(external_id='x2', body='Also - can you bring the Q2 numbers?', sent_at='2026-09-06 09:05'), 'general')
+        # ...the line is on the task the start opens on, with everything on it (general.to_agent) - never a second start
+        self.assertEqual((out2['task_id'], spawned2), (out['task_id'], [])); start.assert_not_called()
+        turnend.unstart(s, out['task_id'])
 
     def test_a_start_that_was_held_or_failed_leaves_the_task_as_untouched_work(self):
         """The router's own notes are pipeline state, not an agent's work: filing such a task deletes it

@@ -162,7 +162,7 @@ def test_his_stop_goes_through_the_one_road_whatever_runs_the_turn():
         assert not turnend.stop(s, tid), 'nothing at work: nothing stopped'
 
 
-@pytest.mark.parametrize('road', ['press', 'mail', 'coding mail'])
+@pytest.mark.parametrize('road', ['press', 'mail', 'wake', 'coding mail'])
 def test_an_input_handed_to_the_agent_reads_starting_on_its_turn_row_before_the_agent_starts(road, tmp_path):
     """'A press was handed to the agent' stood in a dict of the process (general.HANDED) beside the turn row: gone with a restart, and read by
     its own lines in the chat, the header and the session. It is a start like his line's (turnend.start): the turn's row reads starting from
@@ -176,10 +176,15 @@ def test_an_input_handed_to_the_agent_reads_starting_on_its_turn_row_before_the_
     go, seen = threading.Event(), []
     def agent(*a, **k): seen.append(row(s)); go.wait(10)
     sess = SimpleNamespace(send_prompt=agent, busy=False, alive=True, task_id=tid)
-    with mock.patch.object(general, 'session_for', return_value=sess), mock.patch.object(general, 'to_agent', agent), \
-         mock.patch.object(ingest, 'PASS_GATHER', 0), mock.patch.object(ingest, '_typing_turn'):
+    # ...by the one road (general.to_agent): a live chat told, a resting one woken (its session still coming up), a coding one by the waiting room
+    from taskuary import waitroom, workerstate as ws
+    live = None if road == 'wake' else sess
+    if road == 'coding mail': s.add_transcript(tid, 'run0', 'it worked here before')
+    with mock.patch.object(general, 'session_for', return_value=live), mock.patch.object(ws, '_live', return_value=None if road == 'coding mail' else live), \
+         mock.patch.object(general, 'start_session', return_value=sess), mock.patch.object(waitroom, 'add', agent):
         if road == 'press': general._next_turn(s, tid, sess, '', pressed=True)
-        else: ingest._spawn(ingest._replan_pass, s, tid, {'message_id': None, 'from_name': 'Erin Blake'}, 'Erin Blake wrote again about the room')
+        elif road == 'coding mail': threading.Thread(target=general.to_agent, args=(s, tid, 'Erin Blake wrote again about the room', 'router'), kwargs={'event': True}, daemon=True).start(); assert until(lambda: seen, 10)
+        else: assert general.to_agent(s, tid, 'Erin Blake wrote again about the room', 'router', event=True) == ('woke' if road == 'wake' else 'told')
         assert row(s) == ['starting'] and general.working(s, tid), 'at work on its row from the hand-over'
         assert row(SQLiteStore(str(tmp_path / 't.db'))) == ['starting'], 'kept in the store, not in the process'
         assert until(lambda: seen, 10) and seen == [['starting']], f'starting before the agent has it: {seen}'

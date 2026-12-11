@@ -195,15 +195,16 @@ class CarryOnOnlyForTheSameTopic(unittest.TestCase):
         self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Drafted the onboarding plan.')
 
     def test_a_same_topic_line_carries_the_conversation_on(self):
-        out, spawned = say(self.s, 'w2', 'Also on that - they both need laptops by Monday', '2026-10-28 08:30:00', brain(SCRIPT))
+        with mock.patch.object(general, 'to_agent', return_value='woke') as told:
+            out, _spawned = say(self.s, 'w2', 'Also on that - they both need laptops by Monday', '2026-10-28 08:30:00', brain(SCRIPT))
         self.assertEqual(out['task_id'], self.tid)
-        self.assertIn('_continue_general', spawned)
-        turnend.unstart(self.s, self.tid)
+        self.assertEqual([c.args[1] for c in told.call_args_list], [self.tid], 'by the one road into its agent')
 
     def test_a_separate_ask_does_not(self):
-        out, spawned = say(self.s, 'w2', 'The weekly analytics report is missing last Friday', '2026-10-28 09:00:00', brain(SCRIPT))
+        with mock.patch.object(general, 'to_agent', return_value='woke') as told:
+            out, spawned = say(self.s, 'w2', 'The weekly analytics report is missing last Friday', '2026-10-28 09:00:00', brain(SCRIPT))
         self.assertNotEqual(out['task_id'], self.tid)
-        self.assertNotIn('_continue_general', spawned)
+        self.assertNotIn(self.tid, [c.args[1] for c in told.call_args_list])
         self.assertFalse(any('carries on its conversation' in c['Body'] for c in self.s.list_comments(self.tid)))
 
 

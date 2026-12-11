@@ -215,7 +215,10 @@ class TaskState:
     first asked for; `session` is its live session row and `queued` its dispatch-queue row, which only `key` reads. A record is one
     reading: build it, read it, drop it - a rail build makes one per row and hands it down (processing_unread.card_for)."""
     def __init__(self, store, t=None, session=None, queued=None, tid=None):
-        self.store,self.session,self.queued,self.tid = store,session,queued,tid or (t or {}).get('TaskId')
+        from .general import waits_room
+        # ...A TURN OWED BEHIND ITS OWN AGENT'S TURN IS NO QUEUED START (the review, 2026-12-10: after a mail and a restart the header read
+        # "waiting to start" with no card): the task reads by its other facts, and the drain runs the row
+        self.store,self.session,self.queued,self.tid = store,session,queued if waits_room(queued) else None,tid or (t or {}).get('TaskId')
         if t is not None: self.t = t
 
     # ── the facts ──

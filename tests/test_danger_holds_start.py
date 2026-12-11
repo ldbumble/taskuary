@@ -74,9 +74,11 @@ class DangerHoldsTests(unittest.TestCase):
 
     def test_new_work_that_steers_does_not_carry_the_stopped_conversation_on(self):
         s = store(); tid = finished_task(s)
-        _out, spawned = ingested(s, mail(**AGAIN), danger={'kind': 'steer', 'says': STEER})
-        self.assertNotIn('_continue_general', spawned)
-        self.assertIn('steer an AI', ingest.carry_on_why(s, tid, mail(**AGAIN), None, {'intent': 'task', 'danger': STEER}))
+        with mock.patch.object(general, 'to_agent') as told:              # ...the one road into its agent (ingest.thread_moved) is never taken
+            ingested(s, mail(**AGAIN), danger={'kind': 'steer', 'says': STEER})
+            self.assertFalse(ingest.thread_moved(s, tid, mail(**AGAIN), None, {'intent': 'task', 'danger': STEER}, 'router'))
+        told.assert_not_called()
+        self.assertIn('steer an AI', ingest.reach_why(s, tid, mail(**AGAIN), None, {'intent': 'task', 'danger': STEER}, 'general'))
 
     def test_a_kept_reading_holds_too_and_a_null_word_is_none(self):
         s = store(); tid = finished_task(s)
@@ -89,14 +91,17 @@ class DangerHoldsTests(unittest.TestCase):
         for word in ('null', 'None', ''): self.assertEqual(ingest.danger(s, {}, None, {'danger': word}), '', word)
         # ...and a live agent is not typed into either
         with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(senders, 'known', return_value=(True, 'a colleague')):
-            self.assertIn('steer an AI', ingest.pass_in_why(s, tid, {}, mid, {'intent': 'task'}))
-            self.assertEqual(ingest.pass_in_why(s, tid, {}, None, {'intent': 'task'}), '', 'a clean line goes in as before')
+            self.assertIn('steer an AI', ingest.reach_why(s, tid, {}, mid, {'intent': 'task'}, 'general'))
+            self.assertEqual(ingest.reach_why(s, tid, {}, None, {'intent': 'task'}, 'general'), '', 'a clean line goes in as before')
 
     def test_a_line_kept_from_a_live_agent_says_so_in_one_sentence(self):
         # "...was not passed to the agent: it reads as an attempt to steer an AI (...) - it waits for you It waits for you." - the reason
         # carried its own tail and the line added another, with no stop between them
         s = store(); tid = finished_task(s)
         with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(senders, 'known', return_value=(True, 'a colleague')):
-            ingest._pass_in(s, tid, mail(**AGAIN), None, {'intent': 'task', 'danger': STEER}, 'router')
+            s.update_task(tid, {'Status': 'open'}, 't')
+            with mock.patch.object(general, 'to_agent') as told:
+                self.assertFalse(ingest.thread_moved(s, tid, mail(**AGAIN), None, {'intent': 'task', 'danger': STEER}, 'router'))
+            told.assert_not_called()
         line = next(c['Body'] for c in s.list_comments(tid) if 'was not passed to the agent' in c['Body'])
         self.assertTrue(line.endswith(f'({STEER}). It waits for you.'), line)

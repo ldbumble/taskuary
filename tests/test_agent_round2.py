@@ -313,11 +313,14 @@ class CheckBackTests(unittest.TestCase):
         self.assertEqual(fired, [(tid, 'Erin Blake answered the invite')])
         self.assertEqual(s.get_task(tid)['Status'], 'open')                             # the task stays where it was
 
-    def test_with_every_slot_full_it_waits_for_the_next_tick(self):
+    def test_with_every_slot_full_its_turn_is_queued_by_the_road_every_start_takes(self):
+        "It kept a full-house rule of its own (due again at the next tick): the one road queues it, a stored row said on the task."
         s = MemoryStore(); tid = owner_task(s); checkback.set_check(s, tid, 'in 1 hour', 'the form was accepted')
         with mock.patch('taskuary.ingest.has_room', return_value=False):
-            self.assertEqual(checkback.due(s, datetime.now() + timedelta(hours=2), spawn=lambda *a: None), 0)
-        self.assertTrue(s.get_task(tid)['CheckBackAt'])
+            self.assertEqual(checkback.due(s, datetime.now() + timedelta(hours=2), spawn=lambda fn, *a: fn(*a)), 1)
+        q = s.get_dispatch(tid) or {}
+        self.assertEqual(q.get('Turn'), general.TURN_OWED); self.assertIn('the form was accepted', q.get('Brief') or '', 'the turn the queue runs is told it')
+        self.assertEqual(len([c for c in s.list_comments(tid) if c['Body'].startswith('Waiting its turn:')]), 1)
 
     def test_the_same_tasks_agent_wakes_with_its_note_as_a_taskuary_line(self):
         s = MemoryStore(); a_claude(self); tid = owner_task(s)
@@ -326,8 +329,11 @@ class CheckBackTests(unittest.TestCase):
         prompts = []
         with mock.patch.object(type(sess), 'send_prompt', lambda self, text, **k: prompts.append((text, k))):
             checkback.set_check(s, tid, 'in 1 hour', 'the payment to Payworth cleared')
-            with mock.patch.object(general, 'session_for', return_value=sess):
+            from taskuary import workerstate as ws
+            from tests.waiting import until
+            with mock.patch.object(general, 'session_for', return_value=sess), mock.patch.object(ws, '_live', return_value=sess):
                 checkback.due(s, datetime.now() + timedelta(hours=2), spawn=lambda fn, *a: fn(*a))
+                until(lambda: prompts, 5)                 # ...by the one road (general.to_agent): its turn begins on a thread of its own
         self.assertEqual(len(prompts), 1); self.assertTrue(prompts[0][1].get('brief'))
         self.assertIn('the payment to Payworth cleared', prompts[0][0]); self.assertTrue(prompts[0][0].startswith('TASKUARY: the check-back'))
 

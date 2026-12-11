@@ -42,9 +42,15 @@ def test_a_replan_turn_says_who_did_what_and_no_stale_owners_part():
 
 
 def test_a_carry_on_turn_is_never_resume():
-    s = MemoryStore(); tid = own_task(s, 'general')
-    turn = ingest.carry_on_turn(s, tid)
-    assert turn.endswith(ingest.CARRY_ON_PROMPT) and 'Resume' not in turn
+    # ...a wake on what came in carries no words of Taskuary's at all: the turn reads the task's events (general.to_agent)
+    s = MemoryStore(); tid = own_task(s, 'general'); said = []
+    from types import SimpleNamespace
+    from tests.waiting import until
+    ses = SimpleNamespace(send_prompt=lambda text, **k: said.append((text, k)))
+    with mock.patch.object(general, 'start_session', return_value=ses):
+        assert general.to_agent(s, tid, '', 'router', event=True) == 'woke' and until(lambda: said, 5)
+        assert until(lambda: not general.starting(s, tid), 5)         # ...its hand-over through before the next test's world
+    assert said[0][0] == '' and said[0][1].get('as_owner') is False
 
 
 # ── F3: the owner's chat line where no agent may take it (a reply task nothing works) ──────────────────────────────────
@@ -202,11 +208,12 @@ def chat_task(s, live=False):
 
 
 def say_on_chat(s, text='yes 3pm, same room', at=None):
-    with mock.patch('taskuary.ingest._spawn') as spawn, \
+    "-> each hand-over to an agent it made, by the one road (general.to_agent): (the task, its keywords)"
+    with mock.patch('taskuary.ingest._spawn'), mock.patch.object(general, 'to_agent', return_value='told') as told, \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]):
         channels.ingest_own_message(s, {'external_id': 'me1', 'channel': 'whatsapp', 'conversation_id': CONV, 'sent_at': at or stamp(-60), 'body': text,
                                         'from_email': 'me'}, 'your line in the chat')
-    return [(c[0][0].__name__, c[0][-1]) for c in spawn.call_args_list]
+    return [(c.args[1], c.kwargs) for c in told.call_args_list]
 
 
 def test_the_owners_line_over_a_waiting_draft_wakes_the_agent_and_nothing_else_touches_the_draft():
@@ -215,7 +222,7 @@ def test_the_owners_line_over_a_waiting_draft_wakes_the_agent_and_nothing_else_t
     s = MemoryStore(); tid, rid = chat_task(s)
     try: went = say_on_chat(s)
     finally: turnend.unstart(s, tid)
-    assert [w for w, _ in went] == ['_replan_general'] and 'yes 3pm, same room' in went[0][1] and 'you wrote on WhatsApp' in went[0][1]
+    assert went == [(tid, {'event': True})], 'his line outside the app is an event its agent is woken on, once'
     rv = s.get_review(rid)
     assert rv['Status'] == 'pending' and rv['DraftText'] == 'Hi Erin - yes, 3pm stands, and the room is booked till 4.'     # the agent's to keep or withdraw
     from taskuary import events
@@ -229,7 +236,9 @@ def test_the_owners_line_while_a_turn_works_is_its_next_turn():
     s = MemoryStore(); tid, _ = chat_task(s, live=True)
     try: went = say_on_chat(s)
     finally: turnend.unstart(s, tid)
-    assert [w for w, _ in went] == ['_replan_pass'] and 'yes 3pm, same room' in went[0][1]
+    assert went == [(tid, {'event': True})]
+    from taskuary import events
+    assert 'yes 3pm, same room' in events.take(s, tid)[0], 'the turn it is owed reads his line from the events'
 
 
 def test_a_line_with_no_draft_and_no_turn_at_work_stays_context_for_the_next_turn():

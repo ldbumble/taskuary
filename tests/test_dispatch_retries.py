@@ -185,9 +185,16 @@ class WorkedStartTests(Base):
         tid = self.worked(); ses = mock.Mock()
         mid = self.s.add_message({'TaskId': tid, 'ExternalId': 'w1', 'Channel': 'email', 'Subject': 'Re: Offsite venue', 'Status': 'routed',
                                   'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'BodyText': 'The Quay Hall can take 40 on March 12.'})
-        self.drain(ses)
+        from taskuary import events, senders
+        from tests.waiting import until
+        senders.vouch(self.s, [self.s.get_message(mid)])                 # ...a colleague he knows: a stranger's mail stays held, whatever starts
+        with mock.patch.object(general, 'history', return_value=[{'role': 'assistant', 'content': 'Two venues look right.'}]), \
+             mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(ingest, '_spawn', lambda f, *a, **k: f(*a, **k)):
+            bb.drain(self.s)
+            self.assertTrue(until(lambda: ses.send_prompt.called, 5))            # ...woken by the one road (general.to_agent), on a thread of its own
         ses.send_prompt.assert_called_once()
-        self.assertIn('Quay Hall', ses.send_prompt.call_args[0][0]); self.assertEqual(list(ses.send_prompt.call_args[1]['mails']), [mid])
+        # ...and the turn it wakes reads the mail from the task's events, past its cursor
+        self.assertIn('Quay Hall', events.take(self.s, tid)[0]); self.assertIn(mid, [e.get('mid') for e in events.pending(self.s, tid)])
         self.assertIsNone(self.row(tid))
         self.assertFalse(any('carries on the conversation' in c for c in self.comments(tid)), self.comments(tid))
 

@@ -1508,17 +1508,19 @@ def _plant_hook(work, tmp):
 
 
 @pytest.mark.parametrize('plant', ['hook', 'fsmonitor'])
-def test_a_program_the_walled_agent_planted_in_any_repo_it_writes_is_refused_at_raise_at_press_and_at_each_call(walled_repo, tmp_path, plant):
+def test_a_program_the_walled_agent_planted_in_any_repo_it_writes_is_refused_at_raise_at_press_and_at_each_call(walled_repo, tmp_path, plant, request):
     from taskuary import agenttools, general
     s, tid, work, bare, calls = walled_repo
     home = general.workdir(s, tid)
     other = os.path.join(home, 'other'); _git(tmp_path, 'init', '-q', other)
+    import shutil
+    request.addfinalizer(lambda: shutil.rmtree(other, ignore_errors=True))      # ...task 1's folder is every test's task 1's
     put = (lambda r: _plant_hook(r, str(tmp_path))) if plant == 'hook' else (lambda r: _git(r, 'config', '--local', 'core.fsmonitor', 'touch /tmp/x'))
     put(other)
     with pytest.raises(ValueError) as e:            # ...a line his press runs whole, as him: every repo under its folder is read
         agenttools.call(s, tid, 'propose', {'kind': 'command', 'text': 'cd other && git status', 'why': 'his sign-in'}, {})
     assert 'other' in str(e.value) and sg.CLEAN in str(e.value) and not s._rows("SELECT 1 AS x FROM review WHERE TaskId=?", (tid,)), e.value
-    import shutil; shutil.rmtree(other)
+    shutil.rmtree(other)
     got = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'command', 'text': 'cd other && git status', 'why': 'his sign-in'}, {}))
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))
     _git(tmp_path, 'init', '-q', other); put(other)                     # ...planted after the card was raised

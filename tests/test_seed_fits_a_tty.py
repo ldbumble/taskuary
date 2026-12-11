@@ -60,7 +60,7 @@ class ATypedSeedFits(unittest.TestCase):
         s = 'TASK TQ-1 - x. FROM Erin Blake on email, subject "y": ' + ' '.join(f'w{i}' for i in range(600)) + ' TAIL'
         out = fit_typed(s, store=st, tid=tid)
         self.assertLessEqual(len(out), TTY_CANON)
-        self.assertEqual(Path(re.search(r'whole text in (\S+?)\]', out).group(1)).read_text(), s.partition('FROM ')[2])
+        self.assertEqual(Path(re.search(r'whole text in (\S+?)\]', out).group(1)).read_text(encoding='utf-8-sig'), s.partition('FROM ')[2])
 
 
 if __name__ == '__main__':

@@ -40,6 +40,11 @@ def _modelled() -> dict:
         except Exception: continue                  # ...its model is not on this computer (no boto3): the card's one tool stands alone
         out.update({n: (t, k) for k in ops if len(n := f'{t}_{k}') <= NAME_MAX})
     return out
+# ...AND READ IN AT THE START, NOT IN A find_tools (a replay of a real task, 2026-12-11: its first find_tools took 15-16 s - the first words
+# search of the process read every service's model, or its kept index, inside the agent's call): the start's warm reads make it (server)
+def warm() -> int:
+    "How many modelled operations there are - read once per process (_modelled), the same whatever is connected."
+    return len(_modelled())
 def _op(name: str):
     "(type, module, operation key) of a modelled operation's tool - None for any other name."
     if not str(name).startswith(tuple(f'{t}_' for t in MODELLED)) or not (hit := _modelled().get(name)): return None

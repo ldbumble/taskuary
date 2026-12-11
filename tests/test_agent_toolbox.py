@@ -2409,6 +2409,29 @@ def test_a_listed_card_says_where_it_points_and_never_a_secret():
     assert 'its connection' not in docsync.card_head(bare), 'a card that names no place says none'
 
 
+def test_the_start_reads_every_modelled_operation_so_a_first_find_tools_reads_none(monkeypatch):
+    """A replay of a real task, 2026-12-11: its first find_tools took 15-16 s - the process's first words search read every AWS service's
+    model (or the index kept of them) inside the agent's call. The start's warm reads make that index; the find after it builds nothing."""
+    from taskuary import aws, firstrun, server, setup as setup_mod, systemtools
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'What did the cloud cost this month', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    c = s.get_connector_by_type('aws')
+    s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
+    monkeypatch.setattr(server, 'store', s)
+    for m, f in ((setup_mod, 'page'), (firstrun, 'state'), (server, 'agents'), (server, '_pile_payload')): monkeypatch.setattr(m, f, lambda *a, **k: None)
+    built = []
+    monkeypatch.setattr(aws, 'operations', __import__('functools').lru_cache(maxsize=1)(lambda: built.append(1) or {'ce_get_cost_and_usage': ('ce', 'get_cost_and_usage')}))
+    monkeypatch.setattr(aws, 'operation', lambda key: ('Retrieves cost and usage metrics.', {'type': 'object', 'properties': {}, 'required': []}))
+    systemtools._modelled.cache_clear(); systemtools.spec.cache_clear()
+    try:
+        server._warm_reads()
+        assert built == [1], 'the start did not read the operations in'
+        said = agenttools.find(s, tid, 'cost and usage')
+        assert 'aws_ce_get_cost_and_usage' in said, said
+        assert built == [1], 'the first find_tools read the operations again, inside its call'
+    finally: systemtools._modelled.cache_clear(); systemtools.spec.cache_clear()
+
+
 def test_every_tools_manual_and_example_build():
     "Release 0.4.6.20's gate: sign_form's `date` is of two kinds (a list type) and its manual raised 'unhashable type: list' on the first call."
     for n in agenttools.TOOLS: assert agenttools.usage(n) and isinstance(agenttools.example(n), dict), n

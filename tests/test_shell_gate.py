@@ -1438,10 +1438,10 @@ def test_a_walled_propose_push_of_a_branch_runs_at_once_as_him(walled_repo):
     assert _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), 'the branch is on the remote'
     [(argv, cwd, env)] = calls
     assert argv[1:] == ['push', '--set-upstream', 'origin', 'fix-export'] and cwd == work, 'the line it asked, as it asked it'
-    assert {k for k in env if k.startswith('GIT_')} <= {'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', *(f'GIT_CONFIG_{x}_{i}' for x in ('KEY', 'VALUE') for i in range(2))},         'his own environment, no GIT_* carried in'
-    # ...its global config is Taskuary's own: his included whole, and the repos it checked named safe (git reads safe.directory nowhere else)
+    assert {k for k in env if k.startswith('GIT_')} <= {'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', *(f'GIT_CONFIG_{x}_{i}' for x in ('KEY', 'VALUE') for i in range(2))},         'his own environment, no GIT_* carried in'
+    # ...its global config is Taskuary's own: his name, and the repos it checked named safe (git reads safe.directory nowhere else)
     g = open(env['GIT_CONFIG_GLOBAL'], encoding='utf-8').read() if env.get('GIT_CONFIG_GLOBAL') else ''
-    assert all(l.strip().startswith(('[include]', '[safe]', 'path = ', 'directory = ')) for l in g.splitlines()), g
+    assert all(l.strip().startswith(('[user]', 'name = ', 'email = ', '[safe]', 'directory = ')) for l in g.splitlines()), g
     assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'a branch of its own is no card'
 
 
@@ -1510,6 +1510,30 @@ def test_a_walled_push_into_a_local_remote_finds_gits_own_sh(walled_repo, monkey
     r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
     assert gate.press_state(r) == 'completed', r
     assert _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), 'the branch is on the local remote'
+
+
+def test_a_walled_push_as_him_runs_nothing_of_his_own_global_config(walled_repo, monkeypatch, tmp_path):
+    """The parity security review, 2026-12-11: the push run as him included his ~/.gitconfig whole - a program it names ran inside the run that
+    held his sign-in (here an alternateRefsCommand, which a negotiated push runs over the checkout's alternates). Taskuary's global alone: his
+    name as a plain value, the safe folders, no system config - and the marker never runs."""
+    from taskuary import gate
+    s, tid, work, bare, calls = walled_repo
+    me, hit = tmp_path / 'me', tmp_path / 'hit'; me.mkdir()
+    (mark := tmp_path / 'mark').write_text(f'#!/bin/sh\necho ran >> "{hit.as_posix()}"\n'); mark.chmod(0o755)
+    (me / '.gitconfig').write_text(f'[user]\n\tname = Alex Doyle\n[core]\n\talternateRefsCommand = "{mark.as_posix()}"\n[push]\n\tnegotiate = true\n')
+    for k in ('HOME', 'USERPROFILE'): monkeypatch.setenv(k, str(me))
+    monkeypatch.delenv('GIT_CONFIG_GLOBAL', raising=False)
+    _git(tmp_path, 'init', '-q', '--bare', str(other := tmp_path / 'other.git'))
+    (tmp_path / 'ledger' / '.git' / 'objects' / 'info' / 'alternates').write_text(str(other / 'objects') + '\n')
+    _edit(work, 'three')
+    r = gate.reason(gate.check(s, tid, 'run1', 'git push origin fix-export', work))
+    assert gate.press_state(r) == 'completed' and _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), r
+    assert not hit.exists(), 'his global config ran its program in the run that held his sign-in'
+    env = calls[-1][2]
+    assert env['GIT_CONFIG_NOSYSTEM'] == '1' and 'Alex Doyle' in open(env['GIT_CONFIG_GLOBAL'], encoding='utf-8').read()
+    # ...and his own git config is a place his sign-ins are kept: the wall denies it to the agent, read or written
+    from taskuary import floor
+    assert all(floor.signin(os.path.join('~', f)) for f in ('.gitconfig', '.config/git/config'))
 
 
 def test_a_walled_shells_free_push_is_run_as_him_on_every_road_and_a_line_that_does_more_is_told_the_way(walled_repo):

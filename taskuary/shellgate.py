@@ -34,9 +34,8 @@ folder: its working folder, and in the temp folder what it made there since its 
 (walk 38: his folder sat under the temp folder, and the agent's delete of his file there ran with no card). A target it cannot read - a
 variable set somewhere else, a pipe into Remove-Item - is held, never let through for being hard to read.
 """
-import contextvars, hashlib, json, ntpath, os, re, shlex, shutil, subprocess, sys, tempfile, threading
+import contextvars, json, ntpath, os, re, shlex, shutil, subprocess, sys, tempfile, threading
 from datetime import datetime
-from pathlib import Path
 from loguru import logger
 from .gate import deny as _deny
 from . import presspolicy as pp, serve
@@ -1076,18 +1075,13 @@ def his_git(cmd: str, cwd: str, auth: dict = None) -> tuple:
     safe = {spawn.git_top(f) for f in at if f} | {os.path.realpath(p).replace('\\', '/') for f in at if f for k, v in _own_config(f)
                                                   if re.fullmatch(r'remote\..+\.(push)?url', k, re.I) and (p := _local_remote(v, f))}
     # ...IN A GLOBAL CONFIG OF ITS OWN (CI on macOS, 2026-12-08: git starts a local remote's receive-pack with GIT_CONFIG_* cleared, and reads
-    # safe.directory only from protected config): his own global config included whole - his sign-in and name stay his - and the safe folders
+    # safe.directory only from protected config): the safe folders
     kv = [('core.hooksPath', str(none)), ('protocol.ext.allow', 'never'), *(auth or {}).items()]
     env = {**env, 'GIT_CONFIG_COUNT': str(len(kv)), **{f'GIT_CONFIG_{w}_{i}': x for i, (k, v) in enumerate(kv) for w, x in (('KEY', k), ('VALUE', v))}}
-    if (safe := sorted(safe - {''})):
-        h = Path.home()
-        his = [os.environ['GIT_CONFIG_GLOBAL']] if os.environ.get('GIT_CONFIG_GLOBAL') else [str(h / '.config' / 'git' / 'config'), str(h / '.gitconfig')]
-        q = lambda s: '"' + str(s).replace('\\', '/').replace('"', '\\"') + '"'
-        text = ''.join(f'[include]\n\tpath = {q(p)}\n' for p in his if os.path.isfile(p)) + ''.join(f'[safe]\n\tdirectory = {q(s)}\n' for s in safe)
-        (g := config.home() / 'git' / f'safe-{hashlib.sha1(text.encode()).hexdigest()[:12]}.gitconfig').parent.mkdir(parents=True, exist_ok=True)
-        if not g.exists(): g.write_text(text, encoding='utf-8')
-        env['GIT_CONFIG_GLOBAL'] = str(g)
-    return env, ''
+    # ...NEVER HIS OWN WHOLE (the parity security review, 2026-12-11): his global config ran a program of its own inside the run that held his
+    # sign-in (an alternateRefsCommand a negotiated push ran), and the agent reads it. Taskuary's global alone - his name and email as plain
+    # values, the safe folders - and no system config, as every git of Taskuary's (spawn.git_env)
+    return spawn.git_env(env, sorted(safe - {''})), ''
 
 
 def as_him(store, tid: int, cmd: str, cwd: str) -> tuple:

@@ -363,13 +363,14 @@ TASK_COLS = ('Title', 'Summary', 'Kind', 'Status', 'Priority', 'Assignee', 'Sour
              'DoneWhen', 'ParentId', 'OriginBase', 'TrustedThrough', 'JoinedLate', 'Origin', 'OriginWhy', 'WatchedAt', 'WatchBack', 'ThreadJson',
              'CheckBackAt', 'CheckBackWhat', 'Files')
 # A TASK'S GOAL IS STORED ONCE, WHEN IT IS MADE (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try to accomplish it
-# and its updates along the way of an email chain or chat"): task.Goal - what triage read the arrival to be (its own title; ingest hands it
-# in), or his own words where he started it, else the task's name. ONE WRITER, create_task - Goal is no TASK_COL, so no update reaches it: a
-# later mail, a retitle or his next line never resets it, they are updates on it. ONE READER, goal_of: the agent's every turn is headed
-# with it (goal_line) and every surface draws it.
+# and its updates along the way of an email chain or chat"): task.Goal - the task's name as it was made (triage's own title for the arrival, the
+# title of the item he put to work), or his exact words where the door that took them hands them in (New, the Assistant). NEVER ITS SUMMARY:
+# a task he makes of a mail keeps the mail there, and a sender's words stood under "The task:" outside their fence (review 3). ONE WRITER,
+# create_task - Goal is no TASK_COL, so no update reaches it: a later mail, a retitle or his next line never resets it, they are updates on
+# it. ONE READER, goal_of: the agent's every turn is headed with it (goal_line).
 GOAL_CHARS, GOAL_HEAD = 600, 'The task: '
 def _goal(fields: dict) -> str:
-    g = str(fields.get('Goal') or (fields.get('Summary') if fields.get('OriginBase') == 'owner' else '') or fields.get('Title') or '').strip()
+    g = str(fields.get('Goal') or fields.get('Title') or '').strip()
     return g if len(g) <= GOAL_CHARS else g[:GOAL_CHARS - 1] + '…'
 def goal_of(t) -> str: return str((t or {}).get('Goal') or '').strip()
 def goal_line(t) -> str: return f'{GOAL_HEAD}{g}' if (g := goal_of(t)) else ''
@@ -1703,10 +1704,10 @@ class SQLiteStore:
                       WHERE TaskId = NEW.TaskId AND IFNULL(TrustedThrough, 0) >= NEW.MessageId; END''')
             # triage's newest reading of the conversation (triage.thread_of), its mid 0 already the mail's own id
             if 'ThreadJson' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN ThreadJson TEXT')
-            # ...and its goal (goal_of): a task made before the column reads what create_task would have stored - once, from its own row
+            # ...and its goal (goal_of): a task made before the column reads what create_task stores of a row with no words handed in (_goal) - once
             if 'Goal' not in tcols:
                 self.cx.execute('ALTER TABLE task ADD COLUMN Goal TEXT')
-                self.cx.execute("""UPDATE task SET Goal = substr(trim(CASE WHEN OriginBase='owner' AND trim(IFNULL(Summary,''))<>'' THEN Summary ELSE IFNULL(Title,'') END), 1, ?)""", (GOAL_CHARS,))
+                self.cx.executemany('UPDATE task SET Goal=? WHERE TaskId=?', [(_goal({'Title': r[1]}), r[0]) for r in self.cx.execute('SELECT TaskId, Title FROM task').fetchall()])
             # an email slot an agent addressed as "Name <address>" handed the provider the whole string (TQ-0957): the
             # recipient is the address, the name rides beside it (slots.split) - repaired once, on start
             from .slots import split

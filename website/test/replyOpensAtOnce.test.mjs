@@ -28,6 +28,6 @@ test("Reply and Redraft are one call: his ask to the task's agent, nothing draft
 test("the box holds the owner's words over the draft, and the signature under an empty one", () => {
   const sign = "Alex Doyle\nNorthwind";
   assert.equal(boxText({ text: null, draft: "", signature: sign }), withSignature("", sign), "nothing drafted: the signature to write over");
-  assert.equal(boxText({ text: null, draft: "Yes.", signature: sign }), withSignature("Yes.", sign));
+  assert.equal(boxText({ text: null, draft: "Yes.", signature: sign }), "Yes.", "a draft is shown exactly as proposed");
   assert.equal(boxText({ text: "my own words", draft: "Yes.", signature: sign }), "my own words", "the owner's edit is never wiped");
 });

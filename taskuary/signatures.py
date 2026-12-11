@@ -4,9 +4,8 @@ use the default signature always (you can put that as a setting)").
 One layer, three doors:
 - what the owner sees: every review row carries `Signature`, the block that will go under it, and the reply box shows it - an
   empty box opens on it, a draft without it gets it - so what is in the box is what goes;
-- what is made: every draft is signed once as it is filed (responder.signed, agent_signed, a forward's draft), and what leaves is
-  exactly what the box held - `verdicts.decide` signs nothing (2026-11-17: signing at send put the block under the owner's own
-  "Thanks, Alex", a line the box never showed);
+- what is made: nothing is signed by Taskuary - an agent's email is the whole letter it proposed, his saved signature a fact it is given
+  (told; the owner, 2026-12-11: "email signs like posts"), and what leaves is exactly what the card held - `verdicts.decide` signs nothing;
 - what it is: `responder.signature_for` - the sending mailbox's own (its card), else Settings → Replies → Email signature, else
   STYLE.md's sign-off line, else the owner's name. `sign_replies` off: none anywhere.
 
@@ -14,7 +13,7 @@ Chat (Teams, Slack, WhatsApp, Telegram...) never gets one, and an invite answere
 
 Neither provider puts the account's own signature on what Taskuary sends: Gmail's is added by its web and phone apps, not on SMTP,
 and Outlook's by the Outlook client, not on Graph's sendMail - so there is no auto-signature to detect, and the guard against a
-second copy is the text itself (`responder.with_signature` reads the tail). Graph has no signature in mailboxSettings, and
+second copy is the text itself. Graph has no signature in mailboxSettings, and
 Gmail's own signature setting is not read yet - so with none set by the owner, the ending the mailbox's own sent mail plainly
 shares signs (`account`, `confident`); a weaker ending is only offered in Settings (`suggest`).
 """
@@ -66,96 +65,22 @@ def unsigned(text: str, sig: str) -> str:
     return t[:-len(s)].rstrip() if s and t.endswith(s) else t
 
 
-def as_sent(text: str, sig: str, email: bool) -> str:
-    """The text as it goes out, `sig` its block (for_review): an email's words as plain text (chatformat.plain_text: Markdown
-    left in the box went out as stars and hashes), the block under them as it stands - nothing added, so a sign-off of the owner's own is the
-    last line; chat untouched."""
-    from .chatformat import plain_text
-    t = str(text or '').rstrip()
-    if not t.strip() or not email: return str(text or '')
-    body = unsigned(t, sig)
-    return (plain_text(body) or body) + t[len(body):]
-
-
-def agent_signed(store, rv: dict, text: str, msg: dict = None) -> str:
-    """An agent's draft as it is filed: the agent's own sign-off ("Best,\\nAlex Doyle") taken off and the saved block put on once -
-    the drafter's own road (responder.signed). It was filed as written, and the box put the block under the agent's name: signed
-    twice (walk 2026-10-29). Chat: the owner's name lines off, nothing on (outbox)."""
-    from .responder import chat_said, own_names, signed
-    text = str(text or '').strip()
-    if not text: return text
-    if not is_email(store, rv, msg): return chat_said(store, text)
-    sig = for_review(store, rv, msg)
-    out = signed(text, sig, own_names(store))
-    if (rv or {}).get('ReviewId'): _say_ending(store, rv['ReviewId'], replaced(text, out, sig))
-    return out
-
-
-ENDING, _SEP = 'Your saved signature replaced the ending the agent wrote', ' · '
-def replaced(text: str, out: str, sig: str) -> str:
-    "The ending the agent wrote that the signer took off for the saved block - '' when it wrote none, or wrote the block itself."
-    from .chatformat import plain_text
-    mine = unsigned(text, sig)
-    words, kept = (plain_text(mine) or mine).split(), unsigned(out, sig).split()
-    return ' '.join(words[len(kept):]) if sig.strip() and len(words) > len(kept) and words[:len(kept)] == kept else ''
-
-
-def _say_ending(store, rid: int, gone: str):
-    """THE CARD SAYS WHERE ITS ENDING IS NOT THE AGENT'S (walk 6, 2026-11-23: the agent ended a letter as he asked, the signer put his saved block
-    on, and it left with his full name - said to the agent alone, never on the card he pressed). One line under the card's reason, on every
-    road that files an agent's email; the line a re-save left is replaced, never stacked."""
-    from . import words
-    was = str((store.get_review(rid) or {}).get('Reason') or '').split(_SEP + ENDING)[0]
-    now = was + (f'{_SEP}{ENDING} ("{gone[:80]}") - {words.name("replies")} changes it' if gone else '')
-    if now != str((store.get_review(rid) or {}).get('Reason') or ''): store.update_review_reason(rid, now)
-
-
-# THE SIGNATURE UNDER EVERY POST (the owner, 2026-11-26: a post went up ending with a lone word its agent wrote where his own footer belongs -
-# "It should be static"): Settings → Replies → Social post signature, a part of the post's card of its own (`signature`), put on as the card is
-# built (proposals.queue) exactly as saved - and one the agent wrote under its words is taken off them into it, never twice. A part he can
-# change or empty on that one card (a replay, 2026-12-09: folded into the words it had no way to leave it off a post where it does not
-# belong): his press joins what he left there under his words (proposals._edited), and that is what goes. A later change to the setting touches
-# no card already raised. Blank: none.
-POST, SIG = 'post_signature', 'signature'
+# HIS SAVED POST SIGNATURE IS A FACT HIS AGENT IS GIVEN (the owner, 2026-12-11; it was a part Taskuary put under every post, and asked for
+# "Taskuary at the bottom" it fought that, doubled the footer and an X post was refused): Settings → Replies → Social post signature, offered
+# beside the email one (told) - what the agent proposes is the whole post, and his press sends exactly what its card shows. Blank: nothing said.
+POST = 'post_signature'
 def post(store) -> str: return str(store.get_setting(POST) or '').strip()
-def post_card(store, p: dict) -> dict:
-    "Post proposal `p` with his saved post signature as its own part - its words without it. Unchanged with none saved."
-    sig = post(store)
-    return {**p, 'text': owned(p.get('text'), sig), SIG: sig} if sig else p
-# ...AND THE CARD OWNS IT WHATEVER ITS AGENT WROTE (a replay, 2026-12-09: a post stood with his footer twice - the agent's copy, its lines broken
-# another way or a link under it, was not the block at the very end, so it stayed in the words over the card's own): every copy of the block in
-# the words, however its lines are broken, and any of its lines left at their foot, are the card's part - never the words'
-def owned(text, sig: str) -> str:
-    "`text` with every copy of signature `sig` taken out and its lines off its foot."
-    import re
-    t, lines = str(text or ''), {' '.join(l.split()) for l in str(sig or '').splitlines() if l.strip()}
-    if not lines: return t
-    t = re.sub(r'\s+'.join(map(re.escape, sig.split())), '', t)
-    ls = t.rstrip().splitlines()
-    while ls and (not ls[-1].strip() or ' '.join(ls[-1].split()) in lines): ls.pop()
-    return re.sub(r'\n{3,}', '\n\n', '\n'.join(ls)).strip()
-def post_words(p: dict) -> str:
-    "A post's words as they go: its words, and its signature as the card holds it under them - once."
-    t, sig = str((p or {}).get('text') or '').rstrip(), str((p or {}).get(SIG) or '').strip()
-    return f'{t}\n\n{sig}' if t and sig and unsigned(t, sig) == t else str((p or {}).get('text') or '')
-# ...AND ITS AGENT IS ANSWERED THAT IT IS THERE (a replay, 2026-12-09: a post for a forum that takes no promotion stood under the note "nothing is
-# linked", ending with his footer and its address): read off the card's own part, as raised or as his press left it - never off the setting
-def post_said(p: dict) -> str:
-    "The fact that post `p`'s words go with his saved post signature, quoted - '' where its card holds none."
-    sig = str((p or {}).get(SIG) or '').strip()
-    return f'its words end with his saved post signature, which Taskuary puts under every post: "{" ".join(sig.split())}"' if sig else ''
 
 
 def told(store) -> str:
-    """THE AGENT IS TOLD HOW ITS EMAILS ARE SIGNED, up front (the recorded walk, 2026-11-11: asked to "sign it Alex" it wrote that, the card
-    showed the saved block, and it warned the owner to check the card): one sentence for every agent that can draft an email - '' with
-    the switch off."""
-    from .responder import signature_for
-    from . import words
-    # ...AND A SIGN-OFF HE ASKS FOR BECOMES THE SAVED ONE (the walk, 2026-11-21: told "I sign every email 'Best, Alex'", Codex withdrew its own
-    # card when the signer put "Alex Doyle" back, and left the email as prose with nothing to press): kept through remember (keep), never fought
-    sig = ' / '.join(l.strip() for l in signature_for(store).splitlines() if l.strip())
-    return f'HOW AN EMAIL IS SIGNED: Taskuary puts the owner\'s saved signature ("{sig[:200]}") under every email, in place of a sign-off of yours.' if sig else ''
+    """HIS SAVED SIGNATURES ARE FACTS HIS AGENT IS GIVEN (the owner, 2026-12-11: "email signs like posts"): what the agent proposes is the whole
+    letter or post, the card shows exactly it, and his press sends exactly what the card shows - nothing cut, nothing put on. Read into the one
+    block every road hands its agent (memory.of_task). The email one only with Settings' "Sign every email" on."""
+    flat = lambda t: ' / '.join(l.strip() for l in str(t or '').splitlines() if l.strip())
+    sig = flat(store.get_setting('email_signature')) if on(store) else ''
+    return '\n'.join(['- An email goes as plain text, exactly as its card shows it.',
+                      *([f'- his saved email signature: "{sig[:300]}"'] if sig else []),
+                      *([f'- his saved post signature: "{ps[:300]}"'] if (ps := flat(post(store))) else [])])
 
 
 SIG_LINES, SIG_WIDTH = 6, 70          # a sign-off block's shape: name, title, company, a phone, a line or two more
@@ -179,20 +104,8 @@ def keep(store, sig: str, actor: str = 'owner') -> str:
     as given ("Best,\nAlex"). The one it replaces is kept in the audit row."""
     block = shape(sig)
     was = str(store.get_setting('email_signature') or '')
-    # ...AND THE DRAFTS WAITING FOR HIS SEND CARRY IT TOO (the fix1 walk, 2026-11-21: told the old draft kept the old sign-off, the agent asked
-    # him "tell me if you want it set up again"): each email still unsent that ends with the block it had is re-signed - plain code, the
-    # signer's own road. One he wrote his own ending on is left as he wrote it
-    from .responder import own_names, signed
-    waiting = [r for r in store._rows("SELECT * FROM review WHERE Status IN ('pending','held') AND Kind<>'action' AND IFNULL(DraftText,'')<>''")
-               if is_email(store, r)]
-    olds = {r['ReviewId']: for_review(store, r) for r in waiting}
     store.set_setting('email_signature', block, actor)
-    moved = []
-    for r in waiting:
-        old, new, text = olds[r['ReviewId']], for_review(store, r), str(r['DraftText']).rstrip()
-        if not old or not new or old == new or not text.endswith(old.strip()): continue
-        store.save_review_draft(r['ReviewId'], signed(text, new, (*own_names(store), *old.splitlines()))); moved.append(r['ReviewId'])
-    store.audit('setting', 0, 'signature_kept', actor, detail={'before': was, 'after': block, 'resigned': moved})
+    store.audit('setting', 0, 'signature_kept', actor, detail={'before': was, 'after': block})
     return block
 
 

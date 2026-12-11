@@ -27,9 +27,6 @@ class StripSignoffTests(unittest.TestCase):
             self.assertEqual(responder.strip_signoff(text, OWN), text)
         self.assertFalse(hasattr(responder, '_SIGNOFF'))
 
-    def test_signed_swaps_the_writers_signature_for_the_saved_one(self):
-        self.assertEqual(responder.signed('Friday works.\n\nAlex Doyle', 'Alex Doyle\nController'), 'Friday works.\n\nAlex Doyle\nController')
-
 
 if __name__ == '__main__':
     unittest.main()

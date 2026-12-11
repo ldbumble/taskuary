@@ -409,6 +409,27 @@ def test_a_card_no_call_raised_has_its_row_and_the_header_its_card_with_the_work
     assert cardrow.waiting(s, tid)['Key'] == f'r:{two}' and lit() == [two], 'the write that settles the first brings the second to the foot'
 
 
+
+def test_a_start_in_flight_never_reads_working_over_a_card_that_waits(monkeypatch):
+    """I3, seeds 30 and 48 on CI (macOS, 2026-12-11): his line's start was still in flight as the app restarted over a waiting card, and the
+    header read "agent working" while the chat drew the card lit - a start in flight outranked his card. One of needs-him / done / working, from
+    facts (contract 6): a card that waits is needs-him, whatever is starting beside it. Read by states: the start is put in flight by hand."""
+    from taskuary import general, turnend
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    monkeypatch.setattr(chatlog, '_queue', lambda *a, **k: None)
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'draft_reply', 'Channel': 'email', 'Origin': 'triage', 'DraftText': 'Hi Erin - Tuesday works. Alex'})
+    turnend.start(s, tid)
+    try:
+        assert general.starting(s, tid) and cardrow.waiting(s, tid)['Key'] == f'r:{rid}'
+        h = taskstate.status(s, s.get_task(tid))
+        assert h['on_you'] and not h['working'], f"a start in flight read {h['key']} over the card that waits"
+        assert not taskstate.working(s, tid)
+        s.decide_review(rid, 'rejected', None, 'owner')
+        assert taskstate.status(s, s.get_task(tid))['working'], 'with no card waiting, the start in flight is the task at work'
+    finally: turnend.unstart(s, tid)
+
+
 def test_a_card_is_placed_by_the_lines_one_unit_rule_where_it_is_raised(monkeypatch):
     """gap-review-3: the write that raises a card judged "a row of another card" by a copy of cardqueue's unit rule (chatlog._of_another), and the
     copy drifted: a held step naming a card he did not press (dismissed) was "of another" to the raise and a card of its own to the line - with

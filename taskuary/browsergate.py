@@ -975,19 +975,20 @@ def _compose_js() -> str:
   return { post: !more.length && s.list.length > 0, url: at, words: !!String(w.isContentEditable ? w.innerText : w.value || '').trim(),
            sends: s.list.map(name) }; })()"""
 def into_post(store, tid, todo: list, sid, pg: dict = None) -> str:
-    """Why acts `todo` wait for his press on a post card - typing or keys in a post's box, or a click on its own send while it holds words - and
-    no post card he pressed covers its site - else ''. ONE ACT, ONE ROAD (a real-data replay: a click on a composer's Post was held as a click
-    card - no signature, no post on the record, the card a click and not the post): a post is only ever a post card, whichever road puts it up."""
-    sends = lambda: {' '.join(c['name'].split()).lower() for a in todo if a.get('verb') == 'click' and (c := control(a, pg or {})).get('name')}
-    if not any(keys(a) for a in todo) and not (pg and sends()): return ''
+    """Why acts `todo` wait for his press on a post card - a click on a post box's own send while it holds words - and no post card he pressed
+    covers its site - else ''. ONE ACT, ONE ROAD (a real-data replay: a click on a composer's Post was held as a click card - no signature, no
+    post on the record, the card a click and not the post): a post is only ever a post card. Typing in the box sends nothing, so it runs; a key
+    that presses Enter there (a key act naming it, or typed words with a line break - typing()) is its send."""
+    sends = {' '.join(c['name'].split()).lower() for a in todo if a.get('verb') == 'click' and (c := control(a, pg or {})).get('name')}
+    enter = any(types(a.get('args') or []) and not typing(a) or _verb(a.get('args') or [])[0] in KEYS and 'enter' in ' '.join(a.get('args') or []).lower() for a in todo)
+    if not sends and not enter: return ''
     from . import signin
     got = signin.looking(str(sid), lambda c: c and c.js(_compose_js()), None) or {}
     if not got.get('post') or _card_out(store, tid, got.get('url'))[0] is not None: return ''
-    typed = any(keys(a) for a in todo)
-    if not typed and not (got.get('words') and sends() & set(got.get('sends') or [])): return ''
+    if not (got.get('words') and (enter or sends & set(got.get('sends') or []))): return ''
     site = signin.site_name(got.get('url')) or 'this site'
     if store and tid: store.audit('task', int(tid), 'browser_post_box_refused', 'taskuary', 'system', {'site': site})
-    return wall(f"that {'writes in' if typed else 'sends'} the post box on {site} - a post in his name waits for his press before a word goes in",
+    return wall(f"that sends the post box on {site} - a post in his name waits for his press",
                 'Raise it with propose, kind post: his press on that card puts it up.')
 
 
@@ -1039,10 +1040,9 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     if (no := captured(tid, sid, todo, lambda: [address(sid), *dests(cmd)])): return _deny(no)
     # ...other typing passes unread, but for a post's box: nothing leaves the page until something is pressed
     if not todo or all(typing(a) for a in todo):
-        if (no := into_post(store, tid, todo, sid)): return _deny(no)
         VISITED[str(sid)].update(_site(d) for d in dests(cmd)); return {}
     pg, said, vs = page(sid), asked(store, tid), None
-    # ...and a post's box is his to write in and to send: typing, keys or its own send there wait for his press on a post card (into_post)
+    # ...and a post's box is his to send: its own send there waits for his press on a post card (into_post)
     if (no := into_post(store, tid, todo, sid, pg)): return _deny(no)
     if pg.get('url'): left_page(store, tid, sid, pg['url'])
     _saw(sid, todo, pg)

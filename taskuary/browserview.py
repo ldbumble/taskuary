@@ -1153,10 +1153,9 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # one's sign-in, where reading his own page needs it, is his step like any other (the owner, 2026-11-25: "if it can read my posts, then it
     # should read it") - only its act is its card's (browsergate.card_site) - unless Taskuary reads that service itself (browsergate.read_card:
     # the owner, 2026-12-02), where a sign-in page's own address, query and all (page_url), says which service it signs in to
-    # ...NOR THE PRESS ITS GATE JUST ANSWERED WITH A FACT, WHILE THAT FACT STANDS (browsergate.refused_press): the same answer at this door
-    from .browsergate import asked, card_act, card_first, refused_press
-    url, whole = signin_url(sid)
-    if (fact := card_first(store, tid, whole) or card_act(store, url, what, said=asked(store, tid)) or refused_press(store, tid, sid, what)):
+    # No model reads what the step is for: a step of his on the page is his to do or not, and the press rules hold any write
+    from .browsergate import card_first
+    if (fact := card_first(store, tid, signin_url(sid)[1])):
         return {'ok': False, 'why': f'nothing was handed to him - {fact}'}
     # ...A SITE NAMED IS A SIGN-IN ONLY ON A PAGE THAT ASKS ONE (walk 10: "Enter your date of birth" on signup.live.com, named with its site,
     # took the saved sign-in's road and answered "Taskuary is signing in" while the step went to him): a page read with no box a sign-in

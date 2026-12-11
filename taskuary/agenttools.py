@@ -1150,10 +1150,10 @@ def pictured(store, tid, out, was: dict) -> str:
     return o
 
 
-# A TO-DO IS NEVER TICKED DONE OVER ITS FAILED ACT (HIPAA walk 6: "summarise the lease, then set up a meeting with Ray" was ticked in the
-# same second set_up_meeting answered "No calendar is connected", and the phone then read "1 of 1 done"): an act that failed in this turn
-# refuses the tick after it, and undoes the one made beside it
-_FAILED, _TICKED = {}, {}            # (store, task) -> (when, the tool) of its turn's last failed act; -> [(when, to-do id)] it ticked lately
+# A TICK AFTER A FAILED ACT IS THE AGENT'S, AND SAYS THE FAILURE (HIPAA walk 6: "summarise the lease, then set up a meeting with Ray" was ticked
+# in the same second set_up_meeting answered "No calendar is connected"): the tick goes as given, its answer naming the act that failed this
+# turn - never refused, never undone behind it (the audit: the agent may have done the work another way)
+_FAILED = {}                         # (store, task) -> (when, the tool, the store) of its turn's last failed act
 def _turn_began(store, tid: int) -> float:
     "When task `tid`'s turn now running began (conversation.hear's mark) - never more than ten minutes ago, whatever road kept none."
     at = (store._one("SELECT MAX(At) AS a FROM heard WHERE TaskId=? AND Kind='turn'", (int(tid),)) or {}).get('a')
@@ -1162,12 +1162,7 @@ def acts(name: str) -> bool: return TOOLS.get(name, ('',))[0] == 'propose'      
 def makes_good(name: str) -> bool:
     "Does a call of `name` that went put something in front of him - a card, a question, a view, a file - and so make good an act that failed before it?"
     return name in ('show', 'ask_owner') or acts(name)
-def _failed(store, tid: int, name: str) -> None:
-    began = _turn_began(store, tid); _FAILED[(id(store), int(tid))] = (time.time(), name, _ref(store))
-    for at, item in _TICKED.pop((id(store), int(tid)), []):
-        if at >= began:
-            try: store.tick_checklist_item(int(tid), item, False, 'taskuary')
-            except Exception as e: logger.debug(f'task {tid}: to-do {item} was not opened again - {e}')
+def _failed(store, tid: int, name: str) -> None: _FAILED[(id(store), int(tid))] = (time.time(), name, _ref(store))
 def _failed_now(store, tid: int) -> str:
     "The act that failed in task `tid`'s turn now running, by its tool's name - '' for none."
     got = _FAILED.get((id(store), int(tid)))
@@ -1244,8 +1239,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     # ...ONE item is one card, as if given whole (2026-11-17: a lone break_out stood as "1 step - review a few, then do them all", "Approve all 1")
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and len(args['items']) == 1 and isinstance(args['items'][0], dict):
         args = {**{k: v for k, v in args.items() if k != 'items'}, **args['items'][0]}
-    if name == 'tick' and (args or {}).get('done', True) is not False and (bad := _failed_now(store, tid)):
-        raise ValueError(refusal(f'not ticked: {bad} failed in this turn', 'tick it once that is done'))
     from . import card
     # ...AND A TICK BESIDE A CARD THAT WAITS WAITS WITH IT (card.tie): it ticks as his press goes, never on his no
     if name == 'tick' and (args or {}).get('done', True) is not False and any(i['id'] == (it := str(args.get('item') or '').strip().strip('[]'))
@@ -1270,8 +1263,8 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
         raise
-    if name == 'tick' and (args or {}).get('done', True) is not False:
-        k, now = (id(store), int(tid)), time.time(); _TICKED[k] = [x for x in _TICKED.get(k, []) if x[0] > now - 600] + [(now, str(args.get('item')))]
+    if name == 'tick' and (args or {}).get('done', True) is not False and (bad := _failed_now(store, tid)) and isinstance(got := json.loads(out), dict):
+        out = _j({**got, 'failed_this_turn': bad})
     # ...and WHAT WENT IN FRONT OF HIM AFTER IT MAKES GOOD THE ACT THAT FAILED BEFORE IT IN THIS TURN - a card raised, a question asked, a view
     # or a file shown (the design loop, 2026-12-06: a post refused for naming no network; the post handed to him as a file on one walk, and
     # on another he was asked where and said "just write it here" - and the tick after it was refused "propose failed in this turn", with

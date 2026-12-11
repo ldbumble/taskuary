@@ -61,32 +61,33 @@ def press_state(text) -> str | None:
 
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
 def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', about: str = '', argv: list = None,
-          paths: list = None, run: bool = False, brain=None, write: bool = False, replaces: bool = False, waits: bool = False, steps: tuple = None) -> dict:
+          paths: list = None, run: bool = False, brain=None, write: bool = False, replaces: bool = False, waits: bool = False, steps: tuple = None,
+          git: bool = False) -> dict:
     """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason. Every road calls this:
       - before a shell line runs (a hook, ACP, the API agent): what it does by the shell's grammar - a step out of this computer, a delete
         outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line);
       - `run`: where an `agent-browser` / `agent-desktop` command runs (the launcher, the API agent's browser): its press, judged on the page
         or the app it lands on - never before, when the line's earlier commands have not yet moved the page.
-    `steps`: the call as a road already read it (judged) - never read twice."""
+    `steps`: the call as a road already read it (judged) - never read twice. `git`: one call of git's own, from the launcher (shellgate.git_run)."""
     from . import agentdesktop, browsergate, shellgate
     if run:
         if browsergate.names(cmd, agentdesktop.EXE): return agentdesktop.check(store, tid, sid, cmd, brain)
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
-    no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces)
+    no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces, git)
     if no: return deny(no)
-    if pp.decide([*reads, *out_, *acts])[0] == pp.RUN: return shellgate.walled(store, tid, cmd, cwd)
+    if pp.decide([*reads, *out_, *acts])[0] == pp.RUN: return {}
     return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits, steps=acts)
 
 
-def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False) -> tuple:
+def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False, git: bool = False) -> tuple:
     """THE GATE'S SEQUENCE, WRITTEN ONCE - every road's call is read by it, once: (no, reads, outside, acts). `no`: why it never runs (the
     browser's own debugging door, a path behind the wall) - else what it reads outside the task's folders, what it asks to run outside its
     sandbox, and its steps by the shell's grammar. Whether those wait for his press is presspolicy's to say (check; the ACP answer)."""
-    from . import browsergate, readgate, shellgate
+    from . import browsergate, readgate, sandbox, shellgate
     if cmd and (no := browsergate.devtools(cmd)): return no, [], [], []
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return wall(never, instead(never)), [], [], []
-    return '', reads, outside(tid, cmd, cwd), shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else []
+    return '', reads, outside(tid, cmd, cwd), shellgate.acts(cmd, cwd, shellgate.began(store, tid), gated=not git and sandbox.on()) if cmd else []
 
 
 # ── A COMMAND ITS SANDBOX REFUSED (agents.sandbox_fact: no network, no port, none of his sign-in - read off the sandbox's own error codes) is
@@ -337,7 +338,7 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     no, reads, out_, acts = steps = judged(store, tid, t['command'], cwd, paths, w, over)
     if no: return REFUSED, no
     todo = pp.held(acts + reads + out_)
-    if not todo: return did(shellgate.walled(store, tid, t['command'], cwd)) if store is not None and str(tid or '').isdigit() else (ALLOWED, '')
+    if not todo: return ALLOWED, ''
     if store is None or not str(tid or '').isdigit():
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
                              "put his card on", 'Run it from a task, where it is his one card.')
@@ -350,7 +351,6 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
                 waits=bool(ctx.get('waits')) and not out_)
     if not out: return ALLOWED, {'trusted': 'a repo the owner trusts to act on its own'}.get(
         how, 'the owner approved the same earlier in this task')
-    if press_state(r := reason(out)) or shellgate.LONE in r: return did(out)
     if out.get('wait'): ctx['wait'] = out['wait']             # ...the call waits at the call for his press (answerer)
     return HELD, reason(out)
 
@@ -415,13 +415,6 @@ def _floor(tc: dict, t: dict, ctx: dict) -> tuple:
     return (HELD if (r := reason(out)).startswith(HELD_SAID) else REFUSED), r
 
 
-DID = 'did'                      # ...a walled agent's push Taskuary ran as him (shellgate.walled): the call answered with what came of it
-def did(out: dict) -> tuple:
-    "tool_call's (answer, why) for shellgate.walled's answer: ALLOWED where it let the step run, DID where it ran the push, else REFUSED."
-    r = reason(out)
-    return (ALLOWED, '') if not out else (DID if press_state(r) else REFUSED, r)
-
-
 def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     """The ACPClient `permit` callback for one turn: decide, answer with the matching option, and say it in the trace. `held` gets
     Taskuary's own words for each call it did not allow (id -> words). `told`: the turn's own list of what the agent is to hear of each no
@@ -461,7 +454,6 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         finally: presswait.RAISED.reset(tok)
         out = acp.pick(params.get('options'), answer == ALLOWED)
         iid, t = str(tc.get('toolCallId') or ''), tool_of(tc)
-        if answer == DID: return _no(params, iid, held, told, ctx, why)
         # ...A CALL THAT RAISED HIS CARD WAITS AT IT (hooks.browser says why): a held click, an outside tool - his press does it, once
         if answer == HELD and not c.get('wait') and raised and str(ctx.get('task_id') or '').isdigit() and ctx.get('store') is not None:
             if held is not None: held[iid] = why
@@ -566,8 +558,9 @@ def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
 # ...and the command-line tool of each card that names one (connectorcatalog.clis: gh, glab): the server runs it, with the card's sign-in (HOST)
 GATE, MARK, HOST = ('agent-browser', 'agent-desktop'), '/api/agent/gate', '/api/agent/host-cli'
 def gated() -> tuple:
+    from . import sandbox
     from .connectorcatalog import clis
-    return (*GATE, *clis())
+    return (*GATE, *clis(), *(('git',) if sandbox.on() else ()))      # ...and git where agents run walled (git, below)
 WAIT = 150                      # a snapshot and one verdict (browsergate.JUDGE_WAIT), and a page launched for its first open
 _DIR: dict = {}
 LAUNCHER = b'-m taskuary.gate'          # ...in every launcher folder() writes (the older `taskuary.gatecmd` ones too): how one is told from the real program
@@ -674,6 +667,30 @@ def host(name: str, args: list) -> int | None:
     return int(r.get('rc') or 0)
 
 
+# ...GIT, AS gh IS (shellgate.git_run): a walled agent's network verb goes to the server for that ONE call, with the folder it runs in - judged there and
+# run as him, with the sign-in of the host he connected; every other verb, and every git outside the wall, is the real git's own, run here
+NET = ('clone', 'fetch', 'pull', 'ls-remote', 'push')
+_GLOBAL = frozenset({'-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'})
+def verb_at(a: list) -> int:
+    "Where git's verb stands in argv `a` - its own options before it skipped; len(a) where it names none."
+    i = 1
+    while i < len(a) and a[i].startswith('-'): i += 2 if a[i] in _GLOBAL else 1
+    return i
+
+
+def git(gate: str, args: list) -> int:
+    a = ['git', *args]
+    i = verb_at(a)
+    rc = host('git', args) if os.environ.get('TASKUARY_WALLED') == '1' and i < len(a) and a[i] in NET else None
+    if rc is not None and (rc or a[i] != 'pull'): return rc
+    if rc == 0:             # ...a pull fetched as him: its merge, or its rebase, is the wall's own
+        rebase = any(t in ('-r', '--rebase') or t.startswith('--rebase=') for t in a[i + 1:]) and '--no-rebase' not in a
+        args = [*args[:i - 1], 'rebase' if rebase else 'merge', *(['--ff-only'] if '--ff-only' in a and not rebase else []), 'FETCH_HEAD']
+    if not (exe := real('git', gate)): print('git is not installed on this computer.', file=sys.stderr); return 127
+    from . import spawn
+    return spawn.run([exe, *args], stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr).returncode
+
+
 def main(argv: list = None) -> int:
     gate, name, *args = sys.argv[1:] if argv is None else argv
     # ...ITS OWN LINES IN UTF-8, as the program's beside them are: Windows wrote them in the console's code page, so a "€3.60" the page named came
@@ -684,6 +701,7 @@ def main(argv: list = None) -> int:
     # THE BROWSER IS TASKUARY'S `browser` TOOL, never a shell's (the owner, 2026-11-29, after walk 27: PowerShell ate a bare @e10, agent-browser
     # answered `fill "12-3456789"` "Done", and a form went without three of its fields): an agent's shell line is answered with the tool, run never
     if name == 'agent-browser': print(shell_refused(), file=sys.stderr); return 1
+    if name == 'git': return git(gate, args)
     if name not in GATE and (rc := host(name, args)) is not None: return rc
     exe = real(name, gate)
     if not exe: print(f'{name} is not installed on this computer.', file=sys.stderr); return 127

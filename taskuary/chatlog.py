@@ -2107,8 +2107,12 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     from . import cardrow
     # ...RULE 6 IN ITS ORDER (the owner, 2026-12-10: "yes if card waits it needs you"): a card waits -> needs-him, before a turn at work -
     # whether a call waits at it here, in a process that is gone, or none does (let go, a standing card beside a turn)
+    # ...and one with nothing of it yet is not drawn (test_conversation_list, 2026-12-11: his own email stood waiting above his new line, and the turn his
+    # line began was drawn waiting with nothing in it): a turn is drawn once it has begun, its words kept in the log until then (locked rule 10)
     if at_work and cardrow.waiting(store, tid):
-        out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
+        drawn = lambda x: x.get('text') or x.get('steps') or x.get('cards') or x.get('fail') or x.get('summary')
+        out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out
+               if not (x['kind'] == 'turn' and x.get('state') in LIVE and not drawn(x))]
         at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))
     # ...AND EACH CARD AS IT IS (card.view - the one view every surface draws): where it stands is the log's, what it is the card's - a settled

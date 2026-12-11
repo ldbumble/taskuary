@@ -33,9 +33,10 @@ currency and payee on the browser/desktop card; `scopes.PAYS`; flow.standing/gra
 (input routing, security, additive input, memory - outside a task's loop). `peers.deliver` typing a peer's note into a pane: a real event.
 
 **Gates** (tests/contract, test_contract_lock, test_card_invariants, test_presses_count_statements) green at each push; card_invariants random
-timelines [3]/[17]/[31] flake under xdist only, pass alone. No bound raised, no locked file edited.
+timelines [3]/[17]/[31] flake under xdist only, pass alone. No bound raised, no locked file edited. Net against origin/one-loop: code
++441/-1212, tests +350/-1036. Full suite (-n 2, 07:00) head vs origin/one-loop: 31 vs 29 failed of ~16.9k; the 6 only on head were the payment
+test's `remember` call (fixed 47e0bd4) and 5 that pass alone (load); test_chatlog status-with-card fails alone on one-loop too.
 
-**Open, for the owner.** (i) own-worktree destructive git: not touched; origin/one-loop's own 439d8de leaves 4 reds in test_presspolicy
-(reset --hard/clean/branch -D rows, decided-once) - same on one-loop. `strangerpr.review` is a no-tools side model writing into a stranger's
+**Open, for the owner.** (i) own-worktree destructive git: not touched; one-loop's 439d8de leaves 4 reds in test_presspolicy (git rows, decided-once), 5 on one-loop. `strangerpr.review` is a no-tools side model writing into a stranger's
 task. A browser payment's amount comes from the guard's reading; nothing enforces it is present. HIPAA/API agents with no tools now answer in
 words only. taskuary/web/assets not rebuilt (no node_modules here); TaskPage heldWhy keeps a stale "not in this code" line.

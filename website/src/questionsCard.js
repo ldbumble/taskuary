@@ -46,7 +46,9 @@ export const picker = () => { let went = false;
 // ...its head by its count (walk 35: one question stood under "The agent has a few questions"), unless the agent named the card
 export const asksTitle = (p) => String(p?.title || "").trim() || (asksOf(p).length === 1 ? "The agent has a question" : "The agent has a few questions");
 export const asksLine = (p) => { const n = asksOf(p).length, s = n === 1 ? "" : "s";
-  return picksAnswer(p) ? `${n} question${s} · ${n === 1 ? "your pick goes to the agent" : "your picks go to the agent together"}` : `${n} question${s} · answer in the box below`; };
+  // ...where any is answered in the box, each such question says so under it (Artifact Ask): the lead says only what the questions do not
+  return picksAnswer(p) ? `${n} question${s} · ${n === 1 ? "your pick goes to the agent" : "your picks go to the agent together"}`
+    : asksOf(p).some((q) => q.choices.length) ? `${n} question${s} · pick a choice or answer in the box below` : `${n} question${s} · answer in the box below`; };
 // the answers as the press sends them: one per question, trimmed, "" where he left one empty
 export const answersFor = (p, answers = []) => asksOf(p).map((q, i) => (isOther(q, answers[i]) && !otherWords(q, answers[i]).trim() ? "" : String(answers[i] ?? "").trim()));
 // ...AND A QUESTION THE AGENT ASKED IN WORDS IS THE SAME CARD (taskuary/chatlog.py asked_in; the owner, 2026-11-27: "shouldn't all questions if

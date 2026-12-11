@@ -342,12 +342,24 @@ function Change({ f }) {
 // where there are choices"): a question's choices and a card's versions alike - the one picked filled. ONE A ROW, NUMBERED (the owner,
 // 2026-11-30: "you should layout options 1. 2. 3 in row after row instead of haphazardly"): full width, each starting at the same edge.
 // `attr`: the data attribute each carries
+// ...EACH CHOICE A ROW TO PRESS (docs/CARD-DESIGN.md rule 6): the card's ink on its surface, a hairline round it, 36px tall - under the pointer
+// its edge the accent. Picked, the accent fills it. SETTLED, every row greyed where it stood and the one he took still read: the ink on the
+// inset, its ✓ in the done green - greyed alike, nobody could tell what he had answered (the card gallery, 2026-12-11)
+const PICK_ROW = { textTransform: "none", justifyContent: "flex-start", alignItems: "baseline", textAlign: "left", gap: 0.75, minHeight: 36, px: 1.5, py: 0.75,
+  fontSize: 13, fontWeight: 500, lineHeight: 1.45, borderRadius: "8px", transition: "background-color 120ms ease, border-color 120ms ease",
+  "& [data-tq-pick-n]": { opacity: 1, color: FAINT } };
+const PICK_OPEN = { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "transparent",
+  "&:hover": { borderColor: ACCENT, bgcolor: "var(--tq-inset, #f3f0eb)" } };
+const PICK_ON = { "& [data-tq-pick-n]": { opacity: 1, color: "inherit" } };
+const PICK_LEFT = { "&.Mui-disabled": { color: FAINT, borderColor: BORDER, bgcolor: "transparent" } };
+const PICK_TOOK = { "&.Mui-disabled": { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "var(--tq-inset, #f3f0eb)" },
+  "& [data-tq-pick-took]": { color: "var(--tq-ok, #3d7a4f)", fontWeight: 600 } };
 export const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
   <Box component="ol" role="group" aria-label={label} data-tq-picks-rows="" sx={{ listStyle: "none", m: 0, p: 0, mb: 0.5, display: "flex", flexDirection: "column", gap: 0.5 }}>
     {choices.map((c, i) => { const on = c.on ?? value === c.value;
       return <Box component="li" key={String(c.value)} sx={{ m: 0 }}>
         <Button size="small" disableElevation fullWidth variant={on ? "contained" : "outlined"} aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
-          onClick={() => onPick(c.value)} sx={{ textTransform: "none", justifyContent: "flex-start", alignItems: "baseline", textAlign: "left", gap: 0.75 }}>
+          onClick={() => onPick(c.value)} sx={{ ...PICK_ROW, ...(disabled ? on ? PICK_TOOK : PICK_LEFT : on ? PICK_ON : PICK_OPEN) }}>
           <Box component="span" aria-hidden="true" data-tq-pick-n="" sx={{ minWidth: "1.6em", flexShrink: 0, fontVariantNumeric: "tabular-nums", opacity: 0.75 }}>{i + 1}.</Box>
           <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{c.label}</Box>
           {disabled && on && <Box component="span" data-tq-pick-took="" aria-label="picked" sx={{ ml: "auto", pl: 0.75, flexShrink: 0 }}>✓</Box>}</Button></Box>; })}
@@ -374,8 +386,11 @@ export const Ask = ({ f }) => {
       {!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {own ? otherWords(q, f.value) : f.value}</Typography>}
       {!f.said && !f.value && choices.length > 0 && <Typography data-tq-ask-answer="" sx={{ fontSize: 12, lineHeight: 1.5, color: FAINT }}>No answer</Typography>}
+      {/* ...a question with no choices keeps the line its hint stood on: answered by his line, said so; passed by, said so - never a row gone */}
+      {!choices.length && (f.said || !f.value) && <Typography data-tq-ask-box-hint="" sx={BOX_HINT}>{f.said ? "Your answer is your message below" : "No answer"}</Typography>}
       {f.file && <AttachDoor on={false} />}</>
-      : <>{choices.length > 0 && <>
+      : <>{!choices.length && <Typography data-tq-ask-box-hint="" sx={BOX_HINT}>Type your answer in the message box below</Typography>}
+        {choices.length > 0 && <>
         <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
           onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
         {/* ...IN THE ONE BOX (AgentSummary.PromptBox; the owner, 2026-12-01: "This box should match the prompt box with voice note and attachments
@@ -386,6 +401,9 @@ export const Ask = ({ f }) => {
   </Box>;
 };
 const OTHER_PICK = "tq:own-words";
+// ...WHERE A QUESTION WITH NO CHOICES IS ANSWERED, SAID UNDER IT (docs/CARD-DESIGN.md rule 6; the owner, 2026-12-11: "free box vs constrained choices"):
+// a choice is a row to press, a question with none says the message box answers it - one quiet line, the same line once it is settled
+const BOX_HINT = { fontSize: 12.5, lineHeight: 1.5, color: DIM };
 // ...A QUESTION ANSWERED WITH A FILE (its `file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one):
 // the chat box's own paperclip a press away on the card - his file and his line are the answer - greyed in its place once it is settled
 const AttachDoor = ({ on }) => <Typography {...(on ? pressable(() => window.dispatchEvent(new Event(BOX_ATTACH))) : { "aria-disabled": "true" })} data-tq-ask-attach=""

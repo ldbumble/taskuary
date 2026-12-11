@@ -280,3 +280,14 @@
 .tq-view-flow text { font-size: 11px; fill: var(--d-ink); }
 .tq-view-flow text .v { fill: var(--d-muted); }
 .tq-view-flow .link:hover { stroke-opacity: .55; }
+/* ...A CHOICE'S OPTIONS ARE THE CARD'S CHOICE ROWS (Artifact PICK_ROW; docs/CARD-DESIGN.md rule 6): the ink on the surface, a hairline round each,
+   36px tall, the accent at its edge under the pointer - never the slate-on-slate outlined button the view drew of its own (the card gallery,
+   2026-12-11: a view's choice and a question card's read as two products) */
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined { min-height: 36px; padding: 6px 12px; gap: 6px; font-size: 13px; font-weight: 500;
+  line-height: 1.45; border-radius: 8px; color: var(--d-ink); border-color: var(--tq-border-strong, #cfc8bd); background: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease; }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined:hover { border-color: var(--d-s1); background: var(--tq-inset, #f3f0eb); }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined.Mui-disabled { color: var(--d-muted); border-color: var(--d-border); }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button > span[aria-hidden] { color: var(--d-muted); opacity: 1 !important; }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-contained { min-height: 36px; padding: 6px 12px; font-size: 13px; font-weight: 500; border-radius: 8px; }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-contained > span[aria-hidden] { color: inherit; }

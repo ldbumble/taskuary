@@ -88,8 +88,8 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
   const Frame = inChat ? Artifact : Box;
   return (<MovedPast on={s.passed}>
     <Frame data-tq-landing="" data-tq-act-state={s.passed ? "passed" : s.ask ? "waiting" : s.landed ? "pressed" : "resting"}
-      sx={inChat ? { px: 1.5, py: 1.25 } : { mt: 1.1, pt: 1, borderTop: `1px solid ${BORDER}` }}>
-      <Typography data-tq-landing-title="" sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{w.title}</Typography>
+      {...(inChat ? { className: "tq-card-pad" } : { sx: { mt: 1.1, pt: 1, borderTop: `1px solid ${BORDER}` } })}>
+      <Typography data-tq-landing-title="" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{w.title}</Typography>
       {!!sub && <Typography noWrap data-tq-landing-sub="" title={[sub, w.shared].filter(Boolean).join(" - ")} sx={{ fontSize: 11.5, color: FAINT }}>{sub}</Typography>}
       {!!s.files?.length && <Box sx={{ display: "flex", gap: 1.5, mt: 0.4 }}>
         <Typography {...pressable(() => setFiles((o) => !o))} data-tq-landing-files="" aria-expanded={filesOpen} sx={link}>

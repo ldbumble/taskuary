@@ -67,7 +67,7 @@ export default function PassedCard({ reviews }) {
   const o = outcomeOf(r);
   return (
     <Artifact box={r.ReviewId} data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} className="tq-card-pad">
-      <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>
+      <Typography className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>
         {rs.length > 1 ? `${title} - ${rs.length} steps` : title}</Typography>
       {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}
       {o.mark === "approved" && <Box sx={{ mt: 0.75 }}>{askFields(proposalFrom(r), answersOf(receiptOf(r)), null, byLine(receiptOf(r))).map((f) => <Ask key={f.key} f={f} />)}</Box>}

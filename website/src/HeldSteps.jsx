@@ -49,7 +49,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
   return (<><MovedPast on={past}>
     <Artifact data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} className="tq-card-pad">
-      <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{c.title}</Typography>
+      <Typography className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{c.title}</Typography>
       <Typography noWrap title={c.place || c.folder} sx={{ fontSize: 11.5, color: FAINT }}>{live ? `${c.why.replace(/\.$/, "")} · in ` : "In "}
         <Box component="span" sx={{ color: DIM, fontWeight: 600 }}>{c.folder}</Box></Typography>
       {n > 1 && <Box component="ol" data-tq-held-list="" sx={{ m: 0, mt: 0.5, pl: 2.5, fontSize: 12.5, color: INK, lineHeight: 1.5 }}>

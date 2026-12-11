@@ -345,3 +345,24 @@ def test_lines_one_steer_takes_go_under_one_frame_and_a_steer_that_took_nothing_
     from taskuary import events
     assert first.count(events.HEAD) == 1 and 'use the March export' in first and 'and leave Payworth out' in first, first
     assert second == '', 'the second steer found its line taken by the first: nothing goes into the turn'
+
+
+def test_a_resumed_conversation_hears_only_what_is_new_and_a_fresh_one_hears_the_replay_once():
+    """THE CLI'S OWN HISTORY IS THE TRANSCRIPT (design gate, item 8): a conversation picked back up by its id is told what came in since -
+    his new line - never Taskuary's chat rows again; one that cannot be picked up (no id) hears them, once."""
+    store = MemoryStore(); connect(store); tid = task(store)
+    store.add_comment(tid, 'owner', general.USER_TYPE, 'Erin Blake wants the August figures.')
+    store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Pulled the August ledger totals for Erin.')
+    seen = []
+    def heard(system, user, **kw): seen.append(user); return 'Sent the summary to Gail Moreno.'
+    heard.session_id = 'kept-thread'
+    session = general.GeneralSession(store, tid, pick='cli:claude')
+    session.cli_sid = 'kept-thread'; session._remember_session()
+    with mock.patch.object(llm, 'build_llm', return_value=heard):
+        session.send_prompt('Now send Gail Moreno the summary.')
+    assert 'Now send Gail Moreno the summary.' in seen[0]
+    assert 'August figures' not in seen[0] and 'Pulled the August ledger' not in seen[0], 'its own history carries them'
+    fresh = general.GeneralSession(store, tid, pick='cli:claude'); fresh.cli_sid = ''
+    with mock.patch.object(continuity, 'can_resume', return_value=False), mock.patch.object(llm, 'build_llm', return_value=heard):
+        fresh.send_prompt('And copy Erin.')
+    assert seen[1].count('Erin Blake wants the August figures.') == 1 and seen[1].count('Pulled the August ledger totals') == 1

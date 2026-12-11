@@ -3115,9 +3115,9 @@ class GeneralSession(Session):
             if self.cli_sid and news: self._remember_session()
             from . import continuity             # ...a fresh conversation's SOURCE MATERIAL says the mail its news names (continuity.unquoted)
             if turn_said and not kept_conv: user = f'{continuity.unquoted(turn_said)}\n\n{user}'
-            # ...and a FRESH conversation after a cut turn hears what the task already made (made_line; round 3, 2026-11-22: "carry on" after a
-            # restart redid every search) - the lines it was answering it reads in the history it is told
-            whole = user                 # the conversation said in full: what a fresh one hears where this one cannot be picked back up
+            # THE ONE REPLAY of Taskuary's chat rows (TURNS), said once, only to a conversation that cannot be picked back up (no id, its resume
+            # failed, an API brain, a backup provider): one that resumes holds its own history and is told only what is new (turn_events)
+            whole = user
             if kept_conv:
                 # ...A CONVERSATION THAT GOES ON IS TOLD THE EVENTS SINCE ITS CURSOR (events.py), his lines among them; Taskuary's own words
                 # this turn carries (a brief, a wake) follow them

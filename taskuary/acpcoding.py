@@ -430,9 +430,6 @@ class ACPCoding(Session):
         self.stop_reason, self.turns = stop, self.turns + 1
         if quota and self.store and self.task_id:
             from . import turnend
-            from .wrapup import PAUSE_MARKER
-            if tail := self.transcript_text(2000).strip():
-                self.store.add_comment(self.task_id, self.agent, 'agent', f'{PAUSE_MARKER}\n{tail}')
             turnend.cut(self.store, self.task_id, self.sid, 'acp', quota, failed=True)
             self.client.close()
             return self._gone()

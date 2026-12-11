@@ -174,29 +174,36 @@ class LaneTests(unittest.TestCase):
                 for c in range(convs):
                     ingest.ingest_message(self.s, mail(f'{c}-{k}', conversation_id=f'conv-{c}', subject=f'Ledger {c}', body=f'Please check it. [{c}-{k}]'))
 
-    def slow_brain(self, wait=1.0):
+    def slow_brain(self, wait=0.1):
+        "A model slow enough for calls to overlap; its first `lanes` judgements held at a barrier until all are in flight together."
         import re, threading, time
-        log, lk, live = [], threading.Lock(), {}
+        log, lk, live, most, calls = [], threading.Lock(), {}, [0], [0]
+        meet = threading.Barrier(ingest.TRIAGE_LANES, timeout=10)
         def f(sys_, usr_, **kw):
             c, k = map(int, re.findall(r'\[(\d+)-(\d+)\]', usr_)[-1])
             with lk:
-                self.assertNotIn(c, live, f'conversation {c} judged twice at once'); live[c] = k
-            time.sleep(wait)                            # the sleep is the point: a model slow enough for two calls to overlap
+                self.assertNotIn(c, live, f'conversation {c} judged twice at once'); live[c] = k; most[0] = max(most[0], len(live))
+                calls[0] += 1; first = calls[0] <= meet.parties
+            if first:
+                try: meet.wait()                        # one lane alone never trips it: broken, and the pass goes on to be judged below
+                except threading.BrokenBarrierError: pass
+            time.sleep(wait)
             with lk: live.pop(c); log.append((c, k))
             return '{"intent": "task", "why": "a concrete ask", "title": "Check the ledger"}'
+        f.meet, f.most = meet, most
         return f, log
 
-    def test_forty_mails_on_ten_threads_take_a_quarter_of_the_time_and_keep_each_threads_order(self):
-        import time
+    def test_forty_mails_on_ten_threads_are_judged_four_at_once_and_keep_each_threads_order(self):
         self.burst()
         brain, log = self.slow_brain()
-        t = time.monotonic(); n = ingest.drain(self.s, llm=brain); took = time.monotonic() - t
+        n = ingest.drain(self.s, llm=brain)
         self.assertEqual(n, 40)
+        self.assertFalse(brain.meet.broken, 'the first judgements were never in flight together - one lane')
+        self.assertEqual(brain.most[0], ingest.TRIAGE_LANES)  # side by side, never past the lanes
         again = len(log) - 40                                 # ten threads each opening a task at once: some opened beside another, and asked
         self.assertEqual(sorted(set(log)), [(c, k) for c in range(10) for k in range(4)])
         self.assertTrue(all(k == 0 for c, k in set(x for x in log if log.count(x) > 1)), 'only a verdict that opens a task asks again')
         self.assertLessEqual(again, 9)
-        self.assertLess(took, 25 + again, f'{len(log)} one-second judgements took {took:.1f} s - one lane would be {len(log)} s, four about 10 + {again}')
         for c in range(10):                                   # ...each thread's mail judged in the order it came
             self.assertEqual(list(dict.fromkeys(k for x, k in log if x == c)), [0, 1, 2, 3])
         self.assertEqual(self.s.pending_triage(), [])

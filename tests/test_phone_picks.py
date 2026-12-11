@@ -184,15 +184,15 @@ class PickJumpsTheQueueTests(unittest.TestCase):
     """2026-09-25: a poll tap got its thumb, then waited a minute behind a typed turn still waiting on the model."""
 
     def test_a_tap_stops_the_model_turn_in_flight_and_answers_at_once(self):
-        import threading, time
+        import threading
         s, cid = armed()
         offer(s, {'say': 'The export job failed again.', 'item': ITEM, 'chips': CHIPS})
-        started, sent = threading.Event(), []
+        started, sent, ended = threading.Event(), [], []
 
         def slow_say(store, text, key=None, actor='owner', cancel=None, **kw):
             started.set()
-            if (cancel or threading.Event()).wait(2): raise RuntimeError('cancelled')      # the model, thinking - until the tap cancels it
-            return {'say': 'the late answer', 'item': None}
+            if (cancel or threading.Event()).wait(10): ended.append('cancelled'); raise RuntimeError('cancelled')   # the model, thinking - until the tap cancels it
+            ended.append('ran out'); return {'say': 'the late answer', 'item': None}
 
         with mock.patch.object(messengers, 'react'), \
              mock.patch.object(messengers, 'wa_send', side_effect=lambda st, chat, body, connector_id=None, poll=None: sent.append(body)), \
@@ -201,11 +201,9 @@ class PickJumpsTheQueueTests(unittest.TestCase):
              mock.patch.object(ra, 'run_act', return_value='Next up: the invoice.') as ran:
             typed = threading.Thread(target=ra._locked_respond, args=(s, 'whatsapp', JID, 'what is this about', cid))
             typed.start(); self.assertTrue(started.wait(2))
-            t0 = time.time()
             ra._locked_respond(s, 'whatsapp', JID, 'Next', cid, poll=True)
-            took = time.time() - t0
             typed.join(3); self.assertFalse(typed.is_alive())
-        self.assertLess(took, 1.5, 'the tap must not wait out the model turn')
+        self.assertEqual(ended, ['cancelled'], 'the tap stopped the model turn - never waited it out')
         ran.assert_called_once()
         self.assertTrue(any('Next up: the invoice.' in b for b in sent))
         self.assertFalse(any('the late answer' in b or "couldn't answer" in b for b in sent), 'the cancelled turn says nothing')

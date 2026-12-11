@@ -204,12 +204,16 @@ class TaskOutputsTests(unittest.TestCase):
         self.assertEqual(got.json()['sheet'], 'Vendors')
 
     def test_a_broken_workbook_that_is_not_changing_says_so_at_once(self):
-        import time
+        import sys, time
         bad = self.dir / 'broken.xlsx'; bad.write_bytes(b'not a workbook')
         old = time.time() - 120; os.utime(bad, (old, old))
-        t0 = time.monotonic()
-        self.assertEqual(self.client.get(f'/api/task-outputs/{self.tid}/broken.xlsx', params={'preview': 'true'}).status_code, 422)
-        self.assertLess(time.monotonic() - t0, 2)
+        real, slept, own = time.sleep, [], outputs.settled.__code__
+        def sleep(secs):                                # ...a wait for it to settle is one settled() sleeps on: never for a file at rest
+            if sys._getframe(1).f_code is own: slept.append(secs)
+            real(secs)
+        with mock.patch.object(time, 'sleep', sleep), mock.patch.object(outputs, 'settled', wraps=outputs.settled) as asked:
+            self.assertEqual(self.client.get(f'/api/task-outputs/{self.tid}/broken.xlsx', params={'preview': 'true'}).status_code, 422)
+        self.assertTrue(asked.called); self.assertEqual(slept, [], 'a file at rest is said broken at once, never waited on')
 
     def test_rows_and_columns_are_capped(self):
         from openpyxl import Workbook

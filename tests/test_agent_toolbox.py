@@ -2103,15 +2103,20 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         self.assertFalse(set(more.split(': ', 1)[1].split(', ')) & agenttools.found_on(self.tid), 'a name is no listing: the list grows by what was handed whole')
 
     def test_a_find_is_an_instant_read(self):
-        "The replay's find_tools took 5.7 s a call: it reads only what is kept, with several connections on - well under 50 ms, a select too."
+        """The replay's find_tools took 5.7 s a call: it reads only what is kept, with several connections on, a select too - nothing
+        leaves the process (no socket, no child process), and the answer is the one it gives with the network up."""
+        import socket, subprocess
         for t in ('mssql', 'quickbooks', 'github', 'linkedin', 'aws'):
             c = self.s.get_connector_by_type(t)
             self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
         qs = ('quickbooks', 'invoices for a vendor', 'salesforce', 'cost and usage', 'renewal-uplift', 'calendar', 'select:quickbooks_bill,mssql,person')
-        for q in qs: agenttools.find(self.s, self.tid, q)   # ...warm
-        for q in qs:
-            t0 = time.perf_counter(); agenttools.find(self.s, self.tid, q)
-            self.assertLess(time.perf_counter() - t0, 0.05, q)
+        said = {q: agenttools.find(self.s, self.tid, q) for q in qs}
+        out = []                                        # ...a fetch tried is recorded, then fails (find swallows a reader's error)
+        reach = lambda what: lambda *a, **k: out.append((what, a[1:2] or a[:1])) or (_ for _ in ()).throw(OSError('no fetch in a find'))
+        with mock.patch.object(socket.socket, 'connect', reach('connect')), mock.patch.object(socket, 'create_connection', reach('connect')), \
+                mock.patch.object(socket, 'getaddrinfo', reach('dns')), mock.patch.object(subprocess.Popen, '__init__', reach('spawn')):
+            for q in qs: self.assertEqual(agenttools.find(self.s, self.tid, q), said[q], q)
+        self.assertEqual(out, [], 'a find fetched')
 
     def test_a_tool_found_comes_with_its_whole_manual_and_a_connector_with_its_operations(self):
         # the owner, 2026-11-29: "make sure it knows to search tools roster to do its job" - what it finds is its manual: what it does, its
@@ -2176,10 +2181,8 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
            ('ask_owner', {'questions': ['What is the plate number?']}, 'each of `questions` is an object')]
 
     def test_every_bad_shape_is_answered_at_once_with_what_is_wrong_and_all_the_tool_takes(self):
-        import time
         for name, args, why in self.BAD:
-            t0 = time.monotonic(); said, err = tool(self.tid, name, **args)
-            self.assertLess(time.monotonic() - t0, 2, name)
+            said, err = tool(self.tid, name, **args)
             self.assertTrue(err and said.startswith(agenttools.NOT_DONE), (name, said))
             self.assertIn(why, said); self.assertIn('Its fields:', said, 'the usage rides on the refusal')
             self.assertEqual(said.count(agenttools.NEXT_STEP), 1, said)
@@ -2214,18 +2217,22 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
         self.assertIn('failed inside Taskuary', said); self.assertNotIn('was not given', said); self.assertEqual(said.count(agenttools.NEXT_STEP), 1, said)
 
     def test_a_read_past_its_deadline_is_dropped_and_a_write_is_said_still_running(self):
-        import time
+        import threading
         from taskuary import mailsearch
-        slow = lambda *a, **k: time.sleep(4) or []      # the sleep is the point: a read slower than its deadline
+        gate, began, back = threading.Event(), threading.Event(), threading.Event()      # ...a read that answers only once let
+        self.addCleanup(gate.set)
+        slow = lambda *a, **k: began.set() or gate.wait(30) or back.set() or []
         with mock.patch.object(mailsearch, 'search', slow), mock.patch.dict(agenttools.DEADLINE, {'search_messages': 1.0}):
-            t0 = time.monotonic(); said, _ = tool(self.tid, 'search_messages', query='MSO')
-        self.assertLess(time.monotonic() - t0, 3)
+            said, _ = tool(self.tid, 'search_messages', query='MSO')
+        self.assertTrue(began.is_set() and not back.is_set(), 'answered while the read still ran: it was dropped, not waited out')
         self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}search_messages did not answer after 1 s, so its answer was dropped'), said)
-        real = agenttools._card_call
-        # the sleep is the point: a write slower than its deadline
-        late = lambda store, tid, n, a, doors, skip=(): time.sleep(4) if n == 'tick' else real(store, tid, n, a, doors, skip)
+        real, held, wrote = agenttools._card_call, threading.Event(), threading.Event()
+        # ...a write that answers only once let
+        late = lambda store, tid, n, a, doors, skip=(): (held.wait(30), wrote.set()) if n == 'tick' else real(store, tid, n, a, doors, skip)
+        self.addCleanup(held.set)
         with mock.patch.object(agenttools, '_card_call', late), mock.patch.dict(agenttools.DEADLINE, {'tick': 1.0}):
             said, _ = tool(self.tid, 'tick', item='1')
+        self.assertFalse(wrote.is_set(), 'answered while the write still ran')
         self.assertIn('tick has not answered after 1 s - it is still running and was not stopped', said)
         self.assertIn(f"\n{agenttools.NEXT_STEP}my_task lists", said)
 

@@ -451,16 +451,17 @@ def test_a_sheet_of_chained_formulas_previews_at_once_and_reads_nothing_past_wha
     """Walk 35: a workbook's preview never came, and every request of the page crawled for a minute beside it - each formula's cells were worked
     out again for every formula naming them, without bound. A cell named twice down a chain (`=B{r-1}+B{r-1}*0.05`) doubled the work each row;
     now each cell is worked out once a preview. A sum past the rows read, a vast range or a vast power shows its formula, never a wrong number."""
-    import tempfile, time
+    import tempfile
     from pathlib import Path
+    from unittest import mock
     from openpyxl import Workbook
     from taskuary import outputs
     wb = Workbook(); ws = wb.active; ws.append(['Month', 'Plan']); ws.append(['M1', 100])
     for r in range(3, 25): ws.append([f'M{r - 1}', f'=B{r - 1}+B{r - 1}*0.05'])
     ws.append(['Total', f'=SUM(B2:B{outputs.GRID + 5})', '=9^9^9', '=SUM(A1:ZZ90000)', '=SUM(B2:B4)'])
     p = Path(tempfile.mkdtemp()) / 'plan.xlsx'; wb.save(p)
-    t0 = time.monotonic(); rows = outputs.sheet(p)['rows']; took = time.monotonic() - t0
-    assert took < 5, took
+    with mock.patch.object(outputs, '_worked', wraps=outputs._worked) as work: rows = outputs.sheet(p)['rows']
+    assert work.call_count == 22 + 4, f'{work.call_count} formulas worked out for 26 cells'    # ...each formula once: the chain, the total row
     assert rows[2][1] == '105' and rows[3][1] == '110.25'
     assert rows[-1][1:] == [f'=SUM(B2:B{outputs.GRID + 5})', '=9^9^9', '=SUM(A1:ZZ90000)', '315.25']
 

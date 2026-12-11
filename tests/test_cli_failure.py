@@ -192,22 +192,20 @@ def test_an_error_the_turn_got_past_is_no_failure(tmp_path):
 # ── A ONE-SHOT JUDGEMENT ON A PROCESS STARTED AHEAD (clipool.spare_turn; the speed round, 2026-11-20: triage paid 3-7 s of CLI start-up
 # on every arrival) ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_a_bare_one_shot_takes_the_spare_started_by_the_call_before_and_each_answer_is_its_own_conversation(tmp_path):
-    import time
     rules, log = tmp_path / 'r.json', tmp_path / 'log.jsonl'
     rules.write_text(json.dumps([{'when': '.', 'first': 'verdict'}]))
     sysf = tmp_path / 'triage.md'; sysf.write_text('Judge one message.', encoding='utf-8')
     prof = {'cmd': 'claude', 'args': ['-p', '--output-format', 'stream-json', '--verbose', '--tools', '', '--system-prompt-file', str(sysf)], 'cwd': str(tmp_path)}
-    env = {'FAKE_CLAUDE_SCRIPT': str(rules), 'FAKE_CLAUDE_SPAWN': '1.5', 'FAKE_CLAUDE_THINK': '0', 'FAKE_CLAUDE_LOG': str(log)}
+    env = {'FAKE_CLAUDE_SCRIPT': str(rules), 'FAKE_CLAUDE_SPAWN': '0', 'FAKE_CLAUDE_THINK': '0', 'FAKE_CLAUDE_LOG': str(log)}
     try:
         with mock.patch.object(agents, '_resolve_cmd', return_value=FAKE):
-            t = time.time(); a, sid_a, _ = agents.run_cli(prof, 'mail one', lambda *x: None, extra_env=env); cold = time.time() - t
+            a, sid_a, _ = agents.run_cli(prof, 'mail one', lambda *x: None, extra_env=env)
             assert clipool.spares() == 1                                          # ...the next one up and waiting
-            # the sleep is the point: the spare's start-up (FAKE_CLAUDE_SPAWN) is paid between the calls, and it gives no sign when it is through
-            time.sleep(2)
-            t = time.time(); b, sid_b, _ = agents.run_cli(prof, 'mail two', lambda *x: None, extra_env=env); warm = time.time() - t
+            [spare] = [lv.p.pid for lv in clipool._SPARES.values()]
+            b, sid_b, _ = agents.run_cli(prof, 'mail two', lambda *x: None, extra_env=env)
         assert a == b == 'verdict' and sid_a != sid_b                             # ...a conversation each: nothing of mail one in mail two
-        assert cold > 1.5 > warm, (cold, warm)
-        assert len({json.loads(l)['pid'] for l in log.read_text().splitlines() if 'turn' in l or 'result' in l}) >= 2   # ...two processes answered
+        turns = [e['pid'] for e in map(json.loads, log.read_text().splitlines()) if e['ev'] == 'turn']
+        assert len(turns) == 2 and turns[1] == spare != turns[0], (turns, spare)  # ...mail two answered by the spare started after mail one
         assert clipool.spares() == 1                                              # ...and the next is already starting
     finally: clipool.drop_spares()
 

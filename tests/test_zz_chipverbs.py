@@ -1,17 +1,16 @@
-"""Every action word the assistant offers, pressed for real, with the clock on it.
+"""Every action word the assistant offers, pressed for real, with no brain in play.
 
 The question this answers is the owner's, 2026-09-07: "can you check all the buttons all working like
 send to coding agent/memory/send to agent etc without taking 15 seconds?" - so it presses the chip the
-way the page does (propose_direct, then execute the proposal) and prints what happened and how long.
+way the page does (propose_direct, then execute the proposal) and prints what happened. What took 15 s
+was a model asked inside a press: no chip builds a brain. Never timed (the owner, 2026-12-11: "Test the
+code not the speed").
 """
-import time, unittest
+import unittest
 from unittest import mock
 
 from taskuary import concierge, funnel, ingest, server, terminal
 import tests.test_assistant_reactions as T
-
-
-def ms(t0): return round((time.perf_counter() - t0) * 1000)
 
 
 class ChipVerbsTests(unittest.TestCase):
@@ -24,8 +23,8 @@ class ChipVerbsTests(unittest.TestCase):
         item = T.pile(s)[0]
         return s, item
 
-    def test_every_offered_chip_runs_and_none_of_them_is_slow(self):
-        rows, slow = [], []
+    def test_every_offered_chip_runs_and_none_of_them_asks_a_brain(self):
+        rows, asked = [], []
         # one fresh store per verb: a verb settles the item, and the next must start from a clean table
         s0, item0 = self._table()
         with mock.patch.object(terminal, 'live_sessions', return_value=[]):
@@ -36,37 +35,37 @@ class ChipVerbsTests(unittest.TestCase):
             s, item = self._table()
             with mock.patch.object(terminal, 'live_sessions', return_value=[]):
                 concierge.surface(s, item['key'], llm=None)          # put it on the table, as the walk does
-            t0 = time.perf_counter()
             note, ok = '', True
+            # ...the Assistant's brain built inside a press is what took 15 s (a lesson a press teaches is learned behind its answer)
+            built = lambda *a, verb=verb, **k: asked.append(verb)
             try:
-                if verb == 'next':
-                    with mock.patch.object(terminal, 'live_sessions', return_value=[]):
-                        concierge.surface(s, llm=None, from_key=item['key'])
-                    note = 'walked on'
-                elif verb == 'reply':
-                    note = 'drafts (page road, no proposal)'
-                elif verb == 'defer':
-                    from taskuary import remind
-                    ok = bool(remind.set_reminder(s, item['tid'], 'tomorrow').get('remindAt'))
-                    note = 'asks the day, then the task page road (no proposal)'
-                else:
-                    p = concierge.propose_direct(s, verb, item['key'], table=True)
-                    note = f"proposed {p['kind']}"
-                    if verb in concierge.AUTO:
-                        r = T.run(s, p)
-                        ok = r.status_code == 200
-                        note += f" -> executed {r.status_code}"
+                with mock.patch.object(concierge, '_brain_for', side_effect=built):
+                    if verb == 'next':
+                        with mock.patch.object(terminal, 'live_sessions', return_value=[]):
+                            concierge.surface(s, llm=None, from_key=item['key'])
+                        note = 'walked on'
+                    elif verb == 'reply':
+                        note = 'drafts (page road, no proposal)'
+                    elif verb == 'defer':
+                        from taskuary import remind
+                        ok = bool(remind.set_reminder(s, item['tid'], 'tomorrow').get('remindAt'))
+                        note = 'asks the day, then the task page road (no proposal)'
+                    else:
+                        p = concierge.propose_direct(s, verb, item['key'], table=True)
+                        note = f"proposed {p['kind']}"
+                        if verb in concierge.AUTO:
+                            r = T.run(s, p)
+                            ok = r.status_code == 200
+                            note += f" -> executed {r.status_code}"
             except Exception as e:
                 ok, note = False, f'FAILED: {type(e).__name__}: {e}'
-            took = ms(t0)
-            rows.append((verb, took, ok, note))
-            if took > 1000: slow.append((verb, took))
+            rows.append((verb, ok, note))
 
         print('\n--- every chip on a message, pressed ---')
-        for verb, took, ok, note in rows:
-            print(f"  {'ok ' if ok else 'FAIL'} {verb:<16} {took:>6} ms   {note}")
-        self.assertTrue(all(ok for _, _, ok, _ in rows), [r for r in rows if not r[2]])
-        self.assertFalse(slow, f'these took over a second with no model in play: {slow}')
+        for verb, ok, note in rows:
+            print(f"  {'ok ' if ok else 'FAIL'} {verb:<16} {note}")
+        self.assertTrue(all(ok for _, ok, _ in rows), [r for r in rows if not r[1]])
+        self.assertFalse(asked, f'these built a brain with no model in play: {asked}')
 
     def test_memory_and_the_other_verbs_the_words_reach(self):
         """remember / archive - offered by the words, not the chips (split is the task.split tool since 2026-09-25)."""
@@ -75,7 +74,6 @@ class ChipVerbsTests(unittest.TestCase):
             s, item = self._table()
             with mock.patch.object(terminal, 'live_sessions', return_value=[]):
                 concierge.surface(s, item['key'], llm=None)
-            t0 = time.perf_counter()
             try:
                 # a fact to keep goes into the memory at once, where every reader reads it (the owner, 2026-10-27: "anything I add to
                 # memory ... the system should save that and use it everywhere")
@@ -84,11 +82,11 @@ class ChipVerbsTests(unittest.TestCase):
                 ok = out.get('did') == 'memory.remember' and text_arg in (s.get_doc('learned') or '') and not out.get('proposal')
             except Exception as e:
                 ok, note = False, f'FAILED: {e}'
-            rows.append((verb, ms(t0), ok, note))
+            rows.append((verb, ok, note))
         print('\n--- verbs the typed words reach ---')
-        for verb, took, ok, note in rows:
-            print(f"  {'ok ' if ok else 'FAIL'} {verb:<16} {took:>6} ms   {note}")
-        self.assertTrue(all(ok for _, _, ok, _ in rows), [r for r in rows if not r[2]])
+        for verb, ok, note in rows:
+            print(f"  {'ok ' if ok else 'FAIL'} {verb:<16} {note}")
+        self.assertTrue(all(ok for _, ok, _ in rows), [r for r in rows if not r[1]])
 
     def test_a_walk_with_no_model_is_immediate(self):
         """INTRO_AI is off, so Next must not touch a brain at all."""
@@ -102,12 +100,9 @@ class ChipVerbsTests(unittest.TestCase):
             called.append(1); raise AssertionError('Next must not call a brain')
         with mock.patch.object(terminal, 'live_sessions', return_value=[]), \
              mock.patch.object(concierge, '_brain_for', side_effect=boom):
-            t0 = time.perf_counter()
-            for _ in range(4): concierge.surface(s)
-            took = ms(t0)
-        print(f"\n--- four Nexts, no brain reachable: {took} ms total ({took // 4} ms each) ---")
+            walked = [concierge.surface(s) for _ in range(4)]
         self.assertEqual(called, [], 'a brain was built during a plain Next')
-        self.assertLess(took, 4000, 'four Nexts should be well under a second each')
+        self.assertEqual(len(walked), 4, 'four Nexts answered')
 
 
 if __name__ == '__main__':
@@ -141,17 +136,15 @@ class SenderRoadsTests(unittest.TestCase):
 
     def test_the_memory_road_teaches_triage_and_writes_no_rule(self):
         s, item = self._fyi()
-        t0 = time.perf_counter()
         p = concierge.propose_direct(s, 'not_ours_sender', item['key'], table=True)
         r = T.run(s, p)
         self.assertEqual(p['kind'], 'preference.exclude_sender')
         self.assertEqual(r.status_code, 200, r.text[:200])
         self.assertEqual([x for x in s.list_policies(active_only=False)], [], 'the soft road writes no rule')
-        print(f"  memory road -> {p['kind']} in {ms(t0)} ms; rules written: 0")
+        print(f"  memory road -> {p['kind']}; rules written: 0")
 
     def test_the_rule_road_writes_a_settings_rule_on_the_sender(self):
         s, item = self._fyi()
-        t0 = time.perf_counter()
         p = concierge.propose_direct(s, 'block_sender', item['key'], table=True)
         r = T.run(s, p)
         self.assertEqual(p['kind'], 'preference.sender_rule')
@@ -159,7 +152,7 @@ class SenderRoadsTests(unittest.TestCase):
         pols = s.list_policies(active_only=False)
         self.assertTrue(any(x['Kind'] == 'sender' and x['Pattern'] == 'news@vendor.com'
                             and x['Action'] == 'skip' for x in pols), pols)
-        print(f"  rule road   -> {p['kind']} in {ms(t0)} ms; rule: {[(x['Kind'], x['Pattern'], x['Action']) for x in pols]}")
+        print(f"  rule road   -> {p['kind']}; rule: {[(x['Kind'], x['Pattern'], x['Action']) for x in pols]}")
 
 
 class ChipsTeachTests(unittest.TestCase):

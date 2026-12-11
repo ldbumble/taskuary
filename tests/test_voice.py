@@ -527,16 +527,17 @@ class HipaaGatewayHears(unittest.TestCase):
     def test_a_call_stuck_in_the_gateway_is_asked_again_beside_it_and_the_first_answer_wins(self):
         "148.2 s inside Vertex with no retry, while a twin three seconds later answered in 1.5 s: one request is slow, not the model"
         import threading
-        s, gate, calls = _gateway_store({'base_url': 'https://gw.example', 'voice_model': 'g'}), threading.Event(), []
+        s, gate, calls, unstuck = _gateway_store({'base_url': 'https://gw.example', 'voice_model': 'g'}), threading.Event(), [], []
         def post(*a, **kw):
             calls.append(1)
-            if len(calls) == 1: gate.wait(5); return self.chat('stale')     # the stuck one
+            if len(calls) == 1: gate.wait(10); unstuck.append(1); return self.chat('stale')     # the stuck one, until the test lets it go
             return self.chat('Send the ledger to Gail.')
-        with mock.patch.object(voice, 'HEDGE', .05), mock.patch.object(voice.requests, 'post', side_effect=post):
-            t = voice.time.time(); out = voice.transcribe(s, b'webm', 'audio/webm', level=.2, seconds=3)
-        gate.set()
+        try:
+            with mock.patch.object(voice, 'HEDGE', .05), mock.patch.object(voice.requests, 'post', side_effect=post):
+                out = voice.transcribe(s, b'webm', 'audio/webm', level=.2, seconds=3)
+            self.assertEqual(unstuck, [], 'the twin answered; the stuck call was not waited for')
+        finally: gate.set()
         self.assertEqual((out['text'], len(calls)), ('Send the ledger to Gail.', 2))
-        self.assertLess(voice.time.time() - t, 2, 'the twin answered; the stuck call was not waited for')
         with mock.patch.object(voice, 'HEDGE', 5), mock.patch.object(voice.requests, 'post', return_value=self.chat('Fine.')) as p:
             voice.transcribe(s, b'webm', 'audio/webm', level=.2, seconds=3)
         self.assertEqual(p.call_count, 1, 'an answer in time sends no twin')

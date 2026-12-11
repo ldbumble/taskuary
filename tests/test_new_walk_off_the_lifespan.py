@@ -4,7 +4,7 @@ In the lifespan it cost 629 ms the first call and up to 1,061 ms on the owner's 
 uvicorn would accept the window's first connection. Off it, the one rule is that nothing sees the OLD walk:
 every /api read waits for the new one, and so do the clocks and the catch-up.
 """
-import threading, time, unittest
+import threading, unittest
 from unittest import mock
 from fastapi.testclient import TestClient
 
@@ -41,8 +41,8 @@ class NewWalkIsOffTheWindowsPathTests(unittest.TestCase):
     def test_the_lifespan_does_not_wait_for_the_reset(self):
         retire, reset = self._slow_reset()
         with retire, reset:
-            t0 = time.monotonic(); t = server._start_new_walk(); took = time.monotonic() - t0
-            self.assertLess(took, .5); self.assertFalse(server._WALK_READY.is_set())
+            t = server._start_new_walk()        # it returned with the reset still held at its gate: it never waited for it
+            self.assertFalse(self.gate.is_set()); self.assertTrue(t.is_alive()); self.assertFalse(server._WALK_READY.is_set())
             self.gate.set(); t.join(10)
         self.assertTrue(server._WALK_READY.is_set())
         self.assertEqual(self.s.get_setting(WALK_KEY), 'new chat')

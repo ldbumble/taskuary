@@ -490,7 +490,7 @@ class PresenceTests(unittest.TestCase):
 
     def test_a_press_never_waits_on_a_held_store_lock(self):
         """The middleware ran on the event loop: a sync holding store.lock held every request behind one presence write."""
-        import asyncio, threading, time
+        import asyncio, threading
         from starlette.requests import Request
         from starlette.responses import Response
         from taskuary import server
@@ -503,10 +503,11 @@ class PresenceTests(unittest.TestCase):
         req = Request({'type': 'http', 'method': 'POST', 'path': '/api/board/notes', 'query_string': b'', 'headers': own})
         try:
             with mock.patch.object(server, 'store', s):
-                t0 = time.perf_counter(); r = asyncio.run(server.owner_presence(req, ok)); took = time.perf_counter() - t0
+                r = asyncio.run(server.owner_presence(req, ok))
+            still = not s.lock.acquire(blocking=False) or s.lock.release()      # the holder still sits on it: counted, never timed
         finally: done.set()
         self.assertEqual(r.status_code, 200)
-        self.assertLess(took, 0.5, 'the press answered without waiting for the lock')
+        self.assertTrue(still, 'the press answered without waiting for the lock')
         self.assertIsNone(s.get_setting(welcome.ACTIVE_KEY), 'nothing written under a lock somebody else holds')
         self.assertIsNotNone(welcome.last_active(s), 'but the press already counts as presence')
         self.assertTrue(welcome.flush(s))

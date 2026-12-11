@@ -45,7 +45,7 @@ class HookOffLoopTests(unittest.TestCase):
 
     def hook(self, event, **f): return server.cli_hook('claude', req({'hook_event_name': event, 'session_id': 'c-sess', 'cwd': CWD, **f}))
 
-    def hold_lock(self, release: threading.Event, held: threading.Event, most: float = 3.0):
+    def hold_lock(self, release: threading.Event, held: threading.Event, most: float = 30.0):
         "Another thread sits on the store's lock - a poll, a settle - until told to let go (or `most` seconds, so the old code fails, not hangs)."
         def sit():
             with self.s.lock: held.set(); release.wait(most)
@@ -56,16 +56,13 @@ class HookOffLoopTests(unittest.TestCase):
         self.hold_lock(release, held)
         async def main():
             hook = asyncio.create_task(self.hook('UserPromptSubmit', prompt='go'))
-            # a pane's heartbeat: every tick must come back promptly while the hook is stuck behind the lock
-            gaps, last = [], time.monotonic()
-            for _ in range(20):
-                await asyncio.sleep(0.01); now = time.monotonic(); gaps.append(now - last); last = now   # the sleep is the point: the pane's heartbeat itself, its gaps measured
+            # a pane's heartbeat: every tick comes back while the hook is stuck behind the lock - on the loop, none would until the hold ran out
+            for _ in range(20): await asyncio.sleep(0.01)            # the sleep is the point: the pane's heartbeat itself
             in_flight = not hook.done()
             release.set()
-            return max(gaps), in_flight, await asyncio.wait_for(hook, 5)
-        gap, in_flight, out = asyncio.run(main())
-        self.assertLess(gap, 0.5, 'the event loop froze behind the store lock')
-        self.assertTrue(in_flight)                                                # it really was waiting on the store
+            return in_flight, await asyncio.wait_for(hook, 5)
+        in_flight, out = asyncio.run(main())
+        self.assertTrue(in_flight, 'the loop ticked while the hook still waited on the store')
         self.assertEqual(out, {'bound': True, 'sid': 'run1'})                    # ...and it still landed, same answer as before
         self.assertEqual(ws.status(self.s, self.tid)['state'], 'working')
 
@@ -80,13 +77,13 @@ class HookOffLoopTests(unittest.TestCase):
         async def main():
             hook = asyncio.create_task(send('POST', '/api/hooks/claude', json={'hook_event_name': 'UserPromptSubmit', 'session_id': 'c-sess', 'cwd': CWD}))
             await asyncio.sleep(0.2)   # the sleep is the point: the hook has no state to read while it is stuck behind the lock: a beat for it to get there
-            t0 = time.monotonic(); r = await send('GET', '/api/version'); took = time.monotonic() - t0
+            r = await send('GET', '/api/version')
             in_flight = not hook.done(); release.set()
             h = await asyncio.wait_for(hook, 5); await h.aread()
-            return r, took, in_flight, json.loads(h.content)
-        with mock.patch.object(server, 'store', self.s): r, took, in_flight, out = asyncio.run(main())
-        self.assertEqual(r.status_code, 200); self.assertLess(took, 1.0)
-        self.assertTrue(in_flight); self.assertEqual(out, {'bound': True, 'sid': 'run1'})
+            return r, in_flight, json.loads(h.content)
+        with mock.patch.object(server, 'store', self.s): r, in_flight, out = asyncio.run(main())
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(in_flight, 'answered while the hook was still stuck'); self.assertEqual(out, {'bound': True, 'sid': 'run1'})
 
     def test_an_agents_tool_call_reads_nothing_of_the_store_on_the_loop(self):
         """The walk of 2026-12-10: with several agents at work a settings read took a second and a task's open three, no cause logged - every

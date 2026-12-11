@@ -2256,7 +2256,8 @@ def test_what_the_agent_said_is_stored_once_and_served_byte_for_byte(road):
 
 
 # F3 (docs/plans/plan-check.md): THE CARD WORKER HELD THE STORE'S ONE LOCK FOR ITS WHOLE PASS - a pass on any task stalled every task's read
-# for as long as it ran (a pass of 8 s made GET /conversation take 8 s). A pass takes the lock per write; a read never waits on it
+# for as long as it ran (a pass of 8 s made GET /conversation take 8 s). A pass takes the lock per write; a read never waits on it. The pass is
+# held on an Event until every read has answered - one that waited on it would answer only once the hold ran out and the pass went on
 @pytest.mark.timeout(60)
 def test_a_read_and_the_rail_walk_never_wait_on_a_worker_pass(monkeypatch):
     import threading
@@ -2264,9 +2265,10 @@ def test_a_read_and_the_rail_walk_never_wait_on_a_worker_pass(monkeypatch):
     from taskuary import cardqueue, server
     s = MemoryStore()
     a, b = (s.create_task({'Title': f'Vendor review for {n}', 'Kind': 'general', 'Status': 'in_progress'}, 'owner') for n in ('Erin', 'Gail'))
-    in_pass, state = threading.Event(), cardqueue.state
+    in_pass, release, went_on, state = threading.Event(), threading.Event(), threading.Event(), cardqueue.state
     def stalled(store, tid, *x, **k):
-        if threading.current_thread() is chatlog._SOON_T[0] and int(tid) == a and not in_pass.is_set(): in_pass.set(); time.sleep(2)
+        if threading.current_thread() is chatlog._SOON_T[0] and int(tid) == a and not in_pass.is_set():
+            in_pass.set(); release.wait(10); went_on.set()
         return state(store, tid, *x, **k)
     with mock.patch.object(server, 'store', s):
         c = TestClient(server.app)
@@ -2274,13 +2276,13 @@ def test_a_read_and_the_rail_walk_never_wait_on_a_worker_pass(monkeypatch):
         c.post('/api/walk/next', json={'light': True}); assert chatlog.settled()
         monkeypatch.setattr(cardqueue, 'state', stalled)
         chatlog.advance_soon(s, a); assert in_pass.wait(5), 'the worker never began its pass'
-        took = {}
-        for name, go in (('another task', lambda: c.get(f'/api/tasks/{b}/conversation')), ('its own task, polled', lambda: c.get(f'/api/tasks/{a}/conversation', params={'rev': 'x'})),
-                         ('the rail walk', lambda: c.post('/api/walk/next', json={'light': True}))):
-            t0 = time.perf_counter(); r = go(); took[name] = round((time.perf_counter() - t0) * 1000)
-            assert r.status_code == 200, (name, r.text[:200])
-        print('read during a stalled pass, ms:', took)
-        assert max(took.values()) < 250, f'a read waited on the worker pass: {took} ms'
+        try:
+            for name, go in (('another task', lambda: c.get(f'/api/tasks/{b}/conversation')), ('its own task, polled', lambda: c.get(f'/api/tasks/{a}/conversation', params={'rev': 'x'})),
+                             ('the rail walk', lambda: c.post('/api/walk/next', json={'light': True}))):
+                r = go()
+                assert r.status_code == 200, (name, r.text[:200])
+                assert not went_on.is_set(), f'{name} waited on the worker pass'
+        finally: release.set()
     assert chatlog.settled(5)
 
 

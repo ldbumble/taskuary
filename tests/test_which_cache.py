@@ -4,7 +4,7 @@
 Every setup, first-run, agents and CLI request scanned PATH for every AI CLI: ~13,300 stats a request. Then kept answers re-listed
 ~80 PATH folders every second on the request instead. Now an answer is scanned once; what Taskuary changes (an install, Connect, Test)
 forgets them all, and an aged one is scanned again behind the look - so each test pins what a look sees and when."""
-import os, shutil, tempfile, time, unittest
+import os, shutil, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -97,10 +97,12 @@ class WhichCacheTests(unittest.TestCase):
     def test_an_aged_answer_is_given_at_once_and_looked_again_behind_it(self):
         # the live shape: every answer aged out together and each request rescanned behind the lock - 5-18 s a page load
         f = self.put(self.b); first = pathcache.which('nwtool')
+        gate = threading.Event(); self.addCleanup(gate.set)
         with mock.patch.object(pathcache, 'MAX_AGE', 0):
-            slow = lambda *a, **k: (time.sleep(0.5), self.n.__setitem__(0, self.n[0] + 1))[1] or shutil.which(*a, **k)
+            slow = lambda *a, **k: (gate.wait(10), self.n.__setitem__(0, self.n[0] + 1))[1] or shutil.which(*a, **k)    # ...a look that ends once let
             with mock.patch.object(pathcache, '_scan', slow):
-                t = time.monotonic(); self.assertEqual(pathcache.which('nwtool'), first); self.assertLess(time.monotonic() - t, 0.3)
+                self.assertEqual(pathcache.which('nwtool'), first); self.assertEqual(self.n[0], 1, 'answered before its look again ended')
+                gate.set()
                 for _ in range(100):
                     if self.n[0] == 2: break
                     time.sleep(0.05)
@@ -121,11 +123,15 @@ class WhichCacheTests(unittest.TestCase):
         self.assertFalse(agents.runs_here({'cmd': 'nwtool'}), 'forgotten with the which answers')
 
     def test_a_kept_read_aged_is_given_at_once_and_made_again_behind_it(self):
-        n = [0]
-        def slow(x): n[0] += 1; time.sleep(0.3 if n[0] > 1 else 0); return [x, n[0]]
+        n, gate, made = [0], threading.Event(), threading.Event(); self.addCleanup(gate.set)
+        def slow(x):                                    # ...made again only once let
+            n[0] += 1; k = n[0]
+            if k > 1: gate.wait(10); made.set()
+            return [x, k]
         self.assertEqual(pathcache.kept(slow, 'a'), ['a', 1]); self.assertEqual(pathcache.kept(slow, 'a'), ['a', 1])
         with mock.patch.object(pathcache, 'MAX_AGE', 0):
-            t = time.monotonic(); self.assertEqual(pathcache.kept(slow, 'a'), ['a', 1]); self.assertLess(time.monotonic() - t, 0.2)
+            self.assertEqual(pathcache.kept(slow, 'a'), ['a', 1]); self.assertFalse(made.is_set(), 'answered before it was made again')
+        gate.set()
         for _ in range(100):
             if pathcache.kept(slow, 'a') == ['a', 2]: break
             time.sleep(0.05)
@@ -136,16 +142,16 @@ class WhichCacheTests(unittest.TestCase):
         """The real-data replay, 2026-12-09: every kept answer ages at once, and the task read that found them aged started a thread for each -
         58% of a 7.6 s read of the task, while its agent worked, sat in starting them one after another."""
         made, started, real = [], [], pathcache.threading.Thread
-        slow = [0]
-        def make(x): time.sleep(slow[0]); made.append(x); return x     # a scan takes its time
+        gate = threading.Event(); gate.set(); self.addCleanup(gate.set)
+        def make(x): gate.wait(10); made.append(x); return x     # ...a scan that ends once let
         for i in range(12): pathcache.kept(make, i)
-        made.clear(); slow[0] = 0.02
+        made.clear(); gate.clear()
         class Counted(real):
             def start(self): started.append(self.name); return super().start()
         with mock.patch.object(pathcache, 'MAX_AGE', 0), mock.patch.object(pathcache.threading, 'Thread', Counted):
-            t = time.monotonic()
             for i in range(12): self.assertEqual(pathcache.kept(make, i), i)
-            self.assertLess(time.monotonic() - t, 0.3)
+            self.assertEqual(made, [], 'each answered before any was made again')
+            gate.set()
             for _ in range(100):
                 if len(set(made)) >= 12: break
                 time.sleep(0.05)

@@ -1,6 +1,6 @@
 """Nothing private reaches the public tracker. Every person, address, task and message here is
 invented; the store is seeded the way a real inbox fills it, and the report text quotes all of it."""
-import json, time, unittest
+import json, unittest
 from unittest import mock
 
 from taskuary import bugreport
@@ -83,7 +83,7 @@ class ScrubTests(unittest.TestCase):
         with mock.patch('taskuary.redact.scrub', side_effect=ValueError('bad')), self.assertRaises(bugreport.Unsafe):
             bugreport.scrub(TEXT, self.s)
 
-    def test_a_large_mailbox_scrubs_quickly(self):
+    def test_a_large_mailbox_is_read_once_and_searched_only_for_what_the_text_holds(self):
         s = seeded()
         rows = [(f'Subject number {i} about the budget', f'Sender {i} Person', f's{i}@vendor.example',
                  '\n'.join(f'Line {j} of message {i} says something rather ordinary. Then another sentence {j}.' for j in range(12)),
@@ -94,9 +94,14 @@ class ScrubTests(unittest.TestCase):
             s.cx.executemany('INSERT INTO task (Title, Summary) VALUES (?,?)', [(f'Task title {i} for review', f'Summary {i}.') for i in range(3000)])
             s.cx.commit()
         text = TEXT * 20 + 'Line 3 of message 4512 says something rather ordinary.'
-        t = time.perf_counter(); out = bugreport.scrub(text, s); took = time.perf_counter() - t
+        # ...counted, never timed: the store is read in a fixed number of queries, and only the strings the text holds reach a pattern search
+        reads, searched, real_rows, real_pattern = [], [], s._rows, bugreport._pattern
+        with mock.patch.object(s, '_rows', lambda q, p=(): reads.append(q) or real_rows(q, p)), \
+             mock.patch.object(bugreport, '_pattern', lambda h: searched.append(h) or real_pattern(h)):
+            known = bugreport.private_strings(s); out = bugreport.scrub(text, s, known)
         self.assertNotIn('message 4512', out)
-        self.assertLess(took, 5, f'{took:.2f}s')
+        self.assertGreater(len(known), 13000); self.assertLess(len(reads), 50, 'a read per table, never one per message')
+        self.assertLess(len(searched), 100, f'{len(searched)} of {len(known)} strings searched for: the set lookup rules the rest out')
 
 
 class SlipThroughTests(unittest.TestCase):

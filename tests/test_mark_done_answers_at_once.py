@@ -143,8 +143,9 @@ def test_the_rail_read_builds_once_while_an_agent_writes(world):
 
 
 def test_a_warm_check_never_waits_behind_a_build():
-    """The walk asks "is the rail warm?" on every press: asked while a build held the lock, it waited the whole build out to hear no."""
-    import threading, time
+    """The walk asks "is the rail warm?" on every press: asked while a build held the lock, it waited the whole build out to hear no. The
+    build holds the lock until `free` is set, after the answer: one that waited would hear only once the hold ran out and the build let go."""
+    import threading
     from taskuary import funnel
     from taskuary.store import MemoryStore
     s = MemoryStore()
@@ -153,9 +154,9 @@ def test_a_warm_check_never_waits_behind_a_build():
         def hold():
             with funnel._LOCK: held.set(); free.wait(5)
         th = threading.Thread(target=hold); th.start(); held.wait(5)
-        t = time.perf_counter(); warm = funnel.warm(s); took = time.perf_counter() - t
+        warm = funnel.warm(s); building = th.is_alive()
         free.set(); th.join()
-    assert warm is False and took < 0.5
+    assert warm is False and building, 'answered while the build still held the lock'
 
 
 # ...AND WHILE ITS CLOSE IS ON ITS WAY (the owner, 2026-11-09, on the build with the hold above: "i marked task done, the one before came back

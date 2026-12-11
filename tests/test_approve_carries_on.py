@@ -235,12 +235,11 @@ class OneRoadIntoTheAgent(unittest.TestCase):
         from taskuary import browsergate
         told = []
         sess = SimpleNamespace(sid='run1', task_id=self.tid, alive=True, send_prompt=lambda text, **kw: told.append((text, kw)))
-        with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(waitroom, 'tick', side_effect=AssertionError('no clock')):
-            t0 = time.time()
+        with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(waitroom, 'tick', side_effect=AssertionError('no clock')) as clock:
             self.assertEqual(approved(self.s, sent_card(self.s, self.tid, THEN)), 'told')
             browsergate._tell(self.s, self.tid, "The owner pressed I'm done: they say they finished the step.", wake=True)
             until(lambda: len(told) >= 2, 5)
-        self.assertLess(time.time() - t0, 2, "heard at once - never on the waiting room's clock")
+        clock.assert_not_called()       # heard at once, on the direct road - never on the waiting room's clock
         self.assertEqual([kw for _t, kw in told], [{'as_owner': False}] * 2, "one road: the same call for both, never the owner's line")
         self.assertIn(words(self.s, tid=self.tid), told_with(self.s, self.tid, *[t for t, _ in told])); self.assertIn("I'm done", told_with(self.s, self.tid, *[t for t, _ in told]))
         self.assertEqual(self.s.waiting_notes(self.tid), [], 'nothing left for a clock to deliver')
@@ -280,14 +279,13 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
         self.assertEqual(said, [], 'nothing filed as typed by the owner')
 
     def test_a_chat_agent_hears_it_as_taskuarys_brief_and_the_press_does_not_wait_on_its_turn(self):
-        told, turn = [], threading.Event()
-        def send_prompt(text, **kw): told.append((text, kw)); turn.wait(5)
+        told, turn, ran = [], threading.Event(), []
+        def send_prompt(text, **kw): told.append((text, kw)); turn.wait(5); ran.append(text)
         sess = self.parked(send_prompt=send_prompt)
         with mock.patch.dict(term.SESSIONS, {'a': sess}, clear=True):
             self.asked(sess)
-            t0 = time.time()
             self.assertEqual(approved(self.s, acted_card(self.s, self.tid)), 'told')
-            self.assertLess(time.time() - t0, 2, 'the press answered before the turn it began had run')
+            self.assertEqual(ran, [], 'the press answered before the turn it began had run')
             until(lambda: told, 5)
             turn.set()
             [(text, kw)] = told

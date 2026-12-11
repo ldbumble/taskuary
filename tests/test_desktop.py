@@ -1,5 +1,5 @@
 """Desktop shell tests - the embedded server really boots and serves the UI + API."""
-import builtins, threading, time, unittest, urllib.request
+import builtins, threading, unittest, unittest.mock, urllib.request
 from taskuary import config, desktop
 
 
@@ -40,10 +40,9 @@ class DesktopTests(unittest.TestCase):
         release = threading.Event()
         class Hung: should_exit = False
         hung = Hung(); hung.thread = threading.Thread(target=release.wait, daemon=True); hung.thread.start()
-        t0 = time.monotonic()
         try:
             self.assertEqual(desktop.stop_server(hung, timeout=0.3), 'timeout')
-            self.assertLess(time.monotonic() - t0, 2.0)
+            self.assertTrue(hung.thread.is_alive())                 # it gave up on a cleanup still running, and said so
             self.assertTrue(hung.should_exit)
         finally: release.set()
 
@@ -55,9 +54,10 @@ class DesktopTests(unittest.TestCase):
     def test_the_browser_fallback_waits_until_the_server_is_told_to_exit(self):
         class Srv: should_exit = False
         srv = Srv()
-        threading.Timer(0.2, lambda: setattr(srv, 'should_exit', True)).start()
-        t0 = time.monotonic(); desktop.wait_for_exit(srv, poll=0.05)
-        self.assertLess(time.monotonic() - t0, 2.0)
+        waiting = threading.Thread(target=desktop.wait_for_exit, args=(srv,), kwargs={'poll': 0.01}, daemon=True); waiting.start()
+        waiting.join(0.2); self.assertTrue(waiting.is_alive())     # not told: it waits
+        srv.should_exit = True
+        waiting.join(10); self.assertFalse(waiting.is_alive())     # told: it ends
 
 
 
@@ -78,9 +78,13 @@ class StartingUpTests(unittest.TestCase):
 
     def test_serving_gives_up_on_a_port_with_nothing_behind_it(self):
         dead = f'http://127.0.0.1:{desktop.free_port()}'
-        started = time.time()
-        self.assertFalse(desktop.serving(dead, 0.6))
-        self.assertLess(time.time() - started, 5, 'the probe must respect its own deadline')
+        clock = [0.]                                                # its own clock: each retry's sleep moves it, nothing else does
+        class Clock:
+            time = staticmethod(lambda: clock[0])
+            sleep = staticmethod(lambda s: clock.__setitem__(0, clock[0] + s))
+        with unittest.mock.patch.object(desktop, 'time', Clock):
+            self.assertFalse(desktop.serving(dead, 0.6))
+        self.assertEqual(clock[0], 0.75, 'the probe must respect its own deadline')     # three tries 0.25 s apart, none past 0.6
 
     def test_the_splash_says_what_is_happening(self):
         self.assertIn('starting up', desktop.SPLASH.lower())

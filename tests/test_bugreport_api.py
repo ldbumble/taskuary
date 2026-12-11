@@ -1,5 +1,5 @@
 """The two owner-only routes behind "Report this bug": a scrubbed draft, and the one page they may open."""
-import json, time, unittest
+import json, unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -56,11 +56,13 @@ class DraftTests(unittest.TestCase):
 
     def test_a_draft_does_not_stall_the_server(self):
         import threading
-        asking, answered = threading.Event(), threading.Event()
-        with mock.patch.object(bugreport, '_ask', side_effect=lambda *a: (asking.set(), answered.wait(10), {})[-1]):
+        asking, answered, waited = threading.Event(), threading.Event(), []
+        with mock.patch.object(bugreport, '_ask', side_effect=lambda *a: (asking.set(), waited.append(answered.wait(30)), {})[-1]):
             t = threading.Thread(target=_post, args=('/api/bug-report/draft', CLIENT)); t.start(); self.assertTrue(asking.wait(10))
-            t0 = time.time(); c.get('/api/health'); dt = time.time() - t0; answered.set(); t.join()
-        self.assertLess(dt, .3)
+            h = c.get('/api/health'); drafting = t.is_alive() and not waited; answered.set(); t.join(30)
+        self.assertEqual(h.status_code, 200)
+        self.assertTrue(drafting, 'health answered while the draft was still asking')
+        self.assertEqual(waited, [True], 'the draft was let go, never timed out behind health')
 
     def test_no_session_reaches_it(self):
         for h in (AGENT, STRANGER): self.assertEqual(_post('/api/bug-report/draft', CLIENT, h).status_code, 403)

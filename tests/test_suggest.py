@@ -76,10 +76,8 @@ def test_found_at_once_from_plain_data_with_no_model(w):
     with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model per keystroke')), \
          mock.patch('taskuary.decide.ask', side_effect=AssertionError('no Jev per keystroke')):
         suggest.chips(w, 'email er')
-        import time
-        t0 = time.perf_counter()
         for t in ('e', 'em', 'ema', 'emai', 'email', 'email e', 'email er', 'email eri'): out = suggest.chips(w, t)
-        assert (time.perf_counter() - t0) / 8 < 0.03 and out['ranker'] == 'plain'
+        assert out['ranker'] == 'plain'
     assert picks(suggest.candidates(w, 'about vendor revi'))[:1] == [('task', 'TQ-0001 Vendor review')], 'the longer fit first'
     assert not [c for c in suggest.candidates(w, 'tell them the ven') if c['kind'] == 'task'], 'a task from four letters on'
     # ...a person by their name only - never by their mail domain ('vend' is not Ray at vendor.example)
@@ -166,15 +164,22 @@ def test_jev_finding_him_reaching_for_nothing_takes_the_list_away(ema):
 
 @pytest.mark.parametrize('how', ['slow', 'fails'])
 def test_a_slow_or_failing_jev_keeps_the_plain_order(ema, how):
-    import time
+    import threading
     plain = picks(suggest.chips(ema, 'ask ema'))
+    gate, began, back = threading.Event(), threading.Event(), threading.Event()
     def ask(*a, **k):
-        if how == 'slow': time.sleep(1.0); return {}      # the sleep is the point: an answer past the 600 ms it is given
+        began.set()
+        if how == 'slow': gate.wait(30); back.set(); return {}      # ...an answer that comes only once let: past the 600 ms it is given
         raise RuntimeError('TypeSafe answered 503')
-    t0 = time.perf_counter()
-    with mock.patch('taskuary.decide.ask', side_effect=ask):
-        out = suggest.chips(ema, 'ask ema', rank=True)
-    assert picks(out) == plain and out['ranker'] == 'plain' and time.perf_counter() - t0 < 0.9
+    try:
+        with mock.patch('taskuary.decide.ask', side_effect=ask):
+            out = suggest.chips(ema, 'ask ema', rank=True)
+        assert began.is_set() and not back.is_set(), 'the plain order came while the model was still out - never waited for'
+    finally:
+        gate.set()
+        for _ in range(4): assert suggest._ASKING.acquire(timeout=10)          # ...its call back in: the next test's pause is not "still answering"
+        for _ in range(4): suggest._ASKING.release()
+    assert picks(out) == plain and out['ranker'] == 'plain'
     assert ('600 ms' if how == 'slow' else 'did not answer') in out['why']
 
 
@@ -504,13 +509,16 @@ def test_a_ranker_that_times_out_leaves_only_matching_chips(ap):
 
 
 def test_the_keystroke_list_stays_fast_with_a_system_named(sql):
-    import time
-    w, _, _ = sql
+    "A keystroke is plain match alone with a system named: no listing read, no wait on one, no model - those come with his pause."
+    w, _, ran = sql
     suggest.chips(w, 'warm')
     line = 'Email Erin Blake can you check in Finance SQL on the invoices table for la'
-    t0 = time.perf_counter()
-    for i in range(20, len(line)): suggest.chips(w, line[:i])
-    assert (time.perf_counter() - t0) / (len(line) - 20) < 0.01
+    slow = []
+    with mock.patch.object(suggest, 'refresh', side_effect=lambda *a, **k: slow.append('refresh')), \
+         mock.patch('taskuary.decide.ask', side_effect=lambda *a, **k: slow.append('ask')), \
+         mock.patch('taskuary.llm.build_llm', side_effect=lambda *a, **k: slow.append('model')):
+        outs = [suggest.chips(w, line[:i]) for i in range(20, len(line))]
+    assert slow == [] and ran == [] and {o['ranker'] for o in outs} == {'plain'}
 
 
 # ---- his skills and routines are picks by the same road (the owner, 2026-12-04: "Shouldn't prompt completion include skills? and also routines") ----

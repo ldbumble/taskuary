@@ -99,12 +99,12 @@ class AgendaTests(unittest.TestCase):
         for b in self.BOXES[1:]: s.save_source({'Channel': 'email', 'Address': b, 'Owner': 'me', 'Active': 1, 'ConnectorId': cid}, 't')
         return s
 
-    def _graph(self, wait=0., down=''):
-        "Graph, one meeting per mailbox at 09:00, 10:00, 11:00 - each answer `wait` seconds away, and `down`'s a 500."
-        import time
+    def _graph(self, meet=None, down=''):
+        "Graph, one meeting per mailbox at 09:00, 10:00, 11:00 - each answer held at `meet` (a Barrier) until every read is out, and `down`'s a 500."
         d = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
         def get(url, **kw):
-            mb = url.split('/users/')[1].split('/')[0]; h = 9 + self.BOXES.index(mb); time.sleep(wait)     # the sleep is the point: a slow Graph, so reading three at once is measured
+            mb = url.split('/users/')[1].split('/')[0]; h = 9 + self.BOXES.index(mb)
+            if meet: meet.wait()        # read one after another, the first waits alone and the barrier breaks: its read fails, named in errors
             class R:
                 status_code, text = (500, 'server error') if mb == down else (200, '')
                 def json(self): return {'value': [{'subject': f'With {mb}', 'start': {'dateTime': f'{d}T{h:02d}:00:00'},
@@ -113,12 +113,11 @@ class AgendaTests(unittest.TestCase):
         return get
 
     def test_three_slow_calendars_are_read_at_once_and_merged_in_order(self):
-        import time
-        s, t0 = self._three(), time.monotonic()
-        with mock.patch('taskuary.channels.graph_token', return_value='tok'), mock.patch('taskuary.calendar.requests.get', self._graph(wait=2.)):
+        import threading
+        s, meet = self._three(), threading.Barrier(len(self.BOXES), timeout=10)
+        with mock.patch('taskuary.channels.graph_token', return_value='tok'), mock.patch('taskuary.calendar.requests.get', self._graph(meet)):
             ag = cal.agenda(s, days=3)
-        took = time.monotonic() - t0; print(f'three 2-second calendars: {took:.2f}s')
-        self.assertLess(took, 4, 'one after another is 6 seconds')
+        self.assertFalse(meet.broken, 'the three reads were never out together - one after another')
         self.assertEqual([e['mailbox'] for e in ag['events']], list(self.BOXES)); self.assertEqual(ag['errors'], [])
 
     def test_a_calendar_that_fails_is_named_and_the_others_are_shown(self):
@@ -132,14 +131,13 @@ class AgendaTests(unittest.TestCase):
         self.assertIn(f'could not read one calendar: {self.BOXES[1]}', said)
 
     def test_a_calendar_that_never_answers_is_named_when_the_wait_is_over_and_holds_nothing_up(self):
-        import threading, time
+        import threading
         never = threading.Event()
         jobs = [('a', lambda: [{'start': '1'}]), ('stuck', lambda: never.wait(30) and []), ('c', lambda: [{'start': '3'}])]
-        t0 = time.monotonic()
         try:
             with mock.patch.object(cal, 'READ_WAIT', 0.5): events, errors = cal.read_all(jobs)
+            self.assertFalse(never.is_set(), 'answered only once the stuck read let go')    # the answer came back with the stuck read still out
         finally: never.set()
-        self.assertLess(time.monotonic() - t0, 3)
         self.assertEqual([e['start'] for e in events], ['1', '3']); self.assertEqual(len(errors), 1); self.assertTrue(errors[0].startswith('stuck: no answer'))
 
     def test_context_whenever_the_switch_is_on(self):

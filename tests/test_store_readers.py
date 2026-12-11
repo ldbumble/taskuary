@@ -38,6 +38,12 @@ def hold(st, most=5.0):
     return release, t
 
 
+def held_elsewhere(st):
+    "Another thread still sits on the writer's lock - so whatever just answered did not wait it out (counted, never timed)."
+    if not st.lock.acquire(blocking=False): return True
+    st.lock.release(); return False
+
+
 def mail(st, n, tid=None, status='new'):
     return st.add_message({'ExternalId': f'r:{n}', 'ConversationId': f'thread:{n}', 'TaskId': tid, 'Channel': 'email',
                            'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'Subject': f'Subject {n}',
@@ -56,10 +62,10 @@ def test_a_read_waits_for_no_writer_and_sees_only_what_is_committed(s):
     s.set_setting('k', 'committed', 't')
     release, t = hold(s)
     try:
-        t0 = time.perf_counter(); v, open_one = s.get_setting('k'), s.get_setting('uncommitted'); took = time.perf_counter() - t0
+        v, open_one = s.get_setting('k'), s.get_setting('uncommitted'); still = held_elsewhere(s)
     finally: release.set(); t.join()
     assert (v, open_one) == ('committed', None), 'another thread\'s open transaction is not visible'
-    assert took < 1.0, 'it read on a reader connection, not behind the writer'
+    assert still, 'it read on a reader connection, the writer still held - not behind it'
 
 
 def test_a_committed_write_is_read_back_at_once_from_any_thread(s):
@@ -233,23 +239,30 @@ def test_a_write_landing_mid_census_is_counted_under_the_lock(s):
 
 # ── the worker: one census per CENSUS_EVERY while mail lands ─────────────────────────────────────────────
 
+class Clock:
+    "processing_all's `time`, its monotonic a hand the test moves: the worker's pace read off the test's steps, never the machine's."
+    def __init__(self): self.now = 1000.0
+    def monotonic(self): return self.now
+    def __getattr__(self, name): return getattr(time, name)
+
+
 def test_a_burst_of_mail_is_one_census_and_the_last_one_still_settles(s):
     s.reconcile_processing_membership()
     calls, real = [], s.reconcile_processing_membership
     s.reconcile_processing_membership = lambda **k: calls.append(s.processing_census_due()) or real(**k)
-    w = processing_all.MembershipWorker(s, interval=0.02, census_every=0.6)
-    w.start()
-    try:
-        t0 = time.monotonic(); last = None
-        while time.monotonic() - t0 < 1.2:                         # a mail every 50 ms for 1.2 s
-            last = mail(s, int((time.monotonic() - t0) * 1000) + 10); time.sleep(0.05)      # the sleep is the point: the burst's own pace
-        end = time.monotonic()
-        until(lambda: not s.processing_reconcile_status()['pending'], 3)
-        settled = time.monotonic() - end
-    finally: w.close()
+    w, clock = processing_all.MembershipWorker(s, interval=0.02, census_every=0.6), Clock()
+    with mock.patch.object(processing_all, 'time', clock):
+        # ...its ticks driven by hand: a mail every 50 ms for 1.2 s, one tick after each
+        for i in range(24):
+            last = mail(s, 10 + i * 50); w.reconcile(); clock.now += 0.05
+        end, ticks = clock.now, 0
+        while s.processing_reconcile_status()['pending'] and ticks < 1000:       # then a tick per interval until it settles
+            w.reconcile(); clock.now += w.interval; ticks += 1
+        settled = clock.now - end
     censuses = [c for c in calls if c is not None]
-    assert 1 <= len(censuses) <= 4, f'{len(censuses)} censuses for ~24 mails in 1.2 s at one per 0.6 s'
-    assert settled < 0.6 + 1.0, 'the last mail reached the rail within one census interval (and its census)'
+    assert not s.processing_reconcile_status()['pending']
+    assert 1 <= len(censuses) <= 2, f'{len(censuses)} censuses for 24 mails in 1.2 s at one per 0.6 s'
+    assert settled <= 0.6 + w.interval, 'the last mail reached the rail within one census interval'
     assert s.cx.execute("SELECT 1 FROM processing_member WHERE EntityKind='message' AND LocalId=? AND RetiredAt IS NULL",
                         (str(last),)).fetchone()
 
@@ -270,14 +283,14 @@ def test_a_reader_waiting_on_the_worker_wakes_it(s):
     # asleep between ticks, the worker cost every rail build after a write about half its interval
     s.set_setting('processing_membership_rules', processing_all.MEMBERSHIP_RULES, 'system')
     tid = s.create_task({'Title': 'T', 'Kind': 'reply', 'Status': 'open'}, 'fixture'); s.reconcile_processing_membership()
-    w = processing_all.MembershipWorker(s, interval=5.0, census_every=0)
+    w = processing_all.MembershipWorker(s, interval=3600.0, census_every=0)
     ticked, tick = threading.Event(), w.reconcile
     w.reconcile = lambda: (tick(), ticked.set())
-    w.start(); assert ticked.wait(10)                                # its first tick done: the next is 5 s off
+    w.start(); assert ticked.wait(10)                                # its first tick done: the next is an hour off, so only a wake brings it
     try:
         s._exec("UPDATE task SET Status='in_progress' WHERE TaskId=?", (tid,))
-        t0 = time.monotonic(); assert processing_all.wait_settled(s, wait=3.0)
-        assert time.monotonic() - t0 < 1.0 and not s.processing_reconcile_status()['pending']
+        assert processing_all.wait_settled(s, wait=30.0), 'the reader woke it - asleep it would not tick within the wait'
+        assert not s.processing_reconcile_status()['pending']
     finally: w.close()
 
 
@@ -289,7 +302,7 @@ def test_a_slow_wait_is_logged_once_a_minute_per_site_with_the_rest_counted():
     def waits(n):
         for _ in range(n):
             release, t = hold(st); threading.Timer(0.08, release.set).start(); st.get_setting('x'); t.join()
-    with mock.patch.object(store_mod, 'LOCK_SLOW_WAIT', 0.03), mock.patch.dict(store_mod._LOGGED, clear=True), Logs() as log:
+    with mock.patch.object(store_mod, 'LOCK_SLOW_WAIT', 0.0), mock.patch.dict(store_mod._LOGGED, clear=True), Logs() as log:
         waits(3)
         assert len(log.having('waited')) == 1, log.lines
         with mock.patch.object(store_mod, 'LOCK_LOG_EVERY', 0.0): waits(1)
@@ -478,14 +491,16 @@ def written(st):
             q('SELECT Key, ContextRevision, Summary FROM processing_display_summary'), q('SELECT Key FROM processing_read_defer'))
 
 
-def watched_projection(st, under, wait=0.0, gate=None, started=None):
-    """processing_projection, noting whether the writer's lock was held - and, once `gate` is set, slow (a long chat on a busy home)."""
+def watched_projection(st, under, gate=None, started=None, release=None, inside=None):
+    """processing_projection, noting whether the writer's lock was held - and, once `gate` is set, held until `release` (a long chat on a
+    busy home), counted in `inside` while it is."""
     real = projection.processing_projection
     def slow(cur, iid, **k):
         under.append(st.lock._is_owned())
         if gate is None or gate.is_set():
             if started: started.set()
-            time.sleep(wait)                # the sleep is the point: a picture that takes long to read, while a write arrives
+            if release:
+                inside.append(1); release.wait(30); inside.pop()       # a picture still being read, while a write arrives
         return real(cur, iid, **k)
     return mock.patch.object(projection, 'processing_projection', slow)
 
@@ -495,18 +510,18 @@ def test_a_write_waits_for_no_read_receipts_picture(s, press):
     """Another thread's write lands at once while a receipt's picture is read: it was read under the lock (a row opened, a line mirrored
     onto the task, Done), and the write waited it out."""
     tid = chat(s, 20); s.set_funnel_state(f'task:{tid}', 'surfaced', 'owner', read=True)       # read, so the mirror keeps it read
-    under, gate, started = [], threading.Event(), threading.Event()
+    under, gate, started, release, inside = [], threading.Event(), threading.Event(), threading.Event(), []
     def go():
         if press == 'open': gate.set(); s.set_funnel_state(f'task:{tid}', 'surfaced', 'owner', note='sig', read=True)
         elif press == 'done': gate.set(); s.set_funnel_state(f'task:{tid}', 'done', 'owner')
         else:
             with s.processing_own_words(tid, 'Taskuary'): s.add_comment(tid, 'Taskuary', 'assistant', 'Opened it.'); gate.set()
-    with watched_projection(s, under, 0.6, gate, started):
-        t = threading.Thread(target=go); t.start(); started.wait(5)
-        t0 = time.perf_counter(); s.set_setting('typed', 'a line', 'owner'); took = time.perf_counter() - t0
-        t.join()
+    with watched_projection(s, under, gate, started, release, inside):
+        t = threading.Thread(target=go); t.start(); assert started.wait(10)
+        try: s.set_setting('typed', 'a line', 'owner'); reading = bool(inside)
+        finally: release.set(); t.join(30)
     assert under and not any(under), 'the picture was read off the writer'
-    assert took < 0.3, f'the write waited {took:.2f}s behind the picture'
+    assert reading, 'the write landed while the picture was still being read - it waited for no picture'
 
 
 def test_what_lands_on_the_item_after_its_picture_was_read_is_read_again_under_the_lock(s):

@@ -86,7 +86,7 @@ class AiCardFirstRunTests(unittest.TestCase):
     def test_connecting_asks_each_model_his_boxes_name_once_and_all_at_once(self):
         """Walk 35, D5: connecting the gateway took 1-8 minutes - each model was asked "ok?" one after the other, a slow one waited on four
         times. Each model the card names is asked once a connect, all at once."""
-        import threading, time
+        import threading
         asked, live, peak, lock, both = [], [0], [0], threading.Lock(), threading.Barrier(2)
         def answer(b):
             if 'Reply with: ok' in json.dumps(b.get('messages')):
@@ -96,31 +96,31 @@ class AiCardFirstRunTests(unittest.TestCase):
                 with lock: live[0] -= 1
                 return said('ok')
             return said(json.dumps(VERDICT))
-        t0 = time.monotonic()
         with _Proxy(self.allow, answer, models=('card-default', 'x-core', 'x-deep')) as p:
             out = firstrun.choose_key(self.s, 'hipaa_ai', CODE, cid=self.cid, config={'base_url': p.url, 'model': 'x-core', 'light_model': 'x-deep'})
-        took = time.monotonic() - t0
         self.assertTrue(out['ok'], out)
         self.assertEqual(sorted(asked), ['x-core', 'x-deep'], 'each model asked once a connect')
         self.assertEqual(peak[0], 2, 'asked at once')
-        self.assertLess(took, 2.4, f'one round of probes, not four in a row: {took:.1f}s')
 
     def test_a_slow_model_never_holds_the_connect(self):
         """Walk 36: the strong model took longer than its 180 s read timeout - the connect failed whole though the quick model answered in a
         second. The card works once one of its models answers; a slow one is given PROBE_WAIT and kept as slow."""
-        import time
-        asked = []
+        import threading
+        asked, hold, deep = [], threading.Event(), threading.Event()
         def answer(b):
             asked.append(b['model'])
-            if b['model'] == 'x-deep': time.sleep(3)             # the sleep is the point: a model slower than PROBE_WAIT
+            if b['model'] == 'x-deep': hold.wait(30); deep.set()          # a model that answers only once the connect is over
             return said('ok') if 'Reply with: ok' in json.dumps(b.get('messages')) else said(json.dumps(VERDICT))
         for boxes in ({'model': 'x-core', 'strong_model': 'x-deep'}, {'light_model': 'x-core', 'model': 'x-deep'}):
-            firstrun._ANSWERED.clear(); asked.clear(); self.s = MemoryStore(); self.cid = self.s.get_connector_by_type('hipaa_ai')['ConnectorId']
-            with mock.patch.object(firstrun, 'PROBE_WAIT', 1, create=True), _Proxy(self.allow, answer, models=('x-core', 'x-deep')) as p:
-                t0 = time.monotonic(); out = firstrun.choose_key(self.s, 'hipaa_ai', CODE, cid=self.cid, config={'base_url': p.url, **boxes})
-                took = time.monotonic() - t0
+            firstrun._ANSWERED.clear(); asked.clear(); hold.clear(); deep.clear()
+            self.s = MemoryStore(); self.cid = self.s.get_connector_by_type('hipaa_ai')['ConnectorId']
+            with mock.patch.object(firstrun, 'PROBE_WAIT', 0.5, create=True), _Proxy(self.allow, answer, models=('x-core', 'x-deep')) as p:
+                try:
+                    out = firstrun.choose_key(self.s, 'hipaa_ai', CODE, cid=self.cid, config={'base_url': p.url, **boxes})
+                    held = not deep.is_set()                                  # the connect answered with the slow model still out
+                finally: hold.set()
             self.assertTrue(out['ok'], (boxes, out))
-            self.assertLess(took, 2.5, f'{boxes}: the connect waited on a slow model: {took:.1f}s')
+            self.assertTrue(held, f'{boxes}: the connect waited on a slow model')
 
     def test_with_only_the_card_every_job_that_needs_an_ai_has_one_and_coding_has_none(self):
         with _Proxy(self.allow, lambda b: said(json.dumps(VERDICT))) as p: self.assertTrue(self.choose(p)['ok'])

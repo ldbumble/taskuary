@@ -117,6 +117,24 @@ def test_a_turns_last_words_are_filed_as_written_and_never_read_as_its_acts(road
     assert not s._rows("SELECT ReviewId FROM review WHERE TaskId=?", (tid,)) and got['end'] == 'done', 'no draft or card raised off words'
 
 
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turn_that_ends_on_a_sign_in_page_hands_him_nothing(road):
+    """Design gate 7 (locked rule 5): an agent that needs a page signed in hands it over itself (hand_over). Taskuary never reads the tab at a
+    turn's end and raises a sign-in the agent did not ask for."""
+    from taskuary import browsergate, browserview, signin
+    s = MemoryStore(); tid = Factory(s).task(title='Read the vendor portal for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    got, real = {}, turnend.file
+    def spy(*a, **k): got.update(real(*a, **k)); return got
+    with mock.patch.object(signin, 'on_signin_page', return_value=True), mock.patch.object(signin, 'set_aside', return_value=False), \
+         mock.patch.object(browsergate, 'held', return_value=[]), mock.patch.object(browsergate, 'card_first', return_value=''), \
+         mock.patch.object(browserview, 'signin_url', return_value=('https://portal.vendor.example/login',) * 2), \
+         mock.patch.object(browserview, 'hand_over') as handed, mock.patch.object(turnend, 'file', spy), \
+         mock.patch.object(general, 'is_dock', return_value=False), mock.patch.object(hooks, 'judge_ended'):
+        ROADS[road](s, tid, 'The portal shows the invoices from March.', [])
+    assert not handed.called and got['end'] == 'done' and browserview.handing(s, tid) is None, (handed.call_args_list, got.get('end'))
+
+
 @pytest.mark.parametrize('waits', [False, True], ids=['nothing waits', 'a step waits on him'])
 @pytest.mark.parametrize('road', list(ROADS))
 def test_a_turns_end_never_closes_its_browser(road, waits):
@@ -127,7 +145,7 @@ def test_a_turns_end_never_closes_its_browser(road, waits):
     s = MemoryStore(); tid = Factory(s).task(title='Read the vendor portal for Erin', kind='general', status='in_progress')
     outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
     with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://portal.vendor.example/signin'}), \
-         mock.patch.object(browserview, 'left_on_signin', return_value=False), mock.patch.object(browserview, 'close') as close, \
+         mock.patch.object(browserview, 'close') as close, \
          mock.patch.object(browserview, '_devtools') as chrome, mock.patch.object(general, 'is_dock', return_value=False), mock.patch.object(hooks, 'judge_ended'), \
          mock.patch.object(general.GeneralSession, 'close'):                   # ...the harness's own end of its session is not the turn's
         if waits: browserview.your_turn(s, tid, 'run0', 'Sign in to the vendor portal', watch=None)

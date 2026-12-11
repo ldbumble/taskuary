@@ -27,17 +27,11 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
             general.summary_ends(store, tid, summ)
             ws.record(store, tid, sid, 'turn_end', text=reply[:4000], source=road)
         except Exception as e: logger.debug(f'task {tid}: the turn end was not recorded - {e}')
-        # ...AND ONE IT ONLY SAID IN WORDS (the owner, 2026-11-05): a page left asking for a password raises the ask - the vault's sign-in, else the page
-        signing = False
-        try: signing = browserview.left_on_signin(store, tid, sid)
-        except Exception as e: logger.debug(f'task {tid}: the browser could not be read for a sign-in - {e}')
-        if signing:
-            try: browserview.hand_over(store, tid, '', '', sid, sign_in=True, ended=True)
-            except Exception as e: logger.warning(f'task {tid}: the sign-in it left was not raised - {e}')
+        # ...A STEP ON A PAGE IS HIS ONLY WHERE ITS AGENT HANDED IT OVER (hand_over, locked 5): its tab is never read for one at its end
+        handed = bool(browserview.handing(store, tid))
         # ...A TURN THAT SAID NOTHING, OR ENDED SHORT, IS WOKEN ONCE (general.SILENT, WAKE) - never one that asks, hands him a step, or is the dock
         woke = False
-        if (not failed and callable(getattr(s, 'wake', None)) and not signing
-                and not general.is_dock(store.get_task(tid)) and not browserview.handing(store, tid)):
+        if not failed and callable(getattr(s, 'wake', None)) and not handed and not general.is_dock(store.get_task(tid)):
             woke = general.woke_for_silence(s, reply, getattr(s, 'owned', False))
             if not woke and judge:
                 general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
@@ -45,9 +39,9 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
         # ...AND WHAT IT OWES WAKES IT IN THE SAME FILING (CI, 2026-12-09): woken after, the chat at rest was read between its end and the wake's
         # start - over an arrival owed an answer, nothing at work
         cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
-        woke = woke or not (failed or signing or cards) and owes(store, tid, summ)
+        woke = woke or not (failed or handed or cards) and owes(store, tid, summ)
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
-    end_ = 'needs_him' if signing or cards else 'working' if woke else 'done'
+    end_ = 'needs_him' if handed or cards else 'working' if woke else 'done'
     ran_on(store, tid, sid, wire or road)
     return {'end': end_, 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
 

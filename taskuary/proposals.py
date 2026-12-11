@@ -306,14 +306,10 @@ def _edited(p: dict, final_text, fields: dict = None) -> dict:
     """An act's box IS its words: what the owner left there is what goes (an empty box is not a post, so it stays as proposed) - in the key
     its catalogue card edits (a post's `text`, a tracker comment's `body`). `fields`: the choices the owner changed on the card (who sees a
     post, post now or save as draft), only those the card declares editable (connectorcatalog.owner_edits)."""
-    from . import connectorcatalog as cat, signatures
+    from . import connectorcatalog as cat
     t, act = str(final_text or '').strip(), cat.action_for((p or {}).get('type')) if (p or {}).get('action') == 'run_tool' else None
     k = cat.text_key(act) or ('text' if is_post(p) else None)
     if k and t and not t.startswith('{'): p = {**p, k: t}
-    # ...and a post's signature as he left its part of the card - emptied, none - joined under its words: the words that go
-    if signatures.SIG in (fields or {}) and signatures.SIG in p:
-        p, fields = {**p, signatures.SIG: str(fields[signatures.SIG] or '').strip()}, {x: v for x, v in fields.items() if x != signatures.SIG}
-    if is_post(p) and signatures.SIG in p: p = {**p, 'text': signatures.post_words(p)}
     return cat.owner_edits(p, fields) if fields else p
 
 
@@ -694,8 +690,7 @@ def validate(store, p: dict) -> tuple:
     # ...AND NO CARD STANDS OVER ITS NETWORK'S LIMIT (the owner's live task, 2026-11-25: an X post read "314 of 280" on his screen): its agent
     # is told the limit and its count, and shortens it before he sees it
     from .connectorcatalog import action_for, too_long
-    from . import signatures
-    if a == 'run_tool' and (long := too_long(action_for(p.get('type')), {**p, 'text': signatures.post_words(p)} if is_post(p) else p, str(p.get(signatures.SIG) or ''))):
+    if a == 'run_tool' and (long := too_long(action_for(p.get('type')), p)):
         return False, long
     # ...NOR WITH NO WORDS AT ALL (walk 25, 2026-11-26: a LinkedIn card went up with a video and an empty box - its Post off until he wrote the
     # post himself): a card that cannot be pressed is never shown, and its agent is answered with what it lacks
@@ -876,11 +871,6 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         from . import workflows
         p, routine = workflows.change_of(store, task_id, p) if actor != 'workflow' else ({}, 'change_routine is an agent\'s ask')
         p = p or {'action': 'change_routine'}
-    # ...AND A POST ENDS WITH HIS SAVED POST SIGNATURE, put on here and never by its agent (signatures.post_card): before the limit is counted,
-    # so the card that stands is within it. A routine's step is his own saved words, and goes as he saved it
-    if is_post(p) and actor != 'workflow':
-        from . import signatures
-        p = signatures.post_card(store, p)
     ok, why = validate(store, p) if not routine else (False, routine)
     if skill_why: ok, why = False, skill_why
     if ok and several: ok, why = False, several

@@ -11,7 +11,7 @@ import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
-import { SIG, actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, postWords, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
+import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, isOpen, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard, HANDING } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
@@ -767,7 +767,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   // ...EVERY POST CARRIES ITS PICTURE (the owner, 2026-11-20): one its network takes no upload for is shown all the same, to save and add by hand
   const img = fs.find((f) => f.type === "image" && f.value) || (p.image ? { key: "image", value: p.image, manual: true } : null);
   const pic = img ? outputRow(tid ?? row?.TaskId, img.value) : null;
-  const box = fs.find((f) => f.key === tk), max = box?.max, n = lengthOf(box, postWords(text, vals[SIG])), over = max && n > max;
+  const box = fs.find((f) => f.key === tk), max = box?.max, n = lengthOf(box, text), over = max && n > max;
   const go = done?.url || st.url, gone = !!done || st.done;
   // ...a press that failed before this card was drawn is still said on it: the review keeps it (store.review_act_failed)
   const failed = err || (!busy && !gone && ["pending", "failed"].includes(viewOf(row).state) && viewOf(row).error) || "";
@@ -816,8 +816,6 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     ...versionPick(versionsOf(row), text, edit && !gone, setText),
     ...(hasBox(act) ? [{ key: tk, type: "text", label: fs.find((f) => f.key === tk)?.label || "Words", box: true, value: boxWords(gone, text, shown, tk),
       editable: edit && !gone, onChange: setText, dim: !gone && !st.live, over: over ? `${n} of ${max} characters` : "" }] : []),
-    ...(SIG in p ? [{ key: SIG, type: "text", label: "Signature", box: true, value: gone ? String(shown[SIG] ?? "") : vals[SIG] ?? "", editable: edit && !gone, onChange: set(SIG),
-      dim: !gone && !st.live, placeholder: "No signature on this post" }] : []),
     ...(pic ? [{ key: "image", type: "picture", value: img.value, file: pic, alt: p.alt || pic.name }] : []),
   ];
   const ok = !busy && actPressable(act, p, text, vals) && !over;

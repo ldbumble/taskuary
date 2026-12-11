@@ -1552,60 +1552,34 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertFalse(err, said); self.assertNotIn('unbacked', card.view(self.s, self.cards()[-1]))
 
     SIG = "----\nI'm building northwind.example to help people with their ledgers"
-    def words(self, rv):
-        "A post card's words as its press sends them unchanged: its words, and his signature as its own part of the card holds it."
-        from taskuary import signatures
-        return signatures.post_words(json.loads(rv['DraftText']))
 
-    def test_a_post_card_carries_his_saved_post_signature_once_on_every_network(self):
-        """The owner, 2026-11-26: his post went up ending with a lone word its agent wrote where his footer belongs ("It should be static").
-        The saved post signature goes under the words as the card is built, exactly as saved - and one the agent wrote itself is not doubled."""
-        said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='The portal is open.')
-        self.assertFalse(err, said); self.assertEqual(self.words(self.cards()[-1]), 'The portal is open.')       # ...none saved: as written
+    def test_a_post_card_is_exactly_the_agents_words_and_his_press_sends_exactly_those(self):
+        """The owner, 2026-12-11: his saved post signature is a fact the agent is given, never a part Taskuary adds under a post (a replay: asked for
+        "Taskuary at the bottom", the forced signature fought it and doubled the footer). Rule 11: the card is the agent's words, his press sends them."""
+        from taskuary import proposals, signatures
         self.s.set_setting('post_signature', self.SIG, 'owner')
-        for n, extra in (('linkedin', {}), ('x', {}), ('bluesky', {}), ('mastodon', {}), ('reddit', {'subreddit': 'ledgers', 'title': 'Open today'})):
-            said, err = tool(self.tid, 'propose', kind='post', network=n, text=f'The ledger closes Friday on {n}.', **extra)
-            self.assertFalse(err, said)
-            self.assertEqual(self.words(self.cards()[-1]), f'The ledger closes Friday on {n}.\n\n{self.SIG}', n)
-        said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text=f'Books are shut.\n\n{self.SIG}\n')
-        self.assertFalse(err, said); self.assertEqual(self.words(self.cards()[-1]).count(self.SIG), 1)
-        self.assertTrue(self.words(self.cards()[-1]).startswith('Books are shut.'))
-
-    def test_his_post_signature_is_a_part_of_the_card_he_can_leave_off_this_one_post(self):
-        """A replay, 2026-12-09: his saved footer was folded into a post's words for a forum that takes no promotion, with no way to leave it off
-        that one post. It is a part of the card of its own: what he leaves there - changed, emptied - goes under his words at the press, on the
-        connection's road and the browser's alike, and the agent hears of a signature only where the card held one."""
-        from taskuary import events, proposals
-        self.s.set_setting('post_signature', self.SIG, 'owner')
-        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='ledgers', title='Closing the books', text='How we close a month.')
-        self.assertFalse(err, said)
-        rv = self.cards()[-1]; p = json.loads(rv['DraftText'])
-        self.assertEqual((p['text'], p['signature']), ('How we close a month.', self.SIG), 'the signature is its own part, never folded into the words')
-        went = lambda f=None, t='How we close a month.': proposals.as_left(p, t, f)['text']
-        self.assertEqual(went(), f'How we close a month.\n\n{self.SIG}', 'left as it stood, it goes under his words')
-        self.assertEqual(went({'signature': ''}), 'How we close a month.', 'emptied, the post goes without it')
-        self.assertEqual(went({'signature': '-- Alex'}, 'How we close.'), 'How we close.\n\n-- Alex', 'changed, his change goes')
-        self.assertTrue(proposals.validate(self.s, proposals.as_left(p, None, {'signature': ''}))[0], 'the press runs it as he left it')
-        self.assertEqual(json.loads(proposals.left(rv, 'How we close a month.', {'signature': ''}))['text'], 'How we close a month.')
-        self.s.decide_review(rv['ReviewId'], 'approved', json.dumps({**proposals.as_left(p, None, {'signature': ''}), 'result': {}}), 'owner')
-        self.assertNotIn('signature', events.stands(self.s, [rv['ReviewId']]), 'the card he sent without it says nothing of one')
-        said, err = tool(self.tid, 'propose', kind='post', networks=['linkedin', 'x'], text='Books are shut.')
-        self.assertFalse(err, said); self.assertIn('his saved post signature', said)
-
-    def test_every_post_and_letter_card_owns_its_picture_and_his_signature_whatever_its_words_say(self):
-        """A replay, 2026-12-09 (8 moves, Codex and API roads): posts stood naming the picture he asked for without it, and with his footer twice
-        - the agent's own copy, its lines broken another way, over the card's. The card owns both: its signature is its own part, once, every
-        copy in the words taken off; words naming a picture or video the card does not carry are refused at raise with the fix, on every kind."""
-        from taskuary import signatures
-        self.s.set_setting('post_signature', self.SIG, 'owner')
-        rebroken = ' '.join(self.SIG.split())
+        self.assertIn(f'his saved post signature: "{" / ".join(self.SIG.splitlines())}"', signatures.told(self.s), 'a fact the agent is given')
         for n, extra in (('linkedin', {}), ('x', {}), ('bluesky', {}), ('mastodon', {}), ('reddit', {'subreddit': 'ledgers', 'title': 'Open'})):
-            for text in (f'Books shut on {n}.\n\n{rebroken}', f'Books shut on {n}.\n{self.SIG}\n\n{self.SIG}', f'{self.SIG}\nBooks shut on {n}.\n\n----'):
+            for text in ('The ledger closes Friday.\n\nTaskuary', f'Books shut.\n\n{self.SIG}', 'No footer here.'):
                 said, err = tool(self.tid, 'propose', kind='post', network=n, text=text, **extra); self.assertFalse(err, said)
                 p = json.loads(self.cards()[-1]['DraftText'])
-                self.assertEqual((p['text'], p['signature']), (f'Books shut on {n}.', self.SIG), (n, text))
-                self.assertEqual(signatures.post_words(p).count(self.SIG), 1)
+                self.assertEqual(p['text'], text, (n, text)); self.assertNotIn('signature', p)
+                self.assertEqual(proposals.as_left(p, None)['text'], text, 'his press appends nothing')
+                self.assertEqual(proposals.as_left(p, 'Edited.\n\nTaskuary')['text'], 'Edited.\n\nTaskuary', 'his edit is what goes')
                 self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+
+    def test_an_x_post_is_counted_on_exactly_the_words_its_card_shows(self):
+        "Rule 1: no card stands over its network's limit - counted on the card's words, a saved signature the agent left out counting for nothing."
+        self.s.set_setting('post_signature', self.SIG, 'owner')
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='z' * 280)
+        self.assertFalse(err, said); self.assertEqual(json.loads(self.cards()[-1]['DraftText'])['text'], 'z' * 280)
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='z' * 281)
+        self.assertTrue(err); self.assertIn('this one is 281', said); self.assertNotIn('signature', said)
+
+    def test_every_post_and_letter_card_owns_its_picture_whatever_its_words_say(self):
+        """A replay, 2026-12-09 (8 moves, Codex and API roads): posts stood naming the picture he asked for without it. Words naming a picture or
+        video the card does not carry are refused at raise with the fix, on every kind."""
+        for n, extra in (('linkedin', {}), ('x', {}), ('bluesky', {}), ('mastodon', {}), ('reddit', {'subreddit': 'ledgers', 'title': 'Open'})):
             # ...a picture its words name is one it carries, or no card stands - and the answer says which field takes it
             said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', **extra)
             self.assertTrue(err, said); self.assertIn('tools-compared.png', said); self.assertIn('`media`', said); self.assertFalse(self.cards())
@@ -1623,47 +1597,6 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said, err = tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Chart', text='Hi Erin, tools-compared.png attached.',
                          attach=['tools-compared.png'])
         self.assertFalse(err, said)
-
-    def test_his_post_signature_counts_inside_the_networks_limit_and_the_refusal_says_what_is_left(self):
-        "Rule 1: no card stands over its network's limit - the signature is part of the count, and the agent is told how many words fit above it."
-        self.s.set_setting('post_signature', self.SIG, 'owner')
-        left = 280 - len(self.SIG) - 2
-        said, err = tool(self.tid, 'propose', kind='post', network='x', text='z' * (left + 1))
-        self.assertTrue(err); self.assertFalse(self.cards())
-        for w in ('280', 'this one is 281', f'{len(self.SIG)} of them', f'to {left} or fewer'): self.assertIn(w, said)
-        said, err = tool(self.tid, 'propose', kind='post', network='x', text='z' * left)
-        self.assertFalse(err, said); self.assertEqual(len(self.words(self.cards()[-1])), 280)
-
-    def test_a_changed_post_signature_is_on_the_next_card_and_the_card_already_shown_keeps_its_own(self):
-        "Rule 2: what was shown is what goes - the setting is read when a card is built, never written back into one that waits."
-        self.s.set_setting('post_signature', self.SIG, 'owner')
-        tool(self.tid, 'propose', kind='post', network='linkedin', text='Quarter one is in.')
-        first, = self.cards(); was = first['DraftText']
-        self.s.set_setting('post_signature', '-- Alex at Northwind', 'owner')
-        tool(self.tid, 'propose', kind='post', network='linkedin', text='Quarter two is in.')
-        old, new = self.cards()
-        self.assertEqual(old['DraftText'], was); self.assertTrue(self.words(old).endswith(self.SIG))
-        self.assertEqual(self.words(new), 'Quarter two is in.\n\n-- Alex at Northwind')
-
-    def test_the_agent_is_answered_that_its_post_ends_with_his_saved_signature_raised_and_turned_down(self):
-        """A replay, 2026-12-09: a post for a forum that takes no promotion went up under the note "nothing is linked", ending with his saved
-        footer and its address; he turned it down, the agent was answered only that he had, and its next card said the same over the same
-        ending. What Taskuary put under its words is said where the card is answered - as it is raised and whatever comes of it - in the one
-        sentence every road's agent hears of a card; a post it did not sign says nothing."""
-        from taskuary import events
-        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='ledgers', title='Closing the books', text='How we close.')
-        self.assertFalse(err, said); self.assertNotIn('signature', said); self.assertNotIn('signature', events.stands(self.s, [self.cards()[-1]['ReviewId']]))
-        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
-        self.s.set_setting('post_signature', self.SIG, 'owner')
-        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='ledgers', title='Closing the books', text='How we close a month.',
-                         why='Nothing is named or linked.')
-        self.assertFalse(err, said); rid = self.cards()[-1]['ReviewId']
-        flat = ' '.join(self.SIG.split())
-        for heard in (events.stands(self.s, [rid]),):
-            self.assertIn('his saved post signature', heard); self.assertIn(flat, heard)
-        self.s.decide_review(rid, 'rejected', None, 'owner')
-        heard = events.stands(self.s, [rid])
-        self.assertIn('he turned it down', heard); self.assertIn('his saved post signature', heard); self.assertIn(flat, heard)
 
     def test_a_pictures_description_rides_on_its_card_and_a_field_its_network_has_not_is_left_off(self):
         """The owner's live task, 2026-11-25: the LinkedIn card was refused for its picture's `alt` ("would run unseen under it"), so the agent

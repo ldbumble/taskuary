@@ -142,8 +142,8 @@ function SignatureSetting({ value, save }) {
     </Box>
   );
 }
-// THE POST SIGNATURE (the owner, 2026-11-26: "It should be static"): the lines Taskuary puts under every post's words as its card is made
-// (signatures.post_signed) - saved as typed, like the email one above, with a post drawn under it so he sees how one will end
+// THE POST SIGNATURE (the owner, 2026-12-11): how he usually signs off a post, offered to his agent as a fact (signatures.told) - the
+// agent writes the whole post, and its card shows exactly what goes up. Drawn under a post so he sees how one would end
 function PostSignatureSetting({ value, save }) {
   const [text, setText] = useState(value);
   useEffect(() => { setText(value); }, [value]);
@@ -153,7 +153,7 @@ function PostSignatureSetting({ value, save }) {
       <TextField multiline minRows={2} value={text} onChange={(e) => setText(e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
         inputProps={{ style: { fontSize: 12.5 }, "aria-label": "Post signature" }} onBlur={() => text !== value && save(text.trim())} />
       <Box sx={{ border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 1.5, py: 1, fontSize: 12.5, whiteSpace: "pre-line", color: INK }}>
-        {"We opened the new portal to every team today.\n\n"}{text.trim() || <span style={{ color: DIM }}>(nothing is added under a post)</span>}
+        {"We opened the new portal to every team today.\n\n"}{text.trim() || <span style={{ color: DIM }}>(nothing is offered - the agent ends a post as it fits)</span>}
       </Box>
     </Box>
   );

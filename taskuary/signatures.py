@@ -110,40 +110,11 @@ def _say_ending(store, rid: int, gone: str):
     if now != str((store.get_review(rid) or {}).get('Reason') or ''): store.update_review_reason(rid, now)
 
 
-# THE SIGNATURE UNDER EVERY POST (the owner, 2026-11-26: a post went up ending with a lone word its agent wrote where his own footer belongs -
-# "It should be static"): Settings → Replies → Social post signature, a part of the post's card of its own (`signature`), put on as the card is
-# built (proposals.queue) exactly as saved - and one the agent wrote under its words is taken off them into it, never twice. A part he can
-# change or empty on that one card (a replay, 2026-12-09: folded into the words it had no way to leave it off a post where it does not
-# belong): his press joins what he left there under his words (proposals._edited), and that is what goes. A later change to the setting touches
-# no card already raised. Blank: none.
-POST, SIG = 'post_signature', 'signature'
+# HIS SAVED POST SIGNATURE IS A FACT HIS AGENT IS GIVEN (the owner, 2026-12-11; it was a part Taskuary put under every post, and asked for
+# "Taskuary at the bottom" it fought that, doubled the footer and an X post was refused): Settings → Replies → Social post signature, offered
+# beside the email one (told) - what the agent proposes is the whole post, and his press sends exactly what its card shows. Blank: nothing said.
+POST = 'post_signature'
 def post(store) -> str: return str(store.get_setting(POST) or '').strip()
-def post_card(store, p: dict) -> dict:
-    "Post proposal `p` with his saved post signature as its own part - its words without it. Unchanged with none saved."
-    sig = post(store)
-    return {**p, 'text': owned(p.get('text'), sig), SIG: sig} if sig else p
-# ...AND THE CARD OWNS IT WHATEVER ITS AGENT WROTE (a replay, 2026-12-09: a post stood with his footer twice - the agent's copy, its lines broken
-# another way or a link under it, was not the block at the very end, so it stayed in the words over the card's own): every copy of the block in
-# the words, however its lines are broken, and any of its lines left at their foot, are the card's part - never the words'
-def owned(text, sig: str) -> str:
-    "`text` with every copy of signature `sig` taken out and its lines off its foot."
-    import re
-    t, lines = str(text or ''), {' '.join(l.split()) for l in str(sig or '').splitlines() if l.strip()}
-    if not lines: return t
-    t = re.sub(r'\s+'.join(map(re.escape, sig.split())), '', t)
-    ls = t.rstrip().splitlines()
-    while ls and (not ls[-1].strip() or ' '.join(ls[-1].split()) in lines): ls.pop()
-    return re.sub(r'\n{3,}', '\n\n', '\n'.join(ls)).strip()
-def post_words(p: dict) -> str:
-    "A post's words as they go: its words, and its signature as the card holds it under them - once."
-    t, sig = str((p or {}).get('text') or '').rstrip(), str((p or {}).get(SIG) or '').strip()
-    return f'{t}\n\n{sig}' if t and sig and unsigned(t, sig) == t else str((p or {}).get('text') or '')
-# ...AND ITS AGENT IS ANSWERED THAT IT IS THERE (a replay, 2026-12-09: a post for a forum that takes no promotion stood under the note "nothing is
-# linked", ending with his footer and its address): read off the card's own part, as raised or as his press left it - never off the setting
-def post_said(p: dict) -> str:
-    "The fact that post `p`'s words go with his saved post signature, quoted - '' where its card holds none."
-    sig = str((p or {}).get(SIG) or '').strip()
-    return f'its words end with his saved post signature, which Taskuary puts under every post: "{" ".join(sig.split())}"' if sig else ''
 
 
 def told(store) -> str:
@@ -154,8 +125,10 @@ def told(store) -> str:
     from . import words
     # ...AND A SIGN-OFF HE ASKS FOR BECOMES THE SAVED ONE (the walk, 2026-11-21: told "I sign every email 'Best, Alex'", Codex withdrew its own
     # card when the signer put "Alex Doyle" back, and left the email as prose with nothing to press): kept through remember (keep), never fought
-    sig = ' / '.join(l.strip() for l in signature_for(store).splitlines() if l.strip())
-    return f'HOW AN EMAIL IS SIGNED: Taskuary puts the owner\'s saved signature ("{sig[:200]}") under every email, in place of a sign-off of yours.' if sig else ''
+    flat = lambda t: ' / '.join(l.strip() for l in str(t or '').splitlines() if l.strip())
+    sig, ps = flat(signature_for(store)), flat(post(store))
+    return '\n'.join([*([f'HOW AN EMAIL IS SIGNED: Taskuary puts the owner\'s saved signature ("{sig[:200]}") under every email, in place of a sign-off of yours.'] if sig else []),
+                      *([f'his saved post signature: "{ps[:300]}"'] if ps else [])])
 
 
 SIG_LINES, SIG_WIDTH = 6, 70          # a sign-off block's shape: name, title, company, a phone, a line or two more

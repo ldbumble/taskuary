@@ -107,8 +107,8 @@
       "group": "Replies",
       "label": "Social post signature",
       "type": "block",
-      "desc": "The lines that go under every post Taskuary sets up for you - LinkedIn, X, Reddit, Bluesky, Mastodon - exactly as typed, once.",
-      "help": "Saved here, it is put under a post's words when its card is made, after a blank line, so the card shows exactly what will go up and its count includes it. The AI does not write it; a post that already ends with it is not given a second one, and one that would not fit its network's limit with it is sent back to be shortened before you see it.\n\nYou can still change or remove it on any one card before you press. A card already on your screen keeps what it shows when you change this. Blank: nothing is added."
+      "desc": "How you usually sign off a post - LinkedIn, X, Reddit, Bluesky, Mastodon. It is offered to the agent as your usual sign-off; the post's card shows exactly what goes up.",
+      "help": "Saved here, it is offered to the agent as your usual sign-off for posts. The agent writes the whole post, sign-off and all, as it fits - and you can change or remove any of it on the card before you press. What the card shows is exactly what goes up, and it is counted against the network's limit as shown. Blank: nothing is offered."
     },
     "sign_replies": {
       "group": "Replies",

@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from taskuary import concierge, funnel, general, railwalk, serve, terminal, waitroom, writeup
-from tests.processing.test_cold_rail_after_restart import home, restarted  # noqa: F401 - the shared home
-from tests.processing.test_presses_count_statements import OWNER, c, desk  # noqa: F401 - the count tests' desk
+from taskuary import chatlog, concierge, funnel, general, railwalk, serve, terminal, waitroom, writeup
+from tests.processing.test_cold_rail_after_restart import _traced, home, restarted  # noqa: F401 - the shared home
+from tests.processing.test_presses_count_statements import OWNER, _count, c, desk  # noqa: F401 - the count tests' desk
 
 pytestmark = pytest.mark.timeout(300)
 MEDIAN, WORST, REPS = 0.150, 0.300, 12
@@ -201,3 +201,34 @@ def test_a_start_finishes_the_stop_a_quit_left_owed_and_ends_nothing_of_a_task_o
     import inspect
     from taskuary import server
     assert 'stops_owed(store)' in inspect.getsource(getattr(server._lifespan, '__wrapped__', server._lifespan)), 'and the start calls it'
+
+
+def test_a_search_pick_opens_as_a_row_click_does(desk, monkeypatch):
+    """A SEARCH PICK IS A ROW CLICK (the owner, 2026-12-11: "when you search and load task from search it takes a long time still to load the task
+    and for it to show up on the rail. Make the same fix as you did to the other ones"). A closed task picked in Search comes back onto the rail
+    unread (funnel.bring_back) - and its open built the whole rail for it twice, to look for it and again after bringing it back, where a click
+    on the same task by its link answers off the rail already known. Counted, never timed: one request each, the pick builds no rail, and
+    past the bring-back's own write it runs no more statements than the click."""
+    s, *_ = desk
+    closed = [r['TaskId'] for r in s._rows("SELECT TaskId FROM task WHERE Status='done' ORDER BY TaskId LIMIT 2")]
+    assert len(closed) == 2, 'the desk has closed tasks to search for'
+    builds, real = [], funnel.build
+    monkeypatch.setattr(funnel, 'build', lambda *a, **k: (k.get('keys') or builds.append(1), real(*a, **k))[1])   # ...the whole rail, not one key's
+    walk = lambda key, **b: c.post('/api/walk/open', headers=OWNER, json={'key': key, 'light': True, **b}).raise_for_status().json()
+    click = _count(s, monkeypatch, lambda: walk(f'task:{closed[1]}'))       # ...the same task, by its link: the road of a click on it
+    walk(f'task:{closed[0]}')                                                  # ...and he moves on to another before he searches for it
+    clicked, own, bring, trace, picked = len(builds), [], funnel.bring_back, [], []
+    def brought(store, key):                                   # ...the statements of the bring-back's own look-up and write
+        at = len(trace[0]); out = bring(store, key); own.append(len(trace[0]) - at); return out
+    monkeypatch.setattr(funnel, 'bring_back', brought)
+    trace.append(_traced(s, monkeypatch))                     # ...the count's own trace (_count), read as the pick runs
+    picked.append(walk(f'task:{closed[1]}', back=True))
+    chatlog.settled(30); n = len(trace[0])
+    for cx in (s.cx, s._rail_cx, *s._readers):
+        if cx is not None: cx.set_trace_callback(None)
+    print(f'COUNTED click {click}, search pick {n} ({own} of them bringing it back), its builds of the whole rail {len(builds) - clicked}')
+    assert picked[0]['item'] and int(picked[0]['item']['tid']) == closed[1], 'the pick opened the task it named'
+    assert not clicked and not builds[clicked:], f'the pick built the rail {len(builds) - clicked} times'
+    assert len(own) == 1 and n - own[0] <= click, f'the search pick ran {n} statements, {own} of them bringing it back; the click {click}'
+    rows = funnel.pile(s)['items']                             # ...and the rail read behind it holds it, unread, until his read
+    assert any(r.get('tid') == closed[1] and r.get('brought') for r in rows), 'the pick did not bring it back onto the rail'

@@ -536,9 +536,11 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
         # ...nor one a press has changed since (_moved) - asked only where the row is drawn from this answer (`record`). A row that rail does
         # not have - a task he has just started, a name, a link - is read alone (_lookup) and placed by its arrival (place_of), never the
         # whole rail built for it: the open of a task just started waited out a whole build, 5-8 s on a big home (2026-12-09)
-        if row is not None and record and _moved(store, row) or row is None and back: rows = _rows(store); row = find(rows, key)
+        if row is not None and record and _moved(store, row): rows = _rows(store); row = find(rows, key)
+        # ...AND A SEARCH PICK IS THAT CLICK (the owner, 2026-12-11: "when you search and load task from search it takes a long time"): what it
+        # brings back (funnel.bring_back) is read alone and placed as any row the rail does not have - it built the whole rail twice, to look
+        # for the row and again after bringing it back, ~1 s on a big home where the same click answered in ~0.15. The page reads the rail behind
         brought = row is None and back and funnel.bring_back(store, key)
-        if brought: rows = _rows(store); row = find(rows, key)
         item = as_item(store, [row]) if row is not None else _lookup(store, key)
         if not item:
             from . import concierge

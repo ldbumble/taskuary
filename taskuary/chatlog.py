@@ -1768,9 +1768,11 @@ def _promote(store, tid: int) -> None:
     with store.lock:
         if not (qs := [dict(r) for r in store.cx.execute('SELECT * FROM chatlog WHERE TaskId=? AND Kind=? ORDER BY Id', (tid, QUEUED))]): return
         past, waits = written_past(store, tid), cardrow.waiting(store, tid) or _land_waits(store, tid)
+        of = {r['Id']: [int(x) for x in json.loads(r['Body'] or '{}').get('rids') or [r['Key'][2:]]] for r in qs}
+        # ...the line's reviews in one read, never one a kept card: nothing here writes a review
+        every = {x['ReviewId']: x for x in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(al))})", al)} if (al := sorted({x for rs in of.values() for x in rs})) else {}
         for r in qs:
-            b = json.loads(r['Body'] or '{}'); rs = [int(x) for x in b.get('rids') or [r['Key'][2:]]]
-            by = {x['ReviewId']: x for x in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(rs))})", rs)}
+            rs = of[r['Id']]; by = {x: every[x] for x in rs if x in every}
             live = (rv := by.get(rs[0])) and rv['Status'] == 'pending' and rs[0] not in past and cardqueue.in_line(rv)
             if live and waits: continue
             _unqueue(store, tid, rs[0])

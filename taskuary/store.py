@@ -5980,7 +5980,7 @@ class SQLiteStore:
             from . import chatlog                    # ...a line of his filed with no name to hear it by: his line where it is filed
             chatlog.opener(self, task_id, his=True)  # ...under what made the task, where it opens it
             chatlog.put(self, task_id, 'line', f'c:{cid}', {'at': at, **chatlog.his({'Body': body, 'Files': fj})}, src=f'comment:{cid}')
-        if task_id and actor_type != 'assistant_agent':
+        if task_id and actor_type in ('assistant_user', 'assistant_waiting'):     # ...his line, typed or kept (proposals.inputs_since) - never a press's record
             from . import chatlog
             chatlog.settle_rows(self, task_id, True)       # ...a line that moves the chat past a card sets it aside, in this write
         return cid

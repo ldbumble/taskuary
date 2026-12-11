@@ -60,8 +60,8 @@ the browsergate side model deleted. Builders work in disjoint files (agents/llm/
 wrapup | browsergate/presspolicy), merged one by one, gates run after each.
 
 ## Result (2026-12-11, end of run)
-Built: 30 commits by 11 builders in disjoint files, merged one by one; gates run before every push. Lines in `taskuary/`: vs integrate +915 / -1,545
-(net **-630**); this run's own steps (vs the plan commit `73b8c48f2`) +390 / -879; tests vs integrate +1,130 / -2,025. Merged: gap-git (both heads),
+Built: 34 commits by 12 builders in disjoint files, merged one by one; gates run before every push. Lines in `taskuary/`: vs integrate +924 / -1,623
+(net **-699**); this run's own steps (vs the plan commit `73b8c48f2`) +399 / -957; tests vs integrate +1,182 / -2,090. Merged: gap-git (both heads),
 del-no-index, del-told (both heads), del-refuse (first head; `to` order and `newest_of` resolved). NOT merged: gap-signature and gap-sign-pay (the
 signature is two designs at once - a card part he can leave off vs a fact the agent is given - and paying as a card is his question in the audit);
 del-refuse's new head (its wrapup and shellgate fixes repeat `40f763e26` and `85d0f74d8` here).
@@ -71,7 +71,7 @@ del-refuse's new head (its wrapup and shellgate fixes repeat `40f763e26` and `85
 | 2 | `ACPCoding._idle` files the prompt's return itself (`ba3318504`) | `agents.goes_on`/`NO_GOES_ON` (`f1c38a9ec`); `acpcoding._unanswered/_owed/STOPPED_ON` (`fbe7ad5e7`); the fake Stop hook |
 | 3 | stranger ask = `gate._floor`'s one card (`6516838a4`); decided once (`9cfe6cff4`); Claude's PreToolUse takes `gate.decided`/`gate.waited`, ACP's own (`364fb4d86`) | the questions-card twin; repeat `pp.decide`/`pp.answer`; `hooks.safety`, `safety_hold`, `asked_in_code`, `acp.answers`, the safety route, `tests/data/cli_safety_asks.json` |
 | 4 | gap-git's launcher; reset --hard/clean -f/branch -D run in the task's own checkout (`439d8de72`); a card keeps the whole command (`63e607763`); a failed filing frees its wait (`85d0f74d8`) | `LONE`, `walled`, `push_for`, `MOVES_FIRST` (gap-git) |
-| 5 | the report and pause note are the agent's own last words (`40f763e26`) | `report_from_transcript`, `pause_note`'s model, the `elsewhere` outcome road, the ask-ahead pool, 3 prompts; funnel's "asks to move" (`4f670f636`) |
+| 5 | the report and pause note are the agent's own last words (`40f763e26`) | `report_from_transcript`, `pause_note`'s model, the `elsewhere` outcome road, the ask-ahead pool, 3 prompts; funnel's "asks to move" (`4f670f636`); `conversation.take_back`/`chatlog.took_back`, `proposals.PAGE_LEFT`, `finish`'s dead `rep` |
 | 6 | a raise after his no is a new card, his no told once (`6feca1fc4`); a connected site says so on `browser open` (`e23379148`); typing in a post box runs (`44cf7488a`); held browser cards stay lit (`9a81dd989`); tabs live with the task (`592d13ee5`); `show` judged by the read gate (`2e9830b47`); signin: his answer stands, no self-started code-page turn, no word list, no password advice, no inbox refusal (`0acb0738b`..`c37ecdb6b`) | `his_no`, `DISMISSED`, dismissal audit writes; `card_act`, `refused_press` + 2 prompts; `left_page`, `tidy`, `put_away`; `READY_CODE`, `SAID_DONE`, `_dead_inbox` |
 **Remains, and why.** §1: no-tool one-shots, stranger look, the PTY pane and muse stay on argv; `clipool.Live`/`_run_live` serve the spare one-shots and
 look chat too, so the Assistant fast lane alone deletes nothing. §2: `turnend.stop`'s start of HIS waiting lines (a real event), the waitroom clock
@@ -83,3 +83,10 @@ streamed); `chatlog.missing` (conftest's flow check); `_unjoin` kept (deleting i
 **Needs his word.** (1) His press on a held shell step while its agent works is refused "press it again" (`verdicts` ~1047, his 11-10 ruling:
 "never races the agent in its own folder") - run or queue it? (2) A sign-up with his details is held though `private_fill` is RUN (his 11-24 ruling).
 (3) gap-signature vs del-told's signature part. (4) Drop the PreToolUse gate on ACP sessions (needs an allow-list answer).
+**Tests on the final head** (`cc0bae7b1` + this doc). Gates at every push: `tests/contract` + `test_contract_lock` green every run (1,071 passed, 1
+skipped); `test_card_invariants` + `test_presses_count_statements` 82/82, a seed or the rail count red under -n 4 load at times, each green alone; no
+bound raised, LOCK untouched. Full Python suite, -n 4: **17,962 passed, 18 failed**, 94 skipped. Green alone: `test_shell_gate` x10 and
+`test_presspolicy` x1 (shared state across workers, as on integrate), `test_core_simple_spec`[coding], `test_promise_came_from`. Red alone, all red
+on integrate before this run: `test_agent_sends_are_proposals` final-post, `test_agent_ticks` failed-act, `test_load_reads_once`, `test_ideas_triage`,
+`test_chatlog` status-with-card. Two reds the merges made were fixed (`test_reply_watch` pinned the deleted Advisor filter; `test_presspolicy` ran git
+throw-aways in temp). Website `npm test`: 2,152/2,152. Not run: browser walks/recordings, any live CLI or model.

@@ -613,9 +613,10 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       label={proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after} settled={shut} aside={aside}
       barRef={setMoves}
       tail={!shut && <>{foldMore()}
-        {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit */}
+        {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit - in the secondary ink, as a note
+            (in the link's colour it read as a link that went nowhere: the design judge, 2026-12-12) */}
         {why && String(lit || "").startsWith(`${r.ReviewId}:`) && <Typography component="span" data-tq-lit-why="" variant="body2"
-          sx={{ alignSelf: "center", color: "var(--tq-link, #55697a)", fontSize: 12.5, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
+          sx={{ alignSelf: "center", color: DIM, fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
       before={<>
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}

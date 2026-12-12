@@ -307,3 +307,13 @@
 /* ...A BADGE HUGS ITS WORDS wherever it stands: alone in a grid's cell or a block's column it stretched the card's width, a bar of tint with
    "40 people" at its end (the card gallery, 2026-12-12) */
 .tq-view-el > .tq-view-badge { align-self: flex-start; }
+/* ...WHO CAN MAKE WHICH TIMES ON A PHONE (the design judge, 2026-12-12: at 430 px the hour labels ran into one string, "10a12p2pm4pm...", the
+   counts touched, and the best time broke over three lines): every other hour said, the counts and names a size down, the best time on one line */
+@container (max-width: 520px) {
+  .tq-avl-track.axis > span:nth-child(even) { visibility: hidden; }
+  .tq-avl-seg { font-size: 10px; }
+  .tq-avl-name { max-width: 96px; font-size: 12px; }
+  .tq-avl-best { flex-wrap: wrap; row-gap: 4px; }
+  .tq-avl-best .when { font-size: 18px; white-space: nowrap; }
+  .tq-avl-best .fit b { font-size: 28px; }
+}

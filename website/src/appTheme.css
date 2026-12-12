@@ -84,7 +84,7 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 /* THE DESIGN JUDGE'S ROUND (2026-12-11), each on every card that has it:
    ...a quiet press first in its row stands its words on the card's edge, as every other line does - its text button pads them 5px in */
 [data-tq-press-row] > .MuiButton-text:first-child, [data-tq-held-row] > .MuiButton-text:first-child,
-[data-tq-press-row] > [style*="display: none"]:first-child + .MuiButton-text { margin-left: -5px; }
+[data-tq-press-row] > :is([style*="display: none"], [style*="display:none"]):first-child + .MuiButton-text { margin-left: -5px; }
 /* ...an email opened inside a bulk card's row is headed by its row (the address, the subject): its own "Email" over it said it twice */
 [data-tq-bulk-row] [data-tq-card-head]:has(> :only-child > [data-tq-review-label]:only-child) { display: none; }
 [data-tq-bulk-row] [data-tq-card-head] [data-tq-review-label] { display: none; }

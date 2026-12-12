@@ -134,6 +134,9 @@ def starting(store, tid: int, handed: bool = True) -> bool:
     """Is a start in flight on task `tid`: its turn's row reads starting, a start of this process behind it - or it waits behind the turn at work.
     Not `handed`: one a conversation coming up holds, whatever input is on its way to it besides."""
     return bool((e := (_BEHIND.get(store) or {}).get(int(tid))) and (handed or e[3]))
+def handing(store, tid: int) -> bool:
+    "Is an input handed to task `tid`'s agent (start `handed`: a press told, a mail's pass, a saved sign-in typed) still on its way to it."
+    return bool((e := (_BEHIND.get(store) or {}).get(int(tid))) and e[2])
 def start(store, tid: int, at: float = None, behind: bool = False, handed: bool = False) -> None:
     """A START IS IN FLIGHT ON TASK `tid` FROM HERE: its turn stands `starting` at the chat's foot (the owner, 2026-12-03: he pressed Trust and
     nothing said the agent was starting for about five seconds) - the row the start's hand-over takes over (chatlog._heard), begun here where

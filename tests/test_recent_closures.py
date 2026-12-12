@@ -28,7 +28,8 @@ def _closed_task(s, title, when, conv=None, sender=None, status='done', report=D
                        'FromEmail': sender, 'Subject': title, 'SentAt': when, 'TaskId': tid, 'BodyText': 'b'})
     if report: s.add_comment(tid, 'coding', 'agent', report)
     s.update_task(tid, {'Status': status}, 'owner')
-    s.cx.execute('UPDATE task SET ClosedAt=? WHERE TaskId=?', (when, tid))
+    with s.lock:          # ...as every direct write takes it: the store's own threads write on this connection too (CI, macOS, 2026-12-11)
+        s.cx.execute('UPDATE task SET ClosedAt=? WHERE TaskId=?', (when, tid)); s.cx.commit()
     return tid
 
 

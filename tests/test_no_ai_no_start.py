@@ -31,7 +31,7 @@ class NoAI(unittest.TestCase):
         if coding: self.assertIn('coding agent', why)
         t = self.s.get_task(self.tid)
         self.assertEqual((t['Kind'], t['Status']), (self.before['Kind'], self.before['Status']))
-        self.assertIsNone(server.hub_term.session_for(self.tid))
+        self.assertIsNone(server.hub_term.session_for(self.tid, self.s))       # ...this store's task 1: ids are a store's own
 
     def test_start_and_send_to_agent(self): self.refused(self.c.post(f'/api/tasks/{self.tid}/dispatch', json={'kind': 'coding'}))
     def test_run_another_agent(self): self.refused(self.c.post(f'/api/tasks/{self.tid}/dispatch', json={'kind': 'coding', 'fresh': True}))
@@ -40,7 +40,7 @@ class NoAI(unittest.TestCase):
     def test_the_assistant_and_phone_start(self):
         with self.assertRaises(HTTPException) as e: server.dispatch_task(self.tid, server.DispatchBody(kind='coding'), BackgroundTasks())
         self.assertIn('No AI is connected', e.exception.detail)
-        self.assertIsNone(server.hub_term.session_for(self.tid))
+        self.assertIsNone(server.hub_term.session_for(self.tid, self.s))       # ...this store's task 1: ids are a store's own
 
     def test_a_message_is_not_turned_into_a_half_started_task(self):
         mid = self.s.add_message({'external_id': 'm1', 'channel': 'email', 'from_email': 'gail@northwind.example', 'from_name': 'Gail Moreno',

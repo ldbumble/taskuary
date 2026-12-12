@@ -269,6 +269,10 @@ class Machine:
             if (d := getattr(presswait, name, None)) is not None:
                 with presswait._LOCK: d.clear()
         for t in [t for t in list(terminal.SESSIONS.values()) if getattr(t, 'task_id', None) == self.tid]: terminal.SESSIONS.pop(t.sid, None); t.alive = False
+        # ...and the starts it stood behind went with it (test_road_conformance's restart): one still on its way as the process died - a slow
+        # runner's hand-over of a press - never comes back up (CI, macOS, 2026-12-11: I3 read "working" over the card after a restart)
+        from taskuary import turnend
+        turnend._BEHIND.pop(self.s, None)
         general.IDLED.clear(); acpcoding.IDLED.clear(); getattr(general, 'answered', lambda *a, **k: None)(self.tid, every=True)
         self.held, self.behind, self.r.cur = None, [], None
         cardrow.reboot(self.s); bulkcard.cut(self.s); getattr(general, 'keep_cut_turns', lambda s: None)(self.s)      # ...startup: older waits gone, a run it cut stopped
@@ -407,6 +411,42 @@ def test_a_card_no_call_raised_has_its_row_and_the_header_its_card_with_the_work
     assert cardrow.row(s, tid, two) and cardrow.waiting(s, tid)['Key'] == f'r:{one}' and lit() == [one], 'the second is kept behind the first: it has its row, and is not drawn'
     s.decide_review(one, 'rejected', None, 'owner')
     assert cardrow.waiting(s, tid)['Key'] == f'r:{two}' and lit() == [two], 'the write that settles the first brings the second to the foot'
+
+
+
+def test_a_start_in_flight_never_reads_working_over_a_card_that_waits(monkeypatch):
+    """I3, seeds 30 and 48 on CI (macOS, 2026-12-11): his line's start was still in flight as the app restarted over a waiting card, and the
+    header read "agent working" while the chat drew the card lit - a start in flight outranked his card. One of needs-him / done / working, from
+    facts (contract 6): a card that waits is needs-him, whatever is starting beside it. Read by states: the start is put in flight by hand."""
+    from taskuary import general, turnend
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    monkeypatch.setattr(chatlog, '_queue', lambda *a, **k: None)
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'draft_reply', 'Channel': 'email', 'Origin': 'triage', 'DraftText': 'Hi Erin - Tuesday works. Alex'})
+    turnend.start(s, tid)
+    try:
+        assert general.starting(s, tid) and cardrow.waiting(s, tid)['Key'] == f'r:{rid}'
+        h = taskstate.status(s, s.get_task(tid))
+        assert h['on_you'] and not h['working'], f"a start in flight read {h['key']} over the card that waits"
+        assert not taskstate.working(s, tid)
+        s.decide_review(rid, 'rejected', None, 'owner')
+        assert taskstate.status(s, s.get_task(tid))['working'], 'with no card waiting, the start in flight is the task at work'
+    finally: turnend.unstart(s, tid)
+
+
+
+def test_a_start_on_its_way_as_the_process_dies_is_gone_after_the_restart(tmp_path, monkeypatch):
+    """The machine's restart is a real one (seeds 9, 20, 48, 50 on macOS, 2026-12-11): a hand-over of his press still on its way to the agent as
+    the process died stood on after the machine's restart, and the header read "working" over the card that waited - what no restarted process
+    holds. Its timing set by hand: the hand-over is put in flight, then the process restarts."""
+    from taskuary import turnend
+    with W.world(tmp_path, monkeypatch) as r:
+        m = Machine(r, monkeypatch, 0)
+        m.letter(); m.sync()
+        assert m.lit(), 'a card waits'
+        turnend.start(m.s, m.tid, handed=True)                                  # ...a press's hand-over, on its way as the process dies
+        m.restart(press=False); m.sync(); m.check()
+        assert not turnend.starting(m.s, m.tid) and not m.bad, m.bad
 
 
 def test_a_card_is_placed_by_the_lines_one_unit_rule_where_it_is_raised(monkeypatch):

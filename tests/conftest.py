@@ -141,6 +141,11 @@ def _the_home_config_ends_with_its_file(request):
         else: _cfg.write_bytes(had)
 
 
+# ...the threads a session is opened on (ingest._spawn, server's new_task and Continue, general's line, follow-up, delivery and setup starts,
+# blackboard's queued and owed starts), by the names they are started under
+STARTS = ('spawn-', 'new-task-', 'continue-', 'line-', 'follow-up-', 'deliver-', 'told-', 'setup-start-', 'queued-start-', 'owed-')
+
+
 @pytest.fixture(autouse=True)
 def _sessions_and_browser_watchers_end_with_their_test():
     """A session a test put in terminal.SESSIONS, and a browser's window follower or clock it started (browserview.start, ended by close()),
@@ -150,9 +155,11 @@ def _sessions_and_browser_watchers_end_with_their_test():
     term = _sys.modules.get('taskuary.terminal')
     had, threads = set(term.SESSIONS) if term else set(), set(threading.enumerate())
     yield
-    # ...and a start the test set going on its own thread (ingest._spawn) is let finish first, or it files its session into the next test
+    # ...and a start the test set going on its own thread (ingest._spawn) is let finish first, or it files its session into the next test -
+    # every road that opens a session on a thread of its own (CI, Windows, 2026-12-11: a session of an earlier test's task 1 was filed after
+    # its teardown and stood in every later test's registry, a live session for test_no_ai_no_start's task 1)
     end = time.monotonic() + 5
-    for t in [t for t in threading.enumerate() if t not in threads and t.name.startswith('spawn-')]: t.join(max(0, end - time.monotonic()))
+    for t in [t for t in threading.enumerate() if t not in threads and t.name.startswith(STARTS)]: t.join(max(0, end - time.monotonic()))
     if (term := _sys.modules.get('taskuary.terminal')) is not None:
         for k in set(term.SESSIONS) - had: term.SESSIONS.pop(k, None)
     if (bv := _sys.modules.get('taskuary.browserview')) is not None:

@@ -37,7 +37,11 @@ const newest = () => page.evaluate(() => window.__tqFrames.at(-1));
 // the page loaded afresh; `home`: ...and where that brings back the task he was on, the Assistant's new chat - the home
 const load = async () => { if (page.url().startsWith(h.ui)) { await page.evaluate(() => history.replaceState(null, "", "/")); await page.reload({ waitUntil: "domcontentloaded" }); } else await page.goto(h.ui, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-tq-tid]", { timeout: 60000 }); await quiet(1000); };
-const home = async () => { await load(); if (await page.$("[data-tq-task-page]")) { await page.click("[data-tq-new-chat], [data-tq-new-chat-head]"); await page.waitForSelector("[data-tq-task-page]", { hidden: true }); await quiet(); } };
+// ...its New chat over: the box is shut while the server swaps the chat (AssistantView `resetting`), and words typed into it then go nowhere
+const home = async () => { await load(); if (await page.$("[data-tq-task-page]")) {
+  const swapped = page.waitForResponse((r) => /\/api\/assistant\/dock\/new$/.test(new URL(r.url()).pathname), { timeout: 60000 });
+  await page.click("[data-tq-new-chat], [data-tq-new-chat-head]"); await page.waitForSelector("[data-tq-task-page]", { hidden: true });
+  await swapped; await page.waitForSelector("textarea[disabled]", { hidden: true, timeout: 60000 }); await quiet(); } };
 // a task opened by the runner, then left standing as his screen: one frame of it his, whatever the scene does next
 const open = async (tid, wait = 8000) => { await cam(1); await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid); await page.waitForSelector(CHAT(tid), { timeout: wait }); await quiet();
   await cam(0); await page.waitForFunction((t) => { const f = window.__tqFrames.at(-1); return f && f.task === t && !f.cam; }, { timeout: 5000 }, tid).catch(() => {}); };
@@ -104,6 +108,8 @@ const SCENES = {
   async links(ctx, run) {
     run.links = [];
     const ask = Object.keys(JSON.parse(await readFile(process.env.TASKUARY_DEMO_ANSWERS || new URL("demo_answers.json", import.meta.url), "utf8"))).find((k) => /^open TQ-\d+$/.test(k)), tid = +ask.slice(8);
+    // ...from a New chat whose swap the server answers a beat late, as a busy runner's does (CI, 2026-12-11): the ask typed before it ends was lost
+    hold(/\/api\/assistant\/dock\/new$/, 2000);
     await home(); await page.type("textarea", ask); await page.keyboard.press("Enter");
     await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 15000 }).then(() => quiet(), () => 0);
     // ...the Assistant's answer opens that task itself: the link is clicked from another task's page, where it still stands in the answer

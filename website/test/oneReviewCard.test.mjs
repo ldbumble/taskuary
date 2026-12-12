@@ -370,3 +370,15 @@ test("a settled email's draft box draws no empty line under it - the card is the
   const box = went.slice(went.indexOf("data-tq-draft-box"));
   assert.doesNotMatch(box.slice(0, box.indexOf("data-tq-reply-files")), /<p class="[^"]*MuiTypography[^"]*"[^>]*><\/p>/, "no empty line under the box");
 });
+
+// ...AND A STEP ON A PAGE KEEPS ITS WORDS ONCE SETTLED (the card gallery's size check, 2026-12-12: dismissed, its line of what to do was taken
+// away and the card shrank 149 -> 115 px): the same words, faded, nothing in them to press
+test("a step on a page, dismissed, keeps its line of what to do where it stood - plain words, no link to press", async () => {
+  const { card } = await P, step = { action: "page_step", what: "Sign in to the vendor portal", site: "portal.vendor.example" };
+  const row = (more) => ({ ReviewId: 61, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify(step), CreatedAt: "2026-12-06 09:00:00", ...more });
+  const waiting = card(row()), gone = card(row({ Status: "rejected", DecidedBy: "owner", DecidedAt: "2026-12-06 09:05:00" }));
+  assert.match(waiting, /data-tq-page-line="(open|closed)"/);
+  assert.match(gone, /data-tq-page-line="settled"/, "its line stays");
+  const line = gone.slice(gone.indexOf('data-tq-page-line="settled"'));
+  assert.doesNotMatch(line.slice(0, line.indexOf("</span></span>")), /<a |role="button"|tabindex="0"/, "nothing in it to press");
+});

@@ -339,15 +339,17 @@ const tinted = (text, xs) => {
 // ...EACH CHOICE A ROW TO PRESS (docs/CARD-DESIGN.md rule 6): the card's ink on its surface, a hairline round it, 36px tall - under the pointer
 // its edge the accent. Picked, the accent fills it. SETTLED, every row greyed where it stood and the one he took still read: the ink on the
 // inset, its ✓ in the done green - greyed alike, nobody could tell what he had answered (the card gallery, 2026-12-11)
+const LINK = "var(--tq-link, #55697a)";
 const PICK_ROW = { textTransform: "none", justifyContent: "flex-start", alignItems: "baseline", textAlign: "left", gap: 0.75, minHeight: 36, px: 1.5, py: 0.75,
   fontSize: 13, fontWeight: 500, lineHeight: 1.45, borderRadius: "8px", transition: "background-color 120ms ease, border-color 120ms ease",
   "& [data-tq-pick-n]": { opacity: 1, color: FAINT } };
 const PICK_OPEN = { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "transparent",
-  "&:hover": { borderColor: ACCENT, bgcolor: "var(--tq-inset, #f3f0eb)" } };
+  "&:hover": { borderColor: LINK, bgcolor: "var(--tq-inset, #f3f0eb)" } };
+// ...the accent as the theme draws it (light and dark): the slate itself all but vanished on the dark card
 // ...PICKED WHILE IT WAITS IS A CHOICE, NEVER A SECOND PRESS (rule 5: one filled button a card): the slate tint, the accent edge, its ✓ - a
 // version picked stood filled beside the filled Send, two presses the eye could not tell apart (the card gallery, 2026-12-11)
-const PICK_ON = { color: INK, borderColor: ACCENT, bgcolor: "var(--tq-tint-slate, #e4e9ee)", boxShadow: `inset 0 0 0 1px ${ACCENT}`,
-  "&:hover": { bgcolor: "var(--tq-tint-slate, #e4e9ee)", borderColor: ACCENT }, "& [data-tq-pick-took]": { color: ACCENT, fontWeight: 600 } };
+const PICK_ON = { color: INK, borderColor: LINK, bgcolor: "var(--tq-tint-slate, #e4e9ee)", boxShadow: `inset 0 0 0 1px ${LINK}`,
+  "&:hover": { bgcolor: "var(--tq-tint-slate, #e4e9ee)", borderColor: LINK }, "& [data-tq-pick-took]": { color: LINK, fontWeight: 600 } };
 // ...the ones not taken a step further back than the muted ink (a disabled control's contrast is exempt, WCAG 1.4.3): at the muted ink alone they
 // stood near the one taken, and the answer did not stand out (the card gallery, 2026-12-12)
 const PICK_LEFT = { "&.Mui-disabled": { color: FAINT, borderColor: BORDER, bgcolor: "transparent", opacity: 0.6 } };

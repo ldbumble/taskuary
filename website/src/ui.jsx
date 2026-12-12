@@ -1442,7 +1442,7 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
   return (
     // ...ITS ADDRESSES WHOLE, CHANGE BESIDE THEM (the design judge, 2026-12-11: at phone width Change fell to a line of its own under the address;
     // cut with "…", a second recipient was hidden - an email card never hides who it goes to): the addresses wrap in their own column
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, flexWrap: open || needs || err ? "wrap" : "nowrap", minWidth: 0 }}>
+    <Box sx={{ display: "flex", alignItems: open ? "center" : "baseline", gap: 0.8, mb: 0.75, flexWrap: open || needs || err ? "wrap" : "nowrap", minWidth: 0 }}>
       <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>To</Typography>
       {open ? (
         <ContactPicker people={people} value={text} onChange={setText} onPick={save} autoFocus
@@ -1453,14 +1453,16 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
         <Typography {...(disabled ? {} : pressable(() => { setText(""); setOpen(true); }))} variant="body2" data-tq-to-change
           sx={{ ...FOCUS_RING, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
       ) : (
-        <>
-          <Typography variant="body2" sx={{ color: disabled ? DIM : INK, fontWeight: 600, minWidth: 0, flexShrink: 1, overflowWrap: "anywhere" }}>{to ? breakable(to) : "nobody yet"}</Typography>
+        // ...THE ADDRESSES AND THEIR CHANGE ONE RUN OF WORDS in the value's column: Change follows the last address where it ends, never pushed to the
+        // card's far edge by an address that wrapped (the design judge, 2026-12-12)
+        <Box sx={{ minWidth: 0, flex: "0 1 auto" }}>
+          <Typography variant="body2" component="span" sx={{ color: disabled ? DIM : INK, fontWeight: 600, overflowWrap: "anywhere", mr: 0.75 }}>{to ? breakable(to) : "nobody yet"}</Typography>
           {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21). Greyed, never
               taken away, once it cannot change (a settled card keeps every option): taken away, the row's line moved and the card with it */}
           <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change
             sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, flexShrink: 0, whiteSpace: "nowrap", ...(disabled ? { color: FAINT, cursor: "default" }
-              : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>Change</Typography>
-        </>
+              : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }), display: "inline-block" }}>Change</Typography>
+        </Box>
       )}
       {!!err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
       {needs && !err && open && <Typography variant="caption" data-tq-to-needed="" sx={{ color: "var(--tq-warning, #6b4a1f)" }}>
@@ -1486,8 +1488,11 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
     setText(""); setErr(""); setOpen(false);
   };
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, flexWrap: "wrap", minWidth: 0 }}>
+    // ...ITS PEOPLE AND ITS ADD WRAP IN THEIR OWN COLUMN, the label's beside them (the design judge, 2026-12-12: at phone width "Add another" fell
+    // to the card's left edge, under the label)
+    <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.8, mb: 0.75, minWidth: 0 }}>
       <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>{name}</Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, flexWrap: "wrap", flex: 1, minWidth: 0 }}>
       {(cc || []).map((a) => (
         <Box key={a} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, px: 0.8, py: 0.15,
           borderRadius: 99, bgcolor: "var(--tq-inset, #eef1ec)", border: "1px solid var(--tq-border, #d9e0d6)" }}>
@@ -1509,6 +1514,7 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
         </Typography>
       )}
       {!!err && open && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
+      </Box>
     </Box>
   );
 };

@@ -252,7 +252,7 @@ function Answer({ id, asked, options, pickOf = (o) => ({ value: o }), one }) {
   return <div className="tq-view-answer" data-tq-view-answer={id}>
     {/* ...a choice's options one a row, numbered, as every card's choices are (Artifact Picks; the owner, 2026-11-30: "layout options 1. 2. 3 in
         row after row") - a view's own buttons stay a row of buttons */}
-    <div className="tq-view-buttons" {...(one ? {} : { "data-tq-picks-rows": "", style: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 4 } })}>
+    <div className="tq-view-buttons" {...(one ? {} : { "data-tq-picks-rows": "", style: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8 } })}>
       {options.map((o, i) => <Button key={o} size="small" variant={mine(o) ? "contained" : "outlined"} disableElevation fullWidth={!one}
       className="tq-view-button" data-tq-view-pick={o} disabled={!answer || picked != null || !!going} aria-pressed={mine(o)}
       title={!answer ? "Answer in the chat - this view is not on a task" : undefined} startIcon={mine(o) ? <PickedIcon /> : undefined}

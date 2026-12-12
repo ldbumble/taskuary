@@ -356,7 +356,7 @@ const PICK_LEFT = { "&.Mui-disabled": { color: FAINT, borderColor: BORDER, bgcol
 const PICK_TOOK = { "&.Mui-disabled": { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "var(--tq-tint-slate, #e4e9ee)" },
   "& [data-tq-pick-took]": { color: "var(--tq-ok, #3d7a4f)", fontWeight: 600 } };
 export const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
-  <Box component="ol" role="group" aria-label={label} data-tq-picks-rows="" sx={{ listStyle: "none", m: 0, p: 0, mb: 0.5, display: "flex", flexDirection: "column", gap: 0.5 }}>
+  <Box component="ol" role="group" aria-label={label} data-tq-picks-rows="" sx={{ listStyle: "none", m: 0, p: 0, mb: 0.5, display: "flex", flexDirection: "column", gap: 1 }}>
     {choices.map((c, i) => { const on = c.on ?? value === c.value;
       return <Box component="li" key={String(c.value)} sx={{ m: 0 }}>
         <Button size="small" disableElevation fullWidth variant="outlined" aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}

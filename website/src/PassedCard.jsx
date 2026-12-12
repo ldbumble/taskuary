@@ -28,9 +28,17 @@ const PRESS_LINE = `${12.5 * 1.75}px`;
 // round, 2026-11-12, found a greyed <button> on every settled card: nothing to press, yet a stop for the Tab key and "button, dimmed" to a
 // screen reader): the same look, said as the card's status. ONE mark for every card that was pressed
 // ...one HANDED to its agent is not done yet: never green, never ticked, until the post is up (the owner, 2026-12-09)
-export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed), open = pressed === "handed"; return (
+// ...A MARK IS ITS WORD (docs/CARD-DESIGN.md rule 9; the design judge, 2026-12-12: "✓ Sent - not yet seen on the site; the agent is checking it
+// went" filled the green mark, cut at its edge, a sentence where every other card has a word): the word in the mark, what follows its " - "
+// beside it in the secondary ink, whole in its title. A set-aside's reason stays its mark whole (its words are the mark: cardBox)
+export const PressedButton = ({ pressed, label = "" }) => { const i = String(label).indexOf(" - ");
+  if (i > 0 && i <= 24 && pressed !== "aside") return <><Mark pressed={pressed} label={label.slice(0, i)} title={label} />
+    <Box component="span" data-tq-mark-more="" title={label} sx={{ flex: "1 1 0", minWidth: 0, fontSize: 12, color: DIM, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      {label.slice(i + 3)}</Box></>;
+  return <Mark pressed={pressed} label={label} />; };
+const Mark = ({ pressed, label = "", title = label }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed), open = pressed === "handed"; return (
   // ...one line, never past its card: a long result ("Sent - not yet seen on the site; ...") ends in "…", whole in its title
-  <Box component="span" role="status" data-tq-pressed={pressed} title={label || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
+  <Box component="span" role="status" data-tq-pressed={pressed} title={title || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
     px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no || open ? { color: open ? INK : DIM, bgcolor: "var(--tq-tint-neutral, #efece6)" } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {label || (pressed === "failed" ? "✗ Failed" : no ? "✗ Dismissed" : "✓ Approved")}</Box>); };
 

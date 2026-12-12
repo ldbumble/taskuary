@@ -46,6 +46,7 @@ I read these sources for this standard on 2026-12-11:
    - One accent (slate) for the one filled press, links, focus and a picked choice.
    - Oxblood only for a failure.
    - Green only for a thing that went (the ✓ mark).
+   - Amber (`--tq-warning`) only for a flag to check before the press (an address guessed).
 
    A lead line is never green. A no is never red. Text is at least 4.5:1 against its surface.
 5. **One filled button per card.**
@@ -124,6 +125,7 @@ These tokens already exist. Use them; never add a raw hex code to a card.
 | `ACCENT` / `--tq-link` | the one press, links, focus ring, a picked option |
 | `ALERT_INK` `--tq-danger` | failure text, a red no |
 | `--tq-ok` | the done tick |
+| `--tq-warning` | a flag to check before pressing (an address guessed), never a failure |
 | `--tq-inset` | a code block, a picked file row, hover |
 | `--tq-frame-bg` | the card's surface |
 

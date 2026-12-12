@@ -1454,7 +1454,7 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
           sx={{ ...FOCUS_RING, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
       ) : (
         <>
-          <Typography variant="body2" sx={{ color: INK, fontWeight: 600, minWidth: 0, flexShrink: 1, overflowWrap: "anywhere" }}>{to ? breakable(to) : "nobody yet"}</Typography>
+          <Typography variant="body2" sx={{ color: disabled ? DIM : INK, fontWeight: 600, minWidth: 0, flexShrink: 1, overflowWrap: "anywhere" }}>{to ? breakable(to) : "nobody yet"}</Typography>
           {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21). Greyed, never
               taken away, once it cannot change (a settled card keeps every option): taken away, the row's line moved and the card with it */}
           <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change

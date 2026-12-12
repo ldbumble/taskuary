@@ -83,9 +83,10 @@ const MarkRoom = ({ failed = "" }) => <Box data-tq-mark-room="" sx={{ display: "
 // 2026-12-03: a card keeps its size through every failure - the rule check, 2026-12-06: a reason drawn as a row of its own grew a card 164 -> 264
 // px): one line beside the presses that are the way on, ended "…" where it is longer than the room, and its whole reason a click away (Why)
 // ...`text`: what failed, or {text, tone: "info"} - what stands for now (a close-out's checks, a delivery not yet confirmed), said in the same place
+const stillGoing = (t) => /^Still going - what comes of it shows on its card\./.test(String(t || ""));
 export function FailLine({ text: said }) {
   // ...a press still at work when its answer was due (press.STILL, the app's own words) is a state, never a failure: said in the secondary ink
-  const text = typeof said === "string" ? said : said?.text || "", info = said?.tone === "info" || /^Still going - what comes of it shows on its card\./.test(text), ink = info ? DIM : ALERT_INK, el = useRef(null), [cut, setCut] = useState(false), [at, setAt] = useState(null);
+  const text = typeof said === "string" ? said : said?.text || "", info = said?.tone === "info" || stillGoing(text), ink = info ? DIM : ALERT_INK, el = useRef(null), [cut, setCut] = useState(false), [at, setAt] = useState(null);
   useLayout(() => { const e = el.current; if (!e) return undefined;
     const fit = () => setCut(e.scrollWidth > e.clientWidth + 1), ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     fit(); ro?.observe(e); return () => ro?.disconnect(); }, [text]);
@@ -244,7 +245,12 @@ function Press({ v, lit, anyLit }) {
 }
 
 // ...what the press did, where its buttons stood: the press it took, drawn pressed, and where it went - one mark for every card (PressedButton)
-const After = ({ a, press = [], failed = "" }) => (
+// ...A MARK IS ITS WORD (docs/CARD-DESIGN.md rule 9): a result said as a sentence ("✓ Sent - not yet seen on the site; the agent is checking it
+// went") is its word in the mark and the rest on the line beside it, in the secondary ink - a sentence in the green mark read as a banner, cut
+// off at the card's edge (the design judge, 2026-12-12)
+const markOf = (a) => { const l = String(a.label || ""), i = l.indexOf(" - ");
+  return i > 0 && i <= 24 && !a.working ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), a.line].filter(Boolean).join(" · ") } : a; };
+const After = ({ a: given, press = [], failed = "", a = markOf(given) }) => (
   <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, minWidth: 0, flexWrap: press.length ? "wrap" : "nowrap" }}>
     <KeptPresses press={press} took={tookOf(press, a.working ? "approved" : a.mark || "approved")} />
     {a.working ? <Typography role="status" component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: DIM }}>
@@ -256,7 +262,9 @@ const After = ({ a, press = [], failed = "" }) => (
       sx={{ fontSize: 12, color: DIM, flex: "1 1 0", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
       {a.line}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>
         {a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>}
-    <FailLine text={failed} />
+    {/* ...and once its result is said ("✓ Posted"), a press that was still going when its answer was due has come to that result: saying both,
+        the card read "✓ Posted" beside "Still going…" (the design judge, 2026-12-12) */}
+    <FailLine text={!a.working && stillGoing(failed) ? "" : failed} />
   </Box>
 );
 

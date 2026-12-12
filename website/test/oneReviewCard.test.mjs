@@ -361,3 +361,12 @@ test("a card's sticky head owns the gap under its title: what scrolls under it n
   const { readFileSync } = await import("node:fs"), css = readFileSync(new URL("../src/appTheme.css", import.meta.url), "utf8");
   assert.match(css.match(/\[data-tq-card-head\], \[data-tq-line-head\] \{([^}]*)\}/)[1], /background:\s*var\(--tq-frame-bg\)/);
 });
+
+// THE CARD GALLERY'S SIZE CHECK, 2026-12-12: a settled card marks every field `over: true`, and the draft box drew that `true` as an empty line
+// under itself - every email grew 2 px at its press. Settled, the box draws no line of its own; words past a count are still said
+test("a settled email's draft box draws no empty line under it - the card is the height it waited at", async () => {
+  const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans" };
+  const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
+  const box = went.slice(went.indexOf("data-tq-draft-box"));
+  assert.doesNotMatch(box.slice(0, box.indexOf("data-tq-reply-files")), /<p class="[^"]*MuiTypography[^"]*"[^>]*><\/p>/, "no empty line under the box");
+});

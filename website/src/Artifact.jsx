@@ -348,7 +348,9 @@ const PICK_OPEN = { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)",
 // version picked stood filled beside the filled Send, two presses the eye could not tell apart (the card gallery, 2026-12-11)
 const PICK_ON = { color: INK, borderColor: ACCENT, bgcolor: "var(--tq-tint-slate, #e4e9ee)", boxShadow: `inset 0 0 0 1px ${ACCENT}`,
   "&:hover": { bgcolor: "var(--tq-tint-slate, #e4e9ee)", borderColor: ACCENT }, "& [data-tq-pick-took]": { color: ACCENT, fontWeight: 600 } };
-const PICK_LEFT = { "&.Mui-disabled": { color: FAINT, borderColor: BORDER, bgcolor: "transparent" } };
+// ...the ones not taken a step further back than the muted ink (a disabled control's contrast is exempt, WCAG 1.4.3): at the muted ink alone they
+// stood near the one taken, and the answer did not stand out (the card gallery, 2026-12-12)
+const PICK_LEFT = { "&.Mui-disabled": { color: FAINT, borderColor: BORDER, bgcolor: "transparent", opacity: 0.6 } };
 const PICK_TOOK = { "&.Mui-disabled": { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "var(--tq-tint-slate, #e4e9ee)" },
   "& [data-tq-pick-took]": { color: "var(--tq-ok, #3d7a4f)", fontWeight: 600 } };
 export const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (

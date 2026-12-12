@@ -16,9 +16,10 @@ def cropped(path: Path) -> Image.Image:
     w, h = im.size
     # ...a wide shot's chat column (its rail and its box at the foot are not the card); a narrow one whole
     if w > 900:
-        im = im.crop((60, 90, min(w, 760), h - 110))
-    # ...and down to what is drawn in it: the chat's own paper is the colour at its top-left corner
-    bg = Image.new("RGB", im.size, im.getpixel((2, 2)))
+        im = im.crop((66, 96, min(w, 760), h - 110))   # ...inside the chat panel's own edge, which would hold the crop open
+    # ...and down to what is drawn in it: the chat's own paper is the colour most of the shot is
+    paper = max(im.resize((max(1, im.size[0] // 8), max(1, im.size[1] // 8))).getcolors(1 << 16), key=lambda c: c[0])[1]
+    bg = Image.new("RGB", im.size, paper)
     box = ImageChops.difference(im, bg).convert("L").point(lambda v: 255 if v > 12 else 0).getbbox()
     if box:
         im = im.crop((max(0, box[0] - BG_PAD), max(0, box[1] - BG_PAD), min(im.size[0], box[2] + BG_PAD), min(im.size[1], box[3] + BG_PAD)))

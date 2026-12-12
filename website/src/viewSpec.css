@@ -287,7 +287,7 @@
   line-height: 1.45; border-radius: 8px; color: var(--d-ink); border-color: var(--tq-border-strong, #cfc8bd); background: transparent;
   transition: background-color 120ms ease, border-color 120ms ease; }
 .tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined:hover { border-color: var(--d-s1); background: var(--tq-inset, #f3f0eb); }
-.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined.Mui-disabled { color: var(--d-muted); border-color: var(--d-border); }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined.Mui-disabled { color: var(--d-muted); border-color: var(--d-border); opacity: .6; }
 .tq-view-answer [data-tq-picks-rows] > .tq-view-button > span[aria-hidden] { color: var(--d-muted); opacity: 1 !important; }
 .tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-contained { min-height: 36px; padding: 6px 12px; font-size: 13px; font-weight: 500; border-radius: 8px; }
 .tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-contained > span[aria-hidden] { color: inherit; }

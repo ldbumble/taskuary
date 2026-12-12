@@ -379,14 +379,16 @@ export const Ask = ({ f }) => {
     return { get, sub: () => () => {}, set: (w) => at.current.onChange(withWords({ other: at.current.other || "" }, typeof w === "function" ? w(get()) : w)) }; }, []);
   return <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
-      {f.label}</Typography>
+      {f.label}
+      {/* ...UNANSWERED, SAID ON ITS QUESTION'S LINE, never a row of its own (the card gallery's size check, 2026-12-12: while a pick was pressed the
+          card read its answer back a beat later, and "No answer" stood as a row for that beat - the card grew 22 px and shrank again) */}
+      {!f.editable && !f.said && !f.value && choices.length > 0 && <Typography component="span" data-tq-ask-answer="" sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1 }}>No answer</Typography>}</Typography>
     {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,
         the one he picked marked; his own words under their choice; a question with no choices, his answer */}
     {!f.editable ? <>
       {choices.length > 0 && <Box data-tq-ask-kept="" aria-disabled="true"><Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice" disabled onPick={() => {}} /></Box>}
       {!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {own ? otherWords(q, f.value) : f.value}</Typography>}
-      {!f.said && !f.value && choices.length > 0 && <Typography data-tq-ask-answer="" sx={{ fontSize: 12, lineHeight: 1.5, color: FAINT }}>No answer</Typography>}
       {/* ...a question with no choices keeps the line its hint stood on: answered by his line, said so; passed by, said so - never a row gone */}
       {!choices.length && (f.said || !f.value) && <Typography data-tq-ask-box-hint="" sx={BOX_HINT}>{f.said ? "Your answer is your message below" : "No answer"}</Typography>}
       {f.file && <AttachDoor on={false} />}</>

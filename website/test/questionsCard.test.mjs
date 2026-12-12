@@ -226,3 +226,11 @@ test("a question that needs a file offers the attach door on its card, and only 
   const done = waiting(r([{ question: "Which export should I read?", choices: [], file: true }], { Status: "approved", FinalText: JSON.stringify({ action: "questions", result: { answers: [{ answer: "ledger.csv" }] } }) }));
   assert.match(done, /data-tq-ask-attach=""[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-tq-ask-attach=""/, "settled: greyed where it stood");
 });
+
+// ...AN UNANSWERED QUESTION SAYS SO ON ITS OWN LINE (the card gallery's size check, 2026-12-12: while a pick was pressed its answer was read back
+// a beat later, and "No answer" stood as a row of its own for that beat - the card grew 22 px and shrank again)
+test("a settled question with no answer says so inside its question's line, never as a row under it", async () => {
+  const { settled } = await page(), html = settled(pressed);
+  const q = [...html.matchAll(/<div[^>]*data-tq-ask-question=""[^>]*>[\s\S]*?<\/div>/g)].map((m) => m[0]);
+  assert.ok(q.some((d) => /data-tq-ask-answer=""[^>]*>No answer</.test(d)), "No answer on the question's line");
+});

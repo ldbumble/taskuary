@@ -98,3 +98,7 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
    2.7-3.9:1 on it - inside a card, the muted inks a step lighter (4.7:1 on the dark frame) */
 html[data-theme="dark"] .tq-turn-frame { --tq-muted: #bdb7aa; }
 html[data-theme="dark"] .tq-dash.tq-view.tq-turn-frame { --d-muted: #bdb7aa; }
+/* ...EVERY PRESS ON A CARD SHOWS WHERE THE KEYBOARD IS (docs/CARD-DESIGN.md rule 10; WCAG 2.4.7/2.4.13): a Material button's own focus was its
+   ripple's faint pulse - the card's 2px accent ring instead, outside the button, on keyboard focus only */
+.tq-turn-frame .MuiButtonBase-root.Mui-focusVisible { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
+.tq-turn-frame .MuiButtonBase-root.Mui-focusVisible .MuiTouchRipple-root { display: none; }

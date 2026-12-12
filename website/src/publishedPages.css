@@ -27,7 +27,9 @@
 /* ...and its cells wrap at words inside the chat too (round 3, 2026-11-22: the chat's own `overflow-wrap: anywhere` for its tables reached the
    preview, every cell shrank to one letter a line and the last columns stood cut off) */
 .tq-aui-agent-body .tq-published-table th, .tq-aui-agent-body .tq-published-table td { overflow-wrap: break-word; word-break: normal; }
-.tq-published-table th { position: sticky; top: 0; background: var(--tq-panel, #faf8f4); color: var(--tq-secondary, #4d514b); font-weight: 600; }
+/* ...its head as every table a card draws sets it (docs/CARD-DESIGN.md rule 3; the design judge, 2026-12-12: a sheet's head stood semibold ink on a
+   tint, a view's muted on the card): the muted ink at 500 on the card's own surface, a rule under it */
+.tq-published-table th { position: sticky; top: 0; background: var(--tq-frame-bg, #fff); color: var(--tq-muted, #6e685f); font-weight: 500; box-shadow: inset 0 -1px 0 var(--tq-border, #e3ddd2); }
 .tq-aui-agent-body .tq-published { margin: 8px 0 2px; }
 /* a file the agent made for the task (taskOutputs.js): a workbook's sheets as tabs over the table, plain text as itself */
 .tq-published-file { cursor: default; }

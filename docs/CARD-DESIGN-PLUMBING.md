@@ -45,3 +45,20 @@ The card design pass (docs/CARD-DESIGN.md) changed presentation only. The items 
    - At phone width a wide picture is narrower than its held box and stands with bands above and below it.
    - With `dims` on the row (the task's listing has them: `outputs.row`), the picture could be drawn at its own ratio, held from the first frame by its `width` and `height` attributes, with no band.
    - It is not done here because that needs the listing passed down to `ReviewDecision`'s picture field.
+
+9. **An act's note and a lead line are two looks for one thing.**
+   - Most cards draw the agent's note as `CardWhy`: italic, with a rule beside it.
+   - Proposals pass `why=""` (`ReviewDecision.jsx`, `why={proposal ? "" : cardWhy(r)}`), so a settings card's note ("He asked") stands as a plain lead line instead.
+   - Drawing every proposal's own `why` through `CardWhy` would give every card one voice.
+   - It is not done here because a proposal's lead is also its title's line on some kinds (`proposal.lead`), and splitting the two is a change to what `reviewProposal.present` returns.
+
+10. **The result line beside a mark is one line, cut with an ellipsis.**
+    - Where a sent email names its recipients ("to ray.colton@…, copying gail.moreno@nort…") or a link, the line is cut mid-address at the card's edge (whole in its title).
+    - It is one line by design, so the card keeps its size at the press.
+    - A shorter sentence from the server ("Sent to 2 people") with the addresses a click away would never need the cut. That is a change to `card.py`'s result words.
+
+11. **Checks inherited from the merged `card-width-pane-v2`.**
+    - Two of the CI `rule-checks` rows fail on `card-width-pane-v2` alone, and so here once it is merged:
+      - `cards.keeps_its_size`: a card first drawn beside the browser pane is 368px wide and goes to 606px when the pane closes.
+      - `scene.browser`: `[data-tq-browser-edge]` is not found.
+    - Both pass on `next-0501`. They are that branch's to fix (its agent is rebuilding it), not this pass's.

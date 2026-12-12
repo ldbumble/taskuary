@@ -93,7 +93,7 @@ export function FailLine({ text: said }) {
   if (!text) return null;
   return <>
     <Typography ref={el} role={info ? "status" : "alert"} component="span" {...(info ? { "data-tq-row-says": "" } : { "data-tq-review-failed": "" })} sx={{ flex: "1 1 0", minWidth: 0, fontSize: 12.5, color: ink, overflow: "hidden",
-      textOverflow: "ellipsis", whiteSpace: "nowrap", "& br": { display: "none" } }}><MdLine text={String(text).replace(/\s*\n\s*/g, " ")} /></Typography>
+      textOverflow: "ellipsis", whiteSpace: "nowrap", "& br": { display: "none" }, "& :is(b, strong)": { fontWeight: "inherit" } }}><MdLine text={String(text).replace(/\s*\n\s*/g, " ")} /></Typography>
     {cut && <Box component="button" type="button" data-tq-fail-more="" aria-haspopup="dialog" onClick={(e) => setAt(e.currentTarget)} sx={{ ...FOCUS_RING, font: "inherit", fontSize: 12,
       flexShrink: 0, p: 0, border: 0, bgcolor: "transparent", color: "var(--tq-link, #55697a)", cursor: "pointer", textDecoration: "underline" }}>Why</Box>}
     <Popover open={!!at} anchorEl={at} onClose={() => setAt(null)} anchorOrigin={{ vertical: "bottom", horizontal: "left" }}>

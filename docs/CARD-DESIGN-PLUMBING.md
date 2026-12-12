@@ -62,3 +62,9 @@ The card design pass (docs/CARD-DESIGN.md) changed presentation only. The items 
       - `cards.keeps_its_size`: a card first drawn beside the browser pane is 368px wide and goes to 606px when the pane closes.
       - `scene.browser`: `[data-tq-browser-edge]` is not found.
     - Both pass on `next-0501`. They are that branch's to fix (its agent is rebuilding it), not this pass's.
+
+12. **A post sent through the browser becomes a second card in the same frame.**
+    - Pressed, a browser post's card ("Post via the browser · Connect · Copy · Dismiss") is redrawn as its held step's card ("Approve · Dismiss"), with a lead line of its own.
+    - Its settled row then shows the step's buttons, not the ones it waited with.
+    - The step is its own act (locked rule 8: an act whose press needs the agent after it is its own card), but it is drawn into the post's frame.
+    - Drawing the step as its own card under the post, and leaving the post's row greyed as it stood, would keep both truthful. That changes which card a step is raised on (`card.py`, `cardqueue.py`).

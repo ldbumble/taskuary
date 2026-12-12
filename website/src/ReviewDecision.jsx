@@ -622,7 +622,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
           : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
-            {proposal.page ? !past && r.Status === "pending" && <PageLine fill={proposal.fill} tid={r.TaskId} /> : proposal.leadWhy}</Typography>
+            {proposal.page ? <PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} /> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
         {meta.kind === "zoho_invoice" && <InvoiceLine meta={meta} />}
@@ -708,8 +708,12 @@ export function OpenPage({ tid }) {
 }
 // ...AND THE LINE HOLDS THE ROOM OF BOTH THINGS IT CAN SAY (the rule check, 2026-12-10, 1000 px: at his Hide "open beside this card" became the
 // longer "not open on your screen", wrapped onto a row more, and the card grew 156 -> 174 px): the other one lies unseen in the same cell
-export function PageLine({ fill, tid }) {
+// ...`still`: its card settled - the same words where they stood, greyed with it, nothing in them to press (taken away, a sign-in card dismissed
+// went 149 -> 115 px: the card gallery's size check, 2026-12-12)
+export function PageLine({ fill, tid, still = false }) {
   const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open), o = pageWhy(fill, !open), end = fill ? " or fill it in securely, then press I'm done." : "";
+  if (still) return <span data-tq-page-line="settled" style={{ display: "grid", opacity: 0.7 }}><span style={{ gridArea: "1 / 1" }}>{w.head}{open ? "" : "Open the page"}{w.tail}{end}</span>
+    <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;
   return <span data-tq-page-line={open ? "open" : "closed"} style={{ display: "grid" }}>
     <span style={{ gridArea: "1 / 1" }}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>
     <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;

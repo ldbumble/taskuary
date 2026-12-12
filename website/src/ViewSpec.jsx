@@ -252,7 +252,7 @@ function Answer({ id, asked, options, pickOf = (o) => ({ value: o }), one }) {
   return <div className="tq-view-answer" data-tq-view-answer={id}>
     {/* ...a choice's options one a row, numbered, as every card's choices are (Artifact Picks; the owner, 2026-11-30: "layout options 1. 2. 3 in
         row after row") - a view's own buttons stay a row of buttons */}
-    <div className="tq-view-buttons" {...(one ? {} : { "data-tq-picks-rows": "", style: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 4 } })}>
+    <div className="tq-view-buttons" {...(one ? {} : { "data-tq-picks-rows": "", style: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8 } })}>
       {options.map((o, i) => <Button key={o} size="small" variant={mine(o) ? "contained" : "outlined"} disableElevation fullWidth={!one}
       className="tq-view-button" data-tq-view-pick={o} disabled={!answer || picked != null || !!going} aria-pressed={mine(o)}
       title={!answer ? "Answer in the chat - this view is not on a task" : undefined} startIcon={mine(o) ? <PickedIcon /> : undefined}
@@ -260,8 +260,9 @@ function Answer({ id, asked, options, pickOf = (o) => ({ value: o }), one }) {
       onClick={() => press(o)}>{one ? o : <><span aria-hidden="true" style={{ minWidth: "1.6em", opacity: 0.75 }}>{i + 1}.</span>{o}</>}</Button>)}</div>
     {/* ...ITS LINE IS THERE FROM THE FIRST FRAME (the owner, 2026-12-03: nothing drawn changes size): his pick, or why it did not go, said in it
         - drawn again, his pick read back a beat later fills the line it held, never one that grows under the buttons */}
-    <div className={err ? "tq-view-err" : "tq-view-said"} role={err ? "alert" : "status"} data-tq-view-said="" style={picked == null && !err ? { visibility: "hidden" } : undefined}>
-      {err || (picked != null ? `${one ? "You answered" : "You picked"}: ${picked}` : "You picked")}</div>
+    {/* ...and while it waits that line says what a pick does - held unseen, it stood as 44 px of nothing under the options (the design judge, 2026-12-11) */}
+    <div className={err ? "tq-view-err" : "tq-view-said"} role={err ? "alert" : "status"} data-tq-view-said="" style={picked == null && !err && !answer ? { visibility: "hidden" } : undefined}>
+      {err || (picked != null ? `${one ? "You answered" : "You picked"}: ${picked}` : answer ? `Your ${one ? "answer" : "pick"} goes to the agent` : "You picked")}</div>
   </div>;
 }
 

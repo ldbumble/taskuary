@@ -201,7 +201,7 @@ export const mediaFit = (f) => {
 // counted by the server (outputs.lines), reserve its room before it loads - a table's rows, a workbook's sheet's, a page's lines - never more than the turn's file body
 // (FILE_H), past which it scrolls inside, as a long one always did. null where they are not known: that one waits in the fixed body
 export const FILE_H = "min(60vh, 360px)";
-const PER_LINE = { table: 27.8, md: 17 }, EDGE = { table: 1, md: 21 };
+const PER_LINE = { table: 27.8, md: 17 }, EDGE = { table: 1, md: 25 };   // ...md: its 12px padding over and under (publishedPages.css), and its rule
 export const linesFit = (f, how) => { const n = Number(f?.lines);
   return n > 0 && PER_LINE[how] ? `min(${FILE_H}, ${Math.ceil(n * PER_LINE[how] + EDGE[how])}px)` : null; };
 

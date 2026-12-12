@@ -28,12 +28,22 @@ const PRESS_LINE = `${12.5 * 1.75}px`;
 // round, 2026-11-12, found a greyed <button> on every settled card: nothing to press, yet a stop for the Tab key and "button, dimmed" to a
 // screen reader): the same look, said as the card's status. ONE mark for every card that was pressed
 // ...one HANDED to its agent is not done yet: never green, never ticked, until the post is up (the owner, 2026-12-09)
-export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed), open = pressed === "handed"; return (
+// ...A MARK IS ITS WORD (docs/CARD-DESIGN.md rule 9; the design judge, 2026-12-12: "✓ Sent - not yet seen on the site; the agent is checking it
+// went" filled the green mark, cut at its edge, a sentence where every other card has a word): the word in the mark, what follows its " - "
+// beside it in the secondary ink, whole in its title. A set-aside's reason stays its mark whole (its words are the mark: cardBox)
+export const PressedButton = ({ pressed, label = "" }) => { const i = String(label).indexOf(" - ");
+  if (i > 0 && i <= 24 && pressed !== "aside") return <><Mark pressed={pressed} label={label.slice(0, i)} title={label} />
+    <Box component="span" data-tq-mark-more="" title={label} sx={{ flex: "1 1 0", minWidth: 0, fontSize: 12, color: DIM, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      {label.slice(i + 3)}</Box></>;
+  return <Mark pressed={pressed} label={label} />; };
+const Mark = ({ pressed, label = "", title = label }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed), open = pressed === "handed"; return (
   // ...one line, never past its card: a long result ("Sent - not yet seen on the site; ...") ends in "…", whole in its title
-  <Box component="span" role="status" data-tq-pressed={pressed} title={label || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
-    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no || open ? { color: open ? INK : FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
+  <Box component="span" role="status" data-tq-pressed={pressed} title={title || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
+    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no || open ? { color: open ? INK : DIM, bgcolor: "var(--tq-tint-neutral, #efece6)" } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {label || (pressed === "failed" ? "✗ Failed" : no ? "✗ Dismissed" : "✓ Approved")}</Box>); };
 
+// ...A NO OR A SET-ASIDE IS A MARK, NEVER A BUTTON (the design judge, 2026-12-11: "Not sent - you wrote…" stood in an outlined box, read as one to
+// press): the neutral tint in the secondary ink, the shape the done mark has in green
 // A SETTLED CARD KEEPS EVERY BUTTON IT HAD, GREYED (the owner, 2026-12-04: "You should keep the options that were there just gray them out..
 // Keep the cards the same. Never change them."): its press row as it stood, nothing to press - the one he took marked ✓ - and what came of it
 // beside them (PressedButton). Not a stop for Tab or a screen reader: the mark beside them says it. ONE row for every card that was pressed
@@ -66,8 +76,8 @@ export default function PassedCard({ reviews }) {
   // ...and what its press did, in the act's own word and one line (reviewProposal.outcomeOf - the one every pressed card reads)
   const o = outcomeOf(r);
   return (
-    <Artifact box={r.ReviewId} data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} sx={{ px: 1.5, py: 1.25 }}>
-      <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>
+    <Artifact data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} className="tq-card-pad">
+      <Typography className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>
         {rs.length > 1 ? `${title} - ${rs.length} steps` : title}</Typography>
       {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}
       {o.mark === "approved" && <Box sx={{ mt: 0.75 }}>{askFields(proposalFrom(r), answersOf(receiptOf(r)), null, byLine(receiptOf(r))).map((f) => <Ask key={f.key} f={f} />)}</Box>}

@@ -77,6 +77,25 @@ const SHAPES = {
   // ...one question asked is headed as one (questionsCard.asksTitle)
   onequestion: async () => { const t = await task("Friday delivery window", "Tell the customers about Friday's delivery change.");
     await agent(t, "ask_owner", { question: "What is the new delivery window on Friday?", found: "The carrier moved Friday's run. Its notice names no new window, and 14 customers have a delivery that day." }); await end(t, ""); return t; },
+  // ...EVERY OTHER BLOCK A VIEW CAN HOLD, in one view (the card design pass, 2026-12-11: the gallery drew stats, a slider, charts and a table only):
+  // who can make which times, a checklist, steps, a list, a note, badges, a select, buttons and words with a title
+  blocks: async () => { const t = await task("Offsite plan, all on one view", "Lay out the offsite plan for me.");
+    await agent(t, "show", { title: "Offsite plan", state: { room: "North" }, root: "g", elements: {
+      g: { type: "grid", props: { cols: 1 }, children: ["who", "row", "n", "b", "pick", "words"] },
+      who: { type: "availability", props: { title: "Who can make which times", minutes: 60, people: [
+        { name: "Erin Blake", ranges: [{ day: "Tue", from: "09:00", to: "12:00" }, { day: "Wed", from: "13:00", to: "17:00" }] },
+        { name: "Gail Moreno", ranges: [{ day: "Tue", from: "10:00", to: "15:00" }] },
+        { name: "Ray Colton", ranges: [{ day: "Tue", from: "10:30", to: "12:00" }, { day: "Wed", from: "09:00", to: "11:00" }] }, { name: "Paula Vance" }] } },
+      row: { type: "grid", props: { cols: 2 }, children: ["c", "s"] },
+      c: { type: "checklist", props: { title: "Before Friday", items: [{ text: "Book the bus", done: true }, { text: "Send the menu to the caterer" }, { text: "Print the agenda" }] } },
+      s: { type: "steps", props: { title: "On the day", items: ["Bus leaves 8:30", "Talks 10:00-12:00", "Lunch at the lake"] } },
+      n: { type: "note", props: { tone: "warning", title: "Paula has not replied", text: "Tuesday 10:30-12:00 suits the other three." } },
+      b: { type: "grid", props: { cols: 1 }, children: ["b1", "b2", "b3"] },
+      b1: { type: "badge", props: { text: "Budget $5,000", variant: "secondary" } }, b2: { type: "badge", props: { text: "40 people", variant: "outline" } },
+      b3: { type: "badge", props: { text: "Bus booked", variant: "success" } },
+      pick: { type: "select", props: { label: "Room", value: { $bindState: "/room" }, options: ["North", "Lakeside", "Library"] } },
+      words: { type: "text", props: { title: "What I would do", text: "Hold **Tuesday 10:30-12:00** and ask Paula once more by Wednesday." } } } });
+    await end(t, "The plan is on the view."); return t; },
   charts: async () => { const t = await task("Invoices this quarter", "Chart the open invoices."); await agent(t, "show", CHARTS); await end(t, "Open invoices are down to 5, most of them Payworth's."); return t; },
   pdf: one("Offsite budget as a PDF", "Make the offsite budget a PDF.", ["offsite-budget.pdf"], "The budget is a two-page PDF."),
   markdown: one("Expense tools write-up", "Write up the three expense tools.", ["expense-tools.md"], "The write-up is ready."),

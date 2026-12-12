@@ -20,7 +20,7 @@
   --v-ok: #7cc482; --v-ok-bg: rgba(95, 184, 101, .1); --v-ok-bd: rgba(95, 184, 101, .28);
   --v-warn: #e2b766; --v-warn-bg: rgba(226, 183, 102, .1); --v-warn-bd: rgba(226, 183, 102, .28);
 }
-.tq-view-title { margin: 0; font-size: 16px; line-height: 1.35; font-weight: 650; letter-spacing: -.01em; color: var(--d-ink); text-wrap: balance; }
+.tq-view-title { margin: 0; font-size: 14px; line-height: 1.35; font-weight: 600; color: var(--d-ink); text-wrap: balance; }
 .tq-view-el, .tq-view-kids { display: flex; flex-direction: column; gap: var(--v-gap); min-width: 0; }
 .tq-view-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
@@ -149,19 +149,19 @@
 /* ...and its hairlines a step from that frame toward its ink, light and dark (walk 19: the dashboard's dark grid, made for its near-black page,
    drew heavy black dashes across a chart on the lighter dark frame - louder than the bars) */
 :root .tq-dash.tq-view { --d-grid: color-mix(in srgb, var(--d-ink) 10%, var(--d-surface)); --d-axis: color-mix(in srgb, var(--d-ink) 18%, var(--d-surface)); }
-.tq-dash.tq-view { --v-pad: 20px; padding: var(--v-pad); gap: 18px; }
+.tq-dash.tq-view { --v-pad: 16px; padding: var(--v-pad); gap: 18px; }
 .tq-dash.tq-view.tq-turn-frame { overflow: visible; }   /* ...a chart's tooltip at its edge is never cut by the frame */
 .tq-view .tq-view-card.flush { margin: 0 calc(-1 * var(--v-pad)); max-width: none; }   /* ...a table runs to the frame's edges */
 .tq-view .tq-view-card.flush:last-child { margin-bottom: calc(-1 * var(--v-pad)); }
 .tq-view .tq-view-grid[data-cols="1"] > .tq-view-el + .tq-view-el, .tq-view .tq-view-kids > .tq-view-el + .tq-view-el {
   border-top: 1px solid var(--d-grid); padding-top: 18px; }
-.tq-view-el > .tq-view-head h4 { font-size: 16px; color: var(--d-ink); }
+.tq-view-el > .tq-view-head h4 { font-size: 14px; color: var(--d-ink); }
 .tq-view .tq-view-tiles { gap: 12px 28px; }
 .tq-view .tq-view-tile { display: flex; flex-flow: row wrap; align-items: baseline; align-content: flex-start; column-gap: 8px; row-gap: 4px; padding: 0; }
 .tq-view .tq-view-tile .lbl, .tq-view .tq-view-tile .note { flex-basis: 100%; font-size: 14px; }
 .tq-view .tq-view-tile .val { font-size: 28px; font-weight: 700; }
 .tq-view .tq-view-tile .trend { font-size: 12.5px; white-space: nowrap; }
-.tq-view .tq-view-title { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.tq-view .tq-view-title { font-size: 14px; font-weight: 600; }
 .tq-view .tq-dash-svg .grid { stroke-dasharray: none; opacity: .6; }
 .tq-view .tq-dash-svg .axis { stroke: var(--d-grid); }
 :root[data-theme="dark"] .tq-view .tq-dash-bars.hi .tq-dash-press:not(.pick) .bar { background: color-mix(in srgb, var(--d-s1) 42%, var(--d-surface)); }   /* ...still read as bars in the dark */
@@ -280,3 +280,40 @@
 .tq-view-flow text { font-size: 11px; fill: var(--d-ink); }
 .tq-view-flow text .v { fill: var(--d-muted); }
 .tq-view-flow .link:hover { stroke-opacity: .55; }
+/* ...A CHOICE'S OPTIONS ARE THE CARD'S CHOICE ROWS (Artifact PICK_ROW; docs/CARD-DESIGN.md rule 6): the ink on the surface, a hairline round each,
+   36px tall, the accent at its edge under the pointer - never the slate-on-slate outlined button the view drew of its own (the card gallery,
+   2026-12-11: a view's choice and a question card's read as two products) */
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined { min-height: 36px; padding: 6px 12px; gap: 6px; font-size: 13px; font-weight: 500;
+  line-height: 1.45; border-radius: 8px; color: var(--d-ink); border-color: var(--tq-border-strong, #cfc8bd); background: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease; }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined:hover { border-color: var(--d-s1); background: var(--tq-inset, #f3f0eb); }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-outlined.Mui-disabled { color: var(--d-muted); border-color: var(--d-border); opacity: .6; }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button > span[aria-hidden] { color: var(--d-muted); opacity: 1 !important; }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-contained { min-height: 36px; padding: 6px 12px; font-size: 13px; font-weight: 500; border-radius: 8px; }
+.tq-view-answer [data-tq-picks-rows] > .tq-view-button.MuiButton-contained > span[aria-hidden] { color: inherit; }
+/* ...THE VIEW'S TITLE HEADS IT, ITS BLOCKS' HEADS UNDER IT (docs/CARD-DESIGN.md rule 3): the title the card's 14px semibold, a block's 13px
+   semibold in the ink - at 16px a chart's head stood larger than the title of the view it was in (the card gallery, 2026-12-11) */
+.tq-view.tq-turn-frame .tq-view-head h4, .tq-view.tq-turn-frame .tq-view-el > .tq-view-head h4 { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.tq-view.tq-turn-frame .tq-view-head p { font-size: 12.5px; }
+/* ...AND IN THE CHAT'S ONE TYPE SCALE (docs/CARD-DESIGN.md rule 3): a tile's label and a table's words at the body's 13px, under the 13px semibold
+   block heads - at 14 a tile's "Per month" stood larger than the head of the chart it shared a name with */
+.tq-view.tq-turn-frame .tq-view-tile .lbl, .tq-view.tq-turn-frame .tq-view-tile .note { font-size: 13px; }
+.tq-view.tq-turn-frame .tq-view-table table { font-size: 13px; }
+/* ...a grid gone to one column keeps the hairline every stacked block has (the card gallery, 2026-12-12: a two-column row stacked in the chat
+   stood its table's head 0 px under its chart's last bar, no rule between) */
+@container (max-width: 640px) {
+  .tq-view .tq-view-grid[data-cols] > .tq-view-el + .tq-view-el { border-top: 1px solid var(--d-grid); padding-top: 18px; }
+}
+/* ...A BADGE HUGS ITS WORDS wherever it stands: alone in a grid's cell or a block's column it stretched the card's width, a bar of tint with
+   "40 people" at its end (the card gallery, 2026-12-12) */
+.tq-view-el > .tq-view-badge { align-self: flex-start; }
+/* ...WHO CAN MAKE WHICH TIMES ON A PHONE (the design judge, 2026-12-12: at 430 px the hour labels ran into one string, "10a12p2pm4pm...", the
+   counts touched, and the best time broke over three lines): every other hour said, the counts and names a size down, the best time on one line */
+@container (max-width: 520px) {
+  .tq-avl-track.axis > span:nth-child(even) { visibility: hidden; }
+  .tq-avl-seg { font-size: 10px; }
+  .tq-avl-name { max-width: 96px; font-size: 12px; }
+  .tq-avl-best { flex-wrap: wrap; row-gap: 4px; }
+  .tq-avl-best .when { font-size: 18px; white-space: nowrap; }
+  .tq-avl-best .fit b { font-size: 28px; }
+}

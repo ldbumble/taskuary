@@ -53,9 +53,9 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 [data-tq-fit=stack][data-tq-fit] tr { padding: 8px 12px; border-bottom: 1px solid var(--tq-border, #e4e0d9); }
 [data-tq-fit=stack][data-tq-fit] tr:last-child { border-bottom: 0; }
 [data-tq-fit=stack][data-tq-fit] td { white-space: normal !important; text-align: left !important; padding: 1px 0 !important; border: 0 !important; }
-[data-tq-fit=stack][data-tq-fit] td::before { content: attr(data-tq-head) ": "; color: var(--tq-muted, #8b877e); font-weight: 600; }
+[data-tq-fit=stack][data-tq-fit] td::before { content: attr(data-tq-head) ": "; color: var(--tq-muted, #8b877e); font-weight: 500; }
 [data-tq-fit=stack][data-tq-fit] td[data-tq-head=""]::before { content: none; }
-[data-tq-fit=stack][data-tq-fit] :is(td:first-child, td[data-tq-rank] + td) { font-weight: 650; }
+[data-tq-fit=stack][data-tq-fit] :is(td:first-child, td[data-tq-rank] + td) { font-weight: 600; }
 [data-tq-fit=stack][data-tq-fit] :is(td:first-child, td[data-tq-rank] + td)::before { content: none; }
 [data-tq-fit=stack][data-tq-fit] :is(td[data-tq-rank], td[data-tq-rank] + td) { display: inline; }
 [data-tq-fit=stack][data-tq-fit] td[data-tq-rank]::after { content: ". "; }
@@ -69,3 +69,47 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
    card: a card inside a card (a tab's, a bulk row's) scrolls with it */
 [data-tq-card-head], [data-tq-line-head] { position: sticky; top: calc(-1 * var(--tq-vp-top, 0px)); z-index: 2; background: var(--tq-frame-bg); padding-top: 4px; margin-top: -4px; }
 .tq-turn-frame .tq-turn-frame [data-tq-card-head] { position: static; }
+/* ONE PADDING, ONE TITLE, ONE LABEL COLUMN FOR EVERY FRAME AN AGENT SETS DOWN (docs/CARD-DESIGN.md rules 1-3, 7): an action card, a question,
+   a file, a view - 16px at its sides, 12px over and under; its title 14px semibold in the ink; a header's labels (To, Cc, Subject) one column wide,
+   so the values under each other start at one edge, as a mail client sets them. The .tq-turn-frame.tq-card-pad pair beats a frame's own nothing */
+.tq-card-pad.tq-card-pad { padding: 12px 16px; }
+.tq-card-title.tq-card-title { font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--tq-text, #262521); }
+/* ...a column only where there are two labelled rows to line up: a lone "On  portal.example" stood its value a column away from its label */
+.tq-turn-frame:has(:is([data-tq-field-row], [data-tq-to-line]) ~ :is([data-tq-field-row], [data-tq-to-line])) .tq-head-col.tq-head-col { min-width: var(--tq-head-w, 4em); }
+/* ...A ROW OF A BULK CARD OPENED TO REVIEW IS NOT A SECOND BOX (docs/CARD-DESIGN.md rule 1; the card gallery, 2026-12-11: each opened email stood
+   in a bordered card inside the bordered bulk card): it lies flat under its row, a rule at its side tying it to that row */
+[data-tq-bulk-row] .tq-turn-frame.tq-turn-frame { border: 0; border-left: 2px solid var(--tq-border-strong, #d6cfc4); border-radius: 0; padding: 4px 0 4px 16px; margin: 4px 0 8px; }
+/* ...A COLUMN OF NUMBERS IN ANY TABLE A CARD DRAWS reads as a report does: right-aligned, its head with it, in tabular figures (tableFit.markNums) */
+.tbl :is(td, th).n { text-align: right; font-variant-numeric: tabular-nums; }
+/* THE DESIGN JUDGE'S ROUND (2026-12-11), each on every card that has it:
+   ...a quiet press first in its row stands its words on the card's edge, as every other line does - its text button pads them 5px in */
+[data-tq-press-row] > .MuiButton-text:first-child, [data-tq-held-row] > .MuiButton-text:first-child,
+[data-tq-press-row] > :is([style*="display: none"], [style*="display:none"]):first-child + .MuiButton-text { margin-left: -5px; }
+/* ...an email opened inside a bulk card's row is headed by its row (the address, the subject): its own "Email" over it said it twice */
+[data-tq-bulk-row] [data-tq-card-head]:has(> :only-child > [data-tq-review-label]:only-child) { display: none; }
+[data-tq-bulk-row] [data-tq-card-head]:not(:has(> [aria-hidden])) [data-tq-review-label] { display: none; }   /* ...a head with its face keeps its name: a lone "L" said nothing */
+/* ...a settled box of words has nothing to drag: no resize grip on what went */
+.tq-turn-frame textarea:disabled { resize: none; }
+/* ...a header's labels in the secondary ink - the muted one read 3.9:1 in the dark at 12px */
+.tq-turn-frame .tq-head-col.tq-head-col { color: var(--tq-secondary, #4d4a43); }
+/* ...a table's last row ends on the card's foot, no rule drawn over its edge */
+.tq-published-table tbody tr:last-child :is(td, th) { border-bottom: 0; }
+/* ...A CARD'S QUIET TEXT READS ON THE CARD (rule 4: 4.5:1): in the dark a card stands a step lighter than the chat, and the chat's muted ink read
+   2.7-3.9:1 on it - inside a card, the muted inks a step lighter (4.7:1 on the dark frame) */
+html[data-theme="dark"] .tq-turn-frame { --tq-muted: #bdb7aa; }
+html[data-theme="dark"] .tq-dash.tq-view.tq-turn-frame { --d-muted: #bdb7aa; }
+/* ...EVERY PRESS ON A CARD SHOWS WHERE THE KEYBOARD IS (docs/CARD-DESIGN.md rule 10; WCAG 2.4.7/2.4.13): a Material button's own focus was its
+   ripple's faint pulse - the card's 2px accent ring instead, outside the button, on keyboard focus only */
+.tq-turn-frame .MuiButtonBase-root.Mui-focusVisible { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
+.tq-turn-frame .MuiButtonBase-root.Mui-focusVisible .MuiTouchRipple-root { display: none; }
+/* ...A TABLE IN A FILE'S WORDS LIES ON ITS PAGE (the design judge, 2026-12-12: a markdown file's table stood in a rounded, bordered box of its own
+   inside the file's card - a second frame): no edge, no corner, its first and last columns on the page's own margin */
+.tq-turn-frame .tq-turn-frame.tq-words-table { border: 0; border-radius: 0; box-shadow: none; padding: 0; --v-pad: 0px; }
+/* ...a text button on a card is as wide as its words: Material's 64px floor centred a short "Dismiss" in it, its words 4px off the card's edge */
+.tq-turn-frame .MuiButton-text { min-width: 0; }
+/* ...THE STANDARD'S THREE WEIGHTS IN A CARD'S VIEWS TOO (docs/CARD-DESIGN.md rule 3): a tile's number, a control's value and the best time were
+   650 and 700 with their letters drawn together - 600, the letters as the face sets them */
+.tq-view.tq-turn-frame :is(.tq-view-tile .val, .tq-view-control-head b, .tq-avl-best .when, .tq-avl-best .fit b) { font-weight: 600; letter-spacing: 0; }
+/* ...A FILE'S NAME IS ONE LINE (rule 3): at phone width beside Copy and Download it broke at its hyphen - cut with "…", whole in its title */
+.tq-published-row .tq-published-name { min-width: 0; }
+.tq-published-row .tq-published-name b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

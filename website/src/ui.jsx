@@ -1423,6 +1423,10 @@ export const ContactPicker = ({ value, onChange, onPick, placeholder = "name or 
 // ...the line wears the sender's name ("Erin Blake <erin@…>", replyDelivery.deliveryTo); the box and the save carry the addresses alone -
 // saved back as it stood, the name went into the envelope as the address
 // ...and an email with NO address asks for one (`needs`, replyDelivery.needsAddress): the box open and focused, never a name in To
+// ...AN ADDRESS BREAKS WHERE A READER WOULD BREAK IT (the design judge, 2026-12-12: at phone width "ray.colton@northwind.exa|mple", a lone ">"
+// on a line): after its "@" and before each dot of its domain - mid-word only where even its domain is wider than the card
+const breakable = (s) => String(s).split(/(@[^\s,>]*)/).map((p, i) => (p.startsWith("@")
+  ? <React.Fragment key={i}>@<wbr />{p.slice(1).split(".").map((d, j) => <React.Fragment key={j}>{j ? <><wbr />.</> : null}{d}</React.Fragment>)}</React.Fragment> : p));
 export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
   const [open, setOpen] = useState(needs && !disabled);
   useEffect(() => { if (needs && !disabled) setOpen(true); }, [needs, disabled]);
@@ -1436,8 +1440,10 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
     catch (e) { setErr(e?.response?.data?.detail || "could not change who it goes to"); }
   };
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, flexWrap: "wrap", minWidth: 0 }}>
-      <Typography sx={{ ...label, flexShrink: 0 }}>To</Typography>
+    // ...ITS ADDRESSES WHOLE, CHANGE BESIDE THEM (the design judge, 2026-12-11: at phone width Change fell to a line of its own under the address;
+    // cut with "…", a second recipient was hidden - an email card never hides who it goes to): the addresses wrap in their own column
+    <Box sx={{ display: "flex", alignItems: open ? "center" : "baseline", gap: 0.8, mb: 0.75, flexWrap: open || needs || err ? "wrap" : "nowrap", minWidth: 0 }}>
+      <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>To</Typography>
       {open ? (
         <ContactPicker people={people} value={text} onChange={setText} onPick={save} autoFocus
           placeholder="name or email address" sx={{ width: 300 }}
@@ -1447,14 +1453,16 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
         <Typography {...(disabled ? {} : pressable(() => { setText(""); setOpen(true); }))} variant="body2" data-tq-to-change
           sx={{ ...FOCUS_RING, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
       ) : (
-        <>
-          <Typography variant="body2" sx={{ color: INK, fontWeight: 600 }} noWrap>{to || "nobody yet"}</Typography>
+        // ...THE ADDRESSES AND THEIR CHANGE ONE RUN OF WORDS in the value's column: Change follows the last address where it ends, never pushed to the
+        // card's far edge by an address that wrapped (the design judge, 2026-12-12)
+        <Box sx={{ minWidth: 0, flex: "0 1 auto" }}>
+          <Typography variant="body2" component="span" sx={{ color: disabled ? DIM : INK, fontWeight: 600, overflowWrap: "anywhere", mr: 0.75 }}>{to ? breakable(to) : "nobody yet"}</Typography>
           {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21). Greyed, never
               taken away, once it cannot change (a settled card keeps every option): taken away, the row's line moved and the card with it */}
           <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change
-            sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, ...(disabled ? { color: FAINT, cursor: "default" }
-              : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>Change</Typography>
-        </>
+            sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, flexShrink: 0, whiteSpace: "nowrap", ...(disabled ? { color: FAINT, cursor: "default" }
+              : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }), display: "inline-block" }}>Change</Typography>
+        </Box>
       )}
       {!!err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
       {needs && !err && open && <Typography variant="caption" data-tq-to-needed="" sx={{ color: "var(--tq-warning, #6b4a1f)" }}>
@@ -1465,7 +1473,7 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
 
 // ...ONE ROW FOR CC AND BCC (the owner, 2026-11-08: "share code as much as possible with to/cc/bcc"): `label` names it, BCC the same row
 // ...`disabled`: once it went - the same row, its people and its presses greyed (a settled card keeps every option: drawn another way, it moved the card)
-export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false, onClose, disabled = false }) => {
+export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false, onClose, disabled = false }) => {
   // `autoOpen`: opened from the To line's Cc / Bcc, its box ready; `onClose`: left empty, the row folds back to that link
   const [open, setOpen] = useState(!!autoOpen);
   const [text, setText] = useState("");
@@ -1480,8 +1488,11 @@ export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false
     setText(""); setErr(""); setOpen(false);
   };
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, flexWrap: "wrap", minWidth: 0 }}>
-      <Typography sx={{ ...label, flexShrink: 0 }}>{name}</Typography>
+    // ...ITS PEOPLE AND ITS ADD WRAP IN THEIR OWN COLUMN, the label's beside them (the design judge, 2026-12-12: at phone width "Add another" fell
+    // to the card's left edge, under the label)
+    <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.8, mb: 0.75, minWidth: 0 }}>
+      <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>{name}</Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, flexWrap: "wrap", flex: 1, minWidth: 0 }}>
       {(cc || []).map((a) => (
         <Box key={a} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, px: 0.8, py: 0.15,
           borderRadius: 99, bgcolor: "var(--tq-inset, #eef1ec)", border: "1px solid var(--tq-border, #d9e0d6)" }}>
@@ -1503,6 +1514,7 @@ export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false
         </Typography>
       )}
       {!!err && open && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
+      </Box>
     </Box>
   );
 };
@@ -1512,7 +1524,7 @@ export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false
 // held like CC and sent with Send. `subject`: what goes now; `onChange` takes the owner's words
 export const SubjectRow = ({ subject, onChange, disabled }) => (
   <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.75, minWidth: 0 }}>
-    <Typography sx={{ ...label, flexShrink: 0 }}>Subject</Typography>
+    <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>Subject</Typography>
     <Box component="input" data-tq-subject="" value={subject || ""} disabled={disabled} aria-label="Subject" placeholder="(no subject)"
       onChange={(e) => onChange(e.target.value)}
       sx={{ ...FOCUS_RING, flex: 1, minWidth: 0, border: 0, borderBottom: "1px dashed var(--tq-border, #d9e0d6)", bgcolor: "transparent", font: "inherit",
@@ -1532,6 +1544,8 @@ export const SubjectRow = ({ subject, onChange, disabled }) => (
 // was read off how much of its column lay under it, so a card opened below the fold shrank to four rows, and the same card was a
 // different size on every load): never where the card happens to stand
 // `whole`: on a card - it grows with every row it has, never a scroller inside the card (codeBox.FOLD folds a long one, a click away)
+// ...THE ONE QUIET TINT OF A CHANGED SENTENCE (textDiff.tints), in the box he types in and in the words before
+export const TINT = "var(--tq-tint, rgba(111, 158, 110, 0.16))";
 export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code = false, whole = false, ...rest }) => {
   const ref = useRef(null), drag = useRef(null), wrap = useRef(null), cap = code ? CODE_ROWS : DRAFT_ROWS;
   const [rows, setRows] = useState(0);
@@ -1567,9 +1581,9 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code =
     sx={{ ...sx, "& textarea": { ...(sx?.["& textarea"] || {}), resize: "vertical", ...(code ? { overflowX: "hidden" } : {}) } }} />;
   const text = String(value ?? "");
   const pieces = [];
-  // ...a mark's kind (textDiff.changeMarks): "add" lights words a change brings, "del" a thin tick where words it takes out stood; none is a blank
-  marks.reduce((at, [a, b, k], i) => { pieces.push(text.slice(at, a), k === "del" ? <span key={i} data-tq-removed-at="" />
-    : <mark key={i} {...(k === "add" ? { "data-tq-added": "" } : { "data-tq-blank": "" })}>{text.slice(a, b)}</mark>); return b; }, 0);
+  // ...a mark's kind: "tint" a sentence a change brings or rewrites (textDiff.tints), quiet; none is a blank
+  marks.reduce((at, [a, b, k], i) => { pieces.push(text.slice(at, a),
+    <mark key={i} {...(k === "tint" ? { "data-tq-tint": "" } : { "data-tq-blank": "" })}>{text.slice(a, b)}</mark>); return b; }, 0);
   if (marked) pieces.push(text.slice(marks.at(-1)[1]), "​");
   return (
     <Box ref={wrap} sx={{ position: "relative" }}>
@@ -1578,9 +1592,7 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code =
         <Box sx={{ font: box.font, lineHeight: box.lineHeight, letterSpacing: box.letterSpacing, padding: box.padding, boxSizing: "border-box",
           whiteSpace: "pre-wrap", overflowWrap: "break-word", color: "transparent", transform: `translateY(${-top}px)`,
           "& mark": { color: "transparent", bgcolor: "rgba(232, 168, 56, 0.38)", borderRadius: "2px", boxShadow: "0 1px 0 #c98a1e" },
-          "& mark[data-tq-added]": { bgcolor: "var(--tq-added, rgba(111, 158, 110, 0.28))", boxShadow: "none" },
-          "& [data-tq-removed-at]": { position: "relative", "&::before": { content: '""', position: "absolute", left: "-1px", top: "0.15em", height: "1.1em",
-            borderLeft: "2px solid var(--tq-removed, #b4495a)" } } }}>
+          "& mark[data-tq-tint]": { bgcolor: TINT, boxShadow: "none" } }}>
           {pieces}</Box>
       </Box>}
     </Box>

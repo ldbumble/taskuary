@@ -166,8 +166,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const setBcc = (v) => { hold(r, { bcc: v ?? null }); setBccNow(v); };
   const setSubj = (v) => { hold(r, { subject: v ?? null }); setSubjNow(v); };
   const [ccOpen, setCcOpen] = useState(false), [bccOpen, setBccOpen] = useState(false), [cmdOpen, setCmdOpen] = useState(false), [copied, setCopied] = useState(false);
-  // ...a change's new words as he leaves them, box by box (proposals.as_left saves exactly these), and its marks of where they change on or off
-  const [words2, setWords2Now] = useState(() => heldOf(r)?.words ?? {}), [marksOn, setMarksOn] = useState(true);
+  // ...a change's new words as he leaves them, box by box (proposals.as_left saves exactly these)
+  const [words2, setWords2Now] = useState(() => heldOf(r)?.words ?? {});
   const setWords2 = (f) => { const n = f(words2); hold(r, { words: Object.keys(n).length ? n : null }); setWords2Now(n); };
   // ...and his answers to the agent's questions, by place (questionsCard.js), held as his other edits are
   const [answers, setAnswersNow] = useState(() => heldOf(r)?.answers ?? []);
@@ -465,7 +465,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       label: co ? co.approveLabel : proposal ? proposal.approveLabel : !canSendIt ? btn("copy") : simulated ? "Simulate approval" : sendWord }]),
     ...(proposalFrom(r)?.flow_run?.key ? [{ id: no("always"), label: "Always approve this step", tone: "s" }] : []),
     ...(proposal?.alt ? [{ id: no("palt"), label: proposal.alt.label, tone: "s" }] : []),
-    ...(isSlot ? [{ id: no("drop"), label: "Don't send", tone: "s" }] : [{ id: no("reject"), label: proposal?.rejectLabel || "Dismiss", tone: "x" }]),
+    ...(isSlot ? [{ id: no("drop"), label: "Don't send", tone: "q" }] : [{ id: no("reject"), label: proposal?.rejectLabel || "Dismiss", tone: "x" }]),
   ];
   // The draft's own buttons are drawn under it, never on the task's bar (2026-10-06) - but they are REGISTERED as `card` verbs, so
   // the row knows the card holds the move and the Advisor's Send finds this Send instead of drawing a second one (B4, 2026-10-17)
@@ -534,7 +534,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     </Box>;
   // ITS FIELDS, AS ITS KIND'S DATA (the owner, 2026-11-24: "fields come from the kind's data"): the one card draws each
   const email = isEmail && !proposal && !isCal, post = proposal?.post, pic = post?.picture ? outputRow(r.TaskId, post.picture) : null;
-  const marksFold = { key: "marks", type: "fold", label: marksOn ? "Hide what changed" : "Show what changed", open: marksOn, onToggle: () => setMarksOn((o) => !o) };
   const fields = [
     ...(newMeeting && !delivery.frozen ? [{ key: "subject", type: "line", label: "Subject", value: subjNow, editable: !off && !shut, onChange: setSubj, placeholder: "(no subject)" }] : []),
     ...(isCal ? [{ key: "meeting", type: "read", label: CAL_ACT[meta.act] || "Answer", value: [meta.subject || "the meeting", meta.when].filter(Boolean).join(" · ") },
@@ -548,23 +547,22 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       { key: "to", type: "to", value: replyContext(filedDelivery), editable: editing && !off, needs: needsTo, who: String(meta.needs || [].concat(meta.to || []).join(", ")),
         onSave: async (to) => { await api.put(`/api/reviews/${r.ReviewId}/envelope`, { to }); onChanged?.(); }, trail: ccLinks },
       // ...its CC and BCC rows the same rows once it went, greyed (CcRow `disabled`)
-      ...(ccOpen || ccNow.length ? [{ key: "cc", type: "people", label: "CC", value: ccNow, editable: editing, onChange: setCc, autoOpen: ccOpen && !ccNow.length, onClose: () => setCcOpen(false) }] : []),
+      ...(ccOpen || ccNow.length ? [{ key: "cc", type: "people", label: "Cc", value: ccNow, editable: editing, onChange: setCc, autoOpen: ccOpen && !ccNow.length, onClose: () => setCcOpen(false) }] : []),
       ...(bccOpen || bccNow.length ? [{ key: "bcc", type: "people", label: "BCC", value: bccNow, editable: editing, onChange: setBcc, autoOpen: bccOpen && !bccNow.length, onClose: () => setBccOpen(false) }] : []),
       { key: "subject", type: "line", label: "Subject", value: subjNow, editable: editing && !off, onChange: setSubj, placeholder: "(no subject)" }]
     // ...and never a place its title already names (walk 19: "Click the "Sign in" button on 127.0.0.1" over "On 127.0.0.1")
     : proposal?.destination === "" || saysPlace(proposal?.lead || proposal?.title, proposal?.destination) ? []
     : [{ key: "to", type: "read", label: proposal?.destinationLabel || "To", value: proposal?.destination || replyContext(filedDelivery) }]),
-    // ...A CHANGE TO SOMETHING STORED (reviewProposal.changeOf): what else it changes as facts, then its new words whole, each its own box, marked
-    // where they change - and the switch for the marks, where there is a before to mark against
+    // ...A CHANGE TO SOMETHING STORED (reviewProposal.changeOf): what else it changes as facts, then its new words whole, each its own box, its
+    // changed sentences tinted and its words before a press away (Artifact.Change)
     ...(proposal?.rows || []).map((x, i) => ({ key: `row-${i}`, type: "read", label: x.label, value: x.was ? `${x.was} → ${x.now}` : x.now })),
     // ...THE AGENT'S QUESTIONS, each a pick and a line of his (questionsCard.js) - and, pressed, what he answered where it stood
     ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r)), askPics) : []),
     ...(proposal?.after?.length ? [{ key: "after", type: "facts", label: "After your press", rows: proposal.after }] : []),
     // ...and the versions its agent gave of a proposal's words (a skill's SKILL.md), the same pick over the box they are of (versionPick)
     ...(proposal && vBox ? versionPick(versionsOf(r), words2[vBox.key] ?? vBox.now, !(off || shut), (v) => setWords2((w) => ({ ...w, [vBox.key]: v }))) : []),
-    ...changeTexts.map((t) => ({ key: t.key, type: "change", label: t.label, was: t.was, value: words2[t.key] ?? t.now, marks: marksOn, editable: !(off || shut),
+    ...changeTexts.map((t) => ({ key: t.key, type: "change", label: t.label, was: t.was, value: words2[t.key] ?? t.now, editable: !(off || shut),
       onChange: (v) => setWords2((w) => ({ ...w, [t.key]: v })) })),
-    ...(changeTexts.some((t) => t.was) ? [marksFold] : []),
     ...(co ? [{ key: "closes", type: "read", label: co.destinationLabel, value: co.destination, note: "· first, then the reply goes out" }] : []),
     // ...A HELD PRESS THAT SENDS A FORM IS THE POST AS IT WILL GO (walk 15 S12, reviewProposal.heldPost): its words and picture, read-only
     ...(post ? [...(post.title ? [{ key: "post-title", type: "heading", value: post.title }] : []), ...post.lines.map((l, i) => ({ key: `post-line-${i}`, type: "read", value: l })),
@@ -580,9 +578,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: proposal?.bare, placeholder: "" }]
       : [{ ...box, editable: !(off || delivery.frozen || proposal?.readOnly), onChange: (v) => setText(v), hidden: (proposal?.folded && !cmdOpen) || proposal?.bare,
         placeholder: proposal?.kind === "closeout" ? proposal.placeholder : isCal ? "A note with your answer - or leave it empty" : r.DraftText ? "" : proposal ? "Proposal details unavailable" : "No draft yet — write the reply here" }]))(
-      { key: "draft", type: "text", box: true, label: "Reply draft", value, ...(proposal?.was != null ? { type: "change", label: "The skill will say", was: proposal.was, marks: marksOn } : {}), marks: blanks, code: codeBody(proposalFrom(r)) })),
-    // ...and a skill's page, the same switch under it (a new one against nothing: all of it added)
-    ...(!proposal?.asks && proposal?.was != null ? [marksFold] : []),
+      { key: "draft", type: "text", box: true, label: "Reply draft", value, ...(proposal?.was != null ? { type: "change", label: "The skill will say", was: proposal.was } : {}), marks: blanks, code: codeBody(proposalFrom(r)) })),
     // ...and A SYSTEM CALL'S OWN REQUEST, a click away, waiting and settled (reviewProposal.toolRequest): its fields stand above in words
     ...(proposal?.request ? [{ key: "request-fold", type: "fold", label: `${cmdOpen ? "Hide" : "Show"} the request`, open: cmdOpen, onToggle: () => setCmdOpen((o) => !o) },
       ...(cmdOpen ? [{ key: "request", type: "read", label: "Request", value: proposal.request }] : [])] : []),
@@ -610,23 +606,24 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ...calOthers.map(([a, w]) => ({ id: `cal:${a}`, label: switching === a ? "Setting up…" : w, tone: "s", disabled: off || !!switching, run: () => answerInstead(a), title: calTitle(w, a),
       hidden: !bar.shown(`cal:${a}`), attrs: { "data-tq-cal-instead": a, "data-tq-bar-item": `cal:${a}` } })),
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
-    ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "s", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
+    ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "q", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
     <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" data-tq-review={r.ReviewId} {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}
       label={proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after} settled={shut} aside={aside}
       barRef={setMoves}
       tail={!shut && <>{foldMore()}
-        {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit */}
+        {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit - in the secondary ink, as a note
+            (in the link's colour it read as a link that went nowhere: the design judge, 2026-12-12) */}
         {why && String(lit || "").startsWith(`${r.ReviewId}:`) && <Typography component="span" data-tq-lit-why="" variant="body2"
-          sx={{ alignSelf: "center", color: "var(--tq-link, #55697a)", fontSize: 12.5, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
+          sx={{ alignSelf: "center", color: DIM, fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
       before={<>
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
-        {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{proposal.context}</Typography>
-          : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.75 }}>
-            {proposal.page ? !past && r.Status === "pending" && <PageLine fill={proposal.fill} tid={r.TaskId} /> : proposal.leadWhy}</Typography>
-          : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{r.Reason}</Typography>}
+        {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
+          : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
+            {proposal.page ? <PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} /> : proposal.leadWhy}</Typography>
+          : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
         {meta.kind === "zoho_invoice" && <InvoiceLine meta={meta} />}
         {/* !!: the task detail carries the raw row, where Stale is the NUMBER 0 - and React draws a 0 */}
@@ -642,13 +639,19 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         channel={channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut || past} />}
       failed={rowSays}
       under={<>
-        {!shut && connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75 }}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
+        {/* ...and once it settled, the same line where it stood, faded with its card: taken away, a post card said no to shrank by it (448 -> 425 px,
+            the card gallery's size check, 2026-12-12) */}
+        {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75, ...(shut ? { opacity: 0.7 } : {}) }}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
         {/* what the one word does HERE - the buttons never change, this line does; it stays as the card settles (one shell: the same rows) */}
         {thenSaid && <Typography data-tq-then-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{thenSaid}</Typography>}
       </>}>
     </ReviewCard>
   );
 }
+
+// ...A CARD'S LEAD LINE UNDER ITS TITLE (what it is about, how it is answered) in the card's secondary ink at the label size - never green, which
+// says a thing went (docs/CARD-DESIGN.md rule 4), and green on white read under 4.5:1
+const LEAD_LINE = { color: DIM, fontSize: 12, lineHeight: 1.45, display: "block" };
 
 // A PLACE THE CARD'S OWN TITLE ALREADY SAYS (its last words: "... on 127.0.0.1"), said once - by the title
 export const saysPlace = (title, place) => { const t = String(title || "").trim().toLowerCase(), p = String(place || "").trim().toLowerCase();
@@ -707,8 +710,12 @@ export function OpenPage({ tid }) {
 }
 // ...AND THE LINE HOLDS THE ROOM OF BOTH THINGS IT CAN SAY (the rule check, 2026-12-10, 1000 px: at his Hide "open beside this card" became the
 // longer "not open on your screen", wrapped onto a row more, and the card grew 156 -> 174 px): the other one lies unseen in the same cell
-export function PageLine({ fill, tid }) {
+// ...`still`: its card settled - the same words where they stood, greyed with it, nothing in them to press (taken away, a sign-in card dismissed
+// went 149 -> 115 px: the card gallery's size check, 2026-12-12)
+export function PageLine({ fill, tid, still = false }) {
   const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open), o = pageWhy(fill, !open), end = fill ? " or fill it in securely, then press I'm done." : "";
+  if (still) return <span data-tq-page-line="settled" style={{ display: "grid", opacity: 0.7 }}><span style={{ gridArea: "1 / 1" }}>{w.head}{open ? "" : "Open the page"}{w.tail}{end}</span>
+    <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;
   return <span data-tq-page-line={open ? "open" : "closed"} style={{ display: "grid" }}>
     <span style={{ gridArea: "1 / 1" }}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>
     <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;
@@ -759,6 +766,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const [pressing, setBusy] = useState(""), [err, setErr] = useState(""), [viewing, setViewing] = useState(null), [fix, setFix] = useState(null);
   const done = answered && settled.mine && ["approved", "edited"].includes(settled.Status) ? settled : null;
   const busy = pressing || held;
+  // ...held above the early return: a hook after it changed their order between renders (React warned on the gallery's run)
+  const connectRef = useRef("");
   if (!act) return null;
   // ...gone by it, it reads what he pressed - his words, his picks - not the proposal's until the row comes back with them
   // ...AND ONE HIS PRESS FAILED ON READS WHAT HE PRESSED TOO (the owner, 2026-11-26: a post he had edited failed and its card went back to the
@@ -853,6 +862,10 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
     : st.going ? { working: true, label: st.said || w.busy }
     : !st.live && !st.failed ? viewOf(row).mark === "aside" ? { mark: "aside", label: viewOf(row).aside || ASIDE_SAID } : { mark: "dismissed", label: `✗ ${st.said}` } : null;
+  // ...the line as it stood while it waited, kept for the card's life: the settled row no longer says it is not connected
+  const connectSaid = row?.connect ? `${row.connect.says}${post ? ` - Post via the browser is ${row.network || "the site"}'s own Post of exactly these words` : row.connect.waits ? ` - ${row.connect.waits}` : ""}` : "";
+  if (connectSaid) connectRef.current = connectSaid;
+  const keptConnect = connectSaid || connectRef.current;
   return (<MovedPast on={past}>
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
@@ -862,9 +875,10 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
         : null} why={stepRow ? "" : cardWhy(row)}
-      tail={st.live && !gone && row?.connect && <Typography data-tq-not-connected="" sx={{ fontSize: 11.5, color: FAINT }}>{row.connect.says}{post
-        ? ` - Post via the browser is ${row.network || "the site"}'s own Post of exactly these words` : row.connect.waits ? ` - ${row.connect.waits}` : ""}</Typography>}
+      // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
+      // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>
+        {keptConnect && <Typography data-tq-not-connected="" sx={{ fontSize: 12, color: FAINT, mt: 0.75, ...(st.live && !gone ? {} : { opacity: 0.7 }) }}>{keptConnect}</Typography>}
         <FileDialog file={viewing} onClose={() => setViewing(null)} /></>} />
   </MovedPast>);
 }

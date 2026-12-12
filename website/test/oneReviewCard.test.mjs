@@ -20,7 +20,7 @@ const page = async () => {
       export const card = (review, more = {}) => renderToStaticMarkup(<ReviewDecision review={review} onChanged={() => {}} {...more} />);
       export const bulk = (rows) => renderToStaticMarkup(<BulkReview rows={rows} tid={7} onChanged={() => {}} />);
       export const sent = (p) => renderToStaticMarkup(<SentReview {...p} />);
-      import { ReviewCard, Items, InBulk } from "./src/Artifact.jsx"; export { WIDE } from "./src/Artifact.jsx";
+      import { ReviewCard, Items, InBulk } from "./src/Artifact.jsx";
       export const inBulk = (p) => renderToStaticMarkup(<InBulk.Provider value={true}><ReviewCard {...p} /></InBulk.Provider>);
       export const items = (xs) => renderToStaticMarkup(<Items items={xs} />);
       export const review = (p) => renderToStaticMarkup(<ReviewCard {...p} />);` },
@@ -146,10 +146,13 @@ test("a routine's change is the one card: its new words marked where they change
   assert.equal(one(html), 1);
   assert.match(html, /data-tq-review-label="">Change routine: Social post drafts</);
   assert.match(html, /data-tq-held-lead="[^"]*"[^>]*>Make future posts short\.</, "why, once");
-  assert.match(html, /data-tq-change="flow.s1.prompt" data-tq-marks="on"/);
-  assert.match(html, /Write three <del data-tq-removed="">long <\/del><ins data-tq-added="">short <\/ins>posts\./, "where it changed, in the full text");
+  assert.match(html, /data-tq-change="flow.s1.prompt"/);
+  assert.match(html, /<textarea[^>]*data-tq-change-box="flow.s1.prompt"[^>]*>Write three short posts\.<\/textarea>/, "the new words whole, in his box");
+  assert.doesNotMatch(html, /<del|<ins|line-through/, "nothing struck through");
   assert.match(html, /data-tq-change-label="">The routine will say</);
-  assert.match(html, /Hide what changed/);
+  assert.match(html, /data-tq-change-count="">1 sentence changed</);
+  assert.match(html, /data-tq-change-before=""[^>]*>Show before</);
+  assert.doesNotMatch(html, /Write three long posts/, "the words before are folded");
   assert.doesNotMatch(html, /-&gt;|→/, "no old -> new dump");
   assert.doesNotMatch(html, /only if you approve|saved steps|Agent works it/, "no line that says it again");
   assert.ok(press(html).includes("Approve"), press(html).join("|"));
@@ -167,7 +170,7 @@ test("a routine's change says how long its words are and shows the routine as th
   assert.match(html, /data-tq-change-length="">24 characters · was 23</);
   assert.match(html, /data-tq-facts="after"/);
   assert.match(html, /data-tq-fact="Goal"[^>]*>Drafts for manual posting\.</, "a stale field is there to see");
-  assert.match(html, /data-tq-fact="Browser" data-tq-fact-changed=""[^>]*><ins data-tq-added="">off<\/ins> <del data-tq-removed="">on<\/del>/);
+  assert.match(html, /data-tq-fact="Browser" data-tq-fact-changed=""[^>]*>off<(?:style[^<]*<\/style>)?<span[^>]*data-tq-fact-was=""[^>]*> · was on<\/span>/);
   assert.match(html, /data-tq-fact="Skill"[^>]*>social-posts</);
   assert.equal((html.match(/>Browser</g) || []).length, 1, "what the facts say is not a row above them too");
   assert.ok(html.indexOf('data-tq-facts="after"') < html.indexOf('data-tq-change="flow.s1.prompt"'), "the facts stand over the long words");
@@ -179,22 +182,15 @@ test("a skill's change is its page with the edits marked; a new skill is all add
   const edit = card(act({ action: "save_skill", slug: "social-posts", text: PAGE.replace("Plain words.", "Short, plain words."), was_text: PAGE, used_by: ["Social posts"], why: "punchier" }));
   assert.equal(one(edit), 1);
   assert.match(edit, /data-tq-review-label="">Change skill: Social posts</);
-  assert.match(edit, /data-tq-change="draft" data-tq-marks="on"/);
-  assert.match(edit, /One idea a post\. <del data-tq-removed="">Plain <\/del><ins data-tq-added="">Short, plain <\/ins>words\./, "the page whole, the edit in place");
+  assert.match(edit, /data-tq-change="draft"/);
+  assert.match(edit, /data-tq-change-box="draft"[^>]*>---\nname: social-posts[\s\S]*One idea a post\. Short, plain words\.\n<\/textarea>/, "the page whole, as it will read");
+  assert.match(edit, /data-tq-change-count="">1 sentence changed</);
   assert.match(edit, /data-tq-change-length="">\d+ characters · was \d+</);
   assert.match(edit, />Used by</); assert.match(edit, />Social posts</);
   const fresh = card(act({ action: "save_skill", slug: "social-posts", text: PAGE }));
-  assert.match(fresh, /data-tq-change="draft" data-tq-marks="on"/);
-  assert.equal((fresh.match(/<ins data-tq-added/g) || []).length, 1, "one run, the page whole"); assert.doesNotMatch(fresh, /<del /);
+  assert.match(fresh, /data-tq-change="draft"/);
+  assert.match(fresh, /data-tq-change-count="">\d+ sentences added</); assert.doesNotMatch(fresh, /data-tq-change-before=/, "nothing before to show");
   assert.match(fresh, /characters · new</);
-  // ...ITS UNCHANGED HEADER IS FOLDED, A PRESS AWAY (walk 28 S2: the card opened on the file's raw "---\nname: ...\n---"): the page the change
-  // is in leads, the header the change leaves as it was is one line that opens it - a new page's, or a changed one, is drawn whole
-  assert.doesNotMatch(edit, /name: social-posts/, "the unchanged header is not drawn open");
-  assert.match(edit, /data-tq-change-head=""[^>]*>Show the header it keeps</);
-  assert.match(fresh, /name: social-posts/, "a new page's header is what it adds - drawn");
-  const renamed = card(act({ action: "save_skill", slug: "social-posts", text: PAGE.replace("Write the social posts", "Write every post"), was_text: PAGE }));
-  assert.match(renamed, /name: social-posts/, "a header the change touches stands open");
-  assert.doesNotMatch(renamed, /data-tq-change-head=/);
 });
 
 test("a setting's change reads each switch as it is and as it will be, said once", async () => {
@@ -241,8 +237,8 @@ test("a sent email keeps its files and no Attach", async () => {
 test("a sent email keeps Change, Cc and Bcc greyed, and its files' row the height its Attach gave it", async () => {
   const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
-  // ...its CC row the same row it waited in, its Add greyed - never redrawn as a line of words
-  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>CC<\/p>[\s\S]*?(Add another)/)?.[1];
+  // ...its Cc row the same row it waited in, its Add greyed - never redrawn as a line of words
+  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>Cc<\/p>[\s\S]*?(Add another)/)?.[1];
   const ccWent = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(cc) }));
   assert.equal(ccOf(card(reply({ Deliver: JSON.stringify(cc) }))), "Add another"); assert.equal(ccOf(ccWent), "Add another");
   assert.match(ccWent, /aria-disabled="true"[^>]*>Add another/);
@@ -317,17 +313,14 @@ test("a press whose answer names a Connect draws it on the card at once, first, 
   assert.deepEqual(press(own), ["Connect LinkedIn", "Dismiss"], "a card that draws its own Connect draws it once");
 });
 
-// WALK 42: the browser pane opened beside the chat and every card went from 614 px to 265 (the owner, 2026-12-03: "All cards never change size
-// from when they're rendered ever regardless of what you press, move on etc..") - and the head of a settled or set-aside card scrolled away with
-// it while a waiting card's stuck. One box rule for every card: the width it was drawn at, held under the frame's max-width. ITS HEIGHT IS ITS
-// CONTENT'S (walk, 2026-12-07: a height held from the first draw cut a sent email's "✓ Sent" row off, and a reload drew it 403 -> 278 px): no
-// height, nothing in it scrolled - the chat scrolls, and its head sticks there
-test("a card keeps the width it was drawn at, under its cap; its height is its content's in every state, nothing in it scrolled", async () => {
-  const { review, WIDE } = await P, frame = (html) => html.match(/<div[^>]*data-tq-review-card="[^"]*"[^>]*>/)[0];
-  WIDE.set("61", 614);
+// A CARD'S WIDTH IS THE CHAT'S SHARE, NEVER A PX IT REMEMBERS (the owner's live app, 2026-12-11: a card drawn beside the browser pane kept that narrow
+// px once it folded - test/cardFollowsChat.test.mjs). ITS HEIGHT IS ITS CONTENT'S (walk, 2026-12-07: a height held from the first draw cut a sent
+// email's "✓ Sent" row off, and a reload drew it 403 -> 278 px): no height, nothing in it scrolled - the chat scrolls, and its head sticks there
+test("a card holds no width or height of its own in any state, nothing in it scrolled", async () => {
+  const { review } = await P, frame = (html) => html.match(/<div[^>]*data-tq-review-card="[^"]*"[^>]*>/)[0];
   for (const state of ["waiting", "done", "passed"]) {
     const html = review({ id: 61, kind: "post", state, label: "Post to LinkedIn", press: [] }), f = frame(html);
-    assert.match(f, /width:614px/, `${state}: ${f}`); assert.doesNotMatch(f, /max-width/, `${state}: held under the frame's cap, never past the chat (the owner, 2026-12-05)`);
+    assert.doesNotMatch(f, /width/, `${state}: the frame's width is the CSS share: ${f}`);
     assert.doesNotMatch(f, /height|overflow|data-tq-kept-box/, `${state}: a height of its own: ${f}`);
     assert.match(html, /data-tq-card-body="" style="display:contents"/, `${state}: its body is its rows, never a box that scrolls`);
   }
@@ -367,4 +360,43 @@ test("a card's sticky head owns the gap under its title: what scrolls under it n
   assert.match(rule, /padding-bottom:\s*[1-9]/, rule);
   const { readFileSync } = await import("node:fs"), css = readFileSync(new URL("../src/appTheme.css", import.meta.url), "utf8");
   assert.match(css.match(/\[data-tq-card-head\], \[data-tq-line-head\] \{([^}]*)\}/)[1], /background:\s*var\(--tq-frame-bg\)/);
+});
+
+// THE CARD GALLERY'S SIZE CHECK, 2026-12-12: a settled card marks every field `over: true`, and the draft box drew that `true` as an empty line
+// under itself - every email grew 2 px at its press. Settled, the box draws no line of its own; words past a count are still said
+test("a settled email's draft box draws no empty line under it - the card is the height it waited at", async () => {
+  const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans" };
+  const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
+  const box = went.slice(went.indexOf("data-tq-draft-box"));
+  assert.doesNotMatch(box.slice(0, box.indexOf("data-tq-reply-files")), /<p class="[^"]*MuiTypography[^"]*"[^>]*><\/p>/, "no empty line under the box");
+});
+
+// ...AND A STEP ON A PAGE KEEPS ITS WORDS ONCE SETTLED (the card gallery's size check, 2026-12-12: dismissed, its line of what to do was taken
+// away and the card shrank 149 -> 115 px): the same words, faded, nothing in them to press
+test("a step on a page, dismissed, keeps its line of what to do where it stood - plain words, no link to press", async () => {
+  const { card } = await P, step = { action: "page_step", what: "Sign in to the vendor portal", site: "portal.vendor.example" };
+  const row = (more) => ({ ReviewId: 61, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify(step), CreatedAt: "2026-12-06 09:00:00", ...more });
+  const waiting = card(row()), gone = card(row({ Status: "rejected", DecidedBy: "owner", DecidedAt: "2026-12-06 09:05:00" }));
+  assert.match(waiting, /data-tq-page-line="(open|closed)"/);
+  assert.match(gone, /data-tq-page-line="settled"/, "its line stays");
+  const line = gone.slice(gone.indexOf('data-tq-page-line="settled"'));
+  assert.doesNotMatch(line.slice(0, line.indexOf("</span></span>")), /<a |role="button"|tabindex="0"/, "nothing in it to press");
+});
+
+// ...A FIELD'S `over` IS TWO THINGS (the card design pass, 2026-12-12): true, the card settled - its box greyed; words, a post past its network's
+// count - said under the box, and the box still his to shorten (disabled by those words, he could not type back under the limit)
+test("words over a post's count are said under its box, and the box stays his to type in", async () => {
+  const { review } = await P, f = { key: "text", type: "text", label: "Post", value: "x".repeat(300), editable: true, box: true, onChange: () => {} };
+  const over = review({ id: "o1", kind: "action", label: "Post", fields: [{ ...f, over: "300 of 280 characters" }], press: [{ id: "approve", label: "Post", tone: "p", run() {} }] });
+  assert.match(over, /300 of 280 characters/);
+  assert.doesNotMatch(over.slice(over.indexOf("data-tq-draft-box")), /<textarea[^>]*disabled=""/, "its box is not disabled");
+});
+// ...AND A SETTLED CARD NEVER KEEPS A ROW CAUGHT MID-PRESS (the card gallery, 2026-12-11: a sent card stood "Sending…" greyed beside "✓ Sent")
+test("a press row drawn while it works is never the row a settled card keeps", async () => {
+  const { review } = await P, press = (label) => [{ id: "approve", label, tone: "p", run() {} }, { id: "reject", label: "Dismiss", tone: "q", run() {} }];
+  review({ id: "k1", kind: "email", label: "Email", press: press("Send") });
+  review({ id: "k1", kind: "email", label: "Email", press: press("Checking delivery…") });
+  const settled = review({ id: "k1", kind: "email", label: "Email", press: press("Checking delivery…"), settled: "approved" });
+  assert.match(settled, /data-tq-kept-press="approve"[^>]*>Send</, "its Send, as it waited");
+  assert.doesNotMatch(settled, /data-tq-kept-press="approve"[^>]*>Checking delivery/);
 });

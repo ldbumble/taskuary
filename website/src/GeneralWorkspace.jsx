@@ -21,7 +21,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -74,7 +74,8 @@ import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import BoltIcon from "@mui/icons-material/Bolt";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import { ReviewCard, keptWidth, useKeptWidth } from "./Artifact.jsx";
+import { ReviewCard } from "./Artifact.jsx";
+import { GrowBox } from "./growBox.jsx";
 
 const errText = (e) => e?.response?.data?.detail || e?.message || "The assistant could not respond.";
 
@@ -429,8 +430,10 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(WorkCtx), open = folded || !work || level !== "summary";
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
-  const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: React.useContext(WaitOnCtx), slow: React.useContext(SlowCtx), thinking: t.thinking || "", open, now }) : "";
-  const body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`), slot = React.useContext(DotsSlot);
+  // ...read on every render, live or not: read only while live, a turn that ended dropped two hooks and React warned of their order
+  const waitOn = React.useContext(WaitOnCtx), slow = React.useContext(SlowCtx);
+  const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, slow, thinking: t.thinking || "", open, now }) : "";
+  const slot = React.useContext(DotsSlot);
   if (quiet) return null;
   const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
@@ -442,7 +445,7 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
-    <div ref={body} className="tq-aui-agent-body" style={keptWidth(wide)}>
+    <div className="tq-aui-agent-body">
       <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
@@ -478,11 +481,10 @@ const SlowCtx = React.createContext("");
 // whole prompt the line - its first lines, the rest one press away, as any long one (the owner, 2026-11-24)
 const ConvLine = ({ x, more }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
-  const bubble = React.useRef(null), wide = useKeptWidth(bubble, `line:${x.id}`);
   return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}>
     {!more && <div className="tq-aui-user-head">{x.auto ? <><BoltIcon aria-hidden sx={{ fontSize: 13, verticalAlign: "-2px", mr: 0.4 }} />{x.auto}</>
       : <><PersonOutlineIcon aria-hidden sx={{ fontSize: 14, verticalAlign: "-2px", mr: 0.5 }} />You{stamp ? ` · ${stamp}` : ""}</>}</div>}
-    {(!x.auto || !!x.text) && <div ref={bubble} className="tq-aui-user-bubble" dir="auto" style={keptWidth(wide)}>{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
+    {(!x.auto || !!x.text) && <div className="tq-aui-user-bubble" dir="auto">{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
       {!!x.came && <AttachChip name={x.came} title={`Sent with ${x.came}`} />}
       {/* ...AND EVERY FILE HE SENT WITH IT (the owner, 2026-11-17: "the prompt box should show attachment of whatever goes into prompt"): a pill each,
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}
@@ -627,7 +629,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
-  const stick = useRef(true), foot = useRef(Infinity), opening = useRef(false), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
+  const stick = useRef(true), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
   const nextAt = React.useContext(WorkCtx);
   // ...the box is assistant-ui's composer (its text, its Enter, its files): the runtime under it answers nothing - a line goes by sendLine
@@ -651,7 +653,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     if (files.length) onClearAttachments(null);
     const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, sel = selectionRef.current || {};
     setMine((m) => [...m, { id, kind: "line", text: w, files: files.map((a) => a.path), at: new Date(), rest: !listNow.current?.working && !listNow.current?.hold }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
-    stick.current = true; opening.current = false;
+    stick.current = true;
     // ...on an item Taskuary made (`start`, madeTask) the line starts its agent: the item its Came from, his words the ask (AssistantView.startOnItem)
     // ...under the name it was drawn by (`line`): the task it starts holds this very line, never a second one beside it
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
@@ -680,28 +682,31 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     return why;
   }, [task.TaskId, reloadList]);
   const chipsWaiting = waitingChips(merged.pending, came?.label || "");
-  // ...at its end, and held there while he has not moved away from it: what is new draws under what he was reading, never over it.
-  // BEFORE THE FIRST PAINT (a layout effect): the lines of a long chat measure themselves as they are drawn and each grows a "Show all" - after
-  // this component's own pin. Watched only from after the paint, the first frame of an opened task stood ~900px short of its end
+  // WHERE IT OPENS (chatStream.openAt), BEFORE THE FIRST PAINT (a layout effect): the lines of a long chat measure themselves as they are drawn;
+  // what it opened on is held still while rows above measure in - until his move. Held at its foot it follows only what is NEW (chatStream.followsNew);
+  // else the row he reads stays where it stood. No timer re-places it after the paint (recorded: a report opened, then slid 90px at 241ms)
   React.useLayoutEffect(() => {
-    const v = viewport.current, el = inner.current;
+    const v = viewport.current, el = inner.current, key = task.TaskId;
     if (!v || !el) return undefined;
     // ...HIS scroll, not the chat's own growth (chatStream.heldAtEnd): a wheel, a finger, a key, or a press still down (the scrollbar's drag)
-    let was = v.scrollTop, used = -Infinity, mark = null;
-    const mine = () => { used = performance.now(); opening.current = false; }, down = () => { used = Infinity; opening.current = false; };
-    // ...and away from the end, the row he was reading (chatStream.anchorOf): kept where it stood through a change of size
-    const hold = () => { mark = stick.current ? null : anchorOf(v, el); };
-    // ...OPENED AT THE START OF THE NEWEST REPLY (chatStream.openAt), held at the end only where that is the end
-    const place = () => { v.scrollTop = openAt(v, el); stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < AT_END; was = v.scrollTop; foot.current = footOf(v, foot.current); };
-    const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: v.scrollHeight - v.scrollTop - v.clientHeight, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
+    let was = v.scrollTop, used = -Infinity, mark = null, opened = null;
+    const mine = () => { used = performance.now(); opened = null; }, down = () => { used = Infinity; opened = null; };
+    // ...the row it opened on, else held at the end its last row, else the row he was reading (chatStream.anchorOf): kept where it stood through a change of size
+    const at = (r) => (r ? { el: r, off: r.getBoundingClientRect().top - v.getBoundingClientRect().top } : null);
+    const hold = () => { mark = opened || (stick.current ? at(lastRow(el)) : anchorOf(v, el)); };
+    const gap = () => v.scrollHeight - v.scrollTop - v.clientHeight;
+    const place = () => { v.scrollTop = openAt(v, el, key); stick.current = gap() < AT_END; was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
+      const r = openRow(el, key); opened = r ? at(r) : null; };
+    const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: gap(), own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
     // ...NOTHING HOLDS A HEIGHT THE CHAT NO LONGER HAS (the owner, 2026-12-09: "extra space" - a fold at the end kept its old height for a beat, an
     // empty band between the last step and the working row): what it is now is what is drawn
     let wide = v.clientWidth;
     const ro = new ResizeObserver(() => {
-      if (opening.current) { place(); hold(); return; }
-      if (stick.current) { v.scrollTop = stuckAt(v, el, foot.current, wide); foot.current = footOf(v, foot.current); }
-      else { const d = anchorShift(v, mark); if (Math.abs(d) > 1) v.scrollTop += d; }
-      wide = v.clientWidth; folding = false; hold();
+      // ...and a chat laid out again at another width before his move (the page settling round it) opens again by the same rule, never at its end
+      if (opened && v.clientWidth !== wide) place();
+      else if (stick.current && (followsNew(el, last.current) || v.clientWidth !== wide)) { opened = null; v.scrollTop = stuckAt(v, el, foot.current, wide); }
+      else { const d = anchorShift(v, mark); if (Math.abs(d) > 1) v.scrollTop += d; stick.current = stick.current && gap() < AT_END; }
+      foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold();
     });
     // ...and when the VIEW itself gets shorter - the box under it grew a line as he typed - as when the chat gets longer (the recorded walks,
     // 2026-11-11: 14 px behind its end for a beat each time)
@@ -716,23 +721,22 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const fold = (e) => { const b = e.target?.closest?.("[data-tq-arrived-expand], [data-tq-opens-under]"); if (!b) return;
       const at = b.getAttribute("aria-expanded") === "true" ? b : b.closest("[data-tq-item], .tq-aui-arrived") || b;
       mine(); stick.current = false; folding = true; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
-    const scrolled = () => { if (folding) was = v.scrollTop; else on(); };
+    const scrolled = () => { if (folding) was = v.scrollTop; else on(); if (!opened && last.current) leaveAt(key, v.scrollTop); };   // ...his spot, or where new rows carried it - never the open's own
     el.addEventListener("click", fold, true);
     v.addEventListener("scroll", scrolled, { passive: true }); ro.observe(el); ro.observe(v);
     const off = [[v, "wheel", mine], [v, "touchmove", mine], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
-    opening.current = true; place(); hold();
-    const settle = setTimeout(() => { opening.current = false; }, OPEN_HOLD);
-    return () => { clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
+    place(); hold();
+    return () => { v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
   // ...to its end, or where that would carry the top of what came since he stood there out of the view, to that top (chatStream.endAt)
   // ...AND THE CARD HIS PRESS BROUGHT FORWARD, INTO THE VIEW (chatStream.comeForward): the next in line, as the one he pressed settles
   const seen = useRef(new Set()), pressAt = useRef(-Infinity);
-  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && !opening.current && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); foot.current = footOf(v, foot.current); } };
+  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && followsNew(inner.current, last.current) && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); foot.current = footOf(v, foot.current); } };
     const reveal = () => { const v = viewport.current, c = comeForward(inner.current, seen.current);
-      if (v && c && !opening.current && performance.now() - pressAt.current < PRESSED_FOR) v.scrollTop = revealAt(v, c); };
+      if (v && c && performance.now() - pressAt.current < PRESSED_FOR) v.scrollTop = revealAt(v, c); };
     pin(); queueMicrotask(() => { pin(); reveal(); }); });
   // WORDS ANOTHER DOOR HANDS THIS CHAT (`prompt`: an answer picked on the question's card): his next line, once
   const prompted = useRef(null);
@@ -841,7 +845,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
                 {/* ...his files, and their upload's state or why one failed, ON THE BOX (the owner, 2026-11-16: a paste's "Attaching..." stood at the
                     top of the chat and never resolved): the one attach road every box takes (promptImages.usePromptImages) */}
                 {pics && <>{fileChips(pics)}{fileState(pics)}</>}</> : null}
-              input={<ComposerPrimitive.Input className="tq-aui-input" onKeyDown={onKey} placeholder={askWords || placeholder || MESSAGE} />}
+              input={<ComposerPrimitive.Input asChild onKeyDown={onKey}><GrowBox className="tq-aui-input" placeholder={askWords || placeholder || MESSAGE} /></ComposerPrimitive.Input>}
               onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: task?.TaskId ?? null, picks: start ? null : boxPicks }}
               send={<button type="button" className="tq-aui-send" aria-label="Send" data-tq-send="" disabled={sendHeld} onClick={sendBox}>
                 {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} />
@@ -940,6 +944,8 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
 
   // ...`working`: the list's one fact (taskstate.working, as the header's) - a start in flight for a line, or a turn at work
   const busy = !!conv.list?.working || opening;
+  // ...what its agent did with the browser after each line of his (chatStream.paneRuns): the pane beside the chat follows it (browserSplit.paneFolds)
+  const paneAt = useMemo(() => paneRuns(conv.list?.items), [conv.list?.items]);
   // ...and whether this turn has drawn anything yet: its trace holds more than what Taskuary itself writes as a turn opens - the `start`,
   // the prompt it sent and the CLI's launch line (server's run-tail reads them the same way: ours, not news)
   const drawn = (data?.session?.trace || []).some((e) => e?.type && !["start", "prompt"].includes(e.type) && !(e.type === "tool" && e.name === "cli"));
@@ -1132,7 +1138,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
             the chat narrowed to its half a beat later (walk 6) */}
         <SessionPane sid={(!noTools && session?.sid) || (coding && needNow && cli?.sid) || ((needNow || (conv.list || data)?.page?.shown) && (conv.list || data)?.page?.sid) || null} height="100%" yourTurn={waitsOnPage(asking)} idle={!busy}
           stack taskId={task.TaskId} held={pageBars(turn, viewActs).held} turn={turn} onDecided={decidedOnView}
-          onPage={pageOnIs} quiet={chat} need={needNow} page={(conv.list || data)?.page}>{thread}</SessionPane>
+          onPage={pageOnIs} quiet={chat} need={needNow} page={(conv.list || data)?.page} runs={paneAt}>{thread}</SessionPane>
       </Box>
     </Box>
   );

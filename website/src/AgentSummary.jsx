@@ -6,6 +6,7 @@ import { BOX_ATTACH } from "./questionsCard.js";
 import { MicButton } from "./ui.jsx";
 import { AttachRow, IMAGE_ACCEPT, INLINE_CHIPS, fileChips, fileState, useSendWhenUp } from "./promptImages.jsx";
 import { SuggestChips, useSuggest, useWordsOf } from "./SuggestChips.jsx";
+import { GrowBox } from "./growBox.jsx";
 
 // ONE BOX, ONE COMPONENT (the owner, 2026-11-06: "you moved the attached thing to the same line but you removed mic and attach icons???" - the
 // coding chat's box was a form of its own with a bare textarea). Every prompt box is this: left to right the paperclip, the chips (what it came
@@ -41,7 +42,7 @@ export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachB
 export const micInto = (put) => (t) => put((w) => (w.trim() ? `${w.trimEnd()} ${t}` : t));   // dictated words after the typed ones
 // ...HIS WORDS AND THE SEND THEY LIGHT are the two parts of the box that follow his key (useWordsOf) - the box around them is drawn once
 const Words = React.forwardRef(function Words({ words, ...p }, ref) {
-  return <Box component="textarea" ref={ref} {...p} value={useWordsOf(words)} onChange={(e) => words.set(e.target.value)} />;
+  return <GrowBox ref={ref} {...p} value={useWordsOf(words)} onChange={(e) => words.set(e.target.value)} />;
 });
 const Lit = ({ words, off, children }) => children(useWordsOf(words, off));
 

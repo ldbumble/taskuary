@@ -77,7 +77,8 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
 // (HeldSteps.jsx CommandRun), each a ReviewCard of kind "bulk" with this bar
 // ...ITS BAR HAS ITS ROOM FROM THE FIRST FRAME (the owner, 2026-11-26: nothing on a card moves at his press - the rows dropped 37 px as the bar came
 // in over them): kept empty and unseen until the run begins
-export const processBar = (bar) => <Box {...(bar.shown ? { "data-tq-bulk-progress": "" } : { "aria-hidden": true, "data-tq-bulk-room": "" })}
-  sx={{ mb: 1, visibility: bar.shown ? "visible" : "hidden" }}>
-  <LinearProgress variant={bar.value == null ? "indeterminate" : "determinate"} value={bar.value ?? 0} sx={{ height: 6, borderRadius: 3 }} />
+// ...AND THAT ROOM IS THE BAR AT NOTHING, never a blank band (the card gallery, 2026-12-11: 37 px of nothing under the card's note read as a gap
+// in the card): its empty track and "0 of 3", quiet, until the run fills it
+export const processBar = (bar) => <Box {...(bar.shown ? { "data-tq-bulk-progress": "" } : { "data-tq-bulk-room": "" })} sx={{ mb: 1 }}>
+  <LinearProgress variant={bar.value == null ? "indeterminate" : "determinate"} value={bar.value ?? 0} sx={{ height: 6, borderRadius: 3, ...(bar.shown ? {} : { opacity: 0.6 }) }} />
   <Typography variant="caption" sx={{ color: DIM }}>{bar.said}</Typography></Box>;

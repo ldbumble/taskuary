@@ -87,7 +87,7 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 [data-tq-press-row] > :is([style*="display: none"], [style*="display:none"]):first-child + .MuiButton-text { margin-left: -5px; }
 /* ...an email opened inside a bulk card's row is headed by its row (the address, the subject): its own "Email" over it said it twice */
 [data-tq-bulk-row] [data-tq-card-head]:has(> :only-child > [data-tq-review-label]:only-child) { display: none; }
-[data-tq-bulk-row] [data-tq-card-head] [data-tq-review-label] { display: none; }
+[data-tq-bulk-row] [data-tq-card-head]:not(:has(> [aria-hidden])) [data-tq-review-label] { display: none; }   /* ...a head with its face keeps its name: a lone "L" said nothing */
 /* ...a settled box of words has nothing to drag: no resize grip on what went */
 .tq-turn-frame textarea:disabled { resize: none; }
 /* ...a header's labels in the secondary ink - the muted one read 3.9:1 in the dark at 12px */

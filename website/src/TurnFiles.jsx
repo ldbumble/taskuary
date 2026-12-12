@@ -38,7 +38,7 @@ function Group({ files }) {
         ? <Artifact className="tq-published-page" data-tq-turn-file={f.path} style={mediaFit(f)?.box}>
             <div className="tq-published-row">
               <button type="button" className="tq-published-name" onClick={() => setViewing(f)} title="Open it here">
-                <b>{f.title || f.name}</b><span>{[fileKind(f), sizeWords(f.size)].filter(Boolean).join(" · ")}</span></button>
+                <b title={f.title || f.name}>{f.title || f.name}</b><span>{[fileKind(f), sizeWords(f.size)].filter(Boolean).join(" · ")}</span></button>
               {isText(f) && <CopyFile f={f} />}
               <ExportMenu file={f} save={save} data-tq-download="" />
             </div>

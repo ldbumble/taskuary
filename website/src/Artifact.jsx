@@ -51,7 +51,7 @@ export const InBulk = React.createContext(false);
 // routine, 2026-11-29: "Expanded LinkedIn thought piece ... Background: <links>" stood over the post in the post's own type, and read as its
 // first lines): the agent's aside - smaller, quieter, set off by a rule at its side - over the words that go
 export const CardWhy = ({ text, sx = {} }) => (!text ? null :
-  <Typography data-tq-card-why="" sx={{ fontSize: 12, lineHeight: 1.45, color: DIM, fontStyle: "italic", borderLeft: `2px solid ${BORDER}`, pl: 1, mb: 1, overflowWrap: "anywhere", ...sx }}>{text}</Typography>);
+  <Typography data-tq-card-why="" sx={{ fontSize: 12, lineHeight: 1.45, color: DIM, fontStyle: "italic", borderLeft: "2px solid var(--tq-border-strong, #d6cfc4)", pl: 1, mb: 1, overflowWrap: "anywhere", ...sx }}>{text}</Typography>);
 // ...its links, numbered as the note numbers them, at the card's foot over its presses (reviewProposal.whySources)
 export const CardSources = ({ sources }) => (!sources?.length ? null :
   <Box data-tq-card-sources="" sx={{ mt: 1, pt: 0.75, borderTop: `1px solid ${BORDER}` }}>

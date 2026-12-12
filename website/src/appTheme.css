@@ -53,9 +53,9 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 [data-tq-fit=stack][data-tq-fit] tr { padding: 8px 12px; border-bottom: 1px solid var(--tq-border, #e4e0d9); }
 [data-tq-fit=stack][data-tq-fit] tr:last-child { border-bottom: 0; }
 [data-tq-fit=stack][data-tq-fit] td { white-space: normal !important; text-align: left !important; padding: 1px 0 !important; border: 0 !important; }
-[data-tq-fit=stack][data-tq-fit] td::before { content: attr(data-tq-head) ": "; color: var(--tq-muted, #8b877e); font-weight: 600; }
+[data-tq-fit=stack][data-tq-fit] td::before { content: attr(data-tq-head) ": "; color: var(--tq-muted, #8b877e); font-weight: 500; }
 [data-tq-fit=stack][data-tq-fit] td[data-tq-head=""]::before { content: none; }
-[data-tq-fit=stack][data-tq-fit] :is(td:first-child, td[data-tq-rank] + td) { font-weight: 650; }
+[data-tq-fit=stack][data-tq-fit] :is(td:first-child, td[data-tq-rank] + td) { font-weight: 600; }
 [data-tq-fit=stack][data-tq-fit] :is(td:first-child, td[data-tq-rank] + td)::before { content: none; }
 [data-tq-fit=stack][data-tq-fit] :is(td[data-tq-rank], td[data-tq-rank] + td) { display: inline; }
 [data-tq-fit=stack][data-tq-fit] td[data-tq-rank]::after { content: ". "; }
@@ -107,3 +107,9 @@ html[data-theme="dark"] .tq-dash.tq-view.tq-turn-frame { --d-muted: #bdb7aa; }
 .tq-turn-frame .tq-turn-frame.tq-words-table { border: 0; border-radius: 0; box-shadow: none; padding: 0; --v-pad: 0px; }
 /* ...a text button on a card is as wide as its words: Material's 64px floor centred a short "Dismiss" in it, its words 4px off the card's edge */
 .tq-turn-frame .MuiButton-text { min-width: 0; }
+/* ...THE STANDARD'S THREE WEIGHTS IN A CARD'S VIEWS TOO (docs/CARD-DESIGN.md rule 3): a tile's number, a control's value and the best time were
+   650 and 700 with their letters drawn together - 600, the letters as the face sets them */
+.tq-view.tq-turn-frame :is(.tq-view-tile .val, .tq-view-control-head b, .tq-avl-best .when, .tq-avl-best .fit b) { font-weight: 600; letter-spacing: 0; }
+/* ...A FILE'S NAME IS ONE LINE (rule 3): at phone width beside Copy and Download it broke at its hyphen - cut with "…", whole in its title */
+.tq-published-row .tq-published-name { min-width: 0; }
+.tq-published-row .tq-published-name b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

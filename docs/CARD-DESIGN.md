@@ -127,12 +127,26 @@ These tokens already exist. Use them; never add a raw hex code to a card.
 | `--tq-inset` | a code block, a picked file row, hover |
 | `--tq-frame-bg` | the card's surface |
 
+## Where each rule lives in the code
+
+| rule | where |
+|---|---|
+| frame, padding, title, label column | `appTheme.css`: `.tq-turn-frame`, `.tq-card-pad`, `.tq-card-title`, `.tq-head-col` |
+| press row: one filled press, a quiet no | `Artifact.jsx` `Press` (tones p / s / q / x) |
+| result marks (✓ Sent, set aside, dismissed) | `PassedCard.jsx` `PressedButton`, `KeptPresses` |
+| choice rows and the free-answer line | `Artifact.jsx` `Picks` (`PICK_*`), `Ask` (`BOX_HINT`); a view's choices in `viewSpec.css` |
+| email header | `ui.jsx` `ToRow`, `CcRow`; `Artifact.jsx` `Row`; `ReplyFiles.jsx` |
+| file cards | `TurnFiles.jsx`, `PublishedPages.jsx`, `publishedPages.css` |
+| data views | `ViewSpec.jsx`, `viewSpec.css`; any table's number columns in `tableFit.markNums` |
+| bulk, held commands | `BulkCard.jsx` (`processBar`), `HeldSteps.jsx` |
+
 ## What a judge checks on every screenshot
 
 - Is it clear in one second what this card is and what its one press does?
-- Is there exactly one filled button? Do the others read as lesser?
+- Is there exactly one filled button? Do the others read as lesser? Is a picked choice a tint, not a fill?
+- Is there a blank band anywhere: a room held for a later state with nothing said in it?
 - Do all gaps land on 4, 8, 12 or 16px? Does anything collide or float?
-- Is every bold a 600? Is there any all-caps, any stray middle dot, any arrow decoration?
+- Is every bold a 600? Is there any all-caps or any arrow decoration? (A middle dot between a kind and its size is the app's own separator and stays.)
 - Choices or free text: is it obvious which, and where to type?
 - Settled: are all options still there, greyed, with the one taken marked and its result said?
 - Narrow (430px): does nothing overflow the card, and does no button wrap onto two lines?

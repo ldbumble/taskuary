@@ -766,6 +766,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const [pressing, setBusy] = useState(""), [err, setErr] = useState(""), [viewing, setViewing] = useState(null), [fix, setFix] = useState(null);
   const done = answered && settled.mine && ["approved", "edited"].includes(settled.Status) ? settled : null;
   const busy = pressing || held;
+  // ...held above the early return: a hook after it changed their order between renders (React warned on the gallery's run)
+  const connectRef = useRef("");
   if (!act) return null;
   // ...gone by it, it reads what he pressed - his words, his picks - not the proposal's until the row comes back with them
   // ...AND ONE HIS PRESS FAILED ON READS WHAT HE PRESSED TOO (the owner, 2026-11-26: a post he had edited failed and its card went back to the
@@ -862,7 +864,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     : !st.live && !st.failed ? viewOf(row).mark === "aside" ? { mark: "aside", label: viewOf(row).aside || ASIDE_SAID } : { mark: "dismissed", label: `✗ ${st.said}` } : null;
   // ...the line as it stood while it waited, kept for the card's life: the settled row no longer says it is not connected
   const connectSaid = row?.connect ? `${row.connect.says}${post ? ` - Post via the browser is ${row.network || "the site"}'s own Post of exactly these words` : row.connect.waits ? ` - ${row.connect.waits}` : ""}` : "";
-  const connectRef = useRef(""); if (connectSaid) connectRef.current = connectSaid;
+  if (connectSaid) connectRef.current = connectSaid;
   const keptConnect = connectSaid || connectRef.current;
   return (<MovedPast on={past}>
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}

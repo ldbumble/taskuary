@@ -38,3 +38,10 @@ The card design pass (docs/CARD-DESIGN.md) changed presentation only. The items 
    - With no box's name kept, the card can show the values but not what each one is: the first stands as a title, the rest as bare lines (for example "Northwind" over "Gail Moreno").
    - Keeping each box's label, aria-label or placeholder as `n` would let the card set them as a To and Subject header is set: a column of names, then their values.
    - It is not done here because it changes what the gate records.
+
+8. **A card's picture does not know its size.**
+   - A post card's picture is held at the view's body height (`CARD_MEDIA`, `--v-body`) from its first frame, so the card never grows as it loads.
+   - The card's file row is built from the name alone (`taskOutputs.outputRow` with no listing), so it has no `dims`.
+   - At phone width a wide picture is narrower than its held box and stands with bands above and below it.
+   - With `dims` on the row (the task's listing has them: `outputs.row`), the picture could be drawn at its own ratio, held from the first frame by its `width` and `height` attributes, with no band.
+   - It is not done here because that needs the listing passed down to `ReviewDecision`'s picture field.

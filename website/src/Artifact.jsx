@@ -102,6 +102,11 @@ export function FailLine({ text: said }) {
 // ...ITS PRESS ROW AS IT WAITED, BY CARD (the owner, 2026-12-04: a settled card keeps every option it had, greyed): a caller that draws no press
 // once settled still shows the buttons it had
 const PRESSES = new Map();
+// ...ITS HEADER LABELS' COLUMN AS WIDE AS ITS LONGEST LABEL (docs/CARD-DESIGN.md rule 7; the design judge, 2026-12-12: a settings card's "Poll
+// minutes" and "Email signature" stood their values at two edges): a width that holds the longest of them at the label's size - a little over
+// the widest letters, so every value starts at one edge - and never under the 4em a To and a Subject take
+const HEADED = new Set(["line", "read", "to", "people"]);
+const headWidth = (fields) => `${Math.min(10, Math.max(4, 0.62 * Math.max(0, ...fields.filter((f) => HEADED.has(f.type)).map((f) => String(f.type === "to" ? "To" : f.label || "").length))))}em`;   // ...nor past 10em: a longer label pushes its own value only
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
   lit = "", nowrap = false, tail = null, after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null, children, ...rest }) {
   // ...SETTLED (pressed, dismissed, answered, set aside): the same row, every button greyed, the one he took marked - never taken away.
@@ -130,7 +135,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03): nothing in a card scrolls - the chat does, and the head sticks in it
     <Artifact className={`tq-card-pad${copy ? " tq-copy-host" : ""}`} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state}
-      {...rest}>
+      {...rest} style={{ ...rest.style, "--tq-head-w": headWidth(fields) }}>
       {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1, minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
           display: "grid", placeItems: "center", fontWeight: 600, fontSize: 13 }}>{face}</Box>}

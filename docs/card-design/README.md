@@ -16,3 +16,7 @@ Each picture is one card in one state, shot from the demo world's invented tasks
 | view-wide-all, charts-wide, ids-wide | the show tool's views: one title, 13px block heads, the type scale of the cards |
 | xlsx-wide, csv-wide, diff-wide, markdown-wide, pdf-wide | files: kind and size in the head, bodies on the card's edge, numbers right-aligned, a diff tinted |
 | twoemails-wide, meeting-wide | a card set aside under a newer one; an invite's email |
+
+`after-only/` holds kinds the base branch's gallery never drew:
+- `blocks-*`: every other block a view can hold, which the gallery gained in this pass.
+- `issue-wide`: an act card on an unconnected service, whose not-connected line now stays once it is settled.

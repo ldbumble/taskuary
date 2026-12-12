@@ -382,3 +382,21 @@ test("a step on a page, dismissed, keeps its line of what to do where it stood -
   const line = gone.slice(gone.indexOf('data-tq-page-line="settled"'));
   assert.doesNotMatch(line.slice(0, line.indexOf("</span></span>")), /<a |role="button"|tabindex="0"/, "nothing in it to press");
 });
+
+// ...A FIELD'S `over` IS TWO THINGS (the card design pass, 2026-12-12): true, the card settled - its box greyed; words, a post past its network's
+// count - said under the box, and the box still his to shorten (disabled by those words, he could not type back under the limit)
+test("words over a post's count are said under its box, and the box stays his to type in", async () => {
+  const { review } = await P, f = { key: "text", type: "text", label: "Post", value: "x".repeat(300), editable: true, box: true, onChange: () => {} };
+  const over = review({ id: "o1", kind: "action", label: "Post", fields: [{ ...f, over: "300 of 280 characters" }], press: [{ id: "approve", label: "Post", tone: "p", run() {} }] });
+  assert.match(over, /300 of 280 characters/);
+  assert.doesNotMatch(over.slice(over.indexOf("data-tq-draft-box")), /<textarea[^>]*disabled=""/, "its box is not disabled");
+});
+// ...AND A SETTLED CARD NEVER KEEPS A ROW CAUGHT MID-PRESS (the card gallery, 2026-12-11: a sent card stood "Sending…" greyed beside "✓ Sent")
+test("a press row drawn while it works is never the row a settled card keeps", async () => {
+  const { review } = await P, press = (label) => [{ id: "approve", label, tone: "p", run() {} }, { id: "reject", label: "Dismiss", tone: "q", run() {} }];
+  review({ id: "k1", kind: "email", label: "Email", press: press("Send") });
+  review({ id: "k1", kind: "email", label: "Email", press: press("Checking delivery…") });
+  const settled = review({ id: "k1", kind: "email", label: "Email", press: press("Checking delivery…"), settled: "approved" });
+  assert.match(settled, /data-tq-kept-press="approve"[^>]*>Send</, "its Send, as it waited");
+  assert.doesNotMatch(settled, /data-tq-kept-press="approve"[^>]*>Checking delivery/);
+});

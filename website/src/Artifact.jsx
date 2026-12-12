@@ -444,7 +444,7 @@ function Field({ f, onView }) {
   // ...A VIEW ON THE CARD, DRAWN BY THE ONE VIEW COMPONENT (an invite's who-can-make-which-times grid, ReviewDecision): its node, as given
   if (f.type === "view") return <Box data-tq-card-view={f.key} sx={{ mb: 1 }}>{f.node}</Box>;
   // ...its Cc and Bcc at the To line's end at any width (the design judge, 2026-12-12: at phone width they fell to an orphan line of their own)
-  if (f.type === "to") return <Box data-tq-to-line="" sx={{ display: "flex", alignItems: "baseline", columnGap: 2, "& > :first-child": { flex: "1 1 auto", minWidth: 0 }, "& > :not(:first-child)": { flexShrink: 0 } }}>
+  if (f.type === "to") return <Box data-tq-to-line="" sx={{ display: "flex", alignItems: "baseline", columnGap: 2, "& > div:first-of-type": { flex: "1 1 auto", minWidth: 0 } }}>
     <ToRow to={f.value} disabled={!f.editable} needs={!!f.needs} who={f.who || ""} onSave={f.onSave} />{f.trail}</Box>;
   if (f.type === "people") return <CcRow cc={f.value} setCc={f.onChange} channel="email" label={f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} disabled={!f.editable} />;
   // ...a read row folds by the one rule too (codeBox.FOLD): a setup's long row stood whole

@@ -68,7 +68,7 @@ export default function PassedCard({ reviews }) {
   // ...and what its press did, in the act's own word and one line (reviewProposal.outcomeOf - the one every pressed card reads)
   const o = outcomeOf(r);
   return (
-    <Artifact box={r.ReviewId} data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} className="tq-card-pad">
+    <Artifact data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} className="tq-card-pad">
       <Typography className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>
         {rs.length > 1 ? `${title} - ${rs.length} steps` : title}</Typography>
       {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}

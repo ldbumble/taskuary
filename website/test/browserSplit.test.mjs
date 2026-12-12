@@ -5,7 +5,7 @@ import {
   clampRatio,
   fitFrame,
   keyMessage, isPaste, pasteMessages,
-  paneLayout,
+  paneFolds, paneLayout,
   mayShape,
   mouseMessage,
   parseMessage,
@@ -293,4 +293,45 @@ test("the browser's fact stands from the first paint, read from the payload unti
   assert.equal(paneRead({ sid: "s1", read: own, page, readFor: 1, handed: 2 }).fresh, false, "a step handed since waits for its read");
   assert.deepEqual(paneRead({ sid: "s1", read: closed, page: null, readFor: -1, handed: 0 }), { browser: closed, fresh: false }, "no browser of the task: as before");
   assert.equal(paneRead({ sid: "s2", read: own, page: { ...page, sid: "s2" }, readFor: 1, handed: 1 }).browser.sid, "s2", "another session's read is not this one's");
+});
+
+// THE PANE FOLLOWS THE AGENT'S USE OF THE BROWSER, NOT CHROME BEING OPEN (the owner, agreed 2026-12-11; his live app: an agent browsed a site, then the
+// pane stood beside the chat through a later talk of a skill with no browser in use, the chat narrowed under it). One rule from the chat's own events,
+// no timer (browserSplit.paneFolds over chatStream.paneRuns) - a timeline on one task, a step at a time, as the list grows
+test("the pane opens on a page act, never folds mid-turn, folds after his line only where the turn starts with something else", async () => {
+  const { paneRuns } = await import("../src/chatStream.js");
+  const page = (id, url = "https://shop.example") => ({ id, k: "tool", name: "Bash", args: { command: `agent-browser open ${url}` } });
+  const cmd = (id) => ({ id, k: "tool", name: "Bash", args: { command: "ls -la" } }), file = (id) => ({ id, k: "tool", name: "Read", args: { file_path: "/w/notes.md" } });
+  const line = (id) => ({ kind: "line", id, text: "go on" }), turn = (id, steps, state = "done", cards = []) => ({ kind: "turn", id, state, steps, cards });
+  const folds = (items, more = {}) => paneFolds({ runs: paneRuns(items), ...more });
+  const l1 = line("l1"), l2 = line("l2"), l3 = line("l3");
+  assert.equal(folds([l1, turn("t1", [cmd("a")], "working")]), true, "no page act yet: nothing to show");
+  assert.equal(folds([l1, turn("t1", [cmd("a"), page("b")], "working")]), false, "its first page act opens it");
+  assert.equal(folds([l1, turn("t1", [cmd("a"), page("b"), cmd("c"), file("d")], "working")]), false, "never folded mid-turn by what follows");
+  const t1 = turn("t1", [page("a"), cmd("b")]);
+  assert.equal(folds([l1, t1]), false, "the turn ends: it stays - nothing folds it on its own");
+  assert.equal(folds([l1, t1, l2]), false, "his next line: still open until the new turn's first act");
+  assert.equal(folds([l1, t1, l2, turn("t2", [], "starting")]), false, "a turn starting with nothing done: unchanged");
+  assert.equal(folds([l1, t1, l2, turn("t2", [page("a"), cmd("b")], "working")]), false, "its first act is the browser: it never folds - no close and open");
+  assert.equal(folds([l1, t1, l2, turn("t2", [cmd("a")], "working")]), true, "its first act is a command: folded");
+  assert.equal(folds([l1, t1, l2, turn("t2", [file("a")], "working")]), true, "...a file: folded");
+  assert.equal(folds([l1, t1, l2, turn("t2", [], "done")]), true, "...an answer in words: folded");
+  assert.equal(folds([l1, t1, l2, turn("t2", [cmd("a")], "working", [{ id: "c1", after: null }])]), true, "...a card first: folded");
+  assert.equal(folds([l1, t1, l2, turn("t2", [cmd("a"), page("b")], "working")]), false, "and browsing later that turn reopens it");
+  assert.equal(folds([l1, t1, l2, turn("t2", [cmd("a"), page("b"), cmd("c")], "working")]), false, "...once: it stays open to the turn's end");
+  // ...a turn his press woke (no line of his) goes on the same run: never a fold
+  assert.equal(folds([l1, t1, turn("t1b", [cmd("a")])]), false, "a turn with no line of his before it continues the run");
+  // ...a step waits on him on the page; his Show; his Hide
+  const quiet = [l1, t1, l2, turn("t2", [cmd("a")])];
+  assert.equal(folds(quiet, { waits: true }), false, "a step waiting on him keeps it open");
+  assert.equal(folds(quiet, { kept: "shown" }), false, "a pane he opened stands - only his Hide folds it");
+  const busy = [l1, t1, l2, turn("t2", [page("a")], "working")];
+  assert.equal(folds(busy, { kept: "hidden", hidAt: "l2" }), true, "his Hide while it browses: folded through that turn");
+  assert.equal(folds([...busy.slice(0, -1), turn("t2", [page("a"), page("b")])], { kept: "hidden", hidAt: "l2" }), true, "...its later page acts too");
+  assert.equal(folds([...busy, l3, turn("t3", [page("a")], "working")], { kept: "hidden", hidAt: "l2" }), false, "a later turn that browses opens it again");
+  assert.equal(folds([...busy, l3, turn("t3", [cmd("a")], "working")], { kept: "hidden", hidAt: "l2" }), true, "a later turn that does not: still folded");
+  assert.equal(folds(busy, { kept: "hidden" }), true, "where his Hide's turn is not known here: the newest");
+  assert.equal(folds(busy, { kept: "hidden", waits: true }), false, "a step handed to him after his Hide is shown all the same");
+  // ...a reload reads the same events: the same answer
+  assert.equal(folds(JSON.parse(JSON.stringify(quiet))), folds(quiet));
 });

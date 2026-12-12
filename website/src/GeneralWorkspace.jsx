@@ -21,7 +21,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -74,7 +74,7 @@ import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import BoltIcon from "@mui/icons-material/Bolt";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import { ReviewCard, keptWidth, useKeptWidth } from "./Artifact.jsx";
+import { ReviewCard } from "./Artifact.jsx";
 import { GrowBox } from "./growBox.jsx";
 
 const errText = (e) => e?.response?.data?.detail || e?.message || "The assistant could not respond.";
@@ -431,7 +431,7 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: React.useContext(WaitOnCtx), slow: React.useContext(SlowCtx), thinking: t.thinking || "", open, now }) : "";
-  const body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`), slot = React.useContext(DotsSlot);
+  const slot = React.useContext(DotsSlot);
   if (quiet) return null;
   const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
@@ -443,7 +443,7 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
-    <div ref={body} className="tq-aui-agent-body" style={keptWidth(wide)}>
+    <div className="tq-aui-agent-body">
       <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
@@ -479,11 +479,10 @@ const SlowCtx = React.createContext("");
 // whole prompt the line - its first lines, the rest one press away, as any long one (the owner, 2026-11-24)
 const ConvLine = ({ x, more }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
-  const bubble = React.useRef(null), wide = useKeptWidth(bubble, `line:${x.id}`);
   return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}>
     {!more && <div className="tq-aui-user-head">{x.auto ? <><BoltIcon aria-hidden sx={{ fontSize: 13, verticalAlign: "-2px", mr: 0.4 }} />{x.auto}</>
       : <><PersonOutlineIcon aria-hidden sx={{ fontSize: 14, verticalAlign: "-2px", mr: 0.5 }} />You{stamp ? ` · ${stamp}` : ""}</>}</div>}
-    {(!x.auto || !!x.text) && <div ref={bubble} className="tq-aui-user-bubble" dir="auto" style={keptWidth(wide)}>{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
+    {(!x.auto || !!x.text) && <div className="tq-aui-user-bubble" dir="auto">{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
       {!!x.came && <AttachChip name={x.came} title={`Sent with ${x.came}`} />}
       {/* ...AND EVERY FILE HE SENT WITH IT (the owner, 2026-11-17: "the prompt box should show attachment of whatever goes into prompt"): a pill each,
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}
@@ -943,6 +942,8 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
 
   // ...`working`: the list's one fact (taskstate.working, as the header's) - a start in flight for a line, or a turn at work
   const busy = !!conv.list?.working || opening;
+  // ...what its agent did with the browser after each line of his (chatStream.paneRuns): the pane beside the chat follows it (browserSplit.paneFolds)
+  const paneAt = useMemo(() => paneRuns(conv.list?.items), [conv.list?.items]);
   // ...and whether this turn has drawn anything yet: its trace holds more than what Taskuary itself writes as a turn opens - the `start`,
   // the prompt it sent and the CLI's launch line (server's run-tail reads them the same way: ours, not news)
   const drawn = (data?.session?.trace || []).some((e) => e?.type && !["start", "prompt"].includes(e.type) && !(e.type === "tool" && e.name === "cli"));
@@ -1135,7 +1136,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
             the chat narrowed to its half a beat later (walk 6) */}
         <SessionPane sid={(!noTools && session?.sid) || (coding && needNow && cli?.sid) || ((needNow || (conv.list || data)?.page?.shown) && (conv.list || data)?.page?.sid) || null} height="100%" yourTurn={waitsOnPage(asking)} idle={!busy}
           stack taskId={task.TaskId} held={pageBars(turn, viewActs).held} turn={turn} onDecided={decidedOnView}
-          onPage={pageOnIs} quiet={chat} need={needNow} page={(conv.list || data)?.page}>{thread}</SessionPane>
+          onPage={pageOnIs} quiet={chat} need={needNow} page={(conv.list || data)?.page} runs={paneAt}>{thread}</SessionPane>
       </Box>
     </Box>
   );

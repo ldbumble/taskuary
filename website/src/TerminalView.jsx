@@ -3,7 +3,7 @@
 // "Get AI to set it up" session - the connector card whose guide it is following (still a task
 // on the Board). No terminal tab, no dock at the bottom of the screen. The pty lives
 // server-side, so leaving the page (or reloading) never kills it - coming back re-attaches.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Box, CircularProgress, IconButton, Tooltip, Typography } from "@mui/material";
 import { Terminal } from "@xterm/xterm";
@@ -23,7 +23,7 @@ import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
 import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, showsBrowser, isBlankPage,
-  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead, chatShare } from "./browserSplit.js";
+  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead, chatShare, paneFolds } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
 // which only line up in a font with real box-drawing coverage.
@@ -724,9 +724,14 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
 // agent's answer is in the chat. `need`: he has a part on the page (needsOwner).
 // `page`: that fact as the chat's payload read it - the view's read until a read of its own session answers,
 // so the first paint is final (walk 6: after a reload the chat drew whole, then narrowed to its half when the view's own read came 0.5-5 s on)
+// ...THE RUN HE HID THE PANE IN, per task, in this browser (browserSplit.paneFolds `hidAt`): his Hide holds through that run. Not kept (another
+// browser, storage off): the newest run - it holds until a later one browses
+const HID_KEY = (k) => `tq-pane-hid:${k}`;
+const hidOf = (k) => { try { return JSON.parse(localStorage.getItem(HID_KEY(k)) || "null"); } catch { return null; } };
+const keepHid = (k, line) => { try { localStorage.setItem(HID_KEY(k), JSON.stringify(line)); } catch { /* the newest run stands for it */ } };
 export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus = true,
                              canFull = false, yourTurn = false, idle = false, stack = false, taskId = null, held = [], turn = null,
-                             onDecided, onPage, quiet = false, need = false, page = null }) => {
+                             onDecided, onPage, quiet = false, need = false, page = null, runs = null }) => {
   const slot = useRef(null);
   const [read, setBrowser] = useState({ open: false, url: "" });
   const [width, setWidth] = useState(0);
@@ -799,8 +804,15 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   // ...an empty tab is no view and no chip: only a page the agent opened is shown (showsBrowser)
   const showingBrowser = !!sid && showsBrowser(browser.open, browser.url);
   // ...ONE LAYOUT for every slot and kind (paneLayout), folded where the server's fact says the page is not on his screen (`shown`: his Hide,
-  // or the agent's own file until he opens it - never a page a new step of his is on)
-  const hidden = hide ?? (browser.open && browser.shown === false);
+  // or the agent's own file until he opens it - never a page a new step of his is on) - and, in a chat (`runs`), where the agent's use of the
+  // browser says so (browserSplit.paneFolds): beside the chat while it browses or a step waits on him, folded after his line where its turn
+  // starts with something else, his Show standing until his Hide, his Hide until a later turn browses
+  const hidAt = useMemo(() => hidOf(taskId || sid), [taskId, sid, browser.kept]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const turnFold = !!runs && paneFolds({ runs, kept: browser.kept || "", hidAt, waits: need || yourTurn || held.length > 0 });
+  const hidden = hide ?? (!!browser.open && ((browser.shown === false && !(runs && browser.kept === "hidden")) || turnFold));
+  // ...his Hide over (a later turn browsed): the server's fact said so too, once - what the agent is told of his screen is what it shows
+  const over = !!runs && !!browser.open && browser.kept === "hidden" && !paneFolds({ runs, kept: "hidden", hidAt });
+  useEffect(() => { if (over && sid) api.post(`/api/terminals/${sid}/browser/hide`, { hidden: null }).catch(() => {}).finally(() => kick.current?.()); }, [over, sid]);
   useEffect(() => { if (hide != null && browser.open && (browser.shown === false) === hide) setHide(null); }, [hide, browser.open, browser.shown]);
   const layout = paneLayout(width, showingBrowser, hidden);
   const share = paneShare(ratio), edge = quiet && layout === "folded", chatPart = chatShare(layout, share);
@@ -814,7 +826,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
     const show = () => { setHide(null); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
     window.addEventListener(PAGE_SHOW, show); return () => window.removeEventListener(PAGE_SHOW, show);
   }, [sid]);
-  const fold = (f) => { setHide(f); api.post(`/api/terminals/${sid}/browser/hide`, { hidden: f }).catch(() => setHide(null)).finally(() => kick.current?.()); };
+  const fold = (f) => { setHide(f); if (f) keepHid(taskId || sid, runs?.at(-1)?.line ?? null); api.post(`/api/terminals/${sid}/browser/hide`, { hidden: f }).catch(() => setHide(null)).finally(() => kick.current?.()); };
   // the handle: the pointer's place across the slot IS the split, remembered on release
   const startDrag = (e) => {
     e.preventDefault();

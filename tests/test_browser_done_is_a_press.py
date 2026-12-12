@@ -72,6 +72,23 @@ class DoneIsAPress(unittest.TestCase):
             browserview._folds().clear()
             self.assertFalse(browserview.pane(self.s, self.tid)['shown'], "the agent's own file takes no room until he opens it")
 
+    def test_the_fact_says_what_he_pressed_and_his_hide_ends_when_a_later_turn_browses(self):
+        """The pane follows the agent's use of the browser (website browserSplit.paneFolds), his presses standing over it: the fact says what he
+        pressed (`kept`) - his Show stands until his Hide - and when a later turn browses again his Hide is over (hidden None), the page back on
+        his screen in what the agent is told."""
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        self.addCleanup(browserview._folds().clear)
+        self.assertEqual(browserview.pane(self.s, self.tid, 'run1')['kept'], '', 'he pressed nothing: the turn rule decides')
+        c = TestClient(server.app, base_url='http://127.0.0.1', headers={'X-Taskuary-Token': server.cfg['server'].get('token') or ''})
+        with mock.patch.object(server, 'store', self.s):
+            self.assertEqual(c.post('/api/terminals/run1/browser/hide', json={'hidden': False}).json()['kept'], 'shown', 'his Show')
+            hid = c.post('/api/terminals/run1/browser/hide', json={'hidden': True}).json()
+            self.assertEqual((hid['kept'], hid['shown']), ('hidden', False), 'his Hide')
+            back = c.post('/api/terminals/run1/browser/hide', json={'hidden': None}).json()
+            self.assertEqual((back['kept'], back['shown']), ('', True), 'a later turn browsed: his Hide is over, the page on his screen')
+        self.assertNotIn(str(self.tid), browserview._folds(), 'nothing of his kept')
+
     def test_done_on_the_view_closes_the_step_and_is_never_a_line_the_owner_typed(self):
         from taskuary import pagestep
         rid = self.turn(); pagestep.sync(self.s, self.tid)            # ...the step's card, as the chat makes it (chatlog.advance)

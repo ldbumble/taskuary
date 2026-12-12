@@ -33,6 +33,18 @@ export const turnSteps = (t) => {
   const ss = t?.fail ? (t.steps || []).filter((s) => s.k !== "error") : t?.steps || [];
   return t?.more ? ss.map((s) => (s.cut ? { ...s, more: t.more } : s)) : ss;
 };
+// WHAT THE AGENT DID WITH THE BROWSER, LINE BY LINE OF HIS (browserSplit.paneFolds): after each line of his (and before the first), the agent's
+// acts in order - true a page act (describeCall's `browser`), false anything else: a call, a card raised before any call, a turn that ended
+// with words alone. A turn still at work that has done nothing yet adds nothing
+export const paneRuns = (items) => (items || []).reduce((out, x) => {
+  if (x.kind === "line") return [...out, { line: x.id, acts: [] }];
+  if (x.kind !== "turn") return out;
+  const acts = [...((x.cards || []).some((c) => c.after === null) ? [false] : []),
+    ...turnSteps(x).filter((st) => st.k === "tool").map((st) => !!describeCall(st.name, argsOf(st)).browser)];
+  const done = !LIVE_ROW(x);
+  const runs = out.length ? out : [{ line: null, acts: [] }], last = runs.at(-1);
+  return [...runs.slice(0, -1), { ...last, acts: [...last.acts, ...(acts.length ? acts : done ? [false] : [])] }];
+}, []);
 // A CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "card is not hard coded at bottom, it's where the agent needs you"): each of
 // `cards` among the turn's steps right after the step it came after (chatlog.read `after`; none: before them all) - a card whose step is not
 // among them at its foot. Drawn there at work and after alike, so nothing moves when the turn ends or writes on under it

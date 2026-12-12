@@ -741,6 +741,8 @@ def _install_fresh_routes(app, store):
             s = general.GeneralSession(store, tid); s.alive, s.busy = True, True
             terminal.SESSIONS[s.sid] = s
             fixture_browser_page({"taskId": tid, "url": body.get("url") or "https://portal.vendor.example/login"})
+            # ...`browse`: the agent only reads the site - no step of his on it (browser/card-width-pane-rec.mjs)
+            if body.get("browse"): return {"taskId": tid, "sid": s.sid}
             req = browserview.your_turn(store, tid, s.sid, body.get("what") or "sign in to the vendor portal", watch=None)
             pagestep.sync(store, tid)
             rid = pagestep.card_id(store, tid, req)
@@ -752,6 +754,21 @@ def _install_fresh_routes(app, store):
                 out = general.take_line(store, tid, body["aside"], wait=False)
             return {"ok": True, "out": {k: v for k, v in (out or {}).items() if isinstance(v, (str, int, bool))}}
         return {"ok": False}
+
+    @app.post("/api/fixture/turn-acts")
+    def fixture_turn_acts(body: dict = Body(...)):
+        """A chat task's own rows, as its log writes them (browser/card-width-pane-rec.mjs): `line` his line, then turn `turn` (its key) with
+        `acts` - each a shell command its agent ran, `agent-browser ...` a page act - standing as `state` (working, done)."""
+        from taskuary import chatlog
+        tid = int(body["taskId"])
+        if body.get("line"):
+            store.add_comment(tid, "owner", general.USER_TYPE, body["line"])      # ...its line in the chat, as the log writes it
+        if body.get("turn"):
+            tk = f"t:{body['turn']}"
+            chatlog.put(store, tid, "turn", tk, {"started": time.time()}, state=body.get("state") or "working")
+            for i, cmd in enumerate(body.get("acts") or []):
+                chatlog.put(store, tid, "step", f"s:fx:{body['turn']}:{i}", {"k": "tool", "name": "Bash", "args": {"command": cmd}, "status": "completed"}, parent=tk)
+        return {"ok": True}
 
     @app.post("/api/fixture/no-readonly")
     def fixture_no_readonly(body: dict = Body(...)):

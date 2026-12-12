@@ -20,7 +20,7 @@ const page = async () => {
       export const card = (review, more = {}) => renderToStaticMarkup(<ReviewDecision review={review} onChanged={() => {}} {...more} />);
       export const bulk = (rows) => renderToStaticMarkup(<BulkReview rows={rows} tid={7} onChanged={() => {}} />);
       export const sent = (p) => renderToStaticMarkup(<SentReview {...p} />);
-      import { ReviewCard, Items, InBulk } from "./src/Artifact.jsx"; export { WIDE } from "./src/Artifact.jsx";
+      import { ReviewCard, Items, InBulk } from "./src/Artifact.jsx";
       export const inBulk = (p) => renderToStaticMarkup(<InBulk.Provider value={true}><ReviewCard {...p} /></InBulk.Provider>);
       export const items = (xs) => renderToStaticMarkup(<Items items={xs} />);
       export const review = (p) => renderToStaticMarkup(<ReviewCard {...p} />);` },
@@ -313,17 +313,14 @@ test("a press whose answer names a Connect draws it on the card at once, first, 
   assert.deepEqual(press(own), ["Connect LinkedIn", "Dismiss"], "a card that draws its own Connect draws it once");
 });
 
-// WALK 42: the browser pane opened beside the chat and every card went from 614 px to 265 (the owner, 2026-12-03: "All cards never change size
-// from when they're rendered ever regardless of what you press, move on etc..") - and the head of a settled or set-aside card scrolled away with
-// it while a waiting card's stuck. One box rule for every card: the width it was drawn at, held under the frame's max-width. ITS HEIGHT IS ITS
-// CONTENT'S (walk, 2026-12-07: a height held from the first draw cut a sent email's "✓ Sent" row off, and a reload drew it 403 -> 278 px): no
-// height, nothing in it scrolled - the chat scrolls, and its head sticks there
-test("a card keeps the width it was drawn at, under its cap; its height is its content's in every state, nothing in it scrolled", async () => {
-  const { review, WIDE } = await P, frame = (html) => html.match(/<div[^>]*data-tq-review-card="[^"]*"[^>]*>/)[0];
-  WIDE.set("61", 614);
+// A CARD'S WIDTH IS THE CHAT'S SHARE, NEVER A PX IT REMEMBERS (the owner's live app, 2026-12-11: a card drawn beside the browser pane kept that narrow
+// px once it folded - test/cardFollowsChat.test.mjs). ITS HEIGHT IS ITS CONTENT'S (walk, 2026-12-07: a height held from the first draw cut a sent
+// email's "✓ Sent" row off, and a reload drew it 403 -> 278 px): no height, nothing in it scrolled - the chat scrolls, and its head sticks there
+test("a card holds no width or height of its own in any state, nothing in it scrolled", async () => {
+  const { review } = await P, frame = (html) => html.match(/<div[^>]*data-tq-review-card="[^"]*"[^>]*>/)[0];
   for (const state of ["waiting", "done", "passed"]) {
     const html = review({ id: 61, kind: "post", state, label: "Post to LinkedIn", press: [] }), f = frame(html);
-    assert.match(f, /width:614px/, `${state}: ${f}`); assert.doesNotMatch(f, /max-width/, `${state}: held under the frame's cap, never past the chat (the owner, 2026-12-05)`);
+    assert.doesNotMatch(f, /width/, `${state}: the frame's width is the CSS share: ${f}`);
     assert.doesNotMatch(f, /height|overflow|data-tq-kept-box/, `${state}: a height of its own: ${f}`);
     assert.match(html, /data-tq-card-body="" style="display:contents"/, `${state}: its body is its rows, never a box that scrolls`);
   }

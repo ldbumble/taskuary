@@ -472,7 +472,7 @@ function Field({ f, onView }) {
     // ...read once it went, in the same box it was typed in (its padding and its rule, unseen): a sent email's subject stood 6 px shorter
     // ...and once its card settled, in the secondary ink as every word that went is (docs/CARD-DESIGN.md rule 7)
     : <Box data-tq-act-line-read={f.key} sx={{ ...INLINE, flex: 1, minWidth: 0, borderBottom: "1px solid transparent", fontSize: 13, fontWeight: 600, color: f.over ? DIM : INK, py: 0.25,
-        overflowWrap: "anywhere" }}>{f.value}</Box>}</Row>;
+        overflowWrap: "anywhere" }}>{String(f.value ?? "") || <Box component="span" sx={{ fontWeight: 400, color: FAINT }}>{f.placeholder || (f.optional ? "none" : "\u200b")}</Box>}</Box>}</Row>;   // ...an empty one keeps its line, saying it was empty: blank, the row lost its height at the press (the card gallery's size check)
   // ...the words: his to change in the one box every card writes in (DraftField: it grows, it marks a blank, a spinner while the AI writes) -
   // read-only once it went. LONG (codeBox.FOLD; a settled draft's `clamp`: past three lines) it is folded to its first lines, the rest a press away
   const long = f.clamp ? String(f.value || "").split("\n").length > 3 || String(f.value || "").length > 260 : folds(f.value), fold = long && !open && !f.marks?.length && !f.hidden;

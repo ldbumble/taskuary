@@ -105,3 +105,5 @@ html[data-theme="dark"] .tq-dash.tq-view.tq-turn-frame { --d-muted: #bdb7aa; }
 /* ...A TABLE IN A FILE'S WORDS LIES ON ITS PAGE (the design judge, 2026-12-12: a markdown file's table stood in a rounded, bordered box of its own
    inside the file's card - a second frame): no edge, no corner, its first and last columns on the page's own margin */
 .tq-turn-frame .tq-turn-frame.tq-words-table { border: 0; border-radius: 0; box-shadow: none; padding: 0; --v-pad: 0px; }
+/* ...a text button on a card is as wide as its words: Material's 64px floor centred a short "Dismiss" in it, its words 4px off the card's edge */
+.tq-turn-frame .MuiButton-text { min-width: 0; }

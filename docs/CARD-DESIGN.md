@@ -57,17 +57,20 @@ I read these sources for this standard on 2026-12-11:
    Primary sits first, at the card's left edge. A button keeps its label on one line.
 6. **A choice is a row to press; a free answer says where it goes.**
    - **Choices:** an agent's choices are full-width rows, one per line, numbered (`Artifact.Picks`; a view's choice is drawn the same).
-     - Each row is 36px tall: INK text on the card, a hairline edge, the accent edge under the pointer.
+     - Each row is 36px tall, with rows 8px apart: INK text on the card, a hairline edge, the accent edge under the pointer.
+     - A choice picked while the card waits is the slate tint with the accent edge and a ✓, never a fill, so the card keeps one filled press.
      - A click on a choice is the answer. No radio and no separate submit is drawn where none exists.
    - **No choices:** a question with no choices says under it, in DIM, *"Type your answer in the message box below"*. The card never draws a box of its own that is not one.
    - **Settled:**
      - Every row stays in place, greyed.
      - The one he took stays readable: INK on the inset, with a green ✓.
      - A free question keeps its line: his answer, *"Your answer is your message below"*, or *"No answer"*.
+     - A choice question left unanswered says *"No answer"* on its question's line, never as a row of its own.
    - No choice is preselected.
 7. **An email reads like a mail client's preview.**
    - The labels To, Cc, Bcc and Subject stand in one column (`.tq-head-col`, 4em), so their values start at one edge.
-   - The address is bold INK, with Change beside it.
+   - The address is bold INK, with Change following it. Addresses wrap after their "@" and before a dot, never hidden or cut mid-word.
+   - Cc and Bcc stay at the end of the To line at any width.
    - The body is in the one draft box.
    - Attachments are chips (name and size).
    - Sent, the same rows greyed and the words still readable in DIM.
@@ -88,6 +91,8 @@ I read these sources for this standard on 2026-12-11:
    | **set aside** | greyed in place, with the reason as its mark |
 
    A row caught mid-press is never what a settled card keeps.
+
+   A mark is its word: a result said as a sentence ("Sent - not yet seen on the site; …") shows its word in the mark and the rest beside it in DIM.
 
    A card never changes its rows or its size between these states (`test/cardBox.test.mjs`).
 10. **Focus is visible, and nothing moves by itself.**

@@ -295,3 +295,15 @@
    semibold in the ink - at 16px a chart's head stood larger than the title of the view it was in (the card gallery, 2026-12-11) */
 .tq-view.tq-turn-frame .tq-view-head h4, .tq-view.tq-turn-frame .tq-view-el > .tq-view-head h4 { font-size: 13px; font-weight: 600; line-height: 1.35; }
 .tq-view.tq-turn-frame .tq-view-head p { font-size: 12.5px; }
+/* ...AND IN THE CHAT'S ONE TYPE SCALE (docs/CARD-DESIGN.md rule 3): a tile's label and a table's words at the body's 13px, under the 13px semibold
+   block heads - at 14 a tile's "Per month" stood larger than the head of the chart it shared a name with */
+.tq-view.tq-turn-frame .tq-view-tile .lbl, .tq-view.tq-turn-frame .tq-view-tile .note { font-size: 13px; }
+.tq-view.tq-turn-frame .tq-view-table table { font-size: 13px; }
+/* ...a grid gone to one column keeps the hairline every stacked block has (the card gallery, 2026-12-12: a two-column row stacked in the chat
+   stood its table's head 0 px under its chart's last bar, no rule between) */
+@container (max-width: 640px) {
+  .tq-view .tq-view-grid[data-cols] > .tq-view-el + .tq-view-el { border-top: 1px solid var(--d-grid); padding-top: 18px; }
+}
+/* ...A BADGE HUGS ITS WORDS wherever it stands: alone in a grid's cell or a block's column it stretched the card's width, a bar of tint with
+   "40 people" at its end (the card gallery, 2026-12-12) */
+.tq-view-el > .tq-view-badge { align-self: flex-start; }

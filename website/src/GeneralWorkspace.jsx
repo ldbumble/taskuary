@@ -430,7 +430,9 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(WorkCtx), open = folded || !work || level !== "summary";
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
-  const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: React.useContext(WaitOnCtx), slow: React.useContext(SlowCtx), thinking: t.thinking || "", open, now }) : "";
+  // ...read on every render, live or not: read only while live, a turn that ended dropped two hooks and React warned of their order
+  const waitOn = React.useContext(WaitOnCtx), slow = React.useContext(SlowCtx);
+  const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, slow, thinking: t.thinking || "", open, now }) : "";
   const slot = React.useContext(DotsSlot);
   if (quiet) return null;
   const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"

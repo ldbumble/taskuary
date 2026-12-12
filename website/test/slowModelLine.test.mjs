@@ -27,5 +27,5 @@ test("a wait on him is said alone", () => {
 test("the chat reads it from the task's status", () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, "../src/GeneralWorkspace.jsx"), "utf8");
   assert.match(src, /SlowCtx\.Provider value=\{list\?\.State\?\.slow/);
-  assert.match(src, /slow: React\.useContext\(SlowCtx\)/);
+  assert.match(src, /slow(: | = )React\.useContext\(SlowCtx\)/);   // ...read on every render (ConvTurn), handed to the working line
 });

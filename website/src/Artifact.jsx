@@ -113,8 +113,8 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // it, "some weird box"): greyed like its buttons, holding what went - whatever its caller said of them
   if (over) fields = fields.map((f) => ({ ...f, editable: false, over: true }));
   // ...never a row caught mid-press: a working label ("Sending…", "Checking delivery…") is not a button it waited with - kept, a sent card
-  // stood "Sending…" greyed beside its "✓ Sent" (the card gallery, 2026-12-11)
-  if (id !== "" && id != null && !over && press.length && !press.some((v) => v.spin || /…$/.test(String(v.label ?? "")))) PRESSES.set(String(id), keptRow(press));
+  // stood "Sending…" greyed beside its "✓ Sent" (the card gallery, 2026-12-11); nor a run's own row (a bulk card's "Stop the rest" while it goes)
+  if (id !== "" && id != null && !over && state !== "going" && press.length && !press.some((v) => v.spin || /…$/.test(String(v.label ?? "")))) PRESSES.set(String(id), keptRow(press));
   const keptPress = over ? PRESSES.get(String(id)) || keptRow(press) : [];
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
   // ...THE CONNECTION HIS PRESS'S ANSWER NAMED (verdicts: "press Connect LinkedIn on this card first") IS ON THE CARD AT ONCE (walk 42: the words
@@ -336,13 +336,13 @@ const PICK_OPEN = { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)",
 const PICK_ON = { color: INK, borderColor: ACCENT, bgcolor: "var(--tq-tint-slate, #e4e9ee)", boxShadow: `inset 0 0 0 1px ${ACCENT}`,
   "&:hover": { bgcolor: "var(--tq-tint-slate, #e4e9ee)", borderColor: ACCENT }, "& [data-tq-pick-took]": { color: ACCENT, fontWeight: 600 } };
 const PICK_LEFT = { "&.Mui-disabled": { color: FAINT, borderColor: BORDER, bgcolor: "transparent" } };
-const PICK_TOOK = { "&.Mui-disabled": { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "var(--tq-inset, #f3f0eb)" },
+const PICK_TOOK = { "&.Mui-disabled": { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "var(--tq-tint-slate, #e4e9ee)" },
   "& [data-tq-pick-took]": { color: "var(--tq-ok, #3d7a4f)", fontWeight: 600 } };
 export const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
   <Box component="ol" role="group" aria-label={label} data-tq-picks-rows="" sx={{ listStyle: "none", m: 0, p: 0, mb: 0.5, display: "flex", flexDirection: "column", gap: 0.5 }}>
     {choices.map((c, i) => { const on = c.on ?? value === c.value;
       return <Box component="li" key={String(c.value)} sx={{ m: 0 }}>
-        <Button size="small" disableElevation fullWidth variant={on && disabled ? "contained" : "outlined"} aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
+        <Button size="small" disableElevation fullWidth variant="outlined" aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
           onClick={() => onPick(c.value)} sx={{ ...PICK_ROW, ...(disabled ? on ? PICK_TOOK : PICK_LEFT : on ? PICK_ON : PICK_OPEN) }}>
           <Box component="span" aria-hidden="true" data-tq-pick-n="" sx={{ minWidth: "1.6em", flexShrink: 0, fontVariantNumeric: "tabular-nums", opacity: 0.75 }}>{i + 1}.</Box>
           <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{c.label}</Box>
@@ -468,11 +468,14 @@ function Field({ f, onView }) {
   // secondary ink - MUI's disabled grey read under 2:1, and a sent email's body was a ghost of itself (the card gallery, 2026-12-11)
   return <Box ref={f.boxRef} data-tq-draft-box="" data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(f.hidden ? { display: "none" } : {}) }}>
     {f.spin && <CircularProgress size={14} data-tq-drafting-spin="" sx={{ position: "absolute", top: 12, right: 12, zIndex: 1, color: FAINT }} />}
-    <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open} disabled={!!f.over}
+    <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open} disabled={f.over === true}
       sx={{ "& .MuiInputBase-input.Mui-disabled": { color: DIM, WebkitTextFillColor: "currentColor" } }}
       inputProps={{ readOnly: !f.editable, "aria-label": f.label || "Reply draft", style: { fontSize: 13, lineHeight: 1.5, ...(f.code ? CODE_WRAP : {}) }, ...(f.code ? { "data-tq-code": "" } : {}) }} />
     {press}
-    {f.over && <Typography sx={{ fontSize: 11.5, color: ALERT_INK, mt: 0.25 }}>{f.over}</Typography>}
+    {/* ...`over` is two things: true, the card settled (the box greyed); words, a post past its network's count (said here, the box still his
+        to shorten - disabled by those words, he could not type back under the limit). Only words are said here: a settled card marks every field `over: true`, and drawn, that `true` was an empty line 2 px tall - every
+        email grew 2 px at its press (the card gallery's size check, 2026-12-12) */}
+    {typeof f.over === "string" && !!f.over && <Typography sx={{ fontSize: 11.5, color: ALERT_INK, mt: 0.25 }}>{f.over}</Typography>}
   </Box>;
 }
 

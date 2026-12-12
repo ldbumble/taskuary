@@ -83,7 +83,8 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 .tbl :is(td, th).n { text-align: right; font-variant-numeric: tabular-nums; }
 /* THE DESIGN JUDGE'S ROUND (2026-12-11), each on every card that has it:
    ...a quiet press first in its row stands its words on the card's edge, as every other line does - its text button pads them 5px in */
-[data-tq-press-row] > .MuiButton-text:first-child, [data-tq-held-row] > .MuiButton-text:first-child { margin-left: -5px; }
+[data-tq-press-row] > .MuiButton-text:first-child, [data-tq-held-row] > .MuiButton-text:first-child,
+[data-tq-press-row] > [style*="display: none"]:first-child + .MuiButton-text { margin-left: -5px; }
 /* ...an email opened inside a bulk card's row is headed by its row (the address, the subject): its own "Email" over it said it twice */
 [data-tq-bulk-row] [data-tq-card-head]:has(> :only-child > [data-tq-review-label]:only-child) { display: none; }
 [data-tq-bulk-row] [data-tq-card-head] [data-tq-review-label] { display: none; }
@@ -93,3 +94,7 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 .tq-turn-frame .tq-head-col.tq-head-col { color: var(--tq-secondary, #4d4a43); }
 /* ...a table's last row ends on the card's foot, no rule drawn over its edge */
 .tq-published-table tbody tr:last-child :is(td, th) { border-bottom: 0; }
+/* ...A CARD'S QUIET TEXT READS ON THE CARD (rule 4: 4.5:1): in the dark a card stands a step lighter than the chat, and the chat's muted ink read
+   2.7-3.9:1 on it - inside a card, the muted inks a step lighter (4.7:1 on the dark frame) */
+html[data-theme="dark"] .tq-turn-frame { --tq-muted: #bdb7aa; }
+html[data-theme="dark"] .tq-dash.tq-view.tq-turn-frame { --d-muted: #bdb7aa; }

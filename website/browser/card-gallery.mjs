@@ -468,7 +468,8 @@ try {
     for (const k of KINDS) for (const [sn, f] of Object.entries(SETTLES)) {
       if ((process.env.SETTLES || "press,twice,no,line,fails,restart").split(",").indexOf(sn) < 0) continue;
       let row = `${k} | ${sn} | `;
-      try { const t = await SHAPES[k](); await open(t.taskId, 1440, "light");
+      // ...SIZE_W=430 / SIZE_THEME=dark: the same settles on a phone, or in the dark
+      try { const t = await SHAPES[k](); await open(t.taskId, +process.env.SIZE_W || 1440, process.env.SIZE_THEME || "light");
         if (!(await watch())) throw new Error("no chat"); await sleep(500);
         await page.screenshot({ path: path.join(OUT, `${k}-${sn}-0.png`), captureBeyondViewport: false });
         // ...REC=1: the press recorded as he would see it (recorder.mjs) - its frames, a video and a contact sheet in <out>/rec/<kind>-<settle>

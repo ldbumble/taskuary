@@ -165,8 +165,8 @@ What this means for this app:
 
 ## What is left
 
-- **More stores**, each one more class in `kbstores.ROADS`: Chroma (embedded, ~23 MB wheel - a lighter local option than LanceDB,
-  local hybrid unconfirmed), Milvus Lite (Windows lightly tested), sqlite-vec (pre-v1), OpenAI vector stores
+- **More stores**, each one more class in `kbstores.ROADS`: Chroma (embedded; its own wheel is ~23 MB but a clean install of it
+  here, 2026-12-13, pulled 87 packages and ~390 MB - heavier than LanceDB, with more to conflict in `~/.taskuary/packages`, so not added), Milvus Lite (Windows lightly tested), sqlite-vec (pre-v1), OpenAI vector stores
   (file-based: Taskuary would upload files, not passages - a different shape), AWS (S3 Vectors / Bedrock Knowledge Bases, SigV4 through
   the AWS card's boto3), Vertex AI Vector Search (the Google Cloud card's token).
 - **Pinecone's Documents API** (`/namespaces/{ns}/documents/*`, API version 2026-10) is the newest surface; this build pins

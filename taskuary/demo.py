@@ -834,7 +834,8 @@ def seed(store) -> int:
                     from_email=email if channel == 'email' else None, sent_at=f.ago(hours=hours),
                     conversation_id=conv, source_name=source)
         # ...with triage's reading kept on its route, as triage keeps it: a person's ask is then owed an answer (owed.asked)
-        read = lambda intent: {'intent': intent, 'why': why, 'title': subject, 'sender_class': 'person'}
+        # ...its danger read too, and nothing found (triage.danger_read): a hold on it says it was checked (origin.risk)
+        read = lambda intent: {'intent': intent, 'why': why, 'title': subject, 'sender_class': 'person', 'danger_read': True}
         if verdict == 'task':
             tid = f.task(title=subject, status='open', kind='general', source=channel)
             mid = f.message(task_id=tid, status='routed', **said)
@@ -935,7 +936,8 @@ def seed(store) -> int:
                          'rather than skipping the row. Third night in a row.',
                     from_name='Marcus Reed', source_name='northwind/importers',
                     sent_at=f.ago(hours=5), status='routed', conversation_id='github:214')
-    f.route(gid, gh, 'create', 'an issue with a traceback in it: a coding agent can start on this now')
+    why = 'an issue with a traceback in it: a coding agent can start on this now'
+    store.add_route(gid, gh, 'create', None, why, [], 'triage', verdict={'intent': 'task', 'why': why, 'danger_read': True})
     f.feed_only(title='northwind/importers#215 - keep inter-company rows in the GL export (open)')
     made += 9 + seed_calendar(store, f)
 

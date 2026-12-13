@@ -125,7 +125,7 @@ const PRESSES = new Map();
 const HEADED = new Set(["line", "read", "to", "people"]);
 const headWidth = (fields) => `${Math.min(10, Math.max(4, 0.62 * Math.max(0, ...fields.filter((f) => HEADED.has(f.type)).map((f) => String(f.type === "to" ? "To" : f.label || "").length))))}em`;   // ...nor past 10em: a longer label pushes its own value only
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
-  lit = "", nowrap = false, tail = null, after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null, children, ...rest }) {
+  lit = "", nowrap = false, tail = null, failedMark = "", after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null, children, ...rest }) {
   // ...SETTLED (pressed, dismissed, answered, set aside): the same row, every button greyed, the one he took marked - never taken away.
   // `settled`: true, or the mark of the press it took where no `after` says it ("approved", "dismissed")
   // ...SET ASIDE (the chat moved past it, `state` passed) IS SETTLED TOO, AND SAYS WHY (the design judge, 2026-12-06: a draft his line set aside drew
@@ -182,13 +182,15 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
         // ...A PRESS THAT FAILED (the owner's ruling, docs/CARD-DESIGN-OWNER.md): where its button stood, "Not sent"; under it the reason, whole;
         // under that the way past it - its presses as they waited, to press again or say no. One row of the card, so the card's rows stay its rows
         : isFailure(failed) ? <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} sx={{ ...ROW_SX, flexWrap: "wrap", rowGap: 1 }}>
-        <PressedButton pressed="failed" label={notWord(primaryOf(press, lit)?.label)} /><Box sx={{ flex: "1 1 auto" }} />
+        {/* ...its word the press's own ("Not sent"), or what the card knows instead ("Not confirmed": it may have gone); the reason no longer
+            opens by saying it again */}
+        <PressedButton pressed="failed" label={failedMark || notWord(primaryOf(press, lit)?.label)} /><Box sx={{ flex: "1 1 auto" }} />{tail}
         {/* ...the way past it at the end of the reason, as quiet presses in its run of words - his press again, a Connect, his no - never a row
             of buttons again under it (the judge, 2026-12-13) */}
         <Box data-tq-fail-way="" sx={{ flex: "1 1 100%", minWidth: 0, lineHeight: 1.5, "& > .MuiButton-root": { minHeight: 0, height: "auto", py: 0, px: 0.5, ml: 0.5, verticalAlign: "baseline",
           fontSize: 12.5, textDecoration: "underline", textUnderlineOffset: "2px" } }}>
           <FailLine text={failed} inline />
-          {press.map((v) => <Press key={v.id} v={{ ...v, tone: "q" }} lit="" anyLit />)}</Box>{tail}</Box>
+          {press.map((v) => <Press key={v.id} v={{ ...v, tone: "q" }} lit="" anyLit />)}</Box></Box>
         : <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
         sx={{ ...ROW_SX, flexWrap: nowrap || failed ? "nowrap" : "wrap", ...(nowrap || failed ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
         {/* ...WHILE ONE PRESS WORKS IT IS THE ROW (the owner, 2026-12-12: "don't have extra buttons after"): it reads "Sending…" where it stood,

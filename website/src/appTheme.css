@@ -129,3 +129,6 @@ html[data-theme="dark"] .tq-dash.tq-view.tq-turn-frame { --d-muted: #bdb7aa; }
   box-sizing: border-box; height: 32px; min-height: 32px; }
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame):is([data-tq-review-card], [data-tq-held-steps]) :is([data-tq-press-row], [data-tq-held-row]) > .MuiButton-contained,
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame):is([data-tq-review-card], [data-tq-held-steps]) :is([data-tq-press-row], [data-tq-after], [data-tq-held-row]) > [data-tq-pressed] { padding: 5px 16px; font-size: 13px; }
+/* ...a card with no body (its title says it all) is its head and its foot, one rule between them - never two with a sliver of nothing */
+.tq-turn-frame:not(.tq-turn-frame .tq-turn-frame)[data-tq-review-card] > [data-tq-card-head] + [data-tq-card-body] > :is([data-tq-press-row], [data-tq-after]):first-child {
+  border-top: 0; margin-top: 0; padding-top: 0; min-height: 32px; }

@@ -276,6 +276,10 @@ def missing(act: dict, p: dict) -> list:
     has = lambda f: any(str((p or {}).get(k) or '').strip() for k in (f['key'], f.get('id')) if k)      # ...by its name, or its id
     return [f['key'] for f in (act or {}).get('fields') or [] if f['key'] in named and not has(f)]
 def choice_ok(f: dict, v) -> bool: return f.get('type') != 'choice' or str(v) in {str(c['value']) for c in f.get('choices') or []}
+def label_of(f: dict, v) -> str:
+    "Choice `v` of field `f` as its card names it, with its value (`Anyone` (PUBLIC)) - a field that is no choice by no value: what it holds is never echoed."
+    c = next((c for c in f.get('choices') or [] if str(c['value']) == str(v)), None)
+    return f"{c.get('label') or c['value']} ({c['value']})" if c else 'its saved default'
 
 
 def with_defaults(p: dict, conf: dict) -> dict:

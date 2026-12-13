@@ -1043,7 +1043,12 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
         if st == 'withdrawn' or st == 'done' and card.VERBS.get(r.get('Status')) == 'no':
             return {'not_done': what, 'next': 'propose raises a new card where something of it still applies'}
         return {'done': what}
-    each = [one(r) for r in rows]
+    # ...AND WHAT TASKUARY CHANGED OF WHAT IT WAS GIVEN, beside each card's own (card.facts: a field left off, a default filled, a video made MP4)
+    def told(r, d):
+        if not (fs := card.facts(store, r['ReviewId'])): return d
+        k = 'done' if d.get('done') else 'not_done'
+        return {**d, k: f"{d[k]} Taskuary changed: {'; '.join(fs)}"}
+    each = [told(r, one(r)) for r in rows]
     # ...what the wait heard that is no card of this call's, after them: each event is one block under its time (events.render)
     more = ' '.join(x for x in str(said or '').split('\n\n') if x.strip() and not re.match(r'\[\d\d:\d\d\] Card rv\d+\b', x.strip()) and not (line and line in x))
     if not rows: return shaped(done=more or 'settled', review=rid)

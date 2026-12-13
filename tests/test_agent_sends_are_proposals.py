@@ -822,6 +822,27 @@ class ACardRunsWhatItShows(unittest.TestCase):
         kept = json.loads(server.store.get_review(got['reviewId'])['DraftText'])
         self.assertEqual(miss, []); self.assertNotIn('script', kept); self.assertNotIn('query', kept)
 
+    def test_a_field_left_off_its_card_is_named_in_the_calls_answer_never_its_value(self):
+        """docs/design/loop-truth.md item 7: the field was left off silently, so its agent believed its hashtags rode on the post. The answer of
+        every card call names each field left off - its name, never what it held."""
+        from taskuary import agenttools
+        got = proposals.queue(server.store, self.tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good week.',
+                                                      'hashtags': ['northwind'], 'query': 'SELECT secret_value'}, 'agent')
+        said = json.loads(agenttools.came(server.store, [got['reviewId']]))['not_done']
+        self.assertIn('Left off the card, which has no field for it, so it does not run: `hashtags`, `query`', said)
+        self.assertNotIn('secret_value', said); self.assertNotIn('northwind', said)
+
+    def test_a_recipient_or_a_file_its_card_cannot_carry_is_refused_with_the_fix_never_dropped(self):
+        "...a material omission is no extra field: a post would go without the file the agent meant it to carry - refused, no card."
+        from taskuary import agenttools
+        was, miss = len(server.store._rows('SELECT ReviewId FROM review')), []
+        self.assertIsNone(proposals.queue(server.store, self.tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good week.',
+                                                                   'to': ['erin@northwind.example']}, 'agent', refused=miss))
+        self.assertIn('no place for `to`', miss[0]); self.assertIn('no card was raised', miss[0])
+        with self.assertRaisesRegex(ValueError, r'carries one picture or video \(week\.png\), so chart\.png would not go'):
+            proposals.post_of({'network': 'linkedin', 'text': 'A good week.', 'attach': ['week.png', 'chart.png']})
+        self.assertEqual(len(server.store._rows('SELECT ReviewId FROM review')), was)
+
     def test_a_card_changed_after_it_was_shown_never_runs(self):
         s, ran = server.store, []
         shown = {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good week.'}

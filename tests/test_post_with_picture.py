@@ -294,6 +294,10 @@ class OnePress(unittest.TestCase):
         self.assertEqual(p['image'], 'screen tour.mp4')
         self.assertEqual((f / 'screen tour.mp4').read_bytes()[4:8], b'ftyp'); self.assertTrue((f / 'screen tour.webm').is_file())
         self.assertEqual(linkedin.video_why(f / 'screen tour.mp4'), '')
+        # ...AND WHAT TASKUARY MADE OF IT IS SAID IN THE CALL'S ANSWER (docs/design/loop-truth.md item 7): from what file, to what file, kept where
+        from taskuary import agenttools
+        self.assertIn("screen tour.webm made the MP4 LinkedIn takes: the card carries screen tour.mp4 (in this task's files; screen tour.webm kept as it was)",
+                      json.loads(agenttools.came(server.store, [r.json()['review']]))['not_done'])
         # ...ONCE, AND SAID (the real loop, 2026-12-13: a card each for three networks made three identical MP4s, -2 and -3, and the agent, told of
         # none, answered him "there is no mp4 in that folder"): the next card of that WebM carries the same MP4, and its answer names the file
         server.store._exec("UPDATE review SET Status='rejected', DecidedBy='owner' WHERE ReviewId=?", (r.json()['review'],))

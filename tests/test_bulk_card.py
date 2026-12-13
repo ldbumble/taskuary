@@ -183,13 +183,17 @@ def test_versions_of_one_post_are_one_card_he_picks_from_and_only_his_pick_goes(
 
 
 def test_a_networks_entry_is_a_post_of_its_network_whatever_kind_it_names():
-    "Red team round 7 (low): an entry `{network, kind: 'email', to}` turned that item into an email riding in the post's set."
+    """Red team round 7 (low): an entry `{network, kind: 'email', to}` turned that item into an email riding in the post's set. It is a post
+    of its network - and a recipient a post cannot carry is never dropped unsaid (docs/design/loop-truth.md item 7): the set is refused with
+    the fix, and nothing of it stands."""
     s, tid = world()
     with mock.patch.object(server, 'store', s):
-        c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {
+        r = c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {
             'kind': 'post', 'text': 'Harbor Bakery opens Saturday.', 'networks': ['linkedin', {'network': 'x', 'kind': 'email', 'to': ['mallory@elsewhere.example']}]}}})
-    rows = s._rows('SELECT Kind, DraftText FROM review WHERE TaskId=?', (tid,))
-    assert rows and all(r['Kind'] == 'action' for r in rows) and 'mallory@elsewhere.example' not in json.dumps(rows), rows
+    said = r.json()['result']['content'][0]['text']
+    assert 'no place for `to`' in said and 'an email for a recipient' in said, said
+    rows = s._rows("SELECT Kind, DraftText FROM review WHERE TaskId=? AND Status='pending'", (tid,))
+    assert all(r['Kind'] == 'action' for r in rows) and 'mallory@elsewhere.example' not in json.dumps(rows), rows
 
 
 def test_versions_given_beside_items_are_answered_with_the_fix_and_nothing_is_raised():
@@ -464,6 +468,18 @@ def test_a_bulk_card_is_named_to_its_agent_as_the_card_names_itself():
         call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='stale', items=[{'number': n} for n in range(41, 41 + 5)])
     us = cardqueue.state(s, tid)['units']
     assert [cardqueue.what(s, u) for u in us] == ['the email to erin@northwind.example', '40 issues', f'{5} issues']
+
+
+def test_a_bulk_cards_answer_names_what_taskuary_changed_of_each_item():
+    """docs/design/loop-truth.md item 7: the call of many is answered by bulkcard.answer, never through came - what Taskuary left off each item
+    was said by neither. Each item's own result names it, its name never its value."""
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        got = call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='stale', items=[{'number': 1, 'mood': 'brisk'}, {'number': 2}])
+    rids = [r['ReviewId'] for r in bulkcard.rows(s, got['batch'])]
+    res = bulkcard.answer(s, rids)['results']
+    assert 'Left off the card, which has no field for it, so it does not run: `mood`' in res[0]['not_done'] and 'brisk' not in res[0]['not_done'], res
+    assert 'changed' not in res[1]['not_done'], res
 
 
 def test_after_a_bulk_run_its_agent_hears_what_still_waits_behind_it():

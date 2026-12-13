@@ -228,6 +228,7 @@ def answer(store, rids) -> dict | None:
     res, bad = [], []
     for r in rs:
         v = card.view(store, r); said = cut(f"{name(r)}: {v['words']}", 400)
+        if fs := card.facts(store, r['ReviewId']): said += f" Taskuary changed: {'; '.join(fs)}"      # ...whole, beside the cut (agenttools.came's)
         if v['state'] == 'done' and v['verb'] != 'no': res.append({'done': said}); continue
         bad.append(name(r)); res.append({'not_done': said, 'next': WAITS if v['state'] in ('pending', 'pressed') else HIS_NO if v['state'] == 'done' else AGAIN})
     n, k = len(rs), len(rs) - len(bad)

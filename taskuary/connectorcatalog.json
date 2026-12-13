@@ -724,7 +724,7 @@
       "title": "Knowledge base",
       "group": "Files & sheets",
       "planned": false,
-      "desc": "Search your own documents - for reports, agents and reply drafts. Kept on this machine, in LanceDB, or in Pinecone, Azure AI Search or Qdrant.",
+      "desc": "Search your own documents - for reports, agents and reply drafts. Kept on this machine, in LanceDB, or in Pinecone, Azure AI Search, Qdrant, Elasticsearch or Weaviate.",
       "match": [
         "knowledge base",
         "knowledge",
@@ -735,7 +735,9 @@
         "lancedb",
         "pinecone",
         "azure ai search",
-        "qdrant"
+        "qdrant",
+        "elasticsearch",
+        "weaviate"
       ],
       "secret_config": [
         "store_key"

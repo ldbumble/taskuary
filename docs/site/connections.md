@@ -583,7 +583,9 @@ uses keywords. `pip install taskuary[semantic]` adds numpy for a faster scan on 
   Docker) or a Qdrant Cloud cluster with its API key. *Pinecone* takes an index's host and an API
   key; an index made with integrated embedding is sent the passages' text and embeds them itself.
   *Azure AI Search* takes the service's endpoint and admin key, and Taskuary makes its index on the
-  first Reindex.
+  first Reindex. *Elasticsearch* (Elastic Cloud or your own) takes its endpoint and an API key, and
+  *Weaviate* (Weaviate Cloud or your own) its REST endpoint and API key; Taskuary makes the index or
+  collection on the first Reindex.
 - **Embedder.** None (keywords only), a server at an address (Ollama, LM Studio, llama.cpp, vLLM,
   any `/v1/embeddings`), or one of **your own AI cards** - OpenAI, Azure OpenAI, the HIPAA AI
   gateway, Gemini, Mistral, Cohere or any OpenAI-compatible card - on that card's own address and

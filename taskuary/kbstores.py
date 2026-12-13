@@ -10,6 +10,8 @@ The card picks one (`store` in its config); the embedder is the one the settings
   qdrant        a Qdrant he runs (its one binary, or Docker) or Qdrant Cloud - the same REST surface; `api-key` for the cloud
   pinecone      a Pinecone index by its host, `Api-Key`; an index with integrated embedding (`store_embeds`) is sent TEXT and embeds it
   azure_search  an Azure AI Search service, `api-key`; Taskuary makes its index on first use
+  elastic       Elasticsearch - Elastic Cloud or his own - `Authorization: ApiKey`; a dense_vector index Taskuary makes, kNN search
+  weaviate      Weaviate - Weaviate Cloud or his own - `Authorization: Bearer`; a collection Taskuary makes (vectorizer none), nearVector
 
 ONE ROAD. The SQLite index stays the record of every passage (the walk, the FTS5 keyword index, kb_vec's vectors from the embedder) and
 the store is its MIRROR: `sync` sends what the store does not hold as it reads now and deletes what the index dropped, by a ledger
@@ -28,7 +30,8 @@ from loguru import logger
 from . import kbembed
 
 KINDS = {'builtin': 'Built in (this machine)', 'lancedb': 'LanceDB (this machine, installed for you)',
-         'qdrant': 'Qdrant (your server or Qdrant Cloud)', 'pinecone': 'Pinecone', 'azure_search': 'Azure AI Search'}
+         'qdrant': 'Qdrant (your server or Qdrant Cloud)', 'pinecone': 'Pinecone', 'azure_search': 'Azure AI Search',
+         'elastic': 'Elasticsearch (Elastic Cloud or your own)', 'weaviate': 'Weaviate (Weaviate Cloud or your own)'}
 BATCH = 64                         # passages per upsert: under every provider's request limit with 3072-dim vectors
 TIMEOUT = (10, 120)                # a sync runs in the background
 AZURE_API = '2024-07-01'
@@ -241,7 +244,97 @@ class AzureSearch(Store):
         return f'Azure AI Search at {self.url}: index {self.index} ' + (f'holds {n} passages' if n is not None else 'is made on the next Reindex')
 
 
-ROADS = {'lancedb': Lance, 'qdrant': Qdrant, 'pinecone': Pinecone, 'azure_search': AzureSearch}
+class Elastic(Store):
+    name = 'Elasticsearch'
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.url = self.url or 'http://127.0.0.1:9200'
+        self.index = (str(self.cfg.get('store_index') or '').strip() or f'taskuary-kb-{self.cid}-{_slug(self.model)}').lower()
+        self.hdr = {'Authorization': f'ApiKey {self.key}'} if self.key else {}
+    @property
+    def where(self) -> str: return f'{self.url}/{self.index}'
+    def _call(self, method, path, hint='', **kw):
+        return _http(method, f'{self.url}{path}', f'Elasticsearch at {self.url}', hint, headers={**self.hdr, **kw.pop('headers', {})}, **kw)
+    def _ensure(self, dim: int):
+        try: self._call('GET', f'/{self.index}/_mapping', 'no such index'); return
+        except Refused as e:
+            if '(404)' not in str(e): raise
+        kw = lambda t: {'type': t}
+        self._call('PUT', f'/{self.index}', json={'mappings': {'properties': {
+            'vector': {'type': 'dense_vector', 'dims': dim, 'index': True, 'similarity': 'cosine'}, 'content': kw('text'), 'name': kw('text'),
+            'path': kw('keyword'), 'source': kw('keyword'), 'seq': kw('integer'), 'connector': kw('integer')}}})
+    def _bulk(self, lines: list):
+        body = ''.join(json.dumps(x) + '\n' for x in lines).encode()
+        got = self._call('POST', '/_bulk?refresh=wait_for', data=body, headers={'Content-Type': 'application/x-ndjson'}).json()
+        bad = [i for it in got.get('items', []) for i in it.values() if i.get('error') and i.get('status') != 404]
+        if bad: raise Refused(f"Elasticsearch did not take {len(bad)}: {(bad[0]['error'] or {}).get('reason', bad[0]['error'])}")
+    def upsert(self, rows):
+        self._ensure(len(rows[0]['vector']))
+        self._bulk([x for r in rows for x in ({'index': {'_index': self.index, '_id': str(r['id'])}},
+                                               {'content': r['text'], **{k: r[k] for k in ('vector', 'name', 'path', 'source', 'seq', 'connector')}})])
+    def delete(self, ids): self._bulk([{'delete': {'_index': self.index, '_id': str(i)}} for i in ids])
+    def query(self, vec, text, k):
+        got = self._call('POST', f'/{self.index}/_search', 'no such index - press Reindex on the Knowledge base card', json={
+            'knn': {'field': 'vector', 'query_vector': list(vec), 'k': k, 'num_candidates': max(50, k * 4),
+                    'filter': {'term': {'connector': self.cid}}}, 'size': k, '_source': False}, timeout=kbembed.QUERY_TIMEOUT).json()
+        # ...its score for a cosine field is (1 + cosine) / 2: said back as the similarity the floor reads
+        return [(int(h['_id']), 2.0 * float(h['_score']) - 1.0) for h in (got.get('hits') or {}).get('hits', [])]
+    def test(self) -> str:
+        v = ((self._call('GET', '/').json().get('version')) or {}).get('number', '')
+        try: n = self._call('GET', f'/{self.index}/_count', 'no such index').json().get('count')
+        except Refused: n = None
+        return f'Elasticsearch {v} at {self.url}: index {self.index} ' + (f'holds {n} passages' if n is not None else 'is made on the next Reindex')
+
+
+class Weaviate(Store):
+    name = 'Weaviate'
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.url = self.url or 'http://127.0.0.1:8080'
+        if not self.url.startswith('http'): self.url = f'https://{self.url}'
+        own = re.sub(r'[^A-Za-z0-9]', '', str(self.cfg.get('store_index') or ''))
+        self.cls = (own[:1].upper() + own[1:]) if own else f'TaskuaryKb{self.cid}X{zlib.crc32(self.model.encode()):08x}'
+        self.hdr = {'Authorization': f'Bearer {self.key}'} if self.key else {}
+    @property
+    def where(self) -> str: return f'{self.url}/{self.cls}'
+    def _call(self, method, path, hint='', **kw):
+        return _http(method, f'{self.url}{path}', f'Weaviate at {self.url}', hint, headers=self.hdr, **kw)
+    def _uuid(self, i) -> str:
+        import uuid
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f'taskuary-kb/{self.cid}/{int(i)}'))
+    def _ensure(self):
+        try: self._call('GET', f'/v1/schema/{self.cls}', 'no such collection'); return
+        except Refused as e:
+            if '(404)' not in str(e): raise
+        p = lambda n, t: {'name': n, 'dataType': [t]}
+        self._call('POST', '/v1/schema', json={'class': self.cls, 'vectorizer': 'none', 'vectorIndexConfig': {'distance': 'cosine'}, 'properties': [
+            p('content', 'text'), p('name', 'text'), p('path', 'text'), p('source', 'text'), p('seq', 'int'), p('connector', 'int'), p('chunk', 'int')]})
+    def upsert(self, rows):
+        self._ensure()
+        got = self._call('POST', '/v1/batch/objects', json={'objects': [
+            {'class': self.cls, 'id': self._uuid(r['id']), 'vector': r['vector'],
+             'properties': {'content': r['text'], 'chunk': r['id'], **{k: r[k] for k in ('name', 'path', 'source', 'seq', 'connector')}}} for r in rows]}).json()
+        bad = [o for o in (got if isinstance(got, list) else []) if ((o.get('result') or {}).get('errors'))]
+        if bad: raise Refused(f"Weaviate did not take {len(bad)}: {bad[0]['result']['errors']}")
+    def delete(self, ids):
+        for i in ids:
+            try: self._call('DELETE', f'/v1/objects/{self.cls}/{self._uuid(i)}', 'not there')
+            except Refused as e:
+                if '(404)' not in str(e): raise
+    def query(self, vec, text, k):
+        q = (f'{{ Get {{ {self.cls}(nearVector: {{vector: {json.dumps([float(x) for x in vec])}}}, limit: {int(k)}, '
+             f'where: {{path: ["connector"], operator: Equal, valueInt: {int(self.cid)}}}) {{ chunk _additional {{ distance }} }} }} }}')
+        got = self._call('POST', '/v1/graphql', json={'query': q}, timeout=kbembed.QUERY_TIMEOUT).json()
+        if got.get('errors'): raise Refused(f"Weaviate: {got['errors'][0].get('message', got['errors'][0])}")
+        return [(int(o['chunk']), 1.0 - float(o['_additional']['distance'])) for o in ((got.get('data') or {}).get('Get') or {}).get(self.cls) or []]
+    def test(self) -> str:
+        v = self._call('GET', '/v1/meta').json().get('version', '')
+        try: self._call('GET', f'/v1/schema/{self.cls}', 'no such collection'); made = True
+        except Refused: made = False
+        return f'Weaviate {v} at {self.url}: collection {self.cls} ' + ('is there' if made else 'is made on the next Reindex')
+
+
+ROADS = {'lancedb': Lance, 'qdrant': Qdrant, 'pinecone': Pinecone, 'azure_search': AzureSearch, 'elastic': Elastic, 'weaviate': Weaviate}
 
 
 def of(store, c: dict, model: str = None):

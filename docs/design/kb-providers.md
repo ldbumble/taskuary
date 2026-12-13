@@ -9,7 +9,8 @@ what is left, and how to try it.
 **One card, two choices.** The Knowledge base card already names where the documents are. Under *Search by meaning* it now picks:
 
 - **the VECTOR STORE** - `store` in the card's config: `builtin` (Taskuary's SQLite, as before), `lancedb` (open source, installed and
-  run by Taskuary on this machine), `qdrant` (his own Qdrant server, or Qdrant Cloud), `pinecone`, `azure_search`. Its address, index
+  run by Taskuary on this machine), `qdrant` (his own Qdrant server, or Qdrant Cloud), `pinecone`, `azure_search`, `elastic` (Elastic Cloud
+  or his own), `weaviate` (Weaviate Cloud or his own). Its address, index
   and key are the card's (`store_url`, `store_index`, `store_key` - the key sealed and write-only like every card secret).
 - **the EMBEDDER** - the one the settings already name (`kb_semantic`, `kb_embed_url`, `kb_embed_model`) plus `kb_embed_card`: an AI
   card of his whose own address and key embed (OpenAI, Azure OpenAI, the HIPAA AI gateway, Gemini, Mistral, Cohere, Ollama, any
@@ -134,8 +135,8 @@ What this means for this app:
 
 ## What was built
 
-- `taskuary/kbstores.py`: the store choice, the four store roads (LanceDB, Qdrant, Pinecone - vectors and integrated embedding -,
-  Azure AI Search, which makes its own index), `sync` (the mirror, by the `kb_sync` ledger), `hybrid` (the one search), `status`,
+- `taskuary/kbstores.py`: the store choice, the six store roads (LanceDB, Qdrant, Pinecone - vectors and integrated embedding -,
+  Azure AI Search, Elasticsearch and Weaviate, the last three making their own index or collection), `sync` (the mirror, by the `kb_sync` ledger), `hybrid` (the one search), `status`,
   `choices` and `test` for the card.
 - `taskuary/kbembed.py`: `road` - the embedder is the server at an address or an AI card of his, on its own address and key;
   answers that are not 200 said with the way on.
@@ -150,7 +151,8 @@ What this means for this app:
   install state with Install now, Pinecone's integrated-embedding switch, and one line of what is sent where.
 - Catalogue: `connectorcatalog.json` (the card's words, its match words, `store_key` declared secret), `website/src/logos.jsx`,
   `docs/site/connections.md`; `pyproject.toml` (`vectors` extra; `lancedb` in `dev` so CI runs the local store for real).
-- `tests/test_kbstores.py`: upsert then query returns the passage on Qdrant, Pinecone and Azure AI Search (HTTP stubbed at
+- `tests/test_kbstores.py`: upsert then query returns the passage, and the card's Test reads it, on Qdrant, Pinecone, Azure AI
+  Search, Elasticsearch and Weaviate (HTTP stubbed at
   `requests.request`) and on LanceDB for real; only what changed is sent, what was dropped is deleted; switching the embedder
   re-embeds and re-sends into the new model's collection; a key turned away is said with the way on, the search still answers from
   the vectors here and the agent's tool says not done / next; a store that embeds server side is sent text and no embedder runs;
@@ -160,7 +162,7 @@ What this means for this app:
 ## What is left
 
 - **More stores**, each one more class in `kbstores.ROADS`: Chroma (embedded, ~23 MB wheel - a lighter local option than LanceDB,
-  local hybrid unconfirmed), Milvus Lite (Windows lightly tested), sqlite-vec (pre-v1), Weaviate Cloud, Elastic, OpenAI vector stores
+  local hybrid unconfirmed), Milvus Lite (Windows lightly tested), sqlite-vec (pre-v1), OpenAI vector stores
   (file-based: Taskuary would upload files, not passages - a different shape), AWS (S3 Vectors / Bedrock Knowledge Bases, SigV4 through
   the AWS card's boto3), Vertex AI Vector Search (the Google Cloud card's token).
 - **Pinecone's Documents API** (`/namespaces/{ns}/documents/*`, API version 2026-10) is the newest surface; this build pins

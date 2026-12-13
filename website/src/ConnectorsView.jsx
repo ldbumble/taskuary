@@ -1734,6 +1734,10 @@ const KB_STORE_FIELDS = {
     ["API key", "store_key"]],
   azure_search: [["Endpoint — https://<service>.search.windows.net", "store_url"], ["Index (blank = one Taskuary names and makes)", "store_index"],
     ["Admin key", "store_key"]],
+  elastic: [["Address — your Elastic Cloud deployment's Elasticsearch endpoint, or blank for http://127.0.0.1:9200", "store_url"],
+    ["Index (blank = one Taskuary names and makes)", "store_index"], ["API key (the encoded one; blank for a local one with security off)", "store_key"]],
+  weaviate: [["Address — your Weaviate Cloud cluster's REST endpoint, or blank for http://127.0.0.1:8080", "store_url"],
+    ["Collection (blank = one Taskuary names and makes)", "store_index"], ["API key (Weaviate Cloud; blank on your own)", "store_key"]],
 };
 function KbVectors({ conn, cfg, setCfg, boxes }) {
   const [v, setV] = useState(null);

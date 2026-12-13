@@ -44,7 +44,7 @@ class Hosted:
             return R(200, {'result': {}})
         if path.endswith('/points/query'):
             return R(200, {'result': {'points': [{'id': i, 'score': s} for i, s in self.near(body['query'], body['limit'])]}})
-        if path == '/': return R(200, {'version': '1.16.0'})
+        if path == '/': return R(200, {'version': {'number': '9.1.0'} if 'elastic' in p.hostname else '1.16.0'})
         # Pinecone
         if path == '/vectors/upsert':
             for v in body['vectors']: self.points[int(v['id'])] = (v['values'], v['metadata'])
@@ -71,9 +71,40 @@ class Hosted:
                 if d['@search.action'] == 'delete': self.points.pop(int(d['id']), None)
                 else: self.points[int(d['id'])] = (d['vector'], d)
             return R(200, {'value': [{'key': d['id'], 'status': True} for d in body['value']]})
+        if path.endswith('/docs/$count'): return R(200, text=str(len(self.points)))
         if path.endswith('/docs/search'):
             vq = body['vectorQueries'][0]
             return R(200, {'value': [{'id': str(i), '@search.score': 1 / (1 + (1 - s))} for i, s in self.near(vq['vector'], vq['k'])]})
+        # Elasticsearch
+        if path == '/_bulk':
+            items, lines = [], [json.loads(l) for l in kw['data'].decode().splitlines()]
+            while lines:
+                act = lines.pop(0)
+                if 'index' in act: self.points[int(act['index']['_id'])] = ((d := lines.pop(0))['vector'], d); items.append({'index': {'status': 201}})
+                else: items.append({'delete': {'status': 200 if self.points.pop(int(act['delete']['_id']), None) else 404}})
+            return R(200, {'errors': False, 'items': items})
+        if path.endswith('/_mapping'): return R(200, {}) if self.dim else R(404, {})
+        if path.endswith('/_count'): return R(200, {'count': len(self.points)})
+        if path.endswith('/_search'):
+            q = body['knn']
+            return R(200, {'hits': {'hits': [{'_id': str(i), '_score': (1 + s) / 2} for i, s in self.near(q['query_vector'], q['k'])]}})
+        if re.fullmatch(r'/taskuary-kb-[^/]+', path) and method == 'PUT':
+            self.dim = body['mappings']['properties']['vector']['dims']; return R(200, {'acknowledged': True})
+        # Weaviate
+        if path.startswith('/v1/schema/'): return R(200, {}) if self.dim else R(404, {})
+        if path == '/v1/schema': self.dim = True; return R(200, body)
+        if path == '/v1/batch/objects':
+            for o in body['objects']: self.points[int(o['properties']['chunk'])] = (o['vector'], {**o['properties'], 'uuid': o['id']})
+            return R(200, [{'id': o['id'], 'result': {}} for o in body['objects']])
+        if path.startswith('/v1/objects/') and method == 'DELETE':
+            gone = [i for i, (_, o) in self.points.items() if o.get('uuid') == path.rsplit('/', 1)[-1]]
+            for i in gone: self.points.pop(i)
+            return R(204, {}) if gone else R(404, {})
+        if path == '/v1/graphql':
+            vec, k = json.loads(re.search(r'vector: (\[[^\]]*\])', body['query']).group(1)), int(re.search(r'limit: (\d+)', body['query']).group(1))
+            cls = re.search(r'Get \{ (\w+)\(', body['query']).group(1)
+            return R(200, {'data': {'Get': {cls: [{'chunk': i, '_additional': {'distance': 1 - s}} for i, s in self.near(vec, k)]}}})
+        if path == '/v1/meta': return R(200, {'version': '1.30.0'})
         return R(404, {'error': f'no route {method} {path}'})
 
 
@@ -97,7 +128,9 @@ def embedding(s, model='fake-1'):
 
 HOSTED = {'qdrant': {'store_url': 'https://qd.vector.test', 'store_key': 'k'},
           'pinecone': {'store_url': 'kb-123.svc.pinecone.test', 'store_key': 'k'},
-          'azure_search': {'store_url': 'https://kb.search.test', 'store_key': 'k'}}
+          'azure_search': {'store_url': 'https://kb.search.test', 'store_key': 'k'},
+          'elastic': {'store_url': 'https://kb.elastic.test', 'store_key': 'k'},
+          'weaviate': {'store_url': 'https://kb.weaviate.test', 'store_key': 'k'}}
 
 
 class HostedStoreTests(unittest.TestCase):
@@ -117,6 +150,8 @@ class HostedStoreTests(unittest.TestCase):
                     self.assertEqual([(h['name'], h['source']) for h in hits], [('leave.md', f'folder:{self.dir}')])
                     self.assertIn('twelve weeks', hits[0]['snippet'])
                     self.assertEqual(kb.reindex(s, c['ConnectorId'])['sent'], 0)            # nothing changed: nothing sent again
+                    lines = kbstores.test(s, c)                                   # the card's Test: the embedder, then what the store holds
+                    self.assertEqual(len(lines), 2); self.assertIn('fake-1', lines[0]); self.assertIn(urlparse(cfg['store_url'] if '//' in cfg['store_url'] else '//' + cfg['store_url']).hostname, lines[1])
                     (self.dir / 'parking.md').write_text('Parking permits are renewed yearly.', encoding='utf-8')
                     r = kb.reindex(s, c['ConnectorId'])
                     self.assertEqual((r['sent'], r['deleted']), (1, 1)); self.assertEqual(len(fake.points), 2)   # the changed file only

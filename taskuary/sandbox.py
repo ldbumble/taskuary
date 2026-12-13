@@ -142,11 +142,15 @@ def stamp() -> str:
 
 SLOW = 1.0      # a walled start that took this long before its process ran says where the time went (the log's slow lines)
 
+def must():
+    """NoWall where no wall exists, WallError where it cannot be built now - asked before anything is made ready for a walled start: an ACP
+    start fetched its adapter for a minute and only then found the wall not set up (a walk, 2026-12-13), the owner told why a minute late"""
+    if not platform(): raise NoWall(NO_WALL)
+    if (why := why_not(fresh=True)): raise WallError(why)
+
 def popen(argv, task=None, **kw):
     "Start `argv` inside the wall (kw as spawn.popen takes). WallError where it cannot be built now, NoWall where none exists."
-    if not platform(): raise NoWall(NO_WALL)
-    t0 = time.monotonic()
-    if (why := why_not(fresh=True)): raise WallError(why)
+    t0 = time.monotonic(); must()
     kw['env'] = walled_env(kw.get('env'))
     t1 = time.monotonic(); copied = home_ready(); t2 = time.monotonic()
     if platform() == 'mac': from . import sandbox_mac as m

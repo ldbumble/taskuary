@@ -547,3 +547,17 @@ def test_a_slow_walled_start_says_where_its_time_went_on_a_slow_line_of_the_log(
     finally: logger.remove(sink)
     assert "the wall's check 40 ms, 1 place(s) mended; the start as the agents' user 9000 ms" in said[-1], said[-1]
 
+
+
+def test_an_acp_start_the_wall_cannot_take_says_so_before_its_adapter_is_fetched(tmp_path, monkeypatch):
+    # ...a walk: the adapter was fetched for a minute, then the wall was found not set up - the owner told why a minute late
+    from taskuary import agents
+    fetched = []
+    monkeypatch.setattr(agents, 'acp_launch', lambda profile: fetched.append(1) or {'env': {}, 'adapter': 'codex-acp'})
+    monkeypatch.setattr(agents, 'with_cmd', lambda profile, store=None: {**profile, 'cmd': 'codex'})
+    with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=NOT_UP), \
+         pytest.raises(sandbox.WallError, match='not set up'):
+        agents.run_acp({'cmd': 'codex'}, 'hello', lambda *a: None)
+    assert not fetched
+    with mock.patch.object(sandbox, 'platform', lambda: ''), pytest.raises(sandbox.NoWall): agents.run_acp({'cmd': 'codex'}, 'hello', lambda *a: None)
+    assert not fetched

@@ -565,6 +565,10 @@ def agent(argv, task=None, **kw):
     kw.pop('bare', False)
     if CLOSING.is_set(): raise OSError('Taskuary is closing - nothing new starts now')
     return sandbox.popen(argv, task=task, **kw)
+def agent_ready():
+    "sandbox.must: raises where agent() could not start one now - asked before what a start makes ready first (an ACP adapter's fetch)."
+    from . import sandbox
+    sandbox.must()
 def _popen_any(*args, **kw):
     f, kw = _popen(kw)
     return _started(f, *args, **flags(**guard(**kw)))

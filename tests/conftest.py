@@ -735,9 +735,10 @@ def unwalled_world():
     whole session, so a module's own fixture that walks a CLI before its first test (assistant_walk, road conformance) starts unwalled too.
     -> the real (on, agent), for the wall's own tests."""
     from taskuary import sandbox, spawn
-    mp, real = pytest.MonkeyPatch(), (sandbox.on, spawn.agent)
+    mp, real = pytest.MonkeyPatch(), (sandbox.on, spawn.agent, spawn.agent_ready)
     mp.setattr(sandbox, 'on', lambda: False)
     mp.setattr(spawn, 'agent', lambda argv, task=None, bare=False, **kw: (spawn.bare if bare else spawn.popen)(argv, **kw))
+    mp.setattr(spawn, 'agent_ready', lambda: None)
     yield real
     mp.undo()
 
@@ -748,6 +749,7 @@ def agents_start_unwalled(request, monkeypatch, unwalled_world):
     if request.module.__name__.rsplit('.', 1)[-1].startswith('test_sandbox') or request.node.get_closest_marker('wall'):
         from taskuary import sandbox, spawn
         monkeypatch.setattr(sandbox, 'on', unwalled_world[0]); monkeypatch.setattr(spawn, 'agent', unwalled_world[1])
+        monkeypatch.setattr(spawn, 'agent_ready', unwalled_world[2])
 
 
 @pytest.fixture(autouse=True)

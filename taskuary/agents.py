@@ -1957,6 +1957,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     conversation (keep_alive: a general agent's task, the Assistant) holds its connection between turns in clipool, as the argv
     road holds its claude process, so a turn after the first pays no start-up. ACPStartError means nothing ran: run_cli tries once more.
     """
+    spawn.agent_ready()                  # ...a start that cannot be walled now says so before its adapter is fetched (sandbox.must)
     profile = with_cmd(profile, store); name = profile['cmd']
     launch, cwd, keep = acp_launch(profile), _long(profile.get('cwd')), profile.get('keep_alive')
     env, base = {**spawn_env(profile, extra_env), **launch['env']}, {**spawn_env(profile), **launch['env']}

@@ -9,7 +9,7 @@ def test_a_review_keeps_its_target_and_why_apart_from_its_freshness():
     s.update_review_message(rid, 12); s.set_review_answers(rid, 11); s.set_review_why(rid, 'Erin asked for the export. ' + 'x' * 600)
     r = s.get_review(rid)
     assert (r['MessageId'], r['AnswersMid']) == (12, 11) and r['DraftWhy'].startswith('Erin asked') and len(r['DraftWhy']) <= 400
-    s.cx.execute("UPDATE review SET DeliveryState='sent' WHERE ReviewId=?", (rid,))
+    s.cx.execute("UPDATE review SET DeliveryState='sent' WHERE ReviewId=?", (rid,)); s.cx.commit()     # ...sent is a committed state: left open, a reader saw it unsent
     s.set_review_answers(rid, 10); s.set_review_why(rid, 'later')
     r = s.get_review(rid)
     assert r['AnswersMid'] == 11 and r['DraftWhy'].startswith('Erin asked')

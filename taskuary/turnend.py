@@ -134,6 +134,11 @@ def starting(store, tid: int, handed: bool = True) -> bool:
     """Is a start in flight on task `tid`: its turn's row reads starting, a start of this process behind it - or it waits behind the turn at work.
     Not `handed`: one a conversation coming up holds, whatever input is on its way to it besides."""
     return bool((e := (_BEHIND.get(store) or {}).get(int(tid))) and (handed or e[3]))
+def own_row(store, tid: int) -> str | None:
+    "The key of the row this process's start on task `tid` stands behind while it still reads `starting` - its own attempt's, never a turn it waits behind - else None."
+    from . import chatlog
+    if not (e := (_BEHIND.get(store) or {}).get(int(tid))) or e[1]: return None
+    return e[0] if (r := chatlog._live(store, tid)) and r['Key'] == e[0] and r['State'] == 'starting' else None
 def handing(store, tid: int) -> bool:
     "Is an input handed to task `tid`'s agent (start `handed`: a press told, a mail's pass, a saved sign-in typed) still on its way to it."
     return bool((e := (_BEHIND.get(store) or {}).get(int(tid))) and e[2])

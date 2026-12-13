@@ -299,7 +299,7 @@ def watch_reply(store, rv: dict, body: str, now: datetime = None, llm=None, to: 
             # ...AND WHAT IT PROMISED IS OWED to whom it went (owed.promised): "it is pending deployment" said to the person who reported it
             if v and v['promise']:
                 owed.promised(store, 'card', who.split(',')[0] if who else (msg or {}).get('FromEmail'), _who(msg, first=False) if msg else who, v['what'],
-                              f"rv{rv['ReviewId']}", tid, None, (msg or {}).get('ConversationId'), now, v['due'], 'the one it was sent from')
+                              f"rv{rv['ReviewId']}", tid, None, (msg or {}).get('ConversationId'), now, v['due'])
         except Exception as e: logger.warning(f'asks: the reply watch on {tid} was not judged - {e}')
     (_background if bg else lambda f: f())(go)
     return None

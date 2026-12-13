@@ -117,7 +117,7 @@ def sent_to(store, to, at, ref) -> int:
     return _close(store, f"OpenedBy='ask' AND Since<=? AND Who IN ({','.join('?' * len(to))})", (_ts(at) or _now(), *to), ref, at) if to else 0
 
 
-def promised(store, kind, who, name, what, ref, tid=None, mid=None, thread=None, since=None, due=None, why: str = '') -> int | None:
+def promised(store, kind, who, name, what, ref, tid=None, mid=None, thread=None, since=None, due=None) -> int | None:
     """His promise to someone (`kind` 'promise': his own sent words; 'card': a card's words as they went), read once. Kept ON THE TASK IT WAS
     MADE ON - never a task of its own (the owner, 2026-12-12: "Instead of a promise being a new task, it should open the task the promise was
     on"): its due day is a check-back on that task, which wakes its agent there - one closed since comes back for it (checkback.due)."""
@@ -132,23 +132,21 @@ def promised(store, kind, who, name, what, ref, tid=None, mid=None, thread=None,
     oid = _open(store, kind, who, name, what, ref, tid, mid, thread, since, due)
     if not oid: return None
     store._poke('owed-changed')
-    if tid: _keep(store, int(tid), name or who, what, due, why)
+    if tid: _keep(store, int(tid), name or who, what, due)
     return oid
 
 
 def check_what(who, what, due) -> str: return f"the promise to {who or 'them'} to {what or 'follow up'}, due {due}: see whether it went"
 
 
-def _keep(store, tid: int, who, what, due, why: str = '') -> None:
-    """Its day as a check-back on the task - never over one its agent set itself, never on a stranger's task. Where there is no day, or no
-    check-back can be set, one line on the task says what is owed there."""
+def _keep(store, tid: int, who, what, due) -> None:
+    """Its day as a check-back on the task - never over one its agent set itself, never on a stranger's task. Nothing else is written: the
+    row is the record, read by the task's agent (lines) and on the opening page (opening)."""
     from . import checkback, general, origin
     t = store.get_task(tid) or {}
     if due and general.handles(t) and not checkback.of_task(t) and origin.of_task(store, tid)[0] != 'stranger':
-        try: checkback.set_check(store, tid, due, check_what(who, what, due), 'promise'); return
+        try: checkback.set_check(store, tid, due, check_what(who, what, due), 'promise')
         except ValueError as e: logger.debug(f'owed: no check-back for the promise on task {tid} - {e}')    # its day is already gone
-    store.add_comment(tid, 'promise', 'agent', f"You told {who or 'them'} you would {what or 'follow up'}" + (f' by {due}' if due else '')
-                      + f". Kept on this task{', ' + why if why else ''}.")
 
 
 def delivered(store, mid, by) -> int:

@@ -3,7 +3,7 @@ The Advisor stops raising a promise that is already a row: one thing, one place.
 import unittest
 from datetime import datetime, timedelta
 
-from taskuary import assistant, owed
+from taskuary import assistant, memory, owed
 from taskuary.store import MemoryStore
 from tests.sentjudge_fixture import judged
 from tests.legacy_promise import promise_task
@@ -145,14 +145,14 @@ class PromiseStaysOnItsTaskTests(unittest.TestCase):
         self.judge(s)
         self.assertIsNone(s.promise_task(m1))
         self.assertEqual(s.get_task(tid)['CheckBackWhat'], 'Gail Moreno confirmed the budget meeting')
-        self.assertTrue(any('You told Gail Moreno you would send the revised budget' in c['Body'] and 'the one you answered from' in c['Body']
-                            for c in s.list_comments(tid)))
+        self.assertIn('Promised Gail Moreno to send the revised budget', memory.of_task(s, tid))      # ...owed there, read by its agent
 
-    def test_a_task_no_agent_works_gets_the_day_and_a_note(self):
+    def test_a_task_no_agent_works_gets_the_day_and_the_promise_is_owed_there(self):
         s = _store(); tid, m1 = self.on(s, 'c9', Kind='coding'); self.judge(s)
         t = s.get_task(tid)
         self.assertEqual((s.promise_task(m1), t['DueAt'], t.get('CheckBackAt') or ''), (None, _day(2), ''))
-        self.assertTrue(any('Kept on this task, the one you answered from' in c['Body'] for c in s.list_comments(tid)))
+        self.assertEqual([r['Task'] for r in owed.rows(s)], [tid])
+        self.assertFalse(any('send the revised budget' in c['Body'] for c in s.list_comments(tid)))     # ...a row, not a line in the chat
 
     def test_a_reply_on_a_closed_task_keeps_its_promise_there(self):
         # the owner, 2026-12-12: "Instead of a promise being a new task, it should open the task the promise was on" - its day is a check-back

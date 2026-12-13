@@ -3471,7 +3471,7 @@ class SQLiteStore:
                 remind.set_due(self, tid, due, 'promise')      # ...and its due day, where the promise's is sooner (the owner, 2026-10-26)
             other = self.last_inbound_in(cid) if cid else None
             owed.promised(self, 'promise', next(iter(owed._addrs(m)), '') or (other or {}).get('FromEmail') or '', self.promisee(m) or (other or {}).get('FromName'), what, f'm{mid}',
-                          tid, mid, cid, m.get('SentAt'), due, 'the one you answered from' if m.get('TaskId') else "its thread's" if tid else '')
+                          tid, mid, cid, m.get('SentAt'), due)
         elif delivered_by:
             from . import owed
             owed.delivered(self, mid, delivered_by)

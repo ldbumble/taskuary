@@ -1062,7 +1062,7 @@ def seed_promise(store, f) -> None:
     t = next((t for t in store.list_tasks() if str(t.get('Title') or '').startswith('Invoice 88213')), None)
     if not t: return
     conv = f'email:{email}'
-    told = f.message(task_id=t['TaskId'], status='context', direction='out', channel='email', subject='Re: Invoice 88213 - past due', from_name=OWNER,
+    told = f.message(status='context', direction='out', channel='email', subject='Re: Invoice 88213 - past due', from_name=OWNER,
                      from_email=OWNER_EMAIL, body="Checking with AP - I'll get back to you tomorrow with a payment date.", sent_at=f.ago(hours=30),
                      conversation_id=conv, RecipientsJson=json.dumps({'to': [email]}))
     store.put_sent_verdict(told, conv, False, True, 'get back with a payment date', datetime.now().strftime('%Y-%m-%d'), 'demo')

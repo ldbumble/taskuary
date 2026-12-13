@@ -73,6 +73,7 @@ test("a press that failed reads Not sent where it stood, its reason whole under 
   assert.ok(said.compareDocumentPosition(foot.querySelector("[data-tq-press]")) & 4, "the way past it under the reason");
   assert.ok(said.textContent.includes("until an administrator opens it again"), "read whole");
   assert.equal(foot.querySelector("[data-tq-fail-more]"), null, "never a click away");
+  assert.ok([...foot.querySelectorAll("[data-tq-press]")].every((b) => /MuiButton-text/.test(b.className)), "the way past it quiet - never a lit row of buttons again");
 });
 
 test("To, Cc and Bcc list one address a line", async () => {

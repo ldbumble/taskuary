@@ -13,7 +13,7 @@ import { label, hint } from "./buttons.js";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import api from "./api.js";
-import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
+import { ALERT_INK, DIM, INK } from "./theme.jsx";
 import { sizeText } from "./replyFiles.js";
 import { useVerbs } from "./actionRow.js";
 import { FileDialog } from "./PublishedPages.jsx";

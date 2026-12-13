@@ -589,7 +589,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // WHAT A PRESS CAME TO, SAID IN THE CARD'S ROW (ReviewCard FailLine; locked rule 2, and the card keeps its size): one failure, said once - his
   // press's error, a send that did not go and its way past, the close-out refused or blocked - else what the checks or its delivery say now
   const coSays = coFail ? `Not now - nothing is merged or sent. ${coFail.text.replace(/ - nothing was merged or sent$/, "")}` : gh && blocked ? `Not now - nothing is merged or sent. ${gh.reason}` : "";
-  const rowSays = err || (shut && viewOf(r).state === "failed" ? viewOf(r).error || "It failed - nothing of it was done." : "") || (failure ? [failureHead(failure, !!proposal) && `**${failureHead(failure, !!proposal)}**`, failureWhy(failure),
+  const rowSays = err || (shut && viewOf(r).state === "failed" ? viewOf(r).error || "It failed - nothing of it was done." : "") || (failure ? [failureHead(failure, !!proposal) && `**${failureHead(failure, !!proposal)}**`, ((w) => (w && !/[.!?]$/.test(String(w).trim()) ? `${String(w).trim()}.` : w))(failureWhy(failure)),
     failure.stale ? failure.arrived : failure.unknown ? "Check the original attempt before sending by any other route. A missing receipt will not cause Taskuary to send it again."
       : proposal ? "" : fix ? `The draft stays on the task - ${fix.label}, then send it again.` : "The draft stays on the task. Correct the delivery problem, then send it again."].filter(Boolean).join(" ")
     : coSays || (said ? `${said}. Press ${btn("approve", "action")} again once the checks pass.` : "")

@@ -88,7 +88,7 @@ const build = async () => {
     "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;",
     "@mui/material": "const C = (n) => n; export const Box = C('Box'), LinearProgress = C('LinearProgress'), Typography = C('Typography');",
     "./api": "export default globalThis.__api;", "./live.js": "export const onLive = (k, fn) => { globalThis.__live = fn; return () => {}; };", "./theme.jsx": "export const DIM = '', FAINT = '';",
-    "./ReviewDecision.jsx": "export default 'ReviewDecision'; export const ActReview = 'ActReview'; export const useNewestViews = () => 0;", "./Artifact.jsx": "export const ReviewCard = 'ReviewCard', CardLine = 'CardLine', CardWhy = 'CardWhy', InBulk = { Provider: 'InBulk' };",
+    "./ReviewDecision.jsx": "export default 'ReviewDecision'; export const ActReview = 'ActReview'; export const useNewestViews = () => 0;", "./Artifact.jsx": "export const ReviewCard = 'ReviewCard', CardLine = 'CardLine', CardWhy = 'CardWhy', InBulk = { Provider: 'InBulk' }, workWord = () => 'Sending…';",
     "./PassedCard.jsx": "export const MovedPast = ({ children }) => children;" };
   const out = await esb({ entryPoints: [fileURLToPath(new URL("../src/BulkCard.jsx", import.meta.url))], bundle: true, write: false, format: "esm",
     jsx: "automatic", logLevel: "silent", plugins: [{ name: "stubs", setup(b) {
@@ -200,7 +200,7 @@ test("a set under tabs is read off its rows' own tab names; a list card has none
 });
 
 // A REPLAY: ten emails as one bulk card drew 'Send 10 emails' and no Dismiss - he could not say no, and the call waited at the card for good
-test("a bulk card waiting draws Dismiss beside its press, and its run at work draws Stop alone", async () => {
+test("a bulk card waiting draws Dismiss beside its press, and its run at work reads Sending… with Stop beside it", async () => {
   const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
   const rows = [1, 2, 3].map((i) => mail(i, `owner${i}@cedar.example`)), posted = [];
   globalThis.__R = R; R.reset();
@@ -212,5 +212,5 @@ test("a bulk card waiting draws Dismiss beside its press, and its run at work dr
   await no.run(); await flush();
   assert.deepEqual(posted, ["/api/reviews/batch/b1/dismiss"], "his no is the one dismiss route, nothing run");
   R.reset(); R.render(BulkCard, { rows, run: { key: "b1", state: "running", total: 3, done: 1, failed: 0, left: 0 }, tid: 7, onChanged: () => {} }); await flush();
-  assert.deepEqual(card().props.press.map((v) => v.label), ["Stop the rest"], "while it runs: Stop alone, no Dismiss");
+  assert.deepEqual(card().props.press.map((v) => v.label), ["Sending…", "Stop the rest"], "while it runs: its press reads what it does, Stop where Dismiss stood");
 });

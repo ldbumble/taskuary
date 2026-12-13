@@ -109,6 +109,9 @@ const NOT = { send: "sent", reply: "sent", post: "posted", pay: "paid", push: "p
   book: "booked", share: "shared", move: "moved", open: "opened", submit: "submitted", create: "created", close: "closed", run: "run", deploy: "deployed", accept: "sent", decline: "sent", update: "updated", publish: "published" };
 const verbOf = (label) => NOT[String(label || "").trim().split(/[\s,]+/)[0].toLowerCase()] || "";
 export const notWord = (label) => `Not ${verbOf(label) || "done"}`;
+// ...and the word a press at work reads, from the word it is named by: "Send 3 emails" -> "Sending…", "Post to LinkedIn - all 6" -> "Posting…"
+const ING = { sent: "Sending", posted: "Posting", paid: "Paying", deleted: "Deleting", pushed: "Pushing", merged: "Merging", saved: "Saving" };
+export const workWord = (label) => `${ING[verbOf(label)] || "Working"}…`;
 // ...and the word a press that went reads, where its card has no word of its own for it: "Send 3 emails" -> "Sent", else "Done"
 const doneWord = (label) => ((v) => (v ? v[0].toUpperCase() + v.slice(1) : "Done"))(verbOf(label));
 // ...the one press a card is named by: the filled one
@@ -181,12 +184,13 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
         : isFailure(failed) ? <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} sx={{ ...ROW_SX, flexWrap: "wrap", rowGap: 1 }}>
         <PressedButton pressed="failed" label={notWord(primaryOf(press, lit)?.label)} /><Box sx={{ flex: "1 1 auto" }} />
         <FailLine text={failed} />
-        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}{tail}</Box>
+        {/* ...the way past it under the reason, as quiet presses - his press again, a Connect, his no - never the row lit again over it */}
+        {press.map((v) => <Press key={v.id} v={{ ...v, tone: "q" }} lit="" anyLit />)}{tail}</Box>
         : <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
         sx={{ ...ROW_SX, flexWrap: nowrap || failed ? "nowrap" : "wrap", ...(nowrap || failed ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
         {/* ...WHILE ONE PRESS WORKS IT IS THE ROW (the owner, 2026-12-12: "don't have extra buttons after"): it reads "Sending…" where it stood,
             and the presses he did not take step out of the row's flow, as they stand once it settled (KeptPresses) - nothing else changes */}
-        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin} />)}
+        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin && !v.keep} />)}
         {failed ? <FailLine text={failed} /> : working ? <Box component="span" aria-hidden="true" inert="" sx={GONE_PRESS}>{tail}</Box> : tail}
       </Box>}
       {under}

@@ -5,7 +5,7 @@ import { cardOf, isCardReview } from "./actionCard.js";
 import { bulkBar, countOf, drawnRow, newest, pressOf, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
 import { rowState } from "./cardView.js";
 import { MovedPast } from "./PassedCard.jsx";
-import { CardLine, InBulk, ReviewCard } from "./Artifact.jsx";
+import { CardLine, InBulk, ReviewCard, workWord } from "./Artifact.jsx";
 import { DIM, FAINT } from "./theme.jsx";
 import api from "./api";
 import { onLive } from "./live.js";
@@ -63,7 +63,10 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   return (<MovedPast on={past}>
     <ReviewCard id={key} kind="bulk" state={live ? "going" : waiting.length ? "waiting" : "done"} data-tq-bulk-card={key} label={`${countOf(rows)} - review a few, then do them all`}
       why={why} before={processBar(bulkBar(run, { total: rows.length, waiting: waiting.length, past }))} items={items}
-      press={live ? [{ id: "stop", label: "Stop the rest", tone: "s", disabled: run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
+      // ...WHILE IT RUNS ITS PRESS READS WHAT IT IS DOING IN ITS PLACE (the owner, 2026-12-12: the pressed button turns "Sending…"), and Stop the
+      // rest stands quiet where Dismiss stood - nothing comes in over the row, nothing leaves it but Stop once it ends
+      press={live ? [{ id: "run", label: workWord(pressOf(rows, rows.length)), tone: "p", spin: true, disabled: true, attrs: { "data-tq-bulk-press": "" } },
+          { id: "stop", label: "Stop the rest", tone: "q", keep: true, disabled: run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
         : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } },
           { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
       settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : true)}

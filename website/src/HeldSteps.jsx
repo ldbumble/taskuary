@@ -15,7 +15,7 @@ import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, tookOf } from "./PassedCard.jsx";
 import { fmtDateTime } from "./dates.js";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import { FoldPress, Result, ReviewCard, stampFor, Ticket, WORKING } from "./Artifact.jsx";
+import { FoldPress, Result, ReviewCard, stampFor, Ticket, WORKING, linkWords } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
@@ -67,7 +67,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
         </> : <>
           {/* ...what came of it where the other button stood, and Approve itself its result */}
           <Typography data-tq-act-done="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={c.said || undefined}>{says ? "" : reviews[0]?.DecidedAt && !past ? fmtDateTime(reviews[0].DecidedAt) : c.said}
-            {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
+            {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer" title={c.url}>{linkWords({ href: c.url, text: c.url })}</a></>}</Typography>
           <Result a={{ mark: pressed, label: past ? viewOf(reviews[0]).aside || ASIDE_SAID : pressed === "approved" ? "✓ Approved" : pressed === "failed" ? "✗ Failed" : "✗ Dismissed" }} />
         </>}</Box></Box>}
       // ...THE STEP THAT FAILED SAYS SO, WHOLE, UNDER THE BAR, after a reload too (heldCard's error)

@@ -250,10 +250,14 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
 // ...the bar once settled: where the other buttons stood, when it went and where (its link), or why it was set aside
 // ...its time where it has one ("to Ray · Dec 12, 10:42 AM" says Dec 12, 10:42 AM: who it went to is on the stub), the whole line in its title
 const timeIn = (line) => { const t = String(line || "").split(" · ").pop(); return /\d/.test(t) && /(AM|PM|:\d\d|\d{4}|ago|today|yesterday)/i.test(t) ? t : ""; };
+// ...WHERE IT CAN BE SEEN, IN ONE FORM ON EVERY CARD (card-design-2; the judge, 2026-12-13: "See it on LinkedIn" on one card, a raw URL on the next):
+// its words where the card gave words, else "See it on" its site - the address whole in its title, never drawn as the link's words
+export const linkWords = (l) => { const t = String(l?.text || ""); if (t && !/^\S+\.\S+\/\S*$/.test(t.replace(/^https?:\/\//, ""))) return t;
+  try { return `See it on ${new URL(l.href).hostname.replace(/^www\./, "")}`; } catch { return "See it"; } };
 // `at`: when it was pressed, where its line names no time (an act, a proposal) - the time is what stands where the other buttons stood
 export const When = ({ a, at = "" }) => { const t = timeIn(a?.line) || (a?.mark !== "aside" && at ? fmtDateTime(at) : ""), line = [t, a?.rest].filter(Boolean).join(" · ") || (a?.mark === "aside" || a?.mark === "handed" ? a?.line : "");
   return !(line || a?.link) ? <span className="tq-tk-when tq-tk-said" /> : <Typography role="status" data-tq-sent-line="" component="span" className="tq-tk-when tq-tk-said" title={a.line || undefined} sx={{ textAlign: "right" }}>
-  {line}{a.link && <>{line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer">{a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>; };
+  {line}{a.link && <>{line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" title={a.link.href}>{linkWords(a.link)}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>; };
 // ...and the pressed button itself, now its result: the same box, its word ("✓ Sent"), working with a spinner while it goes
 export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok";
   // ...a no is its plain word ("Dismissed", "Not sent"); a thing that went its tick and word ("✓ Sent")

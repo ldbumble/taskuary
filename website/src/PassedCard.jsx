@@ -6,9 +6,9 @@
 import React from "react";
 import { Box, Button, Typography } from "@mui/material";
 import { outcomeOf, proposalPresentation, heldLead, proposalFrom, receiptOf } from "./reviewProposal.js";
-import { Ask, Result, stampFor, Ticket, wordOf } from "./Artifact.jsx";
+import { Ask, linkWords, Result, stampFor, Ticket, wordOf } from "./Artifact.jsx";
 import { answersOf, askFields, byLine } from "./questionsCard.js";
-import { ALERT_INK, DIM, INK } from "./theme.jsx";
+import { ALERT_INK, ALERT_TINT, DIM, INK } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 
 // ...greyed, every control in it off at once - a disabled fieldset turns off each button, box and field under it, and `inert` the links drawn
@@ -45,7 +45,7 @@ export const PressedButton = ({ pressed, label = "" }) => { const i = String(lab
 export const MORE = { flex: "1 1 12em", minWidth: 0, fontSize: 12.5, lineHeight: 1.45, color: DIM, overflowWrap: "anywhere" };
 const Mark = ({ pressed, label = "", title = label }) => { const no = ["dismissed", "discard", "aside"].includes(pressed), bad = pressed === "failed", open = pressed === "handed"; return (
   <Box component="span" role="status" data-tq-pressed={pressed} title={title || undefined} sx={{ display: "inline-flex", alignItems: "center", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
-    px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no || open || bad ? { color: bad ? ALERT_INK : open ? INK : DIM, bgcolor: "var(--tq-tint-neutral, #efece6)" } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
+    px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(bad ? { color: ALERT_INK, bgcolor: ALERT_TINT } : no || open ? { color: open ? INK : DIM, bgcolor: "var(--tq-tint-neutral, #efece6)" } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {markWord(label) || (bad ? "Not done" : no ? "Dismissed" : "Done ✓")}</Box>); };
 
 // ...A NO OR A SET-ASIDE IS A MARK, NEVER A BUTTON (the design judge, 2026-12-11: "Not sent - you wrote…" stood in an outlined box, read as one to
@@ -92,7 +92,7 @@ export default function PassedCard({ reviews }) {
       stamp={stampFor(o.mark, wordOf({ label: byLine(receiptOf(r)) ? "Answered" : o.label }))} title={rs.length > 1 ? `${title} - ${rs.length} steps` : title}
       bar={<Box className="tq-tk-bar"><Box className="tq-tk-row">
         <Typography role="status" data-tq-passed-line="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={o.line || undefined}>{o.line}
-          {o.url && <>{o.line ? " · " : ""}<a href={safeHref(o.url)} target="_blank" rel="noreferrer">{o.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
+          {o.url && <>{o.line ? " · " : ""}<a href={safeHref(o.url)} target="_blank" rel="noreferrer" title={o.url}>{linkWords({ href: o.url, text: o.url })}</a></>}</Typography>
         {/* ...a questions card his line answered: the same one mark, never a ✓ on each question */}
         <Result a={{ mark: o.mark, label: byLine(receiptOf(r)) ? "✓ Answered" : o.label }} /></Box></Box>}>
       {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}

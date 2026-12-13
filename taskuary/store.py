@@ -2907,9 +2907,8 @@ class SQLiteStore:
             self._exec("UPDATE idea SET Status='done', DecidedBy='task', DecidedAt=? WHERE Status IN ('open','snoozed') AND "
                        "IdeaId IN (SELECT CAST(substr(SourceRef,16) AS INTEGER) FROM task WHERE TaskId=? AND SourceRef LIKE 'assistant:idea:%')",
                        (_now(), task_id))
-        # ...and Done is the whole job. An agent finished TQ-0646 with `--done` and the card kept three
-        # open boxes, as if the work were still owed (the owner, 2026-09-18: "part of --done should be
-        # that, no? same if it's saved manually"). Dropped leaves them: nothing was done.
+        # ...and Done is the whole job: a task finished with three open boxes read as if the work were still
+        # owed (the owner, 2026-09-18). Dropped leaves them: nothing was done.
         if fields.get('Status') == 'done':
             # ...a batch's items with it: Done on the batch is the owner settling every line still open
             self._exec("UPDATE batch_item SET State='done', UpdatedAt=? WHERE TaskId=? AND State NOT IN ('done','ended')", (_now(), task_id))

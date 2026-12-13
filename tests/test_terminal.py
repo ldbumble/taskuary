@@ -1605,7 +1605,7 @@ class SeedCompletenessTests(unittest.TestCase):
 
     @_owner
     def test_the_seed_names_where_its_tools_are_and_the_command_lists_them(self):
-        """Context, tools and one sentence (the owner, 2026-11-23): the seed gives no orders about --reply or --done - it names
+        """Context, tools and one sentence (the owner, 2026-11-23): the seed gives no orders about --reply - it names
         `taskuary --help`, and that help is where each tool says how it is used."""
         import contextlib, io, sys
         from taskuary import cli, selfclose
@@ -1615,7 +1615,8 @@ class SeedCompletenessTests(unittest.TestCase):
         for gone in ('WHAT TO DO', 'WHEN FINISHED', 'REPLY:', 'Do NOT push'): self.assertNotIn(gone, seed, gone)
         out = io.StringIO()
         with mock.patch.object(sys, 'argv', ['taskuary', '--help']), contextlib.redirect_stdout(out), self.assertRaises(SystemExit): cli.main()
-        for flag in ('--reply', '--done', '--no-reply', '--waiting-on', '--tick', '--attach'): self.assertIn(flag, out.getvalue(), flag)
+        for flag in ('--reply', '--waiting-on', '--tick', '--attach'): self.assertIn(flag, out.getvalue(), flag)
+        for gone in ('--done', '--no-reply'): self.assertNotIn(gone, out.getvalue() + seed, gone)      # ...no agent ends its task (2026-12-12)
 
     @_owner
     def test_the_trim_cuts_only_the_message_never_the_rules_or_the_closing_instructions(self):

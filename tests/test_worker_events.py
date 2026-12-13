@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from unittest import mock
 from fastapi.testclient import TestClient
 
-from taskuary import hooks, selfclose, server, terminal as term, workerstate as ws
+from taskuary import hooks, server, terminal as term, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
@@ -191,19 +191,10 @@ class ProducersTests(Base):
         ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='scr1', text='Allow rm -rf build?', source='screen')
         hooks.receive({**base, 'hook_event_name': 'PostToolUse', 'tool_name': 'Read', 'tool_input': {'file_path': 'x'}, 'tool_response': {}}, cli='claude')
         self.assertEqual([r['request_id'] for r in ws.status(self.s, self.tid)['requests']], ['scr1'])
-        with mock.patch.object(selfclose, '_wrap') as w:
+        with mock.patch('taskuary.wrapup.wrap') as w:
             hooks.receive({**base, 'hook_event_name': 'Stop', 'last_assistant_message': 'I have looked into it.'}, cli='claude')
         self.assertNotEqual(ws.status(self.s, self.tid)['state'], 'finished')          # Stop = the response ended, not the task
         w.assert_not_called()                                                           # ...and nothing closes on it
-
-    def test_an_explicit_done_is_the_finished_event_with_its_result(self):
-        sess = live(self.tid); term.SESSIONS['run1'] = sess
-        selfclose.forget(self.tid)                                   # the once-only mark is process-wide; another suite may have used this id
-        with mock.patch.object(selfclose, '_wrap', return_value={'closed': True, 'drafting': False}), \
-             mock.patch.object(selfclose, 'blocked', return_value=''), mock.patch.object(selfclose, 'stays_open', return_value=False):
-            selfclose.declare(self.s, self.tid, 'cleared the stuck cron and re-ran it', 'coding')
-        st = ws.status(self.s, self.tid)
-        self.assertEqual(st['state'], 'finished'); self.assertIn('stuck cron', st['result'])
 
 
 class ApiTests(Base):

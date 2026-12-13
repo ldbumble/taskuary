@@ -603,9 +603,8 @@ def receive(payload: dict, cli: str) -> dict:
         from . import reasonnet
         reasonnet.on_hook(getattr(t, 'store', None), t.task_id, payload)
     except Exception as e: logger.debug(f'reason network note skipped: {e}')
-    # Stop is an observation like the rest: the agent finished a RESPONSE, not the task. Nothing closes
-    # on it - only `taskuary --done` (selfclose.declare) or the owner ends a task (2026-09-24). The answer
-    # used to carry a `closing` flag for a judge that no longer exists; nothing read it.
+    # Stop is an observation like the rest: the agent finished a RESPONSE, its last words its answer. Nothing closes
+    # on it - only the owner ends a task (2026-12-12).
     return {'bound': True, 'sid': t.sid}
 
 

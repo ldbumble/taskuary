@@ -3,7 +3,7 @@ the real status model (workerstate.py), the funnel, the hand-raise, self-close a
 from unittest import mock
 from fastapi.testclient import TestClient
 
-from taskuary import blackboard as bb, wrapup, funnel, selfclose, server, terminal as term, workerstate as ws
+from taskuary import blackboard as bb, wrapup, funnel, server, terminal as term, workerstate as ws
 from tests.test_worker_events import Base, live
 
 
@@ -152,36 +152,6 @@ class Unread(Base):
 
 # ── PW-234: explicit completion ────────────────────────────────────────────────────────────
 class Completion(Base):
-    def gates(self):
-        return [mock.patch.object(selfclose, 'blocked', return_value=''), mock.patch.object(selfclose, 'stays_open', return_value=False),
-                mock.patch.object(selfclose, 'mode', return_value='on')]
-
-    def test_save_before_close_a_failed_save_keeps_the_session_and_says_so(self):
-        a = live(self.tid); term.SESSIONS['run1'] = a; selfclose.forget(self.tid)
-        patches = self.gates() + [mock.patch.object(wrapup, 'wrap', side_effect=RuntimeError('disk full'))]
-        for p in patches: p.start()
-        try: out = selfclose.declare(self.s, self.tid, 'done', 'coding')
-        finally:
-            for p in patches: p.stop()
-        self.assertFalse(out['closed']); self.assertTrue(a.alive)
-        self.assertIn('could not', self.s.list_comments(self.tid)[-1]['Body']); self.assertEqual(self.s.get_task(self.tid)['Status'], 'open')
-        self.assertEqual(selfclose.declare(self.s, self.tid, 'done', 'coding')['closed'], False, 'retryable: the mark was dropped')
-
-    def test_duplicate_finish_signals_do_not_duplicate_the_finish(self):
-        a = live(self.tid); term.SESSIONS['run1'] = a; selfclose.forget(self.tid)
-        patches = self.gates() + [mock.patch.object(selfclose, '_wrap', return_value={'closed': True})]
-        for p in patches: p.start()
-        try: first, second = selfclose.declare(self.s, self.tid, 'done', 'coding'), selfclose.declare(self.s, self.tid, 'done', 'coding')
-        finally:
-            for p in patches: p.stop()
-        self.assertTrue(first['closed']); self.assertFalse(second['closed'])
-        self.assertEqual([e['Kind'] for e in ws.events(self.s, self.tid)].count('finished'), 1)
-
-    def test_a_pending_approval_blocks_the_automatic_road(self):
-        a = live(self.tid); a.started_ts = 0; a.n = 10_000; a.tail = lambda n=3: ['all done']; term.SESSIONS['run1'] = a; selfclose.forget(self.tid)
-        ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Push to main?', source='hook')
-        self.assertIn('approval', selfclose.blocked(self.s, self.tid, a).lower())
-
     def test_follow_up_context_is_retained_after_a_finish(self):
         self.s.add_comment(self.tid, 'coding', 'agent', 'AGENT REPORT\nFixed the cron; the schedule was UTC.')
         seed = term.seed_text(self.s, self.tid, repo='org/exports', cwd=None)

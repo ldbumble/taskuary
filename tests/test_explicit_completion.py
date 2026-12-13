@@ -1,15 +1,11 @@
 """Explicit completion: save the agent's own result, then close its run (PW-230 to PW-234).
 
 An agent that said it was finished had its result rebuilt by a second AI from terminal scrollback;
-a session the owner had opened stayed open after `taskuary --done` because a veto meant for the
-judge also stopped the explicit word; the terminal was closed before the report was written, so a
-failed save lost the session and still read as finished. Now the final answer is captured
-directly - the `--done` sentence and the Stop hook's last message, matched to the run - and
-persisted with the report BEFORE the run closes (no checklist box is ticked from its prose - 2026-10-11);
-an explicit finish ends a task only when the task allows it -
-on a session the owner opened (stay:open) it is refused and the owner completes it (2026-09-25); a save that
-fails neither closes the session nor claims finalisation, and a second finish for the same run
-does nothing twice.
+the terminal was closed before the report was written, so a failed save lost the session and still
+read as finished. Now the final answer is captured directly - the run's own last message, matched to
+the run - and persisted with the report BEFORE the run closes (no checklist box is ticked from its
+prose - 2026-10-11); a save that fails neither closes the session nor claims finalisation. No agent
+ends its own task: `taskuary --done` is gone (2026-12-12), its last words are its answer.
 """
 import unittest
 from types import SimpleNamespace
@@ -28,7 +24,7 @@ def live(tid, sid='run1'):
 class Base(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore()
-        self._sessions = dict(term.SESSIONS); term.SESSIONS.clear(); selfclose._DONE.clear()
+        self._sessions = dict(term.SESSIONS); term.SESSIONS.clear()
         self.tid = self.s.create_task({'Title': 'Fix the cron', 'Kind': 'coding', 'Status': 'in_progress'}, 'owner')
         self.s.set_task_checklist(self.tid, ['Find why the cron fails', 'Fix it', 'Re-run tonight'], 'triage')
         self.closed = []
@@ -86,103 +82,31 @@ class SaveBeforeCloseTests(Base):
         self.assertFalse(any(str(c['Body']).startswith(wrapup.REPORTS) for c in self.s.list_comments(self.tid)))
 
 
-class ExplicitFinishTests(Base):
-    def test_an_owner_opened_session_keeps_completion_with_the_owner(self):
-        """ONE rule (the owner, 2026-09-25): an agent may close its own task only when the task allows it.
-        On a session the owner opened (stay:open) `--done` is refused, as its seed says - the run is not
-        closed, nothing is wrapped, and the agent's sentence is filed for the owner."""
-        sess = live(self.tid); term.SESSIONS['run1'] = sess
-        selfclose.claim(self.s, self.tid, 'owner')                                           # the owner opened it to sit in
-        out = selfclose.declare(self.s, self.tid, 'cleared the stuck job', 'agent')
-        self.assertFalse(out.get('closed')); self.assertEqual(out['why'], selfclose.OWNER_ENDS)
-        self.assertEqual(self.closed, []); self.assertFalse(self.artifacts())
-        self.assertIn('The agent says it is finished: cleared the stuck job', ' '.join(c['Body'] for c in self.s.list_comments(self.tid)))
-        # ...and once the owner takes the mark off, the same word is the ending
-        selfclose.unclaim(self.s, self.tid)
-        self.assertTrue(selfclose.declare(self.s, self.tid, 'cleared the stuck job', 'agent').get('ended'))
-        # ...and its run is never cut under the call (the owner, 2026-12-11): the session ends its turn itself, the task never reads saved
-        self.assertEqual(self.closed, []); self.assertEqual(ws.status(self.s, self.tid)['state'], 'finished')
-        self.assertNotIn(term.SAVED, self.s.get_task(self.tid)['Tags'] or '')
-        # ...the run ends, and the task stays open: the agent never closes it (the owner, 2026-11-07) - it says so, and Mark done is the owner's
-        self.assertNotIn(self.s.get_task(self.tid)['Status'], ('done', 'dropped'))
-        self.assertTrue(self.s.list_comments(self.tid)[-1]['Body'].startswith('The agent says it is finished: cleared the stuck job. You can close it with'))
-
-    def test_the_finish_step_answers_that_it_closed_nothing_and_the_agent_is_told_never_to_say_so(self):
-        """The owner, 2026-11-16 ("straight up lying"): a coding agent ran its finish and wrote "I've closed the task", then "I had just marked the
-        task done, so I'm reopening it" - over a task open all along. Its finish step answered "not closed: the agent said it was finished", and
-        the standing ending sentence forbade only "I could not close it". The step answers what happened; the sentence says it never closes."""
+class NoDoneTests(Base):
+    """NO `--done` (the owner, 2026-12-12: "agents don't close tasks anymore ... not have that at all and agent should give summary what it
+    did"): the turn ends when its agent stops, its last words its answer; nothing an agent runs ends, wraps or closes its task."""
+    def test_taskuary_done_is_no_command(self):
         import contextlib, io
-        from types import SimpleNamespace
         from taskuary import cli
-        from taskuary.buttons import label
-        sess = live(self.tid); term.SESSIONS['run1'] = sess
-        out = selfclose.declare(self.s, self.tid, 'cleared the stuck job', 'agent')
-        self.assertTrue(out.get('ended')); self.assertFalse(out.get('closed'))
-        self.assertEqual(out['says'], selfclose.NEVER_CLOSES.format(close=label('close')))
-        self.assertIn('did not close the task', out['says']); self.assertNotIn(self.s.get_task(self.tid)['Status'], ('done', 'dropped'))
-        # ...and the agent's own shell prints those words: `taskuary --done`, run against the server's answer
-        printed = io.StringIO()
-        with mock.patch('sys.argv', ['taskuary', '--done', 'cleared the stuck job']), mock.patch.dict('os.environ', {'TASKUARY_TASK': str(self.tid)}), \
-                mock.patch.object(cli, '_post', return_value=(None, out)), contextlib.redirect_stdout(printed):
-            cli.main()
-        self.assertEqual(printed.getvalue().strip(), out['says']); self.assertNotIn('task closed', printed.getvalue())
+        err = io.StringIO()
+        for argv in (['taskuary', '--done', 'cleared the stuck job'], ['taskuary', '--done'], ['taskuary', '--reply', 'x', '--no-reply']):
+            with mock.patch('sys.argv', argv), mock.patch.dict('os.environ', {'TASKUARY_TASK': str(self.tid)}), \
+                    mock.patch.object(cli, '_post', side_effect=AssertionError('nothing goes to the server')), contextlib.redirect_stderr(err), \
+                    self.assertRaises(SystemExit) as no:
+                cli.main()
+            self.assertEqual(no.exception.code, 2, argv)
+        self.assertIn('unrecognized arguments', err.getvalue())
 
-    def test_a_second_finish_for_the_same_run_does_nothing_twice(self):
+    def test_a_turn_that_ended_is_its_answer_and_ends_nothing(self):
+        "His task is as its turn left it: its last words its answer, nothing wrapped, the run not cut, the task open for his Mark done."
         term.SESSIONS['run1'] = live(self.tid)
-        a = selfclose.declare(self.s, self.tid, 'done', 'agent')
-        b = selfclose.declare(self.s, self.tid, 'done again', 'agent')
-        self.assertTrue(a.get('ended')); self.assertFalse(b.get('ended') or b.get('closed'))
-        self.assertEqual(len(self.artifacts()), 1)
-
-    def test_a_finish_whose_save_fails_can_be_retried(self):
-        term.SESSIONS['run1'] = live(self.tid)
-        with mock.patch.object(session_artifacts, 'coding', side_effect=OSError('disk full')):
-            a = selfclose.declare(self.s, self.tid, 'done', 'agent')
-        self.assertFalse(a.get('closed')); self.assertTrue(any('could not' in c['Body'] for c in self.s.list_comments(self.tid)))
-        b = selfclose.declare(self.s, self.tid, 'done', 'agent')
-        self.assertTrue(b.get('ended')); self.assertEqual(len(self.artifacts()), 1)
-
-
-
-class QuestionGateTests(Base):
-    """`--done` is refused for a question the RUN raised and nobody answered - a held ask, or one asked through the CLI's
-    question tool or ask_owner - never for the words on its screen (2026-10-11, "everything should be ai")."""
-    def test_a_question_mark_on_the_screen_does_not_refuse_done(self):
-        sess = live(self.tid); sess.tail = lambda k=3: ['Fixed the cron. Why did it fail? It ran as the wrong user.', 'Should I also tidy the logs?']
-        term.SESSIONS['run1'] = sess
-        self.assertEqual(selfclose.blocked(self.s, self.tid, sess), '')
-        self.assertTrue(selfclose.declare(self.s, self.tid, 'fixed the cron', 'agent').get('ended'))
-
-    def test_an_open_marker_question_refuses_done(self):
-        sess = live(self.tid); term.SESSIONS['run1'] = sess
-        ws.record(self.s, self.tid, 'run1', 'input_needed', text='Which account should the refund go to?', choices=['Card', 'Bank'], source='api')
-        self.assertIn('Which account should the refund go to?', selfclose.blocked(self.s, self.tid, sess))
-        self.assertFalse(selfclose.declare(self.s, self.tid, 'done', 'agent').get('closed'))
-
-    def test_a_hook_question_the_agent_is_past_does_not_refuse_done(self):
-        # a hook's question blocks the CLI that asked it: an agent running --done is past it (the owner, 2026-10-30)
-        sess = live(self.tid); term.SESSIONS['run1'] = sess
-        ws.record(self.s, self.tid, 'run1', 'input_needed', text='Which account should the refund go to?', choices=['Card', 'Bank'], source='hook')
-        self.assertEqual(selfclose.blocked(self.s, self.tid, sess), '')
+        ws.record(self.s, self.tid, 'run1', 'working', source='hook')
+        ws.record(self.s, self.tid, 'run1', 'turn_end', text='Fixed: the cron ran as the wrong user, and the re-run passed.', source='hook')
+        self.assertEqual(ws.status(self.s, self.tid)['said'], 'Fixed: the cron ran as the wrong user, and the re-run passed.')
+        self.assertEqual((self.closed, self.artifacts()), ([], []))
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'in_progress')
+        self.assertFalse(hasattr(selfclose, 'declare') or hasattr(selfclose, 'blocked'))
 
 
 if __name__ == '__main__':
     unittest.main()
-
-
-class NoReplyTests(Base):
-    """`taskuary --done --no-reply` (the owner, 2026-10-08: "allow done with no reply"): told "not ours, don't answer", the agent
-    could only finish with --done, which drafted the reply anyway. Saying none is owed is the agent's call; it is carried out."""
-    def test_done_with_no_reply_drafts_none_and_puts_a_waiting_draft_down(self):
-        term.SESSIONS['run1'] = live(self.tid)
-        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Hi Erin, on it.'})
-        out = selfclose.declare(self.s, self.tid, 'not ours - the owner chose no reply', 'agent', no_reply=True)
-        self.assertTrue(out.get('ended')); self.assertFalse(out.get('closed'))
-        self.assertTrue(wrapup.finish.call_args.kwargs.get('no_reply'), 'finish is told no reply is owed')
-        self.assertEqual(self.s.get_review(rid)['Status'], 'no_reply')
-        self.assertIn('no reply is owed', ' '.join(c['Body'] for c in self.s.list_comments(self.tid)))
-
-    def test_plain_done_still_drafts_as_before(self):
-        term.SESSIONS['run1'] = live(self.tid)
-        selfclose.declare(self.s, self.tid, 'fixed the cron', 'agent')
-        self.assertFalse(wrapup.finish.call_args.kwargs.get('no_reply'))

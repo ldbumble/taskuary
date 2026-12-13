@@ -165,7 +165,7 @@ def test_a_stranger_s_session_that_dropped_its_token_sends_nothing_with_the_owne
     t = _task(); _session(monkeypatch, t, True); monkeypatch.delenv('TASKUARY_TOKEN')
     monkeypatch.setattr('requests.post', mock.Mock(side_effect=AssertionError('sent')))
     monkeypatch.setattr(bb, 'post', mock.Mock(side_effect=AssertionError('wrote in-process')))
-    for argv in (('--note', 'x'), ('--reply', 'hi'), ('--done', 'did it'), ('--item', '1', '--result', 'ok')):
+    for argv in (('--note', 'x'), ('--reply', 'hi'), ('--item', '1', '--result', 'ok')):
         _run(monkeypatch, *argv)
         assert 'no token of its own' in capsys.readouterr().out, argv
 

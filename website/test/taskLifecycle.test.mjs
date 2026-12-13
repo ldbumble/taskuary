@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  AGENT, agentPhase, focusStage, hasCorrespondent, ownerControlsCompletion, replySource, sessionWord, wentOut, pendingProposals, pendingReplyReview, replyPhase,
+  AGENT, agentPhase, focusStage, hasCorrespondent, replySource, sessionWord, wentOut, pendingProposals, pendingReplyReview, replyPhase,
   sentReplyReview, taskPhase,
 } from "../src/taskLifecycle.js";
 
@@ -36,11 +36,6 @@ test("an approved action is not mistaken for a sent reply", () => {
   assert.equal(sentReplyReview([action, reply]), reply);
   assert.equal(replyPhase([action]), "not drafted");
   assert.equal(replyPhase([action, reply]), "sent");
-});
-
-test("owner completion policy is carried by the durable task tag", () => {
-  assert.equal(ownerControlsCompletion({ Tags: "repo:x,stay:open" }), true);
-  assert.equal(ownerControlsCompletion({ TaskTags: "coding" }), false);
 });
 
 test("one stage is open: the last thing owed wins, and a closed task shows itself", () => {

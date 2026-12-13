@@ -7,7 +7,7 @@ owner's answer is bound to (workerstate.answer)."""
 import unittest
 from unittest import mock
 
-from taskuary import general, selfclose, terminal, turnend, workerstate as ws
+from taskuary import general, terminal, turnend, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
@@ -35,16 +35,6 @@ class ApiWorkerSignals(unittest.TestCase):
             self.assertTrue(general.working(self.s, self.tid))
         finally: turnend.unstart(self.s, self.tid, handed=True)
         self.assertTrue(sess.info(details=False)['waiting'])
-
-    def test_a_short_answer_that_says_done_closes_its_task(self):
-        """A 188-character W-9 reply that said it was done was refused as "barely printed anything" - a terminal's gate - and
-        the refusal was dropped, so the task sat in progress under an answer saying it was finished (walk 2026-10-21)."""
-        self.fx.message(task_id=self.tid, subject='W-9 please')
-        with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')):
-            sess = general.GeneralSession(self.s, self.tid)
-        self.assertIs(selfclose.blocked(self.s, self.tid, sess), '')
-        sess.n = 10
-        self.assertEqual(selfclose.blocked(self.s, self.tid, sess), '', 'what it printed, or how long it lived, is no gate on its own done')
 
     def test_a_plain_reply_ends_the_turn_and_is_no_hand_raise(self):
         sess, _ = self.turn('Acme is cheaper; Globex ships faster.')

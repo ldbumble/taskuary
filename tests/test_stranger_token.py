@@ -4,7 +4,7 @@ import json, os, sys, tempfile, pytest
 from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import guard, server, terminal, origin, llm, agents, floor, cli, wrapup, selfclose, hooks
+from taskuary import guard, server, terminal, origin, llm, agents, floor, cli, wrapup, hooks
 from taskuary.store import MemoryStore
 
 # CI's machines have no AI CLI on them: these tests are about what a session is ALLOWED to do, never whether claude is
@@ -61,7 +61,7 @@ def test_the_stranger_table():
         assert d('GET', p), p
     assert not d('POST', '/api/hooks/claude/floor', {'task': '7'}) and not d('POST', '/api/hooks/claude/permit', {'task': '7'})
     assert d('POST', '/api/hooks/claude/floor', {'task': '8'}) and d('POST', '/api/hooks/claude/permit', {})
-    assert not d('POST', '/api/hooks/claude') and not d('POST', '/api/agent/reply') and not d('POST', '/api/agent/done')
+    assert not d('POST', '/api/hooks/claude') and not d('POST', '/api/agent/reply') and d('POST', '/api/agent/done')   # ...no door since 2026-12-12
     assert not d('POST', '/api/board/notes') and d('POST', '/api/board/notes/3/read')   # a note, pinned to its own task (wave B)
     for p in ('/api/hub', '/api/tools/run', '/api/reports/3/rerun', '/api/hooks/claude/ask', '/api/tasks/7/trust',
               '/api/reviews/3/decide', '/api/tasks/7/comments', '/api/terminals'):
@@ -194,8 +194,8 @@ def test_taskuary_reply_from_a_stranger_session_authenticates_with_its_token(mon
     from taskuary import config
     hdr = cli._session_headers(config.load()['server'])
     assert hdr == {'X-Taskuary-Token': guard.stranger_token(SRV(), t)}
-    monkeypatch.setattr(selfclose, 'declare', lambda s, tid, summary, agent, no_reply=False, sid=None: {'closed': True, 'tid': tid})
-    assert c.post('/api/agent/done', json={'task_id': t, 'summary': 'done'}, headers=hdr).json() == {'closed': True, 'tid': t}
+    monkeypatch.setattr(wrapup, 'agent_reply', lambda s, tid, text, agent, **kw: {'ok': True, 'tid': tid})
+    assert c.post('/api/agent/reply', json={'task_id': t, 'text': 'On it.'}, headers=hdr).json() == {'ok': True, 'tid': t}
 
 
 # ── THE APP TOKEN IS IN NO SESSION (the owner, 2026-12-10): refused its task, an agent retried with the shared token from its env ──

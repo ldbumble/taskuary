@@ -149,7 +149,7 @@ const OWN_CLI = { "--search": (v) => ({ kind: "mail", summary: v ? `Searched you
   "--remember": () => ({ kind: "data", summary: "Kept a fact you told it" }), "--reply": () => ({ kind: "edit", summary: "Drafted the reply" }),
   "--reply-file": () => ({ kind: "edit", summary: "Drafted the reply" }), "--draft": () => ({ kind: "edit", summary: "Drafted an email" }),
   "--draft-file": () => ({ kind: "edit", summary: "Drafted an email" }),
-  "--check-back": () => ({ kind: "task", summary: "Set a check-back" }), "--done": () => ({ kind: "task", summary: "Said the task is done" }),
+  "--check-back": () => ({ kind: "task", summary: "Set a check-back" }),
   "--learned": () => ({ kind: "data", summary: "Posted to the Hub" }), "--sign-form": () => ({ kind: "edit", summary: "Filled in a form" }) };
 // ...the agent's own note on the wall (--note) is ITS words for what the line is doing: the step, whatever else ran with it (`own`)
 OWN_CLI["--note"] = (v) => (v ? { kind: "plan", summary: clip(v, 120), own: true } : { kind: "plan", summary: "Left a note on the wall" });

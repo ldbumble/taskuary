@@ -1,105 +1,21 @@
-"""The agent decides it is done, and the task closes itself.
+"""The few lines every agent's tools share about its cards and its words, and the owner's mark on a task he opened to work in.
 
-Every finished coding session used to wait for a human to click Done. That click is pure
-ceremony: by the time the CLI has stopped talking, the work is over, the transcript is on
-screen and the owner is being asked to confirm something the agent already knows. Worse, the
-click is what TRIGGERS the ending - the report, the proposals, the drafted reply - so a session
-nobody got round to closing produced no record and no answer to the person who asked. The
-sender waited on a button.
-
-So the ending moves to where the knowledge is: the agent runs `taskuary --done "<one line>"` in its
-own shell. Deterministic, free, and the agent says it in words - the seed prompt tells every session
-to do this when it is finished (terminal.seed_text).
-
-There used to be a second road: when the CLI's stop hook fired, a model JUDGED the quiet screen and
-closed on "finished". It is gone (the owner, 2026-09-24): a guess read off a quiet screen is not an
-ending. Only the agent saying so, or the owner's Mark done, ends a task - and the agent only on a task
-that allows it: one the owner opened to work in (STAY_TAG) is theirs to complete (2026-09-25).
-
-It lands in wrapup.wrap, which is exactly what the Done button calls. Nothing about the ending
-is different because a machine started it: the same report, the same proposals, the same drafted
-reply sitting on the task with the task tagged "reply pending". The owner still approves what goes
-out - that is the part a person is genuinely needed for, and it is the only part left.
-
-What keeps this honest is that closing is the WRONG move most of the time it is tempting. An
-agent that stopped to ask a question has also "stopped talking". A pty parked at a prompt for
-three seconds after printing a plan has stopped talking. Closing either one throws away a live
-session and mails somebody a half-answer, so the gates below are deliberately mean even for an
-agent that says done: the screen must not read as a question AND the session must have actually
-done something AND no self-close may have run already. When they disagree, nothing happens and
-the Done button is still there.
+There used to be an ending here: the agent ran `taskuary --done "<one line>"` and the task wrapped itself up. It is gone (the
+owner, 2026-12-12: "agents don't close tasks anymore ... not have that at all and agent should give summary what it did"). The
+turn ends when its agent stops, its last words its answer; the task's state is read from facts (taskstate), and closing it is
+his Mark done.
 """
-import json, re, threading
-from loguru import logger
+import json, re
 from . import shipped
 
-SETTING = 'agent_self_close'      # '1' (default) on, '0' off. A legacy 'ask' reads as on (see mode)
-# A task the owner opened to WORK IN, rather than to have worked FOR them. Set by claim() the
-# moment the OWNER opens a session on a task - by ANY door: + New on the Timeline or the Board, a
-# new task on the Tasks tab, Start session, Continue with the agent, the Wall - and never by the
-# router: a message that arrived has somebody waiting on an answer, so finishing it should close
-# it and draft the reply, which is the whole point of the funnel.
-#
-# It used to be a checkbox on one dialog (+ New, "leave it open"), and every other door left the
-# task unmarked: TQ-0285 (2026-09-02) was continued by hand from the task page, the agent ran
-# `taskuary --done`, and the session the owner was sitting in closed under them - the second time
-# on the same task. Who opened the session is a fact the server knows; it is not asked again.
-#
-# ONE rule (the owner, 2026-09-25): an agent may close its own task only when the task allows it.
-# With the tag on, `declare` refuses - the agent's word is filed on the task, the session stays at
-# its prompt, and the owner keeps completion. The seed (STAY_LINE) tells the agent exactly that.
+# A task the owner opened to WORK IN, rather than to have worked FOR them: set by claim() the moment the OWNER opens a session
+# on a task - by any door - and never by the router. It keeps the task off the sweep's loose ends (sweep.kept_open: the owner,
+# 2026-10-29, "it's not stale, it's what I want to leave it open").
 STAY_TAG = 'stay:open'
-_DONE = set()                     # task ids a self-close has already run for, this process
-_LOCK = threading.Lock()
-
-
-# the note a `--done` leaves on the task - its sentence after this; responder.resolution_of reads it back
-DONE_SAID = 'The agent says it is finished: '
-
-def mode(store) -> str:
-    """'on' | 'off'. There used to be three: 'auto' also let a judge close a quiet screen, 'ask' did not.
-    The judge is gone (2026-09-24), so the two behaved the same and one is left; a stored 'ask' reads as on."""
-    v = str(store.get_setting(SETTING, '1') or '1').strip().lower()
-    return 'off' if v in ('0', 'off', 'false') else 'on'
-
-
-def settle_legacy(store) -> bool:
-    """A stored 'ask' becomes '1' once, so Settings' switch shows what the setting does. True when it moved."""
-    if str(store.get_setting(SETTING) or '').strip().lower() != 'ask': return False
-    store.set_setting(SETTING, '1', 'upgrade'); return True
-
-
-# ── the gates ───────────────────────────────────────────────────────────────────────────
-def blocked(store, tid: int, term=None) -> str:
-    """'' when this task may close itself, else the reason it may not - which is written onto the
-    task, because a self-close that silently declines is indistinguishable from one that is
-    broken."""
-    from . import workerstate as ws
-    if not tid: return 'no task'
-    with _LOCK:
-        if tid in _DONE: return 'a self-close already ran for this task'
-    t = store.get_task(tid) or {}
-    if not t: return 'no task'
-    if t.get('Status') in ('done', 'dropped'): return 'the task is already closed'
-    if term is not None:
-        # a pending approval is the owner's decision to make, not the judge's (PW-234): the automatic
-        # road must not close a run that is still waiting to be let through
-        req = ws.asking_of(store, term)
-        if req and req['kind'] == 'approval_needed': return f'a pending approval is open: {req["text"][:160]}'
-        # A QUESTION THE RUN ITSELF RAISED and nobody has answered: one the agent asked through its CLI's question tool or ask_owner
-        # (recorded as a request by hooks/agenttools). Not the words on its screen - a line ending in "?" read
-        # as a question and refused an agent's own --done (2026-10-11: "everything should be ai").
-        # ...but a question a HOOK recorded blocks the CLI that asked it: an agent running `taskuary --done` is past it - answered in the
-        # terminal, or its CLI gave up waiting - so it never refuses the close (the owner, 2026-10-30: "it should be able to close task");
-        # a question asked in an API agent's own answer can ride the same turn as its close, and still refuses
-        if req and req['kind'] == 'input_needed' and req.get('source') in ('api', ws.RESUMED):
-            return f'a question to you is still open: {req["text"][:160]}'
-    return ''
 
 
 def unclaim(store, tid: int, actor: str = 'owner') -> None:
-    """The owner closed the task they had opened a session on: the mark comes off, so a later close by
-    a draft's verdict or by an agent is not refused for it."""
+    "The owner closed the task they had opened a session on: the mark comes off."
     t = store.get_task(tid)
     if not t or not stays_open(store, tid): return
     tags = [x.strip() for x in str(t.get('Tags') or '').replace(' ', ',').split(',') if x.strip() and x.strip() != STAY_TAG]
@@ -107,8 +23,8 @@ def unclaim(store, tid: int, actor: str = 'owner') -> None:
 
 
 def claim(store, tid: int, actor: str = 'owner') -> bool:
-    """The owner is opening a session on this task: mark it theirs to end. True when the mark was
-    just set. A router/agent opening leaves the task as it is - that is the funnel's own work."""
+    """The owner is opening a session on this task: mark it his. True when the mark was just set. A router/agent opening
+    leaves the task as it is."""
     if actor != 'owner' or not tid or stays_open(store, tid): return False
     t = store.get_task(tid)
     if not t: return False
@@ -119,129 +35,9 @@ def claim(store, tid: int, actor: str = 'owner') -> bool:
 
 
 def stays_open(store, tid: int) -> bool:
-    """Did the owner open this one to sit in? Then its agent does not get to end it - the owner does.
-
-    A session started from the Board or + New is a place the owner is working: an agent finishing a
-    step is not the owner finishing the task, and closing it would drop them out of their own session
-    with a reply drafted to nobody."""
+    "Did the owner open this one to sit in?"
     tags = str((store.get_task(tid) or {}).get('Tags') or '')
     return STAY_TAG in [t.strip() for t in tags.replace(',', ' ').split()]
-
-
-def _mark(tid: int) -> bool:
-    """True the first time only - two hooks firing in the same second must not both wrap."""
-    with _LOCK:
-        if tid in _DONE: return False
-        _DONE.add(tid)
-        return True
-
-
-def forget(tid: int) -> None:
-    """A task reopened by hand may close itself again."""
-    with _LOCK: _DONE.discard(tid)
-
-
-# ── the one road ────────────────────────────────────────────────────────────────────────
-OWNER_ENDS = ('the owner opened this session, so they complete the task - your summary is filed on it for them. '
-              'A reply written only in the chat is not kept; `taskuary --reply "<text>"` saves one')
-
-
-def declare(store, tid: int, summary: str = '', agent: str = 'agent', no_reply: bool = False, sid: str = None) -> dict:
-    """The agent ran `taskuary --done`. It said so, so no judge is consulted - only the gates that stop
-    a double close or a task already shut, and the task's own say. A `stay:open` task is the owner's
-    to complete: the agent's sentence is filed as a comment and nothing closes (the owner, 2026-09-25 -
-    the docs and the seed said the tag vetoed `--done` while this road closed anyway). Otherwise the
-    sentence is filed before the wrap, so the report is written with the agent's own last word in the
-    transcript rather than instead of it."""
-    from . import terminal as term
-    if mode(store) == 'off': return {'closed': False, 'why': 'self-closing is switched off in Settings'}
-    why = blocked(store, tid, term.session_for(tid))
-    if why: return {'closed': False, 'why': why}
-    # a batch ends when its items do: `done` closes every line it has, so one still open would be settled unread
-    from . import batch
-    if batch.is_batch(store, tid):
-        left = [str(i['Place']) for i in store.batch_items(tid) if i['State'] in batch.OPEN]
-        if left: return {'closed': False, 'why': f"item{'s' if len(left) > 1 else ''} {', '.join(left)} of this batch "
-                                                 f"{'are' if len(left) > 1 else 'is'} still open - report each with `{batch.REPORT} <n>` first"}
-    line = ' '.join(str(summary or '').split())[:1200]
-    from . import chatlog
-    chatlog.said(store, tid, sid or getattr(term.session_for(tid), 'sid', None) or '', summary)     # ...its words to him, whole (chatlog.said)
-    if stays_open(store, tid):
-        store.add_comment(tid, agent, 'agent', f'{DONE_SAID}{line}' if line else 'The agent says it is finished.')
-        return {'closed': False, 'why': OWNER_ENDS}
-    # ...NOR WHILE ANYTHING ELSE ON IT IS STILL WORKING (the owner, 2026-11-01: "If anything still working never close the task
-    # automatically"): another session open on it, a routine, a write-up - the word is filed and the task stays open.
-    # `sid` is the asker's own session (TASKUARY_SID); an older CLI that sends none is taken to be the task's one live session
-    from . import workerstate as ws
-    me = sid or getattr(term.session_for(tid), 'sid', None) or ''
-    live = ws.live_work(store, tid, but=me)
-    if live:
-        store.add_comment(tid, agent, 'agent', f'{DONE_SAID}{line}' if line else 'The agent says it is finished.')
-        return {'closed': False, 'why': f"{'; '.join(live)} - the task stays open and the owner completes it"}
-    if not _mark(tid): return {'closed': False, 'why': 'a self-close already ran for this task'}
-    result = _finished(store, tid, term.session_for(tid), line)
-    out = _wrap(store, tid, agent, 'the agent said it was finished' + (f' - {line}' if line else '')
-                + (' (no reply owed)' if no_reply else ''), result, no_reply=no_reply)
-    if not out.get('ended'): return out                     # _wrap said why it could not, where the owner reads it
-    # NO REPLY IS THE AGENT'S CALL TO MAKE, said where the owner reads it (the owner, 2026-10-08: "allow done with no reply") - and the
-    # close is still the owner's (nothing_left)
-    first = next((x.strip() for x in str(out.get('report') or '').splitlines() if x.strip()), '')[:300]       # no sentence: its report says what
-    nothing_left(store, tid, agent, '; '.join(x for x in (line or first, 'no reply is owed, so none was drafted' if no_reply else '') if x), said=DONE_SAID)
-    from .buttons import label
-    return {**out, 'says': NEVER_CLOSES.format(close=label('close'))}
-
-
-# NOTHING TO DO IS SAID, AND THE TASK STAYS OPEN (the owner, 2026-11-07): the reply writer decided nothing went back and closed a task
-# triage had said needed a reply, 14 s after it came in - off the rail, unseen. Neither the agent nor the reply writer closes a task: the
-# finding is said in one plain line on the task, which stays where the owner sees it, and their Mark done is the close.
-def nothing_left(store, tid: int, by: str, why: str, said: str = 'Nothing to do here: ') -> None:
-    from .buttons import label
-    why = ' '.join(str(why or '').split()).rstrip('.')
-    store.add_comment(tid, by, 'agent', f"{said}{why}. You can close it with {label('close')}." if why else f"{said.rstrip(': ')}. You can close it with {label('close')}.")
-
-
-def _finished(store, tid: int, s, line: str) -> str:
-    """The explicit result as an event (workerstate.py, PW-222/230). The RESULT is the agent's own last message -
-    the Stop hook kept this run's last_assistant_message as its newest turn_end - and the `--done` sentence is
-    the summary; only with nothing spoken does the sentence stand in. Finished does not close the task by
-    itself: the wrap does that, on its own terms."""
-    try:
-        from . import workerstate as ws
-        sid = getattr(s, 'sid', None) or ws.current_sid(store, tid) or 'cli'
-        spoken = next((e['Text'] for e in reversed(ws.events(store, tid, sid)) if e['Kind'] == 'turn_end' and e['Text']), '')
-        result = spoken or line
-        ws.record(store, tid, sid, 'finished', text=result, source='cli')
-        return result
-    except Exception as e:
-        logger.debug(f'finished event skipped: {e}'); return line
-
-
-def _wrap(store, tid: int, agent: str, why: str, final_message: str = '', no_reply: bool = False) -> dict:
-    """The same ending the Done button gets. A failure here must not take the hook (or the CLI)
-    with it, and it must not leave the task looking closed when it is not - so the mark is
-    dropped and the reason is written where the owner reads it."""
-    from . import wrapup
-    from .store import task_ref
-    try:
-        # ...the ending runs (report, drafted reply, proposals) and the task stays open: closing it is the owner's (nothing_left)
-        out = wrapup.wrap(store, tid, close=False, actor=agent or 'agent', final_message=final_message, no_reply=no_reply, own=True)
-        # ...and a reply already waiting (triage's early draft, one the agent saved) goes down with it: nobody hears back
-        if no_reply:
-            for rv in (store.pending_review(tid, 'draft_reply', live_only=False), store.pending_review(tid, 'draft', live_only=False),
-                       store.held_review(tid)):
-                if rv and rv.get('Status') in ('pending', 'held'):
-                    store.decide_review(rv['ReviewId'], 'no_reply', None, agent or 'agent', 'the agent said no reply is owed')
-    except Exception as e:
-        forget(tid)
-        logger.warning(f'self-close failed for task {tid}: {e}')
-        store.add_comment(tid, 'router', 'agent',
-                          f'The agent tried to close this itself and could not ({str(e)[:200]}) - '
-                          'the Done button on the task still works.')
-        return {'closed': False, 'why': str(e)[:200]}
-    store.audit('task', tid, 'self_close', agent or 'agent', 'agent', {'why': why[:300], 'drafting': out.get('drafting'), 'closed': False})
-    logger.info(f'{task_ref(tid)}: its agent ended its run, the task stays open for the owner - {why[:120]}'
-                + (' (reply drafted)' if out.get('drafting') else ''))
-    return {**out, 'closed': False, 'ended': True, 'drafting': bool(out.get('drafting')), 'why': why}
 
 
 # ── the general chat's version of the same thing ────────────────────────────────────────
@@ -289,14 +85,6 @@ def guidance(store) -> str:
     return flat(store.doc(AGENTS_DOC) or '')[:AGENTS_CHARS].strip() or ONE_SENTENCE
 # ...and the one rule beside it, which is security: a secret found in his files goes out only on his press (the walk, 2026-11-04)
 SECRET_LINE = "Your answer, steps and summary are shown and kept in logs; a login or secret from the owner's files is kept out of them, in only the draft that needs it."
-# ...and WHERE THE OWNER CLOSES IT (no CHAT_LINE: nobody wrote in, or the owner keeps the task to finish): the agent said "I couldn't
-# close the task from here", a failure over finished work (the desktop stress test, 2026-11-03). It is told whose press the close is
-# ...and ONE ANSWER TO "DID IT CLOSE": none of an agent's steps closes the task (the owner, 2026-11-16, "straight up lying": a coding agent ran
-# its finish and wrote "I've closed the task", then "I had just marked the task done, so I'm reopening it" over a task open all along)
-NEVER_CLOSES = ('Taskuary did not close the task - closing it is the owner\'s, with {close}, which is lit for them now; it stays open until '
-                'they press it. Your sentence is filed on the task.')
-
-
 # WHAT IT MAKES FOR HIM TO LOOK AT, IT SHOWS (the owner, 2026-11-15): ONE sentence, in the show tool's own words (agenttools)
 SHOW_WHAT = 'A file only saved is not in front of the owner; a shown one is.'
 

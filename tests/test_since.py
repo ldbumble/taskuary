@@ -31,15 +31,19 @@ class SinceTests(unittest.TestCase):
         self.assertEqual(since.overnight(s, NOW)['mail'], 0)
 
     def test_only_a_session_that_finished_counts_as_finished(self):
-        # a transcript row is filed when a hook names the session and again when a close kills it - neither is a finish (B3)
+        # a transcript row is filed when a hook names the session and again when a close kills it - neither is a finish (B3). A turn that
+        # ended with nothing after it is (the owner, 2026-12-12: no `--done`, the last words are the answer); one whose question or card
+        # came after it waits on him
         s = MemoryStore()
-        for sid, kinds in (('a', ('working', 'finished')), ('b', ('working', 'disconnected')), ('c', ('working',))):
-            s.note_session_id(7, sid, f'ext-{sid}', 'coding')
-            for k in kinds: s.add_worker_event({'TaskId': 7, 'Sid': sid, 'Kind': k})
+        tid = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'open'}, 'o')
+        for sid, kinds in (('a', ('working', 'turn_end')), ('b', ('working', 'disconnected')), ('c', ('working',)),
+                           ('d', ('working', 'turn_end', 'input_needed')), ('e', ('working', 'turn_end', 'idled'))):
+            s.note_session_id(tid, sid, f'ext-{sid}', 'coding')
+            for k in kinds: s.add_worker_event({'TaskId': tid, 'Sid': sid, 'Kind': k})
         s._exec("UPDATE transcript SET CreatedAt='2026-10-07 01:00:00'"); s._exec("UPDATE worker_event SET CreatedAt='2026-10-07 01:00:00'")
         out = since.overnight(s, NOW)
-        self.assertEqual((out['sessions'], out['stopped']), (1, 1))
-        self.assertEqual(out['line'], 'Since last night: 1 agent finished, 1 stopped before finishing.')
+        self.assertEqual((out['sessions'], out['stopped']), (2, 1))
+        self.assertEqual(out['line'], 'Since last night: 2 agents finished, 1 stopped before finishing.')
 
     def test_the_hidden_guide_chat_retired_by_new_chat_is_not_a_task_closed(self):
         """B16: New chat closes the internal guide conversation - "1 task closed" on a quiet morning was that."""
@@ -87,8 +91,8 @@ class WhatChangedTests(unittest.TestCase):
     def test_agents_that_finished_then_a_report_fill_the_three_cards(self):
         s = self.store()
         for title in ('Fix the export', 'Rename the vendor', 'Archive the old ledger'):
-            tid = s.create_task({'Title': title, 'Kind': 'coding', 'Status': 'done'}, 'o')
-            s.audit('task', tid, 'self_close', 'coding', 'agent', {'why': 'finished'})
+            tid = s.create_task({'Title': title, 'Kind': 'coding', 'Status': 'open'}, 'o')
+            for k in ('working', 'turn_end'): s.add_worker_event({'TaskId': tid, 'Sid': f's{tid}', 'Kind': k})   # its turn ended, nothing after
         mid = s.add_message({'ExternalId': 'r1', 'Channel': 'report', 'Subject': 'Export check — 1 real failure', 'BodyText': 'x'})
         s.add_report_run(self.check, {'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'), 'type': 'taskuary', 'title': 'Export check',
                                       'subject': 'Export check — 1 real failure', 'message_id': mid})

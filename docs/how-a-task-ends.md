@@ -61,7 +61,7 @@ flowchart LR
 
 | An agent does | What happens | Code |
 |---|---|---|
-| Says it is done (`taskuary --done`) | The session is written up. If it asked its close-out (below) - its open pull request, or the GitHub issue the task came from - the task **waits** for it. If a reply is owed, it **waits** with the draft too. Otherwise it is done. On a task marked `stay:open` it is refused: the agent's sentence is filed as a comment and you mark it done. | `selfclose.declare` → `wrapup.wrap` → `wrapup.finish` |
+| Ends its turn | Nothing closes. Its last words are its answer - a summary of what it did - and the task reads **agent done** from facts (nothing waits on you, nothing at work); **Mark done** is yours. Its session stays resumable: your next line goes on with it. (`taskuary --done` is gone, 2026-12-12.) | `turnend.file`, `taskstate` |
 | The pull request or issue the task **came from** is merged or closed | Same as above, with no reply and no close-out owed | `channels.close_upstream_ended` |
 
 ## The close-out
@@ -127,16 +127,11 @@ doing it" (a PR today) and only on cards - it is not a chat or poll word; in the
 
 - **Never seen by a person stays on the work rail.** A task an agent or a merged PR closed stays
   on the rail, however long ago, until someone reads it (`processing_unread._agent_finished`).
-  Agents may open and close tasks; they may not make one silently disappear.
-- **A quiet screen is not an ending.** There is no longer a judge that reads a stopped session
-  and guesses it finished; the Stop hook is an observation and closes nothing. Only the agent saying
-  so, or you, ends a task.
-- **"Yours to end".** When you start or continue a session on a task yourself, the task is quietly
-  marked `stay:open`. It is one rule: an agent may close its own task only when the task allows it.
-  With the mark on, `taskuary --done` is refused (`selfclose.declare`), and the agent's seed says
-  exactly that. None of your own actions look at the mark, and Mark done removes it.
-- **One setting, on or off.** `agent_self_close` used to offer "auto" and "only when it says so";
-  they differed only by the quiet-screen judge, so they are one now. An old `ask` reads as on.
+  Agents may open tasks; they may not close one or make one silently disappear.
+- **A quiet screen is not an ending.** There is no judge that reads a stopped session and guesses
+  it finished; the Stop hook is an observation and closes nothing. Only you end a task.
+- **"Yours".** When you start or continue a session on a task yourself, the task is quietly marked
+  `stay:open`; the sweep leaves it off its loose ends. Mark done removes it.
 
 ## Not endings
 

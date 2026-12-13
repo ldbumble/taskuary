@@ -21,6 +21,18 @@ def _clock(d: datetime) -> str: return f"{d.strftime('%a')} {d.hour % 12 or 12}:
 def _n(store, q, p): return int((store._one(q, p) or {}).get('n') or 0)
 
 
+# AN AGENT FINISHED WHEN ITS TURN ENDED AND NOTHING CAME AFTER (the owner, 2026-12-12: the agent's last words are its answer): a session
+# whose newest event - notes aside - is its turn's end (or an older run's own `finished`), his own work only. Nothing waits on him then:
+# a question or a card is recorded after the turn's end. It was an agent's `--done`, which is gone.
+def _finished(since: str) -> tuple:
+    from .general import DOCK_TAG
+    from .store import INTERNAL_TASK_BASE
+    from .workerstate import NOTES
+    return ("SELECT w.TaskId, w.Sid, w.CreatedAt at FROM worker_event w JOIN task t ON t.TaskId=w.TaskId WHERE w.Kind IN ('turn_end','finished') "
+            f"AND w.CreatedAt>=? AND w.TaskId<? AND IFNULL(t.SourceRef,'')!=? AND w.Id=(SELECT MAX(Id) FROM worker_event x WHERE x.TaskId=w.TaskId "
+            f"AND x.Sid=w.Sid AND x.Kind NOT IN ({','.join('?' * len(NOTES))}))", (since, INTERNAL_TASK_BASE, DOCK_TAG, *NOTES))
+
+
 from .timewords import plural as _plural
 
 
@@ -39,13 +51,14 @@ def overnight(store, now: datetime = None) -> dict:
     from .store import INTERNAL_TASK_BASE
     closed = _n(store, "SELECT COUNT(*) n FROM task WHERE ClosedAt>=? AND Status='done' AND TaskId<? AND IFNULL(SourceRef,'')!=?",
                 (since, INTERNAL_TASK_BASE, DOCK_TAG))
-    # FINISHED IS THE RUN SAYING SO (workerstate 'finished'), never a transcript row: one is filed the moment a hook names the CLI's
-    # session id, and again when a close kills the pane - so sessions the window's X cut off read "finished" (B3, 2026-10-11).
-    # The ones whose run ended any other way are said apart.
-    sessions = _n(store, "SELECT COUNT(DISTINCT TaskId || ':' || Sid) n FROM worker_event WHERE Kind='finished' AND CreatedAt>=?", (since,))
+    # FINISHED IS THE RUN'S OWN RECORD (_finished), never a transcript row: one is filed the moment a hook names the CLI's session id,
+    # and again when a close kills the pane - so sessions the window's X cut off read "finished" (B3, 2026-10-11). The ones whose run
+    # ended any other way before a turn of theirs ended are said apart.
+    q, p = _finished(since)
+    sessions = _n(store, f"SELECT COUNT(*) n FROM ({q})", p)
     cut = _n(store, "SELECT COUNT(DISTINCT TaskId || ':' || Sid) n FROM worker_event w WHERE Kind IN ('disconnected','failed','stopped') "
-                    "AND CreatedAt>=? AND NOT EXISTS (SELECT 1 FROM worker_event f WHERE f.TaskId=w.TaskId AND f.Sid=w.Sid AND f.Kind='finished')",
-             (since,))
+                    "AND CreatedAt>=? AND NOT EXISTS (SELECT 1 FROM worker_event f WHERE f.TaskId=w.TaskId AND f.Sid=w.Sid "
+                    "AND f.Kind IN ('finished','turn_end'))", (since,))
     parts = [p for n, p in ((mail, _plural(mail, 'message') + ' read'), (reports, _plural(reports, 'report') + ' ran'),
                             (sessions, _plural(sessions, 'agent') + ' finished'), (cut, (f'{cut}' if sessions else _plural(cut, 'agent')) + ' stopped before finishing'),
                             (closed, _plural(closed, 'task') + ' closed')) if n]
@@ -72,9 +85,9 @@ def cards(store, now: datetime = None) -> list:
     from .store import task_ref
     since = _start(store, now or datetime.now())[0].strftime('%Y-%m-%d %H:%M:%S')
     out = []
-    for r in store._rows("SELECT EntityId, MAX(CreatedAt) at FROM audit WHERE EntityType='task' AND Action='self_close' AND CreatedAt>=? "
-                         "GROUP BY EntityId ORDER BY at DESC LIMIT 2", (since,)):
-        t = store.get_task(int(r['EntityId'])) or {}
+    q, p = _finished(since)
+    for r in store._rows(f"SELECT TaskId, MAX(at) at FROM ({q}) GROUP BY TaskId ORDER BY at DESC LIMIT 2", p):
+        t = store.get_task(int(r['TaskId'])) or {}
         if t: out.append({'kind': 'agent', 'label': f"Agent finished · {task_ref(t['TaskId'])}", 'text': t.get('Title') or '',
                           'key': f"task:{t['TaskId']}", 'at': r['at']})
     # a report that SAID something - one with a row to open; the digest is not a card, it is the line under them

@@ -97,7 +97,7 @@ import { railStatus, statusOf, taskStatus } from "./railStatus.js";
 import { StatusPill } from "./StatusMark.jsx";
 import { ASK_TAG } from "./newTask.js";
 import { waitingEmails, wentOut,
-  AGENT, agentPhase, focusStage, hasCorrespondent, ownerControlsCompletion, pageState, pendingProposals, pendingReplyReview, reopenedDetail, replyPhase, replySource, sentElsewhere, sentReplyReview, sessionWord, taskPhase, isUnsentReply, unsentReplyReview,
+  AGENT, agentPhase, focusStage, hasCorrespondent, pageState, pendingProposals, pendingReplyReview, reopenedDetail, replyPhase, replySource, sentElsewhere, sentReplyReview, sessionWord, taskPhase, isUnsentReply, unsentReplyReview,
 } from "./taskLifecycle.js";
 import { closeoutOf } from "./reviewProposal.js";
 import { cardNodes } from "./cardNodes.js";
@@ -1367,7 +1367,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // attaches the later ones to the same task. The panel showed the FIRST and nothing else, so a
   // task whose answer arrived in message three read as an unanswered question (owner, 2026-09-02).
   const inbound = storedMessages.filter((m) => m.Status !== "context" && m.Direction !== "out");
-  const completionIsManual = ownerControlsCompletion(t);
   const interruptedTask = String(t?.Tags || "").split(/[\s,]+/).includes("interrupted");
   const taskState = taskPhase(t?.Status);
   // the triage verdict behind THIS task - the header's pills and Came from's last line. The reply source is the NEWEST message, and

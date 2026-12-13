@@ -107,7 +107,7 @@ STRICT_ENV = ('PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC
               # how the CLI signs in and which cloud serves it - the Bedrock/Vertex SELECTORS, never the cloud's own keys
               'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'AWS_REGION',
               'ANTHROPIC_VERTEX_PROJECT_ID', 'CLOUD_ML_REGION',
-              # where Taskuary is, so `taskuary --reply/--done` inside the session reaches THIS server - never its token
+              # where Taskuary is, so `taskuary --reply` inside the session reaches THIS server - never its token
               'TASKUARY_HOME', 'TASKUARY_HOST', 'TASKUARY_PORT',
               'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'XDG_RUNTIME_DIR',                                  # Unix
               'PSMODULEPATH', 'COMPUTERNAME', 'USERDOMAIN', 'PUBLIC', 'ALLUSERSPROFILE')                # Windows
@@ -150,7 +150,7 @@ def session_env(agent: str = '', task_id=None, cwd: str = '', sid: str = None, s
     # where a file it makes for the owner goes - the one folder the task page serves
     from . import outputs
     if not stranger and (d := outputs.env_folder(task_id)): out[outputs.ENV] = d
-    # ...and the token that says WHO IS ASKING. It is what --note, --learned and --done
+    # ...and the token that says WHO IS ASKING. It is what --note, --learned and --reply
     # authenticate with, and it is what the middleware reads to refuse this session the routes
     # that send (guard.DENIED). Less authority than the owner has, by construction rather than by
     # instruction: an untrusted message can argue with a paragraph, not with a header.
@@ -317,7 +317,7 @@ class Term(Session):
         self.cli = cli                                    # what RUNS this, named by the profile - never argv[0]'s wrapper
         self.rows, self.cols = rows, cols                 # replaying the stream needs the real geometry
         self.started = datetime.now().isoformat(sep=' ', timespec='seconds')
-        self.started_ts = time.time()                     # the same instant a clock can subtract (selfclose's age gate)
+        self.started_ts = time.time()                     # the same instant a clock can subtract
         self.buf, self.n, self.writes, self.ended, self.last = deque(), 0, 0, None, time.time()
         self.calm_until = 0                               # output until then must not reset idle()
         self.seeded = ''                                  # the prompt we typed: echoed back, not said
@@ -1823,7 +1823,7 @@ def _tickable(md: str) -> bool: return bool(_OPEN_BOX.search(md or ''))    # an 
 
 
 # A CLI agent's tools are the `taskuary` command: this names where they are listed, never how to use one - each flag's help says that
-TOOLS_HELP = 'Your tools are the `taskuary` command - `taskuary --help` lists each (--reply, --done, --waiting-on, --tick and the rest) and how it is used.'
+TOOLS_HELP = 'Your tools are the `taskuary` command - `taskuary --help` lists each (--reply, --waiting-on, --tick and the rest) and how it is used.'
 
 
 def fence(text) -> str:
@@ -2044,7 +2044,6 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from . import selfclose
     from .wrapup import no_correspondent, nobody_line
     facts = [nobody_line(store, tid) if not stranger and no_correspondent(store, tid) else '',
-             'The owner opened this session to work in: it is theirs to close.' if selfclose.stays_open(store, tid) else '',
              'GitHub is this team\'s issue tracker.' if store.github_permissions()[0] else '']
     parts.append(' '.join(x for x in (*facts, TOOLS_HELP, selfclose.guidance(store)) if x))
     # that earlier agents worked out what is still true here, and how to look it up and judge it (handbook.pointer). The
@@ -2338,15 +2337,13 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
         from . import outputs
         instruction = outputs.take_in_text(tid, instruction)
     resume_task(store, tid, actor)
-    # the owner opening a session makes the task theirs to end (selfclose.claim) - before the seed
-    # is built, so the prompt says "stay at the prompt" instead of "run --done"
+    # the owner opening a session marks the task his (selfclose.claim)
     from . import selfclose as _sc
     _sc.claim(store, tid, actor)
     live = for_task(tid)
     if live:
         if t.get('Status') != 'in_progress': store.update_task(tid, {'Status': 'in_progress'}, actor)
         return {**live, 'existing': True}
-    _sc.forget(tid)          # a new session is a new run: a self-close an earlier one made must not refuse this one's (Continue, Run another)
     from . import agents as hub_agents, workflows
     # A WORKFLOW RUN opens on its workflow's brain and model (workflows.brain) - by every road that starts it: the worker, a queue
     # drain. A brain or model named here (the owner's pick, a failover) or a resumed conversation keeps its own.

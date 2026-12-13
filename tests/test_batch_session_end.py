@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import batch, funnel, selfclose, terminal as term, witness, wrapup, workerstate as ws
+from taskuary import batch, funnel, terminal as term, witness, wrapup, workerstate as ws
 from taskuary.store import MemoryStore
 
 
@@ -43,7 +43,7 @@ class SessionTest(unittest.TestCase):
 
     def tearDown(self):
         for p in self.p: p.stop()
-        term.SESSIONS.pop('s1', None); batch.forget(self.tid); selfclose.forget(self.tid)
+        term.SESSIONS.pop('s1', None); batch.forget(self.tid)
 
     def settled(self): return [c for c in self.s.list_comments(self.tid) if c['Body'].startswith('Every item of this batch is settled.')]
 
@@ -94,29 +94,11 @@ class MidTurnTests(SessionTest):
         self.assertEqual(len(self.wraps), 1)
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
 
-    def test_done_on_a_fully_settled_batch_closes_it(self):
-        ws.record(self.s, self.tid, 's1', 'working', source='hook')
-        for n in (1, 2): batch.report(self.s, self.tid, n, 'Done.', settled=True)
-        out = selfclose.declare(self.s, self.tid, 'Both items reviewed and settled.', agent='coding')
-        self.assertTrue(out['ended'], out)
-        self.assertEqual(len(self.wraps), 1)
-        ws.record(self.s, self.tid, 's1', 'turn_end', text='Done.', source='hook')
-        self.flush()
-        self.assertEqual(len(self.wraps), 1, 'the pending close does not run a second time')
-
-    def test_done_with_an_item_still_open_is_refused(self):
-        ws.record(self.s, self.tid, 's1', 'working', source='hook')
-        batch.report(self.s, self.tid, 1, 'Done.', settled=True)
-        out = selfclose.declare(self.s, self.tid, 'All done.', agent='coding')
-        self.assertFalse(out['closed'])
-        self.assertIn('2', out['why'])
-        self.assertEqual(self.wraps, [])
-
-    def test_the_seed_lets_the_agent_end_it_once_every_item_is_settled(self):
+    def test_the_seed_says_the_batch_closes_once_every_item_is_settled(self):
+        "No agent ends a task (the owner, 2026-12-12): the batch settles from facts - every item settled - and its brief says so, no command."
         with mock.patch.object(batch, '_diff', return_value=('diff --git a/x b/x', 'abc123')):
             seed = batch.seed(self.s, self.tid, 'northwind/ledger')
-        self.assertNotIn('Do NOT run --done', seed)
-        self.assertIn('taskuary --done', seed)
+        self.assertNotIn('--done', seed); self.assertIn('The batch closes once every item is settled.', seed)
 
 
 class PendingCloseTests(SessionTest):

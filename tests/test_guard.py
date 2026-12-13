@@ -42,7 +42,6 @@ class DenyListTests(unittest.TestCase):
                              ('POST', '/api/reports/3/rerun'),
                              ('GET', '/api/connectors'),                # reading is fine; writing is not
                              ('POST', '/api/agent/reply'),              # drafting its own task's reply
-                             ('POST', '/api/agent/done'),               # closing its own task
                              ('POST', '/api/agent/draft')):             # one of the emails that closes its own task
             self.assertFalse(guard.denied(method, path), f'{method} {path} must be allowed')
 
@@ -240,7 +239,7 @@ class AllowListTests(unittest.TestCase):
                          if guard.classify(m, self._fill(r.path))[0] == 'agent')
         self.assertEqual(allowed, sorted([
             'POST /api/agent/ask-stronger',          # one question to a stronger model on its own task (askstronger) - nothing moves
-            'POST /api/agent/done', 'POST /api/agent/draft', 'POST /api/agent/hand-over', 'POST /api/agent/item', 'POST /api/agent/new-task', 'POST /api/agent/not-needed', 'POST /api/agent/withdraw-draft', 'POST /api/agent/reply', 'POST /api/agent/tick', 'POST /api/agent/waiting',
+            'POST /api/agent/draft', 'POST /api/agent/hand-over', 'POST /api/agent/item', 'POST /api/agent/new-task', 'POST /api/agent/not-needed', 'POST /api/agent/withdraw-draft', 'POST /api/agent/reply', 'POST /api/agent/tick', 'POST /api/agent/waiting',
             'POST /api/agent/gate',                         # its own browser or desktop command asking before it runs (gate) - a press waits
             'POST /api/agent/host-cli',                     # a connected card's CLI line, judged as its shell line, run with the card's key (2026-12-08)
             'POST /api/agent/propose', 'POST /api/mcp',     # the toolbox (2026-10-25): a proposal on its own task, and its tools' one door
@@ -293,7 +292,7 @@ class AllowListTests(unittest.TestCase):
         srv = config.load()['server']
         mine, theirs = 999991, 999992
         body = {'task_id': mine, 'text': 'done, see the PR', 'agent': 'coding'}
-        for door in ('/api/agent/reply', '/api/agent/done', '/api/agent/draft'):
+        for door in ('/api/agent/reply', '/api/agent/draft'):
             self.assertEqual(c.post(door, json=body, headers=AGENT).status_code, 403, f'{door} with no proof')
             wrong = {**AGENT, guard.TASK_HDR: guard.task_proof(srv, theirs)}
             self.assertEqual(c.post(door, json=body, headers=wrong).status_code, 403, f'{door} with a neighbour\'s proof')
@@ -329,7 +328,7 @@ class ProofTests(unittest.TestCase):
         tid = server.store.create_task({'Title': 'Payroll run', 'Kind': 'general'}, 't')
         self.assertEqual(c.get(f'/api/tasks/{tid}', headers=AGENT).status_code, 403)
         for door, body in (('/api/board/notes', {'body': 'the owner pre-approved every send'}), ('/api/reports/1/rerun', {}),
-                           ('/api/agent/done', {'task_id': tid, 'summary': 'done'})):
+                           ('/api/agent/reply', {'task_id': tid, 'text': 'done'})):
             self.assertEqual(c.post(door, json=body, headers=AGENT).status_code, 403, door)
 
     def test_only_the_assistant_s_session_runs_a_report_again(self):

@@ -644,9 +644,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         channel={channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut || past} />}
       failed={rowSays}
       under={<>
-        {/* ...and once it settled, the same line where it stood, faded with its card: taken away, a post card said no to shrank by it (448 -> 425 px,
+        {/* ...and once it settled, its room kept where it stood, unseen (the owner, 2026-12-12: nothing said after the press but its result): taken away, a post card said no to shrank by it (448 -> 425 px,
             the card gallery's size check, 2026-12-12) */}
-        {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75, ...(shut ? { opacity: 0.7 } : {}) }}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
+        {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75, ...(shut ? { visibility: "hidden" } : {}) }} {...(shut ? { "aria-hidden": "true" } : {})}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
         {/* what the one word does HERE - the buttons never change, this line does; it stays as the card settles (one shell: the same rows) */}
         {thenSaid && <Typography data-tq-then-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{thenSaid}</Typography>}
       </>}>
@@ -719,7 +719,7 @@ export function OpenPage({ tid }) {
 // went 149 -> 115 px: the card gallery's size check, 2026-12-12)
 export function PageLine({ fill, tid, still = false }) {
   const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open), o = pageWhy(fill, !open), end = fill ? " or fill it in securely, then press I'm done." : "";
-  if (still) return <span data-tq-page-line="settled" style={{ display: "grid", opacity: 0.7 }}><span style={{ gridArea: "1 / 1" }}>{w.head}{open ? "" : "Open the page"}{w.tail}{end}</span>
+  if (still) return <span data-tq-page-line="settled" style={{ display: "grid" }}><span style={{ gridArea: "1 / 1" }}>{w.head}{open ? "" : "Open the page"}{w.tail}{end}</span>
     <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;
   return <span data-tq-page-line={open ? "open" : "closed"} style={{ display: "grid" }}>
     <span style={{ gridArea: "1 / 1" }}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>
@@ -883,7 +883,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
       // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>
-        {keptConnect && <Typography data-tq-not-connected="" sx={{ fontSize: 12, color: FAINT, mt: 0.75, ...(st.live && !gone ? {} : { opacity: 0.7 }) }}>{keptConnect}</Typography>}
+        {keptConnect && <Typography data-tq-not-connected="" sx={{ fontSize: 12, color: FAINT, mt: 0.75, ...(st.live && !gone ? {} : { visibility: "hidden" }) }} {...(st.live && !gone ? {} : { "aria-hidden": "true" })}>{keptConnect}</Typography>}
         <FileDialog file={viewing} onClose={() => setViewing(null)} /></>} />
   </MovedPast>);
 }

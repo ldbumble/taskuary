@@ -174,7 +174,9 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-pick.tq-pick:hover { background: var(--qc-row-hover); border: 0; }
 .tq-pick.tq-pick[aria-pressed="true"], .tq-pick.tq-pick[aria-pressed="true"].Mui-disabled { background: var(--qc-took); color: var(--qc-took-ink); font-weight: 600; }
 .tq-pick.tq-pick.Mui-disabled[aria-pressed="false"] { color: var(--qc-left); background: var(--qc-row); }
-.tq-pick > [data-tq-pick-took] { margin-left: auto; padding-left: 10px; flex: none; }
+/* ...its ✓ in a room every row keeps, so a row picked never wraps its words anew */
+.tq-pick.tq-pick { position: relative; padding-right: 44px; }
+.tq-pick > [data-tq-pick-took] { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); }
 
 /* A SET RAISED IN ONE CALL (Artifact CardLine): its tab row over the tickets, each tab's body a ticket edge to edge */
 .tq-turn-frame.tq-tk-set { padding: 0; width: var(--tq-turn-item); border-color: var(--tk-line); box-shadow: none; color: var(--tk-ink); }

@@ -55,7 +55,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
       stamp={stampFor(pressed, pressed === "approved" ? "Ran" : pressed === "failed" ? "Not run" : "")} title={c.title}
       facts={[{ label: "In", value: c.folder, title: c.place || c.folder }, c.why ? { label: "Why held", value: c.why.replace(/\.$/, "") } : null]}
       bar={<Box className="tq-tk-bar">
-        {!live && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true">{((k) => <KeptPresses shown press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}</Box>}
+        {!live && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true">{((k) => <KeptPresses shown asWaited press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}</Box>}
         <Box data-tq-held-row="" className="tq-tk-row">
         {live ? <>
           {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}

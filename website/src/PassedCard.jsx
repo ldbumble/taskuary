@@ -71,10 +71,11 @@ export const keptRow = (press) => (press || []).filter(Boolean).map(({ id, label
 // ...out of the row's flow altogether: no width, no gap of its own, never a line of its own when the row wraps
 const GONE = { visibility: "hidden", position: "absolute", width: 1, height: 1, minWidth: 0, padding: 0, margin: 0, border: 0, overflow: "hidden", clipPath: "inset(50%)" };
 // ...`shown`: a card settled with no result of its own to say keeps its row greyed where it stood
-export const KeptPresses = ({ press, took = null, shown = false }) => !press?.length ? null : (
+// `asWaited`: each drawn as it stood while it waited - its one press filled - so an unseen copy of the row is the row's very size (a ticket's bar)
+export const KeptPresses = ({ press, took = null, shown = false, asWaited = false }) => !press?.length ? null : (
   <Box component="span" data-tq-kept-presses="" aria-hidden="true" inert="" sx={{ display: "contents" }}>
     {press.map((v) => <Button key={v.id} size="small" disableElevation disabled tabIndex={-1} data-tq-kept-press={last(v.id)} {...(v.id === took ? { "data-tq-kept-took": "" } : {})}
-      variant={v.tone === "q" || v.tone === "x" ? "text" : "outlined"} style={v.hidden ? { display: "none" } : shown ? undefined : GONE}>{String(v.label ?? "").replace(/^✓\s*/, "")}</Button>)}
+      variant={v.tone === "q" || v.tone === "x" ? "text" : asWaited && v.tone === "p" ? "contained" : "outlined"} style={v.hidden ? { display: "none" } : shown ? undefined : GONE}>{String(v.label ?? "").replace(/^✓\s*/, "")}</Button>)}
   </Box>);
 
 export default function PassedCard({ reviews }) {

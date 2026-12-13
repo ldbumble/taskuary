@@ -157,12 +157,12 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // over an unseen copy of the row it waited with, so the bar is the height it was (the owner, 2026-12-03: a card never changes size)
   const mark = after ? after.mark === "aside" ? { ...after, line: after.label } : markOf(after) : null;
   const bar = bulk ? null : after ? <Box data-tq-after="" {...(after.working ? { "data-tq-after-working": "" } : {})} className="tq-tk-bar">
-      {keptPress.length > 0 && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown press={keptPress} took={tookOf(keptPress, after.working ? "approved" : after.mark || "approved")} /></Box>}
+      {keptPress.length > 0 && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={keptPress} took={tookOf(keptPress, after.working ? "approved" : after.mark || "approved")} /></Box>}
       <Box className="tq-tk-row">
         {after.working ? null : <When a={mark} at={at} />}
         <Result a={mark} />
       </Box></Box>
-    : over ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-bar"><Box className="tq-tk-row"><KeptPresses shown press={keptPress} /></Box></Box>
+    : over ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-bar"><Box className="tq-tk-row"><KeptPresses shown asWaited press={keptPress} /></Box></Box>
     : !press.length && !tail ? (q ? null : (state === "waiting" || failText) && <Box data-tq-mark-room="" className="tq-tk-bar" aria-hidden="true"><Box className="tq-tk-row" sx={{ visibility: "hidden" }}><span className="tq-tk-result">✓</span></Box></Box>)
     : <Box className="tq-tk-bar"><Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} className="tq-tk-row" sx={nowrap ? { flexWrap: "nowrap" } : undefined}>
         {/* ...A PRESS THAT FAILED READS "Not sent" WHERE ITS RESULT WOULD STAND (docs/CARD-DESIGN-OWNER.md), the way past it - its presses - beside it,
@@ -195,7 +195,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       {/* ...a question that waited with nothing to press (the box answers it) settles with its chip alone: a bar now would grow it */}
       {/* ...and one that waited with presses keeps them, greyed, where they stood: its chip is its one result mark */}
       {over && !keptPress.length ? null : over ? <Box className="tq-tk-bar">
-        <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown press={keptPress} /></Box>
+        <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={keptPress} /></Box>
         {/* ...its presses gone (card-design-2: no button stands after it), the bar holds when it was answered, as D's question stub said it */}
         <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-row"><When a={after?.mark === "aside" ? { ...after, line: "" } : after} at={at} /></Box></Box> : bar}{why2}{under}
     </Artifact>);

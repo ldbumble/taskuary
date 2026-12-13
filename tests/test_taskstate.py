@@ -152,6 +152,20 @@ class StateTests(unittest.TestCase):
         self.assertEqual(taskstate.state(s, row(s, t)), 'saved')
         self.assertEqual((ws.ended(s, ran('working', 'failed')), ws.ended(s, ran('working', 'turn_end'))), ('failed', None))
 
+    def test_a_stopped_run_or_a_failed_start_needs_him_only_while_a_card_of_his_waits(self):
+        """Locked rule 6: needs-him exactly while a card, a question or a sign-in waits. The header read "needs you" over a run that stopped and
+        over a start that failed with nothing waiting (seed 31's I3, CI's start_failed): their Try again and Start are lit, no decision of his waits."""
+        from taskuary import cardrow, workerstate as ws
+        s = MemoryStore()
+        stopped = task(s); ws.record(s, stopped, 'r1', 'working'); ws.record(s, stopped, 'r1', 'failed', text='the test database was not reachable')
+        failed = task(s, Assignee='agent:coding'); s.enqueue_dispatch(failed, None, 'coding', 'his line'); s.dispatch_failed(failed, 'no CLI here', True)
+        for t, key in ((stopped, 'stopped'), (failed, 'start_failed')):
+            st = taskstate.status(s, row(s, t))
+            self.assertEqual((st['key'], st['on_you'], cardrow.waiting(s, t)), (key, False, None), f'{key}: nothing of his waits')
+            card_waits(s, t)
+            st = taskstate.status(s, row(s, t))
+            self.assertTrue(st['on_you'] and cardrow.waiting(s, t) is not None, f'{key}: a card of his waits - {st}')
+
     def test_how_its_newest_turn_ended_is_read_off_that_turn_never_off_a_missing_answer(self):
         """A coding turn files no answer: its run ended, its chat's turn row said failed with Try again, and the list and the header read
         "agent finished" - no answer comment read as a finished turn (design rule 2: a reader never infers a state from absence)."""

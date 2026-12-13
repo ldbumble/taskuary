@@ -79,7 +79,7 @@
       "word": "agent stopped",
       "role": "working",
       "mark": "⏹",
-      "section": "task", "on_you": true,
+      "section": "task", "on_you": false,
       "hint": "an agent's run on this failed or was stopped - its work so far is kept"
     },
     {
@@ -201,6 +201,7 @@
     },
     {
       "key": "start_failed",
+      "on_you": false,
       "word": "couldn't start",
       "role": "bad",
       "mark": "⚠️",

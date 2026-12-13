@@ -5832,6 +5832,12 @@ class SQLiteStore:
         and `aim`, whom: 'owner' for a scam on them, 'agent' (the default) for text written to steer the AI."""
         t = ' '.join(str(text or '').split())[:320]
         self._exec('UPDATE message SET Danger=?, DangerAim=? WHERE MessageId=?', (t or None, (aim if aim in ('owner', 'agent') else 'agent') if t else None, mid))
+    def note_message_meta(self, mid, **kv):
+        "Merge `kv` into message `mid`'s MailMetaJson - what was read of it after it landed (a pull request's changed files, strangerpr)."
+        r = self._one('SELECT MailMetaJson FROM message WHERE MessageId=?', (int(mid),)) or {}
+        try: meta = json.loads(r.get('MailMetaJson') or '{}') or {}
+        except (TypeError, ValueError): meta = {}
+        self._exec('UPDATE message SET MailMetaJson=? WHERE MessageId=?', (json.dumps({**meta, **kv}), int(mid)))
     def set_message_rank(self, mid, value: float, why: str, actor: str):
         """Where in the judging queue this arrival sits, and the words it got there by."""
         self._exec('UPDATE message SET RankValue=?, RankWhy=? WHERE MessageId=?', (float(value), str(why or ''), mid))

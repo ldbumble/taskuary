@@ -8,7 +8,7 @@ someone else's words, on the floor triage already reads these same items on (llm
 call), and only on an AI whose floor takes every tool away (clis.TOOLLESS): no shell, no files, no browser, no connector, nothing it can call.
 Its answer is filed on the task; the hold stands, Trust stays the way on, and his Trust starts the agent with its full hands as before - in a
 run of its own (general.new_run), so the review is never a conversation the working agent resumes."""
-import json, threading
+import json, re, threading
 from loguru import logger
 from . import turnend
 
@@ -46,6 +46,8 @@ def material(store, tid, pulls: list) -> str:
     for m in pulls:
         link = str(m.get('SourceLink') or '')
         d, sha = batch._diff(store, link)
+        # ...and the files it changes, kept on its line: what the hold says it would let an agent touch (origin.risk) - the diff's own headers
+        if (names := list(dict.fromkeys(re.findall(r'^diff --git a/(\S+) b/', d, re.M)))): store.note_message_meta(m['MessageId'], pr_files=names)
         ci = batch._ci(store, link, sha) if sha else ''
         cut = len(d) > batch.DIFF_CHARS
         out += [f"PULL REQUEST {link or m.get('Subject') or ''}", f"TITLE: {terminal.fence(m.get('Subject') or '')}",

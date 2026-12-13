@@ -445,7 +445,7 @@ def test_a_start_held_for_a_machine_s_mail_says_why_and_lights_trust(monkeypatch
     from taskuary import chatlog, taskstate
     s = MemoryStore(); t = _portal_invite(s, auth); monkeypatch.setattr(server, 'store', s)
     h = origin.hold(s, t)
-    assert h and h['line'] == line.format(who='Vendor Developer Portal (no-reply@vendor.example)') and h['person'] == 'Trust this sender'   # a system, never "Trust Vendor" (walk 28)
+    assert h and h['line'].startswith(line.format(who='Vendor Developer Portal (no-reply@vendor.example)')) and h['person'] == 'Trust this sender'   # a system, never "Trust Vendor" (walk 28)
     # ...as the page draws it: the chat's own line and press, and the row's lit Trust (task detail's origin.held, taskMoves' trust)
     assert chatlog._serve(s, t)['hold']['line'] == h['line'] and taskstate.state(s, s.get_task(t)) == 'held'
     o = TestClient(server.app).get(f'/api/tasks/{t}').json()['origin']

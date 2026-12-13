@@ -208,11 +208,6 @@ it leaves your work rail, and the &quot;yours to end&quot; mark comes off.</p>
 <td>never</td>
 </tr>
 <tr>
-<td><strong>An agent says it is finished</strong> (<code>taskuary --done</code>)</td>
-<td>The session is written up; the task waits for you with its close-out (below) and the draft if a reply is owed, otherwise it is done</td>
-<td>its close-out or a reply waits on you, or you opened the session yourself</td>
-</tr>
-<tr>
 <td><strong>Approve</strong> on GitHub, or <strong>Decline</strong></td>
 <td>Merges or closes the pull request, or closes the issue, and posts your reply - only that</td>
 <td>always - <strong>Mark done</strong> when you are finished</td>
@@ -223,7 +218,9 @@ it leaves your work rail, and the &quot;yours to end&quot; mark comes off.</p>
 <td>always - <strong>Mark done</strong> when you are finished</td>
 </tr>
 </tbody></table>
-<p>A task an agent or a merged pull request closed stays on your work rail until you have read it.</p>
+<p>An agent never closes a task: its turn ends when it stops, and its last words are its answer - a summary of what it did. The task
+then reads <strong>agent done</strong>, and <strong>Mark done</strong> is yours. A task a merged pull request closed stays on your work rail until you have
+read it.</p>
 <h3 id="the-close-out-what-finishes-it-where-it-lives">The close-out: what finishes it where it lives<a class="anchor" href="#the-close-out-what-finishes-it-where-it-lives" aria-label="Link to this section">#</a></h3>
 <p>Mail is answered by the reply. A pull request is merged, and an issue closed. Whatever the system, the card has the
 same three buttons - only the line under them says what they do there. None of them closes the task: <strong>Mark done</strong> does -

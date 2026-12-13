@@ -44,7 +44,8 @@ def test_the_name_is_matched_before_anything_is_expanded(monkeypatch):
     assert _bash('curl $TASKUARY_URL/api/feed')
 
 def test_other_taskuary_commands_still_pass():
-    assert _bash('taskuary --reply "the fix is in"') == {} and _bash('taskuary --done "fixed"') == {}
+    assert _bash('taskuary --reply "the fix is in"') == {} and _bash('taskuary --note "fixed"') == {}
+    assert _bash('taskuary --done "fixed"'), 'no agent command since 2026-12-12'
 
 
 # ── I5: a drive root is an ancestor of everything on its drive ──────────────────────────────────────────────────────

@@ -7,9 +7,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import channels, concierge, proposals, selfclose, terminal as term, workerstate as ws
+from taskuary import channels, concierge, proposals, terminal as term, workerstate as ws
 from taskuary.store import MemoryStore
-from tests.test_explicit_completion import Base, live
 
 
 class LiveWork(unittest.TestCase):
@@ -24,7 +23,6 @@ class LiveWork(unittest.TestCase):
         term.SESSIONS['run1'] = SimpleNamespace(sid='run1', task_id=self.tid, alive=True)
         ws.record(self.s, self.tid, 'run1', 'input_needed', text='Which export format should Erin get?', source='hook')
         self.assertEqual(ws.live_work(self.s, self.tid), [ws.LIVE_SESSION])
-        self.assertEqual(ws.live_work(self.s, self.tid, but='run1'), [], 'the asking session is never counted against itself')
 
     def test_a_routine_and_a_queued_start_are_live(self):
         from taskuary import workflows
@@ -69,26 +67,6 @@ class LiveWork(unittest.TestCase):
         self.assertIs(channels.close_upstream_ended(self.s, self.tid, said), False)
         self.assertNotEqual(self.s.get_task(self.tid)['Status'], 'done')
         self.assertIn(said, [c['Body'] for c in self.s.list_comments(self.tid)], 'the cause is still said, once')
-
-
-class SelfCloseUnderAnotherSession(Base):
-    def test_done_while_another_session_on_the_task_is_live_does_not_close(self):
-        term.SESSIONS['run1'] = live(self.tid); term.SESSIONS['run2'] = live(self.tid, 'run2')
-        out = selfclose.declare(self.s, self.tid, 'fixed the cron', 'agent', sid='run2')
-        self.assertFalse(out.get('closed')); self.assertIn(ws.OTHER_SESSION, out['why'])
-        self.assertEqual(self.closed, []); self.assertNotEqual(self.s.get_task(self.tid)['Status'], 'done')
-        self.assertIn('The agent says it is finished: fixed the cron', ' '.join(c['Body'] for c in self.s.list_comments(self.tid)))
-
-    def test_done_from_the_only_live_session_still_ends_its_run(self):
-        term.SESSIONS['run1'] = live(self.tid)
-        self.assertTrue(selfclose.declare(self.s, self.tid, 'fixed the cron', 'agent', sid='run1').get('ended'))
-
-    def test_done_while_a_routine_runs_on_the_task_does_not_close(self):
-        from taskuary import workflows
-        term.SESSIONS['run1'] = live(self.tid)
-        with mock.patch.object(workflows, '_STARTING', {self.tid}):
-            out = selfclose.declare(self.s, self.tid, 'fixed the cron', 'agent', sid='run1')
-        self.assertFalse(out.get('closed')); self.assertIn('routine', out['why'])
 
 
 if __name__ == '__main__': unittest.main()

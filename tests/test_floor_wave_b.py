@@ -27,13 +27,13 @@ SHELLS = ('Bash', 'PowerShell')
     'C:/tools/Scripts/taskuary.exe --prompts', '& "C:\\tools\\Scripts\\taskuary.exe" --link', 'echo hi && taskuary --prompts',
     'taskuary --reply hi; taskuary --prompts', 'taskuary-desktop', 'taskuary --reply=hi --prompts',
     'unset TASKUARY_TASK; taskuary --note x', 'env -i taskuary --note x', 'env -u TASKUARY_SID taskuary --note x',
-    'Remove-Item Env:TASKUARY_AGENT; taskuary --note x', 'TASKUARY_TASK=5 taskuary --reply hi'])
+    'Remove-Item Env:TASKUARY_AGENT; taskuary --note x', 'TASKUARY_TASK=5 taskuary --reply hi',
+    'taskuary --done "fixed the parser"', 'taskuary --done', 'taskuary --reply hi --no-reply'])     # ...no agent command since 2026-12-12
 def test_taskuary_in_process_or_outside_the_agent_commands_is_refused(cmd):
     for t in SHELLS: assert denied(call(t, command=cmd)), (t, cmd)
 
 @pytest.mark.parametrize('cmd', [
     'taskuary --reply "the fix is in"', 'taskuary --reply - < reply.md', 'taskuary --reply-file reply.md --attach out.pdf',
-    'taskuary --done "fixed the parser"', 'taskuary --done', 'taskuary --done "nothing to send" --no-reply',
     'taskuary --note "tests pass" --kind ready', 'taskuary --item 2 --result "a duplicate of 1" --overlap 1 --propose merge',
     'taskuary --item 3 --result ok --settled', 'taskuary --draft - --slot a1 --to someone@vendor.example --subject Re', 'taskuary --draft-file d.md',
     'taskuary --help', 'taskuary --version', 'python -m pytest -q', 'python -c "import json; print(1)"', 'cd taskuary && pytest',
@@ -390,7 +390,7 @@ def test_a_chain_of_inline_shells_is_judged_fast_and_still_refused(monkeypatch):
 @pytest.mark.parametrize('content', ["subprocess.run(['taskuary','--reply','hi','--prompts'])\n", "subprocess.run(['taskuary-desktop'])\n",
                                      "subprocess.run(['C:/tools/taskuary.exe', '--link'])\n", "subprocess.run(['taskuary'])\n",
                                      "os.system('taskuary --prompts')\n", "subprocess.run('taskuary --prompts', shell=True)\n",
-                                     "os.popen('taskuary --board')\n", "subprocess.run(\n    ['taskuary', '--note', 'x',\n     '--demo'])\n"])
+                                     "os.popen('taskuary --board')\n", "os.system('taskuary --done \"fixed\"')\n", "subprocess.run(\n    ['taskuary', '--note', 'x',\n     '--demo'])\n"])
 def test_code_that_runs_taskuary_outside_the_agent_commands_is_refused(content, tmp_path):
     assert denied(call('Write', file_path=str(tmp_path / 'x.py'), content=content)), content
 
@@ -401,7 +401,7 @@ def test_js_that_runs_taskuary_outside_the_agent_commands_is_refused(name, conte
 
 @pytest.mark.parametrize('content', ["log = logging.getLogger('taskuary')\n", "setup(packages=['taskuary'])\n",
                                      "subprocess.run(['taskuary', '--reply', 'hi', '--attach', 'out.pdf'])\n",
-                                     "os.system('taskuary --done \"fixed\"')\n", "find_packages(include=['taskuary', 'taskuary.*'])\n"])
+                                     "os.system('taskuary --note \"fixed\"')\n", "find_packages(include=['taskuary', 'taskuary.*'])\n"])
 def test_code_that_names_taskuary_otherwise_is_written(content, tmp_path):
     assert call('Write', file_path=str(tmp_path / 'x.py'), content=content) == {}, content
 

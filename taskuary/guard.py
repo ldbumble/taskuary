@@ -16,7 +16,7 @@ So the rule moves out of the documents:
 - Sessions run with an AGENT TOKEN in their environment (terminal.session_env). Every request
   carrying it is agent scope.
 - Agent scope may READ, and may WRITE only through the doors on AGENT_WRITES below - the hooks,
-  `taskuary --reply/--done`, the wall, the Hub, the data tools and a report rerun. Every other
+  `taskuary --reply`, the wall, the Hub, the data tools and a report rerun. Every other
   write is the owner's, refused by path in the middleware before a handler exists. There is no
   setting for it, no document that relaxes it, and no argument that reaches it - the lists are
   this file, and this file is code.
@@ -44,7 +44,7 @@ import re
 import secrets as _secrets
 from loguru import logger
 
-AGENT_ENV = 'TASKUARY_TOKEN'          # what a session carries, bound to its task (task_proof); the CLI reads it for --note/--done
+AGENT_ENV = 'TASKUARY_TOKEN'          # what a session carries, bound to its task (task_proof); the CLI reads it for --note/--reply
 TASK_HDR = 'X-Taskuary-Task-Token'    # ...a proof beside the shared token: an older session's, or one riding the owner's token (scope_of)
 OWNER, AGENT, ANON, STRANGER = 'owner', 'agent', 'anon', 'stranger'
 
@@ -133,8 +133,8 @@ AGENT_WRITES = (
     (r'POST', r'^/api/hooks/claude/browser$', "the browser hook - an act that can't be undone is held for the owner (browsergate)"),
     (r'POST', r'^/api/agent/gate$', "a browser or desktop command asking before it runs (gate) - a press that can't be undone is held for the owner"),
     (r'POST', r'^/api/agent/host-cli$', "a connected card's CLI line, judged as its shell line, run with the card's sign-in (shellgate.host_run)"),
-    (r'POST', r'^/api/agent/(reply|done|draft|item|tick|waiting|not-needed|withdraw-draft|check-back|todos|remind|remember|new-task|hand-over)$',
-     "`taskuary --reply/--done/--draft/--item/--tick/--waiting-on/--reply-not-needed/--withdraw-draft/--check-back`, the todos, remind and "
+    (r'POST', r'^/api/agent/(reply|draft|item|tick|waiting|not-needed|withdraw-draft|check-back|todos|remind|remember|new-task|hand-over)$',
+     "`taskuary --reply/--draft/--item/--tick/--waiting-on/--reply-not-needed/--withdraw-draft/--check-back`, the todos, remind and "
      "remember tools, on the session's OWN task (owns_task); nothing leaves"),
     (r'POST', r'^/api/agent/propose$', "an act only the owner's press runs (proposals.queue), filed on the session's OWN task; nothing runs"),
     (r'POST', r'^/api/agent/(answer-invite|meeting|share)$', "an invite's answer, a new meeting or a share set up on the session's OWN task - a card the owner presses; nothing leaves"),
@@ -360,11 +360,11 @@ def known(server: dict, presented) -> bool:
     "A session's token of the server's making, the owner's or the stranger's kind - bound to its task either way."
     return stranger_tid(server, presented) is not None or _bound(server, presented, _PROOF, task_proof) is not None
 
-# Writes a stranger's session is handed - its session-file hooks, the user-scope event hook, and `taskuary --reply/--done/
+# Writes a stranger's session is handed - its session-file hooks, the user-scope event hook, and `taskuary --reply/
 # --draft/--item/--tick`, whose task id owns_task checks in the handler - and `taskuary --note`, whose note the board door pins to
 # the token's own task, so it never reaches another session's seed (blackboard.live_notes, wave B). Not the Hub, the data
 # tools or a report rerun: each of those reaches past its own task.
-_STRANGER_WRITES = (re.compile(r'^/api/hooks/[a-z]+$'), re.compile(r'^/api/agent/(reply|done|draft|item|tick|waiting|not-needed|withdraw-draft|gate)$'), re.compile(r'^/api/board/notes$'))
+_STRANGER_WRITES = (re.compile(r'^/api/hooks/[a-z]+$'), re.compile(r'^/api/agent/(reply|draft|item|tick|waiting|not-needed|withdraw-draft|gate)$'), re.compile(r'^/api/board/notes$'))
 # ...and Taskuary's tools on its own task alone (server.mcp_rpc serves it agenttools.STRANGER_TOOLS only, 2026-11-09), through the doors of
 # the writes above alone: what its card tool may raise is a reply or an email, and any other card is refused with STRANGER_WHY
 STRANGER_DOORS = ('reply', 'draft', 'remind', 'check_back')

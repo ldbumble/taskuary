@@ -199,18 +199,14 @@ def resolution_of(store, task_id: int):
     have that section, so their filed transcript is the fallback; only legacy records with neither
     retain the compact AGENT REPORT. This is also what makes Review -> Redraft lossless.
     """
-    from .selfclose import DONE_SAID
     notes = list(reversed(store.list_comments(task_id)))
     from .wrapup import is_report
     report = next((c['Body'] for c in notes if is_report(c.get('Body'))), None)
     if not report:
         return None
-    # THE REPORT AND THE DONE NOTE RIDE WITH IT, always: the final response alone was the agent's last line - "The reply above
-    # is ready for you to review" - while what it found was in the report and its refused `--done`, and the draft came out
-    # generic ("I'm reviewing the sample files now", 2026-10-13). The final response leads; these say what it decided.
-    said = next((str(c['Body'])[len(DONE_SAID):] for c in notes if str(c.get('Body') or '').startswith(DONE_SAID)), '')
-    beside = (f"\n\nTHE SESSION'S OWN REPORT (what it found and decided):\n{report}"
-              + (f"\n\nWHAT THE AGENT SAID WHEN IT CALLED ITSELF DONE: {said}" if said and said not in report else ''))
+    # THE REPORT RIDES WITH IT, always: the final response alone was the agent's last line - "The reply above is ready for you to
+    # review" - while what it found was in the report, and the draft came out generic (2026-10-13). The final response leads.
+    beside = f"\n\nTHE SESSION'S OWN REPORT (what it found and decided):\n{report}"
     try:
         from . import session_artifacts
         # the NEWEST session: an agent that ran twice leaves two, and the first one's transcript is

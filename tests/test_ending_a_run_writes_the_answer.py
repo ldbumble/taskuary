@@ -48,7 +48,7 @@ class EndingTheRunTests(unittest.TestCase):
         self.assertEqual((self.s.get_task(tid) or {})['Status'], 'waiting', 'a reply is owed, so the task waits on it')
 
     def test_an_agent_that_ends_its_run_without_the_reply_is_not_chased_for_it(self):
-        """`taskuary --done` with nobody's reply written: no empty card is raised in its place, and no Taskuary line chases the agent for it
+        """A run ended with nobody's reply written: no empty card is raised in its place, and no Taskuary line chases the agent for it
         (the owner, 2026-11-27) - the reply owed was a fact in its context from the start."""
         tid = _task_with_a_sender(self.s)
         ws.record(self.s, tid, f'sid{tid}', 'finished', text='Fixed the off-by-one.', source='cli')

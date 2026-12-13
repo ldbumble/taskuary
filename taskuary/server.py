@@ -251,9 +251,6 @@ async def _lifespan(_app):
         # Preserve the owner's existing opt-out before bridges, catch-up, or drain
         # admission can ingest anything. Failure must not enable unattended work.
         store.upgrade_auto_start()
-        from . import selfclose as _selfclose
-        try: _selfclose.settle_legacy(store)          # 'ask' was a second mode that no longer differs
-        except Exception as e: logger.warning(f'self-close setting upgrade skipped: {e}')
         from . import firstrun as _firstrun
         try: _firstrun.settle_existing(store)         # a working install is not sent back into setup by the new Finish button
         except Exception as e: logger.warning(f'first-run finish flag not settled: {e}')
@@ -3427,11 +3424,6 @@ def update_task(task_id: int, body: TaskBody, background: BackgroundTasks = None
     if closing:
         from . import concierge
         concierge.close_task(store, task_id, ACTOR, save=closing == 'done', status=closing)
-    if t.get('Status') in ('done', 'dropped') and fields.get('Status') in ('open', 'in_progress', 'waiting'):
-        # A self-close is remembered in-process to prevent duplicate hooks. Reopening is a new
-        # lifecycle, so a later automated run must be allowed to settle again.
-        from . import selfclose
-        selfclose.forget(task_id)
     # A task already closed, marked again, ends an agent left on it too: a live session left running on a finished task is an agent
     # nobody is coming back for. close() files the transcript first, so the record survives the pty as always.
     if fields.get('Status') in ('done', 'dropped'):
@@ -6276,8 +6268,6 @@ def own_note(body: OwnNoteBody):
     try: return ownwork.note(store, body.title, body.body, body.when, ACTOR)
     except ValueError as e: raise HTTPException(422, str(e))
 
-class AgentDoneBody(BaseModel): task_id: int; summary: str = ''; agent: str = 'agent'; no_reply: bool = False; sid: str = ''
-
 # WHO ACTED IS THE TOKEN'S TO SAY, NEVER THE BODY'S (red team round 6: a session's call that named itself the owner filed its letter as his own -
 # none of an agent's checks ran on it, and it read "your email"). A session names its agent; a name Taskuary's own code or the owner acts
 # under is not one, and reads as plain 'agent'. The owner's own call says what it likes.
@@ -6296,22 +6286,9 @@ def _own_task_only(request: Request, tid: int, body=None):
     `agent` is then the name its token may carry (_session_actor)."""
     if not guard.owns_task(cfg['server'], request.headers, tid):
         logger.warning(f'agent refused {request.method} {request.url.path} on task {tid} - not its own task')
-        raise HTTPException(403, 'agents cannot do this: a session drafts and finishes its OWN task only. '
-                                 'Run `taskuary --reply/--done` from the session that is working it.')
+        raise HTTPException(403, 'agents cannot do this: a session drafts on its OWN task only. '
+                                 'Run `taskuary --reply` from the session that is working it.')
     if getattr(body, 'agent', None) is not None: body.agent = _session_actor(request, body.agent)
-
-@app.post('/api/agent/done')
-def agent_done(body: AgentDoneBody, request: Request):
-    """`taskuary --done "..."` from inside an agent's own shell: the session says it has finished.
-
-    This is the ending the Done button used to be the only door to - and the button is a person
-    looking at a screen, which is exactly what an agent working at 2am does not have. Same wrap,
-    same report, same drafted reply waiting on the owner's approval; only the thing that noticed
-    the work was over has changed (selfclose.declare)."""
-    from . import selfclose
-    _own_task_only(request, body.task_id, body)
-    if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
-    return selfclose.declare(store, body.task_id, body.summary, body.agent, no_reply=body.no_reply, sid=body.sid or None)
 
 def _owner_history(request: Request, tid: int):
     """A session reads the owner's history on its OWN task, and never on a stranger's: the middleware refuses a stranger's token
@@ -6446,7 +6423,7 @@ def agent_item(body: AgentItemBody, request: Request):
     from . import batch
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
-    if not batch.is_batch(store, body.task_id): raise HTTPException(422, 'this task is not a batch - report with --done or --reply')
+    if not batch.is_batch(store, body.task_id): raise HTTPException(422, 'this task is not a batch - report with --reply')
     return batch.report(store, body.task_id, body.item, body.result, body.overlap, body.settled, body.agent, body.propose)
 
 class AgentTickBody(BaseModel): task_id: int; item: str; done: bool = True; agent: str = 'agent'
@@ -6618,7 +6595,7 @@ def new_task_from(from_tid: int, title: str, ask: str, kind: str = 'general', mo
             via = asks.of(store.get_task(from_tid)) or 'desktop'
             new = store.create_task({'Title': title, 'Summary': ask, 'Kind': kind, 'AskedVia': via, 'OriginBase': 'owner'}, agent)
             from . import selfclose
-            selfclose.claim(store, new, ACTOR)           # the owner's own work: its agent never closes it by itself
+            selfclose.claim(store, new, ACTOR)           # the owner's own work
             store.audit('task', new, 'create', agent, detail={'from_task': from_tid, 'title': title})
     out = {'ok': True, 'task': task_ref(new), 'title': title, 'kind': kind, **({'same_work': f'{task_ref(same)} looks like the same work'} if same else {})}
     # ...a checkout named for what is not a coding task (developer mode off made it general) is said dropped, never silently
@@ -12224,9 +12201,7 @@ class WrapBody(BaseModel):
     background: bool = False; then_close: bool = False
 
 def _wrap_task(tid: int, close: bool, sid: str = None, no_reply: bool = False, background: bool = False, then_close: bool = False):
-    """The route's thin end of wrapup.wrap - which is also what a self-closing agent calls
-    (selfclose.py), so "the agent decided it was done" and "you clicked Done" travel the
-    same road and leave the same record."""
+    "The route's thin end of wrapup.wrap."
     try:
         if background:
             from . import writeup

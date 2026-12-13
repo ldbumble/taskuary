@@ -393,13 +393,6 @@ agent</strong> group is not shown and every job goes to a general agent - see
 <p>The decision here is whether Taskuary may WRITE to your repositories, not whether the Board should be accurate — it should, which is why this ships on.</p>
 <p>The file is the project-LOCAL settings Claude itself gitignores, so nothing is committed. Existing hooks are kept and only Taskuary&#39;s own entries (marked by the /api/hooks/claude endpoint) are replaced. Removing them by hand is safe; they are rewritten the next time a session opens.</p>
 <p>CLAUDE CODE ONLY. The hook format is Claude&#39;s, so on codex, copilot, qwen, devin or any other CLI this switch does nothing at all — those sessions are read from the terminal whatever it says.</p>
-<h3 id="let-a-finished-agent-close-its-own-task">Let a finished agent close its own task<a class="anchor" href="#let-a-finished-agent-close-its-own-task" aria-label="Link to this section">#</a></h3>
-<p><code>agent_self_close</code> · type: switch</p>
-<p>An agent that says it has finished wraps itself up: the report is written from its transcript and the reply to whoever asked is drafted for your approval. A session you opened yourself is yours to complete.</p>
-<p>Done was a button, which meant a task finished at 2am produced no report and the person who asked heard nothing until somebody opened the tab. The agent knows it has finished long before you look, so it says so.</p>
-<p>Every session is told about one command in its prompt: taskuary --done with one sentence. That closes the task, files the report from what is on screen, and drafts the reply - which still waits for YOUR approval before it leaves. A session that merely stops talking never closes anything.</p>
-<p>One exception, and the task decides it: when you start or continue a session on a task yourself, the task is marked stay:open. There the command is refused - the agent&#39;s sentence is filed on the task and you mark it done.</p>
-<p>Off: the Done button, exactly as before.</p>
 <h3 id="quick-answers-and-subagents-per-agent">Quick answers and subagents per agent<a class="anchor" href="#quick-answers-and-subagents-per-agent" aria-label="Link to this section">#</a></h3>
 <p><code>auto_sessions_light</code> · type: number · default: <code>5</code></p>
 <p>Quick answers and an agent&#39;s own subagents count as a fraction of an agent: this many make one.</p>

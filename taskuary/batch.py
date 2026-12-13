@@ -377,8 +377,7 @@ def seed(store, tid, repo: str = None, cwd: str = None, instruction: str = None)
              f"ORDER: {', '.join(str(i['Place']) for i in todo) or 'none left open'}.",
              f'AN ITEM\'S REPORT: {REPORT} <n> --result "<two or three sentences: what it is, whether it is right, '
              'what you propose>" --propose merge|close|changes [--overlap "<item and how>"] [--settled]. --settled: '
-             'nothing is left for the owner to do on it. `taskuary --done "<one sentence>"` closes the batch once every item is settled; '
-             'so does a turn that ends with every item settled.']
+             'nothing is left for the owner to do on it. The batch closes once every item is settled.']
     if instruction and instruction.strip(): parts.append(f'ASK: {instruction.strip()}')
     parts.append(term.FENCE_LINE)      # the titles above are fenced
     return term.paragraphs('\n\n'.join(parts))
@@ -412,7 +411,7 @@ def set_item(store, tid, conv, actor: str = 'agent', **fields) -> bool:
 # The rule (the owner): a batch may close when its work is done, never while its agent is still working. Mid-turn - by the
 # run's own word (workerstate: a prompt in flight, an answer delivered, background work, a question open), or by its pane for a
 # CLI that sends no hook events - the close waits for the turn to end (workerstate.record's turn_end calls turn_ended; a poll
-# re-reads the pane and the pty for the CLIs no turn_end comes from) or for the agent's own `--done`.
+# re-reads the pane and the pty for the CLIs no turn_end comes from).
 _PENDING, _CLOSING = {}, set()          # task id -> who settled it, for a close waiting on the turn; task ids being closed now
 _LOCK = threading.Lock()
 BUSY = ('working', 'input_needed', 'approval_needed', 'stalled')
@@ -489,7 +488,7 @@ def _tick(f):
 
 def _try_close(store, tid) -> bool:
     """The close that waited on the turn, now - unless the session is busy again (False: still waiting). True when nothing waits
-    any more: closed, or no longer due (an item reopened since; the task closed meanwhile by the agent's `--done`)."""
+    any more: closed, or no longer due (an item reopened since; the task closed meanwhile)."""
     with _LOCK:
         if tid not in _PENDING: return True
         if mid_turn(store, tid): return False

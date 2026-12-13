@@ -98,7 +98,7 @@ class Witness:
 # ── Claude Code: hook payloads (hooks.py wires them, server.py receives them) ─────────────────
 def turn_text(path) -> str:
     """Everything the agent SAID since the owner's last prompt, from Claude's own transcript - not only its last message.
-    An agent wrote the reply, ran `taskuary --done`, then said "The reply above is ready for you to review"; the Stop hook's
+    An agent wrote the reply, then said "The reply above is ready for you to review"; the Stop hook's
     last_assistant_message is that last line alone, so the reply was drafted from a pointer to text it never saw - a
     placeholder went out for review (2026-10-13). A wake (a background job reporting) is not the owner's prompt. '' when
     the file cannot be read: the caller keeps the last message."""

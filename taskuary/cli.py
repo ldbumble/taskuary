@@ -109,7 +109,7 @@ def _open_keyed(url):
 # moment a session unsets its own. An owner's session already has full permissions, so this buys nothing there and stays
 # as it was. A stranger's session runs only the agent commands that go over HTTP with its own task-bound token, where the
 # server's STRANGER scope decides.
-AGENT_ACTS = ('reply', 'reply_file', 'draft', 'draft_file', 'attach', 'item', 'tick', 'untick', 'done', 'note', 'waiting_on', 'reply_not_needed', 'withdraw_draft', 'board', 'learned', 'upvote', 'downvote', 'comment',
+AGENT_ACTS = ('reply', 'reply_file', 'draft', 'draft_file', 'attach', 'item', 'tick', 'untick', 'note', 'waiting_on', 'reply_not_needed', 'withdraw_draft', 'board', 'learned', 'upvote', 'downvote', 'comment',
               'search', 'message', 'memory',        # ...and the owner's mail history and memory, which a stranger's task never reads
               'sign_form',                          # ...and the owner's signature, which never goes on a stranger's form
               'check_back',                         # ...and a wake of its own later, which a stranger's words never schedule
@@ -117,7 +117,7 @@ AGENT_ACTS = ('reply', 'reply_file', 'draft', 'draft_file', 'attach', 'item', 't
               'browser',                            # ...and its browser opened on a page, which a link in a stranger's mail never is
               'hand_over',                          # ...and a step on that page handed to the owner
               'remember')                           # ...and a fact kept in the owner's memory, which a stranger's words never write
-STRANGER_ACTS = AGENT_ACTS[:13]                     # ...the Hub, and the wall's other sessions' words, are not a stranger's to read or write
+STRANGER_ACTS = AGENT_ACTS[:12]                     # ...the Hub, and the wall's other sessions' words, are not a stranger's to read or write
 OWNER_ACTS = ('prompts', 'evalset', 'demo', 'link')
 NO_TOKEN = ("not sent: this session has no token of its own (TASKUARY_TOKEN) - Taskuary's own is the owner's, and a "
             "session never borrows it. Restart the session from its task.")
@@ -160,7 +160,7 @@ def session() -> tuple:
     return True, int(tid) if tid.isdigit() else 0
 
 def _acts(args) -> list:
-    return [a for a in AGENT_ACTS if (getattr(args, a) is not None if a in ('reply', 'draft', 'done', 'search', 'message', 'memory') else bool(getattr(args, a)))]
+    return [a for a in AGENT_ACTS if (getattr(args, a) is not None if a in ('reply', 'draft', 'search', 'message', 'memory') else bool(getattr(args, a)))]
 
 def _refuse_outside(args):
     "SystemExit unless every command asked for is one a stranger's session may run - and at least one is (bare `taskuary` starts the app)."
@@ -307,9 +307,6 @@ def main():
     ap.add_argument('--kind', default='note', metavar='KIND',
                     help='wall: working | note | blocked | ready | done; Hub: new_idea | '
                          'technical_solve | howto | gotcha | decision | system | people')
-    # ...and how a session ENDS itself. The Done button was the only way a finished task ever
-    # produced its report and its reply, so an agent that finished at 2am and a person who never
-    # opened the tab left the sender with nothing (selfclose.py).
     # THE HANDBOOK (handbook.py). The wall is what the next hour needs; this is what next month
     # needs - and it is the difference between a company whose know-how lives in its people and
     # one a new agent can be plugged into.
@@ -330,19 +327,11 @@ def main():
     ap.add_argument('--upvote', type=int, metavar='ID', help='this Hub entry held up - agree with it (a hub_search gives each entry its id)')
     ap.add_argument('--downvote', type=int, metavar='ID', help='this Hub entry is wrong or stale - say why with --body')
     ap.add_argument('--comment', type=int, metavar='ID', help='add to a Hub entry without re-posting it: the text goes in --body')
-    ap.add_argument('--done', metavar='SUMMARY', nargs='?', const='',
-                    help='finish the task this session is working: close it and file the report from '
-                         'this transcript. Save the reply the sender gets first (--reply) - one owed and not '
-                         'saved is asked of you. Give one sentence on what you did '
-                         'or found. Do not run this while waiting on the owner.')
     # ...and how it WAITS on somebody else (waiton.py): their reply brings the task back to the owner, with Continue
     ap.add_argument('--waiting-on', metavar='WHO',
                     help='only this person (a name or an address) can answer what you need: the task waits on them, and '
                          'their reply brings it back to the owner, who continues this session with it. Ask them with '
                          '--draft or --reply first; this sends nothing. Not for the owner - ask them here.')
-    ap.add_argument('--no-reply', action='store_true',
-                    help='with --done: nobody should hear back (the owner said not to answer, or there is nothing '
-                         'for the sender) - the task closes with no reply drafted, and your sentence says why'),
     ap.add_argument('--reply', metavar='TEXT',
                     help="write the reply a person on this task will get, in your own words - it becomes a pending reply for the owner "
                          "to approve (you are not sending it), and finishing keeps it instead of redrafting. Say who it is to with --to "
@@ -433,9 +422,6 @@ def main():
         # a throwaway home, so a demo can never be pointed at somebody's real database by accident - and gone when the demo ends (own_temp)
         if not os.environ.get('TASKUARY_HOME'): os.environ['TASKUARY_HOME'] = spawn.own_temp('taskuary-demo-')
         print(f'demo mode: invented data in {os.environ["TASKUARY_HOME"]}, nothing can reach a real system')
-    # --done goes over HTTP, unlike --note. A note is a database row and any process can write
-    # one; ENDING a task needs the live session's scrollback, which exists only inside the
-    # running server - this process would find no transcript and wrap an empty one.
     # first, so `--reply "..." --waiting-on Erin` both asks and waits - the reply branch below ends the command
     if args.waiting_on:
         import os, sys
@@ -603,26 +589,6 @@ def main():
         if not got: return
         r, out = got
         print(out.get('says') if out.get('ok') else f"not ticked: {out.get('detail') or r.text[:200]}")
-        return
-    if args.done is not None:
-        import os, sys
-        try: sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except (AttributeError, OSError): pass
-        tid = os.environ.get('TASKUARY_TASK')
-        if not str(tid).isdigit():
-            print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no task to finish')
-            return
-        got = _post('/api/agent/done', {'task_id': int(tid), 'summary': args.done, 'no_reply': bool(args.no_reply),
-                                        'agent': os.environ.get('TASKUARY_AGENT') or 'agent', 'sid': os.environ.get('TASKUARY_SID') or ''}, stranger, timeout=120)
-        if not got: return
-        r, out = got
-        # ...what it did, in the server's own words (selfclose.NEVER_CLOSES): the task is the owner's to close - never "task closed"
-        if out.get('says'): print(out['says'])
-        elif out.get('held'):
-            print('noted, not closed: the owner opened this session to work in, so they end it. Your summary is on '
-                  'the task and they have been told; stay at the prompt in case they have more.')
-        else:
-            print(f"not closed: {out.get('why') or out.get('detail') or r.text[:200]}")
         return
     if args.search is not None or args.message is not None: return _history(args, stranger)
     if args.memory is not None: return _memory(args, stranger)

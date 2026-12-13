@@ -1,6 +1,4 @@
-"""Every door the OWNER opens a session through marks the task theirs to end - not one dialog's
-checkbox. TQ-0285 (2026-09-02): continued by hand from the task page, no tag, the agent ran
-`taskuary --done`, and the session the owner was sitting in closed under them. Twice.
+"""Every door the OWNER opens a session through marks the task his (stay:open) - not one dialog's checkbox.
 """
 import unittest
 from unittest import mock
@@ -43,11 +41,8 @@ class TheMarkIsSetByTheDoor(unittest.TestCase):
                  mock.patch('taskuary.ownwork.ensure'):
                 terminal.start_on_task(s, tid, 'coding', actor=actor)
             self.assertEqual(selfclose.stays_open(s, tid), marked, actor)
-            # ...and the seed built for that session says the right thing about ending it
-            if marked:
-                self.assertIn('The owner opened this session', seeds[0])
-            else:
-                self.assertNotIn('The owner opened this session', seeds[0])
+            # ...and the seed tells no agent about ending a task: none ends one (the owner, 2026-12-12)
+            self.assertNotIn('The owner opened this session', seeds[0]); self.assertNotIn('--done', seeds[0])
 
     def test_a_session_limit_hands_the_same_task_to_the_backup_brain(self):
         """The ROLE does not change because a CLI fell over - the job is the same job. What the
@@ -88,23 +83,6 @@ class TheMarkIsSetByTheDoor(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertTrue(selfclose.stays_open(server.store, tid))
         self.assertEqual(server.store.get_task(tid)['Status'], 'in_progress')
-
-
-class TheOwnerKeepsCompletion(unittest.TestCase):
-    def setUp(self): selfclose._DONE.clear()
-
-    def test_the_agents_done_is_refused_on_a_session_the_owner_opened(self):
-        """ONE rule (2026-09-25): the tag the door set means the agent's `--done` is refused, as its seed says.
-        Its sentence is filed for the owner; Mark done takes the mark off, and then the road is open again."""
-        s = MemoryStore(); tid = _task(s, status='in_progress'); selfclose.claim(s, tid, 'owner')
-        with mock.patch('taskuary.terminal.session_for', return_value=None), \
-             mock.patch.object(selfclose, 'blocked', return_value=''), \
-             mock.patch.object(selfclose, '_wrap', return_value={'closed': True}) as wrap:
-            out = selfclose.declare(s, tid, 'PR 33 is not ready to merge', 'coding')
-            self.assertFalse(out['closed']); wrap.assert_not_called()
-            self.assertIn('The agent says it is finished: PR 33', ' '.join(c['Body'] for c in s.list_comments(tid)))
-            selfclose.unclaim(s, tid)
-            self.assertTrue(selfclose.declare(s, tid, 'PR 33 merged', 'coding')['closed']); wrap.assert_called_once()
 
 
 if __name__ == '__main__':

@@ -195,8 +195,7 @@ def merge_tasks(store, src: int, dst: int, actor: str = 'owner') -> dict:
     # as the page's button (task.reopen: open, an old Remind me cleared). Said on it, so its history reads why it came back.
     reopened = b.get('Status') == 'done'
     if reopened:
-        from . import selfclose
-        store.update_task(dst, {'Status': 'open', 'RemindAt': ''}, actor); selfclose.forget(dst)
+        store.update_task(dst, {'Status': 'open', 'RemindAt': ''}, actor)
         store.add_comment(dst, actor, 'human', f'Reopened - {task_ref(src)} was folded in, and its mail is still owed an answer.')
         store.audit('task', dst, 'reopen', actor, detail={'why': f'{task_ref(src)} folded in'})
     msgs = store.list_messages(src)

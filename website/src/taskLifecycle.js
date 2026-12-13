@@ -3,12 +3,6 @@ import { isOpen, isUnsent, isWent, sendFailed } from "./cardView.js";
 import { WORD } from "./lanes.js";
 // Task, agent and reply are deliberately separate state machines. Keep these labels pure so
 // Tasks, Timeline and tests cannot quietly invent different meanings for the same record.
-export const STAY_OPEN_TAG = "stay:open";
-
-const tags = (value) => String(value || "").split(/[\s,]+/).filter(Boolean);
-
-export const ownerControlsCompletion = (task) =>
-  tags(task?.Tags ?? task?.TaskTags).includes(STAY_OPEN_TAG);
 
 export const taskPhase = (status) => {
   const value = String(status || "open").toLowerCase();

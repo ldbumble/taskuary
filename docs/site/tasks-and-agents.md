@@ -49,11 +49,12 @@ it leaves your work rail, and the "yours to end" mark comes off.
 | **Hand it to a person** | Forwards it, and the task waits on them (📤 waiting on them) | always - **Mark done** when it is finished |
 | **Not for me** | Deleted if nothing was done on it, otherwise Mark done | never |
 | **Mark done** on a channel that cannot send (the draft stays unsent) | Mark done | never |
-| **An agent says it is finished** (`taskuary --done`) | The session is written up; the task waits for you with its close-out (below) and the draft if a reply is owed, otherwise it is done | its close-out or a reply waits on you, or you opened the session yourself |
 | **Approve** on GitHub, or **Decline** | Merges or closes the pull request, or closes the issue, and posts your reply - only that | always - **Mark done** when you are finished |
 | **The pull request or issue it came from is merged or closed** | Its close-out is answered and the task says so | always - **Mark done** when you are finished |
 
-A task an agent or a merged pull request closed stays on your work rail until you have read it.
+An agent never closes a task: its turn ends when it stops, and its last words are its answer - a summary of what it did. The task
+then reads **agent done**, and **Mark done** is yours. A task a merged pull request closed stays on your work rail until you have
+read it.
 
 ### The close-out: what finishes it where it lives
 

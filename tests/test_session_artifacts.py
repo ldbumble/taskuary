@@ -53,13 +53,12 @@ class SessionArtifactTests(unittest.TestCase):
         self.assertLess(recovered.index('Full outcome 8.'), recovered.index('only the first item'))
 
     def test_a_final_line_that_only_points_back_still_gives_the_drafter_what_was_decided(self):
-        """The agent's last line was "The reply above is ready for you to review" and its `--done` was refused; the draft came
-        out generic. The report and the done note always ride with the final response (2026-10-13)."""
-        from taskuary.selfclose import DONE_SAID
+        """The agent's last line was "The reply above is ready for you to review"; the draft came out generic. The report always
+        rides with the final response (2026-10-13)."""
         store = MemoryStore()
         tid = store.create_task({'Title': 'Vendor sample', 'Kind': 'coding'}, 'owner')
-        store.add_comment(tid, 'coding', 'agent', f"{DONE_SAID}The vendor's sample is an empty backup, not the export we import.")
-        store.add_comment(tid, 'coding', 'agent', 'AGENT REPORT\nDetermination: the sample was rejected; the reply asks for the monthly export.')
+        store.add_comment(tid, 'coding', 'agent', "AGENT REPORT\nDetermination: the sample was rejected - an empty backup, not the export we import; "
+                                                  "the reply asks for the monthly export.")
         session_artifacts.coding(store, tid, 'Summary: compact.', 'transcript', 'coding',
                                  final_message='The reply above is ready for you to review and send.')
         got = responder.resolution_of(store, tid)

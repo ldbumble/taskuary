@@ -17,11 +17,7 @@ export const ASK_TAG = "ask:assistant";
 // waiting for the agent to think of running agent-browser - and the agent is told it is there.
 export const BROWSER_TAG = "needs:browser";
 
-// ...and the one that says WHO this session is for. A task the router made has somebody waiting
-// on an answer, so finishing it should close it and draft the reply - that is the funnel working.
-// A session you opened to sit in is the opposite: the agent finishing a step is not you finishing
-// the task. Tagged, the agent's `taskuary --done` is refused and you complete it (selfclose.STAY_TAG,
-// taskLifecycle.ownerControlsCompletion).
+// ...and the one that says a session you opened to sit in is yours (selfclose.STAY_TAG): the sweep leaves it off its loose ends.
 export const STAY_TAG = "stay:open";
 export const wantsAsk = (task) => new RegExp(`(^|[\\s,])${ASK_TAG}([\\s,]|$)`).test(String(task?.Tags || ""));
 // ...and the owner's desktop apps (agentdesktop.py, 2026-10-31): with Agent Desktop on, only a task marked "needs desktop" gets it

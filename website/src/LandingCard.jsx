@@ -15,7 +15,7 @@ import DiffView from "./DiffView.jsx";
 import { plural } from "./timeWords.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { KeptPresses, MovedPast, PressedButton } from "./PassedCard.jsx";
-import Artifact from "./Artifact.jsx";
+import { Result, stampFor, Ticket, wordOf } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { ALERT_INK, BORDER, DIM, FAINT, INK, mono } from "./theme.jsx";
 
@@ -81,15 +81,38 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
       startIcon={busy === h ? <CircularProgress size={12} color="inherit" /> : null}
       onClick={() => answer(h)}>{h === "discard" && sure ? `Yes, discard ${plural(s.ahead, "commit")}` : label(h)}</Button>);
   const url = s.landed?.url || (said.match(/https?:\/\/\S+/) || [""])[0];
+  // ...ITS PRESS ROW: in the chat a ticket's bar (docs/card-design-d) - landed, the press it took reads what came of it, the time where the rest stood
+  const kept = [w.first && { id: w.first, label: label(w.first), tone: "p" }, w.second && { id: w.second, label: label(w.second), tone: "s" },
+    ...rest.map((h) => ({ id: h, label: label(h), tone: "q" }))].filter(Boolean);
+  const doneLine = <Typography data-tq-act-done="" className={inChat ? "tq-tk-when tq-tk-said" : undefined} sx={inChat ? { textAlign: "right" } : { fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>
+    {said ? said.replace(url, "").replace(/[:\s]+$/, "") : w.doneLine}
+    {url && <> · <a href={safeHref(url)} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>;
+  const pressRow = inChat ? <Box className="tq-tk-bar">
+      {s.landed && !(s.ask || s.passed) && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses press={kept} took={s.landed.how} /></Box>}
+      <Box className="tq-tk-row">{s.ask || s.passed ? <>
+        {w.first && press(w.first, "p")}{w.second && press(w.second, "s")}{rest.map((h) => press(h, "t"))}
+        {sure && <Button size="small" sx={{ ...btn, color: DIM }} onClick={() => setSure(false)}>Keep it</Button>}</>
+        : s.landed && <>{doneLine}<Result a={{ mark: s.landed.how === "discard" ? "discard" : "approved", label: w.done }} /></>}</Box></Box>
+    : s.ask || s.passed ? <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", mt: 0.6 }}>
+        {w.first && press(w.first, "p")}{w.second && press(w.second, "s")}{rest.map((h) => press(h, "t"))}
+        {sure && <Button size="small" sx={{ ...btn, color: DIM }} onClick={() => setSure(false)}>Keep it</Button>}
+      </Box> : s.landed && <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", mt: 0.6 }}>
+        <KeptPresses press={kept} took={s.landed.how} />
+        <PressedButton pressed={s.landed.how} label={w.done} />{doneLine}
+      </Box>;
   // ONE TITLE, ONE LINE UNDER IT, THE FILES FOLDED, ONE FILLED BUTTON (the owner, 2026-11-09: "compact the land" - it listed every changed file
   // over its buttons): the press it waits on and how big it is, the commit and where it goes once, the files and the diff a press
   // away; once pressed it STAYS in its turn as the press it took and what came of it, as the held steps' card does (HeldSteps)
   // ...in the chat it stands in the one raised frame every card of a turn does (Artifact); in a Close out it is a part of that panel
-  const Frame = inChat ? Artifact : Box;
+  // ...in the chat a ticket (docs/card-design-d): what it lands and where on its stub, stamped once it landed
+  const Frame = inChat ? Ticket : Box;
   return (<MovedPast on={s.passed}>
     <Frame data-tq-landing="" data-tq-act-state={s.passed ? "passed" : s.ask ? "waiting" : s.landed ? "pressed" : "resting"}
-      {...(inChat ? { className: "tq-card-pad" } : { sx: { mt: 1.1, pt: 1, borderTop: `1px solid ${BORDER}` } })}>
-      <Typography data-tq-landing-title="" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{w.title}</Typography>
+      {...(inChat ? { word: "Code", stamp: s.landed ? stampFor(s.landed.how === "discard" ? "discard" : "approved", wordOf({ label: w.done })) : null,
+        facts: [s.branch && { label: "Branch", value: s.branch }, s.own && s.base && { label: "Into", value: s.base }], bar: pressRow,
+        why: err ? <Typography role="alert" className="tq-tk-why">{err}</Typography> : null }
+        : { sx: { mt: 1.1, pt: 1, borderTop: `1px solid ${BORDER}` } })}>
+      <Typography data-tq-landing-title="" className={inChat ? "tq-card-title tq-tk-title" : "tq-card-title"} sx={{ overflowWrap: "anywhere", ...(inChat ? { pb: "14px" } : {}) }}>{w.title}</Typography>
       {!!sub && <Typography noWrap data-tq-landing-sub="" title={[sub, w.shared].filter(Boolean).join(" - ")} sx={{ fontSize: 11.5, color: FAINT }}>{sub}</Typography>}
       {!!s.files?.length && <Box sx={{ display: "flex", gap: 1.5, mt: 0.4 }}>
         <Typography {...pressable(() => setFiles((o) => !o))} data-tq-landing-files="" aria-expanded={filesOpen} sx={link}>
@@ -125,18 +148,8 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
       </Dialog>
       {/* ...and once the chat moved past it, the same buttons greyed (MovedPast; the owner, 2026-11-18: "just keep it with buttons but the buttons
           grayed out once you moved on") */}
-      {s.ask || s.passed ? <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", mt: 0.6 }}>
-        {w.first && press(w.first, "p")}{w.second && press(w.second, "s")}{rest.map((h) => press(h, "t"))}
-        {sure && <Button size="small" sx={{ ...btn, color: DIM }} onClick={() => setSure(false)}>Keep it</Button>}
-      </Box> : s.landed && <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", mt: 0.6 }}>
-        {/* ...its buttons as they stood, greyed, the one he took marked - then the press it took and what came of it on the same line */}
-        <KeptPresses press={[w.first && { id: w.first, label: label(w.first), tone: "p" }, w.second && { id: w.second, label: label(w.second), tone: "s" },
-          ...rest.map((h) => ({ id: h, label: label(h), tone: "q" }))].filter(Boolean)} took={s.landed.how} />
-        <PressedButton pressed={s.landed.how} label={w.done} />
-        <Typography data-tq-act-done="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{said ? said.replace(url, "").replace(/[:\s]+$/, "") : w.doneLine}
-          {url && <> · <a href={safeHref(url)} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
-      </Box>}
-      {err && <Typography role="alert" variant="body2" sx={{ mt: 0.7, color: ALERT_INK }}>{err}</Typography>}
+      {!inChat && pressRow}
+      {err && !inChat && <Typography role="alert" variant="body2" sx={{ mt: 0.7, color: ALERT_INK }}>{err}</Typography>}
     </Frame></MovedPast>
   );
 }

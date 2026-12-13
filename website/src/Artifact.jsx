@@ -10,7 +10,7 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { KeptPresses, PressedButton, keptRow, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, cardCopyText } from "./cardView.js";
 import CopyCorner from "./CopyCorner.jsx";
-import { CcRow, DraftField, TINT, ToRow } from "./ui.jsx";
+import { CcRow, DraftField, StubLabel, TINT, ToRow } from "./ui.jsx";
 import { attUrl } from "./fileSave.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { MdLine } from "./md.jsx";
@@ -107,25 +107,46 @@ const PRESSES = new Map();
 // the widest letters, so every value starts at one edge - and never under the 4em a To and a Subject take
 const HEADED = new Set(["line", "read", "to", "people"]);
 const headWidth = (fields) => `${Math.min(10, Math.max(4, 0.62 * Math.max(0, ...fields.filter((f) => HEADED.has(f.type)).map((f) => String(f.type === "to" ? "To" : f.label || "").length))))}em`;   // ...nor past 10em: a longer label pushes its own value only
+// CARD DESIGN D, TICKET (docs/card-design-d; the owner, 2026-12-12: "I like D more ... build it"): every card is a ticket - a tinted stub on
+// the left saying what it is and every fact it goes by (who it goes to, one person a line; what rides with it; where and as whom it posts),
+// the content on the right (its title, its words), one action bar under both. After a press the stub turns green and is stamped with the
+// result (SENT, POSTED), and the pressed button itself reads it, the same size, the time where the other button stood; a failed press turns
+// the stub red (NOT SENT) and says its reason whole under the bar. A QUESTION IS C, BOLD ("C for questions is the best though.."): no stub, a
+// chip, the question large, the agent's lean, a 56px row a choice (ticket.css)
+const KIND_WORD = { email: "Email", reply: "Reply", calendar: "Invite", questions: "Question", closeout: "Close out", skill: "Skill", bulk: "Bulk", post: "Post",
+  tracker: "Ticket", record: "Record", action: "Action" };
+const TONE = { post: "post", questions: "ask" };
+// ...the stamp is the result's word: "✓ Sent - not yet seen on the site" stamps SENT; a sentence too long for a stamp, its kind's plain word
+const NO = new Set(["dismissed", "discard", "aside", "handed"]);
+export const wordOf = (a) => String(a?.label || "").replace(/^[✓✗!]\s*/, "").split(/ - | · |; /)[0].trim();
+const stampOf = (a, undone) => { if (!a) return null; if (a.working) return null;
+  const tone = a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok", w = a.mark === "aside" ? "Set aside" : a.mark === "failed" ? undone : wordOf(a) || "Done";
+  return { tone, word: w.length > 16 ? tone === "ok" ? "Done" : tone === "fail" ? undone : "Not done" : w }; };
+const UNDONE = { post: "Not posted", email: "Not sent", reply: "Not sent", calendar: "Not sent", questions: "Not sent" };
+// ...the facts a ticket's stub holds: who and where it goes, what rides with it, the picks that say how - and, where the card has words of its
+// own to read, its short labelled lines; with no words, those lines are its content and stay on the right
+const BODY = new Set(["text", "change", "picture", "view", "facts", "ask", "picks"]);
+const stubbed = (f, body) => f.stub ?? (["to", "people", "choice"].includes(f.type) || (body && f.label && f.key !== "subject" && (f.type === "line"
+  || (f.type === "read" && String(f.value ?? "").length <= 140 && !String(f.value ?? "").includes("\n")))));
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
-  lit = "", nowrap = false, tail = null, after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null, children, ...rest }) {
-  // ...SETTLED (pressed, dismissed, answered, set aside): the same row, every button greyed, the one he took marked - never taken away.
+  lit = "", nowrap = false, tail = null, after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null,
+  word = "", facts = null, poster = null, band = false, undone = "", children, ...rest }) {
+  // ...SETTLED (pressed, dismissed, answered, set aside): the same card, its pressed button the result - never taken away.
   // `settled`: true, or the mark of the press it took where no `after` says it ("approved", "dismissed")
   // ...SET ASIDE (the chat moved past it, `state` passed) IS SETTLED TOO, AND SAYS WHY (the design judge, 2026-12-06: a draft his line set aside drew
-  // a grey Send alone - no mark, no reason): its options greyed as they stood, and its reason (`aside`: the view's) as its one mark
+  // a grey Send alone - no mark, no reason): its reason (`aside`: the view's) where its time would stand
   const passed = state === "passed" && !given ? { mark: "aside", label: aside || ASIDE_SAID } : null;
-  const over = passed || (settled ?? !!given), bulk = useContext(InBulk), after = given || passed;
+  const over = passed || (settled ?? !!given), bulk = useContext(InBulk), after = given || passed || (typeof settled === "string" ? { mark: settled, label: settled === "approved" ? "✓ Done" : "" } : null);
   // ...AND ITS FIELDS THE SAME, NONE HIS TO CHANGE OR FOCUS (the owner, 2026-12-09: an Accepted invite drew its empty note box with a caret in
   // it, "some weird box"): greyed like its buttons, holding what went - whatever its caller said of them
   if (over) fields = fields.map((f) => ({ ...f, editable: false, over: true }));
   const keptPress = over ? PRESSES.get(String(id)) || keptRow(press) : [];
-  const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
+  const live = fields.some((f) => f.editable);
   // ...THE CONNECTION HIS PRESS'S ANSWER NAMED (verdicts: "press Connect LinkedIn on this card first") IS ON THE CARD AT ONCE (walk 42: the words
   // named a Connect drawn only once the task was opened again): its press first, the card's own after it - never twice
   const fix = connect?.href && !press.some((v) => v.attrs && "data-tq-act-connect" in v.attrs);
   press = fix ? [{ id: "connect", label: connect.label, tone: "p", run: () => openAppLink(connect.href), attrs: { "data-tq-act-connect": "" } },
     ...press.map((v) => (v.tone === "p" ? { ...v, tone: "s" } : v))] : press;
-  // ...kept with the Connect its press row stood with (a no on an unconnected post dropped it, and the row one line shorter shrank the card)
   // ...never a row caught mid-press: a working label ("Sending…", "Checking delivery…") is not a button it waited with - kept, a sent card
   // stood "Sending…" greyed beside its "✓ Sent" (the card gallery, 2026-12-11); nor a run's own row (a bulk card's "Stop the rest" while it goes)
   if (id !== "" && id != null && !over && state !== "going" && press.length && !press.some((v) => v.spin || /…$/.test(String(v.label ?? "")))) PRESSES.set(String(id), keptRow(press));
@@ -133,45 +154,124 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const anyLit = press.some((v) => v.id === lit && !v.hidden);
   // ...ITS WORDS COPY FROM ITS CORNER, as an answer's and a code block's do (CopyCorner): read at the press, so his edit is what is copied
   const copy = cardCopyText(fields);
+  const info = typeof failed !== "string" ? failed?.tone === "info" : stillGoing(failed), failText = typeof failed === "string" ? failed : failed?.text || "";
+  const no = undone || UNDONE[kind] || "Not done";
+  const stamp = stampOf(after, no) || (failText && !info && !over ? { tone: "fail", word: no } : null);
+  const shown = fields.filter((f) => !f.hide), body = shown.some((f) => BODY.has(f.type)) || !!children || !!items;
+  const q = kind === "questions";
+  const subject = q ? null : shown.find((f) => f.key === "subject" && f.type === "line");
+  const stubF = q ? [] : shown.filter((f) => f !== subject && stubbed(f, body)), mainF = shown.filter((f) => f !== subject && !stubF.includes(f));
+  const head = subject ? <Field f={{ ...subject, label: "" }} onView={onView} title /> : title;
+  const kindWord = word || (subject && title && String(title).length <= 24 ? title : "") || KIND_WORD[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1) : "Card");
+  // ...THE BAR: its presses on the right, the primary last and filled; settled, the pressed button is the result, the time where the rest stood -
+  // over an unseen copy of the row it waited with, so the bar is the height it was (the owner, 2026-12-03: a card never changes size)
+  const mark = after ? after.mark === "aside" ? { ...after, line: after.label } : markOf(after) : null;
+  const bar = bulk ? null : after ? <Box data-tq-after="" {...(after.working ? { "data-tq-after-working": "" } : {})} className="tq-tk-bar">
+      {keptPress.length > 0 && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses press={keptPress} took={tookOf(keptPress, after.working ? "approved" : after.mark || "approved")} /></Box>}
+      <Box className="tq-tk-row">
+        {after.working ? null : <When a={mark} />}
+        <Result a={mark} />
+      </Box></Box>
+    : over ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-bar"><Box className="tq-tk-row"><KeptPresses press={keptPress} /></Box></Box>
+    : !press.length && !tail ? (q ? null : (state === "waiting" || failText) && <Box data-tq-mark-room="" className="tq-tk-bar" aria-hidden="true"><Box className="tq-tk-row" sx={{ visibility: "hidden" }}><span className="tq-tk-result">✓</span></Box></Box>)
+    : <Box className="tq-tk-bar"><Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} className="tq-tk-row" sx={nowrap ? { flexWrap: "nowrap" } : undefined}>
+        {tail && <Box className="tq-tk-said">{tail}</Box>}
+        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}
+      </Box></Box>;
+  // ...WHAT FAILED, WHOLE, UNDER THE BAR (the owner, 2026-12-11: "the reason and the way past it right under it"): the presses over it are the way on
+  const why2 = failText && !(after && !after.working && stillGoing(failText)) ? <Typography role={info ? "status" : "alert"} className="tq-tk-why" data-tone={info ? "info" : "fail"}
+    {...(info ? { "data-tq-row-says": "" } : { "data-tq-review-failed": "" })}><MdLine text={failText} /></Typography> : null;
+  const common = { "data-tq-review-card": id, "data-tq-review-kind": kind, ...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind }), "data-tq-act-state": state };
+  const one = q && shown.filter((f) => f.type === "ask").length === 1;
+  if (q) return (
+    <Artifact className={`tq-qc${shown.filter((f) => f.type === "ask").length > 1 ? " tq-qc-many" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest}>
+      <Box className="tq-qc-head" data-tq-card-head="" sx={{ pb: 2.5 }}>
+        {/* ...its chip says where it stands - "Your call" while it waits, then what came of it: the card's one result mark */}
+        <span className="tq-qc-chip" data-tq-qc-chip="" data-result={stamp?.tone || ""} {...(after && !after.working ? { role: "status", "data-tq-pressed": after.mark || "approved" } : {})}>
+          {stamp ? stamp.tone === "ok" ? "✓ Answered" : after?.mark === "aside" ? after.label || stamp.word : stamp.word : "Your call"}</span>
+        {title != null && <Typography data-tq-review-label="" component="div" className="tq-qc-title">{title}</Typography>}
+        {!one && <CardWhy text={note.words} />}
+      </Box>
+      <Box data-tq-card-body="" style={{ display: "contents" }}>
+        {before}
+        {mainF.map((f) => <Field key={f.key} f={one && f.type === "ask" ? { ...f, lean: note.words } : f} onView={onView} />)}
+        {children}
+        <CardSources sources={note.sources} />
+      </Box>
+      {/* ...a question that waited with nothing to press (the box answers it) settles with its chip alone: a bar now would grow it */}
+      {/* ...and one that waited with presses keeps them, greyed, where they stood: its chip is its one result mark */}
+      {over && !keptPress.length ? null : over ? <Box className="tq-tk-bar"><Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-row">
+        <KeptPresses press={keptPress} /></Box></Box> : bar}{why2}{under}
+    </Artifact>);
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03): nothing in a card scrolls - the chat does, and the head sticks in it
-    <Artifact className={`tq-card-pad${copy ? " tq-copy-host" : ""}`} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state}
-      {...rest} style={{ ...rest.style, "--tq-head-w": headWidth(fields) }}>
-      {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1, minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
-        {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
-          display: "grid", placeItems: "center", fontWeight: 600, fontSize: 13 }}>{face}</Box>}
-        <Box sx={{ minWidth: 0 }}>
-          {title != null && <Typography data-tq-review-label="" component="div" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{title}</Typography>}
-          {choices.length > 0 && <Typography component="div" sx={{ fontSize: 12, color: FAINT }}>
-            {choices.map((f, i) => <React.Fragment key={f.key}>{i ? " · " : ""}<Choice f={f} /></React.Fragment>)}</Typography>}
+    <Artifact className={`tq-tk${band || bulk ? " tq-tk-band" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest} style={{ ...rest.style, "--tq-head-w": headWidth(fields) }}>
+      <Box className="tq-tk-cols">
+        <Box className="tq-tk-stub" data-tq-stub="" data-tone={TONE[kind] || "mail"} data-result={stamp?.tone || ""}>
+          <Box className="tq-tk-kind"><b data-tq-kind="">{kindWord}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
+          {(facts || []).filter((x) => !x.last).map((x) => <Box key={x.label} className="tq-tk-fact" data-tq-fact-of={x.label}><StubLabel>{x.label}</StubLabel>
+            {x.node || <span className="tq-tk-val">{x.value}</span>}</Box>)}
+          {stubF.map((f) => <Field key={f.key} f={f} onView={onView} stub />)}
+          {(facts || []).filter((x) => x.last).map((x) => <Box key={x.label} className="tq-tk-fact" data-tq-fact-of={x.label}><StubLabel>{x.label}</StubLabel>
+            {x.node || <span className="tq-tk-val">{x.value}</span>}</Box>)}
+          {files && <Box className="tq-tk-fact" data-tq-fact-of="Attached"><StubLabel>Attached</StubLabel>{files}</Box>}
         </Box>
-      </Box>}
-      {!!copy && <CopyCorner text={() => cardCopyText(fields)} label="Copy its words" />}
-      <Box data-tq-card-body="" style={{ display: "contents" }}>
-      <CardWhy text={note.words} />
-      {before}
-      {fields.filter((f) => f.type !== "choice" && !f.hide).map((f) => <Field key={f.key} f={f} onView={onView} />)}
-      {files}
-      {items && <Items items={items} />}
-      {children}
-      <CardSources sources={note.sources} />
-      {/* ...settled by a press with no `after` of its own (`settled`: its mark), its result is said by the same one mark, where every card says it */}
-      {/* ...and what failed is said IN that row, one line beside the way on - never a row of its own (FailLine) */}
-      {/* ...and a bulk card's row opened to review draws none: its row's own mark says what came of it, the card's one press the whole */}
-      {bulk ? null : after || typeof settled === "string" ? <After a={after || { mark: settled, label: settled === "approved" ? "✓ Done" : "" }} press={keptPress} failed={failed} />
-        : over ? keptPress.length > 0 ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only=""
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}><KeptPresses press={keptPress} /><FailLine text={failed} /></Box> : <MarkRoom failed={failed} />
-        : !press.length && !tail ? (state === "waiting" || failed) && <MarkRoom failed={failed} />
-        : <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: nowrap || failed ? "nowrap" : "wrap", ...(nowrap || failed ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
-        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}
-        {failed ? <FailLine text={failed} /> : tail}
-      </Box>}
-      {under}
+        <Box className={`tq-tk-main${poster ? " tq-tk-post" : ""}`}>
+          {(head != null || face) && !poster && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: "14px", minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
+            {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tk-post-face)", color: "var(--tk-kind)",
+              display: "grid", placeItems: "center", fontWeight: 600, fontSize: 13 }}>{face}</Box>}
+            <Box sx={{ minWidth: 0, flex: 1 }}>
+              {head != null && <Typography data-tq-review-label="" component="div" className="tq-card-title tq-tk-title" sx={{ overflowWrap: "anywhere" }}>{head}</Typography>}
+            </Box>
+          </Box>}
+          {poster && <Box data-tq-card-head="" className="tq-tk-poster" sx={copy ? { pr: 2.5 } : undefined}><i aria-hidden="true">{poster.face}</i>
+            <span><b data-tq-review-label="">{poster.name}</b><small data-tq-post-when="">{poster.line}</small></span></Box>}
+          {!!copy && <CopyCorner text={() => cardCopyText(fields)} label="Copy its words" />}
+          <Box data-tq-card-body="" style={{ display: "contents" }}>
+            <CardWhy text={note.words} />
+            {before}
+            {mainF.map((f) => <Field key={f.key} f={f} onView={onView} />)}
+            {items && <Items items={items} />}
+            {children}
+            <CardSources sources={note.sources} />
+          </Box>
+        </Box>
       </Box>
+      {bar}{why2}
+      {under && <Box className="tq-tk-under">{under}</Box>}
     </Artifact>
   );
 }
+// ...the bar once settled: where the other buttons stood, when it went and where (its link), or why it was set aside
+// ...its time where it has one ("to Ray · Dec 12, 10:42 AM" says Dec 12, 10:42 AM: who it went to is on the stub), the whole line in its title
+const whenOf = (line) => { const l = String(line || ""), t = l.split(" · ").pop(); return t !== l && /\d/.test(t) && /(AM|PM|:\d\d|\d{4}|ago|today|yesterday)/i.test(t) ? t : l; };
+export const When = ({ a }) => !(a?.line || a?.link) ? <span className="tq-tk-when tq-tk-said" /> : <Typography role="status" data-tq-sent-line="" component="span" className="tq-tk-when tq-tk-said" title={a.line || undefined} sx={{ textAlign: "right" }}>
+  {whenOf(a.line)}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer">{a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>;
+// ...and the pressed button itself, now its result: the same box, its word ("✓ Sent"), working with a spinner while it goes
+export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok";
+  const words = a.mark === "aside" ? "Set aside" : a.label || (tone === "ok" ? "✓ Done" : tone === "fail" ? "✗ Failed" : "✗ Dismissed");
+  return <Box component="span" role="status" className="tq-tk-result" data-result={tone} data-tq-pressed={a.working ? "working" : a.mark || "approved"} title={a.mark === "aside" ? a.label : words}>
+    {a.working && <CircularProgress size={13} color="inherit" />}{words}</Box>; };
+// ...THE SAME TICKET FOR A CARD THAT DRAWS ITS OWN INSIDE (a held step, a pressed card kept in its turn, a landing, a file): its kind and stamp,
+// its facts (label over value), its title and content, its bar - the classes ReviewCard draws with (ticket.css)
+export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = null, bar = null, why = null, band = false, className = "", children, ...rest }) => (
+  <Artifact className={`tq-tk${band ? " tq-tk-band" : ""}${className ? ` ${className}` : ""}`} {...rest}>
+    <Box className="tq-tk-cols">
+      <Box className="tq-tk-stub" data-tq-stub="" data-tone={tone} data-result={stamp?.tone || ""}>
+        <Box className="tq-tk-kind"><b data-tq-kind="">{word}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
+        {facts.filter(Boolean).map((x) => <Box key={x.label} className="tq-tk-fact" data-tq-fact-of={x.label}><StubLabel>{x.label}</StubLabel>
+          {x.node || <span className="tq-tk-val" title={x.title}>{x.value}</span>}</Box>)}
+      </Box>
+      <Box className="tq-tk-main">
+        {title != null && <Box data-tq-card-head="" sx={{ pb: "14px", minWidth: 0 }}><Typography component="div" className="tq-card-title tq-tk-title" sx={{ overflowWrap: "anywhere" }}>{title}</Typography></Box>}
+        <Box data-tq-card-body="" style={{ display: "contents" }}>{children}</Box>
+      </Box>
+    </Box>
+    {bar}{why}
+  </Artifact>);
+// ...a settled card's stamp, by the mark its press took ("approved", "dismissed", "failed", "aside") - its own word where it has one
+export const stampFor = (mark, word = "") => !mark ? null : mark === "failed" ? { tone: "fail", word: word || "Not done" } : NO.has(mark) || mark === "moved"
+  ? { tone: "no", word: mark === "aside" || mark === "moved" ? "Set aside" : mark === "handed" ? "Handed over" : "Dismissed" } : { tone: "ok", word: word || "Done" };
 
 // A SET RAISED IN ONE CALL IS ONE CARD WITH A TAB EACH (BulkCard.jsx, taskuary/cardqueue.py sets; the owner, 2026-11-26: the same post for X, for
 // Reddit and for LinkedIn): ONE frame - in its head the tab names, the one shown marked and a settled one ticked, and an arrow each side of the
@@ -207,8 +307,9 @@ export function CardLine({ tabs: rows, children }) {
       bgcolor: "transparent", color: INK, border: `1px solid ${BORDER}`, borderRadius: "50%", "&:hover": { bgcolor: "var(--tq-inset, #eef2f5)" } }}>{d < 0 ? "‹" : "›"}</Box>;
   const ease = { transition: `transform ${SLIDE}ms cubic-bezier(.2,.7,.2,1)`, "@media (prefers-reduced-motion: reduce)": { transition: "none" } };
   return (
-    <Artifact data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} className="tq-card-pad">
-      <Box data-tq-line-head="" sx={{ display: "flex", alignItems: "center", gap: 0.5, pb: 0.75, mb: 1, minWidth: 0, borderBottom: `1px solid ${BORDER}` }}>
+    // ...ONE TICKET A TAB (docs/card-design-d): the tab row over them, each tab's body the ticket it is, edge to edge in the one frame
+    <Artifact data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} className="tq-tk-set">
+      <Box data-tq-line-head="" sx={{ display: "flex", alignItems: "center", gap: 0.5, px: "18px", py: 1.25, minWidth: 0, borderBottom: "1px solid var(--tk-line)" }}>
         <Box role="tablist" aria-label="Cards in line" onKeyDown={keys} sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
           {tabs.map((t, i) => <React.Fragment key={t.key}>{i > 0 && <Box component="span" aria-hidden sx={{ color: FAINT, fontSize: 12, px: 0.25 }}>·</Box>}
             <Box component="button" type="button" role="tab" aria-selected={i === at} tabIndex={i === at ? 0 : -1} data-tq-line-tab={t.key}
@@ -256,24 +357,6 @@ function Press({ v, lit, anyLit }) {
 // off at the card's edge (the design judge, 2026-12-12)
 const markOf = (a) => { const l = String(a.label || ""), i = l.indexOf(" - ");
   return i > 0 && i <= 24 && !a.working ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), a.line].filter(Boolean).join(" · ") } : a; };
-const After = ({ a: given, press = [], failed = "", a = markOf(given) }) => (
-  <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, minWidth: 0, flexWrap: press.length ? "wrap" : "nowrap" }}>
-    <KeptPresses press={press} took={tookOf(press, a.working ? "approved" : a.mark || "approved")} />
-    {a.working ? <Typography role="status" component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: DIM }}>
-      <CircularProgress size={11} color="inherit" />{a.label}</Typography> : <PressedButton pressed={a.mark || "approved"} label={a.label || ""} />}
-    {/* ...where it went and when, on the line its press stood on - whole in its title where the line is too short for it: it takes the room
-        left on that line (flex-basis 0), never wrapping to a line of its own under the kept presses (the card gallery, 2026-12-04: the kept box
-        cut it in half) */}
-    {!!(a.line || a.link) && <Typography role="status" data-tq-sent-line="" component="span" title={a.line || undefined}
-      sx={{ fontSize: 12, color: DIM, flex: "1 1 0", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-      {a.line}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>
-        {a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>}
-    {/* ...and once its result is said ("✓ Posted"), a press that was still going when its answer was due has come to that result: saying both,
-        the card read "✓ Posted" beside "Still going…" (the design judge, 2026-12-12) */}
-    <FailLine text={!a.working && stillGoing(failed) ? "" : failed} />
-  </Box>
-);
-
 // ...a line of words is his to change while it waits, where it stands - the same type, no box around it, so nothing moves when it turns
 // editable (the owner, 2026-11-23: "all cards should be that way if there is text")
 const INLINE = { font: "inherit", fontSize: "inherit", fontWeight: "inherit", lineHeight: "inherit", color: "inherit", border: 0, background: "transparent", padding: 0,
@@ -340,31 +423,16 @@ const tinted = (text, xs) => {
 // ...EACH CHOICE A ROW TO PRESS (docs/CARD-DESIGN.md rule 6): the card's ink on its surface, a hairline round it, 36px tall - under the pointer
 // its edge the accent. Picked, the accent fills it. SETTLED, every row greyed where it stood and the one he took still read: the ink on the
 // inset, its ✓ in the done green - greyed alike, nobody could tell what he had answered (the card gallery, 2026-12-11)
-const LINK = "var(--tq-link, #55697a)";
-const PICK_ROW = { textTransform: "none", justifyContent: "flex-start", alignItems: "baseline", textAlign: "left", gap: 0.75, minHeight: 36, px: 1.5, py: 0.75,
-  fontSize: 13, fontWeight: 500, lineHeight: 1.45, borderRadius: "8px", transition: "background-color 120ms ease, border-color 120ms ease",
-  "& [data-tq-pick-n]": { opacity: 1, color: FAINT } };
-const PICK_OPEN = { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "transparent",
-  "&:hover": { borderColor: LINK, bgcolor: "var(--tq-inset, #f3f0eb)" } };
-// ...the accent as the theme draws it (light and dark): the slate itself all but vanished on the dark card
-// ...PICKED WHILE IT WAITS IS A CHOICE, NEVER A SECOND PRESS (rule 5: one filled button a card): the slate tint, the accent edge, its ✓ - a
-// version picked stood filled beside the filled Send, two presses the eye could not tell apart (the card gallery, 2026-12-11)
-const PICK_ON = { color: INK, borderColor: LINK, bgcolor: "var(--tq-tint-slate, #e4e9ee)", boxShadow: `inset 0 0 0 1px ${LINK}`,
-  "&:hover": { bgcolor: "var(--tq-tint-slate, #e4e9ee)", borderColor: LINK }, "& [data-tq-pick-took]": { color: LINK, fontWeight: 600 } };
-// ...the ones not taken a step further back than the muted ink (a disabled control's contrast is exempt, WCAG 1.4.3): at the muted ink alone they
-// stood near the one taken, and the answer did not stand out (the card gallery, 2026-12-12)
-const PICK_LEFT = { "&.Mui-disabled": { color: FAINT, borderColor: BORDER, bgcolor: "transparent", opacity: 0.6 } };
-const PICK_TOOK = { "&.Mui-disabled": { color: INK, borderColor: "var(--tq-border-strong, #cfc8bd)", bgcolor: "var(--tq-tint-slate, #e4e9ee)" },
-  "& [data-tq-pick-took]": { color: "var(--tq-ok, #3d7a4f)", fontWeight: 600 } };
+// ...EACH CHOICE A 56px ROW (C, Bold; docs/card-design-d): the card's ground under it, the one picked filled dark with its ✓, the others stepping
+// back once it is settled - every row where it stood (the owner, 2026-12-04: "keep the options that were there just gray them out"). ticket.css .tq-pick
 export const Picks = ({ label, choices, value, onPick, disabled = false, attr }) => (
-  <Box component="ol" role="group" aria-label={label} data-tq-picks-rows="" sx={{ listStyle: "none", m: 0, p: 0, mb: 0.5, display: "flex", flexDirection: "column", gap: 1 }}>
-    {choices.map((c, i) => { const on = c.on ?? value === c.value;
+  <Box component="ol" role="group" aria-label={label} data-tq-picks-rows="" sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexDirection: "column", gap: 1.25 }}>
+    {choices.map((c) => { const on = c.on ?? value === c.value;
       return <Box component="li" key={String(c.value)} sx={{ m: 0 }}>
-        <Button size="small" disableElevation fullWidth variant="outlined" aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
-          onClick={() => onPick(c.value)} sx={{ ...PICK_ROW, ...(disabled ? on ? PICK_TOOK : PICK_LEFT : on ? PICK_ON : PICK_OPEN) }}>
-          <Box component="span" aria-hidden="true" data-tq-pick-n="" sx={{ minWidth: "1.6em", flexShrink: 0, fontVariantNumeric: "tabular-nums", opacity: 0.75 }}>{i + 1}.</Box>
+        <Button disableElevation disableRipple fullWidth variant="text" className="tq-pick" aria-pressed={on} disabled={disabled} {...{ [attr]: String(c.value) }}
+          onClick={() => onPick(c.value)} sx={FOCUS_RING}>
           <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{c.label}</Box>
-          {on && <Box component="span" data-tq-pick-took="" aria-label="picked" sx={{ ml: "auto", pl: 0.75, flexShrink: 0 }}>✓</Box>}</Button></Box>; })}
+          {on && <Box component="span" data-tq-pick-took="" aria-label="picked">✓</Box>}</Button></Box>; })}
   </Box>);
 
 // ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, and a pick where it gave choices - pressed again it is let go. One with no
@@ -384,6 +452,8 @@ export const Ask = ({ f }) => {
       {/* ...UNANSWERED, SAID ON ITS QUESTION'S LINE, never a row of its own (the card gallery's size check, 2026-12-12: while a pick was pressed the
           card read its answer back a beat later, and "No answer" stood as a row for that beat - the card grew 22 px and shrank again) */}
       {!f.editable && !f.said && !f.value && choices.length > 0 && <Typography component="span" data-tq-ask-answer="" sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1 }}>No answer</Typography>}</Typography>
+    {/* ...THE AGENT'S LEAN UNDER ITS ONE QUESTION (C, Bold): what it found, what it would pick - quieter than the question */}
+    {f.lean && <Typography data-tq-card-why="" data-tq-ask-lean="" sx={{ mt: -0.75, mb: 2, overflowWrap: "anywhere" }}>{f.lean}</Typography>}
     {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,
         the one he picked marked; his own words under their choice; a question with no choices, his answer */}
     {!f.editable ? <>
@@ -435,8 +505,27 @@ const Facts = ({ f }) => { const [whole, setWhole] = useState(false), long = f.r
 // picture height, drawn 384 px wide in a 588 px box - a 204 px empty band beside it): one height from its first frame (--v-body, so the card
 // never grows as it loads), its width its own ratio of that, never past the card - the box is the picture, never a frame round it
 export const CARD_MEDIA = { display: "block", height: "var(--v-body)", width: "auto", maxWidth: "100%", aspectRatio: "auto 1.91 / 1", objectFit: "contain", mt: 0.75, borderRadius: "8px" };
-function Field({ f, onView }) {
+// ...A FACT IN A TICKET'S STUB: its label over its value - his to change where it is (a line, a pick), read where it is not
+function StubField({ f }) {
   const [open, setOpen] = useState(false);
+  if (f.type === "to") return <ToRow stacked to={f.value} disabled={!f.editable} needs={!!f.needs} who={f.who || ""} onSave={f.onSave} trail={f.trail} />;
+  if (f.type === "people") return <CcRow stacked cc={f.value} setCc={f.onChange} channel="email" label={f.label === "BCC" ? "Bcc" : f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} disabled={!f.editable} />;
+  const shut = f.type === "read" && folds(f.value) && !open;
+  return <Box className="tq-tk-fact" data-tq-field-row={f.key}><StubLabel>{f.label}</StubLabel>
+    {f.type === "choice" ? <Choice f={f} />
+      : f.type === "line" && f.editable ? <OneLine f={f} data-tq-act-line={f.key} placeholder={f.placeholder || (f.optional ? "none" : f.label)}
+        sx={{ ...FOCUS_RING, borderBottom: "1px dashed var(--tk-mail-edge)", color: "var(--tk-ink)", py: 0.25, "&:focus": { borderBottomColor: "var(--tq-link, #55697a)" } }} />
+      : <Box component="span" className="tq-tk-val" {...(f.type === "line" ? { "data-tq-act-line-read": f.key } : { "data-tq-field": f.key })} {...(shut ? { "data-tq-folded": "" } : {})}
+        sx={{ ...(f.over ? { color: DIM } : {}), ...(shut ? FOLDED : {}) }}>{String(f.value ?? "") || <Box component="span" sx={{ fontWeight: 400, color: FAINT }}>{f.placeholder || (f.optional ? "none" : "\u200b")}</Box>}</Box>}
+    {f.note && <span className="tq-tk-note">{f.note}</span>}
+    {f.type === "read" && folds(f.value) && <FoldPress open={open} set={setOpen} />}</Box>;
+}
+function Field({ f, onView, stub = false, title = false }) {
+  const [open, setOpen] = useState(false);
+  if (stub) return <StubField f={f} />;
+  // ...a ticket's subject is its title: the display face, his to change in place (docs/card-design-d)
+  if (title) return f.editable ? <OneLine f={{ ...f, label: "Subject" }} data-tq-act-line={f.key} data-tq-subject="" placeholder={f.placeholder || "(no subject)"} sx={{ ...FOCUS_RING, width: "100%", py: 0.25 }} />
+    : <Box data-tq-act-line-read={f.key} sx={{ display: "block", py: 0.25, borderBottom: "1px solid transparent", ...(f.over ? { color: DIM } : {}) }}>{String(f.value ?? "") || <Box component="span" sx={{ color: FAINT }}>{f.placeholder || "(no subject)"}</Box>}</Box>;
   if (f.type === "change") return <Change f={f} />;
   if (f.type === "ask") return <Ask f={f} />;
   if (f.type === "picks") return <Box data-tq-picks={f.key} sx={{ mb: 0.75 }}><Picks label={f.label} choices={f.choices} value={f.value} onPick={f.onChange}

@@ -252,12 +252,15 @@ function Answer({ id, asked, options, pickOf = (o) => ({ value: o }), one }) {
   return <div className="tq-view-answer" data-tq-view-answer={id}>
     {/* ...a choice's options one a row, numbered, as every card's choices are (Artifact Picks; the owner, 2026-11-30: "layout options 1. 2. 3 in
         row after row") - a view's own buttons stay a row of buttons */}
-    <div className="tq-view-buttons" {...(one ? {} : { "data-tq-picks-rows": "", style: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 8 } })}>
-      {options.map((o, i) => <Button key={o} size="small" variant={mine(o) ? "contained" : "outlined"} disableElevation fullWidth={!one}
+    <div className="tq-view-buttons" {...(one ? {} : { "data-tq-picks-rows": "", style: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 10 } })}>
+      {/* ...a choice's options are C's question rows (docs/card-design-d: "a view's choice uses C's question rows" - Artifact Picks, .tq-pick) */}
+      {options.map((o) => one ? <Button key={o} size="small" variant={mine(o) ? "contained" : "outlined"} disableElevation
       className="tq-view-button" data-tq-view-pick={o} disabled={!answer || picked != null || !!going} aria-pressed={mine(o)}
       title={!answer ? "Answer in the chat - this view is not on a task" : undefined} startIcon={mine(o) ? <PickedIcon /> : undefined}
-      sx={one ? undefined : { justifyContent: "flex-start", textAlign: "left", textTransform: "none" }}
-      onClick={() => press(o)}>{one ? o : <><span aria-hidden="true" style={{ minWidth: "1.6em", opacity: 0.75 }}>{i + 1}.</span>{o}</>}</Button>)}</div>
+      onClick={() => press(o)}>{o}</Button>
+        : <Button key={o} variant="text" disableElevation disableRipple fullWidth className="tq-view-button tq-pick" data-tq-view-pick={o} disabled={!answer || picked != null || !!going}
+      aria-pressed={mine(o)} title={!answer ? "Answer in the chat - this view is not on a task" : undefined} onClick={() => press(o)}>
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{o}</span>{mine(o) && <span data-tq-pick-took="" aria-label="picked">✓</span>}</Button>)}</div>
     {/* ...ITS LINE IS THERE FROM THE FIRST FRAME (the owner, 2026-12-03: nothing drawn changes size): his pick, or why it did not go, said in it
         - drawn again, his pick read back a beat later fills the line it held, never one that grows under the buttons */}
     {/* ...and while it waits that line says what a pick does - held unseen, it stood as 44 px of nothing under the options (the design judge, 2026-12-11) */}
@@ -335,7 +338,8 @@ export default function ViewSpec({ spec, taskId, was = null, booked = null }) {
     } : null }), [state, picks, was, booked, answering, taskId, spec?.id]);
   if (!spec) return null;
   return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" className="tq-dash tq-view" data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
-    {spec.title && <h3 className="tq-view-title">{spec.title}</h3>}
+    {/* ...A TICKET'S BAND OVER IT (docs/card-design-d): its kind in small caps, its title in the display face - its blocks the card's whole width */}
+    <header className="tq-tk-headband" data-tq-stub=""><b data-tq-kind="">View</b>{spec.title && <h3 className="tq-view-title">{spec.title}</h3>}</header>
     <Node els={spec.elements} id={spec.root} />
   </Artifact></ViewCtx.Provider></Guard>;
 }

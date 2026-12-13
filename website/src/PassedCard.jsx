@@ -6,7 +6,7 @@
 import React from "react";
 import { Box, Button, Typography } from "@mui/material";
 import { outcomeOf, proposalPresentation, heldLead, proposalFrom, receiptOf } from "./reviewProposal.js";
-import Artifact, { Ask } from "./Artifact.jsx";
+import { Ask, Result, stampFor, Ticket, wordOf } from "./Artifact.jsx";
 import { answersOf, askFields, byLine } from "./questionsCard.js";
 import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
@@ -75,18 +75,17 @@ export default function PassedCard({ reviews }) {
   const p = proposalPresentation(r), title = p?.lead || p?.title || heldLead(proposalFrom(r) || {}).lead;
   // ...and what its press did, in the act's own word and one line (reviewProposal.outcomeOf - the one every pressed card reads)
   const o = outcomeOf(r);
+  // ...A TICKET (docs/card-design-d): its title, what he answered; its stub stamped with what came of it, its pressed button the result
   return (
-    <Artifact data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} className="tq-card-pad">
-      <Typography className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>
-        {rs.length > 1 ? `${title} - ${rs.length} steps` : title}</Typography>
-      {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}
-      {o.mark === "approved" && <Box sx={{ mt: 0.75 }}>{askFields(proposalFrom(r), answersOf(receiptOf(r)), null, byLine(receiptOf(r))).map((f) => <Ask key={f.key} f={f} />)}</Box>}
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: "wrap" }}>
+    <Ticket data-tq-passed={r.ReviewId || ""} data-tq-act-state={o.mark} word={p?.kind === "questions" ? "Question" : p?.kind === "closeout" ? "Close out" : "Action"}
+      stamp={stampFor(o.mark, wordOf({ label: byLine(receiptOf(r)) ? "Answered" : o.label }))} title={rs.length > 1 ? `${title} - ${rs.length} steps` : title}
+      bar={<Box className="tq-tk-bar"><Box className="tq-tk-row">
+        <Typography role="status" data-tq-passed-line="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={o.line || undefined}>{o.line}
+          {o.url && <>{o.line ? " · " : ""}<a href={safeHref(o.url)} target="_blank" rel="noreferrer">{o.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
         {/* ...a questions card his line answered: the same one mark, never a ✓ on each question */}
-        <PressedButton pressed={o.mark} label={byLine(receiptOf(r)) ? "✓ Answered" : o.label} />
-        {!!(o.line || o.url) && <Typography role="status" data-tq-passed-line="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{o.line}
-          {o.url && <>{o.line ? " · " : ""}<a href={safeHref(o.url)} target="_blank" rel="noreferrer">{o.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>}
-      </Box>
-    </Artifact>
+        <Result a={{ mark: o.mark, label: byLine(receiptOf(r)) ? "✓ Answered" : o.label }} /></Box></Box>}>
+      {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}
+      {o.mark === "approved" && askFields(proposalFrom(r), answersOf(receiptOf(r)), null, byLine(receiptOf(r))).map((f) => <Ask key={f.key} f={f} />)}
+    </Ticket>
   );
 }

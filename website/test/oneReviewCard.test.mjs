@@ -41,12 +41,12 @@ const press = (html) => [...html.matchAll(/<button[^>]*data-tq-press="[^"]*"[^>]
 
 // A CARD'S VERSIONS ARE VISIBLE CHOICES (the owner, 2026-11-29: "show them as visible choices the same as any card where there are choices"):
 // walk 28 J3/J6 hid them behind a "Your words ▾" menu - and read "Your words" on a version he never touched, its box signed and the version not
-test("a card's versions are a button each, one a row numbered as a question's choices are, the one in the box lit", async () => {
+test("a card's versions are a button each, one a row as a question's choices are (C's rows), the one in the box lit", async () => {
   const { card } = await P, vs = [{ label: "Tuesday", text: "Hi Paula,\n\nTuesday 8-10 works." }, { label: "Thursday", text: "Hi Paula,\n\nThursday 1-3 works." }];
   const html = card(reply({ DraftText: vs[0].text, Versions: JSON.stringify(vs), Signature: "Alex Doyle" }));
   const picks = html.split("<button").slice(1).filter((b) => /data-tq-pick-choice=/.test(b))
-    .map((b) => [b.match(/data-tq-pick-n=""[^>]*>(\d+)\./)?.[1], b.match(/data-tq-pick-n=""[^>]*>\d+\.<\/span>(?:<style[^<]*<\/style>)?<span[^>]*>([^<]*)</)?.[1], b.match(/aria-pressed="(true|false)"/)?.[1]]);
-  assert.deepEqual(picks, [["1", "Tuesday", "true"], ["2", "Thursday", "false"]]);
+    .map((b) => [/class="[^"]*\btq-pick\b/.test(b) ? "row" : "", b.replace(/<style[^<]*<\/style>/g, "").match(/<span[^>]*>([^<]*)<\/span>/)?.[1], b.match(/aria-pressed="(true|false)"/)?.[1]]);
+  assert.deepEqual(picks, [["row", "Tuesday", "true"], ["row", "Thursday", "false"]]);
   assert.match(html, /data-tq-picks-rows=""/, "one a row (the owner, 2026-11-30: \"layout options 1. 2. 3 in row after row\")");
   assert.doesNotMatch(html, /data-tq-act-choice="version"|Your words/, "no menu of versions, no 'Your words' on words he never touched");
 });
@@ -238,12 +238,13 @@ test("a sent email keeps Change, Cc and Bcc greyed, and its files' row the heigh
   const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
   // ...its Cc row the same row it waited in, its Add greyed - never redrawn as a line of words
-  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>Cc<\/p>[\s\S]*?(Add another)/)?.[1];
+  // ...(docs/card-design-d: on the ticket's stub, its label over its people, its Add at the label's end)
+  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>Cc<\/span>[\s\S]*?>(Add)</)?.[1];
   const ccWent = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(cc) }));
-  assert.equal(ccOf(card(reply({ Deliver: JSON.stringify(cc) }))), "Add another"); assert.equal(ccOf(ccWent), "Add another");
-  assert.match(ccWent, /aria-disabled="true"[^>]*>Add another/);
+  assert.equal(ccOf(card(reply({ Deliver: JSON.stringify(cc) }))), "Add"); assert.equal(ccOf(ccWent), "Add");
+  assert.match(ccWent, /aria-disabled="true"[^>]*>Add</);
   for (const a of ["data-tq-to-change", "data-tq-add-bcc"]) assert.match(ccWent, new RegExp(`${a}="[^"]*"`), a);
-  for (const a of ["data-tq-to-change", "data-tq-add-cc", "data-tq-add-bcc"]) assert.match(went, new RegExp(`<p[^>]*aria-disabled="true"[^>]*${a}="[^"]*"|<p[^>]*${a}="[^"]*"[^>]*aria-disabled="true"`), a);
+  for (const a of ["data-tq-to-change", "data-tq-add-cc", "data-tq-add-bcc"]) assert.match(went, new RegExp(`<(p|span)[^>]*aria-disabled="true"[^>]*${a}="[^"]*"|<(p|span)[^>]*${a}="[^"]*"[^>]*aria-disabled="true"`), a);
   assert.doesNotMatch(went, /data-tq-(to-change|add-cc|add-bcc)="[^"]*"[^>]*tabindex="0"/, "greyed: not a stop for Tab");
   const tall = [...went.matchAll(/\.(css-[\w-]+)\{[^}]*min-height:28px/g)].map((m) => m[1]), files = went.slice(went.indexOf("data-tq-reply-files"));
   assert.ok(tall.some((c) => files.includes(`${c}"`)), "the files' row holds the Attach's height");

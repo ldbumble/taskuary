@@ -69,7 +69,7 @@ test("drawn by the one review card: every question on it, a pick per choice, no 
   assert.deepEqual([...html.matchAll(/data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Home, Menu, Contact", "One page", "Warm", "Plain"]);
   assert.doesNotMatch(html, /data-tq-ask-line=|<input|<textarea/, "no answer line: his answer is his line in the chat");
   assert.doesNotMatch(html, /data-tq-press="approve"/, "a question with no choices on it: the box answers the card, no Send of its own");
-  assert.match(html, /answer in the box below/);
+  assert.match(html, /answer in the message box below/);
   assert.match(html, /data-tq-press="reject"[^>]*>Dismiss</, "his no, as on every action card");
   assert.doesNotMatch(html, /&quot;action&quot;|data-tq-draft-box=""(?![^>]*display:none)/, "its JSON is never a box of words");
   const free = waiting(rv({ DraftText: JSON.stringify({ action: "questions", questions: [{ question: "Which vendors go in the summary?" }] }) }));
@@ -155,14 +155,16 @@ test("a choice for his own words opens his box: his words are the answer, with i
   assert.deepEqual(answersFor(Q, [" Change something first - the wage spread "]), ["Change something first - the wage spread"]);
 });
 
-test("its choices are one a row, numbered 1. 2. 3., full width - never wrapped chips; its own-words choice is the last row", async () => {
-  // ...the owner, 2026-11-30: "you should layout options 1. 2. 3 in row after row instead of haphazardly"
+test("its choices are one a row, full width - never wrapped chips; its own-words choice is the last row", async () => {
+  // ...the owner, 2026-11-30: "you should layout options 1. 2. 3 in row after row instead of haphazardly" - and 2026-12-12, C's 56px rows for a
+  // question ("C for questions is the best though.."): a row each, in order, no numbers drawn
   const { waiting } = await page();
   const Q = { action: "questions", questions: [{ question: "Which pages?", choices: ["Home, Menu, Contact", "One page"], other: "Something else" },
     { question: "What tone?", choices: ["Warm", "Plain"] }] };
   const html = waiting(rv({ DraftText: JSON.stringify(Q) }));
   assert.equal((html.match(/data-tq-picks-rows=/g) || []).length, 2, "one list of rows a question");
-  assert.deepEqual([...html.matchAll(/data-tq-pick-n="">(\d+)\./g)].map((m) => m[1]), ["1", "2", "3", "1", "2"], "numbered in each question's own list");
+  assert.deepEqual([...html.matchAll(/class="[^"]*\btq-pick\b[^"]*"[^>]*data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]),
+    ["Home, Menu, Contact", "One page", "tq:own-words", "Warm", "Plain"], "a row each, in each question's own list");
   assert.match(html, /data-tq-ask-choice="tq:own-words"[^>]*>.*?Something else/s, "its own-words choice, the last row");
   assert.doesNotMatch(html, /data-tq-ask-own=/, "its box opens only once it is picked");
 });

@@ -11,13 +11,14 @@ import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
-import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
+import { actionFor, asLeft, boxWords, cardOf, changed, choiceOf, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, isOpen, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard, HANDING } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
 import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
-import { timeAgo, cleanText, splitQuoted } from "./ui.jsx";
+import { ChannelIcon, timeAgo, cleanText, splitQuoted } from "./ui.jsx";
+import { hasLogo } from "./logos.jsx";
 import { usePromptImages } from "./promptImages.jsx";
 import { deliveryBcc, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
 import { cardLook, endPress, hearMarks, markOf, pressMark, sentMark, sentSaid, sentTitle, WENT } from "./sentLine.js";
@@ -608,9 +609,11 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
     ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "q", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
-    <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
+    <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"}
+      word={proposal ? post ? "Post" : ACT_WORD[proposalFrom(r)?.action] || "" : ""} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" data-tq-review={r.ReviewId} {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}
-      label={proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after} settled={shut} aside={aside}
+      // ...a question card is C's (docs/card-design-d): its chip says what it is - a title only where its agent named the card, no count line under it
+      label={proposal?.kind === "questions" ? String(proposalFrom(r)?.title || "").trim() || null : proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after} settled={shut} aside={aside}
       barRef={setMoves}
       tail={!shut && <>{foldMore()}
         {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit - in the secondary ink, as a note
@@ -621,7 +624,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
-          : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
+          : proposal?.kind === "questions" ? null : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
             {proposal.page ? <PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} /> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
@@ -659,6 +662,10 @@ export const saysPlace = (title, place) => { const t = String(title || "").trim(
 
 const upFirst = (x) => (x ? String(x)[0].toUpperCase() + String(x).slice(1) : "");
 
+// ...WHAT A PROPOSAL IS, IN ONE WORD, ON ITS TICKET'S STUB (docs/card-design-d): its act, as the card's kind says it
+const ACT_WORD = { run_tool: "Step", add_signature: "Signature", page_step: "Your step", browser_act: "Browser", shell_act: "Command", desktop_act: "Desktop",
+  comment_issue: "Comment", open_pr: "Pull request", break_out: "New task", save_routine: "Routine", repair_workflow: "Routine", change_setup: "Setup",
+  settings: "Setting", close_item: "Close", merge_pr: "Merge" };
 // A REPLY THAT WENT, AS A RECORD IN ITS TURN (TaskPage sentHere): the same card, its words as they went and the press it took
 export function SentReview(p) {
   return <ReviewCard id={p.id || ""} kind="reply" state="sent" data-tq-sent-here={p.id || ""} label={sentTitle(p)}
@@ -869,7 +876,14 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   return (<MovedPast on={past}>
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
-      face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
+      label={post ? postHead(row) : headOf(act, shown) || act.title} word={post ? "Post" : act.title} undone={act.undone}
+      // ...A POST AS ITS NETWORK WILL SHOW IT (docs/card-design-d): on its stub where, as whom, what rides with it; on the right its face, its
+      // name, when and who sees it, then the words and the picture
+      facts={post ? [{ label: "On", node: <span className="tq-tk-val tq-tk-on">{hasLogo(act.card) ? <ChannelIcon channel={act.card} sx={{ fontSize: 18 }} />
+        : <i className="tq-tk-face" aria-hidden="true">{String(row?.network || "?")[0]}</i>}{row?.network}</span> },
+        { label: "As", value: row?.as || `Your ${row?.network || ""} account`.replace("  ", " ") }, ...(pic ? [{ label: "With", last: true, value: `1 ${pic.preview === "video" ? "video" : "image"} · ${pic.name}` }] : [])] : null}
+      poster={post ? { face: faceOf(row), name: row?.as || `Your ${row?.network || ""} account`.replace("  ", " "),
+        line: [...fields.filter((f) => f.type === "choice")].sort((a, b) => (b.key === "publish") - (a.key === "publish")).map((f) => choiceOf(f, f.value)?.label).filter(Boolean).join(" · ") || "Now" } : null}
       fields={fields} press={stepRow || pressRow} connect={past || gone || row?.connect ? null : fix} after={after} aside={aside} failed={failed || (stepRow && err) || ""} onView={setViewing}
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}

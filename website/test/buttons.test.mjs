@@ -92,6 +92,8 @@ const NOT_BUTTONS = {
   "ReportsView.jsx": ["Continue"],
   // a pull request close-out's other answer - close it unmerged - not an invite's Decline (2026-10-20, when decline_invite came)
   "reviewProposal.js": ["Decline"],
+  // ...the word a ticket's stub names its kind by (docs/card-design-d) - what the card is, not a press on it
+  "Artifact.jsx": ["Reply"], "ReviewDecision.jsx": ["New task"],
 };
 test("no page file types a button's label: every one is read from buttons.js", () => {
   const hits = [];

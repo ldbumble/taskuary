@@ -43,7 +43,7 @@ test("a task's landing card reads once as it opens, never again for each line it
     + "DialogContent = C('DialogContent'), IconButton = C('IconButton'), Typography = C('Typography');";
   const stub = { "react": "export const { useState, useRef, useEffect } = globalThis.__R; export default globalThis.__R;",
     "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;", "@mui/material": mui, "@mui/icons-material/Close": "export default 'Close';",
-    "./api": "export default { get: (...a) => globalThis.__landApi.get(...a), post: (...a) => globalThis.__landApi.post(...a) };", "./DiffView.jsx": "export default 'DiffView';", "./Artifact.jsx": "export default 'Artifact';",
+    "./api": "export default { get: (...a) => globalThis.__landApi.get(...a), post: (...a) => globalThis.__landApi.post(...a) };", "./DiffView.jsx": "export default 'DiffView';", "./Artifact.jsx": "export default 'Artifact'; export const Result = 'Result', Ticket = 'Ticket'; export const stampFor = () => null, wordOf = () => '';",
     "./PassedCard.jsx": "export const KeptPresses = 'K', MovedPast = 'M', PressedButton = 'P';", "./theme.jsx": "export const ALERT_INK = '', BORDER = '', DIM = '', FAINT = '', INK = '', mono = {};" };
   const out = await build({ entryPoints: [fileURLToPath(new URL("../src/LandingCard.jsx", import.meta.url))], bundle: true, write: false, format: "esm",
     jsx: "automatic", logLevel: "silent", plugins: [{ name: "stubs", setup(b) {

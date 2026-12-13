@@ -1427,7 +1427,22 @@ export const ContactPicker = ({ value, onChange, onPick, placeholder = "name or 
 // on a line): after its "@" and before each dot of its domain - mid-word only where even its domain is wider than the card
 const breakable = (s) => String(s).split(/(@[^\s,>]*)/).map((p, i) => (p.startsWith("@")
   ? <React.Fragment key={i}>@<wbr />{p.slice(1).split(".").map((d, j) => <React.Fragment key={j}>{j ? <><wbr />.</> : null}{d}</React.Fragment>)}</React.Fragment> : p));
-export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
+// ...ONE PERSON A LINE (docs/card-design-d: a ticket's stub): "Name <address>" read as its name over its address - an address alone named as
+// the address book names it - every one whole, never cut. `tail`: a press beside the person (Remove)
+export const personsOf = (to, book = []) => String(to || "").split(/,(?![^<]*>)/).map((s) => s.trim()).filter(Boolean).map((s) => {
+  const m = s.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/), addr = (m ? m[2] : s).trim();
+  const name = (m && m[1].trim()) || book.find((x) => String(x.Email || "").toLowerCase() === addr.toLowerCase())?.Name || "";
+  return { name: name && name.toLowerCase() !== addr.toLowerCase() ? name : "", addr }; });
+export const Person = ({ p, dim = false, tail = null }) => <Box data-tq-person-line="" className="tq-tk-person">
+  {p.name && <span className="tq-tk-name" style={dim ? { color: DIM } : undefined}>{p.name}{!p.addr ? tail : null}</span>}
+  {p.addr && <span className={p.name ? "tq-tk-addr" : "tq-tk-name"} style={dim && !p.name ? { color: DIM } : undefined}>{atBreak(p.addr)}{tail}</span>}</Box>;
+// ...in the stub's narrow column an address breaks after its "@" only - its domain whole on the next line
+const atBreak = (a) => String(a).split(/(?<=@)/).map((x, i) => <React.Fragment key={i}>{i ? <wbr /> : null}{x}</React.Fragment>);
+// ...a stub's label over its value, and the small presses of its row at the label's far end (Change, Add, Cc)
+export const StubLabel = ({ children, end = null }) => <Box className="tq-tk-label-row"><span className="tq-tk-label">{children}</span>{end}</Box>;
+const STUB_LINK = (disabled) => ({ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", display: "inline-block",
+  ...(disabled ? { color: FAINT, cursor: "default" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) });
+export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked = false, trail = null }) => {
   const [open, setOpen] = useState(needs && !disabled);
   useEffect(() => { if (needs && !disabled) setOpen(true); }, [needs, disabled]);
   const [text, setText] = useState("");
@@ -1439,6 +1454,21 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
     try { await onSave(v); setText(""); setErr(""); setOpen(false); }
     catch (e) { setErr(e?.response?.data?.detail || "could not change who it goes to"); }
   };
+  // ...IN A TICKET'S STUB (docs/card-design-d): its label over its people, one a line - Change and the Cc / Bcc adds at the label's end, greyed
+  // in place once it went, so the stub keeps its size
+  if (stacked) return (
+    <Box data-tq-to-line="" className="tq-tk-fact">
+      <StubLabel end={<Box sx={{ display: "flex", gap: 1, alignItems: "baseline" }}>{trail}{!needs && !open && <Typography component="span"
+        {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change sx={STUB_LINK(disabled)}>Change</Typography>}</Box>}>To</StubLabel>
+      {open ? <ContactPicker people={people} value={text} onChange={setText} onPick={save} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(text); } if (e.key === "Escape") { setOpen(false); setErr(""); } }} />
+        : needs ? <Typography {...(disabled ? {} : pressable(() => { setText(""); setOpen(true); }))} data-tq-to-change
+          sx={{ ...FOCUS_RING, fontSize: 13, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
+        : to ? personsOf(to, people).map((p) => <Person key={p.addr || p.name} p={p} dim={disabled} />) : <span className="tq-tk-name">nobody yet</span>}
+      {!!err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
+      {needs && !err && open && <Typography variant="caption" data-tq-to-needed="" sx={{ color: "var(--tq-warning, #6b4a1f)" }}>
+        needs an email address - {who ? `none found for ${who}` : "none found"}; Send waits for one</Typography>}
+    </Box>);
   return (
     // ...ITS ADDRESSES WHOLE, CHANGE BESIDE THEM (the design judge, 2026-12-11: at phone width Change fell to a line of its own under the address;
     // cut with "…", a second recipient was hidden - an email card never hides who it goes to): the addresses wrap in their own column
@@ -1473,7 +1503,7 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
 
 // ...ONE ROW FOR CC AND BCC (the owner, 2026-11-08: "share code as much as possible with to/cc/bcc"): `label` names it, BCC the same row
 // ...`disabled`: once it went - the same row, its people and its presses greyed (a settled card keeps every option: drawn another way, it moved the card)
-export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false, onClose, disabled = false }) => {
+export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false, onClose, disabled = false, stacked = false }) => {
   // `autoOpen`: opened from the To line's Cc / Bcc, its box ready; `onClose`: left empty, the row folds back to that link
   const [open, setOpen] = useState(!!autoOpen);
   const [text, setText] = useState("");
@@ -1487,6 +1517,19 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
     setCc([...(cc || []).filter((x) => x.toLowerCase() !== v.toLowerCase()), v]);
     setText(""); setErr(""); setOpen(false);
   };
+  const drop = (a) => { const left = (cc || []).filter((x) => x !== a); setCc(left); if (!left.length && !open) onClose?.(); };
+  // ...IN A TICKET'S STUB: one person a line, each its own Remove beside it, Add at the label's end
+  if (stacked) return (
+    <Box data-tq-cc-row={name} className="tq-tk-fact">
+      <StubLabel end={!open && <Typography component="span" {...(disabled ? { "aria-disabled": "true" } : pressable(() => setOpen(true)))} sx={STUB_LINK(disabled)}>
+        {(cc || []).length ? "Add" : `Add ${name}`}</Typography>}>{name}</StubLabel>
+      {personsOf((cc || []).join(", "), people).map((p) => <Person key={p.addr} p={p} dim={disabled} tail={disabled ? null : <Box component="button" type="button" aria-label={`Remove ${p.addr} from ${name}`}
+        onClick={() => drop(p.addr)} sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, ml: 0.75, fontFamily: "inherit",
+          "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>} />)}
+      {open && !disabled && <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); } if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />}
+      {!!err && open && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
+    </Box>);
   return (
     // ...ITS PEOPLE AND ITS ADD WRAP IN THEIR OWN COLUMN, the label's beside them (the design judge, 2026-12-12: at phone width "Add another" fell
     // to the card's left edge, under the label)

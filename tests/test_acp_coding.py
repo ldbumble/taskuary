@@ -905,8 +905,9 @@ def test_an_agents_last_words_are_its_summary_and_its_turn_ends_itself(world, mo
     assert said() == [SUMMARY], said()                                                # its words, whole, once
     assert ('said', SUMMARY) in t.history and SUMMARY in t.transcript_text()
     chatlog.flush(s, tid)
-    steps = [json.loads(r['Body']) for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step' ORDER BY Id", (tid,))]
-    assert [b['text'] for b in steps if b.get('k') == 'said'] == [SUMMARY] and any(b.get('k') == 'tool' for b in steps), steps
+    steps = lambda: [json.loads(r['Body']) for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step' ORDER BY Id", (tid,))]
+    drawn = lambda: [b['text'] for b in steps() if b.get('k') == 'said'] == [SUMMARY] and any(b.get('k') == 'tool' for b in steps())
+    assert until(drawn), steps()                                                  # ...the chat's rest is written by its one worker (chatlog.rest)
     assert taskstate.last_word(s, tid, t.sid) == 'turn_end'                       # ended by its agent, never stopped
     assert terminal.SAVED not in str(s.get_task(tid).get('Tags') or '') and s.get_task(tid)['Status'] not in ('done', 'dropped')
     assert taskstate.task_state(s, tid=tid).key == 'agentdone'

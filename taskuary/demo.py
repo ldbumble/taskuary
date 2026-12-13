@@ -98,6 +98,7 @@ ALLOWED_WRITES = (
     # (arrive) - the demo's database, the demo's canned brain, nothing real behind either (funnel.py, concierge.py, welcome.py)
     r'^/api/(funnel/settle|concierge/(open|next|say|act|stream|ai|setup|arrive|line)|assistant/dock(/new)?)$',
     r'^/api/walk/(start|next|back|open|leave)$',     # the walk's own moves (railwalk): the demo's rail, the demo's closes (LOCAL_OPS)
+    r'^/api/owed/\d+/not-owed$',                       # Not owed on the opening page: a row of the demo's own ledger closed, nothing sent
     # THE CARD'S OWN BUTTONS (U8, 2026-10-17): Mark done, Remind me and a draft were all refused, with "Report this bug" under
     # them - the demo could not show its own walk. A proposal is a row in the demo's database; running one is gated by its
     # KIND below (LOCAL_OPS), since the path cannot tell Mark done from Send. Remind me and a draft write nothing outside either.
@@ -832,16 +833,18 @@ def seed(store) -> int:
         said = dict(channel=channel, subject=subject, body=body, from_name=name,
                     from_email=email if channel == 'email' else None, sent_at=f.ago(hours=hours),
                     conversation_id=conv, source_name=source)
+        # ...with triage's reading kept on its route, as triage keeps it: a person's ask is then owed an answer (owed.asked)
+        read = lambda intent: {'intent': intent, 'why': why, 'title': subject, 'sender_class': 'person'}
         if verdict == 'task':
             tid = f.task(title=subject, status='open', kind='general', source=channel)
             mid = f.message(task_id=tid, status='routed', **said)
-            f.route(mid, tid, 'create', why)
+            store.add_route(mid, tid, 'create', None, why, [], 'triage', verdict=read('task'))
         elif verdict == 'reply':
             # a reply-only ask is a reply waiting for a yes, as triage makes it - filed with no task it
             # read as an fyi: "Invoice 46 days past due. Please advise." with nothing to do about it
             tid = f.task(title=subject, status='open', kind='reply', source=channel)
             mid = f.message(task_id=tid, status='routed', **said)
-            f.route(mid, tid, 'create', why)
+            store.add_route(mid, tid, 'create', None, why, [], 'triage', verdict=read('reply_only'))
             f.review(tid, mid, draft=DRAFTS.get(body) or DRAFTS[subject])
         else:
             mid = f.message(status='filed', **said)
@@ -1047,8 +1050,22 @@ def seed(store) -> int:
     from . import origin, senders
     for r in store._rows("SELECT DISTINCT TaskId FROM review WHERE Status='pending' AND TaskId IS NOT NULL"):
         if origin.hold(store, r['TaskId']): senders.vouch(store, store.list_messages(r['TaskId']))
+    seed_promise(store, f)
     logger.info(f'demo: seeded {made} items of invented work')
     return made
+
+
+def seed_promise(store, f) -> None:
+    """What she told the vendor the day before - "I'll get back to you tomorrow" - read as a promise due today (sentjudge's reading, kept by its
+    one road): owed on the invoice's task, on the opening page beside the vendor's ask. Last, so no message the walks know by its id moves."""
+    name, email = PEOPLE[2]
+    t = next((t for t in store.list_tasks() if str(t.get('Title') or '').startswith('Invoice 88213')), None)
+    if not t: return
+    conv = f'email:{email}'
+    told = f.message(status='context', direction='out', channel='email', subject='Re: Invoice 88213 - past due', from_name=OWNER,
+                     from_email=OWNER_EMAIL, body="Checking with AP - I'll get back to you tomorrow with a payment date.", sent_at=f.ago(hours=30),
+                     conversation_id=conv, RecipientsJson=json.dumps({'to': [email]}))
+    store.put_sent_verdict(told, conv, False, True, 'get back with a payment date', datetime.now().strftime('%Y-%m-%d'), 'demo')
 
 
 # ── a day of the general agent's work, finished (the owner, 2026-11-05: "make the general agent fake data showing results like LinkedIn

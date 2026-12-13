@@ -458,8 +458,20 @@ Neither moves a row. A priority you set by hand stays yours: triage never raises
 
 **+ New → Set a goal** asks three things: what done looks like, by when, who is involved. Plan it and the AI proposes the
 steps; Track it and you type them. Each step is a box on the goal; **Start** on a box makes it a task of its own (the
-goal's child), and when that task closes the box ticks itself. A promise you made in your own mail ("I'll send it
-Friday") is a goal's smaller cousin: it becomes a task on you with its day, so the Advisor stops raising it as a line.
+goal's child), and when that task closes the box ticks itself.
+
+### What is owed
+
+Taskuary keeps one list of what is owed, by plain code: a person's ask, as triage read it arriving (a system, a mailing list
+or a no-reply address opens nothing); a promise you made in your own mail ("I'll send it Friday"), read once; and a promise a
+card's letter made as it went ("it's pending deployment - I'll confirm once it's live"). An ask is answered by a message **to
+that person** - an answer to one person on a thread answers nobody else on it. A promise is kept by the message that delivers
+it. Closing a task closes neither.
+
+A promise stays on the task it was made on - never a task of its own. Its day is a check-back there: that morning the task's
+agent is woken on it, and a task you closed comes back for it. What is owed on a task is in what its agent reads, beside the
+earlier tasks of the same shape (the same sender, the same subject) and the Hub note one of them left. The opening screen
+lists the people waiting on you and the promises due, each opening its task; **Not owed** takes one off.
 
 ## How work is ordered
 

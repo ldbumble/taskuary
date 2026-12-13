@@ -25,16 +25,16 @@ export const byPerson = (ls) => {
   return [...out].sort(([a], [b]) => (a === "") - (b === "")).map(([subject, lines]) => ({ subject, lines }));
 };
 
-// the five as an older server (or the demo's recorded page) names none: the same words learned_cut.reads_label says
+// the four as an older server (or the demo's recorded page) names none: the same words learned_cut.reads_label says. What he promised is
+// not one of them: it is owed, on the task it was made on (owed.py, 2026-12-12)
 export const SECTIONS = [
   { slug: "people", title: "Your people", reads: "read by triage (priority only) · drafts · the Advisor · Taskuary · agents" },
   { slug: "care", title: "What you care about", reads: "read by triage · the Advisor · Taskuary · agents" },
   { slug: "work", title: "How you work", reads: "read by triage · drafts · the Advisor · Taskuary · agents" },
-  { slug: "promises", title: "Promises", reads: "read by triage · the Advisor · Taskuary · agents" },
   { slug: "bring", title: "What to bring up", reads: "read by triage · Taskuary · agents" },
 ];
 
-// [{slug, title, reads, lines, people?}] - the five subjects in the document's order, then Watching and Proposed
+// [{slug, title, reads, lines, people?}] - the four subjects in the document's order, then Watching and Proposed
 export const groupLines = (g) => {
   const ls = g?.lines || [];
   const subj = (g?.sections?.length ? g.sections : SECTIONS).map((s) => {

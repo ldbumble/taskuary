@@ -196,14 +196,14 @@ def _closed(store, since: str, me: set) -> list:
     ...AND THE NOTE THEY CLOSED IT WITH, in their words (the audit, 2026-11-13: Close with a note - "Ray owns vendor renewals, not me" - was
     kept on the task and read by nobody; the one line where the owner says WHY reached the memory as a bare "closed it without replying",
     and a task they had answered before closing, not at all). A close with a note is an episode whether or not a reply went."""
+    from . import owed
     from .workstreams import is_personal
     out = []
     for r in store._rows("SELECT TargetId, At FROM outcome WHERE Kind='task.closed' AND TargetKind='task' AND Actor IN ('owner','web') AND At>=? ORDER BY Id", (since,)):
         tid = r['TargetId']; m = store.last_inbound_on_task(tid)
         note = ' '.join(next((c['note'] for c in store.closeouts(tid) if c['what'] == 'closed' and c['at'][:19] == str(r['At'])[:19]), '').split())[:SAY_CHARS]
         if (m and (_skip(store, m) or str(m.get('FromEmail') or '').lower() in me)) or (not m and not note) or is_personal(store, tid=tid): continue
-        own = store.own_reply_on_thread(m.get('ConversationId'), tid) if m and m.get('ConversationId') else None
-        answered = bool(not m or (own and str(own.get('SentAt') or '') >= str(m.get('SentAt') or '')))
+        answered = not m or not owed.waits(store, m['MessageId'])      # ...whether its asker is still owed an answer: the ledger's (owed.py)
         if answered and not note: continue
         t = store.get_task(tid) or {}
         what = ' '.join(str(t.get('Summary') or t.get('Title') or '').split())[:160]

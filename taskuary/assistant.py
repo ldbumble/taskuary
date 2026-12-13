@@ -227,10 +227,8 @@ def followups(store, hours: int, want=('followup', 'promise')) -> list:
     not silence."""
     cut = (datetime.now() - timedelta(hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
     out, away, seen, rows = [], None, set(), []
-    # ...a promise that is already a TASK on the owner (store.task_for_promise), or kept on the open task it was made from
-    # (sentjudge.keep_on), is a row on the rail, not a line here
-    def rowed(r): return store.promise_task(r['MessageId']) or (r.get('TaskId') and (store.get_task(r['TaskId']) or {}).get('Status') not in ('done', 'dropped'))
-    if 'promise' in want: rows += [('promise', r) for r in store.open_promises(_since(DAYS), cut) if not rowed(r)]
+    # ...WHAT HE STILL OWES IS THE LEDGER'S (owed.py): a promise kept on an open task is a row on the rail, not a line here
+    if 'promise' in want: rows += [('promise', r) for r in _open_promises(store, cut) if not _on_open_task(store, r.get('TaskId'))]
     if 'followup' in want:
         rows += [('followup', r) for r in store.owner_last_words(_since(DAYS), cut) if (store.sent_verdict(r['MessageId']) or {}).get('AsksThem')]
     for kind, r in sorted(rows, key=lambda kr: _ts(kr[1].get('SentAt')), reverse=True):
@@ -283,6 +281,20 @@ def followups(store, hours: int, want=('followup', 'promise')) -> list:
     return out
 
 
+def _on_open_task(store, tid) -> bool: return bool(tid) and (store.get_task(tid) or {}).get('Status') not in ('done', 'dropped', None)
+
+
+def _open_promises(store, before: str = '9999') -> list:
+    """His open promises made in his sent mail, newest first, as message rows (PromiseWhat, PromiseDue, TaskId the task the promise is on) -
+    read off the ledger (owed.rows), so a promise he put down there is down here too."""
+    from . import owed
+    out = []
+    for r in reversed(owed.rows(store, kind=('promise',), since=_since(DAYS))):
+        m = store.get_message(r['Mid']) if r.get('Mid') else None
+        if m and _ts(m.get('SentAt')) <= before: out.append({**m, 'PromiseWhat': r.get('What'), 'PromiseDue': r.get('Due'), 'TaskId': r.get('Task') or m.get('TaskId')})
+    return out
+
+
 def follow_up_on(store, ask_mid: int, actor: str = 'owner') -> dict:
     """HIS PRESS ON A FOLLOW-UP LINE (the owner, 2026-11-26: "information without action is not worth much"): the thread his sent message
     `ask_mid` waits on goes to its task's agent as his own line, by the one road his words take (general.to_agent - a closed task opens
@@ -309,7 +321,7 @@ def promises_due(store, now=None) -> list:
     [{'who', 'what', 'mid'}] - the arrival's one promise line (welcome.py)."""
     now = now or datetime.now()
     day, out = now.strftime('%Y-%m-%d'), []
-    for r in store.open_promises(_since(DAYS), now.strftime('%Y-%m-%d %H:%M:%S')):
+    for r in _open_promises(store, now.strftime('%Y-%m-%d %H:%M:%S')):
         if r.get('PromiseDue') != day or _owner_closed(store, f"promise:{r['ConversationId']}", r.get('SentAt')): continue
         inbound = store.last_inbound_in(r['ConversationId']) or {}
         out.append({'who': inbound.get('FromName') or inbound.get('FromEmail') or 'them', 'what': r.get('PromiseWhat') or 'get back to them',
@@ -359,7 +371,7 @@ def recurring(store, now: datetime = None) -> list:
     return out
 
 
-ASKING = ('task', 'reply_only')       # the triage intents that want something of the owner
+from .owed import ASKING               # the triage intents that want something of the owner
 
 
 def unanswered(store, days: float = 2, hours: int = 3) -> list:
@@ -369,64 +381,61 @@ def unanswered(store, days: float = 2, hours: int = 3) -> list:
 
 
 def their_asks(store, days: float = 2, hours: int = 3) -> tuple:
-    """(asks, unjudged). asks: their last word is an ask by triage's own verdict (route.VerdictJson) and nothing of the
-    owner's came after it - the ask that slipped, `hours` old at least (fresh mail is not yet missed). Each carries what
-    covers it: a draft on the task, a task and its state, or nothing - the morning brief's "what slipped".
-    unjudged: their last word has NO verdict - triage failed, returned nothing usable, or never ran - so whether it asks
-    anything is not known. It was a regex here (_ASKS) and missed "Please approve the invoice." outright; a message
-    triage never read is said as not judged, never silently "not an ask" (the owner, 2026-10-11)."""
-    from .categories import sender_class, team_domains_of
+    """(asks, unjudged). asks: a PERSON asked him something and nothing of his has gone to them since - the ledger's open asks (owed.py), `hours`
+    old at least (fresh mail is not yet missed), newest first, one per person on a thread. Each carries what covers it: a draft on the task, a
+    task and its state, or nothing - the morning brief's "what slipped". Per PERSON, never per thread: his answer to one person on a thread was
+    read as an answer to everyone on it, and the second asker was never answered (the owner's store, 2026-12-12).
+    unjudged: their last word has NO verdict - triage failed, returned nothing usable, or never ran - so whether it asks anything is not
+    known. A message triage never read is said as not judged, never silently "not an ask" (the owner, 2026-10-11)."""
+    from . import owed
+    from .categories import automated, sender_class
     from .autoreply import STATUS as AUTO
     from .triage import own_words, strip_wrapper, wrapper_of
-    settings = store.get_settings(); team = team_domains_of(settings); me = (settings.get('owner_email') or '').lower()
     cut = (datetime.now() - timedelta(hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
     pend = {r['TaskId'] for r in store.waiting_reviews()}
-    # a note the owner handed an agent (channel `own`) is their own word, not an ask of them - it put
-    # "You asked ... no answer from you" under People want for two handoffs the agents had already done
-    mine = is_mine(store, me)
-    seen, out, blank, away = set(), [], [], None
-    # 500 rows was two quiet days; the away window reaches back up to three weeks (welcome.away_days), so the page grows with it
-    for r in store.recent_messages(_since(days), limit=max(500, min(5000, int(days * 250)))):
-        cid = r.get('ConversationId')
-        if not cid or cid in seen or r.get('Channel') in ('report', CHANNEL) or _ooo_row(r): continue
-        seen.add(cid)
-        if sender_class(r, team) != 'person': continue
-        chain = sorted((c for c in store.thread_messages(conversation_id=cid, limit=12) if c.get('Status') != 'skipped'), key=lambda c: _ts(c.get('SentAt')))
-        if not chain: continue
-        last = chain[-1]
-        # the owner's own rule (ignore), a feed connection and an auto-reply were settled without triage on purpose
-        if last_word(store, chain, mine)['mine'] or _ts(last.get('SentAt')) > cut or last.get('Status') in ('ignored', 'feed', AUTO): continue
-        v = store.message_verdict(last['MessageId'])
-        body = strip_wrapper(own_words(str(last.get('BodyText') or '')), wrapper_of(v))    # what triage named its wrapper is not quoted
-        if v is not None and v.get('intent') not in ASKING: continue
-        # ...and triage's own word on whether it still waits on the owner (asks_owner): a vendor's "let me know if you can make it" under a
-        # reply_only came back every morning as an ask that slipped (2026-10-29) - nobody waits on it, and the verdict said so
-        if v is not None and v.get('asks_owner') is False: continue
-        tid = next((c.get('TaskId') for c in reversed(chain) if c.get('TaskId')), None)
+    mine, out, blank, away, seen = is_mine(store), [], [], None, set()
+    for r in reversed(owed.rows(store, kind=('ask',), since=_since(days))):
+        if (r.get('Thread'), r['Who']) in seen: continue
+        seen.add((r.get('Thread'), r['Who']))
+        last = store.get_message(r['Mid']) or {}
+        # ...the message as it is now: its stamp, its status, its stored class (a header read after triage can still say a machine sent it)
+        if not last or _ts(last.get('SentAt')) > cut or last.get('Status') in ('ignored', 'feed', AUTO, 'skipped') or automated(last): continue
+        tid, cid = r.get('Task') or (store.task_for_conversation(r['Thread']) if r.get('Thread') else None), r.get('Thread') or f"m{r['Mid']}"
         t = store.get_task(tid) if tid else None
-        # a task closed AFTER the ask is what answered it; an ask that came after the close is new work
-        if t and t.get('Status') in ('done', 'dropped') and _ts(t.get('ClosedAt')) >= _ts(last.get('SentAt')): continue
+        body = strip_wrapper(own_words(str(last.get('BodyText') or '')), wrapper_of(store.message_verdict(last['MessageId'])))
         who = last.get('FromName') or last.get('FromEmail') or 'someone'
         m = (datetime.now() - (_dt(last['SentAt']) or datetime.now())).total_seconds() / 60
         ago, said_ago = span(m, long=True), ago_m(m, long=True)
-        if v is None:
-            why = 'triage failed on it' if last.get('Status') == 'error' else 'triage has not judged it'
-            blank.append({'key': f'unjudged:{cid}', 'kind': 'unjudged', 'sig': _ts(last['SentAt']),
-                          'facts': f"{who} wrote {_when(last['SentAt'])} re \"{_short(last.get('Subject'), 70)}\": \"{_gist(body, 160)}\" - {why}, "
-                                   f"so whether it asks you anything is NOT KNOWN; nothing of yours came after it in {ago}",
-                          'action': {'type': 'message', 'mid': last['MessageId'], 'tid': tid},
-                          'who': who, 'gist': _gist(body, 60), 'ago': said_ago, 'why': why})
-            continue
         cover = ('a draft waits for you on the task' if tid in pend else
                  f"{task_ref(tid)} is {t.get('Status')}" + (', an agent is on it' if t.get('RunStatus') == 'running' else '') if t else 'no task, no draft')
         if away is None: away = ooo(store)
         gone = away.get((last.get('FromEmail') or '').lower(), '')
-        out.append({'key': f'asked:{cid}', 'kind': 'asked', 'sig': _ts(last['SentAt']),
+        out.append({'key': f'asked:{cid}' + ('' if not any(o['key'].startswith(f'asked:{cid}') for o in out) else f":{r['Who']}"),
+                    'kind': 'asked', 'sig': _ts(last['SentAt']), 'owed': r['OwedId'],
                     'facts': f"{who} asked {_when(last['SentAt'])} re \"{_short(last.get('Subject'), 70)}\": \"{_gist(body, 160)}\" - no answer from you in {ago}; {cover}"
                              + (f"; {who} is {gone}" if gone else ''),
                     'text': f"{who} asked \"{_gist(body, 60)}\" {said_ago} - no answer yet ({cover})",
                     'action': {'type': 'message', 'mid': last['MessageId'], 'tid': tid},
                     'who': who, 'gist': _gist(body, 60), 'ago': said_ago})
+    # ...and what triage never read: no row could be opened for it, so whether it asks is said as not known
+    threads = set()
+    for r in store.recent_messages(_since(days), limit=max(500, min(5000, int(days * 250)))):
+        cid = r.get('ConversationId')
+        if not cid or cid in threads or r.get('Channel') in ('report', CHANNEL) or _ooo_row(r): continue
+        threads.add(cid)
+        if sender_class(r) != 'person': continue
+        chain = sorted((c for c in store.thread_messages(conversation_id=cid, limit=12) if c.get('Status') != 'skipped'), key=lambda c: _ts(c.get('SentAt')))
+        last = chain[-1] if chain else None
+        if not last or mine(last) or _ts(last.get('SentAt')) > cut or last.get('Status') in ('ignored', 'feed', AUTO): continue
+        if store.message_verdict(last['MessageId']) is not None or last_word(store, chain, mine)['mine']: continue
+        who, m = last.get('FromName') or last.get('FromEmail') or 'someone', (datetime.now() - (_dt(last['SentAt']) or datetime.now())).total_seconds() / 60
+        why = 'triage failed on it' if last.get('Status') == 'error' else 'triage has not judged it'
+        body = own_words(str(last.get('BodyText') or ''))
+        blank.append({'key': f'unjudged:{cid}', 'kind': 'unjudged', 'sig': _ts(last['SentAt']),
+                      'facts': f"{who} wrote {_when(last['SentAt'])} re \"{_short(last.get('Subject'), 70)}\": \"{_gist(body, 160)}\" - {why}, "
+                               f"so whether it asks you anything is NOT KNOWN; nothing of yours came after it in {span(m, long=True)}",
+                      'action': {'type': 'message', 'mid': last['MessageId'], 'tid': next((c.get('TaskId') for c in reversed(chain) if c.get('TaskId')), None)},
+                      'who': who, 'gist': _gist(body, 60), 'ago': ago_m(m, long=True), 'why': why})
     return out, blank
 
 
@@ -2287,4 +2296,9 @@ def act(store, idea_id: int, verb: str, actor: str = 'owner', days: int = 1, unt
     store.set_idea_status(idea_id, 'dismissed' if verb in ('dismiss', 'dismiss_kind') else 'done', actor)
     store.audit('idea', idea_id, verb, actor, detail={'kind': i.get('Kind')})
     _keep_verdict(store, i, verb, actor)
+    # ...A PROMISE HE PUT DOWN HERE IS DOWN EVERYWHERE: its row of what is owed closes, so the opening page and its task's agent read the same
+    if str(i.get('Key') or '').startswith('promise:') and verb in ('done', 'dismiss', 'dismiss_kind'):
+        from . import owed
+        for r in owed.rows(store, kind=('promise', 'card')):
+            if r.get('Thread') == i['Key'][8:]: owed.not_owed(store, r['OwedId'], actor)
     return out

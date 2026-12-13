@@ -2,6 +2,7 @@
 email/message/chat etc"). The promise was made in a sent mail that already sits on its thread's task, so task_for_promise could not
 link it and the card read only "from email · made 3d ago". The task names it in SourceRef; the page shows it and the thread around it."""
 from taskuary.store import MemoryStore
+from tests.legacy_promise import promise_task
 
 
 def _thread(s, n_after=1):
@@ -19,7 +20,7 @@ def _thread(s, n_after=1):
 def test_a_promise_task_shows_the_sent_mail_and_its_thread_without_taking_them():
     s = MemoryStore()
     thread, ask, sent, later = _thread(s)
-    tid = s.task_for_promise(sent, 'send the source IPs', None)
+    tid = promise_task(s, sent, 'send the source IPs', None)
     assert s.get_message(sent)['TaskId'] == thread                      # the thread's task keeps its mail
     assert [m['MessageId'] for m in s.made_from(s.get_task(tid))] == [ask, sent, *later]   # oldest first, the promise in its place
 
@@ -27,7 +28,7 @@ def test_a_promise_task_shows_the_sent_mail_and_its_thread_without_taking_them()
 def test_the_window_is_bounded_around_the_promise():
     s = MemoryStore()
     thread, ask, sent, later = _thread(s, n_after=9)
-    tid = s.task_for_promise(sent, 'send the source IPs', None)
+    tid = promise_task(s, sent, 'send the source IPs', None)
     assert [m['MessageId'] for m in s.made_from(s.get_task(tid), before=1, after=2)] == [ask, sent, *later[:2]]
 
 
@@ -53,7 +54,7 @@ def test_the_task_page_lists_it_under_earlier():
     from taskuary import server
     s = server.store
     thread, ask, sent, later = _thread(s)
-    tid = s.task_for_promise(sent, 'send the source IPs', None)
+    tid = promise_task(s, sent, 'send the source IPs', None)
     d = TestClient(server.app).get(f'/api/tasks/{tid}').json()
     assert d['messages'] == [] and [m['MessageId'] for m in d['earlier']] == [ask, sent, *later]
     assert s.get_message(sent)['TaskId'] == thread

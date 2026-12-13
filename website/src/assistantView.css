@@ -255,6 +255,14 @@
 .tq-day-pane { display: flex; flex-direction: column; }
 /* WHAT CHANGED WHILE YOU WERE AWAY, on top of the same card (mock-up "A +", 2026-10-08): counted, no model; the digest folded under it */
 .tq-since { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* what is owed (OwedBlock): the digest's card, a row a line - the line opens its task, Not owed at its end */
+.tq-owed { min-width: 0; background: var(--tq-panel, #fffdfb); border: 1px solid var(--tq-border, #e6e0d6); border-radius: 10px; padding: 9px 14px 10px; display: flex; flex-direction: column; gap: 4px; }
+.tq-owed-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.tq-owed-line { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
+span.tq-owed-line { cursor: default; }
+button.tq-owed-line:hover { text-decoration: underline; }
+.tq-owed-row.late .tq-owed-line { color: var(--tq-warning, #827356); }
+.tq-owed-not { flex: none; font-size: 12px; }
 .tq-since > * { align-self: stretch; }
 .tq-since > .tq-linkish { align-self: flex-start; font-size: 12.5px; }
 .tq-since-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

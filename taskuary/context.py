@@ -68,6 +68,46 @@ def past_work(store, msgs: list, title: str = '', repo: str = None, limit: int =
     return out
 
 
+# WORK OF ONE SHAPE (the owner's store, 2026-12-12: one failing report became seventeen tasks, each worked out from scratch while the Hub held its
+# cause). By STRUCTURE alone, never meaning: who sent the task's first message on which channel, and its subject with its numbers and its
+# trailing "- <somebody>" taken out - the same report process, the same sender, the same subject shape
+SHAPE_DAYS = 30
+_FIRST = ("SELECT t.TaskId, t.Title, t.Status, t.CreatedAt, m.Channel, m.FromEmail, m.FromName, m.Subject FROM task t JOIN message m ON m.MessageId="
+          "(SELECT MIN(x.MessageId) FROM message x WHERE x.TaskId=t.TaskId AND IFNULL(x.Direction,'in')<>'out' AND IFNULL(x.Status,'')<>'context') "
+          "WHERE t.TaskId<? {} ORDER BY t.TaskId")
+def shape_of(m: dict) -> tuple:
+    "(channel, sender, subject shape) of a message - '' parts where it has none; () where nothing says what it is."
+    from .routing import subject_topic, norm_subject
+    subj = re.sub(r'\d+', '#', subject_topic(m.get('Subject'), 1) or norm_subject(m.get('Subject')))
+    who = str(m.get('FromEmail') or m.get('FromName') or '').strip().lower()
+    return (str(m.get('Channel') or ''), who, subj) if who and subj else ()
+
+
+def shapes(store, since: str) -> dict:
+    "{shape: [task rows, oldest first]} of the tasks made since `since` (the evals' repeats read this too)."
+    from .store import INTERNAL_TASK_BASE
+    out = {}
+    for r in store._rows(_FIRST.format('AND t.CreatedAt>=?'), (INTERNAL_TASK_BASE, since)):
+        if (k := shape_of(r)): out.setdefault(k, []).append(r)
+    return out
+
+
+def alike_work(store, tid: int, days: int = SHAPE_DAYS) -> str:
+    """'17 like this in 30 days; last: TQ-0130 "..." (done) - Hub note: "..."' - the tasks of this one's shape before it, and the newest Hub note
+    an agent wrote on one of them. '' where it is the first of its shape."""
+    from .store import INTERNAL_TASK_BASE
+    me = store._one(_FIRST.format('AND t.TaskId=?'), (INTERNAL_TASK_BASE, int(tid)))
+    if not me or not (k := shape_of(me)): return ''
+    since = (datetime.now() - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
+    like = [r for r in shapes(store, since).get(k, []) if r['TaskId'] != int(tid)]
+    if not like: return ''
+    last = like[-1]
+    ids = [r['TaskId'] for r in like]
+    note = store._one(f"SELECT Title FROM lore WHERE IFNULL(Status,'live')='live' AND TaskId IN ({','.join('?' * len(ids))}) ORDER BY LoreId DESC LIMIT 1", tuple(ids))
+    return (f"{len(like)} like this in {days} days (same sender, same subject); last: {task_ref(last['TaskId'])} \"{_short(last.get('Title'), 90)}\" ({last.get('Status')})"
+            + (f' - Hub note: "{_short(note["Title"], 120)}"' if note else ''))
+
+
 def _past_row(store, t: dict, why: str) -> dict:
     return {'tid': t['TaskId'], 'ref': task_ref(t['TaskId']), 'title': t.get('Title') or '', 'closed': str(t.get('ClosedAt') or t.get('UpdatedAt') or '')[:10],
             'why': why, 'report': _report(store, t['TaskId'])}
@@ -727,6 +767,7 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
         except Exception as e:
             logger.debug(f'context: dossier skipped - {e}'); dos = ''
         if dos: parts.append('## What the hub knows about this sender and topic\n' + dos)
+    if like := alike_work(store, tid): parts.append('## Work like this before\n' + like)
     past = past_work(store, msgs, t.get('Title') or '', repo)
     if past: parts.append('## Past work that touches this (closed tasks and how they ended)\n' + render_past(past))
     # ...and how the last run on THIS task ended: a coding seed carries it as PREVIOUS SESSION RESULT, the general agent had only

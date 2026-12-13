@@ -18,14 +18,14 @@ const g = {
   ],
 };
 
-test("the five subjects in order, each saying who reads it, then Watching and Proposed", () => {
+test("the four subjects in order, each saying who reads it, then Watching and Proposed - what he promised is owed, not memory", () => {
   const gs = groupLines(g);
-  assert.deepEqual(gs.map((s) => s.slug), ["people", "care", "work", "promises", "bring", "watching", "proposed"]);
+  assert.deepEqual(gs.map((s) => s.slug), ["people", "care", "work", "bring", "watching", "proposed"]);
   assert.equal(gs[0].reads, "read by triage (priority only) · drafts · the Advisor · Taskuary · agents");
   assert.deepEqual(gs[1].lines.map((l) => l.key), ["close"]);
-  assert.deepEqual(gs[5].lines.map((l) => l.key), ["fri"]);
+  assert.deepEqual(gs[4].lines.map((l) => l.key), ["fri"]);
   assert.ok(gs.every((s) => !/rides into every prompt/.test(s.reads)), "no reader is said to read what it does not");
-  assert.deepEqual(groupLines({ lines: [] }).map((s) => s.slug).slice(0, 5), SECTIONS.map((s) => s.slug), "an older server's page still has the five");
+  assert.deepEqual(groupLines({ lines: [] }).map((s) => s.slug).slice(0, 4), SECTIONS.map((s) => s.slug), "an older server's page still has the four");
 });
 
 test("your people sit under the person they are about, with their page linked only where it exists", () => {

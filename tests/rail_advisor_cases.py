@@ -17,6 +17,7 @@ prints the table."""
 import json, os, re, tempfile
 from datetime import datetime, timedelta
 from unittest import mock
+from tests.legacy_promise import promise_task
 
 OWNER = 'alex@northwind.example'
 
@@ -158,7 +159,7 @@ def _promise_plus(s): _thread(s, 'email:budget', ERIN, 'Q4 budget', theirs_d=6, 
 def _promise_delivered(s): _thread(s, 'email:budget', ERIN, 'Q4 budget', theirs_d=6, mine_d=4, promise="I'll send you the Q4 budget by Friday.", delivered=True)
 def _promise_tasked(s):
     _promise_plus(s); m = s._one("SELECT MessageId FROM message WHERE Direction='out'")
-    s.task_for_promise(m['MessageId'], 'send the Q4 budget', None)
+    promise_task(s, m['MessageId'], 'send the Q4 budget', None)
 GAIL = ('Gail Moreno', 'gail@northwind.example')
 def _every(s, sent_this_time=False):
     """The headcount sheet to Gail on the same weekday four weeks running, each promised and delivered - this week's day was yesterday."""

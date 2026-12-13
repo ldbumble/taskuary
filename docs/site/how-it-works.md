@@ -127,10 +127,11 @@ any more") goes in as you said it. `LEARNED.md` is the one memory: there is no s
 table.
 
 Repeated patterns become lessons in `LEARNED.md`, one section per subject: `## Your people`,
-`## What you care about`, `## How you work`, `## Promises` and `## What to bring up`. Each reader
+`## What you care about`, `## How you work` and `## What to bring up`. Each reader
 takes the sections that help it - triage, and a report's routing judge, read the whole of it on
-every decision (your people for priority only), the Advisor your people, what you care about, how
-you work and your promises, and the Assistant all of it. An agent's brief carries only the lines
+every decision (your people for priority only), the Advisor your people, what you care about and how
+you work, and the Assistant all of it. What you promised is not memory: it is owed, on the task it
+was made on (Tasks and agents, What is owed). An agent's brief carries only the lines
 about the people on its own task and reads the rest when it needs it (its `owner_memory` tool, or
 `taskuary --memory`); on a stranger's task it gets none of it. Nothing is learned from a button press. How you write
 is kept in `STYLE.md` under `## By recipient`, for the drafter - with the instruction you typed into

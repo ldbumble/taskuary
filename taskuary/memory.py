@@ -4,7 +4,7 @@ It was fourteen modules - sections, tags, strength gates, a Watching area - and 
 hours filed under Your people reached no agent, a correction left both lines standing, one press taught a general rule as his word,
 and his sign-off lived in two homes. Now there are three stores, told apart by WHOSE word a line is:
 
-  fact      what is simply so about a person or a system: someone's place on his org chart, a promise in his sent mail, a sender his
+  fact      what is simply so about a person or a system: someone's place on his org chart, what is owed on the task (owed.py), a sender his
             rule skips - read live from where it is kept (and from the ledger, `_ledger`, once redesign/r1-ledger lands), never copied
   said      what HE said, in his words: his rules, his hours, who handles what now. One line per SUBJECT - a correction on the same
             subject replaces the line before it (the subject the model names, never a match of the words). In use at once, everywhere
@@ -390,9 +390,6 @@ def _ledger(store, people) -> list:
     return out[:20]
 
 
-PROMISE_DAYS, PROMISE_GRACE = 30, 14
-
-
 def _seen(store, tid):
     "Whether a person is shown to the agent on task `tid` (workstreams.knows, asked once per address) - everyone, with no task."
     from . import workstreams
@@ -405,8 +402,8 @@ def _seen(store, tid):
 
 
 def facts(store, people=None, tid=None) -> list:
-    """[{who, text, source}] - what is simply so about these people (None: everyone): their place on his org chart, the promises his own
-    sent mail made them and has not kept yet, a sender his rule skips, and what the ledger knows. Read live, never copied. `tid`: as the
+    """[{who, text, source}] - what is simply so about these people (None: everyone): their place on his org chart, a sender his rule skips,
+    and what the ledger knows. What he owes them is the task's own (owed.lines, in of_task) - never every promise in every reader's budget. Read live, never copied. `tid`: as the
     agent on that task is shown them - never the people of another profile (workstreams.knows)."""
     if tid: seen = _seen(store, tid); return [f for f in facts(store, people) if seen(f.get('address') or f['who'])]
     want = None if people is None else {str(p).lower() for p in people if p}
@@ -419,22 +416,6 @@ def facts(store, people=None, tid=None) -> list:
             if e and hit(e) and (rel := orgchart.relation_of(store, e, p.get('name') or '')):
                 out.append({'who': e, 'text': f"{p.get('name') or e} ({e}): {rel}", 'source': 'org chart'})
     except Exception as e: logger.debug(f'org chart facts: {e}')
-    try:
-        today = datetime.now()
-        since, late = (today - timedelta(days=PROMISE_DAYS)).strftime('%Y-%m-%d'), (today - timedelta(days=PROMISE_GRACE)).strftime('%Y-%m-%d')
-        from .workstreams import is_personal
-        for v in store._rows("SELECT v.*, m.RecipientsJson FROM sent_verdict v JOIN message m ON m.MessageId=v.MessageId "
-                             "WHERE v.Promise=1 AND IFNULL(v.DeliveredBy,'')='' AND m.SentAt>=? ORDER BY m.SentAt", (since,)):
-            if (v.get('Due') and str(v['Due'])[:10] < late) or is_personal(store, mid=v['MessageId']): continue
-            try: to = json.loads(v.get('RecipientsJson') or '{}') or {}
-            except ValueError: to = {}
-            to = to.get('to') if isinstance(to, dict) else to
-            who = (to or [''])[0] if to else ''
-            who = str((who.get('email') if isinstance(who, dict) else who) or '').lower()
-            if not hit(who): continue
-            out.append({'who': who, 'source': 'your sent mail', 'text': f"You told {who or 'them'} you'd {' '.join(str(v.get('What') or 'do it').split())[:160]}"
-                        + (f" by {v['Due']}" if v.get('Due') else '')})
-    except Exception as e: logger.debug(f'promise facts: {e}')
     try:
         for p in store.list_policies(active_only=True):
             e = str(p.get('Pattern') or '').lower()
@@ -464,6 +445,7 @@ def _bears(r, who: set, doms: set, ws: str) -> bool:
 
 
 SAID_HEAD, FACT_HEAD, LEARNED_HEAD = "## What the owner said", '## Facts about the people on it', '## Learned from what he did, borne out by his own acts'
+OWED_HEAD = '## Owed on this task'
 NEAR = 2                      # the lines about someone NOT on the task a task still takes, when their subject is its subject
 def _stems(t) -> set: return {w[:5].rstrip('s') or w[:5] for w in re.findall(r'[a-z0-9][a-z0-9-]{3,}', _ADDR.sub(' ', str(t or '').lower()))}
 
@@ -524,6 +506,8 @@ def of_task(store, tid) -> str:
         got = for_task(store, set().union(*map(people_of, ms)) if ms else set(), ws_of(store, tid) if tid else '', target=f'task:{tid}',
                        topic=f"{t.get('Title') or ''} {t.get('Summary') or ''}")
     except Exception as e: logger.debug(f'memory of task {tid}: {e}'); return ''
+    from . import owed                  # ...and WHAT IS OWED ON IT - whom, since when (owed.lines): the same line the opening page says
+    if tid and (ow := owed.lines(store, tid)): got = '\n\n'.join(x for x in (got, OWED_HEAD + '\n' + '\n'.join(f'- {l}' for l in ow)) if x)
     from .signatures import told        # his saved signatures, and how email goes, as facts (the owner, 2026-12-11: "email signs like posts")
     if not (line := told(store)): return got
     return got.replace(SAID_HEAD + '\n', f'{SAID_HEAD}\n{line}\n', 1) if SAID_HEAD in got else '\n\n'.join(x for x in (f'{SAID_HEAD}\n{line}', got) if x)

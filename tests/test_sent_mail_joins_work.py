@@ -8,7 +8,7 @@ import json, re, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import context, ingest, sentjudge
+from taskuary import context, ingest, sentjudge, owed
 from taskuary.ingest import identity_route
 from taskuary.store import MemoryStore
 from tests.sentjudge_fixture import judged
@@ -49,10 +49,10 @@ class SentMailJoinsWorkTests(unittest.TestCase):
         judged(s, {k: v | {'task': tid} for k, v in SAID.items()}, calls)
         self.assertIn(f'OPEN WORK (this message is on no task yet): [task {tid}] "Reconcile the Q3 receivables', calls[0])
         self.assertIn('you were working on it 2 hours before you sent this', calls[0])
-        # ...and its answer puts the mail on that task: no second task for one job, and the promise said on the task
+        # ...and its answer puts the mail on that task: no second task for one job, and the promise owed there
         self.assertEqual(s.get_message(mid)['TaskId'], tid)
         self.assertIsNone(s.promise_task(mid))
-        self.assertTrue(any('finish verifying the accounts' in c['Body'] for c in s.list_comments(tid)))
+        self.assertEqual([(r['Task'], r['What']) for r in owed.rows(s)], [(tid, 'finish verifying the accounts')])
         self.assertEqual(s._one('SELECT RoutedBy FROM route WHERE MessageId=? ORDER BY RouteId DESC', (mid,))['RoutedBy'], 'sentjudge')
         # the other side's question on the thread follows it to the work's task
         r = identity_route(s, {'conversation_id': 'c-docs', 'channel': 'email', 'from_email': RAY, 'subject': 'RE: Docs'})
@@ -62,12 +62,14 @@ class SentMailJoinsWorkTests(unittest.TestCase):
         s = _store(); far = _work(s, 9); mid = _sent(s)                     # in it nine hours before: not shown
         judged(s, {k: v | {'task': far} for k, v in SAID.items()})
         self.assertNotEqual(s.get_message(mid)['TaskId'], far)
-        self.assertEqual(s.promise_task(mid)['Title'], 'Finish verifying the accounts')   # the promise is its own task, as before
+        self.assertIsNone(s.promise_task(mid))                                    # ...and no task of its own: it is owed (owed.py)
+        self.assertEqual([(r['Mid'], r['Task']) for r in owed.rows(s)], [(mid, None)])
 
-    def test_its_null_keeps_the_promise_a_task_of_its_own(self):
+    def test_its_null_keeps_the_promise_off_the_work(self):
         s = _store(); tid = _work(s, 1); mid = _sent(s)
         judged(s, SAID)
-        self.assertEqual(s.get_message(mid)['TaskId'], s.promise_task(mid)['TaskId'])
+        self.assertIsNone(s.get_message(mid)['TaskId']); self.assertIsNone(s.promise_task(mid))
+        self.assertEqual([r['Task'] for r in owed.rows(s)], [None])               # owed with no task: the opening page shows it
         self.assertFalse(any('Kept on this task' in c['Body'] for c in s.list_comments(tid)))
 
     def test_a_message_already_on_a_task_is_its_threads(self):
@@ -86,18 +88,18 @@ def _day(days): return (datetime.now() + timedelta(days=days)).strftime('%Y-%m-%
 
 
 class PromiseDayTests(unittest.TestCase):
-    """The owner, 2026-10-26: "if date promised then due date otherwise just a note"."""
+    """The owner, 2026-10-26: "if date promised then due date otherwise just a note" - the note is the promise's row of what is owed (owed.py)."""
     def _land(self, due=None, task_due=None):
         s = _store(); tid = _work(s, 1); mid = _sent(s)
         if task_due: s.update_task(tid, {'DueAt': task_due}, 'owner')
         judged(s, {'the data is compiled': {'promise': True, 'what': 'finish verifying the accounts', 'due': due, 'task': tid}})
         self.assertEqual(s.get_message(mid)['TaskId'], tid)
-        return s.get_task(tid), next(c['Body'] for c in s.list_comments(tid) if 'finish verifying' in c['Body'])
+        return s.get_task(tid), next(owed.line(r) for r in owed.rows(s, tid))
 
     def test_a_promised_day_is_the_tasks_due_day(self):
         t, note = self._land(due=_day(3))
         self.assertEqual(str(t['DueAt'])[:10], _day(3))
-        self.assertIn(f"by {_day(3)} - set as this task's due date", note)
+        self.assertIn(f"due {datetime.fromisoformat(_day(3)):%a %d %b}", note)
 
     def test_no_day_is_only_a_note(self):
         t, note = self._land()
@@ -107,7 +109,7 @@ class PromiseDayTests(unittest.TestCase):
     def test_an_earlier_due_day_is_never_pushed_out(self):
         t, note = self._land(due=_day(5), task_due=_day(2))
         self.assertEqual(str(t['DueAt'])[:10], _day(2))
-        self.assertIn(f'the task stays due {_day(2)}', note)
+        self.assertIn(f"due {datetime.fromisoformat(_day(5)):%a %d %b}", note)
 
     def test_a_later_due_day_is_brought_in(self):
         t, _ = self._land(due=_day(2), task_due=_day(6))

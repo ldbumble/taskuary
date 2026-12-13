@@ -6,7 +6,7 @@ import json, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import assistant, sentjudge
+from taskuary import assistant, owed, sentjudge
 from taskuary.store import MemoryStore
 from tests.sentjudge_fixture import brain, judged
 
@@ -41,25 +41,38 @@ PROMISE = {"I'll send the budget Friday": {'promise': True, 'what': 'send the bu
 
 
 class PromiseTests(unittest.TestCase):
-    # A JUDGED PROMISE IS A TASK on the owner, with its day (spec 2026-10-12, goals as tasks): a row on the rail, so the
-    # Advisor raises no line for it. The other side's thanks closes neither.
+    # A JUDGED PROMISE IS OWED, NEVER A TASK OF ITS OWN (the owner, 2026-12-12: "Instead of a promise being a new task, it should open the task
+    # the promise was on"): a row of the ledger (owed.py) - on the thread's task where it has one, its day a check-back there. The other
+    # side's thanks closes nothing.
     def test_a_promise_survives_their_thanks(self):
         s = _store()
         _theirs(s, 'Can we get the revised budget?', 4, 'c1'); mid = _mine(s, "I'll send the budget Friday.", 3, 'c1')
         self.assertEqual(judged(s, PROMISE), 1)
-        t = s.promise_task(mid)
-        self.assertEqual((t['Title'], t['Status'], t['Assignee'], t['DueAt']), ('Send the budget', 'open', 'owner', PROMISE["I'll send the budget Friday"]['due']))
-        self.assertEqual(assistant.followups(s, 24), [])
+        self.assertIsNone(s.promise_task(mid))
+        self.assertEqual([(r['Who'], r['What'], r['Due']) for r in owed.rows(s)], [(RAY, 'send the budget', PROMISE["I'll send the budget Friday"]['due'])])
         _theirs(s, 'Great, thanks!', 2, 'c1')                                    # their word is not the budget
-        self.assertEqual(s.promise_task(mid)['Status'], 'open')
-        self.assertEqual(assistant.followups(s, 24), [])
+        self.assertEqual(len(owed.rows(s)), 1)
 
-    def test_on_it_by_eod_is_a_promise_not_a_chase_on_them(self):
+    def test_a_promise_on_a_thread_with_a_task_is_a_check_back_there(self):
         s = _store()
-        _theirs(s, 'Can we get the deck?', 4, 'c2'); mid = _mine(s, 'On it, by EOD.', 3, 'c2')
-        judged(s, PROMISE)
-        self.assertEqual((s.promise_task(mid)['Title'], s.promise_task(mid)['DueAt']), ('Send the deck', PROMISE['On it, by EOD']['due']))   # the model's day - read from the fixture, so a run across midnight cannot split it (2026-10-25)
+        tid = s.create_task({'Title': 'Deck for Erin', 'Kind': 'general', 'Status': 'done'}, 't')
+        erin = _theirs(s, 'Can we get the deck?', 4, 'c2')
+        s._exec("UPDATE message SET TaskId=?, FromEmail='erin@northwind.example', FromName='Erin Blake' WHERE MessageId=?", (tid, erin))
+        mid = _mine(s, 'On it, by Friday.', 3, 'c2')
+        judged(s, {'by Friday': {'promise': True, 'what': 'send the deck', 'due': _day(-2)}})
+        self.assertIsNone(s.promise_task(mid))                                   # ...no second task for one job, a closed one included
+        self.assertEqual([r['Task'] for r in owed.rows(s)], [tid])
+        self.assertTrue(str(s.get_task(tid)['CheckBackAt']).startswith(_day(-2)))   # ...which comes back for it that day (checkback.due reopens it)
         self.assertEqual(assistant.followups(s, 24, ('followup',)), [])
+
+    def test_his_not_owed_puts_it_down(self):
+        s = _store()
+        _theirs(s, 'Budget?', 5, 'c1'); _mine(s, "I'll send the budget Friday.", 4, 'c1')
+        judged(s, PROMISE)
+        self.assertEqual([c['kind'] for c in assistant.followups(s, 24)], ['promise'])
+        owed.not_owed(s, owed.rows(s)[0]['OwedId'])
+        self.assertEqual(assistant.followups(s, 24), [])
+        self.assertEqual(judged(s, PROMISE), 0)                                 # judged once: no second row, no second line
 
     def test_an_ask_of_them_is_a_followup_chosen_by_the_judge(self):
         s = _store()
@@ -94,21 +107,13 @@ class PromiseTests(unittest.TestCase):
         judged(s, PROMISE); judged(s, {'Done.': {'delivers': [f'm{p}']}})      # another thread's message cannot close it
         self.assertIsNone(s.sent_verdict(p)['DeliveredBy'])
 
-    def test_the_owner_closing_the_task_closes_it(self):
-        s = _store()
-        _theirs(s, 'Budget?', 5, 'c1'); mid = _mine(s, "I'll send the budget Friday.", 4, 'c1')
-        judged(s, PROMISE)
-        s.update_task(s.promise_task(mid)['TaskId'], {'Status': 'done'}, 'owner')
-        self.assertEqual(assistant.followups(s, 24), [])
-        self.assertEqual(judged(s, PROMISE), 0)                                 # judged once: no second task, no second line
-
     def test_promises_due_reads_the_judged_day(self):
         s = _store()
         _theirs(s, 'Budget?', 3, 'c1'); _mine(s, 'You will have it Monday.', 2, 'c1')
         judged(s, {'You will have it': {'promise': True, 'what': 'send the budget', 'due': _day()}})
         self.assertEqual(assistant.promises_due(s), [{'who': 'Ray Colton', 'what': 'send the budget', 'mid': s._one(
             "SELECT MessageId FROM message WHERE BodyText LIKE 'You will%'")['MessageId']}])
-        s._exec('UPDATE sent_verdict SET Due=?', (_day(-2),))
+        s._exec('UPDATE owed SET Due=?', (_day(-2),))                            # ...the ledger's day is the one read
         self.assertEqual(assistant.promises_due(s), [])
 
 
@@ -162,9 +167,9 @@ class JudgeTests(unittest.TestCase):
         assistant.run(s, llm=llm, force=True)
         mid = s._one("SELECT MessageId FROM message WHERE Status='context'")['MessageId']
         self.assertTrue(s.sent_verdict(mid))
-        # ...and the promise it found is a task by the time the candidates are read, so it is not among them
-        self.assertEqual(s.promise_task(mid)['Title'], 'Send the budget')
-        self.assertNotIn('[promise:c1]', seen[0])
+        # ...and the promise it found is owed by the time the candidates are read: on no task, it is among them
+        self.assertEqual([r['Mid'] for r in owed.rows(s)], [mid])
+        self.assertIn('[promise:c1]', seen[0])
 
 
 class AdvisorLineTests(unittest.TestCase):

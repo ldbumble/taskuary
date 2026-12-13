@@ -365,6 +365,10 @@ async def _lifespan(_app):
     _heal_owner_docs()
     _refresh_soul_connections()
     memory.migrate(store)          # LEARNED.md read into the three stores, once (r10, 2026-11-23) - before anything else writes the memory
+    try:                           # ...and what is owed, read into its ledger once (owed.py, 2026-12-12)
+        from . import owed
+        if (n := owed.migrate(store)): logger.info(f'owed: {n} open ask(s) and promise(s) read into the ledger')
+    except Exception as e: logger.warning(f'owed: the ledger was not read in: {e}')
     try:                           # the app-wide mark-read setting as each card's own choice, once (2026-11-16) - before any poll reads it
         from . import filing
         if (n := filing.migrate(store)): logger.info(f'mark-read choice moved onto {n} card(s)')
@@ -11102,6 +11106,19 @@ def restore_skill(slug: str):
 def learned_graph():
     """The Memory page: what the owner said, the facts, and what was learned - confirmed, or waiting on his word (memory.page)."""
     return memory.page(store)
+
+@app.get('/api/owed')
+def owed_rows():
+    """The opening page's what is owed (owed.opening - no model): the people waiting on him, the promises due, each opening its task."""
+    from . import owed
+    return {'rows': owed.opening(store)}
+
+@app.post('/api/owed/{oid}/not-owed')
+def owed_not(oid: int):
+    """His press: this row is not owed (owed.not_owed) - the row closes, nothing is sent."""
+    from . import owed
+    try: return owed.not_owed(store, oid, ACTOR)
+    except LookupError as e: raise HTTPException(404, str(e))
 
 @app.get('/api/since')
 def since_summary():

@@ -77,8 +77,9 @@ def test_the_note_a_task_was_closed_with_is_read_in_the_owners_words_answered_or
     s.set_setting('owner_email', 'alex@northwind.example', 'test')
     def closed(title, who, note, answered=False):
         tid = f.task(title=title, kind='general')
-        f.message(task_id=tid, subject=title, body='Can you look at this?', from_name=who.split('@')[0].title(), from_email=who,
-                  conversation_id=f'email:{title}', sent_at=C._stamp(datetime.now() - timedelta(hours=3)))
+        mid = f.message(task_id=tid, subject=title, body='Can you look at this?', from_name=who.split('@')[0].title(), from_email=who,
+                        conversation_id=f'email:{title}', sent_at=C._stamp(datetime.now() - timedelta(hours=3)))
+        s.add_route(mid, tid, 'create', None, 'triage', [], 'triage', verdict={'intent': 'task', 'sender_class': 'person'})   # ...an ask: owed an answer (owed.py)
         if answered: s.add_message({'TaskId': tid, 'ExternalId': f'out-{tid}', 'ConversationId': f'email:{title}', 'Channel': 'email', 'Direction': 'out',
                                     'FromName': 'You', 'FromEmail': 'alex@northwind.example', 'Subject': f'Re: {title}', 'BodyText': 'Done.',
                                     'SentAt': C._stamp(datetime.now() - timedelta(hours=1)), 'Status': 'context'})
@@ -109,6 +110,7 @@ def test_a_draft_somebody_else_put_down_is_no_verdict_of_the_owners_and_a_close_
         tid = f.task(title=title, kind='general')
         mid = f.message(task_id=tid, subject=title, body='Can you look at this?', from_name='Someone', from_email=who, conversation_id=f'email:{title}',
                         sent_at=C._stamp(datetime.now() - timedelta(hours=3)))
+        s.add_route(mid, tid, 'create', None, 'triage', [], 'triage', verdict={'intent': 'task', 'sender_class': 'person'})
         return tid, s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'DraftText': 'Hi, on it. Alex'})
     _, by_agent = owed('Seat count', 'omar@northwind.example')
     s.decide_review(by_agent, 'no_reply', None, 'agent', 'the agent said no reply is owed')

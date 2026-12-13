@@ -212,7 +212,7 @@ is what the ledger records: one row per action the app took or proposed, filled 
 | A task closed, by any road | Is it still closed a week on | held · reopened |
 | An agent stopped (with or without a pull request open) | Your next move: a continue, with the words you typed into the pane or the session, or a close; or nothing in two days | continued · closed · left |
 | A pull request merged | Two weeks on, nothing says otherwise | held |
-| A promise you made in a sent mail, as a task on you with its day | Delivered when, against the day you named; or a week past it with nothing | kept · kept late · late |
+| A promise task from before 2026-12-12 (a promise is owed on the task it was made on now) | Delivered when, against the day you named; or a week past it with nothing | kept · kept late · late |
 | A sender ignored by a rule | Whether their mail became a task anyway in sixty days | no regret · regret |
 
 Two things keep it honest. A stop is one row per stretch of waiting, not one per turn, and it
@@ -242,7 +242,7 @@ so it needs nothing new.
 ## What is built, and what is next
 
 Built - all five steps of the design: goals as tasks (a task whose boxes are tasks, a person as an
-assignee, a promise as a task on you with its day, one row per goal on the rail); the outcome
+assignee, a promise owed on the task it was made on, one row per goal on the rail); the outcome
 ledger with its daily sweep and reflection reading it; the Advisor on the event, with the
 prompt-box pill and the notes in the clock menu; a page per person and a per-person day, with the
 slipped lane and its four answers; and triage naming which goal step a mail serves (the mail lands

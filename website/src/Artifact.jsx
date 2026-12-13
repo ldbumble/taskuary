@@ -151,7 +151,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const subject = q ? null : shown.find((f) => f.key === "subject" && f.type === "line");
   const stubF = q ? [] : shown.filter((f) => f !== subject && stubbed(f, body)), mainF = shown.filter((f) => f !== subject && !stubF.includes(f));
   const head = subject ? <Field f={{ ...subject, label: "" }} onView={onView} title /> : title;
-  const kindWord = word || (subject && title && String(title).length <= 24 ? title : "") || KIND_WORD[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1) : "Card");
+  const kindWord = word || KIND_WORD[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1) : "Card");
   // ...THE BAR: its presses on the right, the primary last and filled; settled, the pressed button is the result, the time where the rest stood -
   // over an unseen copy of the row it waited with, so the bar is the height it was (the owner, 2026-12-03: a card never changes size)
   const mark = after ? after.mark === "aside" ? { ...after, line: after.label } : markOf(after) : null;

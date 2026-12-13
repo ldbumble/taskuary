@@ -64,7 +64,12 @@ html[data-theme="dark"] {
   background: var(--tk-press); color: #fff; }
 .tq-tk-on { display: flex; align-items: center; gap: 8px; }
 /* ...his lines to change, in the stub: the value's own type, a dashed rule under it while it is his */
-.tq-tk-stub [data-tq-act-line], .tq-tk-stub [data-tq-act-line-read] { font-size: 13px !important; font-weight: 600 !important; width: 100%; }
+/* ...a line his to change and the same line once it went stand in one box: one 18px line, 2px over and under, a rule under it */
+.tq-tk-stub [data-tq-act-line], .tq-tk-stub [data-tq-act-line-read] { display: block; box-sizing: border-box; width: 100%; min-height: 23px; font-size: 13px !important; font-weight: 600 !important;
+  line-height: 18px !important; padding: 2px 0 !important; border: 0; border-bottom: 1px solid transparent; }
+.tq-tk-stub textarea[data-tq-act-line] { border-bottom: 1px dashed var(--tk-mail-edge); }
+/* ...the kind on one line, the stamp beside it: a stamp never pushes the kind onto a second line */
+.tq-tk-kind > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* ...a pick his to change and the same pick once it went stand in one box: 22px, a rule under it (dashed while his, unseen after) */
 .tq-tk-stub [data-tq-act-choice] { display: block; box-sizing: border-box; height: 22px; line-height: 20px; font-size: 13px; font-weight: 600; color: var(--tk-ink); max-width: 100%;
   border: 0; border-bottom: 1px solid transparent; padding: 0; }

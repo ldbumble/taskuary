@@ -558,7 +558,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     : [{ key: "to", type: "read", label: proposal?.destinationLabel || "To", value: proposal?.destination || replyContext(filedDelivery) }]),
     // ...A CHANGE TO SOMETHING STORED (reviewProposal.changeOf): what else it changes as facts, then its new words whole, each its own box, its
     // changed sentences tinted and its words before a press away (Artifact.Change)
-    ...(proposal?.rows || []).map((x, i) => ({ key: `row-${i}`, type: "read", label: x.label, value: x.was ? `${x.was} → ${x.now}` : x.now })),
+    ...(proposal?.rows || []).map((x, i) => ({ key: `row-${i}`, type: "read", label: x.label, value: x.was ? `${x.was} → ${x.now}` : x.now, stub: false })),   // ...what it changes is content (docs/CARD-DESIGN.md)
     // ...THE AGENT'S QUESTIONS, each a pick and a line of his (questionsCard.js) - and, pressed, what he answered where it stood
     ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r)), askPics) : []),
     ...(proposal?.after?.length ? [{ key: "after", type: "facts", label: "After your press", rows: proposal.after }] : []),
@@ -612,7 +612,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "q", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
     <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"}
-      word={proposal ? post ? "Post" : ACT_WORD[proposalFrom(r)?.action] || "" : ""} at={r.DecidedAt || ""} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
+      word={proposal ? ACT_WORD[proposalFrom(r)?.action] || (post ? "Post" : "") : ""} at={r.DecidedAt || ""} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" data-tq-review={r.ReviewId} {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}
       // ...a question card is C's (docs/card-design-d): its chip says what it is - a title only where its agent named the card, no count line under it
       label={proposal?.kind === "questions" ? String(proposalFrom(r)?.title || "").trim() || null : proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after} settled={shut} aside={aside}

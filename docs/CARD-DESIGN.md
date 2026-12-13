@@ -49,7 +49,7 @@ are in [CARD-DESIGN-OWNER.md](CARD-DESIGN-OWNER.md).
 | **waiting** | its kind's tint | the presses, the primary filled |
 | **working** | unchanged | the pressed button reads what it does ("Sending…") in its own box, a spinner in it; the presses he did not take unseen in their places - nothing moves |
 | **done** | turns green #E4F1E7, **stamped** beside the kind: SENT, POSTED, PAID, DONE - an outlined 11px stamp at -4deg | **the pressed button itself is the result**: "✓ Sent", green on #E4F1E7, the same 44px box; where the other buttons stood, the time ("Dec 12, 10:42 AM") - never again whom it went to. Nothing to press |
-| **failed** | turns red, stamped **NOT SENT** (NOT POSTED, its act's word) | "Not sent" at the bar's start, the way past it (its presses, live) on the right, and **the reason whole under the bar** - never cut, never a click away |
+| **failed** | turns red, stamped **NOT SENT** (NOT POSTED, its act's word) | **the pressed button reads "Not sent"** in its own box, in the failure's red tint; beside it the way past it (its presses, live, outlined), and **the reason whole under the bar** - never cut, never a click away |
 | **dismissed / set aside** | neutral, stamped DISMISSED / SET ASIDE | the result reads "Dismissed" / "Set aside" in the neutral tint, the reason where the time would stand |
 
 A settled bar is drawn over an unseen copy of the row it waited with (one grid cell), so **a card is the same height before and after its
@@ -109,7 +109,7 @@ A card is the chat's share and never past it (locked rule 14): the ticket's widt
 - Is every fact on the stub a small-caps label over its value, one person a line, nothing cut?
 - After a press: is the stub green and stamped, does the pressed button read the result in the same box, is the time where the other button
   stood - and is there **nothing else to press**? Is the card the height it was?
-- Failed: red stub, NOT SENT, "Not sent" in the bar, the reason whole under the bar, a way past it?
+- Failed: red stub, NOT SENT, "Not sent" in the pressed button's box (red, never the green of a result that went), the reason whole under the bar, a way past it?
 - A post: does it read as the network shows it, its picture across the whole preview?
 - A question: chip, 24px question, 56px rows, the pick filled dark with ✓, the rest stepped back?
 - Narrow (430px): does the stub stack as a band, nothing overflow, no button wrap onto two lines?

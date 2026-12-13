@@ -122,8 +122,8 @@ html[data-theme="dark"] {
 /* ...after a press the pressed button IS the result: the same box, green; the other's place holds the time */
 .tq-tk-result, .tq-tk-bar .tq-tk-result.tq-tk-result { height: 44px; min-width: 180px; box-sizing: border-box; padding: 0 20px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   flex: none; max-width: 100%; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--tk-ok-bg); color: var(--tk-ok); }
-.tq-tk-result[data-result="no"], .tq-tk-result[data-result="working"] { background: var(--tk-no-bg); color: var(--tk-no); }
-.tq-tk-result[data-result="fail"] { background: var(--tk-fail-bg); color: var(--tk-fail); }
+.tq-tk-result[data-result="no"], .tq-tk-result[data-result="working"], .tq-tk-bar .tq-tk-result.tq-tk-result:is([data-result="no"], [data-result="working"]) { background: var(--tk-no-bg); color: var(--tk-no); }
+.tq-tk-result[data-result="fail"], .tq-tk-bar .tq-tk-result.tq-tk-result[data-result="fail"] { background: var(--tk-fail-bg); color: var(--tk-fail); }
 .tq-tk-when { font-size: 13px; color: var(--tk-label); padding: 0 8px; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tq-tk-when a { color: var(--tq-link, #55697a); }
 /* ...a failed press: its reason whole, under the bar */
@@ -186,7 +186,7 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-view.tq-turn-frame { border-color: var(--tk-line); box-shadow: none; }
 .tq-tk-headband.tq-tk-headband { display: flex; flex-direction: column; gap: 6px; align-self: stretch; max-width: none; margin: calc(-1 * var(--v-pad, 20px)) calc(-1 * var(--v-pad, 20px)) 0; padding: 16px var(--v-pad, 20px);
   background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge); }
-.tq-tk-headband > b, .tq-turn-frame.tq-published-page .tq-published-name span { font: 600 11px/1.3 var(--tq-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tk-kind); }
+.tq-tk-headband > b, .tq-turn-frame.tq-published-page .tq-published-name span { font: 600 13px/1.3 var(--tq-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tk-kind); }
 .tq-tk-headband > b { font-size: 13px; }
 .tq-tk-headband .tq-view-title.tq-view-title { font: 600 19px/1.35 var(--tq-display); color: var(--tk-ink); }
 .tq-turn-frame.tq-published-page { border-color: var(--tk-line); box-shadow: none; }
@@ -219,6 +219,11 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-turn-frame:is(.tq-tk, .tq-qc, .tq-tk-set, .tq-published-page, .tq-view) { margin-bottom: 16px; }
 .tq-turn-frame .tq-turn-frame:is(.tq-tk, .tq-qc) { margin-bottom: 0; }
 /* ...a group of files says its kind as one file does: small caps over its count */
-.tq-published-list [data-tq-artifact-label]::before { content: "Files"; display: block; margin-bottom: 4px; font: 600 11px/1.3 var(--tq-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tk-kind); }
+.tq-published-list [data-tq-artifact-label]::before { content: "Files"; display: block; margin-bottom: 4px; font: 600 13px/1.3 var(--tq-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tk-kind); }
 /* ...an email's Attach at the bar's start, apart from the presses (card-design-2 put it in the foot; D's bar holds the presses on the right) */
 .tq-tk-said [data-tq-attach-press][data-tq-attach-press] { margin-left: -6px; }
+/* ...a choice picked while it waits: the others step back, as they do once it is settled (C) */
+[data-tq-picks-rows]:has([aria-pressed="true"]) .tq-pick.tq-pick[aria-pressed="false"] { color: var(--qc-left); }
+/* ...in the dark a post's face reads on its circle, and its picture sits on the card's own ground */
+html[data-theme="dark"] .tq-tk-poster > i { background: #5A6257; color: #F1F3EF; }
+html[data-theme="dark"] .tq-tk-main.tq-tk-post :is([data-tq-act-image], [data-tq-act-video]) { background: transparent; }

@@ -113,8 +113,9 @@ const UNDONE = { post: "Not posted", email: "Not sent", reply: "Not sent", calen
 // ...the facts a ticket's stub holds: who and where it goes, what rides with it, the picks that say how - and, where the card has words of its
 // own to read, its short labelled lines; with no words, those lines are its content and stay on the right
 const BODY = new Set(["text", "change", "picture", "view", "facts", "ask", "picks"]);
-const stubbed = (f, body) => f.stub ?? (["to", "people", "choice"].includes(f.type) || (body && f.label && f.key !== "subject" && (f.type === "line"
-  || (f.type === "read" && String(f.value ?? "").length <= 140 && !String(f.value ?? "").includes("\n")))));
+// ...his labelled lines are facts on the stub always (a bill's vendor, amount, account); a read line where the card has words of its own to read
+const stubbed = (f, body) => f.stub ?? (["to", "people", "choice"].includes(f.type) || (f.label && f.key !== "subject" && (f.type === "line"
+  || (body && f.type === "read" && String(f.value ?? "").length <= 140 && !String(f.value ?? "").includes("\n")))));
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
   lit = "", nowrap = false, tail = null, after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null,
   word = "", facts = null, poster = null, band = false, undone = "", at = "", children, ...rest }) {

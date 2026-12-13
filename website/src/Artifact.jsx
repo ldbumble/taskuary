@@ -110,7 +110,7 @@ const TONE = { post: "post", questions: "ask" };
 const NO = new Set(["dismissed", "discard", "aside", "handed"]);
 export const wordOf = (a) => String(a?.label || "").replace(/^[✓✗!]\s*/, "").split(/ - | · |; /)[0].trim();
 const stampOf = (a, undone) => { if (!a) return null; if (a.working) return null;
-  const tone = a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok", w = a.mark === "aside" ? "Set aside" : a.mark === "failed" ? undone : wordOf(a) || "Done";
+  const tone = a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok", w = a.mark === "aside" ? "Set aside" : a.mark === "failed" ? undone : wordOf(a) || (tone === "no" ? "Dismissed" : "Done");
   // ...a stamp is a word or two: a longer result stamps its plain DONE / NOT DONE, so it stands beside the kind
   return { tone, word: w.length > 13 ? tone === "ok" ? "Done" : "Not done" : w }; };
 const UNDONE = { post: "Not posted", email: "Not sent", reply: "Not sent", calendar: "Not sent", questions: "Not sent" };
@@ -134,7 +134,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   if (over) fields = fields.map((f) => ({ ...f, editable: false, over: true }));
   const keptPress = over ? PRESSES.get(String(id)) || keptRow(press) : [];
   // ...settled by a press with no `after` of its own (`settled`: its mark): its word the press's own - "Send 3 emails" went, so "✓ Sent" (card-design-2)
-  let after = given || passed || (typeof settled === "string" ? { mark: settled, label: settled === "approved" ? `✓ ${doneWord(primaryOf(keptPress)?.label)}` : "" } : null);
+  let after = given || passed || (typeof settled === "string" ? { mark: settled, label: settled === "approved" ? `✓ ${doneWord(primaryOf(keptPress)?.label)}` : settled === "failed" ? notWord(primaryOf(keptPress)?.label) : "" } : null);
   const live = fields.some((f) => f.editable);
   // ...THE CONNECTION HIS PRESS'S ANSWER NAMED (verdicts: "press Connect LinkedIn on this card first") IS ON THE CARD AT ONCE (walk 42: the words
   // named a Connect drawn only once the task was opened again): its press first, the card's own after it - never twice

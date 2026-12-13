@@ -339,7 +339,7 @@ export default function ViewSpec({ spec, taskId, was = null, booked = null }) {
   if (!spec) return null;
   return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" className="tq-dash tq-view" data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
     {/* ...A TICKET'S BAND OVER IT (docs/card-design-d): its kind in small caps, its title in the display face - its blocks the card's whole width */}
-    <header className="tq-tk-headband" data-tq-stub=""><b data-tq-kind="">View</b>{spec.title && <h3 className="tq-view-title">{spec.title}</h3>}</header>
+    {spec.title && <header className="tq-tk-headband" data-tq-stub=""><b data-tq-kind="">View</b><h3 className="tq-view-title">{spec.title}</h3></header>}
     <Node els={spec.elements} id={spec.root} />
   </Artifact></ViewCtx.Provider></Guard>;
 }

@@ -49,8 +49,8 @@ are in [CARD-DESIGN-OWNER.md](CARD-DESIGN-OWNER.md).
 | **waiting** | its kind's tint | the presses, the primary filled |
 | **working** | unchanged | the pressed button reads what it does ("Sending…") in its own box, a spinner in it; the presses he did not take unseen in their places - nothing moves |
 | **done** | turns green #E4F1E7, **stamped** beside the kind: SENT, POSTED, PAID, DONE - an outlined 11px stamp at -4deg | **the pressed button itself is the result**: "✓ Sent", green on #E4F1E7, the same 44px box; where the other buttons stood, the time ("Dec 12, 10:42 AM") - never again whom it went to. Nothing to press |
-| **failed** | turns red, stamped **NOT SENT** (NOT POSTED, its act's word) | **the pressed button reads "Not sent"** in its own box, in the failure's red tint; beside it the way past it (its presses, live, outlined), and **the reason whole under the bar** - never cut, never a click away |
-| **dismissed / set aside** | neutral, stamped DISMISSED / SET ASIDE | the result reads "Dismissed" / "Set aside" in the neutral tint, the reason where the time would stand |
+| **failed** | turns red, stamped **NOT SENT** (NOT POSTED, its act's word) | **the pressed button reads "Not sent"** in its own box, in the failure's red tint; beside it the way past it (its presses, live, as quiet words - never a lit row of buttons again), and **the reason whole under the bar** - never cut, never a click away |
+| **dismissed / set aside** | neutral, stamped DISMISSED / SET ASIDE (NOT SENT where he pressed Don't send - the word of the press he took) | the result reads "Dismissed" ("Not sent") / "Set aside" in the neutral tint, the reason where the time would stand |
 
 A settled bar is drawn over an unseen copy of the row it waited with (one grid cell), so **a card is the same height before and after its
 press**. The stub's facts are the same in every state: what could change is kept unseen in its place once it cannot (Change, Add, Attach).
@@ -74,7 +74,7 @@ No stub. White, 18px corners, a soft shadow, 28px inside.
 
 ## Files and views
 
-A file and a view are tickets in their **band form**, so their preview and their blocks keep the card's whole width: a tinted band with the
+A file and a view are tickets in their **band form** (a view with no title draws no band), so their preview and their blocks keep the card's whole width: a tinted band with the
 kind in small caps (PDF · 2 KB, VIEW) and the name or title in the display face, its Download filled at the band's end, a dashed edge under
 it, then the preview or the view's blocks.
 

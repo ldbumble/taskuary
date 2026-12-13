@@ -68,7 +68,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           {/* ...what came of it where the other button stood, and Approve itself its result */}
           <Typography data-tq-act-done="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={c.said || undefined}>{says ? "" : reviews[0]?.DecidedAt && !past ? fmtDateTime(reviews[0].DecidedAt) : c.said}
             {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer" title={c.url}>{linkWords({ href: c.url, text: c.url })}</a></>}</Typography>
-          <Result a={{ mark: pressed, label: past ? viewOf(reviews[0]).aside || ASIDE_SAID : pressed === "approved" ? "✓ Approved" : pressed === "failed" ? "✗ Failed" : "✗ Dismissed" }} />
+          <Result a={{ mark: pressed, label: past ? viewOf(reviews[0]).aside || ASIDE_SAID : pressed === "approved" ? "✓ Ran" : pressed === "failed" ? "✗ Failed" : "✗ Dismissed" }} />
         </>}</Box></Box>}
       // ...THE STEP THAT FAILED SAYS SO, WHOLE, UNDER THE BAR, after a reload too (heldCard's error)
       why={says ? <Typography role="alert" className="tq-tk-why" data-tq-review-failed="">{says}</Typography> : null}>

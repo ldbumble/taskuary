@@ -176,7 +176,11 @@ What this means for this app:
 
 ## How to try it on the demo world
 
-1. `taskuary --demo`, then Connections -> Knowledge base.
+The demo world shows the card and every choice, but its connections are fixed (the demo refuses a save to a card, with a 403 in the
+page), so the pick does not stay there. To run it end to end, start a scratch install the same way - its own home, nothing of yours:
+`TASKUARY_HOME=<an empty folder> taskuary` - and follow the same steps.
+
+1. `taskuary --demo` (to look) or the scratch install (to run it), then Connections -> Files & sheets -> Knowledge base.
 2. Make a folder with two invented documents - e.g. `leave.md` ("Leave of absence is granted for up to twelve weeks.") and
    `parking.md` ("Parking permits come from the front desk.") - and put its path in *Folders on this machine*.
 3. *Search by meaning*: Vector store **LanceDB** - the line under it says it is being installed (or press Install now); Embedder

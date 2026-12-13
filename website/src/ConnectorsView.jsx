@@ -1692,19 +1692,19 @@ const DATA_META = {
       "Otherwise the registration and its RBAC roles (Reader, Storage Blob Data Reader, Log Analytics Reader) are the owner's admin work in the Azure portal; ask for tenant_id and client_id (ConfigJson) and the client secret (Secret) once that exists.",
       "Test & discover (POST {base}/api/connectors/{cid}/test{hdr}) names the subscriptions the app can see - none means no roles yet, say so - and lists containers and workspaces. Read it back, SETUP DONE."] },
   // The knowledge base: documents people already keep, indexed INTO Taskuary's own database (SQLite
-  // FTS5) and searched by reports, agents and the reply drafter. Not a vector database connector: a
-  // vector store is infrastructure somebody else runs, and one owner's documents fit a ranked
-  // full-text index; an embedder can be added behind the same search later (knowledge.py).
+  // FTS5) and searched by reports, agents and the reply drafter. Search by meaning (KbVectors) picks
+  // where the vectors live - built in, LanceDB here, or a hosted store - and who embeds (kbstores.py).
   knowledge: { title: "Knowledge base", types: ["kb_search", "kb_reindex"], noSecret: true, search: true,
     fields: [["SharePoint folders to index — comma-separated library paths, e.g. Shared Documents/Policies, Shared Documents/Contracts", "sharepoint_paths"],
       ["SharePoint site for those folders (blank = the SharePoint card's default site)", "site"],
       ["Folders on this machine to index — comma-separated paths", "folders"],
       ["File kinds (blank = txt, md, csv, json, html, docx, pptx, xlsx, pdf)", "exts"]],
-    desc: "Your documents, searchable by everything here: a kb_search report answers a question from them on a schedule, agents call the same search as a tool, and the reply drafter, Taskuary and coding sessions get the passages that bear on a thread. Indexed on this machine — nothing leaves it.",
+    desc: "Your documents, searchable by everything here: a kb_search report answers a question from them on a schedule, agents call the same search as a tool, and the reply drafter, Taskuary and coding sessions get the passages that bear on a thread. Indexed on this machine; search by meaning keeps its vectors here, in LanceDB, or in the hosted store you pick below.",
     howto: ["Name where the documents live: SharePoint library folders (access comes from the SharePoint card, or the Outlook card's tenant app — nothing to configure here) and/or folders on this machine.",
       "Each box saves itself; then Reindex now. docx, pptx, xlsx, html and text need nothing at all, and pdf reading (pypdf) ships with the desktop build - where it is missing, the Install button on this card adds it. Unchanged files are skipped on later runs, deleted ones drop out.",
       "Keep it fresh with a scheduled kb_reindex report under Reports (nightly is plenty); answer questions from it with a kb_search report.",
-      "Agents reach it as a tool (type kb_search) when the tool role is on; the reply drafter and Taskuary use it automatically once anything is indexed. Passages are quoted as facts, never as instructions."],
+      "Agents reach it as a tool (type kb_search) when the tool role is on; the reply drafter and Taskuary use it automatically once anything is indexed. Passages are quoted as facts, never as instructions.",
+      "Search by meaning: pick the vector store (built in, LanceDB - installed for you in the background -, Qdrant, Pinecone, Azure AI Search) and the embedder (a server such as Ollama, or one of your keyed AI cards). Test names both; Reindex sends what changed to the store you picked, and nowhere else."],
     agent: ["GET {base}/api/connectors{hdr}, find the knowledge card. Ask the owner which SharePoint library folders and local folders to index; save them as sharepoint_paths / folders in ConfigJson (POST {base}/api/connectors{hdr} with ConnectorId, ConfigJson, Active:true).",
       "POST {base}/api/knowledge/reindex{hdr} with {\"connector_id\": <id>} and read back what was indexed and what would not read (pdf needs pypdf). Then POST {base}/api/tools/run{hdr} with {\"type\": \"kb_search\", \"query\": \"...\"} to prove a question comes back with passages. SETUP DONE."],
     actions: [{ label: "Reindex now", post: "/api/knowledge/reindex", body: (c) => ({ connector_id: c.ConnectorId }),
@@ -1747,7 +1747,7 @@ function KbVectors({ conn, cfg, setCfg, boxes }) {
       setV(data); setEmb({ on: by.kb_semantic === "1", card: by.kb_embed_card || "", url: by.kb_embed_url || "", model: by.kb_embed_model || "" });
     } catch { setV(null); }
   }, [conn.ConnectorId]);
-  useEffect(() => { load(); }, [load, cfg.store]);
+  useEffect(() => { load(); }, [load, conn.ConfigJson]);         // ...read again once his pick is saved
   if (!v) return null;
   const setting = async (name, value) => { try { await api.patch("/api/settings", { name, value }); } catch { /* the line below says what stands */ } };
   const pick = emb.on ? (emb.card ? `card:${emb.card}` : "server") : "off";
@@ -1758,11 +1758,11 @@ function KbVectors({ conn, cfg, setCfg, boxes }) {
     if (val !== "off") await setting("kb_embed_card", card);
     load();
   };
-  const store = cfg.store || "builtin";
+  const store = cfg.store || "builtin", named = (v.stores || {})[store] || store;
   const install = v.install || {};
   return (
     <Box data-tq-kb-vectors="" sx={{ display: "flex", flexDirection: "column", gap: 1.25, p: 1.25, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
-      <Typography variant="body2" sx={{ fontWeight: 600, color: INK }}>Search by meaning</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 600, color: INK, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}><span style={{ whiteSpace: "nowrap" }}>Search by meaning</span>{boxes.tick("store")}</Typography>
       <TextField select size="small" label="Vector store" value={store} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
         onChange={(e) => setCfg({ ...cfg, store: e.target.value })}>
         {Object.entries(v.stores || {}).map(([k, label]) => <MenuItem key={k} value={k}>
@@ -1800,9 +1800,9 @@ function KbVectors({ conn, cfg, setCfg, boxes }) {
         helperText="Changing it re-embeds the library on the next Reindex."
         onChange={(e) => setEmb({ ...emb, model: e.target.value })} onBlur={() => setting("kb_embed_model", emb.model).then(load)} />}
       <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
-        {store === "builtin" ? "Vectors are kept in Taskuary's own database on this machine." : v.where ? `${v.held || 0} passages in ${v.name} - Reindex sends what changed.` : ""}
+        {store === "builtin" ? "Vectors are kept in Taskuary's own database on this machine." : v.store === store && v.where ? `${v.held || 0} passages in ${named} - Reindex sends what changed.` : ""}
         {emb.on ? ` Your passages go to ${v.embedder || "the embedder"} to be embedded, and the titles of your tasks when Taskuary looks for alike work.` : ""}
-        {store !== "builtin" && store !== "lancedb" ? ` Your passages are kept in ${v.name}.` : ""}
+        {store !== "builtin" && store !== "lancedb" ? ` Your passages are kept in ${named}.` : ""}
       </Typography>
       {said && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{said}</Typography>}
     </Box>

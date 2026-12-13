@@ -5,6 +5,7 @@ import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import { createThemeController } from "./appTheme.js";
 import { createAppTheme } from "./theme.jsx";
 import "./appTheme.css";
+import "./ticket.css";
 
 const Appearance = createContext(null);
 export function AppThemeProvider({ children }) {

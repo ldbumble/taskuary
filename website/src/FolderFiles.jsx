@@ -6,7 +6,7 @@ import { Box, Button } from "@mui/material";
 import FolderIcon from "@mui/icons-material/FolderOutlined";
 import FileIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import api from "./api.js";
-import Artifact from "./Artifact.jsx";
+import { Ticket } from "./Artifact.jsx";
 import { DIM, INK } from "./theme.jsx";
 
 const size = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`);
@@ -19,14 +19,14 @@ export default function FolderFiles({ folder }) {
       .then((w) => setSaid((s) => ({ ...s, [path]: w }))); };
   const note = (p) => said[p] ? <span data-tq-folder-said="" style={{ color: DIM, fontWeight: 400 }}> — {said[p]}</span> : null;
   return (
-    <Artifact label={folder.title || folder.name} data-tq-shown-folder={folder.name}
-      press={<Box sx={{ mt: 1 }}><Button size="small" variant="outlined" data-tq-open-folder="" onClick={() => open(folder.path, true)}
-        startIcon={<FolderIcon fontSize="small" />}>Open folder</Button>{note(folder.path)}</Box>}>
-      <Box sx={{ color: DIM, fontSize: 12, mb: 0.75, overflowWrap: "anywhere" }} title={folder.path}>{folder.path}</Box>
-      {!folder.files.length && <Box sx={{ color: DIM, fontSize: 13 }}>It is empty.</Box>}
+    // ...A TICKET (docs/card-design-d): Folder and where it is on the stub, its files on the right, Open folder in its bar
+    <Ticket word="Folder" title={folder.title || folder.name} data-tq-shown-folder={folder.name} facts={[{ label: "Where", value: folder.path, title: folder.path }]}
+      bar={<Box className="tq-tk-bar"><Box className="tq-tk-row">{note(folder.path) && <span className="tq-tk-said">{note(folder.path)}</span>}
+        <Button size="small" variant="outlined" data-tq-open-folder="" onClick={() => open(folder.path, true)} startIcon={<FolderIcon fontSize="small" />}>Open folder</Button></Box></Box>}>
+      {!folder.files.length && <Box sx={{ color: DIM, fontSize: 15 }}>It is empty.</Box>}
       <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
         {folder.files.map((f) => (
-          <Box component="li" key={f.path} sx={{ display: "flex", alignItems: "center", gap: 0.75, py: 0.25, fontSize: 13, color: INK }}>
+          <Box component="li" key={f.path} sx={{ display: "flex", alignItems: "center", gap: 0.75, py: 0.5, fontSize: 14, color: INK }}>
             {f.folder ? <FolderIcon sx={{ fontSize: 16, color: DIM }} /> : <FileIcon sx={{ fontSize: 16, color: DIM }} />}
             <span>
               <a href={`file://${f.path}`} title={f.path} data-tq-folder-file={f.name} onClick={(e) => { e.preventDefault(); open(f.path, f.folder); }}
@@ -35,6 +35,6 @@ export default function FolderFiles({ folder }) {
             </span>
           </Box>))}
       </Box>
-    </Artifact>
+    </Ticket>
   );
 }

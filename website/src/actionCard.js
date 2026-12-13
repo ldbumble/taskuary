@@ -19,7 +19,7 @@ export const cardOf = (review) => {
   const act = isCardProposal(p) ? actionFor(p.type) : null;
   // ...and its connection not made, as the review says it (server _review_connect): the chat's card and this one say Connect alike - while it
   // waits, or failed where his Try again could get past it once he reconnects (card.post: pending or retryable)
-  return act ? { ReviewId: review.ReviewId, Status: review.Status, CreatedAt: review.CreatedAt, Reason: review.Reason, ActRetry: review.ActRetry, OwnerEdit: review.OwnerEdit, Versions: review.Versions, view: viewOf(review),
+  return act ? { ReviewId: review.ReviewId, Status: review.Status, CreatedAt: review.CreatedAt, DecidedAt: review.DecidedAt, Reason: review.Reason, ActRetry: review.ActRetry, OwnerEdit: review.OwnerEdit, Versions: review.Versions, view: viewOf(review),
     post: p, network: p.network || act.title, as: "", connect: review.Status === "pending" || triesAgain(review) ? review.Connect || null : null } : null;
 };
 

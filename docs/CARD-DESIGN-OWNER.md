@@ -15,3 +15,17 @@ Every action card (email, a post and its tabs, bulk items, every Approve / Send 
 - **Failed:** the same button reads "Not sent", the reason and the way past it right under it.
 
 Nothing appears or vanishes beside the button, and the card keeps its size.
+
+## After a press the card is the same, with no extra buttons (2026-12-12)
+
+"check the ui/ux after each press is the same and don't have extra buttons after. ... Images on post wide still don't take up the full
+width. email addresses list are still horizontal and not vertical no?"
+
+- **One result, in the pressed button's place.** Settled, the card's foot shows only what came of the press: "✓ Sent", "✓ Posted",
+  "Dismissed", "Not sent". The buttons he did not press step out of the row, and nothing beside the result says it again (no chip, no
+  "to erin@…" line). Only what the card does not already say may follow it: where a post can be seen, the rest of a sentence the result came
+  with.
+- **Nothing to press once it settled.** Change, Add another, Cc, Bcc and Attach keep their room unseen, so the card keeps its size.
+- **A failure is read whole.** "Not sent" where the press stood, the reason wrapping under it, then the presses to try again or say no.
+- **Addresses one a line.** To, Cc and Bcc list each address on its own line under the label.
+- **A picture is the card's width.** It sits in a 1.91:1 box from its first frame, never taller than 420 px, shown whole (never cropped).

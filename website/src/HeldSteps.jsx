@@ -12,9 +12,10 @@ import { commandBar, runPhase } from "./bulkCard.js";
 import { useVerbs } from "./actionRow.js";
 import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
-import { KeptPresses, MovedPast, PressedButton, tookOf } from "./PassedCard.jsx";
+import { KeptPresses, MovedPast, tookOf } from "./PassedCard.jsx";
+import { fmtDateTime } from "./dates.js";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import Artifact, { FailLine, FoldPress, ReviewCard } from "./Artifact.jsx";
+import { FoldPress, Result, ReviewCard, stampFor, Ticket, WORKING, linkWords } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
@@ -48,40 +49,40 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
     { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
   return (<><MovedPast on={past}>
-    <Artifact data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} className="tq-card-pad">
-      <Typography className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{c.title}</Typography>
-      <Typography noWrap title={c.place || c.folder} sx={{ fontSize: 12, color: FAINT, mt: 0.25 }}>{live ? `${c.why.replace(/\.$/, "")} · in ` : "In "}
-        <Box component="span" sx={{ color: DIM, fontWeight: 600 }}>{c.folder}</Box></Typography>
-      {n > 1 && <Box component="ol" data-tq-held-list="" sx={{ m: 0, mt: 0.5, pl: 2.5, fontSize: 12.5, color: INK, lineHeight: 1.5 }}>
+    {/* ...A TICKET (docs/card-design-d): its kind and where it runs on the stub, its title and what it runs on the right, its bar under both -
+        pressed, Approve itself reads what came of it, the stub stamped */}
+    <Ticket data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} word={n > 1 ? `${n} steps` : "Command"}
+      stamp={stampFor(pressed, pressed === "approved" ? "Ran" : pressed === "failed" ? "Not run" : "")} title={c.title}
+      facts={[{ label: "In", value: c.folder, title: c.place || c.folder }, c.why ? { label: "Why held", value: c.why.replace(/\.$/, "") } : null]}
+      bar={<Box className="tq-tk-bar">
+        {!live && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true">{((k) => <KeptPresses shown asWaited press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}</Box>}
+        <Box data-tq-held-row="" className="tq-tk-row">
+        {live ? <>
+          {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}
+          <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}
+            sx={running ? { "&.Mui-disabled": WORKING } : undefined} startIcon={running ? <CircularProgress size={11} color="inherit" /> : null}>
+            {running ? "Running…" : btn("approve", "action")}</Button>
+          {/* ...while Approve runs it is the row: Dismiss steps out of it, unseen in its place (card-design-2), so nothing moves */}
+          <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" onClick={() => go("reject")} {...(running ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}>Dismiss</Button>
+        </> : <>
+          {/* ...what came of it where the other button stood, and Approve itself its result */}
+          <Typography data-tq-act-done="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={c.said || undefined}>{says ? "" : reviews[0]?.DecidedAt && !past ? fmtDateTime(reviews[0].DecidedAt) : c.said}
+            {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer" title={c.url}>{linkWords({ href: c.url, text: c.url })}</a></>}</Typography>
+          <Result a={{ mark: pressed, label: past ? viewOf(reviews[0]).aside || ASIDE_SAID : pressed === "approved" ? "✓ Ran" : pressed === "failed" ? "✗ Failed" : "✗ Dismissed" }} />
+        </>}</Box></Box>}
+      // ...THE STEP THAT FAILED SAYS SO, WHOLE, UNDER THE BAR, after a reload too (heldCard's error)
+      why={says ? <Typography role="alert" className="tq-tk-why" data-tq-review-failed="">{says}</Typography> : null}>
+      {n > 1 && <Box component="ol" data-tq-held-list="" sx={{ m: 0, mb: 1, pl: 2.5, fontSize: 14, color: INK, lineHeight: 1.6 }}>
         {c.steps.map((s) => <li key={s.id} data-tq-held-step={s.state}><span style={{ color: s.state === "dismissed" ? FAINT : INK }}>{s.text}</span>
           {MARK[s.state] && <span style={{ color: s.state === "ran" ? "var(--tq-success, #47654a)" : s.state === "failed" ? ALERT_INK : FAINT, marginLeft: 6 }}>{MARK[s.state]}</span>}</li>)}</Box>}
       {/* ...a read outside the task's folders has no command to show (readgate.py) */}
-      {/* ...A LONG COMMAND SCROLLS IN ITS OWN BOX (the card round, 2026-11-12: a 60-line query opened to 1047 px - the card's title and why went
-          off the top of the chat, and its Approve stood a screen under them) */}
-      {/* ...AND DRAWN WHOLE, the same waiting and once pressed (the owner, 2026-12-04: "a scroll bar with a query that was cut off"): wrapped, never
-          sideways, in full (codeBox.js, every card's code) */}
-      {/* ...folded past the one bound every card keeps (codeBox.FOLD), its first lines on the card and the whole a click away */}
+      {/* ...WHAT IT RUNS, DRAWN WHOLE, the same waiting and once pressed (the owner, 2026-12-04): wrapped, never sideways (codeBox.js), folded past the
+          one bound every card keeps (codeBox.FOLD), the whole a click away */}
       {!!runs && <><Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
-        sx={{ m: 0, mt: 1, p: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 12, lineHeight: 1.5, color: INK, ...(fold ? FOLDED : {}) }}>{runs}</Box>
+        sx={{ m: 0, p: 1.25, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: "8px", fontSize: 13, lineHeight: 1.55, color: INK, ...(fold ? FOLDED : {}) }}>{runs}</Box>
         {folds(runs) && <FoldPress open={whole} set={setWhole} />}</>}
-      <Box data-tq-held-row="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: says ? "nowrap" : "wrap", "& > button": { flexShrink: 0 } }}>
-        {live ? <>
-          <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}
-            startIcon={running ? <CircularProgress size={12} color="inherit" /> : null}>
-            {running ? "Running…" : btn("approve", "action")}</Button>
-          <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: DIM, "&:hover": { color: INK } }}>Dismiss</Button>
-          {!says && !!c.said && <Typography sx={{ fontSize: 11.5, color: FAINT }}>{c.said}</Typography>}
-        </> : <>
-          {/* ...its buttons as they stood, greyed, the one he took marked - then the press it took and what came of it on the same line */}
-          {((k) => <KeptPresses press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}
-          <PressedButton pressed={pressed} label={past ? viewOf(reviews[0]).aside || ASIDE_SAID : ""} />
-          <Typography data-tq-act-done="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{says ? "" : c.said}
-            {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
-        </>}
-        {/* ...THE STEP THAT FAILED SAYS SO IN THIS ROW, after a reload too (heldCard's error), in the card's own sentence - its box kept (FailLine) */}
-        <FailLine text={says} />
-      </Box>
-    </Artifact></MovedPast>
+    </Ticket>
+</MovedPast>
     {!!c.run && <CommandRun tid={c.tid} run={c.run} at={c.runAt} />}</>
   );
 }

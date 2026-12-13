@@ -85,8 +85,8 @@ test("a press on a picture the turn handed over opens the one viewer with that p
 
 test("a press on a post card's picture opens it in the card's viewer", async () => {
   const { ReviewCard } = await ESB(`export { ReviewCard } from "./src/Artifact.jsx";`, { ...BASE, ...ICONS,
-    "./PassedCard.jsx": "export const PressedButton = 'PressedButton', KeptPresses = 'KeptPresses', keptRow = (x) => x || [], tookOf = () => null;", "./AgentSummary.jsx": "export const PromptBox = 'PromptBox';",
-    "./ui.jsx": "export const CcRow = 'CcRow', DraftField = 'DraftField', ToRow = 'ToRow', TINT = '';", "./pressable.js": "export const FOCUS_RING = {}, pressable = () => ({});",
+    "./PassedCard.jsx": "export const PressedButton = 'PressedButton', KeptPresses = 'KeptPresses', MORE = {}, keptRow = (x) => x || [], tookOf = () => null;", "./AgentSummary.jsx": "export const PromptBox = 'PromptBox';",
+    "./ui.jsx": "export const CcRow = 'CcRow', DraftField = 'DraftField', ToRow = 'ToRow', StubLabel = 'StubLabel', TINT = '';", "./pressable.js": "export const FOCUS_RING = {}, pressable = () => ({});",
     "./md.jsx": "export const MdLine = 'MdLine';",
     "./textDiff.js": "export const changeSaid = () => '', lengthSaid = () => '', sentenceChange = () => ({ was: [], now: [] }), tints = () => [];" });
   const seen = [], f = pic("expense-tools.png");
@@ -96,13 +96,13 @@ test("a press on a post card's picture opens it in the card's viewer", async () 
   assert.equal(img.props.sx.cursor, "zoom-in");
   img.props.onClick();
   assert.deepEqual(seen, [f]);
-  // ...AT ITS OWN SHAPE (the real-data audit, 2026-12-08: a 16:9 chart drawn 384 px wide in a 588x216 box, 204 px of it empty): one height from
-  // its first frame, its width following its own ratio up to the card's - never stretched to the card's width with the picture fitted inside
+  // ...THE CARD'S WIDTH (the owner, 2026-12-12: "Images on post wide still don't take up the full width"): the whole content width, in a box of
+  // one shape from its first frame - the card does not grow as it loads - and a cap on its height, the picture whole inside it
   const { sx } = img.props;
-  assert.equal(sx.height, "var(--v-body)", "one height from its first frame: the card does not grow as it loads");
-  assert.equal(sx.width, "auto", "its width is its own ratio of that height, not the card's");
-  assert.equal(sx.maxWidth, "100%", "never past the card");
-  assert.ok(!("maxHeight" in sx), "no cap that leaves a picture the card's width and a band beside it");
+  assert.equal(sx.width, "100%", "the card's whole content width");
+  assert.equal(sx.aspectRatio, "1.91 / 1", "one shape from its first frame: the card does not grow as it loads");
+  assert.ok(sx.maxHeight > 0 && sx.maxHeight <= 480, "never taller than a screen's share");
+  assert.equal(sx.objectFit, "contain", "never cropped or stretched");
 });
 
 test("the viewer fits the picture, zooms at + and -, and its arrows step through the others", async () => {

@@ -11,13 +11,14 @@ import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
-import { actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
+import { actionFor, asLeft, boxWords, cardOf, changed, choiceOf, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, isOpen, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard, HANDING } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
 import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
-import { timeAgo, cleanText, splitQuoted } from "./ui.jsx";
+import { ChannelIcon, timeAgo, cleanText, splitQuoted } from "./ui.jsx";
+import { hasLogo } from "./logos.jsx";
 import { usePromptImages } from "./promptImages.jsx";
 import { deliveryBcc, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
 import { cardLook, endPress, hearMarks, markOf, pressMark, sentMark, sentSaid, sentTitle, WENT } from "./sentLine.js";
@@ -41,7 +42,7 @@ import { draftCanSend, useCapabilities } from "./capabilities.js";
 import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
-import { LineSettled, ReviewCard } from "./Artifact.jsx";
+import { InBulk, LineSettled, ReviewCard } from "./Artifact.jsx";
 import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picker, typed, unwritten } from "./questionsCard.js";
 const hint = btnHint;
 
@@ -155,6 +156,7 @@ export default function ReviewDecision({ past = false, ...props }) {
     : <MovedPast on={past}><Decision {...props} review={r} past={past} aside={aside} toRow={!past && props.toRow} /></MovedPast>;
 }
 function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, toRow = false, simulated = false, onDrop = null, why = "", went = null, past = false, aside = "" }) {
+  const inBulk = React.useContext(InBulk);     // ...a row of a bulk card draws no foot of its own: its Attach stays with its files
   // ...a card moved past shows the words he left on it, as a live one does (heldEdits.cardEdit) - only its buttons are greyed
   const heldOf = heldEdit;
   const [text, setTextNow] = useState(() => heldOf(r)?.text ?? null);   // the owner's edit; null means "the draft as filed"
@@ -525,8 +527,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const linkSx = { ...FOCUS_RING, fontSize: 12, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } };
   const editing = !(busy || delivery.frozen || shut);
   // ...KEPT, GREYED, ONCE IT WENT (a settled card keeps every option it had): taken away, its To row stood 4 px shorter and the card moved
-  const ccLink = (open, attr, name) => <Typography {...(editing ? pressable(open) : { "aria-disabled": "true" })} {...{ [attr]: "" }}
-    sx={editing ? linkSx : { ...linkSx, color: FAINT, cursor: "default", "&:hover": {} }}>{name}</Typography>;
+  // ...and once it cannot change, kept unseen where it stood (the owner, 2026-12-12: "don't have extra buttons after"): its line does not move
+  const ccLink = (open, attr, name) => <Typography {...(editing ? pressable(open) : { "aria-hidden": "true" })} {...{ [attr]: "" }}
+    sx={editing ? linkSx : { ...linkSx, visibility: "hidden" }}>{name}</Typography>;
   const ccLinks = isEmail && !proposal && !isCal && (!ccNow.length && !ccOpen || !bccNow.length && !bccOpen) &&
     <Box sx={{ display: "flex", gap: 1.25, ml: "auto", flexShrink: 0 }}>
       {!ccNow.length && !ccOpen && ccLink(() => setCcOpen(true), "data-tq-add-cc", "Cc")}
@@ -555,7 +558,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     : [{ key: "to", type: "read", label: proposal?.destinationLabel || "To", value: proposal?.destination || replyContext(filedDelivery) }]),
     // ...A CHANGE TO SOMETHING STORED (reviewProposal.changeOf): what else it changes as facts, then its new words whole, each its own box, its
     // changed sentences tinted and its words before a press away (Artifact.Change)
-    ...(proposal?.rows || []).map((x, i) => ({ key: `row-${i}`, type: "read", label: x.label, value: x.was ? `${x.was} → ${x.now}` : x.now })),
+    ...(proposal?.rows || []).map((x, i) => ({ key: `row-${i}`, type: "read", label: x.label, value: x.was ? `${x.was} → ${x.now}` : x.now, stub: false })),   // ...what it changes is content (docs/CARD-DESIGN.md)
     // ...THE AGENT'S QUESTIONS, each a pick and a line of his (questionsCard.js) - and, pressed, what he answered where it stood
     ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r)), askPics) : []),
     ...(proposal?.after?.length ? [{ key: "after", type: "facts", label: "After your press", rows: proposal.after }] : []),
@@ -587,7 +590,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // WHAT A PRESS CAME TO, SAID IN THE CARD'S ROW (ReviewCard FailLine; locked rule 2, and the card keeps its size): one failure, said once - his
   // press's error, a send that did not go and its way past, the close-out refused or blocked - else what the checks or its delivery say now
   const coSays = coFail ? `Not now - nothing is merged or sent. ${coFail.text.replace(/ - nothing was merged or sent$/, "")}` : gh && blocked ? `Not now - nothing is merged or sent. ${gh.reason}` : "";
-  const rowSays = err || (shut && viewOf(r).state === "failed" ? viewOf(r).error || "It failed - nothing of it was done." : "") || (failure ? [failureHead(failure, !!proposal) && `**${failureHead(failure, !!proposal)}**`, failureWhy(failure),
+  const rowSays = err || (shut && viewOf(r).state === "failed" ? viewOf(r).error || "It failed - nothing of it was done." : "") || (failure ? [failure.unknown && failureHead(failure, !!proposal) && `**${failureHead(failure, !!proposal)}**`, ((w) => (w && !/[.!?]$/.test(String(w).trim()) ? `${String(w).trim()}.` : w))(failureWhy(failure)),
     failure.stale ? failure.arrived : failure.unknown ? "Check the original attempt before sending by any other route. A missing receipt will not cause Taskuary to send it again."
       : proposal ? "" : fix ? `The draft stays on the task - ${fix.label}, then send it again.` : "The draft stays on the task. Correct the delivery problem, then send it again."].filter(Boolean).join(" ")
     : coSays || (said ? `${said}. Press ${btn("approve", "action")} again once the checks pass.` : "")
@@ -608,20 +611,25 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
     ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "q", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
-    <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
+    <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"}
+      word={proposal ? ACT_WORD[proposalFrom(r)?.action] || (post ? "Post" : "") : ""} at={r.DecidedAt || ""} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" data-tq-review={r.ReviewId} {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}
-      label={proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after} settled={shut} aside={aside}
+      // ...a question card is C's (docs/card-design-d): its chip says what it is - a title only where its agent named the card, no count line under it
+      label={proposal?.kind === "questions" ? String(proposalFrom(r)?.title || "").trim() || null : proposal ? proposal.lead || proposal.title : cardHead(r, meta, email)} fields={fields} lit={lit} press={presses} after={after} settled={shut} aside={aside}
       barRef={setMoves}
       tail={!shut && <>{foldMore()}
         {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit - in the secondary ink, as a note
             (in the link's colour it read as a link that went nowhere: the design judge, 2026-12-12) */}
         {why && String(lit || "").startsWith(`${r.ReviewId}:`) && <Typography component="span" data-tq-lit-why="" variant="body2"
-          sx={{ alignSelf: "center", color: DIM, fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
+          sx={{ alignSelf: "center", color: DIM, fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}
+        {/* ...and its Attach at the foot's far end, beside the presses (ReplyFiles part="attach") */}
+        {!proposal && !isCal && !inBulk && <ReplyFiles part="attach" reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} channel={channel} onChanged={onChanged} toRow={toRow}
+          disabled={off || delivery.frozen || shut} over={shut || past} />}</>}
       before={<>
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
-          : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
+          : proposal?.kind === "questions" ? null : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
             {proposal.page ? <PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} /> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
@@ -635,13 +643,14 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           <Typography variant="body2" data-tq-draft-needs="" sx={{ color: DIM, mb: 1 }}>{draftState(r).line}</Typography>}
         {!proposal && <Inbound r={r} />}
         {meta.share?.report != null && <SharedDashboard report={meta.share.report} title={meta.share.title} />}</>}
-      files={!proposal && !isCal && <ReplyFiles reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
+      // ...its Attached fact only where something rides with it or is said of it (docs/card-design-d: a fact with no value is left out, waiting and sent alike)
+      files={!proposal && !isCal && (inBulk || deliveryFiles(filedDelivery).length > 0 || filesPromised(r) || filesShort(filedDelivery, deliveryFiles(filedDelivery)).length > 0) && <ReplyFiles part={inBulk ? "" : "files"} reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
         channel={channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut || past} />}
-      failed={rowSays}
+      failed={rowSays} failedMark={failure?.unknown ? "Not confirmed" : ""}
       under={<>
-        {/* ...and once it settled, the same line where it stood, faded with its card: taken away, a post card said no to shrank by it (448 -> 425 px,
+        {/* ...and once it settled, its room kept where it stood, unseen (the owner, 2026-12-12: nothing said after the press but its result): taken away, a post card said no to shrank by it (448 -> 425 px,
             the card gallery's size check, 2026-12-12) */}
-        {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75, ...(shut ? { opacity: 0.7 } : {}) }}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
+        {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75, ...(shut ? { visibility: "hidden" } : {}) }} {...(shut ? { "aria-hidden": "true" } : {})}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
         {/* what the one word does HERE - the buttons never change, this line does; it stays as the card settles (one shell: the same rows) */}
         {thenSaid && <Typography data-tq-then-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{thenSaid}</Typography>}
       </>}>
@@ -659,6 +668,10 @@ export const saysPlace = (title, place) => { const t = String(title || "").trim(
 
 const upFirst = (x) => (x ? String(x)[0].toUpperCase() + String(x).slice(1) : "");
 
+// ...WHAT A PROPOSAL IS, IN ONE WORD, ON ITS TICKET'S STUB (docs/card-design-d): its act, as the card's kind says it
+const ACT_WORD = { run_tool: "Step", add_signature: "Signature", page_step: "Your step", browser_act: "Browser", shell_act: "Command", desktop_act: "Desktop",
+  comment_issue: "Comment", open_pr: "Pull request", break_out: "New task", save_routine: "Routine", repair_workflow: "Routine", change_setup: "Setup",
+  settings: "Setting", close_item: "Close", merge_pr: "Merge" };
 // A REPLY THAT WENT, AS A RECORD IN ITS TURN (TaskPage sentHere): the same card, its words as they went and the press it took
 export function SentReview(p) {
   return <ReviewCard id={p.id || ""} kind="reply" state="sent" data-tq-sent-here={p.id || ""} label={sentTitle(p)}
@@ -714,7 +727,7 @@ export function OpenPage({ tid }) {
 // went 149 -> 115 px: the card gallery's size check, 2026-12-12)
 export function PageLine({ fill, tid, still = false }) {
   const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open), o = pageWhy(fill, !open), end = fill ? " or fill it in securely, then press I'm done." : "";
-  if (still) return <span data-tq-page-line="settled" style={{ display: "grid", opacity: 0.7 }}><span style={{ gridArea: "1 / 1" }}>{w.head}{open ? "" : "Open the page"}{w.tail}{end}</span>
+  if (still) return <span data-tq-page-line="settled" style={{ display: "grid" }}><span style={{ gridArea: "1 / 1" }}>{w.head}{open ? "" : "Open the page"}{w.tail}{end}</span>
     <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;
   return <span data-tq-page-line={open ? "open" : "closed"} style={{ display: "grid" }}>
     <span style={{ gridArea: "1 / 1" }}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>
@@ -869,7 +882,16 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   return (<MovedPast on={past}>
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
-      face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
+      label={post ? postHead(row) : headOf(act, shown) || act.title} word={post ? "Post" : String(act.title || "").replace(/\s*\(.*\)/, "").split(" ")[0]} undone={act.undone} at={done?.DecidedAt || row?.DecidedAt || ""}
+      // ...A POST AS ITS NETWORK WILL SHOW IT (docs/card-design-d): on its stub where, as whom, what rides with it; on the right its face, its
+      // name, when and who sees it, then the words and the picture
+      facts={post ? [{ label: "On", node: <span className="tq-tk-val tq-tk-on">{hasLogo(act.card) ? <ChannelIcon channel={act.card} sx={{ fontSize: 18 }} />
+        : <i className="tq-tk-face" aria-hidden="true">{String(row?.network || "?")[0]}</i>}{row?.network}</span> },
+        { label: "As", value: row?.as || `Your ${row?.network || ""} account`.replace("  ", " ") }, ...(pic ? [{ label: "With", last: true, value: `1 ${pic.preview === "video" ? "video" : "image"} · ${pic.name}` }] : [])] : null}
+      poster={post ? { face: faceOf(row), name: row?.as || `Your ${row?.network || ""} account`.replace("  ", " "),
+        // ...once it went, when it went in place of when it would (D: "10:44 AM · Anyone")
+        line: gone && (done?.DecidedAt || row?.DecidedAt) ? [fmtDateTime(done?.DecidedAt || row?.DecidedAt), ...fields.filter((f) => f.type === "choice" && f.key !== "publish").map((f) => choiceOf(f, f.value)?.label).filter(Boolean)].join(" · ")
+          : [...fields.filter((f) => f.type === "choice")].sort((a, b) => (b.key === "publish") - (a.key === "publish")).map((f) => choiceOf(f, f.value)?.label).filter(Boolean).join(" · ") || "Now" } : null}
       fields={fields} press={stepRow || pressRow} connect={past || gone || row?.connect ? null : fix} after={after} aside={aside} failed={failed || (stepRow && err) || ""} onView={setViewing}
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
@@ -878,7 +900,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
       // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>
-        {keptConnect && <Typography data-tq-not-connected="" sx={{ fontSize: 12, color: FAINT, mt: 0.75, ...(st.live && !gone ? {} : { opacity: 0.7 }) }}>{keptConnect}</Typography>}
+        {keptConnect && <Typography data-tq-not-connected="" sx={{ fontSize: 12, color: FAINT, mt: 0.75, ...(st.live && !gone ? {} : { visibility: "hidden" }) }} {...(st.live && !gone ? {} : { "aria-hidden": "true" })}>{keptConnect}</Typography>}
         <FileDialog file={viewing} onClose={() => setViewing(null)} /></>} />
   </MovedPast>);
 }

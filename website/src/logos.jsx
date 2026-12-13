@@ -86,6 +86,12 @@ export const LOGOS = {
       <path fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" d="M5.5 10.2l4.2 2.3 8.8-5.1M5.5 14.2l4.2 2.3 8.8-5.1" />
     </S>
   ),
+  // ...the networks a post card goes out on, as its stub names them (docs/card-design-d)
+  linkedin: (p) => <T p={p} bg="#0A66C2" text="in" size={11} />,
+  bluesky: (p) => <T p={p} bg="#1185FE" text="bsky" size={6.5} />,
+  mastodon: (p) => <T p={p} bg="#6364FF" text="M" size={12} />,
+  reddit: (p) => <T p={p} bg="#FF4500" text="r/" size={10} />,
+  x: (p) => <T p={p} bg="#0F1419" text="X" size={12} />,
   netsuite: (p) => <T p={p} bg="#125580" text="NS" size={9.5} />,
   quickbooks: (p) => <T p={p} bg="#2CA01C" text="qb" size={10.5} />,
   amazon_sp: (p) => <T p={p} bg="#232F3E" text="a" size={12} />,

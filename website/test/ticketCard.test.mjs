@@ -1,0 +1,117 @@
+// CARD DESIGN D, TICKET - WHAT A PRESS DOES TO THE CARD'S LOOK (docs/card-design-d; the owner, 2026-12-11: "The button itself should say sent,
+// not a button next to saying sent."; 2026-12-12: "I like D more ... build it"). Through the real components, rendered as the page draws them:
+// the stub holds one person a line; a post's picture spans its whole preview; after a press the stub is stamped and the pressed button itself is
+// the result - nothing added beside it, nothing else to press, the bar the height it was. Invented people.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
+  b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: "const a = { get: async () => ({ data: {} }), post: async () => ({ data: {} }), put: async () => ({ data: {} }), delete: async () => ({ data: {} }), interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a }; export default a;" })); } };
+const page = async () => {
+  const hold = setInterval(() => {}, 1000);
+  try {
+    const { build } = await import("esbuild");
+    const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
+      import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
+      import ReviewDecision, { ActReview } from "./src/ReviewDecision.jsx"; import HeldSteps from "./src/HeldSteps.jsx"; import { cardOf } from "./src/actionCard.js";
+      export const card = (r) => renderToStaticMarkup(<ReviewDecision review={r} onChanged={() => {}} />);
+      export const act = (r) => renderToStaticMarkup(<ActReview row={cardOf(r)} tid={7} onChanged={() => {}} />);
+      export const held = (rs) => renderToStaticMarkup(<HeldSteps reviews={rs} />);` },
+      bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
+      loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
+    const { writeFileSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
+    const f = join((await import("../browser/tempdirs.mjs")).ownTemp("tq-ticket-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
+    return import(pathToFileURL(f).href);
+  } finally { clearInterval(hold); }
+};
+let P_; const P = { then: (a, b) => (P_ ||= page()).then(a, b) };
+const { JSDOM } = await import("jsdom");
+// ...the page as drawn, its styles' own text left out (emotion writes a <style> beside a node it styles on the server)
+const dom = (html) => { const d = new JSDOM(`<body>${html}</body>`).window.document; d.querySelectorAll("style").forEach((x) => x.remove()); return d; };
+
+// ...an email to two people, copying two, carrying a file - and the same email sent, and the same email the mailbox refused
+const env = (more = {}) => JSON.stringify({ channel: "email", to: ["Ray Colton <ray.colton@northwind.example>", "erin@northwind.example"], subject: "Bus for the March offsite",
+  cc: ["gail.moreno@northwind.example", "paula@northwind.example"], attachments: [{ name: "offsite-budget.pdf", size: 2048 }], ...more });
+const EMAIL = { ReviewId: 11, TaskId: 7, Kind: "slot", Status: "pending", Channel: "email", DraftText: "Hi Ray,\n\nCould you quote a bus for 40 people?\n\nAlex", CanSend: 1, Deliver: env() };
+const SENT = { ...EMAIL, Status: "sent", DecidedAt: "2026-12-12 10:42:00", DecidedBy: "owner", FinalText: EMAIL.DraftText, DeliveryState: "sent" };
+const FAILED = { ...EMAIL, DeliveryState: "failed", Reason: "Not sent: the mailbox refused it - 550 mailbox unavailable. The draft stays on the task." };
+const action = (id, p, more = {}) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify(p), CreatedAt: "2026-12-12 10:40:00", ...more });
+const POST = { action: "run_tool", type: "linkedin_post", connector_id: 3, text: "We compared three expense tools for a 40-person team.", image: "expense-tools.png" };
+const POSTED = action(40, POST, { Status: "approved", DecidedAt: "2026-12-12 10:44:00", FinalText: JSON.stringify({ ...POST, result: { url: "https://www.linkedin.example/p/1" } }) });
+
+const stubOf = (d) => d.querySelector("[data-tq-stub]");
+const bar = (d) => d.querySelector(".tq-tk-bar");
+// ...what is pressable on the card: every button not in the unseen copy of the row it waited with
+const live = (d) => [...d.querySelectorAll("button")].filter((b) => !b.closest("[aria-hidden='true'], [inert]") && !b.disabled);
+
+test("an address is one person a line on the stub: To, then Cc, each whole, in order", async () => {
+  const d = dom((await P).card(EMAIL)), stub = stubOf(d);
+  assert.ok(stub, "the card has a stub");
+  const people = [...stub.querySelectorAll("[data-tq-person-line]")].map((p) => p.textContent.replace(/✕/g, "").trim());
+  assert.deepEqual(people, ["Ray Coltonray.colton@northwind.example", "erin@northwind.example", "gail.moreno@northwind.example", "paula@northwind.example"]);
+  const ray = stub.querySelector("[data-tq-person-line]");
+  assert.equal(ray.querySelector(".tq-tk-name").textContent, "Ray Colton", "a name over its address");
+  assert.equal(ray.querySelector(".tq-tk-addr").textContent, "ray.colton@northwind.example", "the address whole, under the name");
+  assert.match(stub.querySelector("[data-tq-fact-of='Attached']")?.textContent || "", /offsite-budget\.pdf/, "what rides with it is on the stub");
+});
+
+test("after a press the stub is stamped and the pressed button itself reads the result - the time where the other stood, nothing else to press", async () => {
+  const k = await P, before = dom(k.card(EMAIL)), after = dom(k.card(SENT));
+  assert.equal(stubOf(before).querySelector("[data-tq-stamp]"), null, "waiting, no stamp");
+  assert.equal(stubOf(before).getAttribute("data-result"), "");
+  const stamp = stubOf(after).querySelector("[data-tq-stamp]");
+  assert.equal(stamp?.textContent, "Sent", "the stub is stamped with the result");
+  assert.equal(stubOf(after).getAttribute("data-result"), "ok", "and turns green");
+  const results = after.querySelectorAll(".tq-tk-result");
+  assert.equal(results.length, 1, "one result, in the pressed button's place");
+  assert.match(results[0].textContent, /Sent/);
+  assert.deepEqual(live(after).map((b) => b.textContent), [], "no button to press after it went");
+  assert.match(bar(after).querySelector("[data-tq-sent-line]")?.textContent || "", /\d/, "its time where the other button stood");
+  // ...and a press that failed: stamped NOT SENT, red, its reason whole under the bar - the presses over it the way on
+  const failed = dom(k.card(FAILED));
+  assert.equal(stubOf(failed).querySelector("[data-tq-stamp]")?.textContent, "Not sent");
+  assert.equal(stubOf(failed).getAttribute("data-result"), "fail");
+  const why = failed.querySelector(".tq-tk-why");
+  assert.match(why?.textContent || "", /550 mailbox unavailable\. The draft stays on the task\./, "the reason whole, never cut");
+  assert.ok(live(failed).some((b) => /^Send/.test(b.textContent)), "Send is still there to press again");
+});
+
+test("the card keeps its size through a press: the same stub, the same bar - the result in the box the press stood in", async () => {
+  const k = await P, before = dom(k.card(EMAIL)), after = dom(k.card(SENT));
+  const facts = (d) => [...stubOf(d).querySelectorAll("[data-tq-fact-of], [data-tq-to-line], [data-tq-cc-row]")].map((f) => f.getAttribute("data-tq-fact-of") || f.getAttribute("data-tq-cc-row") || "To");
+  assert.deepEqual(facts(after), facts(before), "the stub's facts are the same before and after");
+  assert.equal(stubOf(after).querySelectorAll("[data-tq-person-line]").length, stubOf(before).querySelectorAll("[data-tq-person-line]").length);
+  assert.equal(bar(after).children.length, 2, "the bar: the row it waited with, unseen, and the result over it - one grid cell");
+  assert.equal(bar(after).querySelector("[data-tq-kept-row]")?.getAttribute("aria-hidden"), "true");
+  assert.equal(bar(after).querySelectorAll("[data-tq-kept-press]").length, bar(before).querySelectorAll("[data-tq-press]").length, "the unseen row holds every press it had");
+  // ...the result box is the press's box: the same height and floor, laid over it (ticket.css)
+  const css = readFileSync(new URL("../src/ticket.css", import.meta.url), "utf8"), rule = (sel) => css.match(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\/>]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] || "";
+  assert.match(rule(".tq-tk-bar .MuiButton-root"), /height: 44px/);
+  assert.match(rule(".tq-tk-bar .tq-tk-result.tq-tk-result"), /height: 44px/);
+  assert.match(rule(".tq-tk-bar .MuiButton-contained"), /min-width: 180px/);
+  assert.match(rule(".tq-tk-bar .tq-tk-result.tq-tk-result"), /min-width: 180px/);
+  assert.match(rule(".tq-tk-bar > *"), /grid-area: 1 \/ 1/, "the result stands over the row it waited with, in one cell");
+  // ...a held step the same: Approve itself becomes what came of it
+  const STEP = action(30, { action: "shell_act", sid: "s", command: "git push origin fix", about: "Push the fix", why: "it leaves this computer" });
+  const ran = dom(k.held([{ ...STEP, Status: "approved", DecidedAt: "2026-12-12 10:45:00", FinalText: JSON.stringify({ action: "shell_act", result: { said: "pushed" } }) }]));
+  assert.equal(ran.querySelectorAll(".tq-tk-result").length, 1);
+  assert.deepEqual(live(ran).map((b) => b.textContent), [], "nothing to press once it ran");
+});
+
+test("a post shows as its network will: its picture across the whole preview, and stamped POSTED once it went", async () => {
+  const k = await P, d = dom(k.act(action(40, POST)));
+  const preview = d.querySelector(".tq-tk-main.tq-tk-post");
+  assert.ok(preview, "the post's preview is the content");
+  assert.ok(preview.querySelector("[data-tq-act-image]"), "its picture in the preview");
+  assert.deepEqual([...stubOf(d).querySelectorAll("[data-tq-fact-of]")].map((f) => f.getAttribute("data-tq-fact-of")).filter((x) => x !== "With"), ["On", "As"]);
+  const css = readFileSync(new URL("../src/ticket.css", import.meta.url), "utf8");
+  const img = css.match(/\.tq-tk-main\.tq-tk-post \[data-tq-act-image\], [^{]*\{([^}]*)\}/)?.[1] || "";
+  assert.match(img, /width: 100%/, "the picture spans the preview");
+  assert.match(img, /height: auto/, "at its own shape");
+  assert.match(img, /border-radius: 8px/);
+  const went = dom(k.act(POSTED));
+  assert.equal(stubOf(went).querySelector("[data-tq-stamp]")?.textContent, "Posted");
+  assert.equal(went.querySelectorAll(".tq-tk-result").length, 1);
+  assert.match(went.querySelector(".tq-tk-result").textContent, /Posted/);
+});

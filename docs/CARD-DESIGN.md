@@ -1,160 +1,116 @@
-# Card design: the standard
+# Card design: the standard (D, Ticket - and C, Bold, for a question)
 
-Everything an agent sets down in the chat stands in one frame (`.tq-turn-frame`, `website/src/Artifact.jsx`). That includes an action card, a question card, a file it made and a view it drew. This page is the visual standard for that frame and everything inside it. It covers **presentation only**: what a press does, when a card appears and how it holds the agent are fixed by `CLAUDE.md` → *The basic interactions (locked)*, and nothing here changes them.
+Everything an agent sets down in the chat is a card: an action card, a question, a file it made, a view it drew. On 2026-12-12 the owner
+picked **D, Ticket** for every card and **C, Bold** for question cards, from four mock-ups ("I like D more ... build it"; "C for questions is
+the best though.."). The mock-ups and the owner's notes are in [card-design-d/](card-design-d/README.md); their inline styles are the exact
+values. This page is the standard the code follows. It covers **presentation only**: what a press does, when a card appears and how it holds
+the agent are fixed by `CLAUDE.md` → *The basic interactions (locked)*, and nothing here changes them. The owner's rulings on how a press reads
+are in [CARD-DESIGN-OWNER.md](CARD-DESIGN-OWNER.md).
 
-The owner's taste decides every tie: quiet surfaces, serious copy, no decoration, nothing that jumps or flickers. The aim is a card he can read at a glance. It should be obvious what it is, what will happen, and what he can change.
-
-## Where the numbers come from
-
-I read these sources for this standard on 2026-12-11:
-
-- Anthropic's frontend-design skill: `anthropics/skills`, `skills/frontend-design/SKILL.md`
-- Vercel's Web Interface Guidelines: `vercel-labs/web-interface-guidelines`
-- GitHub Primer typography: primer.style/foundations/typography
-- WCAG 2.2: 1.4.3 contrast, 1.4.11 non-text contrast, 2.5.8 target size, 2.4.11 and 2.4.13 focus
-- Nielsen Norman Group on radio buttons and checkboxes, on button states, and on OK/Cancel order
-- Material 3 card, button and state-layer tokens
-- Apple's Human Interface Guidelines on buttons
-- Refactoring UI on hierarchy, greys and borders
-
-## The ten rules
-
-1. **One frame, one voice.** Every card is the same surface:
-   - frame: `.tq-turn-frame`, with `--tq-frame-bg`, a 1px `BORDER` hairline, 12px corners and the one soft shadow
-   - padding: `.tq-card-pad`, 12px top and bottom, 16px at the sides
-   - head: one title line
-   - body: content
-   - foot: the press row
-
-   No card kind draws a frame of its own. A card inside a card (a row of a bulk card opened to review, a tab of a set) lies flat: no second border, only a rule at its side.
-2. **A 4px grid.** Use only 4, 8, 12, 16 and 24px for gaps and padding:
-   - 4px within a group (a label and its value, a question and its first choice)
-   - 8px between rows of one group and between buttons
-   - 12px between head, body and foot, and between questions
-3. **One title, one body, one label.**
-
-   | role | size | weight | colour | where |
-   |---|---|---|---|---|
-   | title | 14px / 1.35 | 600 | INK | `.tq-card-title`: every card's head, a file's name, a view's title and its blocks' heads |
-   | body | 13px / 1.5 | 400 | INK | |
-   | label, lead, meta | 12px | 500 | FAINT for a label; DIM for a lead line that must be read | |
-   | fine print | 11.5px | | FAINT | only for a count, a time or a fold press |
-
-   Code is 12px Plex Mono. Use sentence case throughout: no capitals, no letter-spacing ("Cc", never "CC").
-4. **Colour carries a role, never decoration.**
-   - Text: three greys, INK > DIM > FAINT.
-   - One accent (slate) for the one filled press, links, focus and a picked choice.
-   - Oxblood only for a failure.
-   - Green only for a thing that went (the ✓ mark).
-   - Amber (`--tq-warning`) only for a flag to check before the press (an address guessed).
-
-   A lead line is never green. A no is never red. Text is at least 4.5:1 against its surface.
-5. **One filled button per card.**
-   - The filled button is the press, named by what it does: Send, Post to LinkedIn, Send 3 emails.
-   - Other acts are outlined.
-   - A no (Dismiss, Don't send, Discard) is a quiet text button in DIM ink that darkens under the pointer.
-
-   Primary sits first, at the card's left edge. A button keeps its label on one line.
-6. **A choice is a row to press; a free answer says where it goes.**
-   - **Choices:** an agent's choices are full-width rows, one per line, numbered (`Artifact.Picks`; a view's choice is drawn the same).
-     - Each row is 36px tall, with rows 8px apart: INK text on the card, a hairline edge, the accent edge under the pointer.
-     - A choice picked while the card waits is the slate tint with the accent edge and a ✓, never a fill, so the card keeps one filled press.
-     - A click on a choice is the answer. No radio and no separate submit is drawn where none exists.
-   - **No choices:** a question with no choices says under it, in DIM, *"Type your answer in the message box below"*. The card never draws a box of its own that is not one.
-   - **Settled:**
-     - Every row stays in place, greyed.
-     - The one he took stays readable: INK on the inset, with a green ✓.
-     - A free question keeps its line: his answer, *"Your answer is your message below"*, or *"No answer"*.
-     - A choice question left unanswered says *"No answer"* on its question's line, never as a row of its own.
-   - No choice is preselected.
-7. **An email reads like a mail client's preview.**
-   - The labels To, Cc, Bcc and Subject stand in one column (`.tq-head-col`, 4em), so their values start at one edge.
-   - The address is bold INK, with Change following it. Addresses wrap after their "@" and before a dot, never hidden or cut mid-word.
-   - Cc and Bcc stay at the end of the To line at any width.
-   - The body is in the one draft box.
-   - Attachments are chips (name and size).
-   - Sent, the same rows greyed and the words still readable in DIM.
-8. **Data is set for reading numbers.**
-   - Numbers use tabular figures and are right-aligned under right-aligned heads.
-   - Heads are in sentence case.
-   - Rows are separated by hairlines.
-   - A view's blocks lie flat in its one frame.
-   - A chart has its room before it draws.
-9. **States, each with a word.**
-
-   | state | what the press row shows |
-   |---|---|
-   | **waiting** | the press lit |
-   | **working** | its label with "…" and a spinner |
-   | **done** | every button it waited with, greyed in place (never removed: the owner, 2026-12-04), and beside them the one mark of what came of it ("✓ Sent"), where it went |
-   | **failed** | the presses still live, and the reason in one oxblood line beside them, with Why opening the whole reason |
-   | **set aside** | greyed in place, with the reason as its mark |
-
-   A row caught mid-press is never what a settled card keeps.
-
-   A mark is its word: a result said as a sentence ("Sent - not yet seen on the site; …") shows its word in the mark and the rest beside it in DIM.
-
-   A card never changes its rows or its size between these states (`test/cardBox.test.mjs`).
-10. **Focus is visible, and nothing moves by itself.**
-    - Focus is a 2px accent ring (`FOCUS_RING`).
-    - Transitions are 100–200ms, on colour and border only.
-    - No hover lift.
-    - Every room a later state needs (a bar, a result mark) is there from the first paint: an empty bar's track and "0 of 3", never a blank band.
-
-## Anatomy, top to bottom
+## The ticket
 
 ```
-┌──────────────────────────────────────────────────┐  12px radius, 1px BORDER, soft shadow
-│ [face] Title, 14/600 INK            ⧉ copy        │  head: sticky, 12px under it
-│        meta line, 12 FAINT                         │
-│ ┃ agent's note, 12 DIM italic, 2px rule            │  why (optional), 8px under it
-│ To      Erin Blake <erin@northwind.example>         │  fields: 12px labels, 13px values
-│ Subject The ledger portal is live Monday           │
-│ ───────────────────────────────────────────────── │  hairline
-│ ┌ the draft box: body 13/1.5 ───────────────────┐  │
-│                                                    │  12px
-│ [ Send ]  ( Edit to )  Dismiss      one-line note  │  press row: filled, outlined, quiet text
-└──────────────────────────────────────────────────┘
+┌───────────────────┬──────────────────────────────────────────┐  white, 1px #DCE0DA, 12px corners, nothing raised
+│ EMAIL      [SENT] │ Bus for the March offsite                │  stub: kind (and, pressed, its stamp)
+│                   │                                          │  content: title, Space Grotesk 19/600
+│ TO                │ Hi Ray,                                  │  stub facts: 11px small-caps label over a 13/600 value
+│ Ray Colton        │                                          │  content: the words, 15px / 1.6
+│ ray.colton@north… │ Could you quote a bus for 40 people?     │
+│ CC                │                                          │
+│ Gail Moreno       │ Thanks,                                  │
+│ gail.moreno@…     │ Alex                                     │
+│ ATTACHED          │                                          │
+│ offsite-budget.pdf│                                          │
+├───────────────────┴──────────────────────────────────────────┤  the action bar: under both, a 1px rule over it
+│                                 Don't send  [  Send to Ray  ] │  the primary filled #1F4D36, 44px tall, 180px floor
+└──────────────────────────────────────────────────────────────┘
 ```
 
-## Tokens
+1. **Two columns.** On the left a **210px stub**, tinted by kind, its right edge dashed. It says what the card is - its **kind** in Space
+   Grotesk 13/600 small caps (0.08em) - then every fact the card goes by, each a small-caps label (11px, 600, #7A867C) over its value
+   (13px, 600):
+   - **To, Cc, Bcc: one person a line** - the name, then the address under it in 12px muted, never cut. An address alone stands as the value;
+     a name the address book knows is drawn over it. Change and the Cc/Bcc/Add presses sit at the label's far end.
+   - **Attached**: one file a line, its name and size.
+   - **A post**: On (the network, with its mark), As, Who sees it, When, With (its picture).
+   - Any other short labelled line the card goes by (In, From, the place a step runs). What it *changes* is content, never a stub fact.
+2. **The content** on the right: the title (a subject is the title, his to change in place), then the words at 15px/1.6. The box he types in
+   shows no edge until the pointer or the caret is in it.
+3. **The action bar** runs the full width under both columns. Its presses sit on the right in the order they read: the others, the quiet no
+   ("Don't send", "Dismiss"), then the one filled press. In the DOM the primary stays first, so the keyboard meets it first (CSS `order`).
+4. **Stub tint by kind**: an email, a reply and any act grey-green #EEF1EC, a post blue #E8F0F8, a question sand #F6EFE2.
+5. **A card with no fact for its stub** (a bulk card, a setting) takes the **band form**: its kind on a tinted band over the content, never an
+   empty column.
 
-These tokens already exist. Use them; never add a raw hex code to a card.
+## A press, start to end
 
-| token | role |
-|---|---|
-| `INK` `--tq-text` | titles, body, values |
-| `DIM` `--tq-secondary` | secondary text that must be read: a note, a sent line |
-| `FAINT` `--tq-muted` | labels, meta, counts |
-| `BORDER` `--tq-border` | hairlines, the frame's edge, an outlined button |
-| `ACCENT` / `--tq-link` | the one press, links, focus ring, a picked option |
-| `ALERT_INK` `--tq-danger` | failure text, a red no |
-| `--tq-ok` | the done tick |
-| `--tq-warning` | a flag to check before pressing (an address guessed), never a failure |
-| `--tq-inset` | a code block, a picked file row, hover |
-| `--tq-frame-bg` | the card's surface |
+| state | stub | bar |
+|---|---|---|
+| **waiting** | its kind's tint | the presses, the primary filled |
+| **working** | unchanged | the pressed button reads what it does ("Sending…") in its own box, a spinner in it; the presses he did not take unseen in their places - nothing moves |
+| **done** | turns green #E4F1E7, **stamped** beside the kind: SENT, POSTED, PAID, DONE - an outlined 11px stamp at -4deg | **the pressed button itself is the result**: "✓ Sent", green on #E4F1E7, the same 44px box; where the other buttons stood, the time ("Dec 12, 10:42 AM") - never again whom it went to. Nothing to press |
+| **failed** | turns red, stamped **NOT SENT** (NOT POSTED, its act's word) | **the pressed button reads "Not sent"** in its own box, in the failure's red tint; beside it the way past it (its presses, live, as quiet words - never a lit row of buttons again), and **the reason whole under the bar** - never cut, never a click away |
+| **dismissed / set aside** | neutral, stamped DISMISSED / SET ASIDE (NOT SENT where he pressed Don't send - the word of the press he took) | the result reads "Dismissed" ("Not sent") / "Set aside" in the neutral tint, the reason where the time would stand |
+
+A settled bar is drawn over an unseen copy of the row it waited with (one grid cell), so **a card is the same height before and after its
+press**. The stub's facts are the same in every state: what could change is kept unseen in its place once it cannot (Change, Add, Attach).
+
+## A post
+
+The content is the post **as its network will show it**: the face, the name it goes out as, when and who sees it ("Now · Anyone"), the words,
+and the picture **across the whole preview**, rounded 8px, in a 1.91:1 box from its first frame so nothing grows as it loads. A set of posts
+raised in one call is one card with a tab each (Artifact `CardLine`): the tab row over them, each tab's body a ticket edge to edge.
+
+## A question (C, Bold)
+
+No stub. White, 18px corners, a soft shadow, 28px inside.
+
+- A pill chip: **"Your call"** while it waits (#8A4B00 on #FBEEDC), **"✓ Answered"** once answered (green), the reason once set aside.
+- The question at **24px / 700** (19px where a card asks several), then the agent's lean in 15px muted.
+- Each choice a **56px row**, 12px corners, ground #F7F7F4, text 16px. The one picked is **filled dark #1C1B18, white, with a ✓** at its
+  end; the others step back to #A3A29B. A click on a row is the answer. No numbers drawn.
+- A question with no choices says under it "Type your answer in the message box below".
+- A view's choice (the `show` tool's `choice`) and a card's versions are drawn with the same rows (`.tq-pick`).
+
+## Files and views
+
+A file and a view are tickets in their **band form** (a view with no title draws no band), so their preview and their blocks keep the card's whole width: a tinted band with the
+kind in small caps (PDF · 2 KB, VIEW) and the name or title in the display face, its Download filled at the band's end, a dashed edge under
+it, then the preview or the view's blocks.
+
+## Narrow, dark
+
+- **Narrow** (a phone, or the chat at half width - the card under 560px, a container query): the stub stacks over the content as a tinted
+  band, its facts in a wrapping row of label over value. Addresses stay one per line. The bar keeps its presses on one line.
+- **Dark**: every token has a dark value (`ticket.css`); the stub tints are the same hues a step darker, the stamp and the result their light
+  inks, and the filled press a step lighter green.
+
+## Width
+
+A card is the chat's share and never past it (locked rule 14): the ticket's width is `--tq-turn-item`. Inputs right, outputs left.
 
 ## Where each rule lives in the code
 
 | rule | where |
 |---|---|
-| frame, padding, title, label column | `appTheme.css`: `.tq-turn-frame`, `.tq-card-pad`, `.tq-card-title`, `.tq-head-col` |
-| press row: one filled press, a quiet no | `Artifact.jsx` `Press` (tones p / s / q / x) |
-| result marks (✓ Sent, set aside, dismissed) | `PassedCard.jsx` `PressedButton`, `KeptPresses` |
-| choice rows and the free-answer line | `Artifact.jsx` `Picks` (`PICK_*`), `Ask` (`BOX_HINT`); a view's choices in `viewSpec.css` |
-| email header | `ui.jsx` `ToRow`, `CcRow`; `Artifact.jsx` `Row`; `ReplyFiles.jsx` |
-| file cards | `TurnFiles.jsx`, `PublishedPages.jsx`, `publishedPages.css` |
-| data views | `ViewSpec.jsx`, `viewSpec.css`; any table's number columns in `tableFit.markNums` |
-| bulk, held commands | `BulkCard.jsx` (`processBar`), `HeldSteps.jsx` |
+| the ticket: stub, content, bar, stamp, result, band, narrow, dark | `website/src/ticket.css` |
+| every action card | `Artifact.jsx` `ReviewCard` (one component for every kind - locked rule 8), its stub facts `StubField`, its bar `Result` and `When` |
+| a card that draws its own inside (held steps, a kept card, a landing) | `Artifact.jsx` `Ticket`, `stampFor` - `HeldSteps.jsx`, `PassedCard.jsx`, `LandingCard.jsx` |
+| one person a line | `ui.jsx` `ToRow` / `CcRow` `stacked`, `personsOf`, `Person`, `StubLabel` |
+| a post's preview and stub | `ReviewDecision.jsx` `ActReview` (`facts`, `poster`); its picture `Artifact.jsx` `CARD_MEDIA` |
+| a question (C) | `Artifact.jsx` `ReviewCard` (kind `questions`), `Ask`, `Picks` (`.tq-pick`); a view's choice `ViewSpec.jsx` `Answer` |
+| a set of tabs | `Artifact.jsx` `CardLine` (`.tq-tk-set`) |
+| files and views | `TurnFiles.jsx`, `PublishedPages.jsx` (band via `ticket.css`); `ViewSpec.jsx` (`.tq-tk-headband`) |
+| the display face | `website/src/fonts.css`, Space Grotesk 500/600 bundled (SIL OFL) |
 
 ## What a judge checks on every screenshot
 
-- Is it clear in one second what this card is and what its one press does?
-- Is there exactly one filled button? Do the others read as lesser? Is a picked choice a tint, not a fill?
-- Is there a blank band anywhere: a room held for a later state with nothing said in it?
-- Do all gaps land on 4, 8, 12 or 16px? Does anything collide or float?
-- Is every bold a 600? Is there any all-caps or any arrow decoration? (A middle dot between a kind and its size is the app's own separator and stays.)
-- Choices or free text: is it obvious which, and where to type?
-- Settled: are all options still there, greyed, with the one taken marked and its result said?
-- Narrow (430px): does nothing overflow the card, and does no button wrap onto two lines?
-- Dark: is every text still readable, and does the card stand off the chat?
+- Is it clear in one second what this card is (the stub's kind) and what its one press does?
+- Is every fact on the stub a small-caps label over its value, one person a line, nothing cut?
+- After a press: is the stub green and stamped, does the pressed button read the result in the same box, is the time where the other button
+  stood - and is there **nothing else to press**? Is the card the height it was?
+- Failed: red stub, NOT SENT, "Not sent" in the pressed button's box (red, never the green of a result that went), the reason whole under the bar, a way past it?
+- A post: does it read as the network shows it, its picture across the whole preview?
+- A question: chip, 24px question, 56px rows, the pick filled dark with ✓, the rest stepped back?
+- Narrow (430px): does the stub stack as a band, nothing overflow, no button wrap onto two lines?
+- Dark: is every text readable, does the card stand off the chat?

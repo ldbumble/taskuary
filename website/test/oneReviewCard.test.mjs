@@ -41,12 +41,12 @@ const press = (html) => [...html.matchAll(/<button[^>]*data-tq-press="[^"]*"[^>]
 
 // A CARD'S VERSIONS ARE VISIBLE CHOICES (the owner, 2026-11-29: "show them as visible choices the same as any card where there are choices"):
 // walk 28 J3/J6 hid them behind a "Your words ▾" menu - and read "Your words" on a version he never touched, its box signed and the version not
-test("a card's versions are a button each, one a row numbered as a question's choices are, the one in the box lit", async () => {
+test("a card's versions are a button each, one a row as a question's choices are (C's rows), the one in the box lit", async () => {
   const { card } = await P, vs = [{ label: "Tuesday", text: "Hi Paula,\n\nTuesday 8-10 works." }, { label: "Thursday", text: "Hi Paula,\n\nThursday 1-3 works." }];
   const html = card(reply({ DraftText: vs[0].text, Versions: JSON.stringify(vs), Signature: "Alex Doyle" }));
   const picks = html.split("<button").slice(1).filter((b) => /data-tq-pick-choice=/.test(b))
-    .map((b) => [b.match(/data-tq-pick-n=""[^>]*>(\d+)\./)?.[1], b.match(/data-tq-pick-n=""[^>]*>\d+\.<\/span>(?:<style[^<]*<\/style>)?<span[^>]*>([^<]*)</)?.[1], b.match(/aria-pressed="(true|false)"/)?.[1]]);
-  assert.deepEqual(picks, [["1", "Tuesday", "true"], ["2", "Thursday", "false"]]);
+    .map((b) => [/class="[^"]*\btq-pick\b/.test(b) ? "row" : "", b.replace(/<style[^<]*<\/style>/g, "").match(/<span[^>]*>([^<]*)<\/span>/)?.[1], b.match(/aria-pressed="(true|false)"/)?.[1]]);
+  assert.deepEqual(picks, [["row", "Tuesday", "true"], ["row", "Thursday", "false"]]);
   assert.match(html, /data-tq-picks-rows=""/, "one a row (the owner, 2026-11-30: \"layout options 1. 2. 3 in row after row\")");
   assert.doesNotMatch(html, /data-tq-act-choice="version"|Your words/, "no menu of versions, no 'Your words' on words he never touched");
 });
@@ -234,19 +234,26 @@ test("a sent email keeps its files and no Attach", async () => {
 
 // THE WALK, 2026-12-07: once his box held no height, a sent email drew 4 px shorter twice over - its To row lost Change and Cc/Bcc, its files'
 // row lost Attach. Every option it had stays, greyed; the files' row stands as tall as its Attach was
-test("a sent email keeps Change, Cc and Bcc greyed, and its files' row the height its Attach gave it", async () => {
+// ...AND ONCE IT WENT NO PRESS STANDS ON IT (the owner, 2026-12-12: "don't have extra buttons after"): Change, Add another, Cc and Bcc keep their
+// room unseen - the card its size, nothing a stop for Tab or a screen reader - and its files' row the height its Attach gave it
+test("a sent email keeps Change, Cc and Bcc's room unseen, and its Attach stood in its foot", async () => {
   const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
-  // ...its Cc row the same row it waited in, its Add greyed - never redrawn as a line of words
-  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>Cc<\/p>[\s\S]*?(Add another)/)?.[1];
+  // ...its Cc row the same row it waited in, its Add kept unseen once it went (card-design-2: "don't have extra buttons after") - never redrawn as a
+  // line of words; on the ticket's stub, its label over its people, its Add at the label's end (docs/card-design-d)
+  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>Cc<\/span>[\s\S]*?>(Add)</)?.[1];
   const ccWent = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(cc) }));
-  assert.equal(ccOf(card(reply({ Deliver: JSON.stringify(cc) }))), "Add another"); assert.equal(ccOf(ccWent), "Add another");
-  assert.match(ccWent, /aria-disabled="true"[^>]*>Add another/);
+  assert.equal(ccOf(card(reply({ Deliver: JSON.stringify(cc) }))), "Add"); assert.equal(ccOf(ccWent), "Add");
+  assert.match(ccWent, /aria-hidden="true"[^>]*data-tq-cc-add=""[^>]*>Add</);
   for (const a of ["data-tq-to-change", "data-tq-add-bcc"]) assert.match(ccWent, new RegExp(`${a}="[^"]*"`), a);
-  for (const a of ["data-tq-to-change", "data-tq-add-cc", "data-tq-add-bcc"]) assert.match(went, new RegExp(`<p[^>]*aria-disabled="true"[^>]*${a}="[^"]*"|<p[^>]*${a}="[^"]*"[^>]*aria-disabled="true"`), a);
-  assert.doesNotMatch(went, /data-tq-(to-change|add-cc|add-bcc)="[^"]*"[^>]*tabindex="0"/, "greyed: not a stop for Tab");
-  const tall = [...went.matchAll(/\.(css-[\w-]+)\{[^}]*min-height:28px/g)].map((m) => m[1]), files = went.slice(went.indexOf("data-tq-reply-files"));
-  assert.ok(tall.some((c) => files.includes(`${c}"`)), "the files' row holds the Attach's height");
+  for (const a of ["data-tq-to-change", "data-tq-add-cc", "data-tq-add-bcc"]) assert.match(went, new RegExp(`<(p|span)[^>]*aria-hidden="true"[^>]*${a}="[^"]*"|<(p|span)[^>]*${a}="[^"]*"[^>]*aria-hidden="true"`), a);
+  assert.doesNotMatch(went, /data-tq-(to-change|add-cc|add-bcc)="[^"]*"[^>]*tabindex="0"/, "not a stop for Tab");
+  // ...ITS ATTACH IS IN ITS FOOT, BESIDE SEND, never a row of the body (the owner, 2026-12-12): waiting, the foot holds it; once it went the foot
+  // holds the result alone, and the body never held a room for it to leave blank
+  const waits = card(reply({ Deliver: JSON.stringify(d) })), foot = (html) => html.slice(html.search(/data-tq-(press-row|after)=""/));
+  assert.match(foot(waits), /data-tq-attach-press=""/, "waiting, Attach in the foot");
+  assert.doesNotMatch(went, /data-tq-attach-press=""/, "sent, no Attach");
+  assert.doesNotMatch(went.slice(went.indexOf("data-tq-reply-files"), went.search(/data-tq-after=""/)), />Attach/, "no room kept for it in the body");
 });
 
 // THE WALK, 2026-12-07: Don't send took a 334 px email away and drew a 101 px "Not sent" note in its place. His no is the same card: every

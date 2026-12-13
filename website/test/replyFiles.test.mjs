@@ -42,6 +42,10 @@ test("a reply's files row stands as tall waiting with its Attach in the action r
   const waits = draw({ toRow: true }), went = draw({ over: true, disabled: true });
   assert.ok(tall(waits) && tall(went), "the files row is reserved in both states");
   assert.match(waits, /Attach/, "the waiting card draws its own Attach, as it draws its Send");
-  assert.doesNotMatch(went, /Attach/, "a sent email adds nothing");
+  // ...once it went its Attach keeps its room unseen: no press, no line put in its place (the owner, 2026-12-12: "don't have extra buttons after")
+  // ...on a ticket's stub (docs/card-design-d) its Attached fact says None in that room - a word, never a press
+  assert.match(went, /aria-hidden="true"[^>]*data-tq-no-files=""[^>]*>[\s\S]*?None<\/button>/, "kept in its room, never a press");
+  assert.doesNotMatch(went, /Attach (another|a file)/, "and never a word of a press that no longer stands");
+  assert.doesNotMatch(went, /No files attached/, "a sent email adds no line of its own");
 });
 

@@ -9,6 +9,7 @@
 // press, move on etc.") - each shape seeded afresh for each way a card is settled (his press, a second press, his no, his line past it, a
 // press that fails, a restart then his press), every painted frame read: each card's height from its first draw, and where the chat stood.
 // SIZE.txt is the table: kind x settle -> each card's heights seen, frames in which the last card's foot stood below the view, moves up.
+// RECORD=1 (or REC=1) with SIZE=1: each settle filmed too (recorder.mjs) under <out>/rec/<kind>-<settle>.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -19,6 +20,7 @@ process.env.TASKUARY_FIXTURE_GALLERY = "1";
 if (process.platform === "win32") { process.env.TASKUARY_BROWSER_PLAIN_ENV ||= "1"; if (existsSync(CHROME)) process.env.TASKUARY_BROWSER_EXECUTABLE ||= CHROME; }
 const { startHarness } = await import("./harness.mjs");
 const { gaps, gapWords } = await import("./gaps.mjs");
+const { record } = await import("./recorder.mjs");
 
 const OUT = path.resolve(process.argv[2] || "card-gallery-out"), ONLY = (process.env.ONLY || "").split(",").filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -467,10 +469,13 @@ try {
     for (const k of KINDS) for (const [sn, f] of Object.entries(SETTLES)) {
       if ((process.env.SETTLES || "press,twice,no,line,fails,restart").split(",").indexOf(sn) < 0) continue;
       let row = `${k} | ${sn} | `;
-      try { const t = await SHAPES[k](); await open(t.taskId, 1440, "light");
+      // ...SIZE_W=430 / SIZE_THEME=dark: the same settles on a phone, or in the dark
+      try { const t = await SHAPES[k](); await open(t.taskId, +process.env.SIZE_W || 1440, process.env.SIZE_THEME || "light");
         if (!(await watch())) throw new Error("no chat"); await sleep(500);
         await page.screenshot({ path: path.join(OUT, `${k}-${sn}-0.png`), captureBeyondViewport: false });
-        const did = await f(t); const z = await took();
+        // ...RECORD=1: the settle filmed as he would see it (recorder.mjs) - rec/<kind>-<settle>/, a frame per paint, to watch for a jump, a flicker or a blank beat
+        const rec = (process.env.RECORD || process.env.REC) ? await record(page, path.join(OUT, "rec", `${k}-${sn}`), { fps: 15, secs: 40, mb: 60 }) : null;
+        const did = await f(t); const z = await took(); await rec?.stop({ sheet: 12 }).catch(() => {});
         await page.screenshot({ path: path.join(OUT, `${k}-${sn}-1.png`), captureBeyondViewport: false });
         // ...a card taken down with another standing in its box from the next frame, at its height: the same footprint, built again
         const again = (c) => Object.values(z.cards).some((n) => n !== c && n.first >= c.last && n.first <= c.last + 3 && n.hs.length === 1 && n.hs[0] === c.hs[c.hs.length - 1]);
@@ -500,6 +505,8 @@ try {
         if (process.env.LAST && /^(sending|sent|posted)$/.test(name)) { await watch(); await sleep(400); }
         const did = re === null ? "waited" : typeof re === "function" ? await re(page) : await press(re);
         await sleep(wait); said.push(`    ${name}: ${did} -> ${JSON.stringify({ chat: await shot(`${k}-${name}`), ...(await read()) })}`);
+        // ...PROBE="<js>": what the page answers to it after each press, said beside the shot (a box's width, a computed style)
+        if (process.env.PROBE) said.push(`    probe: ${JSON.stringify(await page.evaluate(process.env.PROBE).catch((e) => e.message))}`);
       }
       await t.after?.();
     } catch (e) { said.push(`    NOT SHOT - ${e.message.slice(0, 300)}`); }

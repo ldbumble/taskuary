@@ -251,9 +251,11 @@ test("a card is drawn with the same rows waiting and settled - its lead stays, e
   };
   for (const [what, [waits, done]] of Object.entries(pairs)) {
     assert.deepEqual(rows(done), rows(waits), `${what}: the same rows`);
-    assert.equal(rows(waits).filter((r) => r === "row").length, 1, `${what}: one row its presses or its result stand in`);
+    // ...a question with nothing to press is C's card (docs/card-design-d): its chip says where it stands, no row under it in either state
+    assert.equal(rows(waits).filter((r) => r === "row").length, /data-tq-qc-chip/.test(waits) && !/data-tq-press="/.test(strip(waits)) ? 0 : 1, `${what}: one row its presses or its result stand in`);
   }
-  assert.equal(leadOf(pairs["a question picked"][1]), "1 question · your pick goes to the agent", "the answered card keeps its lead");
+  // ...C's question card has no count line under its chip (docs/card-design-d): whatever it leads with, the answered card leads with the same
+  assert.equal(leadOf(pairs["a question picked"][1]), leadOf(pairs["a question picked"][0]), "the answered card keeps its lead");
   // ...a sent email's subject read in the box it was typed in - its padding and its rule - never a bare line 6 px shorter
   const pad = (html) => /data-tq-(?:subject|act-line-read="subject")[^>]*class="([^"]*)"|class="([^"]*)"[^>]*data-tq-(?:subject|act-line-read="subject")/.test(strip(html));
   assert.ok(pad(pairs["a reply with its why, sent"][0]) && pad(pairs["a reply with its why, sent"][1]));

@@ -251,3 +251,13 @@ html[data-theme="dark"] .tq-tk-main.tq-tk-post :is([data-tq-act-image], [data-tq
 /* ...a group of files: the band holds its kind, its count and Download; the rows stand on the card under its dashed edge */
 .tq-turn-frame.tq-published-page > .tq-published-list.tq-published-list { background: transparent; border-bottom: 0 !important; padding: 0 16px 12px; }
 .tq-turn-frame.tq-published-page > .tq-published-list > :first-child { margin: 0 -16px 10px !important; padding: 14px 16px; max-width: none; background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge); }
+/* ...on a phone a failed bar keeps one line: Not sent takes its words' width, the quiet presses beside it come closer */
+@container tq-tk (max-width: 560px) {
+  .tq-tk-bar .tq-tk-row > .tq-tk-result.tq-tk-result[data-result="fail"] { min-width: 0; padding: 0 14px; }
+  .tq-tk-bar .tq-tk-row .MuiButton-text { padding: 0 4px; }
+  .tq-tk-row { column-gap: 8px; }
+}
+/* ...an attachment on the stub reads as one run: its name, then its size and its remove, wrapping as words do */
+.tq-tk-stub .tq-attach-chip.tq-attach-chip { display: block; }
+.tq-tk-stub .tq-attach-chip > span + span { margin-left: 4px; }
+.tq-tk-stub .tq-attach-chip > .MuiIconButton-root { display: inline-flex; vertical-align: middle; }

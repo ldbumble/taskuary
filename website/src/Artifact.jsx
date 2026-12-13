@@ -112,7 +112,7 @@ export const wordOf = (a) => String(a?.label || "").replace(/^[✓✗!]\s*/, "")
 const stampOf = (a, undone) => { if (!a) return null; if (a.working) return null;
   const tone = a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok", w = a.mark === "aside" ? "Set aside" : a.mark === "failed" ? undone : wordOf(a) || "Done";
   // ...a stamp is a word or two: a longer result stamps its plain DONE / NOT DONE, so it stands beside the kind
-  return { tone, word: w.length > 11 ? tone === "ok" ? "Done" : "Not done" : w }; };
+  return { tone, word: w.length > 13 ? tone === "ok" ? "Done" : "Not done" : w }; };
 const UNDONE = { post: "Not posted", email: "Not sent", reply: "Not sent", calendar: "Not sent", questions: "Not sent" };
 // ...the facts a ticket's stub holds: who and where it goes, what rides with it, the picks that say how - and, where the card has words of its
 // own to read, its short labelled lines; with no words, those lines are its content and stay on the right
@@ -121,7 +121,7 @@ const BODY = new Set(["text", "change", "picture", "view", "facts", "ask", "pick
 const stubbed = (f, body) => f.stub ?? (["to", "people", "choice"].includes(f.type) || (f.label && f.key !== "subject" && (f.type === "line"
   || (body && f.type === "read" && String(f.value ?? "").length <= 140 && !String(f.value ?? "").includes("\n")))));
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
-  lit = "", nowrap = false, tail = null, after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null,
+  lit = "", nowrap = false, tail = null, failedMark = "", after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null,
   word = "", facts = null, poster = null, band = false, undone = "", at = "", children, ...rest }) {
   // ...SETTLED (pressed, dismissed, answered, set aside): the same card, its pressed button the result - never taken away.
   // `settled`: true, or the mark of the press it took where no `after` says it ("approved", "dismissed")
@@ -149,7 +149,8 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // ...ITS WORDS COPY FROM ITS CORNER, as an answer's and a code block's do (CopyCorner): read at the press, so his edit is what is copied
   const copy = cardCopyText(fields);
   const info = typeof failed !== "string" ? failed?.tone === "info" : stillGoing(failed), failText = typeof failed === "string" ? failed : failed?.text || "";
-  const no = undone || UNDONE[kind] || notWord(primaryOf(press, lit)?.label);
+  // ...its word the press's own ("Not sent"), or what the card knows instead (`failedMark`: "Not confirmed" - it may have gone; card-design-2)
+  const no = failedMark || undone || UNDONE[kind] || notWord(primaryOf(press, lit)?.label);
   // ...his no in the word of the press he took (card-design-2): "Don't send" reads "Not sent", on its button and its stamp; Dismiss "Dismissed"
   const dont = given?.mark === "dismissed" && /^Don.t (\S+)/.exec(String(keptPress.find((v) => v.id === tookOf(keptPress, "dismissed"))?.label || ""));
   // ...and any other no reads its one word, Dismissed - never "Not posted · dismissed" on one card and "Dismissed" on the next

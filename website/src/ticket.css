@@ -152,7 +152,7 @@ html[data-theme="dark"] {
 .tq-tk-band .tq-tk-stub > .tq-tk-kind { flex: 0 0 auto; }
 .tq-tk-band .tq-tk-main { padding: 18px; }
 /* ...a ticket inside a ticket (a tab of a set, a bulk row opened) lies flat in it: no edge of its own */
-.tq-turn-frame .tq-turn-frame.tq-tk { width: auto; border: 0; border-radius: 0; margin: 0; }
+.tq-turn-frame .tq-turn-frame.tq-tk { width: auto; max-width: none; border: 0; border-radius: 0; margin: 0; }
 
 /* C, BOLD, FOR A QUESTION: no stub - a chip, the question large, the agent's lean, a 56px row a choice */
 .tq-turn-frame.tq-qc { padding: 28px; width: var(--tq-turn-item); border: 0; border-radius: 18px; box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06); color: var(--tk-ink); }
@@ -245,7 +245,8 @@ html[data-theme="dark"] .tq-tk-main.tq-tk-post :is([data-tq-act-image], [data-tq
 .tq-pick.tq-pick[aria-pressed="true"], .tq-pick.tq-pick[aria-pressed="true"].Mui-disabled { font-weight: 500; }
 /* ...a file's name on the stub whole: it wraps, never cut (a signed form's name stood "offsite-budget-signed.…") */
 .tq-tk-stub .tq-attach-chip.tq-attach-chip { height: auto; min-height: 20px; white-space: normal; align-items: flex-start; }
-.tq-tk-stub .tq-attach-chip > span { white-space: normal !important; overflow: visible !important; overflow-wrap: anywhere; }
+.tq-tk-stub .tq-attach-chip > span:first-of-type { white-space: normal !important; overflow: visible !important; overflow-wrap: anywhere; }
+.tq-tk-stub .tq-attach-chip > span + span { white-space: nowrap !important; flex: none; }
 /* ...a group of files: the band holds its kind, its count and Download; the rows stand on the card under its dashed edge */
-.tq-turn-frame.tq-published-page > .tq-published-list { background: transparent; border-bottom: 0 !important; padding-top: 0; }
-.tq-turn-frame.tq-published-page > .tq-published-list > :first-child { margin: 0 -14px 10px -18px !important; padding: 14px 14px 14px 18px; background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge); }
+.tq-turn-frame.tq-published-page > .tq-published-list.tq-published-list { background: transparent; border-bottom: 0 !important; padding: 0 16px 12px; }
+.tq-turn-frame.tq-published-page > .tq-published-list > :first-child { margin: 0 -16px 10px !important; padding: 14px 16px; max-width: none; background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge); }

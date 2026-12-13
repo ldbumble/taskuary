@@ -472,7 +472,7 @@ export const Ask = ({ f }) => {
       {f.label}
       {/* ...UNANSWERED, SAID ON ITS QUESTION'S LINE, never a row of its own (the card gallery's size check, 2026-12-12: while a pick was pressed the
           card read its answer back a beat later, and "No answer" stood as a row for that beat - the card grew 22 px and shrank again) */}
-      {!f.editable && !f.said && !f.value && choices.length > 0 && <Typography component="span" data-tq-ask-answer="" sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1 }}>No answer</Typography>}</Typography>
+      {!f.editable && !f.said && !f.value && choices.length > 0 && <Typography component="span" data-tq-ask-answer="" sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1, whiteSpace: "nowrap" }}>No answer</Typography>}</Typography>
     {/* ...THE AGENT'S LEAN UNDER ITS ONE QUESTION (C, Bold): what it found, what it would pick - quieter than the question */}
     {f.lean && <Typography data-tq-card-why="" data-tq-ask-lean="" sx={{ mt: -0.75, mb: 2, overflowWrap: "anywhere" }}>{f.lean}</Typography>}
     {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,

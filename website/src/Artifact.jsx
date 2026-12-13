@@ -184,7 +184,9 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
         : isFailure(failed) ? <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} sx={{ ...ROW_SX, flexWrap: "wrap", rowGap: 1 }}>
         {/* ...its word the press's own ("Not sent"), or what the card knows instead ("Not confirmed": it may have gone); the reason no longer
             opens by saying it again */}
-        <PressedButton pressed="failed" label={failedMark || notWord(primaryOf(press, lit)?.label)} /><Box sx={{ flex: "1 1 auto" }} />{tail}
+        <PressedButton pressed="failed" label={failedMark || notWord(primaryOf(press, lit)?.label)} /><Box sx={{ flex: "1 1 auto" }} />
+        {/* ...its other presses (an Attach) step out with the rest: the way past it is said at the reason's end (the judge, 2026-12-13) */}
+        <Box component="span" aria-hidden="true" inert="" sx={GONE_PRESS}>{tail}</Box>
         {/* ...the way past it at the end of the reason, as quiet presses in its run of words - his press again, a Connect, his no - never a row
             of buttons again under it (the judge, 2026-12-13) */}
         <Box data-tq-fail-way="" sx={{ flex: "1 1 100%", minWidth: 0, lineHeight: 1.5, "& > .MuiButton-root": { minHeight: 0, height: "auto", py: 0, px: 0.5, ml: 0.5, verticalAlign: "baseline",
@@ -535,7 +537,7 @@ function Field({ f, onView }) {
         ...(fold && f.editable ? { cursor: "text", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>{f.value}</Typography>{press}</>;
   // ...SETTLED, ITS WORDS STAY READ (docs/CARD-DESIGN.md rule 9: what went is shown - locked rule 11): the box greyed with its card, its words in the
   // secondary ink - MUI's disabled grey read under 2:1, and a sent email's body was a ghost of itself (the card gallery, 2026-12-11)
-  return <Box ref={f.boxRef} data-tq-draft-box="" data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(f.hidden ? { display: "none" } : {}) }}>
+  return <Box ref={f.boxRef} data-tq-draft-box="" {...(f.hidden ? { "data-tq-hidden": "" } : {})} data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(f.hidden ? { display: "none" } : {}) }}>
     {f.spin && <CircularProgress size={14} data-tq-drafting-spin="" sx={{ position: "absolute", top: 12, right: 12, zIndex: 1, color: FAINT }} />}
     <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open} disabled={f.over === true}
       sx={{ "& .MuiInputBase-input.Mui-disabled": { color: DIM, WebkitTextFillColor: "currentColor" } }}

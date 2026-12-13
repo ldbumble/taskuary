@@ -78,8 +78,6 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
   if (part === "files") return (
     <Box data-tq-reply-files="" sx={files.length || (!mail && promised) || (missing && mail) || (mail && short.length) || err ? { mb: 0.75 } : {}}>
       <FileDialog file={viewing} onClose={() => setViewing(null)} />
-      {/* ...on a ticket's stub its Attached fact says None where nothing rides with it, waiting and sent alike (docs/card-design-d) */}
-      {mail && !files.length && <Typography data-tq-no-files="" component="span" className="tq-tk-note">None</Typography>}
       {files.length > 0 && <AttachRow data-tq-attach-row="" sx={{ pb: 0 }}>{files.map((f) => (
         <AttachChip key={f.name} name={f.name} note={sizeText(f.size)} title={`Open ${f.name}`} onClick={() => setViewing(asViewed(reviewId, f))}
           onRemove={disabled || over || busy === f.name ? null : () => drop(f.name)} kept data-tq-reply-file={f.name} />))}</AttachRow>}

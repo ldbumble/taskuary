@@ -111,7 +111,8 @@ const NO = new Set(["dismissed", "discard", "aside", "handed"]);
 export const wordOf = (a) => String(a?.label || "").replace(/^[✓✗!]\s*/, "").split(/ - | · |; /)[0].trim();
 const stampOf = (a, undone) => { if (!a) return null; if (a.working) return null;
   const tone = a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok", w = a.mark === "aside" ? "Set aside" : a.mark === "failed" ? undone : wordOf(a) || "Done";
-  return { tone, word: w.length > 16 ? tone === "ok" ? "Done" : tone === "fail" ? undone : "Not done" : w }; };
+  // ...a stamp is a word or two: a longer result stamps its plain DONE / NOT DONE, so it stands beside the kind
+  return { tone, word: w.length > 11 ? tone === "ok" ? "Done" : "Not done" : w }; };
 const UNDONE = { post: "Not posted", email: "Not sent", reply: "Not sent", calendar: "Not sent", questions: "Not sent" };
 // ...the facts a ticket's stub holds: who and where it goes, what rides with it, the picks that say how - and, where the card has words of its
 // own to read, its short labelled lines; with no words, those lines are its content and stay on the right
@@ -211,7 +212,8 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
     <Artifact className={`tq-tk${band || bulk || (!stubF.length && !(facts || []).length && !files) ? " tq-tk-band" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest} style={{ ...rest.style, "--tq-head-w": headWidth(fields) }}>
       <Box className="tq-tk-cols">
         <Box className="tq-tk-stub" data-tq-stub="" data-tone={TONE[kind] || "mail"} data-result={stamp?.tone || ""}>
-          <Box className="tq-tk-kind"><b data-tq-kind="">{kindWord}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
+          {/* ...a long kind keeps a second line for its stamp from the first frame: the kind whole, the card one height */}
+          <Box className="tq-tk-kind" {...(kindWord.length > 7 ? { "data-long": "" } : {})}><b data-tq-kind="" title={kindWord}>{kindWord}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
           {(facts || []).filter((x) => !x.last).map((x) => <Box key={x.label} className="tq-tk-fact" data-tq-fact-of={x.label}><StubLabel>{x.label}</StubLabel>
             {x.node || <span className="tq-tk-val">{x.value}</span>}</Box>)}
           {stubF.map((f) => <Field key={f.key} f={f} onView={onView} stub />)}

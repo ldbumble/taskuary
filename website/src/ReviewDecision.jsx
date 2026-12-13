@@ -643,7 +643,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           <Typography variant="body2" data-tq-draft-needs="" sx={{ color: DIM, mb: 1 }}>{draftState(r).line}</Typography>}
         {!proposal && <Inbound r={r} />}
         {meta.share?.report != null && <SharedDashboard report={meta.share.report} title={meta.share.title} />}</>}
-      files={!proposal && !isCal && <ReplyFiles part={inBulk ? "" : "files"} reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
+      // ...its Attached fact only where something rides with it or is said of it (docs/card-design-d: a fact with no value is left out, waiting and sent alike)
+      files={!proposal && !isCal && (inBulk || deliveryFiles(filedDelivery).length > 0 || filesPromised(r) || filesShort(filedDelivery, deliveryFiles(filedDelivery)).length > 0) && <ReplyFiles part={inBulk ? "" : "files"} reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
         channel={channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut || past} />}
       failed={rowSays}
       under={<>
@@ -888,7 +889,9 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
         : <i className="tq-tk-face" aria-hidden="true">{String(row?.network || "?")[0]}</i>}{row?.network}</span> },
         { label: "As", value: row?.as || `Your ${row?.network || ""} account`.replace("  ", " ") }, ...(pic ? [{ label: "With", last: true, value: `1 ${pic.preview === "video" ? "video" : "image"} · ${pic.name}` }] : [])] : null}
       poster={post ? { face: faceOf(row), name: row?.as || `Your ${row?.network || ""} account`.replace("  ", " "),
-        line: [...fields.filter((f) => f.type === "choice")].sort((a, b) => (b.key === "publish") - (a.key === "publish")).map((f) => choiceOf(f, f.value)?.label).filter(Boolean).join(" · ") || "Now" } : null}
+        // ...once it went, when it went in place of when it would (D: "10:44 AM · Anyone")
+        line: gone && (done?.DecidedAt || row?.DecidedAt) ? [fmtDateTime(done?.DecidedAt || row?.DecidedAt), ...fields.filter((f) => f.type === "choice" && f.key !== "publish").map((f) => choiceOf(f, f.value)?.label).filter(Boolean)].join(" · ")
+          : [...fields.filter((f) => f.type === "choice")].sort((a, b) => (b.key === "publish") - (a.key === "publish")).map((f) => choiceOf(f, f.value)?.label).filter(Boolean).join(" · ") || "Now" } : null}
       fields={fields} press={stepRow || pressRow} connect={past || gone || row?.connect ? null : fix} after={after} aside={aside} failed={failed || (stepRow && err) || ""} onView={setViewing}
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}

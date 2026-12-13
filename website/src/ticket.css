@@ -90,7 +90,7 @@ html[data-theme="dark"] {
 .tq-tk-title textarea:hover, .tq-tk-title textarea:focus { border-bottom-color: var(--tk-line); }
 .tq-tk-main [data-tq-act-text], .tq-tk-main [data-tq-sent-text] { font-size: 15px; line-height: 1.6; }
 .tq-tk-main [data-tq-draft-box] textarea { font-size: 15px !important; line-height: 1.6 !important; }
-.tq-tk-main [data-tq-draft-box] .MuiInputBase-root { margin: 0 -11px; }
+.tq-tk-main [data-tq-draft-box] .MuiInputBase-root { margin: 0 -14px; }
 .tq-tk-main [data-tq-draft-box] .MuiInputBase-root:not(:hover):not(.Mui-focused) .MuiOutlinedInput-notchedOutline { border-color: transparent; }
 .tq-tk-main [data-tq-draft-box] .MuiOutlinedInput-notchedOutline { border-color: var(--tk-line); }
 .tq-tk-main [data-tq-field-row] .tq-head-col { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--tk-label) !important; }
@@ -229,3 +229,9 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 /* ...in the dark a post's face reads on its circle, and its picture sits on the card's own ground */
 html[data-theme="dark"] .tq-tk-poster > i { background: #5A6257; color: #F1F3EF; }
 html[data-theme="dark"] .tq-tk-main.tq-tk-post :is([data-tq-act-image], [data-tq-act-video]) { background: transparent; }
+/* ...a long kind (QUICKBOOKS, PULL REQUEST) holds two lines from the first frame, its stamp under it - never cut beside a stamp */
+.tq-tk-kind[data-long] { flex-wrap: wrap; align-content: flex-start; min-height: 48px; row-gap: 6px; }
+.tq-tk-kind[data-long] > b { white-space: normal; flex-basis: 100%; }
+/* ...the presses beside the primary are quiet words in the ink, as D's bar has them - one filled press */
+.tq-tk-bar .MuiButton-outlined { border-color: transparent; padding: 0 10px; }
+.tq-tk-bar .MuiButton-outlined:hover { border-color: transparent; background: var(--tk-no-bg); }

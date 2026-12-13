@@ -2828,3 +2828,84 @@ def test_every_choice_a_tools_schema_offers_is_one_its_handler_takes():
                     said, _ = tool(tid, name, **{field: choice}, **({'kind': 'git'} if (name, field) == ('propose', 'how') else {}))
                     assert 'keyword argument' not in said and 'positional argument' not in said, (name, field, choice, said)
                     for r in s._rows("SELECT ReviewId FROM review WHERE Status='pending'"): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+
+
+# ── A CALL FROM THE CLAUDE PANE IS A STEP FROM ITS START (docs/design/loop-truth.md, item 11): over MCP a call of ours wrote nothing until the
+# pane's own log caught up - a two-minute call stood as nothing. Its start and end, under the very row the log writes for the CLI's own id ──
+def _pane(s, tid, kind='term'):
+    "Task `tid`'s one live session, as the pane road keeps it: a Claude pane (Term), or one over ACP."
+    from taskuary import terminal
+    t = object.__new__(terminal.Term)
+    t.sid, t.task_id, t.alive, t.cli, t.acp, t.store = f'pane{tid}', tid, True, 'claude', kind == 'acp', s
+    return mock.patch.dict(terminal.SESSIONS, {t.sid: t}, clear=True), t.sid
+
+
+def _steps(s, tid): return {r['Key']: (r['State'], json.loads(r['Body'])) for r in s._rows("SELECT Key, State, Body FROM chatlog WHERE TaskId=? AND Kind='step' ORDER BY Id", (tid,))}
+
+
+def _paused_call(s, tid, ids, name='search_messages'):
+    "Calls of `name` from the pane, each under the CLI's own id in `ids`, paused inside the tool until let go -> (threads, let go)."
+    import threading
+    go = threading.Event()
+    run = lambda n, a: (go.wait(10), 'Found 3 messages.')[1]
+    ts = [threading.Thread(target=agenttools.rpc, args=({'jsonrpc': '2.0', 'id': i, 'method': 'tools/call', 'params': {
+        'name': name, 'arguments': {'query': 'invoice'}, '_meta': {'claudecode/toolUseId': c}}}, run, (), tid, None, s), daemon=True) for i, c in enumerate(ids)]
+    for t in ts: t.start()
+    return ts, go
+
+
+def test_a_call_from_the_claude_pane_is_a_running_step_while_it_runs_and_its_log_writes_the_same_row():
+    from taskuary import chatlog
+    from tests.waiting import until
+    s = MemoryStore(); tid = s.create_task({'Title': 'Find the vendor invoice', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    live, sid = _pane(s, tid)
+    with live:
+        (t,), go = _paused_call(s, tid, ['toolu_A'])
+        assert until(lambda: _steps(s, tid), 5), 'drawn while it runs, not after'
+        [(key, (state, body))] = _steps(s, tid).items()
+        assert (key, state, body['name'], body['call']) == (f's:{sid}:call:toolu_A', 'running', 'mcp__taskuary__search_messages', 'toolu_A')
+        go.set(); t.join(10)
+        assert _steps(s, tid)[key][0] == 'completed' and 'Found 3 messages.' in _steps(s, tid)[key][1]['output']
+        chatlog.steps_of(s, tid, sid, [{'k': 'tool', 'name': 'mcp__taskuary__search_messages', 'id': 'toolu_A', 'args': {'query': 'invoice'}}])
+    assert list(_steps(s, tid)) == [key], 'the log read after it is the same row, never a second'
+
+
+def test_two_calls_of_one_name_at_once_are_two_steps_and_a_failure_ends_its_own():
+    from tests.waiting import until
+    s = MemoryStore(); tid = s.create_task({'Title': 'Find the vendor invoice', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    live, sid = _pane(s, tid)
+    with live:
+        ts, go = _paused_call(s, tid, ['toolu_A', 'toolu_B'])
+        assert until(lambda: len(_steps(s, tid)) == 2, 5), _steps(s, tid)
+        assert {k: v[0] for k, v in _steps(s, tid).items()} == {f's:{sid}:call:toolu_A': 'running', f's:{sid}:call:toolu_B': 'running'}
+        go.set(); [t.join(10) for t in ts]
+        def broke(n, a): raise RuntimeError('the mail server did not answer')
+        agenttools.rpc({'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call', 'params': {'name': 'search_messages', 'arguments': {'query': 'x'},
+                                                                                       '_meta': {'claudecode/toolUseId': 'toolu_C'}}}, broke, (), tid, None, s)
+    assert _steps(s, tid)[f's:{sid}:call:toolu_C'][0] == 'failed'
+
+
+def test_an_acp_call_and_a_call_with_no_id_of_its_own_write_nothing_here():
+    "Over ACP the agent's own tool_call updates are its steps (chatlog.feed): a second row from the door would double it. With no id, nothing to tie it to."
+    s = MemoryStore(); tid = s.create_task({'Title': 'Find the vendor invoice', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    run = lambda n, a: 'Found 3 messages.'
+    call = lambda meta: agenttools.rpc({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'search_messages', 'arguments': {'query': 'x'}, **meta}}, run, (), tid, None, s)
+    live, _ = _pane(s, tid, 'acp')
+    with live: call({'_meta': {'claudecode/toolUseId': 'toolu_A'}})
+    live, _ = _pane(s, tid)
+    with live: call({})
+    assert _steps(s, tid) == {}
+
+
+def test_a_call_while_a_card_waits_and_a_card_call_draw_the_card_alone():
+    "Locked rule 3: nothing is written above or below a card that waits; a call that raises a card is drawn as its card."
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the Northwind week', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    live, _ = _pane(s, tid)
+    with live:
+        agenttools.rpc({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {'kind': 'post', 'network': 'linkedin', 'text': 'Hi'},
+                                                                                       '_meta': {'claudecode/toolUseId': 'toolu_P'}}}, lambda n, a: '{}', (), tid, None, s)
+        s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the agent proposes to post on LinkedIn',
+                      'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The portal is live.'})})
+        agenttools.rpc({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'search_messages', 'arguments': {'query': 'x'},
+                                                                                       '_meta': {'claudecode/toolUseId': 'toolu_R'}}}, lambda n, a: 'Found 3.', (), tid, None, s)
+    assert _steps(s, tid) == {}

@@ -49,7 +49,7 @@ In each picture the card waits for his press on the left, and stands after it on
 | [post-posted](press/post-posted.png) | a connected post: "Posted ✓" and where it can be seen |
 | [postline-posted](press/postline-posted.png) | the first of three posts, posted |
 | [failed-failed](press/failed-failed.png) | a post the service refused: "Not posted" where Post stood, the reason whole, the way past it at its end |
-| [mailfails-failed](press/mailfails-failed.png) | an email the mailbox refused: "Not sent", the reason whole, Send and Don't send at its end, the paperclip on the first line |
+| [mailfails-failed](press/mailfails-failed.png) | an email the mailbox refused: "Not sent", the reason whole, Send and Don't send at its end, nothing else in the foot |
 | [qbobill-approved](press/qbobill-approved.png) | a bill entered: "Entered ✓", where to see it |
 | [syswrite-approved](press/syswrite-approved.png) | a ticket moved |
 | [jira-commented](press/jira-commented.png) | a Jira comment posted |
@@ -85,7 +85,7 @@ In each picture the base (`origin/master`, the first pass) is on the left and th
 | [post-posted](post-posted.png) | posted: "Posted ✓" and where it can be seen, nothing else |
 | [postset-wide](postset-wide.png) | a set of posts, a tab each |
 | [failed-failed](failed-failed.png) | a press that failed: "Not posted" where Post stood, the reason whole under it, the presses to try again under that |
-| [mailfails-failed](mailfails-failed.png) | an email that failed: "Not sent", the reason whole, Send again under it |
+| [mailfails-failed](mailfails-failed.png) | an email that failed: "Not sent", the reason whole, Send and Don't send at its end |
 | [line-second-not-sent](line-second-not-sent.png) | an email let go with Don't send: "Not sent", nothing else |
 | [shell-dismissed](shell-dismissed.png) | a held command he dismissed: "Dismissed" alone |
 | [delete-wide](delete-wide.png) | a held delete waiting |
@@ -95,6 +95,7 @@ In each picture the base (`origin/master`, the first pass) is on the left and th
 | [signin-wide](signin-wide.png) | a sign-in handed to him: ruled head, I'm done the one press |
 | [meeting-sent](meeting-sent.png) | an invite's email sent |
 | [twoemails-wide](twoemails-wide.png) | a card set aside under a newer one |
+| [postbrowser-wide](postbrowser-wide.png) | a post not connected: Post via the browser the one filled press, Connect and Copy text presses in ink, Dismiss the quietest |
 | [view-wide-all](view-wide-all.png) | a view (not an action card): unchanged |
 
 ## The size walk

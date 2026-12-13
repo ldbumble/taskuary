@@ -42,7 +42,7 @@ export const PressedButton = ({ pressed, label = "" }) => { const i = String(lab
     <Box component="span" data-tq-mark-more="" title={label} sx={MORE}>{label.slice(i + 3)}</Box></>;
   return <Mark pressed={pressed} label={label} />; };
 // ...what is said beside a mark: the room left on its line, wrapping whole - never cut with an ellipsis (the owner, 2026-12-12: a reason read whole)
-export const MORE = { flex: "1 1 12em", minWidth: 0, fontSize: 12.5, lineHeight: 1.45, color: DIM, overflowWrap: "anywhere" };
+export const MORE = { flex: "0 1 auto", minWidth: 0, fontSize: 12.5, lineHeight: 1.45, color: DIM, overflowWrap: "anywhere" };
 const Mark = ({ pressed, label = "", title = label }) => { const no = ["dismissed", "discard", "aside"].includes(pressed), bad = pressed === "failed", open = pressed === "handed"; return (
   <Box component="span" role="status" data-tq-pressed={pressed} title={title || undefined} sx={{ display: "inline-flex", alignItems: "center", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
     px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(bad ? { color: ALERT_INK, bgcolor: ALERT_TINT } : no || open ? { color: open ? INK : DIM, bgcolor: "var(--tq-tint-neutral, #efece6)" } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
@@ -71,11 +71,14 @@ export const keptRow = (press) => (press || []).filter(Boolean).map(({ id, label
 // ...out of the row's flow altogether: no width, no gap of its own, never a line of its own when the row wraps
 const GONE = { visibility: "hidden", position: "absolute", width: 1, height: 1, minWidth: 0, padding: 0, margin: 0, border: 0, overflow: "hidden", clipPath: "inset(50%)" };
 // ...`shown`: a card settled with no result of its own to say keeps its row greyed where it stood
+// ...AND THE PRESSES HE DID NOT TAKE HOLD THEIR ROOM IN THE ROW, UNSEEN, after what is said beside the result (card-design-2: a phone's narrow card
+// wrapped its four presses onto two lines and shrank to one at the press): the row wraps as it waited; only the one he took gives its place.
 // `asWaited`: each drawn as it stood while it waited - its one press filled - so an unseen copy of the row is the row's very size (a ticket's bar)
+const HELD = { visibility: "hidden", order: 99 };
 export const KeptPresses = ({ press, took = null, shown = false, asWaited = false }) => !press?.length ? null : (
   <Box component="span" data-tq-kept-presses="" aria-hidden="true" inert="" sx={{ display: "contents" }}>
     {press.map((v) => <Button key={v.id} size="small" disableElevation disabled tabIndex={-1} data-tq-kept-press={last(v.id)} {...(v.id === took ? { "data-tq-kept-took": "" } : {})}
-      variant={v.tone === "q" || v.tone === "x" ? "text" : asWaited && v.tone === "p" ? "contained" : "outlined"} style={v.hidden ? { display: "none" } : shown ? undefined : GONE}>{String(v.label ?? "").replace(/^✓\s*/, "")}</Button>)}
+      variant={!asWaited || v.tone === "q" || v.tone === "x" ? "text" : v.tone === "p" ? "contained" : "outlined"} style={v.hidden ? { display: "none" } : shown ? undefined : v.id === took ? GONE : HELD}>{String(v.label ?? "").replace(/^✓\s*/, "")}</Button>)}
   </Box>);
 
 export default function PassedCard({ reviews }) {

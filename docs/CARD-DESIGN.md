@@ -2,6 +2,8 @@
 
 Everything an agent sets down in the chat stands in one frame (`.tq-turn-frame`, `website/src/Artifact.jsx`). That includes an action card, a question card, a file it made and a view it drew. This page is the visual standard for that frame and everything inside it. It covers **presentation only**: what a press does, when a card appears and how it holds the agent are fixed by `CLAUDE.md` → *The basic interactions (locked)*, and nothing here changes them.
 
+Pictured: the first pass in [card-design/](card-design/README.md), and the second (the pressed button is the result) in [card-design-2/](card-design-2/README.md).
+
 The owner's taste decides every tie: quiet surfaces, serious copy, no decoration, nothing that jumps or flickers. The aim is a card he can read at a glance. It should be obvious what it is, what will happen, and what he can change.
 
 ## Where the numbers come from

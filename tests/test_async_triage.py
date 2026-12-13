@@ -211,6 +211,21 @@ class LaneTests(unittest.TestCase):
             tids = {m['TaskId'] for m in self.s.scan_messages() if m['ConversationId'] == f'conv-{c}'}
             self.assertEqual(len(tids), 1, f'conv-{c} landed on {tids}'); self.assertIsNotNone(next(iter(tids)))
 
+    def test_two_threads_are_judged_at_once_whatever_their_names(self):
+        """The Windows runner, 2026-12-13: a lane sat out a whole model call of another thread - its conversation's lock was one of 64, picked by
+        hashing the name, and two names drew the same one. Each conversation waits only on its own."""
+        import threading
+        from unittest import mock
+        both, out = threading.Barrier(2, timeout=5), []
+        def judge(store, msg, *a, **k):
+            try: both.wait(); out.append(msg['conversation_id'])
+            except threading.BrokenBarrierError: out.append('alone')
+        with mock.patch.object(ingest, '_ingest', judge), mock.patch.object(ingest, 'hash', lambda x: 7, create=True):
+            ts = [threading.Thread(target=ingest.ingest_message, args=(self.s, {'conversation_id': c})) for c in ('conv-a', 'conv-b')]
+            for t in ts: t.start()
+            for t in ts: t.join(10)
+        self.assertEqual(sorted(out), ['conv-a', 'conv-b'], 'the two threads were in flight together')
+
     def test_one_lane_setting_judges_one_mail_at_a_time(self):
         import threading, time
         self.s.set_setting('triage_lanes', '1', 'test')

@@ -98,7 +98,7 @@ I read these sources for this standard on 2026-12-11:
    | **failed** | "Not sent" where the press stood, the reason under it read whole in oxblood, and under that the presses to try again |
    | **set aside** | "Not sent" alone, and why beside it in the secondary ink |
 
-   The buttons it waited with are kept in the page, named, for the record, but out of sight and out of the row's flow (`KeptPresses`). Beside
+   The buttons it waited with are kept in the page, named, for the record, and out of sight (`KeptPresses`): the one he took gives its place to the result, the others hold their room after it, so a row that wrapped at phone width wraps the same once settled. Beside
    a result goes only what the card does not already say: where a post can be seen, the rest of a sentence it came with. Never whom it went to.
 
    A card never changes its rows or its size between these states (`test/cardBox.test.mjs`, `test/pressedIsTheResult.test.mjs`); a failure

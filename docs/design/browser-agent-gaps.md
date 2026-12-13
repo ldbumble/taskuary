@@ -1,4 +1,4 @@
-# Browser and agent: what is still open (2026-12-13)
+# What is still open in Taskuary, and the one design under it (2026-12-13)
 
 The owner asked whether the browser/agent design still has holes after weeks of work. This is the list from a replay of a real
 posting routine, a scratch browser walk and two CI runs, **each claim checked against the code on master (b03b6ef7e)**. Several things a
@@ -81,7 +81,53 @@ gate, and returned in the browser tool's own answer when it refuses.
 A real replay needs the HIPAA AI budget (spent) or a separate walk sign-in (`~/.taskuary-walk-signin`, not made). The hand-off as the
 owner lives it - the page beside the chat, his one step, the agent going on alone - has not been graded end to end on the current build.
 
+### 6. What is owed lives on its task, nowhere else
+
+The owed ledger (owed.py) shipped with a list on the opening page: its first run read in thirty days and drew 86 rows above the digest -
+asks answered by phone or chat, rows of closed tasks, the app's own Advisor as a "person", raw promise lines from old memory - each with a
+Not owed button for him to clear. That list is off the page (4b8f1fbee). A list he has to clean is the wrong design: a row that is not
+owed must never be drawn, and nothing should ask him to say so.
+
+**Design:** what is owed is a fact of the task it is on, and only there - never a list on the home page, never a section of the rail.
+The task's agent reads it with the task's own material (memory.of_task, already wired); the task itself shows who waits on it and since
+when, where his eye already is. It is opened only by an arrival from now on (no read-in of history), and it is closed by anything that
+answers it: a message to that person on any channel, his Mark done or close of the task, or the agent's own reply. No Not owed button:
+closing the task is his no. The app's own voices (Advisor, Assistant, routines) and automated senders never open one (the stored sender
+class). A due day is a check-back on that task, as built.
+
+### 7. A hold for a stranger says nothing of the risk (pillar 4: hard-coded security; locked rule 13)
+
+A task held for a sender he has not trusted reads "You have not trusted <sender> yet: nothing runs on this until you do", whatever came
+in: a first-time contributor's two-file pull request reads exactly like a message that tries to steer the agent. He is asked to vouch
+blind. Triage already reads every arrival once and stores its `danger` (an attack by its kind, or none) - the risk is known and not said.
+
+**Design:** the hold line carries the risk from what is stored, no new model call: what triage found (an attack by its kind and what it
+asks the agent to do, or that it found none), and the plain facts that size it - a first-time sender, what the input would let an agent
+touch (a pull request's changed files, a link, an attachment). One function writes it; the task header, the rail's row and the phone
+say the same line (one road, consistent).
+
+### 8. People are not looked after (the care scores)
+
+Measured on a real store over thirty days, 274 tasks (shapes only): 39% of people were answered after their last real message; two of six
+"pending" updates were followed up; seven of twelve promises were kept; one failing report process became thirteen extra tasks, each
+investigated from scratch; two of 274 tasks set a check-back. The ledger (6) is built to close these, but nothing has shown it does:
+the replay against these numbers (scratchpad scores, the care replay) has not run with it.
+
+## What is fundamentally wrong
+
+Two things, under every item above.
+
+**1. Facts are worked out late, by several readers, instead of written once when they happen.** Whether a call waits at a card, whether
+a task needs him, whether a step is running, who holds the page, what Taskuary changed, whether someone is owed, how risky a held input
+is - each is either never written, or written in one place and re-derived in another at a different moment. Every flake and every
+"the agent said something untrue" traced today is two readers disagreeing, or one reader guessing what nobody wrote. The one design
+above is the general fix: a fact is written where it happens, once, and every surface and every agent reads it from there.
+
+**2. Changes are judged by tests and fakes, not by his real data before they reach him.** The owed list passed its tests and broke his
+opening page on its first look at real mail; the walks that would have caught it need an AI budget and a walk sign-in that were not
+there. A change that alters what he sees is not done until it has been looked at on a copy of his real store.
+
 ## Order
 
-1 and 5 first: one gives the owner "it shows what it is doing", the other lets us prove it. Then 3, then 2's single function. The bugs
+The one design first (it is what 1, 2, 3 and the bugs in 4 are built on), with 5 so it can be proven; then 7 and 6; 8 is measured after them. Within it: 1 and 5 first: one gives the owner "it shows what it is doing", the other lets us prove it. Then 3, then 2's single function. The bugs
 in 4 are fixed as bugs, each with a test that fails on the old code.

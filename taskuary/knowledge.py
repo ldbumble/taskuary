@@ -548,8 +548,8 @@ def run_kb_search(cfg):
     return head, body
 
 def run_kb_add(cfg):
-    """{"path": "Policies/refunds.md", "text": "..."} or {"path", "data": "<base64>"} - put a note or a file into the knowledge base: kept in
-    its own folder on this computer and indexed at once, so a search finds it. The same path again replaces it."""
+    """{"path": "Policies/refunds.md", "text": "...", "data": "<base64>"} - put a note (`text`) or a file (`data`) into the knowledge base:
+    kept in its own folder on this computer and indexed at once, so a search finds it. The same path again replaces it."""
     import base64, binascii
     if cfg.get('data'):
         try: data = base64.b64decode(str(cfg['data']), validate=True)

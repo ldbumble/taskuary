@@ -366,6 +366,7 @@ class AddedTests(unittest.TestCase):
     def test_nothing_outside_is_written_without_a_card_and_its_own_store_needs_none(self):
         from taskuary import scopes, systemtools
         self.assertEqual(scopes.kind_of('kb_add'), 'own_store'); self.assertFalse(systemtools.writes('kb_add'))
+        self.assertTrue({'path', 'text', 'data'} <= set(systemtools.spec('kb_add')[1]['properties']), 'an agent finds it with every field it takes')
         self.assertEqual(scopes.kind_of('kb_reindex'), 'own_store')
         # ...every connection's walk is its READ executor's road: a write executor of the same connection is a card
         self.assertTrue(all(scopes.needs(f'{t}_read') == 'read' for t in kb.DOCS))

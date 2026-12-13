@@ -107,7 +107,13 @@ def road(store) -> tuple:
     except ValueError: cfg = {}
     if t in NO_EMBEDDINGS or t not in llm.AI_TYPES:
         raise RuntimeError(f'the {name} card has no embeddings endpoint - pick another embedder on the Knowledge base card')
-    if t == 'azure_openai':
+    if t == 'bedrock':
+        # ...BEDROCK'S OPENAI SURFACE HAS NO /embeddings (its docs, 2026-12-13): Titan Text Embeddings is InvokeModel only, which takes the same
+        # Bedrock API key as a bearer - one passage a call, on the runtime host of the card's region (`invoke` below)
+        from urllib.parse import urlparse
+        u = urlparse(llm.compat_base(t, cfg))
+        url, hdr = f'{u.scheme}://{u.netloc}/model/{{model}}/invoke', {'Authorization': f'Bearer {key}'}
+    elif t == 'azure_openai':
         ep = (cfg.get('endpoint') or '').rstrip('/')
         if not ep: raise RuntimeError(f'the {name} card has no endpoint yet - fill it in on that card')
         url, hdr = f'{ep}/openai/v1/embeddings', {'api-key': key}
@@ -142,6 +148,13 @@ def make(store, timeout=INDEX_TIMEOUT):
         import requests
         from . import redact
         out = []
+        if '{model}' in url:                                            # InvokeModel (Bedrock): one passage a call
+            from urllib.parse import quote
+            for t in texts:
+                r = requests.post(url.format(model=quote(model, safe='')), json={'inputText': redact.scrub(t)}, timeout=timeout, headers=hdr)
+                if r.status_code != 200: raise RuntimeError(said(r, who))
+                out.append(pack(r.json()['embedding']))
+            return out
         for i in range(0, len(texts), BATCH):
             part = [redact.scrub(t) for t in texts[i:i + BATCH]]      # a credential in a document never reaches a remote embedder
             r = requests.post(url, json={'model': model, 'input': part}, timeout=timeout, **({'headers': hdr} if hdr else {}))

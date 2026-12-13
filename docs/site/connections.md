@@ -588,8 +588,8 @@ uses keywords. `pip install taskuary[semantic]` adds numpy for a faster scan on 
   collection on the first Reindex.
 - **Embedder.** None (keywords only), a server at an address (Ollama, LM Studio, llama.cpp, vLLM,
   any `/v1/embeddings`), or one of **your own AI cards** - OpenAI, Azure OpenAI, the HIPAA AI
-  gateway, Gemini, Mistral, Cohere or any OpenAI-compatible card - on that card's own address and
-  key. Picking a card you already have an agreement for keeps your documents inside it.
+  gateway, Gemini, Mistral, Cohere, Amazon Bedrock (Titan Text Embeddings) or any OpenAI-compatible
+  card - on that card's own address and key. Picking a card you already have an agreement for keeps your documents inside it.
 
 Reindex keeps the store in step: only passages that changed are sent, what your folders dropped is
 deleted there, and switching the embedder or its model re-embeds the library on the next run.

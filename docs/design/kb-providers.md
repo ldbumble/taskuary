@@ -139,7 +139,8 @@ What this means for this app:
   Azure AI Search, Elasticsearch and Weaviate, the last three making their own index or collection), `sync` (the mirror, by the `kb_sync` ledger), `hybrid` (the one search), `status`,
   `choices` and `test` for the card.
 - `taskuary/kbembed.py`: `road` - the embedder is the server at an address or an AI card of his, on its own address and key;
-  answers that are not 200 said with the way on.
+  answers that are not 200 said with the way on. The Bedrock card embeds with Titan Text Embeddings on InvokeModel (its OpenAI
+  surface has no `/embeddings`), its API key the bearer, one passage a call.
 - `taskuary/store.py`: the `kb_sync` table and its five methods; the `kb_embed_card` setting (schema, defaults).
 - `taskuary/knowledge.py` (the narrowest touch): reindex calls `kbstores.sync` after the backfill; `search` goes through
   `kbstores.hybrid` and takes `said`; the card's Test and status carry the store's lines. `_hybrid` moved to kbstores.
@@ -167,8 +168,7 @@ What this means for this app:
   the AWS card's boto3), Vertex AI Vector Search (the Google Cloud card's token).
 - **Pinecone's Documents API** (`/namespaces/{ns}/documents/*`, API version 2026-10) is the newest surface; this build pins
   `2025-04` and the `/vectors` and `/records` calls, which the research shows still documented.
-- **Embedders that are not OpenAI-shaped**: Bedrock Titan V2 (InvokeModel only - through the AWS card, or a LiteLLM gateway in front),
-  Voyage and Cohere's native APIs (`input_type`), and model prompts (nomic's `search_query:` / `search_document:` prefixes) - today a
+- **Embedders that are not OpenAI-shaped**: Voyage and Cohere's native APIs (`input_type`), and model prompts (nomic's `search_query:` / `search_document:` prefixes) - today a
   model is sent the passage as it reads.
 - **A Qdrant binary Taskuary runs itself** (the runner-up local store): fetch, checksum-pin and supervise it like the browser
   (`browserruntime.py`) - for an owner who wants a server other tools can also reach.

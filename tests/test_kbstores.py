@@ -239,6 +239,18 @@ class EmbedderRoadTests(unittest.TestCase):
         with mock.patch('requests.post', return_value=R(401, text='bad key')), self.assertRaises(RuntimeError) as cm: kbembed.make(s)(['x'])
         self.assertIn('turned the key away (401) - check the key on that card', str(cm.exception))
 
+    def test_the_bedrock_card_embeds_with_titan_on_invoke_model(self):
+        """Bedrock's OpenAI surface has no /embeddings; its API key is a bearer on InvokeModel, one passage a call."""
+        s = MemoryStore()
+        s.set_setting('kb_semantic', '1', 't'); s.set_setting('kb_embed_model', 'amazon.titan-embed-text-v2:0', 't')
+        s.set_setting('kb_embed_card', str(self._ai(s, 'bedrock', {'base_url': 'https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1'})), 't')
+        with mock.patch('requests.post', side_effect=[R(200, {'embedding': [1.0, 0.0]}), R(200, {'embedding': [0.0, 1.0]})]) as post:
+            vs = kbembed.make(s)(['one', 'two'])
+        self.assertEqual(post.call_args_list[0].args[0], 'https://bedrock-runtime.eu-west-1.amazonaws.com/model/amazon.titan-embed-text-v2%3A0/invoke')
+        self.assertEqual(post.call_args_list[1].kwargs['json'], {'inputText': 'two'})
+        self.assertEqual(post.call_args.kwargs['headers'], {'Authorization': 'Bearer sk-test'})
+        self.assertEqual([list(kbembed.unpack(v)) for v in vs], [[1.0, 0.0], [0.0, 1.0]])
+
     def test_a_card_with_no_embeddings_or_no_key_says_the_way_on(self):
         s = MemoryStore()
         s.set_setting('kb_embed_card', str(self._ai(s, 'anthropic')), 't')

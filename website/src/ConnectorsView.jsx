@@ -1800,7 +1800,7 @@ function KbVectors({ conn, cfg, setCfg, boxes }) {
       {emb.on && !emb.card && <TextField size="small" label="Embedding server" value={emb.url} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
         onChange={(e) => setEmb({ ...emb, url: e.target.value })} onBlur={() => setting("kb_embed_url", emb.url).then(load)} />}
       {emb.on && <TextField size="small" label="Embedding model" value={emb.model} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
-        placeholder={emb.card ? "e.g. text-embedding-3-small, or the deployment's name" : "e.g. nomic-embed-text"}
+        placeholder={emb.card ? "e.g. text-embedding-3-small, amazon.titan-embed-text-v2:0, or the deployment's name" : "e.g. nomic-embed-text"}
         helperText="Changing it re-embeds the library on the next Reindex."
         onChange={(e) => setEmb({ ...emb, model: e.target.value })} onBlur={() => setting("kb_embed_model", emb.model).then(load)} />}
       <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>

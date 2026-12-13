@@ -13,7 +13,7 @@ import { label, hint } from "./buttons.js";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import api from "./api.js";
-import { ALERT_INK, DIM, FAINT } from "./theme.jsx";
+import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 import { sizeText } from "./replyFiles.js";
 import { useVerbs } from "./actionRow.js";
 import { FileDialog } from "./PublishedPages.jsx";
@@ -26,7 +26,10 @@ const asViewed = (rid, f) => { const e = String(f.name).split(".").pop().toLower
     content_type: e === "csv" ? "text/csv" : e === "pdf" ? "application/pdf" : "", size: f.size }; };
 
 // `over`: the card went or was put down - its files stay to open, and nothing on it adds or takes one (a greyed "Attach another" stood on every sent email)
-export default function ReplyFiles({ reviewId, files = [], promised = false, short = [], channel = "email", onChanged, toRow = false, disabled = false, over = false }) {
+// `part`: "files" - the files that go, in the card's body (no press of its own beyond each file's remove); "attach" - the press that adds one, in
+// the card's foot beside Send, as a mail client sets it (the owner, 2026-12-12: a sent card "grew a 'No files attached' line" - and the room an
+// Attach kept unseen under the words read as a blank band): settled, the foot shows its result alone, and the body never held an Attach to leave
+export default function ReplyFiles({ reviewId, files = [], promised = false, short = [], channel = "email", onChanged, toRow = false, disabled = false, over = false, part = "" }) {
   const pick = useRef(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState(""), [viewing, setViewing] = useState(null);
@@ -63,7 +66,28 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
   const missing = !files.length && promised;
   // in the row above the chat line the button is one of its More verbs: the same hidden file input opens
   useVerbs(`attach:${reviewId}`, [{ id: "attach", group: "more", tone: "s", label: label("attach", files.length ? "more" : null), disabled: disabled || busy === "adding",
-    run: () => pick.current?.click(), title: hint("attach") }], toRow && mail);
+    run: () => pick.current?.click(), title: hint("attach") }], toRow && mail && part !== "files");
+  if (part === "attach") return !mail || over ? null : <>
+    <Box component="button" type="button" data-tq-attach-press="" onClick={() => pick.current?.click()} disabled={disabled || busy === "adding"}
+      aria-label={busy === "adding" ? "Attaching…" : label("attach", files.length ? "more" : null)} title={busy === "adding" ? "Attaching…" : label("attach", files.length ? "more" : null)}
+      sx={{ ml: "auto", flexShrink: 0, width: 32, height: 32, display: "grid", placeItems: "center", p: 0, border: 0, borderRadius: "8px", bgcolor: "transparent", color: DIM, cursor: "pointer",
+        "&:hover": { bgcolor: "var(--tq-inset, #eef2f5)", color: INK }, "&:disabled": { cursor: "default", opacity: 0.5 }, "&:focus-visible": { outline: "2px solid var(--tq-link, #55697a)", outlineOffset: 2 } }}>
+      {busy === "adding" ? <CircularProgress size={14} color="inherit" /> : <AttachFileIcon sx={{ fontSize: 18 }} />}</Box>
+    <input ref={pick} hidden type="file" multiple disabled={disabled} onChange={(e) => add(e.target.files)} />
+    {err && <Typography variant="caption" role="alert" sx={{ flexBasis: "100%", color: ALERT_INK }}>{err}</Typography>}</>;
+  if (part === "files") return (
+    <Box data-tq-reply-files="" sx={files.length || (!mail && promised) || (missing && mail) || (mail && short.length) || err ? { mb: 0.75 } : {}}>
+      <FileDialog file={viewing} onClose={() => setViewing(null)} />
+      {files.length > 0 && <AttachRow data-tq-attach-row="" sx={{ pb: 0 }}>{files.map((f) => (
+        <AttachChip key={f.name} name={f.name} note={sizeText(f.size)} title={`Open ${f.name}`} onClick={() => setViewing(asViewed(reviewId, f))}
+          onRemove={disabled || over || busy === f.name ? null : () => drop(f.name)} data-tq-reply-file={f.name} />))}</AttachRow>}
+      {!mail && (promised || files.length) ? <Typography variant="caption" sx={{ color: ALERT_INK }}>
+        {`This reply mentions a file, but files can't be sent on ${channel} from here - reply by email to send it.`}</Typography> : null}
+      {missing && mail && <Typography variant="caption" sx={{ display: "block", mt: 0.5, color: ALERT_INK }}>
+        This draft mentions an attachment and nothing is attached — it will send with the words only.</Typography>}
+      {mail && short.map((line) => <Typography key={line} variant="caption" data-tq-not-attached sx={{ display: "block", mt: 0.5, color: ALERT_INK }}>{line}</Typography>)}
+      {err && <Typography variant="caption" sx={{ display: "block", mt: 0.5, color: ALERT_INK }}>{err}</Typography>}
+    </Box>);
   return (
     <Box data-tq-reply-files="" sx={{ mb: 0.75 }}>
       <FileDialog file={viewing} onClose={() => setViewing(null)} />

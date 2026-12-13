@@ -187,7 +187,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
         {/* ...WHILE ONE PRESS WORKS IT IS THE ROW (the owner, 2026-12-12: "don't have extra buttons after"): it reads "Sending…" where it stood,
             and the presses he did not take step out of the row's flow, as they stand once it settled (KeptPresses) - nothing else changes */}
         {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin} />)}
-        {failed ? <FailLine text={failed} /> : tail}
+        {failed ? <FailLine text={failed} /> : working ? <Box component="span" aria-hidden="true" inert="" sx={GONE_PRESS}>{tail}</Box> : tail}
       </Box>}
       {under}
       </Box>

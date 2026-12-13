@@ -26,7 +26,8 @@ I read these sources for this standard on 2026-12-11:
    - body: content
    - foot: the press row
 
-   No card kind draws a frame of its own. A card inside a card (a row of a bulk card opened to review, a tab of a set) lies flat: no second border, only a rule at its side.
+   An action card's head and foot are ruled off by a hairline the card's full width (15px title in the head; the presses in the foot, one
+   height in every state). No card kind draws a frame of its own. A card inside a card (a row of a bulk card opened to review, a tab of a set) lies flat: no second border, only a rule at its side.
 2. **A 4px grid.** Use only 4, 8, 12, 16 and 24px for gaps and padding:
    - 4px within a group (a label and its value, a question and its first choice)
    - 8px between rows of one group and between buttons
@@ -50,7 +51,8 @@ I read these sources for this standard on 2026-12-11:
 
    A lead line is never green. A no is never red. Text is at least 4.5:1 against its surface.
 5. **One filled button per card.**
-   - The filled button is the press, named by what it does: Send, Post to LinkedIn, Send 3 emails.
+   - The filled button is the press, named by what it does: Send, Post to LinkedIn, Send 3 emails. It is a size up from the rest (32px, 13px
+     type) so it reads as the card's action.
    - Other acts are outlined.
    - A no (Dismiss, Don't send, Discard) is a quiet text button in DIM ink that darkens under the pointer.
 
@@ -69,32 +71,37 @@ I read these sources for this standard on 2026-12-11:
    - No choice is preselected.
 7. **An email reads like a mail client's preview.**
    - The labels To, Cc, Bcc and Subject stand in one column (`.tq-head-col`, 4em), so their values start at one edge.
-   - The address is bold INK, with Change following it. Addresses wrap after their "@" and before a dot, never hidden or cut mid-word.
+   - One address a line, stacked under its label (the owner, 2026-12-12). The To address is bold INK, with Change following the last one;
+     each Cc and Bcc address is INK with its remove beside it, Add another following the last. Addresses wrap after their "@" and before a dot,
+     never hidden or cut mid-word.
    - Cc and Bcc stay at the end of the To line at any width.
+   - Settled, Change, Add another, Cc, Bcc and Attach keep their room unseen: nothing to press, and nothing moves.
    - The body is in the one draft box.
    - Attachments are chips (name and size).
-   - Sent, the same rows greyed and the words still readable in DIM.
+   - Sent, the same rows with the words still readable in DIM.
 8. **Data is set for reading numbers.**
    - Numbers use tabular figures and are right-aligned under right-aligned heads.
    - Heads are in sentence case.
    - Rows are separated by hairlines.
    - A view's blocks lie flat in its one frame.
    - A chart has its room before it draws.
-9. **States, each with a word.**
+9. **States, each with a word, in the pressed button's place** (the owner, 2026-12-11 and 2026-12-12: [CARD-DESIGN-OWNER.md](CARD-DESIGN-OWNER.md)).
 
-   | state | what the press row shows |
+   | state | what the foot shows |
    |---|---|
-   | **waiting** | the press lit |
-   | **working** | its label with "…" and a spinner |
-   | **done** | every button it waited with, greyed in place (never removed: the owner, 2026-12-04), and beside them the one mark of what came of it ("✓ Sent"), where it went |
-   | **failed** | the presses still live, and the reason in one oxblood line beside them, with Why opening the whole reason |
-   | **set aside** | greyed in place, with the reason as its mark |
+   | **waiting** | the presses, the one filled press first |
+   | **working** | the pressed button reads "Sending…" with a spinner, in the neutral tint; the other presses step out of the row |
+   | **done** | the pressed button's result alone, word first: "Sent ✓", "Posted ✓" (green on the sage tint); nothing else |
+   | **dismissed** | "Dismissed" alone, neutral |
+   | **failed** | "Not sent" where the press stood, the reason under it read whole in oxblood, and under that the presses to try again |
+   | **set aside** | "Not sent" alone, and why beside it in the secondary ink |
 
-   A row caught mid-press is never what a settled card keeps.
+   The buttons it waited with are kept in the page, named, for the record, but out of sight and out of the row's flow (`KeptPresses`). Beside
+   a result goes only what the card does not already say: where a post can be seen, the rest of a sentence it came with. Never whom it went to.
 
-   A mark is its word: a result said as a sentence ("Sent - not yet seen on the site; …") shows its word in the mark and the rest beside it in DIM.
+   A card never changes its rows or its size between these states (`test/cardBox.test.mjs`, `test/pressedIsTheResult.test.mjs`); a failure
+   alone grows it, by the reason the owner asked to read whole.
 
-   A card never changes its rows or its size between these states (`test/cardBox.test.mjs`).
 10. **Focus is visible, and nothing moves by itself.**
     - Focus is a 2px accent ring (`FOCUS_RING`).
     - Transitions are 100–200ms, on colour and border only.

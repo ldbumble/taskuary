@@ -74,10 +74,11 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: DIM, "&:hover": { color: INK }, ...(running ? GONE_PRESS : {}) }}>Dismiss</Button>
           {!says && !!c.said && <Typography sx={{ fontSize: 11.5, color: FAINT }}>{c.said}</Typography>}
         </> : <>
-          {/* ...its buttons as they stood, greyed, the one he took marked - then the press it took and what came of it on the same line */}
+          {/* ...its buttons kept for the record, out of sight (KeptPresses), and in Approve's place what came of it - never a second word for it
+              ("Done ✓ it ran"): beside it only where it can be seen */}
           {((k) => <KeptPresses press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}
           <PressedButton pressed={pressed} label={past ? viewOf(reviews[0]).aside || ASIDE_SAID : ""} />
-          <Typography data-tq-act-done="" sx={MORE}>{says ? "" : c.said}
+          <Typography data-tq-act-done="" sx={MORE}>{says || pressed === "approved" ? "" : c.said}
             {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
         </>}
         {/* ...THE STEP THAT FAILED SAYS SO IN THIS ROW, after a reload too (heldCard's error), in the card's own sentence - its box kept (FailLine) */}

@@ -19,6 +19,13 @@ from taskuary import redact
 
 
 class WhatCountsAsACredentialTests(unittest.TestCase):
+    def test_a_long_run_of_letters_is_read_once_and_a_url_glued_to_it_still_loses_its_password(self):
+        "200k letters hung the scrub (the URL rule retried its scheme from every letter); a password after such a run still goes."
+        z = 'z' * 200000
+        self.assertEqual(redact.secrets(z), z)
+        out = redact.secrets(z + 'https://erin:hunter22@git.northwind.example/ledger')
+        self.assertNotIn('hunter22', out); self.assertIn('[redacted:url-credentials]', out)
+
     def test_provider_prefixes_are_replaced_by_a_labelled_placeholder(self):
         for raw, label in [('AKIA' + 'IOSFODNN7EXAMPLE', 'aws-key'),
                            ('ghp_' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345', 'github-token'),

@@ -149,7 +149,8 @@ html[data-theme="dark"] {
 }
 .tq-tk-band .tq-tk-cols { flex-direction: column; }
 .tq-tk-band .tq-tk-stub { width: auto; border-right: 0; border-bottom: 1px dashed var(--tk-mail-edge); flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 10px 24px; padding: 14px 18px; }
-.tq-tk-band .tq-tk-stub > .tq-tk-kind { flex: 0 0 auto; }
+/* ...its kind and stamp on a line of their own: a stamp coming beside the kind never pushes the facts onto another line (a bulk row grew 52 px) */
+.tq-tk-band .tq-tk-stub > .tq-tk-kind { flex: 0 0 100%; }
 .tq-tk-band .tq-tk-main { padding: 18px; }
 /* ...a ticket inside a ticket (a tab of a set, a bulk row opened) lies flat in it: no edge of its own */
 .tq-turn-frame .tq-turn-frame.tq-tk { width: auto; max-width: none; border: 0; border-radius: 0; margin: 0; }

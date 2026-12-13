@@ -72,6 +72,9 @@ gate, and returned in the browser tool's own answer when it refuses.
 - **The Assistant's "open" is drawn by two roads.** `AssistantView.jsx` draws a local "Opened" receipt, and the answer's words arrive
   later through `mergeDurableTurns`: order flips and the link is briefly missing (`rule-checks scene.covers`).
 - **A failed agent start draws an empty turn** before its failure line (scratch walk, 2026-12-13).
+- **The header and the card line disagree after a failed start.** `tests/test_card_invariants.py` seed 31 failed on CI's Windows runner
+  (passes locally 3/3): the header said "needs you" for a start that failed (`start_failed`) while no card waited in the served read or in
+  `cardrow`. Locked rule 6 wants needs-him / done / working read from one set of facts; here two readers decided it at different moments.
 
 ### 5. We cannot prove the hand-off cheaply (the test road)
 

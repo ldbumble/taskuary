@@ -152,6 +152,36 @@ class StateTests(unittest.TestCase):
         self.assertEqual(taskstate.state(s, row(s, t)), 'saved')
         self.assertEqual((ws.ended(s, ran('working', 'failed')), ws.ended(s, ran('working', 'turn_end'))), ('failed', None))
 
+    def test_how_its_newest_turn_ended_is_read_off_that_turn_never_off_a_missing_answer(self):
+        """A coding turn files no answer: its run ended, its chat's turn row said failed with Try again, and the list and the header read
+        "agent finished" - no answer comment read as a finished turn (design rule 2: a reader never infers a state from absence)."""
+        import time
+        from taskuary import agenttools, general, turnend, workerstate as ws
+        s = MemoryStore()
+        def turn(t, state, n):
+            turnend.begin(s, t, f't:acp-1:{n}', {'started': time.time(), 'text': 'Ran the export tests.'}, state='working', src='test')
+            turnend.close_row(s, t, f't:acp-1:{n}', state)
+        def coding(*states):
+            t = task(s, Assignee='agent:coding'); ws.record(s, t, 'acp-1', 'working'); ws.record(s, t, 'acp-1', 'finished')
+            for n, st in enumerate(states): turn(t, st, n)
+            return t
+        read = lambda t: (taskstate.state(s, row(s, t)), taskstate.status(s, row(s, t))['key'])
+        self.assertEqual(read(coding('failed')), ('stopped', 'stopped'), 'a failed coding turn is no finished one')
+        self.assertEqual(read(coding('stopped')), ('stopped', 'stopped'), 'nor one he stopped')
+        self.assertEqual(read(coding('done')), ('agentdone', 'agentdone'))
+        self.assertEqual(read(coding('failed', 'done')), ('agentdone', 'agentdone'), 'a retry that went through is done')
+        self.assertEqual(read(coding('done', 'failed')), ('stopped', 'stopped'), 'and a newer failure beats an older finish')
+        t = coding('failed'); turnend.begin(s, t, 't:none', {'started': time.time()}, src='test'); turnend.close_row(s, t, 't:none', 'done', was='starting')
+        self.assertEqual(read(t), ('stopped', 'stopped'), 'a start that never happened says nothing of how the turn before it ended')
+        # ...a chat alike: its answer filed earlier, its newest turn failed
+        c = task(s, Kind='general'); s.add_comment(c, 'assistant', general.ASSISTANT_TYPE, 'Booked it.'); turn(c, 'failed', 9)
+        self.assertEqual(taskstate.state(s, row(s, c)), 'stopped')
+        # ...and his question waiting over the failure is his move (locked rule 6), whatever the turn did
+        agenttools.call(s, c, 'ask_owner', {'questions': [{'question': 'Friday or Monday?', 'choices': ['Friday', 'Monday']}]}, {})
+        st = taskstate.status(s, row(s, c)); self.assertEqual((st['key'] in ('blocked', 'chat_ready'), st['on_you']), (True, True), st)
+        t = coding('failed'); agenttools.call(s, t, 'ask_owner', {'questions': [{'question': 'Which branch?', 'choices': ['main', 'dev']}]}, {})
+        st = taskstate.status(s, row(s, t)); self.assertEqual((st['key'], st['on_you']), ('blocked', True), st)
+
 
 
 class MakeATaskTests(unittest.TestCase):

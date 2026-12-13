@@ -1499,26 +1499,26 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
       {/* ...ONE ADDRESS A LINE (the owner, 2026-12-12: "email addresses list are still horizontal and not vertical no?"), its remove beside it while
           it can change - kept unseen once it went, so nothing moves - and Add another on the line under them */}
       <Box data-tq-cc-list="" sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.25, flex: 1, minWidth: 0 }}>
-      {(cc || []).map((a) => (
-        <Box key={a} data-tq-address="" sx={{ display: "inline-flex", alignItems: "baseline", gap: 0.75, minWidth: 0, maxWidth: "100%" }}>
+      {/* ...Add another follows the last address on its line, as Change follows To's: once it went it keeps that room unseen - no line of its own
+          left blank under the addresses */}
+      {(() => { const addLink = !(open && !disabled) && <Typography {...(disabled ? { "aria-hidden": "true" } : pressable(() => setOpen(true)))} data-tq-cc-add="" component="span"
+          sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0,
+            ...(disabled ? { visibility: "hidden" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>
+          {(cc || []).length ? "Add another" : `Add ${name}`}</Typography>;
+        return <>{(cc || []).map((a, i, all) => (
+        <Box key={a} data-tq-address="" sx={{ display: "inline-flex", alignItems: "baseline", flexWrap: "wrap", columnGap: 0.75, minWidth: 0, maxWidth: "100%" }}>
           <Typography variant="body2" component="span" sx={{ color: disabled ? DIM : INK, overflowWrap: "anywhere", minWidth: 0 }}>{breakable(a)}</Typography>
           <Box component="button" type="button" aria-label={`Remove ${a} from ${name}`} disabled={disabled} {...(disabled ? { "aria-hidden": "true", tabIndex: -1 } : {})}
             onClick={() => { const left = (cc || []).filter((x) => x !== a); setCc(left); if (!left.length && !open) onClose?.(); }}
             sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, fontFamily: "inherit", flexShrink: 0,
               ...(disabled ? { visibility: "hidden" } : {}), "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>
-        </Box>
-      ))}
-      {open && !disabled ? (
-        <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus
+          {i === all.length - 1 && addLink}
+        </Box>))}
+        {!(cc || []).length && addLink}</>; })()}
+      {open && !disabled && <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus
           placeholder="name or email address" sx={{ width: 260 }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); }
-                              if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />
-      ) : (
-        <Typography {...(disabled ? { "aria-hidden": "true" } : pressable(() => setOpen(true)))} data-tq-cc-add="" sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, lineHeight: 1.6,
-          ...(disabled ? { visibility: "hidden" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>
-          {(cc || []).length ? "Add another" : `Add ${name}`}
-        </Typography>
-      )}
+                              if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />}
       {!!err && open && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
       </Box>
     </Box>

@@ -107,7 +107,10 @@ const isFailure = (said) => !!said && !(typeof said === "object" && said.tone ==
 // ...THE WORD A PRESS THAT DID NOT GO READS, from the word it was named by: "Send" -> "Not sent", "Post to LinkedIn" -> "Not posted"
 const NOT = { send: "sent", reply: "sent", post: "posted", pay: "paid", push: "pushed", merge: "merged", delete: "deleted", comment: "posted", save: "saved", enter: "entered",
   book: "booked", share: "shared", move: "moved", open: "opened", submit: "submitted", create: "created", close: "closed", run: "run", deploy: "deployed", accept: "sent", decline: "sent", update: "updated", publish: "published" };
-export const notWord = (label) => { const w = String(label || "").trim().split(/[\s,]+/)[0].toLowerCase(); return `Not ${NOT[w] || "done"}`; };
+const verbOf = (label) => NOT[String(label || "").trim().split(/[\s,]+/)[0].toLowerCase()] || "";
+export const notWord = (label) => `Not ${verbOf(label) || "done"}`;
+// ...and the word a press that went reads, where its card has no word of its own for it: "Send 3 emails" -> "Sent", else "Done"
+const doneWord = (label) => ((v) => (v ? v[0].toUpperCase() + v.slice(1) : "Done"))(verbOf(label));
 // ...the one press a card is named by: the filled one
 const primaryOf = (press, lit = "") => press.find((v) => !v.hidden && v.id === lit) || press.find((v) => !v.hidden && v.tone === "p") || press.find((v) => !v.hidden);
 // ...ITS PRESS ROW AS IT WAITED, BY CARD (the owner, 2026-12-04: a settled card keeps every option it had, greyed): a caller that draws no press
@@ -169,7 +172,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       {/* ...settled by a press with no `after` of its own (`settled`: its mark), its result is said by the same one mark, where every card says it */}
       {/* ...and what failed is said IN that row, one line beside the way on - never a row of its own (FailLine) */}
       {/* ...and a bulk card's row opened to review draws none: its row's own mark says what came of it, the card's one press the whole */}
-      {bulk ? null : after || typeof settled === "string" ? <After a={after || { mark: settled, label: settled === "approved" ? "✓ Done" : "" }} press={keptPress} failed={failed} />
+      {bulk ? null : after || typeof settled === "string" ? <After a={after || { mark: settled, label: settled === "approved" ? `✓ ${doneWord(primaryOf(keptPress)?.label)}` : "" }} press={keptPress} failed={failed} />
         : over ? keptPress.length > 0 ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only=""
         sx={{ ...ROW_SX, flexWrap: "wrap" }}><KeptPresses press={keptPress} shown /><FailLine text={failed} /></Box> : <MarkRoom failed={failed} />
         : !press.length && !tail ? (state === "waiting" || failed) && <MarkRoom failed={failed} />
@@ -259,7 +262,7 @@ export function CardLine({ tabs: rows, children }) {
 const ROW_SX = { display: "flex", alignItems: "center", columnGap: 1, mt: 1.5, minWidth: 0 };
 // ...a press at work: the button's own shape in the neutral tint, its words in ink - never MUI's greyed disabled look
 export const WORKING = { bgcolor: "var(--tq-tint-neutral, #efece6)", color: INK };
-const GONE_PRESS = { visibility: "hidden", position: "absolute", width: 1, height: 1, minWidth: 0, padding: 0, margin: 0, border: 0, overflow: "hidden", clipPath: "inset(50%)" };
+export const GONE_PRESS = { visibility: "hidden", position: "absolute", width: 1, height: 1, minWidth: 0, padding: 0, margin: 0, border: 0, overflow: "hidden", clipPath: "inset(50%)" };
 // ...one button of the press row: the lit one filled (the Advisor's pick, where it stands), else the press named by what it does - ON EVERY
 // CARD, AT EVERY WIDTH (the card gallery, 2026-11-25: Comment and Approve stood outlined where the task's bar "carried the pick" - a bar that
 // draws no card's press, and on a phone is not there); a folded one stays mounted, unseen, its width the one the fold measured
@@ -285,9 +288,10 @@ function Press({ v, lit, anyLit, gone = false }) {
 // result): the rest of its sentence ("not yet seen on the site; ..."), where a post can be seen, what a hand-off is doing - never again whom it
 // went to or that it went
 const markOf = (a) => { const l = String(a.label || ""), i = l.indexOf(" - "), own = a.mark === "handed" ? a.line : "";
-  return i > 0 && i <= 24 && !a.working ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), own].filter(Boolean).join(" · ") } : { ...a, line: own }; };
-const After = ({ a: given, press = [], failed = "", a = markOf(given) }) => {
-  const label = a.mark === "failed" && press.length ? notWord(primaryOf(press)?.label) : a.label || "";
+  // ...a set-aside's reason split where it is drawn (PressedButton), its whole sentence kept in the mark's title
+  return i > 0 && i <= 24 && !a.working && a.mark !== "aside" ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), own].filter(Boolean).join(" · ") } : { ...a, line: own }; };
+const After = ({ a: given, press = [], failed = "" }) => {
+  const a = markOf(given), label = a.mark === "failed" && press.length ? notWord(primaryOf(press)?.label) : a.label || "";
   return <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ ...ROW_SX, flexWrap: "wrap", rowGap: 1 }}>
     <KeptPresses press={press} took={tookOf(press, a.working ? "approved" : a.mark || "approved")} />
     {a.working ? <Box component="span" role="status" sx={{ ...WORKING, display: "inline-flex", alignItems: "center", gap: 1, px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600,

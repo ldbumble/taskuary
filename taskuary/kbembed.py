@@ -8,6 +8,8 @@ embedded as it is indexed, and `knowledge.search` merges the nearest passages wi
   llm.py already uses for the Ollama brain. The default is a small model on Ollama at 127.0.0.1, so a
   passage never leaves the machine; LM Studio, llama.cpp and vLLM answer the same call. Pointing the URL
   at a remote server sends your documents' text there - that is the owner's call, and the help says so.
+  Or an AI card of his embeds (kb_embed_card, picked on the Knowledge base card): its own address and key - OpenAI, Azure OpenAI, the
+  HIPAA AI gateway, any OpenAI-compatible card - so the text goes only where he already sends his work (`road`).
   What is sent has been through redact.scrub, the same credential scrub every hosted model call gets.
 - The vectors live in the knowledge index's own SQLite database (store.kb_vec), one unit-length
   float32 BLOB per passage, written in the same transaction as the passage. Search is a brute-force dot
@@ -17,7 +19,7 @@ embedded as it is indexed, and `knowledge.search` merges the nearest passages wi
 - Keyword and vector hits are merged by reciprocal rank fusion: it needs no score calibration between
   bm25 and cosine, which is why it is the simple, proven choice.
 """
-import array, math, time
+import array, json, math, time
 from loguru import logger
 
 DEFAULT_URL, DEFAULT_MODEL, DEFAULT_MIN = 'http://127.0.0.1:11434', 'nomic-embed-text', 0.5
@@ -86,12 +88,54 @@ def fuse(*ranked: list, k: int = RRF_K) -> list:
 
 
 # ── the embedder ──────────────────────────────────────────────────────────────────────────────
+# WHERE THE TEXT GOES, ONE FACT (kbstores.py, 2026-12-13): the server at kb_embed_url, or an AI card of his (kb_embed_card) - its address and
+# its key, so documents embedded on a card he already has an agreement for (the HIPAA AI gateway, his Azure OpenAI) stay inside it
+NO_EMBEDDINGS = ('anthropic', 'chatgpt', 'meta', 'vertex_ai', 'perplexity')       # a chat surface with no /embeddings of its own
+
+def road(store) -> tuple:
+    """(embeddings URL, headers, who it is in words) for the embedder the settings name. Raises RuntimeError, saying the way on, for a card
+    that is gone, has no key or has no embeddings surface."""
+    cid = str(store.get_setting('kb_embed_card') or '').strip()
+    if not cid:
+        base = (store.get_setting('kb_embed_url') or DEFAULT_URL).strip().rstrip('/')
+        return f"{base if base.endswith('/v1') else base + '/v1'}/embeddings", {}, base
+    from . import llm
+    c = store.get_connector(int(cid), with_secret=True) if cid.isdigit() else None
+    if not c: raise RuntimeError(f'the AI card picked to embed (#{cid}) is gone - pick another embedder on the Knowledge base card')
+    t, key, name = c['Type'], (c.get('Secret') or '').strip(), c.get('Name') or c['Type']
+    try: cfg = json.loads(c.get('ConfigJson') or '{}') or {}
+    except ValueError: cfg = {}
+    if t in NO_EMBEDDINGS or t not in llm.AI_TYPES:
+        raise RuntimeError(f'the {name} card has no embeddings endpoint - pick another embedder on the Knowledge base card')
+    if t == 'azure_openai':
+        ep = (cfg.get('endpoint') or '').rstrip('/')
+        if not ep: raise RuntimeError(f'the {name} card has no endpoint yet - fill it in on that card')
+        url, hdr = f'{ep}/openai/v1/embeddings', {'api-key': key}
+    elif t == 'ollama':
+        base = (cfg.get('base_url') or 'http://127.0.0.1:11434').rstrip('/')
+        url, hdr = f"{base if base.endswith('/v1') else base + '/v1'}/embeddings", ({'Authorization': f'Bearer {key}'} if key else {})
+    else:
+        base = llm.compat_base(t, cfg) if t in llm.OPENAI_COMPATIBLE else (cfg.get('base_url') or {'openai': 'https://api.openai.com/v1',
+                                                                                                    'openrouter': 'https://openrouter.ai/api/v1'}.get(t, '')).rstrip('/')
+        if not base: raise RuntimeError(f'the {name} card has no address yet - fill it in on that card')
+        url, hdr = f'{base}/embeddings', {'Authorization': f'Bearer {key}'}
+    if t != 'ollama' and not key: raise RuntimeError(f'the {name} card has no key saved - save it on that card')
+    return url, hdr, f'the {name} card'
+
+
+def said(r, who: str) -> str:
+    "An embeddings answer that is not 200, in words with the way on."
+    if r.status_code in (401, 403): return f'{who} turned the key away ({r.status_code}) - check the key on that card'
+    if r.status_code == 404: return f'{who} has no embeddings at that address, or not that model (404) - check the model name on the Knowledge base card'
+    return f'embeddings at {who} answered {r.status_code}: {r.text[:200]}'
+
+
 def make(store, timeout=INDEX_TIMEOUT):
     """The embedder the settings name - a callable `embed(texts) -> [packed vector bytes]` carrying `.model` -
     or None when semantic search is off. It raises on a server that is down, slow past `timeout` or answers
     badly; callers (knowledge.reindex, knowledge.search) catch that and fall back to keyword search."""
     if not enabled(store): return None
-    base = (store.get_setting('kb_embed_url') or DEFAULT_URL).strip().rstrip('/')
+    url, hdr, who = road(store)
     model = (store.get_setting('kb_embed_model') or DEFAULT_MODEL).strip()
 
     def embed(texts: list) -> list:
@@ -100,8 +144,8 @@ def make(store, timeout=INDEX_TIMEOUT):
         out = []
         for i in range(0, len(texts), BATCH):
             part = [redact.scrub(t) for t in texts[i:i + BATCH]]      # a credential in a document never reaches a remote embedder
-            r = requests.post(f'{base}/v1/embeddings', json={'model': model, 'input': part}, timeout=timeout)
-            if r.status_code != 200: raise RuntimeError(f'embeddings at {base} answered {r.status_code}: {r.text[:200]}')
+            r = requests.post(url, json={'model': model, 'input': part}, timeout=timeout, **({'headers': hdr} if hdr else {}))
+            if r.status_code != 200: raise RuntimeError(said(r, who))
             data = sorted(r.json().get('data') or [], key=lambda d: d.get('index', 0))
             if len(data) != len(part): raise RuntimeError(f'asked for {len(part)} embeddings, got {len(data)}')
             out += [pack(d['embedding']) for d in data]
@@ -123,10 +167,11 @@ def backfill(store, embed, cid=None, per_call: int = BATCH) -> int:
         done += len(rows)
 
 
-def semantic_hits(store, embed, text: str, limit: int, cid=None) -> list:
-    """The passages nearest the question, best first, one per document, in the shape store.kb_search returns."""
+def semantic_hits(store, embed, text: str, limit: int, cid=None, qv=None) -> list:
+    """The passages nearest the question, best first, one per document, in the shape store.kb_search returns. `qv`: the question's
+    vector when the caller has it already (kbstores.hybrid embeds it once for every card)."""
     t0 = time.time()
-    qv = unpack(embed([text[:QUERY_CHARS]])[0])
+    qv = qv if qv is not None else unpack(embed([text[:QUERY_CHARS]])[0])
     near = nearest(qv, store.kb_vectors(embed.model, cid), limit * 4, floor(store))
     hits, seen = [], set()
     for h in store.kb_chunk_hits([c for c, _ in near]):

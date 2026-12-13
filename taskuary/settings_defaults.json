@@ -5,6 +5,7 @@
     "kb_semantic": "0",
     "kb_embed_url": "http://127.0.0.1:11434",
     "kb_embed_model": "nomic-embed-text",
+    "kb_embed_card": "",
     "kb_semantic_min": "0.5",
     "triage_ai": "",
     "playbooks_enabled": "1",

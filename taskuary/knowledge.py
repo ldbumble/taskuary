@@ -11,8 +11,9 @@ database behind an FTS5 index (store.kb_*). Nothing leaves the machine and nothi
 Why FTS5 and not a vector database (the owner, 2026-08-30, after the company-brain research of
 2026-08-28): a vector store is infrastructure somebody else has to run, and for one owner's
 few thousand documents a ranked full-text index answers "what do we have on X" well. The
-search backend is one function (`search`); an embedder can be added behind it later without
-touching the callers - which are:
+search backend is one function (`search`); meaning is added behind it without touching the callers
+(kbembed.py, the embedder; kbstores.py, a vector store he picks on the card - LanceDB here, or a hosted
+one, which is then sent his passages) - and the callers are:
 
 - `kb_search`, a report/tool type (reports.REGISTRY): a scheduled report or an agent's
   POST /api/tools/run gets the ranked hits with snippets;
@@ -26,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from loguru import logger
 from . import kbembed      # nothing in it runs while semantic search is off (numpy is imported only if installed)
+from . import kbstores     # the card's vector store: built in, LanceDB here, or a hosted one - its mirror and its search
 
 EXTS = ('txt', 'md', 'csv', 'tsv', 'json', 'html', 'htm', 'docx', 'pptx', 'xlsx', 'pdf')
 CHUNK, OVERLAP = 1200, 150       # chars; a chunk is one passage a model can quote, with a little of its neighbour
@@ -271,6 +273,7 @@ def reindex(store, connector_id=None, prune: bool = True) -> dict:
         if emb:                                    # passages indexed before it was switched on, or with another model, or while it was down
             try: res['embedded'] = kbembed.backfill(store, emb, cid)
             except Exception as e: res['errors'].append(f'semantic search: {e}')
+        kbstores.sync(store, c, res)                # ...then the card's own vector store, when it is not the built-in one
         store.set_setting(f'kb_last:{cid}', json.dumps({'at': datetime.now().isoformat(sep=' ', timespec='seconds'), **store.kb_count(cid),
                                                          **{k: v for k, v in res.items() if k != 'errors'}, 'errors': res['errors'][:5]}), 'knowledge')
     res.update(store.kb_count(connector_id), ms=int((time.time() - t0) * 1000))
@@ -293,31 +296,12 @@ def _query(text: str, most: int = 40) -> str:
         if len(words) >= most: break
     return ' OR '.join(f'"{w}"' for w in words)
 
-def search(store, text: str, limit: int = 8, connector_id=None) -> list:
-    """Ranked passages for a question or a thread: [{'name','path','source','modified','snippet','score'}]."""
+def search(store, text: str, limit: int = 8, connector_id=None, said: list = None) -> list:
+    """Ranked passages for a question or a thread: [{'name','path','source','modified','snippet','score'}]. `said` hears what could not
+    be searched (an embedder or a store that did not answer) - the hits are what still could."""
     q = _query(text)
-    hits = store.kb_search(q, limit, connector_id) if q else []
-    if store.get_setting('kb_semantic', '0') == '1': hits = _hybrid(store, text, hits, limit, connector_id)
+    hits = kbstores.hybrid(store, text, store.kb_search(q, limit, connector_id) if q else [], limit, connector_id, said)
     return [{**h, 'snippet': passage(h.pop('text', '') or '', h.get('snippet') or '')} for h in hits]
-
-
-def _hybrid(store, text: str, keyword: list, limit: int, connector_id=None) -> list:
-    """Keyword hits merged with the nearest passages by reciprocal rank fusion, per document. A document
-    both found keeps the keyword passage (its snippet shows the match); one only meaning found shows its
-    nearest passage. Any trouble with the embedder - down, wrong model, nothing embedded yet - returns the
-    keyword hits unchanged: semantic search adds recall, it is never a way for search to fail."""
-    if not (text or '').strip(): return keyword
-    try:
-        emb = kbembed.make(store, kbembed.QUERY_TIMEOUT)      # inline: seconds, not a reindex's minutes
-        near =kbembed.semantic_hits(store, emb, text, limit, connector_id) if emb else []
-    except Exception as e:
-        logger.warning(f'knowledge: semantic search unavailable, keyword results only - {e}')
-        return keyword
-    if not near: return keyword
-    by_doc = {h['doc_id']: h for h in near}
-    by_doc.update({h['doc_id']: h for h in keyword})
-    fused = kbembed.fuse([h['doc_id'] for h in keyword], [h['doc_id'] for h in near])
-    return [{**by_doc[d], 'score': round(s, 4)} for d, s in fused[:limit]]
 
 
 def passage(text: str, snip: str = '', size: int = HIT_CHARS * 2) -> str:
@@ -383,7 +367,7 @@ def status(store, c: dict) -> dict:
     n = store.kb_count(c['ConnectorId'])
     try: last = json.loads(store.get_setting(f"kb_last:{c['ConnectorId']}") or 'null')
     except ValueError: last = None
-    return {**n, 'sources': len(sources_of(cfg_of(c))), 'last': last}
+    return {**n, 'sources': len(sources_of(cfg_of(c))), 'last': last, 'vectors': kbstores.status(store, c)}
 
 def test(store, c: dict) -> str:
     """The card's Test: every source reachable (a folder exists, a SharePoint path lists), and what the
@@ -397,6 +381,7 @@ def test(store, c: dict) -> str:
             first = next(it, None)
             out.append(f"{_label(src)}: reachable" + (f" (first document: {first[1]})" if first else ' (no documents of the indexed kinds)'))
         finally: getattr(it, 'close', lambda: None)()
+    out += kbstores.test(store, c)
     st = status(store, c)
     out.append(f"index: {st['docs']} documents / {st['chunks']} passages" + (f", last indexed {st['last']['at']}" if st.get('last') else ' - not indexed yet'))
     return ' · '.join(out)

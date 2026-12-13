@@ -48,6 +48,7 @@ OPTIONAL = {
     'neo4j': 'neo4j>=5',                     # the Neo4j card
     'google.auth': 'google-auth>=2',         # the Google Cloud card's service-account key (apireads.py)
     'jwt': 'PyJWT[crypto]>=2',               # Epic and Cerner: the SMART backend-services JWT (apireads.py)
+    'lancedb': 'lancedb>=0.20',              # the Knowledge base card's local vector store (kbstores.py)
 }
 
 # What Taskuary.exe ships with, read by taskuary.spec at build time so the list lives in ONE
@@ -146,7 +147,8 @@ def _pip(req: str) -> list:
 # its first use (the owner's live app, 2026-12-08: a press installed pyodbc into another Python and said "the next run has it")
 CARDS = {'mssql': ('pyodbc',), 'aws': ('boto3',), 'sftp': ('paramiko',), 'postgresql': ('sqlalchemy', 'psycopg2'), 'mysql': ('sqlalchemy', 'pymysql'),
          'database': ('sqlalchemy',), 'mongodb': ('pymongo',), 'redis': ('redis',), 'neo4j': ('neo4j',), 'gcp': ('google.auth',),
-         'epic': ('jwt',), 'cerner': ('jwt',)}
+         'epic': ('jwt',), 'cerner': ('jwt',),
+         'knowledge': lambda c: __import__('taskuary.kbstores', fromlist=['packages']).packages(c)}   # ...what ITS store needs: LanceDB, or nothing
 WAIT = 300              # seconds a card's use waits for its package's install under way
 _FETCHING, FAILED = {}, {}      # package -> its background install's thread (one a run); package -> why its install failed
 
@@ -169,7 +171,7 @@ def ensure(store) -> None:
     from .readonce import connectors
     for c in connectors(store):
         if c.get('Active'):
-            for pkg in CARDS.get(c.get('Type'), ()): fetch(pkg)
+            for pkg in (n(c) if callable(n := CARDS.get(c.get('Type'), ())) else n): fetch(pkg)
 
 
 def state(pkg: str) -> dict:

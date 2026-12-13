@@ -12590,7 +12590,16 @@ def knowledge_reindex(body: ReindexBody):
 def knowledge_search(q: str, limit: int = 8, connector_id: int | None = None):
     """Ranked passages for a question - what the card's search box shows."""
     from . import knowledge
-    return {'data': knowledge.search(store, q, max(1, min(50, limit)), connector_id)}
+    hits = knowledge.search(store, q, max(1, min(50, limit)), connector_id, said=(lost := []))
+    return {'data': hits, 'said': lost}
+
+@app.get('/api/knowledge/vectors')
+def knowledge_vectors(connector_id: int):
+    """The card's vector store and embedder as they stand (kbstores.status), and what it can pick (kbstores.choices). A read."""
+    from . import kbstores
+    c = store.get_connector(connector_id)
+    if not c or c.get('Type') != 'knowledge': raise HTTPException(404, 'not a Knowledge base card')
+    return {**kbstores.status(store, c), **kbstores.choices(store)}
 
 # ── the semantic layer (semantic.py): business numbers proved against known ones ──
 class MetricBody(BaseModel):

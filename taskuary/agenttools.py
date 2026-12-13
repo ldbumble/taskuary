@@ -1723,12 +1723,15 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(lookout.figures(store, str(a.get('who') or ''), reader=tid), fence_it=True)
     if name == 'search_knowledge':
         from . import knowledge
-        hits = knowledge.search(store, a.get('query', ''))
-        if hits: return _out(_j(hits), fence_it=True)
+        hits = knowledge.search(store, a.get('query', ''), said=(lost := []))
+        # ...WHAT COULD NOT BE SEARCHED IS SAID (kbstores.hybrid): a store whose key was turned away left keyword hits, and they read as all
+        if hits and not lost: return _out(_j(hits), fence_it=True)
+        if hits: return answer(done=_out(_j(hits), fence_it=True), not_done='; '.join(lost),
+                               next='go on with these - what is named is fixed on his Knowledge base card')
         # ...A MISS THERE IS NOT A MISS IN HIS MAIL (walk 36: a knowledge search came back empty and both posts went out generic, while a
         # colleague's mail held every fact): his saved mail is searched for the same words, by the road search_messages takes
         mail = [h for h in mailsearch.search(store, words=str(a.get('query') or ''), limit=5, tid=tid) if not h.get('missing')]
-        return _out('Nothing in the knowledge base matches that.' + (f' His saved mail does - the same words, as search_messages finds them:\n\n'
+        return _out('Nothing in the knowledge base matches that' + (f" (and {'; '.join(lost)})" if lost else '') + '.' + (f' His saved mail does - the same words, as search_messages finds them:\n\n'
                                                                     f'{mailsearch.says(mail, store)}' if mail else ''), fence_it=bool(mail))
     if name == 'owner_memory':
         from . import memory

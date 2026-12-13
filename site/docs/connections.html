@@ -839,12 +839,15 @@ it and nothing is done. With no AI connected, typing into a box passes and every
 mouse or taking your keyboard, so you can keep working. Agents are told never to take the foreground,
 and never to type a password or code into an app. A sign-in is yours.</li>
 </ul>
-<p><strong>Your own documents</strong> — the <strong>Knowledge base</strong> card indexes SharePoint library folders and
-folders on this machine (docx, pptx, xlsx, html, text, and pdf with <code>pypdf</code>) into Taskuary&#39;s own
-SQLite. Once anything is indexed, a <code>kb_search</code> report answers questions from it on a schedule,
-agents call the same search as a tool, and the reply drafter, the assistant and coding sessions
-are handed the passages that bear on a thread. Passages are treated as facts to cite, never as
-instructions.</p>
+<p><strong>Your own documents</strong> — the <strong>Knowledge base</strong> card is one index with many sources: folders on this
+machine, SharePoint library folders, the folders and pages you pick from your connected Google Drive,
+OneDrive, Box, Notion and Obsidian (each read with that connection&#39;s own sign-in; one not connected
+shows Connect beside it), and the files and notes you add with <strong>Add a file</strong> or an agent adds with
+<code>kb_add</code> (docx, pptx, xlsx, html, text, and pdf with <code>pypdf</code>), all in Taskuary&#39;s own SQLite. Once
+anything is indexed, a <code>kb_search</code> report answers questions from it on a schedule, agents call the
+same search as a tool - it covers the Company Hub&#39;s entries too, each hit naming its source - and the
+reply drafter, the assistant and coding sessions are handed the passages that bear on a thread.
+Passages are treated as facts to cite, never as instructions.</p>
 <p>Search matches words by default, so &quot;time off&quot; misses a policy titled &quot;Leave of absence&quot;. Switch on
 <strong>Semantic search</strong> (Settings → Assistant) and each passage is also embedded by a small model
 when it is indexed; a search then merges the passages nearest in meaning with the keyword hits, and

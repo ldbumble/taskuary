@@ -279,10 +279,13 @@ def round_of_run(rd, answers=ANSWERS, files=None) -> dict:
     rd = Path(rd); work = Path(tempfile.mkdtemp(prefix='presses-', dir=rd))
     got = {'moments': [], 'findings': [], 'secs': 0.0}
     try:
+        # ...THE REPLAYED TASKS' CARDS ONLY (walk.json): the copy holds every card he left waiting, ~90 of them, each pressed six ways ran
+        # past the round's 15 minutes before one of the replay's own was reached (core h1500, 2026-12-13)
+        mine = {int(t['task']) for t in (json.loads((rd / 'walk.json').read_text(encoding='utf-8')).get('tasks') or []) if t.get('task')} if (rd / 'walk.json').is_file() else set()
         seen = set()
         for db in sorted((rd / 'turns').glob('*.db')):
             r = Round(db, work / db.stem, answers, files)
-            keep = [(t, c) for t, c in r.cards() if c not in seen]          # ...a card that still waits a turn later was pressed at its first
+            keep = [(t, c) for t, c in r.cards() if c not in seen and (not mine or int(t) in mine)]          # ...a card that still waits a turn later was pressed at its first
             seen |= {c for _, c in keep}
             r.cards = lambda keep=keep: keep
             m = r.run(); got['moments'].append(m); got['findings'] += m['findings']; got['secs'] += m['secs']

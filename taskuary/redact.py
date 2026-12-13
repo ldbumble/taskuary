@@ -82,7 +82,9 @@ def _cred_name(name: str) -> bool:
 _RULES = [
     _rule(r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----', lambda m: _ph('private-key'), flags=re.S),
     # keep the scheme, user and host: a checkout URL stays readable, the password does not
-    _rule(r'(?P<head>[a-z][a-z0-9+.\-]*://[^\s:/@]+:)(?P<pw>[^\s/@]+)(?=@)', lambda m: m.group('head') + _ph('url-credentials')),
+    # ...its scheme starts where a run of scheme letters starts: tried from every letter of a long run, it was quadratic and a 200k-letter
+    # message hung the seed's scrub past a minute
+    _rule(r'(?P<head>(?<![a-z0-9+.\-])[a-z][a-z0-9+.\-]*://[^\s:/@]+:)(?P<pw>[^\s/@]+)(?=@)', lambda m: m.group('head') + _ph('url-credentials')),
     _rule(r'(?P<k>password|pwd)\s*=\s*(?P<v>[^;\s]+)', lambda m: f"{m.group('k')}={_ph('password')}", _W, re.I),
     # a JSON object's key that names a credential (_cred_name). The labelled-value rule below wants `client_secret: foo`, not
     # `"client_secret": "foo"`.

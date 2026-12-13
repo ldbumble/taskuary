@@ -21,6 +21,9 @@ places I expected trouble:
 | (c) Hand-off seamless | A hand-off's Dismiss reaches the agent through the held `hand_over` call (`browserview.py:1134` marks the call as raised) only if that call was held. With no live turn (`agenttools.holder` returns None) it is `_no`, heard at the *next* turn (`browsergate.py:1798-1802`). |
 | (c) | After his Dismiss the tab stops being his (`browsergate.owner_tabs`, `:1291-1298`, counts only open requests), so nothing marks "he declined this page". The submit gate still holds the dangerous acts. |
 
+> **Master recheck (`c5d2d2399`).** The numbered sections below review an earlier draft. The original trace and verdicts are retained
+> for comparison. The linked design now uses a different fix order. These marked notes distinguish later evidence.
+
 ## 1. "Already built (not gaps)": row by row
 
 | Row | Verdict | Evidence |
@@ -94,6 +97,12 @@ wrong side. The waiter is not late: the row is never written. The coding road is
 proven**. The likeliest candidate is the same `_came_of` 3 s spin, plus a wake missed while `presswait.hold` sleeps in `_until_moved`
 for a `moved` poke that fired before `was` was read. Run it on Windows with the trace plugin described above before changing anything.
 
+> **Master recheck (`c5d2d2399`).** The coding failure reproduced with an extra prompt even when `_came_of` returned immediately.
+> The three-second delay depends on who consumes the event first. The Linux trace shows one interleaving.
+> A second wake attempt is distinct from a second external effect. The review-ID route permits an early press,
+> but actual exposure on each client was not established. The shell test also failed in an earlier local
+> Windows run and passed in the fresh trace. Its join assertion measures completion, not the wake count.
+
 ## 3. Open items 1-5 of the doc
 
 ### Item 1: "a step that runs long is invisible; nothing records that a call started": PARTLY, and the design is a duplicate
@@ -114,6 +123,10 @@ for a `moved` poke that fired before `was` was read. Run it on Windows with the 
   draws it with no UI change. Before building anything, find out which road the replay's 120 s web search ran on. If it was an ACP road,
   the gap is that its first update was not drawn, and that is a bug, not a missing design.
 
+> **Master recheck (`c5d2d2399`).** A running label needs an eligible step with a timestamp. `reply` has no session or call ID.
+> Trace the missing start at the adapter boundary before adding a producer. An unconditional update there can
+> duplicate an existing ACP step. A deadline limits waiting, not the lifetime of the worker.
+
 ### Item 2: "what Taskuary changed is told only in part": CONFIRMED; the one place exists
 
 - WebM→MP4 happens at `proposals.py:871-874` (`linkedin.as_mp4`).
@@ -126,6 +139,9 @@ for a `moved` poke that fired before `was` was read. Run it on Windows with the 
   - `proposals.queue` collects the changes (hidden keys, filled defaults, converted file) into the card's one fact list.
   - `agenttools.shaped` (`agenttools.py:1060`), which every card call's answer already passes through, reads it into `done`.
   - That is one road, and it deletes `came()`'s special drop of `on_card`.
+
+> **Master recheck (`c5d2d2399`).** There is no explicit `on_card` deletion in `came`. It reconstructs the answer. `shaped`
+> is a serializer, and the bulk branch of `held` may return directly. Cover both result builders.
 
 ### Item 3: "who holds the page is not a fact": WRONG premise, wrong fix
 
@@ -144,6 +160,10 @@ for a `moved` poke that fired before `was` was read. Run it on Windows with the 
   - At most, let `browsergate.owner_tabs` (`:1291-1298`) name a tab whose hand-off he dismissed when the gate *refuses* there, so the
     refusal tells the truth.
   - Nothing is added to the agent's words.
+
+> **Master recheck (`c5d2d2399`).** Both branches inside `browserview.hand_over` reach the same raised-card check if a step
+> remains. A subsequent attempt alone cannot prove a missing waiter. Also test delayed commands, a refusal
+> that the agent heard and retried, and a session timestamp affected by activity on another tab.
 
 ### Item 4: bugs
 
@@ -186,6 +206,12 @@ worth making, but it is not first.
    it once on the first try, and after the last wait in `RETRY_WAITS` stop and leave the press lit.
 6. **`_came_of` spins on a clock** (`agenttools.py:985`, 3 s). It polls for an event that another road may already have consumed. It should
    read the card's state, which it already has from `settled()`, instead of waiting for an event that may never come again.
+
+> **Master recheck (`c5d2d2399`).** The top-level design in the merged document goes further than this trace supports.
+> The missing held fact is real. A retry policy, a file inventory and the interpretation of delivery evidence
+> are separate concerns. The merged [proof section](browser-agent-gaps.md#how-to-prove-it) maps each CI symptom
+> to a test. It includes the reproduced `stopped` variant of seed 31 and a separate cursor lost update.
+> Treat the priority order below as historical. Navigation work is parked by the owner.
 
 ## 5. Verdict
 

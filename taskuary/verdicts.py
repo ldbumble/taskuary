@@ -1173,9 +1173,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         finally:
             if rid not in _TELLING:
                 from . import presswait
-                # ...its press is over: the call held at its card looks now - once what it wrote is in (store.after_write): told inside his
-                # one transaction, the call read the card before the commit, saw it waiting, and nothing woke it again (CI, 2026-12-13)
-                _RUNNING.discard(rid); store.after_write(lambda: presswait.moved(store, rv.get('TaskId')))
+                _RUNNING.discard(rid); presswait.moved(store, rv.get('TaskId'))     # ...its press is over: the call held at its card looks now
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):

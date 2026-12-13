@@ -220,3 +220,5 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-turn-frame .tq-turn-frame:is(.tq-tk, .tq-qc) { margin-bottom: 0; }
 /* ...a group of files says its kind as one file does: small caps over its count */
 .tq-published-list [data-tq-artifact-label]::before { content: "Files"; display: block; margin-bottom: 4px; font: 600 11px/1.3 var(--tq-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tk-kind); }
+/* ...an email's Attach at the bar's start, apart from the presses (card-design-2 put it in the foot; D's bar holds the presses on the right) */
+.tq-tk-said [data-tq-attach-press][data-tq-attach-press] { margin-left: -6px; }

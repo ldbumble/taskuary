@@ -213,6 +213,15 @@ def gather(store, since: str) -> str:
         out += [f"  {l['ev']} [{l['kind']}] {str(l['text'] or '')[:160]}" for l in said[:12]]
     acts = ('not_a_task_delete', 'not_mine_delete', 'create_from_message', 'split', 'merge')
     aud = [a for a in store.list_audit(limit=400) if str(a.get('CreatedAt') or '') >= since and a['Action'] in acts and a.get('ActorType') != 'agent']
+    # ...AND A CLOSE WITH NOTHING SENT ON IT, AS A NOT FOR ME IS (the owner, 2026-12-13): Mark done with no reply out and no card pressed is
+    # his "mail like this needs no reply from me" - the ledger's close, nothing sent the record's; what kind of mail it was is the reflection's
+    shut = store._rows("SELECT o.TargetId, m.FromEmail, m.Subject FROM outcome o LEFT JOIN message m ON m.MessageId=(SELECT MessageId FROM message "
+                       "WHERE TaskId=o.TargetId AND IFNULL(Direction,'in')<>'out' ORDER BY MessageId LIMIT 1) WHERE o.Kind='task.closed' "
+                       "AND o.TargetKind='task' AND o.Actor IN ('owner','web') AND o.At>=? AND NOT EXISTS (SELECT 1 FROM message WHERE "
+                       "TaskId=o.TargetId AND Direction='out') AND NOT EXISTS (SELECT 1 FROM review WHERE TaskId=o.TargetId AND Status IN "
+                       "('approved','edited')) ORDER BY o.Id", (since,))
+    aud += [{'Action': 'closed_nothing_sent', 'EntityType': 'task', 'EntityId': r['TargetId'],
+             'Detail': f"\"{str(r.get('Subject') or '')[:70]}\" from {r.get('FromEmail') or '?'}"} for r in shut]
     if aud:
         out.append('OWNER CORRECTIONS (audit trail):')
         out += [f"  {a['Action']} {a['EntityType']}{a['EntityId']} {str(a.get('Detail') or '')[:120]}" for a in aud[:20]]

@@ -21,9 +21,22 @@ def wanted(stem: str) -> bool:
     return not stem.endswith("-all") and "-viewer-" not in stem and "-narrow-" not in stem
 
 
+def press_crop(path: Path) -> Image.Image:
+    """A SIZE=1 shot is the whole app at 1440 (its task's chat in the middle pane) or a phone at 430: its chat's column, trimmed to what is drawn."""
+    im = Image.open(path).convert("RGB")
+    w, h = im.size
+    if w > 900:
+        im = im.crop((445, 200, 1120, h - 120))
+    else:
+        im = im.crop((0, 60, w, h - 90))
+    paper = max(im.resize((max(1, im.size[0] // 8), max(1, im.size[1] // 8))).getcolors(1 << 16), key=lambda c: c[0])[1]
+    box = pairs.ImageChops.difference(im, Image.new("RGB", im.size, paper)).convert("L").point(lambda v: 255 if v > 12 else 0).getbbox()
+    return im.crop((max(0, box[0] - 8), max(0, box[1] - 8), min(im.size[0], box[2] + 8), min(im.size[1], box[3] + 8))) if box else im
+
+
 def strip(ims, labels, out: Path) -> None:
     gap, head = 24, 28
-    ims = [pairs.cropped(i) for i in ims]
+    ims = [press_crop(i) for i in ims]
     sheet = Image.new("RGB", (sum(i.size[0] for i in ims) + gap * (len(ims) - 1), max(i.size[1] for i in ims) + head), "white")
     d, x = ImageDraw.Draw(sheet), 0
     for im, label in zip(ims, labels):

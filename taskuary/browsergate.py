@@ -871,6 +871,8 @@ def _card_out(store, tid, url) -> tuple:
     from . import cardqueue, connectorcatalog as cat
     from .conversation import ep
     if not (store and tid and (r := cardqueue.in_flight(store, int(tid)))) or time.time() - (ep(r.get('DecidedAt')) or 0) > POST_YES_FOR: return None, None
+    # ...ONE WHOSE POST RAN COVERS NO OTHER: whatever came of it, a second Post waits for his press (the owner, 2026-12-13)
+    if r.get('Post') == cardqueue.UNCONFIRMED: return None, None
     p, site = cardqueue._pressed(r), cat.site_card(_site(url))
     return (r, p) if site and site['type'] == (cat.action_for(p.get('type')) or {}).get('card') else (None, None)
 def covered(store, tid, pg: dict, i: int = 0, sid: str = '', act: dict = None) -> tuple:
@@ -923,6 +925,18 @@ def went(store, tid, sid, pg: dict):
     kept = [(r, s) for r, s in zip(rs, got) if not s.get('held') and cardqueue.went_up(store, r, s.get('link') or '', picture(pg, cardqueue_card(r)), bool(s.get('up')))]
     return [r['ReviewId'] for r, s in kept if s.get('up')]
 def _words(r) -> str: p = cardqueue_card(r); return str(p.get('text') or p.get('body') or '')
+def confirmed(store, tid, sid) -> list:
+    """A POST OF HIS WHOSE POST RAN IS POSTED ONLY ON WHAT ITS SITE SHOWS (the owner's written OK, 2026-12-13: "press post should say posting and
+    then check if it went then status should be posted"): the page its agent is on, on that card's site, holds an item carrying exactly the words
+    he approved, with its own link (sitepost.shown) - kept on that card by its id (cardqueue.went_up). -> the ids now posted."""
+    from . import cardqueue, connectorcatalog as cat, signin, sitepost
+    rs = store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Post IN (?,?) ORDER BY ReviewId", (int(tid), cardqueue.UNCONFIRMED, cardqueue.NOT_SEEN))
+    if not rs: return []
+    try: url, links = signin.looking(sid, lambda c: (c.js('location.href'), [sitepost.shown(c, _words(r)) for r in rs])) or ('', [])
+    except Exception as e: logger.debug(f'browsergate: the page was not read for a post to confirm - {e}'); return []      # ...a page not read shows nothing
+    site = cat.site_card(_site(str(url or '')))
+    return [r['ReviewId'] for r, link in zip(rs, links) if link and site and site['type'] == (cat.action_for(cardqueue_card(r).get('type')) or {}).get('card')
+            and cardqueue.went_up(store, r, link)]
 
 
 def _written(pg: dict) -> list:
@@ -1248,6 +1262,7 @@ def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     # ...AND WHAT IT PUT UP IS KEPT ON THE TAB THAT HOLDS ITS WORDS, whichever card that is (went); one that failed put nothing up - the agent reads
     # its card's state in its tools' answers, never a line of Taskuary's here (the code judge, 2026-12-02)
     if store and tid and rc == 0 and not out and any(a['verb'] in ('click', 'press') for a in acts(cmd)): went(store, tid, sid, _PAGES.get(str(sid)) or {})
+    if store and tid and rc == 0 and not out: confirmed(store, tid, sid)
     return '\n'.join(x for x in (out, did(sid, cmd, seen, rc, box)) if x)
 
 

@@ -578,8 +578,10 @@ def test_his_one_press_on_a_post_card_is_his_yes_for_the_sites_post_of_exactly_h
     """The owner, 2026-11-27 ("yes do all 10"): a post on a network not connected cost three presses for one post - the card, its sign-in, and
     a "Publish your post" card for the same words. His press on the card is his yes for that site's own Post: with exactly his words in the
     site's box, the agent's click on Post goes and no second card is raised. Nothing posts before his press, and words he did not press wait
-    for him. Once it ran the card reads posted while its agent checks it went (the owner, 2026-12-02: "the agent should check that in backend
-    and if something errored it it should continue. otherwise just end yes"): its turn ending with its goal met settles it done."""
+    for him. Once it ran the card reads posting, and posted only once the site shows it (the owner's written OK, 2026-12-13: "press post should
+    say posting and then check if it went then status should be posted"): a turn that ends with nothing seen - its words saying it went, or its
+    run stopped - is not confirmed, with Check; Check hands its agent the read and covers no second Post; the post seen on the site, with its own
+    link, is posted on that card, by its id and the words he approved."""
     from taskuary import cardqueue
     rid, _ = w.post('x', 'Invoices in one place - live Monday.')
     snap = '- textbox "Post text" [ref=e2]\n- button "Post" [ref=e5]'
@@ -597,12 +599,29 @@ def test_his_one_press_on_a_post_card_is_his_yes_for_the_sites_post_of_exactly_h
     for r in held(): w.s.decide_review(r['ReviewId'], 'closed_unsent', None, 'owner')
     assert click('Invoices in one place - live Monday.') == {} and held() == [], 'his words, his one press: no second card'
     with mock.patch.object(browsergate, 'outcome', lambda *a, **k: ''): browsergate.after(w.s, w.tid, 'run1', 'agent-browser click @e5', 0)
-    assert card.lines(w.s, w.tid)[0]['line'] == 'the X post is posted - the agent is checking it went', 'posted, and its agent checks it went'
+    assert card.lines(w.s, w.tid)[0]['line'] == 'the X post is posting - not yet seen on the site', 'its Post ran: posting, never posted before the site shows it'
     time.sleep(1.1)                                                     # ...its turn ends after the Post, by the store's clock (seconds)
     w.s.audit('review', rid, general.TOLD, 'taskuary')
     w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'Posted it and saw it up.')
     cardqueue.turn_over(w.s, w.tid)
-    assert cardqueue.in_flight(w.s, w.tid) is None and card.of_review(w.s, w.s.get_review(rid))['state'] == 'done', 'its agent ended with it met: done'
+    r = w.s.get_review(rid)
+    assert cardqueue.post_state(r) == cardqueue.NOT_SEEN and card.view(w.s, r)['words'] == card.NOT_CONFIRMED, 'a turn that ends is no proof it went: not confirmed'
+    assert r['Status'] == 'approved' and not r.get('ActRetry') and cardqueue.in_flight(w.s, w.tid) is None, 'and never a Try again that could post it twice'
+    cardqueue.turn_over(w.s, w.tid, ended=True)
+    assert cardqueue.post_state(w.s.get_review(rid)) == cardqueue.NOT_SEEN and not w.s.get_review(rid).get('ActRetry'), 'a stopped run is no leave to post again'
+    # ...his Check hands its agent the read: posting again, and a second Post of the same words waits for his press
+    n = len(w.woken)
+    with w.wakes(): assert c.post(f'/api/reviews/{rid}/check', headers=OWNER).json()['ok']
+    assert len(w.woken) == n + 1 and cardqueue.post_state(w.s.get_review(rid)) == cardqueue.UNCONFIRMED, 'Check is told to its agent once'
+    assert click('Invoices in one place - live Monday.').get('hookSpecificOutput', {}).get('permissionDecision') == 'deny', 'never a second write'
+    for r in held(): w.s.decide_review(r['ReviewId'], 'closed_unsent', None, 'owner')
+    assert not c.post(f'/api/reviews/{rid}/check', headers=OWNER).json()['ok'], 'a second Check does nothing'
+    # ...and the site shows it, with its own link: posted, on this card
+    with mock.patch.object(signin, 'looking', return_value=('https://x.com/alexdoyle', ['https://x.com/alexdoyle/status/42'])):
+        assert browsergate.confirmed(w.s, w.tid, 'run1') == [rid]
+    r = w.s.get_review(rid); got = cardqueue.posted(r)
+    assert (got.get('url'), got.get('review'), got.get('approved')) == ('https://x.com/alexdoyle/status/42', rid, cardqueue.approved(cardqueue._pressed(r))), got
+    assert card.of_review(w.s, r)['state'] == 'done' and card.view(w.s, r)['post'] == 'posted', 'posted, once seen'
 
 
 def test_no_sign_in_is_put_to_him_beside_a_card_that_waits(w):

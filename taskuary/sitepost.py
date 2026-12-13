@@ -65,6 +65,17 @@ def pick(before: dict, now: dict) -> list:
     was = {s['i']: s['off'] for s in (before or {}).get('list') or []}
     return [s for s in (now or {}).get('list') or [] if was.get(s['i']) and not s['off']]
 
+# ...AND ON A PAGE ITS AGENT OPENED TO CHECK IT: no box holding the words, and an item carrying exactly them with its own permalink - its link
+# the evidence, never the address the page is on
+SHOWN = "((words) => { " + COMPOSER + _HELD + r"""
+  const e = held ? null : carrying(words).find((x) => !x.hasAttribute('data-tq-was')); return { held, link: e ? permalink(e) || '' : '' }; })"""
+
+
+def shown(c, words) -> str:
+    "The permalink of a post carrying exactly `words` on the page connection `c` is on - '' where none is, a box still holds them, or it is a sign-in page."
+    s = c.js(f'({SHOWN})({json.dumps(str(words or ""))})') or {}
+    return '' if s.get('held') or signin.signing(c) else str(s.get('link') or '')
+
 
 def mark(c, words) -> None: c.js(f'({MARK})({json.dumps(str(words or ""))})')
 def seen(c, words) -> dict:
@@ -139,12 +150,17 @@ RESTARTED = {'signin': 'Taskuary restarted while it waited on your sign-in, so n
              'sent': 'Taskuary restarted after its Post was pressed, so whether it went is not known',
              'writing': 'Taskuary restarted while it was writing it in the composer, so nothing was pressed'}
 def sweep(store) -> list:
-    "Every post left posting by a process that is gone, moved on to its agent (_left), the sign-in it waited on closed. -> their ids."
+    """Every post left posting by a process that is gone, moved on to its agent (_left), the sign-in it waited on closed. -> their ids. ONE WHOSE
+    POST WAS PRESSED STAYS ONE WHOSE POST RAN (the owner, 2026-12-13): a restart is no leave to post it again, so it covers no second Post
+    (browsergate._card_out) and its agent's turn ends it not confirmed - and one the restart caught unconfirmed, its turn gone, is not confirmed."""
     from . import pagestep, workerstate as ws
+    for r in store._rows("SELECT ReviewId FROM review WHERE Kind='action' AND Status IN ('approved','edited') AND Post=?", (cq.UNCONFIRMED,)):
+        store.review_post(r['ReviewId'], cq.NOT_SEEN, was=(cq.UNCONFIRMED,))
     rows = store._rows("SELECT * FROM review WHERE Kind='action' AND Status IN ('approved','edited') AND Post=?", (cq.POSTING,))
     for r in rows:
         tid, res = int(r['TaskId']), cq._pressed(r).get('result') or {}
         why = RESTARTED['signin' if res.get('signin') else 'sent' if res.get('sent') else 'writing']
+        if res.get('sent'): cq.went_up(store, r, seen=False)
         own = lambda q: q['Sid'] == res.get('sid') and ((c := pagestep.card_id(store, tid, q['RequestId'])) is None
                                                         or str(cq._p(store.get_review(c) or {}).get('card')) == str(r['ReviewId']))
         for q in ws.open_requests(ws.events(store, tid)) if res.get('signin') else ():

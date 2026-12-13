@@ -109,7 +109,8 @@ export const actState = (row, live = true) => {
   const v = viewOf(row), w = wordsOf(actionFor(row?.post?.type), row?.post || {}), post = v.post || "";
   // ...A POST HE PRESSED FOR THE BROWSER STANDS WHERE ITS STATE SAYS (card.view `post`), in the server's words - posting on its card (sitepost),
   // handing or handed to its agent, sent and not yet seen - never "Posted" before it went up, and never read off its words (the code judge, 2026-12-02)
-  if (["posting", "handing", "handed", "unconfirmed"].includes(post) || v.state === "handed") return { done: true, post: post || "handing", said: v.words, url: "" };
+  // ...and one whose Post ran that the site never showed: not confirmed, in its own words, its Check the way on (the owner, 2026-12-13)
+  if (["posting", "handing", "handed", "unconfirmed", "not_seen"].includes(post) || v.state === "handed") return { done: true, post: post || "handing", said: v.words, url: "" };
   if (v.mark === "approved") return { done: true, ...(post ? { post } : {}), said: post === "posted" && v.words || w.done, url: v.url };
   if (v.state === "pending" && live) return { live: true };
   // ...HIS PRESS RUNNING, FROM WHATEVER ROAD IT CAME (card.state_of `pressed`: the phone, another screen, a press a restart made slow): working on

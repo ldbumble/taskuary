@@ -204,9 +204,9 @@ product: fix the code, never the test.
    answered with what is left and why - where no call waits, its agent is woken then, once - its work below the card - never a press that leaves nothing happening (the owner,
    2026-12-02: "if it can't be solved on card it should move on always. General rule always wins"; "If
    handing to agent then it should hand to agent. Never leave user hanging.."). A post handed to the agent
-   for the site reads posted once its Post ran, while its agent checks it went; its turn ending, its run not failed,
-   settles it done; a run that failed or was stopped fails it on its card, never a guess of Taskuary's (the owner, 2026-12-02: "the agent should check that in
-   backend and if something errored it it should continue. otherwise just end yes"). A failed execution stays on
+   for the site reads posting once its Post ran, and posted only once the site shows it - its own link, kept on that card by its id and
+   the words he approved; a turn that ends without that, its run stopped or not, reads not confirmed with Check, which hands its agent the read and never a
+   second Post (the owner's written OK, 2026-12-13: "press post should say posting and then check if it went then status should be posted"). A failed execution stays on
    its card, with the way past it. His no is told to the agent as his own. His one press on a letter that says it
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** An action card the agent raised holds it at that call until he settles it - pressed, dismissed or

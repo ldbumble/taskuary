@@ -503,6 +503,8 @@ try {
         if (process.env.LAST && /^(sending|sent|posted)$/.test(name)) { await watch(); await sleep(400); }
         const did = re === null ? "waited" : typeof re === "function" ? await re(page) : await press(re);
         await sleep(wait); said.push(`    ${name}: ${did} -> ${JSON.stringify({ chat: await shot(`${k}-${name}`), ...(await read()) })}`);
+        // ...PROBE="<js>": what the page answers to it after each press, said beside the shot (a box's width, a computed style)
+        if (process.env.PROBE) said.push(`    probe: ${JSON.stringify(await page.evaluate(process.env.PROBE).catch((e) => e.message))}`);
       }
       await t.after?.();
     } catch (e) { said.push(`    NOT SHOT - ${e.message.slice(0, 300)}`); }

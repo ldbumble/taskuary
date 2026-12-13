@@ -88,9 +88,9 @@ test("the card keeps its size through a press: the same stub, the same bar - the
   // ...the result box is the press's box: the same height and floor, laid over it (ticket.css)
   const css = readFileSync(new URL("../src/ticket.css", import.meta.url), "utf8"), rule = (sel) => css.match(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\/>]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] || "";
   assert.match(rule(".tq-tk-bar .MuiButton-root"), /height: 44px/);
-  assert.match(rule(".tq-tk-result"), /height: 44px/);
+  assert.match(rule(".tq-tk-bar .tq-tk-result.tq-tk-result"), /height: 44px/);
   assert.match(rule(".tq-tk-bar .MuiButton-contained"), /min-width: 180px/);
-  assert.match(rule(".tq-tk-result"), /min-width: 180px/);
+  assert.match(rule(".tq-tk-bar .tq-tk-result.tq-tk-result"), /min-width: 180px/);
   assert.match(rule(".tq-tk-bar > *"), /grid-area: 1 \/ 1/, "the result stands over the row it waited with, in one cell");
   // ...a held step the same: Approve itself becomes what came of it
   const STEP = action(30, { action: "shell_act", sid: "s", command: "git push origin fix", about: "Push the fix", why: "it leaves this computer" });

@@ -63,7 +63,7 @@ test("waiting, the bar is the presses; settled, the same bar - the same rows, so
     assert.deepEqual(bar(k.card(r)), bar(k.card(reply())), `${name}: the ticket's parts it waited with`); }
   // ...and one height for the bar in every state: its presses and the result that stands in for them are one box (ticket.css)
   const css = readFileSync(new URL("../src/ticket.css", import.meta.url), "utf8");
-  assert.match(css, /\.tq-tk-bar \.MuiButton-root \{[^}]*height: 44px/); assert.match(css, /\.tq-tk-result \{[^}]*height: 44px/);
+  assert.match(css, /\.tq-tk-bar \.MuiButton-root \{[^}]*height: 44px/); assert.match(css, /\.tq-tk-bar \.tq-tk-result\.tq-tk-result \{[^}]*height: 44px/);
 });
 
 test("a press that failed reads Not sent in its bar, its stub stamped, its reason whole under the bar and the way past it beside it", async () => {

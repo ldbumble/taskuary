@@ -115,7 +115,7 @@ html[data-theme="dark"] {
 .tq-tk-bar .MuiButton-text { padding: 0 8px; font-weight: 400; color: var(--tk-muted); }
 .tq-tk-bar [data-tq-press-row] > .MuiButton-text:first-child { margin-left: 0; }
 /* ...after a press the pressed button IS the result: the same box, green; the other's place holds the time */
-.tq-tk-result { height: 44px; min-width: 180px; box-sizing: border-box; padding: 0 20px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+.tq-tk-result, .tq-tk-bar .tq-tk-result.tq-tk-result { height: 44px; min-width: 180px; box-sizing: border-box; padding: 0 20px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   flex: none; max-width: 100%; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--tk-ok-bg); color: var(--tk-ok); }
 .tq-tk-result[data-result="no"], .tq-tk-result[data-result="working"] { background: var(--tk-no-bg); color: var(--tk-no); }
 .tq-tk-result[data-result="fail"] { background: var(--tk-fail-bg); color: var(--tk-fail); }
@@ -137,7 +137,7 @@ html[data-theme="dark"] {
   .tq-tk-main { padding: 18px; }
   .tq-tk-main.tq-tk-post { padding: 16px; }
   .tq-tk-bar { padding: 12px 14px; }
-  .tq-tk-bar .MuiButton-contained, .tq-tk-result { min-width: 140px; }
+  .tq-tk-bar .MuiButton-contained, .tq-tk-bar .tq-tk-result.tq-tk-result { min-width: 140px; }
   .tq-tk-why, .tq-tk-under { padding-left: 14px; padding-right: 14px; }
 }
 .tq-tk-band .tq-tk-cols { flex-direction: column; }
@@ -204,6 +204,6 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-tk-row > .tq-tk-result { order: 4; }
 .tq-tk-row [data-tq-kept-presses] > .MuiButton-outlined { order: 1; }
 /* ...a press that failed: "Not sent" stands at the bar's start, the way past it on the right */
-.tq-tk-row > .tq-tk-result[data-result="fail"] { order: 0; margin-right: auto; min-width: 0; }
+.tq-tk-bar .tq-tk-row > .tq-tk-result.tq-tk-result[data-result="fail"] { order: 0; margin-right: auto; min-width: 0; }
 /* ...a press at work reads what it is doing in its own box, the neutral tint - not a greyed control */
 .tq-tk-bar .MuiButton-contained.Mui-disabled:has([data-tq-sending]), .tq-tk-bar .MuiButton-contained.Mui-disabled:has(.MuiCircularProgress-root) { background: var(--tk-no-bg); color: var(--tk-no); }

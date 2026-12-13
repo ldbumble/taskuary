@@ -75,7 +75,7 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
   const sub = [tip, (s.changed || !s.landed) && `+${s.plus || 0} −${s.minus || 0}`, s.ask && s.proposal?.why].filter(Boolean).join(" · ");
   const link = { ...FOCUS_RING, display: "inline-block", fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } };
   const press = (h, tone0, tone = tone0) => (
-    <Button key={h} size="small" disableElevation disabled={!!busy} data-tq-land={h} variant={tone === "p" ? "contained" : tone === "s" ? "outlined" : "text"}
+    <Button key={h} size="small" disableElevation disabled={!!busy} data-tq-press={h} variant={tone === "p" ? "contained" : tone === "s" ? "outlined" : "text"}
       title={tone === "p" ? w.hint : undefined}
       sx={{ ...btn, ...(h === "discard" ? { color: ALERT_INK, borderColor: BORDER } : tone === "p" ? {} : { color: tone === "s" ? INK : DIM, borderColor: BORDER }) }}
       startIcon={busy === h ? <CircularProgress size={12} color="inherit" /> : null}

@@ -55,7 +55,7 @@ test("a questions card answered keeps every choice, greyed, the picked one marke
   assert.deepEqual(kept(done).map(text), live(waits), "the same buttons");
   assert.deepEqual(kept(done).map(text), ["Dismiss"], "its picks were its press: no Send drawn, before or after");
   assert.deepEqual(took(done), [], "no button marked as pressed"); assert.ok(allOff(done), "nothing to press");
-  assert.equal((done.match(/data-tq-pressed="approved"[^>]*>✓ Answered</g) || []).length, 1, "its one result mark");
+  assert.equal((done.match(/data-tq-pressed="approved"[^>]*>Answered ✓</g) || []).length, 1, "its one result mark");
   // ...answered in his own words, by its Send: the Send stays, greyed, never a second green beside "✓ Answered"
   const O = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] };
   const own = card(act(O, { ReviewId: 42, Status: "approved", FinalText: JSON.stringify({ ...O, result: { answers: [{ question: "Build it as planned?", answer: "Change something first - the wage spread" }] } }) }));

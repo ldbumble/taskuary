@@ -80,7 +80,7 @@ test("drawn by the one review card: every question on it, a pick per choice, no 
   assert.doesNotMatch(picks, /data-tq-press="approve"|Send answers/, "every question has choices: his click on one is the press, no Send to draw");
   assert.match(picks, /data-tq-press="reject"[^>]*>Dismiss</, "Dismiss stays while it waits");
   const after = settled(pressed);
-  assert.match(after, /data-tq-pressed="approved"[^>]*>✓ Answered</);
+  assert.match(after, /data-tq-pressed="approved"[^>]*>Answered ✓</);
   // ...SETTLED, EVERY CHOICE IT HAD, GREYED, THE ONE HE PICKED MARKED (the owner, 2026-12-04: "keep the options that were there just gray them out")
   assert.deepEqual([...after.matchAll(/data-tq-ask-answer=""[^>]*>([^<]*)</g)].map((m) => m[1]), ["Locals", "No answer"]);
   assert.deepEqual([...after.matchAll(/data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Home, Menu, Contact", "One page", "Warm", "Plain"], "every choice stays");
@@ -110,7 +110,7 @@ test("a question asked in words is the questions card, answered as one line, and
   assert.deepEqual([...free.matchAll(/data-tq-ask-question="">([^<]*)</g)].map((m) => m[1]), ["Which idea should the posts be about?"]);
   assert.doesNotMatch(free, /data-tq-ask-line=|data-tq-ask-choice=|data-tq-press=|<input|<textarea/, "the question alone");
   const done = asked([{ ...ONE[0], open: false, answer: "Approvals that wait" }], null);
-  assert.equal((done.match(/data-tq-pressed="approved"[^>]*>✓ Answered</g) || []).length, 1, "its one result mark, where every card has it");
+  assert.equal((done.match(/data-tq-pressed="approved"[^>]*>Answered ✓</g) || []).length, 1, "its one result mark, where every card has it");
   // ...HIS WORDS ARE HIS LINE IN THE CHAT, NEVER DRAWN A SECOND TIME ON THE CARD (walk 28 Q1: in "✓ Answered" and again as his "You" line; a
   // line that is taken away breaks locked rule 10, so the card is what stops repeating them): the question stays
   assert.doesNotMatch(done, /data-tq-ask-answer=|Approvals that wait/, "the answer is not restated");
@@ -134,7 +134,7 @@ test("his line in the box carries the picks he made on a card it answers, each t
 test("a questions card answered by his line in the chat says Answered once, where every card says it, and does not repeat his words", async () => {
   const { settled } = await page();
   const was = JSON.parse(pressed.FinalText), html = settled({ ...pressed, FinalText: JSON.stringify({ ...was, result: { ...was.result, by_line: true } }) });
-  assert.equal((html.match(/data-tq-pressed="approved"[^>]*>✓ Answered</g) || []).length, 1, "one result mark"); assert.doesNotMatch(html, /data-tq-ask-answer=/);
+  assert.equal((html.match(/data-tq-pressed="approved"[^>]*>Answered ✓</g) || []).length, 1, "one result mark"); assert.doesNotMatch(html, /data-tq-ask-answer=/);
   assert.doesNotMatch(html, /data-tq-ask-said=/, "never a tick on each question as well");
 });
 

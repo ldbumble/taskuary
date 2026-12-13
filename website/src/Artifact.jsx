@@ -7,7 +7,7 @@ import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Popover, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import { KeptPresses, PressedButton, keptRow, tookOf } from "./PassedCard.jsx";
+import { KeptPresses, MORE, PressedButton, keptRow, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, cardCopyText } from "./cardView.js";
 import CopyCorner from "./CopyCorner.jsx";
 import { CcRow, DraftField, TINT, ToRow } from "./ui.jsx";
@@ -77,7 +77,7 @@ export const CARD_KINDS = new Set(["email", "reply", "calendar", "questions", "a
 // ...AND A CARD WITH NOTHING TO PRESS WHILE IT WAITS (a question asked in words: the box answers it) HOLDS THE ROW ITS RESULT WILL STAND IN:
 // unseen, the height of the one mark it settles with - else "✓ Answered" grew it a row, or stood cut off under the box it kept
 // ...a failure where it has no press of its own says itself in that room, at that height
-const MarkRoom = ({ failed = "" }) => <Box data-tq-mark-room="" sx={{ display: "flex", alignItems: "center", mt: 1, minWidth: 0 }}>
+const MarkRoom = ({ failed = "" }) => <Box data-tq-mark-room="" sx={{ ...ROW_SX, flexWrap: "wrap" }}>
   <Box aria-hidden="true" sx={{ visibility: "hidden", ...(failed ? { width: 0, overflow: "hidden" } : {}) }}><PressedButton pressed="approved" label="✓" /></Box><FailLine text={failed} /></Box>;
 // A PRESS THAT FAILED SAYS WHY IN ITS CARD'S ROW (locked rule 2: "a failed execution stays on its card, with the way past it"; the owner,
 // 2026-12-03: a card keeps its size through every failure - the rule check, 2026-12-06: a reason drawn as a row of its own grew a card 164 -> 264
@@ -87,18 +87,29 @@ const stillGoing = (t) => /^Still going - what comes of it shows on its card\./.
 export function FailLine({ text: said }) {
   // ...a press still at work when its answer was due (press.STILL, the app's own words) is a state, never a failure: said in the secondary ink
   const text = typeof said === "string" ? said : said?.text || "", info = said?.tone === "info" || stillGoing(text), ink = info ? DIM : ALERT_INK, el = useRef(null), [cut, setCut] = useState(false), [at, setAt] = useState(null);
-  useLayout(() => { const e = el.current; if (!e) return undefined;
+  useLayout(() => { const e = el.current; if (!e || !info) return undefined;
     const fit = () => setCut(e.scrollWidth > e.clientWidth + 1), ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
-    fit(); ro?.observe(e); return () => ro?.disconnect(); }, [text]);
+    fit(); ro?.observe(e); return () => ro?.disconnect(); }, [text, info]);
   if (!text) return null;
+  // ...A FAILURE IS READ WHOLE, UNDER THE PRESS IT CAME OF (the owner, 2026-12-12: the reason cut off with "..." - docs/CARD-DESIGN-OWNER.md "the
+  // reason and the way past it right under it"): a line of the row's own, wrapping, in the failure's ink - never cut, never a click away
+  if (!info) return <Typography role="alert" component="span" data-tq-review-failed="" sx={{ flex: "1 1 100%", minWidth: 0, fontSize: 12.5, lineHeight: 1.5, color: ink,
+    overflowWrap: "anywhere", "& br": { display: "none" }, "& :is(b, strong)": { fontWeight: 600 } }}><MdLine text={String(text).replace(/\s*\n\s*/g, " ")} /></Typography>;
   return <>
-    <Typography ref={el} role={info ? "status" : "alert"} component="span" {...(info ? { "data-tq-row-says": "" } : { "data-tq-review-failed": "" })} sx={{ flex: "1 1 0", minWidth: 0, fontSize: 12.5, color: ink, overflow: "hidden",
+    <Typography ref={el} role="status" component="span" data-tq-row-says="" sx={{ flex: "1 1 0", minWidth: 0, fontSize: 12.5, color: ink, overflow: "hidden",
       textOverflow: "ellipsis", whiteSpace: "nowrap", "& br": { display: "none" }, "& :is(b, strong)": { fontWeight: "inherit" } }}><MdLine text={String(text).replace(/\s*\n\s*/g, " ")} /></Typography>
     {cut && <Box component="button" type="button" data-tq-fail-more="" aria-haspopup="dialog" onClick={(e) => setAt(e.currentTarget)} sx={{ ...FOCUS_RING, font: "inherit", fontSize: 12,
       flexShrink: 0, p: 0, border: 0, bgcolor: "transparent", color: "var(--tq-link, #55697a)", cursor: "pointer", textDecoration: "underline" }}>Why</Box>}
     <Popover open={!!at} anchorEl={at} onClose={() => setAt(null)} anchorOrigin={{ vertical: "bottom", horizontal: "left" }}>
       <Typography data-tq-fail-whole="" sx={{ p: 1.25, maxWidth: 440, fontSize: 12.5, color: ink, overflowWrap: "anywhere" }}><MdLine text={text} /></Typography></Popover></>;
 }
+const isFailure = (said) => !!said && !(typeof said === "object" && said.tone === "info") && !stillGoing(typeof said === "string" ? said : said?.text);
+// ...THE WORD A PRESS THAT DID NOT GO READS, from the word it was named by: "Send" -> "Not sent", "Post to LinkedIn" -> "Not posted"
+const NOT = { send: "sent", reply: "sent", post: "posted", pay: "paid", push: "pushed", merge: "merged", delete: "deleted", comment: "posted", save: "saved", enter: "entered",
+  book: "booked", share: "shared", move: "moved", open: "opened", submit: "submitted", create: "created", close: "closed", run: "run", deploy: "deployed", accept: "sent", decline: "sent", update: "updated", publish: "published" };
+export const notWord = (label) => { const w = String(label || "").trim().split(/[\s,]+/)[0].toLowerCase(); return `Not ${NOT[w] || "done"}`; };
+// ...the one press a card is named by: the filled one
+const primaryOf = (press, lit = "") => press.find((v) => !v.hidden && v.id === lit) || press.find((v) => !v.hidden && v.tone === "p") || press.find((v) => !v.hidden);
 // ...ITS PRESS ROW AS IT WAITED, BY CARD (the owner, 2026-12-04: a settled card keeps every option it had, greyed): a caller that draws no press
 // once settled still shows the buttons it had
 const PRESSES = new Map();
@@ -130,7 +141,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // stood "Sending…" greyed beside its "✓ Sent" (the card gallery, 2026-12-11); nor a run's own row (a bulk card's "Stop the rest" while it goes)
   if (id !== "" && id != null && !over && state !== "going" && press.length && !press.some((v) => v.spin || /…$/.test(String(v.label ?? "")))) PRESSES.set(String(id), keptRow(press));
   const note = useMemo(() => whySources(why), [why]);
-  const anyLit = press.some((v) => v.id === lit && !v.hidden);
+  const anyLit = press.some((v) => v.id === lit && !v.hidden), working = press.some((v) => v.spin && !v.hidden);
   // ...ITS WORDS COPY FROM ITS CORNER, as an answer's and a code block's do (CopyCorner): read at the press, so his edit is what is copied
   const copy = cardCopyText(fields);
   return (
@@ -160,11 +171,19 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       {/* ...and a bulk card's row opened to review draws none: its row's own mark says what came of it, the card's one press the whole */}
       {bulk ? null : after || typeof settled === "string" ? <After a={after || { mark: settled, label: settled === "approved" ? "✓ Done" : "" }} press={keptPress} failed={failed} />
         : over ? keptPress.length > 0 ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only=""
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}><KeptPresses press={keptPress} /><FailLine text={failed} /></Box> : <MarkRoom failed={failed} />
+        sx={{ ...ROW_SX, flexWrap: "wrap" }}><KeptPresses press={keptPress} shown /><FailLine text={failed} /></Box> : <MarkRoom failed={failed} />
         : !press.length && !tail ? (state === "waiting" || failed) && <MarkRoom failed={failed} />
+        // ...A PRESS THAT FAILED (the owner's ruling, docs/CARD-DESIGN-OWNER.md): where its button stood, "Not sent"; under it the reason, whole;
+        // under that the way past it - its presses as they waited, to press again or say no. One row of the card, so the card's rows stay its rows
+        : isFailure(failed) ? <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} sx={{ ...ROW_SX, flexWrap: "wrap", rowGap: 1 }}>
+        <PressedButton pressed="failed" label={notWord(primaryOf(press, lit)?.label)} /><Box sx={{ flex: "1 1 auto" }} />
+        <FailLine text={failed} />
+        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}{tail}</Box>
         : <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: nowrap || failed ? "nowrap" : "wrap", ...(nowrap || failed ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
-        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}
+        sx={{ ...ROW_SX, flexWrap: nowrap || failed ? "nowrap" : "wrap", ...(nowrap || failed ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
+        {/* ...WHILE ONE PRESS WORKS IT IS THE ROW (the owner, 2026-12-12: "don't have extra buttons after"): it reads "Sending…" where it stood,
+            and the presses he did not take step out of the row's flow, as they stand once it settled (KeptPresses) - nothing else changes */}
+        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin} />)}
         {failed ? <FailLine text={failed} /> : tail}
       </Box>}
       {under}
@@ -236,43 +255,51 @@ export function CardLine({ tabs: rows, children }) {
   );
 }
 
+// ...THE PRESS ROW: under the card's body, a 12 px step down; its buttons 8 px apart
+const ROW_SX = { display: "flex", alignItems: "center", columnGap: 1, mt: 1.5, minWidth: 0 };
+// ...a press at work: the button's own shape in the neutral tint, its words in ink - never MUI's greyed disabled look
+export const WORKING = { bgcolor: "var(--tq-tint-neutral, #efece6)", color: INK };
+const GONE_PRESS = { visibility: "hidden", position: "absolute", width: 1, height: 1, minWidth: 0, padding: 0, margin: 0, border: 0, overflow: "hidden", clipPath: "inset(50%)" };
 // ...one button of the press row: the lit one filled (the Advisor's pick, where it stands), else the press named by what it does - ON EVERY
 // CARD, AT EVERY WIDTH (the card gallery, 2026-11-25: Comment and Approve stood outlined where the task's bar "carried the pick" - a bar that
 // draws no card's press, and on a phone is not there); a folded one stays mounted, unseen, its width the one the fold measured
-function Press({ v, lit, anyLit }) {
+function Press({ v, lit, anyLit, gone = false }) {
   const filled = v.id === lit || (!anyLit && v.tone === "p");
+  // ...the press at work reads what it is doing in its own place and shape - not a greyed control: the card is going, not off
+  if (v.spin) return <Button size="small" disableElevation variant="contained" disabled data-tq-press={String(v.id).split(":").pop()} title={v.title || undefined}
+    sx={{ "&.Mui-disabled": WORKING }} startIcon={<CircularProgress size={11} data-tq-sending="" color="inherit" />} {...(v.attrs || {})}>{v.label}</Button>;
   // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's
   // secondary ink, darker under the pointer - the one filled press is what the eye finds first
   const quiet = !filled && (v.tone === "q" || v.tone === "x");
   return <Button size="small" disableElevation variant={filled ? "contained" : quiet ? "text" : "outlined"} color={quiet ? "inherit" : "primary"}
     sx={quiet ? { color: DIM, "&:hover": { color: INK, bgcolor: "var(--tq-inset, #eef2f5)" } } : undefined}
-    data-tq-press={String(v.id).split(":").pop()} disabled={!!v.disabled} onClick={v.run} title={v.title || undefined} style={v.hidden ? { display: "none" } : undefined}
-    startIcon={v.spin ? <CircularProgress size={11} data-tq-sending="" color="inherit" /> : null} {...(v.attrs || {})}>{v.label}</Button>;
+    data-tq-press={String(v.id).split(":").pop()} disabled={!!v.disabled || gone} onClick={v.run} title={v.title || undefined} style={v.hidden ? { display: "none" } : gone ? GONE_PRESS : undefined}
+    {...(v.attrs || {})}>{v.label}</Button>;
 }
 
 // ...what the press did, where its buttons stood: the press it took, drawn pressed, and where it went - one mark for every card (PressedButton)
 // ...A MARK IS ITS WORD (docs/CARD-DESIGN.md rule 9): a result said as a sentence ("✓ Sent - not yet seen on the site; the agent is checking it
 // went") is its word in the mark and the rest on the line beside it, in the secondary ink - a sentence in the green mark read as a banner, cut
 // off at the card's edge (the design judge, 2026-12-12)
-const markOf = (a) => { const l = String(a.label || ""), i = l.indexOf(" - ");
-  return i > 0 && i <= 24 && !a.working ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), a.line].filter(Boolean).join(" · ") } : a; };
-const After = ({ a: given, press = [], failed = "", a = markOf(given) }) => (
-  <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, minWidth: 0, flexWrap: press.length ? "wrap" : "nowrap" }}>
+// ...and beside the mark only what the card does not already say (the owner, 2026-12-12: no label beside it, never two things saying the same
+// result): the rest of its sentence ("not yet seen on the site; ..."), where a post can be seen, what a hand-off is doing - never again whom it
+// went to or that it went
+const markOf = (a) => { const l = String(a.label || ""), i = l.indexOf(" - "), own = a.mark === "handed" ? a.line : "";
+  return i > 0 && i <= 24 && !a.working ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), own].filter(Boolean).join(" · ") } : { ...a, line: own }; };
+const After = ({ a: given, press = [], failed = "", a = markOf(given) }) => {
+  const label = a.mark === "failed" && press.length ? notWord(primaryOf(press)?.label) : a.label || "";
+  return <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ ...ROW_SX, flexWrap: "wrap", rowGap: 1 }}>
     <KeptPresses press={press} took={tookOf(press, a.working ? "approved" : a.mark || "approved")} />
-    {a.working ? <Typography role="status" component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: DIM }}>
-      <CircularProgress size={11} color="inherit" />{a.label}</Typography> : <PressedButton pressed={a.mark || "approved"} label={a.label || ""} />}
-    {/* ...where it went and when, on the line its press stood on - whole in its title where the line is too short for it: it takes the room
-        left on that line (flex-basis 0), never wrapping to a line of its own under the kept presses (the card gallery, 2026-12-04: the kept box
-        cut it in half) */}
-    {!!(a.line || a.link) && <Typography role="status" data-tq-sent-line="" component="span" title={a.line || undefined}
-      sx={{ fontSize: 12, color: DIM, flex: "1 1 0", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+    {a.working ? <Box component="span" role="status" sx={{ ...WORKING, display: "inline-flex", alignItems: "center", gap: 1, px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600,
+      lineHeight: `${12.5 * 1.75}px`, whiteSpace: "nowrap", flexShrink: 0 }}><CircularProgress size={11} color="inherit" />{a.label}</Box> : <PressedButton pressed={a.mark || "approved"} label={label} />}
+    {!!(a.line || a.link) && <Typography role="status" data-tq-sent-line="" component="span" sx={MORE}>
       {a.line}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>
         {a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>}
-    {/* ...and once its result is said ("✓ Posted"), a press that was still going when its answer was due has come to that result: saying both,
+    {/* ...and once its result is said ("Posted ✓"), a press that was still going when its answer was due has come to that result: saying both,
         the card read "✓ Posted" beside "Still going…" (the design judge, 2026-12-12) */}
     <FailLine text={!a.working && stillGoing(failed) ? "" : failed} />
-  </Box>
-);
+  </Box>;
+};
 
 // ...a line of words is his to change while it waits, where it stands - the same type, no box around it, so nothing moves when it turns
 // editable (the owner, 2026-11-23: "all cards should be that way if there is text")
@@ -431,10 +458,11 @@ const Facts = ({ f }) => { const [whole, setWhole] = useState(false), long = f.r
     {long && <FoldPress open={whole} set={setWhole} />}
   </Box>; };
 
-// A CARD'S PICTURE OR VIDEO IS ITS OWN SHAPE (the real-data audit, 2026-12-08: a 16:9 chart on a post card stood the card's width and the card's
-// picture height, drawn 384 px wide in a 588 px box - a 204 px empty band beside it): one height from its first frame (--v-body, so the card
-// never grows as it loads), its width its own ratio of that, never past the card - the box is the picture, never a frame round it
-export const CARD_MEDIA = { display: "block", height: "var(--v-body)", width: "auto", maxWidth: "100%", aspectRatio: "auto 1.91 / 1", objectFit: "contain", mt: 0.75, borderRadius: "8px" };
+// A CARD'S PICTURE OR VIDEO TAKES THE CARD'S WIDTH (the owner, 2026-12-12: "Images on post wide still don't take up the full width"): the card's
+// whole content width, in a box of the shape a post's picture is shown in (1.91:1) from its first frame, so the card never grows as it loads;
+// never taller than 420 px - a tall picture stands whole in that box, centred on the inset tint, never cropped or stretched
+export const CARD_MEDIA = { display: "block", width: "100%", height: "auto", aspectRatio: "1.91 / 1", maxHeight: 420, objectFit: "contain", mt: 1, mb: 0.5,
+  borderRadius: "8px", bgcolor: "var(--tq-inset, #eef2f5)" };
 function Field({ f, onView }) {
   const [open, setOpen] = useState(false);
   if (f.type === "change") return <Change f={f} />;

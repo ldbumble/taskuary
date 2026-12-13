@@ -906,11 +906,15 @@ def no_opening_carryover():
 
 
 @pytest.fixture(autouse=True)
-def no_card_harness_install():
+def no_card_harness_install(monkeypatch):
     """An AI card's agent runs on its harness CLI (harness.py) in a test as it does for him - never on a loop of Taskuary's own. Only the
     install a missing harness would start is left out here: a test's card whose harness is not on this machine waits for it, and one that
-    runs a card's turn brings the stand-in (card_agent)."""
-    from taskuary import harness
+    runs a card's turn brings the stand-in (card_agent).
+    ...AND NO HARNESS IS ON THIS MACHINE BUT ONE A TEST PUTS THERE (cliinstall.find, card_agent): a Codex installed beside the suite was found,
+    and its row asked it to read its settings (`codex features list`) - refused by P0-ISOLATION on that machine alone, never on CI's."""
+    from taskuary import cliinstall, harness
+    find = cliinstall.find
+    monkeypatch.setattr(cliinstall, 'find', lambda name: '' if name in harness.HARNESSES else find(name))
     harness._ROWS.clear(); harness._TRIED.update(harness.HARNESSES); yield; harness._ROWS.clear()     # ...and no test's card row is the next's
 
 

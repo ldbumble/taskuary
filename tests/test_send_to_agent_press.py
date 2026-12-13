@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from taskuary import watch
 from tests.contract.test_his_press_starts_the_work_contract import OWNER, _asked, _chat, _run, c
+from tests.legacy_promise import promise_task
 
 ME, ERIN = 'alex@northwind.example', 'erin@northwind.example'
 def _ago(h): return (datetime.now() - timedelta(hours=h)).strftime('%Y-%m-%d %H:%M:%S')
@@ -23,7 +24,7 @@ def _promise_task(s) -> int:
     mine = mail(FromName='Alex Doyle', FromEmail=ME, SentAt=_ago(28), BodyText="Sure - I'll go through the reports this week.", Status='context',
                 Direction='out')
     s.arrive(mine, thread, 'routed')
-    t = s.task_for_promise(mine, 'go through the reports', None)
+    t = promise_task(s, mine, 'go through the reports', None)
     assert s.get_message(mine)['TaskId'] == thread, "his mail moved off the thread's task"
     s.arrive(mail(FromName='Erin Blake', FromEmail=ERIN, SentAt=_ago(27), BodyText='ok, sure', Status='routed'), t, 'routed')
     watch.watch(s, t, 'triage')

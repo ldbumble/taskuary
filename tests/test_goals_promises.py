@@ -3,9 +3,10 @@ The Advisor stops raising a promise that is already a row: one thing, one place.
 import unittest
 from datetime import datetime, timedelta
 
-from taskuary import assistant
+from taskuary import assistant, owed
 from taskuary.store import MemoryStore
 from tests.sentjudge_fixture import judged
+from tests.legacy_promise import promise_task
 
 ME, GAIL = 'alex@northwind.example', 'gail@northwind.example'
 def _ago(days=0, hours=0): return (datetime.now() - timedelta(days=days, hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
@@ -33,17 +34,18 @@ def _mine(s, body, days, conv):
 
 
 class PromiseTaskTests(unittest.TestCase):
-    def test_a_promise_becomes_one_task_once_and_delivery_closes_it(self):
+    def test_a_promise_is_owed_once_and_delivery_closes_it(self):
+        # A PROMISE IS OWED, NOT A TASK (the owner, 2026-12-12): one row of the ledger, read once, closed by the mail that delivers it
         s = _store()
         _theirs(s, 'Can I have the revised budget?', 4, 'c1'); m1 = _mine(s, "I'll send the revised budget Friday", 3, 'c1')
         judged(s, {'revised budget Friday': {'promise': True, 'what': 'send the revised budget', 'due': _day(2)}})
-        t = s.promise_task(m1)
-        self.assertEqual((t['Title'], t['Status'], t['Assignee'], t['DueAt'], t['Source'], t['SourceRef']),
-                         ('Send the revised budget', 'open', 'owner', _day(2), 'email', f'promise:{m1}'))
-        self.assertEqual(s.task_for_promise(m1, 'send the revised budget', _day(2)), t['TaskId'])     # once
+        self.assertIsNone(s.promise_task(m1))
+        self.assertEqual([(r['Who'], r['What'], r['Due']) for r in owed.rows(s)], [(GAIL, 'send the revised budget', _day(2))])
+        judged(s, {'revised budget Friday': {'promise': True, 'what': 'send the revised budget', 'due': _day(2)}})
+        self.assertEqual(len(owed.rows(s, open_=False)), 1)                       # once
         _mine(s, 'Here is the revised budget, attached.', 1, 'c1')
         judged(s, {'attached': {'delivers': [f'm{m1}']}})
-        self.assertEqual(s.get_task(t['TaskId'])['Status'], 'done')
+        self.assertEqual(owed.rows(s), [])
 
     def test_delivery_never_closes_a_promise_task_under_live_work_or_a_waiting_draft(self):
         """Sent mail that delivers a promise closed its task by a plain status write: an agent the owner had put on it (queued, or
@@ -53,7 +55,7 @@ class PromiseTaskTests(unittest.TestCase):
             s = _store()
             _theirs(s, 'Can I have the revised budget?', 4, f'c-{shape}'); m1 = _mine(s, "I'll send the revised budget Friday", 3, f'c-{shape}')
             judged(s, {'revised budget Friday': {'promise': True, 'what': 'send the revised budget', 'due': _day(2)}})
-            tid = s.promise_task(m1)['TaskId']
+            tid = promise_task(s, m1, 'send the revised budget', _day(2))        # ...a promise task from before 2026-12-12
             if shape == 'agent': s.enqueue_dispatch(tid, None, 'claude', 'the owner sent it to an agent')
             else: s.add_review({'TaskId': tid, 'MessageId': m1, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'DraftText': 'Here it is, Gail.'})
             _mine(s, 'Here is the revised budget, attached.', 1, f'c-{shape}')
@@ -65,7 +67,7 @@ class PromiseTaskTests(unittest.TestCase):
         s = _store()
         _theirs(s, 'Can you sort the refund?', 4, 'c2'); m1 = _mine(s, 'Leave it with me', 3, 'c2')
         judged(s, {'Leave it with me': {'promise': True, 'what': 'sort the refund', 'due': None}})
-        s.task_for_promise(m1, 'sort the refund', None)
+        promise_task(s, m1, 'sort the refund', None)
         tasks = [t for t in s.list_tasks() if str(t.get('SourceRef') or '').startswith('promise:')]
         self.assertEqual(len(tasks), 1); self.assertIsNone(tasks[0]['DueAt'])
 
@@ -74,7 +76,7 @@ class PromiseTaskTests(unittest.TestCase):
         _theirs(s, 'Can I have the revised budget?', 4, 'c3'); m1 = _mine(s, "I'll send the revised budget Friday", 3, 'c3')
         s.put_sent_verdict(m1, 'c3', False, True, 'send the revised budget', _day(-1), 'test')    # judged, no task yet
         self.assertEqual([c['kind'] for c in assistant.followups(s, 24, want=('promise',))], ['promise'])
-        s.task_for_promise(m1, 'send the revised budget', _day(-1))
+        promise_task(s, m1, 'send the revised budget', _day(-1))
         self.assertEqual(assistant.followups(s, 24, want=('promise',)), [])
 
 
@@ -83,8 +85,7 @@ class PromiseContextTests(unittest.TestCase):
     def test_a_promise_task_names_who_and_carries_its_thread(self):
         s = _store()
         _theirs(s, 'Can I have the revised budget?', 4, 'c4'); m1 = _mine(s, "I'll send the revised budget Friday", 3, 'c4')
-        judged(s, {'revised budget Friday': {'promise': True, 'what': 'send the revised budget', 'due': _day(2)}})
-        t = s.promise_task(m1)
+        t = s.get_task(promise_task(s, m1, 'send the revised budget', _day(2)))
         self.assertIn('Gail', t['Summary']); self.assertIn('Revised budget', t['Summary'])
         self.assertEqual(t['Source'], 'email')
 
@@ -98,7 +99,7 @@ class PromiseContextTests(unittest.TestCase):
         s.put_sent_verdict(m1, 'wa1', False, True, 'run the tests', None, 'test')
         raised = assistant.followups(s, 24, want=('promise',))
         self.assertEqual(len(raised), 1); self.assertNotIn('""', raised[0]['text'] + raised[0]['facts'])
-        t = s.get_task(s.task_for_promise(m1, 'run the tests', None))
+        t = s.get_task(promise_task(s, m1, 'run the tests', None))
         self.assertEqual(t['Summary'], f"You told Gail Moreno on {_ago(3)[:10]} you would run the tests.")
         self.assertEqual(s.get_message(m1)['TaskId'], t['TaskId'])
 
@@ -153,7 +154,10 @@ class PromiseStaysOnItsTaskTests(unittest.TestCase):
         self.assertEqual((s.promise_task(m1), t['DueAt'], t.get('CheckBackAt') or ''), (None, _day(2), ''))
         self.assertTrue(any('Kept on this task, the one you answered from' in c['Body'] for c in s.list_comments(tid)))
 
-    def test_a_reply_on_a_closed_task_is_still_a_task_of_its_own(self):
+    def test_a_reply_on_a_closed_task_keeps_its_promise_there(self):
+        # the owner, 2026-12-12: "Instead of a promise being a new task, it should open the task the promise was on" - its day is a check-back
+        # on the closed task, which comes back for it that morning (checkback.due reopens a done task)
         s = _store(); tid, m1 = self.on(s, 'c10', Status='done'); self.judge(s)
-        self.assertEqual(s.promise_task(m1)['Title'], 'Send the revised budget')
-        self.assertFalse(s.get_task(tid).get('CheckBackAt'))
+        self.assertIsNone(s.promise_task(m1)); self.assertEqual([t['TaskId'] for t in s.list_tasks()], [tid])
+        self.assertEqual(str(s.get_task(tid).get('CheckBackAt') or '')[:10], _day(2))
+        self.assertEqual([r['Task'] for r in owed.rows(s)], [tid])

@@ -5,6 +5,7 @@ from unittest import mock
 from datetime import datetime, timedelta
 from taskuary import autoreply, outcomes
 from taskuary.store import MemoryStore
+from tests.legacy_promise import promise_task
 
 
 def ago(days=0, hours=0): return (datetime.now() - timedelta(days=days, hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
@@ -120,11 +121,11 @@ class DoorsTests(unittest.TestCase):
         r = outcomes.rows_for(s, 'task', t)[0]
         self.assertEqual((r['Kind'], r['Actor'], json.loads(r['FactsJson'])['from']), ('task.closed', 'owner', 'open'))
 
-    def test_a_promise_task_records_its_making_and_its_delivery(self):
+    def test_a_promise_task_from_before_resolves_its_row_on_delivery(self):
         s = MemoryStore()
         mid = s.add_message({'ConversationId': 'c1', 'Channel': 'email', 'Subject': 'Budget', 'FromEmail': 'alex@northwind.example', 'SentAt': ago(days=2), 'BodyText': 'x', 'Status': 'context'})
-        t = s.task_for_promise(mid, 'send the budget', (datetime.now() + timedelta(days=2)).strftime('%Y-%m-%d'))
-        self.assertEqual(outcomes.rows_for(s, 'task', t)[0]['Kind'], 'promise.made')
+        t = promise_task(s, mid, 'send the budget', (datetime.now() + timedelta(days=2)).strftime('%Y-%m-%d'))
+        outcomes.record(s, 'promise.made', 'task', t, 'promise', facts={'mid': mid})      # ...as the task's making wrote it then
         s.put_sent_verdict(mid, 'c1', False, True, 'send the budget', None, 'test'); s.deliver_promise(mid, mid)
         self.assertEqual(outcomes.rows_for(s, 'task', t)[0]['Verdict'], 'kept')
 
@@ -195,7 +196,8 @@ class FixPassTests(unittest.TestCase):
     def test_a_delivered_promise_is_its_own_row_not_a_close(self):
         s = MemoryStore()
         mid = s.add_message({'ConversationId': 'c1', 'Channel': 'email', 'Subject': 'Budget', 'FromEmail': 'alex@northwind.example', 'SentAt': ago(days=2), 'BodyText': 'x', 'Status': 'context'})
-        t = s.task_for_promise(mid, 'send the budget', None)
+        t = promise_task(s, mid, 'send the budget', None)
+        outcomes.record(s, 'promise.made', 'task', t, 'promise', facts={'mid': mid})
         s.put_sent_verdict(mid, 'c1', False, True, 'send the budget', None, 'test'); s.deliver_promise(mid, mid)
         self.assertEqual([r['Kind'] for r in outcomes.rows_for(s, 'task', t)], ['promise.made'])
 

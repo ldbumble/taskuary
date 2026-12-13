@@ -3390,6 +3390,10 @@ class SQLiteStore:
         # timeline, and no row that can sort above its own future
         if fields.get('SentAt'): fields = {**fields, 'SentAt': norm_stamp(fields['SentAt'])}
         mid = self._insert('message', fields, MSG_COLS, {'CreatedAt': _now()})
+        if fields.get('Direction') == 'out' or fields.get('Status') == 'context':   # ...his own words went: whom they reached is answered (owed.went)
+            from . import owed
+            try: owed.went(self, fields, mid)
+            except Exception as e: logger.warning(f'owed: message {mid} answered nobody yet - {e}')
         if fields.get('TaskId'):
             self._bump_snapshots()
             from . import events                 # ...filed on a task as it is stored: one event there (events.arrived)
@@ -3455,8 +3459,26 @@ class SQLiteStore:
     def put_sent_verdict(self, mid, cid, asks, promise, what, due, by, delivered_by=None):
         self._exec('INSERT OR REPLACE INTO sent_verdict (MessageId,ConversationId,AsksThem,Promise,What,Due,DeliveredBy,JudgedAt,JudgedBy) '
                    'VALUES (?,?,?,?,?,?,?,?,?)', (mid, cid, int(bool(asks)), int(bool(promise)), what, due, delivered_by, _now(), by))
+        if promise and not delivered_by:
+            # HIS PROMISE IS OWED ON THE TASK IT WAS MADE ON (the owner, 2026-12-12: "Instead of a promise being a new task, it should open the
+            # task the promise was on"): the message's task, open or closed, else its thread's - its day a check-back there (owed.promised)
+            from . import owed
+            m = self.get_message(mid) or {}
+            tid = m.get('TaskId') or (self.task_for_conversation(cid) if cid else None)
+            t = self.get_task(tid) if tid else None
+            if t and due and t.get('Status') not in ('done', 'dropped') and (not t.get('DueAt') or due < str(t['DueAt'])[:10]):
+                from . import remind
+                remind.set_due(self, tid, due, 'promise')      # ...and its due day, where the promise's is sooner (the owner, 2026-10-26)
+            other = self.last_inbound_in(cid) if cid else None
+            owed.promised(self, 'promise', next(iter(owed._addrs(m)), '') or (other or {}).get('FromEmail') or '', self.promisee(m) or (other or {}).get('FromName'), what, f'm{mid}',
+                          tid, mid, cid, m.get('SentAt'), due, 'the one you answered from' if m.get('TaskId') else "its thread's" if tid else '')
+        elif delivered_by:
+            from . import owed
+            owed.delivered(self, mid, delivered_by)
     def deliver_promise(self, mid, by):
         self._exec('UPDATE sent_verdict SET DeliveredBy=? WHERE MessageId=? AND Promise=1 AND DeliveredBy IS NULL', (by, mid))
+        from . import owed
+        owed.delivered(self, mid, by)                   # ...and what he owed them is no longer owed
         t = self.promise_task(mid)
         if t and t.get('Status') not in ('done', 'dropped'):
             # ...AN AUTOMATIC CLOSE, so it asks what every automatic close asks (workerstate.live_work, the owner 2026-11-01: "If anything
@@ -3530,26 +3552,6 @@ class SQLiteStore:
             except (TypeError, ValueError): continue
             if x not in out: out.append(x)
         return out
-    def task_for_promise(self, mid: int, what: str, due) -> int:
-        """The owner's own promise as a task on them (spec 2026-10-12): made once per sent message, dated when it was,
-        saying whom it was made to and carrying the thread it was made in (the review, 2026-10-12: a title alone)."""
-        t = self.promise_task(mid)
-        if t: return t['TaskId']
-        what = ' '.join(str(what or '').split())[:120] or 'what you promised'
-        m = self.get_message(mid) or {}
-        other = self.last_inbound_in(m['ConversationId']) if m.get('ConversationId') else None
-        who = (other or {}).get('FromName') or (other or {}).get('FromEmail') or 'them'
-        # a chat message has no subject: no `re ""` (the owner, 2026-10-14: "what is this text that looks weird??")
-        subj = ' '.join(str(m.get('Subject') or '').split())
-        summary = f"You told {who} on {str(m.get('SentAt') or '')[:10]}" + (f" re \"{subj}\"" if subj else '') + f" you would {what}."
-        tid = self.create_task({'Title': what[:1].upper() + what[1:], 'Summary': summary, 'Kind': 'task', 'Status': 'open', 'Assignee': 'owner',
-                                'Source': m.get('Channel') or 'email', 'SourceRef': f'promise:{mid}', 'DueAt': due or None}, 'promise')
-        self.arrive(mid, tid, free=True)
-        from . import outcomes
-        outcomes.record(self, 'promise.made', 'task', tid, 'promise', facts={'mid': mid, 'due': due})   # the ledger: kept, kept late, late?
-        from . import ledger
-        ledger.promise(self, tid, mid, what, due)                                                     # ...and the record of what exists
-        return tid
     def sent_onto_task(self, mid: int, tid: int, why: str) -> bool:
         """The owner's own sent message, on no task yet, put on the open task the model read it as part of - so the thread is that
         task's and the other side's reply follows it there (store.task_for_conversation). False when it found a task meanwhile."""
@@ -3576,17 +3578,6 @@ class SQLiteStore:
         row = self._one('SELECT VerdictJson FROM route WHERE MessageId=? AND VerdictJson IS NOT NULL ORDER BY RouteId DESC LIMIT 1', (mid,))
         try: return json.loads(row['VerdictJson']) if row else None
         except (TypeError, ValueError): return None
-    def own_reply_on_thread(self, conversation_id=None, task_id=None):
-        """The owner's own last word on a thread (or on a task's chain), however it was typed: a
-        'context' row is their reply read back out of Sent, 'out' is one Taskuary sent. The
-        assistant needs this to know the ball is in the other court - a reply typed in Outlook
-        counts exactly as much as one approved here."""
-        own = "(m.Status='context' OR IFNULL(m.Direction,'')='out')"
-        if conversation_id:
-            r = self._one(f"SELECT * FROM message m WHERE {own} AND m.ConversationId=? ORDER BY m.SentAt DESC LIMIT 1", (conversation_id,))
-            if r: return r
-        if not task_id: return None
-        return self._one(f"SELECT * FROM message m WHERE {own} AND m.TaskId=? ORDER BY m.SentAt DESC LIMIT 1", (task_id,))
     def last_inbound_on_task(self, task_id):
         """The newest message on this task that somebody SENT us - never our own reply, never a
         report row. It is who a reply from this task goes to, which an item with no message of its
@@ -5928,12 +5919,17 @@ class SQLiteStore:
             verdict = {**verdict, 'thread': thread_pinned(verdict['thread'], mid)}
             if tid: self._exec('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps(verdict['thread'], default=str), tid))
         if isinstance(verdict, dict) and tid: self.judge_task(tid, verdict, 'triage')     # the task's level, what data (the router)
-        return self._exec('''INSERT INTO route
+        rid = self._exec('''INSERT INTO route
             (MessageId,TaskId,Decision,Score,Reason,CandidatesJson,RoutedBy,CreatedAt,RawOutput,ParseError,VerdictJson)
             VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
                           (mid, tid, decision, score, reason, json.dumps(candidates), routed_by, _now(),
                            raw_output, parse_error,
                            json.dumps(verdict, default=str)[:8000] if verdict else None))
+        if isinstance(verdict, dict) and mid:          # ...a person's ask, as triage read it arriving, is owed an answer (owed.asked)
+            from . import owed
+            try: owed.asked(self, mid, tid, verdict)
+            except Exception as e: logger.warning(f'owed: the ask in message {mid} was not kept - {e}')
+        return rid
     def task_verdict(self, task_id):
         """The triage verdict a correction is measured against: the newest route row on this task
         that created the task and kept one. Follow-up messages now keep their own structured

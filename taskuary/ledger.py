@@ -1,5 +1,5 @@
 """THE LEDGER: one record of what EXISTS because an act landed - a mail that went, an act that went live, an account a site took, an address
-the owner gave or mailed to, a file he attached, a promise he made in his sent mail.
+the owner gave or mailed to, a file he attached.
 
 Nothing kept this before (the design review, 2026-11-23): every tool re-derived "what exists" from its own store - the vault's LastUsed, his
 lines scanned for an address, the review rows read with one predicate in five places - and the same failure ("the next task did not know")
@@ -8,13 +8,13 @@ was patched one door at a time. Here it is written ONCE, by the act that confirm
 A row: Kind (KINDS), Subject (whom or what it is about: an address, a site, a file, the recipients), Value (what it says: a subject line, the
 line he gave an address in, a link), Act (what wrote it), Ref (the act's own id - rv12, c40, t7), TaskId, Thread (the conversation it is on),
 At, Detail (JSON). Written only by a confirmed act: a send whose provider receipt came back, a sign-in or sign-up the site let past, a line he
-typed, a promise task the reading made. A sign-up that failed writes nothing; one whose form the site took but has not yet let in writes
+typed. What he promised is not here: it is owed, not done (owed.py). A sign-up that failed writes nothing; one whose form the site took but has not yet let in writes
 act 'made' (signin.MADE), which confirms no saved sign-in. One row per (Kind, Subject, Act, Ref): an act told twice is one row.
 """
 import json, re
 from .store import _now, task_ref
 
-KINDS = ('sent', 'act', 'address', 'account', 'file', 'promise')
+KINDS = ('sent', 'act', 'address', 'account', 'file')       # ...what he promised is owed.py's: what is owed, not what exists
 ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 
 
@@ -90,6 +90,8 @@ def sent(store, rid, at=None) -> None:
           {'to': to, 'cc': cc, 'kind': rv.get('Kind'), 'channel': got.get('channel') or env.get('channel'), 'files': files}, at=when)
     for a in dict.fromkeys(to + cc):
         if '@' in a: write(store, 'address', a, subj, 'mailed', ref, tid, thread, at=when)
+    from . import owed
+    owed.sent_to(store, to + cc, when, ref)                     # ...whom it reached is answered, before its copy comes back from Sent
     for f in files: write(store, 'file', f, subj, 'sent', ref, tid, thread, at=when)
 
 
@@ -144,14 +146,6 @@ def owner_line(store, tid, actor, actor_type, body, files=None, at=None) -> None
     elif actor_type == DISCUSSION_USER_TYPE and files: his_line(store, tid, '', files, at)
 
 
-def promise(store, tid, mid, what, due=None) -> bool:
-    "A promise the owner made in his sent mail (store.task_for_promise - the reading found it): to whom, on which thread, by when."
-    m = store.get_message(int(mid)) or {}
-    other = store.last_inbound_in(m['ConversationId']) if m.get('ConversationId') else None
-    return write(store, 'promise', str((other or {}).get('FromEmail') or '').lower(), what, 'promised', f'm{mid}', tid, m.get('ConversationId'),
-                 {'due': due} if due else None)
-
-
 def _backfill(store):
     """A home from before the ledger: its record written once, from the acts its stores already confirm - the same facts the readers
     read before they read this."""
@@ -173,9 +167,6 @@ def _backfill(store):
     from . import ownwork
     for t in store._rows("SELECT TaskId, Summary, Files, OriginBase, CreatedAt FROM task WHERE OriginBase='owner' OR Files IS NOT NULL"):
         his_line(store, t['TaskId'], ownwork.his(store, t), files_of(t), at=t.get('CreatedAt'))
-    for t in store._rows("SELECT TaskId, Title, SourceRef, DueAt FROM task WHERE SourceRef LIKE 'promise:%'"):
-        try: promise(store, t['TaskId'], int(t['SourceRef'].split(':', 1)[1]), t['Title'], t.get('DueAt'))
-        except (ValueError, TypeError): continue
 
 
 # ── the readers ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -236,15 +227,14 @@ def sent_here(store, tid, limit=6) -> list:
 
 def of_task(store, tid) -> list:
     "What this task MADE and was given, as lines: mail it sent, acts that went live, accounts its agent made, files he attached, addresses he gave."
-    return [said(r) for r in rows(store, task=int(tid), limit=60)]
+    return [said(r) for r in rows(store, task=int(tid), limit=60) if r['Kind'] in SAY]
 # ONE ROW, SAID ONE WAY wherever it is read (the task's record, the owner's memory): an address row says the address and how it is known -
 # never the line or subject it was found under (walk 10, 2026-11-23: memory read `gail@... <Q3 board pack>` as a fact about her)
 SAY = {'sent': lambda r: f"sent \"{r['Value'] or 'a mail'}\" to {r['Subject']} ({r['At']})",
        'act': lambda r: f"went live: {_act(r['detail'].get('what'))}" + (f" - {r['Value']}" if r['Value'] else '') + f" ({r['At']})",
        'account': lambda r: f"an account on {r['Subject']}" + (f" as {r['Value']}" if r['Value'] else '') + f" ({r['Act'].replace('_', ' ')})",
        'file': lambda r: f"file {r['Value'] or r['Subject']} ({r['Act']})",
-       'address': lambda r: f"address {r['Subject']} ({'he gave it' if r['Act'] == 'given' else 'mailed'})",
-       'promise': lambda r: f"he promised {r['Subject'] or 'them'}: {r['Value']}"}
+       'address': lambda r: f"address {r['Subject']} ({'he gave it' if r['Act'] == 'given' else 'mailed'})"}
 def said(r) -> str: return SAY[r['Kind']](r)
 def _act(what) -> str:
     "A row's act in its card's words - a row written before went() kept them still carries the hold's reason."
@@ -262,10 +252,12 @@ def person(store, address: str, limit=8, reader=None) -> list:
     "What the record holds on one person: the mail that went to them, from which task, the addresses he gave for them, his promises to them."
     a = str(address or '').strip().lower()
     out = []
-    for r in rows(store, ('address', 'promise'), subject=a, limit=limit * 3, reader=reader):
+    for r in rows(store, 'address', subject=a, limit=limit * 3, reader=reader):
         on = f" on {task_ref(r['TaskId'])}" if r.get('TaskId') else ''
-        out.append(f"he gave this address{on}: {r['Value']}" if r['Act'] == 'given' else f"he promised them{on}: {r['Value']}" if r['Kind'] == 'promise'
-                   else f"mailed{on} ({r['At']}): \"{r['Value'] or '(no subject)'}\"")
+        out.append(f"he gave this address{on}: {r['Value']}" if r['Act'] == 'given' else f"mailed{on} ({r['At']}): \"{r['Value'] or '(no subject)'}\"")
+    from . import owed                              # ...and what is owed between them, said as everywhere else (owed.line)
+    out += [owed.line(r, here=False) + (f" ({task_ref(r['Task'])})" if r.get('Task') else '') for r in owed.rows(store, open_=False) if r['Who'] == a
+            and (not reader or not r.get('Task') or seen_by(store, reader, [{'TaskId': r['Task']}]))]
     return list(dict.fromkeys(out))[:limit]
 
 

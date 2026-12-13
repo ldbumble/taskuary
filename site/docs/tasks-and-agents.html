@@ -918,8 +918,17 @@ Neither moves a row. A priority you set by hand stays yours: triage never raises
 <h3 id="goals">Goals<a class="anchor" href="#goals" aria-label="Link to this section">#</a></h3>
 <p><strong>+ New → Set a goal</strong> asks three things: what done looks like, by when, who is involved. Plan it and the AI proposes the
 steps; Track it and you type them. Each step is a box on the goal; <strong>Start</strong> on a box makes it a task of its own (the
-goal&#39;s child), and when that task closes the box ticks itself. A promise you made in your own mail (&quot;I&#39;ll send it
-Friday&quot;) is a goal&#39;s smaller cousin: it becomes a task on you with its day, so the Advisor stops raising it as a line.</p>
+goal&#39;s child), and when that task closes the box ticks itself.</p>
+<h3 id="what-is-owed">What is owed<a class="anchor" href="#what-is-owed" aria-label="Link to this section">#</a></h3>
+<p>Taskuary keeps one list of what is owed, by plain code: a person&#39;s ask, as triage read it arriving (a system, a mailing list
+or a no-reply address opens nothing); a promise you made in your own mail (&quot;I&#39;ll send it Friday&quot;), read once; and a promise a
+card&#39;s letter made as it went (&quot;it&#39;s pending deployment - I&#39;ll confirm once it&#39;s live&quot;). An ask is answered by a message <strong>to
+that person</strong> - an answer to one person on a thread answers nobody else on it. A promise is kept by the message that delivers
+it. Closing a task closes neither.</p>
+<p>A promise stays on the task it was made on - never a task of its own. Its day is a check-back there: that morning the task&#39;s
+agent is woken on it, and a task you closed comes back for it. What is owed on a task is in what its agent reads, beside the
+earlier tasks of the same shape (the same sender, the same subject) and the Hub note one of them left. The opening screen
+lists the people waiting on you and the promises due, each opening its task; <strong>Not owed</strong> takes one off.</p>
 <h2 id="how-work-is-ordered">How work is ordered<a class="anchor" href="#how-work-is-ordered" aria-label="Link to this section">#</a></h2>
 <p>Each inbound connector chooses how the tasks it creates reach agents:</p>
 <ul>

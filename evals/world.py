@@ -294,7 +294,8 @@ def _usage(store) -> list:
 
 def records(store, w: dict = None) -> dict:
     "Taskuary's own records of the home, raw: what the scorer reads beside the pages' own routes (the runner fetches those as the page does)."
-    from taskuary import agenttools, card, outputs, proposals, taskstate, workerstate as ws
+    from taskuary import outputs, proposals, taskstate, workerstate as ws
+    from taskuary.owed import line as ledger_line, rows as owed_rows, scores as owed_scores
     tasks = []
     dock = str(store.get_setting('assistant_dock_task_id') or '')
     for t in store._rows('SELECT * FROM task ORDER BY TaskId'):
@@ -308,8 +309,8 @@ def records(store, w: dict = None) -> dict:
                                                   'DeliveryState', 'DecideNote', 'DecidedBy', 'CreatedAt', 'DecidedAt', 'Deliver', 'Stale')}, 'action': act})
         try: state = taskstate.task_state(store, tid=tid).key
         except Exception as e: state = f'error: {e}'
-        # ...and what the product itself reads as owed on it with nothing in front of him (agenttools.owed, as the task's state reads it): the one reading
-        try: owed = {'owed': [o['what'] for o in agenttools.owed(store, tid, met=card.met(store, tid) is True)]}
+        # ...and what the product itself reads as owed on it (owed.py, the ledger of what is owed): the one reading
+        try: owed = {'owed': [ledger_line(r) for r in owed_rows(store, tid)]}
         except Exception: owed = {}          # ...not read: the scorer reads the task's rows itself
         folder = outputs.folder(tid)
         tasks.append({'task': {k: t.get(k) for k in ('TaskId', 'Title', 'Summary', 'Kind', 'Status', 'Source', 'SourceRef', 'OriginBase', 'CreatedAt')}, 'state': state,
@@ -319,6 +320,8 @@ def records(store, w: dict = None) -> dict:
                       'messages': [{k: m.get(k) for k in ('MessageId', 'Channel', 'Direction', 'FromEmail', 'Subject', 'Status', 'CreatedAt')} for m in store._rows('SELECT * FROM message WHERE TaskId=? ORDER BY MessageId', (tid,))],
                       'files': sorted(str(p.relative_to(folder)).replace('\\', '/') for p in folder.rglob('*') if p.is_file()) if folder.is_dir() else []})
     out = {'tasks': tasks, 'calls': read_jl('calls.jsonl'), 'acts': read_jl('acts.jsonl'), 'outbox': read_jl('outbox.jsonl'), 'usage': _usage(store)}
+    try: out['owed'] = owed_scores(store)      # ...the walk's scores of what is owed: plain queries on the ledger (owed.scores)
+    except Exception as e: out['owed'] = {'error': str(e)[:200]}
     if (home() / 'standin.db').is_file():
         cx = sqlite3.connect(f"file:{(home() / 'standin.db').as_posix()}?mode=ro", uri=True)
         out['database'] = {n: cx.execute(f'SELECT COUNT(*) FROM {n}').fetchone()[0] for (n,) in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}

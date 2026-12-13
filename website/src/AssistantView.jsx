@@ -29,6 +29,7 @@ import { SIDE_NAV } from "./sideNav.js";
 import { askReply, openOwnReply } from "./replyDraft.js";
 import { DEMO } from "./demoApi.js";
 import { lazyView } from "./lazyView.jsx";
+import { heading as owedHeading, ordered as owedOrder, opens as owedOpens, without } from "./owedRows.js";
 import AllDone from "./AllDone.jsx";
 import { burstsNow } from "./allDone.js";
 import { loadGeneral } from "./lazyGeneral.js";
@@ -222,6 +223,40 @@ function DayHold({ loading, children }) {
 // ── the pipe: the top of the rail ────────────────────────────────────────────────────────────
 // An assistant that has just woken up says hello like one (the owner, 2026-09-04: "it should be
 // good morning/afternoon or whatever it is and should say how can i help").
+// WHAT IS OWED (owed.py; the owner, 2026-12-12: "Morning line is the opening page on the canvas, no new task for this"): the people waiting on
+// him and the promises due, each row opening its task, his Not owed putting one down. Nothing owed draws nothing. Kept like the digest's
+// answer, so a trip home draws the last rows at once instead of an empty beat
+let owedKept = null;
+// ...read by the page itself as it mounts (useOwed), long before the day is drawn: a card read when the day drew landed a beat after it and
+// pushed Walk me through my tasks down under the pointer (the recording, 2026-12-13)
+function useOwed() {
+  const [rows, setRows] = useState(() => owedKept);
+  const read = useCallback(() => api.get("/api/owed").then(({ data }) => { owedKept = data?.rows || []; setRows(owedKept); }), []);
+  useEffect(() => { read().catch(() => { owedKept = owedKept || []; setRows(owedKept); }); }, [read]);
+  useEffect(() => onLive(["owed-changed", "arrive"], () => { read().catch(() => {}); }), [read]);
+  const put = useCallback(async (id) => {
+    owedKept = without(owedKept, id); setRows(owedKept);
+    try { await api.post(`/api/owed/${id}/not-owed`); } catch { read().catch(() => {}); }
+  }, [read]);
+  return { rows, put };
+}
+function OwedBlock({ rows, put, onOpen }) {
+  if (!rows?.length) return null;
+  return (
+    <div className="tq-owed" data-tq-owed="">
+      <div className="tq-day-h">{owedHeading(rows)}</div>
+      {owedOrder(rows).map((r) => (
+        <div key={r.id} className={`tq-owed-row ${r.kind}${r.late ? " late" : ""}`} data-tq-owed-row={r.id}>
+          {owedOpens(r)
+            ? <button type="button" className="tq-owed-line" onClick={() => onOpen?.(r.key)} title={r.title ? `Open "${r.title}"` : "Open it"}>{r.line}</button>
+            : <span className="tq-owed-line">{r.line}</span>}
+          <button type="button" className="tq-linkish tq-owed-not" onClick={() => put(r.id)} title="Nothing is owed here - take it off">Not owed</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // WHAT ALREADY HAPPENED, under the tiles that say what waits (the row-bot comparison, 2026-10-07): the mail read and filed,
 // the reports that ran, the agents that finished, and what was learned this week - counted on the server, no model, so the
 // opening screen never waits on one. Nothing to say says nothing.
@@ -1867,6 +1902,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // message is responded to in whatsapp to show up on the assistant")
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [mailReading, setMailReading] = useState(false);
+  const owed = useOwed();
   // set up when the page opened? then the canvas IS the setup until its walk starts (FirstRun.jsx); never in the demo
   const [firstRun, setFirstRun] = useState(false), [setupTodo, setSetupTodo] = useState("");
   setupOn.current = firstRun;
@@ -3219,9 +3255,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       {/* no card.away line here: SinceBlock below already says what came in, and the two counts read as a contradiction (U6) */}
       {/* the start of the walk: the day's meetings, then who wants what - the best of the Morning
           digest, on the screen the day opens on (2026-09-23) */}
-      <DayHold loading={pileLoading || mailReading}>
+      <DayHold loading={pileLoading || mailReading || owed.rows === null}>
       <DayOpener groups={items.length ? summarize(railPile ? pileRows(railPile) : items).groups : []} onSection={walkSection} onOpen={(k) => pull(k, null)}
-        loading={mailReading || pileLoading} top={<SinceBlock onOpen={(k) => pull(k, null)} onReading={setMailReading} />} />
+        loading={mailReading || pileLoading} top={<><OwedBlock {...owed} onOpen={(k) => pull(k, null)} /><SinceBlock onOpen={(k) => pull(k, null)} onReading={setMailReading} /></>} />
       {/* no "Nothing is waiting on you - ask me anything" line when the day is empty: the card above says it and the buttons below
           are the choices (the owner, 2026-10-22: "what is this blank text?? buttons do the talking.." / "I hate free text") */}
       {/* ...nor a "Loading..." line under the card (the owner, 2026-10-28: a stray line under the calendar while the opener loaded): the

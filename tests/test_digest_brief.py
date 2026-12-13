@@ -1,7 +1,7 @@
 """The morning brief is the ASSISTANT's summary (TQ-0258): it reads what the assistant reads,
 names what slipped (their ask, nobody answered), and speaks in COUNSEL.md's voice - not the
 report summarizer's. All offline: the model is a lambda, the calendar is off."""
-import unittest
+import json, unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from unittest import mock
@@ -61,14 +61,29 @@ class UnansweredTests(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertIn('a draft waits for you on the task', got[0]['facts'])
 
-    def test_a_task_closed_after_the_ask_answered_it_but_an_ask_after_the_close_is_new(self):
+    def test_closing_the_task_answers_nobody_a_message_to_them_does(self):
+        # THE LEDGER OF WHAT IS OWED (owed.py, the owner's design of 2026-12-12): "Closing a task does NOT close its rows" - a task closed
+        # with nothing sent to the asker left them waiting; a message to them is what answers them
         s = _store()
         tid = s.create_task({'Title': 'Budget', 'Kind': 'task'}, 't')
         _mail(s, DANA, 'Budget', 'Could you send the Q3 budget?', days=2, conv='u1', tid=tid)
         s._exec("UPDATE task SET Status='done', ClosedAt=? WHERE TaskId=?", (_ago(1), tid))
+        self.assertEqual([c['key'] for c in assistant.unanswered(s, days=3)], ['asked:u1'])
+        s.add_message({'ExternalId': 'mine:u1', 'ConversationId': 'u1', 'Channel': 'email', 'SourceName': ME, 'Subject': 'Re: Budget', 'FromEmail': ME,
+                       'RecipientsJson': json.dumps({'to': [DANA]}), 'SentAt': _ago(0.9), 'BodyText': 'Attached.', 'Status': 'context'})
         self.assertEqual(assistant.unanswered(s, days=3), [])
         _mail(s, DANA, 'Budget', 'Thanks - could you also send Q4?', days=0.5, conv='u1', tid=tid)
         self.assertEqual([c['key'] for c in assistant.unanswered(s, days=3)], ['asked:u1'])
+
+    def test_an_answer_to_one_person_on_a_thread_is_no_answer_to_the_second(self):
+        # the owner's store, 2026-12-12: two people asked on one task; his reply went to the first, and the second was never answered -
+        # read per THREAD, his reply was the thread's last word and answered both
+        s = _store()
+        _mail(s, 'erin@northwind.example', 'Rota', 'Can you approve the weekend rota?', days=2, conv='r1')
+        _mail(s, 'ray@northwind.example', 'Re: Rota', 'And can you add me to Sunday?', days=1.5, conv='r1')
+        s.add_message({'ExternalId': 'mine:r1', 'ConversationId': 'r1', 'Channel': 'email', 'SourceName': ME, 'Subject': 'Re: Rota', 'FromEmail': ME,
+                       'RecipientsJson': json.dumps({'to': ['erin@northwind.example']}), 'SentAt': _ago(1), 'BodyText': 'Approved.', 'Status': 'context'})
+        self.assertEqual([c['who'] for c in assistant.unanswered(s, days=3)], ['Ray'])
 
     def test_an_imperative_ask_counts_when_triage_said_task_or_reply_only(self):
         # "Please approve the invoice." has no question mark and no "can you": the regex this replaced missed both (2026-10-11)

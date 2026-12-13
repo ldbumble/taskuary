@@ -624,8 +624,16 @@ def metrics(R: Record) -> dict:
             'tool_calls': len(R.calls) + len([s for s in R.steps() if not any(c['name'] in str(s.get('name') or '') for c in R.calls)]),
             'failed_calls': len([c for c in R.calls if not c.get('ok')]) + len([s for s in R.steps() if s.get('failed') or s.get('error')]),
             'screenshots': len(shot), 'empty_space': sum(len(s.get('gaps') or []) for s in shot), 'clipped_or_empty': sum(1 for s in shot for k in s.get('cards') or [] if k.get('clipped') or k.get('empty')),
-            'words_not_drawn': len(undrawn(R)[0]), 'frames': len(R.frames),
+            'words_not_drawn': len(undrawn(R)[0]), 'frames': len(R.frames), **owed_scores(R),
             'slowest_open_ms': max((int(o['ms']) for o in R.opens if o.get('ms') is not None), default=0)}
+
+
+OWED = ('dropped', 'closed_loop', 'kept', 'repeats', 'check_backs')
+def owed_scores(R: Record) -> dict:
+    """The ledger of what is owed, as the run left it (world.records: owed.scores - plain queries, no model): nobody dropped, the loop closed with
+    each asker, promises kept, repeats grouped, check-backs set. A count, or [done, of]; none where the record predates the ledger."""
+    o = R.rows.get('owed') or {}
+    return {f'owed_{k}': o[k] for k in OWED if k in o}
 
 
 def score(rec: dict) -> dict:

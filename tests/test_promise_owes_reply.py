@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import concierge, funnel, server, wrapup
 from taskuary.store import MemoryStore
+from tests.legacy_promise import promise_task
 
 OWN = 'alex@northwind.example'
 
@@ -22,7 +23,7 @@ def _promise(s, channel='email'):
     sent = add(2, FromName='Alex Doyle', FromEmail=OWN, Status='context', Direction='out', SentAt='2026-10-22 17:30:56',
                BodyText="I'll send you the source IPs tomorrow.",
                RecipientsJson=json.dumps({'to': ['erin@vendor.example'], 'cc': ['ray@northwind.example']}))
-    tid = s.task_for_promise(sent, 'send the source IPs', None)
+    tid = promise_task(s, sent, 'send the source IPs', None)
     assert s.get_message(sent)['TaskId'] == thread and s.list_messages(tid) == []
     return tid, sent, ask
 

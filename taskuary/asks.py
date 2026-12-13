@@ -286,12 +286,20 @@ def watch_reply(store, rv: dict, body: str, now: datetime = None, llm=None, to: 
     # ...a mail to several waits for any of them (waiton.is_them), never for the first one named (walk 28: "waiting for Buy's input")
     who = ','.join(dict.fromkeys(parseaddr(str(a))[1] or str(a) for a in to or ()))
     def go():
-        from . import sentjudge, waiton
+        from . import owed, sentjudge, waiton
         try:
-            v = sentjudge.judge_text(store, body, (msg or {}).get('Subject') or '', _who(msg, first=False) if msg else who, llm)
+            # ...WITH WHAT IS STILL PROMISED TO THEM ON THIS TASK, so the one reading also says what this letter delivers (owed.delivered_by)
+            them = {str(a).strip().lower() for a in (who.split(',') if who else [(msg or {}).get('FromEmail')]) if a}
+            open_ = [r for r in owed.rows(store, tid, kind=('promise', 'card')) if r['Who'] in them]
+            v = sentjudge.judge_text(store, body, (msg or {}).get('Subject') or '', _who(msg, first=False) if msg else who, llm, owed=open_)
+            if v and v.get('delivers'): owed.delivered_by(store, v['delivers'], f"rv{rv['ReviewId']}")
             if v and v['asks_them']:
                 if msg: _start_watch(store, tid, msg, now, via)
                 else: waiton.declare(store, tid, who, 'assistant')
+            # ...AND WHAT IT PROMISED IS OWED to whom it went (owed.promised): "it is pending deployment" said to the person who reported it
+            if v and v['promise']:
+                owed.promised(store, 'card', who.split(',')[0] if who else (msg or {}).get('FromEmail'), _who(msg, first=False) if msg else who, v['what'],
+                              f"rv{rv['ReviewId']}", tid, None, (msg or {}).get('ConversationId'), now, v['due'], 'the one it was sent from')
         except Exception as e: logger.warning(f'asks: the reply watch on {tid} was not judged - {e}')
     (_background if bg else lambda f: f())(go)
     return None

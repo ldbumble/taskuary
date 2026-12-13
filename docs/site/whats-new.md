@@ -2,6 +2,58 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.2 - 2026-12-13
+
+- Card design D: the owner's pick - Ticket for every card, Bold for questions; mock-ups and the standard to build
+- Cards: the pressed button is the result, addresses one a line, pictures the card's width
+- No --done: an agent's last words are its answer, and nothing it runs ends its task
+- Cards: Add another follows the last Cc, a bulk press reads its own word, held steps' foot
+- Card design D: every action card a ticket, every question C's card
+- Card design D: the standard written, band form for a card with no fact, the time in a settled bar
+- Card design D: the result keeps its 180 px floor in the chat; PROBE in the card gallery
+- Card design D: a folder handed over is a ticket; the gallery's SIZE runs on a phone and in the dark; the proof script
+- Cards: an email's Attach in its foot, held steps say their result once, docs
+- Card design D, the judge's first round: Not sent is the pressed button, the time beside a post's link
+- Card design D: a stamp never wraps the kind; a stub line the same box his to change and once it went
+- Cards: the foot one height in every state, chips keep their remove's room, Don't send reads Not sent
+- Card design D: an email's Attach stands at the bar's start, apart from its presses
+- Card design D, the judge's second round: a failure and a no never read green
+- Card design D: an act's kind is its connection's first word, so a stamp fits beside it
+- Cards: a failed press's way past is quiet, a bulk run reads Sendingâ€¦, a reason ends its sentence
+- Cards: a settled card's not-connected line and page line keep their room, never greyed
+- Card design D on a phone: the bar's unseen copy is the row as it waited; a picked row never rewraps
+- Card design D, the judge's third round: no empty fact, a long kind whole, one filled press
+- Card design D on a phone: the bar's unseen copy packs as the row did; a pick keeps its weight
+- Cards: a failure's way past ends its reason, links beside a result in one form
+- Card design D: the proof - every kind before and after, each press wide, on a phone and in the dark
+- Card design D, the judge's fourth round: a press at work stays filled, one word for his no, one filled press on a file
+- Cards: a failure's foot keeps its Attach on its first line, says its word once, and a bodiless card one rule
+- docs/card-design-2: each card before and after its press, old and new, and the size walk
+- Card design D on a phone: the time in a settled bar stays one line, the result gives way first
+- Opening a task never waits on Teams: a chat's member answer is kept on disk, asked once per person ever
+- Cards: a failed email's foot holds only its result, a bodiless card one rule
+- Cards: one filled press, every other press a text press in ink
+- Cards: the presses he did not take hold their room, so a phone's card keeps its size
+- One ledger of what is owed: an ask is answered by a message to that person, a promise stays on its task
+- docs/CARD-DESIGN.md: the presses he did not take hold their room
+- Card design D: the proof shot again on the final code
+- Owed: Not owed is his press alone; an ask keeps the day triage read in it; the Advisor's memory block no longer carries promises
+- Card design D, the judge's fifth round: a bulk card stamped by what came of it, a file group's rows off its band
+- Owed: a promise writes no line on its task - the row is the record; the demo's promise stays off the invoice's chat
+- A start the wall cannot take says so before its adapter is fetched
+- The turn on its way under his line is named by that line, so his page never draws it twice
+- Card design D: the proof shot on the fifth round's code
+- Card design D, the judge's sixth round: an attachment's size on one line, a file group's band edge to edge, a bulk row's ticket its row's width
+- The landing card's buttons are named as every card's are
+- Each thread's wake-ups are its own batch: his no reaches the call held at its card at once
+- Card design D: the proof shot on the sixth round's code and the last merges
+- Card design D: a band's kind and stamp stand on a line of their own
+- Card design D: the bulk cards' pictures shot again with their band's kind on its own line
+- Card design D, the judge's seventh round: a failed bar on a phone keeps one line; an attachment on the stub reads as one run
+- A call held at its card is told his press ended once what it wrote is in
+- A wide card's stub is wide enough that an address stands whole
+- Revert "Each thread's wake-ups are its own batch: his no reaches the call held at its card at once"
+
 ## 0.5.0.1 - 2026-12-12
 
 - A turn its adapter cancelled at a no of ours stops part-way at that step

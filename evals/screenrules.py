@@ -101,8 +101,10 @@ class Screen:
             if f.get('cam') or self.quiet(f) or not here: continue          # ...a chat drawn empty is truth.no_flicker's blank beat
             g = mem.setdefault((f['task'], f.get('L')), {'seen': {}, 'chat': None, 'prev': None, 'away': set()})
             away = {b.key for b in boxes(f, hid=True) if b.hid} | {k for k in g['seen'] if k.split('/')[0] in (f.get('fold') or ())}
-            if g['chat'] and f.get('chat') and any(_far(a, b) for a, b in zip(g['chat'], f['chat'])):          # ...laid out again: a card's size is still held
-                g['seen'], g['prev'] = {k: b._replace(x=None, y=None) for k, b in g['seen'].items() if b.kind in SIZED}, None
+            # ...laid out again: a card is the chat's share (the owner, 2026-12-12, of a card widening as the browser pane folded: "that's not a
+            # change of size since the whole thing got narrower. follow the chat"), so its box is read again from here, then held
+            if g['chat'] and f.get('chat') and any(_far(a, b) for a, b in zip(g['chat'], f['chat'])):
+                g['seen'], g['prev'] = {k: b._replace(x=None, y=None, w=None, h=None) for k, b in g['seen'].items() if b.kind in SIZED}, None
             seen, prev, g['chat'] = g['seen'], g['prev'], f.get('chat') or g['chat']
             n += bool(seen)
             twice = [k for k, c in Counter(b.key for b in here).items() if c > 1]          # ...one thing drawn twice in one frame: the first is read
@@ -291,11 +293,12 @@ def sides(S):
 
 
 def card_width(S):
-    "Held where a card first stands: from there it keeps its width for life (cards.keeps_its_size), whatever opens beside the chat."
+    "Read where a card first stands, and again wherever its chat is laid out anew (a pane opened or folded beside it): it is the chat's share."
     known = set()
     def check(f, chat):
-        new = [b for b in boxes(f, 'frame') if (f['task'], f.get('L'), b.key) not in known]
-        known.update((f['task'], f.get('L'), b.key) for b in new)
+        at = (f['task'], f.get('L'), tuple(f.get('chat') or ()))
+        new = [b for b in boxes(f, 'frame') if (*at, b.key) not in known]
+        known.update((*at, b.key) for b in new)
         return [f"{_says(b)} is not the card's {round(card_px(chat))} px" for b in new if not b.inside and (b.w > card_px(chat) + EDGE or b.w < card_px(chat) - GUTTER)] + \
                [f"{_says(b)} is wider than a card ({round(card_px(chat))} px)" for b in boxes(f, 'table') if b.inside != 2 and b.w > card_px(chat) + EDGE]
     return _each(S, check, "every card, artifact and table the card's width")

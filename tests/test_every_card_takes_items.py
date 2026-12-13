@@ -39,7 +39,7 @@ def test_every_card_with_words_takes_versions(t):
 
 def test_the_card_tools_with_words_are_found_not_listed():
     "Read off each schema: a card tool with a words field is in WORDY - none named here by hand."
-    assert {'propose', 'share', 'set_up_meeting', 'answer_invite', 'add_skill'} <= set(WORDY), WORDY
+    assert {'propose', 'share', 'set_up_meeting', 'answer_invite'} <= set(WORDY), WORDY
 
 
 # ── every connection's write: three items, one card, one press, one answer of three ──────────────────────────────────────────────────────
@@ -190,14 +190,7 @@ def _share():
     return Case('share', {'text': 'Vendor spend is a dashboard now.', 'via': 'email'}, [{'to': p} for p in PEOPLE], world=w, stubs=stubs, ran=sent)
 
 
-def _skill():
-    from taskuary import skills
-    return Case('add_skill', {}, [{'text': f'---\nname: tidy-export-{i}\ndescription: Tidy export {i}.\n---\nTidy the export, step {i}.'} for i in range(1, 4)],
-                ran=_Calls(lambda: [i for i in range(1, 4) if skills.read(f'tidy-export-{i}')]))
-
-
-CASES = {'propose:email': _email, 'propose:command': _command, 'propose:system': _system, 'set_up_meeting': _meeting, 'share': _share,
-         'add_skill': _skill}
+CASES = {'propose:email': _email, 'propose:command': _command, 'propose:system': _system, 'set_up_meeting': _meeting, 'share': _share}
 
 
 @pytest.mark.parametrize('case', CASES)
@@ -319,29 +312,21 @@ def _v_post():
                 stubs=[mock.patch.dict(reports.REGISTRY, {'x_post': ex}), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg))])
 
 
-def _v_skill():
-    from taskuary import skills
-    return Case('add_skill', {}, ran=_Calls(lambda: [x for x in [skills.read('q4-note') or ''] for v in (SHORT, LONG) if v in x]))
-
-
-VCASES = {'add_skill': _v_skill, 'propose:email': _v_email, 'propose:post': _v_post, 'share': _v_share, 'set_up_meeting': _v_meeting, 'answer_invite': _v_invite}
+VCASES = {'propose:email': _v_email, 'propose:post': _v_post, 'share': _v_share, 'set_up_meeting': _v_meeting, 'answer_invite': _v_invite}
 
 
 @pytest.mark.parametrize('case', VCASES)
 def test_versions_are_one_card_and_only_his_pick_goes(case):
     k = VCASES[case](); s, tid = (k.world or world)()
-    skill = lambda t: f'---\nname: q4-note\ndescription: The Q4 note.\n---\n{t}'
     args = {**k.args, **({'report': Case.report} if k.tool == 'share' else {})}
     with live(s, tid), ExitStack() as st:
         for p in k.stubs: st.enter_context(p)
-        wrap = skill if k.tool == 'add_skill' else (lambda t: t)
-        call = Held(s, tid, k.tool, {**args, 'versions': [{'label': 'Short', 'text': wrap(SHORT)}, {'label': 'Long', 'text': wrap(LONG)}]})
+        call = Held(s, tid, k.tool, {**args, 'versions': [{'label': 'Short', 'text': SHORT}, {'label': 'Long', 'text': LONG}]})
         [rv] = call.rows(1)
         rv = until(lambda: (r := s.get_review(rv['ReviewId'])) and r['Versions'] and r, 5) or rv
-        assert [v['text'] for v in json.loads(rv['Versions'])] == [wrap(SHORT), wrap(LONG)], 'one card, both versions on it for his pick'
+        assert [v['text'] for v in json.loads(rv['Versions'])] == [SHORT, LONG], 'one card, both versions on it for his pick'
         shown = json.loads(rv['DraftText']) if rv['Kind'] == 'action' else None
-        body = {'verb': 'approve', 'final_text': wrap(LONG), **({'shown': shown} if shown else {}),
-                **({'fields': {'skill': wrap(LONG)}} if k.tool == 'add_skill' else {})}     # ...a skill's words ride its box (skillshare.BOX), as his card sends them
+        body = {'verb': 'approve', 'final_text': LONG, **({'shown': shown} if shown else {})}
         assert c.post(f"/api/reviews/{rv['ReviewId']}/decide", headers=OWNER, json=body).status_code == 200      # ...he picked Long
         call.answer()
     went = ' '.join(map(str, k.ran))

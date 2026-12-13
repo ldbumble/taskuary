@@ -808,7 +808,9 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   // browser says so (browserSplit.paneFolds): beside the chat while it browses or a step waits on him, folded after his line where its turn
   // starts with something else, his Show standing until his Hide, his Hide until a later turn browses
   const hidAt = useMemo(() => hidOf(taskId || sid), [taskId, sid, browser.kept]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const turnFold = !!runs && paneFolds({ runs, kept: browser.kept || "", hidAt, waits: need || yourTurn || held.length > 0 });
+  // ...a step waiting on him keeps it open where the server's fact has it on his screen: his Hide on that very step holds (browserview.pane -
+  // a step handed to him after his Hide reads shown again), so his press is never undone by the step it was pressed over
+  const turnFold = !!runs && paneFolds({ runs, kept: browser.kept || "", hidAt, waits: (need || yourTurn || held.length > 0) && browser.shown !== false });
   const hidden = hide ?? (!!browser.open && ((browser.shown === false && !(runs && browser.kept === "hidden")) || turnFold));
   // ...his Hide over (a later turn browsed): the server's fact said so too, once - what the agent is told of his screen is what it shows
   const over = !!runs && !!browser.open && browser.kept === "hidden" && !paneFolds({ runs, kept: "hidden", hidAt });

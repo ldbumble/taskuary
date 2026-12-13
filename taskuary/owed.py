@@ -9,23 +9,26 @@ an answer to everyone on it, and a promise lived as a line nothing acted on. Her
                      no-reply address opens nothing - the stored sender class)
           'promise'  his own sent words read once as a promise (sentjudge, the one reading of what he sent)
           'card'     a card's sent words read once as a promise as they left (asks.watch_reply) - the agent's "pending X", said to the person
-  CLOSES  'ask'      a message goes TO THAT PERSON after it (their address on it; a chat line with no addresses answers its own chat)
+  CLOSES  'ask'      evidence tied to THAT request (design rule 1, identity never a match - a reply to Erin on one task closed her ask on
+                     another): a message of his whose source is its message (a card's review, a quote, its In-Reply-To); naming none, on
+                     its own thread the one open ask of each person it went to (a chat line with no addresses: of its chat) - two open
+                     there is ambiguous, and stays open. A draft, an approval, a failed send or a line only inside Taskuary answers nobody
           a promise  the message that delivers it (sentjudge's `delivers`)
           any        his "Not owed" on the opening page
-  Closing a task closes none of its rows: the person is still owed.
+  His Mark done or close resolves the task's asks, as his no - never an answer that went; its promises are still owed (the owner, 2026-12-13).
 
 A row's due day is a check-back on the task it was made on (checkback.set_check - one on a closed task reopens it), never a task of its own.
 It feeds facts, never instructions: the lines of a task (memory.of_task, the one block every road hands its agent) and the opening page."""
-import json, re
+import json
 from datetime import datetime, timedelta
 from loguru import logger
 from .store import _now, task_ref
 
 ASKING = ('task', 'reply_only')          # triage's intents that want something of him (assistant.ASKING reads this)
 KINDS = ('ask', 'promise', 'card')
-MIGRATED = 'owed_ledger_v1'               # the setting that says the open asks, the open promises and the old promise lines were read in once
-DAYS = 30                                 # how far back the one read-in looks
-_ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
+DAYS = 30                                 # the window the scores read
+INSIDE = ('own', 'report', 'assistant')   # Taskuary's own voices: a line of theirs neither asks him nor answers anyone
+HIS = ('owner', 'web')                    # the actors of his own press: his Mark done or close resolves the task's asks
 
 
 def _table(store):
@@ -49,6 +52,11 @@ def _addrs(m: dict) -> list:
     r = r if isinstance(r, dict) else {'to': r if isinstance(r, list) else []}
     return [a for a in dict.fromkeys(str(x.get('email') if isinstance(x, dict) else x).strip().lower() for k in ('to', 'cc') for x in r.get(k) or []) if '@' in a]
 def own(m: dict) -> bool: return m.get('Status') == 'context' or m.get('Direction') == 'out' or m.get('Channel') == 'own'
+def inside(m: dict) -> bool: return str(m.get('Channel') or '') in INSIDE
+def _meta(m: dict) -> dict:
+    try: d = json.loads((m or {}).get('MailMetaJson') or '{}')
+    except (TypeError, ValueError): d = {}
+    return d if isinstance(d, dict) else {}
 
 
 def _open(store, kind, who, name, what, ref, tid=None, mid=None, thread=None, since=None, due=None) -> int | None:
@@ -72,16 +80,52 @@ def _close(store, where: str, args: tuple, by: str, at=None) -> int:
     return n
 
 
-def _answered(store, who: str, thread, since) -> str | None:
-    "The ref of a message of his that went to `who` after `since` (by address; a chat line by its chat) - None when nothing went."
-    q = ("SELECT MessageId, RecipientsJson, ConversationId FROM message WHERE (Status='context' OR IFNULL(Direction,'')='out') "
-         "AND IFNULL(Channel,'')<>'own' AND SentAt>=? AND (lower(IFNULL(RecipientsJson,'')) LIKE ? OR ConversationId=?) ORDER BY SentAt LIMIT 50")
-    for m in store._rows(q, (_ts(since), f'%{who}%', thread or '')):
-        to = _addrs(m)
-        if (who in to) or (not to and thread and m.get('ConversationId') == thread): return f"m{m['MessageId']}"
-    from . import ledger
-    hit = next((r for r in ledger.rows(store, kind='sent', since=_ts(since), limit=200) if who in (r.get('detail') or {}).get('to', []) + (r.get('detail') or {}).get('cc', [])), None)
-    return hit and hit['Ref']
+def _source(store, m: dict) -> int | None:
+    "The message `m` answers, by what it names itself: its card's (the review it was sent from), its quote's, its In-Reply-To's - None for none."
+    meta, rt = _meta(m), _meta(m).get('reply_to')
+    if str(meta.get('review') or '').isdigit():                       # ...a card's own send (channels.record_sent): the mail its card answers
+        return (store._one('SELECT COALESCE(AnswersMid, MessageId) Mid FROM review WHERE ReviewId=?', (int(meta['review']),)) or {}).get('Mid')
+    if isinstance(rt, dict) and rt.get('ext') and (x := store.message_by_external(rt['ext'])): return x['MessageId']
+    if not (ref := next(reversed(meta.get('refs') or []), None)): return None
+    from .store import meta_expr
+    return (store._one(f"SELECT MessageId FROM message WHERE {meta_expr('mid')}=? OR ExternalId=? ORDER BY MessageId DESC LIMIT 1", (ref, ref)) or {}).get('MessageId')
+
+
+def _answers(store, m: dict, ref: str = None) -> list:
+    """The open asks his message `m` answers: the ask whose message is its source; naming none that is an ask, on its own thread the ONE open
+    ask of each person it went to (an addressless chat line: the one of its chat) - two there is ambiguous, and both stay open. `ref`: asks
+    already closed by `m` count in that, as they stood when it landed (an ask read in after its answer)."""
+    _table(store)
+    to, at, cid, src = _addrs(m), _ts(m.get('SentAt')) or _now(), m.get('ConversationId'), _source(store, m)
+    def fit(r): return r['Since'] <= at and (not to or r['Who'] in to)
+    if src and (named := store._rows("SELECT * FROM owed WHERE OpenedBy='ask' AND Mid=?", (int(src),))): return [r for r in named if not r['ClosedAt'] and fit(r)]
+    by = {}
+    for r in store._rows("SELECT * FROM owed WHERE OpenedBy='ask' AND Thread=? AND (ClosedAt IS NULL OR ClosedBy=?)", (cid, ref)) if cid else []:
+        if fit(r): by.setdefault(r['Who'] if to else '', []).append(r)
+    return [g[0] for g in by.values() if len(g) == 1 and not g[0]['ClosedAt']]
+
+
+def _answered(store, oid: int, r: dict) -> str | None:
+    "The ref of a message of his, stored before ask `oid` was read in, that answers it (_answers) - None when none does."
+    hdr = _meta(store.get_message(r['Mid']) or {}).get('mid')
+    for x in store._rows("SELECT * FROM message WHERE (Status='context' OR IFNULL(Direction,'')='out') AND SentAt>=? AND (ConversationId=? OR MailMetaJson LIKE ?) "
+                         "ORDER BY SentAt LIMIT 50", (r['Since'], r.get('Thread'), f'%{hdr}%' if hdr else None)):
+        if not inside(x) and any(a['OwedId'] == oid for a in _answers(store, x, f"m{x['MessageId']}")): return f"m{x['MessageId']}"
+    return None
+
+
+def _settle(store) -> None:
+    """HIS MARK DONE OR CLOSE RESOLVES THE TASK'S ASKS (the owner, 2026-12-13), read off the close's own record (outcomes 'task.closed', his
+    press) once for each ask asked before it: put down as his no, never counted as an answer that went. An agent's close is not his."""
+    _table(store)
+    on = f"x.Kind='task.closed' AND x.TargetKind='task' AND x.TargetId={_live('owed')} AND x.Actor IN ({','.join('?' * len(HIS))}) AND x.At>=owed.Since"
+    try:
+        with store.lock:
+            n = store.cx.execute(f"UPDATE owed SET ClosedBy='owner', ClosedAt=(SELECT MIN(x.At) FROM outcome x WHERE {on}) WHERE ClosedAt IS NULL "
+                                 f"AND OpenedBy='ask' AND EXISTS (SELECT 1 FROM outcome x WHERE {on})", (*HIS, *HIS)).rowcount
+            store.cx.commit()
+    except Exception as e: logger.debug(f'owed: closes not read - {e}'); return
+    if n: store._poke('owed-changed')
 
 
 # ── the roads in: each called by the one act that makes it so ─────────────────────────────────────────────────────────────────────────────
@@ -89,43 +133,46 @@ def asked(store, mid, tid=None, verdict=None) -> int | None:
     """A message triage just judged (store.add_route): a PERSON's ask of him opens a row - its stored class, triage's intent, and triage's
     own word that it waits on him (asks_owner). Never the owner's own mail. One already answered (read in late) opens closed."""
     v, m = verdict if isinstance(verdict, dict) else {}, store.get_message(mid) or {}
-    if not m or own(m) or v.get('intent') not in ASKING or v.get('asks_owner') is False: return None
+    if not m or own(m) or inside(m) or v.get('intent') not in ASKING or v.get('asks_owner') is False: return None
     from .categories import automated
     if automated({**m, 'SenderClass': v.get('sender_class') or m.get('SenderClass')}): return None
     who = str(m.get('FromEmail') or m.get('FromName') or '').strip().lower()
     if not who: return None
     oid = _open(store, 'ask', who, m.get('FromName') or m.get('FromEmail'), v.get('title') or m.get('Subject') or '', f'm{mid}', tid or m.get('TaskId'),
                 int(mid), m.get('ConversationId'), m.get('SentAt'), str(v.get('due') or '')[:10] or None)      # ...by the day triage read in it
-    if oid and (by := _answered(store, who, m.get('ConversationId'), m.get('SentAt'))): _close(store, 'OwedId=?', (oid,), by)
+    if oid and (by := _answered(store, oid, get(store, oid))): _close(store, 'OwedId=?', (oid,), by)
     elif oid: store._poke('owed-changed')
     return oid
 
 
 def went(store, m: dict, mid=None) -> int:
-    """A message of his landed (store.add_message - his Sent read back, or a reply sent from here): every ask of the people it went to,
-    asked before it, is answered. A chat line with no addresses answers its own chat."""
-    if not own(m) or m.get('Channel') == 'own': return 0
-    to, at, cid = _addrs(m), _ts(m.get('SentAt')) or _now(), m.get('ConversationId')
-    by = f'm{mid}' if mid else 'sent'
-    if to: return _close(store, f"OpenedBy='ask' AND Since<=? AND Who IN ({','.join('?' * len(to))})", (at, *to), by, at)
-    return _close(store, "OpenedBy='ask' AND Since<=? AND Thread=?", (at, cid), by, at) if cid else 0
+    """A message of his landed (store.add_message - his Sent read back, or a reply sent from here): the asks it answers are answered (_answers).
+    A line only inside Taskuary answers nobody."""
+    if not own(m) or inside(m) or not (ids := [r['OwedId'] for r in _answers(store, m)]): return 0
+    return _close(store, f"OwedId IN ({','.join('?' * len(ids))})", tuple(ids), f'm{mid}' if mid else 'sent', _ts(m.get('SentAt')) or _now())
 
 
 def sent_to(store, to, at, ref) -> int:
-    "A card's send whose receipt came back (ledger.sent): the people it reached are answered, before its copy is read back from Sent."
-    to = [str(a).strip().lower() for a in to or [] if '@' in str(a)]
-    return _close(store, f"OpenedBy='ask' AND Since<=? AND Who IN ({','.join('?' * len(to))})", (_ts(at) or _now(), *to), ref, at) if to else 0
+    """A card's send whose receipt came back (ledger.sent, `ref` 'rv<id>'): of the people it reached, the ask of the mail its card answers
+    (_answers) - before its copy is read back from Sent. A send that names no card answers nobody."""
+    to, rid = [str(a).strip().lower() for a in to or [] if '@' in str(a)], str(ref or '')[2:]
+    if not to or not str(ref or '').startswith('rv') or not rid.isdigit(): return 0
+    src = store._one('SELECT m.ConversationId FROM review rv JOIN message m ON m.MessageId=COALESCE(rv.AnswersMid, rv.MessageId) WHERE rv.ReviewId=?', (int(rid),)) or {}
+    m = {'RecipientsJson': json.dumps({'to': to}), 'SentAt': at, 'ConversationId': src.get('ConversationId'), 'MailMetaJson': json.dumps({'review': int(rid)})}
+    if not (ids := [r['OwedId'] for r in _answers(store, m)]): return 0
+    return _close(store, f"OwedId IN ({','.join('?' * len(ids))})", tuple(ids), ref, at)
 
 
 def promised(store, kind, who, name, what, ref, tid=None, mid=None, thread=None, since=None, due=None) -> int | None:
     """His promise to someone (`kind` 'promise': his own sent words; 'card': a card's words as they went), read once. Kept ON THE TASK IT WAS
     MADE ON - never a task of its own (the owner, 2026-12-12: "Instead of a promise being a new task, it should open the task the promise was
     on"): its due day is a check-back on that task, which wakes its agent there - one closed since comes back for it (checkback.due)."""
-    who, at = str(who or '').strip().lower(), _ts(since) or _now()
-    # ...THE SAME WORDS READ TWICE ARE ONE PROMISE: a card's reply is read as it leaves, then its copy comes back from Sent and is read again
+    who = str(who or '').strip().lower()
+    # ...THE SAME WORDS READ TWICE ARE ONE PROMISE: a card's reply is read as it leaves, then its copy comes back from Sent and is read again -
+    # known by the card it was sent from (channels.record_sent), never by the person and the day: another letter to them is another promise
     _table(store)
-    if kind == 'promise' and tid and (card := store._one("SELECT OwedId, Mid FROM owed WHERE OpenedBy='card' AND TaskId=? AND Who=? AND Since>=? AND Since<=?",
-                                                         (int(tid), who, _ts(datetime.fromisoformat(at) - timedelta(days=1)), at))):
+    rv = _meta(store.get_message(mid) or {}).get('review') if kind == 'promise' and mid else None
+    if rv and (card := store._one("SELECT OwedId, Mid FROM owed WHERE OpenedBy='card' AND Ref=?", (f'rv{rv}',))):
         # ...its copy is that row's message from now on: a later mail the reading says delivers it closes it (delivered)
         if mid and not card.get('Mid'): store._exec('UPDATE owed SET Mid=? WHERE OwedId=?', (int(mid), card['OwedId']))
         return None
@@ -171,12 +218,13 @@ def not_owed(store, oid, actor: str = 'owner') -> dict:
 
 
 # ── the roads out: the same line wherever it is read ──────────────────────────────────────────────────────────────────────────────────
-_LIVE = 'COALESCE((SELECT m.TaskId FROM message m WHERE m.MessageId=o.Mid AND m.TaskId IS NOT NULL), o.TaskId)'
+def _live(o: str = 'o') -> str: return f'COALESCE((SELECT m.TaskId FROM message m WHERE m.MessageId={o}.Mid AND m.TaskId IS NOT NULL), {o}.TaskId)'
+_LIVE = _live()
 
 
 def rows(store, tid=None, open_: bool = True, since=None, kind=None) -> list:
     "The rows, oldest first, each on the task its message is on NOW (a message moved to another task takes its row with it)."
-    _table(store)
+    _settle(store)
     w, a = [], []
     if open_: w.append('o.ClosedAt IS NULL')
     if tid is not None: w.append(f'{_LIVE}=?'); a.append(int(tid))
@@ -186,13 +234,13 @@ def rows(store, tid=None, open_: bool = True, since=None, kind=None) -> list:
 
 
 def get(store, oid) -> dict | None:
-    _table(store)
+    _settle(store)
     return store._one(f'SELECT o.*, {_LIVE} AS Task FROM owed o WHERE o.OwedId=?', (int(oid),))
 
 
 def waits(store, mid) -> bool:
     "Is the person who wrote message `mid` still owed an answer to it?"
-    _table(store)
+    _settle(store)
     return bool(store._one("SELECT 1 FROM owed WHERE OpenedBy='ask' AND Mid=? AND ClosedAt IS NULL", (int(mid),)))
 
 
@@ -231,31 +279,9 @@ def opening(store, now: datetime = None) -> list:
     return out
 
 
-# ── read in once ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def migrate(store) -> int:
-    """The asks and promises open in the last DAYS, and the promise lines LEARNED.md's old bookkeeping kept (learned_line, reader 'promises' -
-    lines nothing acted on since the memory moved to its three stores on 2026-11-23), read into the ledger once. Idempotent. -> rows opened."""
-    if store.get_setting(MIGRATED): return 0
-    _table(store)
-    since, n = (datetime.now() - timedelta(days=DAYS)).strftime('%Y-%m-%d %H:%M:%S'), 0
-    try:
-        for r in store._rows("SELECT r.MessageId, r.TaskId, r.VerdictJson FROM route r JOIN message m ON m.MessageId=r.MessageId WHERE r.VerdictJson IS NOT NULL "
-                             "AND m.SentAt>=? AND r.RouteId=(SELECT MAX(x.RouteId) FROM route x WHERE x.MessageId=r.MessageId AND x.VerdictJson IS NOT NULL)", (since,)):
-            try: v = json.loads(r['VerdictJson'])
-            except (TypeError, ValueError): continue
-            n += bool(asked(store, r['MessageId'], r.get('TaskId'), v))
-        for p in store.open_promises(since):
-            v = store.sent_verdict(p['MessageId'])
-            store.put_sent_verdict(p['MessageId'], p.get('ConversationId'), v.get('AsksThem'), 1, v.get('What'), v.get('Due'), v.get('JudgedBy')); n += 1
-        if store._one("SELECT name FROM sqlite_master WHERE type='table' AND name='learned_line'"):
-            for l in store._rows("SELECT Key, Text, OwnerText, UpdatedAt FROM learned_line WHERE Reader='promises' "
-                                 "AND IFNULL(Status,'') NOT IN ('wrong','forgotten','closed','retired','replaced','dropped')"):
-                text = ' '.join(str(l.get('OwnerText') or l.get('Text') or '').split())
-                if text: n += bool(_open(store, 'promise', next(iter(_ADDR.findall(text)), '').lower(), '', text, f"lrn:{l['Key']}", since=l.get('UpdatedAt')))
-        store._exec("DELETE FROM ledger WHERE Kind='promise'") if store._one("SELECT name FROM sqlite_master WHERE type='table' AND name='ledger'") else None
-        store.set_setting(MIGRATED, _now(), 'migrate')         # ...the ledger's promise rows were these promises' copies: what is owed lives here
-    except Exception as e: logger.warning(f'owed: the ledger was not read in yet - {e}')
-    return n
+    "Nothing of the past is read in (the owner, 2026-12-13): what is owed starts from what arrives. -> 0, for the start that calls it."
+    return 0
 
 
 # ── the scores: plain queries on the ledger (evals) ───────────────────────────────────────────────────────────────────────────────────

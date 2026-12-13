@@ -78,12 +78,10 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
           <AttachChip key={f.name} name={f.name} note={sizeText(f.size)} title={`Open ${f.name}`} onClick={() => setViewing(asViewed(reviewId, f))}
             onRemove={disabled || busy === f.name ? null : () => drop(f.name)} data-tq-reply-file={f.name} />
         ))}</AttachRow>}
-        {/* ...once it went with none, that room says so - held blank, it read as a gap in the card (the design judge, 2026-12-11) */}
-        {/* ...and once it went, the room its Attach stood in kept, unseen: the card is the height it was (a ticket's stub, docs/card-design-d) */}
-        {over ? (!files.length && mail ? <Typography data-tq-no-files="" sx={{ fontSize: 12, color: FAINT }}>No files attached</Typography>
-          : mail ? <Button size="small" aria-hidden="true" tabIndex={-1} disabled data-tq-attach-room="" startIcon={<AttachFileIcon sx={{ fontSize: 14 }} />} sx={{ visibility: "hidden", textTransform: "none", fontSize: 11.5 }}>
-            {"\u00a0"}</Button> : null) : mail ? (
-          <Button size="small" onClick={() => pick.current?.click()} disabled={disabled || busy === "adding"}
+        {/* ...ONCE IT WENT ITS ATTACH KEEPS ITS ROOM, UNSEEN (the owner, 2026-12-12: reply-sent "grew a 'No files attached' line"; "don't have extra
+            buttons after"): no line put in its place, no press left standing - and the card its size */}
+        {over && files.length ? null : mail ? (
+          <Button size="small" onClick={() => pick.current?.click()} disabled={disabled || over || busy === "adding"} {...(over ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}
             startIcon={busy === "adding" ? <CircularProgress size={11} /> : <AttachFileIcon sx={{ fontSize: 14 }} />}
             sx={{ color: DIM, textTransform: "none", fontSize: 11.5 }}>
             {busy === "adding" ? "Attaching…" : label("attach", files.length ? "more" : null)}

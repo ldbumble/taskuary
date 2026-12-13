@@ -234,18 +234,20 @@ test("a sent email keeps its files and no Attach", async () => {
 
 // THE WALK, 2026-12-07: once his box held no height, a sent email drew 4 px shorter twice over - its To row lost Change and Cc/Bcc, its files'
 // row lost Attach. Every option it had stays, greyed; the files' row stands as tall as its Attach was
-test("a sent email keeps Change, Cc and Bcc greyed, and its files' row the height its Attach gave it", async () => {
+// ...AND ONCE IT WENT NO PRESS STANDS ON IT (the owner, 2026-12-12: "don't have extra buttons after"): Change, Add another, Cc and Bcc keep their
+// room unseen - the card its size, nothing a stop for Tab or a screen reader - and its files' row the height its Attach gave it
+test("a sent email keeps Change, Cc and Bcc's room unseen, and its files' row the height its Attach gave it", async () => {
   const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
-  // ...its Cc row the same row it waited in, its Add greyed - never redrawn as a line of words
-  // ...(docs/card-design-d: on the ticket's stub, its label over its people, its Add at the label's end)
+  // ...its Cc row the same row it waited in, its Add kept unseen once it went (card-design-2: "don't have extra buttons after") - never redrawn as a
+  // line of words; on the ticket's stub, its label over its people, its Add at the label's end (docs/card-design-d)
   const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>Cc<\/span>[\s\S]*?>(Add)</)?.[1];
   const ccWent = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(cc) }));
   assert.equal(ccOf(card(reply({ Deliver: JSON.stringify(cc) }))), "Add"); assert.equal(ccOf(ccWent), "Add");
-  assert.match(ccWent, /aria-disabled="true"[^>]*>Add</);
+  assert.match(ccWent, /aria-hidden="true"[^>]*data-tq-cc-add=""[^>]*>Add</);
   for (const a of ["data-tq-to-change", "data-tq-add-bcc"]) assert.match(ccWent, new RegExp(`${a}="[^"]*"`), a);
-  for (const a of ["data-tq-to-change", "data-tq-add-cc", "data-tq-add-bcc"]) assert.match(went, new RegExp(`<(p|span)[^>]*aria-disabled="true"[^>]*${a}="[^"]*"|<(p|span)[^>]*${a}="[^"]*"[^>]*aria-disabled="true"`), a);
-  assert.doesNotMatch(went, /data-tq-(to-change|add-cc|add-bcc)="[^"]*"[^>]*tabindex="0"/, "greyed: not a stop for Tab");
+  for (const a of ["data-tq-to-change", "data-tq-add-cc", "data-tq-add-bcc"]) assert.match(went, new RegExp(`<(p|span)[^>]*aria-hidden="true"[^>]*${a}="[^"]*"|<(p|span)[^>]*${a}="[^"]*"[^>]*aria-hidden="true"`), a);
+  assert.doesNotMatch(went, /data-tq-(to-change|add-cc|add-bcc)="[^"]*"[^>]*tabindex="0"/, "not a stop for Tab");
   const tall = [...went.matchAll(/\.(css-[\w-]+)\{[^}]*min-height:28px/g)].map((m) => m[1]), files = went.slice(went.indexOf("data-tq-reply-files"));
   assert.ok(tall.some((c) => files.includes(`${c}"`)), "the files' row holds the Attach's height");
 });

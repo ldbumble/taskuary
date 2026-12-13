@@ -42,6 +42,8 @@ test("a reply's files row stands as tall waiting with its Attach in the action r
   const waits = draw({ toRow: true }), went = draw({ over: true, disabled: true });
   assert.ok(tall(waits) && tall(went), "the files row is reserved in both states");
   assert.match(waits, /Attach/, "the waiting card draws its own Attach, as it draws its Send");
-  assert.doesNotMatch(went, /Attach/, "a sent email adds nothing");
+  // ...once it went its Attach keeps its room unseen: no press, no line put in its place (the owner, 2026-12-12: "don't have extra buttons after")
+  assert.match(went, /aria-hidden="true" style="visibility:hidden"[^>]*>[\s\S]*Attach a file<\/button>/, "kept unseen, never a press");
+  assert.doesNotMatch(went, /No files attached/, "a sent email adds nothing");
 });
 

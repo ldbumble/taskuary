@@ -526,8 +526,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const linkSx = { ...FOCUS_RING, fontSize: 12, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } };
   const editing = !(busy || delivery.frozen || shut);
   // ...KEPT, GREYED, ONCE IT WENT (a settled card keeps every option it had): taken away, its To row stood 4 px shorter and the card moved
-  const ccLink = (open, attr, name) => <Typography {...(editing ? pressable(open) : { "aria-disabled": "true" })} {...{ [attr]: "" }}
-    sx={editing ? linkSx : { ...linkSx, color: FAINT, cursor: "default", "&:hover": {} }}>{name}</Typography>;
+  // ...and once it cannot change, kept unseen where it stood (the owner, 2026-12-12: "don't have extra buttons after"): its line does not move
+  const ccLink = (open, attr, name) => <Typography {...(editing ? pressable(open) : { "aria-hidden": "true" })} {...{ [attr]: "" }}
+    sx={editing ? linkSx : { ...linkSx, visibility: "hidden" }}>{name}</Typography>;
   const ccLinks = isEmail && !proposal && !isCal && (!ccNow.length && !ccOpen || !bccNow.length && !bccOpen) &&
     <Box sx={{ display: "flex", gap: 1.25, ml: "auto", flexShrink: 0 }}>
       {!ccNow.length && !ccOpen && ccLink(() => setCcOpen(true), "data-tq-add-cc", "Cc")}

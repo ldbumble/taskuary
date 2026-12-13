@@ -1427,6 +1427,9 @@ export const ContactPicker = ({ value, onChange, onPick, placeholder = "name or 
 // on a line): after its "@" and before each dot of its domain - mid-word only where even its domain is wider than the card
 const breakable = (s) => String(s).split(/(@[^\s,>]*)/).map((p, i) => (p.startsWith("@")
   ? <React.Fragment key={i}>@<wbr />{p.slice(1).split(".").map((d, j) => <React.Fragment key={j}>{j ? <><wbr />.</> : null}{d}</React.Fragment>)}</React.Fragment> : p));
+// ...the addresses a To line holds, one each: split at the commas between them - a comma inside a name ("Blake, Erin <erin@…>") stays its name's
+export const addressLines = (to) => String(to || "").split(",").reduce((out, p) => { const last = out[out.length - 1];
+  if (last != null && !last.includes("@")) out[out.length - 1] = `${last},${p}`; else out.push(p); return out; }, []).map((x) => x.trim()).filter(Boolean);
 // ...ONE PERSON A LINE (docs/card-design-d: a ticket's stub): "Name <address>" read as its name over its address - an address alone named as
 // the address book names it - every one whole, never cut. `tail`: a press beside the person (Remove)
 export const personsOf = (to, book = []) => String(to || "").split(/,(?![^<]*>)/).map((s) => s.trim()).filter(Boolean).map((s) => {
@@ -1441,7 +1444,7 @@ const atBreak = (a) => String(a).split(/(?<=@)/).map((x, i) => <React.Fragment k
 // ...a stub's label over its value, and the small presses of its row at the label's far end (Change, Add, Cc)
 export const StubLabel = ({ children, end = null }) => <Box className="tq-tk-label-row"><span className="tq-tk-label">{children}</span>{end}</Box>;
 const STUB_LINK = (disabled) => ({ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", display: "inline-block",
-  ...(disabled ? { color: FAINT, cursor: "default" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) });
+  ...(disabled ? { visibility: "hidden" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) });   // ...once it went, kept unseen in place: no press left standing
 export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked = false, trail = null }) => {
   const [open, setOpen] = useState(needs && !disabled);
   useEffect(() => { if (needs && !disabled) setOpen(true); }, [needs, disabled]);
@@ -1459,7 +1462,7 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked =
   if (stacked) return (
     <Box data-tq-to-line="" className="tq-tk-fact">
       <StubLabel end={<Box sx={{ display: "flex", gap: 1, alignItems: "baseline" }}>{trail}{!needs && !open && <Typography component="span"
-        {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change sx={STUB_LINK(disabled)}>Change</Typography>}</Box>}>To</StubLabel>
+        {...(disabled ? { "aria-hidden": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change sx={STUB_LINK(disabled)}>Change</Typography>}</Box>}>To</StubLabel>
       {open ? <ContactPicker people={people} value={text} onChange={setText} onPick={save} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(text); } if (e.key === "Escape") { setOpen(false); setErr(""); } }} />
         : needs ? <Typography {...(disabled ? {} : pressable(() => { setText(""); setOpen(true); }))} data-tq-to-change
@@ -1483,15 +1486,16 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked =
         <Typography {...(disabled ? {} : pressable(() => { setText(""); setOpen(true); }))} variant="body2" data-tq-to-change
           sx={{ ...FOCUS_RING, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
       ) : (
-        // ...THE ADDRESSES AND THEIR CHANGE ONE RUN OF WORDS in the value's column: Change follows the last address where it ends, never pushed to the
-        // card's far edge by an address that wrapped (the design judge, 2026-12-12)
-        <Box sx={{ minWidth: 0, flex: "0 1 auto" }}>
-          <Typography variant="body2" component="span" sx={{ color: disabled ? DIM : INK, fontWeight: 600, overflowWrap: "anywhere", mr: 0.75 }}>{to ? breakable(to) : "nobody yet"}</Typography>
-          {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21). Greyed, never
-              taken away, once it cannot change (a settled card keeps every option): taken away, the row's line moved and the card with it */}
-          <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change
-            sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, flexShrink: 0, whiteSpace: "nowrap", ...(disabled ? { color: FAINT, cursor: "default" }
-              : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }), display: "inline-block" }}>Change</Typography>
+        // ...ONE ADDRESS A LINE, STACKED UNDER ITS LABEL (the owner, 2026-12-12: "email addresses list are still horizontal and not vertical no?"):
+        // each whole on its own line, as a mail client lists them; Change follows the last. Once it went Change keeps its room, unseen - a settled
+        // card shows no press (the owner, 2026-12-12: "don't have extra buttons after"), and its lines do not move
+        <Box data-tq-to-list="" sx={{ minWidth: 0, flex: "0 1 auto" }}>
+          {(to ? addressLines(to) : ["nobody yet"]).map((a, i, all) => <Box key={`${i}:${a}`} data-tq-address="" sx={{ minWidth: 0, lineHeight: 1.5 }}>
+            <Typography variant="body2" component="span" sx={{ color: disabled ? DIM : INK, fontWeight: 600, overflowWrap: "anywhere", mr: 0.75 }}>{breakable(a)}</Typography>
+            {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21) */}
+            {i === all.length - 1 && <Typography {...(disabled ? { "aria-hidden": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change
+              sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, flexShrink: 0, whiteSpace: "nowrap", ...(disabled ? { visibility: "hidden" }
+                : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }), display: "inline-block" }}>Change</Typography>}</Box>)}
         </Box>
       )}
       {!!err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
@@ -1521,7 +1525,7 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
   // ...IN A TICKET'S STUB: one person a line, each its own Remove beside it, Add at the label's end
   if (stacked) return (
     <Box data-tq-cc-row={name} className="tq-tk-fact">
-      <StubLabel end={!open && <Typography component="span" {...(disabled ? { "aria-disabled": "true" } : pressable(() => setOpen(true)))} sx={STUB_LINK(disabled)}>
+      <StubLabel end={!open && <Typography component="span" {...(disabled ? { "aria-hidden": "true" } : pressable(() => setOpen(true)))} data-tq-cc-add="" sx={STUB_LINK(disabled)}>
         {(cc || []).length ? "Add" : `Add ${name}`}</Typography>}>{name}</StubLabel>
       {personsOf((cc || []).join(", "), people).map((p) => <Person key={p.addr} p={p} dim={disabled} tail={disabled ? null : <Box component="button" type="button" aria-label={`Remove ${p.addr} from ${name}`}
         onClick={() => drop(p.addr)} sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, ml: 0.75, fontFamily: "inherit",
@@ -1535,27 +1539,29 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
     // to the card's left edge, under the label)
     <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.8, mb: 0.75, minWidth: 0 }}>
       <Typography className="tq-head-col" sx={{ ...label, flexShrink: 0 }}>{name}</Typography>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, flexWrap: "wrap", flex: 1, minWidth: 0 }}>
-      {(cc || []).map((a) => (
-        <Box key={a} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, px: 0.8, py: 0.15,
-          borderRadius: 99, bgcolor: "var(--tq-inset, #eef1ec)", border: "1px solid var(--tq-border, #d9e0d6)" }}>
-          <Typography sx={{ fontSize: 11.5, color: INK }}>{a}</Typography>
-          <Box component="button" type="button" aria-label={`Remove ${a} from ${name}`} disabled={disabled}
+      {/* ...ONE ADDRESS A LINE (the owner, 2026-12-12: "email addresses list are still horizontal and not vertical no?"), its remove beside it while
+          it can change - kept unseen once it went, so nothing moves - and Add another on the line under them */}
+      <Box data-tq-cc-list="" sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.25, flex: 1, minWidth: 0 }}>
+      {/* ...Add another follows the last address on its line, as Change follows To's: once it went it keeps that room unseen - no line of its own
+          left blank under the addresses */}
+      {(() => { const addLink = !(open && !disabled) && <Typography {...(disabled ? { "aria-hidden": "true" } : pressable(() => setOpen(true)))} data-tq-cc-add="" component="span"
+          sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0,
+            ...(disabled ? { visibility: "hidden" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>
+          {(cc || []).length ? "Add another" : `Add ${name}`}</Typography>;
+        return <>{(cc || []).map((a, i, all) => (
+        <Box key={a} data-tq-address="" sx={{ display: "inline-flex", alignItems: "baseline", flexWrap: "wrap", columnGap: 0.75, minWidth: 0, maxWidth: "100%" }}>
+          <Typography variant="body2" component="span" sx={{ color: disabled ? DIM : INK, overflowWrap: "anywhere", minWidth: 0 }}>{breakable(a)}</Typography>
+          <Box component="button" type="button" aria-label={`Remove ${a} from ${name}`} disabled={disabled} {...(disabled ? { "aria-hidden": "true", tabIndex: -1 } : {})}
             onClick={() => { const left = (cc || []).filter((x) => x !== a); setCc(left); if (!left.length && !open) onClose?.(); }}
-            sx={{ cursor: "pointer", color: FAINT, fontSize: 12, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, fontFamily: "inherit", "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>
-        </Box>
-      ))}
-      {open && !disabled ? (
-        <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus
+            sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, fontFamily: "inherit", flexShrink: 0,
+              ...(disabled ? { visibility: "hidden" } : {}), "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>
+          {i === all.length - 1 && addLink}
+        </Box>))}
+        {!(cc || []).length && addLink}</>; })()}
+      {open && !disabled && <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus
           placeholder="name or email address" sx={{ width: 260 }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); }
-                              if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />
-      ) : (
-        <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => setOpen(true)))} sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600,
-          ...(disabled ? { color: FAINT, cursor: "default" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>
-          {(cc || []).length ? "Add another" : `Add ${name}`}
-        </Typography>
-      )}
+                              if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />}
       {!!err && open && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
       </Box>
     </Box>

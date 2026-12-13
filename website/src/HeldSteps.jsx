@@ -14,7 +14,7 @@ import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import { FoldPress, Result, ReviewCard, stampFor, Ticket } from "./Artifact.jsx";
+import { FoldPress, Result, ReviewCard, stampFor, Ticket, WORKING } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
@@ -59,9 +59,10 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
         {live ? <>
           {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}
           <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}
-            startIcon={running ? <CircularProgress size={12} color="inherit" /> : null}>
+            sx={running ? { "&.Mui-disabled": WORKING } : undefined} startIcon={running ? <CircularProgress size={11} color="inherit" /> : null}>
             {running ? "Running…" : btn("approve", "action")}</Button>
-          <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" onClick={() => go("reject")}>Dismiss</Button>
+          {/* ...while Approve runs it is the row: Dismiss steps out of it, unseen in its place (card-design-2), so nothing moves */}
+          <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" onClick={() => go("reject")} {...(running ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}>Dismiss</Button>
         </> : <>
           {/* ...what came of it where the other button stood, and Approve itself its result */}
           <Typography data-tq-act-done="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={c.said || undefined}>{says ? "" : c.said}

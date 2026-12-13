@@ -527,6 +527,8 @@ def _ask(store, tid, sid, site, rid, text, watch):
     "The owner's step on the page: the ask in the task, and the page watched for what he sends there (watch) - sign-in and sign-up alike."
     from . import workerstate as ws
     ws.record(store, tid, sid, 'input_needed', request_id=rid, text=text, choices=None, source='api')
+    from . import browsergate
+    browsergate.on_tab(store, tid, sid, rid, text, site)
     if watch: threading.Thread(target=watch, args=(store, tid, sid, site, rid), daemon=True, name=f'signin-watch-{tid}').start()
 
 
@@ -630,9 +632,11 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
         # ...AND THE TASK IS AT WORK WHILE IT IS TYPED, as it is from a mail's hand-over to its pass (turnend.start - the one mark): the agent's
         # turn had ended and nothing of its own ran, so for those seconds the header read "agent done" with Mark done lit (2026-11-14)
         from . import general, turnend
+        over = threading.Event()             # ...set once the fill has ended, gone in or handed to him (browserview.hand_over waits for it)
         def typed(*a):
             try: _auto(*a)
             finally:
+                over.set()
                 # ...UNTIL IT HAS HANDED ON (watched on the real CLI, 2026-11-15): the agent is told "signed in" and its turn begins a beat
                 # later - for those 2-3 s the task read "agent waiting on you" over a turn with no words, the rail "Finished ...; nothing
                 # since". Held until that turn is at work or the sign-in is the owner's to do (its ask is up), never past HANDED_ON seconds
@@ -647,7 +651,7 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
                 turnend.unstart(store, tid, handed=True)
         turnend.start(store, tid, handed=True)
         threading.Thread(target=typed, args=(store, tid, sid, site, rid, fill or type_in, ask, origin), daemon=True, name=f'signin-{tid}').start()
-        return {'site': site, 'auto': True}
+        return {'site': site, 'auto': True, 'typed': over}
     ask()
     if row:
         store.add_comment(tid, 'taskuary', 'agent', f'{site} asked to sign in again within minutes of the saved sign-in - it may be out '

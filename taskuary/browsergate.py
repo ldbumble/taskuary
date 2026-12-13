@@ -471,7 +471,7 @@ def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     if not exe: raise RuntimeError('agent-browser is not installed')
     if (g := GONE.get()) is not None and g.is_set(): raise RuntimeError(f'{LATE} - its answer was already given')
     t0 = time.time()
-    _ = browserview.began(sid) if args and (args[0] not in LOOKS or args[0] in NAVS) else browserview.unstick(sid)
+    _ = browserview.began(sid) if args and _moves(args) else browserview.unstick(sid)
     try: rc, said = spawn.output([exe, '--session', browserview.session_name(sid), *args], wait,
                                  **{**browserview._cli(sid), **({'cwd': cwd} if cwd and os.path.isdir(cwd) else {})})
     except subprocess.TimeoutExpired: raise RuntimeError(LATE + (f' - {browserview.STOPPED}' if browserview.unstick(sid, t0) else ''))
@@ -1045,6 +1045,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     if not todo or all(typing(a) for a in todo):
         VISITED[str(sid)].update(_site(d) for d in dests(cmd)); return {}
     pg, said, vs = page(sid), asked(store, tid), None
+    if (no := dismissed(store, tid, sid, pg)): return _deny(no)
     # ...and a post box's own send waits for his press on a post card (into_post)
     if (no := into_post(store, tid, todo, sid, pg)): return _deny(no)
     _saw(sid, todo, pg)
@@ -1259,6 +1260,16 @@ def did_of(output) -> str:
     return head + (f', and {len(ws) - 2} more' if len(ws) > 2 else '')
 
 
+def _moves(a: list) -> bool:
+    "Can agent-browser arguments `a` (past its options) move the page of the tab they work: an act or a navigation - never a look, nor `tab new`."
+    i = 0
+    while i < len(a) and str(a[i]).startswith('-'): i += 2 if a[i] in VALUED and '=' not in a[i] else 1
+    return i < len(a) and (str(a[i]).lower() not in LOOKS or str(a[i]).lower() in NAVS)
+def moves(cmd: str) -> bool:
+    "Can any agent-browser command of shell line `cmd` move the page of the tab it works (_moves)?"
+    return any(_moves(a) for argv in commands(cmd) or [] if (a := _head(argv)))
+
+
 def goes_to(cmd: str):
     "The address a command takes the tab it works to (open/goto/navigate, back, forward) - '' with none named - else None. Never a new tab's."
     for argv in commands(cmd) or []:
@@ -1296,6 +1307,27 @@ def owner_tabs(store, tid, sid: str) -> dict:
         if (h := hand(store, tid, rid)).get('at') and h['sid'] == str(sid) and _waits(store, int(tid), sid, rid):
             out.setdefault(str(h.get('tab') or ''), str(h.get('site') or 'its page'))
     return out
+
+
+# ...AND A TAB WHOSE STEP HE DISMISSED IS NO PLACE TO DO THAT STEP (docs/design/loop-truth.md, item 10: the owner dismissed the sign-in handed to
+# him, and its agent pressed Sign in on that very page - only the submit gate stopped it). Read by identity, never "the latest step": the step
+# card of THIS session's tab (pagestep.hand's tab), settled by his no, the tab still on that step's site, and no word of his since. A step
+# handed again on the tab, his line after the no, or the tab on another site is a fresh attempt, never blocked.
+def dismissed(store, tid, sid: str, pg: dict = None) -> str:
+    "Why an act on the tab session `sid` works now is refused - his Dismiss of the step handed on it, named - else ''."
+    from . import browserview, card, pagestep
+    from .conversation import ep
+    if not store or not tid or not (tab := browserview.active_tab(sid)): return ''
+    rows = [(r, h) for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND DraftText LIKE ? ORDER BY ReviewId DESC", (int(tid), f'%"{pagestep.ACT}"%'))
+            if (h := json.loads(r.get('Hand') or '{}')).get('tab') == tab and str(h.get('sid') or '') == str(sid)]
+    if not rows: return ''
+    r, h = rows[0]
+    if card.VERBS.get(r.get('Status')) != 'no' or r.get('DecidedBy') != 'owner': return ''
+    if (was := _site(h.get('url'))) and _site((pg or {}).get('url') or (_PAGES.get(str(sid)) or {}).get('url')) not in ('', was): return ''
+    if store._one("SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Kind='line' AND At>?", (int(tid), ep(r.get('DecidedAt')) or 0)): return ''
+    what = h.get('what') or json.loads(r.get('DraftText') or '{}').get('what') or 'the step on this page'
+    return wall(f'the owner dismissed the step you handed them on this tab (rv{r["ReviewId"]}: {what}) - it was not done, and nothing of it is done here '
+                'without him', 'hand_over hands it to him again if it is still needed; anything else goes on another way, or in a new tab')
 
 
 def owner_tab(store, tid, sid: str) -> str:
@@ -1519,7 +1551,10 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     # (went: his card whose press failed before reads posted too); where no box held its words, sent and not yet seen, its agent's check settles it
     if not p.get('signup'):
         from .proposals import is_post
-        fl, ran = cardqueue.in_flight(store, tid), went(store, tid, sid, {'url': here, 'fields': p.get('fields') or []})
+        # ...THE CARD THIS ACT WAS HELD ON, BY ITS ID (`card`, written at its raise) - never whichever is in flight when its result lands
+        # (docs/design/loop-truth.md, item 10: a late result of A's would settle B, in flight by then)
+        fl = (cur if (cur := cardqueue.in_flight(store, tid)) and p.get('card') and cur['ReviewId'] == p['card'] else None)
+        ran = went(store, tid, sid, {'url': here, 'fields': p.get('fields') or []})
         if fl and not is_post(cardqueue_card(fl)): cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
         elif fl and ran is None: cardqueue.went_up(store, fl, seen=False)
     return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now}
@@ -1626,13 +1661,19 @@ def _waits(store, tid: int, sid: str, rid: str) -> bool:
     return any(r['RequestId'] == rid for r in ws.open_requests(ws.events(store, tid, sid)))
 
 
+def on_tab(store, tid: int, sid: str, rid: str, what: str, site: str) -> None:
+    """Step `rid` handed to him on session `sid`'s page: its card stands (the one raise) and keeps the tab and the page it was handed on, and when -
+    a your-turn and a sign-in alike, so what he does with it is known by tab (dismissed)."""
+    from . import browserview, pagestep
+    pagestep.sync(store, tid)
+    pagestep.handed(store, tid, rid, sid=str(sid), what=what, site=site, tab=browserview.active_tab(sid), url=str(browserview.state(sid).get('url') or ''), at=time.time())
+
+
 def watch_turn(store, tid: int, sid: str, rid: str, what: str, site: str, watch=...) -> None:
     """A step only the owner can do on the page - a captcha, a card number (browserview.your_turn) - watched as a press is (the owner,
     2026-11-05: "if we need the user we should wait for them to do it"): when the page moves on, the agent hears it and goes on. Done stays."""
     if watch is ...: watch = globals()['watch']
-    from . import browserview, pagestep
-    pagestep.sync(store, tid)                               # ...its card stands (the one raise), and takes what this hand-over is
-    pagestep.handed(store, tid, rid, sid=str(sid), what=what, site=site, tab=browserview.active_tab(sid), at=time.time())
+    on_tab(store, tid, sid, rid, what, site)
     if watch: threading.Thread(target=watch, args=(store, tid, sid, rid), daemon=True, name=f'turn-watch-{tid}').start()
 
 
@@ -1685,10 +1726,12 @@ def _close(store, tid: int, rid: str, said: str, by: str = 'owner', tell=None) -
 
 
 def agent_moved(store, tid, sid: str, rid: str) -> bool:
-    "Whether a browser command of the agent's that can move the page began since hand-over `rid` was handed (browserview.began)."
+    """Whether a browser command of the agent's that can move the page of hand-over `rid`'s TAB began since it was handed (browserview.moved) -
+    a command on another tab is no move of this one (docs/design/loop-truth.md, item 10: a redirect on his tab while the agent worked another
+    read as the agent's, and his step ended "the agent left that page")."""
     from . import browserview
-    at = hand(store, tid, rid).get('at') or 0
-    return bool(at) and browserview._BEGAN.get(str(sid), 0) > at
+    h = hand(store, tid, rid)
+    return bool(at := h.get('at') or 0) and browserview.moved(sid, str(h.get('tab') or '')) > at
 
 
 # A HAND-OVER THE AGENT WALKED AWAY FROM IS WITHDRAWN IN TASKUARY'S WORDS (the owner's rule, tell the truth - 2026-11-19: the agent opened

@@ -106,7 +106,7 @@ def judge(store, tid: int, sid: str, cmd: str, cwd: str = '', brain=None) -> str
     if not browsergate.names(cmd, agentdesktop.EXE):
         # ...and A START THAT FAILED IS SAID AT THE STEP, with why: run on, the open waited out agent-browser's own attach to a Chrome
         # that was never there, and failed in its words, not why
-        try: browserview.began(sid); browserview.FAILED.pop(str(sid), None); browserview.on_demand(sid, cmd)
+        try: browserview.began(sid, browsergate.moves(cmd)); browserview.FAILED.pop(str(sid), None); browserview.on_demand(sid, cmd)
         except Exception as e: logger.warning(f'the browser for {sid} did not start on its first page - {e}')
         if (why := browserview.FAILED.get(str(sid))): return wall(f'the browser did not start - {why}', 'Run it again to try once more.')
     out = check(store, tid, sid, cmd, cwd, run=True, brain=brain)

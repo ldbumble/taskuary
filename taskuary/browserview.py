@@ -841,6 +841,7 @@ def navigate(sid: str, url: str) -> str:
 STUCK = 25.0                    # agent-browser's own wait for a page's load (its AGENT_BROWSER_DEFAULT_TIMEOUT)
 STOPPED = f'it had not finished loading after {STUCK:.0f} s, so Taskuary stopped it where it was - look at the page to see what arrived'
 _BEGAN = {}                     # sid -> when the session's last browser command that could move its page began
+_MOVED = {}                     # (sid, tab) -> the same, for the tab it worked: a step handed on one tab is never ended by a command on another
 
 
 def _devtools(sid: str, path: str):
@@ -899,11 +900,16 @@ def page_now(sid: str) -> dict:
     return {'url': str(got.get('url') or ''), 'text': str(got.get('text') or '').strip()} if isinstance(got, dict) and got.get('url') else {}
 
 
-def began(sid: str) -> bool:
-    "A browser command that can move session `sid`'s page is about to run: a load the one before it left stuck is stopped first."
+def began(sid: str, moves: bool = True) -> bool:
+    """A browser command that can move session `sid`'s page is about to run: a load the one before it left stuck is stopped first. `moves`:
+    it can move the tab it works (not a look, nor a tab it opens) - that tab is marked, by its id (moved)."""
     stopped = unstick(sid)
-    _BEGAN[str(sid)] = time.time()
+    _BEGAN[str(sid)] = now = time.time()
+    if moves and (tab := active_tab(sid)): _MOVED[(str(sid), tab)] = now
     return stopped
+def moved(sid: str, tab: str = '') -> float:
+    "When the last browser command that could move tab `tab` of session `sid` began - the session's any tab where no tab is known; 0 for none."
+    return _MOVED.get((str(sid), str(tab)), 0) if tab else _BEGAN.get(str(sid), 0)
 
 
 # ...ITS OUTPUT TO A FILE, AS EVERY COMMAND THAT CAN LEAVE A HELPER (navigate): piped, a helper the close left or started held the pipe, and
@@ -932,7 +938,7 @@ def close(sid: str, tid: int = None):
             _safe_keep(sid)                                        # what it holds now, whether or not agent-browser's own save on close works
             shut(sid, exe, 'could not close the browser of')
         _end_daemon(sid)
-        _CACHE.pop(sid, None); LAST.pop(sid, None); _BEGAN.pop(str(sid), None); listed(sid, False); _forget_profile(sid)
+        _CACHE.pop(sid, None); LAST.pop(sid, None); _BEGAN.pop(str(sid), None); [_MOVED.pop(k, None) for k in [k for k in _MOVED if k[0] == str(sid)]]; listed(sid, False); _forget_profile(sid)
     with _START_LOCKS_GUARD:
         if _START_LOCKS.get(sid) is lock: _START_LOCKS.pop(sid, None)
 
@@ -1047,6 +1053,8 @@ HAND_LINE = ("hand_over (`what`: the step in a few words, as the page shows it; 
              "signs in by itself where it can, else hands him one card on that tab. ")
 HANDED = 'Handed to the owner as one card: "{what}". That tab is his until he presses I\'m done.'
 SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab.'
+TYPED = 'Taskuary typed the sign-in it keeps for {site} in that tab; the page shows what came of it.'
+TYPED_FOR = 60.0               # ...seconds a hand_over call waits for the saved sign-in it started to end (a fill is seconds)
 def handing(store, tid: int) -> dict | None:
     "The step task `tid` has handed its owner on a page that he has not answered yet - a sign-in or a your-turn - or None."
     from . import workerstate as ws
@@ -1124,10 +1132,15 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...AND ONLY A PAGE THAT SHOWS A PASSWORD OR A CODE BOX (walk 11, 2026-11-23: a post's submit page, its title box read as a user name and an
     # unreadable page taken on the agent's word, took the saved sign-in's road - the user name went into the title and the post was sent). A
     # page that cannot be read is never a sign-in: it is his turn, and nothing is typed
-    if sign_in or (site and signin.shows_signin(sid)): signin.needs(store, tid, sid, site, what=what, watch=watch)
-    else: your_turn(store, tid, sid, what, watch=watch, ended=ended)
+    got = signin.needs(store, tid, sid, site, what=what, watch=watch) if sign_in or (site and signin.shows_signin(sid)) else your_turn(store, tid, sid, what, watch=watch, ended=ended)
+    # ...A SAVED SIGN-IN TYPED FOR THIS CALL IS THIS CALL'S OWN WORK (docs/design/loop-truth.md, item 10): answered "signing in" at once, a fill
+    # the site turned away raised his sign-in card on a thread no call waited on - his Dismiss reached nobody, and its agent tried Sign in
+    # there. Waited for here, the step it hands him is this call's card, and the call is held at it (locked rule 3)
+    if isinstance(got, dict) and got.get('typed') and not ended: got['typed'].wait(TYPED_FOR)
     # ...nothing raised for him: the saved sign-in is going in (signin._auto), and its end tells the agent
-    if not (h := handing(store, tid)): return {'ok': True, 'auto': True, 'says': SIGNING.format(site=signin.clean_claim(site) or 'the site')}
+    if not (h := handing(store, tid)):
+        done = isinstance(got, dict) and got.get('typed') and got['typed'].is_set()
+        return {'ok': True, 'auto': True, 'says': (TYPED if done else SIGNING).format(site=signin.clean_claim(site) or 'the site')}
     from . import pagestep, presswait
     pagestep.sync(store, tid)
     from . import cardrow

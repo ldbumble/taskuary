@@ -899,7 +899,8 @@ def test_the_runners_own_moves_and_a_chat_laid_out_again_are_not_his_screen_movi
     for b in cam['boxes']: b[3] += 500
     p['frames'].append(cam)
     assert judged(p)['truth.chat_only_grows']['pass'] is True
-    # ...a pane opened beside the chat: its column is narrower, its words wrap again - and a card is still held to the size it had
+    # ...a pane opened beside the chat: its column is narrower, its words wrap again - and a card follows it, the chat's share (the owner,
+    # 2026-12-12: "that's not a change of size since the whole thing got narrower. follow the chat")
     narrow = copy.deepcopy(p['frames'][6]); narrow.update(t=narrow['t'] + 2, chat=[300, 900])
     for b in narrow['boxes']:
         if b[1] in ('item', 'line'): b[4] = 600; b[3] += 40
@@ -908,6 +909,9 @@ def test_the_runners_own_moves_and_a_chat_laid_out_again_are_not_his_screen_movi
     p['frames'].append(narrow); got = judged(p)
     assert got['truth.chat_only_grows']['pass'] is True and got['cards.keeps_its_size']['pass'] is True, (got['truth.chat_only_grows']['why'], got['cards.keeps_its_size']['why'])
     box(p, 8, 't:1/frame2')[4] = 420
+    got = judged(p); assert got['cards.keeps_its_size']['pass'] is True, got['cards.keeps_its_size']['why']
+    later = copy.deepcopy(p['frames'][8]); later['t'] += 1; p['frames'].append(later)          # ...once there, it holds: a press never resizes it
+    box(p, 9, 't:1/frame2')[4] = 560
     assert judged(p)['cards.keeps_its_size']['pass'] is False
 
 

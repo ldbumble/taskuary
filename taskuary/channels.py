@@ -1474,6 +1474,21 @@ def teams_org(store, account: str, key: str):
 
 
 _MEMBER = {}
+# ...and on disk: a member list is a directory fact, asked of Teams once per person ever. Held only in this process, every restart asked again
+# on the first open of each task a Teams person wrote on - up to 20 s on the open, a page that should be one read of the store (2026-12-12)
+def _members_file():
+    from . import config
+    return config.home() / 'cache' / 'teams_members.json'
+
+def _members_kept() -> dict:
+    try: return json.loads(_members_file().read_text(encoding='utf-8'))
+    except Exception: return {}
+
+def _members_keep(k: str, v: dict):
+    try:
+        f = _members_file(); f.parent.mkdir(parents=True, exist_ok=True)
+        d = _members_kept(); d[k] = v; f.write_text(json.dumps(d), encoding='utf-8')
+    except Exception as e: logger.debug(f'teams: a member answer was not kept - {e}')
 
 def teams_member(store, account: str, conversation_id: str, key: str) -> dict:
     """{'tenant', 'email'} of a Teams sender, read from the chat's member list through the Teams card's token - a directory lookup
@@ -1482,17 +1497,20 @@ def teams_member(store, account: str, conversation_id: str, key: str) -> dict:
     uid = key[6:] if key.startswith('teams:') else ''
     if not cid.startswith('teams:') or not (uid or '@' in key): return {}
     if (account, cid, key) in _MEMBER: return _MEMBER[(account, cid, key)]
-    out = {}
+    if (dk := f'{account}|{cid}|{key}') in (kept := _members_kept()): _MEMBER[(account, cid, key)] = kept[dk]; return kept[dk]
+    out, read = {}, False
     try:
         from .outbound import _graph_token, _source_connector_id
         tok = _graph_token(store, 'teams', _source_connector_id(store, 'teams', account))
         r = requests.get(f'{GRAPH}/chats/{cid[6:]}/members', headers={'Authorization': f'Bearer {tok}'}, timeout=20)
         if r.status_code != 200: logger.info(f'teams: the members of a chat could not be read ({r.status_code})')
+        read = r.status_code == 200                            # ...only a list Teams gave is kept: a failed read is asked again
         for m in ((r.json() or {}).get('value') or []) if r.status_code == 200 else []:
             if (uid and str(m.get('userId') or '').lower() == uid) or (not uid and str(m.get('email') or '').lower() == key):
                 out = {'tenant': str(m.get('tenantId') or '').lower(), 'email': str(m.get('email') or '').lower()}; break
     except Exception as e: logger.info(f"teams: a sender's organisation could not be read - {e}")
     _MEMBER[(account, cid, key)] = out
+    if read: _members_keep(dk, out)
     return out
 
 

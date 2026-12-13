@@ -62,3 +62,22 @@ def test_his_untrust_during_a_build_is_not_lost_under_the_settings_it_read_first
         (w := threading.Thread(target=lambda: s.set_setting('trusted_orgs', '[]', 'owner'))).start(); w.join()
         origin.hold(s, t2)                                                      # judged on what the build read
     assert origin.hold(s, t2)                                                   # after it, his Untrust stands
+
+
+def test_a_teams_member_list_is_asked_once_ever_so_a_restart_never_opens_a_task_on_a_call_to_teams():
+    # ...live: after a restart the first open of a task a Teams person wrote on waited on the chat's member list - 11 s on one page
+    from taskuary import channels, config
+    (config.home() / 'cache' / 'teams_members.json').unlink(missing_ok=True); channels._MEMBER.clear()
+    r = mock.Mock(status_code=200, json=lambda: {'value': [{'userId': 'u-erin', 'tenantId': 'T-OTHER', 'email': 'erin@vendor.example'}]})
+    with mock.patch('taskuary.outbound._graph_token', return_value='tok'), mock.patch('taskuary.outbound._source_connector_id', return_value=1), \
+         mock.patch('taskuary.channels.requests.get', return_value=r) as get:
+        a = channels.teams_member(None, 'alex', 'teams:19:chat-1', 'teams:u-erin')
+        channels._MEMBER.clear()                                   # ...a restart: the process forgot, the disk did not
+        b = channels.teams_member(None, 'alex', 'teams:19:chat-1', 'teams:u-erin')
+    assert a == b == {'tenant': 't-other', 'email': 'erin@vendor.example'} and get.call_count == 1
+    r.status_code, r.json = 503, lambda: {}                       # ...a failed read is never kept: it is asked again next time
+    with mock.patch('taskuary.outbound._graph_token', return_value='tok'), mock.patch('taskuary.outbound._source_connector_id', return_value=1), \
+         mock.patch('taskuary.channels.requests.get', return_value=r) as get:
+        channels.teams_member(None, 'alex', 'teams:19:chat-2', 'teams:u-ray'); channels._MEMBER.clear()
+        channels.teams_member(None, 'alex', 'teams:19:chat-2', 'teams:u-ray')
+    assert get.call_count == 2

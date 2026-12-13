@@ -106,12 +106,14 @@ asks the agent to do, or that it found none), and the plain facts that size it -
 touch (a pull request's changed files, a link, an attachment). One function writes it; the task header, the rail's row and the phone
 say the same line (one road, consistent).
 
-### 8. People are not looked after (the care scores)
+### 8. The care scores measured the wrong thing
 
-Measured on a real store over thirty days, 274 tasks (shapes only): 39% of people were answered after their last real message; two of six
-"pending" updates were followed up; seven of twelve promises were kept; one failing report process became thirteen extra tasks, each
-investigated from scratch; two of 274 tasks set a check-back. The ledger (6) is built to close these, but nothing has shown it does:
-the replay against these numbers (scratchpad scores, the care replay) has not run with it.
+The first scores (thirty days, 274 tasks) counted "39% of people answered after their last message". That counts every message with no
+reply after it as a miss - but most needed none: he handled it, it was an FYI, a thanks, a thread he was copied on, an ask answered by
+doing the thing. The owner, 2026-12-13: "that means I did not need to respond. Why is that an issue?" It is not. No reply is only a miss
+where the person is still waiting on him: a direct question to him, unanswered on every channel, on a task he has not closed; or a
+promise he made that nothing delivered. The same mistake built the 86-row owed list (6). Until a score counts only those, it says nothing,
+and no score is reported as a gap.
 
 ## What is fundamentally wrong
 
@@ -129,5 +131,5 @@ there. A change that alters what he sees is not done until it has been looked at
 
 ## Order
 
-The one design first (it is what 1, 2, 3 and the bugs in 4 are built on), with 5 so it can be proven; then 7 and 6; 8 is measured after them. Within it: 1 and 5 first: one gives the owner "it shows what it is doing", the other lets us prove it. Then 3, then 2's single function. The bugs
+The one design first (it is what 1, 2, 3 and the bugs in 4 are built on), with 5 so it can be proven; then 7 and 6; 8 is re-measured on the corrected count. Within it: 1 and 5 first: one gives the owner "it shows what it is doing", the other lets us prove it. Then 3, then 2's single function. The bugs
 in 4 are fixed as bugs, each with a test that fails on the old code.

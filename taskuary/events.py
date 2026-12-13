@@ -164,6 +164,7 @@ def _card(e) -> str:
     if e.get('ran'): said = f"The press ran its command, which failed: {e['ran']}"
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
+    if e.get('file'): said += f" Its file: {e['file']} (this task's files)"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
@@ -298,7 +299,12 @@ def _state(store, r: dict) -> dict | None:
     passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
                                                          "ORDER BY Id DESC LIMIT 1", (tid,))
     by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
-    return dict(**_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
+    # ...AND THE FILE IT CARRIED, BY ITS NAME IN THE TASK'S FILES (the real loop, 2026-12-13: propose made a WebM the MP4 a network takes, nobody
+    # told the agent, and asked for "the mp4 in that folder" it told him none was there and searched elsewhere): what Taskuary made is said
+    try: d = json.loads(r.get('DraftText') or '{}') if r.get('Kind') == 'action' else {}
+    except (TypeError, ValueError): d = {}
+    f = d.get('image') if isinstance(d, dict) else None
+    return dict(**({'file': f} if isinstance(f, str) and f else {}), **_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v),
                 # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)

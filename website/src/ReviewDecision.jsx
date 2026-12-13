@@ -881,7 +881,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   return (<MovedPast on={past}>
     <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
-      label={post ? postHead(row) : headOf(act, shown) || act.title} word={post ? "Post" : act.title} undone={act.undone} at={done?.DecidedAt || row?.DecidedAt || ""}
+      label={post ? postHead(row) : headOf(act, shown) || act.title} word={post ? "Post" : String(act.title || "").replace(/\s*\(.*\)/, "").split(" ")[0]} undone={act.undone} at={done?.DecidedAt || row?.DecidedAt || ""}
       // ...A POST AS ITS NETWORK WILL SHOW IT (docs/card-design-d): on its stub where, as whom, what rides with it; on the right its face, its
       // name, when and who sees it, then the words and the picture
       facts={post ? [{ label: "On", node: <span className="tq-tk-val tq-tk-on">{hasLogo(act.card) ? <ChannelIcon channel={act.card} sx={{ fontSize: 18 }} />

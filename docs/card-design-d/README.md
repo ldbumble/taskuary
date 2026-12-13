@@ -19,3 +19,8 @@ The owner chose direction **D, Ticket** for every card, and direction **C, Bold*
 - The picked choice is filled dark #1C1B18 with white text and a ✓ on the right. The others step back to #A3A29B on the same ground.
 - A free-text question says its answer is typed in the message box.
 - No stub on a question card. It is C's card: white, radius 18, soft shadow.
+
+## Built (2026-12-13)
+D and C are the standard now: [../CARD-DESIGN.md](../CARD-DESIGN.md). The pictures, every kind before and after and each action card's
+press (before, after, failed, his no) wide, on a phone and in the dark: [PICTURES.md](PICTURES.md). Made with
+`website/browser/card-gallery.mjs` (the gallery; `SIZE=1 REC=1` measures and films each press) and `website/browser/card-d-proof.py`.

@@ -84,6 +84,7 @@ ALLOWED_WRITES = (
     r'^/api/reviews/\d+/attachment$',                  # a file onto a draft: copied into the demo's own home, sent nowhere
     r'^/api/board/notes',                              # the wall
     r'^/api/(hub|handbook)',                           # durable Hub posts and compatibility route
+    r'^/api/knowledge/add$',                          # ...and a file or note put into the knowledge base: the demo's own home and index (knowledge.add)
     r'^/api/settings$',                                # display preferences
     r'^/api/dashboards/tile$',                         # a sentence turned into a tile: nothing saved, only Taskuary's own tables read
     # the checklist's "leave me alone", and the scripted walk - a tour of the app that touches

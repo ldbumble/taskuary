@@ -558,7 +558,8 @@ def run_kb_add(cfg):
     else: raise RuntimeError('nothing to add - give "text" (a note) or "data" (a file, base64), with its "path"')
     try: r = add(cfg['store'], cfg.get('path') or '', data, cfg.get('connector_id'))
     except ValueError as e: raise RuntimeError(str(e)) from None
-    return f"{r['path']} is in the knowledge base ({r['source']}) - {r['docs']} documents / {r['chunks']} passages indexed", json.dumps(r)
+    n = lambda k, w: f"{r[k]} {w}{'s' * (r[k] != 1)}"
+    return f"{r['path']} is in the knowledge base ({r['source']}) - {n('docs', 'document')} / {n('chunks', 'passage')} indexed", json.dumps(r)
 
 def run_kb_reindex(cfg):
     """{} - re-read the Knowledge base card's sources and refresh the index: new and changed files

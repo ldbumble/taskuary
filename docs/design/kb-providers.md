@@ -39,7 +39,8 @@ store (Azure's cosine score 1/(1+d) is turned back into the similarity first).
 **Failure is said, never swallowed.** An embedder down, a key turned away (401/403), an index that is not there - each is answered in
 words with the way on ("Pinecone turned the key away (401) - check the key on the Knowledge base card"). A reindex counts them into
 its answer and the card's last run; a search falls back to the vectors kept on this machine and the keyword hits and says so in
-`said`. `search_knowledge` then answers in the one shape: done (the hits), not done (what could not be searched), next (go on with
+`said`; a store that just failed is not asked again for two minutes (a triage's several searches pay its timeout once), and a
+reindex it answers clears that at once. `search_knowledge` then answers in the one shape: done (the hits), not done (what could not be searched), next (go on with
 these; the fix is on his Knowledge base card). With nothing wrong its answer is exactly as before.
 
 **The local store: LanceDB.** Picked because it is the easiest to install unattended on Windows and macOS: one pip wheel per platform
@@ -60,7 +61,9 @@ Reindex press and his scheduled `kb_reindex`, write only into the index/collecti
 own passages. Nothing else is written anywhere: no service he did not pick on the card is called (pinned by a test that records every
 host), the embedder is called only where he picked it, with text scrubbed of credentials (`redact.scrub`), and an agent's
 `search_knowledge` is a read. A write to any OTHER service - a document an agent wants filed in a store, a Pinecone index he did not
-set up as this card's - is a connector write like any other, and a card for his press.
+set up as this card's - is a connector write like any other, and a card for his press. "He picked" holds in code: an agent's
+session is refused a change to any card's config (`POST /api/connectors`), to the settings that name the embedder
+(`PATCH /api/settings`) and a package install (`POST /api/deps/install`) - `guard.py`, pinned in `tests/test_kbstores.py`.
 
 ## The research (official docs, 2026-12-13)
 

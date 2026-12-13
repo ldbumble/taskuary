@@ -35,6 +35,8 @@ KINDS = {'builtin': 'Built in (this machine)', 'lancedb': 'LanceDB (this machine
 BATCH = 64                         # passages per upsert: under every provider's request limit with 3072-dim vectors
 TIMEOUT = (10, 120)                # a sync runs in the background
 AZURE_API = '2024-07-01'
+DOWN_SECS = 120                    # a store that just failed a search is not asked again inside this: a triage's searches cost seconds once, not each
+_DOWN = {}                         # target -> (until, what it said)
 PINECONE_API = '2025-04'
 
 
@@ -366,6 +368,7 @@ def sync(store, c: dict, res: dict) -> None:
             if [r['ChunkId'] for r in rows] == last: raise RuntimeError('the same passages came back owed after they were sent')
             last = [r['ChunkId'] for r in rows]
             s.upsert(s.rows(rows)); store.kb_sync_mark(target, sent=[(r['ChunkId'], r['Hash']) for r in rows]); sent += len(rows)
+        _DOWN.pop(target, None)                     # ...it answered: a search asks it again at once, not after a failure's pause
     except Exception as e:
         from . import deps
         e = deps.missing(e, 'Knowledge base') or e
@@ -413,9 +416,13 @@ def hybrid(store, text: str, keyword: list, limit: int, connector_id=None, said:
         local = lambda: kbembed.semantic_hits(store, emb, text, limit, cid, qv) if qv is not None else []
         if s is None: lists.append(local()); continue
         if qv is None and not s.embeds: continue
-        try: lists.append(_one_per_doc(store, [n for n in s.query(qv, text, limit * 4) if n[1] >= floor], limit))
+        try:
+            if (down := _DOWN.get(s.target())) and down[0] > time.time(): raise Refused(down[1])
+            lists.append(_one_per_doc(store, [n for n in s.query(qv, text, limit * 4) if n[1] >= floor], limit))
+            _DOWN.pop(s.target(), None)
         except Exception as e:
-            logger.warning(f'knowledge: {s.name} search failed - {e}')
+            if not (down and down[0] > time.time()):
+                _DOWN[s.target()] = (time.time() + DOWN_SECS, str(e)); logger.warning(f'knowledge: {s.name} search failed - {e}')
             said.append(f'{s.name} could not be searched ({e})' + (' - these come from the vectors kept on this machine and keyword matches'
                                                                     if qv is not None else ' - these are keyword matches only'))
             lists.append(local())

@@ -171,6 +171,7 @@ class HostedStoreTests(unittest.TestCase):
         self.assertEqual(self.s.kb_sync_count(kbstores.of(self.s, c).target()), 2)
 
     def test_a_key_turned_away_is_said_with_the_way_on_and_search_still_answers(self):
+        self.addCleanup(kbstores._DOWN.clear)
         emb = embedding(self.s); c = card(self.s, 'pinecone', self.dir, **HOSTED['pinecone'])
         with mock.patch.object(kbembed, 'make', return_value=emb), mock.patch('requests.request', side_effect=Hosted(refuse=True)):
             r = kb.reindex(self.s, c['ConnectorId'])
@@ -182,6 +183,16 @@ class HostedStoreTests(unittest.TestCase):
             self.assertIn('turned the key away (401)', said[0]); self.assertIn('vectors kept on this machine', said[0])
             out = agenttools._call(self.s, 0, 'search_knowledge', {'query': 'time off'}, {})
         self.assertIn('leave.md', out); self.assertRegex(out, r'(?i)not done.*turned the key away'); self.assertRegex(out, r'(?i)next.*Knowledge base card')
+        # ...and a store that just failed is not asked again for a while: one refusal costs one call, not one per search
+        fake = Hosted(refuse=True)
+        with mock.patch.object(kbembed, 'make', return_value=emb), mock.patch('requests.request', side_effect=fake):
+            for _ in range(3):
+                said = []; self.assertEqual([h['name'] for h in kb.search(self.s, 'time off', said=said)], ['leave.md'])
+        self.assertEqual(fake.calls, []); self.assertIn('turned the key away (401)', said[0])     # ...still said, every time
+        with mock.patch.object(kbembed, 'make', return_value=emb), mock.patch('requests.request', side_effect=(fixed := Hosted())):
+            self.assertEqual(kb.reindex(self.s, c['ConnectorId'])['errors'], [])    # the key fixed: the next reindex sends...
+            said = []; kb.search(self.s, 'time off', said=said)
+        self.assertEqual(said, []); self.assertTrue(any(u.endswith('/query') for _, u in fixed.calls))   # ...and search asks it again at once
         with self.assertRaises(RuntimeError) as cm, mock.patch.object(kbembed, 'make', return_value=emb), \
                 mock.patch('requests.request', side_effect=Hosted(refuse=True)):
             kb.test(self.s, c)
@@ -214,6 +225,16 @@ class HostedStoreTests(unittest.TestCase):
         with mock.patch('requests.request', side_effect=seen), mock.patch('requests.post', side_effect=posted):
             kb.reindex(self.s, c['ConnectorId']); kb.search(self.s, 'parking permits')
         self.assertEqual(set(hosts), {'127.0.0.1', 'kb-123.svc.pinecone.test'})
+
+
+class OnlyHisPickTests(unittest.TestCase):
+    def test_no_agent_can_move_the_store_or_the_embedder(self):
+        """Sending to the store is the card's own job only because HE picked it: an agent's session can neither change a card's config nor
+        the settings that name the embedder, nor install a package - only search and reindex what he set up."""
+        from taskuary import guard
+        for method, path in (('POST', '/api/connectors'), ('PATCH', '/api/settings'), ('POST', '/api/deps/install')):
+            self.assertTrue(guard.denied(method, path), path)
+        self.assertEqual(guard.denied('GET', '/api/knowledge/vectors'), '')
 
 
 class EmbedderRoadTests(unittest.TestCase):

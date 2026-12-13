@@ -124,7 +124,9 @@ html[data-theme="dark"] {
   flex: none; max-width: 100%; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--tk-ok-bg); color: var(--tk-ok); }
 .tq-tk-result[data-result="no"], .tq-tk-result[data-result="working"], .tq-tk-bar .tq-tk-result.tq-tk-result:is([data-result="no"], [data-result="working"]) { background: var(--tk-no-bg); color: var(--tk-no); }
 .tq-tk-result[data-result="fail"], .tq-tk-bar .tq-tk-result.tq-tk-result[data-result="fail"] { background: var(--tk-fail-bg); color: var(--tk-fail); }
-.tq-tk-when { font-size: 13px; line-height: 1.35; color: var(--tk-label); padding: 0 8px; min-width: 0; flex: 0 1 auto; overflow-wrap: anywhere; }
+/* ...one line, never wrapping the bar taller (the phone run: a wrapped time grew a PR card 256 px); the result gives way first (max 62%) */
+.tq-tk-when { font-size: 13px; color: var(--tk-label); padding: 0 8px; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tq-tk-bar .tq-tk-row > .tq-tk-result.tq-tk-result { max-width: 62%; display: inline-block; line-height: 44px; text-align: center; }
 .tq-tk-when a { color: var(--tq-link, #55697a); }
 /* ...a failed press: its reason whole, under the bar */
 .tq-tk-why { padding: 0 18px 14px; margin-top: -4px; font-size: 13px; line-height: 1.5; color: var(--tk-fail); white-space: pre-wrap; overflow-wrap: anywhere; }

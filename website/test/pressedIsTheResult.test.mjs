@@ -60,7 +60,7 @@ test("waiting, the foot is the presses; settled, the same foot - the same rows, 
   for (const [name, r] of Object.entries(STATES)) assert.deepEqual(rows(k.card(r)), waits, `${name}: the rows it waited with`);
   // ...and one height for the foot in every state: the rule that sizes it names both the waiting row and the settled one
   const css = readFileSync(new URL("../src/appTheme.css", import.meta.url), "utf8");
-  assert.match(css, /:is\(\[data-tq-press-row\], \[data-tq-after\]\)[^{]*\{[^}]*min-height: 45px/, "the foot's one height, waiting and settled");
+  assert.match(css, /:is\(\[data-tq-press-row\], \[data-tq-after\]\)[^{]*\{[^}]*min-height: 44px/, "the foot's one height, waiting and settled");
 });
 
 test("a press that failed reads Not sent where it stood, its reason whole under it and the way past it under that", async () => {

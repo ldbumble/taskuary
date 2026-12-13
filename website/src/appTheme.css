@@ -113,17 +113,19 @@ html[data-theme="dark"] .tq-dash.tq-view.tq-turn-frame { --d-muted: #bdb7aa; }
 /* ...A FILE'S NAME IS ONE LINE (rule 3): at phone width beside Copy and Download it broke at its hyphen - cut with "…", whole in its title */
 .tq-published-row .tq-published-name { min-width: 0; }
 .tq-published-row .tq-published-name b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ...its rules the card's own ink, faint - one rule that reads on the light card and the dark (the chat's border colour all but vanished on the dark frame) */
+.tq-turn-frame { --tq-card-rule: color-mix(in srgb, var(--tq-text, #262521) 13%, transparent); }
 /* THE ACTION CARD IN THREE PARTS YOU SEE AT ONCE (the owner, 2026-12-12: "The ui looks very subtle differences. Still don't see really good
    design"): what it is (its head, ruled off the full width of the card), what goes (its body), and what pressing does (its foot, ruled off the same
    way, the one filled press first in it, a size up from the rest). The foot is one height in every state - waiting, at work, done, not done - so a
    press never moves the card. A card inside a card (a bulk row opened, a tab) lies flat as before, and a question's foot holds only its answer */
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame):is([data-tq-review-card], [data-tq-held-steps]) > [data-tq-card-head] { margin: -12px -16px 12px; padding: 12px 16px 10px; max-width: none;
-  border-bottom: 1px solid var(--tq-border, #e4e0d9); }
+  border-bottom: 1px solid var(--tq-card-rule); }
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame):is([data-tq-review-card], [data-tq-held-steps]) > [data-tq-card-head] .tq-card-title { font-size: 15px; line-height: 1.35; }
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame)[data-tq-review-card]:not([data-tq-review-kind="questions"]) > [data-tq-card-body] > :is([data-tq-press-row], [data-tq-after]),
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame)[data-tq-held-steps] > [data-tq-held-row] {
-  box-sizing: border-box; max-width: none; min-height: 45px; margin: 12px -16px 0; padding: 12px 16px 0; border-top: 1px solid var(--tq-border, #e4e0d9); }
+  box-sizing: border-box; max-width: none; min-height: 44px; margin: 12px -16px 0; padding: 12px 16px 0; border-top: 1px solid var(--tq-card-rule); }
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame):is([data-tq-review-card], [data-tq-held-steps]) :is([data-tq-press-row], [data-tq-after], [data-tq-held-row]) > :is(.MuiButton-root, [data-tq-pressed], [role="status"]:not([data-tq-sent-line], [data-tq-row-says], [data-tq-act-done])) {
-  box-sizing: border-box; min-height: 32px; }
+  box-sizing: border-box; height: 32px; min-height: 32px; }
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame):is([data-tq-review-card], [data-tq-held-steps]) :is([data-tq-press-row], [data-tq-held-row]) > .MuiButton-contained,
 .tq-turn-frame:not(.tq-turn-frame .tq-turn-frame):is([data-tq-review-card], [data-tq-held-steps]) :is([data-tq-press-row], [data-tq-after], [data-tq-held-row]) > [data-tq-pressed] { padding: 5px 16px; font-size: 13px; }

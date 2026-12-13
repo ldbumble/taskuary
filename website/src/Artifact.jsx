@@ -291,7 +291,9 @@ const markOf = (a) => { const l = String(a.label || ""), i = l.indexOf(" - "), o
   // ...a set-aside's reason split where it is drawn (PressedButton), its whole sentence kept in the mark's title
   return i > 0 && i <= 24 && !a.working && a.mark !== "aside" ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), own].filter(Boolean).join(" · ") } : { ...a, line: own }; };
 const After = ({ a: given, press = [], failed = "" }) => {
-  const a = markOf(given), label = a.mark === "failed" && press.length ? notWord(primaryOf(press)?.label) : a.label || "";
+  // ...his no in the word of the press he took: "Don't send" reads "Not sent", Dismiss "Dismissed"
+  const a = markOf(given), took = press.find((v) => v.id === tookOf(press, a.mark)), dont = /^Don.t (\S+)/.exec(String(took?.label || ""));
+  const label = a.mark === "failed" && press.length ? notWord(primaryOf(press)?.label) : a.mark === "dismissed" && dont ? notWord(dont[1]) : a.label || "";
   return <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ ...ROW_SX, flexWrap: "wrap", rowGap: 1 }}>
     <KeptPresses press={press} took={tookOf(press, a.working ? "approved" : a.mark || "approved")} />
     {a.working ? <Box component="span" role="status" sx={{ ...WORKING, display: "inline-flex", alignItems: "center", gap: 1, px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600,

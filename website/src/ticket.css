@@ -185,13 +185,13 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-tk-headband > b { font-size: 13px; }
 .tq-tk-headband .tq-view-title.tq-view-title { font: 600 19px/1.35 var(--tq-display); color: var(--tk-ink); }
 .tq-turn-frame.tq-published-page { border-color: var(--tk-line); box-shadow: none; }
-.tq-turn-frame.tq-published-page > .tq-published-row, .tq-turn-frame.tq-published-page > .tq-published-list { background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge);
+.tq-turn-frame.tq-published-page > .tq-published-row, .tq-turn-frame.tq-published-page > .tq-published-list { background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge) !important;
   padding: 14px 14px 14px 18px; }
 .tq-turn-frame.tq-published-page > .tq-published-row + *, .tq-turn-frame.tq-published-page > .tq-published-list + * { border-top: 0; }
 .tq-turn-frame.tq-published-page .tq-published-name { flex-direction: column-reverse; gap: 4px; }
 .tq-turn-frame.tq-published-page .tq-published-name b { font: 600 17px/1.35 var(--tq-display); color: var(--tk-ink); }
 .tq-turn-frame.tq-published-page > .tq-published-list .tq-card-title { font: 600 17px/1.35 var(--tq-display); }
-.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root { height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600;
+.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root { height: 44px; padding: 0 18px; border-radius: 8px; font-size: 13.5px; font-weight: 600;
   background: var(--tk-press); color: var(--tk-press-ink); }
 .tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root:hover { background: var(--tk-press-hover); }
 .tq-turn-frame.tq-published-page > .tq-published-list [data-tq-review-items] .MuiIconButton-root { color: var(--tk-kind); }
@@ -204,6 +204,14 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-tk-row > .tq-tk-result { order: 4; }
 .tq-tk-row [data-tq-kept-presses] > .MuiButton-outlined { order: 1; }
 /* ...a press that failed: "Not sent" stands at the bar's start, the way past it on the right */
-.tq-tk-bar .tq-tk-row > .tq-tk-result.tq-tk-result[data-result="fail"] { order: 0; margin-right: auto; min-width: 0; }
+/* ...a press that failed: "Not sent" stands in the primary's place, the way past it (its presses, outlined) beside it */
+.tq-tk-bar .tq-tk-row > .tq-tk-result.tq-tk-result[data-result="fail"] { order: 4; }
+/* ...no grip to drag on a card's words: the box grows with them (DraftField), and a post reads as its network shows it */
+.tq-tk-main [data-tq-draft-box] textarea { resize: none !important; }
 /* ...a press at work reads what it is doing in its own box, the neutral tint - not a greyed control */
 .tq-tk-bar .MuiButton-contained.Mui-disabled:has([data-tq-sending]), .tq-tk-bar .MuiButton-contained.Mui-disabled:has(.MuiCircularProgress-root) { background: var(--tk-no-bg); color: var(--tk-no); }
+/* ...a card stands a paragraph's room off the words after it */
+.tq-turn-frame:is(.tq-tk, .tq-qc, .tq-tk-set, .tq-published-page, .tq-view) { margin-bottom: 16px; }
+.tq-turn-frame .tq-turn-frame:is(.tq-tk, .tq-qc) { margin-bottom: 0; }
+/* ...a group of files says its kind as one file does: small caps over its count */
+.tq-published-list [data-tq-artifact-label]::before { content: "Files"; display: block; margin-bottom: 4px; font: 600 11px/1.3 var(--tq-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tk-kind); }

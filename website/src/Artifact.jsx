@@ -166,10 +166,10 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
     : <Box className="tq-tk-bar"><Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} className="tq-tk-row" sx={nowrap ? { flexWrap: "nowrap" } : undefined}>
         {/* ...A PRESS THAT FAILED READS "Not sent" WHERE ITS RESULT WOULD STAND (docs/CARD-DESIGN-OWNER.md), the way past it - its presses - beside it,
             the reason whole under the bar */}
-        {stamp?.tone === "fail" ? <Result a={{ mark: "failed", label: no }} /> : tail && <Box className="tq-tk-said">{tail}</Box>}
+        {stamp?.tone === "fail" ? <><Result a={{ mark: "failed", label: no }} />{tail && <Box className="tq-tk-said">{tail}</Box>}</> : tail && <Box className="tq-tk-said">{tail}</Box>}
         {/* ...WHILE ONE PRESS WORKS IT IS THE ROW (card-design-2; the owner, 2026-12-12: "don't have extra buttons after"): it reads "Sending…" where
             it stood, the presses he did not take unseen in their places - nothing moves */}
-        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin} />)}
+        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin} plain={stamp?.tone === "fail" && !v.spin} />)}
       </Box></Box>;
   // ...WHAT FAILED, WHOLE, UNDER THE BAR (the owner, 2026-12-11: "the reason and the way past it right under it"): the presses over it are the way on
   const why2 = failText && !(after && !after.working && stillGoing(failText)) ? <Typography role={info ? "status" : "alert"} className="tq-tk-why" data-tone={info ? "info" : "fail"}
@@ -341,8 +341,9 @@ export const WORKING = { bgcolor: "var(--tq-tint-neutral, #efece6)", color: INK 
 // ...one button of the press row: the lit one filled (the Advisor's pick, where it stands), else the press named by what it does - ON EVERY
 // CARD, AT EVERY WIDTH (the card gallery, 2026-11-25: Comment and Approve stood outlined where the task's bar "carried the pick" - a bar that
 // draws no card's press, and on a phone is not there); a folded one stays mounted, unseen, its width the one the fold measured
-function Press({ v, lit, anyLit, gone = false }) {
-  const filled = v.id === lit || (!anyLit && v.tone === "p");
+// `plain`: a press that failed - its pressed button reads "Not sent" in the primary's place, the presses beside it outlined, the way past it
+function Press({ v, lit, anyLit, gone = false, plain = false }) {
+  const filled = !plain && (v.id === lit || (!anyLit && v.tone === "p"));
   // ...the press at work reads what it is doing in its own place and shape - not a greyed control: the card is going, not off
   if (v.spin) return <Button size="small" disableElevation variant="contained" disabled data-tq-press={String(v.id).split(":").pop()} title={v.title || undefined}
     sx={{ "&.Mui-disabled": WORKING }} startIcon={<CircularProgress size={11} data-tq-sending="" color="inherit" />} {...(v.attrs || {})}>{v.label}</Button>;

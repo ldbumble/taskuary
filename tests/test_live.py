@@ -128,7 +128,8 @@ class LiveSocketTests(unittest.TestCase):
 
     def test_a_feed_or_task_write_invalidates_the_expensive_assistant_pile(self):
         s = MemoryStore()
-        funnel._CACHE.update(at=time.time(), pile={'rev': 'old'}, store=s)
+        # ...a pile with no patch mark: one an earlier test's rail left marked is patched by a write, kept on purpose (funnel.invalidate)
+        funnel._CACHE.update(at=time.time(), pile={'rev': 'old'}, store=s, mark=None)
         s.create_task({'Title': 'new work', 'Status': 'open'}, 't')
         self.assertIsNone(funnel._CACHE['pile'])
 

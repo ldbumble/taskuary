@@ -8,7 +8,10 @@ from pathlib import Path
 # ...and so can five more (Windows part 3, 2026-11-26: the split is by size, a file grew, and all five fell into one part - 34 minutes at 84%
 # when the job's 35 ran out, no test hanging). Each by its measured share of the Windows run, so no part can draw them all
 SHARE = {'test_audit_scenarios.py': 0.2, 'test_assistant_queries.py': 0.08, 'test_landing.py': 0.04, 'test_line_road.py': 0.035,
-         'test_every_card_kind.py': 0.03}
+         'test_every_card_kind.py': 0.03,
+         # ...and the core spec (2026-12-13): 91 tests, each a real turn on four roads with real git pushes, ~12 s apiece on Windows - 18 minutes
+         # from a 40 KB file, drawn into one part with two other long ones: part 5 was at 36% when its 35 minutes ran out, on both OSes
+         'test_core_simple_spec.py': 0.12}
 
 def shard(part: int, of: int, root='tests') -> list[str]:
     all_ = list(Path(root).rglob('test_*.py')); total = sum(p.stat().st_size for p in all_)

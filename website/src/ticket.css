@@ -65,8 +65,10 @@ html[data-theme="dark"] {
 .tq-tk-on { display: flex; align-items: center; gap: 8px; }
 /* ...his lines to change, in the stub: the value's own type, a dashed rule under it while it is his */
 .tq-tk-stub [data-tq-act-line], .tq-tk-stub [data-tq-act-line-read] { font-size: 13px !important; font-weight: 600 !important; width: 100%; }
-.tq-tk-stub select[data-tq-act-choice] { font-size: 13px; font-weight: 600; color: var(--tk-ink); max-width: 100%; border-bottom: 1px dashed var(--tk-mail-edge); }
-.tq-tk-stub span[data-tq-act-choice] { font-size: 13px; font-weight: 600; }
+/* ...a pick his to change and the same pick once it went stand in one box: 22px, a rule under it (dashed while his, unseen after) */
+.tq-tk-stub [data-tq-act-choice] { display: block; box-sizing: border-box; height: 22px; line-height: 20px; font-size: 13px; font-weight: 600; color: var(--tk-ink); max-width: 100%;
+  border: 0; border-bottom: 1px solid transparent; padding: 0; }
+.tq-tk-stub select[data-tq-act-choice] { border-bottom: 1px dashed var(--tk-mail-edge); }
 /* ...what rides with it, in the stub: one file a line, its name before its size */
 .tq-tk-stub [data-tq-reply-files] { margin: 0; }
 .tq-tk-stub [data-tq-reply-files] > div { flex-direction: column; align-items: flex-start !important; gap: 4px !important; min-height: 0 !important; }
@@ -177,7 +179,7 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 /* A VIEW AND A FILE ARE TICKETS IN THEIR BAND FORM (docs/card-design-d: the stub stacked over the content): their kind in small caps and their
    name in the display face on the tinted band, a dashed edge under it - the view's blocks and the file's preview the card's whole width */
 .tq-view.tq-turn-frame { border-color: var(--tk-line); box-shadow: none; }
-.tq-tk-headband { display: flex; flex-direction: column; gap: 6px; margin: calc(-1 * var(--v-pad, 20px)) calc(-1 * var(--v-pad, 20px)) 0; padding: 16px var(--v-pad, 20px);
+.tq-tk-headband.tq-tk-headband { display: flex; flex-direction: column; gap: 6px; align-self: stretch; max-width: none; margin: calc(-1 * var(--v-pad, 20px)) calc(-1 * var(--v-pad, 20px)) 0; padding: 16px var(--v-pad, 20px);
   background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge); }
 .tq-tk-headband > b, .tq-turn-frame.tq-published-page .tq-published-name span { font: 600 11px/1.3 var(--tq-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tk-kind); }
 .tq-tk-headband > b { font-size: 13px; }

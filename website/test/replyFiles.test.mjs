@@ -43,7 +43,8 @@ test("a reply's files row stands as tall waiting with its Attach in the action r
   assert.ok(tall(waits) && tall(went), "the files row is reserved in both states");
   assert.match(waits, /Attach/, "the waiting card draws its own Attach, as it draws its Send");
   // ...once it went its Attach keeps its room unseen: no press, no line put in its place (the owner, 2026-12-12: "don't have extra buttons after")
-  assert.match(went, /aria-hidden="true" style="visibility:hidden"[^>]*>[\s\S]*Attach a file<\/button>/, "kept unseen, never a press");
+  assert.match(went, /aria-hidden="true" style="visibility:hidden"[^>]*>[\s\S]*?<\/button>/, "kept unseen, never a press");
+  assert.doesNotMatch(went, /Attach (another|a file)/, "and never a word of a press that no longer stands");
   assert.doesNotMatch(went, /No files attached/, "a sent email adds nothing");
 });
 

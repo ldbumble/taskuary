@@ -48,13 +48,13 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
     { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
   return (<><MovedPast on={past}>
-    // ...A TICKET (docs/card-design-d): its kind and where it runs on the stub, its title and what it runs on the right, its bar under both -
-    // pressed, Approve itself reads what came of it, the stub stamped
+    {/* ...A TICKET (docs/card-design-d): its kind and where it runs on the stub, its title and what it runs on the right, its bar under both -
+        pressed, Approve itself reads what came of it, the stub stamped */}
     <Ticket data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} word={n > 1 ? `${n} steps` : "Command"}
       stamp={stampFor(pressed, pressed === "approved" ? "Ran" : pressed === "failed" ? "Not run" : "")} title={c.title}
-      facts={[{ label: "In", value: c.folder, title: c.place || c.folder }, live && c.why ? { label: "Why held", value: c.why.replace(/\.$/, "") } : null]}
+      facts={[{ label: "In", value: c.folder, title: c.place || c.folder }, c.why ? { label: "Why held", value: c.why.replace(/\.$/, "") } : null]}
       bar={<Box className="tq-tk-bar">
-        {!live && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true">{((k) => <KeptPresses press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}</Box>}
+        {!live && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true">{((k) => <KeptPresses shown press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}</Box>}
         <Box data-tq-held-row="" className="tq-tk-row">
         {live ? <>
           {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}

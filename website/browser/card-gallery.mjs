@@ -9,6 +9,7 @@
 // press, move on etc.") - each shape seeded afresh for each way a card is settled (his press, a second press, his no, his line past it, a
 // press that fails, a restart then his press), every painted frame read: each card's height from its first draw, and where the chat stood.
 // SIZE.txt is the table: kind x settle -> each card's heights seen, frames in which the last card's foot stood below the view, moves up.
+// REC=1 with SIZE=1: each settle recorded too (recorder.mjs: frames, video.mp4 where ffmpeg is, sheet.png) under <out>/rec/<kind>-<settle>.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -470,7 +471,9 @@ try {
       try { const t = await SHAPES[k](); await open(t.taskId, 1440, "light");
         if (!(await watch())) throw new Error("no chat"); await sleep(500);
         await page.screenshot({ path: path.join(OUT, `${k}-${sn}-0.png`), captureBeyondViewport: false });
-        const did = await f(t); const z = await took();
+        // ...REC=1: the press recorded as he would see it (recorder.mjs) - its frames, a video and a contact sheet in <out>/rec/<kind>-<settle>
+        const rec = process.env.REC ? await (await import("./recorder.mjs")).record(page, path.join(OUT, "rec", `${k}-${sn}`), { fps: 30, secs: 30 }) : null;
+        const did = await f(t); const z = await took(); await rec?.stop({ sheet: 12 });
         await page.screenshot({ path: path.join(OUT, `${k}-${sn}-1.png`), captureBeyondViewport: false });
         // ...a card taken down with another standing in its box from the next frame, at its height: the same footprint, built again
         const again = (c) => Object.values(z.cards).some((n) => n !== c && n.first >= c.last && n.first <= c.last + 3 && n.hs.length === 1 && n.hs[0] === c.hs[c.hs.length - 1]);

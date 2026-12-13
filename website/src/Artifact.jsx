@@ -17,6 +17,7 @@ import { MdLine } from "./md.jsx";
 import { changeSaid, lengthSaid, sentenceChange, tints } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
+import { fmtDateTime } from "./dates.js";
 import { BOX_ATTACH, isOther, otherWords, withWords } from "./questionsCard.js";
 import { PromptBox } from "./AgentSummary.jsx";
 import { whySources } from "./reviewProposal.js";
@@ -116,7 +117,7 @@ const stubbed = (f, body) => f.stub ?? (["to", "people", "choice"].includes(f.ty
   || (f.type === "read" && String(f.value ?? "").length <= 140 && !String(f.value ?? "").includes("\n")))));
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
   lit = "", nowrap = false, tail = null, after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null,
-  word = "", facts = null, poster = null, band = false, undone = "", children, ...rest }) {
+  word = "", facts = null, poster = null, band = false, undone = "", at = "", children, ...rest }) {
   // ...SETTLED (pressed, dismissed, answered, set aside): the same card, its pressed button the result - never taken away.
   // `settled`: true, or the mark of the press it took where no `after` says it ("approved", "dismissed")
   // ...SET ASIDE (the chat moved past it, `state` passed) IS SETTLED TOO, AND SAYS WHY (the design judge, 2026-12-06: a draft his line set aside drew
@@ -155,12 +156,12 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // over an unseen copy of the row it waited with, so the bar is the height it was (the owner, 2026-12-03: a card never changes size)
   const mark = after ? after.mark === "aside" ? { ...after, line: after.label } : markOf(after) : null;
   const bar = bulk ? null : after ? <Box data-tq-after="" {...(after.working ? { "data-tq-after-working": "" } : {})} className="tq-tk-bar">
-      {keptPress.length > 0 && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses press={keptPress} took={tookOf(keptPress, after.working ? "approved" : after.mark || "approved")} /></Box>}
+      {keptPress.length > 0 && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown press={keptPress} took={tookOf(keptPress, after.working ? "approved" : after.mark || "approved")} /></Box>}
       <Box className="tq-tk-row">
-        {after.working ? null : <When a={mark} />}
+        {after.working ? null : <When a={mark} at={at} />}
         <Result a={mark} />
       </Box></Box>
-    : over ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-bar"><Box className="tq-tk-row"><KeptPresses press={keptPress} /></Box></Box>
+    : over ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-bar"><Box className="tq-tk-row"><KeptPresses shown press={keptPress} /></Box></Box>
     : !press.length && !tail ? (q ? null : (state === "waiting" || failText) && <Box data-tq-mark-room="" className="tq-tk-bar" aria-hidden="true"><Box className="tq-tk-row" sx={{ visibility: "hidden" }}><span className="tq-tk-result">✓</span></Box></Box>)
     : <Box className="tq-tk-bar"><Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} className="tq-tk-row" sx={nowrap ? { flexWrap: "nowrap" } : undefined}>
         {/* ...A PRESS THAT FAILED READS "Not sent" WHERE ITS RESULT WOULD STAND (docs/CARD-DESIGN-OWNER.md), the way past it - its presses - beside it,
@@ -192,12 +193,15 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       </Box>
       {/* ...a question that waited with nothing to press (the box answers it) settles with its chip alone: a bar now would grow it */}
       {/* ...and one that waited with presses keeps them, greyed, where they stood: its chip is its one result mark */}
-      {over && !keptPress.length ? null : over ? <Box className="tq-tk-bar"><Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-row">
-        <KeptPresses press={keptPress} /></Box></Box> : bar}{why2}{under}
+      {over && !keptPress.length ? null : over ? <Box className="tq-tk-bar">
+        <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown press={keptPress} /></Box>
+        {/* ...its presses gone (card-design-2: no button stands after it), the bar holds when it was answered, as D's question stub said it */}
+        <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-row"><When a={after?.mark === "aside" ? { ...after, line: "" } : after} at={at} /></Box></Box> : bar}{why2}{under}
     </Artifact>);
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03): nothing in a card scrolls - the chat does, and the head sticks in it
-    <Artifact className={`tq-tk${band || bulk ? " tq-tk-band" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest} style={{ ...rest.style, "--tq-head-w": headWidth(fields) }}>
+    // ...A TICKET WITH NO FACT TO HOLD ON ITS STUB (a bulk card, a setting) TAKES THE BAND FORM: its kind over its content, never an empty column
+    <Artifact className={`tq-tk${band || bulk || (!stubF.length && !(facts || []).length && !files) ? " tq-tk-band" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest} style={{ ...rest.style, "--tq-head-w": headWidth(fields) }}>
       <Box className="tq-tk-cols">
         <Box className="tq-tk-stub" data-tq-stub="" data-tone={TONE[kind] || "mail"} data-result={stamp?.tone || ""}>
           <Box className="tq-tk-kind"><b data-tq-kind="">{kindWord}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
@@ -236,9 +240,11 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
 }
 // ...the bar once settled: where the other buttons stood, when it went and where (its link), or why it was set aside
 // ...its time where it has one ("to Ray · Dec 12, 10:42 AM" says Dec 12, 10:42 AM: who it went to is on the stub), the whole line in its title
-const whenOf = (line) => { const l = String(line || ""), t = l.split(" · ").pop(); return t !== l && /\d/.test(t) && /(AM|PM|:\d\d|\d{4}|ago|today|yesterday)/i.test(t) ? t : l; };
-export const When = ({ a }) => !(a?.line || a?.link) ? <span className="tq-tk-when tq-tk-said" /> : <Typography role="status" data-tq-sent-line="" component="span" className="tq-tk-when tq-tk-said" title={a.line || undefined} sx={{ textAlign: "right" }}>
-  {whenOf(a.line)}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer">{a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>;
+const timeIn = (line) => { const t = String(line || "").split(" · ").pop(); return /\d/.test(t) && /(AM|PM|:\d\d|\d{4}|ago|today|yesterday)/i.test(t) ? t : ""; };
+// `at`: when it was pressed, where its line names no time (an act, a proposal) - the time is what stands where the other buttons stood
+export const When = ({ a, at = "" }) => { const t = timeIn(a?.line) || (a?.mark !== "aside" && at ? fmtDateTime(at) : ""), line = [t, a?.rest].filter(Boolean).join(" · ") || (a?.mark === "aside" || a?.mark === "handed" ? a?.line : "");
+  return !(line || a?.link) ? <span className="tq-tk-when tq-tk-said" /> : <Typography role="status" data-tq-sent-line="" component="span" className="tq-tk-when tq-tk-said" title={a.line || undefined} sx={{ textAlign: "right" }}>
+  {line}{a.link && <>{line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer">{a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>; };
 // ...and the pressed button itself, now its result: the same box, its word ("✓ Sent"), working with a spinner while it goes
 export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok";
   // ...a no is its plain word ("Dismissed", "Not sent"); a thing that went its tick and word ("✓ Sent")
@@ -248,7 +254,7 @@ export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark =
 // ...THE SAME TICKET FOR A CARD THAT DRAWS ITS OWN INSIDE (a held step, a pressed card kept in its turn, a landing, a file): its kind and stamp,
 // its facts (label over value), its title and content, its bar - the classes ReviewCard draws with (ticket.css)
 export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = null, bar = null, why = null, band = false, className = "", children, ...rest }) => (
-  <Artifact className={`tq-tk${band ? " tq-tk-band" : ""}${className ? ` ${className}` : ""}`} {...rest}>
+  <Artifact className={`tq-tk${band || !facts.filter(Boolean).length ? " tq-tk-band" : ""}${className ? ` ${className}` : ""}`} {...rest}>
     <Box className="tq-tk-cols">
       <Box className="tq-tk-stub" data-tq-stub="" data-tone={tone} data-result={stamp?.tone || ""}>
         <Box className="tq-tk-kind"><b data-tq-kind="">{word}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
@@ -354,7 +360,7 @@ function Press({ v, lit, anyLit, gone = false }) {
 // went") is its word in the mark and the rest on the line beside it, in the secondary ink - a sentence in the green mark read as a banner, cut
 // off at the card's edge (the design judge, 2026-12-12)
 const markOf = (a) => { const l = String(a.label || ""), i = l.indexOf(" - ");
-  return i > 0 && i <= 24 && !a.working ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), a.line].filter(Boolean).join(" · ") } : a; };
+  return i > 0 && i <= 24 && !a.working ? { ...a, label: l.slice(0, i), rest: l.slice(i + 3), line: [l.slice(i + 3), a.line].filter(Boolean).join(" · ") } : a; };
 // ...a line of words is his to change while it waits, where it stands - the same type, no box around it, so nothing moves when it turns
 // editable (the owner, 2026-11-23: "all cards should be that way if there is text")
 const INLINE = { font: "inherit", fontSize: "inherit", fontWeight: "inherit", lineHeight: "inherit", color: "inherit", border: 0, background: "transparent", padding: 0,

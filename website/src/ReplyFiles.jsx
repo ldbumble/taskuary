@@ -80,11 +80,11 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
         ))}</AttachRow>}
         {/* ...ONCE IT WENT ITS ATTACH KEEPS ITS ROOM, UNSEEN (the owner, 2026-12-12: reply-sent "grew a 'No files attached' line"; "don't have extra
             buttons after"): no line put in its place, no press left standing - and the card its size */}
-        {over && files.length ? null : mail ? (
+        {mail ? (
           <Button size="small" onClick={() => pick.current?.click()} disabled={disabled || over || busy === "adding"} {...(over ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}
             startIcon={busy === "adding" ? <CircularProgress size={11} /> : <AttachFileIcon sx={{ fontSize: 14 }} />}
             sx={{ color: DIM, textTransform: "none", fontSize: 11.5 }}>
-            {busy === "adding" ? "Attaching…" : label("attach", files.length ? "more" : null)}
+            {over ? "\u00a0" : busy === "adding" ? "Attaching…" : label("attach", files.length ? "more" : null)}
           </Button>
         ) : (promised || files.length) ? (
           // ...a draft that PROMISES one says so in the alert colour: sent here, the words would arrive without it (U17). A chat draft that

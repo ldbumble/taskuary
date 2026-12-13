@@ -4,7 +4,7 @@ Every card the gallery draws (`website/browser/card-gallery.mjs`), shot on maste
 side by side - before on the left, after on the right (`website/browser/card-pairs.py`). Then each action card's press: before it, after it,
 a press that failed and his no, wide (1440 px), on a phone (430 px) and in the dark. Demo world, invented people.
 
-Shot on commit 6716da4.
+Shot on commit 9e098ca.
 
 ## Every kind, before | after
 

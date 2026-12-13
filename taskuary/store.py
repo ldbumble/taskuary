@@ -1472,13 +1472,6 @@ NEVER_RELIT, NEVER_RELIT_SAID = 'review_never_relit', 'a card that is over is ne
 class SQLiteStore:
     """The local-first binding. One connection, a lock (sqlite + threads), rows as dicts."""
 
-    # ...ONE BATCH OF WAKE-UPS PER THREAD (one_poke): held on the store itself, a write on another thread went into that thread's batch and
-    # what waited on it heard nothing until that batch ended - his no on a card, held 30 s behind the chat worker's batch (a walk, 2026-12-13)
-    @property
-    def _poke_held(self): return getattr(self.__dict__.setdefault('_pokes', threading.local()), 'held', None)
-    @_poke_held.setter
-    def _poke_held(self, v): self.__dict__.setdefault('_pokes', threading.local()).held = v
-
     def __init__(self, path):
         # timeout= is sqlite's lock wait in seconds; WAL below is what actually lets a
         # Timeline read proceed while a poll is writing. :memory: cannot WAL (it has

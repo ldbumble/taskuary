@@ -9,16 +9,40 @@ the current tasks on a frozen copy (`7e7dd4bc5`); and a blank-slate review that 
 with an instrumented run ([browser-agent-gaps-review.md](browser-agent-gaps-review.md)). **Verified** means checked
 in the code or reproduced; anything else says what it is.
 
-## The one design: one writer per decision
+## The one design: name it when it happens
 
-Every bug below is the same bug: a decision that changes what is true is either **never written**, or **written late**, or **written in one
-place and worked out again somewhere else**. Two readers then disagree (a flaky test, a header that contradicts its card), or a reader
-guesses what nobody wrote (an agent saying something untrue).
+The agent loop is the harness's own (Codex, Claude, OpenCode, the API road): it runs the turn and calls tools. Taskuary is its tools and its
+permission prompt. Between them every fact travels through exactly three doors: **the answer to a call**, **a word into the turn at work**,
+or **the start of the next turn**. Every bug below is one fact that either went through two doors (his press heard twice), through none (a
+check-back cleared before its start), or through the right door attached to the wrong thing (a reply closing another task's ask, a browser
+result settling the oldest card, a turn's outcome read off some other comment).
 
-The rule: **each decision has exactly one writer, in the place that already holds it, written in the same write as the change it describes;
-every surface (task list, header, chat, phone) and every agent answer reads it from there.** No new store and no second event stream: the
-transcript's rows already update in place (`chatlog._upsert` patches a call's row, `cardrow` holds a card's wait), and a second stream would
-give every reader two places to reconcile. Most fixes below delete code: the bookkeeping that exists only to work a fact out late.
+They share one cause: **Taskuary works out later what a fact belongs to and who must hear it**, by looking around at that later moment - is a
+waiter registered yet, is a turn at work, which card is oldest, who was the mail to, what was the last comment. Each look is a race or a guess.
+
+**The design: every fact is written once, at the moment it happens, carrying two things - what it belongs to, and which door it goes
+through - in the same write as the change itself. Nothing is matched or inferred afterwards.**
+
+1. **What it belongs to is an id, never a match.** A press carries its review id and revision; a browser result carries the review id it
+   was dispatched for; a reply carries the source message it answers; a check-back carries its commitment's key; a turn's outcome is that
+   turn's own row; a risk line is that message's stored verdict. A rule that says "the person", "the oldest", "the latest" is deleted.
+2. **Its door is decided in that same write, and claimed once.** A card a call holds at is written with `Held=waits` in the write that
+   commits it, so his press knows at once: a call waits - its answer, and nothing else; none waits - the one wake. Mail, a check-back, a
+   failed start: the turn at work if one is, else the next turn, queued under a stable key that a second delivery cannot claim. A
+   consumer claims by key in one write (`... WHERE heard IS NULL`), so a fact is heard exactly once whatever the timing - no clock, no spin,
+   no "was it already consumed".
+3. **Every surface reads those rows, never a guess.** Header, rail, chat, phone and the agent's next turn all read the same card rows, turn
+   row and call rows, so they cannot disagree.
+
+No new store and no second event stream: each fact goes in the row that already holds it (`review`/`cardrow`, the turn's row, `owed`, the
+task's check, the call's chat row). **Most fixes delete code** - `_FILING`/`_RAISED`, `_came_of`'s 3 s wait, `owed`'s match by person,
+`cardqueue.done`'s oldest-card lookup, `turn_outcome`'s last-comment read, the three `made_line` call sites, the uncapped retry.
+
+**How it stays perfect:** one invariant suite, not a test per bug. A scripted harness drives the real tools and routes with a scheduler that
+can pause at every write boundary, and random interleavings - press before or after the waiter, twice, a restart in between, mail arriving
+while a card waits, a start that fails, a late browser callback - are checked against three invariants: every fact is heard by the agent
+exactly once, through one door; every outside act happens at most once and only from what he pressed; every surface reads the same state.
+It extends `tests/test_card_invariants.py`'s seeded runs, and a seed that fails is kept as a fixed case.
 
 | Decision | Its one writer and place | What breaks today |
 |---|---|---|

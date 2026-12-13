@@ -1117,7 +1117,7 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             # ...and an agent's file saved into a library or onto the owner's OneDrive: a write, so an agent's waits for his press (scopes.reaches)
             'sharepoint_save': _lazy('sharepoint', 'run_sharepoint_save'), 'onedrive_save': _lazy('sharing', 'run_onedrive_save'),
             # the knowledge base: documents indexed in this store (knowledge.py) - searched, and refreshed on a schedule
-            'kb_search': _lazy('knowledge', 'run_kb_search'), 'kb_reindex': _lazy('knowledge', 'run_kb_reindex'),
+            'kb_search': _lazy('knowledge', 'run_kb_search'), 'kb_reindex': _lazy('knowledge', 'run_kb_reindex'), 'kb_add': _lazy('knowledge', 'run_kb_add'),
             'image_generate': _lazy('images', 'run_image_tool'),   # a picture, filed on its task or message
             'kling_video': _lazy('videotools', 'run_kling_video'), 'runway_video': _lazy('videotools', 'run_runway_video'),   # a clip, into the task's outputs
             'handbook_search': _lazy('handbook', 'run_handbook_search'), 'handbook_write': _lazy('handbook', 'run_handbook_write'),
@@ -1168,7 +1168,7 @@ CARD_OF = {'s3_object': 'aws', 'cloudwatch_logs': 'aws', **{t: 'azure' for t in 
            **{t: 'zoho_invoice' for t in ('zoho_monthly_invoices', 'zoho_invoices', 'zoho_customers')},
            **{t: 'amazon_sp' for t in ('amazon_report', 'amazon_sales_traffic', 'amazon_orders', 'amazon_inventory', 'amazon_settlement', 'amazon_marketplaces', 'amazon_business_transactions', 'amazon_invoice_pdf')},
            'fx_rates': 'frankfurter', 'edgar_filings': 'sec_edgar', 'edgar_facts': 'sec_edgar', 'td_quotes': 'twelvedata', 'td_indicator': 'twelvedata',
-           'av_quotes': 'alphavantage', 'markets_screen': 'screen', 'kb_search': 'knowledge', 'kb_reindex': 'knowledge',
+           'av_quotes': 'alphavantage', 'markets_screen': 'screen', 'kb_search': 'knowledge', 'kb_reindex': 'knowledge', 'kb_add': 'knowledge',
            'runway_video': 'runway_image',     # Runway's video spends the same key as its pictures
            **{t: 'handbook' for t in ('hub_search', 'hub_write', 'hub_vote', 'hub_comment')}}
 
@@ -1486,7 +1486,7 @@ CONNECTION_OF = {**{t: _zoho_connection for t in ('zoho_monthly_invoices', 'zoho
 # run_due_reports runs these FIRST for that reason, so keep the two uses of this list together.
 # What any call reads with no card: Taskuary's own certified figures (semantic.py), facts every agent is told to fetch with run_system
 OWN_RECORDS = ('metric', 'metric_check')
-STORE_BACKED = ('onedrive_save', 'taskuary', 'taskuary_data', 'dashboard', 'digest', 'evening_inbox', 'automate', 'assistant', 'agent', 'calendar', 'kb_search', 'kb_reindex',
+STORE_BACKED = ('onedrive_save', 'taskuary', 'taskuary_data', 'dashboard', 'digest', 'evening_inbox', 'automate', 'assistant', 'agent', 'calendar', 'kb_search', 'kb_reindex', 'kb_add',
                 'metric', 'metric_check', 'handbook_search', 'handbook_write', 'handbook_vote',
                 'hub_search', 'hub_write', 'hub_vote', 'hub_comment', 'image_generate',
                 # Google Drive and OneDrive read with the app's own sign-ins, which the store holds (apireads._token)

@@ -8,7 +8,7 @@ import { Box, Button, Typography } from "@mui/material";
 import { outcomeOf, proposalPresentation, heldLead, proposalFrom, receiptOf } from "./reviewProposal.js";
 import Artifact, { Ask } from "./Artifact.jsx";
 import { answersOf, askFields, byLine } from "./questionsCard.js";
-import { ALERT_INK, DIM, INK } from "./theme.jsx";
+import { ALERT_INK, ALERT_TINT, DIM, INK } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 
 // ...greyed, every control in it off at once - a disabled fieldset turns off each button, box and field under it, and `inert` the links drawn
@@ -45,7 +45,7 @@ export const PressedButton = ({ pressed, label = "" }) => { const i = String(lab
 export const MORE = { flex: "1 1 12em", minWidth: 0, fontSize: 12.5, lineHeight: 1.45, color: DIM, overflowWrap: "anywhere" };
 const Mark = ({ pressed, label = "", title = label }) => { const no = ["dismissed", "discard", "aside"].includes(pressed), bad = pressed === "failed", open = pressed === "handed"; return (
   <Box component="span" role="status" data-tq-pressed={pressed} title={title || undefined} sx={{ display: "inline-flex", alignItems: "center", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
-    px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no || open || bad ? { color: bad ? ALERT_INK : open ? INK : DIM, bgcolor: "var(--tq-tint-neutral, #efece6)" } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
+    px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(bad ? { color: ALERT_INK, bgcolor: ALERT_TINT } : no || open ? { color: open ? INK : DIM, bgcolor: "var(--tq-tint-neutral, #efece6)" } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {markWord(label) || (bad ? "Not done" : no ? "Dismissed" : "Done ✓")}</Box>); };
 
 // ...A NO OR A SET-ASIDE IS A MARK, NEVER A BUTTON (the design judge, 2026-12-11: "Not sent - you wrote…" stood in an outlined box, read as one to
@@ -95,7 +95,7 @@ export default function PassedCard({ reviews }) {
         {/* ...a questions card his line answered: the same one mark, never a ✓ on each question */}
         <PressedButton pressed={o.mark} label={byLine(receiptOf(r)) ? "✓ Answered" : o.label} />
         {/* ...and beside it only what the card does not already say: where it can be seen */}
-        {!!o.url && <Typography role="status" data-tq-passed-line="" sx={MORE}><a href={safeHref(o.url)} target="_blank" rel="noreferrer">{o.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></Typography>}
+        {!!o.url && <Typography role="status" data-tq-passed-line="" sx={MORE}><a href={safeHref(o.url)} target="_blank" rel="noreferrer" title={o.url}>{((h) => (h ? `See it on ${h}` : "See it"))((() => { try { return new URL(o.url).hostname.replace(/^www\./, ""); } catch { return ""; } })())}</a></Typography>}
       </Box>
     </Artifact>
   );

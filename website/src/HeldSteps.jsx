@@ -14,7 +14,7 @@ import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MORE, MovedPast, PressedButton, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import Artifact, { FailLine, FoldPress, GONE_PRESS, ReviewCard, WORKING } from "./Artifact.jsx";
+import Artifact, { FailLine, FoldPress, GONE_PRESS, ReviewCard, WORKING, linkWords } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
@@ -79,7 +79,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           {((k) => <KeptPresses press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}
           <PressedButton pressed={pressed} label={past ? viewOf(reviews[0]).aside || ASIDE_SAID : ""} />
           <Typography data-tq-act-done="" sx={MORE}>{says || pressed === "approved" ? "" : c.said}
-            {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer">{c.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>
+            {c.url && !c.run && <><a href={safeHref(c.url)} target="_blank" rel="noreferrer" title={c.url}>{linkWords({ href: c.url, text: c.url })}</a></>}</Typography>
         </>}
         {/* ...THE STEP THAT FAILED SAYS SO IN THIS ROW, after a reload too (heldCard's error), in the card's own sentence - its box kept (FailLine) */}
         <FailLine text={says} />

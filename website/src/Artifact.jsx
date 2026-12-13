@@ -84,7 +84,7 @@ const MarkRoom = ({ failed = "" }) => <Box data-tq-mark-room="" sx={{ ...ROW_SX,
 // px): one line beside the presses that are the way on, ended "…" where it is longer than the room, and its whole reason a click away (Why)
 // ...`text`: what failed, or {text, tone: "info"} - what stands for now (a close-out's checks, a delivery not yet confirmed), said in the same place
 const stillGoing = (t) => /^Still going - what comes of it shows on its card\./.test(String(t || ""));
-export function FailLine({ text: said }) {
+export function FailLine({ text: said, inline = false }) {
   // ...a press still at work when its answer was due (press.STILL, the app's own words) is a state, never a failure: said in the secondary ink
   const text = typeof said === "string" ? said : said?.text || "", info = said?.tone === "info" || stillGoing(text), ink = info ? DIM : ALERT_INK, el = useRef(null), [cut, setCut] = useState(false), [at, setAt] = useState(null);
   useLayout(() => { const e = el.current; if (!e || !info) return undefined;
@@ -93,7 +93,7 @@ export function FailLine({ text: said }) {
   if (!text) return null;
   // ...A FAILURE IS READ WHOLE, UNDER THE PRESS IT CAME OF (the owner, 2026-12-12: the reason cut off with "..." - docs/CARD-DESIGN-OWNER.md "the
   // reason and the way past it right under it"): a line of the row's own, wrapping, in the failure's ink - never cut, never a click away
-  if (!info) return <Typography role="alert" component="span" data-tq-review-failed="" sx={{ flex: "1 1 100%", minWidth: 0, fontSize: 12.5, lineHeight: 1.5, color: ink,
+  if (!info) return <Typography role="alert" component="span" data-tq-review-failed="" sx={{ ...(inline ? { display: "inline" } : { flex: "1 1 100%" }), minWidth: 0, fontSize: 12.5, lineHeight: 1.5, color: ink,
     overflowWrap: "anywhere", "& br": { display: "none" }, "& :is(b, strong)": { fontWeight: 600 } }}><MdLine text={String(text).replace(/\s*\n\s*/g, " ")} /></Typography>;
   return <>
     <Typography ref={el} role="status" component="span" data-tq-row-says="" sx={{ flex: "1 1 0", minWidth: 0, fontSize: 12.5, color: ink, overflow: "hidden",
@@ -183,9 +183,12 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
         // under that the way past it - its presses as they waited, to press again or say no. One row of the card, so the card's rows stay its rows
         : isFailure(failed) ? <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })} sx={{ ...ROW_SX, flexWrap: "wrap", rowGap: 1 }}>
         <PressedButton pressed="failed" label={notWord(primaryOf(press, lit)?.label)} /><Box sx={{ flex: "1 1 auto" }} />
-        <FailLine text={failed} />
-        {/* ...the way past it under the reason, as quiet presses - his press again, a Connect, his no - never the row lit again over it */}
-        {press.map((v) => <Press key={v.id} v={{ ...v, tone: "q" }} lit="" anyLit />)}{tail}</Box>
+        {/* ...the way past it at the end of the reason, as quiet presses in its run of words - his press again, a Connect, his no - never a row
+            of buttons again under it (the judge, 2026-12-13) */}
+        <Box data-tq-fail-way="" sx={{ flex: "1 1 100%", minWidth: 0, lineHeight: 1.5, "& > .MuiButton-root": { minHeight: 0, height: "auto", py: 0, px: 0.5, ml: 0.5, verticalAlign: "baseline",
+          fontSize: 12.5, textDecoration: "underline", textUnderlineOffset: "2px" } }}>
+          <FailLine text={failed} inline />
+          {press.map((v) => <Press key={v.id} v={{ ...v, tone: "q" }} lit="" anyLit />)}</Box>{tail}</Box>
         : <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
         sx={{ ...ROW_SX, flexWrap: nowrap || failed ? "nowrap" : "wrap", ...(nowrap || failed ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
         {/* ...WHILE ONE PRESS WORKS IT IS THE ROW (the owner, 2026-12-12: "don't have extra buttons after"): it reads "Sending…" where it stood,
@@ -294,6 +297,10 @@ function Press({ v, lit, anyLit, gone = false }) {
 const markOf = (a) => { const l = String(a.label || ""), i = l.indexOf(" - "), own = a.mark === "handed" ? a.line : "";
   // ...a set-aside's reason split where it is drawn (PressedButton), its whole sentence kept in the mark's title
   return i > 0 && i <= 24 && !a.working && a.mark !== "aside" ? { ...a, label: l.slice(0, i), line: [l.slice(i + 3), own].filter(Boolean).join(" · ") } : { ...a, line: own }; };
+// ...WHERE IT CAN BE SEEN, IN ONE FORM ON EVERY CARD (the judge, 2026-12-13: "See it on LinkedIn" on one card, a raw URL on the next): its words
+// where the card gave words, else "See it on" its site - the address whole in its title, never drawn as the link's words
+export const linkWords = (l) => { const t = String(l?.text || ""); if (t && !/^\S+\.\S+\/\S*$/.test(t.replace(/^https?:\/\//, ""))) return t;
+  try { return `See it on ${new URL(l.href).hostname.replace(/^www\./, "")}`; } catch { return "See it"; } };
 const After = ({ a: given, press = [], failed = "" }) => {
   // ...his no in the word of the press he took: "Don't send" reads "Not sent", Dismiss "Dismissed"
   const a = markOf(given), took = press.find((v) => v.id === tookOf(press, a.mark)), dont = /^Don.t (\S+)/.exec(String(took?.label || ""));
@@ -303,8 +310,8 @@ const After = ({ a: given, press = [], failed = "" }) => {
     {a.working ? <Box component="span" role="status" sx={{ ...WORKING, display: "inline-flex", alignItems: "center", gap: 1, px: 1.25, py: 0.5, borderRadius: "8px", fontSize: 12.5, fontWeight: 600,
       lineHeight: `${12.5 * 1.75}px`, whiteSpace: "nowrap", flexShrink: 0 }}><CircularProgress size={11} color="inherit" />{a.label}</Box> : <PressedButton pressed={a.mark || "approved"} label={label} />}
     {!!(a.line || a.link) && <Typography role="status" data-tq-sent-line="" component="span" sx={MORE}>
-      {a.line}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--tq-link, #55697a)" }}>
-        {a.link.text}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>}
+      {a.line}{a.link && <>{a.line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" title={a.link.href} style={{ color: "var(--tq-link, #55697a)" }}>
+        {linkWords(a.link)}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>}
     {/* ...and once its result is said ("Posted ✓"), a press that was still going when its answer was due has come to that result: saying both,
         the card read "✓ Posted" beside "Still going…" (the design judge, 2026-12-12) */}
     <FailLine text={!a.working && stillGoing(failed) ? "" : failed} />

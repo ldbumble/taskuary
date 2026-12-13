@@ -17,6 +17,25 @@ adds a sentence to what an agent is told.
 | Endless retries of a start that cannot happen | A start that cannot happen now is queued and retried (CLAUDE.md, no dead ends). The walk that showed 73 retries was broken by its own setup (no connector, no wall), not by the app. |
 | Three post cards instead of one with tabs | Locked rule 8: a post that goes through the browser is always its own card. Correct as built. |
 
+## The one design (proposed, for review)
+
+Items 1-3 below have one root: **a moment that changes what is true is not written down when it happens.** A step starts running; Taskuary
+changes what the agent supplied; the page passes to him and back. So the screen, the agent and the gate each guess at it later, each its
+own way.
+
+**Write each of those moments into the task's one append-only transcript (chatlog), as it happens, and let every reader read it there:**
+
+| moment | row | who reads it |
+|---|---|---|
+| a tool call starts / answers | `step` started (tool, label, at) / ended (at, outcome) | the chat draws a running step and its time; a call past its deadline answers with what it has |
+| Taskuary changes the agent's input | `changed` (what it was, what it is: "tour.mp4 made from tour.webm") | the call's own answer, and the agent's next turn, from the one function that writes it |
+| the page is handed to him / comes back / he says no | `page` holder (him / agent / nobody) | the browser tool's gate refuses the agent while he holds it or after his no, and says so in its answer |
+
+No new store, no new road, nothing added to what an agent is told: the transcript is already what the chat is drawn from and what a task
+open reads (CLAUDE.md, locked rules 6 and 10). The rule it adds is one sentence: **a fact is written where it happens, once, and read
+from there.** The reviewers should test this against the code: is chatlog the right home, what writes each row (the one door each
+passes), and what existing code it deletes.
+
 ## Open
 
 ### 1. A step that runs long is invisible while it runs (pillar 3 and 6: tell the truth, show what it is doing)

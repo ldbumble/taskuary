@@ -246,9 +246,14 @@ def no_flicker(S):
 
 def sticky_head(S):
     pins = [(s['label'], k['sticky']) for s in S.shots for k in s.get('cards') or [] if k.get('sticky')]
-    pins += [(S.at(f), {'card': k['k'], 'head_top': k['hd'], 'pad': 20}) for f in S.frames for k in f.get('cards') or []
-             if k.get('tall') and k.get('vis') and k.get('hd') is not None and f.get('sc') and k['y'] - f['sc'][0] < -10 and k['y'] - f['sc'][0] + k['h'] > 80]
-    loose = [(w, p) for w, p in pins if not -MOVE <= p['head_top'] <= p.get('pad', 0) + MOVE]
+    # ...a head that stands low only because it has not reached the top yet - in its own place under what the card draws above it (a narrow
+    # ticket's stub) - is not loose: its place in the card is the least it ever stood below the card's top
+    seen = [(f, k) for f in S.frames for k in f.get('cards') or [] if k.get('hd') is not None and f.get('sc')]
+    own = {}
+    for f, k in seen: own[k['k']] = min(own.get(k['k'], 1e9), k['hd'] - (k['y'] - f['sc'][0]))
+    pins += [(S.at(f), {'card': k['k'], 'head_top': k['hd'], 'pad': 20, 'in_place': k['hd'] - (k['y'] - f['sc'][0]) <= own[k['k']] + MOVE}) for f, k in seen
+             if k.get('tall') and k.get('vis') and k['y'] - f['sc'][0] < -10 and k['y'] - f['sc'][0] + k['h'] > 80]
+    loose = [(w, p) for w, p in pins if not -MOVE <= p['head_top'] <= p.get('pad', 0) + MOVE and not (p['head_top'] > 0 and p.get('in_place'))]
     return not loose, f"a tall card's head stayed at the chat's top ({len(pins)} look(s))" if not loose else \
         f"at {loose[0][0]} card {loose[0][1]['card']}'s head stood {loose[0][1]['head_top']} px from the chat's top", not pins
 

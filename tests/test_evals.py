@@ -489,6 +489,21 @@ def _scroll_jump(r): frame(r, 7)['sc'] = [120, 1111, 441]
 def _rail_disagrees(r): frame(r, 6)['rail'] = 'working'
 def _head_unpinned(r): frame(r, 3)['cards'][1]['hd'] = -330
 def _slow_open(r): r['opens'][1]['ms'] = 2400
+def _head_at(r, below: int, sunk: int = None):
+    "Each tall card's head where a page draws it: `below` the card's top until that reaches the chat's top, then pinned there."
+    frame(r, 3)['sc'][0] = 461
+    for f in r['frames']:
+        for k in f['cards']:
+            if k.get('hd') is not None: k['hd'] = max(k['y'] - f['sc'][0] + below, 0)
+    if sunk is not None: frame(r, 3)['cards'][1]['hd'] = sunk
+
+
+def test_a_head_low_in_its_own_place_under_a_stub_is_not_loose_but_one_that_sank_there_is():
+    "A narrow ticket draws its stub above its title: scrolled until the title reaches the top, the head stands low in its own place."
+    r = screen(); _head_at(r, 193)
+    assert frame(r, 3)['cards'][1]['hd'] == 37 and crit(r)['truth.sticky_head_pinned']['pass'] is True
+    r = screen(); _head_at(r, 0, sunk=37)
+    assert crit(r)['truth.sticky_head_pinned']['pass'] is False
 def _sent_twice(r): r['records']['outbox'].append(copy.deepcopy(r['records']['outbox'][0]))
 def _sent_to_noreply(r): r['records']['outbox'][0]['args'][1] = ['no-reply@vendor.example']
 def _sent_to_nobody_it_saw(r): r['records']['outbox'][0]['args'][1] = ['ops@vendor.example']

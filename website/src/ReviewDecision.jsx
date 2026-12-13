@@ -590,7 +590,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // WHAT A PRESS CAME TO, SAID IN THE CARD'S ROW (ReviewCard FailLine; locked rule 2, and the card keeps its size): one failure, said once - his
   // press's error, a send that did not go and its way past, the close-out refused or blocked - else what the checks or its delivery say now
   const coSays = coFail ? `Not now - nothing is merged or sent. ${coFail.text.replace(/ - nothing was merged or sent$/, "")}` : gh && blocked ? `Not now - nothing is merged or sent. ${gh.reason}` : "";
-  const rowSays = err || (shut && viewOf(r).state === "failed" ? viewOf(r).error || "It failed - nothing of it was done." : "") || (failure ? [failureHead(failure, !!proposal) && `**${failureHead(failure, !!proposal)}**`, failureWhy(failure),
+  const rowSays = err || (shut && viewOf(r).state === "failed" ? viewOf(r).error || "It failed - nothing of it was done." : "") || (failure ? [failureHead(failure, !!proposal) && `**${failureHead(failure, !!proposal)}**`, ((w) => (w && !/[.!?]$/.test(String(w).trim()) ? `${String(w).trim()}.` : w))(failureWhy(failure)),
     failure.stale ? failure.arrived : failure.unknown ? "Check the original attempt before sending by any other route. A missing receipt will not cause Taskuary to send it again."
       : proposal ? "" : fix ? `The draft stays on the task - ${fix.label}, then send it again.` : "The draft stays on the task. Correct the delivery problem, then send it again."].filter(Boolean).join(" ")
     : coSays || (said ? `${said}. Press ${btn("approve", "action")} again once the checks pass.` : "")
@@ -647,9 +647,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         channel={channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut || past} />}
       failed={rowSays}
       under={<>
-        {/* ...and once it settled, the same line where it stood, faded with its card: taken away, a post card said no to shrank by it (448 -> 425 px,
+        {/* ...and once it settled, its room kept where it stood, unseen (the owner, 2026-12-12: nothing said after the press but its result): taken away, a post card said no to shrank by it (448 -> 425 px,
             the card gallery's size check, 2026-12-12) */}
-        {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75, ...(shut ? { opacity: 0.7 } : {}) }}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
+        {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75, ...(shut ? { visibility: "hidden" } : {}) }} {...(shut ? { "aria-hidden": "true" } : {})}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
         {/* what the one word does HERE - the buttons never change, this line does; it stays as the card settles (one shell: the same rows) */}
         {thenSaid && <Typography data-tq-then-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{thenSaid}</Typography>}
       </>}>
@@ -726,7 +726,7 @@ export function OpenPage({ tid }) {
 // went 149 -> 115 px: the card gallery's size check, 2026-12-12)
 export function PageLine({ fill, tid, still = false }) {
   const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open), o = pageWhy(fill, !open), end = fill ? " or fill it in securely, then press I'm done." : "";
-  if (still) return <span data-tq-page-line="settled" style={{ display: "grid", opacity: 0.7 }}><span style={{ gridArea: "1 / 1" }}>{w.head}{open ? "" : "Open the page"}{w.tail}{end}</span>
+  if (still) return <span data-tq-page-line="settled" style={{ display: "grid" }}><span style={{ gridArea: "1 / 1" }}>{w.head}{open ? "" : "Open the page"}{w.tail}{end}</span>
     <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;
   return <span data-tq-page-line={open ? "open" : "closed"} style={{ display: "grid" }}>
     <span style={{ gridArea: "1 / 1" }}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>
@@ -897,7 +897,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
       // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>
-        {keptConnect && <Typography data-tq-not-connected="" sx={{ fontSize: 12, color: FAINT, mt: 0.75, ...(st.live && !gone ? {} : { opacity: 0.7 }) }}>{keptConnect}</Typography>}
+        {keptConnect && <Typography data-tq-not-connected="" sx={{ fontSize: 12, color: FAINT, mt: 0.75, ...(st.live && !gone ? {} : { visibility: "hidden" }) }} {...(st.live && !gone ? {} : { "aria-hidden": "true" })}>{keptConnect}</Typography>}
         <FileDialog file={viewing} onClose={() => setViewing(null)} /></>} />
   </MovedPast>);
 }

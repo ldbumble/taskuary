@@ -121,10 +121,11 @@ export function AttachImage({ pics, size = 18, sx }) {
 // … and whole on hover, and its x. `warn`: why this box's road cannot take it, said on the chip instead of dropping it silently
 // ...and EVERY ATTACHMENT IS THIS CHIP (the owner, 2026-11-06): a message's files and a draft's too. `note`: a faint word after the name (its size,
 // "not saved"); `onClick` (or an `href` with component="a") opens it; `icon={false}` for none
-export function AttachChip({ name, icon = null, thumb = "", warn = "", note = "", onRemove = null, title = "", sx, ...rest }) {
+// `kept`: a chip whose remove is over (its card went) keeps the remove's room unseen - the chip never narrows as its card settles
+export function AttachChip({ name, icon = null, thumb = "", warn = "", note = "", onRemove = null, kept = false, title = "", sx, ...rest }) {
   const opens = !!(rest.onClick || rest.href);
   return <Box className="tq-attach-chip" {...rest} title={warn ? `${name} - ${warn}` : title || name}
-    sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, flexShrink: 0, maxWidth: 240, overflow: "hidden", height: 24, pl: thumb ? 0.25 : 0.75, pr: onRemove ? 0.25 : 0.75,
+    sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, flexShrink: 0, maxWidth: 240, overflow: "hidden", height: 24, pl: thumb ? 0.25 : 0.75, pr: onRemove || kept ? 0.25 : 0.75,
       borderRadius: "12px", bgcolor: warn ? "var(--tq-panel, #fbf3e8)" : "var(--tq-inset, #e4e9ee)", border: `1px solid ${warn ? "var(--tq-edge-brass, #e2c9a8)" : "transparent"}`, fontSize: 12.5, color: "var(--tq-link, #2f3a42)",
       boxSizing: "border-box", textDecoration: "none", ...(opens ? { cursor: "pointer", "&:hover": { borderColor: "var(--tq-border, #b9c6d1)" } } : {}), ...sx }}>
     {thumb ? <Box component="img" src={thumb} alt="" sx={{ width: 18, height: 18, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} />
@@ -136,6 +137,7 @@ export function AttachChip({ name, icon = null, thumb = "", warn = "", note = ""
     {warn && <Box component="span" sx={{ color: "var(--tq-warning, #8a5a1c)", whiteSpace: "nowrap", flexShrink: 0 }}>· {warn.length > 24 ? "can't go" : warn}</Box>}
     {onRemove && <IconButton size="small" aria-label={`Remove ${name}`} onClick={(e) => { e.stopPropagation(); onRemove(e); }} sx={{ width: 18, height: 18, p: 0, color: "var(--tq-link, #55697a)", flexShrink: 0 }}>
       <CloseIcon sx={{ fontSize: 12 }} /></IconButton>}
+    {!onRemove && kept && <Box component="span" aria-hidden="true" sx={{ width: 18, height: 18, flexShrink: 0 }} />}
   </Box>;
 }
 // ...in ONE line, however many: the row never grows the box (2026-10-31) - and never scrolls sideways (the owner, 2026-11-06): the first `few`

@@ -77,6 +77,7 @@ test("a press that failed reads Not sent in its bar, its stub stamped, its reaso
   assert.ok(bar.querySelector("[data-tq-press]"), "the way past it in the bar");
   assert.ok(said.textContent.includes("until an administrator opens it again"), "read whole");
   assert.equal(d.querySelector("[data-tq-fail-more]"), null, "never a click away");
+  assert.ok([...bar.querySelectorAll("[data-tq-press]")].every((b) => /MuiButton-text/.test(b.className)), "the way past it quiet - never a lit row of buttons again");
 });
 
 test("To, Cc and Bcc list one address a line", async () => {

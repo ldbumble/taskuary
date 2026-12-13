@@ -82,6 +82,9 @@ const NOT = { send: "sent", reply: "sent", post: "posted", pay: "paid", push: "p
   book: "booked", share: "shared", move: "moved", open: "opened", submit: "submitted", create: "created", close: "closed", run: "run", deploy: "deployed", accept: "sent", decline: "sent", update: "updated", publish: "published" };
 const verbOf = (label) => NOT[String(label || "").trim().split(/[\s,]+/)[0].toLowerCase()] || "";
 export const notWord = (label) => `Not ${verbOf(label) || "done"}`;
+// ...and the word a press at work reads, from the word it is named by: "Send 3 emails" -> "Sending…", "Post to LinkedIn - all 6" -> "Posting…"
+const ING = { sent: "Sending", posted: "Posting", paid: "Paying", deleted: "Deleting", pushed: "Pushing", merged: "Merging", saved: "Saving" };
+export const workWord = (label) => `${ING[verbOf(label)] || "Working"}…`;
 // ...and the word a press that went reads, where its card has no word of its own for it: "Send 3 emails" -> "Sent", else "Done"
 const doneWord = (label) => ((v) => (v ? v[0].toUpperCase() + v.slice(1) : "Done"))(verbOf(label));
 // ...the one press a card is named by: the filled one
@@ -130,7 +133,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   if (over) fields = fields.map((f) => ({ ...f, editable: false, over: true }));
   const keptPress = over ? PRESSES.get(String(id)) || keptRow(press) : [];
   // ...settled by a press with no `after` of its own (`settled`: its mark): its word the press's own - "Send 3 emails" went, so "✓ Sent" (card-design-2)
-  const after = given || passed || (typeof settled === "string" ? { mark: settled, label: settled === "approved" ? `✓ ${doneWord(primaryOf(keptPress)?.label)}` : "" } : null);
+  let after = given || passed || (typeof settled === "string" ? { mark: settled, label: settled === "approved" ? `✓ ${doneWord(primaryOf(keptPress)?.label)}` : "" } : null);
   const live = fields.some((f) => f.editable);
   // ...THE CONNECTION HIS PRESS'S ANSWER NAMED (verdicts: "press Connect LinkedIn on this card first") IS ON THE CARD AT ONCE (walk 42: the words
   // named a Connect drawn only once the task was opened again): its press first, the card's own after it - never twice
@@ -146,6 +149,9 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const copy = cardCopyText(fields);
   const info = typeof failed !== "string" ? failed?.tone === "info" : stillGoing(failed), failText = typeof failed === "string" ? failed : failed?.text || "";
   const no = undone || UNDONE[kind] || notWord(primaryOf(press, lit)?.label);
+  // ...his no in the word of the press he took (card-design-2): "Don't send" reads "Not sent", on its button and its stamp; Dismiss "Dismissed"
+  const dont = given?.mark === "dismissed" && /^Don.t (\S+)/.exec(String(keptPress.find((v) => v.id === tookOf(keptPress, "dismissed"))?.label || ""));
+  if (dont) after = { ...after, label: notWord(dont[1]) };
   const stamp = stampOf(after, no) || (failText && !info && !over ? { tone: "fail", word: no } : null);
   const shown = fields.filter((f) => !f.hide), body = shown.some((f) => BODY.has(f.type)) || !!children || !!items;
   const q = kind === "questions";
@@ -170,7 +176,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
         {stamp?.tone === "fail" ? <><Result a={{ mark: "failed", label: no }} />{tail && <Box className="tq-tk-said">{tail}</Box>}</> : tail && <Box className="tq-tk-said">{tail}</Box>}
         {/* ...WHILE ONE PRESS WORKS IT IS THE ROW (card-design-2; the owner, 2026-12-12: "don't have extra buttons after"): it reads "Sending…" where
             it stood, the presses he did not take unseen in their places - nothing moves */}
-        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin} plain={stamp?.tone === "fail" && !v.spin} />)}
+        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin && !v.keep} plain={stamp?.tone === "fail" && !v.spin} />)}
       </Box></Box>;
   // ...WHAT FAILED, WHOLE, UNDER THE BAR (the owner, 2026-12-11: "the reason and the way past it right under it"): the presses over it are the way on
   const why2 = failText && !(after && !after.working && stillGoing(failText)) ? <Typography role={info ? "status" : "alert"} className="tq-tk-why" data-tone={info ? "info" : "fail"}
@@ -350,7 +356,7 @@ function Press({ v, lit, anyLit, gone = false, plain = false }) {
     sx={{ "&.Mui-disabled": WORKING }} startIcon={<CircularProgress size={11} data-tq-sending="" color="inherit" />} {...(v.attrs || {})}>{v.label}</Button>;
   // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's
   // secondary ink, darker under the pointer - the one filled press is what the eye finds first
-  const quiet = !filled && (v.tone === "q" || v.tone === "x");
+  const quiet = plain || (!filled && (v.tone === "q" || v.tone === "x"));
   return <Button size="small" disableElevation variant={filled ? "contained" : quiet ? "text" : "outlined"} color={quiet ? "inherit" : "primary"}
     sx={quiet ? { color: DIM, "&:hover": { color: INK, bgcolor: "var(--tq-inset, #eef2f5)" } } : undefined}
     data-tq-press={String(v.id).split(":").pop()} disabled={!!v.disabled || gone} onClick={v.run} title={v.title || undefined} style={v.hidden ? { display: "none" } : gone ? { visibility: "hidden" } : undefined} {...(gone ? { "aria-hidden": "true", tabIndex: -1 } : {})}

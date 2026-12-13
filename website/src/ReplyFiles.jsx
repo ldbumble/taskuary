@@ -13,7 +13,7 @@ import { label, hint } from "./buttons.js";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import api from "./api.js";
-import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
+import { ALERT_INK, DIM, INK } from "./theme.jsx";
 import { sizeText } from "./replyFiles.js";
 import { useVerbs } from "./actionRow.js";
 import { FileDialog } from "./PublishedPages.jsx";
@@ -82,7 +82,7 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
       {mail && !files.length && <Typography data-tq-no-files="" component="span" className="tq-tk-note">None</Typography>}
       {files.length > 0 && <AttachRow data-tq-attach-row="" sx={{ pb: 0 }}>{files.map((f) => (
         <AttachChip key={f.name} name={f.name} note={sizeText(f.size)} title={`Open ${f.name}`} onClick={() => setViewing(asViewed(reviewId, f))}
-          onRemove={disabled || over || busy === f.name ? null : () => drop(f.name)} data-tq-reply-file={f.name} />))}</AttachRow>}
+          onRemove={disabled || over || busy === f.name ? null : () => drop(f.name)} kept data-tq-reply-file={f.name} />))}</AttachRow>}
       {!mail && (promised || files.length) ? <Typography variant="caption" sx={{ color: ALERT_INK }}>
         {`This reply mentions a file, but files can't be sent on ${channel} from here - reply by email to send it.`}</Typography> : null}
       {missing && mail && <Typography variant="caption" sx={{ display: "block", mt: 0.5, color: ALERT_INK }}>

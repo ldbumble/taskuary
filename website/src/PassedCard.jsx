@@ -8,7 +8,7 @@ import { Box, Button, Typography } from "@mui/material";
 import { outcomeOf, proposalPresentation, heldLead, proposalFrom, receiptOf } from "./reviewProposal.js";
 import { Ask, Result, stampFor, Ticket, wordOf } from "./Artifact.jsx";
 import { answersOf, askFields, byLine } from "./questionsCard.js";
-import { ALERT_INK, BORDER, DIM, FAINT, INK } from "./theme.jsx";
+import { ALERT_INK, DIM, INK } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 
 // ...greyed, every control in it off at once - a disabled fieldset turns off each button, box and field under it, and `inert` the links drawn

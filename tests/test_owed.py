@@ -52,6 +52,9 @@ def test_an_answer_to_the_first_asker_leaves_the_second_owed():
     ctx = memory.of_task(s, tid)
     assert memory.OWED_HEAD in ctx and 'Owed on this task: Ray Colton, asked' in ctx and 'Erin Blake' not in ctx.split(memory.OWED_HEAD)[1]
     assert [r['who'] for r in owed.opening(s)] == ['Ray Colton']
+    _ask(s, tid, 'gail@northwind.example', 'Gail Moreno', 'Can you sign the rota by Friday?', 24, due=_day(2))
+    assert f"Gail Moreno, asked" in memory.of_task(s, tid) and f"due {datetime.now() + timedelta(days=2):%a %d %b}, not answered" in memory.of_task(s, tid)
+    _mine(s, tid, ['gail@northwind.example'], 'Signed.', 23)
     _mine(s, tid, [ERIN], 'Sorry, one more thing.', 10)                       # ...another mail to Erin answers Ray nothing
     assert len(owed.rows(s, tid)) == 1
     s.add_message({'TaskId': tid, 'ExternalId': 'cc', 'ConversationId': 'rota', 'Channel': 'email', 'FromEmail': ME, 'SentAt': _ago(hours=4),

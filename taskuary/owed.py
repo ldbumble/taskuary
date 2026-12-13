@@ -75,8 +75,8 @@ def _close(store, where: str, args: tuple, by: str, at=None) -> int:
 def _answered(store, who: str, thread, since) -> str | None:
     "The ref of a message of his that went to `who` after `since` (by address; a chat line by its chat) - None when nothing went."
     q = ("SELECT MessageId, RecipientsJson, ConversationId FROM message WHERE (Status='context' OR IFNULL(Direction,'')='out') "
-         "AND IFNULL(Channel,'')<>'own' AND SentAt>=? ORDER BY SentAt LIMIT 400")
-    for m in store._rows(q, (_ts(since),)):
+         "AND IFNULL(Channel,'')<>'own' AND SentAt>=? AND (lower(IFNULL(RecipientsJson,'')) LIKE ? OR ConversationId=?) ORDER BY SentAt LIMIT 50")
+    for m in store._rows(q, (_ts(since), f'%{who}%', thread or '')):
         to = _addrs(m)
         if (who in to) or (not to and thread and m.get('ConversationId') == thread): return f"m{m['MessageId']}"
     from . import ledger
@@ -95,7 +95,7 @@ def asked(store, mid, tid=None, verdict=None) -> int | None:
     who = str(m.get('FromEmail') or m.get('FromName') or '').strip().lower()
     if not who: return None
     oid = _open(store, 'ask', who, m.get('FromName') or m.get('FromEmail'), v.get('title') or m.get('Subject') or '', f'm{mid}', tid or m.get('TaskId'),
-                int(mid), m.get('ConversationId'), m.get('SentAt'))
+                int(mid), m.get('ConversationId'), m.get('SentAt'), str(v.get('due') or '')[:10] or None)      # ...by the day triage read in it
     if oid and (by := _answered(store, who, m.get('ConversationId'), m.get('SentAt'))): _close(store, 'OwedId=?', (oid,), by)
     elif oid: store._poke('owed-changed')
     return oid
@@ -204,7 +204,7 @@ def line(r: dict, here: bool = True) -> str:
     due = f", due {_day(r['Due'])}" if r.get('Due') else ''
     if r['OpenedBy'] == 'ask':
         return (f"Owed on this task: {who}, asked {_day(r['Since'])}" if here else f"{who} asked {_day(r['Since'])}") \
-               + (f' ("{r["What"]}")' if r.get('What') and not here else '') + ', not answered'
+               + (f' ("{r["What"]}")' if r.get('What') and not here else '') + due + ', not answered'
     return f"Promised {who} to {r.get('What') or 'answer'} on {_day(r['Since'])}{due}" + ('' if r.get('ClosedAt') else ', not delivered yet')
 
 

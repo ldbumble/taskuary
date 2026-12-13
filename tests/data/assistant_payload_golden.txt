@@ -43,10 +43,6 @@ ALREADY SAID (in front of the owner already):
 YOUR NOTES FROM YOUR LAST CHECK (<date> <time>; your own facts and timings - use them, then rewrite them; they are not rules):
 Dana still owes the ledger; Sam is away.
 
-WHAT YOU KNOW ABOUT HOW THE OWNER WORKS (learned from what they did and what they told you - their people, what they care about, how they work, their promises and what to bring up). What to bring up is the owner's own word on what to raise and what to leave alone; the rest is standing background, not news of this check. A line of yours that rests on one of these names its [memory:...] key in "memory":
-## Facts
-- You told them you'd send the answers by <date>
-
 SYSTEMS NOTHING HERE READS (the systems the owner could connect, what their own setup names, and every thread of the last 30 days by sender and subject - numbered, so a connect:* line cites the ones really about a system):
 NOT CONNECTED (type: name (kind of system)):
 outlook: Outlook mail (Messaging)
@@ -454,10 +450,6 @@ ALREADY SAID (in front of the owner already):
 
 YOUR NOTES FROM YOUR LAST CHECK (<date> <time>; your own facts and timings - use them, then rewrite them; they are not rules):
 Dana still owes the ledger; Sam is away.
-
-WHAT YOU KNOW ABOUT HOW THE OWNER WORKS (learned from what they did and what they told you - their people, what they care about, how they work, their promises and what to bring up). What to bring up is the owner's own word on what to raise and what to leave alone; the rest is standing background, not news of this check. A line of yours that rests on one of these names its [memory:...] key in "memory":
-## Facts
-- You told them you'd send the answers by <date>
 
 SYSTEMS NOTHING HERE READS (the systems the owner could connect, what their own setup names, and every thread of the last 30 days by sender and subject - numbered, so a connect:* line cites the ones really about a system):
 NOT CONNECTED (type: name (kind of system)):

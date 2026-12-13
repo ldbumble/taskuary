@@ -217,7 +217,7 @@ CATALOGUE = (
           # it as news" sat over the owner's own "bring up X" too, and with no word on when a standing fact is worth a line a live run
           # said "you owe Ray the accruals" in worlds with no mail from Ray at all - 3 times in one round, 8 in the next.
           "WHAT YOU KNOW ABOUT HOW THE OWNER WORKS (learned from what they did and what they told you - their people, what they care "
-          "about, how they work, their promises and what to bring up). What to bring up is the owner's own word on what to raise and "
+          "about, how they work and what to bring up). What to bring up is the owner's own word on what to raise and "
           "what to leave alone; the rest is standing background, not news of this check. A line of yours that rests on one of these "
           "names its [memory:...] key in \"memory\"",
           _learned, cap=4000),                   # 2000 until the design's S4 (2026-11-01): the rail reads every workstream's lines

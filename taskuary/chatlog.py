@@ -697,15 +697,17 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     # an empty turn "starting" stood under the finished one - its key names the line it answers, t:<line>:<n>)
     lines = [r for k, r in new if k == 'line']
     answered = lines and all(store._one("SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Kind='turn' AND Key LIKE ? LIMIT 1", (tid, f't:{r}:%')) for r in lines)
-    if not any(k == 'turn' for k, _ in new) and lines and not answered: _ahead(store, tid, at, why)
+    if not any(k == 'turn' for k, _ in new) and lines and not answered: _ahead(store, tid, at, why, line=lines[-1])
 
 
-def _ahead(store, tid: int, at: float, why: dict) -> None:
-    "The turn on its way under what was just pressed - the turn that begins takes this row over (_heard `ahead`); none where one is open already."
+def _ahead(store, tid: int, at: float, why: dict, line: str = '') -> None:
+    """The turn on its way under what was just pressed - the turn that begins takes this row over (_heard `ahead`); none where one is open already.
+    Under his line it is named as the turn that answers that line is (t:<line>:0) - the name his page drew it by the moment he sent it
+    (chatStream.withMine): named by the clock, the page dropped its row for the server's and drew it again ~300 px away (a walk, 2026-12-13)"""
     if (open_turn(store, tid) or {}).get('State') in LIVE: return
     if (old := _live(store, tid)) and turnend.close_row(store, tid, old['Key'], 'done') and _live(store, tid): return     # ...begun as that one ended (turnend._moved_)
     from .events import _ns
-    turnend.begin(store, tid, f't:{_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, at=at)
+    turnend.begin(store, tid, f't:{line}:0' if line else f't:{_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, at=at)
 
 
 def _live(store, tid: int):

@@ -2310,3 +2310,17 @@ def test_a_pass_that_fails_is_run_again_and_the_worker_lives(monkeypatch):
     said = lambda: [c['Body'] for c in s.list_comments(tid) if 'poison' in str(c['Body'])]
     assert said() and "cards" in said()[0] and 'tries again' in said()[0], f'a pass given up is only logged: {said()}'
     chatlog.advance_soon(s, tid); assert chatlog.settled(5) and len(said()) == 1, f'one line per give-up, never a line each time: {said()}'
+
+
+def test_the_turn_on_its_way_under_his_line_has_the_name_his_page_drew_it_by_so_it_is_never_drawn_again():
+    """A walk, 2026-12-13: he sent a line, his page drew the turn under it as t:<his line>:0 (chatStream.withMine) - the server filed the same
+    turn under a name from the clock, and the page dropped its row for the server's and drew it again ~300 px lower. One name, from the line."""
+    from taskuary import conversation, general
+    s, tid = world()
+    general.wait_line(s, tid, 'Pull the payroll runs from Payworth', line_id='l-pull')
+    conversation.hear(s, tid, ['l-pull'])
+    items = chatlog.read(s, tid, 'everything')['items']
+    assert [(x['kind'], x['id']) for x in items][-2:] == [('line', 'l-pull'), ('turn', 't:l-pull:0')], items
+    conversation.hear(s, tid, turn=True)                    # ...the turn that answers it takes that row over: the same name, the same place
+    after = chatlog.read(s, tid, 'everything')['items']
+    assert [x['id'] for x in after if x['kind'] == 'turn'] == ['t:l-pull:0'] and after[-1]['state'] in chatlog.LIVE, after

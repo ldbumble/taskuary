@@ -24,9 +24,12 @@ def test_the_endpoint_answers_the_box():
 # ---- the things he can pick ------------------------------------------------------------------------------------------------------
 
 @pytest.fixture
-def w():
+def w(tmp_path, monkeypatch):
     """His world: Gmail and LinkedIn connected, GitHub's card there but off; Erin Blake wrote; one open task. Suggestions by his TypeSafe
-    Jev card - which answers nothing unless a test says what it answers (its failing is the plain order)."""
+    Jev card - which answers nothing unless a test says what it answers (its failing is the plain order). His home is his own: a skill
+    another test left in the shared one was offered here ('vendor revi' found a vendor W-9 skill first, CI part 7)."""
+    from taskuary import config
+    monkeypatch.setattr(config, 'home', lambda: tmp_path)
     suggest.forget()
     v = MemoryStore()
     v.set_setting('owner_email', 'alex@northwind.example', 't')

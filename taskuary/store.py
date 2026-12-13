@@ -1510,7 +1510,7 @@ class SQLiteStore:
         # set because a second connection (desktop + web, or a stuck poll) otherwise
         # fails instantly with "database is locked" instead of waiting its turn.
         self.cx.execute('PRAGMA busy_timeout=5000')
-        self._poke_held = None       # one_poke(): a batch's wake-ups, held and sent once
+        self._pokes = threading.local()       # one_poke(): a batch's wake-ups, held and sent once - its own thread's (_poke_held)
         self._snap_hold = 0
         self._snap_cache, self._snap_gen = None, 0     # the gen counts writes, so a picture read across one is not cached
         self._processing_display_cache = {}
@@ -2685,6 +2685,12 @@ class SQLiteStore:
         cols = list(d)
         return self._exec(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?'*len(cols))})",
                           [d[c] for c in cols])
+    # ...A BATCH HOLDS ITS OWN THREAD'S WAKE-UPS ONLY (item 5 of the design review, 2026-12-13): one attribute for the whole store, an agent's
+    # call waiting at its card inside its request's batch swallowed his press on another thread - it heard nothing until it gave up 30 s later
+    @property
+    def _poke_held(self): return getattr(self.__dict__.setdefault('_pokes', threading.local()), 'held', None)
+    @_poke_held.setter
+    def _poke_held(self, v): self.__dict__.setdefault('_pokes', threading.local()).held = v
     @contextlib.contextmanager
     def one_poke(self):
         """Hold the UI wake-ups of a batch and send them ONCE at the end.
@@ -2770,9 +2776,7 @@ class SQLiteStore:
                 payload['seq'] = None if was is None or payload['seq'] is None else max(was, payload['seq'])
             # Keyed by content so a batch shouts once per distinct wake-up - as a canonical
             # string, because a payload can nest: the ingest-status poke carries a dict, and
-            # tuple(sorted(items)) made that dict a dict KEY. `_poke_held` is one attribute on
-            # the shared store, so the poke that hit it came from ANOTHER thread's batch - the
-            # chat lane, mid-poll, inside a settle's one_poke() - and died with
+            # tuple(sorted(items)) made that dict a dict KEY, and the chat lane's poll died with
             # "unhashable type: 'dict'" before reading WhatsApp or Telegram (2026-09-16/17).
             held[key] = (kinds, payload)
             return

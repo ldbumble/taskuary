@@ -40,3 +40,24 @@ def test_forgetting_a_funnel_state_nobody_had_wakes_no_tab():
         sent.clear()
         s.clear_funnel_state('notice:8')
         assert sent == ['feed-changed'], sent
+
+
+def test_a_batch_on_one_thread_never_holds_another_threads_wake_up():
+    """Item 5 of the design review, 2026-12-13 (traced on Windows): the agent's call waited at its card inside its request's own batch, and
+    his no on another thread was poked into THAT batch - the waiting call never heard it until it gave up 30 s later. A batch holds its own
+    thread's wake-ups; another thread's go out at once."""
+    import threading
+    from unittest import mock
+    from taskuary import presswait
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Launch post', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    told, inside, done = [], threading.Event(), threading.Event()
+    def waiting_call():
+        with s.one_poke(): inside.set(); done.wait(5)
+    t = threading.Thread(target=waiting_call); t.start(); inside.wait(5)
+    try:
+        with mock.patch.object(presswait, 'moved', lambda st=None, tid=None, landed=True: told.append(tid)):
+            s._poke('task-changed', task_id=tid)                     # ...his press, on its own thread
+        assert told == [tid], 'his press woke the waiting call at once'
+    finally: done.set(); t.join(5)

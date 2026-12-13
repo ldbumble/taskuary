@@ -798,7 +798,8 @@ def decide(store, rv: dict, verb_in: str, *a, **kw) -> dict:
     finally:
         if (rid := rv.get('ReviewId')) in _TELLING:
             with _RUNNING_LOCK: _TELLING.discard(rid); _RUNNING.discard(rid)
-            store._review_changed(rid)
+            from . import presswait
+            store._review_changed(rid); presswait.moved(store, rv.get('TaskId'), landed=not store.cx.in_transaction)
 RAISE_WAIT = 5        # seconds a press waits for the call raising its card to finish filing it (chatlog.raising)
 def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bool = False, **kw) -> dict:
     """_decide, and a press on a card whose call is gone wakes its agent once with what came of it (told).
@@ -1182,7 +1183,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         finally:
             if rid not in _TELLING:
                 from . import presswait
-                _RUNNING.discard(rid); presswait.moved(store, rv.get('TaskId'))     # ...its press is over: the call held at its card looks now
+                # ...its press is over: the call held at its card looks now - and again once his one transaction has landed, where this is inside
+                # it (item 5 of the design review, 2026-12-13: woken before the commit, the call read the card still pending and slept to its timeout)
+                _RUNNING.discard(rid); presswait.moved(store, rv.get('TaskId'), landed=not store.cx.in_transaction)
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):

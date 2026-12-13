@@ -36,7 +36,7 @@ import { ChannelIcon, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, 
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { AllowFiles, GoogleFiles, MS_FILES_HINT } from "./FileAccess.jsx";
 import { GoogleCalendar } from "./GoogleCalendar.jsx";
-import { hasLogo } from "./logos.jsx";
+import { hasLogo, Logo } from "./logos.jsx";
 import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
@@ -1723,6 +1723,91 @@ const DATA_META = {
     agent: ["GET {base}/api/hub{hdr} to browse, or POST {base}/api/tools/run{hdr} with {\"type\": \"hub_search\", \"query\": \"...\"}. Use hub_write only for a reusable discovery backed by substantial investigation/reasoning, or a developed company idea; include why_earned. Use hub_comment and hub_vote as either a coding or general agent. SETUP DONE."] },
 };
 Object.assign(DATA_META, READ_META);       // a vendor's REST API read with a key, one row each in apireads.json
+
+/* WHERE THE VECTORS LIVE AND WHO MAKES THEM (kbstores.py, 2026-12-13: "Add vector DB providers - open source (install locally) and closed
+   source, with the ability to run embeddings"): the card's store is its own config, saved as he picks; the embedder is the one the
+   settings name (kbembed.road) - the same embedder Settings → Assistant shows, so one fact reads the same on both. */
+const KB_STORE_FIELDS = {
+  qdrant: [["Address — blank = Qdrant on this machine (http://127.0.0.1:6333), or your Qdrant Cloud cluster's URL", "store_url"],
+    ["Collection (blank = one Taskuary names and makes)", "store_index"], ["API key (Qdrant Cloud; blank on this machine)", "store_key"]],
+  pinecone: [["Index host — on the index's page in the Pinecone console", "store_url"], ["Namespace (blank = one Taskuary names)", "store_index"],
+    ["API key", "store_key"]],
+  azure_search: [["Endpoint — https://<service>.search.windows.net", "store_url"], ["Index (blank = one Taskuary names and makes)", "store_index"],
+    ["Admin key", "store_key"]],
+};
+function KbVectors({ conn, cfg, setCfg, boxes }) {
+  const [v, setV] = useState(null);
+  const [emb, setEmb] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const [{ data }, st] = await Promise.all([api.get("/api/knowledge/vectors", { params: { connector_id: conn.ConnectorId } }), api.get("/api/settings")]);
+      const by = Object.fromEntries((st.data.data || st.data || []).map((x) => [x.Name, x.Value]));
+      setV(data); setEmb({ on: by.kb_semantic === "1", card: by.kb_embed_card || "", url: by.kb_embed_url || "", model: by.kb_embed_model || "" });
+    } catch { setV(null); }
+  }, [conn.ConnectorId]);
+  useEffect(() => { load(); }, [load, cfg.store]);
+  if (!v) return null;
+  const setting = async (name, value) => { try { await api.patch("/api/settings", { name, value }); } catch { /* the line below says what stands */ } };
+  const pick = emb.on ? (emb.card ? `card:${emb.card}` : "server") : "off";
+  const choose = async (val) => {
+    const card = val.startsWith("card:") ? val.slice(5) : "";
+    setEmb((e) => ({ ...e, on: val !== "off", card }));
+    await setting("kb_semantic", val === "off" ? "0" : "1");
+    if (val !== "off") await setting("kb_embed_card", card);
+    load();
+  };
+  const store = cfg.store || "builtin";
+  const install = v.install || {};
+  return (
+    <Box data-tq-kb-vectors="" sx={{ display: "flex", flexDirection: "column", gap: 1.25, p: 1.25, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
+      <Typography variant="body2" sx={{ fontWeight: 600, color: INK }}>Search by meaning</Typography>
+      <TextField select size="small" label="Vector store" value={store} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+        onChange={(e) => setCfg({ ...cfg, store: e.target.value })}>
+        {Object.entries(v.stores || {}).map(([k, label]) => <MenuItem key={k} value={k}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>{hasLogo(k) && <Logo name={k} sx={{ fontSize: 16 }} />}{label}</Box></MenuItem>)}
+      </TextField>
+      {store === "lancedb" && (
+        <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+          <Typography variant="caption" sx={{ color: DIM }}>
+            {{ ready: "LanceDB is installed on this machine.", installing: "LanceDB is being installed in the background (about 130 MB, once).",
+               failed: install.why, missing: "LanceDB is installed in the background once this card is on." }[install.state] || ""}</Typography>
+          {(install.state === "missing" || install.state === "failed") && (
+            <Button size="small" variant="outlined" disabled={busy} sx={{ fontSize: 11.5, textTransform: "none" }} onClick={async () => {
+              setBusy(true); setSaid("");
+              try { await api.post("/api/deps/install", { package: "lancedb" }); } catch (e) { setSaid(e?.response?.data?.detail || "LanceDB could not be installed"); }
+              setBusy(false); load();
+            }}>{busy ? <CircularProgress size={12} /> : "Install now"}</Button>)}
+        </Box>)}
+      {(KB_STORE_FIELDS[store] || []).map((f) => <ConfigField key={f[1]} size="small" conn={conn} field={f} cfg={cfg} setCfg={setCfg}
+        tick={boxes.tick(f[1])} onBlur={boxes.flush} />)}
+      {store === "pinecone" && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Switch size="small" checked={["1", "true", "on", "yes"].includes(String(cfg.store_embeds || ""))}
+            onChange={(e) => setCfg({ ...cfg, store_embeds: e.target.checked ? "1" : "" })} />
+          <Typography variant="caption" sx={{ color: DIM }}>The index embeds the text itself (integrated embedding) — it is sent passages, and no embedder below runs for it</Typography>
+        </Box>)}
+      <TextField select size="small" label="Embedder" value={pick} sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={(e) => choose(e.target.value)}>
+        <MenuItem value="off">None — keywords only</MenuItem>
+        <MenuItem value="server">A server at an address (Ollama, LM Studio, any /v1/embeddings)</MenuItem>
+        {(v.cards || []).map((c) => <MenuItem key={c.id} value={`card:${c.id}`}>Your {c.name} card</MenuItem>)}
+      </TextField>
+      {emb.on && !emb.card && <TextField size="small" label="Embedding server" value={emb.url} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+        onChange={(e) => setEmb({ ...emb, url: e.target.value })} onBlur={() => setting("kb_embed_url", emb.url).then(load)} />}
+      {emb.on && <TextField size="small" label="Embedding model" value={emb.model} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+        placeholder={emb.card ? "e.g. text-embedding-3-small, or the deployment's name" : "e.g. nomic-embed-text"}
+        helperText="Changing it re-embeds the library on the next Reindex."
+        onChange={(e) => setEmb({ ...emb, model: e.target.value })} onBlur={() => setting("kb_embed_model", emb.model).then(load)} />}
+      <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
+        {store === "builtin" ? "Vectors are kept in Taskuary's own database on this machine." : v.where ? `${v.held || 0} passages in ${v.name} - Reindex sends what changed.` : ""}
+        {emb.on ? ` Your passages go to ${v.embedder || "the embedder"} to be embedded, and the titles of your tasks when Taskuary looks for alike work.` : ""}
+        {store !== "builtin" && store !== "lancedb" ? ` Your passages are kept in ${v.name}.` : ""}
+      </Typography>
+      {said && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{said}</Typography>}
+    </Box>
+  );
+}
 
 /* A question typed on the Knowledge base card, answered from the index - the same search a
    kb_search report or an agent's tool call gets, so what the card shows is what they would see. */
@@ -3953,6 +4038,7 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
             </Typography>
           </Box>
           {repliesOf(conn.Type) && <RepliesSwitch conn={conn} reload={reload} />}
+          {meta.search && <KbVectors conn={conn} cfg={cfg} setCfg={setCfg} boxes={boxes} />}
           {meta.search && <KbSearch conn={conn} />}
           <TestLine test={test} mt={0} />
           {!test && (fresh ? <Typography variant="body2" data-tq-saved-test="" sx={{ color: DIM }}>Saved - press Test to check it.</Typography>

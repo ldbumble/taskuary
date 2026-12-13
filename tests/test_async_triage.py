@@ -178,7 +178,7 @@ class LaneTests(unittest.TestCase):
         "A model slow enough for calls to overlap; its first `lanes` judgements held at a barrier until all are in flight together."
         import re, threading, time
         log, lk, live, most, calls = [], threading.Lock(), {}, [0], [0]
-        meet = threading.Barrier(ingest.TRIAGE_LANES, timeout=10)
+        meet = threading.Barrier(ingest.TRIAGE_LANES, timeout=30)   # a loaded Windows runner took past 10 s to start four lanes
         def f(sys_, usr_, **kw):
             c, k = map(int, re.findall(r'\[(\d+)-(\d+)\]', usr_)[-1])
             with lk:

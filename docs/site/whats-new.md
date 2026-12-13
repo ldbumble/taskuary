@@ -2,6 +2,78 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.1 - 2026-12-12
+
+- A turn its adapter cancelled at a no of ours stops part-way at that step
+- Next walks the rail last built, not an older held line: a row landed above a batch is never passed over
+- A wall refusal that raised a folder card answers the agent with that card's own fact
+- The browser says one truth of what waits: the rulebook's
+- gate.brief's shell branch deleted: nothing read it, and it promised what ACP does not do
+- Codex compacts a long chat at 200k tokens on every card, not near the top of the window it was told
+- A question ends the agent's turn; his answer starts the next, in his words
+- A search pick opens off the rail it knows, as a click does
+- Give the treg and Monid connection cards their own marks
+- A search pick draws its rail row with the task, at the place it stays
+- Picks on a question his line answered reach the agent; suites follow the question ending the turn
+- Every card with words takes versions, and a set whose items take each other back is refused whole
+- The row put on the table stands above the rows gliding out from under it
+- Record the search pick before and after: the row now draws with the task
+- add_skill saves at once: a skill is Taskuary's own store, so it is written unpressed (contract 9)
+- skillshare: its docstring says add_skill saves at once, the routine card's press saves the skill it carries
+- A write by what its call says takes items too, a connection's box takes versions, and answers to several invites are one card
+- A connection's own fields come first in its schema, and a call that says nothing is no write
+- Both homes kept from growing for ever: retention's daily tick surveys them and removes what can be rebuilt or a closed task left
+- TaskState's cached facts take no lock: Next and a page read deadlocked on 3.10
+- Docs: the owner's card-design ruling - the pressed button shows what came of the press
+- Card design: a written standard for every card's look, and the browser harness starts Chrome as root
+- A failed turn's late close takes its own conversation, never the next session's on the same key
+- FAQ: a real comparison - Taskuary beside Hermes Agent, OpenClaw, Grok, ChatGPT, Claude, Microsoft 365 Copilot, Gemini and Lindy
+- A finishing call's words are said, and closing never cuts its agent's turn
+- A chat opens on its waiting card, else where he left it, else its newest reply - one function, no timer
+- One prompt box grows to six lines, then scrolls inside
+- Cards: one padding, one title, labels in one column, a quiet Dismiss
+- A change to prose is its new words whole, a changed sentence tinted, the words before a press away
+- A card that waits outranks a start in flight: the header never reads working over it
+- Question cards: a choice is a row to press, a question with none says where it is answered
+- A card is the chat's share, never its first px; the browser pane follows the agent's use of it
+- Cards: a sent card's words stay readable, a bulk card's bar room is the bar at nothing, an opened row lies flat
+- An input handed to its agent stays at work over a waiting card; any other start yields to the card
+- File and view cards: bodies on the card's edge, numbers right-aligned, a diff tinted, a view's title over its blocks
+- Card design: the plumbing changes the pass would want, written down and not built
+- Held commands, bulk rows, dark mode: the same buttons, flags kept whole, colours that read
+- Card design: a script that pairs two card galleries before and after, and one more plumbing note (a held form's boxes have no names)
+- Choices: a picked one is a tinted row with its tick, never a second filled button; labels line up only where two rows do
+- Cards, the design judge's round: one quiet no everywhere, marks that are not buttons, no blank bands
+- Card design standard: where each rule lives in the code, and two more checks for a judge
+- Cards, the judge's second round: a settled email keeps its height, addresses never hidden, quiet text that reads in the dark
+- Result marks: a mark is its word, the rest beside it; a settled post no longer says 'Still going' beside 'âœ“ Posted'
+- Cards: a header's label column as wide as its longest label, so every value starts at one edge
+- Views: one type scale with the cards, a rule between stacked blocks, badges that hug their words; the gallery draws every block
+- Cards: every press shows a 2px accent ring on keyboard focus, not Material's faint ripple
+- Settled choices: the ones not taken step back so the answer stands out; pairs crop to the cards
+- Cards, the judge's third round: addresses break where a reader would, the Advisor's note is a note, who-is-free reads on a phone
+- A sent email's To and Subject read in the secondary ink, as its words do; the standard names the warning colour's one role
+- A post opened in a bulk card's row keeps its name beside its face (a lone initial said nothing)
+- A picked choice's edge and tick in the theme's link colour, so they read on the dark card too
+- A settled sign-in card keeps its step's words where they stood, greyed, with nothing in them to press
+- Card design: before and after pairs of every card kind, shot from the demo world
+- Cards, the judge's fourth round: every mark is its word, choice rows on the 8px rhythm, a file's table lies on its page
+- A text button on a card is as wide as its words: a lone Dismiss stood 4px in, centred in Material's 64px floor
+- An email's header at phone width: Change follows the address, Cc and Bcc stay on the To line, a Cc's people wrap in their own column
+- An unanswered question says 'No answer' on its own line, never a row: the card grew 22px for a beat at every pick
+- Card design standard: choice rows 8px apart and picked as a tint, a mark is its word, addresses whole
+- The To line's first row is named by type, not :first-child (Emotion warns it is unsafe under a server render)
+- Card design pairs re-shot after the judge's fourth round
+- Cards, the judge's fifth round: the note's rule reads in the dark, the standard's weights in views and stacked tables, a file's name on one line
+- A card on an unconnected service keeps its not-connected line, faded, once settled: a no shrank it by that line
+- An empty line of a card keeps its height once settled, and says it was empty
+- Card design plumbing notes: one voice for a proposal's note, the result line's words, and the two rule checks the merged width branch fails
+- The act card's kept not-connected line is held by a hook above its early return (React warned of a change in hook order)
+- A turn reads its wait and pace contexts on every render: read only while live, a turn that ended dropped two hooks
+- Card design pairs: the final round, and the kinds only this pass's gallery draws
+- A sheet's or CSV's table head is set as every card's table head is: muted, 500, on the card's surface
+- A failure line is one style: bold in a server's reason is the line's own weight; plumbing note on a browser post's step card
+
 ## 0.5.0.0 - 2026-12-11
 
 - The rail is read once a change, and its per-sender and per-row reads are indexed

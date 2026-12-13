@@ -77,14 +77,16 @@ def _held(store, tid: int, rows) -> set:
 
 def commit(store, tid: int, upto: int = None, ids=()) -> None:
     "The agent has them: the cursor moves to `upto`, and `ids` past it - handed to a turn at work (steer) - are kept as told."
-    at, told = _cursor(store, tid)
-    # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so his
-    # Trust hands it to the next turn, once
-    if upto and upto > at and (held := _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
-        ids, upto = {*ids, *(r['Id'] for r in rows if r['Id'] not in held)}, min(held) - 1
-    at = max(at, upto or 0); told = {i for i in told | set(ids) if i > at}
+    # ...READ, MERGED AND WRITTEN UNDER ONE LOCK (the Codex review, 2026-12-13): two turns handed things at once each read the cursor, and the
+    # later write took the earlier one's ids away - those came back as untold, heard twice. The cursor never moves back.
     with store.lock:
-        store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=excluded.Upto, Told=excluded.Told',
+        at, told = _cursor(store, tid)
+        # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so
+        # his Trust hands it to the next turn, once
+        if upto and upto > at and (held := _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
+            ids, upto = {*ids, *(r['Id'] for r in rows if r['Id'] not in held)}, min(held) - 1
+        at = max(at, upto or 0); told = {i for i in told | set(ids) if i > at}
+        store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=MAX(Upto, excluded.Upto), Told=excluded.Told',
                          (int(tid), at, json.dumps(sorted(told))))
         store.cx.commit()
 

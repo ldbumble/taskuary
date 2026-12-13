@@ -2324,3 +2324,34 @@ def test_the_turn_on_its_way_under_his_line_has_the_name_his_page_drew_it_by_so_
     conversation.hear(s, tid, turn=True)                    # ...the turn that answers it takes that row over: the same name, the same place
     after = chatlog.read(s, tid, 'everything')['items']
     assert [x['id'] for x in after if x['kind'] == 'turn'] == ['t:l-pull:0'] and after[-1]['state'] in chatlog.LIVE, after
+
+
+def test_a_press_on_a_card_still_being_raised_waits_for_it_and_is_its_calls_answer_once():
+    """The blank-slate review, 2026-12-13 (reproduced 3/3): the agent's call raised its card inside its filing, so the review was pending with
+    no chat row and no Held mark yet; his press by review id landed in that beat (its own filing on its own thread kept the call's card
+    unwritten), found no call waiting, ran the act AND woke the agent - and the call answered too: he was heard twice. The press waits out
+    the raise; the card stands with its call held at it, and the press is that call's answer alone - nobody is woken."""
+    import threading
+    from taskuary import cardrow, general, presswait, verdicts
+    from unittest import mock
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    def ran(st, rv, *a, **k):          # ...the act itself, as it would go: approved, and said
+        st.decide_review(rv['ReviewId'], 'approved', None, 'owner'); return {'ok': True, 'status': 'approved', 'sent': True}
+    got, held = {}, {}
+    def press(rid):
+        with chatlog.filing(s, tid): got.update(verdicts.decide(s, s.get_review(rid), 'approve'))     # ...as the server's press files
+    with mock.patch.object(verdicts, '_decide', ran), mock.patch.object(general, 'to_agent', return_value='told') as woke:
+        tok = presswait.RAISED.set([])
+        try:
+            with chatlog.filing(s, tid):
+                rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent',
+                                    'DraftText': json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'})})
+                t = threading.Thread(target=press, args=(rid,)); t.start(); time.sleep(.2)
+                assert s.get_review(rid)['Status'] == 'pending', 'nothing runs while its card is still being raised'
+        finally: presswait.RAISED.reset(tok)
+        r = cardrow.row(s, tid, rid); held.update(r or {})
+        t.join(10)
+    assert held.get('Held') == cardrow.WAITS, 'its card stood with its call held at it before the press ran'
+    assert got.get('ok') and s.get_review(rid)['Status'] == 'approved', got
+    assert not [c for c in woke.call_args_list if c.kwargs.get('start')], 'his press was the held call\'s answer: no turn was started for it'

@@ -709,6 +709,21 @@ class GoalTests(unittest.TestCase):
         woke = general.on_goal(s, tid, 'Card pressed: the LinkedIn post went.')       # ...a turn his line did not start
         self.assertTrue(woke.startswith('First asked: draft three posts\nHis latest line: post the mp4 now\n\n'), woke)
 
+    def test_every_turn_is_told_what_its_task_made_never_only_after_a_failure(self):
+        """The blank-slate review, 2026-12-13: what the task had made was said only on Try again, a start queued on setup and a cut turn - on
+        an ordinary later turn the agent asked for "the mp4 in that folder" and said there was none, three sitting there. Every turn's facts
+        carry it: a later turn (a chat's and a coding session's alike, on_goal) and a conversation said afresh (prompt_parts) - once."""
+        from taskuary import outputs
+        s = store(); s.set_setting('owner_email', 'alex@northwind.example', 't')
+        tid = s.create_task({'Title': 'Launch posts', 'Goal': 'draft three posts', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(outputs, 'folder', lambda t: __import__('pathlib').Path(d)):
+            (__import__('pathlib').Path(d) / 'tour.mp4').write_bytes(b'x')
+            told = general.on_goal(s, tid, general._turn_only(s, tid, 'post it now'))
+            self.assertEqual(told.count('tour.mp4'), 1, told)
+            self.assertEqual(general.on_goal(s, tid, told), told, 'said once, however many doors a turn passes')
+            system, late, user = general.prompt_parts(s, tid)
+            self.assertEqual(' '.join([system, *late, user]).count('tour.mp4'), 1)
+
     def test_his_long_line_reaches_the_turn_whole(self):
         "His line of 12,345 characters was cut at 8,000 with no word of where the rest was; its event says it whole, so this road does too."
         s = store(); tid = s.create_task({'Title': 'Paste', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')

@@ -410,7 +410,13 @@ class ACPCoding(Session):
         stop_now, self.stop_next = self.stop_next, False
         self.his_stop = stop_now
         try:
-            stop, said = self.client.prompt(text, sent=self.client.cancel if stop_now else None); ok = True
+            upto, self.told_upto = getattr(self, 'told_upto', None), None
+            def sent():
+                if upto is not None and self.store and self.task_id:
+                    from . import events
+                    events.commit(self.store, self.task_id, upto)
+                if stop_now: self.client.cancel()
+            stop, said = self.client.prompt(text, sent=sent); ok = True
         except acp_mod.ACPAgentError as e:
             # A TURN ITS OWN CLOSE ENDED IS STOPPED, NEVER FAILED (the owner, 2026-11-11: "also says error like agent stopped mid turn????"):
             # Mark done, Send and close or a stop closes the session under the turn and its process is killed - said as a death, the chat
@@ -464,7 +470,9 @@ class ACPCoding(Session):
                 from . import events
                 lb, upto = events.take(self.store, self.task_id, skip=events.IN_BRIEF)
                 if lb: text = f'{lb}\n\n{text}'
-                events.commit(self.store, self.task_id, upto)
+                # ...ITS CURSOR MOVES AS THE PROMPT GOES (the Codex review, 2026-12-13): moved here, a prompt that never went lost what it
+                # carried for good (_turn: the prompt's own `sent`)
+                self.told_upto = upto
             except Exception as e: logger.debug(f'task {self.task_id}: the turn was not told its facts - {e}')
             # ...AND WHAT THE OWNER'S MEMORY LEARNED SINCE THIS SESSION BEGAN, as a chat's kept conversation is told (general.freeze - the one
             # road): its opening brief read the memory once, and a fact told mid-conversation never reached it (the memory round, 2026-11-14)

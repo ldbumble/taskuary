@@ -225,7 +225,7 @@ def waits_for_setup(e) -> str:
     return sandboxsetup.held(e) or next((str(x) for x in _chain(e) if isinstance(x, harness.NotReady)), '')
 def again(store, tid: int, actor: str = 'owner') -> str:
     "HIS PRESS THAT TRIES A STOPPED TURN AGAIN (Try again under it): told to its agent on the one road a press takes (to_agent). -> how it went, '' where nothing started."
-    return to_agent(store, tid, AGAIN_PRESS + ' ' + made_line(tid), actor, start=True)
+    return to_agent(store, tid, AGAIN_PRESS, actor, start=True)
 def queue_retry(store, tid: int, e, why: str, agent: str = 'assistant', turn: str = None) -> str:
     """A START HE ASKED FOR THAT WAITS ON HIS SETUP (waits_for_setup) - a coding session's, or a chat's `turn` (SETUP_TURN) - kept in the start
     queue with what it waits on (WaitsOn: an AI card's id, a CLI of his by name, WALL): tried again on the clock and at once when that is
@@ -274,7 +274,7 @@ def retry_turn(store, tid: int) -> bool:
     if at_work(store, tid): return False
     turnend.start(store, tid)
     def go():
-        try: start_session(store, tid, actor='router').send_prompt(' '.join(x for x in (SETUP_FACT, made_line(tid)) if x), as_owner=False)
+        try: start_session(store, tid, actor='router').send_prompt(SETUP_FACT, as_owner=False)
         except Exception as e:
             from . import blackboard
             blackboard.record_failure(store, tid, e, 'assistant')
@@ -1778,7 +1778,12 @@ def on_goal(store, tid: int, told: str) -> str:
     from .store import goal_of
     from . import origin, workerstate
     t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
-    g = goal_of(t) if told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger' else ''
+    mine = told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger'
+    g = goal_of(t) if mine else ''
+    # ...AND WHAT THE TASK HAS MADE, EVERY TURN (the blank-slate review, 2026-12-13): said only after a failure, an ordinary turn's agent said there
+    # was no mp4 with three in its folder. Once: a turn that carries it already is not told it again
+    made = m if mine and (m := made_line(tid)) and m not in told else ''
+    told = f'{told}\n\n{made}' if made else told
     # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
     if not g or flat(g) in flat(told): return told
     his = next((w for _, w in reversed(workerstate.his_lines(store, tid))), '')
@@ -2000,7 +2005,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     from .workstreams import of_task as _ws_of           # ...JOB.md as this task's workstream reads it (2026-11-01)
     owner_bg = '' if outsider else _brief.background(store, workstream=_ws_of(store, tid) or None, drop=_brief.GENERAL_HAS)
     known = '' if outsider else learned_block(store, tid)
-    late = [known, '' if outsider else voice_block(store, tid), today_line(), people_line(store, tid)]
+    late = [known, '' if outsider else voice_block(store, tid), today_line(), people_line(store, tid), '' if outsider else made_line(tid)]
     who = 'the Taskuary general-work assistant' if dock else "the owner's assistant on this task in Taskuary"
     system = ((f'{owner_bg}\n\n' if owner_bg else '') + f'You are {who}. {selfclose.guidance(store)}\n{FENCE_LINE}'
               + ('' if outsider else f' {selfclose.SECRET_LINE}')

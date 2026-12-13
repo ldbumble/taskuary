@@ -911,3 +911,20 @@ def test_an_agents_last_words_are_its_summary_and_its_turn_ends_itself(world, mo
     assert taskstate.last_word(s, tid, t.sid) == 'turn_end'                       # ended by its agent, never stopped
     assert terminal.SAVED not in str(s.get_task(tid).get('Tags') or '') and s.get_task(tid)['Status'] not in ('done', 'dropped')
     assert taskstate.task_state(s, tid=tid).key == 'agentdone'
+
+
+def test_what_a_turn_was_handed_stays_owed_when_its_prompt_never_went(world, monkeypatch):
+    """The Codex review, 2026-12-13: the coding road moved the task's cursor while it built the prompt, before the prompt was on its way - a
+    prompt that never went (the adapter's pipe closed, the app went down) lost what it carried: never heard, never handed again. The cursor
+    moves as the prompt goes; one that never went leaves it owed to the next turn."""
+    from taskuary import acp, events
+    s, tid, repo = world
+    nid = events.add(s, tid, 'note', text='Gail wrote again about the totals.')
+    real = acp.ACPClient.request
+    def refuse(self, method, params=None, timeout=None, sent=None):
+        if method == 'session/prompt': raise acp.ACPAgentError('the pipe closed before the prompt went')
+        return real(self, method, params, timeout, sent)
+    monkeypatch.setattr(acp.ACPClient, 'request', refuse)
+    t = open_(s, tid, repo, seed='comment the totals')
+    until(lambda: not t.busy, 20)
+    assert nid in [e['id'] for e in events.pending(s, tid)], 'what the turn was handed is still owed: its prompt never went'

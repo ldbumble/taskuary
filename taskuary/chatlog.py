@@ -1670,7 +1670,7 @@ def settle_rows(store, tid: int, line: bool = False) -> None:
 
 
 QUEUED = 'queued'        # a card kept behind the one on his screen: a row of this Kind, in no turn (Parent 0) - no read draws it, no foot is it
-def raise_card(store, tid: int, rid, rids=None, held: bool = False) -> bool:
+def raise_card(store, tid: int, rid, rids=None, held: bool = False, filed: bool = False) -> bool:
     """A CARD'S FIRST ROW IS WRITTEN BY THE WRITE THAT RAISES IT (docs/plans/card-core-verdict.md; design-gaps gap 4; the owner, 2026-12-10: "I
     need this built once and for all") - store.add_review, and the write that gives a reply its words: a pending card with no row cannot be, so
     the header never says "approve" over a chat that draws none, whatever the worker does. With nothing waiting it is pending: a `held` call's
@@ -1682,8 +1682,8 @@ def raise_card(store, tid: int, rid, rids=None, held: bool = False) -> bool:
     from . import cardqueue, cardrow
     tid, rid, k = int(tid), int(rid), (id(store), int(tid))
     with _SOON_LOCK:
-        if k in _FILING:        # ...one call filing its card of many: put once filed whole
-            if held: _RAISED.setdefault(k, []).append(rid)
+        if k in _FILING and not filed:        # ...one call filing its card of many: put once filed whole - by that call's own filing (`filed`)
+            if held: _RAISED.setdefault((*k, threading.get_ident()), []).append(rid)
             return False
     with store.lock:
         if cardrow.row(store, tid, rid): return False
@@ -1802,20 +1802,32 @@ _FILING: dict = {}
 class filing:
     "While one call files the rows of its one card on task `tid`, no card of the task is put; at its end, it is."
     def __init__(self, store, tid): self.store, self.k = store, (id(store), int(tid))
-    def __enter__(self): _FILING[self.k] = _FILING.get(self.k, 0) + 1
+    def __enter__(self):
+        with _SOON_LOCK:
+            _FILING[self.k] = _FILING.get(self.k, 0) + 1
+            _DEPTH[me] = _DEPTH.get(me := (*self.k, threading.get_ident()), 0) + 1
     def __exit__(self, *a):
+        # ...A CALL'S CARD IS WRITTEN AT THE END OF ITS OWN FILING (the blank-slate review, 2026-12-13): counted for the task alone, a press's own
+        # filing on another thread kept the call's card unwritten, its waiter unmarked, while that press ran - he was heard twice
         with _SOON_LOCK:
             if (n := _FILING.pop(self.k) - 1): _FILING[self.k] = n
-            whole, raised = (0, []) if n else (_FILED.pop(self.k, 0), _RAISED.pop(self.k, []))
+            if (d := _DEPTH.pop(me := (*self.k, threading.get_ident())) - 1): _DEPTH[me] = d
+            raised = [] if d else _RAISED.pop(me, [])
+            whole = 0 if n else _FILED.pop(self.k, 0)
         # ...what its call raised is one card, its row written here, by that call, before it waits at it (raise_card): the rows of its first's Batch
         if raised:
             with self.store.lock:
                 b = {r['ReviewId']: r.get('Batch') for r in self.store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(raised))})", raised)}
-            raise_card(self.store, self.k[1], raised[0], one := [r for r in raised if r == raised[0] or b.get(raised[0]) and b.get(r) == b[raised[0]]], held=True)
+            raise_card(self.store, self.k[1], raised[0], one := [r for r in raised if r == raised[0] or b.get(raised[0]) and b.get(r) == b[raised[0]]], held=True, filed=True)
             for r in raised:
-                if r not in one: raise_card(self.store, self.k[1], r, held=True)        # ...and what else it raised, kept behind it
+                if r not in one: raise_card(self.store, self.k[1], r, held=True, filed=True)        # ...and what else it raised, kept behind it
         if not n: advance_soon(self.store, self.k[1], whole=whole)
-_RAISED: dict = {}        # (store id, task) -> the reviews a call that waits at its card raised while it filed (raise_card)
+_RAISED: dict = {}        # (store id, task, thread) -> the reviews a call that waits at its card raised while it filed (raise_card)
+_DEPTH: dict = {}         # (store id, task, thread) -> how deep that thread's own filings go: its raises are written as the last one ends
+def raising(store, tid, rid) -> bool:
+    """Is card `rid` still being raised by the call that waits at it - its review written, its row and its waiter not yet (filing) - on another
+    thread? The call's own thread pressing what it raised (a routine's step he always approves) races nothing."""
+    with _SOON_LOCK: return any(int(rid) in v for k, v in _RAISED.items() if k[:2] == (id(store), int(tid)) and k[2] != threading.get_ident())
 _FILED: dict = {}         # (store id, task) -> the pass (advance_soon's `whole`) asked for while it filed: queued once, at its end
 
 

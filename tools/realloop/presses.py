@@ -229,7 +229,7 @@ def drawn(conv: dict, rid: int) -> dict | None:
     "Card `rid` as the chat's read draws it: its own row, or inside the turn that raised it."
     for x in (conv or {}).get('items') or []:
         for k in ([x] if x.get('kind') == 'card' else []) + list(x.get('cards') or []):
-            if str(k.get('review') or k.get('ReviewId') or '') == str(rid): return     # ...a card that is no review names itself in words ('land') {kk: k.get(kk) for kk in ('status', 'state', 'editable', 'presses', 'lit', 'waits') if kk in k}
+            if str(k.get('review') or k.get('ReviewId') or '') == str(rid): return {kk: k.get(kk) for kk in ('status', 'state', 'editable', 'presses', 'lit', 'waits') if kk in k}   # ...a card no review names itself ('land')
     return None
 
 

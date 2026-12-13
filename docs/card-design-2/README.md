@@ -95,6 +95,7 @@ In each picture the base (`origin/master`, the first pass) is on the left and th
 | [signin-wide](signin-wide.png) | a sign-in handed to him: ruled head, I'm done the one press |
 | [meeting-sent](meeting-sent.png) | an invite's email sent |
 | [twoemails-wide](twoemails-wide.png) | a card set aside under a newer one |
+| [postbrowser-wide](postbrowser-wide.png) | a post not connected: Post via the browser the one filled press, Connect and Copy text presses in ink, Dismiss the quietest |
 | [view-wide-all](view-wide-all.png) | a view (not an action card): unchanged |
 
 ## The size walk

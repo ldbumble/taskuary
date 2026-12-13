@@ -285,8 +285,10 @@ function Press({ v, lit, anyLit, gone = false }) {
   // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's
   // secondary ink, darker under the pointer - the one filled press is what the eye finds first
   const quiet = !filled && (v.tone === "q" || v.tone === "x");
-  return <Button size="small" disableElevation variant={filled ? "contained" : quiet ? "text" : "outlined"} color={quiet ? "inherit" : "primary"}
-    sx={quiet ? { color: DIM, "&:hover": { color: INK, bgcolor: "var(--tq-inset, #eef2f5)" } } : undefined}
+  // ...AND EVERY OTHER PRESS A TEXT PRESS IN INK (the judge, 2026-12-13: Connect and Copy outlined beside Post via the browser pulled the eye from
+  // it): the filled one is the card's action; the others are named presses, a step quieter; the no the quietest
+  return <Button size="small" disableElevation variant={filled ? "contained" : "text"} color={filled ? "primary" : "inherit"}
+    sx={filled ? undefined : { color: quiet ? DIM : INK, "&:hover": { color: INK, bgcolor: "var(--tq-inset, #eef2f5)" } }}
     data-tq-press={String(v.id).split(":").pop()} disabled={!!v.disabled || gone} onClick={v.run} title={v.title || undefined} style={v.hidden ? { display: "none" } : gone ? GONE_PRESS : undefined}
     {...(v.attrs || {})}>{v.label}</Button>;
 }

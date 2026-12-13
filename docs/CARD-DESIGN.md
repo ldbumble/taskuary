@@ -55,7 +55,7 @@ I read these sources for this standard on 2026-12-11:
 5. **One filled button per card.**
    - The filled button is the press, named by what it does: Send, Post to LinkedIn, Send 3 emails. It is a size up from the rest (32px, 13px
      type) so it reads as the card's action.
-   - Other acts are outlined.
+   - Other acts are text presses in INK, a step quieter (the judge, 2026-12-13: outlined, Connect and Copy pulled the eye from the press).
    - A no (Dismiss, Don't send, Discard) is a quiet text button in DIM ink that darkens under the pointer.
 
    Primary sits first, at the card's left edge. A button keeps its label on one line.

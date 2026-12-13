@@ -152,7 +152,8 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const no = undone || UNDONE[kind] || notWord(primaryOf(press, lit)?.label);
   // ...his no in the word of the press he took (card-design-2): "Don't send" reads "Not sent", on its button and its stamp; Dismiss "Dismissed"
   const dont = given?.mark === "dismissed" && /^Don.t (\S+)/.exec(String(keptPress.find((v) => v.id === tookOf(keptPress, "dismissed"))?.label || ""));
-  if (dont) after = { ...after, label: notWord(dont[1]) };
+  // ...and any other no reads its one word, Dismissed - never "Not posted · dismissed" on one card and "Dismissed" on the next
+  if (dont) after = { ...after, label: notWord(dont[1]) }; else if (given?.mark === "dismissed") after = { ...after, label: "Dismissed" };
   const stamp = stampOf(after, no) || (failText && !info && !over ? { tone: "fail", word: no } : null);
   const shown = fields.filter((f) => !f.hide), body = shown.some((f) => BODY.has(f.type)) || !!children || !!items;
   const q = kind === "questions";
@@ -229,11 +230,12 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
               {head != null && <Typography data-tq-review-label="" component="div" className="tq-card-title tq-tk-title" sx={{ overflowWrap: "anywhere" }}>{head}</Typography>}
             </Box>
           </Box>}
+          {poster && <CardWhy text={note.words} sx={{ mb: 1.5 }} />}
           {poster && <Box data-tq-card-head="" className="tq-tk-poster" sx={copy ? { pr: 2.5 } : undefined}><i aria-hidden="true">{poster.face}</i>
             <span><b data-tq-review-label="">{poster.name}</b><small data-tq-post-when="">{poster.line}</small></span></Box>}
           {!!copy && <CopyCorner text={() => cardCopyText(fields)} label="Copy its words" />}
           <Box data-tq-card-body="" style={{ display: "contents" }}>
-            <CardWhy text={note.words} />
+            {!poster && <CardWhy text={note.words} />}
             {before}
             {mainF.map((f) => <Field key={f.key} f={f} onView={onView} />)}
             {items && <Items items={items} />}

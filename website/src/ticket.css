@@ -124,7 +124,7 @@ html[data-theme="dark"] {
   flex: none; max-width: 100%; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--tk-ok-bg); color: var(--tk-ok); }
 .tq-tk-result[data-result="no"], .tq-tk-result[data-result="working"], .tq-tk-bar .tq-tk-result.tq-tk-result:is([data-result="no"], [data-result="working"]) { background: var(--tk-no-bg); color: var(--tk-no); }
 .tq-tk-result[data-result="fail"], .tq-tk-bar .tq-tk-result.tq-tk-result[data-result="fail"] { background: var(--tk-fail-bg); color: var(--tk-fail); }
-.tq-tk-when { font-size: 13px; color: var(--tk-label); padding: 0 8px; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tq-tk-when { font-size: 13px; line-height: 1.35; color: var(--tk-label); padding: 0 8px; min-width: 0; flex: 0 1 auto; overflow-wrap: anywhere; }
 .tq-tk-when a { color: var(--tq-link, #55697a); }
 /* ...a failed press: its reason whole, under the bar */
 .tq-tk-why { padding: 0 18px 14px; margin-top: -4px; font-size: 13px; line-height: 1.5; color: var(--tk-fail); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -198,9 +198,11 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-turn-frame.tq-published-page .tq-published-name { flex-direction: column-reverse; gap: 4px; }
 .tq-turn-frame.tq-published-page .tq-published-name b { font: 600 17px/1.35 var(--tq-display); color: var(--tk-ink); }
 .tq-turn-frame.tq-published-page > .tq-published-list .tq-card-title { font: 600 17px/1.35 var(--tq-display); }
-.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root { height: 44px; padding: 0 18px; border-radius: 8px; font-size: 13.5px; font-weight: 600;
-  background: var(--tk-press); color: var(--tk-press-ink); }
-.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root:hover { background: var(--tk-press-hover); }
+/* ...its one filled press is Download; Copy beside it a quiet word */
+.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root { height: 44px; padding: 0 12px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--tk-ink); }
+.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root[data-tq-download], .tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root[data-tq-download-all] {
+  padding: 0 18px; background: var(--tk-press); color: var(--tk-press-ink); }
+.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root:is([data-tq-download], [data-tq-download-all]):hover { background: var(--tk-press-hover); }
 .tq-turn-frame.tq-published-page > .tq-published-list [data-tq-review-items] .MuiIconButton-root { color: var(--tk-kind); }
 /* ...the presses in the bar in the order they read, right to left from the primary: the others, the quiet no, the filled press last - by `order`,
    so the keyboard still meets the primary first */
@@ -216,7 +218,7 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 /* ...no grip to drag on a card's words: the box grows with them (DraftField), and a post reads as its network shows it */
 .tq-tk-main [data-tq-draft-box] textarea { resize: none !important; }
 /* ...a press at work reads what it is doing in its own box, the neutral tint - not a greyed control */
-.tq-tk-bar .MuiButton-contained.Mui-disabled:has([data-tq-sending]), .tq-tk-bar .MuiButton-contained.Mui-disabled:has(.MuiCircularProgress-root) { background: var(--tk-no-bg); color: var(--tk-no); }
+.tq-tk-bar .MuiButton-contained.Mui-disabled:has([data-tq-sending]), .tq-tk-bar .MuiButton-contained.Mui-disabled:has(.MuiCircularProgress-root) { background: var(--tk-press); color: var(--tk-press-ink); opacity: 0.88; }
 /* ...a card stands a paragraph's room off the words after it */
 .tq-turn-frame:is(.tq-tk, .tq-qc, .tq-tk-set, .tq-published-page, .tq-view) { margin-bottom: 16px; }
 .tq-turn-frame .tq-turn-frame:is(.tq-tk, .tq-qc) { margin-bottom: 0; }

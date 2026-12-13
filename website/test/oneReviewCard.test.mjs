@@ -236,7 +236,7 @@ test("a sent email keeps its files and no Attach", async () => {
 // row lost Attach. Every option it had stays, greyed; the files' row stands as tall as its Attach was
 // ...AND ONCE IT WENT NO PRESS STANDS ON IT (the owner, 2026-12-12: "don't have extra buttons after"): Change, Add another, Cc and Bcc keep their
 // room unseen - the card its size, nothing a stop for Tab or a screen reader - and its files' row the height its Attach gave it
-test("a sent email keeps Change, Cc and Bcc's room unseen, and its files' row the height its Attach gave it", async () => {
+test("a sent email keeps Change, Cc and Bcc's room unseen, and its Attach stood in its foot", async () => {
   const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
   // ...its Cc row the same row it waited in, its Add kept unseen once it went (card-design-2: "don't have extra buttons after") - never redrawn as a
@@ -248,8 +248,12 @@ test("a sent email keeps Change, Cc and Bcc's room unseen, and its files' row th
   for (const a of ["data-tq-to-change", "data-tq-add-bcc"]) assert.match(ccWent, new RegExp(`${a}="[^"]*"`), a);
   for (const a of ["data-tq-to-change", "data-tq-add-cc", "data-tq-add-bcc"]) assert.match(went, new RegExp(`<(p|span)[^>]*aria-hidden="true"[^>]*${a}="[^"]*"|<(p|span)[^>]*${a}="[^"]*"[^>]*aria-hidden="true"`), a);
   assert.doesNotMatch(went, /data-tq-(to-change|add-cc|add-bcc)="[^"]*"[^>]*tabindex="0"/, "not a stop for Tab");
-  const tall = [...went.matchAll(/\.(css-[\w-]+)\{[^}]*min-height:28px/g)].map((m) => m[1]), files = went.slice(went.indexOf("data-tq-reply-files"));
-  assert.ok(tall.some((c) => files.includes(`${c}"`)), "the files' row holds the Attach's height");
+  // ...ITS ATTACH IS IN ITS FOOT, BESIDE SEND, never a row of the body (the owner, 2026-12-12): waiting, the foot holds it; once it went the foot
+  // holds the result alone, and the body never held a room for it to leave blank
+  const waits = card(reply({ Deliver: JSON.stringify(d) })), foot = (html) => html.slice(html.search(/data-tq-(press-row|after)=""/));
+  assert.match(foot(waits), /data-tq-attach-press=""/, "waiting, Attach in the foot");
+  assert.doesNotMatch(went, /data-tq-attach-press=""/, "sent, no Attach");
+  assert.doesNotMatch(went.slice(went.indexOf("data-tq-reply-files"), went.search(/data-tq-after=""/)), />Attach/, "no room kept for it in the body");
 });
 
 // THE WALK, 2026-12-07: Don't send took a 334 px email away and drew a 101 px "Not sent" note in its place. His no is the same card: every

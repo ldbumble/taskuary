@@ -3,6 +3,9 @@
 # (a 128-colour PNG) to look at or commit beside the change. Demo world only: the galleries are shot on the fixture's invented tasks.
 #   python website/browser/card-pairs.py <before folder> <after folder> <out folder> [shot name ...]
 # With no names, every shot both folders hold. A shot one of them lacks is said and skipped.
+#   python website/browser/card-pairs.py --press <gallery folder> <out folder>
+# ...and each card BEFORE AND AFTER ITS PRESS, from one gallery (the owner, 2026-12-12: "check the ui/ux after each press is the same and don't
+# have extra buttons after"): <shape>-wide beside each <shape>-<press> the gallery shot after pressing it, as <shape>-<press>-press.png
 import sys
 from pathlib import Path
 
@@ -35,7 +38,27 @@ def pair(before: Path, after: Path, out: Path) -> None:
     sheet.quantize(colors=128, method=Image.Quantize.MEDIANCUT).save(out, optimize=True)
 
 
+NOT_PRESS = {'wide', 'narrow', 'dark', 'all', 'viewer', 'open', 'clip', 'deck', 'notes', 'sheet', 'downloaded', 'page2'}
+
+
+def presses(folder: Path, out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    for p in sorted(folder.glob('*-*.png')):
+        shape, _, state = p.stem.partition('-')
+        if state.endswith('-all'):
+            continue
+        if state.split('-')[0] in NOT_PRESS or not (folder / f'{shape}-wide.png').exists():
+            continue
+        # ...each whole where the gallery shot it whole (a card taller than the window): the -all of both, else the window's
+        whole = (folder / f'{shape}-wide-all.png').exists() and (folder / f'{shape}-{state}-all.png').exists()
+        a, b = (folder / f'{shape}-wide-all.png', folder / f'{shape}-{state}-all.png') if whole else (folder / f'{shape}-wide.png', p)
+        pair(a, b, out / f'{shape}-{state}-press.png')
+        print(f'{shape}-{state}: {out / (shape + "-" + state + "-press.png")}')
+
+
 def main() -> None:
+    if sys.argv[1] == '--press':
+        return presses(Path(sys.argv[2]), Path(sys.argv[3]))
     before, after, out = (Path(p) for p in sys.argv[1:4])
     names = sys.argv[4:] or sorted(p.stem for p in before.glob("*.png") if (after / p.name).exists())
     out.mkdir(parents=True, exist_ok=True)

@@ -42,7 +42,7 @@ import { draftCanSend, useCapabilities } from "./capabilities.js";
 import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
-import { LineSettled, ReviewCard } from "./Artifact.jsx";
+import { InBulk, LineSettled, ReviewCard } from "./Artifact.jsx";
 import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picker, typed, unwritten } from "./questionsCard.js";
 const hint = btnHint;
 
@@ -156,6 +156,7 @@ export default function ReviewDecision({ past = false, ...props }) {
     : <MovedPast on={past}><Decision {...props} review={r} past={past} aside={aside} toRow={!past && props.toRow} /></MovedPast>;
 }
 function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, toRow = false, simulated = false, onDrop = null, why = "", went = null, past = false, aside = "" }) {
+  const inBulk = React.useContext(InBulk);     // ...a row of a bulk card draws no foot of its own: its Attach stays with its files
   // ...a card moved past shows the words he left on it, as a live one does (heldEdits.cardEdit) - only its buttons are greyed
   const heldOf = heldEdit;
   const [text, setTextNow] = useState(() => heldOf(r)?.text ?? null);   // the owner's edit; null means "the draft as filed"
@@ -620,7 +621,10 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit - in the secondary ink, as a note
             (in the link's colour it read as a link that went nowhere: the design judge, 2026-12-12) */}
         {why && String(lit || "").startsWith(`${r.ReviewId}:`) && <Typography component="span" data-tq-lit-why="" variant="body2"
-          sx={{ alignSelf: "center", color: DIM, fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
+          sx={{ alignSelf: "center", color: DIM, fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}
+        {/* ...and its Attach at the foot's far end, beside the presses (ReplyFiles part="attach") */}
+        {!proposal && !isCal && !inBulk && <ReplyFiles part="attach" reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} channel={channel} onChanged={onChanged} toRow={toRow}
+          disabled={off || delivery.frozen || shut} over={shut || past} />}</>}
       before={<>
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
@@ -639,7 +643,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           <Typography variant="body2" data-tq-draft-needs="" sx={{ color: DIM, mb: 1 }}>{draftState(r).line}</Typography>}
         {!proposal && <Inbound r={r} />}
         {meta.share?.report != null && <SharedDashboard report={meta.share.report} title={meta.share.title} />}</>}
-      files={!proposal && !isCal && <ReplyFiles reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
+      files={!proposal && !isCal && <ReplyFiles part={inBulk ? "" : "files"} reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
         channel={channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut || past} />}
       failed={rowSays}
       under={<>

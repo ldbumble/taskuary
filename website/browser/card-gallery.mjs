@@ -9,7 +9,7 @@
 // press, move on etc.") - each shape seeded afresh for each way a card is settled (his press, a second press, his no, his line past it, a
 // press that fails, a restart then his press), every painted frame read: each card's height from its first draw, and where the chat stood.
 // SIZE.txt is the table: kind x settle -> each card's heights seen, frames in which the last card's foot stood below the view, moves up.
-// REC=1 with SIZE=1: each settle recorded too (recorder.mjs: frames, video.mp4 where ffmpeg is, sheet.png) under <out>/rec/<kind>-<settle>.
+// RECORD=1 (or REC=1) with SIZE=1: each settle filmed too (recorder.mjs) under <out>/rec/<kind>-<settle>.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -20,6 +20,7 @@ process.env.TASKUARY_FIXTURE_GALLERY = "1";
 if (process.platform === "win32") { process.env.TASKUARY_BROWSER_PLAIN_ENV ||= "1"; if (existsSync(CHROME)) process.env.TASKUARY_BROWSER_EXECUTABLE ||= CHROME; }
 const { startHarness } = await import("./harness.mjs");
 const { gaps, gapWords } = await import("./gaps.mjs");
+const { record } = await import("./recorder.mjs");
 
 const OUT = path.resolve(process.argv[2] || "card-gallery-out"), ONLY = (process.env.ONLY || "").split(",").filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -472,9 +473,9 @@ try {
       try { const t = await SHAPES[k](); await open(t.taskId, +process.env.SIZE_W || 1440, process.env.SIZE_THEME || "light");
         if (!(await watch())) throw new Error("no chat"); await sleep(500);
         await page.screenshot({ path: path.join(OUT, `${k}-${sn}-0.png`), captureBeyondViewport: false });
-        // ...REC=1: the press recorded as he would see it (recorder.mjs) - its frames, a video and a contact sheet in <out>/rec/<kind>-<settle>
-        const rec = process.env.REC ? await (await import("./recorder.mjs")).record(page, path.join(OUT, "rec", `${k}-${sn}`), { fps: 30, secs: 30 }) : null;
-        const did = await f(t); const z = await took(); await rec?.stop({ sheet: 12 });
+        // ...RECORD=1: the settle filmed as he would see it (recorder.mjs) - rec/<kind>-<settle>/, a frame per paint, to watch for a jump, a flicker or a blank beat
+        const rec = (process.env.RECORD || process.env.REC) ? await record(page, path.join(OUT, "rec", `${k}-${sn}`), { fps: 15, secs: 40, mb: 60 }) : null;
+        const did = await f(t); const z = await took(); await rec?.stop({ sheet: 12 }).catch(() => {});
         await page.screenshot({ path: path.join(OUT, `${k}-${sn}-1.png`), captureBeyondViewport: false });
         // ...a card taken down with another standing in its box from the next frame, at its height: the same footprint, built again
         const again = (c) => Object.values(z.cards).some((n) => n !== c && n.first >= c.last && n.first <= c.last + 3 && n.hs.length === 1 && n.hs[0] === c.hs[c.hs.length - 1]);

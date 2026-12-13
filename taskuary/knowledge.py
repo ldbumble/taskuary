@@ -473,7 +473,7 @@ def offered(store) -> list:
 
 def unread(store) -> list:
     "The sources not read because their connection is not connected: [{'label', 'why', 'fix'}] - what a search did not cover, and its Connect."
-    return [r for c in cards(store) for r in standing(store, c) if r.get('connected') is False]
+    return [r for c in cards(store) for r in _sources(store, c) if r.get('connected') is False]
 
 def add(store, path: str, data: bytes, connector_id=None) -> dict:
     """ONE FILE PUT INTO THE KNOWLEDGE BASE (the owner, 2026-12-13: "so i can build knowledge base"), by him on its card or by an agent's
@@ -599,9 +599,13 @@ def standing(store, c: dict) -> list:
     whether that connection is connected, with its Connect where it is not (the card draws it beside the source)."""
     have = {}
     for d in store.kb_docs(c['ConnectorId']): have[d.get('Source')] = have.get(d.get('Source'), 0) + 1
+    return [{**r, 'docs': have.get(r['label'], 0)} for r in _sources(store, c)]
+
+def _sources(store, c: dict) -> list:
+    "Each source of the card, and for one read through a connection whether it is connected - with its Connect where it is not."
     out = []
     for src in sources_of(cfg_of(c)):
-        row = {'label': _label(src), 'kind': src['kind'], 'path': src['path'], 'docs': have.get(_label(src), 0)}
+        row = {'label': _label(src), 'kind': src['kind'], 'path': src['path']}
         if src['kind'] in DOCS:
             try: connection(store, src['kind']); row['connected'] = True
             except NotConnected as e: row.update(connected=False, fix=e.fix, why=str(e))

@@ -235,3 +235,7 @@ html[data-theme="dark"] .tq-tk-main.tq-tk-post :is([data-tq-act-image], [data-tq
 /* ...the presses beside the primary are quiet words in the ink, as D's bar has them - one filled press */
 .tq-tk-bar .MuiButton-outlined { border-color: transparent; padding: 0 10px; }
 .tq-tk-bar .MuiButton-outlined:hover { border-color: transparent; background: var(--tk-no-bg); }
+/* ...the unseen copy of the row packs as the row did: its filled press last there too (the phone run: it wrapped to three lines where the row had two) */
+.tq-tk-row [data-tq-kept-presses] > .MuiButton-contained { order: 3; }
+/* ...a pick filled dark keeps its words' weight, so a row never rewraps as it is picked (the phone run: +30 px) */
+.tq-pick.tq-pick[aria-pressed="true"], .tq-pick.tq-pick[aria-pressed="true"].Mui-disabled { font-weight: 500; }

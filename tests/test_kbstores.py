@@ -143,8 +143,9 @@ class HostedStoreTests(unittest.TestCase):
                 emb = embedding(s); c = card(s, store, self.dir, **cfg)
                 with mock.patch.object(kbembed, 'make', return_value=emb), mock.patch('requests.request', side_effect=fake), \
                         mock.patch.object(kbembed, 'semantic_hits', side_effect=AssertionError('the store answers, not the local scan')):
-                    r = kb.reindex(s, c['ConnectorId'])
-                    self.assertEqual((r['indexed'], r['sent'], r['errors']), (2, 2, []))
+                    head, body = kb.run_kb_reindex({'store': s, 'connector_id': c['ConnectorId']})       # the kb_reindex report's road
+                    r = json.loads(body)
+                    self.assertEqual((r['indexed'], r['sent'], r['errors']), (2, 2, [])); self.assertIn('2 sent to its vector store', head)
                     self.assertEqual(len(fake.points), 2)
                     hits = kb.search(s, 'time off')                       # no shared word: found by meaning, in the store he picked
                     self.assertEqual([(h['name'], h['source']) for h in hits], [('leave.md', f'folder:{self.dir}')])

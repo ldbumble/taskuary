@@ -1708,7 +1708,8 @@ const DATA_META = {
     agent: ["GET {base}/api/connectors{hdr}, find the knowledge card. Ask the owner which SharePoint library folders and local folders to index; save them as sharepoint_paths / folders in ConfigJson (POST {base}/api/connectors{hdr} with ConnectorId, ConfigJson, Active:true).",
       "POST {base}/api/knowledge/reindex{hdr} with {\"connector_id\": <id>} and read back what was indexed and what would not read (pdf needs pypdf). Then POST {base}/api/tools/run{hdr} with {\"type\": \"kb_search\", \"query\": \"...\"} to prove a question comes back with passages. SETUP DONE."],
     actions: [{ label: "Reindex now", post: "/api/knowledge/reindex", body: (c) => ({ connector_id: c.ConnectorId }),
-      say: (r) => `${r.indexed} indexed, ${r.unchanged} unchanged, ${r.removed} removed · ${plural(r.docs, "document")} / ${plural(r.chunks, "passage")}` + (r.errors?.length ? ` · ${plural(r.errors.length, "problem")}: ${r.errors.slice(0, 3).join("; ")}` : "") }] },
+      say: (r) => `${r.indexed} indexed, ${r.unchanged} unchanged, ${r.removed} removed · ${plural(r.docs, "document")} / ${plural(r.chunks, "passage")}`
+        + (r.sent || r.deleted ? ` · ${plural(r.sent || 0, "passage")} sent to its vector store, ${r.deleted || 0} deleted there` : "") + (r.errors?.length ? ` · ${plural(r.errors.length, "problem")}: ${r.errors.slice(0, 3).join("; ")}` : "") }] },
   // The handbook (handbook.py) had every control except the card they hang on: `enabled()` looked
   // for a connector of this type, scopes.py classified handbook_write as a WRITE action, and
   // /api/tools/run enforces Active + role + Authority - but only `if conn`, and no card meant no

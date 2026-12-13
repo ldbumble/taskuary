@@ -344,6 +344,7 @@ def run_kb_reindex(cfg):
     r = reindex(cfg['store'], cfg.get('connector_id'))
     head = (f"{r['indexed']} indexed, {r['unchanged']} unchanged, {r['removed']} removed - {r['docs']} documents / {r['chunks']} passages"
             + (f", {r['embedded']} passages embedded" if r.get('embedded') else '')
+            + (f", {r['sent']} sent to its vector store" if r.get('sent') else '') + (f", {r['deleted']} deleted there" if r.get('deleted') else '')
             + (f", {len(r['errors'])} problems" if r['errors'] else ''))
     return head, json.dumps(r, indent=1)
 

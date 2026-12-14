@@ -159,7 +159,7 @@ running on the same four cores.
    - The AI route switches, a goal's step tick and a check-back's × draw at the press. A refused change goes back, with why.
    - Every Remove (`Removed.removeNow`, the one road every page removes by) puts its line up at the press, "Removing <it>…", with its
      Undo once the server answers. A refusal takes the line down and is said where the press was.
-   - The Assistant's model pick is named on the composer at the press.
+   - The Assistant's model pick is named on the composer at the press, and his correction of how hard a task is, or its data, on its mark.
 4. **A press down the operations road reads the table's row off the rail the walk knows** (`concierge.on_table`).
    - Every priority, step tick, chip and Reopen first asks whether its act is about the item on the Assistant's table.
    - While an agent wrote, it looked that row up again (a keyed build over the whole snapshot) only to read which task the row is.
@@ -321,7 +321,7 @@ All paths are under `website/src/`. `op X` is the operations pair: `POST /api/op
 | Send to agent | sendToAgentPress | op dispatch.prepare | spinner + starting turn | yes |
 | Run coding agent / Switch AI | TaskPage | /pause + op dispatch.prepare, /continue-work | spinner | busy |
 | Who does it / Priority | TaskPage change | op task.set_kind / task.update | the pick | yes ✓ |
-| Difficulty / data class | TaskPage judge | POST /api/tasks/{id}/judged | the pick | no |
+| Difficulty / data class | TaskPage judge | POST /api/tasks/{id}/judged | the pick on its mark | yes ✓ |
 | Goal step tick | TaskPage tick | op task.check | the tick | yes ✓ |
 | Goal step add, start, due date | TaskPage | op task.checklist, /steps/{id}/start, op task.update | the step / the day | no |
 | To-do tick / add | TaskPage | op task.check / checklist | the tick / the row | yes |

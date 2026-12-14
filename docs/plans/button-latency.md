@@ -143,7 +143,7 @@ running on the same four cores.
    - An organisation, a tracker's source or an alert's source, or a task with nobody to tell by, still reads every held task.
 2. **A lookup never waits on another writer's census** (`processing_unread.build`).
    - A row opened, or the table's item read before Remind me, reads the rows it names as they stand, with membership as last reconciled.
-   - Only a lookup that finds nothing waits for the worker.
+   - Only a lookup that finds nothing, and only while the census is behind, waits for the worker.
    - The rail's own patch road (`funnel._patched`, `rail=True`) still reads after the census, as before, so its cache holds the census's
      writes.
 3. **The pressed button draws at once, and only the pressed one says its word** (web):
@@ -203,7 +203,8 @@ running on the same four cores.
   `test_rail_incremental` (re-presents only that task, a queued start), `test_presses_count_statements::test_loading_the_rail…` and
   `test_assistant_walk::test_the_words_come_before_the_answer_is_whole`. All pass alone. One more,
   `test_processing_unread::test_a_lookup_past_the_window…`, failed in two of six parallel runs on this branch and was not seen on the base.
-  It passed every time alone and under CPU stress, so it is a watch item for the lookup change.
+  The cause was fix 2: a lookup that found nothing read the snapshot a second time even where the census had nothing pending, and a write
+  between the two reads re-projected rows the test counts. It now reads again only where the census was behind (ed75ed7).
 
 ## Still slow, and why
 

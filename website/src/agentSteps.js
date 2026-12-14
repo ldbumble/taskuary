@@ -351,6 +351,7 @@ const OWN = {
     if (!k) return { kind: "plan", summary: "Set up a card for you" };
     return { kind: k.step.startsWith("Drafted") ? "edit" : "plan", summary: k === PROPOSED.post && n ? `${k.step} for ${n}` : k.step }; },
   // ...a view by what it shows - its own title, the file it put up, its kind - never "a view" (the walk, 2026-11-17: "Showing you a view")
+  requestreview: () => ({ kind: "plan", summary: "Asked for an independent review" }),
   show: (a) => { const el = a.elements?.[a.root] || {}, t = a.title || el.props?.title, fs = [a.files || []].flat().filter(Boolean);
     return { kind: "plan", summary: t ? `Showed you ${quoted(t)}` : fs.length ? `Showed you ${baseName(fs[0])}${fs.length > 1 ? `, and ${fs.length - 1} more` : ""}`
       : SHOWN[el.type] ? `Showed you ${SHOWN[el.type]}` : "Laid it out for you" }; },

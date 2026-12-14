@@ -238,6 +238,7 @@ class AllowListTests(unittest.TestCase):
                          for m in sorted((getattr(r, 'methods', None) or set()) & {'POST', 'PUT', 'PATCH', 'DELETE'})
                          if guard.classify(m, self._fill(r.path))[0] == 'agent')
         self.assertEqual(allowed, sorted([
+            'POST /api/agent/request-review',        # own owner task, read-only second opinion
             'POST /api/agent/ask-stronger',          # one question to a stronger model on its own task (askstronger) - nothing moves
             'POST /api/agent/draft', 'POST /api/agent/hand-over', 'POST /api/agent/item', 'POST /api/agent/new-task', 'POST /api/agent/not-needed', 'POST /api/agent/withdraw-draft', 'POST /api/agent/reply', 'POST /api/agent/tick', 'POST /api/agent/waiting',
             'POST /api/agent/gate',                         # its own browser or desktop command asking before it runs (gate) - a press waits

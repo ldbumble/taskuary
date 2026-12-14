@@ -313,7 +313,7 @@ def _uncalled(store, tid: int, step: dict, state=None):
 
 
 SHOW, SHOWN = re.compile(r'(mcp__taskuary__)?show'), 'shown'
-def shown(store, tid: int, said: str) -> bool:
+def shown(store, tid: int, said: str, *, exchange_turn: int | None = None) -> bool:
     """WHAT `show` PUT IN HIS CHAT (agenttools; the whole-app walk, 2026-12-02: "on his screen now: a table of 3 rows" over no table): its checked
     answer as the step of the turn at work, after what that turn said before it, and its view kept on the task (session_artifacts.view). False
     where nothing was drawn - his Stop ended the turn - so the tool never says shown for what is not."""
@@ -322,9 +322,15 @@ def shown(store, tid: int, said: str) -> bool:
     flush(store, tid); logged(store, tid)
     from .events import _ns
     ref = f'{_ns()}'                    # ...never made twice: two shows in one tick of Windows' clock were one step
-    n = step(store, tid, SHOWN, ref, {'k': 'tool', 'name': 'show', 'text': '', 'output': said, 'status': 'completed'}, state='completed')
+    with store.lock:
+        # A reviewer can finish after Stop or a new turn. File the reply only under the turn that requested it.
+        if exchange_turn:
+            current = open_turn(store, tid)
+            if not current or current['Id'] != exchange_turn or current['State'] not in LIVE: return False
+        name = 'review_exchange' if exchange_turn else 'show'
+        n = step(store, tid, SHOWN, ref, {'k': 'tool', 'name': name, 'text': '', 'output': said, 'status': 'completed'}, state='completed')
     if not get(store, tid, f's:{SHOWN}:{ref}'): return False
-    if MARK in said:
+    if not exchange_turn and MARK in said:
         try: session_artifacts.view(store, tid, said.partition(MARK)[2])
         except (OSError, ValueError) as e: logger.warning(f'the view shown on task {tid} was not kept - {e}')
     if live._clients and (p := pushed(store, tid, n)): live.emit(live.RUN, task_id=int(tid), steps=[p])
@@ -1140,7 +1146,7 @@ def _cut(s: dict, out: str, more: str) -> dict:
     `show` answered rides WHOLE: its view is drawn from the spec at its end (viewSpec.viewOf), and capped to its head and tail a plot of more than
     2 x OUT_N characters - a heatmap's 84 cells - lost its middle and stood as a folded step, never drawn (the bakery demo, 2026-12-05). The
     server's own caps (viewspec CAPS plot, chars) already bound it."""
-    if SHOW.fullmatch(str(s.get('name') or '')): return {'output': out} if out else {}
+    if s.get('name') == 'review_exchange' or SHOW.fullmatch(str(s.get('name') or '')): return {'output': out} if out else {}
     if not more or len(out) <= SHORT or s.get('status') == 'failed': return _capped(out)
     j = out.lstrip()[:1] in '[{' and len(out) <= 2 * OUT_N
     if j and out.lstrip()[:1] == '{':

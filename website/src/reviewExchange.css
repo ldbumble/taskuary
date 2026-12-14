@@ -1,0 +1,25 @@
+.tq-exchange {
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 0 16px;
+  margin-block: 10px;
+}
+.tq-exchange summary { cursor: pointer; }
+.tq-exchange > summary { padding: 13px 0; }
+.tq-exchange > summary span:first-of-type {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border-radius: 10px;
+  margin-left: 10px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.tq-exchange > summary span:last-child { display: block; margin-left: 16px; opacity: .75; font-size: 13px; }
+.tq-exchange section { border-left: 3px solid #7b85ca; padding-left: 12px; margin-bottom: 16px; }
+.tq-exchange section + section { border-color: #319887; }
+.tq-exchange section strong { font-size: 13px; }
+.tq-exchange section summary, .tq-exchange small { opacity: .78; font-size: 13px; }
+.tq-exchange section p { white-space: pre-wrap; margin: 4px 0; }

@@ -105,6 +105,17 @@ class TheServer(unittest.TestCase):
         text, err = tool(self.tid, 'mcp__taskuary__end_turn', did='x')              # ...gone with the turn's ritual: no such tool
         self.assertTrue(err and 'no tool named' in text, text)
 
+    def test_independent_review_stays_on_its_own_task(self):
+        args = {'question': 'Check the date', 'context': 'Renew in January'}
+        with mock.patch('taskuary.independent_review.ask', return_value={'ok': True, 'answer': 'Check notice terms.'}) as ask:
+            text, failed = tool(self.tid, 'request_review', **args)
+            self.assertFalse(failed, text)
+            self.assertIn('Check notice terms.', text)
+            other = self.s.create_task({'Title': 'Other renewal', 'Kind': 'general', 'Status': 'open'}, 'owner')
+            denied = c.post('/api/agent/request-review', headers=hdr(self.tid), json={'task_id': other, **args})
+            self.assertEqual(denied.status_code, 403)
+            ask.assert_called_once_with(self.s, self.tid, args['question'], args['context'], [])
+
     def test_it_speaks_mcp_and_lists_its_tools_with_their_marks(self):
         r = rpc(self.tid, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't'}}).json()
         self.assertEqual(r['result']['serverInfo']['name'], 'taskuary')

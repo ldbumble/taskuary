@@ -75,7 +75,7 @@ def who(job, caller='') -> str:
 
 TIER_WORDS = {'light': 'quick', 'standard': 'normal', 'strong': 'hard', 'fixed': 'as set', 'held': 'held'}
 RUN_JOBS = ('general', 'coding', 'quick_work')       # an agent's work: one row is a run, not one message's answer
-def is_run(r: dict) -> bool: return bool(r.get('Sid')) or (r.get('Job') in RUN_JOBS and r.get('Rule') != 'agent asked')
+def is_run(r: dict) -> bool: return bool(r.get('Sid')) or (r.get('Job') in RUN_JOBS and r.get('Rule') not in ('agent asked', 'independent review'))
 
 
 def ran_model(store, tid, picks=()) -> str:
@@ -409,7 +409,8 @@ def row(store, r: dict, said: dict = None) -> dict:
     # its cache - counted in, a ten-minute task read as millions (2026-11-18). What the cache read is said apart ('cached').
     return {'id': r['Id'], 'at': r.get('At') or '', 'day': str(r.get('At') or '')[:10], 'task_id': r.get('TaskId'),
             'job': r.get('Job') or '', 'who': who(r.get('Job'), r.get('Caller')), 'brain': brain,
-            'what': 'a question the agent asked a stronger model' if r.get('Rule') == 'agent asked' else JOB_WORDS.get(r.get('Job'), r.get('Job') or ''),
+            'what': 'an independent review' if r.get('Rule') == 'independent review' else
+                    'a question the agent asked a stronger model' if r.get('Rule') == 'agent asked' else JOB_WORDS.get(r.get('Job'), r.get('Job') or ''),
             'model': r.get('Ran') or r.get('Model') or brain, 'tier': TIER_WORDS.get(r.get('Tier'), r.get('Tier') or ''),
             'tokens_in': i, 'cached': c, 'tokens_out': o, 'tokens': None if i is None and o is None else max(0, (i or 0) - (c or 0)) + (o or 0),
             'seconds': None if ms is None else round(ms / 1000, 1), 'calls': r.get('Calls') or (1 if ms is not None else 0), 'cost': usd, 'billing': how,

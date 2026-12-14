@@ -131,8 +131,9 @@ TOOLS = {
                    {'type': 'object', 'properties': {'type': _STR, 'connector_id': _INT}, 'required': ['type'],
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read
-    'show': ('read', "Draws in this chat: charts, tables, number tiles, checklists, who can make which times, and controls whose pick comes "
-                     "back to you once, as his press. `files` hands him files or a folder you made: one artifact a call. A view never sends, pays or "
+    'show': ('read', "Explain visually in chat. With rows of records, type auto picks a view. For rankings use compare, time trend, "
+                     "parts share, relationships scatter, schedules timeline, exact values table. See guide charts for examples. "
+                     "A choice returns once as his press. `files` hands him files or a folder you made: one artifact a call. A view never sends, pays or "
                      "closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or an app opened on the computer is not on it.",
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, redrawn in place'},
                  **__import__('taskuary.viewspec', fromlist=['x']).element_fields(),
@@ -213,6 +214,12 @@ TOOLS = {
                  _S({'title': _STR, 'ask': _STR, 'kind': {'type': 'string', 'enum': ['general', 'coding']}, 'model': _STR, 'repo': _STR},
                     ('title', 'ask')), ('POST', '/api/agent/new-task')),
     # ...and a stronger model for one hard question (askstronger.py, the owner 2026-11-06: "if it needs it, it calls it")
+    'request_review': ('read', "Get an independent adversarial review of a difficult design, plan or code change. "
+                       "Give a public question and draft in context or up to 4 task text files (absolute paths, 64 KiB total). "
+                       "The reviewer reads fresh copies and cannot edit or approve. Revise or rebut, then optionally ask once more "
+                       "this turn with the revised work. The exchange appears in the task.",
+                       _S({'question': _STR, 'context': _STR, 'files': {'type': 'array', 'items': _STR}}, ('question',)),
+                       ('POST', '/api/agent/request-review')),
     'ask_stronger': ('read', "Ask a stronger model one question - a hard judgement, a tricky calculation. `context` "
                              "is all it sees; it has no tools and answers in words.",
                      _S({'question': _STR, 'context': _STR}, ('question',)), ('POST', '/api/agent/ask-stronger')),
@@ -1094,7 +1101,7 @@ def raised_says(store, out, rids=()) -> str:
 import contextvars as _cv
 SID = _cv.ContextVar('tool_sid', default='')     # ...the session a call runs for, where its road names it
 DEADLINE_ANY = 120.0
-DEADLINE = {'browser': 150.0, 'ask_stronger': 360.0, 'run_system': 300.0, 'set_up_meeting': 180.0}
+DEADLINE = {'browser': 150.0, 'ask_stronger': 360.0, 'request_review': 360.0, 'run_system': 300.0, 'set_up_meeting': 180.0}
 def within(go, secs: float):
     "go()'s answer, or None when it has none within `secs` - it runs on, on a thread of its own (this context copied), its answer dropped."
     import contextvars, threading
@@ -1797,7 +1804,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         finally: AS_TYPED.reset(tok)
     if name == 'show':
         from . import viewspec
-        drawn = a.get('elements') is not None or a.get('type') is not None
+        drawn = a.get('elements') is not None or a.get('type') is not None or bool(a.get('rows'))
         if not a.get('files') and not drawn: raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`type` and its contents)')
         # ...the files first: the chat reads a view's spec from its mark to the end of the answer (viewSpec.specIn)
         said = [show_files(store, tid, a['files'], roots=doors['own_roots'](tid) if 'own_roots' in doors else None)] if a.get('files') else []
@@ -1874,6 +1881,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             except ValueError as e: raise ValueError(refusal(f'nothing was run - {e}', 'call routines with no name for the list')) from e
         return _out(workflows.lookup(store, str(a.get('routine') or '')))
     if name == 'remember': return doors['remember'](tid, str(a.get('note') or ''), str(a.get('subject') or ''), str(a.get('about') or ''), bool(a.get('signature')))['says']
+    if name == 'request_review':
+        out = doors[name](tid, str(a.get('question') or ''), str(a.get('context') or ''), a.get('files') or [])
+        if not out.get('ok'): raise ValueError(out['says'])
+        return _j(out)
     if name == 'ask_stronger':
         out = doors['ask_stronger'](tid, str(a.get('question') or ''), str(a.get('context') or ''))
         # ...no answer is a failure, never a result: "could not be started" read back as if it were the stronger model's word

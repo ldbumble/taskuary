@@ -18,6 +18,11 @@ import { CATALOGUE } from "./connectorCatalog.js";
 
 const flat = (s) => String(s || "").split(/\s+/).join(" ").trim();
 const clip = (s, n = 90) => { const t = flat(s); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+// A CONNECTION A STEP USED OPENS FROM ITS ROW, as his skill does (the owner, 2026-12-14: "if it uses connector card like skills it should be
+// clickable in the agent chat"): the system by its card's name, `link` the words on the row that open it - that connection, or the type's card
+const sysName = (t) => (CATALOGUE.find((c) => c.type === String(t || "").toLowerCase())?.title || String(t || "").replace(/[_-]+/g, " ")).replace(/\s*\(.*\)\s*$/, "");
+const usedSystem = (t, id) => { const n = clip(sysName(t), 40);
+  return { kind: "data", summary: `Looked up data in ${n}`, link: { words: n, href: `#connector=${id || String(t).toLowerCase()}` } }; };
 const quoted = (s) => `'${clip(s, 60)}'`;
 // ...A PATTERN WRITTEN IN A SEARCH'S OWN SYNTAX is no words to him (design round 4, 2026-11-19: "Searched files for 'import.*spawn|def run\(|...'"):
 // only plain words are quoted
@@ -138,7 +143,7 @@ const taskuaryCall = (path, cmd) => {
   if (bits[0] === "tasks" && /^\d+$/.test(bits[1] || "")) return { kind: "task", summary: `Opened TQ-${bits[1].padStart(4, "0")}` };
   if (bits[0] === "tasks") return { kind: "task", summary: "Looked at your task list" };
   if (bits[0] === "messages" && /^\d+$/.test(bits[1] || "")) return { kind: "mail", summary: `Opened message ${bits[1]}` };
-  if (bits[0] === "tools" && bits[1] === "run") { const t = (/"type"\s*:\s*"([\w.-]+)"/.exec(cmd) || [])[1]; return { kind: "data", summary: t ? `Looked up data in ${t}` : "Looked up data in a connected system" }; }
+  if (bits[0] === "tools" && bits[1] === "run") { const t = (/"type"\s*:\s*"([\w.-]+)"/.exec(cmd) || [])[1]; return t ? usedSystem(t) : { kind: "data", summary: "Looked up data in a connected system" }; }
   return { kind: "data", summary: `Looked up ${(bits[0] || "data").replace(/[-_]/g, " ")} in Taskuary` };
 };
 
@@ -332,8 +337,8 @@ const OWN = {
   searchknowledge: (a) => ({ kind: "read", summary: `Searched your documents${asked(a.text)}`, doing: `Searching your documents${asking(a.text)}` }),
   ownermemory: () => ({ kind: "data", summary: "Read what Taskuary has learned about you" }),
   calendar: () => ({ kind: "data", summary: "Looked at your calendar" }),
-  listsystems: () => ({ kind: "data", summary: "Looked at your connected systems" }),
-  runsystem: (a) => ({ kind: "data", summary: a.type ? `Looked up data in ${clip(a.type, 30)}` : "Looked up data in a connected system" }),
+  listsystems: () => ({ kind: "data", summary: "Looked at your connected systems", link: { words: "connected systems", href: "#connections" } }),
+  runsystem: (a) => (a.type ? usedSystem(a.type, a.connector_id) : { kind: "data", summary: "Looked up data in a connected system" }),
   // ...THE BROWSER TOOL reads as the same step its acts read as on the page (browserStep): one wording for a page act, whichever road drove it
   browser: (a) => a.act === "signup" ? { kind: "page", summary: "Signed up on the page", browser: true }
     : browserStep([{ read: "snapshot" }[a.act] || a.act || "snapshot", ...(a.act === "open" ? [a.url || ""] : [])]),
@@ -351,6 +356,7 @@ const OWN = {
     if (!k) return { kind: "plan", summary: "Set up a card for you" };
     return { kind: k.step.startsWith("Drafted") ? "edit" : "plan", summary: k === PROPOSED.post && n ? `${k.step} for ${n}` : k.step }; },
   // ...a view by what it shows - its own title, the file it put up, its kind - never "a view" (the walk, 2026-11-17: "Showing you a view")
+  requestreview: () => ({ kind: "plan", summary: "Asked for an independent review" }),
   show: (a) => { const el = a.elements?.[a.root] || {}, t = a.title || el.props?.title, fs = [a.files || []].flat().filter(Boolean);
     return { kind: "plan", summary: t ? `Showed you ${quoted(t)}` : fs.length ? `Showed you ${baseName(fs[0])}${fs.length > 1 ? `, and ${fs.length - 1} more` : ""}`
       : SHOWN[el.type] ? `Showed you ${SHOWN[el.type]}` : "Laid it out for you" }; },
@@ -478,7 +484,9 @@ export const describeCall = (name, args = {}) => {
   // anything else: its own name in words, and the one argument a person would want - a query, a host, a file
   const label = String(mcp ? mcp[2] : a.title || name || "a tool").replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
   const target = a.query ? quoted(a.query) : hostOf(a.url) || (fileOf(a) ? baseName(fileOf(a)) : "");
-  return { kind: "tool", summary: `Used ${label}${mcp ? ` (${mcp[1].replace(/[_-]+/g, " ")})` : ""}${target ? ` on ${target}` : ""}` };
+  const card = mcp && key(mcp[1]) !== "taskuary" && CATALOGUE.find((c) => key(c.type) === key(mcp[1])), via = mcp ? (card ? sysName(card.type) : mcp[1].replace(/[_-]+/g, " ")) : "";
+  return { kind: "tool", summary: `Used ${label}${mcp ? ` (${via})` : ""}${target ? ` on ${target}` : ""}`,
+    ...(card ? { link: { words: via, href: `#connector=${card.type}` } } : {}) };
 };
 
 // WHAT IT IS DOING NOW, said as it happens (the owner, 2026-11-05: "look how other chat libraries show intermediately the tool calls"): a step's

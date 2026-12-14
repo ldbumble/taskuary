@@ -167,6 +167,9 @@ class Owner:
             self.linger({'rid': a.get('request_id'), 'kind': a.get('ask')}); began = time.time()
             got = self.app.post('/api/evals/page', {'taskId': self.tid, 'fill': fill(rule.get('fill') or {}, self.ctx), 'click': rule.get('click')}) if rule else {'ok': False, 'why': 'no rule of his for this page'}
             self.shoot(f'page-{a.get("site") or "step"}')
+            if not got.get('ok'):
+                self.error = f"Could not complete the owner step: {_cut(got)}"
+                return self.note('page_failed', began, ask=a.get('ask'), hands=_cut(got))
             # ...his I'm done is the press on the step's own card (pagestep.perform), as the page presses it
             card = next((k for k in self.cards().values() if k['action'] == 'page_step' and k['status'] == 'pending' and k['proposal'].get('request') == a['request_id']), None)
             # ...HIS I'M DONE IS STAMPED WHEN HE PRESSES IT, never when his hands went to the page (both engines' eval round: every hand-off read

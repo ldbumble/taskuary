@@ -515,7 +515,7 @@ def send_block(store, channel) -> str:
     if ch == 'email': return send_probe(store, ch)
     return ''
 
-def connect_fix(store, kind) -> dict | None:
+def connect_fix(store, kind, at: dict = None) -> dict | None:
     """A SEND CARD WHOSE CHANNEL IS NOT CONNECTED SAYS SO (the owner, 2026-11-08): {says, label, href} - "LinkedIn isn't connected" and its
     Connect LinkedIn, which opens that connection's card - else None. `kind`: a reply's channel or an act's connector type (a post's
     `linkedin`). One answer for every card: the reply, an agent's email, a post, a chat reply. An email with no mailbox at all had Send lit,
@@ -550,12 +550,35 @@ def connect_fix(store, kind) -> dict | None:
     if not card: return None
     srcs = store.list_sources() if hasattr(store, 'list_sources') else ()
     mine = [c for c in cards if str(c.get('Type') or '').lower() == k]
+    # ...AND ANOTHER PLACE OF A CONNECTED KIND IS ANOTHER CARD (`at`: where a call reads, docsync.place; the owner, 2026-12-14: "probably new card i
+    # assume. Why does the agent not ask me to add it no?"): connected only where a card of his points there; else its Connect opens a new card of
+    # that kind under Connections - Add another - filled in with that place and how it signs in, never a secret: that is his to type on it
+    if at:
+        from .docsync import at_words, points_at, where_of
+        if any(points_at(c, at) and connectorcatalog.state(c, srcs)['state'] in ('connected', 'failing') for c in mine): return None
+        where, name = at_words(where_of(k, at)), card.get('title') or k
+        from urllib.parse import quote
+        return {'says': f"No {name} card of yours points at {where} yet", 'label': f'Connect {name}',
+                'href': f"#connector={k}&add={quote(json.dumps(at, separators=(',', ':')), safe='')}", 'waits': 'it runs once that card tests green',
+                'title': f'Opens a new {name} card for {where} under Connections - your password goes on that card'}
     # ...and one set up and switched off takes it too: his press switches it on (proposals._run, the owner 2026-11-25)
     if any(connectorcatalog.state(c, srcs)['state'] in ('connected', 'failing') or not c.get('Active') and connectorcatalog.set_up(c, srcs)
            for c in mine): return None
     name, st = card.get('title') or k, (connectorcatalog.state(mine[0], srcs)['state'] if mine else 'off')
     says = {'signed_out': f'{name} needs you to sign in again', 'not_signed_in': f"{name} isn't signed in"}.get(st, f"{name} isn't connected")
     return {'says': says, 'label': f'Connect {name}', 'href': f'#connector={k}', 'waits': 'the draft waits here - copy it to post it yourself'}
+
+
+def waits_on(store, c: dict) -> list:
+    "The cards waiting for card `c` to point where they read (connect_fix's `at`): what its first green Test settles - his press on them."
+    from .docsync import points_at
+    from .reports import card_of
+    out = []
+    for r in store._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending' AND DraftText LIKE '%\"connect\"%' ORDER BY ReviewId"):
+        try: p = json.loads(r.get('DraftText') or '{}')
+        except (TypeError, ValueError): continue
+        if isinstance(p, dict) and isinstance(p.get('connect'), dict) and card_of(p.get('type')) == c.get('Type') and points_at(c, p['connect']): out.append(r)
+    return out
 
 
 def review_connect(store, r: dict, memo: dict = None) -> dict | None:
@@ -569,6 +592,9 @@ def review_connect(store, r: dict, memo: dict = None) -> dict | None:
         from . import handsign
         return None if handsign.stored() else {'says': 'Draw or upload it once in Settings', 'label': 'Add your signature', 'href': handsign.where(),
                                                'waits': 'the agent signs the form as soon as you save it', 'title': 'Opens Settings at Your signature'}
+    if r.get('Kind') == 'action' and p.get('action') == 'run_tool' and isinstance(p.get('connect'), dict):     # ...raised for another place
+        from .reports import card_of
+        return connect_fix(store, card_of(p.get('type')), p['connect'])
     if r.get('Kind') == 'action':
         from . import connectorcatalog
         act = connectorcatalog.action_for(p.get('type')) if p.get('action') == 'run_tool' else None
@@ -1072,7 +1098,9 @@ def refused_before_send(error) -> bool: return isinstance(error, ConnectionRefus
 
 def delivery_uncertain(error):
     """Transport loss, server errors and partial sends do not establish non-delivery - a refusal before anything went does."""
-    if refused_before_send(error) and not isinstance(error, UncertainDelivery): return False
+    # A read timeout describes a lost response, even if its details mention a disconnected stream.
+    if isinstance(error, (requests.exceptions.ReadTimeout, UncertainDelivery)): return True
+    if refused_before_send(error): return False
     if isinstance(error, UNKNOWN_ERRORS): return True
     response = getattr(error, 'response', None)
     code = getattr(response, 'status_code', None) if response is not None else getattr(error, 'status', None)

@@ -6,6 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { taskMoves } from "../src/taskMoves.js";
+import { showsTask } from "../src/funnelPile.js";
 
 // ...no network under a server render: the one client the page talks through, answering nothing
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
@@ -80,6 +81,21 @@ test("an Advisor idea on the table is TaskPage: Came from the evidence it rests 
   assert.match(html, /Look through the last week of mail for money left on the table\./, "the look's prompt is the input line");
   assert.match(html, /Ask Payworth to refund the second charge\./, "what to do, in the turn");
   assert.match(html, /Automated · Advisor · money left on the table/);
+});
+
+test("the Advisor's quiet line opens as a report: its title once, the looks behind it as the turn on the left, the box carrying it as a chip", async () => {
+  // the owner, 2026-12-14: "It should be on the left side as a report and [my] input prompt [on the right]" - it opened on its title, then the same words
+  const title = "My last 3 looks for ideas about your job raised none: 1 idea held back - \"Check weekend punches\": its pitch was left empty.";
+  const quiet = { key: "idea:8", kind: "idea", idea: 8, idea_kind: "lookout_quiet", title, who: "Advisor", when: "2026-12-14 08:00:00", tid: 41,
+    action: { type: "note", section: "ideas", whose: "nobody yet", why: "2026-12-13 12:42: looked closely at Payroll and time (money) - raised nothing; held 'Check weekend punches': its pitch was left empty" } };
+  assert.equal(showsTask(quiet, "idea"), false, "an idea is drawn as itself, never as the task it names");
+  const { draw } = await P, html = draw("idea", quiet, chips(["regular_agent", "not_ours", "next"]));
+  theTaskPage(html, "idea");
+  const esc = (t) => t.replace(/"/g, "&quot;");
+  assert.ok((html.split(esc(title)).length - 1) <= 2, "its title at the page's head (and the box's chip at most) - never a turn repeating it");
+  assert.doesNotMatch(html.slice(html.indexOf("data-tq-turn-cards")), new RegExp(esc(title).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "the turn is not its title again");
+  assert.match(html, /looked closely at Payroll and time \(money\)/, "the looks behind it, as the turn - outputs left");
+  assert.match(html, /data-tq-came-chip/, "the one box carries it as a chip: his words start the task, the item first");
 });
 
 test("an item's moves come from the one builder: its own move lit, Pause, Make it a task, Remind me, Not for me - no agent start, no Next", () => {

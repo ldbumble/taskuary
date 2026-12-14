@@ -118,9 +118,9 @@ test("summaries come from the call's own arguments", () => {
   assert.equal(describeCall("Edit", { file_path: "/srv/northwind/ledger/app.py" }).summary, "Edited app.py");
   assert.equal(describeCall("file change", { changes: [{ path: "a.py" }, { path: "b.py" }] }).summary, "Changed 2 files");
   assert.equal(describeCall("TodoWrite", { todos: [{}, {}, {}] }).summary, "Updated its plan (3 steps)");
-  assert.equal(describeCall("mcp__github__search_issues", { query: "budget" }).summary, "Used search issues (github) on 'budget'");
+  assert.equal(describeCall("mcp__github__search_issues", { query: "budget" }).summary, "Used search issues (GitHub) on 'budget'");
   assert.equal(describeCall("shell", { command: 'curl -s -X POST "$TASKUARY_URL/api/tools/run" -d \'{"type": "mssql"}\'' }).summary,
-    "Looked up data in mssql");
+    "Looked up data in Microsoft SQL Server");
   assert.equal(describeCall("sync_messages", { new: 2 }).summary, "Found 2 new messages on the thread");
   assert.doesNotMatch(describeCall("sync_messages", {}).summary, /mail/, "not every task came by mail");
 });
@@ -697,4 +697,15 @@ test("a finished turn's left-out outputs draw the same row, and its detail once 
   const got = { "s:1:c1": log, "s:1:c2": mail };
   for (const r of now.filter((x) => x.more)) assert.equal(withOutputs(r.outs, got), was.find((x) => x.id === r.id).detail, "opened, it is the whole detail");
   assert.ok(!was.some((r) => r.more), "a turn whose outputs ride whole fetches nothing");
+});
+
+test("a connection a step used is named by its card and opens from the row", () => {
+  const sql = describeCall("mcp__taskuary__run_system", { type: "mssql", connector_id: 7, query: "select 1" });
+  assert.equal(sql.summary, "Looked up data in Microsoft SQL Server");
+  assert.deepEqual(sql.link, { words: "Microsoft SQL Server", href: "#connector=7" }, "the one connection it read opens");
+  assert.equal(describeCall("run_system", { type: "mssql" }).link.href, "#connector=mssql", "no id: the system's card");
+  assert.equal(describeCall("list_systems", {}).link.href, "#connections");
+  const mcp = describeCall("mcp__linear__list_issues", {});
+  assert.ok(mcp.link && mcp.summary.includes(`(${mcp.link.words})`) && mcp.link.href === "#connector=linear", JSON.stringify(mcp));
+  assert.equal(describeCall("mcp__somethingelse__do_it", {}).link, undefined, "a server with no card is plain words");
 });

@@ -5657,14 +5657,21 @@ def _item_of_target(store, op: dict) -> tuple:
 
 def _item_line(store, dock_tid: int, keys, tid=None):
     """(comment, card) of the newest dock line whose card is the item - by its key, or its task - else (None, None)."""
-    for c in reversed(general.chat_rows(store, dock_tid)):
-        m = _MARK.search(c.get('Body') or '')
-        if not m or c.get('ActorType') != general.ASSISTANT_TYPE: continue
-        try: card = json.loads(m.group(1))
-        except ValueError: continue
-        if not isinstance(card, dict) or card.get('kind') in ('words', 'proposal'): continue
-        if card.get('key') in keys or (tid and str(card.get('tid') or '') == str(tid)): return c, card
-    return None, None
+    # ...NEWEST FIRST, A PAGE AT A TIME (the owner, 2026-12-14: "next is still not instant why?"): every Next read the whole chat of the walk
+    # to stamp the card it left - the line it put up a press ago - and the chat grows a line a press
+    before = None
+    while True:
+        rows = store._rows('SELECT * FROM comment WHERE TaskId=? AND ActorType=?' + (' AND CommentId<?' if before else '') + ' ORDER BY CommentId DESC LIMIT ?',
+                           (int(dock_tid), general.ASSISTANT_TYPE, *((before,) if before else ()), ITEM_PAGE))
+        for c in rows:
+            if not (m := _MARK.search(c.get('Body') or '')): continue
+            try: card = json.loads(m.group(1))
+            except ValueError: continue
+            if not isinstance(card, dict) or card.get('kind') in ('words', 'proposal'): continue
+            if card.get('key') in keys or (tid and str(card.get('tid') or '') == str(tid)): return c, card
+        if len(rows) < ITEM_PAGE: return None, None
+        before = rows[-1]['CommentId']
+ITEM_PAGE = 40
 
 
 def _stamp_pressed(store, dock_tid: int, op: dict, label: str) -> bool:

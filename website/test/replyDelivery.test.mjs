@@ -15,6 +15,9 @@ test("a press carries the whole envelope its card drew, each file by its content
   // ...and the From row its read gave it, a reply's too: a task moved to another profile since leaves from another mailbox
   assert.equal(drawnEnvelope({ From: "alex@harbor.example" }).from, "alex@harbor.example");
   assert.equal(drawnEnvelope({ From: null }).from, null);
+  assert.equal(drawnEnvelope({ MessageId: 3, AnswersMid: 7 }).answers, 7);
+  assert.equal(drawnEnvelope({ MessageId: 3, AnswersMid: null }).answers, 3);
+  assert.equal(drawnEnvelope({ MessageId: null }).answers, null);
 });
 
 test("a missing, empty or broken Deliver blob reads as no envelope", () => {

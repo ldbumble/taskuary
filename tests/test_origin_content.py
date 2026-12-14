@@ -165,7 +165,7 @@ def test_his_trust_is_the_proof_an_unverified_sender_is_held_for_and_nothing_els
                             ('jordan@stranger.example', 'Jordan Pike', origin.HELD_LINE)):
         t, mid, m = held(frm, name)
         h = origin.hold(s, t)
-        assert h and h['line'] == line.format(who=f'{name} ({frm})') and h['person'], (name, h)
+        assert h and h['line'].startswith(line.format(who=f'{name} ({frm})')) and h['person'], (name, h)
         assert not senders.known(s, m, mid, deep=True)[0]
         origin.raise_to(s, t, 'trusted', 'owner')                                           # his Trust press
         assert origin.hold(s, t) is None and senders.known(s, m, mid, deep=True) == (True, f'You vouched for {name} ({frm}).'), name

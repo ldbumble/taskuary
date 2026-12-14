@@ -139,6 +139,7 @@ AGENT_WRITES = (
     (r'POST', r'^/api/agent/propose$', "an act only the owner's press runs (proposals.queue), filed on the session's OWN task; nothing runs"),
     (r'POST', r'^/api/agent/(answer-invite|meeting|share)$', "an invite's answer, a new meeting or a share set up on the session's OWN task - a card the owner presses; nothing leaves"),
     (r'POST', r'^/api/agent/browser$', "`taskuary --browser <url>`: the browser of the session's OWN task opened on a page by Taskuary (browserview.ask_open) - what its own `agent-browser open` does; nothing leaves"),
+    (r'POST', r'^/api/agent/request-review$', "read-only second opinion on the session's own owner task, with no tools or approvals"),
     (r'POST', r'^/api/agent/ask-stronger$', "the session's own question to a stronger model (askstronger), on its OWN task - an answer in words, nothing moves"),
     (r'POST', r'^/api/agent/note-peers$', "a note to another agent (peers.py), from the session's OWN task - framed as a peer's, it approves nothing"),
     (r'POST', r'^/api/agent/note-lead$', "a lead for the Advisor's next run (lookout.note_lead), from the session's OWN task - a pointer it reads for itself; nothing is shown or sent"),
@@ -181,6 +182,7 @@ OWNER_ONLY = (
     (r'POST', r'^/api/tasks/\d+/browser/open$', "A web link he pressed in the chat, opened in the task's browser - his press, never an agent's"),
     (r'POST', r'^/api/reviews/\d+/via-browser$', "Post via the browser on a post card - his press, never an agent's"),
     (r'POST', r'^/api/reviews/\d+/by-email$', "Reply by email with the file - re-addresses a reply to his mail, his press"),
+    (r'POST', r'^/api/reviews/\d+/check$', "Check on a post not yet seen on its site - wakes its agent to look, his press"),
     # a clock the routine editor holds, said in words (reports.schedule_words) - it writes nothing, but it is the page's, not an agent's
     (r'POST', r'^/api/schedule-words$', "the routine editor's own wording of an unsaved clock - the page's"),
     # ...and the prompt box's suggestions as he types (suggest.py) - they write nothing, but they read his whole world into a model: the page's

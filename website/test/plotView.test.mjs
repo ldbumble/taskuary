@@ -81,6 +81,11 @@ test("drawn in a page, the plot's SVG and the flow's bands mount - their code fe
     roots.push(draw(f, normalise(one("flow", { title: "Where the money went", rows: FLOW, format: "currency" }))));
     await until(() => f.querySelector("[data-tq-view-flow] svg"), "the flow's SVG");
     assert.ok(loaded(SANKEY));
+    const source = f.querySelector(".tq-view-figures");
+    assert.equal(source.open, false);
+    source.querySelector("summary").click();
+    await until(() => source.querySelector("td"), "the underlying records");
+    assert.equal(source.querySelectorAll("tbody tr").length, FLOW.length);
     assert.equal(f.querySelectorAll("path.link").length, FLOW.length);
     assert.equal(f.querySelectorAll("[data-tq-view-flow] rect").length, 6);
     assert.match(f.querySelector("path.link title").textContent, /^Payworth → Paid: \$15,400$/);

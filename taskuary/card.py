@@ -13,7 +13,7 @@ The rows stay where they live (review, worker_event, landing's record): this mod
 them by ONE road (`press`): a review through the desk's own door (server.press_review, the stale-thread check and verdicts.decide behind it), a
 question or a page step through workerstate.answer. The desk, the phone and the Assistant read and press here; `settled` is what the agent's
 events read of the presses since its cursor."""
-import json, re
+import hashlib, json, re
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -79,6 +79,26 @@ def press_failed(r: dict) -> bool:
     s = r.get('Status')
     return r.get('Kind') == 'action' and s == 'superseded' and bool(r.get('ActError')) or s == 'pending' and (
         bool(r.get('ActError')) or r.get('DeliveryState') in ('failed', 'unknown'))
+
+
+def uncertain(r: dict) -> bool:
+    """A dispatched browser press with no receipt can already have affected the destination."""
+    from . import cardqueue
+    if r.get('DeliveryState') == 'unknown' or r.get('Post') in (cardqueue.NOT_SEEN, cardqueue.UNCONFIRMED): return True
+    if r.get('Kind') != 'action' or not r.get('DeliveryAttemptedAt'): return False
+    p = cardqueue._pressed(r)
+    return p.get('action') == 'browser_act' and (p.get('result') or {}).get('unconfirmed') is True
+
+
+CHECK_OUTCOME = 'Outcome unknown.'
+
+
+def result_state(r: dict) -> str:
+    """What happened to the action. A settled decision can still have no execution result."""
+    if uncertain(r): return 'unconfirmed'
+    state = state_of(r)
+    if state == 'done' and VERBS.get(r.get('Status')) == 'no': return 'declined'
+    return state
 
 
 def told_failed(store, rows) -> None:
@@ -325,8 +345,8 @@ def lines(store, tid, asks: bool = True) -> list:
         elif c['kind'] == APPROVE and c['state'] == 'handed':
             d = json.loads(r.get('FinalText') or '{}') if str(r.get('FinalText') or '').startswith('{') else {}
             what = f"the {proposals.POSTS[d['type']]} post" if proposals.is_post(d) else ' '.join(str(r.get('Reason') or 'the act').split())[:120]
-            if cq.post_state(r) == cq.UNCONFIRMED:        # ...its act ran under his press: its agent checks it went (browsergate.after)
-                out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is posted - the agent is checking it went', 'line': f'{what} is posted - the agent is checking it went'})
+            if cq.post_state(r) == cq.UNCONFIRMED:        # ...its act ran under his press: posted only once the site shows it (browsergate.confirmed)
+                out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is posting - not yet seen on the site', 'line': f'{what} is posting - not yet seen on the site'})
             else: out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is with the agent, not done yet',
                               'line': f"{what} is handed to the agent - not done yet; its final press waits for your yes"})
         elif c['kind'] == APPROVE:
@@ -367,6 +387,7 @@ def did(store, c: dict, verb: str = None) -> str:
     if v == 'no': return f"{'Not sent' if letter else 'Dismissed'}: {what} - nothing {'went' if letter else 'ran'}."
     if v == 'edited': return f'Sent {what}, as edited.'
     if st == 'done' and (g := cq.posted(r)): return went_said(store, r, g)
+    if st == 'done' and cq.post_state(r) == cq.NOT_SEEN: return NOT_CONFIRMED
     if v == 'yes':
         got = cq._result(r) if r and st == 'done' else ''
         return f"{'Answered:' if asked(r) else 'Approved' if not letter else 'Sent'} {what}{'' if what[-1:] in '.?!' else '.'}" + (f' {got}' if got else '')
@@ -376,7 +397,9 @@ def did(store, c: dict, verb: str = None) -> str:
 # A PRESS THAT HANDED ITS ACT TO THE AGENT FOR A SITE (proposals.via_browser) SAYS WHERE THE HAND-OVER IS - never "Posted" before anything went up
 # (the owner, 2026-11-22), "Handed" only once the agent has it (its result's `told`; the owner, 2026-12-02: "Never leave user hanging.."), and
 # once its act ran under his press, posted while its agent checks it went ("otherwise just end yes")
-HANDING, POSTED_CHECKING, NOT_YET = 'Handing it over to the agent…', 'Sent - not yet seen on the site; the agent is checking it went.', "Nothing is posted until the site's own Post goes."
+# ...and NEVER POSTED UNTIL THE SITE SHOWS IT (the owner, 2026-12-13): its Post ran and is being confirmed, then posted, or not confirmed
+HANDING, POSTED_CHECKING, NOT_YET = 'Handing it over to the agent…', 'Posting - its Post ran; not yet seen on the site.', "Nothing is posted until the site's own Post goes."
+NOT_CONFIRMED = 'Not confirmed - its Post ran, but the post was not seen on the site. Check has the agent look; nothing is posted again.'
 def went_said(store, r: dict, g: dict) -> str:
     "A post that went up, as its tab keeps it (cardqueue.went_up): where, with its picture where that is known, its link - and where it is not on it."
     from .signin import named
@@ -703,13 +726,22 @@ def opened(store, tid) -> list:
 # owes them too, nobody reads that inbox, the letter keeps a blank - is said where he presses, after the card's heading, and the agent is told
 # the same lines in its answer. The card still waits for his press; the fact only informs it.
 FACT = ' · '
-def fact(store, rid, *lines) -> dict:
-    "Put each true line on card `rid` once, after its heading; {'on_card': [lines]} for the agent's answer ({} for none)."
+def fact(store, rid, *lines, drawn=True) -> dict:
+    """Put each true line on card `rid` once, after its heading; {'on_card': [lines]} for the agent's answer ({} for none). `drawn=False`: a
+    line for its agent only - what Taskuary changed of what the agent gave, which the card already shows as it now stands."""
     ls = [w for w in (' '.join(str(x or '').split()) for x in lines) if w]
     if not ls or not rid: return {}
-    was = str((store.get_review(rid) or {}).get('Reason') or '')
-    if (add := [w for w in ls if w not in was]): store.update_review_reason(rid, was + ''.join(FACT + w for w in add))
+    r = store.get_review(rid) or {}; was = str(r.get('Reason') or '')
+    if (add := [w for w in ls if w not in was and w not in facts(store, rid)]):
+        if drawn: store.update_review_reason(rid, was + ''.join(FACT + w for w in add))
+        # ...kept by line, with the revision it was said of, so every answer of the card's call reads them back whole (facts)
+        store.audit('review', int(rid), FACTS, 'taskuary', 'system', {'lines': add, 'rev': hashlib.sha256(str(r.get('DraftText') or '').encode()).hexdigest()[:16]})
     return {'on_card': ls}
+FACTS = 'card_fact'
+def facts(store, rid) -> list:
+    "The true lines `fact` put on card `rid`, in order - what its call's every answer says beside what came of it (agenttools.came, bulkcard.answer)."
+    return [w for a in store._rows("SELECT Detail FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? ORDER BY Id", (int(rid), FACTS))
+            for w in (json.loads(a['Detail'] or '{}').get('lines') or ())]
 def sources_of(store, tid, given) -> list:
     """[{claim, on, backed}] of a card call's `sources`, each checked against the records - a file not opened here is unbacked."""
     from .brief import background
@@ -791,8 +823,9 @@ def tie(store, tid, todo: str, since: float) -> list:
 def went(store, rv: dict) -> list:
     "His press on review `rv` went: -> the to-dos ticked, each one this card does with no other card for it still waiting or under way."
     tid, mine = rv.get('TaskId'), _todos(store, rv['ReviewId']) if rv.get('ReviewId') else set()
-    if not (tid and mine): return []
+    # Both callers pass the pre-press row. Only the persisted result can complete its checklist item.
+    if not (tid and mine) or result_state(store.get_review(rv['ReviewId']) or {}) != 'done': return []
     open_ = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND ReviewId<>? AND Status IN ('pending','held','approved','edited')", (int(tid), rv['ReviewId']))
-             if r['Status'] in ('pending', 'held') or cq.handed(r)]
+             if r['Status'] in ('pending', 'held') or cq.handed(r) or uncertain(r)]
     left = set().union(*(_todos(store, r['ReviewId']) for r in open_)) if open_ else set()
     return [t for t in sorted(mine - left) if store.tick_checklist_item(int(tid), t, True, 'taskuary')]

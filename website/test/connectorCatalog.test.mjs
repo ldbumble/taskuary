@@ -63,3 +63,22 @@ test("a card's Profile picker shows his pick at once, whatever row its page stil
   assert.equal(profileShown({ ConnectorId: 4, Workstream: "northwind" }, null), "northwind", "a failed save falls back to what is stored");
 });
 
+
+test("one system connected twice is one card saying how many, and a link to either connection finds it", async () => {
+  const { oneCardPerType } = await import("../src/connectorCatalog.js");
+  const groups = [{ title: "Databases", cards: [
+    { key: "s1", id: 1, type: "mssql", channel: "mssql", sys: "Microsoft SQL Server", title: "Northwind ledger", desc: "connection ✓ · 1 report", remove: {} },
+    { key: "s2", id: 2, type: "mssql", channel: "mssql", sys: "Microsoft SQL Server", title: "Northwind portal", state: "failing", desc: "connection: not answering", haystack: "portal" },
+    { key: "d3", id: 3, type: "postgresql", channel: "postgresql", title: "PostgreSQL", desc: "not set up" },
+    { key: "pgraphql", type: "graphql", channel: "graphql", title: "graphql", planned: true }]}];
+  const [g] = oneCardPerType(groups);
+  assert.deepEqual(g.cards.map((c) => c.key), ["s1", "d3", "pgraphql"], "two SQL Server connections drew as two cards");
+  const [sql] = g.cards;
+  assert.equal(sql.title, "Microsoft SQL Server");
+  assert.deepEqual(sql.ids, [1, 2]); assert.deepEqual(sql.keys, ["s1", "s2"]);
+  assert.equal(sql.desc, "2 connections · Northwind ledger, Northwind portal");
+  assert.equal(sql.state, "failing", "one of them failing shows on the one card");
+  assert.equal(sql.remove, null, "Remove is each connection's own, on its tab");
+  assert.ok(sql.haystack.includes("portal"), "searching the second connection's name finds the card");
+  assert.equal(oneCardPerType([{ title: "x", cards: [g.cards[1]] }])[0].cards[0], g.cards[1], "a system connected once is untouched");
+});

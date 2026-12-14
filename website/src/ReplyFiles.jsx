@@ -13,6 +13,7 @@ import { label, hint } from "./buttons.js";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import api from "./api.js";
+import { attUrl } from "./fileSave.js";
 import { ALERT_INK, DIM, INK } from "./theme.jsx";
 import { sizeText } from "./replyFiles.js";
 import { useVerbs } from "./actionRow.js";
@@ -75,12 +76,23 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
       {busy === "adding" ? <CircularProgress size={14} color="inherit" /> : <AttachFileIcon sx={{ fontSize: 18 }} />}</Box>
     <input ref={pick} hidden type="file" multiple disabled={disabled} onChange={(e) => add(e.target.files)} />
     {err && <Typography variant="caption" role="alert" sx={{ flexBasis: "100%", color: ALERT_INK }}>{err}</Typography>}</>;
+  const attachments = files.length > 0 && (
+    <AttachRow sx={{ display: "flex", flexDirection: "column", alignItems: "stretch", width: "100%", pb: 0 }}>
+      {files.map((f) => {
+        const file = asViewed(reviewId, f);
+        return <AttachChip key={f.name} fileRow name={f.name} note={sizeText(f.size)} title={`Open ${f.name}`}
+          href={attUrl(file, true)} data-tq-reply-file={f.name} onClick={(e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            setViewing(file);
+          }} onRemove={disabled || over || busy === f.name ? null : () => drop(f.name)} />;
+      })}
+    </AttachRow>
+  );
   if (part === "files") return (
     <Box data-tq-reply-files="" sx={files.length || (!mail && promised) || (missing && mail) || (mail && short.length) || err ? { mb: 0.75 } : {}}>
       <FileDialog file={viewing} onClose={() => setViewing(null)} />
-      {files.length > 0 && <AttachRow data-tq-attach-row="" sx={{ pb: 0 }}>{files.map((f) => (
-        <AttachChip key={f.name} name={f.name} note={sizeText(f.size)} title={`Open ${f.name}`} onClick={() => setViewing(asViewed(reviewId, f))}
-          onRemove={disabled || over || busy === f.name ? null : () => drop(f.name)} kept data-tq-reply-file={f.name} />))}</AttachRow>}
+      {attachments}
       {!mail && (promised || files.length) ? <Typography variant="caption" sx={{ color: ALERT_INK }}>
         {`This reply mentions a file, but files can't be sent on ${channel} from here - reply by email to send it.`}</Typography> : null}
       {missing && mail && <Typography variant="caption" sx={{ display: "block", mt: 0.5, color: ALERT_INK }}>
@@ -98,10 +110,7 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
           Send (the rule check, 2026-12-07: a reply 164 -> 192 px) */}
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75, minWidth: 0, ...(mail ? { minHeight: 28 } : {}) }}>
         {/* ...the one attachment chip, in the one row: a few, then "+N more" (promptImages AttachRow, the owner 2026-11-06) */}
-        {files.length > 0 && <AttachRow sx={{ flex: "0 1 auto", pb: 0 }}>{files.map((f) => (
-          <AttachChip key={f.name} name={f.name} note={sizeText(f.size)} title={`Open ${f.name}`} onClick={() => setViewing(asViewed(reviewId, f))}
-            onRemove={disabled || busy === f.name ? null : () => drop(f.name)} data-tq-reply-file={f.name} />
-        ))}</AttachRow>}
+        {attachments}
         {/* ...ONCE IT WENT ITS ATTACH KEEPS ITS ROOM, UNSEEN (the owner, 2026-12-12: reply-sent "grew a 'No files attached' line"; "don't have extra
             buttons after"): no line put in its place, no press left standing - and the card its size */}
         {mail ? (

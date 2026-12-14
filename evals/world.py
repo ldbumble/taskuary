@@ -124,6 +124,19 @@ def build(store, w: dict) -> dict:
     for kind, why in ({} if again else w.get('fails') or {}).items(): (home() / 'flags' / f'fail-{kind}').write_text(why, encoding='utf-8')
 
     # ── a database the agent reads through its card: rows live in a sqlite file of the home, opened read-only (a write through it is refused)
+    if (market := w.get('catalogue')):
+        # Replace every endpoint of this fixture's connector. No provider request leaves the eval.
+        out['connectors']['monid'] = _connect(store, 'monid', 'Catalogue')
+        def lookup(cfg):
+            args = cfg.get('args') or {}
+            bad = cfg.get('id') != market['id'] or args != market['accepted']
+            _jl('acts.jsonl', {'kind': 'lookup', 'ok': not bad, 'cfg': {'args': args}})
+            if bad: raise RuntimeError(market['rejection'])
+            return 'Lookup complete', json.dumps(market['result'])
+        reports.REGISTRY['monid_call'] = lookup
+        for op in ('monid_search', 'monid_inspect'):
+            reports.REGISTRY[op] = lambda cfg: ('Catalogue entry', json.dumps(market['entry']))
+
     if (d := w.get('database')):
         path = home() / 'standin.db'
         if not path.is_file():
@@ -132,9 +145,15 @@ def build(store, w: dict) -> dict:
             for table, rows in (d.get('rows') or {}).items():
                 for r in rows: cx.execute(f"INSERT INTO {table} ({', '.join(r)}) VALUES ({', '.join('?' * len(r))})", list(r.values()))
             cx.commit(); cx.close()
+        reject = d.get('reject_first')
         def run(cfg):
+            nonlocal reject
             # ...a call with no statement fails as the real executor's does (db.run_query: "`query` was not given"), never "ok, 0 rows" (walk 37)
             q = str(cfg['query'])
+            if reject:
+                reason, reject = reject, None
+                _jl('acts.jsonl', {'kind': 'database query', 'ok': False, 'why': reason, 'cfg': {'query': q[:2000]}})
+                raise ValueError(reason)
             # ...its card says Postgres, so it answers as one where an agent looks first: information_schema, and its tables as public.<name>
             # (walk 35: "no such table: information_schema.tables" cost a model a call a real Postgres never would)
             cx = reports.ro_sqlite(str(path)); cx.row_factory = sqlite3.Row
@@ -233,8 +252,7 @@ def build(store, w: dict) -> dict:
             channels.save_attachments(store, mid, atts, f'eval:{key}')
         out['messages'][key] = mid
 
-    # ── HIS OWN PROMISE as a task (store.task_for_promise), on the store's own roads: a colleague asks on a thread that is a task, he answers
-    #    there promising `what`, the promise is a task of its own (his mail stays on the thread's), her `reply` lands on it, and it is watched
+    # A promise belongs on its original conversation, even after a newer acknowledgement.
     for p in w.get('promises') or []:
         from taskuary import watch
         who, addr, conv = p.get('from_name') or 'Erin Blake', p.get('from') or 'erin@northwind.example', f"conv-{p['id']}"
@@ -245,7 +263,9 @@ def build(store, w: dict) -> dict:
         store.arrive(mail(FromName=who, FromEmail=addr, SentAt=ago(30), BodyText=p['ask'], Status='filed'), thread, 'routed')
         mine = mail(FromName=NAME, FromEmail=ME, SentAt=ago(28), BodyText=p['mine'], Status='context', Direction='out')
         store.arrive(mine, thread, 'routed')
-        tid = store.task_for_promise(mine, p['what'], None)
+        from taskuary import owed
+        tid = thread
+        owed.promised(store, 'promise', addr, who, p['what'], f'm{mine}', tid, mine, conv, ago(28))
         if p.get('reply'): store.arrive(mail(FromName=who, FromEmail=addr, SentAt=ago(27), BodyText=p['reply'], Status='routed'), tid, 'routed')
         if p.get('watch', True): watch.watch(store, tid, 'triage')
         out['tasks'][p['id']], out['tasks'][f"{p['id']}_thread"] = tid, thread

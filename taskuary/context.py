@@ -776,7 +776,10 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
     # THE OWNER'S DAY: today's meetings and the open goals, as triage reads them - an ask about this afternoon's review, or a step
     # of a goal, was worked blind to both (the owner picked a richer agent read, 2026-10-22)
     if meet := _meetings(store): parts.append("## Today's meetings\n" + meet)
-    if goals := render_goals(open_goals(store)): parts.append('## Open goals (what the owner is working toward)\n' + goals)
+    active = open_goals(store)
+    # A general task already carries its own full success criteria above the conversation.
+    if general: active = [{**g, 'done_when': ''} if g['tid'] == tid else g for g in active]
+    if goals := render_goals(active): parts.append('## Open goals (what the owner is working toward)\n' + goals)
     # THE OWNER'S MEMORY, WHAT BEARS ON THIS TASK (memory.of_task - the one block every road hands its agent): everything he said about nobody or about the people on it - "no meetings
     # before 10, none on Fridays", told on one task, reached no other (the walk, 2026-11-21) - the facts about those people, and what he
     # confirmed of what was learned. Never on a stranger's task: what the owner knows about colleagues is not a stranger's to read (2026-10-25).

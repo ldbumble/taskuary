@@ -107,7 +107,8 @@ def _link(out) -> str:
 def went(store, rid, out=None, at=None) -> bool:
     "An act the owner approved that RAN (verdicts: its executor answered) - a post, a payment, an order - with its link where it gave one."
     rv = store.get_review(int(rid)) or {}
-    if not rv: return False
+    from .card import result_state
+    if rv.get('Kind') != 'action' or result_state(rv) != 'done': return False
     try: p = json.loads(rv.get('FinalText') or rv.get('DraftText') or '{}') or {}
     except ValueError: p = {}
     p = p if isinstance(p, dict) else {}

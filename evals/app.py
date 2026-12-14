@@ -96,7 +96,7 @@ class App:
         self.home = Path(tempfile.mkdtemp(prefix='tq-eval-'))
         self.port, self.sites_port = free_port(), free_port()
         self.url, self.token = f'http://127.0.0.1:{self.port}', secrets.token_urlsafe(18)
-        self.director = self.home / 'director'; self.director.mkdir()
+        self.director = self.home / 'scratch' / 'director'; self.director.mkdir(parents=True)
         # ...every agent runs in the sandbox (no switch): EVALS_WALLED is the walled agents' home, where his CLIs are signed in, and EVALS_WALL_KEY
         # Set up's wall.key, sealed for his account - copied in, so the run's own server can start them there
         self.walled = os.environ.get('EVALS_WALLED', '')
@@ -105,6 +105,12 @@ class App:
         self.pick = ''                         # the AI every start of this run names (StartBody.pick)
         self.connects = []                     # each try at connecting the road's AI card: seconds, ok, why not
         self.env = self._env()
+        # Test the requested model during first-run setup too. Only this run's new home is changed.
+        if road in ('codex', 'claude') and model:
+            from taskuary.cli_connections import with_defaults
+            profile = with_defaults({'cmd': road, 'model': model})
+            lines = [f'[cli_connections.{road}]', *(f'{k} = {json.dumps(v)}' for k, v in profile.items() if v is not None)]
+            (self.home / 'config.toml').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
     # ── the environment ──────────────────────────────────────────────────────────────────────────────────────────────────────────
     def _env(self) -> dict:
@@ -135,13 +141,16 @@ class App:
             (binf / ('claude.cmd' if WIN else 'claude')).write_text('@echo off\r\nrem stand-in: evals/world.py runs tests/fake_claude.py for this name\r\n' if WIN else '#!/bin/sh\n')
             if not WIN: os.chmod(binf / 'claude', 0o755)
             # ...its one answer outside a task's turn: the first run's proof that this AI can sort a mail (firstrun.PROOF)
-            (h / 'standin-script.json').write_text(json.dumps([{'when': 'Q3 vendor invoice', 'anywhere': True, 'first': json.dumps(
+            (self.director / 'standin-script.json').write_text(json.dumps([{'when': 'Q3 vendor invoice', 'anywhere': True, 'first': json.dumps(
                 {'intent': 'task', 'kind': 'general', 'title': 'Approve the Q3 vendor invoice', 'sender_class': 'person', 'asks_owner': True, 'why': 'a colleague asks for an approval'})}]))
-            env.update(EVALS_STANDIN='1', FAKE_CLAUDE_SCRIPT=str(h / 'standin-script.json'), FAKE_DIRECTOR=str(self.director), FAKE_DIRECTOR_WAIT='180', FAKE_CLAUDE_SPAWN='0.3', FAKE_CLAUDE_THINK='0.1', FAKE_CLAUDE_TPS='2000')
+            env.update(EVALS_STANDIN='1', FAKE_CLAUDE_SCRIPT=str(self.director / 'standin-script.json'), FAKE_DIRECTOR=str(self.director), FAKE_DIRECTOR_WAIT='180', FAKE_CLAUDE_SPAWN='0.3', FAKE_CLAUDE_THINK='0.1', FAKE_CLAUDE_TPS='2000')
             (h / '.fake-director').write_text(str(self.director), encoding='utf-8')      # ...where a stranger's launch, its environment stripped, finds it (fake_director.marker)
         else:
             # ...the person's own CLIs sign in from their own profile; each one's folder, node's and npx's (an ACP adapter is launched through it)
             names = {'claude': ['claude', 'npx', 'node'], 'codex': ['codex', 'npx', 'node'], 'hipaa': ['codex', 'npx', 'node'], 'api': []}[self.road]
+            # The installed adapter can live outside node's directory on Windows.
+            if self.road in ('codex', 'claude') and (adapter := which(self.road + '-acp')):
+                path.append(adapter)
             for n in names:
                 p = shutil.which(n)
                 if not p and n != 'node': raise SystemExit(f'the {self.road} road needs `{n}` on PATH, and it is not here')

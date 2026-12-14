@@ -122,7 +122,8 @@ function ChartNow(p) {
   let err = null;
   const points = p.points.map((x) => { const v = now(x.value, state); if (v.error || typeof v.value !== "number") err ||= v.error || `"${x.value.$expr}" - it does not come to a number`;
     return { ...x, value: typeof v.value === "number" ? v.value : 0 }; });
-  return <>{!err && <Chart {...p} points={points} />}<Err e={err} /></>;
+  return <>{!err && <><Chart {...p} points={points} />
+    <Figures records={points.map(({ label, value }) => ({ Label: label, Value: value }))} /></>}<Err e={err} /></>;
 }
 const Chart = ({ kind, title = "", format, points }) => {
   const nf = format ? (n) => fmtAs(n, format, placesOf(points.map((x) => x.value), format)) : undefined;
@@ -285,12 +286,46 @@ function Control({ type, p }) {
     className="tq-view-control" data-tq-view-control={p.value} InputLabelProps={{ shrink: true }} />;
 }
 
+// Source rows stay local. Render only the open page, even for a thousand-point plot.
+function Figures({ records }) {
+  const [open, setOpen] = useState(false), [page, setPage] = useState(0);
+  if (!Array.isArray(records) || !records.length || !records.every((r) => r && typeof r === "object" && !Array.isArray(r))) return null;
+  const cols = [...new Set(records.flatMap((r) => Object.keys(r)))];
+  if (!cols.length || cols.length > 24) return null;
+  const size = 10, last = Math.ceil(records.length / size) - 1, current = Math.min(page, last), start = current * size;
+  const cell = (v) => v && typeof v === "object" ? JSON.stringify(v) : v;
+  return <details className="tq-view-figures" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <summary>Source data <span>{records.length} {records.length === 1 ? "row" : "rows"}</span></summary>
+    {open && <>
+      <Table columns={cols} rows={records.slice(start, start + size).map((r) => cols.map((c) => Object.hasOwn(r, c) ? cell(r[c]) : null))} />
+      {last > 0 && <div className="tq-view-pages">
+        <button type="button" disabled={!current} onClick={() => setPage(current - 1)} aria-label="Previous page" title="Previous page">‹</button>
+        <span aria-live="polite">{start + 1}&ndash;{Math.min(start + size, records.length)} of {records.length}</span>
+        <button type="button" disabled={current === last} onClick={() => setPage(current + 1)} aria-label="Next page" title="Next page">›</button>
+      </div>}
+    </>}
+  </details>;
+}
+
+function viewLabel(e) {
+  if (e.type === "plot") {
+    const { mark, encoding } = e.props.spec;
+    const kind = typeof mark === "string" ? mark : mark?.type;
+    if (encoding?.xOffset) return "Grouped comparison";
+    if (kind === "bar" && encoding?.color) return "Contribution";
+    if (kind === "bar") return encoding?.x2 ? (encoding.x?.type === "temporal" ? "Timeline" : "Range") : encoding?.x?.bin ? "Distribution" : "Comparison";
+    return ({ line: "Trend", area: "Trend", arc: "Breakdown", circle: "Scatter plot", rect: "Heatmap", boxplot: "Distribution" })[kind] || "Chart";
+  }
+  return ({ chart: "Chart", flow: "Flow", table: "Table", stats: "Overview", checklist: "Checklist", steps: "Steps",
+    availability: "Availability", choice: "Choice", grid: "Overview" })[e.type] || "View";
+}
+
 const DRAW = {
   table: (p) => <Block p={p} flush><TableNow columns={p.columns} rows={p.rows} /></Block>,
   stats: (p) => <><Head p={p} /><Stats items={p.items} /></>,
   chart: (p) => <Block p={p}><ChartNow {...p} /></Block>,
-  plot: (p) => <Block p={p}><Held h={plotBox(p.spec)}><PlotView spec={p.spec} /></Held></Block>,
-  flow: (p) => <Block p={p}><Held h={flowBox(p.rows)}><FlowView links={p.rows} format={p.format} /></Held></Block>,
+  plot: (p) => <Block p={p}><Held h={plotBox(p.spec)}><PlotView spec={p.spec} /></Held><Figures records={p.spec.data?.values} /></Block>,
+  flow: (p) => <Block p={p}><Held h={flowBox(p.rows)}><FlowView links={p.rows} format={p.format} /></Held><Figures records={p.rows} /></Block>,
   list: (p) => <Block p={p}><ul className="tq-view-list">{p.items.map((x, i) => <li key={i}>{x}</li>)}</ul></Block>,
   steps: (p) => <Block p={p}><ol className="tq-view-list steps">{p.items.map((x, i) => <li key={i}><b>{i + 1}</b><span>{x}</span></li>)}</ol></Block>,
   checklist: (p) => <Checklist p={p} />,
@@ -339,7 +374,7 @@ export default function ViewSpec({ spec, taskId, was = null, booked = null }) {
   if (!spec) return null;
   return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" className="tq-dash tq-view" data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
     {/* ...A TICKET'S BAND OVER IT (docs/card-design-d): its kind in small caps, its title in the display face - its blocks the card's whole width */}
-    {spec.title && <header className="tq-tk-headband" data-tq-stub=""><b data-tq-kind="">View</b><h3 className="tq-view-title">{spec.title}</h3></header>}
+    {spec.title && <header className="tq-tk-headband" data-tq-stub=""><b data-tq-kind="">{viewLabel(spec.elements[spec.root])}</b><h3 className="tq-view-title">{spec.title}</h3></header>}
     <Node els={spec.elements} id={spec.root} />
   </Artifact></ViewCtx.Provider></Guard>;
 }

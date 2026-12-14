@@ -1847,12 +1847,14 @@ def closed(text: str) -> str:
     return text + FENCE_CLOSE if text.count(FENCE_OPEN) > text.count(FENCE_CLOSE) else text
 
 
-def _cut(text: str, n: int, what: str = 'message', store=None, tid=None) -> str:
+def _cut(text: str, n: int, what: str = 'message', store=None, tid=None, *, ends=False) -> str:
     """Truncate, and SAY SO with where the whole is (_whole): an agent cannot read the rest of something it does not know was cut."""
     text = text or ''
     if len(text) <= n: return text
     at = _whole(store, tid, what, text)
-    return text[:n] + f' …[{what} cut at {n:,} of {len(text):,} characters' + (f'; whole text in {at}' if at else '') + ']'
+    from .triage import both_ends
+    shown = both_ends(text, n) if ends else text[:n]
+    return shown + f' …[{what} cut at {n:,} of {len(text):,} characters' + (f'; whole text in {at}' if at else '') + ']'
 
 def _whole(store, tid, what: str, text: str) -> str:
     "The whole of a cut text, filed where its session reads: the task's work folder, a stranger's its own folder (origin). '' with no task."
@@ -1922,7 +1924,8 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from .store import goal_of
     flat = lambda x: ' '.join(str(x or '').split())
     parts = [f"TASK {task_ref(tid)} - {(g if (g := flat(goal_of(t))) != flat(t.get('Summary')) else '') or t.get('Title') or ''}."]
-    cut = lambda x, n, what='message': _cut(x, n, what, store, tid)     # every cut files its whole (_whole)
+    # Only excerpt raw inputs here. A cut across assembled sections could detach a sender's words from their fence.
+    cut = lambda x, n, what='message': _cut(x, n, what, store, tid, ends=what in ('message', 'owner update'))
     def say(text, theirs_too=False): (theirs if stranger and theirs_too else parts).append(text)
     if (where := repo_line(store, tid, t, repo, cwd)): parts.append(where)
     # the blackboard: agents sharing THIS checkout, told to a newcomer once, up front. Another
@@ -1950,6 +1953,15 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     # ...and the notes other agents sent THIS task since its last turn (peers.py), framed as a peer's - a new session is its next turn
     from . import peers
     if not stranger and (heard := peers.take(store, tid)): parts.append(heard)
+    # A fresh CLI has no previous conversation. Keep the owner's amendment next to the original goal.
+    if not stranger:
+        from . import workerstate, general
+        from .workflows import outcome_context
+        if not general.is_dock(t):
+            outcome_at = len(parts)
+            latest = next((w for _, w in reversed(workerstate.his_lines(store, tid))), '')
+            if latest and flat(latest) != flat(goal_of(t)) and flat(latest) not in flat(instruction):
+                parts.append(general.latest_line(cut(latest, ASK_CHARS, 'owner update')))
     # the owner's own words stay in the prompt (the reviewer should read them as the owner's); text a caller built from a message does not
     if instruction and instruction.strip():
         if stranger and not instruction_theirs:
@@ -1970,15 +1982,22 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     b = _brief.build(store, tid, instruction=instruction, repo=repo or cwd, context_budget=BRIEF_CONTEXT)
     if b['objective'] and not m: say(f"ASK: {fence(cut(strip_boilerplate(b['objective']), ASK_CHARS))}", theirs_too=True)
     elif b['objective']: say(f"OBJECTIVE: {fence(cut(b['objective'], 600))}", theirs_too=True)
+    # The brief may carry the run's full objective, or only the portion that fit.
+    if not stranger and not general.is_dock(t):
+        if criterion := outcome_context(store, t, '\n'.join(parts[outcome_at:])):
+            parts.insert(outcome_at, criterion)
     if b.get('handoff'): say(f"TASKUARY'S BRIEF - what the Assistant made of the owner's ask and the talk before it: {fence(cut(b['handoff'], ASK_CHARS))}", theirs_too=True)
     md = b['checklist']
     if md: say('CHECKLIST - what was asked for, as triage read it; the source message follows, and it is the authority'
                + (f' ({TICK_HEAD}: `taskuary --tick <id>`)' if _tickable(md) else '') + ':\n' + fence(md), theirs_too=True)
     from .general import reply_line as _reply_line, replied as _replied
-    if m: say(f"FROM {m.get('FromName') or m.get('FromEmail')} on {m.get('Channel')}, "
-              f"subject \"{m.get('Subject') or ''}\": "
-              + ''.join(f'{r}\n' for r in [_reply_line(_replied(store, m))] if r)
-              + f"{fence(cut(strip_boilerplate(m.get('BodyText') or ''), ASK_CHARS))}", theirs_too=True)
+    if m:
+        mail_at = len(parts)
+        mail_head = (f"FROM {m.get('FromName') or m.get('FromEmail')} on {m.get('Channel')}, "
+                     f"subject \"{m.get('Subject') or ''}\": "
+                     + ''.join(f'{r}\n' for r in [_reply_line(_replied(store, m))] if r))
+        mail_body = strip_boilerplate(m.get('BodyText') or '')
+        say(mail_head + fence(cut(mail_body, ASK_CHARS)), theirs_too=True)
     if m and len(b['message_ids']) > 1 and b['context']:
         say('CONVERSATION so far, oldest first (history included; the message above is the latest): '
             + fence(cut(b['context'], BRIEF_CONTEXT, 'conversation')), theirs_too=True)
@@ -2059,6 +2078,13 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
         parts.insert(1, _origin.SEED_LINE.format(path=_origin.stranger_file(store, tid, [_origin.stranger_head(store, tid, t), *theirs])))
         if (nh := _origin.no_history_line(store, tid)): parts.insert(2, nh)      # ...and why the owner's earlier mail is not its to read, with the press that opens it
     out = paragraphs('\n\n'.join(parts))
+    # A long owner update beside a long email can require a second cut. Fit the original
+    # body again so its correction and file pointer survive, still inside the same fence.
+    if len(out) > SEED_CEILING and m and not stranger:
+        budget = min(len(mail_body), ASK_CHARS) - (len(out) - SEED_CEILING) - 400
+        if budget >= 400:
+            parts[mail_at] = mail_head + fence(cut(mail_body, budget))
+            out = paragraphs('\n\n'.join(parts))
     # A command line has a hard limit (32767 on Windows) and the OS does not warn - it refuses
     # or clips. If we are over, the ASK is what gives, never the rules that keep an agent
     # inside its checkout, and it gives out loud. `tail` used to run from FROM to the end of the
@@ -2426,9 +2452,8 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
             # start does (general.queue_retry), its one line said once, its press the way on - never a failed start, and never a try on a
             # backup brain, which waits for the same wall
             if (w := general.waits_for_setup(e)):
-                said = general.queue_retry(store, tid, e, w, turn=None, agent=agent)
-                store.add_comment(tid, 'router', 'agent', said)
-                raise RuntimeError(said) from e
+                if (said := general.queue_retry(store, tid, e, w, turn=None, agent=agent)): store.add_comment(tid, 'router', 'agent', said)
+                raise RuntimeError(said or w) from e
             if i + 1 >= len(chain) or not hub_agents.availability_failure(e): raise
             store.add_comment(tid, 'router', 'agent',
                               f'{candidate} was unavailable before the session opened; trying {chain[i + 1]}.')

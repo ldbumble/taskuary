@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { cp, mkdir } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -182,6 +182,9 @@ export async function startHarness({ fresh = false, bin = "", tour = false, clau
   const xdgData = path.join(home, "xdg-data");
   await Promise.all([browserProfile, appData, localAppData, codexHome, claudeHome, agentBrowserHome, userHome, xdgConfig, xdgCache, xdgData]
     .map((folder) => mkdir(folder, { recursive: true })));
+  // ...and the agents' connectors fetched once beforehand (REAL_CONNECTORS: folders as acpadapter keeps them): a walk's server reaches only its
+  // AI's host, so its own fetch of codex-acp came half-installed and every start failed "Codex couldn't start" (the browser walk, 2026-12-13)
+  if (process.env.REAL_CONNECTORS) await cp(process.env.REAL_CONNECTORS, path.join(home, "connectors"), { recursive: true });
 
   const fixtureApi = `http://127.0.0.1:${backendPort}`;
   const ui = `http://127.0.0.1:${frontendPort}`;

@@ -4,7 +4,7 @@ FAILS returns the review to the queue wearing the error, so nothing looks finish
 never left the machine. The corrections feed LEARNED.md (an edit shows how the owner
 writes, a reject what should never have been drafted).
 """
-import contextlib, contextvars, hashlib, json, re, threading
+import contextlib, contextvars, hashlib, json, re, threading, time
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from pathlib import Path
 
@@ -65,8 +65,10 @@ def stands(store, rv: dict) -> tuple:
         from . import general, operations
         from .wrapup import agent_drafted
         if agent_drafted(rv) or general._last_said(store, rv['TaskId']):
-            store.pin_review_context(rv['ReviewId'], rv['MessageId'], operations.message_revision(store, rv['TaskId']))
-            return store.get_review(rv['ReviewId']) or rv, False, latest
+            revision = operations.message_revision(store, rv['TaskId'])
+            store.pin_review_context(rv['ReviewId'], rv['MessageId'], revision)
+            # Refresh only the freshness fields. The press still carries the payload it read.
+            return {**rv, 'ContextRevision': revision, 'Stale': 0}, False, latest
     return rv, moved, latest
 
 
@@ -101,7 +103,8 @@ def draft_revision(store, rv) -> str:
         # ...worked out as the send works it out (outbound.review_envelope: the mail that ASKED, AnswersMid - this hashed MessageId's)
         from . import outbound
         return outbound.review_envelope(store, {**r, 'Deliver': '', 'DeliveryEnvelope': ''})
-    basis = [(r.get('ReviewId'), str(r.get('DraftText') or '').strip(), env(r)) for r in rows]
+    basis = [(r.get('ReviewId'), r.get('AnswersMid') or r.get('MessageId'),
+              str(r.get('DraftText') or '').strip(), env(r)) for r in rows]
     return hashlib.sha1(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
@@ -541,10 +544,12 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
             # or Try again answered "nothing was sent again" - a loop with no way out. Only the owner's own Send anyway goes past it.
             if checked['state'] != 'absent' and not anyway: return unknown(checked.get('reason') or 'the earlier delivery cannot be verified')
             if checked['state'] != 'absent': store.audit('review', rid, 'send_anyway', actor, detail={'checked': checked.get('state')})
-            # Only an explicit provider-confirmed absence permits another attempt.
+            # A changed conversation stops even an explicit override. It cannot tell us whether the earlier send went.
             moved, _latest = context_moved(store, rv)
             if moved:
                 store.mark_review_stale(rid)
+                if checked['state'] != 'absent':
+                    return {**unknown('the conversation changed and the earlier delivery cannot be verified'), 'stale': True}
                 finished = store.finish_review_delivery(rid, token, 'failed',
                                                         reason=f"The earlier attempt was confirmed absent, but the conversation changed - {buttons.label('redraft')} before sending.")
                 # the way on is the draft's own button, by its one name (buttons.json) - never a description of what to do
@@ -798,7 +803,9 @@ def decide(store, rv: dict, verb_in: str, *a, **kw) -> dict:
     finally:
         if (rid := rv.get('ReviewId')) in _TELLING:
             with _RUNNING_LOCK: _TELLING.discard(rid); _RUNNING.discard(rid)
-            store._review_changed(rid)
+            from . import presswait
+            store._review_changed(rid); presswait.moved(store, rv.get('TaskId'), landed=not store.cx.in_transaction)
+RAISE_WAIT = 5        # seconds a press waits for the call raising its card to finish filing it (chatlog.raising)
 def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bool = False, **kw) -> dict:
     """_decide, and a press on a card whose call is gone wakes its agent once with what came of it (told).
     `closes`: Send and close - the task's close, through its one gate, as the send went (out['shut']).
@@ -812,8 +819,16 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     # first, as his picker makes it, so the send leaves as the moved task's; one refused before anything went puts it back
     # ...HIS PRESS IS ONE TRANSACTION (the owner, 2026-12-09: "it should be one no?"): what it decides, records and ticks lands at once - an act that
     # leaves the computer runs between its claim and its result, each on the record as it happens (store.outside); his agent is told after it
-    from . import card, cardrow, presswait, workstreams
+    from . import card, chatlog, cardrow, presswait, workstreams
     tid, rid = rv.get('TaskId'), rv.get('ReviewId')
+    # ...A PRESS REACHES A CARD ONCE IT IS ON HIS SCREEN (locked rule 2; the blank-slate review, 2026-12-13): one its call is still raising has its
+    # review but neither its row nor its waiter yet - pressed by its id in that beat it ran AND woke the agent, and the call answered too. The
+    # beat is a call's own filing: the press waits it out, then is that call's answer, once
+    if tid and rid and chatlog.raising(store, tid, rid):
+        end = time.monotonic() + RAISE_WAIT
+        while chatlog.raising(store, tid, rid) and time.monotonic() < end: time.sleep(.01)
+        if chatlog.raising(store, tid, rid): return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'send_error': 'its card is not on his screen yet - nothing was run'}
+        rv = store.get_review(rid) or rv
     with store.one_write():
         # ...DOES A CALL OF ITS AGENT WAIT AT THE CARD AS HE PRESSES: read off its row, in the write that settles it (cardrow.answer, below)
         # ...ITS ROW READ ONCE for the press (design-gaps 3: five reads of it a press): who waits at it, and the write that answers it
@@ -1004,7 +1019,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     if unpressed(actor) and verb_in in ('approve', 'edit', 'merge_anyway', 'close_pr') and not saved_for(store, rv):
         return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'held': True, 'send_error': HELD}
     if rv.get('Status') == 'pending' and verb_in in ('approve', 'edit'):
-        if (any(reviewed.get(k) != rv.get(k) for k in ('DraftText', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'Kind'))
+        if (any(reviewed.get(k) != rv.get(k) for k in ('DraftText', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'AnswersMid', 'Kind'))
                 or content_envelope(reviewed) != content_envelope(rv)):
             return _delivery_busy(store, rv['ReviewId'])
     # ONE CLOSE OUT, WHICHEVER CARD IT WAS PRESSED ON (the owner, 2026-09-27): the phone and the walk put the task's REPLY
@@ -1129,7 +1144,23 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                 try:
                     out = proposals.execute(store, rv, actor, final, skip_checks=verb == 'merge_anyway', fields=fields)
                 except Exception as e:
-                    store.add_comment(rv['TaskId'], 'taskuary', 'agent', f'It did not go: {_said(e)}')                # Taskuary's line, never his
+                    if getattr(e, 'unconfirmed', False):
+                        from . import cardqueue
+                        # A held step of a post shares its parent's single Check action.
+                        parent_id = proposals._draft(rv).get('card')
+                        parent = store.get_review(parent_id) if parent_id else None
+                        if (parent and parent['TaskId'] == rv['TaskId'] and cardqueue.handed(parent)
+                                and proposals.is_post(cardqueue._pressed(parent))):
+                            store.review_post(parent_id, cardqueue.NOT_SEEN, was=cardqueue.OUT)
+                        # Only a post owns Check. Settle the step on the existing failed-action path;
+                        # keep the attempted marker across restarts and never offer another submission.
+                        receipt = proposals.receipt(rv, final, {'unconfirmed': True}, fields)
+                        if not store.decide_review(rid, 'superseded', receipt, actor, proposals.FAILED_NOTE):
+                            return _delivery_busy(store, rid)
+                        store.review_act_failed(rid, str(e), actor)
+                        return {'ok': False, 'status': 'superseded', 'delivery': 'unknown', 'sent': None,
+                                'send_error': str(e), 'act_failed': True}
+                    store.add_comment(rv['TaskId'], 'taskuary', 'agent', f'It did not go: {_said(e)}')
                     # ...A FAILURE A SECOND TRY COULD GET PAST IS HIS TO TRY AGAIN, ONCE (the owner, 2026-11-26: Try again only where a retry
                     # would work - a timeout, the far side down or over its limit; what it refused is its agent's to get round): the failed
                     # card keeps his words and lights Try again (proposals.retryable). The try that fails too is over, as any other failure
@@ -1173,9 +1204,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         finally:
             if rid not in _TELLING:
                 from . import presswait
-                # ...its press is over: the call held at its card looks now - once what it wrote is in (store.after_write): told inside his
-                # one transaction, the call read the card before the commit, saw it waiting, and nothing woke it again (CI, 2026-12-13)
-                _RUNNING.discard(rid); store.after_write(lambda: presswait.moved(store, rv.get('TaskId')))
+                # ...its press is over: the call held at its card looks now - and again once his one transaction has landed, where this is inside
+                # it (item 5 of the design review, 2026-12-13: woken before the commit, the call read the card still pending and slept to its timeout)
+                _RUNNING.discard(rid); presswait.moved(store, rv.get('TaskId'), landed=not store.cx.in_transaction)
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):

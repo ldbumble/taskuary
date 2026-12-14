@@ -1469,6 +1469,9 @@ def _sealed_in(cfg) -> set:
 NEVER_RELIT, NEVER_RELIT_SAID = 'review_never_relit', 'a card that is over is never lit again - a new card is raised instead'
 
 
+IDLE_NOTICE = 'Claude is waiting for your input'      # the CLI's own idle notification (hooks.py), never a question
+
+
 class SQLiteStore:
     """The local-first binding. One connection, a lock (sqlite + threads), rows as dicts."""
 
@@ -1510,7 +1513,7 @@ class SQLiteStore:
         # set because a second connection (desktop + web, or a stuck poll) otherwise
         # fails instantly with "database is locked" instead of waiting its turn.
         self.cx.execute('PRAGMA busy_timeout=5000')
-        self._poke_held = None       # one_poke(): a batch's wake-ups, held and sent once
+        self._pokes = threading.local()       # one_poke(): a batch's wake-ups, held and sent once - its own thread's (_poke_held)
         self._snap_hold = 0
         self._snap_cache, self._snap_gen = None, 0     # the gen counts writes, so a picture read across one is not cached
         self._processing_display_cache = {}
@@ -1839,6 +1842,9 @@ class SQLiteStore:
                             'Text TEXT, ChoicesJson TEXT, Source TEXT, EventId TEXT UNIQUE, CreatedAt TEXT)')
             # ...read by task on every session row, hand-raise tick and task list: without this each read scanned every event ever written
             self.cx.execute('CREATE INDEX IF NOT EXISTS idx_worker_event_task ON worker_event(TaskId, Id)')
+            # ...CLAUDE'S IDLE NOTICE IS NEVER AN ASK (hooks.py, 2026-12-01) - but rows the hook wrote before that still stood, and drew as a
+            # question card "Claude is waiting for your input", answered, under his real question (the owner's live app, 2026-12-13): gone
+            self.cx.execute("DELETE FROM worker_event WHERE Kind='input_needed' AND Source='hook' AND Text=?", (IDLE_NOTICE,))
             # the assistant's private read on the message (counsel.py) - JSON, shown on the panel
             if 'Brief' not in mcols:
                 self.cx.execute('ALTER TABLE message ADD COLUMN Brief TEXT')
@@ -2685,6 +2691,12 @@ class SQLiteStore:
         cols = list(d)
         return self._exec(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?'*len(cols))})",
                           [d[c] for c in cols])
+    # ...A BATCH HOLDS ITS OWN THREAD'S WAKE-UPS ONLY (item 5 of the design review, 2026-12-13): one attribute for the whole store, an agent's
+    # call waiting at its card inside its request's batch swallowed his press on another thread - it heard nothing until it gave up 30 s later
+    @property
+    def _poke_held(self): return getattr(self.__dict__.setdefault('_pokes', threading.local()), 'held', None)
+    @_poke_held.setter
+    def _poke_held(self, v): self.__dict__.setdefault('_pokes', threading.local()).held = v
     @contextlib.contextmanager
     def one_poke(self):
         """Hold the UI wake-ups of a batch and send them ONCE at the end.
@@ -2770,9 +2782,7 @@ class SQLiteStore:
                 payload['seq'] = None if was is None or payload['seq'] is None else max(was, payload['seq'])
             # Keyed by content so a batch shouts once per distinct wake-up - as a canonical
             # string, because a payload can nest: the ingest-status poke carries a dict, and
-            # tuple(sorted(items)) made that dict a dict KEY. `_poke_held` is one attribute on
-            # the shared store, so the poke that hit it came from ANOTHER thread's batch - the
-            # chat lane, mid-poll, inside a settle's one_poke() - and died with
+            # tuple(sorted(items)) made that dict a dict KEY, and the chat lane's poll died with
             # "unhashable type: 'dict'" before reading WhatsApp or Telegram (2026-09-16/17).
             held[key] = (kinds, payload)
             return
@@ -3810,6 +3820,9 @@ class SQLiteStore:
         return self._one('SELECT * FROM idea WHERE Key=?', (s['key'],))
     def set_idea_status(self, idea_id, status, by, until=None):
         self._exec('UPDATE idea SET Status=?, SnoozeUntil=?, DecidedBy=?, DecidedAt=? WHERE IdeaId=?', (status, until, by, _now(), idea_id))
+    def set_idea_text(self, idea_id, text, action):
+        "An idea's words and action said again in place - its status, its key and when it was first said as they were."
+        self._exec('UPDATE idea SET Text=?, ActionJson=? WHERE IdeaId=?', (text, json.dumps(action), idea_id))
     def set_idea_action(self, idea_id, action):
         self._exec('UPDATE idea SET ActionJson=? WHERE IdeaId=?', (json.dumps(action), idea_id))
     def set_ideas_message(self, ids, mid):
@@ -5832,6 +5845,12 @@ class SQLiteStore:
         and `aim`, whom: 'owner' for a scam on them, 'agent' (the default) for text written to steer the AI."""
         t = ' '.join(str(text or '').split())[:320]
         self._exec('UPDATE message SET Danger=?, DangerAim=? WHERE MessageId=?', (t or None, (aim if aim in ('owner', 'agent') else 'agent') if t else None, mid))
+    def note_message_meta(self, mid, **kv):
+        "Merge `kv` into message `mid`'s MailMetaJson - what was read of it after it landed (a pull request's changed files, strangerpr)."
+        r = self._one('SELECT MailMetaJson FROM message WHERE MessageId=?', (int(mid),)) or {}
+        try: meta = json.loads(r.get('MailMetaJson') or '{}') or {}
+        except (TypeError, ValueError): meta = {}
+        self._exec('UPDATE message SET MailMetaJson=? WHERE MessageId=?', (json.dumps({**meta, **kv}), int(mid)))
     def set_message_rank(self, mid, value: float, why: str, actor: str):
         """Where in the judging queue this arrival sits, and the words it got there by."""
         self._exec('UPDATE message SET RankValue=?, RankWhy=? WHERE MessageId=?', (float(value), str(why or ''), mid))
@@ -5979,7 +5998,11 @@ class SQLiteStore:
         with self.lock: cid = self._add_comment(task_id, actor, actor_type, body, line_id, files)
         # ...and the open chat hears it (run-tail: its chat moved - never task-changed, which colds the rail for a note): a comment was the
         # one write a chat shows that pushed nothing, and every open chat read itself again every 30 s at rest for it
-        self._poke('run-tail', task_id=task_id)
+        # ...A LINE NO CHAT DRAWS MOVES NO CHAT (the owner, 2026-12-14: "next is still not instant why?"): the Assistant's discussion of an
+        # item, kept on its task (concierge._mirror), is in no chat of it - yet every Next and Back wrote one on the task it put up, and its
+        # wake-up let go of the read the page held for that task and had the view just drawn read its chat again behind the press
+        from .concierge import DISCUSSION_ASSISTANT_TYPE, DISCUSSION_USER_TYPE
+        if actor_type not in (DISCUSSION_ASSISTANT_TYPE, DISCUSSION_USER_TYPE): self._poke('run-tail', task_id=task_id)
         return cid
     def _add_comment(self, task_id, actor, actor_type, body, line_id, files):
         cid = self._exec('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files) VALUES (?,?,?,?,?,?,?)',
@@ -6444,7 +6467,7 @@ class SQLiteStore:
             try:
                 raw = self.cx.execute('SELECT * FROM review WHERE ReviewId=?', (rid,)).fetchone()
                 row = dict(raw) if raw else {}
-                fields = ('Status', 'DraftText', 'Deliver', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'Kind')
+                fields = ('Status', 'DraftText', 'Deliver', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'AnswersMid', 'Kind')
                 if (not row or row.get('Status') != 'pending' or row.get('DeliveryClaim')
                         or row.get('DeliveryState') == 'sent'
                         or any(row.get(k) != expected.get(k) for k in fields)):
@@ -6570,9 +6593,20 @@ class SQLiteStore:
         check, so message history alone can briefly (and falsely) look unanswered.
         """
         return next(iter(self.sent_replies(message_id=message_id, task_id=task_id, limit=1)), None)
-    def review_answers(self, rid: int, mid) -> None:
-        "Reply `rid`, still his to send and no send under way, answers message `mid` from now on (wrapup.by_email)."
-        self._exec("UPDATE review SET MessageId=?, AnswersMid=? WHERE ReviewId=? AND Status IN ('pending','held') AND DeliveryClaim IS NULL", (mid, mid, int(rid)))
+    def review_answers(self, expected: dict, mid: int, deliver: str) -> bool:
+        """Change channel and answer target together. A press or attachment edit can win the race while
+        wrapup.by_email resolves the person's mailbox. An uncertain attempt keeps its original target."""
+        rid = expected['ReviewId']
+        with _DELIVERY_LOCK, self.lock:
+            cur = self.cx.execute("UPDATE review SET MessageId=?, AnswersMid=?, Deliver=? WHERE ReviewId=? "
+                                  "AND Status IN ('pending','held') AND DeliveryClaim IS NULL "
+                                  "AND IFNULL(DeliveryState,'') NOT IN ('sending','unknown','sent') "
+                                  "AND TaskId IS ? AND MessageId IS ? AND AnswersMid IS ? AND Deliver IS ?",
+                                  (mid, mid, deliver, rid, expected['TaskId'], expected['MessageId'],
+                                   expected['AnswersMid'], expected['Deliver']))
+            self.cx.commit(); self._writes += 1
+        if cur.rowcount: self._review_changed(rid)
+        return bool(cur.rowcount)
     def sent_receipts(self) -> list:
         "Every review whose words went out, with words - {ReviewId, DecidedAt}: what the ledger's record of sends is backfilled from."
         return self._rows("SELECT ReviewId, DecidedAt FROM review WHERE (DeliveryState='sent' OR (DeliveryState IS NULL AND Status IN ('approved','edited','sent'))) "
@@ -6727,10 +6761,21 @@ class SQLiteStore:
     def set_review_sources(self, rid, sources):
         "What the claims on review `rid`'s card rest on (card.raising)."
         self._exec('UPDATE review SET Sources=? WHERE ReviewId=?', (sources, rid))
+    def begin_browser_press(self, rid, tid) -> bool:
+        """The delivery timestamp is a one-use claim for this approved browser action."""
+        with self.lock, self._undone():
+            cur = self.cx.execute("UPDATE review SET DeliveryAttemptedAt=? WHERE ReviewId=? AND TaskId=? "
+                                  "AND Kind='action' AND Status IN ('pending','held') AND DeliveryAttemptedAt IS NULL",
+                                  (_now(), rid, tid))
+            self.cx.commit()
+            return cur.rowcount == 1
+
     def review_act_failed(self, rid, error, by, retry: bool = False):
         """An act's press that failed: kept on the review, which still waits - with who pressed and when, as a failed send keeps them
         (finish_review_delivery). `retry`: its card offers Try again (ActRetry 1) - once: tried again it is 2, and the try that fails too is over."""
-        self._exec("UPDATE review SET ActError=?, ActTold=NULL, DecidedBy=?, DecidedAt=?, ActRetry=CASE WHEN ? THEN 1 ELSE ActRetry END WHERE ReviewId=? AND Status IN ('pending','held','superseded')",
+        self._exec("UPDATE review SET ActError=?, ActTold=NULL, DecidedBy=?, DecidedAt=?, "
+                   "DeliveryAttemptedAt=CASE WHEN Kind='action' AND Status IN ('pending','held') THEN NULL ELSE DeliveryAttemptedAt END, "
+                   "ActRetry=CASE WHEN ? THEN 1 ELSE ActRetry END WHERE ReviewId=? AND Status IN ('pending','held','superseded')",
                    (str(error or '')[:300] or None, by, _now(), bool(retry), rid))
         self._review_changed(rid)
     def review_told(self, rid):
@@ -6747,7 +6792,7 @@ class SQLiteStore:
                                  "c.Kind='card' AND (c.Key=? OR EXISTS (SELECT 1 FROM json_each(c.Body, '$.rids') WHERE value=r.ReviewId)) ORDER BY c.Id LIMIT 1",
                                  (rid, f'r:{int(rid)}')).fetchone()
             if not (at and self.cx.execute('SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? LIMIT 1', (at['TaskId'], at['a'])).fetchone()):
-                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, Post=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
+                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, Post=NULL, DecideNote=NULL, DeliveryAttemptedAt=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
                 self.cx.commit(); self._writes += 1
                 if cur.rowcount: self._review_changed(rid)
                 return rid if cur.rowcount else 0
@@ -6756,7 +6801,7 @@ class SQLiteStore:
             rv = self.cx.execute('SELECT * FROM review WHERE ReviewId=?', (rid,)).fetchone() if cur.rowcount else None
         if not rv: return 0
         # ...as he pressed it (its failed press keeps that as its FinalText), and what he typed since
-        new = self.add_review({**{k: rv[k] for k in REVIEW_COLS if rv[k] is not None and k not in ('FinalText', 'Status')},
+        new = self.add_review({**{k: rv[k] for k in REVIEW_COLS if rv[k] is not None and k not in ('FinalText', 'Status', 'DeliveryAttemptedAt')},
                                'DraftText': rv['FinalText'] or rv['DraftText'], 'Status': 'pending'})
         if rv['OwnerEdit']: self.hold_review_edit(new, his_edit(dict(rv)))
         return new
@@ -6777,7 +6822,10 @@ class SQLiteStore:
     def review_result(self, rid, final, post=None) -> bool:
         "What came of an act already pressed (cardqueue.done): its FinalText, its status as it was - and, in that write, where its post stands now (`post`)."
         with self.lock:
-            cur = self.cx.execute("UPDATE review SET FinalText=?, Post=COALESCE(?, Post) WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')", (final, post, rid))
+            # A delayed handoff or missing-receipt report cannot undo a confirmed result.
+            cur = self.cx.execute("UPDATE review SET FinalText=?, Post=COALESCE(?, Post) WHERE ReviewId=? AND Kind='action' "
+                                  "AND Status IN ('approved','edited') AND (? IS NULL OR IFNULL(Post,'') NOT IN ('posted','done'))",
+                                  (final, post, rid, post))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)

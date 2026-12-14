@@ -203,7 +203,7 @@ def _closed(store, since: str, me: set) -> list:
         tid = r['TargetId']; m = store.last_inbound_on_task(tid)
         note = ' '.join(next((c['note'] for c in store.closeouts(tid) if c['what'] == 'closed' and c['at'][:19] == str(r['At'])[:19]), '').split())[:SAY_CHARS]
         if (m and (_skip(store, m) or str(m.get('FromEmail') or '').lower() in me)) or (not m and not note) or is_personal(store, tid=tid): continue
-        answered = not m or not owed.waits(store, m['MessageId'])      # ...whether its asker is still owed an answer: the ledger's (owed.py)
+        answered = not m or not owed.unanswered(store, m['MessageId'])   # ...whether a reply went before it: his close puts an ask down, answers nothing
         if answered and not note: continue
         t = store.get_task(tid) or {}
         what = ' '.join(str(t.get('Summary') or t.get('Title') or '').split())[:160]

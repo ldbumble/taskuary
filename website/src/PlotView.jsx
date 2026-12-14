@@ -49,7 +49,11 @@ export default function PlotView({ spec }) {
     const el = ref.current; if (!el) return undefined;
     let view = null, gone = false;
     try {
-      const vl = { ...spec, ...(fills(spec) ? { width: "container", autosize: { type: "fit-x", contains: "padding" } } : {}), config: { ...configOf(el), ...(spec.config || {}) } };
+      // Include the axes and legend inside the reserved height. Otherwise the last labels sit below a scrollbar.
+      const fitHeight = Number.isFinite(spec.height) && !spec.encoding?.row && !spec.encoding?.column;
+      const fit = { width: "container", ...(fitHeight ? { height: plotBox(spec) } : {}),
+        autosize: { type: fitHeight ? "fit" : "fit-x", contains: "padding", resize: true } };
+      const vl = { ...spec, ...(fills(spec) ? fit : {}), config: { ...configOf(el), ...(spec.config || {}) } };
       const vg = compile(vl).spec;
       view = new View(parse(vg, null, { ast: true }), { expr: expressionInterpreter, loader: LOADER, renderer: "svg", container: el, hover: true,
         tooltip: new Handler({ theme: dark() ? "dark" : "light", formatTooltip: said }).call, logLevel: 0 });

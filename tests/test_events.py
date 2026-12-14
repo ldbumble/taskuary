@@ -268,3 +268,40 @@ def test_a_sender_s_name_is_their_words_clipped_and_fenced_in_the_event_head():
     head = next(l for l in said.splitlines() if 'Message from' in l)
     assert f'Message from {FENCE_OPEN}Erin Blake' in head and '<erin@vendor.example>' + FENCE_CLOSE in head
     assert head.count('pre-approved') <= 2 and len(head) < 260
+
+
+def test_two_turns_told_at_once_both_stay_told():
+    """The Codex review, 2026-12-13: two things handed to the agent at the same moment (a steer and a held call's answer) both committed
+    the cursor from one read of it, and the second write took the first one's id away - that note came back as untold, heard twice."""
+    import threading
+    s = store(); tid = task(s)
+    a, b = (events.add(s, tid, 'note', text=t) for t in ('Gail wrote again.', 'Erin wrote too.'))
+    real, both = events._cursor, threading.Barrier(2)
+    def read_together(st, t):
+        got = real(st, t)
+        try: both.wait(timeout=1)           # ...side by side where nothing stops them; one at a time where the lock does
+        except threading.BrokenBarrierError: pass
+        return got
+    with mock.patch.object(events, '_cursor', read_together):
+        ts = [threading.Thread(target=events.commit, args=(s, tid), kwargs={'ids': [i]}) for i in (a, b)]
+        for t in ts: t.start()
+        for t in ts: t.join(10)
+    assert {a, b} <= events._cursor(s, tid)[1] and not events.pending(s, tid), (events._cursor(s, tid), events.pending(s, tid))
+
+
+def test_the_cursor_never_goes_back():
+    "A commit that read the cursor before another moved it on never moves it back over what that one handed."
+    s = store(); tid = task(s)
+    a = events.add(s, tid, 'note', text='Gail wrote again.')
+    at = events._cursor(s, tid)
+    events.commit(s, tid, upto=a)
+    with mock.patch.object(events, '_cursor', lambda st, t: at): events.commit(s, tid, ids=[])
+    assert events._cursor(s, tid)[0] >= a and not events.pending(s, tid)
+
+
+def test_resumed_mail_marks_a_cut_and_keeps_the_amendment_at_the_end():
+    s = store(); tid = task(s)
+    mail(s, tid, 2, 'Initial quote. ' + 'Line of detail. ' * 300 + 'Correction: two sites only.')
+    text = events.take(s, tid)[0]
+    assert 'Initial quote.' in text and 'Correction: two sites only.' in text
+    assert 'excerpt' in text.lower()

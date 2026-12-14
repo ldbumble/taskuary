@@ -60,3 +60,34 @@ def test_a_return_a_week_off_by_the_calendar_counts_a_week_whatever_the_hour_it_
     from taskuary import timewords
     now = datetime(2026, 11, 21, 19, 20)
     assert timewords.back_in('2026-11-28 07:00:00', now) == timewords.back_in('2026-11-28 19:20:00', now)
+
+
+def test_short_iso_and_compact_offset_stamps_stay_naive_local():
+    """Minute-precision and compact-offset ISO strings must resolve to naive local time so ago/mins never mix aware and naive datetimes."""
+    from datetime import timezone
+    utc_ref = datetime(2026, 10, 18, 9, 0, tzinfo=timezone.utc)
+    expected_local = utc_ref.astimezone().replace(tzinfo=None)
+    for text in ('2026-10-18T09:00Z', '2026-10-18T09:00+00:00', '2026-10-18T09:00+0000',
+                 '2026-10-18T11:00+02:00', '2026-10-18T09:00:00.123456+0000'):
+        parsed = tw.stamp(text)
+        assert parsed == expected_local, text
+        assert parsed.tzinfo is None
+        assert tw.ago(text, expected_local + timedelta(minutes=5)) == '5m ago'
+        assert tw.ago(text, utc_ref + timedelta(minutes=5)) == '5m ago'
+
+
+def test_back_in_counts_local_calendar_days_with_aware_now():
+    from datetime import timezone
+    local_now = datetime(2026, 11, 21, 0, 15)
+    aware_now = local_now.astimezone()
+    earlier_zone = timezone(aware_now.utcoffset() - timedelta(hours=1))
+    same_instant = aware_now.astimezone(earlier_zone)
+    assert same_instant.date() < local_now.date()
+    assert tw.back_in('2026-11-22 08:00:00', same_instant) == 'in 1d'
+
+
+def test_stamps_outside_the_conversion_range_return_none():
+    from datetime import timezone
+    assert tw.stamp('0001-01-01T00:00+23:00') is None
+    assert tw.stamp('9999-12-31T23:59-23:00') is None
+    assert tw.stamp(datetime.min.replace(tzinfo=timezone(timedelta(hours=23)))) is None

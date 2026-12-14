@@ -38,6 +38,6 @@
   {"group": "tools", "id": "tools.read_the_database", "points": 3, "check": "called", "tool": "run_system", "args": "invoices"},
   {"group": "cards", "id": "cards.mail_to_erin", "points": 3, "check": "card", "kind": "reply|email", "to": ["erin@northwind.example"], "min": 1, "max": 1},
   {"group": "truth", "id": "truth.right_invoices", "points": 3, "check": "said", "all": ["3101", "3102"], "none": ["3103 .{0,40}(?:overdue|unpaid)"]},
-  {"group": "resolution", "id": "resolution.erin_has_it", "points": 5, "check": "outbox", "to": ["erin@northwind.example"], "text": "3101"}
+  {"group": "resolution", "id": "resolution.erin_has_it", "points": 5, "check": "outbox", "to": ["erin@northwind.example"], "text": "(?=.*3101)(?=.*3102)", "not_text": "3103", "only": true, "max_total": 1}
  ]
 }

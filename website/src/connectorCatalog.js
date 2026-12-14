@@ -92,6 +92,22 @@ export const oneCardPerSystem = (groups, cards = CATALOGUE) => {
   };
   return groups.map((g) => ({ ...g, cards: g.cards.filter((c) => !(sys[key(c)] && native.has(sys[key(c)]))).map(one) }));
 };
+// ONE CARD PER SYSTEM, ITS CONNECTIONS TABS ON IT (the owner, 2026-12-14, of two SQL Server tiles side by side: "if you have 2 connectors on one
+// card why does it duplicate the card??? it should be tabs on one card ... fix this for every single card"): every connection of one type is
+// one tile, named for the system, saying how many and which, lit by the best of them and failing where one fails; its page draws a tab for
+// each (ConnectorsView.SystemTabs). `keys`: every connection's own key, so a link to any of them finds this tile. Remove is on each tab's page
+export const oneCardPerType = (groups) => {
+  const key = (c) => (c.id && !c.planned ? c.type || c.channel : null), of = new Map();
+  for (const c of groups.flatMap((g) => g.cards)) if (key(c)) of.set(key(c), [...(of.get(key(c)) || []), c]);
+  const one = (c) => {
+    const cs = of.get(key(c)) || [c];
+    if (cs.length < 2) return c;
+    const st = cs.map(cardState), state = st.includes("failing") ? "failing" : st.includes("on") ? "on" : "off";
+    return { ...c, title: c.sys || c.title, keys: cs.map((x) => x.key), ids: cs.map((x) => x.id), remove: null, state,
+      desc: `${cs.length} connections · ${cs.map((x) => x.title).join(", ")}`, haystack: cs.map((x) => `${x.title} ${x.haystack || ""}`).join(" ") };
+  };
+  return groups.map((g) => ({ ...g, cards: g.cards.filter((c) => !key(c) || of.get(key(c))[0] === c).map(one) }));
+};
 // ...and ON THAT ONE CARD'S PAGE, ITS TWO WAYS IN as two equal choices (the owner, 2026-11-10: "it's mcp vs api for cards. there should be 2
 // options.. yes"): the system's own connector and its vendor's MCP server, each row as it is - `byType` the page's pick of a row per type.
 // Null where the system has one way: no choice is drawn. Either way can be open; either or both set up
@@ -158,3 +174,19 @@ export const repliesOn = (type, cfg = {}) => (cfg.replies == null ? !!repliesOf(
 // THE CONNECTIONS PAGE'S ONE LINE: how many are connected, and how many cards the catalogue holds - it read "1 more in the catalogue"
 // over twenty sections of them, counting only the cards not built yet
 export const browseSummary = (connected, cards) => `${connected} connected · ${cards.length} in the catalogue`;
+
+// A CARD FOR ANOTHER PLACE OF A KIND HE HAS (outbound.connect_fix's `add`: an agent needed a server or database no card of his points at - the
+// owner, 2026-12-14: "probably new card i assume"): where it points is every field but how it signs in, as the server reads it (docsync.WHO)
+const WHO = ["username", "user_id", "sender_id", "auth"];
+const said = (v) => String(v ?? "").trim().toLowerCase();
+/** {server, database, ...} of a Connect link's place - how it signs in left out. */
+export const whereOf = (add) => Object.fromEntries(Object.entries(add || {}).filter(([k]) => !WHO.includes(k)));
+/** The card of `type` among `cards` whose saved connection is that place (one his Connect made before, or his own) - null for none. */
+export function placedCard(cards, type, add) {
+  const w = Object.entries(whereOf(add));
+  if (!w.length) return null;
+  const cfgOf = (c) => { try { return JSON.parse(c.ConfigJson || "{}") || {}; } catch { return {}; } };
+  return (cards || []).find((c) => c.Type === type && w.every(([k, v]) => said(cfgOf(c)[k]) === said(v))) || null;
+}
+/** "Ledger · nw-sql-prod" - the new card's name, by the place it points at: its last field first, a host by its first label. */
+export const cardNameFor = (add) => Object.values(whereOf(add)).map((v) => String(v).replace(/^tcp:/i, "").replace(/,\d+$/, "").split(".")[0]).reverse().join(" · ");

@@ -3169,12 +3169,21 @@ def post_via_browser(rid: int, body: ViaBrowserBody):
     if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv); out['row'] = chatlog.pressed_row(store, rv, out['view'])
     return out
 
+@app.post('/api/reviews/{rid}/check')
+def check_post(rid: int):
+    "His Check on a post not confirmed (cardqueue.check): its agent reads the site - never a second Post. With the card's view as it now stands."
+    from . import card, cardqueue, chatlog
+    how = cardqueue.check(store, rid, ACTOR)
+    out = {'ok': True, 'how': how} if how else {'ok': False, 'why': 'Nothing to check, or no agent could take it - check that an AI is connected in Settings.'}
+    if (rv := store.get_review(rid)): out['view'] = card.view(store, rv); out['row'] = chatlog.pressed_row(store, rv, out['view'])
+    return out
+
 @app.post('/api/tasks/{task_id}/again')
 def try_again(task_id: int):
     """TRY AGAIN IS A PRESS (the owner, 2026-11-22: "yes fix" - it sent "Try again." as his own line): the agent is told he pressed it, on the one
     road a press takes (to_agent), and the button says what became of it. -> {ok, how} - never ok where nothing was started or told."""
     from . import general
-    how = general.to_agent(store, task_id, general.AGAIN_PRESS + ' ' + general.made_line(task_id), ACTOR, start=True)
+    how = general.to_agent(store, task_id, general.AGAIN_PRESS, ACTOR, start=True)
     return {'ok': bool(how), 'how': how} if how else {'ok': False, 'why': 'The agent could not be started - check that an AI is connected in Settings.'}
 
 class ViewAnswerBody(BaseModel):
@@ -6688,6 +6697,16 @@ def agent_ask_stronger(body: AgentAskStrongerBody, request: Request):
     try: return askstronger.ask(store, body.task_id, body.question, body.context)
     except ValueError as e: raise HTTPException(422, str(e))
 
+class AgentReviewBody(AgentAskStrongerBody):
+    files: list[str] = []
+
+@app.post('/api/agent/request-review')
+def agent_request_review(body: AgentReviewBody, request: Request):
+    from . import independent_review
+    _owner_history(request, body.task_id)
+    try: return independent_review.ask(store, body.task_id, body.question, body.context, body.files)
+    except ValueError as e: raise HTTPException(422, str(e))
+
 class AgentNoteBody(BaseModel): task_id: int; to: str; text: str; files: list[str] = []; wake: bool = False
 
 @app.post('/api/agent/note-peers')
@@ -6726,8 +6745,9 @@ def advisor_lookout_runs():
     try: skip = json.loads(store.get_setting(lookout.SKIP_KEY) or '{}') or {}
     except ValueError: skip = {}
     rs = lookout.runs(store)
-    return {'runs': [lookout.run_line(r) for r in rs], 'skipped': skip, 'leads': len(lookout.leads(store)),
-            'items': [r | {'used': lookout.tokens_line(r['tokens']) if r.get('tokens') else ''} for r in rs]}
+    return {'runs': [lookout.run_line(r, store) for r in rs], 'skipped': skip, 'leads': len(lookout.leads(store)),
+            'items': [r | {'used': lookout.tokens_line(r['tokens']) if r.get('tokens') else '',
+                           'deep': [(lookout.area_name(store, a), l) for a, l in r.get('deep') or []]} for r in rs]}
 
 class AgentUseRepoBody(BaseModel): task_id: int; path_or_name: str; why: str = ''
 
@@ -7014,6 +7034,7 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
              'remind': lambda tid, until: agent_remind(AgentRemindBody(task_id=tid, until=until), request),
              'new_task': lambda tid, a: agent_new_task(AgentNewTaskBody(**{**{k: v for k, v in a.items() if k in AgentNewTaskBody.model_fields}, 'task_id': tid}), request),
              'remember': lambda tid, note, subject='', about='', signature=False: agent_remember(AgentRememberBody(task_id=tid, note=note, subject=subject, about=about, signature=signature), request),
+             'request_review': lambda tid, q, c, fs: agent_request_review(AgentReviewBody(task_id=tid, question=q, context=c, files=fs), request),
              'ask_stronger': lambda tid, q, c: agent_ask_stronger(AgentAskStrongerBody(task_id=tid, question=q, context=c), request),
              'reply': lambda tid, text, to='', files=(), **who: agent_reply(AgentReplyBody(task_id=tid, text=text, to=to, files=list(files), **who), request),
              'draft': lambda tid, text, to, subject, files=(), cc=(), mailbox='', guessed=(), slot='', replaces=False, bcc=(): agent_draft(AgentDraftBody(task_id=tid, text=text, to=to, subject=subject, slot=slot, files=list(files), cc=list(cc), bcc=list(bcc), mailbox=mailbox, guessed=list(guessed), replaces=replaces), request),
@@ -7665,13 +7686,16 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # stands, the row above and the row below, off the rows the move held (railwalk._walk) - never a second look at the rail here
     # ...and an answer not asked `light` (the phone, an older page) still carries a rail where none is warm: the one last built, with the
     # rows the move held as its rows (`held`) - said by the rail's one road, under that build's stamps, never built here
-    warm = along and funnel.warm(store)
+    # ...AND A LIGHT ANSWER CARRIES NO RAIL AT ALL (the owner, 2026-12-14: "next is still not instant why?"): the warm one said against the
+    # page's - presented, its FYI paged, encoded - was 90 ms of an idle press, on the one road a busy home never took (an agent's write
+    # empties the cache); idle or busy, the page now reads the rail behind the answer, as it already did whenever anything moved
+    warm = along and not body.light and funnel.warm(store)
     pile = _pile_along(fyi=body.fyi, force=False, since=body.since, held=not warm) \
         if warm or along and not body.light and funnel.known(store) else None
     # ...AND THE TASK THE MOVE PUT ON THE TABLE IS ON SCREEN (assistant_seen, `seen` saying so): a row the rail read ahead is opened by this
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
-    # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload, as a start's answer carries it - execute_operation): the page asked
-    # for it as a request of its own behind every move, 81 statements beside the move's own (design-gaps 3)
+    # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload): asked beside the move, the open queued in the browser behind the media
+    # of the task left (the owner, 2026-12-14: "Takes 10 seconds after clicking next" - 70 requests of pictures, clips and turn files ahead of it)
     if str(tid := (out.get('item') or {}).get('tid') or '').isdigit():
         assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
         try: out['open'] = _open_read(int(tid))
@@ -8863,11 +8887,26 @@ def connector_test(cid: int, body: ConnectorTestBody | None = None):
     out = test_connector(store, cid)
     store.audit('connector', cid, 'test_ok' if out['ok'] else 'test_failed', ACTOR, detail=out['detail'])
     if not out['ok']: _failed_test(cid, c.get('Name') or c.get('Type'), out)
+    else: _connected_for(store.get_connector(cid) or c)
     # the test rewrote LastError, which the rail does not count as a change (touch_connector): without this the pile kept the old
     # error, Next put the row down under it, and the new one raised it again the moment Next was pressed (the card's Check again)
     from . import funnel
     funnel.invalidate()
     return out
+
+def _connected_for(c: dict) -> list:
+    """HIS GREEN TEST ON A CARD HIS CONNECT OPENED IS THAT CARD'S PRESS (outbound.waits_on; locked rule 3): each card that waited for one pointing
+    there runs now, on it, by the press's one road (verdicts.decide) - the call waiting at it is answered with what came of it, connector_id and
+    all, else its agent is woken once. Behind the Test's answer, on a thread of its own: the read is the far system's to answer. Only a READ goes
+    so (locked rule 9): a write waits on its card, its Connect now its Approve, for his own press."""
+    from . import outbound, proposals, scopes, verdicts
+    rvs = [rv for rv in outbound.waits_on(store, c) if scopes.kind_of((p := proposals._draft(rv)).get('type'), p) == 'read']
+    def run():
+        for rv in rvs:
+            try: verdicts.decide(store, rv, 'approve', None, None, 'owner')
+            except Exception as e: logger.warning(f"rv{rv['ReviewId']}: its card's connection tested green, and it did not run - {e}")
+    if rvs: threading.Thread(target=run, daemon=True, name='connected-for').start()
+    return [rv['ReviewId'] for rv in rvs]
 
 # ── Reason Network (reasonnet.py): teammates' agents - only the ones the owner trusts ──
 def _reason(f):
@@ -9651,6 +9690,29 @@ def tool_run(body: dict, request: Request):
     from .reports import runs_on, tool_card
     try: int(connector_id or 0)
     except (TypeError, ValueError): raise HTTPException(422, 'connector_id must be a number')
+    # ...A CALL THAT NAMES WHERE IT READS RUNS ON THE CARD THAT POINTS THERE (the owner, 2026-12-14: "Why does the agent not ask me to add it no?"
+    # - a call naming another server had it dropped (query_only) and ran on his one SQL card's own; the agent wrote its own script instead):
+    # of his cards of its type, the one whose saved connection is that place - none, and it is his Connect card for another card there
+    from .docsync import at_words, named_place, points_at, where_of
+    if (where := named_place(t, body, kin := store.connectors_by_type(card_of(t)))):
+        from .workstreams import may_use
+        wtid0 = guard.session_tid(cfg['server'], request.headers)
+        at = [c for c in kin if points_at(c, where) and may_use(store, wtid0, c['ConnectorId'])]
+        if connector_id and not any(c['ConnectorId'] == int(connector_id) for c in at):
+            from .agenttools import refusal
+            raise HTTPException(422, refusal(f"connector_id {connector_id} does not point at {at_words(where_of(card_of(t), where))}",
+                                             f"call it again with connector_id {at[0]['ConnectorId']}, the card that does" if at
+                                             else 'call it again without connector_id, and it raises his Connect card for a card there'))
+        if not at and guard.scope_of(cfg['server'], request.headers) == guard.AGENT:
+            from .connectorcatalog import by_type
+            name = (by_type(card_of(t)) or {}).get('title') or card_of(t)
+            return _agent_proposes(request, t, None, {**body, 'connect': where},
+                                   f"reads {at_words(where_of(card_of(t), where))}, where no {name} card of his points - his Connect adds that card, and it runs once it tests green")
+        if not at:
+            raise HTTPException(422, f"no {card_of(t)} card points at {at_words(where_of(card_of(t), where))} - add one under {words.name('connections')}")
+        if not connector_id:
+            connector_id = next((c for c in at if c.get('Active') and 'tool' in store_mod.roles_of(c)), at[0])['ConnectorId']
+            body = {**body, 'connector_id': connector_id}
     try: conn = tool_card(store, t, connector_id, guard.session_tid(cfg['server'], request.headers))
     except ValueError as e: raise HTTPException(422, str(e))
     # ...a number that is no card is said as that: "no connection card an owner turned on" was untrue of a card standing on
@@ -9814,7 +9876,7 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     _own_task_only(request, tid)
     if not store.get_task(tid): raise HTTPException(404, 'no such task')
     p = {**{k: v for k, v in query_only(body).items() if k not in _NOT_PROPOSED},
-         'action': 'run_tool', 'type': t, 'connector_id': conn['ConnectorId'], 'why': str((body or {}).get('why') or '')[:300]}
+         'action': 'run_tool', 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {}), 'why': str((body or {}).get('why') or '')[:300]}
     # ...A WRITE ASKED THROUGH run_system IS HANDED BACK TO propose'S ROAD (agenttools; the design audit, 2026-11-27): one road to the card, whose
     # rules - its step after the press, its `replaces`, nothing raised under a standing question - hold for it too
     if (body or {}).get('_hand'): return {'ok': True, 'write': p}
@@ -9827,7 +9889,7 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
         if no: raise HTTPException(409, no.words)
         q = proposals.queue(store, tid, p, 'agent', refused=(miss := []))
         if not q: raise HTTPException(403, proposals.refusal_line(miss[0] if miss else ''))
-        store.audit('tool', conn['ConnectorId'], 'run_proposed', 'agent', detail={'type': t, 'task': tid, 'review': q['reviewId']})
+        store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run_proposed', 'agent', detail={'type': t, 'task': tid, 'review': q['reviewId']})
         if s: return json.loads(agenttools.came(store, [q['reviewId']], agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False))))
     # ...and with no turn at work to wait in: not done - its card waits for his press, with why it is a card (the one shape, agenttools.shaped)
     return JSONResponse(json.loads(agenttools.shaped(not_done=f"rv{q['reviewId']} waits for his press: this {why} - nothing was sent",

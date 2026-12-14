@@ -70,10 +70,13 @@ export function canvasRequestFromHash(hash, n = 0) {
   if (/^#cli-agents$/.test(h)) return { kind: "browse", area: "connections", state: { section: null, open: null, connector: "cli-agents" }, n };
   // ...and &step=1: the Assistant brought it up to connect it - the card lights its first step (connectorStep.js)
   // ...and &chats=<name>: its Chats step open with that name searched (troubleshoot.chat_check: "the team group isn't switched on - here")
+  // ...and &add=<its place, as JSON>: a NEW card of that kind, filled in with where it points (outbound.connect_fix: an agent's card for a
+  // server or database no card of his points at - "Add another", its secret his to type on it)
   if ((m = /^#connector=([\w-]*)/.exec(h))) {
     const chats = m[1] ? /&chats=([^&]*)/.exec(h) : null;
+    const add = m[1] ? addOf(/&add=([^&]*)/.exec(h)?.[1]) : null;
     return { kind: "browse", area: "connections", state: { section: null, open: null, ...(m[1] ? { connector: m[1] } : {}),
-      ...(m[1] && /&step=1\b/.test(h) ? { step: true } : {}), ...(chats ? { chats: decodeURIComponent(chats[1]) } : {}) }, n };
+      ...(m[1] && /&step=1\b/.test(h) ? { step: true } : {}), ...(chats ? { chats: decodeURIComponent(chats[1]) } : {}), ...(add ? { add } : {}) }, n };
   }
   // one section of Connections, its cards open ("#connections=AI — voice": the crossed-out mic's Set up voice AI)
   if ((m = /^#connections=([^&]+)/.exec(h))) return { kind: "browse", area: "connections", state: { section: decodeURIComponent(m[1]), open: null }, n };
@@ -125,6 +128,15 @@ export function canvasRequestFromHash(hash, n = 0) {
 const enc = encodeURIComponent;
 // ONE ADDRESS FOR A SETTING, the twin of settings_schema.href: Python's quote(safe='') escapes !'()* where encodeURIComponent does not, and
 // both are held to the same cases (website/test/settingHref.cases.json) - a group named "Mail / routing" opened the wrong anchor from one road
+/** A Connect link's place - {server, database, ...} of short words, never more - or null for none or one that is not that shape. */
+export function addOf(raw) {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(decodeURIComponent(raw));
+    const ok = o && typeof o === "object" && !Array.isArray(o) ? Object.entries(o).filter(([k, v]) => /^\w{1,40}$/.test(k) && ["string", "number"].includes(typeof v) && String(v).length <= 120) : [];
+    return ok.length ? Object.fromEntries(ok.map(([k, v]) => [k, String(v)])) : null;
+  } catch { return null; }
+}
 const q = (s) => enc(String(s)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 export const settingHref = (group, key) => `#settings=config&group=${q(group)}${key ? `&key=${q(key)}` : ""}`;
 export function hashFor(area, s = {}) {
@@ -132,7 +144,7 @@ export function hashFor(area, s = {}) {
   if (area === "new") return "#new-task";
   if (area === "hub") return `#hub${s.section ? `=${enc(s.section)}` : ""}${s.open != null && /^\d+$/.test(String(s.open)) ? `${s.section ? "" : "="}&post=${s.open}` : ""}`;
   if (area === "connections") return s.connector === "cli-agents" ? "#cli-agents"
-    : s.connector ? `#connector=${s.connector}${s.chats != null ? `&chats=${enc(s.chats)}` : ""}`
+    : s.connector ? `#connector=${s.connector}${s.chats != null ? `&chats=${enc(s.chats)}` : ""}${s.add ? `&add=${enc(JSON.stringify(s.add))}` : ""}`
     : s.section ? `#connections=${enc(s.section)}` : "#connections";
   if (area === "about") {
     const p = s.section;

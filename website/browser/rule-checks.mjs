@@ -110,11 +110,18 @@ const SCENES = {
     const ask = Object.keys(JSON.parse(await readFile(process.env.TASKUARY_DEMO_ANSWERS || new URL("demo_answers.json", import.meta.url), "utf8"))).find((k) => /^open TQ-\d+$/.test(k)), tid = +ask.slice(8);
     // ...from a New chat whose swap the server answers a beat late, as a busy runner's does (CI, 2026-12-11): the ask typed before it ends was lost
     hold(/\/api\/assistant\/dock\/new$/, 2000);
-    await home(); await page.type("textarea", ask); await page.keyboard.press("Enter");
-    await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 15000 }).then(() => quiet(), () => 0);
+    await home();
+    // ...its answer waited for, however long a busy runner's server takes (CI, 2026-12-13: fifteen seconds passed with none, the wait was let
+    // go, and the scene went on to look for a link no answer had drawn yet) - and a link it never drew is said, never a silent "no link"
+    await page.type("textarea", ask); await page.keyboard.press("Enter");
+    await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 60000 }); await quiet();
     // ...the Assistant's answer opens that task itself: the link is clicked from another task's page, where it still stands in the answer
     await open(ctx.chats.find((c) => c.tid !== tid).tid); await cam(1);
-    run.links.push(...(await page.evaluate(probe("links", { root: "body", href: `#task=${tid}` }))));
+    let got = await page.evaluate(probe("links", { root: "body", href: `#task=${tid}` }));
+    // ...a narrow window keeps the answer off another task's page: then the page loaded afresh, its chat read back - never home(), whose New chat
+    // put the answer away before the look (CI, 2026-12-14)
+    if (!got.length) { await load(); await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 15000 }).catch(() => 0); await cam(1); got = await page.evaluate(probe("links", { root: "body", href: `#task=${tid}` })); }
+    run.links.push(...got);
     const c = ctx.chats.find((c) => c.report);
     if (c) { await open(c.tid); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 2 })))); }
     await cam(0);

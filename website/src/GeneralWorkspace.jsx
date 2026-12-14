@@ -1,3 +1,4 @@
+import ReviewExchange from "./ReviewExchange.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DotsSlot, Transient, useDotsHost } from "./Transient.jsx";
 import { noteChat } from "./chatRows.js";
@@ -20,7 +21,7 @@ import { askedAt, chatOf, hear, land, stream } from "./chatStore.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
-import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
+import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
 import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
@@ -207,9 +208,9 @@ const LevelCtx = React.createContext("steps");
 const EditRow = ({ p }) => { const chat = React.useContext(ChatCtx), [got, setGot] = useState(null), box = useRef(null);
   const hunks = got || p.hunks, opens = chat && p.wrote && (p.cut || p.hunks.length);
   const fetch = useCallback(() => { if (p.cut && p.more && !got) turnMore(p.more).then((o) => setGot(editHunks(o.edits?.[p.id]))).catch(() => {}); }, [p.cut, p.more, p.id, got]);
-  useEffect(() => { if (box.current?.open) fetch(); }, [fetch]);
+  useEffect(() => (box.current?.open ? whenSeen(box.current, fetch) : undefined), [fetch]);
   return (
-  <details ref={box} className="tq-aui-step tq-aui-step-edit tq-cc-edit" data-tq-edit={baseName(p.file)} onToggle={(e) => e.currentTarget.open && fetch()}
+  <details ref={box} className="tq-aui-step tq-aui-step-edit tq-cc-edit" data-tq-edit={baseName(p.file)} onToggle={(e) => e.currentTarget.open && whenSeen(e.currentTarget, fetch)}
     {...(opens ? { open: true, "data-tq-wrote": "" } : {})}>
     <summary><WriteIcon aria-hidden className="tq-aui-step-icon" /><span>{p.summary}</span></summary>
     <div className="tq-cc-diff">{hunks.length ? hunks.map((h, i) => <Hunk key={i} h={h} path={p.file} />)
@@ -254,6 +255,7 @@ const TurnWorkView = ({ data, now, k }) => {
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
     : p.type === "view" ? (viewAt(outs?.views, k, p) ? <ViewSpec key={p.id} spec={p.spec} was={outs?.views?.get(p.spec.id)?.was} taskId={outs?.tid} /> : null)
+    : p.type === "exchange" ? <ReviewExchange key={p.id} exchange={p.exchange} />
     : p.type === "files" ? <StepFiles key={p.id} p={p} />
     : lvl === "everything" ? <AgentSteps key={p.id} data={{ steps: p.steps }} />
     : <WorkFold key={p.id} k={`${key}:${p.id}`} parts={[p]} draw={draw} />;
@@ -436,9 +438,9 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   const slot = React.useContext(DotsSlot);
   if (quiet) return null;
   const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
-    data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
-    ? <span data-tq-compacting="" style={{ marginLeft: 8, fontSize: 12.5 }}>Compacting…</span>
-    : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div></Transient>;
+    data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
+    ? <span className="tq-shimmer" data-tq-compacting="">Compacting…</span>
+    : <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing || "Working…"}>{doing || "Working…"}</span>}</div></Transient>;
   // ...A TURN AT WORK WITH NOTHING TO SHOW YET IS ITS DOTS ALONE (the owner's chat, 2026-12-08: "Agent · working 7s", an empty band, then the
   // dots): its head is drawn with its first words, step or card - the chat grows at its foot then, nothing above it moves
   if (dots && unborn({ drawn, marks, ask, asked, t })) return <div data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state} data-tq-turn-unborn="" style={{ display: "contents" }}>{dots}</div>;

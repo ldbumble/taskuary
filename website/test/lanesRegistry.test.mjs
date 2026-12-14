@@ -52,7 +52,9 @@ test("on you is one answer: the header, the opener's sections, the game's red co
   assert.deepEqual(pile.filter((i) => toRead(i)).map((i) => i.key), ["f", "r"]);
   assert.ok(waitsOnYou({ lane: "blocked" }) && waitsOnYou({ lane: "approve" }) && !waitsOnYou({ lane: "yours" }));
   assert.equal(waitedText({ lane: "theirs", order_band: 2, since: "2020-01-01 00:00:00" }), "");
-  assert.match(waitedText({ lane: "stopped", order_band: 2, since: "2020-01-01 00:00:00" }), /^waiting /);
+  assert.match(waitedText({ lane: "yours", order_band: 2, since: "2020-01-01 00:00:00" }), /^waiting /);
+  // ...and a run that stopped waits on nobody (locked rule 6): its Try again is lit, no decision of his waits
+  assert.equal(waitedText({ lane: "stopped", order_band: 2, since: "2020-01-01 00:00:00" }), "");
 });
 
 test("every kind of row is counted, filed as mail and placed by lanes.json's item_kinds", () => {

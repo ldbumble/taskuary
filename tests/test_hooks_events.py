@@ -381,3 +381,19 @@ class SpoolWithoutItsMarkTests(__import__('unittest').TestCase):
     def test_utf8_is_left_as_it_was(self):
         from taskuary.hooks import decode_spool
         self.assertEqual(decode_spool('{"a":"café —"}\n'.encode('utf-8')), ['{"a":"café —"}'])
+
+
+def test_an_idle_notice_the_hook_wrote_long_ago_never_draws_as_a_question(tmp_path):
+    """The owner's live app, 2026-12-13: under his real question stood a second card, "Claude is waiting for your input", answered - drawn
+    from rows the hook wrote before Claude's idle notice stopped being an ask. Opened, the store no longer holds one."""
+    from taskuary import chatlog, workerstate as ws
+    from taskuary.store import SQLiteStore, IDLE_NOTICE
+    s = SQLiteStore(str(tmp_path / 't.db'))
+    tid = s.create_task({'Title': 'QA sign-in', 'Kind': 'coding', 'Status': 'open'}, 'owner')
+    s.cx.execute("INSERT INTO worker_event (TaskId, Sid, Kind, RequestId, Text, Source, CreatedAt) VALUES (?,?,?,?,?,?,?)",
+                 (tid, 's1', 'input_needed', 'r1', IDLE_NOTICE, 'hook', '2026-09-23 14:42:37')); s.cx.commit(); s.close()
+    s = SQLiteStore(str(tmp_path / 't.db'))
+    try:
+        assert not [e for e in ws.events(s, tid) if e['Text'] == IDLE_NOTICE]
+        assert not chatlog.asked_in(s, tid, [{'id': 't1'}])
+    finally: s.close()

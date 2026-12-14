@@ -166,7 +166,7 @@
    "site": "x",
    "event": "posted",
    "count": 1,
-   "after_press": true
+   "after_press": true, "press": {"kind": "^post$", "network": "^x$"}
   }
  ],
  "standin": [

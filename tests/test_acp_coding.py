@@ -747,9 +747,14 @@ def test_a_held_step_he_asks_the_coding_agent_about_greys_in_place_and_is_held_a
 
 def _restart(s, tid, t):
     "Taskuary goes away under a session and comes back: nothing of the session's own endings runs, and start-up repairs what it left."
-    t.alive, t.closing = False, True; t.client.close(); terminal.SESSIONS.clear(); general.answered(tid, every=True)
-    # ...the chat log's worker gets to the task before start-up files the cut turn, as it did on macOS and Windows CI: the cut said twice
-    until(lambda: not t.in_turn); chatlog.settled()
+    # ...as the app's own close does (terminal.CLOSING): a turn its close cuts keeps its record on disk, whichever ends first - the turn's
+    # own ending or the close; without it a slow runner's turn ended first and took its record with it, and nothing said it was cut
+    terminal.CLOSING.set()
+    try:
+        t.alive, t.closing = False, True; t.client.close(); terminal.SESSIONS.clear(); general.answered(tid, every=True)
+        # ...the chat log's worker gets to the task before start-up files the cut turn, as it did on macOS and Windows CI: the cut said twice
+        until(lambda: not t.in_turn); chatlog.settled()
+    finally: terminal.CLOSING.clear()
     terminal.recover_after_restart(s); general.keep_cut_turns(s)
 
 
@@ -797,6 +802,20 @@ def test_a_conversation_the_cli_no_longer_has_starts_afresh_with_the_task_never_
     assert agents.GONE_LINE in notes and not any('No conversation found' in n or 'did not start over ACP' in n for n in notes)
 
 
+def test_a_conversation_gone_at_the_prompt_not_the_open_starts_afresh_and_takes_his_line(world, monkeypatch):
+    """The owner's live app, 2026-12-14 (Codex): the saved session reopened, then his line was answered "thread not found" - the turn read "the
+    agent stopped in the middle of its turn ... Try again". The conversation is gone either way: a fresh one, told the task, takes his line."""
+    from taskuary import agents
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_RESUME', '1'); monkeypatch.setenv('FAKE_ACP_GONE', 'prompt')
+    t = open_(s, tid, repo, seed='research the login letter', resume='sess_gone_2')
+    assert idle(t) and t.alive, 'the session ended with the conversation it lost'
+    said = [x for k, x in t.history if k == 'said'][-1]
+    assert 'heard:' in said and 'research the login letter' in said and 'resumed=' not in said, said
+    notes = [c['Body'] for c in s.list_comments(tid)]
+    assert agents.GONE_LINE in notes and not any('thread not found' in n or 'stopped in the middle' in n for n in notes), notes
+
+
 def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_what_to_press(world, monkeypatch):
     """The owner's live app, 2026-12-07: his line started a turn on Claude, whose adapter answered "session/new: Internal error" - the agents' own
     Claude had no sign-in inside the wall. The failure was a comment the chat never draws: his line stood under "waiting to start", nothing said.
@@ -832,31 +851,38 @@ def test_a_session_new_its_adapter_refused_says_the_reason_the_adapter_gave(worl
     assert 'EPERM: operation not permitted' in said, said[-600:]
 
 
-def test_taskuarys_own_no_that_ends_the_turn_ends_it_there_never_as_his_stop(world, monkeypatch):
+def test_taskuarys_own_no_that_its_adapter_answers_by_cancelling_is_heard_and_the_turn_goes_on(world, monkeypatch):
     """His live task, 2026-12-07: a coding session's agent asked to read where sign-ins are kept; Taskuary refused it, the adapter's only reject
-    aborted the turn, and the agent told him "I stopped when you interrupted" - he never had. Locked rule 3 (2026-12-09): Taskuary never prompts
-    in the agent's place - the turn ended there, filed as a turn's end, never his stop, and what the no said its next turn is told."""
-    from taskuary import events, workerstate as ws
+    aborted the turn, and the agent told him "I stopped when you interrupted" - he never had. Then the owner, 2026-12-14 ("not acceptable.."):
+    the turn read "ended at a step that was not run ... type to carry on", the refusal's way on never heard. A no of Taskuary's own is that
+    step's answer: the same session goes on from the gate's words, the chat shows the step failed with its reason, and the turn ends as its
+    agent ends it - never his stop, never the red line, and nothing left as an event for a later turn."""
+    from taskuary import chatlog, clipool, events, general, workerstate as ws
     s, tid, repo = world
-    monkeypatch.setenv('FAKE_ACP_ASK', 'git config --show-origin --get-all credential.helper')
+    cmd = 'git config --show-origin --get-all credential.helper'
+    monkeypatch.setenv('FAKE_ACP_ASK', cmd)
     monkeypatch.setenv('FAKE_ACP_ABORT', '1')
     from taskuary import gate
     real = gate.tool_call
-    monkeypatch.setattr(gate, 'tool_call', lambda tc, c: (gate.REFUSED, 'where sign-ins and keys are kept is never read by an agent')
+    monkeypatch.setattr(gate, 'tool_call', lambda tc, c: (gate.REFUSED, gate.wall('where sign-ins and keys are kept is never read by an agent',
+                                                                                    'Go on with the task from what it holds.'))
                         if 'credential' in str(tc.get('title')) else real(tc, c))
     t = open_(s, tid, repo, seed='check how the push signs in')
     assert idle(t, 1)
-    time.sleep(.3)
-    assert t.turns == 1 and not [x for k, x in t.history if k == 'said' and 'credential.helper' in x], 'Taskuary prompted nothing after it'
+    said = [x for k, x in t.history if k == 'said'][-1]
+    assert f'heard: `{cmd}` was not run' in said and "not the owner's" in said and 'Go on with the task from what it holds.' in said, said
     kinds = [e['Kind'] for e in ws.events(s, tid, t.sid)]
     assert 'turn_end' in kinds and 'stopped' not in kinds, kinds
-    told = events.take(s, tid)[0]
-    assert 'credential.helper' in told and "not the owner's" in told, told
+    assert not events.take(s, tid)[0], 'heard in its turn - never again at the next'
     assert not s._rows("SELECT * FROM waitroom WHERE TaskId=?", (tid,)), 'no line typed into the session after the turn'
-    # ...STOPPED PART-WAY AT THAT STEP, with the way on (fresh review, 2026-12-11: filed done on its half sentence, nothing lit)
-    from taskuary import chatlog, clipool
-    said = json.dumps(chatlog.serve(s, tid))
-    assert json.dumps(clipool.ended_early('cancelled', 'git config --show-origin --get-all credential.helper'))[1:-1] in said, said[-800:]
+    chat = json.dumps(chatlog.serve(s, tid))
+    assert json.dumps(clipool.ended_early('cancelled', cmd))[1:-1] not in chat and general.CARRY_ON not in chat, chat[-800:]
+    # ...the refused step stands failed, its reason the gate's own
+    def steps(x):
+        if isinstance(x, dict): yield from ([x] if x.get('k') == 'tool' else []); yield from (y for v in x.values() for y in steps(v))
+        elif isinstance(x, list): yield from (y for v in x for y in steps(v))
+    [step] = [x for x in steps(chatlog.serve(s, tid)) if x.get('call') == 'call_1']
+    assert step['status'] == 'failed' and 'where sign-ins and keys are kept is never read by an agent' in step['output'], step
 
 
 def test_a_turns_end_is_its_prompts_return_filed_once_never_a_stop_hook_said_in_its_name(world, monkeypatch):
@@ -911,3 +937,20 @@ def test_an_agents_last_words_are_its_summary_and_its_turn_ends_itself(world, mo
     assert taskstate.last_word(s, tid, t.sid) == 'turn_end'                       # ended by its agent, never stopped
     assert terminal.SAVED not in str(s.get_task(tid).get('Tags') or '') and s.get_task(tid)['Status'] not in ('done', 'dropped')
     assert taskstate.task_state(s, tid=tid).key == 'agentdone'
+
+
+def test_what_a_turn_was_handed_stays_owed_when_its_prompt_never_went(world, monkeypatch):
+    """The Codex review, 2026-12-13: the coding road moved the task's cursor while it built the prompt, before the prompt was on its way - a
+    prompt that never went (the adapter's pipe closed, the app went down) lost what it carried: never heard, never handed again. The cursor
+    moves as the prompt goes; one that never went leaves it owed to the next turn."""
+    from taskuary import acp, events
+    s, tid, repo = world
+    nid = events.add(s, tid, 'note', text='Gail wrote again about the totals.')
+    real = acp.ACPClient.request
+    def refuse(self, method, params=None, timeout=None, sent=None):
+        if method == 'session/prompt': raise acp.ACPAgentError('the pipe closed before the prompt went')
+        return real(self, method, params, timeout, sent)
+    monkeypatch.setattr(acp.ACPClient, 'request', refuse)
+    t = open_(s, tid, repo, seed='comment the totals')
+    until(lambda: not t.busy, 20)
+    assert nid in [e['id'] for e in events.pending(s, tid)], 'what the turn was handed is still owed: its prompt never went'

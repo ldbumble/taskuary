@@ -46,6 +46,9 @@ const Label = ({ step }) => {
   const t = stepLabel(step), at = step.code ? t.indexOf(step.code) : -1, a = step.slug ? t.indexOf("'") : -1, b = t.lastIndexOf("'");
   if (a >= 0 && b > a) return <span>{t.slice(0, a + 1)}<a href={skillHref(step.slug)} data-tq-skill-link={step.slug} className="tq-aui-step-link"
     onClick={(e) => { e.preventDefault(); e.stopPropagation(); openAppLink(skillHref(step.slug)); }}>{t.slice(a + 1, b)}</a>{t.slice(b)}</span>;
+  const l = step.link, c = l ? t.lastIndexOf(l.words) : -1;
+  if (c >= 0) return <span>{t.slice(0, c)}<a href={l.href} data-tq-conn-link={l.href} className="tq-aui-step-link"
+    onClick={(e) => { e.preventDefault(); e.stopPropagation(); openAppLink(l.href); }}>{l.words}</a>{t.slice(c + l.words.length)}</span>;
   return at < 0 ? <span>{t}</span> : <span>{t.slice(0, at)}<code className="tq-aui-step-code">{step.code}</code>{t.slice(at + step.code.length)}</span>;
 };
 // A FINISHED TURN'S LONG OUTPUTS COME WHEN HE OPENS A ROW (chatlog._cut - the owner, 2026-12-04: "loading of tasks still is not instant"):
@@ -58,13 +61,20 @@ export const turnMore = (more) => {
   return OUTS.get(more);
 };
 const outputsOf = (more) => turnMore(more).then((o) => o.steps);
+// ...AND ONLY ONCE IT IS ON SCREEN (the owner, 2026-12-14: "Takes 10 seconds after clicking next"): a chat of fifteen turns asked every open row's
+// outputs as it drew, and the task's own read queued in the browser behind them - its toggle too: a <details> drawn open fires one as it mounts
+export const whenSeen = (el, f) => {
+  if (!el || typeof IntersectionObserver === "undefined") { f(); return () => {}; }
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); f(); } }, { rootMargin: "200px" });
+  io.observe(el); return () => io.disconnect();
+};
 const useFilled = (step, box) => {
   const [got, setGot] = React.useState(null), seen = React.useRef("");
   if (!step.more && step.detail) seen.current = step.detail;
   const fetch = React.useCallback(() => {
     if (step.more && step.outs) outputsOf(step.more).then((o) => setGot(withOutputs(step.outs, o))).catch(() => {});
   }, [step.more, step.outs]);
-  React.useEffect(() => { if (box.current?.open) fetch(); }, [fetch, box]);
+  React.useEffect(() => (box.current?.open ? whenSeen(box.current, fetch) : undefined), [fetch, box]);
   return [step.more ? got || seen.current || step.detail : step.detail, fetch];
 };
 export const StepRow = ({ step }) => {
@@ -93,7 +103,7 @@ export const StepRow = ({ step }) => {
   // all its life, so nothing opens or shuts by itself and a row he opened stays open as it finishes
   const body = step.tail ? [step.raw, `→ ${step.tail}`].filter(Boolean).join("\n") : detail;
   return body
-    ? <details className={cls} ref={box} onToggle={(e) => e.currentTarget.open && fetch()} {...(step.more ? { "data-tq-step-more": "" } : {})}><summary>{head}</summary>
+    ? <details className={cls} ref={box} onToggle={(e) => e.currentTarget.open && whenSeen(e.currentTarget, fetch)} {...(step.more ? { "data-tq-step-more": "" } : {})}><summary>{head}</summary>
       {failed && <div className="tq-aui-step-why" data-tq-step-why="">{step.why || whyFailed(detail, step.own)}{step.status === "recovered" ? " It tried again another way, and that worked." : ""}</div>}
       {failed ? <details className="tq-aui-step-raw"><summary>Raw output</summary><pre>{body}</pre></details>
         : <pre {...(step.tail ? { "data-tq-step-tail": "" } : {})}>{body}</pre>}</details>

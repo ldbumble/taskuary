@@ -791,7 +791,10 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const img = fs.find((f) => f.type === "image" && f.value) || (p.image ? { key: "image", value: p.image, manual: true } : null);
   const pic = img ? outputRow(tid ?? row?.TaskId, img.value) : null;
   const box = fs.find((f) => f.key === tk), max = box?.max, n = lengthOf(box, text), over = max && n > max;
-  const go = done?.url || st.url, gone = !!done || st.done;
+  // ...A POST WHOSE POST RAN AND WAS NEVER SEEN ON THE SITE (card.view `post` not_seen; the owner, 2026-12-13) is no settled card: its result
+  // reads Not confirmed where it would stand, and its one press is Check - its agent reads the site, nothing is posted again
+  const unseen = st.post === "not_seen" && !past;
+  const go = done?.url || st.url, gone = (!!done || st.done) && !unseen;
   // ...a press that failed before this card was drawn is still said on it: the review keeps it (store.review_act_failed)
   const failed = err || (!busy && !gone && ["pending", "failed"].includes(viewOf(row).state) && viewOf(row).error) || "";
   const moved = changed(act, p, vals), edits = Object.keys(moved).length ? { fields: moved } : {};
@@ -849,7 +852,12 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     if (!landed(o) && o.kind !== "already") setErr(failLine(o, post ? "posted" : "sent")); setFix(o.data?.connect || null); if (o.kind !== "error") onChanged?.(); setBusy(""); };
   // ...and its connection's Connect first, where the connection refused it (walk 28: a token expired - Try again alone met the same no)
   const reconnect = row?.connect ? [{ id: "connect", label: row.connect.label, tone: "p", run: connectRun(row.connect.href), attrs: { "data-tq-act-connect": "" } }] : [];
-  const pressRow = triesAgain(row) && !past ? [...reconnect, { id: "approve", label: busy === "approve" ? w.busy : btn("try_again"), tone: reconnect.length ? "s" : "p",
+  const check = async () => { setBusy("check"); setErr("");
+    const o = await api.post(`/api/reviews/${row.ReviewId}/check`).then((r) => r.data, () => ({ ok: false, why: "The check did not reach Taskuary - try again." }));
+    if (!o.ok) setErr(o.why || "Nothing was checked."); onChanged?.(); setBusy(""); };
+  const pressRow = unseen ? [{ id: "check", label: busy === "check" ? "Checking…" : "Check", tone: "p", spin: busy === "check", disabled: !!busy, run: check,
+    attrs: { "data-tq-act-check": "" } }]
+    : triesAgain(row) && !past ? [...reconnect, { id: "approve", label: busy === "approve" ? w.busy : btn("try_again"), tone: reconnect.length ? "s" : "p",
     spin: busy === "approve" || busy === "browser", disabled: !!busy, run: post && row?.connect ? viaBrowser : again, title: hint("try_again"), attrs: { "data-tq-act-again": "" } }]
     : gone || !st.live ? [{ id: "approve", label: w.press, tone: "p" }, dismiss] : row?.connect ? [
     ...(post ? [{ id: "browser", label: busy === "browser" ? "Posting…" : btn("approve", "browser"), tone: "p", spin: busy === "browser", disabled: !ok || !text.trim(), run: viaBrowser,
@@ -868,7 +876,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   // ...by its post's state (stateOf): Taskuary putting it up on the card (sitepost), working until the card says what came of it; handed only
   // once the agent has it - his press answered, the row not yet saying so, it is still being handed over
   const handed = st.post === "handed";
-  const after = stepRow ? null : gone && st.post === "posting" ? { working: true, label: st.said || "Posting in the browser…" }
+  // ...ITS POST GOING OR RAN, NOT YET SEEN ON THE SITE: the pressed button reads Posting… - posted only once the site shows it (the owner, 2026-12-13)
+  const after = stepRow || unseen ? null : gone && ["posting", "unconfirmed"].includes(st.post) ? { working: true, label: "Posting…" }
     : gone && st.post === "handing" ? { working: true, label: HANDING }
     : gone ? { mark: handed ? "handed" : "approved", label: handed ? "Handed to the agent" : `✓ ${done && !done.browser ? w.done : st.said}`,
     line: handed ? st.said.replace(/^Handed to the agent - /, "") : "",
@@ -892,7 +901,8 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
         // ...once it went, when it went in place of when it would (D: "10:44 AM · Anyone")
         line: gone && (done?.DecidedAt || row?.DecidedAt) ? [fmtDateTime(done?.DecidedAt || row?.DecidedAt), ...fields.filter((f) => f.type === "choice" && f.key !== "publish").map((f) => choiceOf(f, f.value)?.label).filter(Boolean)].join(" · ")
           : [...fields.filter((f) => f.type === "choice")].sort((a, b) => (b.key === "publish") - (a.key === "publish")).map((f) => choiceOf(f, f.value)?.label).filter(Boolean).join(" · ") || "Now" } : null}
-      fields={fields} press={stepRow || pressRow} connect={past || gone || row?.connect ? null : fix} after={after} aside={aside} failed={failed || (stepRow && err) || ""} onView={setViewing}
+      fields={fields} press={stepRow || pressRow} connect={past || gone || unseen || row?.connect ? null : fix} after={after} aside={aside}
+      failed={unseen ? err || st.said : failed || (stepRow && err) || ""} failedMark={unseen ? "Not confirmed" : ""} onView={setViewing}
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>

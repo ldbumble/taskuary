@@ -48,9 +48,26 @@ WHAT_IF = ('{"title":"Payworth seats","state":{"seats":40,"annual":false},"root"
 CHOICE = ('{"root":"c","elements":{"c":{"type":"choice","props":{"label":"Which plan should I renew?","options":["Basic - $200/mo",'
           '"Pro - $540/mo","Let it lapse"]}}}}')
 
+def _charts():
+    import json
+    from .visuals import RECIPES, example
+    return '\n\n'.join(f'{kind} - {purpose}\n{json.dumps(example(kind), separators=(",", ":"))}'
+                        for kind, purpose in RECIPES.items())
+
+
 def _show():
     from .agenttools import SHOW_EXAMPLE
-    return (f'{SHOW_TYPES}\n\nA WORKED SPEC - a grid of stats, a chart beside a table, and a checklist:\n{SHOW_EXAMPLE}\n\n'
+    from .visuals import RECIPES
+    recipes = '\n'.join(f'- {name}: {hint}' for name, hint in RECIPES.items())
+    return (f'Choose one visual for the question. A short answer can stay in words. For exact values use table, for one number stats, '
+            'for a process steps, for movement between stages flow, for a what-if slider plus calculated stats. '
+            'Put the finding in title, units in the column names, and source or caveats in description. Charts let the reader inspect the rows.\n'
+            'Chart examples are in guide charts. Shortcuts take type and rows of records. x names a category or date column, y a measure, series a group or interval end. '
+            'Use YYYY-MM-DD for dates. No grouping or summing is implied except histogram and boxplot.\n'
+            f'{recipes}\n'
+            'Example: {"type":"auto","title":"Open cases fell from 42 to 8","rows":[{"Month":"2026-03-01","Open":42},{"Month":"2026-04-01","Open":8}]}\n'
+            'Example: {"type":"timeline","x":"Phase","y":"Start","series":"End","rows":[{"Phase":"Review","Start":"2026-04-01","End":"2026-04-04"}]}\n'
+            f'{SHOW_TYPES}\n\nA WORKED SPEC - a grid of stats, a chart beside a table, and a checklist:\n{SHOW_EXAMPLE}\n\n'
             f'A WHAT-IF - a seats slider and a toggle working out the cost, and his go:\n{WHAT_IF}\n\nA CHOICE:\n{CHOICE}\n\n'
             f'AN AVAILABILITY - two have named times, one can make none, one has not replied:\n{AVAILABILITY}')
 
@@ -65,6 +82,7 @@ def _kinds_guide(): return __import__('taskuary.agenttools', fromlist=['kinds_gu
 
 # topic -> (what it is for, in one line; its text)
 GUIDES = {'browser': ("driving Taskuary's browser: looking at a page, signing in, a CAPTCHA, a step only the owner can do", _browser),
+          'charts': ('show examples for each chart and the question it answers', _charts),
           'show': ('the `show` types and their props, with a worked example', _show),
           # ...its kinds, and what it says of them, read off propose's own (agenttools.KINDS) - never a list of its own that drifts
           'propose': (lambda: f"the fields of {', '.join(k for k, (_, g) in _kinds().items() if g)} cards, and the shapes of a GitHub, Jira, "

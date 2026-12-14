@@ -274,6 +274,7 @@
 
 /* a plot (PlotView.jsx: Vega's SVG) and a flow (FlowView.jsx: a Sankey), each as wide as its card; the room held while their module comes */
 .tq-view-plot, .tq-view-flow { width: 100%; min-width: 0; overflow-x: auto; }
+.tq-view-plot-draw .vega-bindings:empty { margin: 0; }
 .tq-view-plot-draw svg { display: block; max-width: 100%; height: auto; }
 .tq-view-plot-wait { width: 100%; }
 .tq-view-flow svg { display: block; overflow: visible; }
@@ -308,3 +309,13 @@
   .tq-avl-best .when { font-size: 18px; white-space: nowrap; }
   .tq-avl-best .fit b { font-size: 28px; }
 }
+
+/* A quiet way to check a figure without repeating the chart as a second card. */
+.tq-view-figures { min-width: 0; color: var(--d-muted); border-top: 1px solid var(--d-grid); font-size: 12px; }
+.tq-view-figures summary { cursor: pointer; padding: 10px 0 2px; font-weight: 600; }
+.tq-view-figures summary:hover, .tq-view-figures[open] summary { color: var(--d-ink); }
+.tq-view-figures summary span { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+.tq-view-figures .tq-view-table { margin-top: 8px; color: var(--d-ink); }
+.tq-view-pages { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.tq-view-pages button { background: transparent; color: var(--d-ink); font: inherit; border: 1px solid var(--d-grid); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.tq-view-pages button:disabled { opacity: .45; cursor: default; }

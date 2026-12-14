@@ -141,7 +141,7 @@ const LocalPath = ({ f, children }) => {
       <code data-tq-local-path={f.rel}>{children}</code></a>
       : <A href={f.url}><code data-tq-local-path={f.rel}>{children}</code></A>}
     {f.image && <span data-tq-local-picture="" style={{ display: "block", margin: "4px 0 6px" }}>
-      <img src={src} alt={f.name} onClick={() => setBig(true)} title="Open it whole"
+      <img src={src} alt={f.name} loading="lazy" decoding="async" onClick={() => setBig(true)} title="Open it whole"
         style={{ maxWidth: "100%", maxHeight: 220, objectFit: "contain", cursor: "zoom-in", border: `1px solid ${BORDER}`, borderRadius: 4, background: "#fff" }} /></span>}
     {f.image && <PictureDialog file={big ? { url: f.url, name: f.name, path: f.rel } : null} onClose={() => setBig(false)} />}
   </>);

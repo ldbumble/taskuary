@@ -709,6 +709,23 @@ class GoalTests(unittest.TestCase):
         woke = general.on_goal(s, tid, 'Card pressed: the LinkedIn post went.')       # ...a turn his line did not start
         self.assertTrue(woke.startswith('First asked: draft three posts\nHis latest line: post the mp4 now\n\n'), woke)
 
+    def test_every_turn_is_told_what_its_task_made_never_only_after_a_failure(self):
+        """The blank-slate review, 2026-12-13: what the task had made was said only on Try again, a start queued on setup and a cut turn - on
+        an ordinary later turn the agent asked for "the mp4 in that folder" and said there was none, three sitting there. Every turn's facts
+        carry it: a later turn (a chat's and a coding session's alike, on_goal) and a conversation said afresh (prompt_parts) - once."""
+        from taskuary import outputs
+        s = store(); s.set_setting('owner_email', 'alex@northwind.example', 't')
+        tid = s.create_task({'Title': 'Launch posts', 'Goal': 'draft three posts', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(outputs, 'folder', lambda t: __import__('pathlib').Path(d)):
+            (__import__('pathlib').Path(d) / 'tour.mp4').write_bytes(b'x')
+            told = general.on_goal(s, tid, general._turn_only(s, tid, 'post it now'))
+            self.assertEqual(told.count('tour.mp4'), 1, told)
+            self.assertEqual(general.on_goal(s, tid, told), told, 'said once, however many doors a turn passes')
+            system, late, user = general.prompt_parts(s, tid)
+            self.assertEqual(' '.join([system, *late, user]).count('tour.mp4'), 1)
+            # ...and never in what a session freezes for its later turns: frozen, it said a removed file, and a new one twice (Codex, 2026-12-13)
+            self.assertNotIn('tour.mp4', ' '.join([system, *late]))
+
     def test_his_long_line_reaches_the_turn_whole(self):
         "His line of 12,345 characters was cut at 8,000 with no word of where the rest was; its event says it whole, so this road does too."
         s = store(); tid = s.create_task({'Title': 'Paste', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
@@ -835,3 +852,59 @@ def test_an_fyi_made_into_his_task_through_its_route_is_headed_with_no_senders_w
         for x in list(terminal.SESSIONS.values()):
             try: x.close()
             except Exception: pass
+
+
+def test_his_press_that_lands_between_the_calls_look_and_its_wait_is_its_answer():
+    """A slow runner, 2026-12-14: the call looked, its card waited; his press landed before the wait's own look, the wait found nothing left
+    to wait on, and the call was told its wait ended before what came of it - over a card he had answered."""
+    from unittest import mock
+    from taskuary import agenttools
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    s = MemoryStore(); f = Factory(s)
+    tid = f.task(title='Launch moved', kind='general')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'DraftText': 'It moved to Friday.'})
+    real = agenttools.wait_for
+    def late(store, t, rids, gone=None):
+        store.decide_review(rid, 'rejected', None, 'owner', 'not this week')        # ...his press, in the gap
+        return real(store, t, rids, gone)
+    with mock.patch.object(agenttools, 'wait_for', late):
+        got = agenttools.held(s, tid, '{"review": %d}' % rid, [rid], type('S', (), {'alive': True})())
+    assert 'the wait at its card ended' not in got and str(rid) in got, got
+
+
+def test_old_goal_in_wake_does_not_hide_changed_owner_scope():
+    s = store()
+    tid = s.create_task({'Title': 'Price three sites', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'Only price two sites')
+    text = general.on_goal(s, tid, 'Check-back on Price three sites')
+    assert text.count('Price three sites') == text.count('Only price two sites') == 1
+    assert general.on_goal(s, tid, text) == text
+
+
+def test_fresh_harness_after_a_scope_change_gets_the_same_open_work():
+    from taskuary import context, events, memory, terminal
+    s = store()
+    goal = 'Get quotes for three sites'
+    revision = 'Only the first two sites. No orders.'
+    amendment = 'The revised deadline is Friday.'
+    tid = s.create_task({'Title': goal, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+    s.add_comment(tid, 'owner', general.USER_TYPE, revision)
+    events.commit(s, tid, events.top(s, tid))
+    mid = s.add_message(dict(TaskId=tid, Channel='email', ExternalId='rev', ConversationId='quotes',
+                             FromEmail='erin@northwind.example', FromName='Erin Blake', Subject='Revised quote deadline',
+                             SentAt='2026-11-10 10:00:00', BodyText=amendment, Status='routed'))
+    s.add_route(mid, tid, 'attach', None, 'triage', [], 'triage', verdict={'intent': 'task', 'sender_class': 'person'})
+    with mock.patch('taskuary.origin.withheld', return_value=set()):
+        resumed = general.turn_events(s, tid, events.top(s, tid))
+        assert all(word in resumed for word in (goal, revision, amendment))
+        events.commit(s, tid, events.top(s, tid))
+        fresh = general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2] + memory.of_task(s, tid)
+        cli = terminal.seed_text(s, tid) + context.build(s, tid)
+        for brief in (fresh, cli):
+            for fact in (goal, revision, amendment, f'm{mid}', 'Revised quote deadline'):
+                assert fact in brief, fact
+    with mock.patch('taskuary.origin.withheld', return_value={mid}):
+        from taskuary import owed
+        assert not owed.lines(s, tid)

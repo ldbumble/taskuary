@@ -23,6 +23,17 @@ const OVER = ["completed", "failed"];
 const runs = (s, running, last) => running && (s.status ? !OVER.includes(s.status) : last);
 // ...and one ACP still called pending or running when nothing runs any more NEVER FINISHED - a session that died mid-call: drawn done,
 // "Edited totals.py" read as made (the stress round, 2026-11-10)
+// The server records each completed exchange as one durable, read-only task step.
+function exchangeOf(e) {
+  if (e.type !== "tool_call" || e.name !== "review_exchange") return null;
+  try {
+    const x = JSON.parse(e.detail.output);
+    if (![1, 2].includes(x.round) || ![x.primary, x.reviewer, x.question, x.context, x.answer].every((v) => typeof v === "string")
+        || !Array.isArray(x.files) || !x.files.every((v) => typeof v === "string")) return null;
+    return { type: "exchange", exchange: x };
+  } catch { return null; }
+}
+
 const ended = (s, output) => (s.status && !OVER.includes(s.status) ? { result: output || "It never finished.", is_error: true, never: true }
   : { result: output, is_error: s.status === "failed" });
 // A TURN WITH ITS FAILED LINE SAYS THE FAILURE ONCE (chatlog.read's rule, on the steps the open chat patched in as they came - walk 19: "No AI is
@@ -142,7 +153,7 @@ export function turnParts(events, { keepStart = false, live = false } = {}) {
     // ...and a VIEW the agent showed (agenttools `show`) is its own part, drawn as the UI it describes (ViewSpec.jsx)
     // ...and the FILES it showed with it (viewSpec.filesOf): the pictures themselves, over any view the same call drew
     // ...each part by the call it is of (its row's own id in the log), never by where it falls: one drawn later never re-keys those after it
-    const cid = e.detail?.tool_call_id, res = results.get(cid), ps = [filesOf(e, res), editOf(e, res, live) || planOf(e) || viewOf(e, res)].filter(Boolean)
+    const cid = e.detail?.tool_call_id, res = results.get(cid), ps = [filesOf(e, res), exchangeOf(e) || editOf(e, res, live) || planOf(e) || viewOf(e, res)].filter(Boolean)
       .map((p, j) => ({ ...p, id: j ? `${cid}:${j}` : cid }));
     if (ps.length) { flush(); special.add(cid); parts.push(...ps); } else run.push(e);
   }

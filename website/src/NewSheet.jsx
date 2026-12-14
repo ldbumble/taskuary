@@ -194,7 +194,7 @@ export function SentLine({ text }) {
   return <Box data-tq-new-sent="" sx={{ mt: 1.25 }}>
     <div className="tq-aui-chat"><div className="tq-aui-message tq-aui-user" data-tq-chat-line="new"><div className="tq-aui-user-bubble" dir="auto">{text}</div></div></div>
     {host}<Transient slot={slot}><div className="tq-aui-thinking" role="status" data-tq-working="" style={{ gap: 8, color: DIM, fontSize: 13 }}>
-      <CircularProgress size={12} sx={{ color: "inherit" }} />Working…</div></Transient></Box>;
+      <span className="tq-shimmer">Working…</span></div></Transient></Box>;
 }
 
 export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = false, initialKind = "chat", initialHow = "", initialText = "", line = null,

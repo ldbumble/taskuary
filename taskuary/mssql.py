@@ -1,10 +1,12 @@
 """Microsoft SQL Server connector - local-first via pyodbc. Structured config (no DSN
-strings to hand-craft): {"server", "database", "auth": "windows"|"sql", "username",
-"password", "driver", "query"}. Windows auth is the default because local SQL Server is
+strings to hand-craft): {"server", "database", "auth": "windows"|"sql"|"entra"|"entra_default",
+"username", "password", "driver", "query"}. Windows auth is the default because local SQL Server is
 the primary use case; `driver` auto-picks the newest installed 'ODBC Driver NN for SQL
-Server'. TrustServerCertificate=yes because Driver 18 mandates encryption and local
-instances rarely have real certs. A raw "conn_str" overrides everything built.
+Server'. Encrypt=yes always (Driver 18's own default, which Driver 17 lacks); TrustServerCertificate=yes
+only where no real certificate stands behind the name - a local instance - never on Azure SQL or an
+Entra sign-in, whose certificate is the server's proof. A raw "conn_str" overrides everything built.
 """
+import re
 
 
 def drivers(use=False) -> list:
@@ -16,15 +18,48 @@ def drivers(use=False) -> list:
     return sorted(ds, key=lambda d: ('ODBC Driver' in d, d), reverse=True)
 
 
+# AN AZURE SQL SERVER IS REACHED AS AZURE TAKES IT (the owner, 2026-12-14: a second database lived on Azure SQL, and the card could only build
+# a local server's string - Trusted_Connection, a trusted certificate - which Azure refuses): encrypted, its certificate checked, and signed in
+# with a SQL login or his Entra account. ENTRA: the driver's own sign-in - his browser for `entra` (ActiveDirectoryInteractive, `username` the
+# account it offers), the machine's own Azure sign-in for `entra_default` (ActiveDirectoryDefault: az login, a managed identity) - no password
+ENTRA = {'entra': 'ActiveDirectoryInteractive', 'entra_default': 'ActiveDirectoryDefault'}
+AUTHS = ('windows', 'sql', *ENTRA)
+_CLOUD = re.compile(r'\.database\.(?:windows|usgovcloudapi|chinacloudapi|cloudapi)\.(?:net|de|cn)\b', re.I)
+def azure(server) -> bool:
+    "Is `server` (as typed: 'tcp:name.database.windows.net,1433' too) an Azure SQL server's name?"
+    return bool(_CLOUD.search(f"{server or ''}."))
+
+
 def conn_str(cfg: dict) -> str:
     if cfg.get('conn_str'): return cfg['conn_str']
     drv = cfg.get('driver') or (drivers(use=True) or ['ODBC Driver 17 for SQL Server'])[0]
-    parts = [f'DRIVER={{{drv}}}', f"SERVER={cfg.get('server') or 'localhost'}"]
+    server, auth = cfg.get('server') or 'localhost', cfg.get('auth') or 'windows'
+    if auth not in AUTHS: raise ValueError(f"auth {auth!r} is none of {', '.join(AUTHS)}")
+    parts = [f'DRIVER={{{drv}}}', f'SERVER={server}']
     if cfg.get('database'): parts.append(f"DATABASE={cfg['database']}")
-    if (cfg.get('auth') or 'windows') == 'windows': parts.append('Trusted_Connection=yes')
-    else: parts += [f"UID={cfg.get('username', '')}", f"PWD={cfg.get('password', '')}"]
-    parts.append('TrustServerCertificate=yes')
+    if auth == 'windows': parts.append('Trusted_Connection=yes')
+    elif auth == 'sql': parts += [f"UID={cfg.get('username', '')}", f"PWD={cfg.get('password', '')}"]
+    else: parts += [f'Authentication={ENTRA[auth]}', *([f"UID={cfg['username']}"] if cfg.get('username') and auth == 'entra' else [])]
+    parts.append('Encrypt=yes')
+    parts.append('TrustServerCertificate=no' if azure(server) or auth in ENTRA else 'TrustServerCertificate=yes')
     return ';'.join(parts)
+
+
+# A SERVER'S FIREWALL REFUSING THIS COMPUTER IS SAID AS THAT, WITH THE WAY PAST IT (the owner, 2026-12-14: Azure answered "Client with IP address
+# ... is not allowed to access the server", the agent got the driver's dump and asked him what to do): which address, which server, and the
+# rule that lets it in - on his Azure card a write (Microsoft.Sql/servers/firewallRules), so its card for his press; else the portal
+_WALLED = re.compile(r"Client with IP address '([^']+)' is not allowed to access the server", re.I)
+def walled(e, cfg: dict) -> Exception:
+    "`e` from server `cfg['server']`, as the one refusal of a firewall that keeps this computer out - `e` itself for any other failure."
+    if not (m := _WALLED.search(str(e))): return e
+    from .agenttools import refusal
+    server = re.sub(r'^tcp:|,\d+$', '', str(cfg.get('server') or '')).strip()
+    name = server.split('.')[0]
+    return PermissionError(refusal(
+        f"{server} refused this computer: its firewall does not let {m[1]} in - nothing was read",
+        f"a firewall rule for {m[1]} on {name} lets it in - on his Azure card a write (his card): run_system type azure, method PUT, path "
+        f".../providers/Microsoft.Sql/servers/{name}/firewallRules/<a name>, body {{\"properties\": {{\"startIpAddress\": \"{m[1]}\", "
+        f"\"endIpAddress\": \"{m[1]}\"}}}}; with no Azure card, the server's Networking page in the Azure portal"))
 
 
 def _connect(cs: str, write: bool = False):
@@ -42,7 +77,9 @@ def run_query(cfg: dict, limit: int = None) -> list:
     limit = limit or row_limit(cfg)[0]
     from .db import read_only, odbc_rows
     q = cfg['query'] if cfg.get('_write') else read_only(cfg['query'])      # rollback cannot take back a sent mail or a shell (db.read_only)
-    cx = _connect(conn_str(cfg), bool(cfg.get('_write')))
+    try: cx = _connect(conn_str(cfg), bool(cfg.get('_write')))
+    except ImportError: raise
+    except Exception as e: raise walled(e, cfg) from e
     try:
         rows = odbc_rows(cx.cursor().execute(q), limit)       # a write's batch returns no rows - said as its count, then committed
         cx.commit() if cfg.get('_write') else cx.rollback()
@@ -59,7 +96,7 @@ def test(cfg: dict) -> dict:
         return {'ok': True, 'version': str(ver).split('\n')[0][:200], 'database': db}
     except ImportError: raise
     except Exception as e:
-        return {'ok': False, 'error': str(e)[:500]}
+        return {'ok': False, 'error': str(walled(e, cfg))[:900]}
 
 
 def run_report(cfg: dict):

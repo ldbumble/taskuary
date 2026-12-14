@@ -195,7 +195,7 @@ def failed_line(body: str) -> tuple:
 SETUP_TURN, WALL = 'setup', 'wall'
 SETUP_FACT = 'What this start waited on is set up now. This is the start the owner asked for.'
 AGAIN_PRESS = 'The owner pressed Try again under your last turn, which stopped part-way.'
-RETRY_WAITS = (60, 120, 300, 600, 600, 600)
+RETRY_WAITS, NO_CLOCK = (60, 120, 300, 600, 600, 600), '9999-12-31 23:59:59'      # ...NO_CLOCK: its waits are over, only setup_ready makes it due
 DOWN = ('The AI is over its limit', 'The AI stopped before it answered', "The AI didn't answer", "The AI couldn't be reached")
 def provider_down(e) -> str:
     """The plain words for an AI that could not answer now - over its limit, not answering, stopped before its answer - else ''.
@@ -225,18 +225,24 @@ def waits_for_setup(e) -> str:
     return sandboxsetup.held(e) or next((str(x) for x in _chain(e) if isinstance(x, harness.NotReady)), '')
 def again(store, tid: int, actor: str = 'owner') -> str:
     "HIS PRESS THAT TRIES A STOPPED TURN AGAIN (Try again under it): told to its agent on the one road a press takes (to_agent). -> how it went, '' where nothing started."
-    return to_agent(store, tid, AGAIN_PRESS + ' ' + made_line(tid), actor, start=True)
+    return to_agent(store, tid, AGAIN_PRESS, actor, start=True)
 def queue_retry(store, tid: int, e, why: str, agent: str = 'assistant', turn: str = None) -> str:
     """A START HE ASKED FOR THAT WAITS ON HIS SETUP (waits_for_setup) - a coding session's, or a chat's `turn` (SETUP_TURN) - kept in the start
     queue with what it waits on (WaitsOn: an AI card's id, a CLI of his by name, WALL): tried again on the clock and at once when that is
-    there (setup_ready) -> the one line the chat holds. STORED, so a restart keeps it. `agent`: its role."""
+    there (setup_ready) -> the one line the chat holds, '' once said: SAID ONCE, every try after it its row's count (a chat line per try, for
+    hours). STORED, so a restart keeps it. `agent`: its role. AFTER ITS LAST WAIT THE CLOCK STOPS (NO_CLOCK): the row is kept, never dropped,
+    his Try again lit, and what it waits on coming up still runs it at once (setup_ready) - it was tried every ten minutes for good."""
     from datetime import datetime, timedelta
     from . import blackboard, harness, sandboxsetup
     q = store.get_dispatch(tid) or {}
-    n = min(1 if q.get('State') != 'retrying' else int(q.get('Attempts') or 0) + 1, len(RETRY_WAITS))
+    n = 1 if q.get('State') not in ('retrying', 'failed') else int(q.get('Attempts') or 0) + 1
     card = next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)
     on = card.cid if card else WALL if sandboxsetup.held(e) else None
     if on == WALL: sandboxsetup.WAITING.add(int(tid))     # ...this process's note of it, which the locked contract reads; the row is what a restart keeps
+    if n > len(RETRY_WAITS):
+        store._exec("UPDATE dispatchq SET Turn=COALESCE(?, Turn), Attempts=?, LastError=?, NextAt=?, State='retrying', WaitsOn=? WHERE TaskId=?",
+                    (turn, n, why, NO_CLOCK, json.dumps(on), tid))
+        return ''
     wait = RETRY_WAITS[n - 1]
     at = datetime.now() + timedelta(seconds=wait)
     store.enqueue_dispatch(tid, None, agent, why, turn=turn)
@@ -246,7 +252,7 @@ def queue_retry(store, tid: int, e, why: str, agent: str = 'assistant', turn: st
     if card and not q.get('WaitsOn'):
         from . import peers
         peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
-    return retry_said(why, at)
+    return retry_said(why, at) if n == 1 else ''
 def waits_on(q) -> object:
     "What the queued start `q` waits on (queue_retry) - an AI card's id, a CLI's name, WALL - else None."
     try: return json.loads((q or {}).get('WaitsOn') or 'null')
@@ -274,7 +280,7 @@ def retry_turn(store, tid: int) -> bool:
     if at_work(store, tid): return False
     turnend.start(store, tid)
     def go():
-        try: start_session(store, tid, actor='router').send_prompt(' '.join(x for x in (SETUP_FACT, made_line(tid)) if x), as_owner=False)
+        try: start_session(store, tid, actor='router').send_prompt(SETUP_FACT, as_owner=False)
         except Exception as e:
             from . import blackboard
             blackboard.record_failure(store, tid, e, 'assistant')
@@ -1172,7 +1178,9 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     # landing's word reached the same agent by the waiting room
     # ...one the waiting room hands it to (asking, a coding session) is handed the events themselves, as they stand now
     if sess is not None or acpcoding.idled(tid, store) or (t and not handles(t) and store.last_transcript(tid)):
-        told, upto = events.take(store, tid, skip=events.IN_BRIEF)
+        # A press or event without its own brief must carry mail that waited under the card.
+        skip = ('said',) if (pressed or event) and not said else events.IN_BRIEF
+        told, upto = events.take(store, tid, skip=skip)
         if not told: return ''
         turnend.start(store, tid, handed=True)             # ...at work from the hand-over until the waiting room has it
         try: waitroom.add(store, tid, told, 'router'); events.commit(store, tid, upto)
@@ -1292,7 +1300,7 @@ def own_replies(store, tid: int, since: str = None) -> list:
     return [x for x in rows if not ours(x)]
 
 
-def mail_row(store, x: dict, n: int = 3000) -> dict:
+def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     """One message that came in (a JOINED row), as the chat draws it - every chat alike, a coding task's too: who,
     channel, when, their own words, and `mid` with how many `files` rode on it, which the bubble draws under the words (the owner,
     2026-11-08: a screenshot and a voice note came in, and the chat showed only the words).
@@ -1766,6 +1774,10 @@ def turn_events(store, tid: int, upto: int, his: str = '', carried=()) -> str:
     return on_goal(store, tid, told)
 
 
+def latest_line(text: str) -> str:
+    return f'His latest line: {text}'
+
+
 def on_goal(store, tid: int, told: str) -> str:
     """WHAT A LATER TURN IS TOLD, HEADED WITH ITS TASK'S GOAL (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try
     to accomplish it and its updates along the way"): the goal as stored when the task was made (store.goal_of), a fact, once - then `told`,
@@ -1776,13 +1788,22 @@ def on_goal(store, tid: int, told: str) -> str:
     SAID AS WHAT IT IS, THE FIRST ASK, WITH HIS NEWEST LINE (adversary, 2026-12-11): "The task: draft three posts" over "post the mp4 now"
     read as still drafting. His newest line rides with it where `told` does not carry it (a press, a mail, a check-back woke the turn)."""
     from .store import goal_of
+    from .workflows import outcome_context
     from . import origin, workerstate
     t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
-    g = goal_of(t) if told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger' else ''
+    mine = told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger'
+    g = goal_of(t) if mine else ''
+    if mine and (criterion := outcome_context(store, t, told)):
+        told = f'{criterion}\n\n{told}'
+    # ...AND WHAT THE TASK HAS MADE, EVERY TURN (the blank-slate review, 2026-12-13): said only after a failure, an ordinary turn's agent said there
+    # was no mp4 with three in its folder. Once: a turn that carries it already is not told it again
+    made = m if mine and (m := made_line(tid)) and m not in told else ''
+    told = f'{told}\n\n{made}' if made else told
     # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
-    if not g or flat(g) in flat(told): return told
+    if not g: return told
     his = next((w for _, w in reversed(workerstate.his_lines(store, tid))), '')
-    late = f'\nHis latest line: {his}' if his and flat(his) != flat(g) and flat(his) not in flat(told) else ''
+    late = '\n' + latest_line(his) if his and flat(his) != flat(g) and flat(his) not in flat(told) else ''
+    if flat(g) in flat(told): return f'{told}{late}'
     return f'First asked: {g}{late}\n\n{told}'
 
 
@@ -2159,6 +2180,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # ...HEADED WITH THE TASK'S GOAL, ONCE (the owner, 2026-12-10; store.goal_line): what it was filed as, in the place its title and summary
     # stood - the mails, his lines and the presses below are the updates on it. His own words that ARE the goal are not his line again
     from .store import goal_line, goal_of
+    from .workflows import outcome_context
     goal, flat, mine = goal_line(task), lambda x: ' '.join(str(x or '').split()), []
     if goal and not stranger:
         mine = [x for c in said[:1] if c.get('ActorType') == USER_TYPE and not is_brief(c) and flat(line_said(c)['text']) == flat(goal_of(task))
@@ -2168,7 +2190,8 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # ...and a summary that is not the goal (a routine's brief, a meeting's prep) still stands where nothing else carries it
     more = summed and flat(task.get('Summary')) not in ('', flat(goal_of(task)))
     head = (ours(f"{with_files(goal, tf) if summed and not more else goal}\n" if goal else '') + f"{detail.get('ref') or tid} - "
-            + f"STATUS: {task.get('Status') or ''}\n" + (ours(f"SUMMARY: {with_files(task.get('Summary') or '', tf)}\n") if more else '') + ours(chk) + "\n"
+            + f"STATUS: {task.get('Status') or ''}\n" + (ours(f"SUMMARY: {with_files(task.get('Summary') or '', tf)}\n") if more else '')
+            + (ours(criterion + '\n') if not stranger and (criterion := outcome_context(store, task, task.get('Summary') if more else '')) else '') + ours(chk) + "\n"
             + (with_files('', tf).lstrip('\n') + '\n\n' if tf and not summed else '')
             + (f'{code}\n\n' if code else '')
             + (dock_snapshot(store) + '\n\n' if dock else '')
@@ -2185,19 +2208,35 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # and not the owner (audit 2026-09-02).
     # ...and what goes is COMPACTED, not lost (the owner, 2026-11-05: "some sort of compaction if the chats get too long"): the room for it is
     # kept back first, then the cut turns are read from what the task already holds (compacted_turns)
-    room_for = lambda: len(head) + len(lb) + len('\n\n'.join(turns)) + len(tail) + (COMPACT_CHARS if len(turns) < len(said) else 0)
+    # Automated turns can crowd the latest owner line out even of the compacted history.
+    owner_at = next((i for i in range(len(said) - 1, -1, -1)
+                     if said[i].get('ActorType') == USER_TYPE and said[i].get('Actor') == 'owner'), -1)
+    owner_note = ''
+    if not dock and not stranger and owner_at >= 0 and not (ask and owner_at == at):
+        owner_line = line(said[owner_at])
+        if flat(line_said(said[owner_at])['text']) != flat(goal_of(task)):
+            owner_note = '\n\n' + latest_line(_cut(owner_line, TURN_CHARS))
+    keep_owner = lambda: owner_note if owner_at < len(said) - len(turns) else ''
+    room_for = lambda: (len(head) + len(lb) + len('\n\n'.join(turns)) + len(tail) + len(keep_owner())
+                        + (COMPACT_CHARS if len(turns) < len(said) else 0))
     while len(turns) > 1 and room_for() > MAX_CONTEXT: turns.pop(0)
-    earlier = compacted_turns(said[len(mine):len(said) - len(turns)])
+    older = said[len(mine):len(said) - len(turns)]
+    latest = keep_owner()
+    if latest: del older[owner_at - len(mine)]
+    earlier = compacted_turns(older)
     # ...SAID ONCE (walk 9, 2026-11-23: a reply's ~700-character job rode as the lead and again as the conversation's last line): the words
     # that lead the prompt are not the conversation's last line again
     if ask and (back := len(rows) - 1 - at) < len(turns): del turns[len(turns) - 1 - back]
-    conv = (f'{lb}\n\n' if lb else '') + ("CONVERSATION\n" + (f'{earlier}\n\n' if earlier else '') + '\n\n'.join(turns) if earlier or turns else '') + tail
+    conv = (f'{lb}\n\n' if lb else '') + ("CONVERSATION\n" + (f'{earlier}\n\n' if earlier else '') + '\n\n'.join(turns) if earlier or turns else '') + latest + tail
     src, room = '\n\n'.join(sources), MAX_CONTEXT - len(head) - len(conv) - 20
     if stranger and sources: src, room = origin.SEED_LINE.format(path=origin.stranger_file(store, tid, sources)), MAX_CONTEXT
     if len(src) > room:
         cut = f'[older source material trimmed - its first {len(src) - room + 300:,} characters; {READ_WHOLE}]\n\n'
         src = (cut + src[-(room - 300):]) if room > 700 else ''
-    return system, late, head + (f"SOURCE MATERIAL\n{src}\n\n" if src else '') + conv
+    # ...what the task has made, in this turn's own words, never the frozen context a later turn carries (Codex's review, 2026-12-13: frozen,
+    # it said a removed file and a new one twice - each later turn is told it afresh, on_goal)
+    made = '' if outsider else made_line(tid)
+    return system, late, head + (f"{made}\n\n" if made else '') + (f"SOURCE MATERIAL\n{src}\n\n" if src else '') + conv
 
 
 def _ctx_came(store, tid: int) -> str:
@@ -3150,7 +3189,8 @@ class GeneralSession(Session):
             # ...AN AI THAT COULD NOT ANSWER NOW says so once, in plain words, with Try again - Taskuary starts no turn by itself (locked rule 3);
             # one that waits on his setup (its wall, its card's harness) says that and is kept in the start queue (queue_retry)
             down = '' if quiet else provider_down(cause)
-            if down and waits_for_setup(cause): queue_retry(self.store, self.task_id, cause, down, turn=SETUP_TURN); said = down.rstrip('.') + '.'
+            again = down and waits_for_setup(cause) and not queue_retry(self.store, self.task_id, cause, down, turn=SETUP_TURN)     # ...said once already
+            if down and waits_for_setup(cause): said = down.rstrip('.') + '.'
             else:
                 let_go_retry(self.store, self.task_id)
                 # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
@@ -3187,7 +3227,7 @@ class GeneralSession(Session):
                 from . import funnel
                 try:
                     kept, why = [x for x in self.trace if x.get('type') != 'error'], said if down else funnel.failure(said[:4000], self.task_id)['sentence']
-                    say_failure(self.store, self.task_id, kept, why, bool(down), drawn=not waits); e.filed = True       # ...said: a door behind it says nothing more
+                    say_failure(self.store, self.task_id, kept, why, bool(down), drawn=not (waits or again)); e.filed = True       # ...said: a door behind it says nothing more
                 except Exception as skipped: logger.warning(f'task {self.task_id}: the failed turn was not filed - {skipped}')
             turnend.cut(self.store, self.task_id, self.sid, 'api', said, failed=not stopped, wire=self.wire())
             logger.warning(f'assistant turn failed on task {self.task_id}: {cause}' + (f' (the harness said: {e})' if cause is not e else ''))

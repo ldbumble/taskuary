@@ -472,7 +472,7 @@ export const Ask = ({ f }) => {
       {f.label}
       {/* ...UNANSWERED, SAID ON ITS QUESTION'S LINE, never a row of its own (the card gallery's size check, 2026-12-12: while a pick was pressed the
           card read its answer back a beat later, and "No answer" stood as a row for that beat - the card grew 22 px and shrank again) */}
-      {!f.editable && !f.said && !f.value && choices.length > 0 && <Typography component="span" data-tq-ask-answer="" sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1, whiteSpace: "nowrap" }}>No answer</Typography>}</Typography>
+      {!f.editable && !f.said && !f.value && <Typography component="span" data-tq-ask-answer="" sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1, whiteSpace: "nowrap" }}>No answer</Typography>}</Typography>
     {/* ...THE AGENT'S LEAN UNDER ITS ONE QUESTION (C, Bold): what it found, what it would pick - quieter than the question */}
     {f.lean && <Typography data-tq-card-why="" data-tq-ask-lean="" sx={{ mt: -0.75, mb: 2, overflowWrap: "anywhere" }}>{f.lean}</Typography>}
     {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,
@@ -481,11 +481,8 @@ export const Ask = ({ f }) => {
       {choices.length > 0 && <Box data-tq-ask-kept="" aria-disabled="true"><Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice" disabled onPick={() => {}} /></Box>}
       {!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {own ? otherWords(q, f.value) : f.value}</Typography>}
-      {/* ...a question with no choices keeps the line its hint stood on: answered by his line, said so; passed by, said so - never a row gone */}
-      {!choices.length && (f.said || !f.value) && <Typography data-tq-ask-box-hint="" sx={BOX_HINT}>{f.said ? "Your answer is your message below" : "No answer"}</Typography>}
       {f.file && <AttachDoor on={false} />}</>
-      : <>{!choices.length && <Typography data-tq-ask-box-hint="" sx={BOX_HINT}>Type your answer in the message box below</Typography>}
-        {choices.length > 0 && <>
+      : <>{choices.length > 0 && <>
         <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
           onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
         {/* ...IN THE ONE BOX (AgentSummary.PromptBox; the owner, 2026-12-01: "This box should match the prompt box with voice note and attachments
@@ -496,9 +493,6 @@ export const Ask = ({ f }) => {
   </Box>;
 };
 const OTHER_PICK = "tq:own-words";
-// ...WHERE A QUESTION WITH NO CHOICES IS ANSWERED, SAID UNDER IT (docs/CARD-DESIGN.md rule 6; the owner, 2026-12-11: "free box vs constrained choices"):
-// a choice is a row to press, a question with none says the message box answers it - one quiet line, the same line once it is settled
-const BOX_HINT = { fontSize: 12.5, lineHeight: 1.5, color: DIM };
 // ...A QUESTION ANSWERED WITH A FILE (its `file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one):
 // the chat box's own paperclip a press away on the card - his file and his line are the answer - greyed in its place once it is settled
 const AttachDoor = ({ on }) => <Typography {...(on ? pressable(() => window.dispatchEvent(new Event(BOX_ATTACH))) : { "aria-disabled": "true" })} data-tq-ask-attach=""
@@ -564,11 +558,11 @@ function Field({ f, onView, stub = false, title = false }) {
     sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere", whiteSpace: "pre-wrap", ...(shut ? FOLDED : {}) }}>{f.value}</Typography>
     {f.note && <Typography variant="caption" sx={{ color: FAINT }}>{f.note}</Typography>}</Row>{folds(f.value) && <FoldPress open={open} set={setOpen} />}</>;
   // ...A POST'S VIDEO PLAYS WHERE ITS PICTURE WOULD STAND (the owner, 2026-11-26): the same field, a player in the same box
-  if (f.type === "picture" && (f.file?.preview === "video" || /\.(mp4|m4v|webm|mov)$/i.test(String(f.value || "")))) return <Box component="video" controls preload="metadata"
+  if (f.type === "picture" && (f.file?.preview === "video" || /\.(mp4|m4v|webm|mov)$/i.test(String(f.value || "")))) return <Box component="video" controls preload="none"
     data-tq-act-video={f.value} src={attUrl(f.file)} aria-label={f.alt || f.file?.name || "The post's video"}
     sx={{ ...CARD_MEDIA, background: "var(--tq-media-bg, #000)" }} />;
   if (f.type === "picture") return <>
-    <Box component="img" data-tq-act-image={f.value} src={attUrl(f.file)} alt={f.alt || f.file?.name || ""} onClick={onView ? () => onView(f.file) : undefined}
+    <Box component="img" loading="lazy" decoding="async" data-tq-act-image={f.value} src={attUrl(f.file)} alt={f.alt || f.file?.name || ""} onClick={onView ? () => onView(f.file) : undefined}
       sx={{ ...CARD_MEDIA, cursor: onView ? "zoom-in" : "default" }} />
     {f.note && <Typography data-tq-act-image-manual="" sx={{ pt: 0.5, fontSize: 11.5, color: FAINT }}>{f.note}</Typography>}</>;
   if (f.type === "fold") return <Typography {...pressable(f.onToggle)} data-tq-show-command="" aria-expanded={!!f.open} sx={{ ...FOCUS_RING, display: "inline-block", fontSize: 11.5,

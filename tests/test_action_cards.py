@@ -192,6 +192,18 @@ class OnePress(unittest.TestCase):
         self.assertFalse(out['ok']); self.assertEqual(net.posted(), [])
         self.assertEqual(server.store.get_review(rv['ReviewId'])['Status'], 'pending')
 
+    def test_a_default_taskuary_filled_is_named_in_the_cards_answer(self):
+        """docs/design/loop-truth.md item 7: the connection's default filled a choice the agent left out, and its call's answer said nothing
+        of it. The answer names each field filled, by the card's own label and value - the card itself is unchanged."""
+        from taskuary import agenttools
+        server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'ConfigJson': json.dumps({'member_name': 'Alex Doyle', 'default_visibility': 'CONNECTIONS'})}, 'linkedin')
+        rv = self.propose(text='Northwind is at the spring hiring fair on Friday.', visibility='')
+        said = json.loads(agenttools.came(server.store, [rv['ReviewId']]))['not_done']
+        self.assertIn("filled from the connection's defaults: Who sees it: Connections only (CONNECTIONS); When: Post now (now)", said)
+        self.assertNotIn('defaults', rv['Reason'], 'said to its agent - the card already draws the field as it stands')
+        rv2 = self.propose(text='Northwind is hiring.', visibility='PUBLIC', publish='now')
+        self.assertNotIn('changed', json.loads(agenttools.came(server.store, [rv2['ReviewId']]))['not_done'], 'what the agent named is no change')
+
     def test_a_choice_the_card_does_not_have_is_refused_when_proposed(self):
         r = c.post('/api/agent/propose', headers=agent(self.tid), json={'task_id': self.tid, 'action': 'run_tool', 'type': 'linkedin_post',
                                                                          'connector_id': self.card['ConnectorId'], 'text': 'Hi', 'visibility': 'EVERYONE'})
@@ -337,6 +349,22 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'handed')
         self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED['writing'], woken[0])
         self.assertEqual(sitepost.sweep(self.s), [], 'once')
+
+    def test_a_restart_after_its_post_was_pressed_is_never_leave_to_post_it_again(self):
+        """The owner's written OK, 2026-12-13: "press post should say posting and then check if it went then status should be posted". A restart
+        after its Post was pressed handed it on as a post to put up - a second Post of words that may have gone. It stays one whose Post ran:
+        posting while its agent looks, covering no second Post, and not confirmed once that turn is over; one the restart caught unconfirmed,
+        its turn gone with the process, reads not confirmed at once. Never posted on no proof."""
+        from taskuary import browsergate, cardqueue, general, sitepost
+        self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {'sent': True}}), 'owner', post='posting')
+        with mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: 'told'):
+            self.assertEqual(sitepost.sweep(self.s), [self.rid])
+        r = self.s.get_review(self.rid)
+        self.assertEqual(cardqueue.post_state(r), cardqueue.UNCONFIRMED)
+        self.assertEqual(browsergate._card_out(self.s, self.tid, 'https://www.reddit.com/submit'), (None, None), 'its press covers no second Post')
+        sitepost.sweep(self.s)                                  # ...and the next restart, its agent's turn gone with it
+        r = self.s.get_review(self.rid)
+        self.assertEqual((cardqueue.post_state(r), r['Status'], cardqueue.posted(r)), (cardqueue.NOT_SEEN, 'approved', {}))
 
     def test_a_restart_while_a_post_waits_on_his_sign_in_moves_it_on_and_closes_the_sign_in(self):
         """The code judge, 2026-12-02: the sweep skipped a post waiting on his sign-in - after a restart its browser was gone under the step, the

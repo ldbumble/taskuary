@@ -75,7 +75,7 @@ def run(store, cid=None, models=None, say=print) -> list:
             llm._NO_EFFORT.clear(); llm._FORMAT_FROM.clear()
             out, use, secs, walk = _metered(call)
             ok = not isinstance(out, Exception)
-            fmt = next((('json_schema', 'json_object', 'prompt only')[i] for (_u, mm), i in llm._FORMAT_FROM.items() if mm == m), '')
+            fmt = next((('json_schema', 'json_object', 'prompt only')[i] for (_u, mm, _w), i in llm._FORMAT_FROM.items() if mm == m), '')
             ran = use.get('model') or ''         # the gateway's fallback answers on another model than the one asked: say which
             wire = ', '.join(x for x in (f'ANSWERED BY {ran}' if ran and ran != m else '', f'format {fmt}' if fmt else '',
                                          'effort refused' if any(k[2] == m for k in llm._NO_EFFORT) else '',

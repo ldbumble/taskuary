@@ -407,6 +407,54 @@ HELD_LINE = "You have not trusted {who} yet: nothing runs on this until you do."
 UNVERIFIED_LINE = "The mail server could not verify that {who} sent this, so no agent works on it until you vouch for it."
 # ...and where an agent already worked the thread they wrote on: it is handed nothing more until he says so
 JOINED_LINE = "You have not trusted {who} yet, so the agent hears nothing more from this thread until you do."
+# ...AND WHAT IT RISKS, SAID BESIDE IT FROM WHAT IS STORED (the owner, 2026-12-13: a first-time contributor's two-file pull request read exactly
+# like a message trying to steer the agent - "Explain the risk of the input when you hold it. Of course."): triage's own reading of each held
+# line on its way in (message.Danger; its verdict's danger_read), never asked again - flagged, read and found nothing, or never read - and the
+# plain facts that size it: whether they wrote before, and what the words would hand an agent (a pull request's files, an attachment, a link).
+# The flag grants nothing: Trust stays his press
+FLAGGED = {'agent': 'Flagged when it came in as trying to steer the agent: {says}.', 'owner': 'Flagged when it came in as a scam aimed at you: {says}.'}
+CHECKED = 'Checked when it came in: nothing in it tries to steer the agent.'
+UNCHECKED = 'Not checked for tricks when it came in.'
+_LINK = re.compile(r'https?://[^\s<>()"\']+')
+def _n(k: int, one: str) -> str: return f"{'a' if k == 1 and one[0] not in 'aeiou' else 'an' if k == 1 else k} {one}{'s' if k != 1 else ''}"
+def _named(names: list) -> str: return ', '.join(names[:3]) + (f' and {len(names) - 3} more' if len(names) > 3 else '')
+def _read(v) -> bool:
+    try: return (json.loads(v or 'null') or {}).get('danger_read') is True
+    except (TypeError, ValueError, AttributeError): return False
+def risk(store, mids, m: dict = None) -> str:
+    "What the held lines `mids` risk, from stored facts only: triage's reading of them, then whether their sender `m` wrote before and what they carry."
+    ids = sorted({int(i) for i in mids or ()})
+    if not ids: return ''
+    # ...the held lines and their files read once for all of them - a long held thread is one question, never one a line
+    rows = store._rows(f"SELECT * FROM message WHERE MessageId IN ({','.join('?' * len(ids))}) ORDER BY MessageId", tuple(ids))
+    if not rows: return ''
+    held = {}
+    for a in store._rows(f"SELECT * FROM attachment WHERE MessageId IN ({','.join('?' * len(ids))}) ORDER BY AttachmentId", tuple(ids)):
+        held.setdefault(a['MessageId'], []).append(a)
+    flag = next((r for r in rows if ' '.join(str(r.get('Danger') or '').split())), None)
+    read = {v['MessageId'] for v in store._rows(f"SELECT MessageId, VerdictJson FROM route WHERE MessageId IN ({','.join('?' * len(rows))}) "
+                                                "AND VerdictJson LIKE '%danger_read%'", tuple(r['MessageId'] for r in rows)) if _read(v['VerdictJson'])}
+    said = (FLAGGED['owner' if flag.get('DangerAim') == 'owner' else 'agent'].format(says=' '.join(str(flag['Danger']).split()).rstrip('.')) if flag
+            else CHECKED if all(r['MessageId'] in read for r in rows) else UNCHECKED)
+    m, first = m or rows[0], min(r['MessageId'] for r in rows)
+    addr = str(m.get('FromEmail') or '').strip().lower()
+    before = (store._one('SELECT COUNT(*) n FROM message WHERE lower(FromEmail)=? AND MessageId<?', (addr, first)) or {}).get('n', 0) if addr else None
+    who = '' if before is None else 'Their first message to you' if not before else 'They wrote once before' if before == 1 else f'They wrote {before} times before'
+    files, atts, links = [], [], set()
+    for r in rows:
+        try: meta = json.loads(r.get('MailMetaJson') or '{}') or {}
+        except (TypeError, ValueError): meta = {}
+        files += [f for f in meta.get('pr_files') or () if f not in files]
+        atts += [str(a.get('Name') or 'a file') for a in held.get(r['MessageId'], ()) if not a.get('Inline')]
+        links |= set(_LINK.findall(str(r.get('OwnText') or r.get('BodyText') or ''))) | {str(x[-1]) for x in meta.get('links') or () if x}
+    has = [*([f"changes {_n(len(files), 'file')} ({_named(files)})"] if files else []),
+           *([f"has {_n(len(atts), 'attachment')} ({_named(atts)})"] if atts else []), *([f"has {_n(len(links), 'link')}"] if links else [])]
+    it = ', '.join(has[:-1]) + (' and ' if len(has) > 1 else '') + (has[-1] if has else '')
+    facts = (f'{who}; it {it}.' if who and it else f'{who}.' if who else f'It {it}.' if it else '')
+    return ' '.join(x for x in (said, facts) if x)
+def held_said(line: str, who: str, risk_: str) -> str:
+    "THE ONE WAY A HOLD IS SAID - its trust sentence for `who`, then what it risks - wherever it is said: the task, the rail, the phone."
+    return ' '.join(x for x in (line.format(who=who), risk_) if x)
 # ...and what the press does past this task, said under it: a trust is kept, and Settings is where it is taken back
 TRUST_AFTER = "Trusting them also lets their next messages start an agent by themselves - take it back any time in Settings, under Agent permissions."
 def hold(store, tid) -> dict | None:
@@ -417,12 +465,15 @@ def hold(store, tid) -> dict | None:
 # from any process. The cold rail after a restart judged every open task's senders afresh, ~4 s of its first pile (2026-11-24)
 # ...and the rules it was judged BY: a stored hold outlives an update, so a change to who counts as trusted (the mail-proof rule, 2026-11-24)
 # moves this and every task is judged again on its next read
-RULES = 7
+RULES = 8
 _SIG = """SELECT t.Status, t.TrustedThrough, t.JoinedLate, t.OriginBase, t.Tags, (SELECT COUNT(*) FROM message WHERE TaskId=t.TaskId) n,
     (SELECT MAX(MessageId) FROM message WHERE TaskId=t.TaskId) m, (SELECT Gen FROM change_gen WHERE Tbl='trust') g,
+    (SELECT json_array(MAX(r.RouteId), SUM(length(IFNULL(x.Danger, '')) + length(IFNULL(x.MailMetaJson, ''))), (SELECT COUNT(*) FROM attachment a
+     JOIN message y ON y.MessageId=a.MessageId WHERE y.TaskId=t.TaskId)) FROM message x LEFT JOIN route r ON r.MessageId=x.MessageId WHERE x.TaskId=t.TaskId) rk,
     h.Sig, h.HoldJson FROM task t LEFT JOIN origin_hold h ON h.TaskId=t.TaskId WHERE t.TaskId=?"""
 def _sig_own(sig: str) -> list: return (lambda x: x[:6] + x[7:])(json.loads(sig))       # ...its signature but the trust generation
-def _sig(store, r) -> str: return json.dumps([RULES, r['n'], r['m'], r['TrustedThrough'], r['JoinedLate'], r['OriginBase'], store.held_gen(r['g']), senders.start_held(r)])
+# ...and what its risk was read from (risk): the line's verdicts, its Danger, what was read of it since (MailMetaJson) and its attachments
+def _sig(store, r) -> str: return json.dumps([RULES, r['n'], r['m'], r['TrustedThrough'], r['JoinedLate'], r['OriginBase'], store.held_gen(r['g']), senders.start_held(r), r['rk']])
 def _judged(store, tid, closed: bool = False) -> dict | None:
     """{hold, own (his_own, read only where a hold stands), quiet} for an open task - and a closed one where `closed` - from origin_hold while
     it is current, else judged (_hold_of); kept only by the write that moved it (judge), never by a read. No rule reads a task's status, so a
@@ -506,9 +557,10 @@ def _hold(store, tid: int, t: dict, msgs=None) -> dict | None:
     named = f'{who} ({addr})' if '@' in addr and addr.lower() not in who.lower() else who
     from .categories import automated
     unverified = getattr(said.get(m.get('MessageId')), 'unverified', False) or (automated(m) and senders.auth(m) != 'pass')     # ...a machine's mail is known only by the server's word
-    line = UNVERIFIED_LINE if unverified else HELD_LINE
-    return {'line': line.format(who=named), 'person': offer['person'], 'org': offer.get('org'), 'who': who, 'mids': mids,
-            'after': TRUST_AFTER}
+    r = risk(store, mids, m)
+    # ...said whole once here, and once for a thread an agent already worked (JOINED_LINE): every surface shows one of these two, never its own
+    return {'line': held_said(UNVERIFIED_LINE if unverified else HELD_LINE, named, r), 'joined': held_said(JOINED_LINE, who, r), 'risk': r,
+            'person': offer['person'], 'org': offer.get('org'), 'who': who, 'mids': mids, 'after': TRUST_AFTER}
 
 
 # HIS OWN WORDS ON HIS OWN TASK ARE NEVER HELD BEHIND A SENDER'S TRUST (design round 4, H4: "Push it now" on his own code task waited on "Trust

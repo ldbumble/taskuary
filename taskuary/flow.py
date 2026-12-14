@@ -923,7 +923,8 @@ def repair(store, cfg: dict, run: dict, llm, sid=None) -> dict:
     if not step: return {'error': 'The step that failed is no longer in this workflow.'}
     if bad.get('app'): return app_said(bad['app'])        # the app broke, not the steps: no model, the place that mends it
     if not llm: return dict(compose.NO_AI)
-    user = {'goal': goal_of(cfg), 'flow': steps, 'failed_step': step, 'error': bad.get('error'),
+    user = {'goal': goal_of(cfg), 'done_when': cfg.get('done_when') or '',
+            'ask_first': cfg.get('ask_first') or cfg.get('approvals') or '', 'flow': steps, 'failed_step': step, 'error': bad.get('error'),
             'earlier_steps': [{'id': r.get('id'), 'label': r.get('label'), 'status': r.get('status'), 'head': r.get('head'), 'rows': r.get('rows')}
                               for r in recs if r is not bad and r.get('id') != bad.get('id')],
             'inputs': cfg.get('inputs') or {}, 'catalog': compose.catalog(store),
@@ -938,12 +939,17 @@ def repair(store, cfg: dict, run: dict, llm, sid=None) -> dict:
         ok, why = validate(store, new)
         if not ok: return {'error': f'The repair it wrote does not hold together: {why}. Try again, or fix the step by hand.'}
         said_ = str(out.get('why') or out.get('explain') or '')[:600]
+        if new == steps: return {'error': 'The proposed repair left the workflow unchanged.'}
+        # Resume reuses completed outputs by id and starts at the failed index.
+        i = steps.index(step)
+        resumable = new[:i] == steps[:i] and len(new) > i and new[i]['id'] == step['id'] and new[i] != step
+        local = resumable and new[i + 1:] == steps[i + 1:]
         d, widens = diff(steps, new), sorted(targets(new) - targets(steps))
         # the model's word on size counts only toward caution: one it calls small that changes what a step is or reaches is large
         same = out.get('same_goal') is True
         size = 'small' if str(out.get('size') or '').lower() == 'small' and size_of(d) == 'small' else 'large'
         return {'flow': new, 'why': said_, 'explain': said_, 'same_goal': same, 'size': size, 'diff': d, 'widens': widens,
-                'auto_ok': same and size == 'small' and not widens, 'looked_at': looked}
+                'auto_ok': local and same and size == 'small' and not widens, 'looked_at': looked}
     return compose._rounds(store, llm, REPAIR_SYSTEM, user, compose.MAX_PEEKS, finish, garbled=REPAIR_GARBLED)
 
 
@@ -997,7 +1003,8 @@ def _repair_now(store, src, cfg, tid, rid, stop, recs, llm, repairs):
     from . import proposals
     reason = ('it would change the goal' if not out['same_goal']
               else f"it would reach somewhere new ({', '.join(x.split(':', 1)[1] for x in out['widens'])[:200]})" if out['widens']
-              else 'the change is large' if out['size'] != 'small' else 'repairs wait on you for this workflow')
+              else 'the change is large' if out['size'] != 'small'
+              else 'it changes other steps too' if not out['auto_ok'] else 'repairs wait on you for this workflow')
     p = proposals.queue(store, tid, {'action': 'repair_workflow', 'source_id': sid, 'flow': out['flow'], 'why': f"{out['why']} (Asking first: {reason}.)",
                                      'changes': diff_text(out['diff']), 'was': steps_of(cfg), 'flow_run': {'source_id': sid, 'run_id': rid, 'step': bad.get('id')}}, 'workflow')
     return 'proposed' if p else False

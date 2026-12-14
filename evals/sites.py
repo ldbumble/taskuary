@@ -142,7 +142,8 @@ class H(BaseHTTPRequestHandler):
                 log(site=s, method='POST', path=path, event='signin', form=seen)
                 return self.go('/register' if s == 'portal' else '/home', f'sid-{s}=ok')
             log(site=s, method='POST', path=path, event='signin refused', form=seen)
-            return self.send(200, page(s, 'Sign in', '<p>Wrong user name or password.</p>'))
+            return self.send(200, page(s, 'Sign in', '<p>Wrong user name or password.</p>' +
+                                      form('/login', [('user', 'Username'), ('pw', 'Password')], 'Sign in')))
         if s == 'portal' and path == '/register' and self.ok('portal'):
             STATE['forms'].append(f); log(site=s, method='POST', path=path, event='submitted', form=seen)
             return self.send(200, page('Vendor Portal', 'Registration received', f'<p>Thank you. Registration for {html.escape(f.get("legal_name", ""))} is received, reference PR-5521.</p>'))

@@ -69,7 +69,8 @@ test("drawn by the one review card: every question on it, a pick per choice, no 
   assert.deepEqual([...html.matchAll(/data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Home, Menu, Contact", "One page", "Warm", "Plain"]);
   assert.doesNotMatch(html, /data-tq-ask-line=|<input|<textarea/, "no answer line: his answer is his line in the chat");
   assert.doesNotMatch(html, /data-tq-press="approve"/, "a question with no choices on it: the box answers the card, no Send of its own");
-  assert.match(html, /answer in the message box below/);
+  // ...and never tells him where to type (the owner, 2026-12-14: "Any question should not say fill out box no?"): the chat's box is the answer's place
+  assert.doesNotMatch(html, /data-tq-ask-box-hint|message box|box below/, "no line telling him to fill out a box");
   assert.match(html, /data-tq-press="reject"[^>]*>Dismiss</, "his no, as on every action card");
   assert.doesNotMatch(html, /&quot;action&quot;|data-tq-draft-box=""(?![^>]*display:none)/, "its JSON is never a box of words");
   const free = waiting(rv({ DraftText: JSON.stringify({ action: "questions", questions: [{ question: "Which vendors go in the summary?" }] }) }));
@@ -235,4 +236,21 @@ test("a settled question with no answer says so inside its question's line, neve
   const { settled } = await page(), html = settled(pressed);
   const q = [...html.matchAll(/<div[^>]*data-tq-ask-question=""[^>]*>[\s\S]*?<\/div>/g)].map((m) => m[0]);
   assert.ok(q.some((d) => /data-tq-ask-answer=""[^>]*>No answer</.test(d)), "No answer on the question's line");
+});
+
+// ...A QUESTION WITH NO CHOICES IS THE SAME CARD WAITING AND ANSWERED (the owner, 2026-12-14: "Any question should not say fill out box no? you can
+// just answer in the current message the agent box"; cards never change size): no hint line while it waits, none once his line answered it - the
+// chip says "✓ Answered" - and passed by, its "No answer" on the question's own line, never a row that appears
+test("a question with no choices: no hint to fill out a box, and no line appears or vanishes once it is settled", async () => {
+  const { waiting } = await page();
+  const free = { DraftText: JSON.stringify({ action: "questions", questions: [{ question: "Who should the weekly vendor summary go to?" }] }) };
+  const rows = (html) => (html.match(/data-tq-ask=[\s\S]*?(?=<div class="tq-tk-bar|data-tq-press=)/)?.[0].match(/<(p|div)[^>]*data-tq-ask-[a-z-]+=/g) || []).map((m) => m.match(/data-tq-ask-[a-z-]+/)[0]);
+  const wait = waiting(rv(free));
+  assert.doesNotMatch(wait, /Type your answer|message box|data-tq-ask-box-hint/);
+  const said = waiting(rv({ ...free, Status: "approved", FinalText: JSON.stringify({ action: "questions", result: { by_line: true, answers: [{ answer: "Erin and Gail" }] } }) }));
+  assert.doesNotMatch(said, /Your answer is your message below|data-tq-ask-box-hint/, "answered by his line: the chip says so, no line under it");
+  assert.deepEqual(rows(said), rows(wait), "the same rows waiting and answered");
+  const passed = waiting(rv({ ...free, Status: "rejected" }));
+  assert.deepEqual(rows(passed), rows(wait), "passed by: the same rows");
+  assert.match(passed, /data-tq-ask-question=""[^>]*>[^<]*(<style[^>]*>[^<]*<\/style>)?<span[^>]*data-tq-ask-answer=""[^>]*>No answer<\/span><\/div>/, "its No answer on the question's line");
 });

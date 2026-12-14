@@ -115,3 +115,23 @@ test("a post shows as its network will: its picture across the whole preview, an
   assert.equal(went.querySelectorAll(".tq-tk-result").length, 1);
   assert.match(went.querySelector(".tq-tk-result").textContent, /Posted/);
 });
+
+// POSTING, THEN POSTED ONLY ONCE THE SITE SHOWS IT (the owner's written OK, 2026-12-13: "press post should say posting and then check if it went then
+// status should be posted"): the pressed button reads Posting… while its Post runs or ran unseen; a turn that ended with nothing seen reads Not
+// confirmed where its result stands, its one press Check
+test("a post through the browser reads Posting… on its pressed button, then Not confirmed with Check - never Posted before the site shows it", async () => {
+  const k = await P, X = { action: "run_tool", type: "x_post", text: "Invoices in one place - live Monday." };
+  const via = (post, words) => action(41, X, { Status: "approved", DecidedAt: "2026-12-12 10:44:00", FinalText: JSON.stringify({ ...X, result: {} }), Post: post,
+    view: { state: post === "not_seen" ? "done" : "handed", mark: post === "not_seen" ? "approved" : "handed", words, post } });
+  for (const post of ["posting", "unconfirmed"]) {
+    const d = dom(k.act(via(post, "Posting - its Post ran; not yet seen on the site.")));
+    assert.ok(bar(d).hasAttribute("data-tq-after-working"), `${post}: the pressed button works`);
+    assert.equal(bar(d).querySelector(".tq-tk-result")?.textContent.trim(), "Posting…", post);
+    assert.ok(!stubOf(d).querySelector("[data-tq-stamp]"), `${post}: no stamp - nothing is posted yet`);
+    assert.equal(live(d).length, 0, `${post}: nothing to press while it runs`);
+  }
+  const d = dom(k.act(via("not_seen", "Not confirmed - its Post ran, but the post was not seen on the site. Check has the agent look; nothing is posted again.")));
+  assert.equal(stubOf(d).querySelector("[data-tq-stamp]")?.textContent, "Not confirmed");
+  assert.deepEqual(live(d).map((b) => b.textContent), ["Check"], "its one press is Check");
+  assert.ok(!/Posted/.test(d.body.textContent), "never posted on no proof");
+});

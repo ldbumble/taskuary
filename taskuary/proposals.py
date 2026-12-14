@@ -194,8 +194,15 @@ def post_of(a: dict) -> dict:
     keep = {k: a[k] for k in ('subreddit', 'title', 'why', 'alt') if str(a.get(k) or '').strip() and (k in ('why', 'alt') or field(action_for(t), k))}
     # ...`media` is its one name; `picture`, `image` and a file in `attach` are read as it, said nowhere
     m = next((a[k] for k in ('media', 'picture', 'image') if str(a.get(k) or '').strip()), None) or (a['attach'][0] if isinstance(a.get('attach'), list) and a['attach'] else None)
-    return {'action': 'run_tool', 'type': t, 'text': text, **keep, **({'image': str(m)} if m else {}),
+    # ...A FILE IT CANNOT CARRY IS NEVER LEFT BEHIND UNSAID (docs/design/loop-truth.md, item 7): a post carries one picture or video
+    if (more := [str(x) for x in (a.get('attach') if isinstance(a.get('attach'), list) else [a.get('attach')] if a.get('attach') else []) if str(x).strip() and str(x) != str(m)]):
+        raise ValueError(f"a {POSTS.get(t, t)} post carries one picture or video ({m}), so {', '.join(more)} would not go "
+                         f"- no card was raised; give one file as `media`, or a post each")
+    # ...and what else it was given rides on to the card's raise, which leaves off what the card does not draw and says so (shown_only)
+    rest = {k: v for k, v in a.items() if k not in POST_READ and k not in SHOWN_BESIDE and not str(k).startswith('_')} if action_for(t) else {}
+    return {**rest, 'action': 'run_tool', 'type': t, 'text': text, **keep, **({'image': str(m)} if m else {}),
             **({'link': link} if link and own else {})}
+POST_READ = ('kind', 'network', 'text', 'link', 'subreddit', 'title', 'why', 'alt', 'media', 'picture', 'image', 'attach')
 # A POST ON A NETWORK NOT CONNECTED IS STILL ITS CARD, AND ITS PRESS HANDS IT TO THE AGENT FOR THE SITE (the owner, 2026-11-22: "card first,
 # sign-in at the press"): the agent went to LinkedIn's sign-in before writing a word, then gave the posts back as prose. The card stands with
 # the words and picture; Post via the browser saves them as he left them, once (decide_review takes one press), and hands them to its agent.
@@ -603,9 +610,17 @@ def unshown(p: dict) -> str:
 # ...AND AN AGENT'S EXTRA FIELD IS LEFT OFF ITS CARD, NEVER A REFUSAL (the owner's design, 2026-11-25: "harmless extra fields are ignored" - a
 # post raised with its `hashtags` beside its words was refused whole, and came back to him as prose): what the card does not draw
 # is dropped where the card is raised (queue), so it is neither shown nor run - a stored one is still refused at the press (validate)
-def shown_only(p: dict) -> dict:
-    hid = set(_hidden(p)[1])
-    return {k: v for k, v in p.items() if k not in hid} if hid else p
+# ...SAID, NEVER SILENT (docs/design/loop-truth.md, item 7): the field's name goes on the card's facts, never its value; and a recipient or a
+# file it would carry that the card cannot show is no extra - the proposal is refused with the fix, never a card that went without it
+MATERIAL = ('to', 'cc', 'bcc', 'recipients', 'recipient', 'attachments', 'attachment', 'attach', 'files', 'file')
+def shown_only(p: dict, changed: list | None = None) -> dict:
+    "`p` with the fields its card does not draw left off - each named into `changed`. ValueError where one is a recipient or a file it carries."
+    if not (hid := _hidden(p)[1]): return p
+    if lost := [k for k in hid if k in MATERIAL]:
+        raise ValueError(f"{p['type']}'s card shows only {', '.join(_hidden(p)[0])} - it has no place for {', '.join(f'`{k}`' for k in lost)}, so "
+                         f"no card was raised; carry it on a card that shows it (an email for a recipient or a file), or propose this without it")
+    if changed is not None: changed.append(f"Left off the card, which has no field for it, so it does not run: {', '.join(f'`{k}`' for k in hid)}")
+    return {k: v for k, v in p.items() if k not in set(hid)}
 
 
 CHANGED = 'This card changed after it was shown to you - nothing ran. It is shown again as it stands now; read it and press again.'
@@ -628,7 +643,8 @@ def unlike_shown(rv: dict, shown, verb: str, store=None) -> dict | None:
     else:
         try: env = json.loads(rv.get('Deliver') or '{}') or {}
         except (TypeError, ValueError): env = {}
-        same = not unlike_drawn(env, shown)
+        same = not unlike_drawn(env, shown) and (
+            'answers' not in shown or shown['answers'] == (rv.get('AnswersMid') or rv.get('MessageId')))
         # ...and the From its card drew (outbound.shown_from - read off its task's profile, never kept on a reply's envelope): a task moved to
         # another profile since leaves from another mailbox, which is not the card he read
         if same and store is not None and 'from' in shown:
@@ -782,9 +798,10 @@ def tool_words(store, p: dict) -> str:
     if t in SQL and (k := statement(q)) and k not in READS: verb, what = clause(q), f'on {where}' if where else ''
     elif t == 'mcp' and str(p.get('tool') or '').strip(): verb, what = '', ' '.join(re.sub(r'[_\-.]+', ' ', str(p['tool'])).split())   # ...an MCP call is its tool
     else: what = where or (f'a {kq}' if q else op or t.replace('_', ' '))
-    try: c = reports._connector(store, reports.card_of(t), p.get('connector_id'))
+    try: c = reports._connector(store, reports.card_of(t), p.get('connector_id')) if not isinstance(p.get('connect'), dict) else None
     except (TypeError, ValueError): c = None
-    on = (c or {}).get('Name') or ''
+    from .docsync import at_words, where_of
+    on = (c or {}).get('Name') or at_words(where_of(reports.card_of(t), p.get('connect') or {}))
     return ' '.join(x for x in (verb, what, f'on {on}' if on else '') if x)
 
 
@@ -794,6 +811,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     from . import card, cardqueue, trackers
     # ...its `then`, the agent's own step after the press, is the card's record (card.then_of) - never part of what is run or compared
     then, p = card.then_of(p), {k: v for k, v in p.items() if k != 'then'}
+    changed = []          # ...WHAT TASKUARY CHANGED OF WHAT IT WAS GIVEN, said on the card and in the call's answer (card.fact)
     # ...A SKILL IT CARRIES is read again from what it holds (skillshare.again) - only on a card whose press saves it, never from work a
     # stranger started (what their mail said may be what wrote it)
     skill_why = ''
@@ -821,7 +839,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # ...and an agent's says WHAT to run, never WHERE (reports.query_only, as tools/run): its connection by number, never a host, a
     # credential or a program of its own - which the owner's Approve ran, the body winning over the card (resolve_cfg). A workflow's
     # write is the owner's own saved step and keeps what he saved
-    several = ''
+    several = lost = ''
     if p.get('action') == 'run_tool':      # ...a card holds its call as its executor takes it (code once, under its field; an object as one) - or is never shown
         from .reports import as_taken
         try: p = as_taken(p, must=True)
@@ -830,9 +848,11 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         from .connectorcatalog import action_for, keyed
         from .reports import REGISTRY, query_only, tool_card
         p = keyed(action_for(p.get('type')), p)          # ...a field by the name its agent was told (`media`) is the card's own (`image`)
-        p = shown_only({**query_only(p), **({'connector_id': p['connector_id']} if str(p.get('connector_id') or '').strip() else {})})
+        try: p = shown_only({**query_only(p), **({'connector_id': p['connector_id']} if str(p.get('connector_id') or '').strip() else {})}, changed)
+        except ValueError as e: lost = str(e)
         # ...on THE card it will run on, pinned now (reports.tool_card): the press ran the first card of its type, under a card naming it
-        if p.get('type') in REGISTRY and not p.get('connector_id'):
+        # ...one raised for a place no card points at yet (its `connect`: server.tool_run) runs on the card that will, once it does (_run)
+        if p.get('type') in REGISTRY and not p.get('connector_id') and not isinstance(p.get('connect'), dict):
             try: p = {**p, **({'connector_id': c['ConnectorId']} if (c := tool_card(store, p['type'], tid=task_id if actor == 'agent' else None)) else {})}
             except ValueError as e: several = str(e)
     # ...a run's ask to change its own routine is the card a run's own repair is (workflows.change_of): one card, one save
@@ -844,6 +864,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     ok, why = validate(store, p) if not routine else (False, routine)
     if skill_why: ok, why = False, skill_why
     if ok and several: ok, why = False, several
+    if lost: ok, why = False, lost            # ...before what validate says of the same field: the fix, not "would run unseen"
     # ...and on an account of another profile it is the move card that goes up, never that account's own (workstreams.may_use, the one wall)
     if ok and actor == 'agent' and p.get('action') == 'run_tool' and str(p.get('connector_id') or '').isdigit():
         from . import workstreams
@@ -870,7 +891,9 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         if p.get('image') and task_id and (f := outputs.take(store, int(task_id), p['image'])): p = {**p, 'image': outputs.rel(int(task_id), f)}
         # ...and a video in another format is made the MP4 its network takes (linkedin.as_mp4): the card carries that one
         if p.get('image') and task_id and (f := outputs.named(int(task_id), p['image'])) and linkedin.is_video(f) and not linkedin.is_mp4(f):
-            try: p = {**p, 'image': outputs.rel(int(task_id), linkedin.as_mp4(f))}
+            try:
+                p = {**p, 'image': outputs.rel(int(task_id), linkedin.as_mp4(f))}
+                changed.append(f"{f.name} made the MP4 {p.get('network') or 'its network'} takes: the card carries {p['image']} (in this task's files; {f.name} kept as it was)")
             except RuntimeError as e: ok, why = False, f"{video_why(p, f) or f.name + ' is no MP4'}, and it could not be made one ({e})"
         if ok and (why := picture_why(task_id, p)): ok = False
         elif ok and p.get('image') and (seen := picture_print(task_id, p)): p = {**p, PINNED: seen}
@@ -881,7 +904,9 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             c = store.get_connector(int(p['connector_id'])) if str(p.get('connector_id') or '').isdigit() else store.get_connector_by_type(act['card'])
             try: conf = json.loads((c or {}).get('ConfigJson') or '{}')
             except ValueError: conf = {}
-            p = cat.with_defaults(p, conf)
+            was, p = p, cat.with_defaults(p, conf)
+            if filled := [f"{fl.get('label') or fl['key']}: {cat.label_of(fl, p[fl['key']])}" for fl in act['fields'] if fl['key'] in p and was.get(fl['key']) in (None, '')]:
+                changed.append(f"Not given, so filled from the connection's defaults: {'; '.join(filled)}")
             if bad := next((f for f in act['fields'] if f['key'] in p and not cat.choice_ok(f, p[f['key']])), None):
                 ok, why = False, f"{bad['key']} must be one of: {', '.join(str(c['value']) for c in bad['choices'])}"
             # ...AND A CARD WITH NOTHING IN IT IS NEVER SHOWN (walk 28, J1: a read reached for a bill and stood as "bill for  -  on
@@ -917,7 +942,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         cfg, miss = ({}, "a script from a task a stranger started is not offered as a routine") if origin.of_task(store, task_id)[0] == 'stranger' \
             else workflows.script_routine(store, p)
         if miss: ok, why = False, miss
-        else: p = {**p, 'title': cfg['title'], 'runs': workflows.runs_words(cfg), 'steps': [s['label'] for s in cfg.get('flow') or []],
+        else: p = {**p, **{k: cfg[k] for k in ('goal', 'done_when') if k in cfg}, 'title': cfg['title'], 'runs': workflows.runs_words(cfg), 'steps': [s['label'] for s in cfg.get('flow') or []],
                    'kind': 'routine' if workflows.is_workflow(cfg) else 'report'}
     if ok and p.get('action') in ('comment_issue', 'close_issue') and not linked(store, task_id):
         ok, why = False, f"{NO_LINK} - a comment or an issue on a repository you name is a run_tool (the guide tool's `propose` topic)"
@@ -957,7 +982,8 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     store.audit('review', rid, 'proposed', actor, detail={'action': p['action']})
     logger.info(f'task {task_id}: proposal queued - {p["action"]} (rv{rid})')
     from .card import fact
-    return {'reviewId': rid, 'action': p['action'], **(fact(store, rid, media_note(p.get('text'), [p.get('image')])) if is_post(p) else {})}
+    fact(store, rid, *changed, drawn=False)
+    return {'reviewId': rid, 'action': p['action'], **fact(store, rid, media_note(p.get('text'), [p.get('image')]) if is_post(p) else '')}
 
 
 # ── the close-out ────────────────────────────────────────────────────────────────────────
@@ -1516,7 +1542,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             raise RuntimeError(f"the {p.get('kind') or 'report'} has changed since this was written - nothing was changed; ask the agent again")
         workflows.save(store, {'SourceId': int(p['source_id']), 'ConfigPatch': p['patch']}, actor)      # ...its editor's own save
         out = {'source': int(p['source_id']), 'changed': str(p.get('changes') or '')[:1200]}
-    elif a in HELD_ACTS: out = _gate(a).perform(store, tid, {**p, 'review': rv.get('ReviewId')} if a == 'shell_act' else p)   # ...its card, for an end that comes later (shellgate.ran_out)
+    elif a in HELD_ACTS: out = _gate(a).perform(store, tid, {**p, 'review': rv.get('ReviewId')} if a in ('shell_act', 'browser_act') else p)   # ...its card, for an end that comes later (shellgate.ran_out)
     elif a == 'start_task':
         from .server import new_task_from                  # ...the new_task door's own road, made and started on his press
         out = new_task_from(int(tid), str(p['title']), str(p['ask']), str(p.get('kind') or 'general'), str(p.get('model') or ''),
@@ -1574,7 +1600,15 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import REGISTRY, resolve_cfg
         from . import scopes
         # the owner approved THIS query, so it may commit - the one road to a write on a read-level SQL card
-        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', 'signature', PINNED)}
+        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', 'signature', 'connect', PINNED)}
+        # ...A CARD RAISED FOR A PLACE NO CARD POINTED AT runs on the one that points there now - his, added at its Connect - and says which
+        at = None
+        if isinstance(p.get('connect'), dict):
+            from .docsync import at_words, points_at, where_of
+            from .reports import card_of
+            if not (at := next((c for c in store.connectors_by_type(card_of(p['type'])) if c.get('Active') and points_at(c, p['connect'])), None)):
+                raise RuntimeError(f"no card of his points at {at_words(where_of(card_of(p['type']), p['connect']))} yet - its Connect adds one; nothing was run")
+            cfg['connector_id'] = at['ConnectorId']
         if p.get('image'):
             from . import outputs
             if why := picture_why(tid, p): raise RuntimeError(f'{why} - nothing was posted')
@@ -1591,6 +1625,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import STORE_BACKED
         if p['type'] in STORE_BACKED: cfg.setdefault('task_id', tid)
         out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': (w := scopes.kind_of(p['type'], cfg) != 'read')})), w)
+        if at: out = {**out, 'headline': f"{out['headline']} - on {at.get('Name') or at['Type']}, connector_id {at['ConnectorId']}"}
         # ...HIS PRESS RAN IT: somebody else's code he pressed runs free from now on, and what it spent is on its task (presspolicy)
         from . import presspolicy
         presspolicy.press(store, p['type'], cfg, actor); presspolicy.spend(store, tid, p['type'], actor)

@@ -122,7 +122,17 @@ export function AttachImage({ pics, size = 18, sx }) {
 // ...and EVERY ATTACHMENT IS THIS CHIP (the owner, 2026-11-06): a message's files and a draft's too. `note`: a faint word after the name (its size,
 // "not saved"); `onClick` (or an `href` with component="a") opens it; `icon={false}` for none
 // `kept`: a chip whose remove is over (its card went) keeps the remove's room unseen - the chip never narrows as its card settles
-export function AttachChip({ name, icon = null, thumb = "", warn = "", note = "", onRemove = null, kept = false, title = "", sx, ...rest }) {
+export function AttachChip({ name, icon = null, thumb = "", warn = "", note = "", onRemove = null, kept = false, title = "", fileRow = false, sx, ...rest }) {
+  if (fileRow) return (
+    <div className="tq-mail-file">
+      <a {...rest} title={title} aria-label={title}>
+        <span className="tq-mail-file-name">{name}</span>
+        <span className="tq-mail-file-info"><AttachFileIcon aria-hidden="true" /><span>Open</span>{note && <span>{note}</span>}</span>
+      </a>
+      {onRemove && <button type="button" className="tq-mail-file-remove" aria-label={`Remove ${name}`} title="Remove attachment"
+        onClick={(e) => { e.stopPropagation(); onRemove(e); }}><CloseIcon fontSize="small" /></button>}
+    </div>
+  );
   const opens = !!(rest.onClick || rest.href);
   return <Box className="tq-attach-chip" {...rest} title={warn ? `${name} - ${warn}` : title || name}
     sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, flexShrink: 0, maxWidth: 240, overflow: "hidden", height: 24, pl: thumb ? 0.25 : 0.75, pr: onRemove || kept ? 0.25 : 0.75,

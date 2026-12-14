@@ -120,7 +120,7 @@ class Monid:
     def inspect(self, cfg, eid):
         p, e = self._split(eid)
         d = self._post(cfg, '/v1/inspect', {'provider': p, 'endpoint': e}, eid)
-        return {'id': eid, 'does': d.get('summary') or d.get('description'), 'input': d.get('inputSchema'), 'price': self.said(d.get('price')),
+        return {'id': eid, 'does': d.get('summary') or d.get('description'), 'input': d.get('input') or d.get('inputSchema'), 'price': self.said(d.get('price')),
                 'free': self.free(d.get('price')), 'notes': [*(d.get('notes') or []), *((d.get('price') or {}).get('notes') or [])], 'docs': d.get('docUrl')}
 
     def call(self, cfg, eid, args):
@@ -158,18 +158,30 @@ class Monid:
         return f"Monid answered: wallet {bal.get('value')} {bal.get('currency') or 'USD'}; its catalogue searched ({len(got)} found)"
 
     @staticmethod
+    def amount(money):
+        # Current catalogue uses USD money objects. Older endpoints returned a number.
+        if isinstance(money, dict):
+            if money.get('currency') != 'USD': return None
+            money = money.get('value')
+        return money if isinstance(money, (int, float)) and not isinstance(money, bool) else None
+
+    @staticmethod
     def free(price) -> bool:
         p = price if isinstance(price, dict) else {}
-        return p.get('type') in ('PER_CALL', 'PER_RESULT') and _zero(p.get('amount')) and not p.get('flatFee')
+        return (p.get('type') in ('PER_CALL', 'PER_RESULT') and _zero(Monid.amount(p.get('amount')))
+                and (p.get('flatFee') is None or _zero(Monid.amount(p['flatFee'])))
+                and not any(p.get(k) for k in ('tiers', 'variants', 'selectors', 'default', 'period')))
 
     @staticmethod
     def said(price) -> str:
         p = price if isinstance(price, dict) else {}
         if Monid.free(p): return 'free'
-        a = p.get('amount')
+        a = Monid.amount(p.get('amount'))
+        fee = Monid.amount(p['flatFee']) if p.get('flatFee') is not None else 0
         per = {'PER_CALL': 'call', 'PER_RESULT': 'result'}.get(p.get('type'))
-        if not (per and isinstance(a, (int, float))): return f"priced {str(p.get('type') or 'unlisted').lower().replace('_', ' ')} - see monid_inspect"
-        return f'${a:g} per {per}' + (f" + ${p['flatFee']:g} a call" if p.get('flatFee') else '')
+        if not per or a is None or fee is None or (not a and not fee):
+            return f"priced {str(p.get('type') or 'unlisted').lower().replace('_', ' ')} - see monid_inspect"
+        return f'${a:g} per {per}' + (f" + ${fee:g} a call" if fee else '')
 
     @staticmethod
     def refused(status, d, eid) -> str:
@@ -233,9 +245,25 @@ def free(store, action, cfg) -> bool:
     "Is this call of `<card>_call` an endpoint its catalogue last priced at exactly 0 - Taskuary's record, never the caller's say-so?"
     a = str(action or '').strip().lower()
     if a not in CALLS or store is None: return False
+    card, eid = a[:-5], str((cfg or {}).get('id') or '').strip()
     try: had = json.loads(store.get_setting(PRICES) or '{}')
     except Exception: return False
-    return isinstance(had, dict) and had.get(f"{a[:-5]}:{str((cfg or {}).get('id') or '').strip()}") is True
+    if not isinstance(had, dict) or not eid: return False
+    return had[f'{card}:{eid}'] is True if f'{card}:{eid}' in had else _price_now(store, card, eid)
+
+
+def _price_now(store, card, eid) -> bool:
+    """NO PRICE ON RECORD, THE CATALOGUE ASKED ONCE (the owner, 2026-12-14: a skill naming a free endpoint by its id was a card at every call -
+    "this is useless if it asks for permission for every api call"): its inspect spends nothing, and what it says is kept. Unreachable, a card."""
+    from .reports import _connector, resolve_cfg
+    c = _connector(store, card)
+    if not (c and c.get('Active')): return False
+    try:
+        cfg = {**resolve_cfg(store, {'type': f'{card}_inspect', 'connector_id': c['ConnectorId']}), 'store': store, 'timeout': 10}
+        d = PROVIDERS[card].inspect(cfg, eid)
+    except Exception: return False
+    _note(cfg, card, [{**d, 'id': eid}])
+    return d.get('free') is True
 
 
 def _eid(cfg, tool) -> str:

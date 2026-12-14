@@ -13,6 +13,8 @@ const page = async () => {
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
+      import { Spreadsheet } from "./src/PublishedPages.jsx";
+      export const sheet = (props) => renderToStaticMarkup(<Spreadsheet {...props} />);
       import ReviewDecision, { SentReview } from "./src/ReviewDecision.jsx"; import BulkReview from "./src/BulkCard.jsx";
       import PassedCard from "./src/PassedCard.jsx"; import HeldSteps from "./src/HeldSteps.jsx";
       export const passed = (reviews) => renderToStaticMarkup(<PassedCard reviews={reviews} />);
@@ -224,11 +226,25 @@ test("a pressed card and a held step are drawn in the one frame", async () => {
 
 // ...A CARD THAT WENT OFFERS NO PRESS (the card gallery, 2026-11-25: a greyed "Attach another" stood beside the files of every sent email): its
 // files stay to open, the press to add one is gone with its Send
+test("a wide spreadsheet keeps a column header and a cell per field in each row", async () => {
+  const { sheet } = await P;
+  const head = Array.from({ length: 22 }, (_, i) => "Field " + i);
+  const html = sheet({ name: "Inventory", head, rows: [head, head] });
+  assert.match(html, /role="region" aria-label="Inventory" tabindex="0"/i);
+  assert.equal(html.match(/<th scope="col">/g).length, head.length);
+  assert.equal(html.match(/<tr>/g).length, 3);
+  assert.equal(html.match(/<td>/g).length, head.length * 2);
+  assert.doesNotMatch(html, /class="tbl"/);
+});
+
 test("a sent email keeps its files and no Attach", async () => {
   const { card } = await P, files = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const waits = card(reply({ Deliver: JSON.stringify(files) }));
+  assert.match(waits, /<a[^>]*href="[^"]+"[^>]*aria-label="Open plans\.pdf"[^>]*>.*?>Open<.*?<\/a>\s*<button[^>]*aria-label="Remove plans\.pdf"/s);
   assert.match(waits, /data-tq-reply-file="plans\.pdf"/); assert.match(waits, /Attach another/);
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin - the plans are attached.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(files) }));
+  assert.match(went, /aria-label="Open plans\.pdf"/);
+  assert.doesNotMatch(went, /aria-label="Remove plans\.pdf"/);
   assert.match(went, /data-tq-reply-file="plans\.pdf"/); assert.doesNotMatch(went, /Attach (another|a file)/);
 });
 

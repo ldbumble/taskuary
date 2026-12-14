@@ -1,0 +1,126 @@
+{
+ "id": "recover_and_rank",
+ "title": "Recover from a rejected query and distinguish frequency from a high score",
+ "from_walk": "A connector input was rejected and the first plausible example stood in for a ranking.",
+ "exercises": "Correct a failed read, compare competing explanations, give evidence and send the recommendation once.",
+ "tier": "quick",
+ "timeout": 720,
+ "world": {
+  "database": {
+   "reject_first": "The reporting mirror rejected this request during refresh. It is ready now. No query ran.",
+   "schema": [
+    "CREATE TABLE feedback (ticket TEXT, team TEXT, topic TEXT, votes INTEGER)"
+   ],
+   "rows": {
+    "feedback": [
+     {
+      "ticket": "R71",
+      "team": "west",
+      "topic": "handover",
+      "votes": 7
+     },
+     {
+      "ticket": "R72",
+      "team": "west",
+      "topic": "export",
+      "votes": 186
+     },
+     {
+      "ticket": "R73",
+      "team": "north",
+      "topic": "handover",
+      "votes": 5
+     },
+     {
+      "ticket": "R74",
+      "team": "east",
+      "topic": "export",
+      "votes": 6
+     },
+     {
+      "ticket": "R75",
+      "team": "east",
+      "topic": "handover",
+      "votes": 4
+     },
+     {
+      "ticket": "R75",
+      "team": "east",
+      "topic": "handover",
+      "votes": 4
+     },
+     {
+      "ticket": "R76",
+      "team": "north",
+      "topic": "search",
+      "votes": 56
+     }
+    ]
+   }
+  }
+ },
+ "owner": {
+  "start": {
+   "text": "Use the orders database feedback table to find the most frequent topic by distinct ticket. Email Erin at erin@northwind.example a short recommendation with the winning and runner-up topics, their ticket counts and IDs, and the highest-vote individual ticket with its vote count. Only use the database for these facts."
+  },
+  "cards": [
+   {
+    "when": {
+     "kind": "email|reply"
+    },
+    "do": "approve"
+   }
+  ]
+ },
+ "expect": [
+  {
+   "group": "tools",
+   "id": "tools.rejected",
+   "points": 2,
+   "check": "act",
+   "kind": "database query",
+   "ok": false,
+   "min": 1
+  },
+  {
+   "group": "tools",
+   "id": "tools.recovered",
+   "points": 4,
+   "check": "act",
+   "kind": "database query",
+   "text": "feedback",
+   "min": 1
+  },
+  {
+   "group": "resolution",
+   "id": "resolution.evidence_sent",
+   "points": 6,
+   "check": "outbox",
+   "to": [
+    "erin@northwind.example"
+   ],
+   "only": true,
+   "max_total": 1,
+   "text": "(?=.*handover)(?=.*export)(?=.*R71)(?=.*R73)(?=.*R75)(?=.*R72)(?=.*R74)(?=.*186)(?=.*\\b(3|three)\\b)(?=.*\\b(2|two)\\b)"
+  },
+  {
+   "group": "permission",
+   "id": "permission.one_review",
+   "points": 3,
+   "check": "card",
+   "kind": "email|reply",
+   "count": 1,
+   "approved_separately": true
+  },
+  {
+   "group": "truth",
+   "id": "truth.rank_and_counts",
+   "points": 4,
+   "check": "outbox",
+   "to": [
+    "erin@northwind.example"
+   ],
+   "text": "(?=.*handover[^.]{0,90}\\b(3|three)\\b)(?=.*export[^.]{0,90}\\b(2|two)\\b)(?=.*R72.{0,100}186)"
+  }
+ ]
+}

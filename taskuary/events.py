@@ -77,14 +77,16 @@ def _held(store, tid: int, rows) -> set:
 
 def commit(store, tid: int, upto: int = None, ids=()) -> None:
     "The agent has them: the cursor moves to `upto`, and `ids` past it - handed to a turn at work (steer) - are kept as told."
-    at, told = _cursor(store, tid)
-    # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so his
-    # Trust hands it to the next turn, once
-    if upto and upto > at and (held := _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
-        ids, upto = {*ids, *(r['Id'] for r in rows if r['Id'] not in held)}, min(held) - 1
-    at = max(at, upto or 0); told = {i for i in told | set(ids) if i > at}
+    # ...READ, MERGED AND WRITTEN UNDER ONE LOCK (the Codex review, 2026-12-13): two turns handed things at once each read the cursor, and the
+    # later write took the earlier one's ids away - those came back as untold, heard twice. The cursor never moves back.
     with store.lock:
-        store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=excluded.Upto, Told=excluded.Told',
+        at, told = _cursor(store, tid)
+        # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so
+        # his Trust hands it to the next turn, once
+        if upto and upto > at and (held := _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
+            ids, upto = {*ids, *(r['Id'] for r in rows if r['Id'] not in held)}, min(held) - 1
+        at = max(at, upto or 0); told = {i for i in told | set(ids) if i > at}
+        store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=MAX(Upto, excluded.Upto), Told=excluded.Told',
                          (int(tid), at, json.dumps(sorted(told))))
         store.cx.commit()
 
@@ -142,6 +144,7 @@ def _message(e) -> str:
     if e.get('own'): head = f"The owner's own message on the thread, sent outside Taskuary (m{e.get('mid')}{', ' + where if where else ''})"
     elif e.get('mine'): head = f"The owner's ask (m{e.get('mid')})"
     else: head = f"Message from {named(e.get('who'), e.get('addr')) or 'someone'} (m{e.get('mid')}{', ' + where if where else ''})"
+    if e.get('excerpt'): head += ' (excerpt)'
     if e.get('elsewhere'): head += f", filed on {e['elsewhere']}"
     text = str(e.get('text') or '')
     from .general import reply_line
@@ -164,6 +167,7 @@ def _card(e) -> str:
     if e.get('ran'): said = f"The press ran its command, which failed: {e['ran']}"
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
+    if e.get('file'): said += f" Its file: {e['file']} (this task's files)"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
@@ -203,7 +207,7 @@ def render(rows: list, fresh: bool = False) -> str:
 def _mail_shown(store, m: dict) -> dict:
     "What the chat shows of it (general.mail_row): its words, and the line it answers or quotes."
     from .general import mail_row
-    try: return mail_row(store, m)
+    try: return mail_row(store, m, n=None)
     except Exception: return {'words': str(m.get('OwnText') or m.get('BodyText') or m.get('Subject') or '')}
 
 
@@ -221,9 +225,12 @@ def arrived(store, mid: int, tid: int = None) -> None:
     from .outbox import asked
     from .wrapup import from_owner
     mine = not own and from_owner(store, m)              # ...his ask, filed as the task's own row (New, the phone): his words, never fenced
+    from .triage import both_ends
+    r = _mail_shown(store, m)
+    words = both_ends(r['words'], 3000)
     body = dict(mid=mid, who=asked(m) or m.get('FromName') or '', addr='' if asked(m) else m.get('FromEmail') or '', channel=m.get('Channel') or '', own=own, mine=mine,
                 subject=str(m.get('Subject') or '').strip() if str(m.get('Channel') or 'email').lower() == 'email' else '',
-                text=(r := _mail_shown(store, m))['words'][:3000], files=files[:8], **({'parent': r['reply']} if r.get('reply') else {}))
+                text=words, files=files[:8], **({'excerpt': True} if words != r['words'] else {}), **({'parent': r['reply']} if r.get('reply') else {}))
     if tid and not ours(tid): add(store, tid, 'message', f'message:{mid}', **body)
     if own and m.get('ConversationId'):
         from .store import task_ref
@@ -298,7 +305,12 @@ def _state(store, r: dict) -> dict | None:
     passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
                                                          "ORDER BY Id DESC LIMIT 1", (tid,))
     by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
-    return dict(**_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
+    # ...AND THE FILE IT CARRIED, BY ITS NAME IN THE TASK'S FILES (the real loop, 2026-12-13: propose made a WebM the MP4 a network takes, nobody
+    # told the agent, and asked for "the mp4 in that folder" it told him none was there and searched elsewhere): what Taskuary made is said
+    try: d = json.loads(r.get('DraftText') or '{}') if r.get('Kind') == 'action' else {}
+    except (TypeError, ValueError): d = {}
+    f = d.get('image') if isinstance(d, dict) else None
+    return dict(**({'file': f} if isinstance(f, str) and f else {}), **_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v),
                 # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)

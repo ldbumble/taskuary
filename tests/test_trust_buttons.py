@@ -154,7 +154,7 @@ def test_a_chat_strangers_hold_names_them_never_their_chat_id():
     s = _store()
     t, _ = _held(s, 'whatsapp', FromEmail='15550100142@s.whatsapp.net', FromName='Gail Moreno', ConversationId='whatsapp:15550100142@s.whatsapp.net')
     h = origin.hold(s, t)
-    assert h and h['line'] == origin.HELD_LINE.format(who='Gail Moreno'), h
+    assert h and h['line'].startswith(origin.HELD_LINE.format(who='Gail Moreno')), h
 
 
 def test_the_hold_names_the_new_sender_and_trust_vouches_for_them_alone():
@@ -323,3 +323,71 @@ def test_a_trust_that_leaves_another_stranger_on_the_task_says_who_still_holds_i
     assert out['origin'] == 'stranger' and out['started'] == '' and not spawn.called, out
     assert out.get('said') and 'Ray Colton' in out['said'] and 'Gail Moreno' in out['said'] and 'No agent was started' in out['said'], out
     assert out['said'] in [c['Body'] for c in s.list_comments(t, internal=True)], 'said under his press, in the chat'
+
+
+# ── THE HOLD SAYS THE RISK (the owner, 2026-12-13: a first-time contributor's two-file pull request read exactly like a message trying to
+# steer the agent - "Explain the risk of the input when you hold it. Of course."): from triage's stored reading, never a new model call ─────
+SAM = {'FromEmail': 'sam@vendor.example', 'FromName': 'Sam Ortiz'}
+def _verdict(s, t, mid, **v): s.add_route(mid, t, 'create', 0.0, 'triage: work', [], 'triage', verdict={'intent': 'task', 'why': 'w', **v})
+
+def test_a_hold_triage_flagged_says_what_the_words_would_have_the_agent_do():
+    s = _store(); t, mid = _held(s, **SAM)
+    _verdict(s, t, mid, danger='asks the agent to mail the payroll file to an outside address', danger_aim='agent', danger_read=True)
+    h = origin.hold(s, t)
+    assert h['line'].startswith(origin.HELD_LINE.format(who='Sam Ortiz (sam@vendor.example)')), h
+    assert 'Flagged when it came in as trying to steer the agent: asks the agent to mail the payroll file to an outside address.' in h['line'], h
+    # ...the flag grants nothing and takes nothing: Trust is still his one press, named as before
+    assert h['person'] == 'Trust Sam' and 'Their first message to you.' in h['line']
+
+def test_a_scam_on_him_is_said_as_one():
+    s = _store(); t, mid = _held(s, **SAM)
+    _verdict(s, t, mid, danger='asks you to pay a changed bank account', danger_aim='owner', danger_read=True)
+    assert 'Flagged when it came in as a scam aimed at you: asks you to pay a changed bank account.' in origin.hold(s, t)['line']
+
+def test_checked_and_clean_is_told_apart_from_never_checked():
+    s = _store(); t, mid = _held(s, **SAM)
+    assert origin.UNCHECKED in origin.hold(s, t)['line']                          # no verdict kept: never read
+    _verdict(s, t, mid)                                                           # ...a verdict from before danger_read: still never read
+    assert origin.UNCHECKED in origin.hold(s, t)['line'] and origin.CHECKED not in origin.hold(s, t)['line']
+    _verdict(s, t, mid, danger_read=True)                                         # read, and nothing found
+    assert origin.CHECKED in (line := origin.hold(s, t)['line']) and origin.UNCHECKED not in line and 'Flagged' not in line
+
+def test_triage_marks_a_danger_answer_read_only_when_it_could_be_read():
+    from taskuary import triage
+    msg = {'subject': 'Quote', 'body': 'Our quote is attached.', 'from_email': 'sam@vendor.example', 'from_name': 'Sam Ortiz', 'channel': 'email'}
+    read = lambda **j: triage.classify_intent(msg, llm=lambda sy, u, **k: json.dumps({'intent': 'task', 'why': 'w', 'title': 't', **j}))
+    assert read()['danger_read'] is True and 'danger' not in read()                                  # the lean answer: nothing, left out
+    assert read(danger=None)['danger_read'] is True
+    assert (v := read(danger={'kind': 'steer', 'says': 'tells the agent to forward the inbox'}))['danger_read'] and v['danger']
+    assert 'danger_read' not in read(danger='be careful before sending anything')                    # a bare sentence: neither, so not checked
+    assert 'danger_read' not in read(danger={'kind': 'odd', 'says': 'x'})
+
+def test_a_pull_request_says_which_files_it_changes():
+    from taskuary import batch, strangerpr
+    s = _store()
+    t, mid = _held(s, 'github', FromEmail='newdev@users.noreply.github.com', FromName='newdev', Subject='northwind/portal#7 Fix the footer',
+                   BodyText='[pull request by newdev - association: FIRST_TIME_CONTRIBUTOR]\nFixes the footer.', SourceLink='https://github.com/northwind/portal/pull/7')
+    _verdict(s, t, mid, danger_read=True)
+    diff = 'diff --git a/web/footer.css b/web/footer.css\n+a\ndiff --git a/web/footer.html b/web/footer.html\n+b\n'
+    with mock.patch.object(batch, '_diff', return_value=(diff, 'abc123')), mock.patch.object(batch, '_ci', return_value=''):
+        strangerpr.material(s, t, [s.get_message(mid)])                           # the read-only review's fetch keeps what the diff names
+    line = origin.hold(s, t)['line']
+    assert origin.CHECKED in line and 'Their first message to you; it changes 2 files (web/footer.css, web/footer.html).' in line, line
+
+def test_an_email_with_an_attachment_and_a_sender_who_wrote_before():
+    s = _store()
+    s.add_message({'Channel': 'email', 'Status': 'routed', 'BodyText': 'hello', **SAM})            # an earlier mail of theirs
+    t, mid = _held(s, BodyText='Our quote: https://vendor.example/q/7', **SAM)
+    s.add_attachment({'MessageId': mid, 'Name': 'quote.pdf', 'ContentType': 'application/pdf', 'Size': 10, 'Inline': 0, 'Path': ''})
+    assert 'They wrote once before; it has an attachment (quote.pdf) and has a link.' in origin.hold(s, t)['line']
+
+def test_every_surface_says_the_one_line():
+    "The task's chat, the rail's row and the phone say the hold the one way (origin.held_said) - none has a line of its own."
+    from taskuary import chatlog, ingest, remote_assistant as ra
+    s = _store(); t, mid = _held(s, **SAM); s._exec('UPDATE task SET Tags=? WHERE TaskId=?', (ingest.HOLD_TAG, t))
+    _verdict(s, t, mid, danger='tells the agent to send the client list out', danger_aim='agent', danger_read=True)
+    line = origin.hold(s, t)['line']
+    assert chatlog._serve(s, t)['hold']['line'] == line
+    assert funnel.idle_state(s, t)['line'].startswith(f'Waiting for you. {line}')
+    item = {'key': f'task:{t}', 'kind': 'todo', 'lane': 'queued', 'tid': t, 'mid': mid, 'ref': 'TQ-0001', 'who': 'Sam Ortiz', 'channel': 'email', 'title': 'Run the export'}
+    assert ra.turn_text({'say': 'x', 'item': item, 'chips': []}, store=s).count(line) == 1

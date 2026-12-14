@@ -42,10 +42,12 @@ def test_a_task_made_from_nothing_shows_nothing_extra():
 def test_an_advisor_idea_on_a_closed_tasks_mail_shows_that_mail():
     s = MemoryStore()
     thread, ask, sent, later = _thread(s)
-    iid = s.cx.execute("INSERT INTO idea (Key, Kind, Text, MessageId) VALUES ('idea:fw', 'chase', 'Erin waits on the IPs', ?)", (ask,)).lastrowid
+    with s.lock:                                  # ...under the store's lock, as every writer of the app is: its own threads write too
+        iid = s.cx.execute("INSERT INTO idea (Key, Kind, Text, MessageId) VALUES ('idea:fw', 'chase', 'Erin waits on the IPs', ?)", (ask,)).lastrowid
+        s.cx.commit()
     tid = s.create_task({'Title': 'Send Erin the IPs', 'Kind': 'task', 'Source': 'assistant', 'SourceRef': f'assistant:idea:{iid}'}, 'assistant')
     assert [m['MessageId'] for m in s.made_from(s.get_task(tid))] == [ask, sent, *later]
-    s.cx.execute("UPDATE message SET Channel='assistant' WHERE MessageId=?", (ask,))
+    with s.lock: s.cx.execute("UPDATE message SET Channel='assistant' WHERE MessageId=?", (ask,)); s.cx.commit()
     assert s.made_from(s.get_task(tid)) == []                           # the Advisor's own line is not a source
 
 

@@ -80,8 +80,19 @@ _PENDING = {}        # MessageId -> the message as it arrived (images, no_auto..
 _PENDING_LOCK = threading.Lock()
 LANDING = contextvars.ContextVar('landing', default=None)     # set by a poll reader's thread: called once per message it brings in
 # ONE CONVERSATION'S ARRIVALS ARE JUDGED ONE AT A TIME: two copies of one mail 3 s apart each found no task on the thread and each made
-# one - two tasks, two agents, one question asked twice (walk 11). Striped, so the locks stay few however many threads there are.
-_CONV_LOCKS = [threading.RLock() for _ in range(64)]
+# one - two tasks, two agents, one question asked twice (walk 11).
+# ...EACH CONVERSATION WAITS ON ITS OWN ONLY (the Windows runner, 2026-12-13): one of 64 locks picked by hashing its name, two threads drew
+# the same one and a lane sat out the other's whole model call. Kept while an arrival of it is in, then let go
+_CONV_LOCKS, _CONV_LOCK = {}, threading.Lock()                   # conversation -> [its lock, how many arrivals of it are in]
+@contextlib.contextmanager
+def _conv_lock(conv):
+    with _CONV_LOCK: e = _CONV_LOCKS.setdefault(conv, [threading.RLock(), 0]); e[1] += 1
+    try:
+        with e[0]: yield
+    finally:
+        with _CONV_LOCK:
+            e[1] -= 1
+            if not e[1]: _CONV_LOCKS.pop(conv, None)
 _OPENING = threading.RLock()     # one verdict opens a task at a time (_ingest)
 def newest_task(store) -> int: return store._one('SELECT MAX(TaskId) m FROM task WHERE TaskId<?', (INTERNAL_TASK_BASE,))['m'] or 0
 
@@ -972,7 +983,7 @@ def ingest_message(store, msg: dict, actor: str = 'router', llm=None, file_only:
     "One arrival, routed and judged - after any other arrival of its conversation has landed (_CONV_LOCKS)."
     conv = msg.get('conversation_id')
     if not conv: return _ingest(store, msg, actor, llm, file_only)
-    with _CONV_LOCKS[hash(conv) % len(_CONV_LOCKS)]: return _ingest(store, msg, actor, llm, file_only)
+    with _conv_lock(conv): return _ingest(store, msg, actor, llm, file_only)
 
 
 def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:

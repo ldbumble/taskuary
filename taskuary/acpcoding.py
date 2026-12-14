@@ -245,6 +245,23 @@ class ACPCoding(Session):
             if items: self._turn(items)
             elif self.busy and self.client and not self._take_waiting(): self._idle(turn=False)      # reopened with nothing to say: back at its prompt
 
+    def _afresh(self, text: str) -> str:
+        """A FRESH CONVERSATION IN PLACE OF ONE ITS CLI NO LONGER HAS, mid-run: the same session (its sid), a new adapter on a new conversation, the
+        chat told in one plain line (agents.said_afresh). -> what the fresh one is told: the task's seed, then this turn's words."""
+        from . import agents, terminal as term
+        name = str(self.profile.get('cmd') or self.cli)
+        prof, launch, env, base = self._launch()
+        old, self.client = self.client, agents._acp_open(name, launch, agents._long(self.cwd), env, None, None, self._say, base=base)
+        try: old.close()
+        except Exception as e: logger.debug(f'acp coding {self.sid}: the gone conversation did not close - {e}')
+        if launch['adapter']: agents._acp_gears(self.client, prof, name, self._say); agents.in_mode(self.client, launch, name)
+        term.bind_ext(self, self.client.session_id)
+        self.client.on_update, self.client.permit = self._update, self._permit
+        threading.Thread(target=self._watch, daemon=True).start()
+        self.resumed_from = ''
+        agents.said_afresh(self.store, self.task_id)
+        return term.afresh_seed(self.store, self.task_id, self.cwd, self.cli, then=text)
+
     def _carry_over(self):
         """ITS OLD CONVERSATION WAS GONE (agents.Gone): the fresh one is told the task and where the work stopped (terminal.afresh_seed), ahead of
         what was waiting for it - and the chat says it in one plain line (agents.said_afresh), never the CLI's error."""
@@ -289,9 +306,10 @@ class ACPCoding(Session):
 
     def _watch(self):
         "The adapter ended by itself (it crashed, the CLI quit): the session ends as a pty's does when its process exits."
-        try: self.client.p.wait()
+        c = self.client
+        try: c.p.wait()
         except Exception: pass
-        if self.alive and not getattr(self, 'closing', False): self._gone()
+        if self.alive and not getattr(self, 'closing', False) and self.client is c: self._gone()      # ...one it left for a fresh one (_afresh) ends nothing
 
     # ── turns ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
     def prompt(self, text: str, brief: bool = False, shown: list = None, done=None) -> bool:
@@ -410,7 +428,21 @@ class ACPCoding(Session):
         stop_now, self.stop_next = self.stop_next, False
         self.his_stop = stop_now
         try:
-            stop, said = self.client.prompt(text, sent=self.client.cancel if stop_now else None); ok = True
+            upto, self.told_upto = getattr(self, 'told_upto', None), None
+            def sent():
+                if upto is not None and self.store and self.task_id:
+                    from . import events
+                    events.commit(self.store, self.task_id, upto)
+                if stop_now: self.client.cancel()
+            try: stop, said = self.client.prompt(text, sent=sent)
+            except acp_mod.ACPAgentError as e:
+                # ...ITS OLD CONVERSATION GONE AT THE PROMPT, NOT AT THE OPEN (the owner's live app, 2026-12-14: codex-acp reopened the saved session,
+                # then answered his line "thread not found" - the turn read "stopped in the middle of its turn"): a fresh one, told the task and
+                # this turn's words, takes the turn - once - as a resume refused at the open does (agents._acp_open fresh_if_gone)
+                if not agents.gone(str(e)) or getattr(self, 'closing', False): raise
+                fresh = self._afresh(text)                       # ...first: the prompt goes to the fresh conversation, never the gone one
+                stop, said = self.client.prompt(fresh, sent=sent)
+            ok = True
         except acp_mod.ACPAgentError as e:
             # A TURN ITS OWN CLOSE ENDED IS STOPPED, NEVER FAILED (the owner, 2026-11-11: "also says error like agent stopped mid turn????"):
             # Mark done, Send and close or a stop closes the session under the turn and its process is killed - said as a death, the chat
@@ -432,7 +464,7 @@ class ACPCoding(Session):
                 self._record({'sessionUpdate': 'error', 'content': {'type': 'text', 'text': why}, '_meta': {'taskuary': 'error'}})
         finally:
             self.in_turn = False
-            agents.tell_rest(self.store, self.task_id, self.told)
+            agents.tell_rest(self.store, self.task_id, self.told, self.client)
             try: self.steps.flush(stop if ok else 'error')
             except Exception as e: logger.debug(f'acp coding: steps not flushed - {e}')
         self.stop_reason, self.turns = stop, self.turns + 1
@@ -464,7 +496,9 @@ class ACPCoding(Session):
                 from . import events
                 lb, upto = events.take(self.store, self.task_id, skip=events.IN_BRIEF)
                 if lb: text = f'{lb}\n\n{text}'
-                events.commit(self.store, self.task_id, upto)
+                # ...ITS CURSOR MOVES AS THE PROMPT GOES (the Codex review, 2026-12-13): moved here, a prompt that never went lost what it
+                # carried for good (_turn: the prompt's own `sent`)
+                self.told_upto = upto
             except Exception as e: logger.debug(f'task {self.task_id}: the turn was not told its facts - {e}')
             # ...AND WHAT THE OWNER'S MEMORY LEARNED SINCE THIS SESSION BEGAN, as a chat's kept conversation is told (general.freeze - the one
             # road): its opening brief read the memory once, and a fact told mid-conversation never reached it (the memory round, 2026-11-14)

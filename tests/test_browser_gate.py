@@ -381,6 +381,10 @@ class Judging(unittest.TestCase):
 
 class Holding(unittest.TestCase):
     def setUp(self):
+        # The checkout fixture has a readable page with no filled fields.
+        form = mock.patch('taskuary.signin.form_state', return_value={'fields': []})
+        form.start()
+        self.addCleanup(form.stop)
         self.s = MemoryStore(); self.tid = Factory(self.s).task('Pay the toll invoice')
         self.told = []
         self.sess = SimpleNamespace(sid='run1', send_prompt=lambda text, as_owner=True: self.told.append(turn_told(self.s, self.tid, text)))
@@ -1338,11 +1342,12 @@ def test_a_post_that_went_up_is_never_read_stopped_without_finishing_whichever_r
         bg._PAGES.pop('run1', None)
 
 
-def test_a_card_is_done_when_its_agents_turn_ends_never_when_it_leaves_the_page_and_failed_where_its_run_failed():
+def test_a_post_whose_post_ran_is_never_posted_by_its_turns_end_and_never_posted_again_by_a_stopped_run():
     """The same live failure: the agent clicked the composer's Video button, then opened another page - the words left the box with it, and the
-    card read posted. The owner, 2026-12-02: "the agent should check that in backend and if something errored it it should continue. otherwise
-    just end yes". Leaving the page settles nothing; after the Post his press covered, the card reads posted and checking, and its turn's
-    end settles it: ended, done; its run failed or stopped (`ended`), failed on its card. A connection's receipt is its own proof (below)."""
+    card read posted. Leaving the page settles nothing; after the Post his press covered, the card reads posting - and posted only once the site
+    shows it (the owner's written OK, 2026-12-13: "press post should say posting and then check if it went then status should be posted"). Its
+    turn's end, its run stopped or not, is no proof: not confirmed, never a Try again that could post it twice. A connection's receipt is its own
+    proof (below)."""
     from taskuary import card, cardqueue, general
     s = MemoryStore(); tid = Factory(s).task('Post the new opening hours')
     words = 'Harbor Bakery now opens at 6 am on weekdays.'
@@ -1360,11 +1365,11 @@ def test_a_card_is_done_when_its_agents_turn_ends_never_when_it_leaves_the_page_
         assert after('agent-browser open https://x.com/explore') == '' and cardqueue.handed(s.get_review(rid)), 'leaving the page settles nothing'
         assert _composer(s, tid, '@e11', box) == ''
         assert after("agent-browser click '@e11'") == '' and cardqueue.handed(s.get_review(rid))
-        assert card.lines(s, tid)[0]['line'] == 'the X post is posted - the agent is checking it went', card.lines(s, tid)
+        assert card.lines(s, tid)[0]['line'] == 'the X post is posting - not yet seen on the site', card.lines(s, tid)
         ends(rid, met)
         r = s.get_review(rid)
-        assert not cardqueue.handed(r)
-        assert (json.loads(r['FinalText'])['result'].get('done') and r['Status'] == 'approved') if met else r['Status'] == 'superseded', (met, r['Status'])
+        assert not cardqueue.handed(r) and cardqueue.post_state(r) == cardqueue.NOT_SEEN, (met, cardqueue.post_state(r))
+        assert r['Status'] == 'approved' and not r.get('ActRetry') and not cardqueue.posted(r), (met, r['Status'])
 
 
 def test_a_connector_receipt_is_the_proof_its_card_went():
@@ -1473,6 +1478,19 @@ class HisOnePressPost(unittest.TestCase):
             out = bg.check(self.s, self.tid, 'run1', cmd, Brain(None), cwd)
         held = [json.loads(r['DraftText']) for r in self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))]
         return gate.reason(out) if out else '', held
+
+    def test_same_name_different_picture_needs_a_new_press(self):
+        import hashlib
+        self.handed()
+        upload = {'sha256': hashlib.sha256(b'the chart he saw').hexdigest()}
+        pg = {'url': self.site + '/compose/post', 'fields': [
+            {'t': 'textarea', 'v': self.WORDS},
+            {'t': 'file', 'v': 'close.png', 'files': [upload]}]}
+        assert bg.covered(self.s, self.tid, pg)[1] == ''
+        upload['sha256'] = 'different'
+        assert 'attachment differs' in bg.covered(self.s, self.tid, pg)[1]
+        pg['incomplete'] = True
+        assert 'could not be verified' in bg.covered(self.s, self.tid, pg)[1]
 
     def test_a_second_box_with_other_words_never_rides_on_his_press(self):            # R7-05
         self.handed()

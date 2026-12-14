@@ -247,8 +247,9 @@ def complete(token: str, model: str, system: str, user: str, max_tokens: int, wa
     body = {'model': model, 'instructions': system, 'store': False, 'stream': True,
             'input': [{'role': 'user', 'content': content + [{'type': 'input_text', 'text': user}]}]}
     if web: body['tools'] = [{'type': 'web_search'}]
-    if want: body['text'] = {'format': {'type': 'json_schema', 'name': want.get('name') or 'answer',
-                                        'schema': want.get('schema') or want, 'strict': True}}
+    if want:
+        from .llm import json_schema
+        body['text'] = {'format': {'type': 'json_schema', **json_schema(want)}}
     return _streamed(token, model, body, timeout)[0]
 
 

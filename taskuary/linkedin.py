@@ -313,12 +313,16 @@ def is_mp4(path) -> bool:
 # hunting for ffmpeg - 3 to 6 calls, and on one a press for a shell command). Plain code, the same every time, with the ffmpeg imageio-ffmpeg
 # ships (no install of his): H.264 and AAC, beside the file it was made from, which stays as it was
 CONVERT_WAIT = 600
+_MADE = {}      # (source, its size, its mtime) -> the MP4 made of it: ONE VIDEO, ONE MP4 (the real loop, 2026-12-13: three post cards of one WebM made
+                # three identical MP4s beside it, -2 and -3, and the task's reopen fetched all three)
 def as_mp4(path):
-    "The MP4 of video `path`: itself when it is one, else made beside it as <name>.mp4 (never over a file there). RuntimeError saying why it could not be made."
+    "The MP4 of video `path`: itself when it is one, else made beside it as <name>.mp4 (never over a file there), once. RuntimeError saying why it could not be made."
     import itertools, subprocess
     from pathlib import Path
     p = Path(path)
     if is_mp4(p): return p
+    st = p.stat(); key = (str(p.resolve()), st.st_size, st.st_mtime_ns)
+    if (got := _MADE.get(key)) and got.is_file() and is_mp4(got): return got
     out = next(o for i in itertools.count(1) if not (o := p.with_name(f"{p.stem}{f'-{i}' if i > 1 else ''}.mp4")).exists())
     try:
         import imageio_ffmpeg
@@ -330,6 +334,7 @@ def as_mp4(path):
     if r.returncode or not out.is_file() or not is_mp4(out):
         out.unlink(missing_ok=True)
         raise RuntimeError(' '.join((r.stderr or '').split())[-200:] or 'the converter made nothing')
+    _MADE[key] = out
     return out
 
 

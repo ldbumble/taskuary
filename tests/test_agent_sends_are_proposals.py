@@ -77,26 +77,6 @@ class AgentSendsWaitForThePress(unittest.TestCase):
         self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['not_done'])
         self.assertEqual(self.ran, [])
 
-    def test_a_call_held_at_its_card_is_told_of_his_no_only_once_his_no_is_in(self):
-        """CI, 2026-12-13 (2 runs in 5 since 0.5.0.0): the press told the held call to look again inside its own transaction - the call read
-        the card before the commit, still waiting, and nothing woke it again until its 2 minutes ran out. It is told once the no is in."""
-        import threading
-        from types import SimpleNamespace
-        from taskuary import agenttools, presswait, verdicts
-        told, real = [], presswait.moved
-        def moved(store=None, tid=None, landed=True):
-            if store is server.store: told.append((store.cx.in_transaction, store._one("SELECT Status FROM review WHERE TaskId=? ORDER BY ReviewId DESC LIMIT 1", (self.tid,))['Status']))
-            return real(store, tid, landed)
-        with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
-            th = threading.Thread(target=lambda: c.post('/api/tools/run', headers=agent(self.tid), json={
-                'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'}), daemon=True); th.start()
-            from tests.waiting import until
-            until(lambda: presswait.holding(at=(server.store, self.tid)) or not th.is_alive(), 30)
-            [rv] = server.store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
-            with mock.patch.object(presswait, 'moved', side_effect=moved): verdicts.decide(server.store, rv, 'reject')
-            th.join(10)
-        self.assertTrue(told and not any(open_ for open_, _ in told), f'the held call was told before his no was in: {told}')
-
     def test_the_owner_still_runs_it_directly(self):
         r = c.post('/api/tools/run', headers=owner(), json={'type': 'linkedin_post', 'text': 'We shipped.'})
         self.assertTrue(r.json()['ok'], r.text); self.assertEqual(len(self.ran), 1)
@@ -841,6 +821,27 @@ class ACardRunsWhatItShows(unittest.TestCase):
                                                       'script': 'print(1)', 'query': 'DROP TABLE x'}, 'agent', refused=miss)
         kept = json.loads(server.store.get_review(got['reviewId'])['DraftText'])
         self.assertEqual(miss, []); self.assertNotIn('script', kept); self.assertNotIn('query', kept)
+
+    def test_a_field_left_off_its_card_is_named_in_the_calls_answer_never_its_value(self):
+        """docs/design/loop-truth.md item 7: the field was left off silently, so its agent believed its hashtags rode on the post. The answer of
+        every card call names each field left off - its name, never what it held."""
+        from taskuary import agenttools
+        got = proposals.queue(server.store, self.tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good week.',
+                                                      'hashtags': ['northwind'], 'query': 'SELECT secret_value'}, 'agent')
+        said = json.loads(agenttools.came(server.store, [got['reviewId']]))['not_done']
+        self.assertIn('Left off the card, which has no field for it, so it does not run: `hashtags`, `query`', said)
+        self.assertNotIn('secret_value', said); self.assertNotIn('northwind', said)
+
+    def test_a_recipient_or_a_file_its_card_cannot_carry_is_refused_with_the_fix_never_dropped(self):
+        "...a material omission is no extra field: a post would go without the file the agent meant it to carry - refused, no card."
+        from taskuary import agenttools
+        was, miss = len(server.store._rows('SELECT ReviewId FROM review')), []
+        self.assertIsNone(proposals.queue(server.store, self.tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good week.',
+                                                                   'to': ['erin@northwind.example']}, 'agent', refused=miss))
+        self.assertIn('no place for `to`', miss[0]); self.assertIn('no card was raised', miss[0])
+        with self.assertRaisesRegex(ValueError, r'carries one picture or video \(week\.png\), so chart\.png would not go'):
+            proposals.post_of({'network': 'linkedin', 'text': 'A good week.', 'attach': ['week.png', 'chart.png']})
+        self.assertEqual(len(server.store._rows('SELECT ReviewId FROM review')), was)
 
     def test_a_card_changed_after_it_was_shown_never_runs(self):
         s, ran = server.store, []

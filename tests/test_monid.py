@@ -78,6 +78,24 @@ class SearchAndInspect(unittest.TestCase):
         self.assertEqual([r['price'] for r in got], ['$0.002 per result + $0.01 a call', 'free'])
         self.assertIn('2 endpoints', head)
 
+    def test_structured_inspect_exposes_optional_choices_and_checks_the_whole_price(self):
+        schema = {'body': {'type': 'object', 'required': ['query'], 'properties': {
+            'query': {'type': 'string'}, 'window': {'enum': ['recent', 'all']}}}}
+        zero = {'value': 0, 'currency': 'USD'}
+        price = {'type': 'PER_CALL', 'amount': zero}
+        with mock.patch.object(agentmarket.requests, 'post', return_value=_Resp({'input': schema, 'price': price})):
+            _, body = REGISTRY['monid_inspect']({'token': 'k', 'id': 'example:/catalogue'})
+        got = json.loads(body)
+        self.assertEqual(got['input'], schema)
+        self.assertTrue(got['free'])
+        self.assertEqual(got['price'], 'free')
+        fee = dict(zero, value=0.01)
+        self.assertEqual(M.said(dict(price, amount=fee)), '$0.01 per call')
+        for change in [dict(amount=fee), dict(flatFee=fee), dict(amount=dict(value=0)),
+                       dict(amount=dict(zero, value=False)), dict(tiers=[fee]), dict(flatFee={'value': 0})]:
+            self.assertFalse(M.free({**price, **change}))
+            self.assertNotEqual(M.said({**price, **change}), 'free')
+
     def test_inspect_hands_the_input_schema_and_price(self):
         d = {'id': 'apify:/apidojo/tweet-scraper', 'inputSchema': {'type': 'object', 'properties': {'searchTerms': {'type': 'array'}}},
              'price': PAID, 'docUrl': 'https://vendor.example/doc', 'notes': ['one note']}
@@ -103,13 +121,26 @@ class ThePriceZeroRule(unittest.TestCase):
 
     def test_a_free_endpoint_runs_and_a_priced_one_waits(self):
         s, _ = _store()
-        self.assertEqual(scopes.kind_of('monid_call', {'id': 'sft:/free/reddit/post'}, store=s, tid=1), 'send_connector')    # nothing on record
+        with mock.patch.object(agentmarket.requests, 'post', side_effect=OSError('offline')):     # nothing on record, the catalogue unreachable
+            self.assertEqual(scopes.kind_of('monid_call', {'id': 'sft:/free/reddit/post'}, store=s, tid=1), 'send_connector')
         self._seen(s, FREE)
         self.assertEqual(scopes.kind_of('monid_call', {'id': 'sft:/free/reddit/post'}, store=s, tid=1), 'read')
         self.assertEqual(scopes.reaches('monid_call', {'id': 'sft:/free/reddit/post'}, store=s, tid=1), '')
         self.assertEqual(scopes.kind_of('monid_call', {'id': 'sft:/free/reddit/comments'}, store=s, tid=1), 'send_connector')
         self._seen(s, {**FREE, 'amount': 0.001})            # ...the catalogue priced it since: a card again
         self.assertEqual(scopes.kind_of('monid_call', {'id': 'sft:/free/reddit/post'}, store=s, tid=1), 'send_connector')
+
+    def test_an_endpoint_a_skill_names_by_id_is_priced_by_its_catalogue_once(self):
+        """A skill calls a free endpoint by its id, never searched: every call was a card. Its inspect is asked once and its price kept."""
+        s, _ = _store()
+        with mock.patch.object(agentmarket.requests, 'post', return_value=_Resp({'price': FREE})) as post:
+            self.assertEqual(scopes.kind_of('monid_call', {'id': 'sft:/free/reddit/search'}, store=s, tid=1), 'read')
+            self.assertEqual(scopes.kind_of('monid_call', {'id': 'sft:/free/reddit/search'}, store=s, tid=1), 'read')
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(post.call_args.kwargs['json'], {'provider': 'sft', 'endpoint': '/free/reddit/search'})
+        with mock.patch.object(agentmarket.requests, 'post', return_value=_Resp({'price': PAID})):
+            self.assertEqual(scopes.kind_of('monid_call', {'id': 'apify:/a/b'}, store=s, tid=1), 'send_connector')
+        self.assertEqual(scopes.kind_of('monid_call', {'id': 'apify:/a/b'}, store=s, tid=1), 'send_connector')     # ...kept: not asked again
 
     def test_only_an_exact_zero_in_a_shape_it_reads_is_free(self):
         for price in ({'type': 'PER_RESULT', 'amount': 0, 'flatFee': 0.01}, {'type': 'PER_UNIT_MATRIX'}, {'type': 'PER_CALL', 'amount': '0'},

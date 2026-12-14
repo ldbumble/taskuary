@@ -142,7 +142,8 @@ def _standing(store, tid, key: str = None) -> dict:
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his too (walk 28: never "agent done" over it); WHETHER one of the line waits is its chat's card row
     on = card.on_row(store, tid)
-    mine = [c for c in card.waiting(store, tid) if c['state'] == 'failed' or c['state'] == 'pending' and
+    cards = card.waiting(store, tid)
+    mine = [c for c in cards if c['state'] == 'failed' or c['state'] == 'pending' and
             (c['kind'] in (card.TRUST, card.ANSWER, card.ON_PAGE) or on & set(c['rids']))]
     # ...each card with the buttons it draws where it has no Send (card.presses): a Copy-only draft read "ready for your Send" in the brief
     what = [say.get(c['kind'], '{}').format(c['what']) + (f' ({card.press_words(c)})' if c['kind'] == card.SEND and 'approve' not in c['presses'] else '')
@@ -150,6 +151,12 @@ def _standing(store, tid, key: str = None) -> dict:
     if mine: return {**out, 'waits_on': 'you', 'what': what, 'since': min((str(c['at']) for c in mine if c.get('at')), default=None),
                      'rids': [r for c in mine for r in c['rids'] if isinstance(r, int)], 'trust': bool(mine) and mine[0]['kind'] == card.TRUST,
                      'ask': next((c['what'] for c in mine if c['kind'] == card.ANSWER), '')}
+    # A decision may have left the action with the agent or awaiting a receipt check.
+    if active := [c for c in cards if c['state'] in ('handed', 'pressed')]:
+        return {**out, 'waits_on': 'agent', 'what': [c['what'] for c in active]}
+    from . import cardqueue
+    if checks := cardqueue.state(store, tid).get('checks'):
+        return {**out, 'waits_on': 'you', 'what': [card.NOT_CONFIRMED], 'rids': checks}
     if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):
@@ -175,7 +182,7 @@ def said(st: dict) -> str:
 def _held(k: str, st: dict) -> str:
     """The state key as where it stands says it: never "agent done" while anybody's input is awaited (walks 14-16: "agent done" right after
     the send that asked Erin something, and over the agent's own question to him)."""
-    if st['waits_on'] == 'you' and k in ('agentdone', 'theirs'): return 'held' if st.get('trust') else 'blocked'     # ...a stranger's Trust is no agent's ask
+    if st['waits_on'] == 'you' and k in ('agentdone', 'theirs', 'stopped'): return 'held' if st.get('trust') else 'blocked'     # ...a stranger's Trust is no agent's ask
     if st['waits_on'] == 'them' and k in ('agentdone', 'yours', 'answered'): return 'theirs'
     if st['waits_on'] == 'you' and k == 'answered': return 'yours'
     # ...and never while the next move is its agent's - their answer to read, a check-back come due - and nothing runs it (walk 18: "agent
@@ -188,8 +195,15 @@ def turn_outcome(store, tid: int) -> str | None:
     """HOW THE LAST TURN ENDED, off the stored turn - one reading for a chat at rest and one whose session is still up: 'agentdone' only for a
     turn that did the work (the Neon walk, 2026-11-19: a green "agent done" and "Finished at 11:53 PM" over a turn that failed, and over one
     that refused and left him "Enable local shell access"). A failed turn is 'stopped', its reason on it. Its card or its question to him
-    is read before it (standing). None: it never answered."""
+    is read before it (standing). None: it never answered.
+    READ OFF THE TURN'S OWN ROW, every road alike (design rule 2: a reader never infers a state from absence): a coding turn files no answer,
+    and its failed row read "agent finished" with its Try again under it. Only a task whose turns predate the row reads its last answer."""
     from .general import ASSISTANT_TYPE, failed_line
+    from .turnend import LIVE_SQL
+    # ...one at work says nothing yet, and a start that never happened (turnend.unstart: its row over, empty) is no turn that ended
+    if (t := store._one("SELECT State FROM chatlog c WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND NOT " + LIVE_SQL + " AND NOT (State='done' AND "
+                        "json_extract(Body, '$.answer') IS NULL AND COALESCE(json_extract(Body, '$.text'), '')='' AND NOT EXISTS "
+                        "(SELECT 1 FROM chatlog k WHERE k.Parent=c.Id)) ORDER BY Id DESC LIMIT 1", (int(tid),))): return 'agentdone' if t['State'] == 'done' else 'stopped'
     last = store._one('SELECT CommentId, Body FROM comment WHERE TaskId=? AND ActorType=? ORDER BY CommentId DESC LIMIT 1', (int(tid), ASSISTANT_TYPE))
     if not last: return None
     return 'stopped' if failed_line(last['Body'])[1] else 'agentdone'
@@ -327,7 +341,7 @@ class TaskState:
     @cached_property
     def key(self) -> str:
         "Its state key, for the Tasks list, the Board, the page and the stage (stages.facts) - `base` as where it stands says it (standing)."
-        k = _held(self.base, standing(self.store, self.tid, self.base)) if self.base in ('agentdone', 'theirs', 'yours', 'answered') else self.base
+        k = _held(self.base, standing(self.store, self.tid, self.base)) if self.base in ('agentdone', 'theirs', 'yours', 'answered', 'stopped') else self.base
         # ...A WATCHED TASK WITH NOTHING OWED IS WATCHED, never "on you" (the owner, 2026-11-25): somebody else handles it (watch.py) - a card,
         # the agent's question or anybody's answer awaited still reads as it does
         from . import watch
@@ -502,8 +516,9 @@ def working(store, tid, session: dict = None) -> bool:
     task 1536, 2026-12-02: "agent working" over a held push, steps running beside it).
     `session`: its live session's info where the caller holds it - its own `waiting` is the session's word, read as general.working reads it."""
     from . import turnend
-    if turnend.handing(store, int(tid)): return True        # ...an input handed to its agent is at work (contract 6)
-    return at_work(store, tid, session) and not owes_him(store, tid)        # ...any other start in flight among them: a card of his outranks it
+    # ...an input handed to its agent is at work (contract 6), as is any other start in flight - and a card of his outranks every one of them
+    # (rule 6): the hand-over of a turn that already put its card up read "working" over the card, on a slow runner (2026-12-14)
+    return (turnend.handing(store, int(tid)) or at_work(store, tid, session)) and not owes_him(store, tid)
 def at_work(store, tid, session: dict = None) -> bool:
     """Is a turn of its agent running, a card of his waiting on it or not - the chat's turn at work, held at his card (chatlog._serve); what runs
     for the task is `working`, which no card waiting on him is."""
@@ -607,6 +622,8 @@ def now(store, tid) -> dict:
     says = lambda c: c['what'] + (f" - {c['result']}" if c.get('result') else '')
     return {k: v for k, v in (('state', st.get('word')), ('working', st.get('working')),
                               ('waiting', [says(c) for c in cs if c['state'] in ('pending', 'queued', 'failed')]),
+                              ('in_progress', [says(c) for c in cs if c['state'] in ('handed', 'pressed')]),
+                              ('unconfirmed', [says(c) for c in cs if c['state'] == 'unconfirmed']),
                               ('went', next((says(c) for c in reversed(cs) if c['state'] == 'done'), '')), ('went_at', went(store, tid).get('at'))) if v}
 
 

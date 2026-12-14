@@ -354,8 +354,9 @@ const cardKind = (item) => {
 
 export const cardFor = (item) => (item ? assistantFocus(item).card : null);
 // AN ITEM THE CANVAS SHOWS AS A TASK VIEW: it has a task, and it is not a proposal, a set-up step or a batch (concierge.TASK_VIEW_NOT). A line
-// filed onto a closed task carries none - it is its message (processing_unread.filed_news `kept_on`), opened as every FYI is, never the task's agent
-export const showsTask = (card, kind) => !!card?.tid && !["proposal", "setup", "walk", "brief", "fyis", "meeting"].includes(kind);
+// filed onto a closed task carries none - it is its message (processing_unread.filed_news `kept_on`), opened as every FYI is, never the task's agent.
+// ...and an Advisor's idea is what it found, drawn as a report is (IdeaCard's made page, its box carrying it as a chip) - never the task it names
+export const showsTask = (card, kind) => !!card?.tid && !["proposal", "setup", "walk", "brief", "fyis", "meeting", "idea"].includes(kind);
 // WHAT TASKUARY MADE ON ITS OWN (the owner, 2026-11-23: "Anything that comes in on the Agent tab shows the input prompt that created it (even if
 // automated: a report, routine, dashboard, Advisor)"): a report's run, a dashboard, an Advisor's line open on the Agent tab as a chat with its own
 // box (assistantCards madeSection) - so, like a task, it is the one box on screen; what came in from outside stays on Came from
@@ -429,11 +430,12 @@ export const closedElsewhere = (rail, how, fromKey, card) => how === "leave" && 
 // WHAT A WALK PRESS DRAWS AT ONCE (rule 7): the row the walk names below the one put down (walk.below - railwalk.peek, the same line `next`
 // walks), Back's row above, or a rail row pressed. `onIt`: the row put down is the walk's own, so its word holds. A walk older than the row on
 // the table names nothing - the press then draws its row when its answer comes, and moves from the row on screen all the same (from_key)
+// ...ONE TEST FOR NEXT AND BACK (the owner, 2026-12-14: "and back"): the row Back leaves is the walk's own by key or alias as Next's is - by
+// its exact key alone, Back drew nothing at its press under a row on screen by another of its keys (`task:N`, a link, a search) and stood a round trip
 export const pressOnto = (walk, rail, { putDown = null, how = "next", fromKey = null, key = null, card = null } = {}) => {
-  const onIt = !!putDown && sameKey(rail, walk?.on, putDown, card);
-  const below = onIt && walk.below ? walk.below
-    : how === "back" && fromKey && walk?.on === fromKey && walk.above ? walk.above
-    : key && how === "next" && key !== card?.key && !key.startsWith("fyis:") ? key : null;
+  const from = putDown || (how === "back" ? fromKey : null), stands = !!from && sameKey(rail, walk?.on, from, card);
+  const onIt = !!putDown && stands, step = !stands ? null : how === "back" ? walk.above : walk.below;
+  const below = step || (key && how === "next" && key !== card?.key && !key.startsWith("fyis:") ? key : null);
   return { onIt, below };
 };
 // HOW A WALK MOVE GOES WHILE ANOTHER IS OUT (`out`: a move, a close or the Assistant's turn in flight). A ROW NAMED - a rail click, a link, a
@@ -442,8 +444,10 @@ export const pressOnto = (walk, rail, { putDown = null, how = "next", fromKey = 
 // and one PRESSED WHILE A WALK MOVE IS OUT (`walk`) IS QUEUED AND SENT AFTER IT, NEVER REFUSED (the owner, 2026-12-10: "hitting done should be
 // instant as well, basically like hitting next.."; "everything has to feel snappy and instant"): Done then Next is two moves, in the order
 // pressed. Only a chat being swapped, or the Assistant's own turn at work, takes none (null)
-export const moveGoes = ({ key = null, out = false, walk = false, resetting = false } = {}) =>
-  (resetting ? null : !out ? "holds" : key ? "beside" : walk ? "queued" : null);
+// ...A STEP PRESSED AGAIN WHILE THE SAME STEP IS OUT IS THAT STEP, never a second one (locked rule 2, a second press does nothing; the owner,
+// 2026-12-14: "you hit it and nothing happens. then you hit again and it jumps twice"): `again` - Next behind a Next, Back behind a Back
+export const moveGoes = ({ key = null, out = false, walk = false, resetting = false, again = false } = {}) =>
+  (resetting ? null : !out ? "holds" : key ? "beside" : walk && again ? "same" : walk ? "queued" : null);
 // ...THE PRESSES THAT WAIT BEHIND THE MOVE THAT IS OUT, first pressed first sent: `wait(run)` answers with what `run` did once its turn came,
 // `next()` sends the one at the head (the move that was out, as it ends), `drop()` forgets them all (a new chat: they were the old one's)
 export const moveQueue = () => { const q = [];

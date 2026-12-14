@@ -12,6 +12,7 @@ export const deliveryMeta = (review) => {
 // ...and its From row where the read gave one (`From`, outbound.shown_from): a task moved to another profile since leaves from another mailbox
 export const drawnEnvelope = (review) => { const m = deliveryMeta(review);
   return { to: m.to ?? null, cc: m.cc ?? null, subject: m.subject ?? null, mailbox: m.mailbox ?? null, ...(review?.From !== undefined ? { from: review.From } : {}),
+    ...(review?.MessageId !== undefined || review?.AnswersMid !== undefined ? { answers: review.AnswersMid || review.MessageId || null } : {}),
     attachments: (Array.isArray(m.attachments) ? m.attachments : []).map((f) => ({ name: f?.name || "", sha256: f?.sha256 || "" })) }; };
 // WHAT A PRESS OF THE CARD DOES, IN ITS OWN WORDS (the owner, 2026-11-16: "Accept and close" said "Sending…", then "Checking delivery…", then
 // "Sent by email" over an invite he accepted): a calendar card's act - Accepting… / Accepted - and every other card's send (buttons.json states)

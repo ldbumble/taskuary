@@ -44,14 +44,22 @@ def line(items: list) -> list:
     (the owner, 2026-11-02: Watch it "should keep it on the walk") - it sits below Tasks, so the walk reaches it after them (watch.py)."""
     # ...SORTED ONCE A PRESS (2026-12-10): a move, its words (_present) and where it stands (_stand) each asked for the line of the same
     # rows, and a quiet Next sorted the whole rail five times - 19,283 order keys, most of its 65 ms. The line of the rows last asked is kept
+    # ...AND ITS ORDER KEYS KEPT WITH IT (keys_of; the owner, 2026-12-14: "next is still not instant why?"): Back and Next made the key of
+    # every row on the rail again, twice a press, to find the row above and below - 700-1,000 keys a press on top of the sort's own
     global _LINE
     if (hit := _LINE)[0] is items and hit[1] == len(items or ()): return hit[2]
-    ln = sorted((r for r in items or () if not r.get('settling') and lanes.level_of(r) not in AWAY), key=funnel.order_key)
-    _LINE = (items, len(items or ()), ln)
+    keyed = sorted(((funnel.order_key(r), r) for r in items or () if not r.get('settling') and lanes.level_of(r) not in AWAY), key=lambda kr: kr[0])
+    ln = [r for _, r in keyed]
+    _LINE = (items, len(items or ()), ln, [k for k, _ in keyed])
     return ln
 
 
-_LINE = (None, 0, [])                                 # (the rows, how many, their line): one slot, swapped whole - never written in place
+def keys_of(ln: list) -> list:
+    "The order key of each row of `ln`, in its order: the line's own, kept with it (line) - made here only for rows that are no line."
+    return hit[3] if (hit := _LINE)[2] is ln else [funnel.order_key(r) for r in ln]
+
+
+_LINE = (None, 0, [], [])                             # (the rows, how many, their line, its keys): one slot, swapped whole - never written in place
 
 
 AWAY = ('later',)                                     # the section the walk never stands on: put away with a date
@@ -229,11 +237,11 @@ def _below(ln: list, place, skip=()) -> int | None:
     """Where Next goes: the row below, and at the bottom nothing - the walk's end (rules 2 and 6). A row's +N says on the rail what landed
     on it since he looked; it never moves the walk (spec 7.1). Next at the bottom went back up to the first row with a +N (2026-11-18), and
     the owner's Next on his last FYI landed on the task he had open, its sender having written again (the owner, 2026-11-30)."""
-    return _first((n for n, r in enumerate(ln) if funnel.order_key(r) > place and not any(_is(r, k) for k in skip)), None)
+    return _first((n for n, (r, k) in enumerate(zip(ln, keys_of(ln))) if k > place and not any(_is(r, s) for s in skip)), None)
 
 
 def _above(ln: list, place, inclusive: bool = False) -> int | None:
-    hits = [n for n, r in enumerate(ln) if (funnel.order_key(r) <= place if inclusive else funnel.order_key(r) < place)]
+    hits = [n for n, k in enumerate(keys_of(ln)) if (k <= place if inclusive else k < place)]
     return hits[-1] if hits else None
 
 

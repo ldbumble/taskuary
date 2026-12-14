@@ -170,7 +170,6 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-qc [data-tq-ask] + [data-tq-ask] { margin-top: 24px; }
 .tq-qc [data-tq-ask-question] { font-size: 16px !important; font-weight: 600 !important; line-height: 1.4 !important; margin-bottom: 10px !important; color: var(--tk-ink) !important; }
 .tq-qc.tq-qc-many [data-tq-ask-question] { font-size: 15px !important; }
-.tq-qc [data-tq-ask-box-hint] { font-size: 15px !important; color: var(--qc-lean) !important; }
 .tq-qc .tq-tk-bar { border-top: 0; padding: 20px 0 0; }
 .tq-qc .tq-tk-why { padding: 12px 0 0; margin: 0; }
 

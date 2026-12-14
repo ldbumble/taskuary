@@ -116,7 +116,11 @@ presses that row (the same road as a row click) instead of asking the server whi
 ‡ Back drew the row above at its press already. Its location and its action bar followed the task's own read. The bar stays greyed until
 that read lands, by the owner's ruling of 2026-11-09 ("greyed out until you can click it again", `actionRow.heldRow`).
 
-**Why the first change still takes 60-110 ms on Next, Back and a row.** A CPU profile of a Next click (Chrome DevTools protocol, dev
+**The frame of the press.** Every button already answers in the very frame it is pressed, before any script runs:
+`website/src/appTheme.css:11` darkens every non-MUI button while it is `:active`, with no transition, and MUI's buttons ripple at
+mousedown. The numbers above are the press's *result* (a DOM change), which follows by a render.
+
+**Why the result still takes 60-110 ms on Next, Back and a row.** A CPU profile of a Next click (Chrome DevTools protocol, dev
 build) shows the time is React rendering the new item and the rail under it: `renderWithHooks`, the rail's row list in AssistantView, MUI
 styles. No request is awaited. The shipped build drops the dev checks (`jsxDEV`, prop validation), which are about a third of it. Drawing
 the pressed button in the very frame of the click would need the item's render moved into a transition (React `startTransition`), with

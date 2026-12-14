@@ -45,7 +45,7 @@ and the card keeps its size: `website/browser/rule-checks.mjs cards.keeps_its_si
 - **A post whose agent's note comes first** (a set of tabs, posts one after another): the note's italic line stands 1px over the stub's POST - the
   poster, when it is first, is on the line. Under the measure's 1px floor to the eye.
 - **Two emails, the first set aside and scrolled half out of the window**: the measure read the first card's top line from where the window cut
-  it; whole ([twoemails-1400-light](pixels/twoemails-1400-light.png), the gallery's `-all` shot) its EMAIL and its subject are on one line.
+  it; whole ([twoemails-1400-light-all](pixels/twoemails-1400-light-all.png)) its EMAIL and its subject are on one line.
 - **The not-connected line under a post's bar** ends 2px short of its padding in the measure: its line's own leading, not blank card.
 - **At 1000 px with the browser pane open** a sign-in card is under 200px wide; its Dismiss and I'm done stand on two lines. The card is the chat's
   share (locked rule 14) and the pane takes the rest; nothing in the card can make two presses fit there.

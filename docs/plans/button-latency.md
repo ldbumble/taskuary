@@ -25,50 +25,58 @@ Branch `every-button-snappy`, built on `walk-instant`, which already makes Next 
   - `SLOW=500` holds every request back 500 ms. A press that waits on the server then shows that wait, and a press drawn at once does not.
 - **Gate.** The gate is counted, never timed: `tests/processing/test_presses_under_a_busy_agent.py`.
 
-## Server: before → after (ms; median / worst of 2 runs × 5 presses)
+## Server: before → after (ms; median range over 2 runs / worst of 2 runs × 5 presses)
 
-"Before" is `origin/walk-instant`, "after" is this branch. Both were measured on the same machine with the same harness.
+"Before" is `origin/walk-instant`, "after" is this branch. Both were measured on the same machine with the same harness, one after the other.
+Statements are the idle run's: under load the page's own reads run on the server's worker threads beside the press and are counted with it.
+The presses are made back to back, so each pays for the background work the one before it set off (the chat log's worker, the rail the
+wake-up asks for), as rapid presses do. Priority, for example, is 32 ms alone.
 
-| press | route | idle before | idle after | busy agent before | busy agent after | statements before → after |
+| press | route | idle before | idle after | busy agent before | busy agent after | statements (idle) before → after |
 |---|---|---|---|---|---|---|
-| Trust | POST /api/tasks/{id}/trust | 355 / 533 | 59 / 74 | **945 / 1609** | **16 / 21** | 5,063 → 755 |
-| Row click on the rail | POST /api/walk/open | 64 / 256 | 47 / 83 | **236 / 1637** | **106 / 246** | 889 → 495 |
-| Remind me | POST /api/tasks/{id}/remind | 44 / 138 | 43 / 138 | **82 / 1657** | **49 / 106** | 502 → ~400-1,400 * |
-| Next | POST /api/walk/next | 23 / 121 | 24 / 133 | 22 / 25 | 26-50 / 95-115 | 259 → 299 |
-| Back | POST /api/walk/back | 19 / 27 | 23 / 29 | 22 / 26 | 24-26 / 27-42 | 157 → 177 |
-| Mark done | POST /api/walk/leave | 35 / 43 | 37-47 / 50 | 62 / 114 | 42-62 / 64-221 | 369 → 375-428 |
-| All read | POST /api/funnel/settle | 7 / 8 | 6 / 9 | 15 / 47 | 12-14 / 43 | 65 → 45-67 |
-| Send (reply card) | POST /api/reviews/{id}/decide | 27 / 43 | 26-51 / 58 | 48 / 71 | 32-52 / 58 | 285 → 221-305 |
-| Approve (act card) | POST /api/reviews/{id}/decide | 28 / 30 | 19-20 / 31 | 22 / 27 | 21-24 / 40 | 241 → 185 |
-| Dismiss | POST /api/reviews/{id}/decide | 20 / 25 | 20-22 / 37 | 35 / 38 | 26-31 / 42 | 230 → 228 |
-| His line in a task | POST /api/tasks/{id}/assistant/messages | 10 / 15 | 10 / 14 | 11 / 15 | 11 / 14 | 93 → 87 |
-| Reply on an FYI | POST /api/messages/{id}/reply | 12 / 16 | 12 / 22 | 16 / 18 | 14 / 16 | 149 → 144 |
-| Search | GET /api/search | 15 / 28 | 16 / 26 | 16 / 30 | 17 / 37 | 254 → 268 |
-| Send to agent | POST /api/tasks/{id}/dispatch | 5 / 7 | 7 / 9 | 8 / 10 | 7 / 8 | 30 → 39 |
-| Stop agent | POST /api/tasks/{id}/agent/stop | 5 / 6 | 5 / 6 | 8 / 9 | 6 / 7 | 16 → 15 |
-| New task | POST /api/tasks | 5 / 5 | 5 / 8 | 6 / 6 | 6 / 7 | 37 → 38 |
-| Settings toggle | PATCH /api/settings | 5 / 5 | 5 / 16 | 6 / 9 | 6 / 6 | 13 → 13 |
-| Open a task | GET /api/tasks/{id} | 10 / 18 | 11 / 19 | 19 / 27 | 20-22 / 177-226 | 81 → 76-192 |
-| Open its chat | GET /api/tasks/{id}/conversation | 6 / 9 | 7 / 10 | 9 / 12 | 9-10 / 12 | 43 → 61 |
-| The rail (the page's read behind a press) | GET /api/funnel/pile | 50 / 447 | 45-65 / 450-580 | 49 / 298 | 160-215 / 880-1,790 ** | 732 → 1,571-3,246 |
+| rail read (GET pile) | GET /api/funnel/pile | 167-176 / 685 | 61-197 / 632 | 659-686 / 1840 | 293-697 / 1830 | 2,768 → 2,723 |
+| open task (GET task) | GET /api/tasks/{id} | 10-13 / 22 | 12-14 / 24 | 22-62 / 226 | 21-26 / 36 | 44 → 43 |
+| open chat (GET conversation) | GET /api/tasks/{id}/conversation | 7 / 11 | 7-8 / 12 | 10-11 / 13 | 10-24 / 269 | 42 → 42 |
+| Next | POST /api/walk/next | 22-29 / 62 | 24-28 / 59 | 26-38 / 73 | 26-32 / 93 | 299 → 299 |
+| Back | POST /api/walk/back | 22-27 / 30 | 23-26 / 35 | 22-28 / 35 | 23-39 / 114 | 153 → 158 |
+| **row click (walk/open)** | POST /api/walk/open | 48-88 / 109 | 72 / 262 | 107-219 / 1699 | 65-138 / 150 | 371 → 355 |
+| All read (funnel/settle) | POST /api/funnel/settle | 6-7 / 8 | 8 / 10 | 8-15 / 20 | 7-19 / 65 | 36 → 36 |
+| **Mark done (walk/leave)** | POST /api/walk/leave | 37-38 / 45 | 44-48 / 62 | 53-127 / 446 | 36-82 / 153 | 366 → 381 |
+| Send (slot card) | POST /api/reviews/{id}/decide | 31-44 / 56 | 39-48 / 62 | 43-50 / 114 | 36-43 / 55 | 326 → 254 |
+| Approve (action card) | POST /api/reviews/{id}/decide | 19-29 / 31 | 21-33 / 41 | 28-31 / 55 | 26 / 60 | 168 → 231 |
+| Dismiss (draft card) | POST /api/reviews/{id}/decide | 21-23 / 29 | 24-29 / 46 | 29-30 / 44 | 21-29 / 48 | 215 → 209 |
+| chat send (his line) | POST /api/tasks/{id}/assistant/messages | 10 / 15 | 12-13 / 17 | 12-14 / 20 | 11-15 / 29 | 93 → 96 |
+| Reply on FYI | POST /api/messages/{id}/reply | 12-14 / 18 | 13-21 / 31 | 12-17 / 45 | 14-26 / 30 | 145 → 141 |
+| search | GET /api/search | 16 / 29 | 16 / 61 | 17-135 / 598 | 16-17 / 149 | 290 → 385 |
+| **Trust** | POST /api/tasks/{id}/trust | 360-388 / 585 | 70-73 / 89 | 388-1183 / 1628 | 70-74 / 211 | 4,996 → 919 |
+| Send to agent (dispatch) | POST /api/tasks/{id}/dispatch | 7-9 / 16 | 8-9 / 12 | 20-84 / 96 | 8-20 / 25 | 56 → 52 |
+| Stop agent | POST /api/tasks/{id}/agent/stop | 5-6 / 6 | 5-6 / 7 | 11-12 / 26 | 7-10 / 11 | 14 → 14 |
+| **Remind me** | POST /api/tasks/{id}/remind | 53-74 / 156 | 63-64 / 152 | 155-206 / 1997 | 60-203 / 662 | 208 → 205 |
+| New task | POST /api/tasks | 5-6 / 11 | 5-6 / 11 | 6-10 / 19 | 8-10 / 12 | 37 → 37 |
+| Settings toggle | PATCH /api/settings | 5 / 7 | 6 / 7 | 6-9 / 10 | 6-9 / 12 | 13 → 13 |
+| **Not ours chip (propose + execute)** | POST /api/concierge/propose + execute | 53-67 / 94 | 65-78 / 317 | 364-1489 / 3580 | 106-146 / 336 | 407 → 286 |
+| Proposal Cancel | DELETE /api/operations/{id} | 8-10 / 11 | 8 / 9 | 13-16 / 18 | 18-19 / 25 | 6 → 12 |
+| **Priority (op task.update)** | op task.update | 64-78 / 253 | 60-63 / 203 | 306-450 / 2354 | 159-205 / 432 | 313 → 317 |
+| **Reopen (op task.reopen)** | op task.complete, then op task.reopen | 132-150 / 166 | 133-145 / 235 | 844-919 / 3546 | 316-399 / 604 | 445 → 609 |
+| **Step tick (op task.check)** | op task.check | 62-82 / 92 | 55-79 / 82 | 243-470 / 1329 | 116-171 / 607 | 328 → 319 |
+| Difficulty pick (judged) | POST /api/tasks/{id}/judged | 7-9 / 13 | 7-9 / 12 | 18-19 / 26 | 8-15 / 16 | 67 → 67 |
+| Note to a waiting agent | POST /api/tasks/{id}/waitroom | 5-6 / 9 | 5-6 / 10 | 12-13 / 172 | 6-12 / 160 | 17 → 18 |
+| Workstream pick | PUT /api/tasks/{id}/workstream | 6 / 7 | 6-7 / 7 | 15-25 / 251 | 6-14 / 15 | 145 → 162 |
+| Rule switch (policies) | POST /api/policies | 5 / 6 | 4-6 / 8 | 10-14 / 43 | 5-10 / 10 | 9 → 9 |
+| AI route switch | POST /api/ai/route_rules | 10 / 12 | 9-11 / 12 | 19-21 / 47 | 10-17 / 22 | 13 → 12 |
 
-More presses on the same stopwatch, this branch only (ms; idle median / worst, busy agent median / worst, statements):
+After the last fix (`concierge.on_table` reads the table's row off the rail the walk knows), the presses down the operations road, run on
+their own (`ONLY=...`), two runs (idle median / worst, busy agent median / worst, statements idle):
 
-| press | route | idle | busy agent | statements |
-|---|---|---|---|---|
-| Not ours chip | POST /api/concierge/propose + /api/operations/{id}/execute | 70 / 98 | 90 / 539 | 412 |
-| Proposal Cancel | DELETE /api/operations/{id} | 8 / 10 | 83 / 221 | 101 |
-| Priority | op task.update | 11 / 15 | 10 / 17 | 52 |
-| Reopen | op task.reopen | 28 / 35 | 34 / 367 | 351 |
-| Step tick | op task.check | 8 / 13 | 11 / 25 | 19 |
-| Difficulty pick | POST /api/tasks/{id}/judged | 9 / 11 | 10 / 10 | 51 |
-| Note to a waiting agent | POST /api/tasks/{id}/waitroom | 7 / 12 | 5 / 10 | 12 |
-| Workstream pick | PUT /api/tasks/{id}/workstream | 6 / 11 | 8 / 12 | 147 |
-| Rule switch | POST /api/policies | 5 / 8 | 9 / 10 | 8 |
-| AI route switch | POST /api/ai/route_rules | 9 / 10 | 14 / 140 | 9 |
-
-The chip's 70 ms is the one-row lookup every move on an item makes (`funnel.next_item`'s keyed build): it reads the shared rail's
-snapshot, updating it first for every write since its mark, the agent's included. That is the same cost as a row click's and Remind me's.
+| press | idle | busy agent | statements |
+|---|---|---|---|
+| Remind me | 6 / 9 | 14-15 / 18 | 42 |
+| Priority | 10-11 / 16 | 16-34 / 195 | 27-54 |
+| Reopen (complete, then reopen) | 24-25 / 28 | 29-30 / 142 | 227 |
+| Step tick | 11-12 / 185 | 13-15 / 23 | 37-62 |
+| Mark done | 34-42 / 60 | 61-74 / 81 | 323 |
+| Not ours chip | 55-64 / 101 | 88-271 / 567 | 162-171 |
+| Row click | 58-83 / 168 | 140-189 / 217 | (first press on a fresh home: it builds) |
 
 Lock waits: under the busy agent, no press waited more than 1 ms on `store.lock` (one Send waited 21 ms once). None waited at all on the
 rail's build lock, before or after. The writer lock was never what made a press slow. The time went on work the press did that belonged to
@@ -129,7 +137,13 @@ Idle (no delay), `press-measure.mjs`: Walk me through 18 / 207, Next 146 / 90, B
    - Walk me through my tasks draws its first row at the press (`funnelPile.pressOnto`, how `start`). With no walk on, `walk.below` is the
      top of the line, the row `railwalk.start` puts up.
    - The AI route switches, a goal's step tick and a check-back's × draw at the press. A refused change goes back, with why.
-4. **The stopwatch itself.**
+4. **A press down the operations road reads the table's row off the rail the walk knows** (`concierge.on_table`).
+   - Every priority, step tick, chip and Reopen first asks whether its act is about the item on the Assistant's table.
+   - While an agent wrote, it looked that row up again (a keyed build over the whole snapshot) only to read which task the row is.
+   - A row's task does not move under it, so the rail the walk knows answers. Only a row off that rail is looked up.
+   - The result: Remind me went from 53-74 ms to 6 ms idle and Priority from 64-78 ms to 10 ms, with the busy-agent worst cases cut from
+     2.0-3.5 s to under 0.2 s.
+5. **The stopwatch itself.**
    - It traces statements with one callback set once. Toggling a trace on a connection another thread was mid-statement on deadlocked
      (the connection mutex against the GIL).
    - It meters the rail build lock beside `store.lock`.
@@ -149,6 +163,8 @@ Idle (no delay), `press-measure.mjs`: Walk me through 18 / 207, Next 146 / 90, B
     test above is the one that pins the regression.
 - `website/test/movesInstant.test.mjs`: the walk's start draws its first row from the walk the page holds. Fails on the old code.
 - `website/test/onlyThePressedSaysItsWord.test.mjs`: a reply card's send-side words never key on a Dismiss. Fails on the old card.
+- `test_a_press_down_the_operations_road_reads_the_tables_row_off_the_rail_it_knows`: a walk row up, an agent writing, a priority
+  pressed. Fails on the old code (the row was looked up again).
 - The locked contract tests (`tests/contract`) were not touched and pass.
 
 ## Still slow, and why
@@ -169,6 +185,8 @@ Idle (no delay), `press-measure.mjs`: Walk me through 18 / 207, Next 146 / 90, B
   re-projects the agent's task too, which is why Remind me's statements swing.
 - **The held action bar after Next and Back** stays greyed until the new item's read lands (‡ above). This is by ruling. Making those
   buttons queue instead of grey would need the owner's OK.
+- **A chip** (Not ours, Chase…) still reads its row fresh (`concierge.propose_direct` → `funnel.next_item`): whether the move fits is
+  judged on the row as it stands, so it is not answered off a rail that may be older. It costs 55-64 ms idle.
 - **Presses whose result is the server's** still draw only their busy word until the answer comes, by design: chat chips (Not ours,
   Chase), Proposal Confirm, Connections Test, Connect and Add another, New task's agent start, and a reported card's Mark done (two round
   trips: `task.complete`, then the walk's settle). A card's press must say what came of it from the record, never a guess.

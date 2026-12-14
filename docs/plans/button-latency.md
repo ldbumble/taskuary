@@ -52,6 +52,24 @@ Branch `every-button-snappy`, built on `walk-instant`, which already makes Next 
 | Open its chat | GET /api/tasks/{id}/conversation | 6 / 9 | 7 / 10 | 9 / 12 | 9-10 / 12 | 43 → 61 |
 | The rail (the page's read behind a press) | GET /api/funnel/pile | 50 / 447 | 45-65 / 450-580 | 49 / 298 | 160-215 / 880-1,790 ** | 732 → 1,571-3,246 |
 
+More presses on the same stopwatch, this branch only (ms; idle median / worst, busy agent median / worst, statements):
+
+| press | route | idle | busy agent | statements |
+|---|---|---|---|---|
+| Not ours chip | POST /api/concierge/propose + /api/operations/{id}/execute | 70 / 98 | 90 / 539 | 412 |
+| Proposal Cancel | DELETE /api/operations/{id} | 8 / 10 | 83 / 221 | 101 |
+| Priority | op task.update | 11 / 15 | 10 / 17 | 52 |
+| Reopen | op task.reopen | 28 / 35 | 34 / 367 | 351 |
+| Step tick | op task.check | 8 / 13 | 11 / 25 | 19 |
+| Difficulty pick | POST /api/tasks/{id}/judged | 9 / 11 | 10 / 10 | 51 |
+| Note to a waiting agent | POST /api/tasks/{id}/waitroom | 7 / 12 | 5 / 10 | 12 |
+| Workstream pick | PUT /api/tasks/{id}/workstream | 6 / 11 | 8 / 12 | 147 |
+| Rule switch | POST /api/policies | 5 / 8 | 9 / 10 | 8 |
+| AI route switch | POST /api/ai/route_rules | 9 / 10 | 14 / 140 | 9 |
+
+The chip's 70 ms is the one-row lookup every move on an item makes (`funnel.next_item`'s keyed build): it reads the shared rail's
+snapshot, updating it first for every write since its mark, the agent's included. That is the same cost as a row click's and Remind me's.
+
 Lock waits: under the busy agent, no press waited more than 1 ms on `store.lock` (one Send waited 21 ms once). None waited at all on the
 rail's build lock, before or after. The writer lock was never what made a press slow. The time went on work the press did that belonged to
 someone else:
@@ -143,6 +161,8 @@ Idle (no delay), `press-measure.mjs`: Walk me through 18 / 207, Next 146 / 90, B
   - Timed piece by piece after one agent line: `_patched` 60 ms (the keyed build still reads every item's snapshot, its stamped leads and
     its thread index to card one row), `present` 28, `alerts` 10, the rest under 5 each.
   - Placing only the remade rows by bisect halved the order keys per read (5,874 → 2,767) but saved no time, so it was not kept.
+  - Keeping each item's lead lines by its view hash took `stamped_leads` from 5.8 to 3.2 ms, too little to keep. Under cProfile it had
+    looked five times larger.
   - The fix is making the keyed build and the presentation incremental per moved row, as `_patched` already is for the cards. That is a
     larger change than this round.
 - **A press's own read of the rail updates the shared cache for everyone's writes** (`store._rail_read`). A lookup during an agent's run

@@ -138,7 +138,7 @@ def _presses(s, tids):
     "Each press: a name, and a function making one fresh press (its own card or task where a press is used up)."
     own = _task(s, 'October close')
     walk = {'at': None}
-    fyis = [r['MessageId'] for r in s._rows("SELECT MessageId FROM message WHERE TaskId IS NULL AND Status='filed' ORDER BY MessageId DESC LIMIT 60")]
+    fyis = [r['MessageId'] for r in s._rows("SELECT MessageId FROM message WHERE TaskId IS NULL AND Status='filed' ORDER BY MessageId DESC LIMIT 120")]
     opened = [t for t in tids if s.get_task(t)['Status'] == 'open']
     def walk_move(how):
         def go():
@@ -152,6 +152,13 @@ def _presses(s, tids):
             return c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': verb, **({'final_text': text} if text else {})})
         return go
     pop = lambda xs: xs.pop()
+    def op(kind, target, params):
+        o = c.post('/api/operations', headers=OWNER, json={'kind': kind, 'target': target, 'params': params}).json()
+        return c.post(f"/api/operations/{o['id']}/execute", headers=OWNER, json={'version': o['version']})
+    def chip(mid):
+        p = c.post('/api/concierge/propose', headers=OWNER, json={'verb': 'not_ours', 'key': f'msg:{mid}', 'table': True, 'press': True}).json()
+        return c.post(f"/api/operations/{p['id']}/execute", headers=OWNER, json={'version': p['version']}) if p.get('id') else type('R', (), {'status_code': 200})()
+    rule = s.save_policy({'Name': 'Payworth receipts', 'Kind': 'keyword', 'Pattern': 'payworth receipt', 'Action': 'ignore', 'Reason': 'noise', 'Active': 1}, 'owner')
     return {
         'rail read (GET pile)': lambda: c.get('/api/funnel/pile', params={'fyi': 50}),
         'open task (GET task)': lambda: c.get(f'/api/tasks/{own}'),
@@ -173,6 +180,17 @@ def _presses(s, tids):
         'Remind me': lambda: c.post(f'/api/tasks/{opened.pop()}/remind', headers=OWNER, json={'until': '2027-01-04'}),
         'New task': lambda: c.post('/api/tasks', headers=OWNER, json={'Title': 'Call Gail about Trainly seats'}),
         'Settings toggle': lambda: c.patch('/api/settings', headers=OWNER, json={'name': 'calendar_enabled', 'value': '0'}),
+        # ...and the rest of what he presses on a task and around it (docs/plans/button-latency.md's inventory)
+        'Not ours chip (propose + execute)': lambda: chip(pop(fyis)),
+        'Proposal Cancel': lambda: c.delete(f"/api/operations/{c.post('/api/operations', headers=OWNER, json={'kind': 'task.update', 'target': own, 'params': {'priority': 'urgent'}}).json()['id']}", headers=OWNER),
+        'Priority (op task.update)': lambda: op('task.update', own, {'priority': ('urgent', 'regular')[len(fyis) % 2]}),
+        'Reopen (op task.reopen)': lambda: (op('task.complete', opened[-1], {}), op('task.reopen', opened[-1], {}))[1],
+        'Step tick (op task.check)': lambda: op('task.check', own, {'item': '1', 'done': True}),
+        'Difficulty pick (judged)': lambda: c.post(f'/api/tasks/{own}/judged', headers=OWNER, json={'difficulty': 'hard'}),
+        'Note to a waiting agent': lambda: c.post(f'/api/tasks/{own}/waitroom', headers=OWNER, json={'text': 'and copy Gail'}),
+        'Workstream pick': lambda: c.put(f'/api/tasks/{own}/workstream', headers=OWNER, json={'workstream': ''}),
+        'Rule switch (policies)': lambda: c.post('/api/policies', headers=OWNER, json={'PolicyId': rule, 'Active': bool(len(fyis) % 2)}),
+        'AI route switch': lambda: c.post('/api/ai/route_rules', headers=OWNER, json={'mode': ('auto', 'fixed')[len(fyis) % 2]}),
     }
 
 

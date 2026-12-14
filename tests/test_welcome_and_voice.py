@@ -229,14 +229,15 @@ class ArrivalTests(unittest.TestCase):
         self.assertIn('Over the weekend: nothing new came in.', said); self.assertIn('One was settled without you.', said)
         self.assertIn('Nothing needs you yet.', said)
 
-    def test_a_stopped_agent_and_a_failed_check_need_you(self):
-        # the morning after a close: what it stopped, and a check that broke, are the owner's on the rail - so they are here (B3)
+    def test_a_failed_check_needs_you_and_a_stopped_agent_does_not(self):
+        # the morning after a close: a check that broke is the owner's on the rail - so it is here (B3); a stopped run is not on him
+        # (locked rule 6: needs-him only while a card, a question or a sign-in waits) - its work is kept on its task
         items = [{'key': 'agent:7', 'lane': 'stopped', 'kind': 'agent', 'who': '', 'title': 'Fix the ledger export'},
                  {'key': 'check:2', 'lane': 'broken', 'kind': 'check', 'who': '', 'title': 'Nightly build'},
                  {'key': 'msg:9', 'lane': 'theirs', 'kind': 'todo', 'who': 'Gail Moreno', 'title': 'Waiting on the lease'},
                  {'key': 'idea:1', 'lane': 'fyi', 'kind': 'idea', 'who': '', 'title': 'An idea'}]   # an unjudged idea is an fyi (idea_lane); slipped is the owner's since 2026-10-12
-        self.assertEqual([i['key'] for i in welcome.needs_you(items)], ['agent:7', 'check:2'])
-        self.assertTrue(welcome.three_things(items).startswith('Two things today'), welcome.three_things(items))
+        self.assertEqual([i['key'] for i in welcome.needs_you(items)], ['check:2'])
+        self.assertTrue(welcome.three_things(items).startswith('One thing today'), welcome.three_things(items))
         self.assertEqual([i['key'] for i in welcome.needs_you(ITEMS)], ['msg:1', 'msg:2', 'msg:3'])
 
     def test_the_phone_hears_it_once_on_its_first_message_and_never_after_the_desk(self):

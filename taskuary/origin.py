@@ -423,8 +423,14 @@ def _read(v) -> bool:
     except (TypeError, ValueError, AttributeError): return False
 def risk(store, mids, m: dict = None) -> str:
     "What the held lines `mids` risk, from stored facts only: triage's reading of them, then whether their sender `m` wrote before and what they carry."
-    rows = [r for i in mids or () if (r := store.get_message(int(i)))]
+    ids = sorted({int(i) for i in mids or ()})
+    if not ids: return ''
+    # ...the held lines and their files read once for all of them - a long held thread is one question, never one a line
+    rows = store._rows(f"SELECT * FROM message WHERE MessageId IN ({','.join('?' * len(ids))}) ORDER BY MessageId", tuple(ids))
     if not rows: return ''
+    held = {}
+    for a in store._rows(f"SELECT * FROM attachment WHERE MessageId IN ({','.join('?' * len(ids))}) ORDER BY AttachmentId", tuple(ids)):
+        held.setdefault(a['MessageId'], []).append(a)
     flag = next((r for r in rows if ' '.join(str(r.get('Danger') or '').split())), None)
     read = {v['MessageId'] for v in store._rows(f"SELECT MessageId, VerdictJson FROM route WHERE MessageId IN ({','.join('?' * len(rows))}) "
                                                 "AND VerdictJson LIKE '%danger_read%'", tuple(r['MessageId'] for r in rows)) if _read(v['VerdictJson'])}
@@ -439,7 +445,7 @@ def risk(store, mids, m: dict = None) -> str:
         try: meta = json.loads(r.get('MailMetaJson') or '{}') or {}
         except (TypeError, ValueError): meta = {}
         files += [f for f in meta.get('pr_files') or () if f not in files]
-        atts += [str(a.get('Name') or 'a file') for a in store.list_attachments(r['MessageId']) if not a.get('Inline')]
+        atts += [str(a.get('Name') or 'a file') for a in held.get(r['MessageId'], ()) if not a.get('Inline')]
         links |= set(_LINK.findall(str(r.get('OwnText') or r.get('BodyText') or ''))) | {str(x[-1]) for x in meta.get('links') or () if x}
     has = [*([f"changes {_n(len(files), 'file')} ({_named(files)})"] if files else []),
            *([f"has {_n(len(atts), 'attachment')} ({_named(atts)})"] if atts else []), *([f"has {_n(len(links), 'link')}"] if links else [])]

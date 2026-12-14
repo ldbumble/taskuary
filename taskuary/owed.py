@@ -248,6 +248,12 @@ def waits(store, mid) -> bool:
     return bool(store._one("SELECT 1 FROM owed WHERE OpenedBy='ask' AND Mid=? AND ClosedAt IS NULL", (int(mid),)))
 
 
+def unanswered(store, mid) -> bool:
+    "Did message `mid`'s ask go without an answer - still owed, or put down by his close or his no (ClosedBy 'owner'), never by a reply?"
+    _settle(store)
+    return bool(store._one("SELECT 1 FROM owed WHERE OpenedBy='ask' AND Mid=? AND (ClosedAt IS NULL OR ClosedBy='owner')", (int(mid),)))
+
+
 def line(r: dict, here: bool = True) -> str:
     """One row in words - the agent's context and the opening page say it alike. `here`: read on its own task ("Owed on this task")."""
     who = r.get('Name') or r.get('Who') or 'someone'

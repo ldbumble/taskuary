@@ -196,7 +196,14 @@ running on the same four cores.
 - `test_trust_on_a_chat_sender_known_by_name_alone_starts_their_other_held_task`: a sender by name beside one with an address. Fails on
   the first, address-only version of fix 1.
 - `test_a_close_makes_no_order_key_for_the_rows_it_kept`: a close after a Next makes under 50 order keys. Fails on the old code (5,508).
+- `website/test/drawnAtThePress.test.mjs`: each of the ten handlers fixed to draw at once sets what it draws before its first `await`, the
+  run clock's × says Stopping…, and a section heading presses its first row. All twelve fail on walk-instant's sources.
 - The locked contract tests (`tests/contract`) were not touched and pass.
+- In parallel runs (`-n 4`) a handful of tests flake, the same on the base code: `test_processing_membership` (census, dirty triggers),
+  `test_rail_incremental` (re-presents only that task, a queued start), `test_presses_count_statements::test_loading_the_rail…` and
+  `test_assistant_walk::test_the_words_come_before_the_answer_is_whole`. All pass alone. One more,
+  `test_processing_unread::test_a_lookup_past_the_window…`, failed in two of six parallel runs on this branch and was not seen on the base.
+  It passed every time alone and under CPU stress, so it is a watch item for the lookup change.
 
 ## Still slow, and why
 
@@ -204,7 +211,7 @@ running on the same four cores.
   - It is spread thin across presenting every row: `funnel_presentation.present` attaches and orders 3,111 rows, and `order_key` runs
     about 6 times per row per read.
   - It is behind the answer (the page reads it at most once a second while writes land). But it is CPU every other request shares through
-    the GIL, so it is what still stretches a press's worst case under load (Next 95-115 ms worst).
+    the GIL, so it is what still stretches a press's worst case under load (Next about 100 ms worst).
   - Timed piece by piece after one agent line: `_patched` 60 ms (the keyed build still reads every item's snapshot, its stamped leads and
     its thread index to card one row), `present` 28, `alerts` 10, the rest under 5 each.
   - Placing only the remade rows by bisect halved the order keys per read (5,874 → 2,767) but saved no time, so it was not kept.

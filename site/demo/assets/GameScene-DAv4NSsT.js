@@ -1,8 +1,12 @@
 <<<<<<<< HEAD:site/demo/assets/GameScene-DAv4NSsT.js
+<<<<<<<< HEAD:site/demo/assets/GameScene-DAv4NSsT.js
 import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eG as xc}from"./index-D4khtV08.js";/**
 ========
 import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eE as xc}from"./index-Dktqq_bU.js";/**
 >>>>>>>> back-from-skill-layout:site/demo/assets/GameScene-DVnztqp1.js
+========
+import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eD as xc}from"./index-uhYwCSh_.js";/**
+>>>>>>>> origin/advisor-good-ideas:site/demo/assets/GameScene-CSy_BDUZ.js
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

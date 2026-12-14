@@ -46,7 +46,8 @@ def brain(*answers):
     from what this call was shown."""
     seen, it = [], iter(answers)
     def llm(system, user, **kw):
-        seen.append((system, user)); a = next(it)
+        # ...past its script it has nothing more to say: a turn the check's answer gave back (investigate) lets what was held go
+        seen.append((system, user)); a = next(it, {'reads': [], 'ideas': []})
         if isinstance(a, dict):
             a = {'reads': a.get('reads') or [], 'ideas': [{k: v for k, v in d.items() if k != 'refs'}
                                                           | {'quotes': d.get('quotes') or [{'ref': r, 'quote': quoted(user, r)} for r in d.get('refs') or []],
@@ -109,7 +110,9 @@ def test_a_quote_not_in_what_it_read_or_a_number_it_cannot_back_drops_the_idea_a
                            idea('money', 'Vendor billing sent invoice 4471 twice - $1,200 may be paid twice', [f'msg{a}', f'msg{b}'],
                                 pitch='I caught a $1,200 double invoice before it was paid twice')]})
     out = lookout.tick(s, llm, force=True)
-    assert out['calls'] == 1 and out['held'] == ['Approvers sit on invoices', 'The backlog will pass 3000 invoices next month'] and len(out['raised']) == 1
+    # ...and what the check held is told its next turn, as a read's answer is: there it may answer them whole, or let them go
+    assert out['calls'] == 2 and out['held'] == ['Approvers sit on invoices', 'The backlog will pass 3000 invoices next month'] and len(out['raised']) == 1
+    assert 'WHAT THE CHECK HELD (turn 1):\n- "Approvers sit on invoices": the words' in llm.seen[1][1] and "WHAT IT KEPT: 'Vendor billing sent invoice 4471" in llm.seen[1][1]
     held = {h['title']: h['why'] for h in json.loads(s.get_setting(lookout.HELD_KEY))}
     assert held['Approvers sit on invoices'] == f'the words "approvers ignore the queue" are not in {w} as read'
     assert held['The backlog will pass 3000 invoices next month'] == 'the number 3000 is not in what it cites'
@@ -167,7 +170,7 @@ def test_the_run_reads_before_it_proposes_and_a_count_it_claims_is_counted_again
     told = llm.seen[1][1]
     assert 'search_mail "invoice 4471" (in and out, 30 days): 2 match' in told and 'search_mail "ledger sync" (his sent mail, 30 days): 1 match' in told
     assert f'msg{b} ' in told and 'Invoice 4471 for $1,200' in told and 'I run finance systems at Northwind' in told and 'Fix the Payworth export' in told
-    assert out['calls'] == 2 and [s.get_idea(i)['Text'] for i in out['raised']] == ['Invoice 4471 came 2 times in a week from Vendor billing']
+    assert out['calls'] == 3 and [s.get_idea(i)['Text'] for i in out['raised']] == ['Invoice 4471 came 2 times in a week from Vendor billing']
     assert json.loads(s.get_setting(lookout.HELD_KEY))[0]['why'] == 'it says 3 for "invoice 4471"; the mail holds 2'
     assert lookout.runs(s)[0]['reads'][:2] == ['search_mail invoice 4471', 'search_mail ledger sync'], 'what it read is on its run line'
 
@@ -175,7 +178,7 @@ def test_the_run_reads_before_it_proposes_and_a_count_it_claims_is_counted_again
 def test_an_invented_id_a_personal_thread_or_a_turned_down_family_is_never_raised():
     s, ids = world()
     llm = brain({'ideas': [idea('money', 'A charge nobody can find', ['msg987654'], quotes=[{'ref': 'msg987654', 'quote': 'a charge of some kind'}])]})
-    assert lookout.tick(s, llm, force=True)['raised'] == [] and len(llm.seen) == 1, 'an id the run never read rests on nothing'
+    assert lookout.tick(s, llm, force=True)['raised'] == [] and len(llm.seen) == 2, 'an id the run never read rests on nothing'
     # No more ideas like this on a credit idea: credit is not asked for again, and one the model offers anyway is dropped
     c = s.upsert_idea({'key': 'idea:lookout-credit-1', 'kind': 'credit', 'text': 'Show the export fix', 'action': {'type': 'lookout'}}, ago(days=8))
     assistant.act(s, c['IdeaId'], 'dismiss_kind', 'owner')
@@ -656,9 +659,12 @@ def test_every_run_leaves_a_line_and_three_with_nothing_say_so_once_on_the_rail(
     for n in range(4): lookout.tick(s, brain({'ideas': [idea('money', 'You paid 99 dollars for nothing', [f'msg{a}'])]}), force=True)
     rs = lookout.runs(s)
     assert len(rs) == 4 and "raised nothing; held 'You paid 99 dollars for nothing': the number 99 is not in what it cites" in lookout.run_line(rs[0])
-    assert 'looked closely at source:email (' in lookout.run_line(rs[0])
+    assert 'looked closely at email (' in lookout.run_line(rs[0], s), 'the source by its own name, never its id'
     quiet = s._rows("SELECT * FROM idea WHERE Kind='lookout_quiet'")
-    assert len(quiet) == 1 and quiet[0]['Text'].startswith('My last 3 looks for ideas about your job found nothing worth your time'), 'said once, not on the fourth'
+    # ...what it held, and why - never "found nothing" over ideas the check held (the owner, 2026-12-14: "why are you saying you found nothing???")
+    assert len(quiet) == 1 and quiet[0]['Text'].startswith(
+        'My last 3 looks for ideas about your job raised none: 3 ideas held back - "You paid 99 dollars for nothing": the number 99 is not in what it cites'), 'said once, not on the fourth'
+    assert 'found nothing' not in quiet[0]['Text'] and 'source:' not in quiet[0]['Text'] and quiet[0]['Text'].endswith('I looked closely at email.')
     assert 'the number 99 is not in what it cites' in json.loads(quiet[0]['ActionJson'])['why'], 'it opens on the looks behind it'
     funnel.invalidate()
     assert any(x.get('idea') == quiet[0]['IdeaId'] for x in funnel.pile(s, force=True, quiet=True)['items']), 'on the rail'
@@ -673,8 +679,8 @@ def test_every_run_leaves_a_line_and_three_with_nothing_say_so_once_on_the_rail(
     assert len(got['runs']) == 5 and 'raised 1' in got['runs'][0] and 'the number 99 is not in what it cites' in got['runs'][1]
     # ...and as data for the Reports panel (AdvisorRuns.jsx): what it looked at, read, raised, held and why, and what it used
     run = got['items'][1]
-    assert run['deep'][0][0] == 'source:email' and run['held'][0] == ['You paid 99 dollars for nothing', 'the number 99 is not in what it cites']
-    assert run['used'].startswith('about ') and f'tokens in 1 call(s) (ceiling {lookout.RUN_TOKENS:,})' in run['used']
+    assert run['deep'][0][0] == 'email' and run['held'][0] == ['You paid 99 dollars for nothing', 'the number 99 is not in what it cites']
+    assert run['used'].startswith('about ') and f'tokens in 2 call(s) (ceiling {lookout.RUN_TOKENS:,})' in run['used']
 
 
 def test_a_task_agent_has_a_note_lead_tool_whose_door_is_its_own_and_it_reaches_the_advisor():
@@ -729,7 +735,7 @@ def test_a_month_with_two_expense_tools_a_price_rise_a_double_charge_and_a_weekl
     assert [a['stake']['said'] for a in acts] == ['$17,400 a year', '$380 once', '6 hours over 8 weeks (45: minutes to build one sheet - an estimate)']
     assert acts[0]['why'].endswith('What it comes to: $17,400 a year') and 'as the code worked it out: $17,400 a year = 1450 * 12' in lookout.brief(acts[0])
     r = lookout.runs(s)[0]
-    assert r['reads'][:2] == ['spend', 'repeats'] and r['tokens']['calls'] == 2 and r['tokens']['in'] + r['tokens']['out'] <= lookout.RUN_TOKENS
+    assert r['reads'][:2] == ['spend', 'repeats'] and r['tokens']['calls'] == 3 and r['tokens']['in'] + r['tokens']['out'] <= lookout.RUN_TOKENS
 
 
 def test_a_quiet_world_raises_nothing_costs_little_and_the_next_day_with_nothing_new_asks_nothing(monkeypatch):
@@ -963,3 +969,89 @@ def test_an_idea_the_advisor_opened_itself_is_never_told_to_its_agent_as_taken_u
     assert 'opened by the Advisor itself' in m and 'taken up by the owner' not in m, m
     s.set_idea_action(i['IdeaId'], {'tid': tid, 'took': 'agent'})
     assert 'taken up by the owner' in assistant.idea_material(s, tid)
+
+
+def test_a_schema_another_job_sent_wrong_never_takes_the_looks_own_schema_off_the_card(monkeypatch):
+    """The live shape (2026-12-13): on an OpenAI-compatible card the sent-words judge asks first, on the Advisor's own brain, with a schema the
+    endpoint refuses as written (no name, not strict-shaped). The card then asked json_object for every call after it, the look's included -
+    and a model with no schema behind it answered at once, no reads, a part of each idea empty: every idea held. The look keeps its schema,
+    reads first, and what it proposes is whole."""
+    from unittest import mock
+    from taskuary import llm as llm_mod, sentjudge
+    s, ids = world()
+    llm_mod._FORMAT_FROM.clear()
+    sent = []
+    def post(url, headers, body, timeout):
+        fmt, (system, user) = body.get('response_format') or {}, (body['messages'][0]['content'], body['messages'][-1]['content'])
+        js = fmt.get('json_schema') or {}
+        sent.append((fmt.get('type'), js.get('name')))
+        r = mock.Mock(status_code=200, headers={})
+        # ...as OpenAI answers: a json_schema needs a name, and a strict one every object closed
+        if fmt.get('type') == 'json_schema' and (not js.get('name') or (js.get('strict') and js['schema'].get('additionalProperties') is not False)):
+            r.status_code, r.text = 400, "Invalid schema for response_format 'answer': 'additionalProperties' is required to be supplied and to be false"
+            return r
+        if 'WHAT YOU LOOK OUT FOR' not in str(system): a = {'verdicts': []}
+        elif fmt.get('type') != 'json_schema':                    # no schema behind it: ideas at once, a part left empty
+            a = {'reads': [], 'ideas': [idea('pitch', 'The invoice backlog report never drains', [f"msg{ids['backlog'][0]}"], pitch='')]}
+        elif 'WHAT YOU READ' not in user: a = {'reads': [rd('read_message', id=f"msg{ids['backlog'][0]}")], 'ideas': []}
+        else: a = {'reads': [], 'ideas': [idea('pitch', 'The invoice backlog report never drains', [f"msg{ids['backlog'][0]}"])]}
+        for d in a.get('ideas') or []: d['quotes'] = [{'ref': r_, 'quote': quoted(user, r_)} for r_ in d.pop('refs')]; d['counts'] = []
+        r.text = json.dumps(a)
+        r.json.return_value = {'choices': [{'message': {'content': r.text}, 'finish_reason': 'stop'}]}
+        return r
+    monkeypatch.setattr(llm_mod, 'post_retrying', post)
+    card = llm_mod.make_llm('hipaa_ai', {'base_url': 'https://ai.northwind.example/v1', 'model': 'gpt-x'}, 'code-1234567890')
+    sentjudge._ask(card, ['[m1] sent to Gail: "I will send the list Friday"'])
+    out = lookout.tick(s, card, force=True)
+    assert ('json_schema', 'answer') in sent, 'the judge\'s schema went out named'
+    assert [x for x in sent if x[1] == 'lookout'] == [('json_schema', 'lookout')] * 2, f'the look kept its own schema: {sent}'
+    run = lookout.runs(s)[0]
+    assert run['reads'] and out['raised'] and not run['held'], run
+
+
+def test_an_idea_held_for_a_part_left_empty_is_answered_whole_on_the_next_turn_and_raised():
+    """The live run's ideas, held for a part left empty, were never seen again (2026-12-13). The check's answer is the run's next turn: the
+    idea answered whole there is raised; one held twice is held, with the second reason."""
+    s, ids = world()
+    w = f"msg{ids['backlog'][0]}"
+    llm = brain({'ideas': [idea('pitch', 'Check weekend punches before payroll uses the time data', [w], pitch=''),
+                           idea('pitch', 'Use the weekly meeting to agree on scope', [w], next_step='')]},
+                {'ideas': [idea('pitch', 'Check weekend punches before payroll uses the time data', [w]),
+                           idea('pitch', 'Use the weekly meeting to agree on scope', [w], next_step='', why='')]})
+    out = lookout.tick(s, llm, force=True)
+    told = llm.seen[1][1]
+    assert '- "Check weekend punches before payroll uses the time data": its pitch was left empty' in told
+    assert '- "Use the weekly meeting to agree on scope": its next step was left empty' in told
+    assert [s.get_idea(i)['Text'] for i in out['raised']] == ['Check weekend punches before payroll uses the time data']
+    assert lookout.runs(s)[0]['held'] == [['Use the weekly meeting to agree on scope', 'its why and next step were left empty']]
+    assert len(llm.seen) == 2, 'told once'
+
+
+def test_the_quiet_line_names_his_work_as_he_knows_it_and_one_already_on_his_rail_is_said_again_true_in_place():
+    """His rail, 2026-12-14: "My last 3 looks ... found nothing worth your time - I looked closely at source:..., workstream:..." over six
+    ideas it had held. The row stays where it is, its words made true: what was held and why, each part of the work by its own name."""
+    from taskuary import workstreams
+    s, ids = world()
+    workstreams.save(s, [{'slug': 'payroll', 'name': 'Payroll and time', 'about': 'pay runs and time cards'}])
+    run = lambda at, held: {'at': at, 'deep': [('workstream:payroll', 'money'), ('source:Ledger monitor', 'failure')], 'reads': [], 'proposed': len(held),
+                            'raised': [], 'updated': [], 'held': held, 'tokens': None}
+    rs = [run('2026-12-13 12:42:00', [['Verify the next payroll posts automatically', 'its pitch was left empty']]),
+          run('2026-12-12 12:42:00', [['Check weekend punches before payroll uses the time data', 'its pitch was left empty']]), run('2026-12-11 12:42:00', [])]
+    s.set_setting(lookout.RUNS_KEY, json.dumps(rs), 'test')
+    # ...the row as an older build said it
+    i = s.upsert_idea({'key': 'advisor:lookout-quiet:2026-12-13', 'kind': 'lookout_quiet', 'sig': 'quiet',
+                       'text': 'My last 3 looks for ideas about your job found nothing worth your time - I looked closely at source:Ledger monitor, workstream:payroll',
+                       'action': {'type': 'note', 'section': 'ideas', 'whose': 'nobody yet', 'why': 'source:Ledger monitor'}}, '2026-12-13 12:43:00')
+    s.set_setting(lookout.QUIET_KEY, str(i['IdeaId']), 'test')
+    lookout._record_run(s, run('2026-12-14 08:00:00', []))
+    row = s.get_idea(i['IdeaId'])
+    assert row['Status'] == 'open' and row['Key'] == i['Key'], 'the same row, where it was'
+    assert row['Text'] == ('My last 3 looks for ideas about your job raised none: 2 ideas held back - "Verify the next payroll posts automatically": its pitch '
+                           'was left empty; "Check weekend punches before payroll uses the time data": its pitch was left empty. I looked closely at Ledger '
+                           'monitor and Payroll and time.')
+    why = json.loads(row['ActionJson'])['why']
+    assert 'Payroll and time (money)' in why and 'source:' not in why and 'workstream:' not in why
+    assert len(s._rows("SELECT * FROM idea WHERE Kind='lookout_quiet'")) == 1
+    # ...and three looks that held nothing still say they found nothing worth his time
+    assert lookout.quiet_line(s, [run('2026-12-14 09:00:00', [])] * 3) == ('My last 3 looks for ideas about your job found nothing worth your time. '
+                                                                          'I looked closely at Ledger monitor and Payroll and time.')

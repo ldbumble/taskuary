@@ -75,7 +75,7 @@ DEEP, NOTABLE, AREA_GROUPS, AREA_LATEST, LIGHT_LINES, LIGHT_MAX_DAYS = 2, 10, 14
 REVISIT_DAYS = 7
 AREAS_KEY, STAMP_KEY, SKIP_KEY = 'lookout_areas', 'lookout_stamp', 'lookout_skip'
 # LEADS: what task agents handed it (note_lead); RUNS: each run's line; QUIET: the one "nothing for three looks" line, said once
-LEADS_KEY, LEADS_CAP, RUNS_KEY, RUNS_CAP, QUIET_KEY, QUIET_RUNS = 'lookout_leads', 30, 'lookout_runs', 14, 'lookout_quiet_said', 3
+LEADS_KEY, LEADS_CAP, RUNS_KEY, RUNS_CAP, QUIET_KEY, QUIET_RUNS, QUIET_CHARS = 'lookout_leads', 30, 'lookout_runs', 14, 'lookout_quiet_said', 3, 300
 CLOCK = True               # the suite turns this off (tests/conftest.py): a bare store's Advisor run is not about this pass
 _BUSY = threading.Lock()   # one pass at a time: the clock's and one the owner asked for never both pay for the same day
 _ID = re.compile(r'^(msg|task|att)(\d+)$')
@@ -631,12 +631,20 @@ def pick(store, xs: dict, due_only: bool = False) -> list:
     return [a for a in (first, second) if a][:DEEP]
 
 
+def area_name(store, aid: str) -> str:
+    """An area as the owner knows it - a workstream by its title in JOB.md, a source by its own name - never its id ('source:...',
+    'workstream:...'): the deep look, the run lines and the rail say it the same way."""
+    from . import workstreams as W
+    kind, _, name = str(aid).partition(':')
+    return (W.names(store).get(name) or name if kind == 'workstream' else name) if store is not None else name
+
+
 def area_block(store, aid: str, ms: list) -> tuple:
     "(the deep look at one area, the ids it shows): its JOB.md section for a workstream, its subjects counted, its latest messages in words."
     from . import workstreams as W
     kind, name = aid.split(':', 1)
     at = looked(store).get(aid, '')
-    head = (f"=== {kind} {W.names(store).get(name, name) if kind == 'workstream' else name}: {len(ms)} message(s) in {DAYS} days; "
+    head = (f"=== {kind} {area_name(store, aid)}: {len(ms)} message(s) in {DAYS} days; "
             + (f"you last looked closely on {at[:10]}, {sum(1 for m in ms if str(m['SentAt']) > at)} new since" if at else 'never looked at closely before') + ' ===')
     sec = W.section(store, name) if kind == 'workstream' else ''
     used, lens = (coverage(store).get(aid) or {}).get('lens') or {}, lens_of(store, aid)
@@ -848,7 +856,7 @@ def verify(store, d: dict, seen: dict, counts: dict, fams: list) -> tuple:
     from .workstreams import is_personal
     if not isinstance(d, dict) or d.get('family') not in fams: return None, 'not a family it may raise now'
     x = {k: _one(d.get(k), 600) for k in ('title', 'evidence', 'why', 'next_step', 'pitch')}
-    if not all(x.values()): return None, 'a part of it was left empty'
+    if (empty := [k.replace('_', ' ') for k, v in x.items() if not v]): return None, f"its {' and '.join(empty)} {'was' if len(empty) == 1 else 'were'} left empty"
     qs = [{'ref': str(q.get('ref') or '').strip().lower(), 'quote': _one(q.get('quote'), 300)} for q in d.get('quotes') or [] if isinstance(q, dict)]
     if not qs: return None, 'it quotes nothing it read'
     for q in qs:
@@ -963,11 +971,15 @@ def ref_line(store, ref: str) -> str:
 @aiusage.named('advisor.lookout')
 def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict | None:
     """The run: the model reads the window, asks for reads (STEPS turns, MAX_READS reads at most), and answers its ideas - all inside
-    RUN_TOKENS. None when it never answered; else {'ideas': as checked, 'dropped': [(idea, why)], 'reads': what it read, 'tokens'}."""
+    RUN_TOKENS. None when it never answered; else {'ideas': as checked, 'dropped': [(idea, why)], 'reads': what it read, 'tokens'}.
+    WHAT THE CHECK HELD IS ITS ANSWER, as a read's is (the owner's live app, 2026-12-13: "Verify the next payroll posts automatically" and
+    five more held for a part left empty, never seen again): where a turn is left, the next one is told which ideas held and why, once, and
+    what it answers again is checked the same way - an idea that held twice is dropped."""
     from .llm import ask_json
     SYS = system or prompt(store)
     LAST = '\n\nThis is your last turn: answer your ideas now, no reads.'
     counts, reads, said, fams, tok = {}, [], user, families(store), {'in': 0, 'out': 0, 'calls': 0, 'budget': RUN_TOKENS}
+    ok, held_ = [], []               # what passed the check, and what it held: kept across a turn the check's answer was told
     def cost(text): return (len(SYS) + len(text)) // 4 + PROPOSE_TOKENS        # a turn: its prompt, and the room to answer
     def spent(): return tok['in'] + tok['out']
     def ask(text):
@@ -1003,13 +1015,20 @@ def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict |
                 out.append(read(store, r, seen, counts)[:READ_CHARS])
             said += f'\n\nWHAT YOU READ (turn {step + 1}):\n' + '\n\n'.join(out)
             continue
-        ok, dropped = [], []
+        told, now_held = bool(held_), []
         for d in (got.data.get('ideas') or [])[:MAX_IDEAS * 2]:
             x, why = verify(store, d, seen, counts, fams)
-            if x: ok.append(x)
-            elif isinstance(d, dict) and d.get('title'): dropped.append(({'family': d.get('family'), 'title': _one(d.get('title'), 140)}, why))
-        return done(ideas=ok[:MAX_IDEAS], dropped=dropped)
-    return done()
+            if x:
+                if _norm(x['title']) not in {_norm(o['title']) for o in ok}: ok.append(x)
+            elif isinstance(d, dict) and d.get('title'): now_held.append(({'family': d.get('family'), 'title': _one(d.get('title'), 140)}, why))
+        # ...an idea held before and answered again is the answer's: held once more, or passed
+        held_ = [h for h in held_ if _norm(h[0]['title']) not in {_norm(o['title']) for o in ok} | {_norm(n[0]['title']) for n in now_held}] + now_held
+        if now_held and not told and not last:
+            said += (f'\n\nWHAT THE CHECK HELD (turn {step + 1}):\n' + '\n'.join(f"- \"{x['title']}\": {w}" for x, w in now_held)
+                     + (f"\nWHAT IT KEPT: {'; '.join(repr(o['title']) for o in ok)}" if ok else ''))
+            continue
+        return done(ideas=ok[:MAX_IDEAS], dropped=held_)
+    return done(ideas=ok[:MAX_IDEAS], dropped=held_)
 
 
 # ── WHERE IT LANDS ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1150,10 +1169,10 @@ def runs(store) -> list:
     except ValueError: return []
 
 
-def run_line(r: dict) -> str:
+def run_line(r: dict, store=None) -> str:
     "One run in words - what the owner opens to see what the Advisor looked at and why it held what it held."
     said = (f"raised {len(r['raised'])}" if r.get('raised') else 'raised nothing') + (f", updated {len(r['updated'])}" if r.get('updated') else '')
-    return (f"{r['at'][:16]}: looked closely at {', '.join(f'{a} ({l})' for a, l in r.get('deep') or []) or 'nothing new'}"
+    return (f"{r['at'][:16]}: looked closely at {', '.join(f'{area_name(store, a)} ({l})' for a, l in r.get('deep') or []) or 'nothing new'}"
             + (f"; read {len(r['reads'])} more ({'; '.join(r['reads'][:6])})" if r.get('reads') else '') + f" - {said}"
             + (f"; held {'; '.join(f'{h[0]!r}: {h[1]}' for h in r['held'][:5])}" if r.get('held') else '')
             + (f" - {tokens_line(t)}" if (t := r.get('tokens')) else ''))
@@ -1175,19 +1194,46 @@ def real_tokens(store, rids) -> dict | None:
     return {k: sum(int(r.get(c) or 0) for r in rs) for k, c in (('in', 'TokensIn'), ('cached', 'Cached'), ('out', 'TokensOut'))}
 
 
+def quiet_line(store, rs: list) -> str:
+    """The one line for looks that raised nothing, in his words: what they held and why where they held any - never "found nothing" over
+    ideas the check held (the owner, 2026-12-14: "why are you saying you found nothing???") - and the parts of his work they looked at."""
+    held_ = [h for x in rs for h in x.get('held') or []]
+    looked_ = sorted({area_name(store, a) for x in rs for a, _ in x.get('deep') or []}, key=str.lower)
+    at = f"I looked closely at {', '.join(looked_[:-1]) + ' and ' + looked_[-1] if len(looked_) > 1 else looked_[0]}." if looked_ else ''
+    if not held_: return f"My last {len(rs)} looks for ideas about your job found nothing worth your time. {at}".strip()
+    head = f"My last {len(rs)} looks for ideas about your job raised none: {len(held_)} idea{'s' if len(held_) > 1 else ''} held back"
+    out = head + f' - "{held_[0][0]}": {held_[0][1]}.'
+    for t, w in held_[1:]:
+        if len(more := f'{out[:-1]}; "{t}": {w}.') > QUIET_CHARS - len(at) - 1: break
+        out = more
+    return f'{out} {at}'.strip() if len(out) + len(at) < QUIET_CHARS else out[:QUIET_CHARS]
+
+
 def _record_run(store, r: dict):
     rs = ([r] + runs(store))[:RUNS_CAP]
     store.set_setting(RUNS_KEY, json.dumps(rs), 'advisor')
+    _resay_quiet(store, rs)
     if r.get('raised') or r.get('updated'): store.set_setting(QUIET_KEY, '', 'advisor'); return
-    # ...and THREE LOOKS WITH NOTHING, SAID ONCE (the design review, 2026-11-23): the owner reads silence as nothing looking - one line
-    # says the Advisor looked and found nothing worth his time, with the looks behind it, and is not said again until something is raised
+    # ...and THREE LOOKS WITH NOTHING RAISED, SAID ONCE (the design review, 2026-11-23): the owner reads silence as nothing looking - one line
+    # says what the Advisor looked at and what it held, with the looks behind it, and is not said again until something is raised
     if len(rs) >= QUIET_RUNS and not any(x.get('raised') or x.get('updated') for x in rs[:QUIET_RUNS]) and not store.get_setting(QUIET_KEY):
-        looked_ = sorted({a for x in rs[:QUIET_RUNS] for a, _ in x.get('deep') or []})
-        text = f"My last {QUIET_RUNS} looks for ideas about your job found nothing worth your time - I looked closely at {', '.join(looked_) or 'what arrived'}"
-        i = store.upsert_idea({'key': f'advisor:lookout-quiet:{r["at"][:10]}', 'kind': 'lookout_quiet', 'text': text[:240], 'sig': 'quiet',
-                               'action': {'type': 'note', 'section': 'ideas', 'whose': 'nobody yet',
-                                          'why': '\n'.join(run_line(x) for x in rs[:QUIET_RUNS])}}, _ts(_now()))
+        i = store.upsert_idea({'key': f'advisor:lookout-quiet:{r["at"][:10]}', 'kind': 'lookout_quiet', 'text': quiet_line(store, rs[:QUIET_RUNS]),
+                               'sig': 'quiet', 'action': {'type': 'note', 'section': 'ideas', 'whose': 'nobody yet',
+                                                          'why': '\n'.join(run_line(x, store) for x in rs[:QUIET_RUNS])}}, _ts(_now()))
         store.set_setting(QUIET_KEY, str(i['IdeaId']), 'advisor')
+
+
+def _resay_quiet(store, rs: list):
+    """The quiet line still on his rail, said again in place as quiet_line says it - the same row, its status as he left it: one said
+    before as "found nothing" over ideas it had held, with raw lens ids, reads true (the owner, 2026-12-14: "Don't delete it from my rail")."""
+    try: i = store.get_idea(int(store.get_setting(QUIET_KEY) or 0))
+    except (TypeError, ValueError): return
+    if not i or i.get('Kind') != 'lookout_quiet' or i.get('Status') not in ('open', 'snoozed'): return
+    behind = [x for x in rs if str(x.get('at') or '') <= str(i.get('FirstSeen') or '')][:QUIET_RUNS]
+    if len(behind) < QUIET_RUNS or (text := quiet_line(store, behind)) == i.get('Text'): return
+    try: a = json.loads(i.get('ActionJson') or '{}') or {}
+    except ValueError: a = {}
+    store.set_idea_text(i['IdeaId'], text, a | {'why': '\n'.join(run_line(x, store) for x in behind)})
 
 
 def brain(store):

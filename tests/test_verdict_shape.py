@@ -282,6 +282,30 @@ class CompatProxyTests(unittest.TestCase):
         self.ask(post); posts.clear(); self.ask(post)
         self.assertEqual(posts, ['json_object'])
 
+    def test_a_schema_refused_for_one_job_never_takes_another_jobs_schema_off_the_card(self):
+        # the live Advisor, 2026-12-13: one job's schema refused, and every job after it on that card was asked json_object
+        posts = []
+        def post(url, headers, body, timeout):
+            js = (body.get('response_format') or {}).get('json_schema') or {}
+            posts.append((body.get('response_format') or {}).get('type'))
+            r = mock.Mock(status_code=400 if js.get('name') == 'odd' else 200, text='response_format json_schema: unsupported keyword')
+            r.json.return_value = {'choices': [{'message': {'content': VERDICT}, 'finish_reason': 'stop'}]}
+            return r
+        with mock.patch.object(llm_mod, 'post_retrying', side_effect=post):
+            brain = llm_mod.make_llm('hipaa_ai', {'base_url': self.URL}, 'code-1234567890')
+            brain('Answer JSON only.', 'usr', want={'name': 'odd', 'schema': {'type': 'object'}})
+            brain('Answer JSON only.', 'usr', want={'name': 'v', 'schema': {'type': 'object'}})
+        self.assertEqual(posts, ['json_schema', 'json_object', 'json_schema'])
+
+    def test_a_bare_schema_goes_out_named_and_strict_only_where_it_can_be_held_strictly(self):
+        self.assertEqual(llm_mod.json_schema({'type': 'object', 'properties': {'a': {'type': 'string'}}, 'required': ['a']})['name'], 'answer')
+        self.assertFalse(llm_mod.json_schema({'type': 'object', 'properties': {'a': {'type': 'string'}}, 'required': ['a']})['strict'])
+        closed = {'type': 'object', 'additionalProperties': False, 'required': ['a'], 'properties': {'a': {'type': 'array', 'items': {
+            'type': 'object', 'additionalProperties': False, 'required': ['b'], 'properties': {'b': {'type': ['string', 'null']}}}}}}
+        self.assertEqual(llm_mod.json_schema({'name': 'v', 'schema': closed}), {'name': 'v', 'schema': closed, 'strict': True})
+        loose = json.loads(json.dumps(closed)); loose['properties']['a']['items']['required'] = []
+        self.assertFalse(llm_mod.json_schema({'name': 'v', 'schema': loose})['strict'])
+
     def test_content_as_a_list_of_parts_is_the_text_of_its_parts(self):
         _, post = self._brain({'content': [{'type': 'text', 'text': '{"intent": '}, {'type': 'text', 'text': '"fyi"}'}]})
         self.assertEqual(self.ask(post), '{"intent": "fyi"}')

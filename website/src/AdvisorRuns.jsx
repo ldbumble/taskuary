@@ -76,7 +76,7 @@ function Run({ r }) {
     <>
       <Typography variant="body2" sx={{ color: INK, fontWeight: 600 }}>{(r.at || "").slice(0, 16)} · {r.raised?.length ? `raised ${plural(r.raised.length, "idea")}` : "raised nothing"}</Typography>
       {r.used && <Typography variant="caption" sx={{ display: "block", color: DIM }}>used: {r.used}</Typography>}
-      <Part head="looked at closely" items={r.deep} render={([a, lens]) => `${a.replace(":", ": ")} — from the ${lens} angle`} />
+      <Part head="looked at closely" items={r.deep} render={([a, lens]) => `${a} — from the ${lens} angle`} />
       <Part head="read further" items={r.reads} />
       <Part head="raised" items={r.raised} />
       <Part head="updated" items={r.updated} />

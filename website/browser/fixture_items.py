@@ -23,9 +23,10 @@ def install(app, store):
 
     @app.post('/api/fixture/idea')
     def fixture_idea(body: dict = Body(...)):
-        i = store.upsert_idea({'key': body.get('key') or 'idea:pilot-check', 'kind': 'idea', 'sig': 'p',
+        # ...its kind and action as the body gives them: the Advisor's quiet line is an idea of its own kind, its why the looks behind it
+        i = store.upsert_idea({'key': body.get('key') or 'idea:pilot-check', 'kind': body.get('kind') or 'idea', 'sig': 'p',
                                'text': body.get('text') or 'Give Finance an acceptance check for the ledger pilot',
-                               'action': {'suggest': 'Write the three checks Erin Blake signs off on.'}}, datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+                               'action': body.get('action') or {'suggest': 'Write the three checks Erin Blake signs off on.'}}, datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
         funnel.invalidate()
         return {'ideaId': i['IdeaId'], 'key': i['Key']}
 

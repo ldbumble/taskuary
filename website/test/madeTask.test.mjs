@@ -42,7 +42,7 @@ test("an Advisor's idea is what it noticed and what to do; what it rests on is i
   const card = { title: "Payworth charged the October run twice", action: { type: "lookout", next_step: "Ask Payworth to refund the second charge.",
     pitch: "Caught a duplicate charge before close.", mid: 9, who: "Erin Blake", why: "the same amount twice", evidence: [{ ref: "msg9", label: "the invoice" }, { ref: "task7", label: "the close" }] } };
   const spec = ideaView(card), [lead, pitch] = typed(spec, "text");
-  assert.deepEqual(lead.props, { title: card.title, text: "Ask Payworth to refund the second charge." });
+  assert.deepEqual(lead.props, { text: "Ask Payworth to refund the second charge." }, "its title once - the page's head - never again over its words");
   assert.match(pitch.props.text, /\*\*Pitch\*\* - Caught a duplicate charge/);
   assert.ok(normalise(spec));
   const src = ideaSource(card);

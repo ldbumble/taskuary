@@ -1480,8 +1480,28 @@ def _no_effort(key, why) -> None:
     _NO_EFFORT.add(key); logger.info(f'{key[0]}: {key[2] or "this model"} takes no effort setting, asking without it - {str(why)[:200]}')
 
 
-_FORMAT_FROM = {}          # (url, model) -> the first of json_schema, json_object, prompt-only that the endpoint has not refused
+# ...PER SCHEMA, never per card (the owner's live app, 2026-12-13: the Advisor's look came back with no reads and a part of every idea empty):
+# a schema one job sent wrong (no name, not strict-shaped) was refused, and the card was asked json_object for every job after it - the
+# look's own schema, which the endpoint takes, never went out again until a restart
+_FORMAT_FROM = {}          # (url, model, the schema) -> the first of json_schema, json_object, prompt-only that the endpoint has not refused
 _FORMAT_WORDS = re.compile(r'response_format|json_schema|json_object|structured output|response.?schema|strict', re.I)
+
+
+def _strict(s) -> bool:
+    "Can a schema be held strictly (OpenAI's structured outputs): every object closed (additionalProperties false) and every key required."
+    if isinstance(s, list): return all(map(_strict, s))
+    if not isinstance(s, dict): return True
+    ts = s.get('type') if isinstance(s.get('type'), list) else [s.get('type')]
+    props = s.get('properties') or {}
+    if 'object' in ts and (s.get('additionalProperties') is not False or set(s.get('required') or ()) != set(props)): return False
+    return all(_strict(v) for v in props.values()) and _strict(s.get('items')) and _strict(s.get('anyOf') or [])
+
+
+def json_schema(want: dict) -> dict:
+    """`want` as every structured-output wire takes it - {name, schema, strict} - whether a caller wrote it named ({'name', 'schema'}) or bare
+    (the schema itself). Strict only where the schema can be held strictly: a strict ask of one that cannot is refused outright."""
+    schema = want['schema'] if isinstance(want.get('schema'), dict) else want
+    return {'name': str(want.get('name') or 'answer') if 'schema' in want else 'answer', 'schema': schema, 'strict': _strict(schema)}
 
 
 def refused_format(r) -> bool:
@@ -1671,9 +1691,8 @@ def make_llm(t, cfg: dict, key: str):
             # `want` is a schema the answer MUST fit. Anthropic has no response_format; a tool the
             # model is forced to call is the same thing - the tool's input schema is the answer's,
             # and what comes back is the tool call's arguments rather than prose.
-            forced = ({'tools': [{'name': want.get('name') or 'answer', 'description': 'Answer with these fields.',
-                                  'input_schema': want.get('schema') or want}],
-                       'tool_choice': {'type': 'tool', 'name': want.get('name') or 'answer'}} if want else {})
+            forced = ({'tools': [{'name': (js := json_schema(want))['name'], 'description': 'Answer with these fields.', 'input_schema': js['schema']}],
+                       'tool_choice': {'type': 'tool', 'name': js['name']}} if want else {})
             r = ask(model=model, max_tokens=max_tokens, system=cached(system), messages=[{'role': 'user', 'content': content}], **forced)
             if r.stop_reason == 'refusal': raise RuntimeError('model refused the request')
             if want:
@@ -1767,8 +1786,8 @@ def make_llm(t, cfg: dict, key: str):
         # narrower (verified against gpt-5.4, TQ-0665). A route that cannot carry it may still take
         # json_object - valid JSON, any shape - and below that the prompt is all there is. Where an
         # endpoint refused a format is remembered, so every mail after the first asks only what it takes.
-        fmts = [{'type': 'json_schema', 'json_schema': {**want, 'strict': True}}, {'type': 'json_object'}] if want else []
-        where = (urls[0], model)
+        fmts = [{'type': 'json_schema', 'json_schema': json_schema(want)}, {'type': 'json_object'}] if want else []
+        where = (urls[0], model, json.dumps(want, sort_keys=True) if want else '')
         if ek in _THINKS: max_tokens = max(max_tokens, ROOM)
         def ask():
             try: return asked()

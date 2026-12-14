@@ -963,3 +963,41 @@ def test_an_idea_the_advisor_opened_itself_is_never_told_to_its_agent_as_taken_u
     assert 'opened by the Advisor itself' in m and 'taken up by the owner' not in m, m
     s.set_idea_action(i['IdeaId'], {'tid': tid, 'took': 'agent'})
     assert 'taken up by the owner' in assistant.idea_material(s, tid)
+
+
+def test_a_schema_another_job_sent_wrong_never_takes_the_looks_own_schema_off_the_card(monkeypatch):
+    """The live shape (2026-12-13): on an OpenAI-compatible card the sent-words judge asks first, on the Advisor's own brain, with a schema the
+    endpoint refuses as written (no name, not strict-shaped). The card then asked json_object for every call after it, the look's included -
+    and a model with no schema behind it answered at once, no reads, a part of each idea empty: every idea held. The look keeps its schema,
+    reads first, and what it proposes is whole."""
+    from unittest import mock
+    from taskuary import llm as llm_mod, sentjudge
+    s, ids = world()
+    llm_mod._FORMAT_FROM.clear()
+    sent = []
+    def post(url, headers, body, timeout):
+        fmt, (system, user) = body.get('response_format') or {}, (body['messages'][0]['content'], body['messages'][-1]['content'])
+        js = fmt.get('json_schema') or {}
+        sent.append((fmt.get('type'), js.get('name')))
+        r = mock.Mock(status_code=200, headers={})
+        # ...as OpenAI answers: a json_schema needs a name, and a strict one every object closed
+        if fmt.get('type') == 'json_schema' and (not js.get('name') or (js.get('strict') and js['schema'].get('additionalProperties') is not False)):
+            r.status_code, r.text = 400, "Invalid schema for response_format 'answer': 'additionalProperties' is required to be supplied and to be false"
+            return r
+        if 'WHAT YOU LOOK OUT FOR' not in str(system): a = {'verdicts': []}
+        elif fmt.get('type') != 'json_schema':                    # no schema behind it: ideas at once, a part left empty
+            a = {'reads': [], 'ideas': [idea('pitch', 'The invoice backlog report never drains', [f"msg{ids['backlog'][0]}"], pitch='')]}
+        elif 'WHAT YOU READ' not in user: a = {'reads': [rd('read_message', id=f"msg{ids['backlog'][0]}")], 'ideas': []}
+        else: a = {'reads': [], 'ideas': [idea('pitch', 'The invoice backlog report never drains', [f"msg{ids['backlog'][0]}"])]}
+        for d in a.get('ideas') or []: d['quotes'] = [{'ref': r_, 'quote': quoted(user, r_)} for r_ in d.pop('refs')]; d['counts'] = []
+        r.text = json.dumps(a)
+        r.json.return_value = {'choices': [{'message': {'content': r.text}, 'finish_reason': 'stop'}]}
+        return r
+    monkeypatch.setattr(llm_mod, 'post_retrying', post)
+    card = llm_mod.make_llm('hipaa_ai', {'base_url': 'https://ai.northwind.example/v1', 'model': 'gpt-x'}, 'code-1234567890')
+    sentjudge._ask(card, ['[m1] sent to Gail: "I will send the list Friday"'])
+    out = lookout.tick(s, card, force=True)
+    assert ('json_schema', 'answer') in sent, 'the judge\'s schema went out named'
+    assert [x for x in sent if x[1] == 'lookout'] == [('json_schema', 'lookout')] * 2, f'the look kept its own schema: {sent}'
+    run = lookout.runs(s)[0]
+    assert run['reads'] and out['raised'] and not run['held'], run

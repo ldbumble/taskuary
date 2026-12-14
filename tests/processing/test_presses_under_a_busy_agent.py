@@ -33,3 +33,30 @@ def test_trust_judges_only_the_tasks_its_person_wrote_on(restarted, monkeypatch)
     assert sorted(r.json().get('released') or []) == theirs and sorted(starts) == sorted([pressed, *theirs]), 'every task of theirs started'
     assert set(judged) <= {pressed, *theirs}, f'the press judged {len(set(judged) - {pressed, *theirs})} tasks nobody on it wrote'
     assert all(origin.hold(s, t) for t in held if t not in (pressed, *theirs)), 'a task another stranger wrote stays held'
+
+
+@pytest.mark.parametrize('press', ['open', 'remind'])
+def test_a_press_that_looks_its_row_up_never_waits_on_another_writers_census(restarted, monkeypatch, press):
+    """A row opened (walk/open) or a task put away from the table (Remind me) reads its one row by its key (funnel.next_item's keyed build). While
+    an agent writes every few milliseconds the membership worker is never caught up, and the lookup waited for it - SETTLE_WAIT, twice: 3.2 s
+    under load for a row already on his screen. The row is read as it stands; only a lookup that finds nothing it names waits."""
+    import sys
+    from taskuary import funnel, processing_all, railwalk
+    s, tids = restarted
+    funnel.pile(s)
+    row = next(r for r in railwalk.line(railwalk._known(s)) if r.get('tid'))
+    agent = next(t for t in tids if s.get_task(t)['Status'] == 'open' and t != int(row['tid']))
+    s.add_comment(agent, 'agent', 'agent', 'still at the letters')          # ...an agent's line, its census not yet reconciled
+    assert s.processing_reconcile_status()['pending'], 'the worker is behind the agent'
+    waited, real = [], processing_all.wait_settled
+    def wait(st, *a, **k):
+        if 'processing_unread' in sys._getframe(1).f_code.co_filename: waited.append(1)
+        return real(st, *a, **k)
+    monkeypatch.setattr(processing_all, 'wait_settled', wait)
+    if press == 'open': r = c.post('/api/walk/open', headers=OWNER, json={'key': row['key'], 'fyi': 50, 'light': True})
+    else:
+        monkeypatch.setattr(__import__('taskuary.concierge', fromlist=['on_table']), 'on_table',
+                            lambda st, op: funnel.next_item(st, row['key'], include_surfaced=True) is not None)
+        r = c.post(f"/api/tasks/{row['tid']}/remind", headers=OWNER, json={'until': '2027-01-04'})
+    assert r.status_code == 200, r.text
+    assert not waited, f'the press waited on the membership worker {len(waited)} times for a row it could read'

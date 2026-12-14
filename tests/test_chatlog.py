@@ -221,18 +221,18 @@ def _screen(s, tid) -> list:
 
 
 @pytest.mark.timeout(60)
-def test_while_a_codex_question_waits_what_it_shows_is_not_done_and_its_work_joins_the_fold_above_the_card():
-    """The owner's live app, 2026-12-02 (Codex CLI): a page shown; a question card - drawn ABOVE the page already on screen; then the model,
-    its ask_owner answered "running" by its code cell, went on - commands, a subagent, a video shown and drawn between the two - with no press.
-    Read after each beat, the chat only grows at its foot: the page stands where it was shown, the work under the waiting card joins the fold
-    above it, and its own show while the card waits is not done - the card is in front of him, and the agent is told so."""
+def test_while_a_codex_question_waits_what_it_shows_is_not_done_and_its_question_comes_last():
+    """The owner's live app, 2026-12-02 (Codex CLI): a page shown; a question card; then the model, its ask_owner answered at once, went on -
+    commands, words, a table shown - with no press. Read after each beat, the chat only grows at its foot: the page stands where it was shown,
+    its show while the question waits is not done (the question is in front of him, and the agent is told so), and the question - its turn's
+    last word (locked rule 4, 2026-12-14: its words after it had stood over his answer) - is drawn once the turn is over, under all it did."""
     from taskuary import agenttools
     from taskuary.agenttools import FILES_MARK
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
     seen = []
     def grows():
-        now = _screen(s, tid)
+        now = _drawn_order(s, tid)
         assert now[:len(seen)] == seen, f'reordered what was on screen: was {seen}, now {now}'
         seen[:] = now
     assert chatlog.shown(s, tid, f"Shown in the owner's chat at this step: vendor-review.html. {FILES_MARK}" + json.dumps(
@@ -241,23 +241,17 @@ def test_while_a_codex_question_waits_what_it_shows_is_not_done_and_its_work_joi
     chatlog.step(s, tid, 'codex1', 'c-read', {'k': 'tool', 'name': 'Read', 'file': 'notes.md'}, state='completed')
     chatlog.step(s, tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='in_progress')
     rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'questions', 'questions': [{'question': 'Send it to Erin?'}]})})
+    chatlog.step(s, tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='completed')
     grows()
-    assert seen[-1] == f'r:{rid}' and seen[0].startswith('show:'), seen
     time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
-    for ref, st in (('c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ls'}), ('c-sh2', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames clip.mp4'}),
-                    ('c-m1', {'k': 'said', 'text': 'Checking the clip while you look.'}), ('c-sub', {'k': 'tool', 'name': 'Task', 'text': 'check the clip'})):
+    for ref, st in (('c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ls'}), ('c-m1', {'k': 'said', 'text': 'Checking the clip while you look.'})):
         chatlog.step(s, tid, 'codex1', ref, st, state='completed'); grows()
     table = {'type': 'table', 'title': 'Clip', 'columns': ['Frame', 'Seconds'], 'rows': [{'Frame': 'intro', 'Seconds': 4}]}
     said = agenttools.call(s, tid, 'show', table, {}); grows()
     assert said.startswith(agenttools.NOT_DONE) and 'waits for his press' in said, said
-    assert seen[-1] == f'r:{rid}' and len([x for x in seen if x.startswith('show:')]) == 1, f'nothing new above or under the card that waits: {seen}'
-    # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
-    time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner')
-    # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
-    time.sleep(1.1); chatlog.step(s, tid, 'codex1', 'c-m2', {'k': 'said', 'text': 'Sent to Erin.'}); grows()
-    assert seen[-1] == 'said:s:codex1:c-m2' and f'r:{rid}' in seen[:-1] and not [x for x in seen[:seen.index(f'r:{rid}')] if 'c-sh' in x or 'c-m1' in x], \
-        'what was kept while it waited and what comes after his press go under the card'
-
+    assert f'r:{rid}' not in seen and 's:codex1:c-m1' in seen, f'its words drawn as they came, its question not yet: {seen}'
+    chatlog.update(s, tid, 't:1', state='done'); grows()
+    assert seen[-1] == f'r:{rid}', f'the turn over, its question is its last word: {seen}'
 
 def _in_turn(s, tid) -> list:
     "The newest turn's steps and cards in the order the page draws them (chatStream.withCards: each card right after the step its row names)."
@@ -2400,3 +2394,38 @@ def test_a_card_raised_beside_another_threads_filing_is_written_at_once():
     finally: done.set(); t.join(5)
     assert not chatlog.raising(s, tid, rid) and not any(rid in v for v in chatlog._RAISED.values()), 'nothing is left raising'
     assert (cardrow.row(s, tid, rid) or {}).get('Held') == cardrow.WAITS, 'its card stands, its call held at it'
+
+
+def _drawn_order(s, tid) -> list:
+    "Top to bottom as the page draws it (chatStream.withCards): every top row, and in a turn each step with each card right after the step it came after."
+    chatlog.advance(s, tid); out = []
+    for x in chatlog.read(s, tid, 'everything')['items']:
+        if x['kind'] != 'turn': out.append(x['id']); continue
+        cs, ids = x.get('cards') or [], [st['id'] for st in x['steps']]
+        out += [c['id'] for c in cs if c.get('after') is None]
+        for st in x['steps']: out += [st['id'], *[c['id'] for c in cs if c.get('after') == st['id']]]
+        out += [c['id'] for c in cs if c.get('after') is not None and c['after'] not in ids]
+    return out
+
+
+def test_a_question_card_is_its_turns_last_word_and_nothing_it_said_comes_later_over_his_answer():
+    """The owner's live app, 2026-12-14 (Codex CLI): the agent asked a question, then wrote its closing words - kept under the waiting card, they
+    were drawn once his typed answer settled it, standing over his line ("text showed above it ... never ever show text backwards"). A question
+    ends its turn (locked rule 4): its card is drawn once the turn is over, at its foot under all it said, and nothing comes after it to land later."""
+    from taskuary import general
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    chatlog.step(s, tid, 'codex1', 'c-read', {'k': 'tool', 'name': 'mcp__taskuary__mssql', 'text': 'select 1'}, state='completed')
+    chatlog.step(s, tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='in_progress')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'questions', 'questions': [{'question': 'Run it as a DBA?'}]})})
+    chatlog.step(s, tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='completed')
+    assert f'r:{rid}' not in _drawn_order(s, tid), 'drawn while its turn still writes: what it says next would come under it'
+    time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
+    chatlog.step(s, tid, 'codex1', 'c-m1', {'k': 'said', 'text': 'The login on the card cannot alter the table.'}, state='completed')
+    assert 's:codex1:c-m1' in _drawn_order(s, tid), 'its words after the question are drawn as they come, never kept for later'
+    chatlog.update(s, tid, 't:1', state='done')
+    seen = _drawn_order(s, tid)
+    assert seen[-2:] == ['s:codex1:c-m1', f'r:{rid}'], f'the turn over: its words, then its question at the foot: {seen}'
+    time.sleep(1.1); general.wait_line(s, tid, 'it is an admin, it can change things?', line_id='l-2'); s.decide_review(rid, 'approved', None, 'owner')
+    after = _drawn_order(s, tid)
+    assert after[:len(seen)] == seen, f'what stood moved once he answered: was {seen}, now {after}'

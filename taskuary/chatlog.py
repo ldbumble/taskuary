@@ -514,9 +514,12 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     w = waits_from(rows)[0]
     wb = next((json.loads(r['Body'] or '{}') for r in rows if r['Id'] == w), {})
     by, wp = wb.get('after'), next((r['Parent'] for r in rows if r['Id'] == w), None)    # ...the call it was raised by stands above it: never kept
+    # ...A QUESTION ENDS ITS TURN (locked rule 4), so what that turn says after it is its words before the card, drawn as they come - never kept
+    # under it to land over his answer once he typed it (the owner, 2026-12-14: "text showed above it ... never ever show text backwards")
+    asked = _asks(next((r for r in rows if r['Key'] == (wb.get('call') or wb.get('after')) and r['Parent'] == wp), None))
     for r in rows:
         if r['Parent'] is None: continue
-        (kept if r['Id'] > w and r['Kind'] == 'step' and r['Key'] != by else kids).setdefault(r['Parent'], []).append(r)
+        (kept if r['Id'] > w and r['Kind'] == 'step' and r['Key'] != by and not (asked and r['Parent'] == wp) else kids).setdefault(r['Parent'], []).append(r)
     for r in rows:
         if r['Parent'] is not None or not _drawn(r): continue
         if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
@@ -545,6 +548,13 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # is written under it (step), and what the turn does after his press comes under it
             # ...each where its row says it was raised (`after`, written once as it was put: put)
             x['cards'] = [_item(k) for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
+            # ...but A QUESTION CARD IS ITS TURN'S LAST WORD (it ends the turn: locked rule 4): drawn once the turn is over, at its foot under all it
+            # said (`after` its last step) - so nothing it said comes later to stand over his answer, and nothing on screen moves for it
+            calls = {k['Key']: k for k in ks if k['Kind'] == 'step'}
+            asks = [c for c in x['cards'] if _asks(calls.get(c.get('call') or c.get('after')))]
+            if r['State'] in LIVE: x['cards'] = [c for c in x['cards'] if c not in asks]
+            elif x['steps']:
+                for c in asks: c['after'] = x['steps'][-1]['id']
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
@@ -572,6 +582,14 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
 # Codex's closing words stood under the four-network card while its tabs waited): what it writes once a card of the task is drawn waiting - its
 # words, its work, its answer, a turn begun - is KEPT in the log and drawn in its order once every waiting card is settled, under the card,
 # where the chat then grows. Read here and pushed here (pushed), so every road and every page has it the same
+def _asks(r) -> bool:
+    "Whether a log row is the ask_owner call that raised a question card."
+    if not r: return False
+    try: n = str(json.loads(r.get('Body') or '{}').get('name') or '')
+    except ValueError: return False
+    return n.rsplit('__', 1)[-1] == 'ask_owner'
+
+
 def waits_from(rows: list) -> tuple:
     """(log Id, time) of the first card drawn waiting among the log `rows` that no line or press of his came after - (inf, inf) where none
     waits. Only his own acts move the chat past it (HIS; rule 10: only his own line may come after it), and what follows his line is drawn;

@@ -73,6 +73,12 @@ def _rows(store) -> list:
     real home of 5,600 rows, twice a Next (2026-10-31). Spec 7.3: the walk reads the rail, it never builds it."""
     # ...and no older than the pile's own cache may be: a Later row comes due with nothing written
     if (hand := _in_hand(store)) is not None: return hand
+    # ...AND BEFORE THIS RUN HAS BUILT ONE, THE RAIL HE SEES (funnel.kept, the last run's): the first build after a restart ran 11.7 s beside the
+    # tasks the start warms, and Walk me through tasks waited it out (the owner, 2026-12-14: "walk me through tasks takes too long") - the walk
+    # moves on the rows on his screen, the build wakes the page when done
+    if (k := funnel.kept(store)) is not None:
+        if not funnel.building(): threading.Thread(target=funnel.pile, args=(store,), daemon=True, name='taskuary-kept-rail').start()
+        return list(k['items'])
     return list(funnel.pile(store)['items'])
 
 

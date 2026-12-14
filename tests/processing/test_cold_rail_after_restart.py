@@ -188,6 +188,26 @@ def test_opening_a_task_never_waits_for_a_cold_pile(restarted, monkeypatch):
     assert funnel.next_item(s, f'task:{tids[0]}', include_surfaced=True)['tid'] == tids[0]
 
 
+def test_walk_me_through_tasks_never_waits_for_the_first_pile_after_a_restart(restarted, monkeypatch):
+    """The owner's live app, 2026-12-14: his first Walk me through tasks after a restart took 11.7 s - it waited for the run's first rail build,
+    slow beside the tasks the start warms. The page already draws the rail the last run kept (funnel.kept): the walk starts on those rows at
+    once, and the build goes on behind it."""
+    s, tids = restarted
+    rows = server._pile_payload(force=True, fyi=50)['items']
+    monkeypatch.setattr(funnel, 'kept', lambda store: {'items': rows, 'live_seq': 0, 'kept': True})
+    funnel.invalidate()
+    out = {}
+    assert funnel._LOCK.acquire(timeout=15)             # ...the run's first build, still going: it holds the rail's lock
+    try:
+        t = threading.Thread(target=lambda: out.update(got=TestClient(server.app).post('/api/walk/start', json={}))); t.start(); t.join(20)
+        still = t.is_alive()
+    finally: funnel._LOCK.release()
+    t.join(60); got = out['got']
+    assert not still, 'the walk waited for the first build'
+    assert got.status_code == 200, got.text
+    assert (got.json().get('item') or {}).get('key') in {r.get('key') for r in rows}, got.json()
+
+
 def _two_profiles(s):
     """What made the walk slow on 0.4.6.11 (the owner: "all read, next is slower now"): his own address set, two profiles, a mailbox each, and
     the mail read by them."""

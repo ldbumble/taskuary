@@ -1043,7 +1043,12 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
         if st == 'withdrawn' or st == 'done' and card.VERBS.get(r.get('Status')) == 'no':
             return {'not_done': what, 'next': 'propose raises a new card where something of it still applies'}
         return {'done': what}
-    each = [one(r) for r in rows]
+    # ...AND WHAT TASKUARY CHANGED OF WHAT IT WAS GIVEN, beside each card's own (card.facts: a field left off, a default filled, a video made MP4)
+    def told(r, d):
+        if not (fs := card.facts(store, r['ReviewId'])): return d
+        k = 'done' if d.get('done') else 'not_done'
+        return {**d, k: f"{d[k]} Taskuary changed: {'; '.join(fs)}"}
+    each = [told(r, one(r)) for r in rows]
     # ...what the wait heard that is no card of this call's, after them: each event is one block under its time (events.render)
     more = ' '.join(x for x in str(said or '').split('\n\n') if x.strip() and not re.match(r'\[\d\d:\d\d\] Card rv\d+\b', x.strip()) and not (line and line in x))
     if not rows: return shaped(done=more or 'settled', review=rid)
@@ -2412,7 +2417,12 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         # ...as the data it is where it is JSON (scrub_json): read decoded, a value's line starts where it starts and its key is its label
         from .redact import scrub, scrub_json
         had = set(found_on(tid))
-        said, bad = reply(name, lambda: run(name, args), args)
+        ends = at_work(store, tid, name, args, p.get('_meta'))
+        try: said, bad = reply(name, lambda: run(name, args), args)
+        except BaseException as e:
+            if ends: ends(f'{type(e).__name__}: it was cut off before it answered', True)
+            raise
+        if ends: ends(said, bad)
         out = ok({'content': [{'type': 'text', 'text': scrub(said) if bad else scrub_json(said)},
                               *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': bad})
         # ...AND A TOOL CALLED BY ITS NAME, UNFOUND, RAN AND IS LISTED FROM THEN ON (the owner, 2026-12-09): no find first, no round trip
@@ -2420,6 +2430,31 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         if found_on(tid) - had and told is not None: told.append({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})
         return out
     return err(-32601, f'method {m!r} is not served here')
+
+
+# A CALL FROM THE CLAUDE PANE IS A STEP FROM ITS START (docs/design/loop-truth.md, item 11): a pane's steps come from its CLI's own log, read as it
+# grows (chatlog.steps_of), and over MCP nothing marked a call of ours at work - a two-minute call stood as nothing at all. Written only where the
+# call is known by identity: its task, the one Claude pane on it (an ACP or chat session draws its own updates: never doubled) and the CLI's own
+# id for the call (`_meta`), under the very row the log writes for that id - so the log's later read is the same row. Never under a card that
+# waits, nor for a call whose card or question is what he sees (locked rule 3: the card alone).
+CALL_ID = 'claudecode/toolUseId'
+def at_work(store, tid, name: str, args, meta):
+    "The running step of call `name` on the Claude pane of task `tid` written now -> what writes its end (`ends(said, failed)`); None where it is not known."
+    call = str(meta.get(CALL_ID) or '') if isinstance(meta, dict) else ''
+    if not (store and call and str(tid or '').isdigit()) or carded(name, args) or name == 'hand_over': return None
+    from . import chatlog, terminal as term
+    on = [t for t in list(term.SESSIONS.values()) if getattr(t, 'task_id', None) == int(tid) and getattr(t, 'alive', False)]
+    if len(on) != 1 or type(on[0]) is not term.Term or term.is_acp(on[0]) or 'claude' not in str(getattr(on[0], 'cli', '')).lower(): return None
+    if _waiting(store, tid): return None
+    sid, ref = on[0].sid, f'call:{call}'
+    one = lambda **k: chatlog.one_step({'k': 'tool', 'name': f'mcp__{SERVER}__{name}', 'id': call, 'args': args if isinstance(args, dict) else {}, **k})
+    try: chatlog.step(store, int(tid), sid, ref, one(status='running'), state='running')
+    except Exception as e: logger.debug(f'task {tid}: the start of {name} was not written - {e}'); return None
+    def ends(said, bad):
+        st = 'failed' if bad else 'completed'
+        try: chatlog.step(store, int(tid), sid, ref, one(status=st, output=str(said or '')[:2000]), state=st)
+        except Exception as e: logger.debug(f'task {tid}: the end of {name} was not written - {e}')
+    return ends
 
 
 # A REFUSAL IS WHAT HAPPENED, THEN THE AGENT'S NEXT STEP ON A LINE OF ITS OWN (the UI judge, 2026-11-18): a failed step's row opens on "Why: <a

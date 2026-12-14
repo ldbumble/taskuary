@@ -200,6 +200,98 @@ class DoneIsAPress(unittest.TestCase):
         rid = self.turn(); self.assertTrue(bg.left_by_agent(self.s, self.tid, rid))
         self.assertEqual(self.told, []); self.assertIn('they did nothing there', steered[0])
 
+    # ── docs/design/loop-truth.md, item 10: the agent pressed Sign in on a page step the owner had dismissed (the submit gate stopped it) ──
+    def test_a_saved_sign_in_the_site_turns_away_holds_the_call_that_asked_and_his_dismiss_is_its_answer(self):
+        """THE RAISE THAT WAS NOT HELD, traced: request, review, waiter, answer. hand_over took the saved sign-in's road, answered "Taskuary is
+        signing in" at once, and the fill the site turned away raised his sign-in card on its own thread - no call waited there, his Dismiss
+        was heard at the next turn, and the agent, told it was signing in, went for Sign in itself. Held at that card, his no is that call's
+        answer (locked rule 3), and nobody is woken."""
+        import threading
+        from taskuary import agenttools, pagestep, presswait, signin, verdicts
+        def turned_away(store, tid, sid, site, rid, fill, ask=None, origin=''): time.sleep(.3); ask()       # ...the site kept its form up
+        self.addCleanup(signin._TRIED.pop, (self.tid, SITE), None)
+        got, self.sess.waiting = {}, lambda: False
+        with mock.patch.object(signin, 'saved', return_value={'Secret': 'x', 'Origin': signin.origin_of(PAY)}), mock.patch.object(signin, '_auto', turned_away), \
+                mock.patch.object(signin, 'shows_signin', return_value=True), mock.patch.object(browserview, 'active_tab', return_value='T1'):
+            t = threading.Thread(target=lambda: got.update(json.loads(agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in', 'site': SITE}, {}))), daemon=True)
+            t.start()
+            self.assertTrue(until(self.open, 5), 'the request: his sign-in, asked once the fill was turned away')
+            self.assertTrue(until(lambda: presswait.holding(at=(self.s, self.tid)), 5), 'the waiter: the call that asked is held at its card')
+            self.assertTrue(t.is_alive() and not got, f'the answer is not given before he settles it: {got}')
+            pagestep.sync(self.s, self.tid)
+            rv = pagestep.card_of(self.s, self.tid, self.open()[0])
+            self.assertEqual(json.loads(rv['Hand'])['tab'], 'T1', 'the review: the card keeps the tab it was handed on')
+            self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
+            t.join(10)
+        self.assertFalse(t.is_alive()); self.assertIn('not_done', got); self.assertNotIn('done', got)
+        self.assertEqual(self.told, [], 'his no is the call answer, never a wake')
+
+    def test_an_act_on_the_tab_whose_step_he_dismissed_is_refused_naming_it_and_a_fresh_attempt_is_not(self):
+        """At dispatch the gate reads the settled step of the tab the command works: his Dismiss there refuses an act on its page, by its card;
+        another tab, another site, a step handed again on it or his own line since is a fresh attempt, never blocked."""
+        from taskuary import chatlog, pagestep, verdicts
+        with mock.patch.object(browserview, 'active_tab', return_value='T1'): rid = self.turn()
+        pagestep.sync(self.s, self.tid); rv = pagestep.card_of(self.s, self.tid, rid)
+        self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
+        on = {'url': PAY, 'elements': '- button "Sign in" [ref=e5]'}
+        with mock.patch.object(browserview, 'active_tab', return_value='T1'), mock.patch.object(bg, 'page', return_value=on), \
+                mock.patch.object(bg, 'judge', side_effect=AssertionError('never judged: refused before')):
+            said = bg.check(self.s, self.tid, 'run1', 'agent-browser click @e5')['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('the owner dismissed the step you handed them on this tab', said); self.assertIn(f"rv{rv['ReviewId']}", said)
+        self.assertIn('robot', said, 'the dismissed step by its own words')
+        with mock.patch.object(browserview, 'active_tab', return_value='T2'): self.assertEqual(bg.dismissed(self.s, self.tid, 'run1', on), '', 'another tab')
+        with mock.patch.object(browserview, 'active_tab', return_value='T1'):
+            self.assertEqual(bg.dismissed(self.s, self.tid, 'run1', {'url': 'https://other.example/'}), '', 'the tab is on another site now')
+            chatlog.put(self.s, self.tid, 'line', 'line:again', {'text': 'Try the portal again, I am at my desk'}, at=time.time() + 5)
+            self.assertEqual(bg.dismissed(self.s, self.tid, 'run1', on), '', 'his own line since is a fresh ask')
+
+    def test_a_step_handed_again_on_the_tab_is_a_fresh_attempt(self):
+        from taskuary import pagestep, verdicts
+        with mock.patch.object(browserview, 'active_tab', return_value='T1'):
+            rid = self.turn(); pagestep.sync(self.s, self.tid)
+            self.assertTrue(verdicts.decide(self.s, pagestep.card_of(self.s, self.tid, rid), 'reject')['ok'])
+            self.assertIn('dismissed', bg.dismissed(self.s, self.tid, 'run1', {'url': PAY}))
+            browserview.your_turn(self.s, self.tid, 'run1', 'type the code from your phone', watch=None)
+            self.assertEqual(bg.dismissed(self.s, self.tid, 'run1', {'url': PAY}), '')
+
+    def test_his_tab_redirecting_while_the_agent_works_another_tab_never_ends_his_step(self):
+        """agent_moved read the session's one clock (browserview._BEGAN): a command on tab B after the hand-over made tab A's own redirect read
+        as the agent's, and his step ended "the agent left that page". Movement is by the tab the command worked; `tab new` moves none."""
+        with mock.patch.object(browserview, 'active_tab', return_value='T1'): rid = self.turn()
+        here, nxt = {'href': PAY, 'title': 'Pay', 'marks': ['i:card']}, {'href': PAY + '/verify', 'title': 'Verify', 'marks': ['i:code']}
+        class Conn:
+            seen = 0
+            def js(self, src): Conn.seen += 1; return here if Conn.seen < 2 else nxt
+            def close(self): pass
+        time.sleep(.01)
+        with mock.patch.object(browserview, 'active_tab', return_value='T2'), mock.patch.object(browserview, 'unstick', return_value=False):
+            browserview.began('run1', bg.moves('agent-browser click @e3'))
+        self.addCleanup(browserview._BEGAN.pop, 'run1', None); self.addCleanup(browserview._MOVED.clear)
+        self.assertFalse(bg.agent_moved(self.s, self.tid, 'run1', rid), 'a click on tab B is no move of tab A')
+        self.assertFalse(bg.watch(self.s, self.tid, 'run1', rid, conn=Conn(), every=0, until=.3))
+        self.assertIn(rid, self.open(), 'his step stands'); self.assertEqual(self.told, [])
+        self.assertFalse(bg.moves('agent-browser tab new https://futuretools.example/news'), 'a tab it opens moves none it had')
+        with mock.patch.object(browserview, 'active_tab', return_value='T1'), mock.patch.object(browserview, 'unstick', return_value=False):
+            browserview.began('run1', bg.moves('agent-browser open https://futuretools.example/news'))
+        self.assertTrue(bg.agent_moved(self.s, self.tid, 'run1', rid), 'the agent on tab A itself is its move')
+
+    def test_a_late_result_of_one_held_act_never_settles_the_card_in_flight_after_it(self):
+        """browsergate.perform settled "the act in flight" (cardqueue.in_flight: the oldest handed) - by then another card's. The result belongs
+        to the card the act was held on (`card`, written at its raise), carried from dispatch: A's late result leaves B in flight."""
+        from taskuary import cardqueue
+        a, b = (self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'approved', 'Reason': f'close {n} on the tracker',
+                                   'DraftText': json.dumps({'action': 'run_tool', 'type': 'github_close', 'repo': 'northwind/ledger', 'number': n})}) for n in (7, 8))
+        self.s._exec(f"UPDATE review SET Post=? WHERE ReviewId IN ({a}, {b})", (cardqueue.HANDED,))
+        p = {'action': 'browser_act', 'sid': 'run1', 'args': ['click', '@e5'], 'command': 'click @e5', 'what': 'click "Close issue"', 'site': SITE, 'url': PAY, 'card': a}
+        self.assertEqual(cardqueue.done(self.s, self.tid, 'closed 7 on the page'), [a]); self.assertEqual(cardqueue.in_flight(self.s, self.tid)['ReviewId'], b)
+        go = lambda p: bg._perform(self.s, self.tid, p, run=lambda sid, args: (0, 'Done'))
+        with mock.patch.object(bg, '_page_after', return_value=''), mock.patch.object(bg, 'went', return_value=None), mock.patch.object(bg, '_tell'), \
+                mock.patch('taskuary.signin.acting'):
+            go(p)
+            self.assertEqual(cardqueue.in_flight(self.s, self.tid)['ReviewId'], b, "A's late result never settles B")
+            go({**p, 'card': b})
+        self.assertIsNone(cardqueue.in_flight(self.s, self.tid), "B's own result settles B")
+
     def test_a_step_that_was_not_done_draws_no_press(self):
         rid = self.turn()
         self.assertTrue(bg.not_pressed(self.s, self.tid, rid, 'the browser was closed before it was done'))

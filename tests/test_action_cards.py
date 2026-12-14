@@ -192,6 +192,18 @@ class OnePress(unittest.TestCase):
         self.assertFalse(out['ok']); self.assertEqual(net.posted(), [])
         self.assertEqual(server.store.get_review(rv['ReviewId'])['Status'], 'pending')
 
+    def test_a_default_taskuary_filled_is_named_in_the_cards_answer(self):
+        """docs/design/loop-truth.md item 7: the connection's default filled a choice the agent left out, and its call's answer said nothing
+        of it. The answer names each field filled, by the card's own label and value - the card itself is unchanged."""
+        from taskuary import agenttools
+        server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'ConfigJson': json.dumps({'member_name': 'Alex Doyle', 'default_visibility': 'CONNECTIONS'})}, 'linkedin')
+        rv = self.propose(text='Northwind is at the spring hiring fair on Friday.', visibility='')
+        said = json.loads(agenttools.came(server.store, [rv['ReviewId']]))['not_done']
+        self.assertIn("filled from the connection's defaults: Who sees it: Connections only (CONNECTIONS); When: Post now (now)", said)
+        self.assertNotIn('defaults', rv['Reason'], 'said to its agent - the card already draws the field as it stands')
+        rv2 = self.propose(text='Northwind is hiring.', visibility='PUBLIC', publish='now')
+        self.assertNotIn('changed', json.loads(agenttools.came(server.store, [rv2['ReviewId']]))['not_done'], 'what the agent named is no change')
+
     def test_a_choice_the_card_does_not_have_is_refused_when_proposed(self):
         r = c.post('/api/agent/propose', headers=agent(self.tid), json={'task_id': self.tid, 'action': 'run_tool', 'type': 'linkedin_post',
                                                                          'connector_id': self.card['ConnectorId'], 'text': 'Hi', 'visibility': 'EVERYONE'})

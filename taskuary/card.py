@@ -13,7 +13,7 @@ The rows stay where they live (review, worker_event, landing's record): this mod
 them by ONE road (`press`): a review through the desk's own door (server.press_review, the stale-thread check and verdicts.decide behind it), a
 question or a page step through workerstate.answer. The desk, the phone and the Assistant read and press here; `settled` is what the agent's
 events read of the presses since its cursor."""
-import json, re
+import hashlib, json, re
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -706,13 +706,22 @@ def opened(store, tid) -> list:
 # owes them too, nobody reads that inbox, the letter keeps a blank - is said where he presses, after the card's heading, and the agent is told
 # the same lines in its answer. The card still waits for his press; the fact only informs it.
 FACT = ' · '
-def fact(store, rid, *lines) -> dict:
-    "Put each true line on card `rid` once, after its heading; {'on_card': [lines]} for the agent's answer ({} for none)."
+def fact(store, rid, *lines, drawn=True) -> dict:
+    """Put each true line on card `rid` once, after its heading; {'on_card': [lines]} for the agent's answer ({} for none). `drawn=False`: a
+    line for its agent only - what Taskuary changed of what the agent gave, which the card already shows as it now stands."""
     ls = [w for w in (' '.join(str(x or '').split()) for x in lines) if w]
     if not ls or not rid: return {}
-    was = str((store.get_review(rid) or {}).get('Reason') or '')
-    if (add := [w for w in ls if w not in was]): store.update_review_reason(rid, was + ''.join(FACT + w for w in add))
+    r = store.get_review(rid) or {}; was = str(r.get('Reason') or '')
+    if (add := [w for w in ls if w not in was and w not in facts(store, rid)]):
+        if drawn: store.update_review_reason(rid, was + ''.join(FACT + w for w in add))
+        # ...kept by line, with the revision it was said of, so every answer of the card's call reads them back whole (facts)
+        store.audit('review', int(rid), FACTS, 'taskuary', 'system', {'lines': add, 'rev': hashlib.sha256(str(r.get('DraftText') or '').encode()).hexdigest()[:16]})
     return {'on_card': ls}
+FACTS = 'card_fact'
+def facts(store, rid) -> list:
+    "The true lines `fact` put on card `rid`, in order - what its call's every answer says beside what came of it (agenttools.came, bulkcard.answer)."
+    return [w for a in store._rows("SELECT Detail FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? ORDER BY Id", (int(rid), FACTS))
+            for w in (json.loads(a['Detail'] or '{}').get('lines') or ())]
 def sources_of(store, tid, given) -> list:
     """[{claim, on, backed}] of a card call's `sources`, each checked against the records - a file not opened here is unbacked."""
     from .brief import background

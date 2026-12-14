@@ -75,7 +75,7 @@ their own (`ONLY=...`), two runs (idle median / worst, busy agent median / worst
 | Reopen (complete, then reopen) | 24-25 / 28 | 29-30 / 142 | 227 |
 | Step tick | 11-12 / 185 | 13-15 / 23 | 37-62 |
 | Mark done | 34-42 / 60 | 61-74 / 81 | 323 |
-| Not ours chip | 55-64 / 101 | 88-271 / 567 | 162-171 |
+| Not ours chip (after the chip's own fix) | 24-32 / 124 | 110-119 / 211 | (first press builds) |
 | Row click | 58-83 / 168 | 140-189 / 217 | (first press on a fresh home: it builds) |
 
 Lock waits: under the busy agent, no press waited more than 5 ms on `store.lock`, before or after, and none waited at all on the rail's
@@ -163,6 +163,8 @@ running on the same four cores.
    - It now reads the known row through `railwalk.known_item`, the road the chat's read of the table already takes. That never builds,
      and it reads afresh a row whose own task moved since by more than a card.
    - Only a row off that rail is looked up.
+   - A chip (`concierge.propose_direct`) reads the row it was pressed under by the same road: Not ours went from 55-64 ms to 24-32 ms
+     idle.
    - The result: Remind me went from 53-74 ms to 6 ms idle and Priority from 64-78 ms to 10 ms, with the busy-agent worst cases cut from
      2.0-3.5 s to under 0.2 s.
 5. **A row of the walk's last line keeps its order key** (`railwalk.line`).
@@ -195,6 +197,8 @@ running on the same four cores.
   pressed. Fails on the old code (the row was looked up again).
 - `test_trust_on_a_chat_sender_known_by_name_alone_starts_their_other_held_task`: a sender by name beside one with an address. Fails on
   the first, address-only version of fix 1.
+- `test_a_chip_on_a_row_the_rail_knows_never_looks_it_up_while_an_agent_writes`: Not ours on a known row while an agent writes. Fails on
+  the old code (the row was looked up again).
 - `test_a_close_makes_no_order_key_for_the_rows_it_kept`: a close after a Next makes under 50 order keys. Fails on the old code (5,508).
 - `website/test/drawnAtThePress.test.mjs`: each of the ten handlers fixed to draw at once sets what it draws before its first `await`, the
   run clock's × says Stopping…, and a section heading presses its first row. All twelve fail on walk-instant's sources.
@@ -228,8 +232,8 @@ running on the same four cores.
   re-projects the agent's task too, which is why Remind me's statements swing.
 - **The held action bar after Next and Back** stays greyed until the new item's read lands (‡ above). This is by ruling. Making those
   buttons queue instead of grey would need the owner's OK.
-- **A chip** (Not ours, Chase…) still reads its row fresh (`concierge.propose_direct` → `funnel.next_item`): whether the move fits is
-  judged on the row as it stands, so it is not answered off a rail that may be older. It costs 55-64 ms idle.
+- **A chip on a row off the known rail** (an FYI past the rail's first rows, a closed task) still looks its row up (`funnel.next_item`),
+  50-70 ms. On a row the rail knows it no longer does (fix 4).
 - **Presses whose result is the server's** still draw only their busy word until the answer comes, by design: chat chips (Not ours,
   Chase), Proposal Confirm, Connections Test, Connect and Add another, New task's agent start, and a reported card's Mark done (two round
   trips: `task.complete`, then the walk's settle). A card's press must say what came of it from the record, never a guess.

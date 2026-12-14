@@ -5029,7 +5029,11 @@ def propose_direct(store, verb: str, key: str, text: str = '', actor: str = 'own
     confirmation). The phone's picks keep the conversation's record: a chat has no buttons, its lines are what was said."""
     verb = handoff_verb(store, canon_verb(verb))
     if verb not in PROPOSALS: raise ValueError(f'{verb} is not something a card proposes')
-    item = funnel.next_item(store, key, include_surfaced=True) or funnel.item_for_key(store, key)
+    # ...the row as the rail this process knows has it, by the road the table's own read takes (railwalk.known_item: never a build, and a row
+    # whose own task moved since is read afresh) - while an agent wrote, every chip looked its row up again (the owner, 2026-12-14: "all
+    # buttons instant")
+    from . import railwalk
+    item = railwalk.known_item(store, key) or funnel.next_item(store, key, include_surfaced=True) or funnel.item_for_key(store, key)
     if not item: raise ValueError('that one is not in the pipe any more')
     # kind routes the task (2026-08-30): the Send to agent BUTTON goes where triage would send it (2026-09-25); a
     # coding agent asked for by name still goes to the regular agent when the task is general work

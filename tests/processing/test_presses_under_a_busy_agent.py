@@ -202,3 +202,20 @@ def test_trust_on_a_chat_sender_known_by_name_alone_starts_their_other_held_task
     starts = []; monkeypatch.setattr(server, '_trusted_starts', lambda tid, lifted=True: starts.append(tid) or 'started')
     r = c.post(f'/api/tasks/{a}/trust', headers=OWNER)
     assert r.status_code == 200 and r.json().get('released') == [b] and sorted(starts) == [a, b], r.text
+
+
+def test_a_chip_on_a_row_the_rail_knows_never_looks_it_up_while_an_agent_writes(restarted, monkeypatch):
+    """A chip under a row (Not ours, Chase, Put on my list) read its row through a keyed build over the whole snapshot before it proposed -
+    50-70 ms, and every time while an agent wrote. The rail the walk knows has the row; only one off it, or whose task moved, is looked up."""
+    from taskuary import funnel, railwalk
+    s, tids = restarted
+    funnel.pile(s)
+    row = next(r for r in railwalk.line(railwalk._known(s)) if not r.get('tid') and r.get('kind') != 'idea')
+    s.add_comment(next(t for t in tids if s.get_task(t)['Status'] == 'open'), 'agent', 'agent', 'still at the letters')
+    looked, real = [], funnel.build
+    monkeypatch.setattr(funnel, 'build', lambda *a, **k: (looked.append(k.get('keys')) if k.get('keys') else None, real(*a, **k))[1])
+    p = c.post('/api/concierge/propose', headers=OWNER, json={'verb': 'not_ours', 'key': row['key'], 'table': True, 'press': True}).json()
+    assert p.get('id'), p
+    r = c.post(f"/api/operations/{p['id']}/execute", headers=OWNER, json={'version': p['version']})
+    assert r.status_code == 200 and r.json()['status'] == 'done', r.text
+    assert not looked, f'the chip looked rows up again: {looked}'

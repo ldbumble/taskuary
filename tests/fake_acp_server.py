@@ -15,8 +15,9 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_GONE=1        it no longer has the session it is asked to reopen, as the CLI after its own cleanup says
   FAKE_ACP_ASK=<command> the permission it asks for is to run that shell command (kind execute)
   FAKE_ACP_AFTER=<secs>  the turn works on that long after his answer to its permission
-  FAKE_ACP_ABORT=1       a no ends its turn (stopReason cancelled, nothing said), as codex-acp's only reject - Codex's "cancel" - does; the
-                         turns after it ask nothing and say what they heard
+  FAKE_ACP_ABORT=1       its only reject is codex-acp's `cancel`, and a no ends its turn (stopReason cancelled, nothing said), as Codex's
+                         "cancel" does; the turns after it - a next prompt on the same session - ask nothing and say what they heard
+                         (FAKE_ACP_ABORT=every: each asks the same again)
   FAKE_ACP_CODE=<file>   a coding turn: a plan, an edit of that file asked for (kind edit, its location) and, once allowed, made -
                          a comment line on top, sent back as a diff - then `git status` run, its output streamed as terminal deltas
   FAKE_ACP_HANG=1        a turn that only ends when it is cancelled (session/cancel) - or steered
@@ -138,10 +139,10 @@ for line in sys.stdin:
     if method is None:                                  # the client answering our request
         if mid == PERM_ID and _prompt_id is not None:
             granted = ((msg.get('result') or {}).get('outcome') or {}).get('outcome') == 'selected' and \
-                'reject' not in str(((msg.get('result') or {}).get('outcome') or {}).get('optionId'))
+                str(((msg.get('result') or {}).get('outcome') or {}).get('optionId')).startswith('allow')
             if os.environ.get('FAKE_ACP_CODE'): code_done(granted)
             else: update('tool_call_update', toolCallId=f'call_{STARTS}', status='completed' if granted else 'failed')
-            if not granted and os.environ.get('FAKE_ACP_ABORT') == '1':
+            if not granted and os.environ.get('FAKE_ACP_ABORT') in ('1', 'every'):
                 reply(_prompt_id, {'stopReason': 'cancelled'}); _prompt_id = None; continue
             def done_(pid=_prompt_id, granted=granted):
                 # ...FAKE_ACP_AFTER=<secs>: the turn works on that long after his answer, as a real agent goes on from an allowed step
@@ -273,10 +274,12 @@ for line in sys.stdin:
              {'toolCallId': f'call_{STARTS}', 'title': 'read the ledger'}
         update('tool_call', **tc, status='pending')
         _prompt_id = mid
+        # ...FAKE_ACP_ABORT offers codex-acp 2.5.0's options where `cancel` is its only reject (a file change, a command asked outside its sandbox)
+        no = {'optionId': 'cancel', 'name': 'No, and tell Codex what to do differently', 'kind': 'reject_once'} if os.environ.get('FAKE_ACP_ABORT') in ('1', 'every') \
+             else {'optionId': 'reject-once', 'name': 'Reject', 'kind': 'reject_once'}
         send({'jsonrpc': '2.0', 'id': PERM_ID, 'method': 'session/request_permission',
               'params': {'sessionId': SID, 'toolCall': tc,
-                         'options': [{'optionId': 'reject-once', 'name': 'Reject', 'kind': 'reject_once'},
-                                     {'optionId': 'allow-always', 'name': 'Always', 'kind': 'allow_always'},
+                         'options': [no, {'optionId': 'allow-always', 'name': 'Always', 'kind': 'allow_always'},
                                      {'optionId': 'allow-once', 'name': 'Allow once', 'kind': 'allow_once'}]}})
     elif method == '_session/steering' and os.environ.get('FAKE_ACP_STEER') == '1':
         if _prompt_id is None:

@@ -273,3 +273,21 @@ def test_a_turn_a_restart_cut_is_followed_by_what_the_task_already_made():
     general.file_turn(s, tid, [{'type': 'progress', 'name': 'text', 'detail': 'Reading the figures.'}], general.CUT)      # ...as the restart files it
     said = events.take(s, tid)[0]
     assert 'Taskuary restarted' in said and 'q3-pack.pptx' in said, said
+
+
+def test_an_unattended_turn_whose_step_taskuary_refused_goes_on_and_files_its_answer(tmp_path, monkeypatch):
+    """The owner, 2026-12-14: "why do i keep on getting this?? not acceptable.." - a routine's turn (the auto-start's own road: a general
+    session's send_prompt, brief) asked to read where sign-ins are kept; the gate refused it, codex-acp's only reject there cancelled the turn,
+    and it ended "at a step that was not run ... type to carry on" with nobody there to type. The refusal is that step's answer: the turn goes
+    on from it and files what its agent said - no failure recorded, nothing left for a later turn."""
+    from taskuary import config, events
+    config.home().mkdir(parents=True, exist_ok=True); (secret := config.home() / 'config.toml').touch()
+    cmd = f'cat "{secret}"'
+    with on_road('acp', monkeypatch, {'FAKE_ACP_ASK': cmd, 'FAKE_ACP_ABORT': '1', 'FAKE_ACP_SCRIPT': ''}, tmp_path / 'none.json') as (ses, resumes, began):
+        ses.send_prompt('Run the weekly review.', brief=True)
+        assert len(resumes) == 1, resumes                                   # ...one turn of his routine, never asked again
+        last = ses.store.last_worker_event(ses.task_id, skip=ws.NOTES) or {}
+        assert last.get('Text') != clipool.ended_early('cancelled', cmd) and general.CARRY_ON not in str(last.get('Text')), last
+        said = json.dumps([c for c in ses.store.list_comments(ses.task_id)], default=str)
+        assert f'heard: `{cmd}` was not run' in said.replace('\\"', '"') and "not the owner's" in said, said[-1200:]
+        assert not events.take(ses.store, ses.task_id)[0]

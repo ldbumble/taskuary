@@ -464,9 +464,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         if answer != ALLOWED and held is not None: held[iid] = why if answer == HELD else f'Taskuary refused it: {why}'
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
         step = step_of(t['command'])
-        tell = answer == REFUSED and why and ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit()
-        if tell:
-            _heard(told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}")
+        if answer == REFUSED and why: out = _no(params, iid, None, told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}", own=True)
         elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
@@ -481,8 +479,10 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
             tc = params.get('toolCall') or {}
             cmd = str(_raw(tc).get('command') or '') if isinstance(_raw(tc).get('command'), str) else ''
             logger.warning(f"acp permission: Taskuary's own check of {cmd[:200] or tc.get('title') or 'a tool call'} failed, so it is refused - {e!r}")
-            return _no(params, str(tc.get('toolCallId') or ''), held, told, ctx, f"{f'`{cmd[:200]}`' if cmd else 'That step'} was not run - Taskuary's own answer, "
-                       f"not the owner's: its check failed ({' '.join(str(e).split())[:160] or type(e).__name__}); nothing ran; try it again or raise it as a card with propose")
+            iid = str(tc.get('toolCallId') or '')
+            words = (f"{f'`{cmd[:200]}`' if cmd else 'That step'} was not run - Taskuary's own answer, not the owner's: its check failed "
+                     f"({' '.join(str(e).split())[:160] or type(e).__name__}); nothing ran; try it again or raise it as a card with propose")
+            return _no(params, iid, held, told, ctx, words, own=True)
         return acp.Later(lambda gone: sure(lambda: out.run(gone), params)) if isinstance(out, acp.Later) else out
     return lambda params: sure(lambda: permit(params), params)
 
@@ -498,15 +498,20 @@ def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
     return _no(params, iid, held, told, ctx, words)
 
 
-def _no(params, iid, held, told, ctx, words: str) -> dict:
-    """A held call answered no - his Dismiss, or his press that did it for the agent - as ONE answer on every adapter: the reject that lets its
-    turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its step reads them) and the
-    turn's (_heard). Never a second road into the turn beside the answer."""
+def _no(params, iid, held, told, ctx, words: str, own: bool = False) -> dict:
+    """A call answered no - his Dismiss, his press that did it for the agent, or Taskuary's own refusal (`own`) - as ONE answer on every adapter:
+    the reject that lets its turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its
+    step reads them, chatlog.step - a failed step with its reason) and the turn's (_heard). Never a second road into the turn beside the answer.
+    WHERE THAT ANSWER CAN ONLY END ITS TURN (codex-acp's only reject cancels: a file change, a command asked outside its sandbox) only his own No
+    ends it, told at the next turn; any other no - Taskuary's, or his press that did the act (press_state) - rides ON the answer (acp.SAID) and
+    the same turn goes on from its words (acp.prompt - the owner, 2026-12-14: a routine ended at a refused step, "not acceptable..")."""
     from . import acp, chatlog
+    out = acp.pick(params.get('options'), False)
     if held is not None: held[iid] = words
-    chatlog.answer(iid, words)                                  # ...and its step in the chat reads it (chatlog.step), on every road
+    chatlog.answer(iid, words)
+    if (own or press_state(words)) and acp.ends(out): return acp.carrying(out, words)
     _heard(told, ctx, words)
-    return acp.pick(params.get('options'), False)
+    return out
 
 
 def _heard(told, ctx, words: str) -> None:

@@ -2461,7 +2461,7 @@ def _vouch(task_id: int, scope: str = '') -> tuple:
     other task their words held starts at once, as this one does (the owner, 2026-11-11). -> (org or None, [the other tasks it started]).
     Raises ValueError where there is no organisation to name."""
     from . import origin, senders
-    was = origin.held_tasks(store, but=task_id)
+    was = origin.held_tasks(store, but=task_id, whole=scope == 'org')
     org = senders.trust_org(store, task_id, ACTOR) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR)
     others = []
     # ...each start that breaks is kept on its own task (_trust_start), never in the way of the one he pressed

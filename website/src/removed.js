@@ -8,8 +8,12 @@ let last = null, timer = null;
 
 // `kind`: which lists draw it ("report", "workflow", "rule", "source", "connection", "signout", "signin" - a saved sign-in); `did`: the server's id
 export const removedLine = (title, verb = "Removed") => `${verb} ${title || "it"}`;
-export function announceRemoved({ did, title, kind, verb = "Removed" }) {
-  last = did ? { did, title, kind, verb, at: Date.now() } : null;
+// ...AND SAYS IT IS GOING AT THE PRESS (the owner, 2026-12-14: "all buttons instant"): the line came only with the server's answer. `going`:
+// the press is out - "Removing <it>…" with no Undo yet (there is nothing to take back until the server has it), its own id until the answer
+const GOING = { Removed: "Removing", Disconnected: "Disconnecting", "Signed out of": "Signing out of" };
+export const goingLine = (title, verb = "Removed") => `${GOING[verb] || verb} ${title || "it"}…`;
+export function announceRemoved({ did, title, kind, verb = "Removed", going = false }) {
+  last = did ? { did, title, kind, verb, at: Date.now(), ...(going ? { going: true } : {}) } : null;
   clearTimeout(timer); timer = last ? setTimeout(() => clearRemoved(last?.did), UNDO_MS) : null;
   subs.forEach((f) => f(last));
   return last;

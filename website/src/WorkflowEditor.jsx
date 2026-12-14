@@ -197,9 +197,13 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
     } catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || "It could not be started." }); }
     finally { setBusy(""); }
   };
+  // ...its switch stands where he put it at his press (the owner, 2026-12-14: "all buttons instant") until the re-read says what is stored
+  const [onNow, setOnNow] = useState(null), active = onNow ?? !!cur?.Active;
   const toggle = async () => {
-    try { await api.post("/api/sources", { SourceId: cur.SourceId, Active: !cur.Active }); await reload(); }
+    setOnNow(!active);
+    try { await api.post("/api/sources", { SourceId: cur.SourceId, Active: !active }); await reload(); }
     catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || "It could not be switched." }); }
+    setOnNow(null);
   };
 
   return (
@@ -209,12 +213,12 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
       {/* the actions, together: what it is doing now, and the three things you can do about it */}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 2, mt: -1 }}>
         <Typography variant="body2" sx={{ color: DIM, flex: 1, minWidth: 200 }}>
-          {cur ? `${cur.Active ? "On" : "Off"} · runs ${runs}` : `Not saved yet · will run ${runs}`}
+          {cur ? `${active ? "On" : "Off"} · runs ${runs}` : `Not saved yet · will run ${runs}`}
         </Typography>
         {cur && <Box sx={{ display: "flex", alignItems: "center" }}>
           {/* named, so the Assistant can find it (the everyday-asks audit, 2026-11-02): a switch with no label never reached its view */}
-          <Switch size="small" checked={!!cur.Active} onChange={toggle} inputProps={{ "aria-label": `${cfg.title || "Routine"} on its clock` }} />
-          <Typography variant="caption" sx={{ color: DIM }}>{cur.Active ? "on" : "off"}</Typography>
+          <Switch size="small" checked={active} onChange={toggle} inputProps={{ "aria-label": `${cfg.title || "Routine"} on its clock` }} />
+          <Typography variant="caption" sx={{ color: DIM }}>{active ? "on" : "off"}</Typography>
         </Box>}
         <Button variant="outlined" size="small" disabled={!!busy} onClick={runNow}
           startIcon={busy === "run" ? <CircularProgress size={12} /> : <PlayArrowIcon sx={{ fontSize: 16 }} />}>

@@ -5029,7 +5029,11 @@ def propose_direct(store, verb: str, key: str, text: str = '', actor: str = 'own
     confirmation). The phone's picks keep the conversation's record: a chat has no buttons, its lines are what was said."""
     verb = handoff_verb(store, canon_verb(verb))
     if verb not in PROPOSALS: raise ValueError(f'{verb} is not something a card proposes')
-    item = funnel.next_item(store, key, include_surfaced=True) or funnel.item_for_key(store, key)
+    # ...the row as the rail this process knows has it, by the road the table's own read takes (railwalk.known_item: never a build, and a row
+    # whose own task moved since is read afresh) - while an agent wrote, every chip looked its row up again (the owner, 2026-12-14: "all
+    # buttons instant")
+    from . import railwalk
+    item = railwalk.known_item(store, key) or funnel.next_item(store, key, include_surfaced=True) or funnel.item_for_key(store, key)
     if not item: raise ValueError('that one is not in the pipe any more')
     # kind routes the task (2026-08-30): the Send to agent BUTTON goes where triage would send it (2026-09-25); a
     # coding agent asked for by name still goes to the regular agent when the task is general work
@@ -5590,6 +5594,13 @@ def on_table(store, op: dict) -> bool:
     # ...from the rail's own build while nothing has been written since it began: the keyed build this asked for was 0.06-4.4 s
     # of every Mark done on a big home, only to read one row's task (2026-10-20). Otherwise the lookup it always was.
     held = funnel.rail_item(store, key)
+    # ...AND FROM THE RAIL THE WALK KNOWS, written since or not (the owner, 2026-12-14: "all buttons instant"): while an agent wrote every few
+    # seconds every press down the operations road - a priority, a step's tick, a chip - looked the table's row up again (a keyed build over
+    # the whole snapshot) only to read which task it is. The known row says, by the one road the chat's read of the table takes
+    # (railwalk.known_item: never a build); a row off it, or one whose own task moved since, is looked up
+    if held is None:
+        from . import railwalk
+        held = railwalk.known_item(store, key)
     if held is not None: return held.get('tid') == tid
     try: item = funnel.next_item(store, key, include_surfaced=True)
     except Exception as e:

@@ -573,7 +573,9 @@ function GoalSteps({ task, onOpenTask, onChanged }) {
   };
   // "Track it, I have the plan" needs doors of its own (the review, 2026-10-12): a step done by hand is ticked here, and a
   // step is added here - the same checklist tools the task card uses; a step with a child ticks itself when it closes
+  // ...ticked at his press (the owner, 2026-12-14: "all buttons instant"); the re-read after it is what is stored
   const tick = async (s) => {
+    setSteps((all) => (all || []).map((x) => (x === s ? { ...x, done: !s.done } : x)));
     await op("task.check", { item: String(steps.indexOf(s) + 1), id: s.id, done: !s.done }, "That step didn't change - tick it again.");
     load(); onChanged?.();
   };
@@ -886,12 +888,18 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // who holds it run down the operations road, so each is recorded and said in the chat when the task is on the Assistant's table
   // HOW HARD, WHAT DATA (the router, 2026-10-25): triage's judgement, shown only when it is not ordinary, and the owner's word over it
   const [judgeAt, setJudgeAt] = useState(null);
+  // ...his correction stands on the mark at his press (the owner, 2026-12-14: "all buttons instant"), the task's re-read what is stored after
   const judge = async (patch) => {
     setJudgeAt(null);
+    setDetail((d) => (d?.task?.TaskId === selected && d.judged ? { ...d, judged: { ...d.judged, ...patch, by: "owner" } } : d));
     try { await api.post(`/api/tasks/${selected}/judged`, patch); } catch (e) { setErr(opError(e, "That correction didn't go through - pick it again.")); }
     loadDetail(selected);
   };
   const change = async (kind, params) => {
+    // ...THE MENU'S PICK STANDS AT HIS PRESS (the owner, 2026-12-14: "all buttons instant"): who does it and priority read the old value until
+    // the operation and the task's re-read came back. Drawn now; the re-read after is what is stored, so a refused one goes back
+    const now = kind === "task.set_kind" ? { Kind: params.kind } : kind === "task.update" && params.priority ? { Priority: params.priority } : null;
+    if (now) setDetail((d) => (d?.task?.TaskId === selected ? { ...d, task: { ...d.task, ...now } } : d));
     // ...and who does it, changed to an agent, starts that agent: where it could not start, the answer says why (server._start_chosen)
     try { const out = await runOperation(api, kind, selected, params); if (out?.why) setErr(out.why); }
     catch (e) { setErr(opError(e, "That change didn't go through - pick it again.")); }

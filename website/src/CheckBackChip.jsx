@@ -15,10 +15,11 @@ export default function CheckBackChip({ task, onChanged = null, sx }) {
   if (!cb || gone === cb.at) return null;
   const line = checkBackLine(cb.at);
   if (!line) return null;
+  // ...gone at his press (the owner, 2026-12-14: "all buttons instant"), and back with why where the cancel did not take
   const cancel = async () => {
-    setErr("");
-    try { await api.delete(`/api/tasks/${task.TaskId}/check-back`); setGone(cb.at); onChanged?.(); }
-    catch (e) { setErr(e?.response?.data?.detail || "That did not cancel - try again."); }
+    setErr(""); setGone(cb.at);
+    try { await api.delete(`/api/tasks/${task.TaskId}/check-back`); onChanged?.(); }
+    catch (e) { setGone(""); setErr(e?.response?.data?.detail || "That did not cancel - try again."); }
   };
   return <Box component="span" data-tq-check-back={cb.at} sx={{ display: { xs: "none", md: "inline-flex" }, alignItems: "center", gap: 0.5, minWidth: 0, flexShrink: 0, ...sx }}>
     <AttachChip name={line} title={cb.what ? `${line}: ${cb.what}` : line} icon={<AlarmIcon sx={{ fontSize: 13, color: "var(--tq-link, #55697a)", flexShrink: 0 }} />}

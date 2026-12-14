@@ -46,9 +46,14 @@ def line(items: list) -> list:
     # rows, and a quiet Next sorted the whole rail five times - 19,283 order keys, most of its 65 ms. The line of the rows last asked is kept
     # ...AND ITS ORDER KEYS KEPT WITH IT (keys_of; the owner, 2026-12-14: "next is still not instant why?"): Back and Next made the key of
     # every row on the rail again, twice a press, to find the row above and below - 700-1,000 keys a press on top of the sort's own
+    # ...AND A ROW OF THE LAST LINE KEEPS ITS KEY (the owner, 2026-12-14: "all buttons instant"): a close answers off the line it had less the
+    # row it closed - a new list of the same rows - and every row's key was made again for it. The last line holds its rows, so a row met
+    # again here is that same row, its key the one made for it
     global _LINE
     if (hit := _LINE)[0] is items and hit[1] == len(items or ()): return hit[2]
-    keyed = sorted(((funnel.order_key(r), r) for r in items or () if not r.get('settling') and lanes.level_of(r) not in AWAY), key=lambda kr: kr[0])
+    had = {id(r): k for r, k in zip(hit[2], hit[3])}
+    keyed = sorted(((had.get(id(r)) or funnel.order_key(r), r) for r in items or () if not r.get('settling') and lanes.level_of(r) not in AWAY),
+                   key=lambda kr: kr[0])
     ln = [r for _, r in keyed]
     _LINE = (items, len(items or ()), ln, [k for k, _ in keyed])
     return ln

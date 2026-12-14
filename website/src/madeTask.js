@@ -83,8 +83,11 @@ export function reportView(text, name = "") {
 // an Advisor's idea: what it noticed and what to do, and its pitch - what it rests on is its Came from (ideaSource)
 // ...and the thread it is about under the pitch, as the card off the table says it (ideaSource's Based on): the page opens on this turn with its
 // Came from folded to an arrow, and "Draft a reply on the existing thread" named no thread and nobody (the owner, 2026-11-25)
+// ...ITS TITLE ONCE, the page's own head (the owner, 2026-12-14, of the quiet line: its title, then the same words again): the turn is what it
+// found - what to do, or a line with nothing to do but say what its looks did, its why (the looks behind it, as a report says its run)
 export function ideaView(card) {
   const a = card?.action || {}, look = a.type === "lookout", on = look && (ideaSource(card).rows.find(([k]) => k === "Based on") || [])[1];
-  return view("", [words(String((look ? a.next_step || a.suggest : a.suggest) || "").trim() || card?.title || "", card?.title),
+  const lead = String((look ? a.next_step || a.suggest : a.suggest) || "").trim() || (a.type === "note" ? String(a.why || "").trim() : "");
+  return view("", [lead && lead !== card?.title && words(lead),
     look && a.pitch && words(`**Pitch** - ${a.pitch}`), on && words(`**Based on** - ${on}`)]);
 }

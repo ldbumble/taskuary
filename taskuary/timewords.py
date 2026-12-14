@@ -11,16 +11,27 @@ def plural(n, one: str, many: str = None) -> str:
     return f"{n} {one if n == 1 else many or one + 's'}"
 
 
+_STAMP = re.compile(r'^(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?)(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$', re.I)
+
+
+def _norm_tz(tz: str) -> str:
+    if tz.upper() == 'Z': return '+00:00'
+    return f'{tz[:3]}:{tz[3:]}' if len(tz) == 5 else tz
+
+
 def stamp(s) -> datetime | None:
     """ONE STAMP READER: a stored stamp as this machine's local, naive time - what every stamp is kept in (store.norm_stamp) - and one that
     names its own zone ('...Z', '+02:00') turned into it, never read as if it were local already. None when it is no time at all."""
     if isinstance(s, datetime): return s.astimezone().replace(tzinfo=None) if s.tzinfo else s
     t = str(s or '').strip().replace('T', ' ')
-    z = re.search(r'(Z|[+-]\d\d:?\d\d)$', t[19:], re.I) if len(t) > 19 else None
+    m = _STAMP.match(t)
     try:
-        d = datetime.fromisoformat(t[:19])
-        if z: d = datetime.fromisoformat(t[:19] + ('+00:00' if z[1].upper() == 'Z' else z[1])).astimezone().replace(tzinfo=None)
-        return d
+        if m:
+            d = datetime.fromisoformat(m[1] + (_norm_tz(m[2]) if m[2] else ''))
+        else:
+            z = re.search(r'(Z|[+-]\d\d:?\d\d)$', t[19:], re.I) if len(t) > 19 else None
+            d = datetime.fromisoformat(t[:19] + (_norm_tz(z[1]) if z else ''))
+        return d.astimezone().replace(tzinfo=None) if d.tzinfo else d
     except (TypeError, ValueError): return None
 
 
@@ -34,7 +45,8 @@ def clock(at) -> str:
 def mins(at, now: datetime = None):
     """Minutes from `at` to `now` - past is positive, ahead negative. None when it is no time at all."""
     d = stamp(at)
-    return None if d is None else ((now or datetime.now()) - d).total_seconds() / 60
+    n = now.astimezone().replace(tzinfo=None) if now and now.tzinfo else (now or datetime.now())
+    return None if d is None else (n - d).total_seconds() / 60
 
 
 def span(m, long: bool = False, exact: bool = False) -> str:

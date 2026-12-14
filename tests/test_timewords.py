@@ -60,3 +60,17 @@ def test_a_return_a_week_off_by_the_calendar_counts_a_week_whatever_the_hour_it_
     from taskuary import timewords
     now = datetime(2026, 11, 21, 19, 20)
     assert timewords.back_in('2026-11-28 07:00:00', now) == timewords.back_in('2026-11-28 19:20:00', now)
+
+
+def test_short_iso_and_compact_offset_stamps_stay_naive_local():
+    """Minute-precision and compact-offset ISO strings must resolve to naive local time so ago/mins never mix aware and naive datetimes."""
+    from datetime import timezone
+    utc_ref = datetime(2026, 10, 18, 9, 0, tzinfo=timezone.utc)
+    expected_local = utc_ref.astimezone().replace(tzinfo=None)
+    for text in ('2026-10-18T09:00Z', '2026-10-18T09:00+00:00', '2026-10-18T09:00+0000',
+                 '2026-10-18T11:00+02:00', '2026-10-18T09:00:00.123456+0000'):
+        parsed = tw.stamp(text)
+        assert parsed == expected_local, text
+        assert parsed.tzinfo is None
+        assert tw.ago(text, expected_local + timedelta(minutes=5)) == '5m ago'
+        assert tw.ago(text, utc_ref + timedelta(minutes=5)) == '5m ago'

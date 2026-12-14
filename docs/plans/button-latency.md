@@ -71,12 +71,12 @@ second while writes land (AssistantView `onLive` wait). It is listed under "stil
 | press | view | before | after |
 |---|---|---|---|
 | Settings switch (on, then off) | Settings → Notifications | 537 / **1,105** | 6 / **1** |
-| Section heading on the rail | rail | 64 / 34 † | 62 / 32 |
+| Section heading on the rail | rail | 64 / 34 † | 60-102 / 32-41 |
 | Next | walk bar | - | 86 / 25 |
 | Next again, pointer left on it | walk bar | - | 66 / 39 |
 | Back | walk bar | - | 64 / 576 ‡ |
 | A rail row | rail | - | 80 / 35 |
-| Walk me through my tasks | day opener | - | 15 / 614 |
+| Walk me through my tasks | day opener | 15 / **614** | 33 / **96-111** |
 | The up arrow, Assistant's box | chat | - | 24 / 14 |
 
 † In this world the heading's first row was already the item on the table, so both builds went straight back to it. The heading now
@@ -108,6 +108,9 @@ Idle (no delay), `press-measure.mjs`: Walk me through 18 / 207, Next 146 / 90, B
    - The run clock's × reads "Stopping…".
    - A proposal's Cancel folds at once. Its DELETE's answer changes nothing drawn.
    - A section heading is its first row's press, drawn at once.
+   - Walk me through my tasks draws its first row at the press (`funnelPile.pressOnto`, how `start`). With no walk on, `walk.below` is the
+     top of the line, the row `railwalk.start` puts up.
+   - The AI route switches, a goal's step tick and a check-back's × draw at the press. A refused change goes back, with why.
 4. **The stopwatch itself.**
    - It traces statements with one callback set once. Toggling a trace on a connection another thread was mid-statement on deadlocked
      (the connection mutex against the GIL).
@@ -126,6 +129,8 @@ Idle (no delay), `press-measure.mjs`: Walk me through 18 / 207, Next 146 / 90, B
   builds the whole rail inside the press, and none waits on the membership worker.
   - It is a guard going forward. It passes on the old code too, because a row already on the warm rail is never looked up. The dedicated
     test above is the one that pins the regression.
+- `website/test/movesInstant.test.mjs`: the walk's start draws its first row from the walk the page holds. Fails on the old code.
+- `website/test/onlyThePressedSaysItsWord.test.mjs`: a reply card's send-side words never key on a Dismiss. Fails on the old card.
 - The locked contract tests (`tests/contract`) were not touched and pass.
 
 ## Still slow, and why
@@ -135,8 +140,11 @@ Idle (no delay), `press-measure.mjs`: Walk me through 18 / 207, Next 146 / 90, B
     about 6 times per row per read.
   - It is behind the answer (the page reads it at most once a second while writes land). But it is CPU every other request shares through
     the GIL, so it is what still stretches a press's worst case under load (Next 95-115 ms worst).
-  - The fix is making presentation incremental per moved row, as `_patched` already is for the cards. That is a larger change than this
-    round.
+  - Timed piece by piece after one agent line: `_patched` 60 ms (the keyed build still reads every item's snapshot, its stamped leads and
+    its thread index to card one row), `present` 28, `alerts` 10, the rest under 5 each.
+  - Placing only the remade rows by bisect halved the order keys per read (5,874 → 2,767) but saved no time, so it was not kept.
+  - The fix is making the keyed build and the presentation incremental per moved row, as `_patched` already is for the cards. That is a
+    larger change than this round.
 - **A press's own read of the rail updates the shared cache for everyone's writes** (`store._rail_read`). A lookup during an agent's run
   re-projects the agent's task too, which is why Remind me's statements swing.
 - **The held action bar after Next and Back** stays greyed until the new item's read lands (‡ above). This is by ruling. Making those
@@ -167,7 +175,7 @@ All paths are under `website/src/`. `op X` is the operations pair: `POST /api/op
 | Search typing, filters | SearchEverything | GET /api/search, /api/people/search | results | read |
 | Sync now | FeedView | POST /api/ingest/poll | "syncing" | busy |
 | **Walk** | | | | |
-| Walk me through my tasks | AssistantView start | POST /api/walk/start | the first row | busy (waits on the start) |
+| Walk me through my tasks | AssistantView start | POST /api/walk/start | the first row (walk.below) | yes ✓ |
 | Next | actionRow → surface | POST /api/walk/next | the row below (walk.below) | yes |
 | Back | goBack | POST /api/walk/back | the row above (walk.above) | yes |
 | Mark done / Close with a note | TaskPage finish | POST /api/walk/leave | "Done", card folds, next row | yes |
@@ -217,7 +225,8 @@ All paths are under `website/src/`. `op X` is the operations pair: `POST /api/op
 | Held step press / held run Stop | HeldSteps | /decide, /runs/{run}/stop | busy | busy / no |
 | Queued start Retry / Cancel | QueuedStart | /dispatch/retry, DELETE /dispatch | busy | busy |
 | Landing keep / discard / revert | LandingCard | /landing, /landing/revert | busy | busy |
-| Check-back ×; slot Don't send | CheckBackChip, SlotList | DELETE /check-back, PATCH /checklist/{item} | it goes | no |
+| Check-back × | CheckBackChip | DELETE /api/tasks/{id}/check-back | it goes (back with why on a refusal) | yes ✓ |
+| Slot Don't send | SlotList | PATCH /checklist/{item} | it goes | no |
 | Hand off, Email someone, New meeting, Share, Repo, Workstream, Undo | their cards | /handoff, /emails, /api/meetings, /api/shares, PUT /repo, /workstream, /restore | busy word | busy |
 | **Task page** | | | | |
 | Trust (person / organisation) | TaskPage trustPress | POST /api/tasks/{id}/trust | a starting turn | yes |
@@ -225,7 +234,8 @@ All paths are under `website/src/`. `op X` is the operations pair: `POST /api/op
 | Run coding agent / Switch AI | TaskPage | /pause + op dispatch.prepare, /continue-work | spinner | busy |
 | Who does it / Priority | TaskPage change | op task.set_kind / task.update | the pick | yes ✓ |
 | Difficulty / data class | TaskPage judge | POST /api/tasks/{id}/judged | the pick | no |
-| Goal step tick, add, start, due date | TaskPage | op task.check / checklist, /steps/{id}/start, op task.update | the tick | no |
+| Goal step tick | TaskPage tick | op task.check | the tick | yes ✓ |
+| Goal step add, start, due date | TaskPage | op task.checklist, /steps/{id}/start, op task.update | the step / the day | no |
 | To-do tick / add | TaskPage | op task.check / checklist | the tick / the row | yes |
 | To-do note; note to a waiting agent; withdraw | TaskPage, ui | PATCH /checklist/{id}, POST/DELETE /waitroom | the note | no |
 | Row calendar Accept / Decline | TaskPage calAnswer | POST /api/messages/{mid}/calendar | busy word | no |
@@ -237,7 +247,8 @@ All paths are under `website/src/`. `op X` is the operations pair: `POST /api/op
 | On/off switches, selects, chips, slider, text knobs | SettingsView saveSetting | PATCH /api/settings | the switch where he put it | yes ✓ |
 | Rule switch | SettingsView togglePolicy | POST /api/policies | the switch | yes ✓ |
 | Rule Save / delete | SettingsView | POST/DELETE /api/policies | "Saved" / Undo | no |
-| AI route switches, daily limit | RouteRules | POST /api/ai/route_rules, PATCH /api/settings | the switch | no |
+| AI route switches, a rule's remove | RouteRules save | POST /api/ai/route_rules | the switch | yes ✓ |
+| AI daily limit | RouteRules | PATCH /api/settings | the number | no |
 | Phone chat pick / listens / walk here | SettingsView | /api/assistant/doorways(/listens), /api/concierge/handoff | busy | busy / no |
 | This computer switch; morning digest; skill on/off | ThisComputer, MorningDigest, SkillShelf | PATCH /api/settings, POST /api/sources, PUT /skills/{slug}/enabled | the switch | yes |
 | Trusted senders remove; routine write approve; saved sign-ins; memory mark | Settings panels | their routes | busy | busy |

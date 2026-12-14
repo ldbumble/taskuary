@@ -5590,6 +5590,12 @@ def on_table(store, op: dict) -> bool:
     # ...from the rail's own build while nothing has been written since it began: the keyed build this asked for was 0.06-4.4 s
     # of every Mark done on a big home, only to read one row's task (2026-10-20). Otherwise the lookup it always was.
     held = funnel.rail_item(store, key)
+    # ...AND FROM THE RAIL THE WALK KNOWS, written since or not (the owner, 2026-12-14: "all buttons instant"): a row's task does not move
+    # under it, and while an agent wrote every few seconds every press down the operations road - a priority, a step's tick, a chip - looked
+    # the table's row up again (a keyed build over the whole snapshot) only to read which task it is. A row off that rail is looked up
+    if held is None:
+        from . import railwalk
+        held = railwalk.find(railwalk._known(store), key)
     if held is not None: return held.get('tid') == tid
     try: item = funnel.next_item(store, key, include_surfaced=True)
     except Exception as e:

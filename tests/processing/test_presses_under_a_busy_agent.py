@@ -144,3 +144,22 @@ def test_no_press_builds_the_rail_or_waits_on_the_census_while_an_agent_writes(r
     assert not built, f'{press} built the whole rail {len(built)} times inside the press'
     assert not waited, f'{press} waited on the membership worker {len(waited)} times for the agent\'s writes'
 
+
+
+def test_a_press_down_the_operations_road_reads_the_tables_row_off_the_rail_it_knows(restarted, monkeypatch):
+    """Every press down the operations road (a priority, a step's tick, a chip, Reopen) asks first whether its act is about the item on the
+    Assistant's table (concierge.on_table), and while an agent wrote it looked that row up again - a keyed build over the whole snapshot,
+    50-70 ms and hundreds of statements - only to read which task the row is. A row's task does not move under it: the rail the walk knows
+    says. Here the walk has a row up, an agent writes, and a priority is pressed on another task."""
+    import threading
+    from taskuary import funnel
+    s, tids = restarted
+    c.post('/api/walk/start', headers=OWNER, json={'light': True, 'fyi': 50}).raise_for_status()
+    other = next(t for t in tids if s.get_task(t)['Status'] == 'open')
+    s.add_comment(next(t for t in reversed(tids) if s.get_task(t)['Status'] == 'open'), 'agent', 'agent', 'still at the letters')
+    looked, real = [], funnel.build
+    monkeypatch.setattr(funnel, 'build', lambda *a, **k: (looked.append(k.get('keys')) if k.get('keys') else None, real(*a, **k))[1])
+    o = c.post('/api/operations', headers=OWNER, json={'kind': 'task.update', 'target': other, 'params': {'priority': 'urgent'}}).json()
+    r = c.post(f"/api/operations/{o['id']}/execute", headers=OWNER, json={'version': o['version']})
+    assert r.status_code == 200 and r.json()['status'] == 'done', r.text
+    assert not looked, f'the press looked rows up again: {looked}'

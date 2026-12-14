@@ -7,7 +7,7 @@ behind docs/plans/button-latency.md, run by hand:
 On the cold rail's home (600 tasks, 3,000 FYI, two profiles) each press runs through the real routes twice: the home quiet, then with an agent
 at work (a step and a line every 5 ms, each its own transaction, as a live worker writes) and an open page reading what it is woken to. Per
 press: wall ms (median / worst of its runs), ms waited on the store's lock, statements on every connection but the agent's. Invented people."""
-import json, os, re, statistics, sys, threading, time
+import itertools, json, os, re, statistics, sys, threading, time
 from unittest import mock
 
 import pytest
@@ -152,9 +152,12 @@ def _presses(s, tids):
             return c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': verb, **({'final_text': text} if text else {})})
         return go
     pop = lambda xs: xs.pop()
+    flip = itertools.cycle([True, False])
     def op(kind, target, params):
         o = c.post('/api/operations', headers=OWNER, json={'kind': kind, 'target': target, 'params': params}).json()
         return c.post(f"/api/operations/{o['id']}/execute", headers=OWNER, json={'version': o['version']})
+    op('task.checklist', own, {'items': ['Send Erin the totals']})
+    mine = [_task(s, f'Ledger export {k}') for k in range(2 * RUNS + 2)]          # ...a step to tick, made as his Add a step makes it
     def chip(mid):
         p = c.post('/api/concierge/propose', headers=OWNER, json={'verb': 'not_ours', 'key': f'msg:{mid}', 'table': True, 'press': True}).json()
         return c.post(f"/api/operations/{p['id']}/execute", headers=OWNER, json={'version': p['version']}) if p.get('id') else type('R', (), {'status_code': 200})()
@@ -175,7 +178,8 @@ def _presses(s, tids):
         'Reply on FYI': lambda: c.post(f'/api/messages/{pop(fyis)}/reply', headers=OWNER, json={}),
         'search': lambda: c.get('/api/search', params={'q': 'October close'}),
         'Trust': lambda: c.post(f'/api/tasks/{opened.pop()}/trust', headers=OWNER),
-        'Send to agent (dispatch)': lambda: c.post(f'/api/tasks/{opened.pop()}/dispatch', headers=OWNER, json={}),
+        # ...on a task of his own: a stranger's is refused before anything starts, which is no measure of the press
+        'Send to agent (dispatch)': lambda: c.post(f'/api/tasks/{mine.pop()}/dispatch', headers=OWNER, json={}),
         'Stop agent': lambda: c.post(f'/api/tasks/{own}/agent/stop', headers=OWNER),
         'Remind me': lambda: c.post(f'/api/tasks/{opened.pop()}/remind', headers=OWNER, json={'until': '2027-01-04'}),
         'New task': lambda: c.post('/api/tasks', headers=OWNER, json={'Title': 'Call Gail about Trainly seats'}),
@@ -185,7 +189,7 @@ def _presses(s, tids):
         'Proposal Cancel': lambda: c.delete(f"/api/operations/{c.post('/api/operations', headers=OWNER, json={'kind': 'task.update', 'target': own, 'params': {'priority': 'urgent'}}).json()['id']}", headers=OWNER),
         'Priority (op task.update)': lambda: op('task.update', own, {'priority': ('urgent', 'regular')[len(fyis) % 2]}),
         'Reopen (op task.reopen)': lambda: (op('task.complete', opened[-1], {}), op('task.reopen', opened[-1], {}))[1],
-        'Step tick (op task.check)': lambda: op('task.check', own, {'item': '1', 'done': True}),
+        'Step tick (op task.check)': lambda: op('task.check', own, {'item': '1', 'done': next(flip)}),
         'Difficulty pick (judged)': lambda: c.post(f'/api/tasks/{own}/judged', headers=OWNER, json={'difficulty': 'hard'}),
         'Note to a waiting agent': lambda: c.post(f'/api/tasks/{own}/waitroom', headers=OWNER, json={'text': 'and copy Gail'}),
         'Workstream pick': lambda: c.put(f'/api/tasks/{own}/workstream', headers=OWNER, json={'workstream': ''}),
@@ -212,9 +216,9 @@ def test_measure_every_press(desk):
                                                     max(r[1] for r in runs), max(r[2] for r in runs))
         finally:
             if ctx: ctx.__exit__()
-    print('\n| press | idle ms (median/worst) | load ms (median/worst) | lock wait ms, store + rail build (load, worst) | statements (worst) |')
+    print('\n| press | idle ms (median/worst) | load ms (median/worst) | lock wait ms, store + rail build (load, worst) | statements idle / load (worst) |')
     print('|---|---|---|---|---|')
     for name, r in rows.items():
         if 'load' not in r: continue
         i, l = r['idle'], r['load']
-        print(f'| {name} | {i[0]:.0f} / {i[1]:.0f} | {l[0]:.0f} / {l[1]:.0f} | {l[2]:.0f} | {max(i[3], l[3])} |')
+        print(f'| {name} | {i[0]:.0f} / {i[1]:.0f} | {l[0]:.0f} / {l[1]:.0f} | {l[2]:.0f} | {i[3]} / {l[3]} |')

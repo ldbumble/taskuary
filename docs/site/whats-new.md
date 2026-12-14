@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.4 - 2026-12-13
+
+- Let a task agent request an independent review and show both rounds on the canvas
+- Choose task visuals from data, add chart recipes and expose the underlying rows
+- Show says what it draws, and the table's pager is arrows
+- The review prompt keeps its last word, a test writes under the store's lock, and the links scene finds the answer's link where it stands
+- Keep the owner's latest line beside the goal across hand-offs, and a long mail's excerpt keeps both ends
+
 ## 0.5.0.3 - 2026-12-13
 
 - Revert "A call held at its card is told his press ended once what it wrote is in"

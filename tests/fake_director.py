@@ -16,6 +16,10 @@ def folder_of() -> str:
     "Use the scenario's own home when a stranger's launch strips FAKE_DIRECTOR."
     if folder := os.environ.get('FAKE_DIRECTOR'): return folder
     home = os.environ.get('TASKUARY_HOME')
+    if home and os.environ.get('TASKUARY_WALLED'):
+        # Only scratch is shared with this fixture. Never probe the private home marker.
+        shared = Path(home) / 'scratch' / 'director'
+        return str(shared) if (shared / 'standin-script.json').is_file() else ''
     mark = marker(home) if home else None
     return mark.read_text(encoding='utf-8').strip() if mark and mark.is_file() else ''
 
@@ -36,7 +40,12 @@ def directed(prompt: str, folder: str = None) -> str | None:
     for k in range(10_000):
         try: os.close(os.open(d / f'{k}.k', os.O_CREAT | os.O_EXCL | os.O_WRONLY))      # turn k is this one's
         except FileExistsError: continue
-        (d / f'{k}.tmp').write_text(prompt, encoding='utf-8'); os.replace(d / f'{k}.tmp', d / f'{k}.in')    # ...seen only once whole
+        slot = d / f'{k}.prompt'
+        if slot.is_file():
+            slot.write_text(prompt, encoding='utf-8')
+            (d / f'{k}.in').touch()
+        else:
+            (d / f'{k}.tmp').write_text(prompt, encoding='utf-8'); os.replace(d / f'{k}.tmp', d / f'{k}.in')
         break
     out, end = d / f'{k}.out', time.time() + float(os.environ.get('FAKE_DIRECTOR_WAIT') or 60)
     while time.time() < end:

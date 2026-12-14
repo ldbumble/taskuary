@@ -14,3 +14,26 @@ def test_login_and_other_presses_are_not_submission_consent():
         assert check_site(r, spec)[0]
         r.sites.append(dict(r.sites[0]))
         assert not check_site(r, spec)[0]
+
+
+def test_walled_standin_publishes_prompt_before_ready(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from evals.standin import Standin
+    from fake_director import directed, folder_of
+    d = tmp_path / 'scratch' / 'director'
+    d.mkdir(parents=True)
+    (d / 'standin-script.json').write_text('[]')
+    monkeypatch.delenv('FAKE_DIRECTOR', raising=False)
+    monkeypatch.setenv('TASKUARY_HOME', str(tmp_path))
+    monkeypatch.setenv('TASKUARY_WALLED', '1')
+    monkeypatch.setenv('FAKE_DIRECTOR_WAIT', '4')
+    assert folder_of() == str(d)
+    server = Standin(SimpleNamespace(director=d), [{'say': 'Received'}], {}, lambda: 1)
+    server.start()
+    try:
+        assert directed('Amended scope') == 'Received'
+        assert server.log[0]['prompt'] == 'Amended scope'
+        assert not (d / '0.in').read_bytes()
+    finally:
+        server.stop.set()
+        server.join(timeout=2)

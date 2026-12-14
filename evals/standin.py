@@ -25,6 +25,10 @@ class Standin(threading.Thread):
     def __init__(self, app, turns: list, ctx: dict, tid=lambda: None):
         super().__init__(daemon=True)
         self.app, self.turns, self.ctx, self.tid, self.k, self.stop, self.log, self.n, self.page = app, list(turns or []), ctx, tid, 0, threading.Event(), [], 0, ''
+        # The Windows agent owns files it creates. Have the reader create the
+        # prompt slots instead. The writer publishes a separate ready marker.
+        for k in range(len(self.turns) + 1):
+            (app.director / f'{k}.prompt').touch()
 
     def tool(self, tid: int, name: str, args: dict) -> str:
         self.n += 1
@@ -43,8 +47,8 @@ class Standin(threading.Thread):
     def run(self):
         d = self.app.director
         while not self.stop.is_set():
-            inp = d / f'{self.k}.in'
-            if not inp.is_file(): time.sleep(0.1); continue
+            inp = d / f'{self.k}.prompt'
+            if not (d / f'{self.k}.in').is_file(): time.sleep(0.1); continue
             try: prompt = inp.read_text(encoding='utf-8')
             except OSError: time.sleep(0.05); continue
             turn = self.turns.pop(0) if self.turns else {'say': 'Ok.'}
@@ -67,5 +71,6 @@ class Standin(threading.Thread):
                 if name == 'browser' and 'ref=' in said: self.page = said          # ...the page as last read: an act's short answer names no controls
                 got.append([name, said[:800]])
             self.log.append({'turn': self.k, 'prompt': prompt[:20000], 'calls': got, 'say': turn.get('say', '')})
+            (d / f'{self.k + 1}.prompt').touch(exist_ok=True)
             tmp = d / f'{self.k}.tmp2'; tmp.write_text(fill(turn.get('say', 'Ok.'), self.ctx), encoding='utf-8'); os.replace(tmp, d / f'{self.k}.out')
             self.k += 1

@@ -43,7 +43,10 @@ sid = arg('--resume') or f'fake-{os.getpid()}-{int(T0 * 1000) % 100000}'
 _sp = arg('--system-prompt-file') or arg('--append-system-prompt-file')
 system = open(_sp, encoding='utf-8').read() if _sp else ''
 if system and folder_of(): open(os.path.join(folder_of(), 'system.txt'), 'w', encoding='utf-8').write(system)
-script = json.load(open(os.environ['FAKE_CLAUDE_SCRIPT'], encoding='utf-8')) if os.environ.get('FAKE_CLAUDE_SCRIPT') else []
+script_path = os.environ.get('FAKE_CLAUDE_SCRIPT')
+if not script_path and os.environ.get('TASKUARY_WALLED') and (shared := folder_of()):
+    script_path = os.path.join(shared, 'standin-script.json')
+script = json.load(open(script_path, encoding='utf-8')) if script_path else []
 
 
 def log(ev, **kw):

@@ -82,7 +82,7 @@ import { railStatus, rowWhy } from "./railStatus.js";
 import { UndoLine } from "./Removed.jsx";
 import { StatusLogo } from "./StatusMark.jsx";
 import { isCoveragePending } from "./processingAll.js";
-import { actReceipt, lineKeys, mergeDurableTurns, nextBadge, pickLine, placeLine, pressChip, pressLine, pressedNoteOf, pressedOf, unseenAnswers } from "./assistantTurns.js";
+import { actReceipt, lineId, lineKeys, mergeDurableTurns, nextBadge, pickLine, placeLine, pressChip, pressLine, pressedNoteOf, pressedOf, unseenAnswers } from "./assistantTurns.js";
 import { lightOf, litAfter, litOn, litPick, litPull } from "./assistantLight.js";
 import * as pageView from "./pageView.js";
 import DigestText from "./DigestText.jsx";
@@ -1259,7 +1259,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const [steps, setSteps] = useState([]);            // ...and its own steps, looking into the app's trouble - kept on the answer after
   const [err, setErrRaw] = useState("");
   const setErr = useCallback((v) => {
-    if (typeof v === "string" && DEMO_SAID.has(v)) { setMsgs((m) => [...m, { id: `d${Date.now()}`, role: "assistant", text: v, options: [], refused: true }]); return; }
+    if (typeof v === "string" && DEMO_SAID.has(v)) { setMsgs((m) => [...m, { id: lineId("d"), role: "assistant", text: v, options: [], refused: true }]); return; }
     setErrRaw(v);
   }, []);
   const [current, setCurrent] = useState(null);       // the key on the table - the walk's item
@@ -2132,7 +2132,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...a link to a REMOVED task (`gone`) puts down the card that was on the table (trust audit S4, 2026-10-28): it stood under "That task
     // was removed", its buttons on the row, as if it were the task the link named
     if (data.gone && !card && currentRef.current?.key) { setExpanded(false); setFoldedKey(currentRef.current.key); }
-    const id = same ? below.id : `a${Date.now()}`;
+    const id = same ? below.id : lineId("a");
     setMsgs((m) => placeLine(below ? m.filter((x) => x.id !== below.id) : m, { id, role: "assistant", text: data.say, options: data.options || [], chips: data.chips || [], card }));
     // ...and its Advisor read, sent at the press, holds for the answer: the row comes back a revision on - the press's own write (shown, so
     // seen), which the Advisor does not judge by - and that move read it again, two GETs a Next (CI, 2026-11-01). Anything else that
@@ -2163,7 +2163,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   }, [holdPile, loadPile, reloadFor, putOnTable, say]);
 
   // a line of the assistant's own that needs no turn
-  const noteLine = useCallback((text) => setMsgs((m) => [...m, { id: `s${Date.now()}`, role: "assistant", text }]), []);
+  const noteLine = useCallback((text) => setMsgs((m) => [...m, { id: lineId("s"), role: "assistant", text }]), []);
   // ONE ROAD FOR EVERY WALK MOVE (railwalk, 2026-10-30): one POST to /api/walk/*, one Answer back, drawn by landed. A row named (`key`: a
   // click, a link, a name) is opened; else `how` - "next" from the row on screen (or `leaving`, the row a press names), "back", "start", or
   // "leave" with the close `left` names. WHICH row comes is the server's alone: nothing here guesses it - the row a press draws at once is
@@ -2193,7 +2193,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     pickedRef.current = !!key;
     navHow.current = "push";                         // every move is a step of the one list both Backs walk (appLinks.navBack), Next too
     if (!byUrl.current) { urlWant.current = ""; popped.current = false; }    // ...a move of his own: no address request waits any more
-    const optimisticId = asUser ? `u${Date.now()}` : null;
+    const optimisticId = asUser ? lineId("u") : null;
     if (optimisticId) setMsgs((m) => pickLine(m, { id: optimisticId, role: "user", text: asUser, pick: key || undefined }));
     // the row the press moves FROM: the one on the table, or the one the press names
     // ...a row named carries one only when it takes another's place (Put it on my list: the new task, at the report's place)
@@ -2246,7 +2246,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // owner has drawn another row since, or drew this one himself (pre: it stays, under the error)
     const undraw = () => { const a = drew; drew = null; if (a && !pre) { setMsgs((m) => m.filter((x) => x.id !== a.id)); if (!off()) putOnTable(was); } };
     if (belowItem && !pre) {
-      const id = `a${Date.now()}`;
+      const id = lineId("a");
       drew = { id, key: belowItem.key, tid: belowItem.tid };
       setMsgs((m) => [...m, { id, role: "assistant", text: "", options: [], chips: [], card: belowItem, ahead: true }]);
       putOnTable(belowItem);
@@ -2379,7 +2379,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // conversation as the receipt it is (concierge.keep_line) - a reload draws it again, the next turn's model reads what was done, and the read
   // after this one knows it by its words (mergeDurableTurns)
   const receipt = (text, status = "done") => {
-    setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", status, text }]);
+    setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", status, text }]);
     api.post("/api/concierge/line", { text, status }).catch(() => {});
   };
   const send = async (line, held = false, how = {}) => {
@@ -2393,7 +2393,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       askLater.current = [...askLater.current, t];
       if (line == null) setText("");
       if (line == null) { micRef.current?.cancel(); setHeard(""); }   // ...and the dictation with it: its words went with the line
-      setMsgs((m) => [...m, { id: `u${Date.now()}`, role: "user", text: t, shots: [], heldAsk: true }]);
+      setMsgs((m) => [...m, { id: lineId("u"), role: "user", text: t, shots: [], heldAsk: true }]);
       return;
     }
     turnFlight.current = answering.current = true; sending.current = t; const drawn0 = rowsDrawn.current, movedOn = () => rowsDrawn.current !== drawn0;
@@ -2411,7 +2411,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (images.length) pics.clear();
     // ...a held line is on screen already: it is let go, not drawn twice
     setMsgs((m) => { const i = held ? m.findIndex((x) => x.heldAsk && x.text === t) : -1;
-      return i >= 0 ? m.map((x, j) => (j === i ? { ...x, heldAsk: false } : x)) : [...m, { id: `u${Date.now()}`, role: "user", text: t, shots }]; });
+      return i >= 0 ? m.map((x, j) => (j === i ? { ...x, heldAsk: false } : x)) : [...m, { id: lineId("u"), role: "user", text: t, shots }]; });
     try {
       // a card browsed open is what "this" means - not the item folded above it (the final review)
       // ...and otherwise WHAT IS OPEN ON THE TABLE, whatever put it there (the owner, 2026-10-01: "the assistant has the open box in
@@ -2439,7 +2439,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       else {
         // THE ASSISTANT ROUTES (the owner, 2026-10-19: "it should just surface the correct button"): an act comes back as the row's own button
         // to light (`light`), the page that holds it (`open`) or a new job written into New (`new`) - never a card to confirm, and nothing runs
-        const aid = `a${Date.now()}`;
+        const aid = lineId("a");
         // ...and a lit button or a press is no line at all (the owner, 2026-10-23: "what the heck is Lit"): only words get one
         const ops = Array.isArray(data.view_ops) ? data.view_ops : [];
         if (data.say || data.options?.length || data.chips?.length || ops.length)
@@ -2512,7 +2512,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       const why = errText(e), raw = /request failed|network error|stopped without|could not answer/i.test(why);
       if (!images.length) setText((v) => v || t);        // back in the box: a live card under it keeps the row, and its Try again with it
       if (demoNo(e)) setErr(why);
-      else setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", status: "error",
+      else setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", status: "error",
         text: e?.name === "AbortError" ? "Stopped." : raw ? "I didn't get an answer through. Nothing was changed." : `Not answered - ${why}`,
         chips: [{ ask: t, label: btn("try_again") }, ...((pile?.items || []).length ? [{ verb: "next", label: btn("next") }] : [])] }]);
     }
@@ -2566,12 +2566,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       if (verb === "reply" && cur?.kind === "fyi" && mid) { openOwnReply(cur.key); return; }
       if ((verb === "reply" || verb === "redraft") && mid) {
         const data = await askReply(api, mid, d.text || null, verb, d.line || null);
-        if (!d.line && data?.receipt) setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", tid: data.taskId, ref: data.ref, text: data.receipt.text,
+        if (!d.line && data?.receipt) setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", tid: data.taskId, ref: data.ref, text: data.receipt.text,
           chips: data.taskId ? [{ verb: "opentask", tid: data.taskId, label: `Open ${data.ref}` }] : [] }]);
         loadPile(); return;
       }
       if (verb === "setting" || verb === "forwarded") { loadPile(); return; }   // Taskuary put these on the task itself
-      setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", tid: cur?.tid, ref: cur?.ref,
+      setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", tid: cur?.tid, ref: cur?.ref,
                               text: `I couldn't line that up${cur?.ref ? ` - ${cur.ref} is untouched` : ""}. Say it again, or use the buttons on the card.`, chips: [{ verb: "next", label: btn("next") }] }]);
     } catch (e) { setErr(errText(e)); }
   };
@@ -2631,7 +2631,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         // ...and one that went through wears its badge even where its line stays for the way on: Not ours folded with no mark (the 2026-10-25 sweep)
         const worn = out.status === "done" ? pressLine(ms, { key: p.key, tid: p.tid || res?.outcome?.taskId }, String(p.label || p.title || "").split(": ")[0]) : ms;
         return quiet && worn !== ms ? worn
-          : [...worn, { id: `r${Date.now()}`, role: "receipt", status: out.status, text: out.receipt, tid: p.tid || res?.outcome?.taskId, ref: p.ref || res?.outcome?.ref, chips }];
+          : [...worn, { id: lineId("r"), role: "receipt", status: out.status, text: out.receipt, tid: p.tid || res?.outcome?.taskId, ref: p.ref || res?.outcome?.ref, chips }];
       });
       // the server already settled or closed the item; a settle proposal (later, tomorrow, done) must not be
       // re-marked "done" by the page, so it advances without the settle post. A hand-off that STARTED advances
@@ -2663,7 +2663,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // a move the server runs AT ONCE (concierge.AUTO: Not ours, Mark done, Stop) draws no card: its caller runs it on the spot, and the
     // card it drew stood with Cancel and its own From now on until the run came back (remove-undo.test's race, 2026-10-23)
     if (data.auto) { await runProposal(data); return { ...data, ran: true }; }
-    setMsgs((m) => [...m, { id: `a${Date.now()}`, role: "assistant", text: data.say, options: [], proposal: data,
+    setMsgs((m) => [...m, { id: lineId("a"), role: "assistant", text: data.say, options: [], proposal: data,
                             card: { kind: "proposal", key: data.key, title: data.label, op: data.id, tid: data.tid, ref: data.ref } }]);
     say(data.say);
     return data;
@@ -2741,12 +2741,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // failed is that card, its way past it on it. A card that may not write says so in one line, with its sign-in as the way out (failures.py's fix).
   const calendarDrafted = (data, item) => {
     if (!data?.ok) {
-      setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", status: "error", text: data?.say || "That could not be drafted.", tid: item?.tid, ref: item?.ref,
+      setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", status: "error", text: data?.say || "That could not be drafted.", tid: item?.tid, ref: item?.ref,
         chips: [...(data?.fix?.href ? [{ verb: "go", href: data.fix.href, label: data.fix.label }] : []), { verb: "next", label: btn("next") }] }]);
       return;
     }
     if (data.sent || !data.reviewId) {
-      setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", status: "done", text: data.say, tid: item?.tid, ref: item?.ref, chips: [{ verb: "next", label: btn("next") }] }]);
+      setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", status: "done", text: data.say, tid: item?.tid, ref: item?.ref, chips: [{ verb: "next", label: btn("next") }] }]);
       putOnTable(null, "sync"); return;
     }
     setLit({ verb: "approve", label: btn("approve"), line: "", key: `review:${data.reviewId}`,
@@ -2860,7 +2860,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     try { await api.delete(`/api/operations/${p.id}`); } catch { /* it may be gone already */ }
     const out = afterCancel(p);
     setMsgs((m) => [...m.map((x) => (holdsProposal(x, p) ? { ...x, proposal: { ...x.proposal, ...(p.replaces ? p : {}), status: out.status } } : x)),
-                     { id: `r${Date.now()}`, role: "receipt", text: out.receipt, tid: p.tid, ref: p.ref, chips: [{ verb: "next", label: btn("next") }] }]);
+                     { id: lineId("r"), role: "receipt", text: out.receipt, tid: p.tid, ref: p.ref, chips: [{ verb: "next", label: btn("next") }] }]);
   };
   // the table is put down - nothing is chosen in its place: a sweep does only this and leaves Next to the owner's finger
   const clearTable = () => putOnTable(null, "sync");
@@ -2884,7 +2884,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const { error } = await leave(current, "settle", pressed ? { pressed } : {});      // ...its badge the server's too: a reload draws it
     // ...and "didn't answer" only when it did not: a refusal Taskuary gave has its own words on the line below (errText)
     if (error) setMsgs((m) => [...m.map((x) => (x.done && x.card?.key === current ? { ...x, done: false } : x)),
-      { id: `r${Date.now()}`, role: "receipt", status: "error", chips: [{ verb: "next", label: btn("next") }],
+      { id: lineId("r"), role: "receipt", status: "error", chips: [{ verb: "next", label: btn("next") }],
         text: error?.response ? "Not done - it is still here." : "Not done - Taskuary didn't answer. It is still here; press it again." }]);
   };
   // Setting Taskuary up: the scripted walk, one stop per message so the conversation keeps the
@@ -2897,7 +2897,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const pushStop = (data) => {
     const stop = (data.stops || [])[data.at];
     if (!stop) return;
-    setMsgs((m) => [...m, { id: `w${Date.now()}`, role: "assistant",
+    setMsgs((m) => [...m, { id: lineId("w"), role: "assistant",
       card: { ...stop, kind: "walk", lane: "report", total: data.total }, options: [] }]);
   };
   // A stop that did its work in place re-reads itself, so the tick lands on the card you are looking
@@ -2925,7 +2925,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (!DEMO) { setFirstRun(true); return; }
     if (DEMO) {
       // ...an `a` id: the Assistant speaking up, so the chat window it is said in opens on it (popLast) - a `w` one was said into a shut window
-      setMsgs((m) => [...m, { id: `a${Date.now()}`, role: "assistant", text:
+      setMsgs((m) => [...m, { id: lineId("a"), role: "assistant", text:
         "## Set up Taskuary on your own machine\n\nThis browser demo uses fictional data and cannot connect an inbox. "
         + "[Download Taskuary for Windows](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) or "
         + "[follow the installation guide](https://taskuary.com/docs/).\n\n"
@@ -2936,7 +2936,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     }
     setWalking(true);
     try { pushStop((await api.get("/api/setup/walk")).data); }
-    catch { setMsgs((m) => [...m, { id: `w${Date.now()}`, role: "receipt", status: "error", text: "The walk-through didn't load.", chips: [{ verb: "tour", label: btn("try_again") }] }]); }
+    catch { setMsgs((m) => [...m, { id: lineId("w"), role: "receipt", status: "error", text: "The walk-through didn't load.", chips: [{ verb: "tour", label: btn("try_again") }] }]); }
     finally { setWalking(false); }
   };
   // -1 is Finish: walking off the end clears the place server-side, so the next press starts over.
@@ -2948,10 +2948,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     try {
       const { data } = await api.post("/api/setup/walk", { at });
       if (walkAdvances(at, data.total)) pushStop(data);
-      else setMsgs((m) => [...m, { id: `w${Date.now()}`, role: "receipt",
+      else setMsgs((m) => [...m, { id: lineId("w"), role: "receipt",
         text: "Walk finished. Change my setup below starts it again any time.", chips: IDLE_CHIPS }]);   // the button it named had gone with the welcome block
     } catch {      // the card stays where it is; nothing was lost - but a press that did nothing says so
-      setMsgs((m) => [...m, { id: `w${Date.now()}`, role: "receipt", status: "error", text: "That step didn't load. Press it again." }]);
+      setMsgs((m) => [...m, { id: lineId("w"), role: "receipt", status: "error", text: "That step didn't load. Press it again." }]);
     }
     finally { setWalking(false); }
   };
@@ -2961,7 +2961,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (walking) return;
     setWalking(true);
     try { pushStop((await api.post("/api/setup/walk/reset")).data); }
-    catch { setMsgs((m) => [...m, { id: `w${Date.now()}`, role: "receipt", status: "error", text: "The walk didn't start over. Press Start over again." }]); }
+    catch { setMsgs((m) => [...m, { id: lineId("w"), role: "receipt", status: "error", text: "The walk didn't start over. Press Start over again." }]); }
     finally { setWalking(false); }
   };
   // The walk's task, fetched once so GeneralWorkspace has the row it needs (it owns everything
@@ -2997,7 +2997,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const handOff = async (text) => {
     if (!text.trim() || busy) return;
     setBusy(true); setErr("");
-    setMsgs((m) => [...m, { id: `u${Date.now()}`, role: "user", text }]);
+    setMsgs((m) => [...m, { id: lineId("u"), role: "user", text }]);
     try {
       const { data } = await api.post("/api/concierge/setup", { text });
       // ...and we STAY here, and the walk STARTS here. Opening the task yanked the owner off the
@@ -3006,7 +3006,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // want to start" (the owner, 2026-09-10: "it's supposed to walk me through this?"). The
       // conversation binds to that task's own session instead. Its browser comes with it, and
       // leaving the walk is a button, not a navigation.
-      setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", tid: data.taskId, ref: data.ref,
+      setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", tid: data.taskId, ref: data.ref,
                               text: `${data.ref} — "${data.title}". The walk is below; nothing changes until you say so.` }]);
       enterWalk({ tid: data.taskId, ref: data.ref, title: data.title });
     } catch (e) { setErr(errText(e)); }
@@ -3107,7 +3107,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (area === "connections") readLists(api);        // its lists asked for now, beside its chunk (connectorLists.js)
     navHow.current = "push";
     setRailOpen(false); if (old) setOld(null); setExpanded(false);
-    const id = `b${Date.now()}`;
+    const id = lineId("b");
     // THE SAME AREA MOVES ITS CARD: a link or a button for the area already open re-places that card, never posts a second
     // one - a second unmounted the first mid-dialog (a #skill link opening New skill), and old links posted two
     setMsgs((m) => {
@@ -3166,7 +3166,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const key = row?.key || asked;
     const ahead = () => {
       rowsDrawn.current += 1; setRailOpen(false); browseDown(); setExpanded(false);
-      const id = `a${Date.now()}`, line = { id, role: "assistant", text: "", options: [], chips: [], card: row, ahead: true };
+      const id = lineId("a"), line = { id, role: "assistant", text: "", options: [], chips: [], card: row, ahead: true };
       drawnAhead.current = line;
       setMsgs((m) => [...m, line]);
       putOnTable(row); setFoldedKey((k) => (k === row.key ? null : k));
@@ -3273,7 +3273,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const remindReceipt = (out, tid, ref, key = null) => {
     setMsgs((m) => { const ms = pressLine(m, { key, tid }, btn("defer"));
       // ...as a warning, not a success: "✓ That is after it is due" ticked a line saying the day picked may be wrong (the 2026-10-25 sweep)
-      return out?.warn ? [...ms, { id: `r${Date.now()}`, role: "receipt", status: "warn", tid, ref, text: out.warn }] : ms; });
+      return out?.warn ? [...ms, { id: lineId("r"), role: "receipt", status: "warn", tid, ref, text: out.warn }] : ms; });
   };
   // ...the Advisor's own move (a task to fix what failed, a proposal) pressed from a phone's row as from this one: the phone's strip had
   // none, so a move the row lacks drew no line and no button there (the matrix's phone pass, 2026-10-20)
@@ -3294,7 +3294,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     walk: walkTo, walkSaved, walkRestart, chip: runChip, busy: busy || deferring || resetting, nextOff: (busy && !flight) || deferring || resetting,
     confirm: confirmProposal, cancel: cancelProposal, propose: proposeDirect, preview: previewProposal, agent: startOnItem,
     surface: (key, note) => {
-      if (note) setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", text: note }]);
+      if (note) setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", text: note }]);
       deferInChat(() => key ? surfaceRef.current?.(key) : loadPileRef.current?.(), 900);
     } };
   // THE DAY'S OPENER IS THE TOP OF THE CONVERSATION (the owner, 2026-11-01: "let's move the greeting all the way to the top always"):
@@ -3951,7 +3951,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
             </div>
           )}
           <RetryVerbs item={currentItem} failed={(pile?.items || []).filter((i) => i.lane === "unjudged").length}
-            onSaid={(text, status) => setMsgs((m) => [...m, { id: `r${Date.now()}`, role: "receipt", status: status || "done", text }])}
+            onSaid={(text, status) => setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", status: status || "done", text }])}
             onDone={() => loadPile(true)} />
           {/* ONE PANEL, THREE LAYERS (the owner, 2026-10-13: "i thought there will be one border around all 3"): the Advisor's
               suggestion, the row whose filled button it picked, and the box - one border, the box its floor */}

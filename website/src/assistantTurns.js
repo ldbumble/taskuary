@@ -17,6 +17,13 @@ const cardOf = (m) => (m?.card?.key && !NOT_ITEM.has(m.card.kind) ? m.card.key :
 const sameTurn = (a, b) => (a?.role === b?.role || (a?.role === "receipt" && b?.role === "assistant" && (!b?.card || b.card.kind === "words")))
   && words(a?.text) === words(b?.text) && (!cardOf(a) || !cardOf(b) || cardOf(a) === cardOf(b));
 
+// A LINE'S OWN NAME, never another's: a/u/r and the time, as `optimistic` reads it - but one a millisecond is not one a line. An answer that
+// opens a task ("open TQ-0001" -> "Here: [TQ-0001](#task=1).") drew its words and, in the same tick, the task's row under them: both were
+// `a<now>`, and the row's own answer, taking its drawn-ahead line down by id, took the words with it - his answer gone until the chat's next
+// read put the server's copy back at the foot (CI's rule-checks, 2026-12-14: a busy runner's read came after the scene had looked)
+let lastLine = 0;
+export const lineId = (kind) => `${kind}${(lastLine = Math.max(Date.now(), lastLine + 1))}`;
+
 // `append`: false over a walk move - a line the page has not drawn yet waits for the next read (AssistantView readChat); known ones still update
 export function mergeDurableTurns(local = [], durable = [], { append = true } = {}) {
   const messages = [...local];

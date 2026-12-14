@@ -83,7 +83,8 @@ test("a press that failed reads Not sent in its bar, its stub stamped, its reaso
 test("To, Cc and Bcc list one address a line", async () => {
   const k = await page(), d = doc(k.card(reply({ Deliver: env({ to: ["erin@northwind.example", "paula@northwind.example"] }) })));
   const to = d.querySelector("[data-tq-to-line]"), cc = d.querySelector("[data-tq-cc-row]");
-  const lines = (e) => [...e.querySelectorAll("[data-tq-person-line]")].map((p) => [...p.querySelectorAll("span")].map((x) => x.textContent.replace(/✕/g, "")).join(" <") + (p.querySelectorAll("span").length > 1 ? ">" : ""));
+  // ...a person's lines: its name, then its address (each one line, cut with its whole value on hover - ticketCard.test)
+  const lines = (e) => [...e.querySelectorAll("[data-tq-person-line]")].map((p) => [...p.children].map((x) => x.textContent.replace(/✕/g, "")).join(" <") + (p.children.length > 1 ? ">" : ""));
   assert.deepEqual(lines(to), ["Erin Blake <erin@northwind.example>", "paula@northwind.example"]);
   assert.deepEqual(lines(cc), ["gail@northwind.example", "ray@northwind.example"]);
   assert.deepEqual(k.addressLines("Blake, Erin <erin@northwind.example>, gail@northwind.example"), ["Blake, Erin <erin@northwind.example>", "gail@northwind.example"],

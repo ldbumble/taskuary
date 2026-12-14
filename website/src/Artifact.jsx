@@ -545,8 +545,9 @@ function Field({ f, onView, stub = false, title = false }) {
   const [open, setOpen] = useState(false);
   if (stub) return <StubField f={f} />;
   // ...a ticket's subject is its title: the display face, his to change in place (docs/card-design-d)
-  if (title) return f.editable ? <OneLine f={{ ...f, label: "Subject" }} data-tq-act-line={f.key} data-tq-subject="" placeholder={f.placeholder || "(no subject)"} sx={{ ...FOCUS_RING, width: "100%", py: 0.25 }} />
-    : <Box data-tq-act-line-read={f.key} sx={{ display: "block", py: 0.25, borderBottom: "1px solid transparent", ...(f.over ? { color: DIM } : {}) }}>{String(f.value ?? "") || <Box component="span" sx={{ color: FAINT }}>{f.placeholder || "(no subject)"}</Box>}</Box>;
+  // ...its first line on the card's top line, as a title that is not his to change (the owner, 2026-12-14): its rule's room under it only
+  if (title) return f.editable ? <OneLine f={{ ...f, label: "Subject" }} data-tq-act-line={f.key} data-tq-subject="" placeholder={f.placeholder || "(no subject)"} sx={{ ...FOCUS_RING, width: "100%", pb: 0.25 }} />
+    : <Box data-tq-act-line-read={f.key} sx={{ display: "block", pb: 0.25, borderBottom: "1px solid transparent", ...(f.over ? { color: DIM } : {}) }}>{String(f.value ?? "") || <Box component="span" sx={{ color: FAINT }}>{f.placeholder || "(no subject)"}</Box>}</Box>;
   if (f.type === "change") return <Change f={f} />;
   if (f.type === "ask") return <Ask f={f} />;
   if (f.type === "picks") return <Box data-tq-picks={f.key} sx={{ mb: 0.75 }}><Picks label={f.label} choices={f.choices} value={f.value} onPick={f.onChange}

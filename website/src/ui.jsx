@@ -1432,15 +1432,17 @@ export const addressLines = (to) => String(to || "").split(",").reduce((out, p) 
   if (last != null && !last.includes("@")) out[out.length - 1] = `${last},${p}`; else out.push(p); return out; }, []).map((x) => x.trim()).filter(Boolean);
 // ...ONE PERSON A LINE (docs/card-design-d: a ticket's stub): "Name <address>" read as its name over its address - an address alone named as
 // the address book names it - every one whole, never cut. `tail`: a press beside the person (Remove)
-export const personsOf = (to, book = []) => String(to || "").split(/,(?![^<]*>)/).map((s) => s.trim()).filter(Boolean).map((s) => {
+// ...split at the commas between people only - never one inside a quoted name ("Moreno-Blake, Gail D." <…>) or an address's brackets
+export const personsOf = (to, book = []) => (String(to || "").match(/(?:"[^"]*"|<[^>]*>|[^,])+/g) || []).map((s) => s.trim()).filter(Boolean).map((s) => {
   const m = s.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/), addr = (m ? m[2] : s).trim();
   const name = (m && m[1].trim()) || book.find((x) => String(x.Email || "").toLowerCase() === addr.toLowerCase())?.Name || "";
   return { name: name && name.toLowerCase() !== addr.toLowerCase() ? name : "", addr }; });
+// ...EACH ON ONE LINE (the owner, 2026-12-14: a long display name broke in the stub, its last word alone on a line): a name or an address too long
+// for the stub is cut with an ellipsis, the whole of it on hover - never wrapped, never broken after its "@". Its Remove beside it, on its line's middle
+const Line = ({ cls, text, dim, tail }) => <span className={cls} style={dim ? { color: DIM } : undefined}><span className="tq-tk-clip" title={text}>{text}</span>{tail}</span>;
 export const Person = ({ p, dim = false, tail = null }) => <Box data-tq-person-line="" className="tq-tk-person">
-  {p.name && <span className="tq-tk-name" style={dim ? { color: DIM } : undefined}>{p.name}{!p.addr ? tail : null}</span>}
-  {p.addr && <span className={p.name ? "tq-tk-addr" : "tq-tk-name"} style={dim && !p.name ? { color: DIM } : undefined}>{atBreak(p.addr)}{tail}</span>}</Box>;
-// ...in the stub's narrow column an address breaks after its "@" only - its domain whole on the next line
-const atBreak = (a) => String(a).split(/(?<=@)/).map((x, i) => <React.Fragment key={i}>{i ? <wbr /> : null}{x}</React.Fragment>);
+  {p.name && <Line cls="tq-tk-name" text={p.name} dim={dim} tail={!p.addr ? tail : null} />}
+  {p.addr && <Line cls={p.name ? "tq-tk-addr" : "tq-tk-name"} text={p.addr} dim={dim && !p.name} tail={tail} />}</Box>;
 // ...a stub's label over its value, and the small presses of its row at the label's far end (Change, Add, Cc)
 export const StubLabel = ({ children, end = null }) => <Box className="tq-tk-label-row"><span className="tq-tk-label">{children}</span>{end}</Box>;
 const STUB_LINK = (disabled) => ({ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", display: "inline-block",

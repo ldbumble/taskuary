@@ -21,8 +21,11 @@ if (process.platform === "win32") { process.env.TASKUARY_BROWSER_PLAIN_ENV ||= "
 const { startHarness } = await import("./harness.mjs");
 const { gaps, gapWords } = await import("./gaps.mjs");
 const { record } = await import("./recorder.mjs");
+const { pixels } = await import("./pixels.mjs");
 
 const OUT = path.resolve(process.argv[2] || "card-gallery-out"), ONLY = (process.env.ONLY || "").split(",").filter(Boolean);
+const VIEWS = process.env.VIEWS ? process.env.VIEWS.split(",").map((v) => { const [w, theme = "light"] = v.split(":"); return [Number(w), theme, `${w}-${theme}`]; })
+  : [[1440, "light", "wide"], [430, "light", "narrow"], [1440, "dark", "dark"]];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ...git's own launcher where there is one (Git for Windows' cmd\git.exe): the bare program beside it cannot push without the rest of its PATH
 const GITS = execFileSync(process.platform === "win32" ? "where" : "which", process.platform === "win32" ? ["git"] : ["-a", "git"], { encoding: "utf8" }).trim().split(/\r?\n/);
@@ -124,6 +127,13 @@ const SHAPES = {
     await agent(t, "propose", { kind: "email", to: "ray.colton@northwind.example", cc: ["gail.moreno@northwind.example"], subject: "Bus for the March offsite",
       text: "Hi Ray,\n\nCould you quote a bus for 40 people on March 12? The budget is attached.\n\nThanks,\nAlex", attach: ["offsite-budget.pdf", "open-invoices.xlsx"], why: "he asked for the quote" });
     await end(t, "The email to Ray is set up with the budget attached."); return { ...t, press: [[/^Send/, "sent"]] }; },
+  // ...A NAME TOO LONG FOR THE STUB (the owner, 2026-12-14: a display name ran onto a second line, its last word alone): one line each, cut with
+  // its whole value on hover - beside a short one that fits
+  names: async () => { const t = await task("Vendor review, the long names", "Answer Gail about the vendor review, copying Erin and Paula.", { mail: "Hi Alex, could we go over the vendor plans this week? Gail",
+      from_name: "Moreno-Blake, Gail D. at NORTHWIND HOLDINGS", from_email: "gail.moreno-blake@holdings.northwind.example" });
+    await agent(t, "propose", { kind: "email", to: "gail.moreno-blake@holdings.northwind.example", cc: ["erin@northwind.example", "paula.vance-accounts-payable@holdings.northwind.example"],
+      subject: "The vendor review", text: "Hi Gail,\n\nCould we go over the three vendor plans on Thursday?\n\nThanks,\nAlex" });
+    await end(t, "The email to Gail is set up."); return { ...t, press: [[/^Send/, "sent"]] }; },
   reply: async () => { const t = await task("Erin asks for the plans", "Answer Erin.", { mail: "Hi Alex, could you send me the vendor plans before Friday? Thanks, Erin" });
     await agent(t, "propose", { kind: "reply", text: "Hi Erin,\n\nYes - the three plans are below, and I would go with Payworth Basic.\n\nAlex" });
     await end(t, "The reply to Erin is set up."); return { ...t, press: [[/^Send/, "sent"]] }; },
@@ -333,7 +343,8 @@ try {
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await sleep(3000);
   // what stands on the task's page: its buttons, and what a card should never read
   // ...and every box's empty space (gaps.mjs): a card, a file box or a view whose content stops far above its bottom is a finding
-  const read = async () => { const r = await look(), g = await gaps(page); return g.length ? { ...r, EMPTY_SPACE: gapWords(g) } : r; };
+  const read = async () => { const r = await look(), g = await gaps(page), p = await pixels(page);
+    return { ...r, ...(g.length ? { EMPTY_SPACE: gapWords(g) } : {}), ...(p.length ? { PIXELS: p } : {}) }; };
   const look = () => page.evaluate(() => { const pg = document.querySelector("[data-tq-task-page]"); if (!pg) return { none: true };
     const seen = (e) => e.getBoundingClientRect().width > 0, text = pg.innerText;
     const wide = [...pg.querySelectorAll(".tq-turn-frame, .tq-turn-frame *")].filter((e) => seen(e) && e.scrollWidth > e.clientWidth + 2 && !["auto", "scroll", "hidden"].includes(getComputedStyle(e).overflowX))
@@ -494,11 +505,10 @@ try {
     const rows = (await api(`/api/tasks/${t.taskId}`)).reviews || [];
     if (rows.length) said.push(`    cards: ${rows.map((r) => `rv${r.ReviewId} ${r.Kind} ${r.Status}${r.DecideNote ? ` (${r.DecideNote})` : ""}`).join(", ")}`);
     try {
-      await open(t.taskId, 1440, "light"); said.push(`    wide: ${JSON.stringify({ chat: await shot(`${k}-wide`), ...(await read()) })}`);
-      await open(t.taskId, 430, "light"); said.push(`    narrow: ${JSON.stringify({ chat: await shot(`${k}-narrow`), ...(await read()) })}`);
-      await open(t.taskId, 1440, "dark"); said.push(`    dark: ${JSON.stringify({ chat: await shot(`${k}-dark`) })}`);
+      // ...VIEWS="1400:light,1000:dark": each window and theme named instead (the pixel pass, 2026-12-14: every card at 1400 and 1000, light and dark)
+      for (const [w, theme, name] of VIEWS) { await open(t.taskId, w, theme); said.push(`    ${name}: ${JSON.stringify({ chat: await shot(`${k}-${name}`), ...(await read()) })}`); }
       for (const [w, theme] of [[1440, "light"], [430, "light"], [1440, "dark"]]) { const v = await zoomed(t.taskId, k, w, theme); if (v) said.push(`    viewer ${w} ${theme}: ${v}`); }
-      if (t.press?.length) await open(t.taskId, 1440, "light");
+      if (t.press?.length) await open(t.taskId, VIEWS[0][0], VIEWS[0][1]);
       await t.before?.();
       for (const [re, name, wait = 3500] of t.press || []) {
         // ...LAST=1: only the press that settles it is watched - what he did on the card before it (a tick, Hide, Open) is done first

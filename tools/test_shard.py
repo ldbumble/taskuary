@@ -11,7 +11,10 @@ SHARE = {'test_audit_scenarios.py': 0.2, 'test_assistant_queries.py': 0.08, 'tes
          'test_every_card_kind.py': 0.03,
          # ...and the core spec (2026-12-13): 91 tests, each a real turn on four roads with real git pushes, ~12 s apiece on Windows - 18 minutes
          # from a 40 KB file, drawn into one part with two other long ones: part 5 was at 36% when its 35 minutes ran out, on both OSes
-         'test_core_simple_spec.py': 0.12}
+         'test_core_simple_spec.py': 0.12,
+         # ...and the card invariants (2026-12-14): 60 random timelines, 20 minutes on Windows from a 30 KB file - Windows part 5 ran out of
+         # its 35 minutes at 68% on three runs in a row, no test hanging
+         'test_card_invariants.py': 0.15}
 
 def shard(part: int, of: int, root='tests') -> list[str]:
     all_ = list(Path(root).rglob('test_*.py')); total = sum(p.stat().st_size for p in all_)

@@ -573,7 +573,9 @@ function GoalSteps({ task, onOpenTask, onChanged }) {
   };
   // "Track it, I have the plan" needs doors of its own (the review, 2026-10-12): a step done by hand is ticked here, and a
   // step is added here - the same checklist tools the task card uses; a step with a child ticks itself when it closes
+  // ...ticked at his press (the owner, 2026-12-14: "all buttons instant"); the re-read after it is what is stored
   const tick = async (s) => {
+    setSteps((all) => (all || []).map((x) => (x === s ? { ...x, done: !s.done } : x)));
     await op("task.check", { item: String(steps.indexOf(s) + 1), id: s.id, done: !s.done }, "That step didn't change - tick it again.");
     load(); onChanged?.();
   };

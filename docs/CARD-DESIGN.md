@@ -66,10 +66,11 @@ raised in one call is one card with a tab each (Artifact `CardLine`): the tab ro
 No stub. White, 18px corners, a soft shadow, 28px inside.
 
 - A pill chip: **"Your call"** while it waits (#8A4B00 on #FBEEDC), **"✓ Answered"** once answered (green), the reason once set aside.
-- The question at **24px / 700** (19px where a card asks several), then the agent's lean in 15px muted.
+- The question at **16px / 600** (15px where a card asks several; the owner found 24px far too big), then the agent's lean in 15px muted.
 - Each choice a **56px row**, 12px corners, ground #F7F7F4, text 16px. The one picked is **filled dark #1C1B18, white, with a ✓** at its
   end; the others step back to #A3A29B. A click on a row is the answer. No numbers drawn.
-- A question with no choices says under it "Type your answer in the message box below".
+- A question with no choices is the question alone: he answers in the chat's own message box, as in the plain CLI, and nothing on the card tells
+  him to (the owner, 2026-12-14: "Any question should not say fill out box no?"). Answered, the chip says so; the card keeps its height.
 - A view's choice (the `show` tool's `choice`) and a card's versions are drawn with the same rows (`.tq-pick`).
 
 ## Files and views
@@ -111,6 +112,6 @@ A card is the chat's share and never past it (locked rule 14): the ticket's widt
   stood - and is there **nothing else to press**? Is the card the height it was?
 - Failed: red stub, NOT SENT, "Not sent" in the pressed button's box (red, never the green of a result that went), the reason whole under the bar, a way past it?
 - A post: does it read as the network shows it, its picture across the whole preview?
-- A question: chip, 24px question, 56px rows, the pick filled dark with ✓, the rest stepped back?
+- A question: chip, 16px question, 56px rows, the pick filled dark with ✓, the rest stepped back?
 - Narrow (430px): does the stub stack as a band, nothing overflow, no button wrap onto two lines?
 - Dark: is every text readable, does the card stand off the chat?

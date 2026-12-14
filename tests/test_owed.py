@@ -142,6 +142,20 @@ def test_the_card_read_again_from_sent_is_one_promise():
     assert owed.rows(s, kind=('promise', 'card')) == []
 
 
+def test_one_card_copy_cannot_absorb_other_promises_to_the_same_person():
+    s = _store(); t = _task(s)
+    oid = owed.promised(s, 'card', ERIN, 'Erin Blake', 'send rota', 'rv8', t, thread='rota', since=_ago(hours=6))
+    invoice = _mine(s, t, [ERIN], 'I will send the invoice.', 5, conv='invoice')
+    copy = _mine(s, t, [ERIN], 'I will send the rota.', 4)
+    cover = _mine(s, t, [ERIN], 'I will arrange cover.', 3)
+    for mid, thread, what in [(invoice, 'invoice', 'send invoice'), (copy, 'rota', 'send rota'),
+                              (copy, 'rota', 'send rota'), (cover, 'rota', 'arrange cover')]:
+        s.put_sent_verdict(mid, thread, False, True, what, None, 'test')
+    assert owed.get(s, oid)['Mid'] == copy
+    assert {r['Mid'] for r in owed.rows(s)} == {invoice, copy, cover}
+    assert len(owed.rows(s)) == 3
+
+
 # ── a report that repeats ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_the_same_report_failing_again_names_the_earlier_ones_and_their_hub_note():
     s = _store(); ids = []

@@ -168,14 +168,14 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-qc-title { font-size: 15px; color: var(--qc-lean); }
 .tq-qc [data-tq-card-why] { font-size: 15px !important; font-style: normal !important; color: var(--qc-lean) !important; border-left: 0 !important; padding-left: 0 !important; margin: 0 !important; line-height: 1.5 !important; }
 .tq-qc [data-tq-ask] + [data-tq-ask] { margin-top: 24px; }
-.tq-qc [data-tq-ask-question] { font-size: 24px !important; font-weight: 700 !important; line-height: 1.25 !important; letter-spacing: -0.01em; margin-bottom: 14px !important; color: var(--tk-ink) !important; }
-.tq-qc.tq-qc-many [data-tq-ask-question] { font-size: 19px !important; }
+.tq-qc [data-tq-ask-question] { font-size: 16px !important; font-weight: 600 !important; line-height: 1.4 !important; margin-bottom: 10px !important; color: var(--tk-ink) !important; }
+.tq-qc.tq-qc-many [data-tq-ask-question] { font-size: 15px !important; }
 .tq-qc [data-tq-ask-box-hint] { font-size: 15px !important; color: var(--qc-lean) !important; }
 .tq-qc .tq-tk-bar { border-top: 0; padding: 20px 0 0; }
 .tq-qc .tq-tk-why { padding: 12px 0 0; margin: 0; }
 
 /* A CHOICE IS A 56px ROW (C): the card's ground under it, the one picked filled dark with its ✓, the others a step back */
-.tq-pick.tq-pick { min-height: 56px; padding: 8px 18px; border-radius: 12px; border: 0; background: var(--qc-row); color: var(--tk-ink); font-size: 16px; font-weight: 500; line-height: 1.4;
+.tq-pick.tq-pick { min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 0; background: var(--qc-row); color: var(--tk-ink); font-size: 14px; font-weight: 500; line-height: 1.4;
   text-transform: none; justify-content: flex-start; text-align: left; gap: 10px; transition: background-color 120ms ease, color 120ms ease; }
 .tq-pick.tq-pick:hover { background: var(--qc-row-hover); border: 0; }
 .tq-pick.tq-pick[aria-pressed="true"], .tq-pick.tq-pick[aria-pressed="true"].Mui-disabled { background: var(--qc-took); color: var(--qc-took-ink); font-weight: 600; }

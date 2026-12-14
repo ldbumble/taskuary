@@ -1469,6 +1469,9 @@ def _sealed_in(cfg) -> set:
 NEVER_RELIT, NEVER_RELIT_SAID = 'review_never_relit', 'a card that is over is never lit again - a new card is raised instead'
 
 
+IDLE_NOTICE = 'Claude is waiting for your input'      # the CLI's own idle notification (hooks.py), never a question
+
+
 class SQLiteStore:
     """The local-first binding. One connection, a lock (sqlite + threads), rows as dicts."""
 
@@ -1839,6 +1842,9 @@ class SQLiteStore:
                             'Text TEXT, ChoicesJson TEXT, Source TEXT, EventId TEXT UNIQUE, CreatedAt TEXT)')
             # ...read by task on every session row, hand-raise tick and task list: without this each read scanned every event ever written
             self.cx.execute('CREATE INDEX IF NOT EXISTS idx_worker_event_task ON worker_event(TaskId, Id)')
+            # ...CLAUDE'S IDLE NOTICE IS NEVER AN ASK (hooks.py, 2026-12-01) - but rows the hook wrote before that still stood, and drew as a
+            # question card "Claude is waiting for your input", answered, under his real question (the owner's live app, 2026-12-13): gone
+            self.cx.execute("DELETE FROM worker_event WHERE Kind='input_needed' AND Source='hook' AND Text=?", (IDLE_NOTICE,))
             # the assistant's private read on the message (counsel.py) - JSON, shown on the panel
             if 'Brief' not in mcols:
                 self.cx.execute('ALTER TABLE message ADD COLUMN Brief TEXT')

@@ -299,9 +299,9 @@ function Figures({ records }) {
     {open && <>
       <Table columns={cols} rows={records.slice(start, start + size).map((r) => cols.map((c) => Object.hasOwn(r, c) ? cell(r[c]) : null))} />
       {last > 0 && <div className="tq-view-pages">
-        <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>Previous</button>
+        <button type="button" disabled={!current} onClick={() => setPage(current - 1)} aria-label="Previous page" title="Previous page">‹</button>
         <span aria-live="polite">{start + 1}&ndash;{Math.min(start + size, records.length)} of {records.length}</span>
-        <button type="button" disabled={current === last} onClick={() => setPage(current + 1)}>Next</button>
+        <button type="button" disabled={current === last} onClick={() => setPage(current + 1)} aria-label="Next page" title="Next page">›</button>
       </div>}
     </>}
   </details>;

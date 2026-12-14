@@ -131,9 +131,9 @@ TOOLS = {
                    {'type': 'object', 'properties': {'type': _STR, 'connector_id': _INT}, 'required': ['type'],
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read
-    'show': ('read', "Explain visually in chat. With rows of records, type auto picks a view. For rankings use compare, time trend, "
-                     "parts share, relationships scatter, schedules timeline, exact values table. See guide charts for examples. "
-                     "A choice returns once as his press. `files` hands him files or a folder you made: one artifact a call. A view never sends, pays or "
+    'show': ('read', "Draws in this chat: charts, tables, number tiles, checklists, who is free when, and controls whose pick comes back "
+                     "once, as his press. Given rows, type auto picks a view (guide: charts). "
+                     "`files` hands him files or a folder you made: one artifact a call. A view never sends, pays or "
                      "closes. " + SHOW_WHAT + " It is the one road onto his screen: a viewer or an app opened on the computer is not on it.",
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, redrawn in place'},
                  **__import__('taskuary.viewspec', fromlist=['x']).element_fields(),

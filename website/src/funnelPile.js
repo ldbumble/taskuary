@@ -442,8 +442,10 @@ export const pressOnto = (walk, rail, { putDown = null, how = "next", fromKey = 
 // and one PRESSED WHILE A WALK MOVE IS OUT (`walk`) IS QUEUED AND SENT AFTER IT, NEVER REFUSED (the owner, 2026-12-10: "hitting done should be
 // instant as well, basically like hitting next.."; "everything has to feel snappy and instant"): Done then Next is two moves, in the order
 // pressed. Only a chat being swapped, or the Assistant's own turn at work, takes none (null)
-export const moveGoes = ({ key = null, out = false, walk = false, resetting = false } = {}) =>
-  (resetting ? null : !out ? "holds" : key ? "beside" : walk ? "queued" : null);
+// ...A STEP PRESSED AGAIN WHILE THE SAME STEP IS OUT IS THAT STEP, never a second one (locked rule 2, a second press does nothing; the owner,
+// 2026-12-14: "you hit it and nothing happens. then you hit again and it jumps twice"): `again` - Next behind a Next, Back behind a Back
+export const moveGoes = ({ key = null, out = false, walk = false, resetting = false, again = false } = {}) =>
+  (resetting ? null : !out ? "holds" : key ? "beside" : walk && again ? "same" : walk ? "queued" : null);
 // ...THE PRESSES THAT WAIT BEHIND THE MOVE THAT IS OUT, first pressed first sent: `wait(run)` answers with what `run` did once its turn came,
 // `next()` sends the one at the head (the move that was out, as it ends), `drop()` forgets them all (a new chat: they were the old one's)
 export const moveQueue = () => { const q = [];

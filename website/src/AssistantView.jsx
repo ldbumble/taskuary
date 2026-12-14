@@ -2106,7 +2106,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const walkQ = useRef(null); walkQ.current ||= moveQueue();   // the presses waiting behind the walk move that is out (surface)
   const walkOut = useRef(false), walkTurn = useRef(false);     // a walk move is out; the queued press whose turn has come
   // ...a holding move is over: the press that waited behind it goes now, in the order pressed - the flight its own from here - else the walk rests
-  const walkEnd = () => { turnFlight.current = walkOut.current = false; if (!walkQ.current.next()) { setBusy(false); setFlight(null); setNextComing(false); } };
+  const walkEnd = () => { turnFlight.current = walkOut.current = false; if (!walkQ.current.next()) { setBusy(false); setFlight(null); setNextComing(false); walkHow.current = null; } };
+  const walkHow = useRef(null);
   const drawnAhead = useRef(null);      // ...the line pull drew this beat, before the messages hold it (surface's `pre`)
   // `off`: the owner has drawn another row since this move went out (pull) - its answer fills the line it drew where it stands, the rail with it,
   // and never takes the table back from the row the owner is on now
@@ -2178,8 +2179,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // waits its turn (walkQ) and runs as the move before it ends - `mine`: that turn come, the move it waited on over whatever this render's
     // `busy` still says. A chat swapped meanwhile was the old chat's press: it moves nothing on the new one
     const mine = walkTurn.current; walkTurn.current = false;
-    const goes = moveGoes({ key, out: !mine && (busy || turnFlight.current), walk: walkOut.current, resetting }), beside = goes === "beside";
-    if (!goes) return BUSY;
+    const goes = moveGoes({ key, out: !mine && (busy || turnFlight.current), walk: walkOut.current, resetting, again: !key && walkHow.current === how }),
+      beside = goes === "beside";
+    if (!goes || goes === "same") return BUSY;
+    if (!key) walkHow.current = how;                 // ...the step out, or the last one queued behind it: the same one pressed again is it
     if (goes === "queued") { const epoch0 = chatEpoch.current;
       return walkQ.current.wait(() => { if (epoch0 !== chatEpoch.current) { walkEnd(); return BUSY; }
         walkTurn.current = true;

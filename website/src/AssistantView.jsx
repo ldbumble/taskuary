@@ -2856,8 +2856,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   };
   // a dry run of a proposed report (PW-195): the server refuses anything that could write
   const previewProposal = async (p) => (await api.post(`/api/operations/${p.id}/preview`)).data;
+  // ...its card folds at his press (the owner, 2026-12-14: "all buttons instant"): what the DELETE answers changes nothing drawn - one gone
+  // already is as cancelled - so the card no longer waited on it
   const cancelProposal = async (p) => {
-    try { await api.delete(`/api/operations/${p.id}`); } catch { /* it may be gone already */ }
+    api.delete(`/api/operations/${p.id}`).catch(() => { /* it may be gone already */ });
     const out = afterCancel(p);
     setMsgs((m) => [...m.map((x) => (holdsProposal(x, p) ? { ...x, proposal: { ...x.proposal, ...(p.replaces ? p : {}), status: out.status } } : x)),
                      { id: `r${Date.now()}`, role: "receipt", text: out.receipt, tid: p.tid, ref: p.ref, chips: [{ verb: "next", label: btn("next") }] }]);
@@ -3098,8 +3100,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const walkSection = (level) => {
     // A HEADING OPENS ITS FIRST ROW, and Next walks on down the rail from it - past the section's end, with no "Reports done." stop
     // (Q6, 2026-10-30). WHICH row is first is railwalk.section's to say, as every walk move is
+    // ...AND IT IS THAT ROW'S PRESS (the owner, 2026-12-14: "all buttons instant"): a heading drew only "…" until the server named the row, where
+    // the rail the page holds names it - the first row drawn under it - and a row pressed is drawn at once. Only a rail not read yet asks
     setRailOpen(false); if (old) setOld(null); browseDown();
-    surface(null, null, null, false, "section", { level });
+    const first = (pileRef.current?.items || []).find((i) => levelOf(i) === level && !i.settling);
+    if (first) railPress(first.key);
+    else surface(null, null, null, false, "section", { level });
   };
   // A SIDEBAR BUTTON POSTS ITS BROWSE CARD into the conversation - no AI, no tab: the newest one is the live one, and an
   // earlier one folds to its line, so only one detail is ever mounted (the canvas redesign, 2026-09-29)

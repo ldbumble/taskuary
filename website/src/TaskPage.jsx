@@ -892,6 +892,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     loadDetail(selected);
   };
   const change = async (kind, params) => {
+    // ...THE MENU'S PICK STANDS AT HIS PRESS (the owner, 2026-12-14: "all buttons instant"): who does it and priority read the old value until
+    // the operation and the task's re-read came back. Drawn now; the re-read after is what is stored, so a refused one goes back
+    const now = kind === "task.set_kind" ? { Kind: params.kind } : kind === "task.update" && params.priority ? { Priority: params.priority } : null;
+    if (now) setDetail((d) => (d?.task?.TaskId === selected ? { ...d, task: { ...d.task, ...now } } : d));
     // ...and who does it, changed to an agent, starts that agent: where it could not start, the answer says why (server._start_chosen)
     try { const out = await runOperation(api, kind, selected, params); if (out?.why) setErr(out.why); }
     catch (e) { setErr(opError(e, "That change didn't go through - pick it again.")); }

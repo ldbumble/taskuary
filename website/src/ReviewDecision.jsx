@@ -192,8 +192,11 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const [busyHere, setBusyHere] = useState(false);
   const setBusy = (b) => { setBusyHere(b); if (!b) endPress(rid); };
   const setSent = (s) => setMark(s ? { state: "sent" } : null);
-  const sent = look === "sent", busyNow = busyHere || look === "going";
+  const sent = look === "sent", busyNow = !!busyHere || look === "going";
   const busy = busyNow || sent;
+  // ...AND ONLY THE PRESSED BUTTON SAYS ITS WORD (the owner, 2026-12-14: "all buttons instant"): Dismiss pressed read "Sending…" on Send beside
+  // it, as if the reply were going. `busyHere` is the verb pressed (true where a press names none: by email, release); the others only grey
+  const saying = sent || (busyNow && busyHere !== "reject"), dismissing = busyHere === "reject";
   // ...AND THE PRESSED BUTTON SAYS WHAT IS HAPPENING (the owner, 2026-11-12: "the card button should say sending then close"): a spinner
   // beside "Sending…" while it goes, then "Sent" - in place, never a line above the card
   // (the row's verbs read the words; the card's own buttons draw them with the spinner - `sentOr` is the word, its look is `spinning`)
@@ -293,7 +296,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const decideBoth = async (verb) => {
     if (delivery.frozen) return;
     announce(no(verb)); if (verb !== "reject") setMark({ state: "going", pressed: verb });
-    setBusy(true); setErr(""); setSendErr(""); setCoFail(null);
+    setBusy(verb); setErr(""); setSendErr(""); setCoFail(null);
     try {
       const out = await press(api, closeout.ReviewId,
         { verb, reply_text: verb !== "reject" && sendable && value.trim() ? value : null, cc: sendable ? ccNow : null, ...(sendable ? envelopeEdits("approve") : {}) }), data = out.data;
@@ -322,7 +325,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     if (delivery.active || (delivery.frozen && verb !== "approve")) return;
     announce(no(verb));
     if (verb === "approve") setMark({ state: "going", pressed: "approve" });
-    setBusy(true); setErr(""); setSendErr("");
+    setBusy(verb); setErr(""); setSendErr("");
     try {
       const out = await press(api, r.ReviewId,
         { verb, final_text: verb === "approve" && !delivery.frozen ? value : null, ...(r.Kind === "action" ? { shown: proposalFrom(r) } : delivery.frozen ? {} : { shown: drawnEnvelope(r) }),
@@ -422,17 +425,17 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ...(connect ? [
       { id: no("connect"), label: connect.label, tone: "p", disabled: off, run: connectRun(connect.href), title: connect.title || `${connect.says} - opens its connection`, attrs: { "data-tq-act-connect": "" } },
     ] : delivery.frozen ? [
-      { id: no("approve"), label: delivery.active ? pw.busy : busy ? "Checking delivery…" : delivery.label, tone: "p", disabled: off || !delivery.canCheck,
+      { id: no("approve"), label: delivery.active ? pw.busy : saying ? "Checking delivery…" : delivery.label, tone: "p", disabled: off || !delivery.canCheck,
         run: () => decide("approve"), title: delivery.line, why: delivery.active ? "waiting for the provider" : "" },
       ...(unconfirmed ? [{ id: no("anyway"), label: btn("approve", "unknown"), tone: "s", disabled: off, run: sendAnyway, title: btnHint("approve", "unknown") }] : []),
     ] : co && !r.Stale ? [
-      { id: no("approve"), label: busy ? sentOr(co.busyLabel) : co.approveLabel, tone: "p",
+      { id: no("approve"), label: saying ? sentOr(co.busyLabel) : co.approveLabel, tone: "p",
         title: blocked ? gh.reason : thenLine, disabled: off || blocked || (sendable && !value.trim()), run: () => decideBoth("approve"),
         why: blocked ? gh.reason.split(" - ")[0] : sendable && !value.trim() ? "write the reply first" : "" },
       ...(co.alt ? [{ id: no("alt"), label: altSends ? `${co.alt.label} & send your text` : co.alt.label, tone: "s", title: altTitle, disabled: off, run: () => decideBoth(co.alt.verb) }] : []),
     ] : proposal ? [
       // ...a questions card has a Send only where he has to type (questionsCard.typed): his click on a choice is its press, the box answers the rest
-      ...(proposal.asks && !typed(proposalFrom(r), answers) ? [] : [{ id: no("approve"), label: busy ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", ...(proposal.asks ? { marks: false } : {}), disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && (!answeredAny(answers) || unwritten(proposalFrom(r), answers))), run: () => decide("approve"),
+      ...(proposal.asks && !typed(proposalFrom(r), answers) ? [] : [{ id: no("approve"), label: saying ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", ...(proposal.asks ? { marks: false } : {}), disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && (!answeredAny(answers) || unwritten(proposalFrom(r), answers))), run: () => decide("approve"),
         why: proposal.kind === "closeout" && blocked ? gh.reason.split(" - ")[0] : proposal.asks && !answeredAny(answers) ? "answer a question first" : "",
         title: proposal.asks ? "Sends your answers to the agent, which goes on from them" : proposal.kind === "closeout" && blocked ? gh.reason : proposal.kind === "skill" ? "Save this process in Reports → Skills; nothing is sent to the sender"
           : proposal.kind === "closeout" ? `${proposal.approveLabel} - the text above goes with it` : "Run the proposed action; nothing is sent to the sender" }]),
@@ -447,16 +450,16 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ] : chatFile ? [
       { id: no("email-file"), label: "Reply by email with the file", tone: "p", disabled: off, run: byEmail,
         title: `A ${channel} message cannot carry a file - the same words and file go as an email to them instead, waiting here for your yes` },
-      { id: no("approve"), label: busy ? sentOr(pw.busy) : `${sendWord} without the file`, tone: "s", disabled: off || !value.trim(), why: value.trim() ? "" : "write the reply first",
+      { id: no("approve"), label: saying ? sentOr(pw.busy) : `${sendWord} without the file`, tone: "s", disabled: off || !value.trim(), why: value.trim() ? "" : "write the reply first",
         run: () => decide("approve"), title: `Sends only the words to ${replyContext(r)} - no file goes with them` },
     ] : [
-      { id: no("approve"), label: busy ? sentOr(simulated ? "Simulating…" : pw.busy) : simulated ? "Simulate approval" : `${sendWord}${ccNow.length && !isCal ? `, copying ${ccNow.length}` : ""}`, tone: "p", disabled: off || (!value.trim() && !isCal), why: value.trim() || isCal ? "" : "write the reply first",
+      { id: no("approve"), label: saying ? sentOr(simulated ? "Simulating…" : pw.busy) : simulated ? "Simulate approval" : `${sendWord}${ccNow.length && !isCal ? `, copying ${ccNow.length}` : ""}`, tone: "p", disabled: off || (!value.trim() && !isCal), why: value.trim() || isCal ? "" : "write the reply first",
         run: () => decide("approve"), title: simulated ? "Complete this temporary demo; no email is sent" : isCal ? thenLine : `Sends this response to ${replyContext(r)}` },
     ]),
     ...(proposal?.alt ? [{ id: no("palt"), label: proposal.alt.label, tone: "s", disabled: off, run: () => decide(proposal.alt.verb), title: `${proposal.alt.label} - ${proposal.alt.then}` }] : []),
     // ...AND DISMISS, AS EVERY ACTION CARD HAS (the owner, 2026-11-27): his no, told to the agent as his; the task's Mark done and Remind me stay
     // the task's. A slot's own no is its Don't send, below
-    ...(isSlot || delivery.frozen ? [] : [{ id: no("reject"), label: proposal?.rejectLabel || "Dismiss", tone: "q", disabled: off, title: !proposal && !canSendIt && !connect
+    ...(isSlot || delivery.frozen ? [] : [{ id: no("reject"), label: dismissing ? "Dismissing…" : proposal?.rejectLabel || "Dismiss", tone: "q", disabled: off, title: !proposal && !canSendIt && !connect
       ? `${rejectTitle}. It cannot be sent from here - ${r.SendBlock || "this channel cannot be replied to"}` : rejectTitle, run: () => (co ? decideBoth("reject") : decide("reject")) }]),
   ].map((v) => ({ ...v, group: "decide", disabled: v.disabled || (delivery.frozen && ![no("approve"), no("anyway")].includes(v.id)) }))
     .map((v) => needsTo && [no("approve"), no("anyway")].includes(v.id) ? { ...v, disabled: true, why: "give the email address first" } : v);

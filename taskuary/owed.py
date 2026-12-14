@@ -200,7 +200,12 @@ def _keep(store, tid: int, oid: int, who, what, due) -> None:
     from . import checkback, general, origin
     t = store.get_task(tid) or {}
     if due and general.handles(t) and origin.of_task(store, tid)[0] != 'stranger':
-        try: checkback.set_check(store, tid, due, check_what(who, what, due), 'promise', f'o{oid}')
+        # ...A PROMISE DUE TODAY IS CHECKED LATER TODAY (Fable's review, 2026-12-14: one made after 07:00 for the same day was refused as a day
+        # gone, the refusal swallowed, and the promise stood with no check-back - the task came to rest with nothing next): its day's end, or
+        # within the hour where that is already near
+        now = datetime.now()
+        when = due if str(due)[:10] != f'{now:%Y-%m-%d}' else 'today 5pm' if now.hour < 16 else 'in 1 hour'
+        try: checkback.set_check(store, tid, when, check_what(who, what, due), 'promise', f'o{oid}')
         except ValueError as e: logger.debug(f'owed: no check-back for the promise on task {tid} - {e}')    # its day is already gone
 
 

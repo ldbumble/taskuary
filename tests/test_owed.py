@@ -294,3 +294,13 @@ def test_addressless_answer_uses_the_shared_chat_registry(monkeypatch):
     monkeypatch.setattr(routing, 'CHAT_CHANNELS', routing.CHAT_CHANNELS | {'fixture_chat'})
     assert len(owed._answers(s, m)) == 1
     assert not owed._answers(s, dict(m, Channel='email'))
+
+
+# ── a promise due the same day ────────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_a_promise_due_today_made_after_the_mornings_check_still_gets_its_check_back():
+    """Fable's review, 2026-12-14: an agent promised Ray it would book the room "today"; made after 07:00, its day read as gone, the check-back
+    was refused, the refusal swallowed - the task came to rest with a promise and nothing next. It is checked later that day."""
+    s = _store(); tid = _task(s, 'Room for Thursday')
+    oid = owed.promised(s, 'promise', RAY, 'Ray Colton', 'book the room', 'card:1', tid=tid, due=_day(0))
+    at = str(s.get_task(tid)['CheckBackAt'] or '')
+    assert oid and at > _ago(minutes=0) and at[:10] in (_day(0), _day(1)), at       # ...later today (past 11pm, within the hour)

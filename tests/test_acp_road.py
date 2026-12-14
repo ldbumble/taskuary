@@ -1317,6 +1317,25 @@ def test_what_his_press_did_reaches_the_running_turn_not_only_its_next_one():
     assert told == [{'words': 'Done by his press: the file is saved', 'tell': True}]
 
 
+def test_where_the_only_reject_ends_the_turn_only_his_own_no_ends_it():
+    """codex-acp 2.5.0 offers only `cancel` as the no for a file change and for a command asked outside its sandbox - the latter his card, which
+    Taskuary runs at his press. His press that did it, and Taskuary's own refusal, ride ON that answer (acp.SAID) so the turn goes on from their
+    words (acp.prompt); his own Dismiss ends it, told at the next turn. The words never leave Taskuary: ACP has no field for them."""
+    params = {'options': [{'optionId': 'allow_once', 'kind': 'allow_once'}, {'optionId': 'cancel', 'kind': 'reject_once'}],
+              'toolCall': {'toolCallId': 'c1', 'title': 'npm run dev'}}
+    no = lambda: {'steer': lambda w: pytest.fail('a turn its answer ends takes no steer')}
+    did, told = gate.press_did('`npm run dev`', 'the server is up on port 5173'), []
+    assert gate._no(params, 'c1', {}, told, no(), did) == acp.carrying({'outcome': 'selected', 'optionId': 'cancel'}, did) and told == []
+    own = "`cat secrets` was not run - Taskuary's own answer, not the owner's: never read"
+    assert gate._no(params, 'c2', {}, told, no(), own, own=True)[acp.SAID] == own and told == []
+    his = '`npm run dev` was not run - the owner did not approve it'
+    assert gate._no(params, 'c3', {}, told, {}, his) == {'outcome': 'selected', 'optionId': 'cancel'}
+    assert told == [{'words': his, 'tell': True}]
+    c = acp.ACPClient.__new__(acp.ACPClient); c.carry, c.refused = [], ''
+    sent = c._noted({'params': params}, acp.carrying({'outcome': 'selected', 'optionId': 'cancel'}, did))
+    assert sent == {'outcome': 'selected', 'optionId': 'cancel'} and c.carry == [did] and c.refused == 'npm run dev'
+
+
 def test_a_refusal_of_the_wall_that_raised_a_folder_card_answers_the_agent_with_that_cards_own_fact(tmp_path):
     """A fresh review, 2026-12-11: the wall refused a call at a folder of his, and its card was raised (readgate.refused) - but the agent was told
     nothing, so it could tell him it had no access while that card waited. It hears the card's own fact, by the road every refusal's fact takes."""

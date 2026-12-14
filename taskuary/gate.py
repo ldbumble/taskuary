@@ -464,7 +464,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         if answer != ALLOWED and held is not None: held[iid] = why if answer == HELD else f'Taskuary refused it: {why}'
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
         step = step_of(t['command'])
-        if answer == REFUSED and why: out = _own(out, iid, told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}")
+        if answer == REFUSED and why: out = _no(params, iid, None, told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}", own=True)
         elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
@@ -472,7 +472,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         return out
     # ...AND A CHECK OF TASKUARY'S OWN THAT BREAKS SAYS SO (the owner, 2026-12-09: "It says it can't do something but it can" - a rule that
     # raised, or a wait for his press that raised, was the adapter's bare "User refused permission", so the agent told him he had said no):
-    # still a no - an error is no yes - logged, and heard as Taskuary's own with the way on, by the one road every no of its own takes (_own)
+    # still a no - an error is no yes - logged, and heard as Taskuary's own with the way on, by the one road every no takes (_no)
     def sure(go, params):
         try: out = go()
         except Exception as e:
@@ -482,8 +482,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
             iid = str(tc.get('toolCallId') or '')
             words = (f"{f'`{cmd[:200]}`' if cmd else 'That step'} was not run - Taskuary's own answer, not the owner's: its check failed "
                      f"({' '.join(str(e).split())[:160] or type(e).__name__}); nothing ran; try it again or raise it as a card with propose")
-            if held is not None: held[iid] = words
-            return _own(acp.pick(params.get('options'), False), iid, told, ctx, words)
+            return _no(params, iid, held, told, ctx, words, own=True)
         return acp.Later(lambda gone: sure(lambda: out.run(gone), params)) if isinstance(out, acp.Later) else out
     return lambda params: sure(lambda: permit(params), params)
 
@@ -499,24 +498,18 @@ def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
     return _no(params, iid, held, told, ctx, words)
 
 
-def _no(params, iid, held, told, ctx, words: str) -> dict:
-    """A held call answered no - his Dismiss, or his press that did it for the agent - as ONE answer on every adapter: the reject that lets its
-    turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its step reads them) and the
-    turn's (_heard). Never a second road into the turn beside the answer."""
+def _no(params, iid, held, told, ctx, words: str, own: bool = False) -> dict:
+    """A call answered no - his Dismiss, his press that did it for the agent, or Taskuary's own refusal (`own`) - as ONE answer on every adapter:
+    the reject that lets its turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its
+    step reads them, chatlog.step - a failed step with its reason) and the turn's (_heard). Never a second road into the turn beside the answer.
+    WHERE THAT ANSWER CAN ONLY END ITS TURN (codex-acp's only reject cancels: a file change, a command asked outside its sandbox) only his own No
+    ends it, told at the next turn; any other no - Taskuary's, or his press that did the act (press_state) - rides ON the answer (acp.SAID) and
+    the same turn goes on from its words (acp.prompt - the owner, 2026-12-14: a routine ended at a refused step, "not acceptable..")."""
     from . import acp, chatlog
+    out = acp.pick(params.get('options'), False)
     if held is not None: held[iid] = words
-    chatlog.answer(iid, words)                                  # ...and its step in the chat reads it (chatlog.step), on every road
-    _heard(told, ctx, words)
-    return acp.pick(params.get('options'), False)
-
-
-def _own(out: dict, iid: str, told, ctx, words: str) -> dict:
-    """Taskuary's own no, `out`, with what it says - the step's answer in the chat (chatlog.step: a failed step with its reason) and the agent's:
-    ON the answer where that answer ends its turn at the adapter (acp.SAID - codex-acp's only reject cancels: the turn goes on from these words,
-    acp.prompt), else by the one road (_heard). A no of Taskuary's own never ends a turn (the owner, 2026-12-14: "not acceptable..")."""
-    from . import acp, chatlog
     chatlog.answer(iid, words)
-    if acp.ends(out): return acp.carrying(out, words)
+    if (own or press_state(words)) and acp.ends(out): return acp.carrying(out, words)
     _heard(told, ctx, words)
     return out
 

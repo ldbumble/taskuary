@@ -27,43 +27,43 @@ Branch `every-button-snappy`, built on `walk-instant`, which already makes Next 
 
 ## Server: before → after (ms; median range over 2 runs / worst of 2 runs × 5 presses)
 
-"Before" is `origin/walk-instant`, "after" is this branch. Both were measured on the same machine with the same harness, one after the other.
+"Before" is `origin/walk-instant`, "after" is this branch at its last commit. Both were measured on the same machine with the same harness.
 Statements are the idle run's: under load the page's own reads run on the server's worker threads beside the press and are counted with it.
 The presses are made back to back, so each pays for the background work the one before it set off (the chat log's worker, the rail the
 wake-up asks for), as rapid presses do. Priority, for example, is 32 ms alone.
 
 | press | route | idle before | idle after | busy agent before | busy agent after | statements (idle) before → after |
 |---|---|---|---|---|---|---|
-| rail read (GET pile) | GET /api/funnel/pile | 167-176 / 685 | 61-197 / 632 | 659-686 / 1840 | 293-697 / 1830 | 2,768 → 2,723 |
-| open task (GET task) | GET /api/tasks/{id} | 10-13 / 22 | 12-14 / 24 | 22-62 / 226 | 21-26 / 36 | 44 → 43 |
-| open chat (GET conversation) | GET /api/tasks/{id}/conversation | 7 / 11 | 7-8 / 12 | 10-11 / 13 | 10-24 / 269 | 42 → 42 |
-| Next | POST /api/walk/next | 22-29 / 62 | 24-28 / 59 | 26-38 / 73 | 26-32 / 93 | 299 → 299 |
-| Back | POST /api/walk/back | 22-27 / 30 | 23-26 / 35 | 22-28 / 35 | 23-39 / 114 | 153 → 158 |
-| **row click (walk/open)** | POST /api/walk/open | 48-88 / 109 | 72 / 262 | 107-219 / 1699 | 65-138 / 150 | 371 → 355 |
-| All read (funnel/settle) | POST /api/funnel/settle | 6-7 / 8 | 8 / 10 | 8-15 / 20 | 7-19 / 65 | 36 → 36 |
-| **Mark done (walk/leave)** | POST /api/walk/leave | 37-38 / 45 | 44-48 / 62 | 53-127 / 446 | 36-82 / 153 | 366 → 381 |
-| Send (slot card) | POST /api/reviews/{id}/decide | 31-44 / 56 | 39-48 / 62 | 43-50 / 114 | 36-43 / 55 | 326 → 254 |
-| Approve (action card) | POST /api/reviews/{id}/decide | 19-29 / 31 | 21-33 / 41 | 28-31 / 55 | 26 / 60 | 168 → 231 |
-| Dismiss (draft card) | POST /api/reviews/{id}/decide | 21-23 / 29 | 24-29 / 46 | 29-30 / 44 | 21-29 / 48 | 215 → 209 |
-| chat send (his line) | POST /api/tasks/{id}/assistant/messages | 10 / 15 | 12-13 / 17 | 12-14 / 20 | 11-15 / 29 | 93 → 96 |
-| Reply on FYI | POST /api/messages/{id}/reply | 12-14 / 18 | 13-21 / 31 | 12-17 / 45 | 14-26 / 30 | 145 → 141 |
-| search | GET /api/search | 16 / 29 | 16 / 61 | 17-135 / 598 | 16-17 / 149 | 290 → 385 |
-| **Trust** | POST /api/tasks/{id}/trust | 360-388 / 585 | 70-73 / 89 | 388-1183 / 1628 | 70-74 / 211 | 4,996 → 919 |
-| Send to agent (dispatch) | POST /api/tasks/{id}/dispatch | 7-9 / 16 | 8-9 / 12 | 20-84 / 96 | 8-20 / 25 | 56 → 52 |
-| Stop agent | POST /api/tasks/{id}/agent/stop | 5-6 / 6 | 5-6 / 7 | 11-12 / 26 | 7-10 / 11 | 14 → 14 |
-| **Remind me** | POST /api/tasks/{id}/remind | 53-74 / 156 | 63-64 / 152 | 155-206 / 1997 | 60-203 / 662 | 208 → 205 |
-| New task | POST /api/tasks | 5-6 / 11 | 5-6 / 11 | 6-10 / 19 | 8-10 / 12 | 37 → 37 |
-| Settings toggle | PATCH /api/settings | 5 / 7 | 6 / 7 | 6-9 / 10 | 6-9 / 12 | 13 → 13 |
-| **Not ours chip (propose + execute)** | POST /api/concierge/propose + execute | 53-67 / 94 | 65-78 / 317 | 364-1489 / 3580 | 106-146 / 336 | 407 → 286 |
-| Proposal Cancel | DELETE /api/operations/{id} | 8-10 / 11 | 8 / 9 | 13-16 / 18 | 18-19 / 25 | 6 → 12 |
-| **Priority (op task.update)** | op task.update | 64-78 / 253 | 60-63 / 203 | 306-450 / 2354 | 159-205 / 432 | 313 → 317 |
-| **Reopen (op task.reopen)** | op task.complete, then op task.reopen | 132-150 / 166 | 133-145 / 235 | 844-919 / 3546 | 316-399 / 604 | 445 → 609 |
-| **Step tick (op task.check)** | op task.check | 62-82 / 92 | 55-79 / 82 | 243-470 / 1329 | 116-171 / 607 | 328 → 319 |
-| Difficulty pick (judged) | POST /api/tasks/{id}/judged | 7-9 / 13 | 7-9 / 12 | 18-19 / 26 | 8-15 / 16 | 67 → 67 |
-| Note to a waiting agent | POST /api/tasks/{id}/waitroom | 5-6 / 9 | 5-6 / 10 | 12-13 / 172 | 6-12 / 160 | 17 → 18 |
-| Workstream pick | PUT /api/tasks/{id}/workstream | 6 / 7 | 6-7 / 7 | 15-25 / 251 | 6-14 / 15 | 145 → 162 |
-| Rule switch (policies) | POST /api/policies | 5 / 6 | 4-6 / 8 | 10-14 / 43 | 5-10 / 10 | 9 → 9 |
-| AI route switch | POST /api/ai/route_rules | 10 / 12 | 9-11 / 12 | 19-21 / 47 | 10-17 / 22 | 13 → 12 |
+| rail read (GET pile) | GET /api/funnel/pile | 167-176 / 685 | 52-222 / 662 | 659-686 / 1840 | 229-286 / 1819 | 2,768 → 2,561 |
+| open task (GET task) | GET /api/tasks/{id} | 10-13 / 22 | 12 / 214 | 22-62 / 226 | 23-87 / 482 | 44 → 44 |
+| open chat (GET conversation) | GET /api/tasks/{id}/conversation | 7 / 11 | 6-7 / 10 | 10-11 / 13 | 10 / 14 | 42 → 42 |
+| Next | POST /api/walk/next | 22-29 / 62 | 18-21 / 39 | 26-38 / 73 | 20-31 / 68 | 299 → 299 |
+| Back | POST /api/walk/back | 22-27 / 30 | 17-19 / 28 | 22-28 / 35 | 18-38 / 187 | 153 → 183 |
+| **row click (walk/open)** | POST /api/walk/open | 48-88 / 109 | 62-73 / 111 | 107-219 / 1699 | 66-102 / 143 | 371 → 345 |
+| All read (funnel/settle) | POST /api/funnel/settle | 6-7 / 8 | 6-7 / 8 | 8-15 / 20 | 7-9 / 12 | 36 → 36 |
+| **Mark done (walk/leave)** | POST /api/walk/leave | 37-38 / 45 | 31-37 / 45 | 53-127 / 446 | 33-38 / 67 | 366 → 364 |
+| Send (slot card) | POST /api/reviews/{id}/decide | 31-44 / 56 | 30-36 / 55 | 43-50 / 114 | 35-51 / 116 | 326 → 307 |
+| Approve (action card) | POST /api/reviews/{id}/decide | 19-29 / 31 | 21-27 / 39 | 28-31 / 55 | 23-24 / 32 | 168 → 250 |
+| Dismiss (draft card) | POST /api/reviews/{id}/decide | 21-23 / 29 | 22-23 / 25 | 29-30 / 44 | 28-32 / 54 | 215 → 157 |
+| chat send (his line) | POST /api/tasks/{id}/assistant/messages | 10 / 15 | 11-13 / 20 | 12-14 / 20 | 11-14 / 14 | 93 → 125 |
+| Reply on FYI | POST /api/messages/{id}/reply | 12-14 / 18 | 13-16 / 33 | 12-17 / 45 | 12-15 / 19 | 145 → 144 |
+| search | GET /api/search | 16 / 29 | 15-17 / 47 | 17-135 / 598 | 24-106 / 544 | 290 → 417 |
+| **Trust** | POST /api/tasks/{id}/trust | 360-388 / 585 | 63-73 / 82 | 388-1183 / 1628 | 65-153 / 591 | 4,996 → 898 |
+| Send to agent (dispatch) | POST /api/tasks/{id}/dispatch | 7-9 / 16 | 8 / 12 | 20-84 / 96 | 13-17 / 20 | 56 → 52 |
+| Stop agent | POST /api/tasks/{id}/agent/stop | 5-6 / 6 | 6 / 7 | 11-12 / 26 | 7-10 / 13 | 14 → 15 |
+| **Remind me** | POST /api/tasks/{id}/remind | 53-74 / 156 | 8 / 17 | 155-206 / 1997 | 12-20 / 24 | 208 → 118 |
+| New task | POST /api/tasks | 5-6 / 11 | 5 / 6 | 6-10 / 19 | 6-11 / 13 | 37 → 37 |
+| Settings toggle | PATCH /api/settings | 5 / 7 | 5 / 7 | 6-9 / 10 | 6-8 / 10 | 13 → 13 |
+| **Not ours chip (propose + execute)** | POST /api/concierge/propose + execute | 53-67 / 94 | 17-19 / 33 | 364-1489 / 3580 | 22-57 / 425 | 407 → 136 |
+| Proposal Cancel | DELETE /api/operations/{id} | 8-10 / 11 | 9-15 / 31 | 13-16 / 18 | 20-30 / 39 | 6 → 26 |
+| **Priority (op task.update)** | op task.update | 64-78 / 253 | 13-20 / 26 | 306-450 / 2354 | 16-77 / 264 | 313 → 139 |
+| **Reopen (op task.reopen)** | op task.complete, then op task.reopen | 132-150 / 166 | 27-28 / 38 | 844-919 / 3546 | 53-67 / 80 | 445 → 279 |
+| **Step tick (op task.check)** | op task.check | 62-82 / 92 | 12-13 / 13 | 243-470 / 1329 | 28-68 / 237 | 328 → 47 |
+| Difficulty pick (judged) | POST /api/tasks/{id}/judged | 7-9 / 13 | 7-8 / 28 | 18-19 / 26 | 16-65 / 68 | 67 → 67 |
+| Note to a waiting agent | POST /api/tasks/{id}/waitroom | 5-6 / 9 | 5-6 / 10 | 12-13 / 172 | 9-24 / 256 | 17 → 17 |
+| Workstream pick | PUT /api/tasks/{id}/workstream | 6 / 7 | 5-6 / 6 | 15-25 / 251 | 12-14 / 15 | 145 → 145 |
+| Rule switch (policies) | POST /api/policies | 5 / 6 | 5 / 6 | 10-14 / 43 | 9 / 10 | 9 → 9 |
+| AI route switch | POST /api/ai/route_rules | 10 / 12 | 9 / 10 | 19-21 / 47 | 15-16 / 19 | 13 → 12 |
 
 After the last fix (`concierge.on_table` reads the table's row off the rail the walk knows), the presses down the operations road, run on
 their own (`ONLY=...`), two runs (idle median / worst, busy agent median / worst, statements idle):

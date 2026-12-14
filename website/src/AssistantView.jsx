@@ -3074,9 +3074,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const chatAi = async (pick) => {
     setModelEl(null);
     const p = (state?.providers || []).find((x) => x.pick === (pick || state?.defaultPick));
+    // ...the pick named on the composer at his press (the owner, 2026-12-14: "all buttons instant"), what the server keeps laid over it after
+    const was = state;
+    if (p) setState((s) => ({ ...s, pick: p.pick, provider: p.label || p.pick, model: p.model || "", chatPick: !!pick }));
     try { const { data } = await api.post("/api/concierge/chat-ai", { pick, model: null });
       setState((s) => ({ ...s, pick: data.pick, provider: p?.label || data.pick, model: data.model || p?.model || "", chatPick: !!data.chatPick })); }
-    catch (e) { setErr(errText(e)); }
+    catch (e) { if (was) setState((s) => ({ ...s, pick: was.pick, provider: was.provider, model: was.model, chatPick: was.chatPick })); setErr(errText(e)); }
   };
   const toggleSpeak = () => { const v = !speakOnState; setSpeak(v); try { localStorage.setItem("taskuary_speak", v ? "1" : "0"); } catch { /* private mode */ } if (!v) window.speechSynthesis?.cancel(); };
   // a card's link to its message ("<name>'s message ↗", an idea's Based on): that message's own card, on the table (openMsgCard)

@@ -41,7 +41,7 @@ import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
-import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, sectionName, matchCards, onceEach, oneCardPerSystem, oneOf, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, WAY_NAMES, WAYS, waysOf, wayState } from "./connectorCatalog.js";
+import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, sectionName, matchCards, onceEach, oneCardPerSystem, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, WAY_NAMES, WAYS, waysOf, wayState } from "./connectorCatalog.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
 import { githubInboundValue } from "./githubInbound.js";
@@ -1049,6 +1049,7 @@ const MSSQL_HOWTO = [
   "This card is the CONNECTION only - set it up once, Test it, and every SQL report inherits it.",
   "Local SQL Server: keep auth on Windows (trusted) - server + database is all the config. Named instance? Use HOST\INSTANCE, e.g. localhost\SQLEXPRESS.",
   "Driver auto-picks the newest installed 'ODBC Driver NN for SQL Server'; SQL logins go under auth.",
+  "Azure SQL (name.database.windows.net): a SQL login, or Microsoft Entra - in your browser, or this computer's own Azure sign-in (az login) - with no password here. The connection is encrypted and its certificate checked. A second server or database is a second card: Add another.",
   "Build the actual reports (query + AI summary + schedule) on the REPORTS tab.",
 ];
 const MSSQL_AGENT = [
@@ -2230,6 +2231,9 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     if (!want || !connectors || took.current === ask) return;
     took.current = ask;
     const agents = want === "cli-agents";
+    // ...A CONNECT LINK FOR ANOTHER PLACE OF THIS KIND (&add: outbound.connect_fix) opens the card that points there - else Add another's new card,
+    // filled in with that place and how it signs in; its secret and its Test are his, on it
+    if (!agents && browseState?.add && !/^\d+$/.test(want)) { addPlaced(want, browseState.add); return; }
     const direct = agents ? null : /^\d+$/.test(want) ? connectors.find((c) => c.ConnectorId === Number(want)) : byType[want];
     // ...and a link to one that has since been removed says so, rather than landing on the catalogue unexplained
     // ...over the list, not over the card that was open before it: that read as the missing one, under a crumb that named neither (verify, 2026-10-19)
@@ -2245,6 +2249,26 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     onBrowseState?.({ ...browseState, section: g?.title ?? browseState.section ?? null, open: g?.cards.find((c) => keys.includes(c.key))?.key ?? null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectors, want, at]);
+
+  async function addPlaced(type, add) {
+    let card = placedCard(connectors, type, add);
+    if (!card) {
+      const base = `${oneOf(type) || type} - ${cardNameFor(add) || "new"}`;
+      try {
+        let made = null;
+        for (let i = 1; !made && i < 9; i += 1) {
+          made = await api.post("/api/connectors", { Type: type, Name: i > 1 ? `${base} (${i})` : base, ConfigJson: JSON.stringify(add) })
+            .then(({ data }) => data, (e) => { if (e?.response?.status !== 409) throw e; return null; });
+        }
+        await load();
+        card = made && { ConnectorId: made.connectorId };
+      } catch (e) { setErr(`The new card was not made - ${plainError(e, "try again in a moment.")}`); return; }
+    }
+    if (!card) { setErr("The new card was not made - a card of that name stands; open it from its section."); return; }
+    // ...then opened as any card asked by its number is - in its section, its Back to that list
+    setErr(""); setOpen({ kind: "connector", id: card.ConnectorId });
+    onBrowseState?.({ ...browseState, add: null, connector: String(card.ConnectorId), at: (browseState?.at || 0) + 1 });
+  }
 
   if (!connectors) return <CircularProgress size={22} sx={{ m: 4 }} />;
 
@@ -3292,6 +3316,9 @@ function MssqlConnection({ conn, drivers, reload }) {
   const [test, setTest] = useState(null);
   const [busy, setBusy] = useState("");
   const sqlAuth = (cfg.auth || "windows") === "sql";
+  // ...ENTRA SIGNS IN WITHOUT A PASSWORD (mssql.ENTRA): his browser for "entra", its username the account it offers; this machine's Azure sign-in
+  // (az login, a managed identity) for "entra_default" - Azure SQL's own (the owner, 2026-12-14)
+  const entra = cfg.auth === "entra";
   // each box saves itself (useBoxesSave); a save switches the card on, as its Save did - the card has no switch of its own
   // ...and its password saved, Test opens (the owner, 2026-11-05)
   const boxes = useBoxesSave({ cid: conn.ConnectorId, cfg, setCfg, base, rebase: setBase, secret, setSecret, extra: { Active: true },
@@ -3318,8 +3345,10 @@ function MssqlConnection({ conn, drivers, reload }) {
               endAdornment={<Box sx={{ mr: 3 }}>{boxes.tick("auth")}</Box>}>
               <MenuItem value="windows" sx={{ fontSize: 12.5 }}>Windows auth (local, trusted)</MenuItem>
               <MenuItem value="sql" sx={{ fontSize: 12.5 }}>SQL login</MenuItem>
+              <MenuItem value="entra" sx={{ fontSize: 12.5 }}>Microsoft Entra (signs in in your browser)</MenuItem>
+              <MenuItem value="entra_default" sx={{ fontSize: 12.5 }}>Microsoft Entra (this computer's Azure sign-in)</MenuItem>
             </Select>
-            {sqlAuth && <TextField label="username" value={cfg.username || ""} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+            {(sqlAuth || entra) && <TextField label={entra ? "Entra account (optional)" : "username"} value={cfg.username || ""} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
               onChange={(e) => setCfg({ ...cfg, username: e.target.value })} {...box("username")} />}
             {sqlAuth && <TextField label={conn.HasSecret ? "password (saved — type to replace)" : "password"} type="password"
               value={secret} onChange={(e) => setSecret(e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }} {...box("Secret")} />}

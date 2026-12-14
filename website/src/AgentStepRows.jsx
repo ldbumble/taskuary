@@ -46,6 +46,9 @@ const Label = ({ step }) => {
   const t = stepLabel(step), at = step.code ? t.indexOf(step.code) : -1, a = step.slug ? t.indexOf("'") : -1, b = t.lastIndexOf("'");
   if (a >= 0 && b > a) return <span>{t.slice(0, a + 1)}<a href={skillHref(step.slug)} data-tq-skill-link={step.slug} className="tq-aui-step-link"
     onClick={(e) => { e.preventDefault(); e.stopPropagation(); openAppLink(skillHref(step.slug)); }}>{t.slice(a + 1, b)}</a>{t.slice(b)}</span>;
+  const l = step.link, c = l ? t.lastIndexOf(l.words) : -1;
+  if (c >= 0) return <span>{t.slice(0, c)}<a href={l.href} data-tq-conn-link={l.href} className="tq-aui-step-link"
+    onClick={(e) => { e.preventDefault(); e.stopPropagation(); openAppLink(l.href); }}>{l.words}</a>{t.slice(c + l.words.length)}</span>;
   return at < 0 ? <span>{t}</span> : <span>{t.slice(0, at)}<code className="tq-aui-step-code">{step.code}</code>{t.slice(at + step.code.length)}</span>;
 };
 // A FINISHED TURN'S LONG OUTPUTS COME WHEN HE OPENS A ROW (chatlog._cut - the owner, 2026-12-04: "loading of tasks still is not instant"):

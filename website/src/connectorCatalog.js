@@ -92,6 +92,22 @@ export const oneCardPerSystem = (groups, cards = CATALOGUE) => {
   };
   return groups.map((g) => ({ ...g, cards: g.cards.filter((c) => !(sys[key(c)] && native.has(sys[key(c)]))).map(one) }));
 };
+// ONE CARD PER SYSTEM, ITS CONNECTIONS TABS ON IT (the owner, 2026-12-14, of two SQL Server tiles side by side: "if you have 2 connectors on one
+// card why does it duplicate the card??? it should be tabs on one card ... fix this for every single card"): every connection of one type is
+// one tile, named for the system, saying how many and which, lit by the best of them and failing where one fails; its page draws a tab for
+// each (ConnectorsView.SystemTabs). `keys`: every connection's own key, so a link to any of them finds this tile. Remove is on each tab's page
+export const oneCardPerType = (groups) => {
+  const key = (c) => (c.id && !c.planned ? c.type || c.channel : null), of = new Map();
+  for (const c of groups.flatMap((g) => g.cards)) if (key(c)) of.set(key(c), [...(of.get(key(c)) || []), c]);
+  const one = (c) => {
+    const cs = of.get(key(c)) || [c];
+    if (cs.length < 2) return c;
+    const st = cs.map(cardState), state = st.includes("failing") ? "failing" : st.includes("on") ? "on" : "off";
+    return { ...c, title: c.sys || c.title, keys: cs.map((x) => x.key), ids: cs.map((x) => x.id), remove: null, state,
+      desc: `${cs.length} connections · ${cs.map((x) => x.title).join(", ")}`, haystack: cs.map((x) => `${x.title} ${x.haystack || ""}`).join(" ") };
+  };
+  return groups.map((g) => ({ ...g, cards: g.cards.filter((c) => !key(c) || of.get(key(c))[0] === c).map(one) }));
+};
 // ...and ON THAT ONE CARD'S PAGE, ITS TWO WAYS IN as two equal choices (the owner, 2026-11-10: "it's mcp vs api for cards. there should be 2
 // options.. yes"): the system's own connector and its vendor's MCP server, each row as it is - `byType` the page's pick of a row per type.
 // Null where the system has one way: no choice is drawn. Either way can be open; either or both set up

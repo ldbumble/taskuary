@@ -41,7 +41,7 @@ import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
-import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, sectionName, matchCards, onceEach, oneCardPerSystem, oneOf, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, WAY_NAMES, WAYS, waysOf, wayState } from "./connectorCatalog.js";
+import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, WAY_NAMES, WAYS, waysOf, wayState } from "./connectorCatalog.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
 import { githubInboundValue } from "./githubInbound.js";
@@ -1925,6 +1925,10 @@ export const ConnCard = ({ c }) => {
             : <ChannelIcon channel={c.channel} sx={{ fontSize: 17 }} />}
         </Box>
         <Typography noWrap data-tq-setup-label="" sx={{ color: INK, fontWeight: 600, fontSize: 13, flex: 1, minWidth: 0 }}>{c.title}</Typography>
+        {c.ids?.length > 1 && (
+          <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
+            lineHeight: 1.6, color: "var(--tq-link, #55697a)", bgcolor: "var(--tq-inset, #e9e3d8)" }}>{c.ids.length} connections</Box>
+        )}
         {connState(c) === "on" && !c.plain && (
           <Box component="span" data-tq-conn-pill sx={{ flexShrink: 0, px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-success, #47654a)", bgcolor: "var(--tq-inset, #e8efe6)", border: "1px solid var(--tq-border, #c9d8c5)" }}>Connected</Box>
@@ -2238,11 +2242,11 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       setOpen(null); onBrowseState?.({ ...browseState, open: null }); return;
     }
     const keys = agents ? ["agents"] : ["c", "d", "s"].map((p) => `${p}${direct.ConnectorId}`);
-    const g = groupsRef.current.find((x) => x.cards.some((c) => keys.includes(c.key)));
+    const has = (c) => (c.keys || [c.key]).some((k) => keys.includes(k)), g = groupsRef.current.find((x) => x.cards.some(has));
     setErr(""); setOpen(agents ? { kind: "agents" } : { kind: "connector", id: direct.ConnectorId });
     if (!agents && browseState?.step) setStepAsk(ask);                  // the Assistant brought it up: its first step is lit (connectorStep)
     setChatsAsk(!agents && browseState?.chats != null ? { q: String(browseState.chats), at: ask } : null);
-    onBrowseState?.({ ...browseState, section: g?.title ?? browseState.section ?? null, open: g?.cards.find((c) => keys.includes(c.key))?.key ?? null });
+    onBrowseState?.({ ...browseState, section: g?.title ?? browseState.section ?? null, open: g?.cards.find(has)?.key ?? null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectors, want, at]);
 
@@ -2265,7 +2269,9 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   // vs api for cards. there should be 2 options"): its own connector and its vendor's MCP server, each with its own setup and state, either or both
   const ways = waysOf(conn, byType);
   const choice = ways && <SystemWays ways={ways} at={ways.MCP === conn ? "MCP" : "API"} onWay={(w) => setOpen({ kind: "connector", id: ways[w].ConnectorId })} />;
-  const detail = page && <AgentsDoor.Provider value={() => setOpen({ kind: "agents" })}><Box ref={setScope} data-tq-connector-scope="">{choice}{page}</Box></AgentsDoor.Provider>;
+  const tabs = conn && allOf(conn.Type).length > 1
+    && <SystemTabs conns={allOf(conn.Type)} at={conn} onTab={(c) => setOpen({ kind: "connector", id: c.ConnectorId })} />;
+  const detail = page && <AgentsDoor.Provider value={() => setOpen({ kind: "agents" })}><Box ref={setScope} data-tq-connector-scope="">{choice}{tabs}{page}</Box></AgentsDoor.Provider>;
   if (!browse) {
     if (detail) return detail;
     if (open?.kind === "connector") return null;
@@ -2274,7 +2280,8 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   /* ── landing: searchable grouped catalog ── */
   // ...a card with anything saved on it carries its Remove on its face (CardRemove); a blank catalogue card has nothing to remove
   const removable = (c) => !!(c.Active || c.HasSecret || c.LastSyncAt || c.LastError || sources.some((s) => s.ConnectorId === c.ConnectorId));
-  const chanCard = (c) => ({ ...connCardOf(c, sources, () => setOpen({ kind: "connector", id: c.ConnectorId })),
+  const sysOf = (t) => CATALOGUE.find((x) => x.type === t)?.title || DATA_META[t]?.title;
+  const chanCard = (c) => ({ ...connCardOf(c, sources, () => setOpen({ kind: "connector", id: c.ConnectorId })), id: c.ConnectorId, sys: sysOf(c.Type),
     remove: removable(c) ? { conn: c, channel: META[c.Type]?.channel || "", reload: load } : null });
   // three shapes of card, said once instead of inline in five groups
   // ...the data source's connection said by the server's state (connectorcatalog.state): a failing or switched-off card read "connection ✓"
@@ -2283,7 +2290,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     + ` · ${plural(reports.filter((s2) => (parse(s2.ConfigJson).type || "rest") === rtype).length, "report")}`;
   const dataCards = (keys) => keys.flatMap((t) => allOf(t).filter(() => DATA_META[t]).map((c) => {
     const dm = DATA_META[t];
-    return { key: `d${c.ConnectorId}`, title: c.Name, channel: t,
+    return { key: `d${c.ConnectorId}`, id: c.ConnectorId, sys: dm.title, title: c.Name, channel: t,
       desc: connWord(c)
         + ` · ${plural(reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length, "report")}`,
       haystack: `${dm.title} ${t} ${dm.desc} ${dm.types.join(" ")} ` + dm.howto.join(" "),
@@ -2292,7 +2299,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const channelCards = (keys) => keys.flatMap((t) => allOf(t).map(chanCard));
   const specialCards = (type, title, rtype, haystack, desc = (c) => dataDesc(c, rtype)) => allOf(type).map((c) => ({
     // ...named for the system, never for the road to it (the owner, 2026-11-10): a card seeded as "Airtable MCP" reads "Airtable"
-    key: `s${c.ConnectorId}`, title: String(c.Name || title).replace(/\s+MCP$/i, ""), channel: type,
+    key: `s${c.ConnectorId}`, id: c.ConnectorId, sys: title, title: String(c.Name || title).replace(/\s+MCP$/i, ""), channel: type,
     desc: desc(c), haystack,
     go: () => setOpen({ kind: "connector", id: c.ConnectorId }),
     // ...and these carry it too (the owner, 2026-11-06): SQL Server, remote Windows, Agent Desktop and Reason Network had Remove only on
@@ -2326,7 +2333,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       haystack: `${c.type} ${c.title} ${c.desc} planned`, planned: true,
     }))];
 
-  const groups = oneCardPerSystem(onceEach([
+  const groups = oneCardPerSystem(oneCardPerType(onceEach([
     { title: "AI — agents & models", cards: [
       { key: "agents", title: noun("cli_agents"), desc: `Claude / Codex / Qwen Code / OpenCode / Kimi / Gemini — connect a coding CLI. Choose the default and model in ${placeName("sorting")}`,
         channel: "cli", haystack: "ai cli agents claude codex qwen 通义千问 opencode deepseek 深度求索 kimi moonshot 月之暗面 glm 智谱 minimax gemini command args resume", go: () => setOpen({ kind: "agents" }),
@@ -2446,7 +2453,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     { title: "Files & sheets", cards: [...dataCards(["knowledge", "handbook", "sharepoint", "google_sheets", "smb_file", "sftp", "obsidian"]),
       ...catalogCards("Files & sheets")] },
     { title: "Everything else", cards: [...channelCards(["calendly", "shopify", "woocommerce", "bigcommerce", "shipstation", "square", "paypal", "twilio"]), ...catalogCards("Everything else"), ...plannedCards(KNOWN_PLANNED, true)] },
- ]));
+ ])));
   const hits = matchCards(groups, q);
   // WORDS TYPED PUT THE OPEN CARD DOWN (the owner, 2026-10-21: "link" typed over the open LinkedIn card, and the page went on
   // showing that card and the section chips - the matches are only ever drawn with no card open, so none showed)
@@ -3420,6 +3427,18 @@ const toolDesc = (c) => (c.Active ? "added · your agents can use it" : NOT_SET_
 // A SYSTEM'S TWO WAYS IN, TWO EQUAL CHOICES (the owner, 2026-11-10: "it's mcp vs api for cards. there should be 2 options.. yes"): the page's
 // tabs, each saying what that way gives and whether it is set up; the chosen way's own page is drawn under them. A system with one way has no
 // choice (connectorCatalog.waysOf is null), and its card on the grid reads connected when either way is (oneCardPerSystem)
+// ...and A SYSTEM CONNECTED MORE THAN ONCE, one tab per connection (connectorCatalog.oneCardPerType): each tab its connection's name and state,
+// the chosen one's own page under them - the same row for every kind of card
+const SystemTabs = ({ conns, at, onTab }) => {
+  const name = (c) => `${c.Name || c.Type} `.trimEnd() + (conns.filter((x) => x.Name === c.Name).length > 1 ? ` #${c.ConnectorId}` : "");
+  return (
+    <Box data-tq-conn-tabs={conns.length}>
+      <Typography sx={{ fontSize: 12, color: FAINT, mb: 0.5 }}>{conns.length} connections of this kind</Typography>
+      <UnderTabs tabs={conns.map(name)} value={name(at)} onChange={(t) => { const c = conns.find((x) => name(x) === t); if (c && c !== at) onTab(c); }}
+        under={Object.fromEntries(conns.map((c) => [name(c), <b data-tq-conn-tab-state={c.ConnectorId}>{c.State?.line || NOT_SET_UP}</b>]))} />
+    </Box>
+  );
+};
 const SystemWays = ({ ways, at, onWay }) => (
   <Box data-tq-ways={at}>
     <UnderTabs tabs={WAY_NAMES} value={at} onChange={(w) => w !== at && onWay(w)}

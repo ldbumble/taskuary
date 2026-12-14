@@ -6745,8 +6745,9 @@ def advisor_lookout_runs():
     try: skip = json.loads(store.get_setting(lookout.SKIP_KEY) or '{}') or {}
     except ValueError: skip = {}
     rs = lookout.runs(store)
-    return {'runs': [lookout.run_line(r) for r in rs], 'skipped': skip, 'leads': len(lookout.leads(store)),
-            'items': [r | {'used': lookout.tokens_line(r['tokens']) if r.get('tokens') else ''} for r in rs]}
+    return {'runs': [lookout.run_line(r, store) for r in rs], 'skipped': skip, 'leads': len(lookout.leads(store)),
+            'items': [r | {'used': lookout.tokens_line(r['tokens']) if r.get('tokens') else '',
+                           'deep': [(lookout.area_name(store, a), l) for a, l in r.get('deep') or []]} for r in rs]}
 
 class AgentUseRepoBody(BaseModel): task_id: int; path_or_name: str; why: str = ''
 

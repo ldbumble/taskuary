@@ -3820,6 +3820,9 @@ class SQLiteStore:
         return self._one('SELECT * FROM idea WHERE Key=?', (s['key'],))
     def set_idea_status(self, idea_id, status, by, until=None):
         self._exec('UPDATE idea SET Status=?, SnoozeUntil=?, DecidedBy=?, DecidedAt=? WHERE IdeaId=?', (status, until, by, _now(), idea_id))
+    def set_idea_text(self, idea_id, text, action):
+        "An idea's words and action said again in place - its status, its key and when it was first said as they were."
+        self._exec('UPDATE idea SET Text=?, ActionJson=? WHERE IdeaId=?', (text, json.dumps(action), idea_id))
     def set_idea_action(self, idea_id, action):
         self._exec('UPDATE idea SET ActionJson=? WHERE IdeaId=?', (json.dumps(action), idea_id))
     def set_ideas_message(self, ids, mid):

@@ -659,9 +659,12 @@ def test_every_run_leaves_a_line_and_three_with_nothing_say_so_once_on_the_rail(
     for n in range(4): lookout.tick(s, brain({'ideas': [idea('money', 'You paid 99 dollars for nothing', [f'msg{a}'])]}), force=True)
     rs = lookout.runs(s)
     assert len(rs) == 4 and "raised nothing; held 'You paid 99 dollars for nothing': the number 99 is not in what it cites" in lookout.run_line(rs[0])
-    assert 'looked closely at source:email (' in lookout.run_line(rs[0])
+    assert 'looked closely at email (' in lookout.run_line(rs[0], s), 'the source by its own name, never its id'
     quiet = s._rows("SELECT * FROM idea WHERE Kind='lookout_quiet'")
-    assert len(quiet) == 1 and quiet[0]['Text'].startswith('My last 3 looks for ideas about your job found nothing worth your time'), 'said once, not on the fourth'
+    # ...what it held, and why - never "found nothing" over ideas the check held (the owner, 2026-12-14: "why are you saying you found nothing???")
+    assert len(quiet) == 1 and quiet[0]['Text'].startswith(
+        'My last 3 looks for ideas about your job raised none: 3 ideas held back - "You paid 99 dollars for nothing": the number 99 is not in what it cites'), 'said once, not on the fourth'
+    assert 'found nothing' not in quiet[0]['Text'] and 'source:' not in quiet[0]['Text'] and quiet[0]['Text'].endswith('I looked closely at email.')
     assert 'the number 99 is not in what it cites' in json.loads(quiet[0]['ActionJson'])['why'], 'it opens on the looks behind it'
     funnel.invalidate()
     assert any(x.get('idea') == quiet[0]['IdeaId'] for x in funnel.pile(s, force=True, quiet=True)['items']), 'on the rail'
@@ -676,7 +679,7 @@ def test_every_run_leaves_a_line_and_three_with_nothing_say_so_once_on_the_rail(
     assert len(got['runs']) == 5 and 'raised 1' in got['runs'][0] and 'the number 99 is not in what it cites' in got['runs'][1]
     # ...and as data for the Reports panel (AdvisorRuns.jsx): what it looked at, read, raised, held and why, and what it used
     run = got['items'][1]
-    assert run['deep'][0][0] == 'source:email' and run['held'][0] == ['You paid 99 dollars for nothing', 'the number 99 is not in what it cites']
+    assert run['deep'][0][0] == 'email' and run['held'][0] == ['You paid 99 dollars for nothing', 'the number 99 is not in what it cites']
     assert run['used'].startswith('about ') and f'tokens in 2 call(s) (ceiling {lookout.RUN_TOKENS:,})' in run['used']
 
 
@@ -1022,3 +1025,33 @@ def test_an_idea_held_for_a_part_left_empty_is_answered_whole_on_the_next_turn_a
     assert [s.get_idea(i)['Text'] for i in out['raised']] == ['Check weekend punches before payroll uses the time data']
     assert lookout.runs(s)[0]['held'] == [['Use the weekly meeting to agree on scope', 'its why and next step were left empty']]
     assert len(llm.seen) == 2, 'told once'
+
+
+def test_the_quiet_line_names_his_work_as_he_knows_it_and_one_already_on_his_rail_is_said_again_true_in_place():
+    """His rail, 2026-12-14: "My last 3 looks ... found nothing worth your time - I looked closely at source:..., workstream:..." over six
+    ideas it had held. The row stays where it is, its words made true: what was held and why, each part of the work by its own name."""
+    from taskuary import workstreams
+    s, ids = world()
+    workstreams.save(s, [{'slug': 'payroll', 'name': 'Payroll and time', 'about': 'pay runs and time cards'}])
+    run = lambda at, held: {'at': at, 'deep': [('workstream:payroll', 'money'), ('source:Ledger monitor', 'failure')], 'reads': [], 'proposed': len(held),
+                            'raised': [], 'updated': [], 'held': held, 'tokens': None}
+    rs = [run('2026-12-13 12:42:00', [['Verify the next payroll posts automatically', 'its pitch was left empty']]),
+          run('2026-12-12 12:42:00', [['Check weekend punches before payroll uses the time data', 'its pitch was left empty']]), run('2026-12-11 12:42:00', [])]
+    s.set_setting(lookout.RUNS_KEY, json.dumps(rs), 'test')
+    # ...the row as an older build said it
+    i = s.upsert_idea({'key': 'advisor:lookout-quiet:2026-12-13', 'kind': 'lookout_quiet', 'sig': 'quiet',
+                       'text': 'My last 3 looks for ideas about your job found nothing worth your time - I looked closely at source:Ledger monitor, workstream:payroll',
+                       'action': {'type': 'note', 'section': 'ideas', 'whose': 'nobody yet', 'why': 'source:Ledger monitor'}}, '2026-12-13 12:43:00')
+    s.set_setting(lookout.QUIET_KEY, str(i['IdeaId']), 'test')
+    lookout._record_run(s, run('2026-12-14 08:00:00', []))
+    row = s.get_idea(i['IdeaId'])
+    assert row['Status'] == 'open' and row['Key'] == i['Key'], 'the same row, where it was'
+    assert row['Text'] == ('My last 3 looks for ideas about your job raised none: 2 ideas held back - "Verify the next payroll posts automatically": its pitch '
+                           'was left empty; "Check weekend punches before payroll uses the time data": its pitch was left empty. I looked closely at Ledger '
+                           'monitor and Payroll and time.')
+    why = json.loads(row['ActionJson'])['why']
+    assert 'Payroll and time (money)' in why and 'source:' not in why and 'workstream:' not in why
+    assert len(s._rows("SELECT * FROM idea WHERE Kind='lookout_quiet'")) == 1
+    # ...and three looks that held nothing still say they found nothing worth his time
+    assert lookout.quiet_line(s, [run('2026-12-14 09:00:00', [])] * 3) == ('My last 3 looks for ideas about your job found nothing worth your time. '
+                                                                          'I looked closely at Ledger monitor and Payroll and time.')

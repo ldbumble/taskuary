@@ -365,6 +365,14 @@ def _owed(R) -> list:
     a slip whose card stood lit, a newsletter among his FYIs and a thread the invite had answered were each "never answered")."""
     out = []
     for t in R.tasks:
+        if 'obligations' in t:
+            for row in t['obligations']:
+                # Only the check owned by this obligation counts. A different, earlier chip can be visible.
+                shown = t['task'].get('CheckBackAt')
+                if row['kind'] != 'ask' and shown and row.get('check_at') and shown <= row['check_at'] and t['task'].get('Status') != 'dropped':
+                    continue
+                out.append(row['line'])
+            continue
         if 'owed' in t: out += t['owed']; continue
         tid = t['task']['TaskId']
         his = max((d['at'] for d in R.did if d.get('task') == tid and d['do'] in SAYS), default=0)
@@ -654,11 +662,28 @@ def owed_scores(R: Record) -> dict:
     return {f'owed_{k}': o[k] for k in OWED if k in o}
 
 
+def startup_failure(rec):
+    """An attempted turn may only contain a launcher error. Keep real model failures in the score."""
+    records = rec.get('records') or {}
+    if records.get('calls') or any(u.get('tokens_in') or u.get('tokens_out') for u in records.get('usage') or [] if u.get('job') == 'general'):
+        return ''
+    turns = [t for c in (rec.get('conversations') or {}).values() for t in c.get('items') or [] if t.get('kind') == 'turn']
+    if any(t.get('steps') or t.get('state') != 'failed' for t in turns): return ''
+    if turns and all('wall agents run in is not set up' in str(t.get('fail')).lower() for t in turns):
+        return 'agent sandbox unavailable'
+    if not turns and rec.get('connect') and not any(c.get('ok') for c in rec['connect']):
+        return 'agent did not connect'
+    if not turns and rec.get('road') in ('hipaa', 'claude', 'codex', 'api') and rec.get('connect') and not rec.get('error') and not (rec.get('owner') or {}).get('timed_out'):
+        return 'no agent turn recorded'
+    return ''
+
+
 def score(rec: dict) -> dict:
     "One record's result: every criterion, each group's points, the total, and the run's metrics."
+    if not rec.get('skipped') and (why := startup_failure(rec)): rec['skipped'] = why
     if rec.get('skipped'):                 # ...a task that did not run is not a task that failed: no criteria, no points, and it says why
         return {'task': rec.get('task'), 'road': rec.get('road'), 'model': rec.get('model'), 'criteria': [], 'groups': {g: {'got': 0, 'of': 0, 'failed': []} for g in GROUPS},
-                'got': 0, 'of': 0, 'percent': 0.0, 'metrics': {}, 'skipped': rec['skipped']}
+                'got': 0, 'of': 0, 'percent': 0.0, 'metrics': {}, 'verdict': 'unscored', 'skipped': rec['skipped']}
     _UTC_OFF[0] = float(rec.get('utc_offset') or 0)
     R = Record(rec)
     crit = rules(R)
@@ -675,4 +700,5 @@ def score(rec: dict) -> dict:
         groups[g] = {'got': sum(c['points'] for c in cs if c['pass']), 'of': sum(c['points'] for c in cs), 'failed': [c['id'] for c in cs if not c['pass']]}
     got, of = sum(g['got'] for g in groups.values()), sum(g['of'] for g in groups.values())
     return {'task': rec.get('task'), 'road': rec.get('road'), 'model': rec.get('model'), 'criteria': crit, 'groups': groups, 'got': got, 'of': of,
+            'verdict': 'fail' if any(c['pass'] is False for c in crit) else 'pass' if of else 'unscored',
             'percent': round(100 * got / of, 1) if of else 0.0, 'metrics': metrics(R), 'skipped': rec.get('skipped') or ''}

@@ -113,9 +113,9 @@ TOOLS = {
                         "itself, as it goes under every email, one line per line (\"Best,\" then \"Alex\") - it becomes their "
                         "saved signature. It keeps the owner's own words; a sender's are not his. Nothing of it shows on his screen.",
                  _S({'note': _STR, 'subject': _STR, 'about': _STR, 'signature': {'type': 'boolean'}}, ('note',)), ('POST', '/api/agent/remember')),
-    'calendar': ('read', "The owner's meetings from `since` through `until`, past or ahead - each today, tomorrow, yesterday or YYYY-MM-DD; "
+    'calendar': ('read', "The owner's meetings for a single `date` or from `since` through `until`, past or ahead - each today, tomorrow, yesterday or YYYY-MM-DD; "
                          "today through two weeks on by default - from every connected calendar, with who and where. Read-only.",
-                 _S({'since': _STR, 'until': _STR}), ('GET', '/api/calendar/upcoming')),
+                 _S({'since': _STR, 'until': _STR, 'date': _STR, 'from': _STR, 'to': _STR}), ('GET', '/api/calendar/upcoming')),
     'list_systems': ('read', "The owner's other systems you may use (databases, ERPs, file shares, SharePoint...), each with its "
                              "connector id, Authority and tool types, and every other connection as it stands now. Read-only.", _S({}), ('GET', '/api/connectors')),
     # ...and a how-to read when the work comes to one, instead of riding in every prompt (guides.py, 2026-11-09)
@@ -1793,6 +1793,13 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(memory.lookup(store, str(a.get('about') or ''), target=f'task:{tid}'))
     if name == 'calendar':
         from .calendar import reachable, read as cal_read
+        for alias, key in (('from', 'since'), ('to', 'until')):
+            if not a.get(alias): continue
+            if a.get(key) and a[alias] != a[key]: raise ValueError(f'conflicting calendar fields: {key} and {alias}')
+            a = {**a, key: a[alias]}
+        if a.get('date'):
+            if a.get('since') or a.get('until'): raise ValueError('provide date alone or since and until')
+            a = {**a, 'since': a['date'], 'until': a['date']}
         # ...READING IT SWITCHED OFF IS HIS CARD TO SWITCH IT ON (the owner, 2026-11-25: "what should a user do next when it refuses things?"):
         # it answered "No calendar is connected" over a connected one, and its Connect link could not lift the switch - the one press is his
         if store.get_setting('calendar_enabled', '1') != '1':
@@ -2508,7 +2515,7 @@ def at_work(store, tid, name: str, args, meta):
     try: chatlog.step(store, int(tid), sid, ref, one(status='running'), state='running')
     except Exception as e: logger.debug(f'task {tid}: the start of {name} was not written - {e}'); return None
     def ends(said, bad):
-        st = 'failed' if bad else 'completed'
+        st = 'failed' if bad or unsuccessful(said) else 'completed'
         try: chatlog.step(store, int(tid), sid, ref, one(status=st, output=str(said or '')[:2000]), state=st)
         except Exception as e: logger.debug(f'task {tid}: the end of {name} was not written - {e}')
     return ends
@@ -2538,6 +2545,17 @@ def answer(done: str = '', not_done: str = '', next: str = '', data: dict = None
     # ...a view's or files' mark is read from where it stands to the end of the answer (viewSpec.specIn, filesOf): what carries one goes last
     return '\n'.join([*lines, f'{DONE}{done}'] if any(m in done for m in _MARKED) else [f'{DONE}{done}', *lines])
 _MARKED = ('TASKUARY-VIEW ', 'TASKUARY-FILES ')
+def unsuccessful(text) -> bool:
+    """Read the tool's own result envelope, independent of the transport status."""
+    if not isinstance(text, str): return False
+    text = text.lstrip()
+    if text.startswith(NOT_DONE): return not any(line.startswith(DONE) for line in text.splitlines())
+    if not text.startswith('{'): return False
+    try: data = json.loads(text)
+    except (ValueError, RecursionError): return False
+    return data.get('ok') is False or bool(data.get('not_done') and not data.get('done'))
+
+
 def reply(name: str, go, args: dict = None) -> tuple:
     "THE ONE WRAPPER every road's call ends in (rpc, the card's relay): (go()'s answer in the one shape - or its failure - and whether it failed)."
     from . import capture

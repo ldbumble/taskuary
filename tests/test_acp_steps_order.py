@@ -186,3 +186,13 @@ def test_a_cli_tool_of_its_own_keeps_only_what_its_row_says():
     from taskuary.conversation import acp_steps
     [s] = acp_steps([_tc({'file_path': 'C:/work/menu.md', 'content': 'x' * 5000}, {'claudeCode': {'toolName': 'Write'}}, kind='edit', title='Write')])
     assert s['name'] == 'Write' and s['args'] == {'file_path': 'C:/work/menu.md'}
+
+
+def test_transport_success_cannot_turn_a_failed_tool_into_a_completed_step():
+    from taskuary.conversation import acp_steps
+    u = {'sessionUpdate': 'tool_call', 'toolCallId': 'a', 'title': 'calendar', 'status': 'completed',
+         'rawInput': {'server': 'taskuary', 'tool': 'calendar', 'arguments': {}},
+         'rawOutput': {'result': {'isError': True}}}
+    assert acp_steps([u])[0]['status'] == 'failed'
+    u['rawOutput'] = {'result': {'content': [{'type': 'text', 'text': 'Not done: no calendar is connected'}]}}
+    assert acp_steps([u])[0]['status'] == 'failed'

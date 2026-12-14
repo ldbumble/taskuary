@@ -6,7 +6,7 @@ import { WORD } from "./lanes.js";
 import { ago, agoMins, durSince, plural } from "./timeWords.js";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NO_CODING_TOOL } from "./capabilities.js";
-import { bareAddresses } from "./replyDelivery.js";
+import { addressLines, bareAddresses } from "./replyDelivery.js";
 import { keepAddresses, linkParts } from "./mailLinks.js";
 import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
   DialogContentText, DialogTitle, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from "@mui/material";
@@ -1427,14 +1427,11 @@ export const ContactPicker = ({ value, onChange, onPick, placeholder = "name or 
 // on a line): after its "@" and before each dot of its domain - mid-word only where even its domain is wider than the card
 const breakable = (s) => String(s).split(/(@[^\s,>]*)/).map((p, i) => (p.startsWith("@")
   ? <React.Fragment key={i}>@<wbr />{p.slice(1).split(".").map((d, j) => <React.Fragment key={j}>{j ? <><wbr />.</> : null}{d}</React.Fragment>)}</React.Fragment> : p));
-// ...the addresses a To line holds, one each: split at the commas between them - a comma inside a name ("Blake, Erin <erin@…>") stays its name's
-export const addressLines = (to) => String(to || "").split(",").reduce((out, p) => { const last = out[out.length - 1];
-  if (last != null && !last.includes("@")) out[out.length - 1] = `${last},${p}`; else out.push(p); return out; }, []).map((x) => x.trim()).filter(Boolean);
 // ...ONE PERSON A LINE (docs/card-design-d: a ticket's stub): "Name <address>" read as its name over its address - an address alone named as
 // the address book names it - every one whole, never cut. `tail`: a press beside the person (Remove)
-export const personsOf = (to, book = []) => String(to || "").split(/,(?![^<]*>)/).map((s) => s.trim()).filter(Boolean).map((s) => {
-  const m = s.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/), addr = (m ? m[2] : s).trim();
-  const name = (m && m[1].trim()) || book.find((x) => String(x.Email || "").toLowerCase() === addr.toLowerCase())?.Name || "";
+export const personsOf = (to, book = []) => addressLines(to).map((s) => {
+  const m = s.match(/^([\s\S]*)<([^<>]+)>$/), addr = (m ? m[2] : s).trim();
+  const name = (m && m[1].trim().replace(/^"([\s\S]*)"$/, "$1").replace(/\\"/g, '"')) || book.find((x) => String(x.Email || "").toLowerCase() === addr.toLowerCase())?.Name || "";
   return { name: name && name.toLowerCase() !== addr.toLowerCase() ? name : "", addr }; });
 export const Person = ({ p, dim = false, tail = null }) => <Box data-tq-person-line="" className="tq-tk-person">
   {p.name && <span className="tq-tk-name" style={dim ? { color: DIM } : undefined}>{p.name}{!p.addr ? tail : null}</span>}
@@ -1467,7 +1464,7 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked =
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(text); } if (e.key === "Escape") { setOpen(false); setErr(""); } }} />
         : needs ? <Typography {...(disabled ? {} : pressable(() => { setText(""); setOpen(true); }))} data-tq-to-change
           sx={{ ...FOCUS_RING, fontSize: 13, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
-        : to ? personsOf(to, people).map((p) => <Person key={p.addr || p.name} p={p} dim={disabled} />) : <span className="tq-tk-name">nobody yet</span>}
+        : to ? personsOf(to, people).map((p, i) => <Person key={i + ":" + p.addr} p={p} dim={disabled} />) : <span className="tq-tk-name">nobody yet</span>}
       {!!err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
       {needs && !err && open && <Typography variant="caption" data-tq-to-needed="" sx={{ color: "var(--tq-warning, #6b4a1f)" }}>
         needs an email address - {who ? `none found for ${who}` : "none found"}; Send waits for one</Typography>}
@@ -1515,21 +1512,27 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
   const people = useContacts();
   if (String(channel || "").toLowerCase() !== "email") return null;   // a chat has members, not recipients
   // ...a name nobody matched is said, as To says it (the overnight walk, 2026-10-27: Enter on "gail" did nothing and said nothing)
+  const entries = addressLines(cc);
   const add = (a) => {
-    const v = String(a || "").trim();
-    if (!v.includes("@")) { if (v) setErr("pick a person or type their email address"); return; }
-    setCc([...(cc || []).filter((x) => x.toLowerCase() !== v.toLowerCase()), v]);
+    const next = addressLines(a, true);
+    if (!next.length) return;
+    if (!bareAddresses(next).every(x => x.includes("@"))) { setErr("pick a person or type their email address"); return; }
+    const added = new Set(next.map(x => x.toLowerCase()));
+    setCc([...entries.filter(x => !added.has(x.toLowerCase())), ...next]);
     setText(""); setErr(""); setOpen(false);
   };
-  const drop = (a) => { const left = (cc || []).filter((x) => x !== a); setCc(left); if (!left.length && !open) onClose?.(); };
+  const drop = (a) => { const left = entries.filter((x) => x !== a); setCc(left); if (!left.length && !open) onClose?.(); };
   // ...IN A TICKET'S STUB: one person a line, each its own Remove beside it, Add at the label's end
   if (stacked) return (
     <Box data-tq-cc-row={name} className="tq-tk-fact">
       <StubLabel end={!open && <Typography component="span" {...(disabled ? { "aria-hidden": "true" } : pressable(() => setOpen(true)))} data-tq-cc-add="" sx={STUB_LINK(disabled)}>
         {(cc || []).length ? "Add" : `Add ${name}`}</Typography>}>{name}</StubLabel>
-      {personsOf((cc || []).join(", "), people).map((p) => <Person key={p.addr} p={p} dim={disabled} tail={disabled ? null : <Box component="button" type="button" aria-label={`Remove ${p.addr} from ${name}`}
-        onClick={() => drop(p.addr)} sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, ml: 0.75, fontFamily: "inherit",
-          "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>} />)}
+      {entries.map((entry, i) => {
+        const [p] = personsOf([entry], people);
+        return p && <Person key={i + ":" + entry} p={p} dim={disabled} tail={disabled ? null : <Box component="button" type="button" aria-label={`Remove ${p.addr} from ${name}`}
+          onClick={() => drop(entry)} sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, ml: 0.75, fontFamily: "inherit",
+          "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>} />;
+      })}
       {open && !disabled && <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); } if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />}
       {!!err && open && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
@@ -1548,11 +1551,11 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
           sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0,
             ...(disabled ? { visibility: "hidden" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>
           {(cc || []).length ? "Add another" : `Add ${name}`}</Typography>;
-        return <>{(cc || []).map((a, i, all) => (
+        return <>{entries.map((a, i, all) => (
         <Box key={a} data-tq-address="" sx={{ display: "inline-flex", alignItems: "baseline", flexWrap: "wrap", columnGap: 0.75, minWidth: 0, maxWidth: "100%" }}>
           <Typography variant="body2" component="span" sx={{ color: disabled ? DIM : INK, overflowWrap: "anywhere", minWidth: 0 }}>{breakable(a)}</Typography>
           <Box component="button" type="button" aria-label={`Remove ${a} from ${name}`} disabled={disabled} {...(disabled ? { "aria-hidden": "true", tabIndex: -1 } : {})}
-            onClick={() => { const left = (cc || []).filter((x) => x !== a); setCc(left); if (!left.length && !open) onClose?.(); }}
+            onClick={() => drop(a)}
             sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, fontFamily: "inherit", flexShrink: 0,
               ...(disabled ? { visibility: "hidden" } : {}), "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>
           {i === all.length - 1 && addLink}

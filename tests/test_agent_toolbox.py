@@ -2452,6 +2452,13 @@ class OneRoadForEveryRead(TheServer):
             self.assertFalse(err, said); self.assertIn('Ledger review', said); self.assertIn('Erin Blake', said)
             self.assertEqual((got['start'].date().isoformat(), got['end'].date().isoformat()), ('2026-11-16', '2026-11-23'))
             self.assertIn('Ledger review', lookups.calendar_read(self.s, {'since': '2026-11-16', 'until': '2026-11-22'}))
+            said, err = tool(self.tid, 'calendar', date='2026-11-20')
+            self.assertFalse(err, said)
+            self.assertEqual((got['start'].date().isoformat(), got['end'].date().isoformat()), ('2026-11-20', '2026-11-21'))
+            said, err = tool(self.tid, 'calendar', **{'from': '2026-11-16', 'to': '2026-11-22'})
+            self.assertFalse(err, said)
+            self.assertEqual((got['start'].date().isoformat(), got['end'].date().isoformat()), ('2026-11-16', '2026-11-23'))
+            self.assertTrue(tool(self.tid, 'calendar', date='today', until='tomorrow')[1])
             said, err = tool(self.tid, 'calendar', since='last spring')
         self.assertTrue(err); self.assertIn('not a day', said)
 

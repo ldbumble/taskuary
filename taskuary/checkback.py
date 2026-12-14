@@ -154,7 +154,9 @@ def _hand(store, tid: int, what: str, key) -> None:
     if not store._one('SELECT 1 FROM checkback WHERE TaskId=? AND Reason=? AND At=? AND Claim=?', key): return
     try: how = fire(store, tid, what)
     except Exception as e: return _release(store, key, e)
-    _release(store, key, 'its start failed') if how == 'failed' else _retire(store, key)
+    if how == 'failed': return _release(store, key, 'its start failed')
+    _retire(store, key)
+    store.audit('task', tid, 'check_back_handed', 'assistant', detail={'reason': key[1], 'at': key[2], 'how': how})
 
 
 def fire(store, tid: int, what: str):

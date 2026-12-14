@@ -31,16 +31,17 @@ def _looks(m: dict) -> str:
 
 
 def markdown(run: dict) -> str:
-    t = run['totals']; m = t['metrics']
+    t = run['totals']; m = t['metrics']; results = run['tasks']
     out = [f"# Eval run: {run['road']}" + (f" · {run['model']}" if run.get('model') else ''), '',
            f"{run.get('started')} - {run.get('ended')} · build {run.get('commit') or '?'} · eval set v{run.get('version')}", '',
            f"**{t['got']}/{t['of']} points ({t['percent']}%)** over {t['ran']} task(s)" + (f", {t['skipped']} not run" if t['skipped'] else '') +
            f" · {m['wall_s']:,.0f} s · {m['tokens_in']:,.0f} tokens in ({m['tokens_cached']:,.0f} cached), {m['tokens_out']:,.0f} out · ${m['cost_usd']:.2f} · "
            f"{m['asks']:.0f} things put to him · {m['tool_calls']:.0f} tool calls ({m['failed_calls']:.0f} failed)", '',
+           f"**Verdict**  {sum(r.get('verdict') == 'pass' for r in results)} passed, {sum(r.get('verdict') == 'fail' for r in results)} failed, {sum(r.get('verdict') not in ('pass', 'fail') for r in results)} unscored", '',
            '## Per group', '', '| group | points |', '|---|---|', *[f"| {TITLES[g]} | {_pct(t['groups'][g])} |" for g in GROUPS], '',
            '## Per task', '', '| task | score | ' + ' | '.join(TITLES[g] for g in GROUPS) + ' | time | tokens in / out | cost | asks | calls (failed) | looks |', '|---|---|' + '---|' * (len(GROUPS) + 6)]
     for r in run['tasks']:
-        if r.get('skipped'): out.append(f"| {r['task']} | not run: {r['skipped']} |" + ' |' * (len(GROUPS) + 6)); continue
+        if r.get('skipped'): out.append(f"| {r['task']} | {r['skipped']} |" + ' |' * (len(GROUPS) + 6)); continue
         x = r['metrics']
         out.append(f"| {r['task']} | **{r['got']}/{r['of']}** ({r['percent']}%) | " + ' | '.join(_pct(r['groups'][g]) for g in GROUPS) +
                    f" | {x['wall_s']:.0f} s | {x['tokens_in']:,} / {x['tokens_out']:,} | ${x['cost_usd']:.2f} | {x['asks']} | {x['tool_calls']} ({x['failed_calls']}) | {_looks(x)} |")

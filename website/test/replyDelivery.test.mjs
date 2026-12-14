@@ -7,11 +7,11 @@ const deliver = (obj) => ({ Deliver: JSON.stringify(obj) });
 
 // red team round 6: the press named only the To it drew - a copy, a subject, a mailbox or a file changed since went under the words he read
 test("a press carries the whole envelope its card drew, each file by its content", () => {
-  const r = deliver({ channel: "email", to: ["erin@northwind.example"], cc: ["gail@northwind.example"], subject: "Q3 figures", mailbox: "alex@northwind.example",
+  const r = deliver({ channel: "email", to: ["erin@northwind.example"], cc: ["gail@northwind.example"], bcc: ["erin@northwind.example"], subject: "Q3 figures", mailbox: "alex@northwind.example",
     seen: 4, attachments: [{ name: "q3.xlsx", path: "C:/x/q3.xlsx", size: 9, sha256: "ab12" }] });
-  assert.deepEqual(drawnEnvelope(r), { to: ["erin@northwind.example"], cc: ["gail@northwind.example"], subject: "Q3 figures", mailbox: "alex@northwind.example",
+  assert.deepEqual(drawnEnvelope(r), { to: ["erin@northwind.example"], cc: ["gail@northwind.example"], bcc: ["erin@northwind.example"], subject: "Q3 figures", mailbox: "alex@northwind.example",
     attachments: [{ name: "q3.xlsx", sha256: "ab12" }] });
-  assert.deepEqual(drawnEnvelope({}), { to: null, cc: null, subject: null, mailbox: null, attachments: [] });
+  assert.deepEqual(drawnEnvelope({}), { to: null, cc: null, bcc: null, subject: null, mailbox: null, attachments: [] });
   // ...and the From row its read gave it, a reply's too: a task moved to another profile since leaves from another mailbox
   assert.equal(drawnEnvelope({ From: "alex@harbor.example" }).from, "alex@harbor.example");
   assert.equal(drawnEnvelope({ From: null }).from, null);
@@ -57,6 +57,11 @@ test("a redrafted email keeps the sender's name on the To line: the envelope's b
   // ...and the To box and its save take the addresses back out
   assert.deepEqual(bareAddresses("Erin Blake <erin@northwind.example>, gail@northwind.example"), ["erin@northwind.example", "gail@northwind.example"]);
   assert.deepEqual(bareAddresses(""), []);
+  assert.deepEqual(bareAddresses('erin, Gail <gail@northwind.example>'), ["erin", "gail@northwind.example"]);
+  assert.deepEqual(bareAddresses('erin; Gail <gail@northwind.example>'), ["erin", "gail@northwind.example"]);
+  assert.deepEqual(bareAddresses(['Blake, Erin <erin@northwind.example>', 'gail@northwind.example']), ["erin@northwind.example", "gail@northwind.example"]);
+  assert.deepEqual(bareAddresses('"Blake, Erin" <erin@northwind.example>; "Colton, Ray, Jr." <ray@northwind.example>, gail@northwind.example'),
+    ["erin@northwind.example", "ray@northwind.example", "gail@northwind.example"]);
 });
 
 test("attachments without a name and empty cc entries are dropped", () => {

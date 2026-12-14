@@ -20,7 +20,7 @@ import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { ChannelIcon, timeAgo, cleanText, splitQuoted } from "./ui.jsx";
 import { hasLogo } from "./logos.jsx";
 import { usePromptImages } from "./promptImages.jsx";
-import { deliveryBcc, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
+import { deliveryBcc, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, deliveryRecipients, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
 import { cardLook, endPress, hearMarks, markOf, pressMark, sentMark, sentSaid, sentTitle, WENT } from "./sentLine.js";
 import { fmtDateTime } from "./dates.js";
 import { acted, announce, useLit, useVerbs } from "./actionRow.js";
@@ -547,7 +547,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...WHICH MAILBOX IT LEAVES FROM, where he has two (outbound.shown_from; walk 25: the agent said "goes from" one, the card said none)
     : email ? [...(r.From ? [{ key: "from", type: "read", label: "From", value: r.From }] : []),
       ...(r.Moves ? [{ key: "moves", type: "read", label: "Moves", value: `this task from ${r.Moves.from} to ${r.Moves.to}, as it sends` }] : []),
-      { key: "to", type: "to", value: replyContext(filedDelivery), editable: editing && !off, needs: needsTo, who: String(meta.needs || [].concat(meta.to || []).join(", ")),
+      { key: "to", type: "to", value: deliveryRecipients(filedDelivery), editable: editing && !off, needs: needsTo, who: String(meta.needs || [].concat(meta.to || []).join(", ")),
         onSave: async (to) => { await api.put(`/api/reviews/${r.ReviewId}/envelope`, { to }); onChanged?.(); }, trail: ccLinks },
       // ...its CC and BCC rows the same rows once it went, greyed (CcRow `disabled`)
       ...(ccOpen || ccNow.length ? [{ key: "cc", type: "people", label: "Cc", value: ccNow, editable: editing, onChange: setCc, autoOpen: ccOpen && !ccNow.length, onClose: () => setCcOpen(false) }] : []),

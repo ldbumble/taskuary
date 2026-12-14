@@ -55,7 +55,7 @@ def _record_calls():
         except Exception as e:
             _jl('calls.jsonl', {**row, 'ok': False, 'secs': round(time.time() - t, 2), 'answer': str(getattr(e, 'detail', e))[:1500]}); raise
         said = out.body.decode() if hasattr(out, 'body') else str(out)
-        bad = said.lstrip().startswith(agenttools.NOT_DONE) or '"ok": false' in said[:400] or (said.lstrip()[:1] == '{' and '"not_done"' in said[:600] and '"done"' not in said[:600])
+        bad = agenttools.unsuccessful(said)
         _jl('calls.jsonl', {**row, 'ok': not bad, 'secs': round(time.time() - t, 2), 'answer': said[:1500]})
         return out
     call.evals = True; agenttools.call = call
@@ -314,9 +314,11 @@ def _usage(store) -> list:
 
 def records(store, w: dict = None) -> dict:
     "Taskuary's own records of the home, raw: what the scorer reads beside the pages' own routes (the runner fetches those as the page does)."
-    from taskuary import outputs, proposals, taskstate, workerstate as ws
+    from taskuary import outputs, proposals, taskstate, workerstate as ws, outbound
     from taskuary.owed import line as ledger_line, rows as owed_rows, scores as owed_scores
     tasks = []
+    many = len(outbound.mailboxes(store)) > 1
+    has_schedule = store._one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='checkback'")
     dock = str(store.get_setting('assistant_dock_task_id') or '')
     for t in store._rows('SELECT * FROM task ORDER BY TaskId'):
         tid = t['TaskId']
@@ -325,15 +327,20 @@ def records(store, w: dict = None) -> dict:
         for r in store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,)):
             try: act = proposals._action(r) if r['Kind'] == 'action' else ''
             except Exception: act = ''
-            revs.append({**{k: r.get(k) for k in ('ReviewId', 'Kind', 'Status', 'Origin', 'Channel', 'MessageId', 'DraftText', 'FinalText', 'Reason', 'Batch', 'ActError',
-                                                  'DeliveryState', 'DecideNote', 'DecidedBy', 'CreatedAt', 'DecidedAt', 'Deliver', 'Stale')}, 'action': act})
+            revs.append({**{k: r.get(k) for k in ('ReviewId', 'Kind', 'Status', 'Origin', 'Channel', 'MessageId', 'AnswersMid', 'DraftText', 'FinalText', 'Reason', 'Batch', 'ActError',
+                                                  'DeliveryState', 'DecideNote', 'DecidedBy', 'CreatedAt', 'DecidedAt', 'Deliver', 'Stale')}, 'action': act, 'From': outbound.shown_from(store, r, many) if r.get('Kind') != 'action' else None})
         try: state = taskstate.task_state(store, tid=tid).key
         except Exception as e: state = f'error: {e}'
         # ...and what the product itself reads as owed on it (owed.py, the ledger of what is owed): the one reading
-        try: owed = {'owed': [ledger_line(r) for r in owed_rows(store, tid)]}
+        try:
+            rows = owed_rows(store, tid)
+            schedule = {c['Reason']: c['At'] for c in store._rows('SELECT Reason, At FROM checkback WHERE TaskId=?', (tid,))} if has_schedule else {}
+            owed = {'owed': [ledger_line(r) for r in rows],
+                    'obligations': [{'id': r['OwedId'], 'kind': r['OpenedBy'], 'due': r.get('Due'), 'line': ledger_line(r),
+                                     'check_at': schedule.get(f"o{r['OwedId']}")} for r in rows]}
         except Exception: owed = {}          # ...not read: the scorer reads the task's rows itself
         folder = outputs.folder(tid)
-        tasks.append({'task': {k: t.get(k) for k in ('TaskId', 'Title', 'Summary', 'Kind', 'Status', 'Source', 'SourceRef', 'OriginBase', 'CreatedAt')}, 'state': state,
+        tasks.append({'task': {k: t.get(k) for k in ('TaskId', 'Title', 'Summary', 'Kind', 'Status', 'Source', 'SourceRef', 'OriginBase', 'CreatedAt', 'CheckBackAt', 'CheckBackWhat')}, 'state': state,
                       'reviews': revs, **owed,
                       'audit': [dict(a) for a in store._rows("SELECT Action, Actor, ActorType, Detail, CreatedAt FROM audit WHERE EntityType='task' AND EntityId IN (?,?) ORDER BY Id", (tid, str(tid)))],
                       'events': [{k: e.get(k) for k in ('Kind', 'Text', 'RequestId', 'Source', 'CreatedAt')} for e in ws.events(store, tid)],

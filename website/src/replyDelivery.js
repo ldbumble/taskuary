@@ -11,7 +11,7 @@ export const deliveryMeta = (review) => {
 // it leaves from and each file on it - one changed on the server since is not what he read, and the press does not send under it
 // ...and its From row where the read gave one (`From`, outbound.shown_from): a task moved to another profile since leaves from another mailbox
 export const drawnEnvelope = (review) => { const m = deliveryMeta(review);
-  return { to: m.to ?? null, cc: m.cc ?? null, subject: m.subject ?? null, mailbox: m.mailbox ?? null, ...(review?.From !== undefined ? { from: review.From } : {}),
+  return { to: m.to ?? null, cc: m.cc ?? null, bcc: m.bcc ?? null, subject: m.subject ?? null, mailbox: m.mailbox ?? null, ...(review?.From !== undefined ? { from: review.From } : {}),
     ...(review?.MessageId !== undefined || review?.AnswersMid !== undefined ? { answers: review.AnswersMid || review.MessageId || null } : {}),
     attachments: (Array.isArray(m.attachments) ? m.attachments : []).map((f) => ({ name: f?.name || "", sha256: f?.sha256 || "" })) }; };
 // WHAT A PRESS OF THE CARD DOES, IN ITS OWN WORDS (the owner, 2026-11-16: "Accept and close" said "Sending…", then "Checking delivery…", then
@@ -25,15 +25,33 @@ const named = (a, review) => {
   const e = String(a || "").trim(), { FromName: n, FromEmail: em } = review || {};
   return n && em && !e.includes("<") && e.toLowerCase() === String(em).trim().toLowerCase() ? `${n} <${e}>` : e;
 };
-// ...and back to addresses for the To box and its save (ui.ToRow): "Erin Blake <erin@…>, gail@…" -> ["erin@…", "gail@…"]
-export const bareAddresses = (to) => String(to || "").replace(/[^,<]*<([^>]+)>/g, "$1").split(",").map((a) => a.trim()).filter(Boolean);
-export const deliveryTo = (review) => {
-  const raw = deliveryMeta(review).to;
-  const to = (Array.isArray(raw) ? raw : [raw]).map((a) => named(a, review)).filter(Boolean).join(", ");
-  if (to) return to;                                    // replies to inbound messages carry no Deliver
-  if (review?.FromName && review?.FromEmail) return `${review.FromName} <${review.FromEmail}>`;
-  return review?.FromName || review?.FromEmail || review?.ConversationId || "this conversation";
+// Stored arrays already identify each recipient. Only legacy display strings need
+// the comma-in-name heuristic. In the editor an unquoted separator always starts
+// another entry, so an incomplete address reaches validation instead of disappearing.
+export const addressLines = (to, typed = false) => {
+  if (Array.isArray(to)) return to.map(a => String(a || "").trim()).filter(Boolean);
+  const text = String(to || ""), lines = [];
+  let start = 0, addressed = false;
+  for (const match of text.matchAll(/"(?:\\.|[^"\\])*"|<[^<>]*>|@|[,;]/g)) {
+    const token = match[0];
+    if (token === "@" || token.startsWith("<")) addressed = true;
+    else if (token === ";" || (token === "," && (typed || addressed))) {
+      lines.push(text.slice(start, match.index).trim());
+      start = match.index + 1;
+      addressed = false;
+    }
+  }
+  return [...lines, text.slice(start).trim()].filter(Boolean);
 };
+export const bareAddresses = (to) => addressLines(to, true)
+  .map(line => (line.match(/^[^<>]*<([^<>]+)>$/)?.[1] || line).trim());
+export const deliveryRecipients = (review) => {
+  const lines = addressLines(deliveryMeta(review).to).map(a => named(a, review));
+  if (lines.length) return lines;
+  if (review?.FromName && review?.FromEmail) return [named(review.FromEmail, review)];
+  return [review?.FromName || review?.FromEmail || review?.ConversationId || "this conversation"];
+};
+export const deliveryTo = (review) => deliveryRecipients(review).join(", ");
 // AN EMAIL WITH NOBODY TO GO TO (the owner, 2026-11-09: "To: <a bank's name>" - "it needs to be email address"): an envelope whose To
 // holds no address - empty, or a name an older draft carried - asks for one; a reply to an inbound message carries no To, and is not it
 export const needsAddress = (review) => {

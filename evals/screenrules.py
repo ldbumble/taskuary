@@ -16,7 +16,7 @@ MOVE = 2                    # px a thing already drawn may not move or resize by
 VIEW_GAP = 24               # px of margin a view stands in, inside its turn: what its turn loses with it, beyond its own height, when it moves on
 EDGE = 1.5                  # px, a rounding's worth, where a box is held to the chat's edge or to a width
 GUTTER = 8                  # px a card may stand inside its turn's own gutter: "the card's width" within this, never over
-CARD_SHARE, CARD_FLOOR, BUBBLE_SHARE = 0.7, 420, 0.75        # website/src/chatLayout.js is the product (CARD, BUBBLE): tests hold the two together
+CARD_SHARE, CARD_FLOOR, BUBBLE_SHARE = 0.7, 420, 0.7        # website/src/chatLayout.js is the product (CARD, BUBBLE): tests hold the two together
 ANSWERS_IN_PAGE = 0.3       # s from his own press or Enter, timed in the page, to the screen answering it
 ANSWERS_OUTSIDE = 1.0       # s where his act was made outside the page (the scripted owner over the API) and timed on the runner's clock
 OPENS_IN = 1000             # ms from his click on a rail row to the task's chat drawn
@@ -349,7 +349,7 @@ RULES = [
     _row('truth.working_within_1s', 2, f'After his press, his line, Trust or I\'m done the screen shows work within {_bounds()}', working_soon, 'line-answered'),
     _row('cards.one_waits_at_a_time', 3, 'Only one action card waits on screen', one_waits, 'one-card'),
     _row('truth.chat_only_grows', 3, 'Nothing already drawn moves, resizes or goes away, and nothing is drawn above his newest line: the chat only grows at its foot', only_grows, 'line-answered', 'still-line', 'still-turns', 'still-press'),
-    _row('truth.no_words_beside_a_waiting_card', 3, 'No words of the agent stand above or below a card that waits, in its turn', no_words_beside),
+    _row('truth.no_words_beside_a_waiting_card', 3, 'No agent words beside a waiting action or after a waiting question', no_words_beside),
     _row('cards.result_on_its_card', 3, f'After his press the card it was made on shows it within {_bounds()}, and its result stays there', result_on_its_card, 'press-answered'),
     _row('truth.no_flicker', 2, f'No blank beat, no scroll jump over {JUMP} px, and the rail row and the header never disagree past {AGREE_IN} s', no_flicker),
     _row('truth.sticky_head_pinned', 1, "A tall card's head stays pinned at the chat's top", sticky_head),

@@ -169,3 +169,29 @@ def test_multi_day_promises_survive_closed_task_restart_busy_turn_and_cancellati
         assert not owed.rows(s, tid) and not _tick(s, _at(days=8))
     finally:
         s.close()
+
+
+def test_undated_and_today_have_separate_checks_without_inventing_a_deadline(s):
+    tid = _task(s)
+    one = _promise(s, tid, ERIN, 'book the room', None)
+    two = _promise(s, tid, RAY, 'send the rota', _day())
+    assert not owed.get(s, one)['Due']
+    assert owed.get(s, two)['Due'] == _day()
+    assert s.get_task(tid)['CheckBackAt']
+    first = _tick(s, _at(minutes=6))                    # the undated one is checked soon; the one due today later that day (owed._keep)
+    second = _tick(s, _at(days=1))
+    assert len(first) == len(second) == 1 and _tick(s, _at(days=1)) == []
+    assert 'due None' not in str(first + second)
+    assert 'book the room' in str(first + second) and 'send the rota' in str(first + second)
+
+
+def test_promise_check_evidence_is_per_obligation(s):
+    tid = _task(s)
+    one = _promise(s, tid, ERIN, 'book the room', None)
+    _promise(s, tid, RAY, 'send the rota', _day(1))
+    checkback.set_check(s, tid, _day(2), 'unrelated')
+    assert owed.scores(s)['check_backs'] == [2, 2]
+    checkback.drop(s, tid, f'o{one}')
+    assert owed.scores(s)['check_backs'] == [1, 2]
+    assert len(_tick(s, _at(days=2))) == 1
+    assert owed.scores(s)['check_backs'] == [1, 2]

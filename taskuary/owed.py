@@ -190,7 +190,9 @@ def promised(store, kind, who, name, what, ref, tid=None, mid=None, thread=None,
     return oid
 
 
-def check_what(who, what, due) -> str: return f"the promise to {who or 'them'} to {what or 'follow up'}, due {due}: see whether it went"
+def check_what(who, what, due) -> str:
+    date = f", due {due}" if due else ""
+    return f"the promise to {who or 'them'} to {what or 'follow up'}{date}: see whether it went"
 
 
 def _keep(store, tid: int, oid: int, who, what, due) -> None:
@@ -198,12 +200,12 @@ def _keep(store, tid: int, oid: int, who, what, due) -> None:
     (checkback); never on a stranger's task. Nothing else is written: the row is the record, read by the task's agent (lines)."""
     from . import checkback, general, origin
     t = store.get_task(tid) or {}
-    if due and general.handles(t) and origin.of_task(store, tid)[0] != 'stranger':
-        # ...A PROMISE DUE TODAY IS CHECKED LATER TODAY (Fable's review, 2026-12-14: one made after 07:00 for the same day was refused as a day
-        # gone, the refusal swallowed, and the promise stood with no check-back - the task came to rest with nothing next): its day's end, or
-        # within the hour where that is already near
+    if general.handles(t) and origin.of_task(store, tid)[0] != 'stranger':
+        # A check on the task is not a deadline promised to the recipient: one with no day is checked soon. ...A PROMISE DUE TODAY IS CHECKED
+        # LATER TODAY (Fable's review, 2026-12-14: one made after 07:00 for the same day was refused as a day gone, the refusal swallowed, and the
+        # promise stood with no check-back): its day's end, or within the hour where that is already near
         now = datetime.now()
-        when = due if str(due)[:10] != f'{now:%Y-%m-%d}' else 'today 5pm' if now.hour < 16 else 'in 1 hour'
+        when = 'in 5 minutes' if not due else due if str(due)[:10] != f'{now:%Y-%m-%d}' else 'today 5pm' if now.hour < 16 else 'in 1 hour'
         try: checkback.set_check(store, tid, when, check_what(who, what, due), 'promise', f'o{oid}')
         except ValueError as e: logger.debug(f'owed: no check-back for the promise on task {tid} - {e}')    # its day is already gone
 
@@ -312,7 +314,7 @@ def scores(store, days: int = DAYS, now: datetime = None, grace_hours: int = 48)
     closed_loop  asks answered by a message to the asker, of all asks
     kept         promises delivered, of all promises
     repeats      tasks of one shape (context.shapes) beyond the first, and the shapes
-    check_backs  promises with a day whose task holds a check-back or had one fire, of all promises with a day"""
+    check_backs  task promises with their own scheduled or dispatched check, including undated commitments"""
     from . import cardqueue, context, workerstate
     now = now or datetime.now()
     since, late = (now - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S'), (now - timedelta(hours=grace_hours)).strftime('%Y-%m-%d %H:%M:%S')
@@ -321,12 +323,16 @@ def scores(store, days: int = DAYS, now: datetime = None, grace_hours: int = 48)
     dropped = [r for r in all_ if not r.get('ClosedAt') and idle(r.get('Task')) and (
         (r['OpenedBy'] == 'ask' and r['Since'] <= late) or (r['OpenedBy'] != 'ask' and r.get('Due') and str(r['Due'])[:10] < now.strftime('%Y-%m-%d')))]
     asks, proms = [r for r in all_ if r['OpenedBy'] == 'ask'], [r for r in all_ if r['OpenedBy'] != 'ask']
-    dated = [r for r in proms if r.get('Due') and r.get('Task')]
-    fired = {a['EntityId'] for a in store._rows("SELECT DISTINCT CAST(EntityId AS INTEGER) EntityId FROM audit WHERE EntityType='task' AND Action IN ('check_back','reopen') AND CreatedAt>=?", (since,))}
-    checked = [r for r in dated if (store.get_task(r['Task']) or {}).get('CheckBackAt') or r['Task'] in fired]
+    pending = [r for r in proms if r.get('Task') and not r.get('ClosedAt')]
+    has_schedule = store._one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='checkback'")
+    checks = {(c['TaskId'], c['Reason']) for c in store._rows('SELECT TaskId, Reason FROM checkback')} if has_schedule else set()
+    for event in store._rows("SELECT EntityId, Detail FROM audit WHERE EntityType='task' AND Action='check_back_handed' AND CreatedAt>=?", (since,)):
+        try: checks.add((int(event['EntityId']), json.loads(event['Detail'])['reason']))
+        except (ValueError, TypeError, KeyError): continue
+    checked = [r for r in pending if (r['Task'], f"o{r['OwedId']}") in checks]
     groups = context.shapes(store, since)
     return {'dropped': len(dropped), 'dropped_rows': [line(r, here=False) for r in dropped],
             'closed_loop': [sum(1 for r in asks if str(r.get('ClosedBy') or '').startswith(('m', 'rv'))), len(asks)],
             'kept': [sum(1 for r in proms if str(r.get('ClosedBy') or '').startswith('m')), len(proms)],
             'repeats': [sum(len(g) - 1 for g in groups.values() if len(g) > 1), len(groups)],
-            'check_backs': [len(checked), len(dated)]}
+            'check_backs': [len(checked), len(pending)]}

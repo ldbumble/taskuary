@@ -72,13 +72,13 @@
       for (const e of vp.querySelectorAll("[data-tq-item], .tq-turn-frame, .tq-aui-user-bubble, table")) {
         const item = e.closest("[data-tq-item]"), id = String(item ? item.getAttribute("data-tq-item") : ""), own = e === item;
         if (own && e.parentElement && e.parentElement.closest("[data-tq-item]")) continue;
-        const kind = own ? (e.classList.contains("tq-aui-user") ? "line" : "item") : e.matches(".tq-aui-user-bubble") ? "bubble" : e.matches("table") ? "table" : e.matches(".tq-turn-wide") ? "dashboard" : "frame";
+        const kind = own ? (e.classList.contains("tq-aui-user") ? "line" : "item") : e.matches(".tq-aui-user-bubble") ? "bubble" : e.matches("table") ? "table" : e.matches(".tq-dash-canvas.tq-turn-wide") ? "dashboard" : "frame";
         const b = ((kind === "table" && e.closest("[data-tq-fit]")) || e).getBoundingClientRect();
         if (!b.width && !b.height) continue;
         if (own) f.items.push([id, kind === "line" ? "line" : e.hasAttribute("data-tq-turn") ? "turn" : e.classList.contains("tq-aui-press") ? "press" : "item", R(b.top - y0), R(b.height)]);
         const fr = e.closest(".tq-turn-frame"), outer = fr === e ? e.parentElement && e.parentElement.closest(".tq-turn-frame") : fr;
         const k = own ? id : kind === "table" ? `${id}/table${tableNo(e)}` : `${id}/${kind}${(n[`${id}/${kind}`] = (n[`${id}/${kind}`] || 0) + 1)}`;
-        f.boxes.push([k, kind, R(b.left), R(b.top - y0), R(b.width), R(b.height), e.getAttribute("data-tq-act-state") || "", outer ? (outer.matches(".tq-turn-wide") ? 2 : 1) : 0,
+        f.boxes.push([k, kind, R(b.left), R(b.top - y0), R(b.width), R(b.height), e.getAttribute("data-tq-act-state") || "", outer ? (outer.matches(".tq-dash-canvas.tq-turn-wide") ? 2 : 1) : 0,
                       ...(!own && hid(e, b) ? [1] : [])]);
       }
       for (const [c, key] of cardsOf(vp)) {
@@ -100,9 +100,10 @@
         const isSaid = (e) => e.matches("[data-tq-said], [data-tq-words]"), len = (e) => (isSaid(e) ? (e.innerText || e.textContent || "").trim().length : 0);
         const at = blocks.findIndex((e) => e.contains(c));
         let words = 0;
-        if (at >= 0) { for (let i = at - 1; i >= 0 && isSaid(blocks[i]); i--) words += len(blocks[i]); for (const e of blocks.slice(at + 1)) words += len(e); }
+        const question = c.matches(".tq-qc") || !!c.querySelector("[data-tq-qc-chip]");
+        if (at >= 0) { if (!question) for (let i = at - 1; i >= 0 && isSaid(blocks[i]); i--) words += len(blocks[i]); for (const e of blocks.slice(at + 1)) words += len(e); }
         f.cards.push({ k: key, s: c.getAttribute("data-tq-act-state") || "", w: R(b.width), h: R(b.height), y: R(b.top - y0), item: it ? String(it.getAttribute("data-tq-item")) : "",
-                       inert: c.closest("[inert]") ? 1 : 0, tab: tab ? (tab.textContent || "").trim().slice(0, 40) : "", words,
+                       inert: c.closest("[inert]") ? 1 : 0, tab: tab ? (tab.textContent || "").trim().slice(0, 40) : "", question, words,
                        vis: b.bottom > vr.top && b.top < vr.bottom ? 1 : 0, hd: hd ? R(hd.getBoundingClientRect().top - vr.top) : null, tall: b.height > vr.height ? 1 : 0 });
       }
       f.work = page.querySelector('[data-tq-working], [data-tq-working-line], [data-tq-turn="working"], [data-tq-turn="starting"]') ? 1 : 0;

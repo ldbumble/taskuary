@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { record } from "./recorder.mjs";
+import { mismatch } from "./replay-approval.mjs";
 import { AT_WORK, keeper, mcpTools, outside as outsideOf } from "./walk-record.mjs";
 
 process.env.TASKUARY_SHOW_SCROLLBARS = "1";
@@ -272,8 +273,9 @@ async function started(tid, ms = 180000) {      // ...an arrival's agent starts 
     await sleep(250); }
   return false;
 }
-async function editCard(tid, k, text) {
-  const box = await page.$(`${PAGE(tid)} [data-tq-review-card="${k}"] textarea`);
+async function editCard(tid, k, text, historical = false) {
+  const field = historical ? "[data-tq-draft-box] textarea" : "textarea";
+  const box = await page.$(`${PAGE(tid)} [data-tq-review-card="${k}"] ${field}`);
   if (!box) return "the card has no box to edit";
   await box.evaluate((b) => { b.scrollIntoView({ block: "center" }); b.focus(); b.select(); });
   await page.keyboard.sendCharacter(text); await sleep(400);
@@ -288,17 +290,41 @@ async function move(tid, m, ev, L, r, root = ev) {
                         return "he answered on the thread outside the app"; }
   if (m.do === "restart") { await h.restart(); await page.reload({ waitUntil: "domcontentloaded" }); await open(tid, "open after restart"); return "the app restarted"; }
   if (m.do !== "press") return `unknown move ${m.do}`;
+  const diverge = (why) => {
+    root.approvalMismatch = true;
+    (ev.diverged ||= []).push({ round: r, said: why });
+    return "replay stopped before pressing: " + why;
+  };
+  const verify = async () => {
+    if (!w || !/^\d+$/.test(w.key)) return "no matching review";
+    const pending = await api("/api/reviews?status=pending");
+    const row = pending.data?.find(x => String(x.ReviewId) === w.key && String(x.TaskId) === String(tid));
+    const mid = row?.AnswersMid || row?.MessageId;
+    return mismatch(m, row, mid ? await api(`/api/messages/${mid}`) : null);
+  };
+  if (root.historical) {
+    const why = await verify();
+    if (why) return diverge(why);
+    if (w.kind === "questions" && m.act !== "reject") return diverge("no verified question answers");
+  }
   if (!w) { ev.diverged.push({ round: r, said: `he pressed ${m.act} on a ${m.kind} card here; the replay had no card waiting` }); return "no card to press"; }
-  if (w.kind === "questions") { const n = await answerQuestions(tid, w.key, m.edit); await sleep(600); L = await look(tid); }
+  if (w.kind === "questions" && m.act !== "reject") { const n = await answerQuestions(tid, w.key, m.edit); await sleep(600); L = await look(tid); }
   const c = (L.cards || []).find((x) => x.key === w.key) || w;
-  const edited = m.edit && m.act !== "reject" && w.kind !== "questions" ? await editCard(tid, w.key, m.edit) : null;
-  const b = m.act === "reject" ? c.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off) : c.buttons.find((x) => !NOT.test(x.id) && !x.off);
+  const edited = m.edit && m.act !== "reject" && w.kind !== "questions" ? await editCard(tid, w.key, m.edit, root.historical) : null;
+  const b = root.historical ? c.buttons.find(x => x.id === m.act && !x.off) : m.act === "reject" ? c.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off) : c.buttons.find((x) => !NOT.test(x.id) && !x.off);
+  if (root.historical) {
+    if (m.edit && edited !== true) return diverge("edit did not match");
+    const why = await verify();
+    if (why) return diverge(why);
+    if (!b || b.id !== m.act) return diverge("decision button does not match");
+  }
   if (!b) return `no ${m.act} button on card ${w.key}: ${c.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}`;
   const out = m.act === "reject" || w.kind === "questions" ? "" : await outward(c);
   // ...AND HIS PRESS WAS ON THIS KIND OF CARD (Fable's review, 2026-12-14: the recorded press's kind was never compared, so his yes on a reply
   // could approve whatever card waited here). A kind that differs from the one his press was on is dismissed as not his, never approved
   const was = m.act === "reject" || !m.kind || m.kind === "any" ? "" : await rowKind(c);
   if (was && was !== m.kind) return (await dismiss(tid, c, ev, r, `his press here was on a ${m.kind} card, not this ${was} one`)) ? `dismissed card ${w.key}: not his` : "nothing pressed";
+  if (root.historical && out !== (m.act === "reject" ? "" : m.card || "")) return diverge("different outward action");
   if (out && out !== (m.card || "")) return (await dismiss(tid, c, ev, r, `his press here was on ${m.card ? `a ${m.card}` : "another kind of"} card, not this ${out} one`)) ? `dismissed card ${w.key}: not his` : "nothing pressed";
   const before = { w: c.w, h: c.h }, at = now(), first = await press(tid, w.key, b.id);
   await sleep(1500);
@@ -405,16 +431,25 @@ async function replay(t, ev) {
     ev.shots.push(await shoot(tid, "opened"));
     if (!(await started(tid))) ev.timeouts.push({ ms: 180000, said: "no agent started on the task within 3 minutes" });
     let L = await settle(tid, ev); await save();
+    ev.historical = t.replay.from === "history";
     const cur = { tid: String(tid), e: ev }, moves = t.replay.moves || [];
     for (const [i, m] of moves.entries()) {
       const asks = L.cards?.find((c) => c.key === L.waiting?.at(-1))?.kind === "questions", hop = /^visit/.test(m.do);
       // ...he may leave a task with its card waiting: a visit dismisses nothing
-      if (L.waiting?.length && m.do !== "press" && !hop && !(asks && m.do === "say")) { const x = await pressShown(cur.tid, cur.e, L, i + 1); L = x.L; if (x.end) break; }
+      if (L.waiting?.length && m.do !== "press" && !hop && !(asks && m.do === "say")) {
+        if (ev.historical) {
+          ev.diverged.push({ round: i + 1, said: "unmatched waiting card, no historical decision here" });
+          ev.approvalMismatch = true;
+          break;
+        }
+        const x = await pressShown(cur.tid, cur.e, L, i + 1); L = x.L; if (x.end) break;
+      }
       step(`move ${i + 1}: ${m.do}`);
       if (hop) { const x = m.do === "visit" ? await visit(ev, cur, L, m.conversation, i + 1) : await visitAll(t, ev, cur, L, i + 1); L = x.L;
                  ev.rounds.push({ round: i + 1, at: now(), his: m, task: cur.tid, did: x.did }); step(`move ${i + 1}: ${x.did}`); await save(); continue; }
       const round = { round: i + 1, at: now(), his: m }, e = cur.e; e.rounds.push(round);
       round.did = await move(cur.tid, m, e, L, i + 1, ev); step(`move ${i + 1}: ${round.did}`);
+      if (ev.approvalMismatch) { await save(); break; }
       e.shots.push(await shoot(cur.tid, `move${i + 1}-${m.do}`));
       L = await settle(cur.tid, e);
       e.shots.push(await shoot(cur.tid, `move${i + 1}-end`));
@@ -424,7 +459,7 @@ async function replay(t, ev) {
       await reach(ev); await save();
     }
     if (cur.e !== ev) L = (await visit(ev, cur, L, "origin", moves.length + 1)).L;
-    if (L.waiting?.length) L = (await pressShown(tid, ev, L, moves.length + 1)).L;
+    if (!ev.historical && L.waiting?.length) L = (await pressShown(tid, ev, L, moves.length + 1)).L;
     if (L.waiting?.length) ev.diverged.push({ said: `a card still waits at the end (${L.waiting.join(", ")}): his history has no press for it` });
     ev.looks = L.cards?.map(({ text, ...c }) => ({ ...c, of_chat: L.vw ? +(c.w / L.vw).toFixed(2) : null })) || [];
     ev.vw = L.vw; ev.items = L.items; ev.conversation = await api(`/api/tasks/${tid}/conversation`);

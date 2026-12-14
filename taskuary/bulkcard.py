@@ -91,7 +91,8 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
         # could rewrite who a row not yet sent goes to, or what it says, after the press. A row that differs then is not done
         shown = {r['ReviewId']: pressed(r) for r in todo}
         # ...and HIS PRESS IS FOR THE ROWS AS HIS CARD DREW THEM (red team round 7): one changed between the draw and the press is not his
-        stale = {r['ReviewId'] for r in todo if unlike_drawn(store, r, (drawn or {}).get(str(r['ReviewId'])))}
+        stale = {r['ReviewId'] for r in todo if (drawn and str(r['ReviewId']) not in drawn)
+                 or unlike_drawn(store, r, (drawn or {}).get(str(r['ReviewId'])))}
         # ...the run is its card's row's from here (cardrow.run_set) - a card not yet in his chat is put there first, as any read would put it
         mine = tid and cardrow.run_set(store, tid, first, cardrow.RUNNING)
         if tid and not mine:

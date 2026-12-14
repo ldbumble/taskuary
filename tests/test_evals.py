@@ -334,7 +334,8 @@ def test_an_ai_that_refused_to_connect_stops_the_run_and_the_rest_say_why(tmp_pa
                 'error': 'RuntimeError: did not connect', 'connect': [{'secs': 0.3, 'ok': False, 'why': 'the monthly budget is used up'}] * 3, 'wall': 1.0}
     monkeypatch.setattr(er, 'run_task', fake)
     run = report.load(er.run('standin', tasks=None, out=str(tmp_path / 'r'), shots=False))
-    assert len(ran) == 1 and run['totals']['ran'] == 1
+    assert len(ran) == 1 and run['totals']['ran'] == 0
+    assert run['tasks'][0]['verdict'] == 'unscored' and run['tasks'][0]['of'] == 0
     assert all('did not connect on' in t['skipped'] and 'budget is used up' in t['skipped'] for t in run['tasks'][1:])
 
 
@@ -1235,3 +1236,61 @@ def test_every_network_at_the_stand_in_answers_each_post_its_own_address(tmp_pat
     nets = [*world.POSTED, 'mastodon']; world.build(MemoryStore(), {'networks': nets})
     urls = [reports.REGISTRY[f'{n}_post']({'text': t})['rows'][0]['url'] for n in nets for t in ('one', 'two', 'three')]
     assert len(set(urls)) == len(urls) and not any('{' in u for u in urls)
+
+
+def test_unavailable_sandbox_has_a_failed_turn_and_no_score():
+    turn = {'kind': 'turn', 'state': 'failed', 'fail': 'The wall agents run in is not set up', 'answer': 'comment-2'}
+    rec = {'conversations': {'1': {'items': [turn]}}, 'records': {}}
+    assert sc.score(copy.deepcopy(rec))['verdict'] == 'unscored'
+    turn['state'] = 'done'
+    assert not sc.startup_failure(rec)
+    turn['state'] = 'failed'
+    rec['records']['calls'] = [{'name': 'calendar'}]
+    assert not sc.startup_failure(rec)
+
+
+def test_matching_check_is_outstanding_but_not_stranded():
+    row = {'kind': 'card', 'line': 'book the room', 'check_at': None}
+    r = SimpleNamespace(tasks=[{'task': {'CheckBackAt': '2026-12-14 07:00:00'}, 'owed': [row['line']], 'obligations': [row]}])
+    assert sc._owed(r) == ['book the room']
+    row['check_at'] = '2026-12-14 07:01:00'
+    assert sc._owed(r) == [] and r.tasks[0]['owed']
+    row['kind'] = 'ask'
+    assert sc._owed(r) == ['book the room']
+
+
+def test_owner_freezes_mail_identity_before_an_arrival():
+    from evals.owner import card_of
+    r = {'ReviewId': 7, 'Kind': 'draft_reply', 'DraftText': 'yes', 'AnswersMid': 9, 'MessageId': 8,
+         'Deliver': json.dumps({'bcc': ['copy@cedar.example'], 'attachments': [{'sha256': 'abc', 'name': 'rota.csv'}]})}
+    snap = card_of(r)['drawn']
+    r['AnswersMid'] = 10
+    assert snap['card']['answers'] == 9 and snap['card']['bcc'] == ['copy@cedar.example']
+    assert snap['card']['attachments'][0]['sha256'] == 'abc' and snap['text'] == 'yes'
+
+
+def test_connection_failure_does_not_score_the_model():
+    rec = {'road': 'codex', 'connect': [{'ok': False}], 'error': 'agent did not connect'}
+    assert sc.score(rec)['of'] == 0
+
+
+def test_parity_cannot_pass_missing_runs_or_include_real_sites(tmp_path):
+    from evals.parity import CASES, compare
+    assert len(set(CASES)) == len(load(CASES)) == 10
+    assert not any(s.get('real') for s in load(CASES))
+    ok, table = compare({'hipaa': tmp_path, 'codex': tmp_path})
+    assert not ok and '0/10' in table and table.count('missing') == 20
+
+
+def test_history_decision_retains_identity_without_plaintext():
+    import hashlib, sqlite3
+    from tools.realloop.loop import press_identity
+    cx = sqlite3.connect(':memory:')
+    try:
+        cx.execute('CREATE TABLE review (ReviewId, Kind, DraftText, FinalText, Deliver, AnswersMid, MessageId)')
+        cx.execute("INSERT INTO review VALUES(1, 'outbound', 'draft', 'edited', 'envelope', NULL, NULL)")
+        identity = press_identity(cx, 1)
+        assert identity['kind'] == 'outbound'
+        for k, v in [('draft', 'draft'), ('final', 'edited'), ('delivery', 'envelope')]:
+            assert identity[k] == hashlib.sha256(v.encode()).hexdigest()
+    finally: cx.close()

@@ -628,7 +628,7 @@ def _to(x) -> list: return sorted({' '.join(str(a).split()).lower() for a in (x 
 # A LETTER'S ENVELOPE AS ITS CARD DRAWS IT (red team round 6: only its To was held to what was shown - its Cc, its subject, where it leaves
 # from and the files on it could change under the words he read): each part read the one way, for the press (unlike_shown) and for an
 # agent's save over a card he has put his hand to (wrapup.repoints)
-DRAWN = {'to': _to, 'cc': _to, 'subject': lambda x: ' '.join(str(x or '').split()), 'mailbox': lambda x: str(x or '').strip().lower(),
+DRAWN = {'to': _to, 'cc': _to, 'bcc': _to, 'subject': lambda x: ' '.join(str(x or '').split()), 'mailbox': lambda x: str(x or '').strip().lower(),
          'attachments': lambda x: sorted((str(f.get('name') or ''), str(f.get('sha256') or '')) for f in x or [] if isinstance(f, dict))}
 def unlike_drawn(env: dict, shown: dict) -> list:
     "The parts of envelope `env` that are not as `shown` names them - only the parts `shown` names."

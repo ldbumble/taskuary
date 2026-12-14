@@ -25,9 +25,9 @@ import { openAppLink } from "./appLinks.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
-export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, children, ...rest }) {
+export default function Artifact({ as = "div", label = null, press = null, fill = false, className = "", sx, frameRef = null, children, ...rest }) {
   return (
-    <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}>
+    <Box ref={frameRef} component={as} className={`tq-turn-frame${fill ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}>
       {label != null && <Box data-tq-artifact-label="" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{label}</Box>}
       {children}
       {press}
@@ -467,6 +467,8 @@ export const Ask = ({ f }) => {
   const at = useRef(f); at.current = f;
   const mine = useMemo(() => { const get = () => otherWords({ other: at.current.other || "" }, at.current.value);
     return { get, sub: () => () => {}, set: (w) => at.current.onChange(withWords({ other: at.current.other || "" }, typeof w === "function" ? w(get()) : w)) }; }, []);
+  // Keep one answer line in the layout from the first paint, including after settlement.
+  const slot = q.other ? { height: 48, overflow: "auto", display: "flow-root" } : {};
   return <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
       {f.label}
@@ -479,16 +481,16 @@ export const Ask = ({ f }) => {
         the one he picked marked; his own words under their choice; a question with no choices, his answer */}
     {!f.editable ? <>
       {choices.length > 0 && <Box data-tq-ask-kept="" aria-disabled="true"><Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice" disabled onPick={() => {}} /></Box>}
-      {!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-        {own ? otherWords(q, f.value) : f.value}</Typography>}
+      <Box sx={slot}>{!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {own ? otherWords(q, f.value) : f.value}</Typography>}</Box>
       {f.file && <AttachDoor on={false} />}</>
       : <>{choices.length > 0 && <>
         <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
           onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
         {/* ...IN THE ONE BOX (AgentSummary.PromptBox; the owner, 2026-12-01: "This box should match the prompt box with voice note and attachments
             allowed. It should be the same code"): paperclip, pictures and files, words, mic - the card's own press sends it, with his files */}
-        {own && f.pics && <Box sx={{ mt: 0.25, mb: 0.5 }}><PromptBox words={mine} pics={f.pics} autoFocus
-          placeholder="Write what you mean" label={`${q.other}: what you mean`} boxAttrs={{ "data-tq-ask-own": "" }} /></Box>}</>}
+        {q.other && <Box sx={slot}>{own && f.pics && <Box sx={{ mt: 0.25, mb: 0.5 }}><PromptBox words={mine} pics={f.pics} autoFocus
+          placeholder="Write what you mean" label={`${q.other}: what you mean`} boxAttrs={{ "data-tq-ask-own": "" }} /></Box>}</Box>}</>}
         {f.file && <AttachDoor on />}</>}
   </Box>;
 };

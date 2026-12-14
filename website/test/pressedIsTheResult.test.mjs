@@ -16,7 +16,7 @@ const page = () => (P_ ||= (async () => {
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
-      import ReviewDecision from "./src/ReviewDecision.jsx"; import { CARD_MEDIA } from "./src/Artifact.jsx"; import { addressLines } from "./src/ui.jsx";
+      import ReviewDecision from "./src/ReviewDecision.jsx"; import { CARD_MEDIA } from "./src/Artifact.jsx"; import { addressLines } from "./src/replyDelivery.js";
       export { CARD_MEDIA, addressLines };
       export const card = (r) => renderToStaticMarkup(<ReviewDecision review={r} onChanged={() => {}} />);` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
@@ -78,6 +78,20 @@ test("a press that failed reads Not sent in its bar, its stub stamped, its reaso
   assert.ok(said.textContent.includes("until an administrator opens it again"), "read whole");
   assert.equal(d.querySelector("[data-tq-fail-more]"), null, "never a click away");
   assert.ok([...bar.querySelectorAll("[data-tq-press]")].every((b) => /MuiButton-text/.test(b.className)), "the way past it quiet - never a lit row of buttons again");
+});
+
+test("pending and sent cards keep each full display name with its own address", async () => {
+  const k = await page(), long = "Long".repeat(40);
+  const to = ["erin@northwind.example", '"Colton, Ray, Jr." <ray@northwind.example>', "gail@northwind.example", long + " <p@northwind.example>"];
+  for (const state of [reply(), STATES.sent]) {
+    const d = doc(k.card({ ...state, FromName: "Blake @ East, Erin at Northwind", Deliver: env({ to, cc: [to[1], to[2]], bcc: [to[1]] }) }));
+    assert.deepEqual([...d.querySelectorAll("[data-tq-cc-row] .tq-tk-addr")].map(a => a.firstChild.textContent), ["ray@", "ray@"]);
+    const people = [...d.querySelectorAll("[data-tq-to-line] [data-tq-person-line]")];
+    assert.deepEqual(people.map(p => [...p.querySelectorAll("span")].map(s => s.textContent)), [
+      ["Blake @ East, Erin at Northwind", to[0]], ["Colton, Ray, Jr.", "ray@northwind.example"],
+      [to[2]], [long, "p@northwind.example"],
+    ]);
+  }
 });
 
 test("To, Cc and Bcc list one address a line", async () => {

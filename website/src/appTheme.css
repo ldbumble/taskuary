@@ -20,7 +20,7 @@ html[data-theme="dark"] ::selection { background: #526779; color: #eeeae3; }
    numbers these are (test/chatLayout.test.mjs, hashed in tests/contract/LOCK). Global, so it holds on every surface a card is drawn on.
    70% OF THE CHAT, not of the box a card happens to sit in (cqw: the chat is the size container, generalWorkspace.css .tq-aui-viewport): a
    card shrank 628 -> 608 px when its turn ended and the box around it changed (the HIPAA walk, 2026-12-06, 16 of 24 tasks) */
-:root { --tq-turn-item: min(100%, max(min(100%, 420px), 70cqw)); --tq-bubble-w: 75%; --tq-frame-bg: #fff; --tq-frame-shadow: 0 1px 3px rgb(38 37 33 / .08), 0 1px 2px -1px rgb(38 37 33 / .08); }
+:root { --tq-turn-item: min(100%, max(min(100%, 420px), 70cqw)); --tq-bubble-w: 70%; --tq-frame-bg: #fff; --tq-frame-shadow: 0 1px 3px rgb(38 37 33 / .08), 0 1px 2px -1px rgb(38 37 33 / .08); }
 /* ...AND NO VIEW TAKES THE ROOM ITS CARD NEEDS (viewSpec.css, the owner 2026-11-23): a chart's body, a card's picture or dashboard is held to two
    fifths of the chat, 150-300px, and scrolls or fits inside itself - at 1024x700 a post's chart pushed its words off the screen beside its Post
    (the screen walk, 2026-12-02) */
@@ -61,7 +61,8 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 [data-tq-fit=stack][data-tq-fit] td[data-tq-rank]::after { content: ". "; }
 [data-tq-fit=stack][data-tq-fit] td[data-tq-rank] + td + td { margin-top: 2px; }
 /* ...but a dashboard, which is looked at: the chat's whole width (the owner, 2026-11-23: "Dashboards should take up most of the screen") */
-.tq-turn-frame.tq-turn-wide.tq-turn-wide { max-width: 100%; width: 100%; }
+.tq-turn-frame.tq-turn-wide { width: 100%; }
+.tq-turn-frame.tq-turn-wide.tq-dash-canvas { max-width: 100%; }
 .tq-turn-frame { box-sizing: border-box; margin: 8px 0; background: var(--tq-frame-bg);
   border: 1px solid var(--tq-border, #e4e0d9); border-radius: 12px; box-shadow: var(--tq-frame-shadow); overflow: clip;   /* ...clip, never hidden: a card's head sticks to the chat's top (Artifact), which a scroll box of the frame's own would stop */ color: var(--tq-text, #262521); }
 /* A CARD'S HEAD STAYS IN VIEW WHILE ANY OF THE CARD IS (the owner, 2026-12-03; walk 30: Post at the foot of a long pane, its tab row above the view,

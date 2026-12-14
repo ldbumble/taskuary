@@ -1682,8 +1682,10 @@ def raise_card(store, tid: int, rid, rids=None, held: bool = False, filed: bool 
     from . import cardqueue, cardrow
     tid, rid, k = int(tid), int(rid), (id(store), int(tid))
     with _SOON_LOCK:
-        if k in _FILING and not filed:        # ...one call filing its card of many: put once filed whole - by that call's own filing (`filed`)
-            if held: _RAISED.setdefault((*k, threading.get_ident()), []).append(rid)
+        # ...one call filing its card of many: put once filed whole - by that call's own filing (`filed`). A held call raising beside ANOTHER
+        # thread's filing has no filing of its own to put it: written now (Codex's review, 2026-12-13: kept for a filing that never came)
+        if k in _FILING and not filed and (not held or (me := (*k, threading.get_ident())) in _DEPTH):
+            if held: _RAISED.setdefault(me, []).append(rid)
             return False
     with store.lock:
         if cardrow.row(store, tid, rid): return False
@@ -1812,15 +1814,20 @@ class filing:
         with _SOON_LOCK:
             if (n := _FILING.pop(self.k) - 1): _FILING[self.k] = n
             if (d := _DEPTH.pop(me := (*self.k, threading.get_ident())) - 1): _DEPTH[me] = d
-            raised = [] if d else _RAISED.pop(me, [])
+            raised = [] if d else list(_RAISED.get(me, []))
             whole = 0 if n else _FILED.pop(self.k, 0)
         # ...what its call raised is one card, its row written here, by that call, before it waits at it (raise_card): the rows of its first's Batch
-        if raised:
-            with self.store.lock:
-                b = {r['ReviewId']: r.get('Batch') for r in self.store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(raised))})", raised)}
-            raise_card(self.store, self.k[1], raised[0], one := [r for r in raised if r == raised[0] or b.get(raised[0]) and b.get(r) == b[raised[0]]], held=True, filed=True)
-            for r in raised:
-                if r not in one: raise_card(self.store, self.k[1], r, held=True, filed=True)        # ...and what else it raised, kept behind it
+        # - and it is still raising until they are (Codex's review, 2026-12-13: taken off first, a press between saw nothing raising, none waiting)
+        try:
+            if raised:
+                with self.store.lock:
+                    b = {r['ReviewId']: r.get('Batch') for r in self.store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(raised))})", raised)}
+                raise_card(self.store, self.k[1], raised[0], one := [r for r in raised if r == raised[0] or b.get(raised[0]) and b.get(r) == b[raised[0]]], held=True, filed=True)
+                for r in raised:
+                    if r not in one: raise_card(self.store, self.k[1], r, held=True, filed=True)        # ...and what else it raised, kept behind it
+        finally:
+            if raised:
+                with _SOON_LOCK: _RAISED.pop(me, None)
         if not n: advance_soon(self.store, self.k[1], whole=whole)
 _RAISED: dict = {}        # (store id, task, thread) -> the reviews a call that waits at its card raised while it filed (raise_card)
 _DEPTH: dict = {}         # (store id, task, thread) -> how deep that thread's own filings go: its raises are written as the last one ends

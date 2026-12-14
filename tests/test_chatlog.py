@@ -2355,3 +2355,48 @@ def test_a_press_on_a_card_still_being_raised_waits_for_it_and_is_its_calls_answ
     assert held.get('Held') == cardrow.WAITS, 'its card stood with its call held at it before the press ran'
     assert got.get('ok') and s.get_review(rid)['Status'] == 'approved', got
     assert not [c for c in woke.call_args_list if c.kwargs.get('start')], 'his press was the held call\'s answer: no turn was started for it'
+
+
+def test_a_card_is_still_raising_until_its_row_and_its_waiter_are_written():
+    """Codex's review, 2026-12-13: a filing's end took its call's card off the raising list BEFORE writing its row and its Held mark - a press
+    in that beat saw nothing raising and nothing waiting, ran the act and woke the agent. Seen from another thread, the card is raising until
+    its row stands held."""
+    import threading
+    from taskuary import cardrow, presswait
+    from unittest import mock
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    seen, real = [], chatlog.raise_card
+    def look(store, t, rid, *a, **k):                       # ...the beat before the row is written, looked at as a press on its own thread would
+        if k.get('filed'):
+            th = threading.Thread(target=lambda: seen.append(chatlog.raising(store, t, rid) or presswait.holding(rid, at=(store, t)))); th.start(); th.join(5)
+        return real(store, t, rid, *a, **k)
+    tok = presswait.RAISED.set([])
+    try:
+        with mock.patch.object(chatlog, 'raise_card', look), chatlog.filing(s, tid):
+            rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent',
+                                'DraftText': json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'})})
+    finally: presswait.RAISED.reset(tok)
+    assert seen and all(seen), 'a press in that beat finds the card raising or its call held at it'
+    assert (cardrow.row(s, tid, rid) or {}).get('Held') == cardrow.WAITS
+
+
+def test_a_card_raised_beside_another_threads_filing_is_written_at_once():
+    """Codex's review, 2026-12-13: a held card raised on a thread that was not filing, while another thread filed on the same task, was kept
+    for a filing of its own thread that never came - raising for good, its card never drawn."""
+    import threading
+    from taskuary import cardrow, presswait
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    out, inside, done = {}, threading.Event(), threading.Event()
+    def other():
+        with chatlog.filing(s, tid): inside.set(); done.wait(5)
+    t = threading.Thread(target=other); t.start(); inside.wait(5)
+    try:
+        tok = presswait.RAISED.set([])
+        try: out['rid'] = rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent',
+                                              'DraftText': json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'})})
+        finally: presswait.RAISED.reset(tok)
+    finally: done.set(); t.join(5)
+    assert not chatlog.raising(s, tid, rid) and not any(rid in v for v in chatlog._RAISED.values()), 'nothing is left raising'
+    assert (cardrow.row(s, tid, rid) or {}).get('Held') == cardrow.WAITS, 'its card stands, its call held at it'

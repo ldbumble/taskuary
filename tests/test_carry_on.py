@@ -723,6 +723,8 @@ class GoalTests(unittest.TestCase):
             self.assertEqual(general.on_goal(s, tid, told), told, 'said once, however many doors a turn passes')
             system, late, user = general.prompt_parts(s, tid)
             self.assertEqual(' '.join([system, *late, user]).count('tour.mp4'), 1)
+            # ...and never in what a session freezes for its later turns: frozen, it said a removed file, and a new one twice (Codex, 2026-12-13)
+            self.assertNotIn('tour.mp4', ' '.join([system, *late]))
 
     def test_his_long_line_reaches_the_turn_whole(self):
         "His line of 12,345 characters was cut at 8,000 with no word of where the rest was; its event says it whole, so this road does too."

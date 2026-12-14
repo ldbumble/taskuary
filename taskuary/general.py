@@ -2005,7 +2005,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     from .workstreams import of_task as _ws_of           # ...JOB.md as this task's workstream reads it (2026-11-01)
     owner_bg = '' if outsider else _brief.background(store, workstream=_ws_of(store, tid) or None, drop=_brief.GENERAL_HAS)
     known = '' if outsider else learned_block(store, tid)
-    late = [known, '' if outsider else voice_block(store, tid), today_line(), people_line(store, tid), '' if outsider else made_line(tid)]
+    late = [known, '' if outsider else voice_block(store, tid), today_line(), people_line(store, tid)]
     who = 'the Taskuary general-work assistant' if dock else "the owner's assistant on this task in Taskuary"
     system = ((f'{owner_bg}\n\n' if owner_bg else '') + f'You are {who}. {selfclose.guidance(store)}\n{FENCE_LINE}'
               + ('' if outsider else f' {selfclose.SECRET_LINE}')
@@ -2202,7 +2202,10 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     if len(src) > room:
         cut = f'[older source material trimmed - its first {len(src) - room + 300:,} characters; {READ_WHOLE}]\n\n'
         src = (cut + src[-(room - 300):]) if room > 700 else ''
-    return system, late, head + (f"SOURCE MATERIAL\n{src}\n\n" if src else '') + conv
+    # ...what the task has made, in this turn's own words, never the frozen context a later turn carries (Codex's review, 2026-12-13: frozen,
+    # it said a removed file and a new one twice - each later turn is told it afresh, on_goal)
+    made = '' if outsider else made_line(tid)
+    return system, late, head + (f"{made}\n\n" if made else '') + (f"SOURCE MATERIAL\n{src}\n\n" if src else '') + conv
 
 
 def _ctx_came(store, tid: int) -> str:

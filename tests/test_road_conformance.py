@@ -499,9 +499,13 @@ def lifecycle(w: World):
     assert until(lambda: len(w.cards()) == 2 and w.cards()[1]['Status'] == 'pending', 20), f'{w.road}: no question card: {w.cards()}'
     asked = w.cards()[1]
     assert until(lambda: w.calls('ask_owner'), 20) and 'his next message' in w.calls('ask_owner')[0]['answer'], w.calls('ask_owner')
-    # ...its last words: the turn ends, once, the question waiting on him - its words kept under the card, never drawn below it (rule 10)
+    # ...its last words: the turn ends, once, the question waiting on him - its words drawn as they came, the question its last word under them
+    # (locked rule 4; the owner, 2026-12-14: words kept under the card were drawn once he answered, over his own line)
     assert until(lambda: _rows(w.s, w.tid)[-1:] == ['done'] and not w.page()['working'], 30), f'{w.road}: the turn never ended: {_rows(w.s, w.tid)} {w.events()}'
-    assert len(w.events('turn')) == 1 and w.s.get_review(asked['ReviewId'])['Status'] == 'pending' and not w.said(FIRST)
+    assert len(w.events('turn')) == 1 and w.s.get_review(asked['ReviewId'])['Status'] == 'pending' and w.said(FIRST) == 1
+    turn = [t for t in w.page()['items'] if t.get('kind') == 'turn'][-1]
+    q = [c for c in turn.get('cards') or [] if c.get('review') == asked['ReviewId']]
+    assert q and q[0].get('after') == turn['steps'][-1]['id'], f"{w.road}: the question is not its turn's last word: {json.dumps(turn, default=str)[:1500]}"
     # ...his answer starts the next turn, once
     w.press(asked['ReviewId'], shown=json.loads(asked['DraftText']), fields={'answers': ['Thursday']})
     assert until(lambda: len(w.events('turn')) == 2 and w.said(HEARD) and not w.page()['working'], 40), f'{w.road}: his answer started no turn: {w.events()}'

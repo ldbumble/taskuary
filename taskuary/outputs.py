@@ -50,8 +50,11 @@ def can_sheet() -> bool:
 
 
 def _base_ok(base: Path) -> bool:
-    "The folder itself is ours too: a scratch/outputs that is a link to somewhere else serves nothing."
-    return not any(q.is_symlink() for q in (base.parent, base)) and base.resolve().is_relative_to((config.home() / 'scratch').resolve())
+    """The folder itself is ours too: a scratch/outputs that is a link to somewhere else serves nothing. Once per page read (readonce): a
+    move's read of its task asked it for every file of every turn, a tenth of each Next on a long task (2026-12-14)."""
+    from .readonce import kept
+    return kept(('base_ok', str(base)), lambda: not any(q.is_symlink() for q in (base.parent, base))
+                and base.resolve().is_relative_to((config.home() / 'scratch').resolve()))
 
 
 _DRIVE = re.compile(r'^[A-Za-z]:|^[\\/]{2}')

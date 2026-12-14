@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { canGoBack, navBack, navTarget, onBackTo, recordPlace } from "../src/appLinks.js";
+import { canGoBack, navBack, navTarget, recordPlace } from "../src/appLinks.js";
 import { walkPlace } from "../src/funnelPile.js";
 import { tableOf } from "../src/tableState.js";
 
@@ -72,15 +72,49 @@ test("an item opened from Search is a page: its Back says where it goes and retu
 
 test("Settings over the second row goes back to it, and Back there steps up the list, never back to Settings", () => {
   globalThis.window = browser();
-  const opened = []; const off = onBackTo((h) => opened.push(h));
   recordPlace("#task=1", "push"); recordPlace("#task=2", "push");
   recordPlace("#settings=config", "push");                                              // Settings opened from the second row
   const page = navTarget(onRow("task:2", rail("task:2", "task:1"), "settings"));
   assert.deepEqual([page.kind, page.to, page.label], ["page", "place", "Back to TQ-0002"]);
-  navBack(); assert.equal(window.location.hash, "#task=2"); assert.deepEqual(opened, ["#task=2"]);
+  navBack(); assert.equal(window.location.hash, "#task=2");
   const row = navTarget(onRow("task:2", rail("task:2", "task:1")));                    // ...landed on the row by the page's Back
   assert.deepEqual([row.to, row.key, row.label], ["above", "task:1", ""], "the row above, not the page he came from");
-  off(); delete globalThis.window;
+  delete globalThis.window;
+});
+
+// BACK IS THE BROWSER'S ONE STEP (the owner, 2026-12-14: "clicking back is screwy"): the bar's Back also pulled the place behind by a road of its
+// own - a walk move written for a task already under the page, which the window's own Back never wrote. Now a Back is one step of history and
+// nothing else, whichever button: the page it lands on is opened by the address's one listener (onPlace)
+test("every Back is one step of history and nothing else", () => {
+  globalThis.window = browser();
+  const did = [], h = window.history, wrap = (k) => { const f = h[k]; h[k] = (...a) => { did.push(k); return f.apply(h, a); }; };
+  ["back", "pushState", "replaceState"].forEach(wrap);
+  recordPlace("#task=4", "push"); recordPlace("#skill=quarter-review", "push"); did.length = 0;
+  navBack();
+  assert.deepEqual(did, ["back"]); assert.equal(window.location.hash, "#task=4");
+  delete globalThis.window;
+});
+
+// THE ENTRY THE PAGE LOADED ON IS STEP 0 (the skill link's Back, 2026-12-14): unmarked, the step back onto it was counted one past the page he
+// left - the task came back as step 2 with the skill page "behind" it, so a page's Back named the page he had just come back from
+test("Back onto the entry the page loaded on lands on step 0, with nothing behind it", async () => {
+  const listeners = {}, list = [{ state: null, hash: "#task=37" }]; let at = 0;
+  const fire = (t) => (listeners[t] || []).forEach((f) => f({ type: t }));
+  globalThis.window = {
+    location: { pathname: "/", search: "", get hash() { return list[at].hash; }, set hash(v) { list.splice(at + 1); list.push({ state: null, hash: `#${v}` }); at += 1; fire("hashchange"); },
+      get href() { return `http://app.test/${list[at].hash}`; } },
+    history: { get state() { return list[at].state; }, pushState(s, _t, u) { list.splice(at + 1); list.push({ state: s, hash: u.slice(u.indexOf("#")) }); at += 1; },
+      replaceState(s, _t, u) { list[at] = { state: s, hash: u.slice(u.indexOf("#")) || "" }; }, back() { if (at > 0) { at -= 1; fire("popstate"); fire("hashchange"); } } },
+    addEventListener: (t, f) => { (listeners[t] ||= []).push(f); }, dispatchEvent() {},
+  };
+  const { openAppLink, canGoBack: can, navBack: back } = await import(`../src/appLinks.js?load=${Date.now()}`);
+  assert.equal(window.history.state.tqDepth, 0);
+  openAppLink("#skill=quarter-review");                                                 // his skill's name on a step row
+  assert.equal(window.location.hash, "#skill=quarter-review"); assert.equal(can(), true);
+  back();
+  assert.equal(window.location.hash, "#task=37");
+  assert.equal(window.history.state.tqDepth, 0); assert.equal(can(), false, "nothing of ours behind the page it loaded on");
+  delete globalThis.window;
 });
 
 test("a page with nothing of ours behind it greys its Back; the walk's end goes to the last row it walked", () => {

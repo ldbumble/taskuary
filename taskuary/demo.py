@@ -1917,17 +1917,34 @@ BK_SAID = (('Read the till exports, the wholesale invoices and the ledger for Se
            ('', 'The butter rise is the one to act on first: it lands before the holiday orders are collected.'))
 
 
+BK_SKILL = 'quarter-review'
+BK_SKILL_MD = ('---\nname: quarter-review\ndescription: How the shop\'s quarter is read - sales against last year, costs, and what to watch next.\n---\n'
+               'Set each month against the same weeks last year. Name the one cost to act on first, and what to watch for the next quarter.\n\n'
+               + ''.join(f'## {t}\n\n{b}\n\n' for t, b in (
+                   ('Sources', 'The till export for the counter, the wholesale invoices for the standing orders, the ledger for costs.'),
+                   ('Revenue', 'Each week against the same week last year; a one-off order is named, never folded into the trend.'),
+                   ('Costs', 'Ingredients by supplier, then labour by shift; a price rise is dated from the invoice it first shows on.'),
+                   ('Margin', 'Per product, smallest first; a product both small and thin is the one to look at.'),
+                   ('Peaks', 'The busiest hour of each weekday, from the till log; a queue over six minutes is a shift short.'),
+                   ('Standing orders', 'Each customer, its renewal date, and what it adds after the holidays.'),
+                   ('What to watch', 'At most four lines: what, when, the level that means act, and what to do then.'),
+                   ('How to show it', 'Three numbers first, then one chart of the weeks, then the table of what to watch.'))) * 4)
+
+
 def seed_bakery(store, f) -> int:
     """The bakery chat: three of the owner's questions and the agent's turns, each a said line, its views and its last words, written by the roads a
     live turn takes (his line filed, the turn at work, its steps, `show`'s checked answer, its answer filed). Made just before the tour, which stays the last task."""
-    from . import chatlog, general, turnend, viewspec
+    from . import chatlog, general, skills, turnend, viewspec
     import uuid
+    skills.write(BK_SKILL, BK_SKILL_MD)
     tid = f.task(title=BAKERY, status='in_progress', kind='general', source='own', Assignee='agent:general',
                  Summary='How the bakery did from September to November, where its money comes from and goes, and what to watch next.')
     sid = uuid.uuid4().hex[:12]
     for i, (ask, views, (first, last)) in enumerate(zip(BK_ASKS, bakery_views(), BK_SAID)):
         store.add_comment(tid, 'owner', general.USER_TYPE, ask)
         turnend.begin(store, tid, f't:{sid}:{i}', {'started': time.time(), 'sid': sid}, state='working', src=f'sid:{sid}')
+        # ...his skill read on the first turn's row, its name a link to it (Reports -> Skills) and Back from there to this chat
+        if not i: chatlog.step(store, tid, sid, 'skill0', {'k': 'tool', 'name': 'mcp__taskuary__skills', 'args': {'skill': BK_SKILL}, 'status': 'completed'}, state='completed')
         if first: chatlog.step(store, tid, sid, f'said{i}', {'k': 'said', 'text': first}, state='completed')
         for v in views: chatlog.shown(store, tid, viewspec.shown(v))
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, last)

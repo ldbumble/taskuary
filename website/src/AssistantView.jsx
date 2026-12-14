@@ -86,7 +86,7 @@ import { actReceipt, lineId, lineKeys, mergeDurableTurns, nextBadge, pickLine, p
 import { lightOf, litAfter, litOn, litPick, litPull } from "./assistantLight.js";
 import * as pageView from "./pageView.js";
 import DigestText from "./DigestText.jsx";
-import { firstAppLink, linkName, navBack, navTarget, onBackTo, onStep, openAppLink, recordPlace } from "./appLinks.js";
+import { firstAppLink, linkName, navBack, navTarget, onStep, openAppLink, recordPlace } from "./appLinks.js";
 import { goStraight } from "./SetupWithAi.jsx";
 import { BOARD, hashFor, keepsPlace, opensTask } from "./canvasLinks.js";
 import { canSend, cannotStart, useCapabilities } from "./capabilities.js";
@@ -3194,9 +3194,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (coming) coming.then((d) => { if ((read = readRow(tidOf, d))) row = read; go(); }); else go();
   };
   pullRef.current = pull;
-  // ...AND BACK OPENS BY THE SAME ROAD, BEFORE ITS ADDRESS IS WRITTEN (appLinks.navBack): the task behind is pulled as a rail press pulls it,
-  // and the browser's step back then finds it on the table (the owner, 2026-11-20: every button opens the same)
-  useEffect(() => (active ? onBackTo((h) => { const m = /^#task=(\d+)$/.exec(h || ""); if (m) { prefetchTask(api, m[1]); byUrl.current = true; navHow.current = "replace"; pullRef.current?.(`task:${m[1]}`); } }) : undefined), [active]);
 
   // A MESSAGE ASKED FOR BY ID - a card's "<name>'s message ↗", an idea's "Based on", a #msg= link - is put on the table as ITS card, the
   // one the walk shows for it (funnel.item_for_key answers msg:N for any message, through its task's row when it has one). It opened a

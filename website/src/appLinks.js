@@ -94,8 +94,7 @@ export const openAppLink = (h) => {
   if (s) { window.dispatchEvent(new CustomEvent(OPEN_SEARCH, { detail: { q: s[1] ? decodeURIComponent(s[1]) : "" } })); return; }
   // ...the same link again is cleared without a step of its own (it was a hash of its own, a bare "#" for Back to land on)
   if (window.location.hash.replace(/^#/, "") === want) window.history.replaceState(window.history.state, "", here(""));
-  // ...ONE ROAD FOR EVERY MOVE (the owner, 2026-11-20): a link opens first, as Back does (onBackTo), and its address is written after
-  if (backTo && /^task=\d+$/.test(want)) { try { backTo(`#${want}`); } catch { /* the address's own road still opens it */ } }
+  // ...and what it names opens by the address alone (onPlace), as Back does: ONE ROAD FOR EVERY MOVE (the owner, 2026-11-20)
   const d = depth();
   window.location.hash = want;
   window.history.replaceState({ ...window.history.state, tqDepth: d + 1 }, "", window.location.href);   // a step of ours: Back may take it
@@ -107,18 +106,13 @@ export const openAppLink = (h) => {
 // one, so it never walks out of the app - a page opened cold from a link has nothing of ours behind it
 const depth = () => (typeof window === "undefined" ? 0 : Number(window.history.state?.tqDepth) || 0);
 export const canGoBack = () => depth() > 0;
-// THE PLACES BEHIND: each step of ours keeps the place it holds, so Back opens the place behind it by the open road a rail press takes
-// (onBackTo) in the same moment, and the browser's step back only writes the address after it - which then finds the table already there
-// (the owner, 2026-11-20: every button opens the same)
+// THE PLACES BEHIND: each step of ours keeps the place it holds - what a page's Back says it returns to (navTarget)
+// ...AND BACK IS ONE ROAD, THE BROWSER'S OWN STEP (the owner, 2026-12-14: "clicking back is screwy"): the bar's Back and Alt+Left also opened the
+// place behind by a second road (a walk move pulled ahead of the address), so they wrote a walk move the window's own Back never did, for a
+// task already under the page - and each road drew it its own way. Every Back, Forward and link now moves the address alone, and the one
+// listener (onPlace) opens what it names
 const PLACES = [];
-let backTo = null;
-export const onBackTo = (fn) => { backTo = fn; return () => { if (backTo === fn) backTo = null; }; };
-export const navBack = () => {
-  if (!canGoBack()) return;
-  const to = PLACES[depth() - 1];
-  if (to != null && backTo) { try { backTo(to); } catch { /* the address's own road still opens it */ } }
-  window.history.back();
-};
+export const navBack = () => { if (canGoBack()) window.history.back(); };
 // a place by name, as the Back that returns to it says it: "TQ-0012" for a task, the page's own name (words.json places) for a page
 export const placeLabel = (h) => {
   const at = placeOf(h || ""), t = /^#task=(\d+)$/.exec(at);
@@ -140,8 +134,13 @@ export const navTarget = ({ row = false, above = null, history = canGoBack(), fr
 // ...AND A STEP THE ADDRESS MADE ITSELF IS OURS TOO (reproduced on a scratch app, 2026-11-19): a link or a typed address (location.hash = ...)
 // makes an entry with no count, and Back onto it read "nothing behind": the corner arrow went and the bar's Back greyed with places still
 // behind. Each such entry is counted the moment it is made, one past the entry it was made from
+// ...and the entry the page loaded on is counted too, as the first: unmarked, Back onto it was taken for a new step one past the place it
+// came from (the skill page's Back, 2026-12-14: landed on the task as step 2 of 2, so a page's Back named the page he had just left)
 let lastDepth = 0;
-if (typeof window !== "undefined") PLACES[Number(window.history.state?.tqDepth) || 0] = window.location.hash || "";
+if (typeof window !== "undefined") {
+  if (window.history.state?.tqDepth == null) window.history.replaceState({ ...window.history.state, tqDepth: 0 }, "", window.location.href);
+  PLACES[depth()] = window.location.hash || ""; lastDepth = depth();
+}
 if (typeof window !== "undefined") {
   const stamp = () => { const d = window.history.state?.tqDepth;
     if (d == null) window.history.replaceState({ ...window.history.state, tqDepth: lastDepth + 1 }, "", window.location.href);

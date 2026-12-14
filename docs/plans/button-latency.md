@@ -211,6 +211,10 @@ running on the same four cores.
     looked five times larger.
   - The fix is making the keyed build and the presentation incremental per moved row, as `_patched` already is for the cards. That is a
     larger change than this round.
+- **The rail redraws every row on every press** (`AssistantView`'s band map draws each row inline). In the profile of a Next on the demo's
+  ~30 rows, that map was 10-14 ms of dev-build render time. On a 350-row rail it would be most of the result's frames. Drawing each row as
+  a memoized component, redrawn only when its own facts change, is the next step for the browser. It touches every row on the main
+  screen, so it wants a recorded walk before and after (`website/browser/recorder.mjs`) and was not rushed into this round.
 - **A press's own read of the rail updates the shared cache for everyone's writes** (`store._rail_read`). A lookup during an agent's run
   re-projects the agent's task too, which is why Remind me's statements swing.
 - **The held action bar after Next and Back** stays greyed until the new item's read lands (‡ above). This is by ruling. Making those

@@ -210,7 +210,7 @@ const EditRow = ({ p }) => { const chat = React.useContext(ChatCtx), [got, setGo
   const fetch = useCallback(() => { if (p.cut && p.more && !got) turnMore(p.more).then((o) => setGot(editHunks(o.edits?.[p.id]))).catch(() => {}); }, [p.cut, p.more, p.id, got]);
   useEffect(() => (box.current?.open ? whenSeen(box.current, fetch) : undefined), [fetch]);
   return (
-  <details ref={box} className="tq-aui-step tq-aui-step-edit tq-cc-edit" data-tq-edit={baseName(p.file)} onToggle={(e) => e.currentTarget.open && fetch()}
+  <details ref={box} className="tq-aui-step tq-aui-step-edit tq-cc-edit" data-tq-edit={baseName(p.file)} onToggle={(e) => e.currentTarget.open && whenSeen(e.currentTarget, fetch)}
     {...(opens ? { open: true, "data-tq-wrote": "" } : {})}>
     <summary><WriteIcon aria-hidden className="tq-aui-step-icon" /><span>{p.summary}</span></summary>
     <div className="tq-cc-diff">{hunks.length ? hunks.map((h, i) => <Hunk key={i} h={h} path={p.file} />)

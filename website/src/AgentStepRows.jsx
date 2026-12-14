@@ -59,7 +59,7 @@ export const turnMore = (more) => {
 };
 const outputsOf = (more) => turnMore(more).then((o) => o.steps);
 // ...AND ONLY ONCE IT IS ON SCREEN (the owner, 2026-12-14: "Takes 10 seconds after clicking next"): a chat of fifteen turns asked every open row's
-// outputs as it drew, and the task's own read queued in the browser behind them
+// outputs as it drew, and the task's own read queued in the browser behind them - its toggle too: a <details> drawn open fires one as it mounts
 export const whenSeen = (el, f) => {
   if (!el || typeof IntersectionObserver === "undefined") { f(); return () => {}; }
   const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); f(); } }, { rootMargin: "200px" });
@@ -100,7 +100,7 @@ export const StepRow = ({ step }) => {
   // all its life, so nothing opens or shuts by itself and a row he opened stays open as it finishes
   const body = step.tail ? [step.raw, `→ ${step.tail}`].filter(Boolean).join("\n") : detail;
   return body
-    ? <details className={cls} ref={box} onToggle={(e) => e.currentTarget.open && fetch()} {...(step.more ? { "data-tq-step-more": "" } : {})}><summary>{head}</summary>
+    ? <details className={cls} ref={box} onToggle={(e) => e.currentTarget.open && whenSeen(e.currentTarget, fetch)} {...(step.more ? { "data-tq-step-more": "" } : {})}><summary>{head}</summary>
       {failed && <div className="tq-aui-step-why" data-tq-step-why="">{step.why || whyFailed(detail, step.own)}{step.status === "recovered" ? " It tried again another way, and that worked." : ""}</div>}
       {failed ? <details className="tq-aui-step-raw"><summary>Raw output</summary><pre>{body}</pre></details>
         : <pre {...(step.tail ? { "data-tq-step-tail": "" } : {})}>{body}</pre>}</details>

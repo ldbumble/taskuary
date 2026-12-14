@@ -103,9 +103,8 @@ def _answers(store, m: dict, ref: str = None) -> list:
     to, at, cid, src = _addrs(m), _ts(m.get('SentAt')) or _now(), m.get('ConversationId'), _source(store, m)
     def fit(r): return r['Since'] <= at and (not to or r['Who'] in to)
     if src and (named := store._rows("SELECT * FROM owed WHERE OpenedBy='ask' AND Mid=?", (int(src),))): return [r for r in named if not r['ClosedAt'] and fit(r)]
-    # Only a room message can establish contact without any addressed recipient.
-    from .routing import CHAT_CHANNELS
-    if not to and m.get('Channel') not in CHAT_CHANNELS: return []
+    # ...a reply of his with no recipients kept (one read back inside its thread's chain) answers on that thread as any does: its thread is its
+    # addressee - holding it to none left every such answer standing as owed
     by = {}
     for r in store._rows(f"SELECT o.*, {_LIVE} Task FROM owed o WHERE OpenedBy='ask' AND Thread=? AND (ClosedAt IS NULL OR ClosedBy=?)", (cid, ref)) if cid else []:
         if m.get('TaskId') and r['Task'] and m['TaskId'] != r['Task']: continue

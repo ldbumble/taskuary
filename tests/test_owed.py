@@ -284,18 +284,6 @@ def test_two_different_promises_to_one_person_on_one_day_are_two():
     assert sorted((r['OpenedBy'], r['What']) for r in owed.rows(s, kind=('promise', 'card'))) == [('card', 'confirm the deploy'), ('promise', 'send the invoice copy')]
 
 
-def test_addressless_answer_uses_the_shared_chat_registry(monkeypatch):
-    from taskuary import routing
-    s = _store()
-    tid = _task(s)
-    _ask(s, tid, ERIN, 'Erin', 'Confirm the seat count', 24, channel='teams')
-    m = dict(Channel='fixture_chat', TaskId=tid, ConversationId='rota', SentAt=_ago(hours=1))
-    assert not owed._answers(s, m)
-    monkeypatch.setattr(routing, 'CHAT_CHANNELS', routing.CHAT_CHANNELS | {'fixture_chat'})
-    assert len(owed._answers(s, m)) == 1
-    assert not owed._answers(s, dict(m, Channel='email'))
-
-
 # ── a promise due the same day ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_a_promise_due_today_made_after_the_mornings_check_still_gets_its_check_back():
     """Fable's review, 2026-12-14: an agent promised Ray it would book the room "today"; made after 07:00, its day read as gone, the check-back

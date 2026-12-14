@@ -1034,7 +1034,7 @@ def held(store, tid, out, raised: list, s):
     if said is not None and (many := bulkcard.answer(store, cand)): return _j(many)
     return came(store, cand, said)
 class FailedPress(str):
-    """Execution failed after approval. Preserve the shared card body and signal failure on the wire."""
+    """Execution failed after approval: the shared card body, marked so its task records the failure (_failed)."""
 
 
 def _after_failure(r, ref):
@@ -2555,7 +2555,7 @@ def reply(name: str, go, args: dict = None) -> tuple:
         return answer(not_done=f'{name} reached nothing: {len(caught)} request(s) it made were held in this captured run and never sent - {where}; '
                                'what came back was a stand-in, not the answer', next='go on with what does not hang on it - it reaches its service outside a captured run'), True
     if err is not None: return failed(name, err, args), True
-    if isinstance(out, FailedPress): return out, True
+    # ...a card's press that failed is answered as every card is - not done, why, the way on - never a tool error (tests/contract: its call holds)
     if (said := answered(out)) is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures = out.pictures
     return said, False
 def answered(out) -> str:

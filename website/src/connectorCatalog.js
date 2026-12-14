@@ -174,3 +174,19 @@ export const repliesOn = (type, cfg = {}) => (cfg.replies == null ? !!repliesOf(
 // THE CONNECTIONS PAGE'S ONE LINE: how many are connected, and how many cards the catalogue holds - it read "1 more in the catalogue"
 // over twenty sections of them, counting only the cards not built yet
 export const browseSummary = (connected, cards) => `${connected} connected · ${cards.length} in the catalogue`;
+
+// A CARD FOR ANOTHER PLACE OF A KIND HE HAS (outbound.connect_fix's `add`: an agent needed a server or database no card of his points at - the
+// owner, 2026-12-14: "probably new card i assume"): where it points is every field but how it signs in, as the server reads it (docsync.WHO)
+const WHO = ["username", "user_id", "sender_id", "auth"];
+const said = (v) => String(v ?? "").trim().toLowerCase();
+/** {server, database, ...} of a Connect link's place - how it signs in left out. */
+export const whereOf = (add) => Object.fromEntries(Object.entries(add || {}).filter(([k]) => !WHO.includes(k)));
+/** The card of `type` among `cards` whose saved connection is that place (one his Connect made before, or his own) - null for none. */
+export function placedCard(cards, type, add) {
+  const w = Object.entries(whereOf(add));
+  if (!w.length) return null;
+  const cfgOf = (c) => { try { return JSON.parse(c.ConfigJson || "{}") || {}; } catch { return {}; } };
+  return (cards || []).find((c) => c.Type === type && w.every(([k, v]) => said(cfgOf(c)[k]) === said(v))) || null;
+}
+/** "Ledger · nw-sql-prod" - the new card's name, by the place it points at: its last field first, a host by its first label. */
+export const cardNameFor = (add) => Object.values(whereOf(add)).map((v) => String(v).replace(/^tcp:/i, "").replace(/,\d+$/, "").split(".")[0]).reverse().join(" · ");

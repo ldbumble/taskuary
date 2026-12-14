@@ -463,17 +463,20 @@ def connected_now(store, tid=None) -> str:
     so): each the agent on task `tid` may use (workstreams.may_use), by its name, kind and the names of its tools (systemtools) - not the AIs,
     which are no service it works with."""
     from .connectorcatalog import as_now, by_type, connected
-    from .docsync import tool_cards
+    from .docsync import reaches, tool_cards
     from .systemtools import names
     from .workstreams import may_use
     try:
         cards = [(c, by_type(c['Type']) or {}) for c in connected(store, failing=True) if may_use(store, tid, c['ConnectorId'])]
         ops = {c['ConnectorId']: names([(c, k)]) for c, k in tool_cards(store, tid)}
     except Exception as e: logger.debug(f'tools: the connected services were not read - {e}'); return ''
-    got = [f"{c.get('Name') or k.get('title') or c['Type']} ({str(k.get('group') or c['Type']).lower()}, connector_id {c['ConnectorId']}){as_now(c)}"
-           + (f": {', '.join(o)}" if (o := ops.get(c['ConnectorId'])) else '') for c, k in cards if not str(k.get('group') or '').startswith('AI')]
+    # ...EACH WITH WHERE IT POINTS (docsync.reaches; the owner, 2026-12-14: "Microsoft SQL Server (mssql, connector_id 8)" read as SQL connected,
+    # and a database on another server was reached by a script of the agent's own) - a server, database or account it does not name is not it
+    got = [f"{c.get('Name') or k.get('title') or c['Type']} ({str(k.get('group') or c['Type']).lower()}, connector_id {c['ConnectorId']}"
+           f"{f'; {w}' if (w := reaches(c)) else ''}){as_now(c)}" + (f": {', '.join(o)}" if (o := ops.get(c['ConnectorId'])) else '')
+           for c, k in cards if not str(k.get('group') or '').startswith('AI')]
     return (f"Connected now: {'; '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
-            "or its Connect card connects it.")
+            "or its Connect card connects it - one of these at another place too (run_system naming that place raises its card).")
 # A SETTING OR A CONNECTION FOUND IS FOUND AS IT STANDS (the replay, 2026-12-09: asked what a connection shows right now, an agent found the
 # card and the setting that uses it by their words alone - no value, no state - and read the app's own API from its shell to learn them):
 # a setting's hit carries its value, a connection's each card of it with its state, its last error and read, and the settings set to it

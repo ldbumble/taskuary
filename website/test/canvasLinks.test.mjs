@@ -114,3 +114,22 @@ test("the day's opener keeps the place a page opened at, and clears it on a late
   assert.equal(keepsPlace({ opening: true, hash: "" }), false);
   assert.equal(keepsPlace({ opening: false, hash: "#task=1" }), false);
 });
+
+// AN AGENT'S CONNECT FOR ANOTHER PLACE OF A KIND HE HAS (outbound.connect_fix, the owner 2026-12-14): its link carries the place, which opens
+// the card pointing there or a new one filled in with it - where it points matched as the server matches it, how it signs in aside
+test("a Connect link for another database carries its place, and finds the card that points there", async () => {
+  const { placedCard, cardNameFor, whereOf } = await import("../src/connectorCatalog.js");
+  const add = { server: "nw-sql-prod.database.windows.net", database: "Ledger", auth: "entra" };
+  const h = `#connector=mssql&add=${encodeURIComponent(JSON.stringify(add))}`;
+  assert.deepEqual(canvasRequestFromHash(h).state, { section: null, open: null, connector: "mssql", add });
+  assert.equal(hashFor("connections", { connector: "mssql", add }), h);
+  assert.equal(canvasRequestFromHash("#connector=mssql&add=%7Bnot-json").state.add, undefined, "a link that is not a place opens the card alone");
+  assert.equal(canvasRequestFromHash(`#connector=mssql&add=${encodeURIComponent(JSON.stringify({ server: { $gt: 1 } }))}`).state.add, undefined);
+  assert.deepEqual(whereOf(add), { server: "nw-sql-prod.database.windows.net", database: "Ledger" });
+  assert.equal(cardNameFor(add), "Ledger · nw-sql-prod");
+  const local = { ConnectorId: 8, Type: "mssql", ConfigJson: JSON.stringify({ server: "NW-SQL01", database: "UserDb", auth: "windows" }) };
+  const azure = { ConnectorId: 9, Type: "mssql", ConfigJson: JSON.stringify({ server: "NW-SQL-PROD.database.windows.net", database: "ledger", auth: "sql" }) };
+  assert.equal(placedCard([local], "mssql", add), null, "his one card points elsewhere: a new card");
+  assert.equal(placedCard([local, azure], "mssql", add), azure, "one made before, signing in another way, is that card");
+  assert.equal(placedCard([local], "mssql", { auth: "sql" }), null, "no place named is no card");
+});

@@ -39,6 +39,47 @@ class ConnStrTests(unittest.TestCase):
         for part in (r'SERVER=HOST\INST', 'DATABASE=db1', 'UID=u', 'PWD=p'): self.assertIn(part, cs)
         self.assertNotIn('Trusted_Connection', cs)
 
+    def test_azure_sql_is_encrypted_and_its_certificate_checked(self):
+        """The owner, 2026-12-14: a second database on Azure SQL - the card built a local server's string (TrustServerCertificate=yes, no
+        Encrypt on Driver 17), which Azure refuses. Every string is encrypted; only a local instance's certificate goes unchecked."""
+        az = mssql.conn_str({'server': 'nw-sql-prod.database.windows.net', 'database': 'Ledger', 'auth': 'sql', 'username': 'reader',
+                             'password': 'p', 'driver': 'ODBC Driver 17 for SQL Server'})
+        self.assertEqual(az, 'DRIVER={ODBC Driver 17 for SQL Server};SERVER=nw-sql-prod.database.windows.net;DATABASE=Ledger;UID=reader;PWD=p;'
+                             'Encrypt=yes;TrustServerCertificate=no')
+        self.assertIn('TrustServerCertificate=no', mssql.conn_str({'server': 'tcp:nw-sql-prod.database.windows.net,1433', 'driver': 'D'}))
+        local = mssql.conn_str({'server': 'NW-SQL01', 'database': 'UserDb', 'driver': 'D'})
+        self.assertTrue(local.endswith('Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate=yes'), local)
+
+    def test_entra_sign_ins_carry_no_password(self):
+        cs = mssql.conn_str({'server': 'nw-sql-prod.database.windows.net', 'database': 'Ledger', 'auth': 'entra',
+                             'username': 'alex@northwind.example', 'password': 'left over', 'driver': 'D'})
+        self.assertEqual(cs, 'DRIVER={D};SERVER=nw-sql-prod.database.windows.net;DATABASE=Ledger;Authentication=ActiveDirectoryInteractive;'
+                             'UID=alex@northwind.example;Encrypt=yes;TrustServerCertificate=no')
+        d = mssql.conn_str({'server': 'nw-sql-prod.database.windows.net', 'auth': 'entra_default', 'username': 'x', 'driver': 'D'})
+        self.assertIn('Authentication=ActiveDirectoryDefault', d)
+        for no in ('PWD=', 'UID=', 'Trusted_Connection'): self.assertNotIn(no, d)
+        with self.assertRaises(ValueError): mssql.conn_str({'auth': 'kerberos', 'driver': 'D'})
+
+    def test_a_firewall_that_keeps_this_computer_out_says_the_address_the_server_and_the_rule(self):
+        """Azure refused the machine's address and the agent got the driver's dump; now it is one refusal - the address, the server, nothing
+        read - and the way past it: the firewall rule, a write on his Azure card (so his card), else the portal."""
+        refused = RuntimeError("('42000', \"[42000] Cannot open server 'nw-sql-prod' requested by the login. Client with IP address "
+                               "'203.0.113.7' is not allowed to access the server. (40615)\")")
+        cfg = {'server': 'tcp:nw-sql-prod.database.windows.net,1433', 'database': 'Ledger', 'auth': 'sql', 'driver': 'D', 'query': 'SELECT 1'}
+        with mock.patch.object(mssql, '_connect', side_effect=refused), self.assertRaises(PermissionError) as got:
+            mssql.run_query(cfg)
+        said = str(got.exception)
+        for part in ('203.0.113.7', 'nw-sql-prod.database.windows.net refused this computer', 'nothing was read',
+                     'Microsoft.Sql/servers/nw-sql-prod/firewallRules', 'method PUT', 'his card', 'Azure portal'):
+            self.assertIn(part, said)
+        from taskuary.agenttools import failed
+        self.assertIn('Next: a firewall rule for 203.0.113.7', failed('run_system', got.exception, {'type': 'mssql_query'}))
+        with mock.patch.object(mssql, '_connect', side_effect=refused):
+            t = mssql.test(cfg)
+        self.assertFalse(t['ok']); self.assertIn('firewallRules', t['error'])
+        with mock.patch.object(mssql, '_connect', side_effect=RuntimeError('login failed')), self.assertRaises(RuntimeError):
+            mssql.run_query(cfg)                                  # ...any other failure is its own
+
     def test_conn_str_override(self):
         self.assertEqual(mssql.conn_str({'conn_str': 'DSN=x', 'server': 'ignored'}), 'DSN=x')
 

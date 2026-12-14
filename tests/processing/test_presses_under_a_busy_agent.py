@@ -60,3 +60,86 @@ def test_a_press_that_looks_its_row_up_never_waits_on_another_writers_census(res
         r = c.post(f"/api/tasks/{row['tid']}/remind", headers=OWNER, json={'until': '2027-01-04'})
     assert r.status_code == 200, r.text
     assert not waited, f'the press waited on the membership worker {len(waited)} times for a row it could read'
+
+
+def _desk(s, tids):
+    "His own task with a thread, and the presses he makes on it and around it - each a fresh press (its own card, its own task)."
+    import json
+    from taskuary import railwalk
+    own = s.create_task({'Title': 'October close', 'Kind': 'general', 'Status': 'open', 'Source': 'email', 'OriginBase': 'owner'}, 'owner')
+    for j in range(20):
+        s.add_message({'TaskId': own, 'Channel': 'email', 'ExternalId': f'oct-{j}', 'ConversationId': 'oct', 'Subject': 'October close',
+                       'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'SourceName': 'alex@northwind.example',
+                       'BodyText': f'line {j} on the close', 'Status': 'routed', 'Direction': 'in', 'SentAt': f'2026-11-2{j % 7} 09:00:00'})
+    deliver = json.dumps({'channel': 'email', 'to': ['erin@northwind.example'], 'subject': 'October close'})
+    card = {'send': lambda: s.add_review({'TaskId': own, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Done. Alex', 'Reason': 'a reply', 'Deliver': deliver}),
+            'approve': lambda: s.add_review({'TaskId': own, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'a split',
+                                             'DraftText': json.dumps({'action': 'break_out', 'title': 'Split the close'})}),
+            'dismiss': lambda: s.add_review({'TaskId': own, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'A draft', 'Reason': 'drafted'})}
+    opened = [t for t in tids if s.get_task(t)['Status'] == 'open']
+    fyi = [r['MessageId'] for r in s._rows("SELECT MessageId FROM message WHERE TaskId IS NULL AND Status='filed' ORDER BY MessageId DESC LIMIT 5")]
+    at = lambda: next(r['key'] for r in railwalk.line(railwalk._known(s)) if r.get('tid'))
+    walk = lambda how: lambda: c.post(f'/api/walk/{how}', headers=OWNER, json={'light': True, 'fyi': 50, 'from_key': at()})
+    decide = lambda kind, verb: lambda: c.post(f'/api/reviews/{card[kind]()}/decide', headers=OWNER, json={'verb': verb})
+    return {
+        'next': walk('next'), 'back': walk('back'),
+        'open': lambda: c.post('/api/walk/open', headers=OWNER, json={'key': at(), 'fyi': 50, 'light': True}),
+        'done': lambda: c.post('/api/walk/leave', headers=OWNER, json={'key': f'task:{opened[-1]}', 'how': 'done', 'fyi': 50, 'light': True}),
+        'all read': lambda: c.post('/api/funnel/settle', headers=OWNER, json={'key': f'msg:{fyi[0]}', 'verb': 'done', 'pressed': 'All read', 'fyi': 50}),
+        'send': decide('send', 'approve'), 'approve': decide('approve', 'approve'), 'dismiss': decide('dismiss', 'reject'),
+        'line': lambda: c.post(f'/api/tasks/{own}/assistant/messages', headers=OWNER, json={'text': 'And the sheet, please'}),
+        'reply': lambda: c.post(f'/api/messages/{fyi[1]}/reply', headers=OWNER, json={}),
+        'remind': lambda: c.post(f'/api/tasks/{opened[-2]}/remind', headers=OWNER, json={'until': '2027-01-04'}),
+        'stop': lambda: c.post(f'/api/tasks/{own}/agent/stop', headers=OWNER),
+        'new': lambda: c.post('/api/tasks', headers=OWNER, json={'Title': 'Call Gail about Trainly seats'}),
+        'setting': lambda: c.patch('/api/settings', headers=OWNER, json={'name': 'calendar_enabled', 'value': '0'}),
+    }
+
+
+PRESSES = ['next', 'back', 'open', 'done', 'all read', 'send', 'approve', 'dismiss', 'line', 'reply', 'remind', 'stop', 'new', 'setting']
+
+
+@pytest.mark.parametrize('press', PRESSES)
+def test_no_press_builds_the_rail_or_waits_on_the_census_while_an_agent_writes(restarted, monkeypatch, press):
+    """EVERY PRESS ANSWERS ITS OWN WORK (the owner's log, 2026-12-14: presses 0.3-3.5 s while agents worked, never on their own work). While an
+    agent writes a step and a line every few milliseconds, each press is made, and on its own thread: never the whole rail built (the page
+    reads it behind the answer), and never a wait for the membership worker to catch up with the agent's writes."""
+    import sys, threading
+    from unittest import mock
+    from taskuary import funnel, general, outbound, processing_all, proposals
+    s, tids = restarted
+    monkeypatch.setattr(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
+    monkeypatch.setattr(outbound, 'send_block', lambda *a, **k: '')
+    monkeypatch.setattr(proposals, '_run', lambda *a, **k: {'done': True})
+    monkeypatch.setattr(general, 'say_line', lambda *a, **k: None)
+    started = mock.MagicMock(); started.return_value.send_prompt.return_value = 'On it.'
+    monkeypatch.setattr(general, 'start_session', started)
+    go = _desk(s, tids)[press]
+    funnel.pile(s)
+    agent_tid = next(t for t in tids if s.get_task(t)['Status'] == 'open')
+    # ...the press runs on the server's worker thread, never this one: what is counted is any thread but the agent's
+    stop, agent = threading.Event(), set()
+    def works():
+        agent.add(threading.get_ident()); k = 0
+        while not stop.wait(0.005):
+            k += 1
+            with s.one_write():
+                s.add_worker_event({'TaskId': agent_tid, 'Sid': 'busy', 'Kind': 'tool', 'Text': f'step {k}'})
+                s.add_comment(agent_tid, 'agent', 'agent', f'still at it, step {k}')
+    built, waited, real_build, real_wait = [], [], funnel.build, processing_all.wait_settled
+    def build(*a, **k):
+        if threading.get_ident() not in agent and k.get('keys') is None: built.append(1)
+        return real_build(*a, **k)
+    def wait(st, *a, **k):
+        if threading.get_ident() not in agent and 'processing_unread' in sys._getframe(1).f_code.co_filename: waited.append(1)
+        return real_wait(st, *a, **k)
+    monkeypatch.setattr(funnel, 'build', build); monkeypatch.setattr(processing_all, 'wait_settled', wait)
+    th = threading.Thread(target=works, daemon=True); th.start()
+    try:
+        import time; time.sleep(0.05)
+        r = go()
+    finally:
+        stop.set(); th.join()
+    assert r.status_code < 300, r.text
+    assert not built, f'{press} built the whole rail {len(built)} times inside the press'
+    assert not waited, f'{press} waited on the membership worker {len(waited)} times for the agent\'s writes'

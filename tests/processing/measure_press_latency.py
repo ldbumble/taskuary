@@ -54,9 +54,24 @@ def desk(restarted, monkeypatch):
     # ...membership kept current as the app keeps it: its own worker, woken by a read that waits on it (processing_all.wait_settled)
     from taskuary import processing_all
     worker = processing_all.MembershipWorker(s); worker.start()
+    s._rail_build_lock = _Metered(s._rail_build_lock)
     server._pile_payload(force=True, fyi=50)
     yield s, tids
     worker.close()
+
+
+class _Metered:
+    "A lock that adds what this thread waited for it to `waits` - the rail's own build lock, which store.lock_wait_meter does not see."
+    def __init__(self, lock): self.l, self.waits = lock, threading.local()
+    def acquire(self, blocking=True, timeout=-1):
+        if self.l.acquire(False): return True
+        if not blocking: return False
+        t0 = time.perf_counter(); got = self.l.acquire(True, timeout)
+        self.waits.ms = getattr(self.waits, 'ms', 0.0) + (time.perf_counter() - t0) * 1000; return got
+    def release(self): self.l.release()
+    def locked(self): return self.l.locked()
+    def __enter__(self): return self.acquire()
+    def __exit__(self, *a): self.release()
 
 
 class Load:
@@ -90,9 +105,11 @@ def _timed(s, load, press):
     for cx in (s.cx, s._rail_cx, *s._readers):
         if cx is not None: cx.set_trace_callback(mine)
     t0 = time.perf_counter()
+    rail = s._rail_build_lock; rail.waits.ms = 0.0
     with store_mod.lock_wait_meter() as waited:
         r = press()
     took = time.perf_counter() - t0
+    waited[0] += rail.waits.ms / 1000
     for cx in (s.cx, s._rail_cx, *s._readers):
         if cx is not None: cx.set_trace_callback(None)
     if hasattr(r, 'status_code') and r.status_code >= 400: print('  !', r.status_code, r.text[:200])
@@ -159,7 +176,7 @@ def test_measure_every_press(desk):
                                                     max(r[1] for r in runs), max(r[2] for r in runs))
         finally:
             if ctx: ctx.__exit__()
-    print('\n| press | idle ms (median/worst) | load ms (median/worst) | lock wait ms (load, worst) | statements (worst) |')
+    print('\n| press | idle ms (median/worst) | load ms (median/worst) | lock wait ms, store + rail build (load, worst) | statements (worst) |')
     print('|---|---|---|---|---|')
     for name, r in rows.items():
         if 'load' not in r: continue

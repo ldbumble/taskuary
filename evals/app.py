@@ -105,6 +105,12 @@ class App:
         self.pick = ''                         # the AI every start of this run names (StartBody.pick)
         self.connects = []                     # each try at connecting the road's AI card: seconds, ok, why not
         self.env = self._env()
+        # Test the requested model during first-run setup too. Only this run's new home is changed.
+        if road in ('codex', 'claude') and model:
+            from taskuary.cli_connections import with_defaults
+            profile = with_defaults({'cmd': road, 'model': model})
+            lines = [f'[cli_connections.{road}]', *(f'{k} = {json.dumps(v)}' for k, v in profile.items() if v is not None)]
+            (self.home / 'config.toml').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
     # ── the environment ──────────────────────────────────────────────────────────────────────────────────────────────────────────
     def _env(self) -> dict:
@@ -142,6 +148,9 @@ class App:
         else:
             # ...the person's own CLIs sign in from their own profile; each one's folder, node's and npx's (an ACP adapter is launched through it)
             names = {'claude': ['claude', 'npx', 'node'], 'codex': ['codex', 'npx', 'node'], 'hipaa': ['codex', 'npx', 'node'], 'api': []}[self.road]
+            # The installed adapter can live outside node's directory on Windows.
+            if self.road in ('codex', 'claude') and (adapter := which(self.road + '-acp')):
+                path.append(adapter)
             for n in names:
                 p = shutil.which(n)
                 if not p and n != 'node': raise SystemExit(f'the {self.road} road needs `{n}` on PATH, and it is not here')

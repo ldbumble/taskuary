@@ -50,7 +50,7 @@ def _push(store, st: dict) -> None:
 def pressed(r: dict) -> list:
     "What a press on this row does - the act, its words, where they go and what rides with them: what his press covers (run)."
     from . import verdicts
-    return [r.get('Kind'), r.get('TaskId'), r.get('MessageId'), r.get('DraftText'), verdicts.content_envelope(r)]
+    return [r.get('Kind'), r.get('TaskId'), r.get('MessageId'), r.get('AnswersMid'), r.get('DraftText'), verdicts.content_envelope(r)]
 
 
 def _went(out: dict) -> str:
@@ -229,8 +229,11 @@ def answer(store, rids) -> dict | None:
     for r in rs:
         v = card.view(store, r); said = cut(f"{name(r)}: {v['words']}", 400)
         if fs := card.facts(store, r['ReviewId']): said += f" Taskuary changed: {'; '.join(fs)}"      # ...whole, beside the cut (agenttools.came's)
-        if v['state'] == 'done' and v['verb'] != 'no': res.append({'done': said}); continue
-        bad.append(name(r)); res.append({'not_done': said, 'next': WAITS if v['state'] in ('pending', 'pressed') else HIS_NO if v['state'] == 'done' else AGAIN})
+        state = card.result_state(r)
+        if state == 'done': res.append({'done': said}); continue
+        next_ = {'pending': WAITS, 'declined': HIS_NO, 'unconfirmed': card.CHECK_OUTCOME,
+                 'pressed': 'execution in progress', 'handed': 'approved, awaiting execution'}.get(state, AGAIN)
+        bad.append(name(r)); res.append({'not_done': said, 'next': next_})
     n, k = len(rs), len(rs) - len(bad)
     return {**({'done': f'{k} of {n} done'} if k else {}),
             **({'not_done': cut(f"{len(bad)} of {n} not done: {'; '.join(bad)}", 400), 'next': 'each one\'s own result says why, and its way on'} if bad else {}),

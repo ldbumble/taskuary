@@ -643,7 +643,8 @@ def unlike_shown(rv: dict, shown, verb: str, store=None) -> dict | None:
     else:
         try: env = json.loads(rv.get('Deliver') or '{}') or {}
         except (TypeError, ValueError): env = {}
-        same = not unlike_drawn(env, shown)
+        same = not unlike_drawn(env, shown) and (
+            'answers' not in shown or shown['answers'] == (rv.get('AnswersMid') or rv.get('MessageId')))
         # ...and the From its card drew (outbound.shown_from - read off its task's profile, never kept on a reply's envelope): a task moved to
         # another profile since leaves from another mailbox, which is not the card he read
         if same and store is not None and 'from' in shown:
@@ -939,7 +940,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         cfg, miss = ({}, "a script from a task a stranger started is not offered as a routine") if origin.of_task(store, task_id)[0] == 'stranger' \
             else workflows.script_routine(store, p)
         if miss: ok, why = False, miss
-        else: p = {**p, 'title': cfg['title'], 'runs': workflows.runs_words(cfg), 'steps': [s['label'] for s in cfg.get('flow') or []],
+        else: p = {**p, **{k: cfg[k] for k in ('goal', 'done_when') if k in cfg}, 'title': cfg['title'], 'runs': workflows.runs_words(cfg), 'steps': [s['label'] for s in cfg.get('flow') or []],
                    'kind': 'routine' if workflows.is_workflow(cfg) else 'report'}
     if ok and p.get('action') in ('comment_issue', 'close_issue') and not linked(store, task_id):
         ok, why = False, f"{NO_LINK} - a comment or an issue on a repository you name is a run_tool (the guide tool's `propose` topic)"
@@ -1539,7 +1540,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             raise RuntimeError(f"the {p.get('kind') or 'report'} has changed since this was written - nothing was changed; ask the agent again")
         workflows.save(store, {'SourceId': int(p['source_id']), 'ConfigPatch': p['patch']}, actor)      # ...its editor's own save
         out = {'source': int(p['source_id']), 'changed': str(p.get('changes') or '')[:1200]}
-    elif a in HELD_ACTS: out = _gate(a).perform(store, tid, {**p, 'review': rv.get('ReviewId')} if a == 'shell_act' else p)   # ...its card, for an end that comes later (shellgate.ran_out)
+    elif a in HELD_ACTS: out = _gate(a).perform(store, tid, {**p, 'review': rv.get('ReviewId')} if a in ('shell_act', 'browser_act') else p)   # ...its card, for an end that comes later (shellgate.ran_out)
     elif a == 'start_task':
         from .server import new_task_from                  # ...the new_task door's own road, made and started on his press
         out = new_task_from(int(tid), str(p['title']), str(p['ask']), str(p.get('kind') or 'general'), str(p.get('model') or ''),

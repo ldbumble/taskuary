@@ -69,10 +69,11 @@ def handed(r: dict) -> bool:
     return r.get('Kind') == 'action' and r.get('Status') in ('approved', 'edited') and r.get('Post') in OUT
 
 
-def done(store, tid: int, said: str) -> list:
+def done(store, tid: int, said: str, *, rid=None) -> list:
     """The act a press handed to the agent, done: its own final press ran (browsergate.perform) - the oldest handed card on task `tid` settles
     with `said` as its result (_settle), and the line moves on. -> its review id, or []."""
     r = in_flight(store, tid)
+    if rid is not None and (not r or r['ReviewId'] != rid): return []
     return [r['ReviewId']] if r and _settle(store, r, {**(_pressed(r).get('result') or {}), 'done': str(said or 'done')}, post=DONE) else []
 
 
@@ -281,12 +282,14 @@ def _state(store, tid: int) -> dict:
     chat already draws waiting - a card on his screen never goes back behind another - else the oldest."""
     from .proposals import written_past
     past = written_past(store, int(tid))
-    waits = [u for u in _units(store, tid, past) if u['done'] is None]
+    units = _units(store, tid, past)
+    waits = [u for u in units if u['done'] is None]
+    checks = [r['ReviewId'] for u in units for r in u['rows'] if r.get('Post') == NOT_SEEN and r['Status'] in ('approved', 'edited')]
     # ...a card his press handed to the agent waits on the agent, not on him (handed): it holds nothing behind it
     his, drawn = [u for u in waits if u['rids'] == [LAND] or _waits(u)], {int(k[2:]) for k in _drawn_waiting(store, tid)}
     shown = [u for u in his if u['rids'][0] in drawn and not handed(u['rows'][0])] or his[:1]      # ...a handed card drawn waited on the agent, not on him
     behind = [u for u in his if u not in shown]
-    return {'units': [u for u in waits if u not in behind] + behind, 'past': past, 'queued': {r for u in behind for r in u['rids']}}
+    return {**({'checks': checks} if checks else {}), 'units': [u for u in waits if u not in behind] + behind, 'past': past, 'queued': {r for u in behind for r in u['rids']}}
 def _drawn_waiting(store, tid: int) -> list:
     "The keys of the card rows his chat draws waiting on task `tid` (chatlog.advance): 'r:<review id>'."
     try: return [r['Key'] for r in store._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND Key LIKE 'r:%' AND Key NOT LIKE 'r:%:%'", (int(tid),))
@@ -379,9 +382,13 @@ def check(store, rid: int, actor: str = 'owner') -> str:
     from .proposals import POSTS
     r = store.get_review(int(rid)) or {}
     if r.get('Post') != NOT_SEEN or not store.review_post(int(rid), UNCONFIRMED, was=(NOT_SEEN,)): return ''
-    told = to_agent(store, int(r['TaskId']), CHECK_PRESS.format(network=POSTS.get(_pressed(r).get('type'), 'the site')), actor, start=True, pressed=True)
-    if not told: store.review_post(int(rid), NOT_SEEN, was=(UNCONFIRMED,))       # ...nobody took it: Not confirmed, Check lit again
-    return told
+    line = CHECK_PRESS.format(network=POSTS.get(_pressed(r).get('type'), 'the site'))
+    told = ''
+    try:
+        told = to_agent(store, int(r['TaskId']), line, actor, start=True, pressed=True)
+        return told
+    finally:
+        if not told: store.review_post(int(rid), NOT_SEEN, was=(UNCONFIRMED,))
 
 
 # A SET IS ONE ACTION CARD FOR WAKING (the owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's
@@ -516,10 +523,10 @@ def _each(u: dict) -> list:
     of them, a held step with the row it is the next press of. -> the card as units, one per fate; a card of one as it is."""
     rows = [r for r in u.get('rows') or [] if r.get('Batch')]
     if len(rows) < 2: return [u]
-    from .card import VERBS, state_of
+    from .card import VERBS, result_state
     from .conversation import ep
     by = {}
-    for r in rows: by.setdefault(r['ReviewId'] if cardrow.tabs(rows) else 'waits' if r['Status'] == 'pending' or handed(r) else (state_of(r), VERBS.get(r['Status'])), []).append(r)
+    for r in rows: by.setdefault(r['ReviewId'] if cardrow.tabs(rows) else (result_state(r), VERBS.get(r['Status'])), []).append(r)
     out = []
     for g in by.values():
         ids = {r['ReviewId'] for r in g}
@@ -544,9 +551,9 @@ def cards(store, tid: int) -> list:
         if not r.get('ReviewId'): continue
         ids = [w['ReviewId'] for w in _waits(u)] or [x for x in u['rids'] if isinstance(x, int)]
         v = (card.kept(store, tid).get(r['ReviewId']) if u['done'] is not None else None) or card.view(store, r)
-        st = 'queued' if set(u['rids']) & q['queued'] else 'set_aside' if set(u['rids']) <= q['past'] else v['state']
+        st = 'queued' if set(u['rids']) & q['queued'] else 'set_aside' if set(u['rids']) <= q['past'] else card.result_state(r)
         # ...a press on one that stands that did not go, or the buttons its card draws where it has no Send (card.press_words)
-        res = passed_why(store, r) if st == 'set_aside' else (v['words'] + (' He turned it down.' if v['mark'] == 'dismissed' else '')) if st not in ('pending', 'queued') else \
+        res = passed_why(store, r) if st == 'set_aside' else (v['words'] + (' He turned it down.' if st == 'declined' else '')) if st not in ('pending', 'queued') else \
             v['error'] or ('' if r.get('Kind') == 'action' or 'approve' in v['presses'] else card.press_words({'kind': card.SEND, 'presses': v['presses']}))
         what_ = (called(store, r) if len(u['rows']) == 1 else what(store, u, True)) + (f': {w}' if (w := _words(r)) else '')
         # ...its held step is his next press on the card he pressed (step): a row of its own, by what the step is

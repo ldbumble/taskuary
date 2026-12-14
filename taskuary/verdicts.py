@@ -65,8 +65,10 @@ def stands(store, rv: dict) -> tuple:
         from . import general, operations
         from .wrapup import agent_drafted
         if agent_drafted(rv) or general._last_said(store, rv['TaskId']):
-            store.pin_review_context(rv['ReviewId'], rv['MessageId'], operations.message_revision(store, rv['TaskId']))
-            return store.get_review(rv['ReviewId']) or rv, False, latest
+            revision = operations.message_revision(store, rv['TaskId'])
+            store.pin_review_context(rv['ReviewId'], rv['MessageId'], revision)
+            # Refresh only the freshness fields. The press still carries the payload it read.
+            return {**rv, 'ContextRevision': revision, 'Stale': 0}, False, latest
     return rv, moved, latest
 
 
@@ -101,7 +103,8 @@ def draft_revision(store, rv) -> str:
         # ...worked out as the send works it out (outbound.review_envelope: the mail that ASKED, AnswersMid - this hashed MessageId's)
         from . import outbound
         return outbound.review_envelope(store, {**r, 'Deliver': '', 'DeliveryEnvelope': ''})
-    basis = [(r.get('ReviewId'), str(r.get('DraftText') or '').strip(), env(r)) for r in rows]
+    basis = [(r.get('ReviewId'), r.get('AnswersMid') or r.get('MessageId'),
+              str(r.get('DraftText') or '').strip(), env(r)) for r in rows]
     return hashlib.sha1(json.dumps(basis, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
@@ -1016,7 +1019,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     if unpressed(actor) and verb_in in ('approve', 'edit', 'merge_anyway', 'close_pr') and not saved_for(store, rv):
         return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'held': True, 'send_error': HELD}
     if rv.get('Status') == 'pending' and verb_in in ('approve', 'edit'):
-        if (any(reviewed.get(k) != rv.get(k) for k in ('DraftText', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'Kind'))
+        if (any(reviewed.get(k) != rv.get(k) for k in ('DraftText', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'AnswersMid', 'Kind'))
                 or content_envelope(reviewed) != content_envelope(rv)):
             return _delivery_busy(store, rv['ReviewId'])
     # ONE CLOSE OUT, WHICHEVER CARD IT WAS PRESSED ON (the owner, 2026-09-27): the phone and the walk put the task's REPLY
@@ -1141,7 +1144,23 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                 try:
                     out = proposals.execute(store, rv, actor, final, skip_checks=verb == 'merge_anyway', fields=fields)
                 except Exception as e:
-                    store.add_comment(rv['TaskId'], 'taskuary', 'agent', f'It did not go: {_said(e)}')                # Taskuary's line, never his
+                    if getattr(e, 'unconfirmed', False):
+                        from . import cardqueue
+                        # A held step of a post shares its parent's single Check action.
+                        parent_id = proposals._draft(rv).get('card')
+                        parent = store.get_review(parent_id) if parent_id else None
+                        if (parent and parent['TaskId'] == rv['TaskId'] and cardqueue.handed(parent)
+                                and proposals.is_post(cardqueue._pressed(parent))):
+                            store.review_post(parent_id, cardqueue.NOT_SEEN, was=cardqueue.OUT)
+                        # Only a post owns Check. Settle the step on the existing failed-action path;
+                        # keep the attempted marker across restarts and never offer another submission.
+                        receipt = proposals.receipt(rv, final, {'unconfirmed': True}, fields)
+                        if not store.decide_review(rid, 'superseded', receipt, actor, proposals.FAILED_NOTE):
+                            return _delivery_busy(store, rid)
+                        store.review_act_failed(rid, str(e), actor)
+                        return {'ok': False, 'status': 'superseded', 'delivery': 'unknown', 'sent': None,
+                                'send_error': str(e), 'act_failed': True}
+                    store.add_comment(rv['TaskId'], 'taskuary', 'agent', f'It did not go: {_said(e)}')
                     # ...A FAILURE A SECOND TRY COULD GET PAST IS HIS TO TRY AGAIN, ONCE (the owner, 2026-11-26: Try again only where a retry
                     # would work - a timeout, the far side down or over its limit; what it refused is its agent's to get round): the failed
                     # card keeps his words and lights Try again (proposals.retryable). The try that fails too is over, as any other failure

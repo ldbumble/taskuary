@@ -131,7 +131,7 @@ class Round:
     # ── one press ──
     def one(self, tid: int, rid: int, answer: str) -> dict:
         from unittest import mock
-        from taskuary import card, cardqueue, events, general, live, sink, workerstate as ws
+        from taskuary import card, cardqueue, chatlog, events, general, live, sink, workerstate as ws
         from taskuary.proposals import greyed_by_input
         from taskuary.store import SQLiteStore
         home = self.work / f'{rid}-{answer}'; shutil.rmtree(home, ignore_errors=True); home.mkdir(parents=True)
@@ -152,6 +152,10 @@ class Round:
             if not rv or rv.get('Status') != 'pending' and not greyed_by_input(rv): rec['skipped'] = 'not waiting once the cards ahead of it were settled'; return rec
             if answer == 'stopped':                        # ...his Stop, as its route records it where a session was live (stop_task_agent)
                 ws.record(st, tid, 'replay', 'stopped', text='stopped by the owner', source='owner')
+            # Finish filing the setup presses before measuring this one. The chat worker
+            # is a daemon shared across rounds and isn't among the threads _join starts with.
+            if not chatlog.settled(): raise TimeoutError('chat worker still filing replay setup')
+            live.flush()
             before = card.view(st, rv)
             rec['kind'], rec['act'], rec['shown'] = rv.get('Kind'), _act(rv), before.get('state')
             rec['expect_wakes'] = 0 if answer == 'dismiss' else int(cardqueue.own(rv))     # ...his yes on a card its agent's call raised, went or failed
@@ -199,7 +203,8 @@ class Round:
         end = time.time() + secs
         for t in [t for t in threading.enumerate() if t not in had and not t.daemon]:
             t.join(max(0.0, end - time.time()))
-        from taskuary import live
+        from taskuary import chatlog, live
+        if not chatlog.settled(): raise TimeoutError('chat worker still filing the measured press')
         live.flush()
 
 

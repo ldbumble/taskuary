@@ -1517,8 +1517,10 @@ def codex_acp_config(args: list) -> dict:
 
 
 def codex_home(profile: dict) -> Path:
-    "The CODEX_HOME this profile's Codex reads: an AI card's own (harness.row), else the owner's (child_env)."
+    "Write the instruction profile where the launched process will actually look for it."
+    from . import sandbox
     env = {**child_env(), **(profile.get('env') or {})}
+    if sandbox.on(): env = sandbox.walled_env(env)
     return Path(env.get('CODEX_HOME') or Path.home() / '.codex')
 
 

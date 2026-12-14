@@ -114,3 +114,58 @@ def test_his_cancel_takes_the_one_shown_and_a_restart_keeps_the_rest(tmp_path):
     s.update_task(tid, {'Status': 'dropped'}, 'owner'); s.update_task(tid, {'Status': 'open'}, 'owner')
     assert _tick(s, _at(days=6)) == [] and not s.get_task(tid).get('CheckBackAt')   # ...let go ended it, opened again or not
     s.close()
+
+
+def test_stopped_handoff_retires_its_check_without_losing_next_promise(s):
+    tid = _task(s)
+    _promise(s, tid, ERIN, 'send the rota', _day(2))
+    checkback.set_check(s, tid, 'in 1 hour', 'old check')
+    checkback.set_check(s, tid, 'in 2 hours', 'updated check')
+    s.update_task(tid, {'Status': 'done'}, 'owner')
+    with mock.patch.object(general, 'to_agent', side_effect=general.Stopped()):
+        checkback.due(s, _at(hours=3), spawn=_sync)
+    assert s.get_task(tid)['Status'] != 'done'
+    assert s.get_task(tid)['CheckBackWhat'] != 'updated check'
+    assert _tick(s, _at(hours=4)) == []
+    assert _tick(s, _at(hours=5)) == []
+    [turn] = _tick(s, _at(days=3))
+    assert 'send the rota' in turn
+    assert _tick(s, _at(days=4)) == []
+
+
+def test_multi_day_promises_survive_closed_task_restart_busy_turn_and_cancellation(tmp_path):
+    from taskuary.store import SQLiteStore
+    db = str(tmp_path / 'week.db')
+    s = SQLiteStore(db)
+    tid = _task(s)
+    rota = _promise(s, tid, ERIN, 'send final rota', _day(2))
+    van = _promise(s, tid, RAY, 'book van', _day(4))
+    checkback.set_check(s, tid, _day(1), 'check route')
+    s.update_task(tid, {'Status': 'done'}, 'owner')
+    s.close()
+    s = SQLiteStore(db)
+    try:
+        claimed = []
+        checkback.due(s, _at(days=1, hours=16), spawn=lambda fn, *a: claimed.append((fn, a)))
+        assert checkback.cancel(s, tid)['cancelled']
+        with mock.patch.object(general, 'event_in') as send:
+            fn, args = claimed[0]
+            fn(*args)
+            send.assert_not_called()
+        assert len(_tick(s, _at(days=3), took=['failed'])) == 1
+        with mock.patch('taskuary.ingest.has_room', return_value=False):
+            checkback.due(s, _at(days=3), spawn=lambda fn, *a: fn(*a))
+        assert 'send final rota' in s.get_dispatch(tid)['Brief']
+        assert len(owed.rows(s, tid)) == 2
+        s.close()
+        s = SQLiteStore(db)
+        assert s.get_dispatch(tid)['Brief'].count('send final rota') == 1
+        assert _tick(s, _at(days=3)) == []
+        assert owed.delivered_by(s, [rota], 'rv1') == 1
+        assert [r['OwedId'] for r in owed.rows(s, tid)] == [van]
+        [last] = _tick(s, _at(days=5))
+        assert 'book van' in last
+        assert owed.delivered_by(s, [van], 'rv2') == 1
+        assert not owed.rows(s, tid) and not _tick(s, _at(days=8))
+    finally:
+        s.close()

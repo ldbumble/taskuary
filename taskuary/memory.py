@@ -42,6 +42,7 @@ MIGRATED = 'memory_r10'       # the setting that says LEARNED.md was read into t
 IN_USE_FIX = 'memory_r10_in_use'   # ...and that the lines in use before r10 were put back in use (its first cut left them waiting on a press)
 ONE_PRESS_FIX = 'memory_one_press'  # ...and that the lines a one-off press had put in use wait for AUTO_AT episodes (one_press)
 PRESS_FIX = 'memory_his_presses'    # ...and that the lines his presses made, which a cap or a reflection took down, stand again (his_presses)
+OWNER_KEPT = 2                # Explicit Keep survives withdrawal of an individual example. Legacy 1 means confirmed.
 AUTO_AT = 3                   # distinct episodes of his own acts that put a learned line in use - LEARNED.md's bar from the beginning
 CAP, LEARNING, PER_ABOUT = 60, 30, 6    # learned lines in use (about what LEARNED.md held), still being seen, and about one person or topic
 MAX_WORDS = 30                # a conclusion is one sentence; a longer line is a record, and records are the ledger's
@@ -259,7 +260,7 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
         if not more and (hit['Confirmed'] or not confirmed): return hit
         allev, used = hit['ev'] + more, hit['Confirmed'] or confirmed or hit['N'] + len(more) >= AUTO_AT
         store._exec('UPDATE memory_line SET Text=?, Ev=?, N=N+?, Confirmed=?, People=?, UpdatedAt=? WHERE Id=?',
-                    (hit['Text'] if hit['Confirmed'] else t, ','.join(allev), len(more), int(bool(used)),
+                    (hit['Text'] if hit['Confirmed'] else t, ','.join(allev), len(more), int(used),
                      ','.join(sorted(set(hit['people']) | ppl)), _now(), hit['Id']))
         return _settled(store, hit['Id'])
     try:
@@ -323,7 +324,12 @@ def withdraw(store, ev: str) -> int:
     for r in rows(store, INFERRED):
         if ev not in r['ev']: continue
         rest = [e for e in r['ev'] if e != ev]
-        if rest: store._exec('UPDATE memory_line SET Ev=?, N=MAX(1, N-1), UpdatedAt=? WHERE Id=?', (','.join(rest), _now(), r['Id']))
+        if rest:
+            confirmed = r['Confirmed']
+            if confirmed != OWNER_KEPT and pressed(r) and r['Source'].split(':', 1)[1] not in FOR_GOOD and r['N'] == AUTO_AT:
+                confirmed = 0
+            store._exec('UPDATE memory_line SET Ev=?, N=MAX(1, N-1), Confirmed=?, UpdatedAt=? WHERE Id=?',
+                        (','.join(rest), confirmed, _now(), r['Id']))
         else: _down(store, r['Id'], 'forgotten')
         n += 1
     if n: render(store)
@@ -354,7 +360,7 @@ def mark(store, key, how: str) -> dict:
     if r['Kind'] == SAID and how in ('keep', 'wrong'):
         if how == 'keep': return {'ok': True, 'key': r['key'], 'how': how, 'text': r['Text'], 'already': True}
         raise ValueError(YOURS)
-    if how == 'keep': store._exec('UPDATE memory_line SET Confirmed=1, UpdatedAt=? WHERE Id=?', (_now(), r['Id']))
+    if how == 'keep': store._exec('UPDATE memory_line SET Confirmed=?, UpdatedAt=? WHERE Id=?', (OWNER_KEPT, _now(), r['Id']))
     else:
         _down(store, r['Id'], {'wrong': 'wrong', 'forget': 'forgotten', 'ended': 'closed'}[how])
         if r['Kind'] == INFERRED and how in ('wrong', 'forget'):
@@ -780,7 +786,7 @@ def one_press(store) -> int:
     if store.get_setting(ONE_PRESS_FIX): return 0
     try:
         back = [r['Id'] for r in rows(store, INFERRED) if r['Confirmed'] and str(r.get('Source') or '').startswith('verdict:')
-                and r['Source'].split(':', 1)[1] not in FOR_GOOD and r['N'] < AUTO_AT]
+                and r['Confirmed'] != OWNER_KEPT and r['Source'].split(':', 1)[1] not in FOR_GOOD and r['N'] < AUTO_AT]
         for rid in back: store._exec('UPDATE memory_line SET Confirmed=0 WHERE Id=?', (rid,))
         store.set_setting(ONE_PRESS_FIX, _now(), 'migrate')
         if back: _trim(store); render(store); logger.info(f'memory: {len(back)} line(s) one press had put in use wait for {AUTO_AT} episodes')
@@ -855,7 +861,7 @@ def his_presses(store) -> int:
             cnt = max(keep['N'], len(ev))
             if keep['Status'] == LIVE and cnt == keep['N'] and len(up) == 1: continue
             store._exec('UPDATE memory_line SET Ev=?, N=?, Confirmed=?, Status=?, UpdatedAt=? WHERE Id=?',
-                        (','.join(ev), cnt, int(bool(keep['Confirmed']) or cnt >= AUTO_AT), LIVE, _now(), keep['Id']))
+                        (','.join(ev), cnt, int(keep['Confirmed'] or cnt >= AUTO_AT), LIVE, _now(), keep['Id']))
             for r in up:
                 if r['Id'] != keep['Id'] and r['Status'] == LIVE: _down(store, r['Id'], 'replaced', keep['Id'])
             n += 1

@@ -13,6 +13,7 @@ import { attUrl, fileError, useSave } from "./fileSave.js";
 import { label as btn } from "./buttons.js";
 import { copyText } from "./CopyCorner.jsx";
 import { FitTable, Md } from "./md.jsx";
+import { markNums } from "./tableFit.js";
 import { useOverlay } from "./overlays.js";
 import { csvRows, fitSvg, FOLD_LINES, folded, lineCount, outsideLink, SANDBOX, sheetsOf, shut, withSheets } from "./shownPages.js";
 import { deliverables, linesFit, MEDIA_H, mediaFit } from "./taskOutputs.js";
@@ -58,6 +59,20 @@ const label = (p) => isImage(p) && (isOutput(p) || p.kind === "shown") ? "pictur
 // ...THE ROOM ITS LINES HOLD (taskOutputs.linesFit), the same on its wait, on why it could not be read and on its body: one box from its first frame
 const room = (fit, as = { "data-tq-fit": fit }) => (fit ? { "data-tq-natural": "", ...as, "data-tq-box": fit, style: { height: fit } } : {});
 
+// Spreadsheet columns stay aligned at every width. Only narrative tables use FitTable's stacked layout.
+export function Spreadsheet({ name, head, rows, fit }) {
+  const ref = React.useRef(null);
+  React.useLayoutEffect(() => { if (ref.current) markNums(ref.current); }, [head, rows]);
+  return (
+    <div className="tq-published-table tq-sheet-grid" {...room(fit)} role="region" aria-label={name} tabIndex={0}>
+      <table ref={ref} aria-label={name}>
+        <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
 // a workbook's sheet as the server read it (outputs.sheet): capped rows and columns, a tab per sheet
 // ...IN ITS ROWS' ROOM (a recorded walk, 2026-12-07: a 4-row sheet stood in the turn's fixed file body, the rest of it blank; on another road the
 // box grew as it loaded): `fit`, counted by the server as a table's is - its tabs stay, the sheet under them scrolls (publishedPages.css)
@@ -83,10 +98,7 @@ function SheetPreview({ page, fit }) {
         </div>
       )}
       {head ? (
-        <div className="tq-published-table"><FitTable>
-          <thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
-        </FitTable></div>
+        <Spreadsheet name={got.sheet || page.name} head={head} rows={rows} />
       ) : <div className="tq-published-note">This sheet is empty.</div>}
       {cut && <div className="tq-published-note">The first {cut} are shown - Download it for the whole sheet.</div>}
     </div>
@@ -187,10 +199,7 @@ export function Preview({ page }) {
   if (table) {
     const [head, ...rows] = csvRows(body);
     return (
-      <div className="tq-published-table" {...room(fit)}><FitTable>
-        <thead><tr>{(head || []).map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-        <tbody>{rows.slice(0, 500).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} title={c.length > 40 ? c : undefined}>{c}</td>)}</tr>)}</tbody>
-      </FitTable></div>
+      <Spreadsheet name={page.name} head={head || []} rows={rows.slice(0, 500)} fit={fit} />
     );
   }
   return isHtml(page)

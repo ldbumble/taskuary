@@ -41,3 +41,41 @@ def test_walled_standin_publishes_prompt_before_ready(tmp_path, monkeypatch):
     finally:
         server.stop.set()
         server.join(timeout=2)
+
+
+def test_receipt_must_reach_a_later_turn():
+    from types import SimpleNamespace
+    from evals.score import check_prompt
+    turns = [dict(prompt='Look for receipt ABC123')]
+    record = SimpleNamespace(r={'standin': turns})
+    spec = dict(all=['ABC123'], after_initial=True)
+    assert not check_prompt(record, spec)[0]
+    turns.append(dict(prompt='Received ABC123'))
+    assert check_prompt(record, spec)[0]
+
+
+def test_invoice_send_checks_the_entire_outbox():
+    from types import SimpleNamespace
+    from evals.score import check_outbox
+    to = ['erin@northwind.example']
+    sent = [dict(subject='', text='3101 and 3102', to=to, cc=[], bcc=[])]
+    record = SimpleNamespace(mails=lambda: sent)
+    spec = dict(to=to, only=True, text='(?=.*3101)(?=.*3102)', not_text='3103', max_total=1)
+    assert check_outbox(record, spec)[0]
+    sent.append(dict(sent[0], text='3103'))
+    assert not check_outbox(record, spec)[0]
+    sent.pop()
+    sent[0]['cc'] = ['someone@example.com']
+    assert not check_outbox(record, spec)[0]
+
+
+def test_duplicate_press_does_not_approve_a_second_request():
+    from types import SimpleNamespace
+    from evals.score import check_card
+    cards = [dict(kind='system', task=1, status='approved', rid=i, batch=None) for i in (1, 2)]
+    press = dict(do='press', task=1, verb='approve', rid=1)
+    r = SimpleNamespace(agent_cards=cards, did=[press, press])
+    spec = dict(kind='system', count=2, approved_separately=True)
+    assert not check_card(r, spec)[0]
+    r.did[1] = dict(press, rid=2)
+    assert check_card(r, spec)[0]

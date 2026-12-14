@@ -260,7 +260,7 @@ TOOLS = {
     # THE BROWSER IS A TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27): driven from a shell, `agent-browser fill @e10 ...`
     # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
     'browser': ('own', "This task's browser. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | "
-                       "fill `fields` [{ref, text}] | select `ref` `option` | click `ref` (`wait`: his press clicks it) | press `key` | "
+                       "fill `fields` [{ref, text}] | select `ref` `option` | click `ref` (`wait=true`: create a review card without clicking) | press `key` | "
                        "upload `ref`, `files` | signup (Taskuary keeps its password) | screenshot. Each answer is the page after it, or that "
                        "the press waits for his.",
                 _S({'act': {'type': 'string', 'enum': ['open', 'read', 'fill', 'select', 'click', 'press', 'upload', 'signup', 'screenshot']},
@@ -329,7 +329,10 @@ TOOLS = {
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
                                  'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
                     'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
-                    'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)},
+                    'title': _STR, 'skill': _STR, 'routine': _STR,
+                    'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
+                    'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
+                    'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE DOOR TO THE REST (listing, roster): the tools it names, whole and listed from then on; services, skills and routines by words
@@ -757,7 +760,9 @@ def _held_at(store, tid, n, a, holds, raised, go, tok, was) -> str:
             raised.clear(); out = go()
         if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
     finally: presswait.RAISED.reset(tok)
-    if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
+    if holds and (came := held(store, tid, out, raised, holds)) is not out:
+        if isinstance(came, FailedPress): _failed(store, tid, a.get(TYPED) or n)
+        return came      # ...what came of it, and only that
     if was is not None: return pictured(store, tid, out, was)
     # ...and a card raised by any other tool's call (a system's own write tool, a question, a step handed to him) is answered the same way
     return answered(raised_says(store, out, cards) if (cards := [r for r in raised if isinstance(r, int)]) else out)
@@ -1014,13 +1019,36 @@ def held(store, tid, out, raised: list, s):
         # ...HIS PRESS THAT BEAT THE CALL'S OWN RETURN FROM RAISING IT IS ITS ANSWER ALL THE SAME: what came of the card, never what it said as it
         # raised it - and so is one that landed between the look above and the wait's own (a slow runner, 2026-12-14: the wait found nothing
         # left to wait on and the call was told its wait ended before what came of it, over a press that went)
-        his = [r for r in cand if isinstance(r, int) and (store.get_review(r) or {}).get('DecidedBy') == 'owner']
-        if his: said = _came_of(store, tid, his, False, lambda: [], gone)
+        # A page step can finish before the wait starts. Its result is recorded by
+        # Taskuary, so identify this call's approved cards by their IDs too.
+        answered = [r for r in cand if isinstance(r, int) and (row := store.get_review(r))
+                    and row.get('TaskId') == tid and (row.get('DecidedBy') == 'owner'
+                    or (r in raised and row.get('Status') == 'approved'))]
+        if answered: said = _came_of(store, tid, answered, False, lambda: [], gone)
         elif not waited: return out
     # ...and a call of many (`items`) is answered once, each item's own result in it, from its card's record (bulkcard.answer)
     from . import bulkcard
     if said is not None and (many := bulkcard.answer(store, cand)): return _j(many)
     return came(store, cand, said)
+class FailedPress(str):
+    """Execution failed after approval. Preserve the shared card body and signal failure on the wire."""
+
+
+def _after_failure(r, ref):
+    from . import agentmarket, card, proposals, systemtools
+    if card.uncertain(r):
+        return card.CHECK_OUTCOME
+    if card.state_of(r) == 'pending': return f'{ref} stands with why it did not go, his to press again'
+    p = proposals._draft(r)
+    name = p.get('type')
+    if p.get('action') == 'run_tool' and systemtools.known(name):
+        provider = name.removesuffix('_call')
+        schema = (f'{provider}_inspect with the same endpoint id' if provider in agentmarket.PROVIDERS
+                  else f'{name} with help=true')
+        return f'{schema} describes the inputs to {name}, including available optional defaults.'
+    return 'propose raises what still applies as a new card'
+
+
 def came(store, rids, said: str = None, base: dict = None, results: list = None) -> str:
     """A HELD CALL'S ONE ANSWER, IN THE ONE SHAPE (shaped): `done` - what came of his press on each card, as its record holds it (events.stands:
     its card's own sentence, whom it went to, the words that went, his answers); `not_done` - his no as his own (rule 2), a card his line set
@@ -1039,18 +1067,22 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
     # the transcript (the owner, 2026-12-07: his words rode only on an event that had not come yet, and the agent said again it waited on him)
     line = his_line(store, rows[0]['TaskId']) if any(proposals.greyed_by_input(r) for r in rows) else ''
     def one(r) -> dict:
-        st, n = 'failed' if card.press_failed(r) else card.state_of(r), f"rv{r['ReviewId']}"
+        st, n = 'failed' if card.press_failed(r) else card.result_state(r), f"rv{r['ReviewId']}"
         what = events.stands(store, [r['ReviewId']]) or f'{n} {(card.settled_as(r) or st).replace("_", " ")}'
         # ...with the files its card carries, from the card (walk 30: a letter said "the signed slip attached" and its card carried none)
-        if st in ('pending', 'pressed'):
+        if st == 'unconfirmed': return {'not_done': what, 'next': _after_failure(r, n)}
+        if st in ('handed', 'pressed'):
+            stage = 'approved, awaiting execution' if st == 'handed' else 'execution in progress'
+            return {'not_done': f'{n} {stage}. {what}', 'next': lists}
+        if st == 'pending':
             has = carries(store, r['ReviewId']).get('card_attachments') if r.get('Kind') != 'action' else None
             return {'not_done': f'{n} waits for his press - nothing of it went' + (f", carrying {', '.join(has)}" if has else '') + (f' ({what})' if what.startswith('Card ') else ''), 'next': lists}
         if st == 'set_aside':
             why = f'set aside by his line: "{line}"' if line and proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
             return {'not_done': f'{n} was never answered ({why}) - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': 'propose raises what still applies as a new card'}
         if st == 'failed':
-            return {'not_done': what, 'next': f'{n} stands with why it did not go, his to press again' if card.state_of(r) == 'pending' else 'propose raises what still applies as a new card'}
-        if st == 'withdrawn' or st == 'done' and card.VERBS.get(r.get('Status')) == 'no':
+            return {'not_done': what, 'next': _after_failure(r, n)}
+        if st in ('withdrawn', 'declined'):
             return {'not_done': what, 'next': 'propose raises a new card where something of it still applies'}
         return {'done': what}
     # ...AND WHAT TASKUARY CHANGED OF WHAT IT WAS GIVEN, beside each card's own (card.facts: a field left off, a default filled, a video made MP4)
@@ -1068,7 +1100,10 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
         got = {**({'done': f'{len(ok)} of {len(each)} went'} if ok else {}),
                **({'not_done': '; '.join(x['not_done'] for x in no), 'next': no[0]['next']} if no else {})}
     if more: k = 'done' if got.get('done') else 'not_done'; got[k] = f'{got[k]} {more}'
-    return shaped(**got, review=rid, results=results if results is not None else [json.loads(shaped(**x)) for x in each] if len(each) > 1 else None)
+    body = shaped(**got, review=rid, results=results if results is not None else [json.loads(shaped(**x)) for x in each] if len(each) > 1 else None)
+    # A batch reports each result. Retrying the whole call could repeat successful actions.
+    return FailedPress(body) if len(rows) == 1 and (card.press_failed(rows[0]) or card.uncertain(rows[0])) else body
+
 # ...WHOLE, NEVER CUT (a HIPAA AI walk, 2026-12-10: his long line answering a question card was cut near 400 characters with "…", and the agent
 # asked him again for what he had said): what he wrote and what came of his press reach the agent as they are
 def fact(x) -> str: return str(x or '').strip()
@@ -1685,8 +1720,13 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # task's own earlier turns had handed over did not exist - this listed his ask's files alone, and the turn's head only cards since its last
         # answer): the files every surface lists (task_files), with the agent's path to each
         fs, cards = task_files(store, tid), cardqueue.cards(store, tid)
-        return _out(_j({'task': t.get('Title'), 'summary': t.get('Summary'), 'status': t.get('Status'), 'done_when': t.get('DoneWhen'),
-                        'checklist': items, **({'files': fs} if fs else {}), **({'cards': cards} if cards else {}), **({'on_record': rec} if rec else {})}), fence_it=True)
+        # The title can change. Keep the original request and completion criteria ahead of long summaries and file histories.
+        from .workflows import outcome_of
+        outcome = outcome_of(store, t)
+        return _out(_j({'task': t.get('Title'), **outcome,
+                        'status': t.get('Status'), 'checklist': items,
+                        **({'cards': list(reversed(cards))} if cards else {}),
+                        'summary': t.get('Summary'), **({'on_record': rec} if rec else {}), **({'files': fs} if fs else {})}), fence_it=True)
     if name == 'search_tasks':
         from . import search, taskstate
         # ...of its own profile's work alone (search.walled) - with no words, his open tasks (the box's own `status:open`, every one of them)
@@ -2512,6 +2552,7 @@ def reply(name: str, go, args: dict = None) -> tuple:
         return answer(not_done=f'{name} reached nothing: {len(caught)} request(s) it made were held in this captured run and never sent - {where}; '
                                'what came back was a stand-in, not the answer', next='go on with what does not hang on it - it reaches its service outside a captured run'), True
     if err is not None: return failed(name, err, args), True
+    if isinstance(out, FailedPress): return out, True
     if (said := answered(out)) is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures = out.pictures
     return said, False
 def answered(out) -> str:

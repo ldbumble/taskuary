@@ -1579,24 +1579,48 @@ def scope(c) -> int | None:
 # box the page marks autocomplete=new-password, or a password typed twice - its structure, never its words), and the boxes the agent filled - by
 # name, never a password or a card's - so a held card can fill the page again. FORM_PW, the password itself, is read only to seal it (pressing), never kept elsewhere
 # ...and `multi`: the focus is in a box of many lines (a text area, an editable region) - where the browser's own Enter adds a line and sends no form
-FORM = "(() => { " + DEEP + r"""
+FORM = "(async () => { " + DEEP + r"""
   const vis = (e) => { const r = e.getBoundingClientRect(); return !e.disabled && r.width > 2 && r.height > 2; };
   const ins = deepAll('input, select, textarea').filter(vis), texty = (e) => ['text', 'email', 'tel', ''].includes(e.type);
   const user = ins.find((e) => texty(e) && e.value && """ + NAMED + r""".test([e.name, e.id, e.autocomplete, e.getAttribute('aria-label'), e.placeholder].join(' ')));
   const keep = ins.filter((e) => (e.name || e.id) && e.type !== 'password' && e.type !== 'hidden' && !/^cc-/.test(e.autocomplete || '')
     && (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value));
   const pv = deepAll('input[type=password]').filter((e) => !!e.value), fs = deepAll('form');
+  const written = [...ins.filter((e) => e.tagName === 'TEXTAREA' && !(e.name || e.id)).map((e) => e.value),
+                     ...deepAll('[contenteditable]').filter((e) => e.isContentEditable && vis(e) && !(e.parentElement && e.parentElement.isContentEditable)).map((e) => e.innerText)]
+             .map((v) => String(v || '').trim()).filter(Boolean);
+  let incomplete = keep.length > 30 || written.length > 10 || written.some(v => v.length > 4000);
+  const fields = [];
+  let remaining = 16 * 1024 * 1024;
+  for (const e of keep.slice(0, 30)) {
+    const value = String(e.value || 'on'), limit = e.type === 'textarea' ? 4000 : 300;
+    if (value.length > limit) incomplete = true;
+    const field = { k: e.name || e.id, t: e.type, f: fs.indexOf(e.form), v: value.slice(0, limit) };
+    // A file name alone cannot identify the bytes the owner reviewed.
+    if (e.type === 'file') {
+      const files = Array.from(e.files || []);
+      if (files.length !== 1) { incomplete = true; continue; }
+      field.files = [];
+      for (const file of files) {
+        remaining -= file.size;
+        if (remaining < 0 || !crypto.subtle) { incomplete = true; break; }
+        try {
+          const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+          field.files.push({name: file.name, size: file.size,
+            sha256: Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')});
+        } catch { incomplete = true; break; }
+      }
+    }
+    fields.push(field);
+  }
+  if (deepAll('input[type=file]').some(e => e.files?.length && !keep.includes(e))) incomplete = true;
   const at = deepActive();
   return { href: location.href, top: window === window.top, title: document.title, user: user ? String(user.value).slice(0, 200) : '',
            multi: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable),
            typed: !!at && (at.tagName === 'TEXTAREA' || !!at.isContentEditable) ? String(at.tagName === 'TEXTAREA' ? at.value : at.innerText).slice(0, 4000) : '',
            pw: pv.length > 0, password: ins.some((e) => e.type === 'password'), pay: ins.some((e) => /^cc-/.test(e.autocomplete || '')),
            new: pv.some((e) => e.autocomplete === 'new-password') || (pv.length > 1 && pv.every((e) => e.value === pv[0].value)),
-           fields: keep.slice(0, 30).map((e) => ({ k: e.name || e.id, t: e.type, f: fs.indexOf(e.form),
-             v: e.type === 'checkbox' || e.type === 'radio' ? (e.value || 'on') : String(e.value).slice(0, e.type === 'textarea' ? 4000 : 300) })),
-           written: [...ins.filter((e) => e.tagName === 'TEXTAREA' && !(e.name || e.id)).map((e) => e.value),
-                     ...deepAll('[contenteditable]').filter((e) => e.isContentEditable && vis(e) && !(e.parentElement && e.parentElement.isContentEditable)).map((e) => e.innerText)]
-             .map((v) => String(v || '').trim()).filter(Boolean).slice(0, 10).map((v) => v.slice(0, 4000)) }; })()"""
+           fields, incomplete, written: written.slice(0, 10).map(v => v.slice(0, 4000)) }; })()"""
 # ...a long box (a post's words) is kept whole enough to read back on the card its press waits on (walk 15: cut at 300, the post was its first lines)
 FORM_PW = "(() => { " + DEEP + " const e = deepAll('input[type=password]').find((x) => !!x.value); return e ? e.value : ''; })()"
 # ...A PAGE THAT STILL ASKS: a box the page itself requires and nobody filled - the browser's own check (validity.valueMissing), or one marked

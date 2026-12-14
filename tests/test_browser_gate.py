@@ -381,6 +381,10 @@ class Judging(unittest.TestCase):
 
 class Holding(unittest.TestCase):
     def setUp(self):
+        # The checkout fixture has a readable page with no filled fields.
+        form = mock.patch('taskuary.signin.form_state', return_value={'fields': []})
+        form.start()
+        self.addCleanup(form.stop)
         self.s = MemoryStore(); self.tid = Factory(self.s).task('Pay the toll invoice')
         self.told = []
         self.sess = SimpleNamespace(sid='run1', send_prompt=lambda text, as_owner=True: self.told.append(turn_told(self.s, self.tid, text)))
@@ -1474,6 +1478,19 @@ class HisOnePressPost(unittest.TestCase):
             out = bg.check(self.s, self.tid, 'run1', cmd, Brain(None), cwd)
         held = [json.loads(r['DraftText']) for r in self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))]
         return gate.reason(out) if out else '', held
+
+    def test_same_name_different_picture_needs_a_new_press(self):
+        import hashlib
+        self.handed()
+        upload = {'sha256': hashlib.sha256(b'the chart he saw').hexdigest()}
+        pg = {'url': self.site + '/compose/post', 'fields': [
+            {'t': 'textarea', 'v': self.WORDS},
+            {'t': 'file', 'v': 'close.png', 'files': [upload]}]}
+        assert bg.covered(self.s, self.tid, pg)[1] == ''
+        upload['sha256'] = 'different'
+        assert 'attachment differs' in bg.covered(self.s, self.tid, pg)[1]
+        pg['incomplete'] = True
+        assert 'could not be verified' in bg.covered(self.s, self.tid, pg)[1]
 
     def test_a_second_box_with_other_words_never_rides_on_his_press(self):            # R7-05
         self.handed()

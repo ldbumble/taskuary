@@ -1956,10 +1956,12 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     # A fresh CLI has no previous conversation. Keep the owner's amendment next to the original goal.
     if not stranger:
         from . import workerstate, general
+        from .workflows import outcome_context
         if not general.is_dock(t):
+            outcome_at = len(parts)
             latest = next((w for _, w in reversed(workerstate.his_lines(store, tid))), '')
             if latest and flat(latest) != flat(goal_of(t)) and flat(latest) not in flat(instruction):
-                parts.append(f"His latest line: {cut(latest, ASK_CHARS, 'owner update')}")
+                parts.append(general.latest_line(cut(latest, ASK_CHARS, 'owner update')))
     # the owner's own words stay in the prompt (the reviewer should read them as the owner's); text a caller built from a message does not
     if instruction and instruction.strip():
         if stranger and not instruction_theirs:
@@ -1980,6 +1982,10 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     b = _brief.build(store, tid, instruction=instruction, repo=repo or cwd, context_budget=BRIEF_CONTEXT)
     if b['objective'] and not m: say(f"ASK: {fence(cut(strip_boilerplate(b['objective']), ASK_CHARS))}", theirs_too=True)
     elif b['objective']: say(f"OBJECTIVE: {fence(cut(b['objective'], 600))}", theirs_too=True)
+    # The brief may carry the run's full objective, or only the portion that fit.
+    if not stranger and not general.is_dock(t):
+        if criterion := outcome_context(store, t, '\n'.join(parts[outcome_at:])):
+            parts.insert(outcome_at, criterion)
     if b.get('handoff'): say(f"TASKUARY'S BRIEF - what the Assistant made of the owner's ask and the talk before it: {fence(cut(b['handoff'], ASK_CHARS))}", theirs_too=True)
     md = b['checklist']
     if md: say('CHECKLIST - what was asked for, as triage read it; the source message follows, and it is the authority'

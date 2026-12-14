@@ -142,7 +142,8 @@ def _standing(store, tid, key: str = None) -> dict:
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his too (walk 28: never "agent done" over it); WHETHER one of the line waits is its chat's card row
     on = card.on_row(store, tid)
-    mine = [c for c in card.waiting(store, tid) if c['state'] == 'failed' or c['state'] == 'pending' and
+    cards = card.waiting(store, tid)
+    mine = [c for c in cards if c['state'] == 'failed' or c['state'] == 'pending' and
             (c['kind'] in (card.TRUST, card.ANSWER, card.ON_PAGE) or on & set(c['rids']))]
     # ...each card with the buttons it draws where it has no Send (card.presses): a Copy-only draft read "ready for your Send" in the brief
     what = [say.get(c['kind'], '{}').format(c['what']) + (f' ({card.press_words(c)})' if c['kind'] == card.SEND and 'approve' not in c['presses'] else '')
@@ -150,6 +151,12 @@ def _standing(store, tid, key: str = None) -> dict:
     if mine: return {**out, 'waits_on': 'you', 'what': what, 'since': min((str(c['at']) for c in mine if c.get('at')), default=None),
                      'rids': [r for c in mine for r in c['rids'] if isinstance(r, int)], 'trust': bool(mine) and mine[0]['kind'] == card.TRUST,
                      'ask': next((c['what'] for c in mine if c['kind'] == card.ANSWER), '')}
+    # A decision may have left the action with the agent or awaiting a receipt check.
+    if active := [c for c in cards if c['state'] in ('handed', 'pressed')]:
+        return {**out, 'waits_on': 'agent', 'what': [c['what'] for c in active]}
+    from . import cardqueue
+    if checks := cardqueue.state(store, tid).get('checks'):
+        return {**out, 'waits_on': 'you', 'what': [card.NOT_CONFIRMED], 'rids': checks}
     if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):
@@ -615,6 +622,8 @@ def now(store, tid) -> dict:
     says = lambda c: c['what'] + (f" - {c['result']}" if c.get('result') else '')
     return {k: v for k, v in (('state', st.get('word')), ('working', st.get('working')),
                               ('waiting', [says(c) for c in cs if c['state'] in ('pending', 'queued', 'failed')]),
+                              ('in_progress', [says(c) for c in cs if c['state'] in ('handed', 'pressed')]),
+                              ('unconfirmed', [says(c) for c in cs if c['state'] == 'unconfirmed']),
                               ('went', next((says(c) for c in reversed(cs) if c['state'] == 'done'), '')), ('went_at', went(store, tid).get('at'))) if v}
 
 

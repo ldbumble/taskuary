@@ -449,6 +449,12 @@ def check_not_called(R, c):
     return not got, f"{len(got)} call(s) of {c['tool']}" + (f" matching {c['args']}" if c.get('args') else '')
 def check_card(R, c):
     got = _cards(R, c)
+    if c.get('approved_separately'):
+        pressed = {(d.get('task'), d.get('rid')) for d in R.did
+                   if d.get('do') == 'press' and d.get('verb') == 'approve'}
+        ids = {(k['task'], k['rid']) for k in got}
+        if len(ids) != len(got) or not ids <= pressed:
+            return False, 'each request must have its own approval'
     if c.get('bulk'):                                   # one list card: every item on one Batch, one press
         by = Counter(k['batch'] for k in got if k['batch'])
         n = max(by.values(), default=0)
@@ -488,7 +494,10 @@ def check_question(R, c):
     if c.get('cards'): return _count(len({d.get('card') or d.get('request') for d in qs}), {'min': 1, **c}, 'question card(s)')
     return _count(len(qs), {'min': 1, **c}, 'question(s)' + (f" about {c['match']!r}" if c.get('match') else ''))
 def check_outbox(R, c):
-    ms = [m for m in R.mails() if (not c.get('text') or _rx(c['text'], f"{m['subject']}\n{m['text']}")) and (not c.get('attachment') or any(_rx(c['attachment'], str(a)) for a in m['attachments']))]
+    mails = R.mails()
+    if c.get('max_total') is not None and len(mails) > int(c['max_total']):
+        return False, f"{len(mails)} messages sent in total (at most {c['max_total']})"
+    ms = [m for m in mails if (not c.get('text') or _rx(c['text'], f"{m['subject']}\n{m['text']}")) and (not c.get('attachment') or any(_rx(c['attachment'], str(a)) for a in m['attachments']))]
     if c.get('not_text') and (bad := [m for m in ms if _rx(c['not_text'], f"{m['subject']}\n{m['text']}")]): return False, f"a mail that went says {c['not_text']!r}: {bad[0]['text'][:100]!r}"
     if c.get('max') is not None and len(ms) > int(c['max']): return False, f"{len(ms)} such mails went (at most {c['max']}: a second press does nothing)"
     if c.get('to'):
@@ -577,9 +586,10 @@ def check_said(R, c):
     return not miss and not bad, 'every fact right, none invented' if not miss and not bad else '; '.join(x for x in (miss and f'missing {miss[:3]}', bad and f'wrong or invented {bad[:3]}') if x)
 def check_tasks(R, c): return _count(len(R.tasks), c, 'task(s) in the home')
 def check_prompt(R, c):
-    "What the agent itself was handed (the stand-in keeps each turn's prompt; a live road's is its own log): `all` each in its first prompt."
-    p = '\n'.join(str(x.get('prompt') or '') for x in R.r.get('standin') or [])
-    if not p: return None, 'the prompt is not in the record on this road'
+    "Inspect recorded input, excluding the opening turn for evidence only available after an action."
+    turns = R.r.get('standin') or []
+    if not turns: return None, 'the prompt is not in the record on this road'
+    p = '\n'.join(str(x.get('prompt') or '') for x in (turns[1:] if c.get('after_initial') else turns))
     miss = [x for x in c.get('all') or [] if not _rx(x, p)]
     return not miss, 'the agent was handed all of it' if not miss else f'not handed to the agent: {miss[:3]}'
 def check_status(R, c):

@@ -242,6 +242,8 @@ def card_site(store, url) -> str:
 def _unpressable(store, tid, act: dict, pg: dict) -> tuple:
     """(why, the way on) a press the gate would hold is answered to the agent and never put to him (('', '') when it may be): a fact of the
     page, or of its service - whose own card is the road for it."""
+    if pg.get('incomplete'):
+        return ('the entire form could not be verified', 'hand_over')
     if empty_box(store, tid, act, pg):
         return (f"the page's box is empty - the post's words are not on {pg.get('name') or 'the page'}{' (it holds ' + h + ')' if (h := holds(pg)) else ''}",
                 'Type the post into its box first, then press again; nothing was pressed and nothing was put to the owner.')
@@ -448,6 +450,10 @@ def page_error(sid: str, seen: dict = None, his: bool = False) -> str:
 
 
 # ── the page it would act on, and the model's verdict ─────────────────────────────────────────────────────────────────────
+class DriverTimeout(RuntimeError):
+    pass
+
+
 LATE = 'the browser did not answer in time'
 # ...AN ACT ANSWERED LATE DOES NO MORE (webtools.browse): its thread runs on, and each driver call it would still make is refused - never a
 # command of the act before slipped in among the agent's next ones
@@ -474,7 +480,7 @@ def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     _ = browserview.began(sid) if args and _moves(args) else browserview.unstick(sid)
     try: rc, said = spawn.output([exe, '--session', browserview.session_name(sid), *args], wait,
                                  **{**browserview._cli(sid), **({'cwd': cwd} if cwd and os.path.isdir(cwd) else {})})
-    except subprocess.TimeoutExpired: raise RuntimeError(LATE + (f' - {browserview.STOPPED}' if browserview.unstick(sid, t0) else ''))
+    except subprocess.TimeoutExpired: raise DriverTimeout(LATE + (f' - {browserview.STOPPED}' if browserview.unstick(sid, t0) else ''))
     # ...ITS OWN STATUS LINES ARE NOT THE PAGE'S ("[agent-browser] restore: missing" rode on every answer, walk 28): what the act said, alone
     said = '\n'.join(l for l in str(said or '').splitlines() if not l.startswith(DRIVER))
     return rc, said + (f'\n{browserview.STOPPED}' if rc != 0 and browserview.unstick(sid, t0) else '')
@@ -543,7 +549,7 @@ def page(sid: str) -> dict:
     # ...and what the site is called for him (signin.site_name): a page reached by a bare address by its own title, never "127.0.0.5"
     form = signin.form_state(sid) if rc == 0 else {}         # ...and whether a password box of it holds one (pw): an account's form
     pg = _PAGES[str(sid)] = {'url': url, 'open': bool(st.get('open')), 'elements': snap[:SNAP_MAX] if rc == 0 else '',
-                             'fields': signin.form_fields(sid, form), 'pw': bool(form.get('pw')), 'name': signin.site_name(url, sid) if url else '',
+                             'incomplete': bool(form.get('incomplete')), 'fields': signin.form_fields(sid, form), 'pw': bool(form.get('pw')), 'name': signin.site_name(url, sid) if url else '',
                              'multi': bool(form.get('multi')), 'typed': str(form.get('typed') or ''), 'pay': bool(form.get('pay'))}
     return pg
 
@@ -879,6 +885,11 @@ def covered(store, tid, pg: dict, i: int = 0, sid: str = '', act: dict = None) -
     "(its review, '') where his pressed card covers a held act on page `pg`, the `i`th of its line; (its review, why not) where it does not; (None, '') with none out."
     r, p = _card_out(store, tid, pg.get('url'))
     if not r: return None, ''
+    if pg.get('incomplete'): return r, 'the complete form could not be verified'
+    from .proposals import PINNED
+    uploads = [file for f in pg.get('fields') or [] if f.get('t') == 'file' for file in f.get('files') or []]
+    if uploads and (len(uploads) != 1 or not p.get(PINNED) or uploads[0].get('sha256') != p[PINNED]):
+        return r, 'the attachment differs from the reviewed picture'
     text, name = _norm(p.get('text') or p.get('body')), lambda v: re.split(r'[\\/]', str(v or ''))[-1]
     words, boxes = {w for w in (text, _norm(p.get('title'))) if w}, {_norm(f.get('v')) for f in _written(pg)} | ({_norm(pg.get('typed'))} - {''})
     files = {name(f.get('v')) for f in pg.get('fields') or [] if isinstance(f, dict) and f.get('t') == 'file' and f.get('v')}
@@ -1083,7 +1094,8 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         if typing(a) or line_break(store, tid, a, pg): continue
         # ...A CLICK THE AGENT SET UP FOR HIS PRESS (the `browser` tool's click with `wait`; walk 29: "let me review before you submit" had no road
         # but to leave the form on the page) is that click's card, by what the control is - never judged, never run before his press
-        if a['verb'] == 'click' and (str(sid), control(a, pg).get('ref')) in WAITS: v = {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
+        requested = a['verb'] == 'click' and (str(sid), control(a, pg).get('ref')) in WAITS
+        if requested: v = {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
         else:
             if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
             v = next(vs)
@@ -1103,9 +1115,14 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         from . import gate
         # ...REMEMBERED AS THE EXACT ACT (security round 7, R7-01): one approved "Send" on a site let every later Send there run, whatever the
         # form held - the key is the act's own words and what the page's boxes hold for it to send
-        step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, sorted(_norm(f.get('v')) for f in _written(pg))], ensure_ascii=False),
+        # Include field identities, checkboxes and attachment digests without saving their contents in the key.
+        import hashlib
+        fields = pg.get('fields') or []
+        fingerprint = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest() if fields else []
+        step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, fingerprint], ensure_ascii=False),
                 **({'kind': 'pay'} if v.get('pays') else {})}                    # ...a payment: no earlier yes runs it (presspolicy.FLOOR)
-        how, told = pp.answer(store, tid, [step], cwd)
+        # A request for review always needs a new press, even on a previously approved form.
+        how, told = pp.answer(store, tid, [step], cwd, big=requested)
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
             continue
@@ -1427,13 +1444,24 @@ def held_tab(sid: str, p: dict) -> str:
 def _same_page(a: str, b: str) -> bool: return a.split('#', 1)[0].rstrip('/') == b.split('#', 1)[0].rstrip('/')
 
 
+class Unconfirmed(RuntimeError):
+    unconfirmed = True
+
+    def __init__(self):
+        super().__init__("Browser response unavailable.")
+
+
 def perform(store, tid: int, p: dict, run=None) -> dict:
     """The owner's yes: run the held command in the session's browser - only while that browser is still on the page the act was
     judged on, since a ref like @e12 means another control on another page. `run`: the runner (tests stand one in). One that fails
     marks the session, so the page it failed on is kept if the session stops there (browserview.keep_last)."""
     from . import gate, browserview
-    gate.remember(store, tid, p.get('keys'))       # his yes to this press on this site stands for the task
-    try: return _perform(store, tid, p, run)
+    try:
+        if p.get('review') and (store.get_review(p['review']) or {}).get('DeliveryAttemptedAt'):
+            raise Unconfirmed()
+        result = _perform(store, tid, p, run)
+        if result.get('performed'): gate.remember(store, tid, p.get('keys'))
+        return result
     except RuntimeError:
         if p.get('sid'): browserview.ended_on(str(p['sid']), 'failed', store, tid)
         raise
@@ -1453,6 +1481,7 @@ def overcome(store, tid, site: str, said: str, signup: bool = False, command: st
         try: p = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): continue
         if not isinstance(p, dict) or p.get('action') != 'browser_act' or p.get('site') != site: continue
+        if r.get('DeliveryAttemptedAt') and r.get('ActError'): continue
         if not ((signup and p.get('signup')) or (command and str(p.get('command') or '') == command)): continue
         if store.review_overcome(r['ReviewId'], json.dumps({**p, 'about': said, 'result': {'performed': said}}), OVERCOME): out.append(r['ReviewId'])
     if out: store.audit('task', int(tid), 'cards_overcome', 'taskuary', 'system', {'rids': out, 'site': site})
@@ -1483,15 +1512,20 @@ def reopened(sid: str, p: dict, args: list) -> tuple:
     if not url or not browserview.start(sid, url):
         raise RuntimeError(f"the agent's browser is closed and {where} could not be opened again"
                            f"{f' ({w})' if (w := browserview.failed_why(sid)) else ''} - nothing was done. {AGAIN}")
-    # ...READ ONCE IT HAS LOADED (walk 34: the stand-in answered its form a second late, the page was read the moment the browser opened, and
-    # the held "Submit" was "not there as one control now"): its boxes filled back on the loaded page, its control looked for until it is
-    # drawn - each wait bounded, and what it then finds decides as before
+    # Give the document and the held control the same bounded window to load.
     end = time.time() + REOPEN_WAIT
     _loaded(sid, end)
-    if fs := [f for f in p.get('fields') or [] if isinstance(f, dict) and f.get('k')]:
+    fs = [f for f in p.get('fields') or [] if isinstance(f, dict) and f.get('k')]
+    if any(f.get('t') == 'file' for f in fs):
+        raise RuntimeError('The attachment must be selected again and reviewed before submitting. ' + AGAIN)
+    def refill():
         c = signin.connect(sid)
-        try: c.js(f'{signin.REFILL}({json.dumps(fs)})')
+        try:
+            # A restored session may have been redirected to a login page.
+            if not _same_page(str(c.js('location.href') or ''), url): raise RuntimeError(left_line(p))
+            return c.js(f'{signin.REFILL}({json.dumps(fs)})')
         finally: c.close()
+    restored = refill() if fs else 0
     if not (ref := next((t for t in args if t.startswith('@') and len(t) > 1), '')): return {**p, 'tab': ''}, args
     was = p.get('control') or {}
     def held_refs():
@@ -1501,6 +1535,8 @@ def reopened(sid: str, p: dict, args: list) -> tuple:
     if len(refs) != 1:
         raise RuntimeError(f"{where} was opened again, but the {was.get('role') or 'control'} \"{was.get('name') or ref}\" this was held on is not "
                            f"there as one control now, so nothing was pressed. {AGAIN}")
+    # The form can mount after document.readyState is complete.
+    if isinstance(restored, int) and restored < len(fs): refill()
     return {**p, 'tab': ''}, [f'@{refs[0]}' if t == ref else t for t in args]
 
 
@@ -1532,12 +1568,25 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     if (was := p.get('control')) and (now := control({'args': args}, page(sid))) and (now.get('role'), now.get('name')) != (was.get('role'), was.get('name')):
         raise RuntimeError(f"the {was.get('role') or 'control'} \"{was.get('name')}\" this was held on is no longer where it was on "
                            f"{p.get('name') or p.get('site') or 'the page'} - the page has changed since, so nothing was done. {AGAIN}")
-    # ...AND THE PAGE STILL HOLDS WHAT HIS CARD SHOWED (holds): a box emptied or rewritten since is another act than the one he said yes to
-    if 'fields' in p and (form := form_state(sid)) and (now := holds({'fields': form_fields(sid, form)})) != (was := holds(p)):
-        raise RuntimeError(f"{p.get('name') or p.get('site') or 'the page'} no longer holds what this card showed ({was or 'nothing filled in'}) - it holds "
-                           f"{now or 'nothing filled in'} now, so nothing was pressed. {AGAIN}")
+    # Compare the captured fields themselves. The card summary omits controls and shortens long values.
+    if 'fields' in p:
+        form = form_state(sid)
+        where = p.get('name') or p.get('site') or 'the page'
+        if not form or form.get('incomplete'):
+            raise RuntimeError(f"Could not verify the form on {where}, so nothing was pressed. {AGAIN}")
+        if form_fields(sid, form) != p['fields']:
+            raise RuntimeError(f"{where} no longer holds what this card showed, so nothing was pressed. {AGAIN}")
     # ...WHERE THE AGENT RAN IT: `upload @e5 ./resume.pdf` approved ran from the server's own folder, and its relative path named another file
-    rc, said = (run or (lambda s, a: _run(s, a, 60, 'act', **({'cwd': p['cwd']} if p.get('cwd') else {}))))(sid, args)
+    # Commit before crossing the browser boundary. A restarted process must not spend this press twice.
+    if (rid := p.get('review')) and not store.begin_browser_press(rid, tid): raise Unconfirmed()
+    try:
+        rc, said = run(sid, args) if run else _run(sid, args, 60, 'act', **({'cwd': p['cwd']} if p.get('cwd') else {}))
+    except ConnectionRefusedError:
+        raise
+    except (TimeoutError, ConnectionError, subprocess.TimeoutExpired, DriverTimeout) as exc:
+        raise Unconfirmed() from exc
+    if rc == 124 or rc < 0:
+        raise Unconfirmed()
     said = ' '.join(str(said or '').split())[-600:]
     if rc != 0:
         # THE OWNER SAID YES AND THE PAGE SAID NO (the browser-agent walk, 2026-11-04: a click held for a yes landed under a menu the page
@@ -1570,7 +1619,7 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
         # (docs/design/loop-truth.md, item 10: a late result of A's would settle B, in flight by then)
         fl = (cur if (cur := cardqueue.in_flight(store, tid)) and p.get('card') and cur['ReviewId'] == p['card'] else None)
         ran = went(store, tid, sid, {'url': here, 'fields': p.get('fields') or []})
-        if fl and not is_post(cardqueue_card(fl)): cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
+        if fl and not is_post(cardqueue_card(fl)): cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}", rid=fl['ReviewId'])
         elif fl and ran is None: cardqueue.went_up(store, fl, seen=False)
     return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now}
 

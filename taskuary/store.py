@@ -6758,10 +6758,21 @@ class SQLiteStore:
     def set_review_sources(self, rid, sources):
         "What the claims on review `rid`'s card rest on (card.raising)."
         self._exec('UPDATE review SET Sources=? WHERE ReviewId=?', (sources, rid))
+    def begin_browser_press(self, rid, tid) -> bool:
+        """The delivery timestamp is a one-use claim for this approved browser action."""
+        with self.lock, self._undone():
+            cur = self.cx.execute("UPDATE review SET DeliveryAttemptedAt=? WHERE ReviewId=? AND TaskId=? "
+                                  "AND Kind='action' AND Status IN ('pending','held') AND DeliveryAttemptedAt IS NULL",
+                                  (_now(), rid, tid))
+            self.cx.commit()
+            return cur.rowcount == 1
+
     def review_act_failed(self, rid, error, by, retry: bool = False):
         """An act's press that failed: kept on the review, which still waits - with who pressed and when, as a failed send keeps them
         (finish_review_delivery). `retry`: its card offers Try again (ActRetry 1) - once: tried again it is 2, and the try that fails too is over."""
-        self._exec("UPDATE review SET ActError=?, ActTold=NULL, DecidedBy=?, DecidedAt=?, ActRetry=CASE WHEN ? THEN 1 ELSE ActRetry END WHERE ReviewId=? AND Status IN ('pending','held','superseded')",
+        self._exec("UPDATE review SET ActError=?, ActTold=NULL, DecidedBy=?, DecidedAt=?, "
+                   "DeliveryAttemptedAt=CASE WHEN Kind='action' AND Status IN ('pending','held') THEN NULL ELSE DeliveryAttemptedAt END, "
+                   "ActRetry=CASE WHEN ? THEN 1 ELSE ActRetry END WHERE ReviewId=? AND Status IN ('pending','held','superseded')",
                    (str(error or '')[:300] or None, by, _now(), bool(retry), rid))
         self._review_changed(rid)
     def review_told(self, rid):
@@ -6778,7 +6789,7 @@ class SQLiteStore:
                                  "c.Kind='card' AND (c.Key=? OR EXISTS (SELECT 1 FROM json_each(c.Body, '$.rids') WHERE value=r.ReviewId)) ORDER BY c.Id LIMIT 1",
                                  (rid, f'r:{int(rid)}')).fetchone()
             if not (at and self.cx.execute('SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? LIMIT 1', (at['TaskId'], at['a'])).fetchone()):
-                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, Post=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
+                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, Post=NULL, DecideNote=NULL, DeliveryAttemptedAt=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
                 self.cx.commit(); self._writes += 1
                 if cur.rowcount: self._review_changed(rid)
                 return rid if cur.rowcount else 0
@@ -6787,7 +6798,7 @@ class SQLiteStore:
             rv = self.cx.execute('SELECT * FROM review WHERE ReviewId=?', (rid,)).fetchone() if cur.rowcount else None
         if not rv: return 0
         # ...as he pressed it (its failed press keeps that as its FinalText), and what he typed since
-        new = self.add_review({**{k: rv[k] for k in REVIEW_COLS if rv[k] is not None and k not in ('FinalText', 'Status')},
+        new = self.add_review({**{k: rv[k] for k in REVIEW_COLS if rv[k] is not None and k not in ('FinalText', 'Status', 'DeliveryAttemptedAt')},
                                'DraftText': rv['FinalText'] or rv['DraftText'], 'Status': 'pending'})
         if rv['OwnerEdit']: self.hold_review_edit(new, his_edit(dict(rv)))
         return new
@@ -6808,7 +6819,10 @@ class SQLiteStore:
     def review_result(self, rid, final, post=None) -> bool:
         "What came of an act already pressed (cardqueue.done): its FinalText, its status as it was - and, in that write, where its post stands now (`post`)."
         with self.lock:
-            cur = self.cx.execute("UPDATE review SET FinalText=?, Post=COALESCE(?, Post) WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')", (final, post, rid))
+            # A delayed handoff or missing-receipt report cannot undo a confirmed result.
+            cur = self.cx.execute("UPDATE review SET FinalText=?, Post=COALESCE(?, Post) WHERE ReviewId=? AND Kind='action' "
+                                  "AND Status IN ('approved','edited') AND (? IS NULL OR IFNULL(Post,'') NOT IN ('posted','done'))",
+                                  (final, post, rid, post))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)

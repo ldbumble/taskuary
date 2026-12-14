@@ -282,3 +282,15 @@ def test_two_different_promises_to_one_person_on_one_day_are_two():
     other = _mine(s, tid, [ERIN], "I'll also send you the invoice copy.", 0, conv='bug')
     s.put_sent_verdict(other, 'bug', False, True, 'send the invoice copy', None, 'test')
     assert sorted((r['OpenedBy'], r['What']) for r in owed.rows(s, kind=('promise', 'card'))) == [('card', 'confirm the deploy'), ('promise', 'send the invoice copy')]
+
+
+def test_addressless_answer_uses_the_shared_chat_registry(monkeypatch):
+    from taskuary import routing
+    s = _store()
+    tid = _task(s)
+    _ask(s, tid, ERIN, 'Erin', 'Confirm the seat count', 24, channel='teams')
+    m = dict(Channel='fixture_chat', TaskId=tid, ConversationId='rota', SentAt=_ago(hours=1))
+    assert not owed._answers(s, m)
+    monkeypatch.setattr(routing, 'CHAT_CHANNELS', routing.CHAT_CHANNELS | {'fixture_chat'})
+    assert len(owed._answers(s, m)) == 1
+    assert not owed._answers(s, dict(m, Channel='email'))

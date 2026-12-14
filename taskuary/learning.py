@@ -142,15 +142,29 @@ def from_card(store, rid: int, background=None):
     """HIS EDIT OR HIS NO ON A CARD WITH WORDS TEACHES WHAT IT SAYS ABOUT HIM (teach - the one learn road): the words drafted, and what went in
     their place or the why he typed. The replays, 2026-12-09: an opening he had turned down came back on the next post - the press was kept,
     what it was a press on was not."""
-    from .cardqueue import _p, went
     r = store.get_review(int(rid)) or {}
+    if not (facts := card_evidence(r)): return
+    def stands():
+        current = store.get_review(int(rid)) or {}
+        return all(current.get(k) == r.get(k) for k in ('Status', 'DraftText', 'FinalText', 'DecideNote', 'DecidedAt'))
+    teach_soon(store, f"card_{r['Status']}", f'rv{rid}', facts, background=background, stands=stands)
+
+
+def card_evidence(r):
+    """Return only the correction a decided card can teach, without scheduling a model call."""
+    from .cardqueue import _p, went
     if r.get('Status') not in ('edited', 'rejected'): return
-    one = lambda w: ' '.join(str(w or '').split())[:1200]
+    one = lambda w: ' '.join(str(w or '').split())
     drafted, sent = one(went(r, _p(r)) if r.get('Kind') == 'action' else r.get('DraftText')), one(went(r))
     if not drafted or (r['Status'] == 'edited' and sent in ('', drafted)): return
-    facts = f'DRAFTED IN HIS VOICE:\n{drafted}\n\n' + (f'WHAT HE SENT INSTEAD:\n{sent}' if r['Status'] == 'edited'
-                                                       else 'HE TURNED IT DOWN' + (f', SAYING: {one(note(r))}' if note(r) else ''))
-    teach_soon(store, f"card_{r['Status']}", f'rv{rid}', facts, background=background)
+    # Keep the first actual correction even when both versions start with pages of identical text.
+    if r['Status'] == 'edited':
+        from os.path import commonprefix
+        start = max(0, len(commonprefix([drafted, sent])) - 250)
+        if start: drafted, sent = ('... ' + text[start:] for text in (drafted, sent))
+    drafted, sent = drafted[:1200], sent[:1200]
+    return f'DRAFTED IN HIS VOICE:\n{drafted}\n\n' + (f'WHAT HE SENT INSTEAD:\n{sent}' if r['Status'] == 'edited'
+                                                       else 'HE TURNED IT DOWN' + (f', SAYING: {one(note(r))[:1200]}' if note(r) else ''))
 
 
 def untaught(store, src: str, kind: str = '') -> int:

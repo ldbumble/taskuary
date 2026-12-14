@@ -175,7 +175,8 @@ def _unsent(page: str, sends=()) -> dict:
     if not (b := next((b for b in got if ' '.join(b.group(1).split()) in sends), got[0] if got else None)): return {}
     ref = f' (ref {b.group(2)})' if b.group(2) else ''
     return {'not_done': f'the form is not sent - its "{b.group(1)}" button{ref} is not pressed',
-            'next': 'click it to send it; with `wait`, his press on its card is the click'}
+            'next': (f'With `wait`, browser(act="click", ref="{b.group(2)}", wait=true) holds the click for approval.'
+                     if b.group(2) else 'The page has no current reference for that button.')}
 
 # ...the button a form is sent by is the page's own fact (HTML's default button: its first that submits), never the first one drawn
 _SENDS = ("[...document.forms].map((f) => f.querySelector('button:not([type]), button[type=submit], input[type=submit], input[type=image]'))"

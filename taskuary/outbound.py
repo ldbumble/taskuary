@@ -1072,7 +1072,9 @@ def refused_before_send(error) -> bool: return isinstance(error, ConnectionRefus
 
 def delivery_uncertain(error):
     """Transport loss, server errors and partial sends do not establish non-delivery - a refusal before anything went does."""
-    if refused_before_send(error) and not isinstance(error, UncertainDelivery): return False
+    # A read timeout describes a lost response, even if its details mention a disconnected stream.
+    if isinstance(error, (requests.exceptions.ReadTimeout, UncertainDelivery)): return True
+    if refused_before_send(error): return False
     if isinstance(error, UNKNOWN_ERRORS): return True
     response = getattr(error, 'response', None)
     code = getattr(response, 'status_code', None) if response is not None else getattr(error, 'status', None)

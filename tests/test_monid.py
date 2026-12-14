@@ -78,6 +78,24 @@ class SearchAndInspect(unittest.TestCase):
         self.assertEqual([r['price'] for r in got], ['$0.002 per result + $0.01 a call', 'free'])
         self.assertIn('2 endpoints', head)
 
+    def test_structured_inspect_exposes_optional_choices_and_checks_the_whole_price(self):
+        schema = {'body': {'type': 'object', 'required': ['query'], 'properties': {
+            'query': {'type': 'string'}, 'window': {'enum': ['recent', 'all']}}}}
+        zero = {'value': 0, 'currency': 'USD'}
+        price = {'type': 'PER_CALL', 'amount': zero}
+        with mock.patch.object(agentmarket.requests, 'post', return_value=_Resp({'input': schema, 'price': price})):
+            _, body = REGISTRY['monid_inspect']({'token': 'k', 'id': 'example:/catalogue'})
+        got = json.loads(body)
+        self.assertEqual(got['input'], schema)
+        self.assertTrue(got['free'])
+        self.assertEqual(got['price'], 'free')
+        fee = dict(zero, value=0.01)
+        self.assertEqual(M.said(dict(price, amount=fee)), '$0.01 per call')
+        for change in [dict(amount=fee), dict(flatFee=fee), dict(amount=dict(value=0)),
+                       dict(amount=dict(zero, value=False)), dict(tiers=[fee]), dict(flatFee={'value': 0})]:
+            self.assertFalse(M.free({**price, **change}))
+            self.assertNotEqual(M.said({**price, **change}), 'free')
+
     def test_inspect_hands_the_input_schema_and_price(self):
         d = {'id': 'apify:/apidojo/tweet-scraper', 'inputSchema': {'type': 'object', 'properties': {'searchTerms': {'type': 'array'}}},
              'price': PAID, 'docUrl': 'https://vendor.example/doc', 'notes': ['one note']}

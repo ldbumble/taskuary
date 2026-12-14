@@ -174,7 +174,7 @@ def test_there_are_ten_to_twenty_five_tasks_with_unique_ids():
     assert 10 <= len(ids) <= 25 and len(set(ids)) == len(ids)
 
 
-@pytest.mark.parametrize('spec', SPECS, ids=lambda s: s['id'])
+@pytest.mark.parametrize('spec', SPECS + load(['recover_and_rank', 'correct_rejected_input']), ids=lambda s: s['id'])
 def test_a_spec_is_whole(spec):
     assert all(spec.get(k) for k in ('id', 'title', 'from_walk', 'exercises', 'owner', 'expect')) and 'world' in spec
     assert spec.get('tier', 'quick') in ('quick', 'hard') and set(spec.get('needs') or []) <= {'browser', 'shell'}

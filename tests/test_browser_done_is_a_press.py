@@ -415,6 +415,21 @@ class DoneIsAPress(unittest.TestCase):
         self.assertIsNone(pagestep.front(self.s, self.tid))
         self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid), busy), 'working', 'his I am done hands the move back')
 
+    def test_page_answer_between_card_creation_and_wait_reaches_the_call(self):
+        from taskuary import agenttools, pagestep
+        self.turn()
+        [request] = self.open()
+        rid = pagestep.card_id(self.s, self.tid, request)
+        real = agenttools.wait_for
+        def early_answer(store, tid, rids, gone=None):
+            ws.answer(store, tid, request, '', press=True)
+            pagestep.sync(store, tid)
+            assert store.get_review(rid)['Status'] == 'approved'
+            return real(store, tid, rids, gone)
+        with mock.patch.object(agenttools, 'wait_for', early_answer):
+            result = agenttools.held(self.s, self.tid, json.dumps({'review': rid}), [rid], self.sess)
+        self.assertIn('done', json.loads(result), result)
+
     def test_a_chat_turn_that_handed_over_its_sign_in_is_not_at_work_on_the_header_or_in_the_chat(self):
         """Walk 37: the rail said "Agent is waiting on you", the header "agent working" and the chat "working 23s" with the step drawn as the
         typing line - a chat's own session (GeneralSession) read its turn as at work, since only a CLI session's requests counted."""

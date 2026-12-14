@@ -74,3 +74,16 @@
 .tq-published-text .add { background: var(--tq-added, rgba(111, 158, 110, 0.16)); }
 .tq-published-text .del { background: rgba(180, 73, 90, 0.10); }
 .tq-published-text .hunk { color: var(--tq-muted, #6e685f); }
+
+/* One scroll container for both axes, including inside a chat turn. */
+.tq-sheet-grid { min-width: 0; max-width: 100%; overscroll-behavior: contain; }
+.tq-sheet-grid:focus-visible { outline: 2px solid var(--tq-link, #456981); outline-offset: -2px; }
+.tq-published-table.tq-sheet-grid table { table-layout: auto; width: max-content; border-collapse: separate; border-spacing: 0; }
+.tq-published-table.tq-sheet-grid :is(th, td) { min-width: 5em; max-width: 260px; padding-block: 7px;
+  overflow-wrap: anywhere; vertical-align: middle; line-height: 1.35; }
+.tq-sheet-grid th { z-index: 1; }
+.tq-sheet-grid :is(th, td) + :is(th, td) { border-left: 1px solid var(--tq-border, #eee9df); }
+.tq-published-table.tq-sheet-grid .n { text-align: right; }
+.tq-published-table.tq-sheet-grid td.n { white-space: nowrap; max-width: none; }
+.tq-sheet-grid tbody tr:nth-child(even) { background: color-mix(in srgb, currentColor 3%, transparent); }
+.tq-sheet-grid tbody tr:hover { background: color-mix(in srgb, var(--tq-link, #456981) 10%, transparent); }

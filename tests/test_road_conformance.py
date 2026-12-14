@@ -225,7 +225,7 @@ def _failed_as_it_started(s, tid, mp):
     def no(*a, **k): raise RuntimeError('the CLI did not come up')
     mp.setattr(general, 'provider_options', lambda store: [{'pick': 'connector:1'}]); mp.setattr(general, 'start_session', no)
     assert general.retry_turn(s, tid) and until(lambda: 'starting' not in _rows(s, tid), 5), _rows(s, tid)
-    return 'done'
+    return 'failed'            # ...its own row fails where it stands, its line on it (blackboard.record_failure) - never closed empty and dropped'
 def _stopped_while_starting(s, tid, mp):
     from taskuary import turnend
     at, go = _gated(mp, general, '_start_behind')

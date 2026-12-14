@@ -237,3 +237,44 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         s, tid, line = self.turn(400, b'{"error": {"message": "/responses: Invalid model name passed in model=gpt-x", "type": "invalid_request_error"}}')
         self.assertIn('HIPAA AI refused the request - it said: /responses: Invalid model name passed in model=gpt-x', line)
         self.assertNotIn('demand', line); self.assertFalse(taskstate.retrying(s, tid))
+
+
+def test_a_queued_start_that_fails_fails_its_own_row_where_it_stands():
+    """The queued-start road (retry_turn -> record_failure -> unstart): its row read `starting`, the failure came as a separate line, then the
+    row was closed empty and dropped - a bubble that came and went. It fails in place now, its line on it, as the chat road's failed try does;
+    and a start that failed before any row of its own stood draws none."""
+    from taskuary import blackboard, chatlog, turnend
+    s = MemoryStore(); tid = Factory(s).task(title='Book the room for Friday', kind='general', status='in_progress')
+    served = lambda: [(x['kind'], x.get('state'), x.get('fail') or '') for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn']
+    seen, unstart = [], turnend.unstart
+    def watched(store, t, **kw): seen.append(served()); return unstart(store, t, **kw)
+    def no(*a, **k): raise RuntimeError('the session would not open')
+    with mock.patch.object(general, 'start_session', no), mock.patch.object(turnend, 'unstart', watched), mock.patch.object(general.threading, 'Thread') as th:
+        assert general.retry_turn(s, tid)
+        th.call_args.kwargs['target']()
+    [(kind, state, fail)] = served()
+    assert (kind, state) == ('turn', 'failed') and "Couldn't start: the session would not open" in fail, served()
+    assert seen == [served()], 'the row read failed before its start was through - it never went'
+    assert len([c for c in s.list_comments(tid, internal=True) if "Couldn't start" in c['Body']]) == 1, 'said once'
+    assert (s.get_dispatch(tid) or {}).get('State') == 'failed', 'Start lit'
+    # ...before any row of its own: no turn appears, and it is said once by the queue's line
+    t2 = Factory(s).task(title='Send the deck', kind='general', status='in_progress')
+    blackboard.record_failure(s, t2, RuntimeError('no CLI login'), 'assistant')
+    assert not [x for x in chatlog.serve(s, t2)['items'] if x['kind'] == 'turn']
+    assert [c['Body'] for c in s.list_comments(t2, internal=True)] == [blackboard.failed_line(RuntimeError('no CLI login'))]
+
+
+def test_a_start_waiting_on_setup_is_said_once_and_its_clock_stops_after_the_last_wait():
+    """A setup wait said "trying again at ..." once per try, and tried every ten minutes for good. Said once; after the last of RETRY_WAITS the
+    clock stops, the row kept (never dropped), and what it waits on coming up still runs it at once (setup_ready)."""
+    from taskuary import blackboard, harness
+    s = MemoryStore(); tid = Factory(s).task(title='Answer Erin about the portal', kind='general', status='in_progress')
+    e = harness.NotReady('The card is not ready', 7)
+    with mock.patch('taskuary.blackboard.drain_later'):
+        said = [general.queue_retry(s, tid, e, 'The card is not ready', turn=general.SETUP_TURN) for _ in range(len(general.RETRY_WAITS) + 2)]
+        assert said[0].startswith('The card is not ready - trying again at') and said[1:] == [''] * (len(said) - 1), said
+        q = s.get_dispatch(tid)
+        assert q['State'] == 'retrying' and not blackboard._due(q, now()), 'no try on the clock after its last wait'
+        assert blackboard.schedule_due(s) is None, 'and nothing armed for it'
+        general.setup_ready(s, lambda on: on == 7)
+    assert blackboard._due(s.get_dispatch(tid), now()), 'what it waits on came up: due at once'

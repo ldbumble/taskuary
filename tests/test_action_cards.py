@@ -338,6 +338,22 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED['writing'], woken[0])
         self.assertEqual(sitepost.sweep(self.s), [], 'once')
 
+    def test_a_restart_after_its_post_was_pressed_is_never_leave_to_post_it_again(self):
+        """The owner's written OK, 2026-12-13: "press post should say posting and then check if it went then status should be posted". A restart
+        after its Post was pressed handed it on as a post to put up - a second Post of words that may have gone. It stays one whose Post ran:
+        posting while its agent looks, covering no second Post, and not confirmed once that turn is over; one the restart caught unconfirmed,
+        its turn gone with the process, reads not confirmed at once. Never posted on no proof."""
+        from taskuary import browsergate, cardqueue, general, sitepost
+        self.s.decide_review(self.rid, 'approved', json.dumps({**self.P, 'result': {'sent': True}}), 'owner', post='posting')
+        with mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: 'told'):
+            self.assertEqual(sitepost.sweep(self.s), [self.rid])
+        r = self.s.get_review(self.rid)
+        self.assertEqual(cardqueue.post_state(r), cardqueue.UNCONFIRMED)
+        self.assertEqual(browsergate._card_out(self.s, self.tid, 'https://www.reddit.com/submit'), (None, None), 'its press covers no second Post')
+        sitepost.sweep(self.s)                                  # ...and the next restart, its agent's turn gone with it
+        r = self.s.get_review(self.rid)
+        self.assertEqual((cardqueue.post_state(r), r['Status'], cardqueue.posted(r)), (cardqueue.NOT_SEEN, 'approved', {}))
+
     def test_a_restart_while_a_post_waits_on_his_sign_in_moves_it_on_and_closes_the_sign_in(self):
         """The code judge, 2026-12-02: the sweep skipped a post waiting on his sign-in - after a restart its browser was gone under the step, the
         card read "posting" and the sign-in stood open for a page nobody could reach. It moves on to its agent like any post the restart cut."""

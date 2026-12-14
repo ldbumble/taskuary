@@ -1338,11 +1338,12 @@ def test_a_post_that_went_up_is_never_read_stopped_without_finishing_whichever_r
         bg._PAGES.pop('run1', None)
 
 
-def test_a_card_is_done_when_its_agents_turn_ends_never_when_it_leaves_the_page_and_failed_where_its_run_failed():
+def test_a_post_whose_post_ran_is_never_posted_by_its_turns_end_and_never_posted_again_by_a_stopped_run():
     """The same live failure: the agent clicked the composer's Video button, then opened another page - the words left the box with it, and the
-    card read posted. The owner, 2026-12-02: "the agent should check that in backend and if something errored it it should continue. otherwise
-    just end yes". Leaving the page settles nothing; after the Post his press covered, the card reads posted and checking, and its turn's
-    end settles it: ended, done; its run failed or stopped (`ended`), failed on its card. A connection's receipt is its own proof (below)."""
+    card read posted. Leaving the page settles nothing; after the Post his press covered, the card reads posting - and posted only once the site
+    shows it (the owner's written OK, 2026-12-13: "press post should say posting and then check if it went then status should be posted"). Its
+    turn's end, its run stopped or not, is no proof: not confirmed, never a Try again that could post it twice. A connection's receipt is its own
+    proof (below)."""
     from taskuary import card, cardqueue, general
     s = MemoryStore(); tid = Factory(s).task('Post the new opening hours')
     words = 'Harbor Bakery now opens at 6 am on weekdays.'
@@ -1360,11 +1361,11 @@ def test_a_card_is_done_when_its_agents_turn_ends_never_when_it_leaves_the_page_
         assert after('agent-browser open https://x.com/explore') == '' and cardqueue.handed(s.get_review(rid)), 'leaving the page settles nothing'
         assert _composer(s, tid, '@e11', box) == ''
         assert after("agent-browser click '@e11'") == '' and cardqueue.handed(s.get_review(rid))
-        assert card.lines(s, tid)[0]['line'] == 'the X post is posted - the agent is checking it went', card.lines(s, tid)
+        assert card.lines(s, tid)[0]['line'] == 'the X post is posting - not yet seen on the site', card.lines(s, tid)
         ends(rid, met)
         r = s.get_review(rid)
-        assert not cardqueue.handed(r)
-        assert (json.loads(r['FinalText'])['result'].get('done') and r['Status'] == 'approved') if met else r['Status'] == 'superseded', (met, r['Status'])
+        assert not cardqueue.handed(r) and cardqueue.post_state(r) == cardqueue.NOT_SEEN, (met, cardqueue.post_state(r))
+        assert r['Status'] == 'approved' and not r.get('ActRetry') and not cardqueue.posted(r), (met, r['Status'])
 
 
 def test_a_connector_receipt_is_the_proof_its_card_went():

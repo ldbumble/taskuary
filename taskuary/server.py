@@ -3169,6 +3169,15 @@ def post_via_browser(rid: int, body: ViaBrowserBody):
     if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv); out['row'] = chatlog.pressed_row(store, rv, out['view'])
     return out
 
+@app.post('/api/reviews/{rid}/check')
+def check_post(rid: int):
+    "His Check on a post not confirmed (cardqueue.check): its agent reads the site - never a second Post. With the card's view as it now stands."
+    from . import card, cardqueue, chatlog
+    how = cardqueue.check(store, rid, ACTOR)
+    out = {'ok': True, 'how': how} if how else {'ok': False, 'why': 'Nothing to check, or no agent could take it - check that an AI is connected in Settings.'}
+    if (rv := store.get_review(rid)): out['view'] = card.view(store, rv); out['row'] = chatlog.pressed_row(store, rv, out['view'])
+    return out
+
 @app.post('/api/tasks/{task_id}/again')
 def try_again(task_id: int):
     """TRY AGAIN IS A PRESS (the owner, 2026-11-22: "yes fix" - it sent "Try again." as his own line): the agent is told he pressed it, on the one

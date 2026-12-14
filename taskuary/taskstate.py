@@ -175,7 +175,7 @@ def said(st: dict) -> str:
 def _held(k: str, st: dict) -> str:
     """The state key as where it stands says it: never "agent done" while anybody's input is awaited (walks 14-16: "agent done" right after
     the send that asked Erin something, and over the agent's own question to him)."""
-    if st['waits_on'] == 'you' and k in ('agentdone', 'theirs'): return 'held' if st.get('trust') else 'blocked'     # ...a stranger's Trust is no agent's ask
+    if st['waits_on'] == 'you' and k in ('agentdone', 'theirs', 'stopped'): return 'held' if st.get('trust') else 'blocked'     # ...a stranger's Trust is no agent's ask
     if st['waits_on'] == 'them' and k in ('agentdone', 'yours', 'answered'): return 'theirs'
     if st['waits_on'] == 'you' and k == 'answered': return 'yours'
     # ...and never while the next move is its agent's - their answer to read, a check-back come due - and nothing runs it (walk 18: "agent
@@ -188,8 +188,15 @@ def turn_outcome(store, tid: int) -> str | None:
     """HOW THE LAST TURN ENDED, off the stored turn - one reading for a chat at rest and one whose session is still up: 'agentdone' only for a
     turn that did the work (the Neon walk, 2026-11-19: a green "agent done" and "Finished at 11:53 PM" over a turn that failed, and over one
     that refused and left him "Enable local shell access"). A failed turn is 'stopped', its reason on it. Its card or its question to him
-    is read before it (standing). None: it never answered."""
+    is read before it (standing). None: it never answered.
+    READ OFF THE TURN'S OWN ROW, every road alike (design rule 2: a reader never infers a state from absence): a coding turn files no answer,
+    and its failed row read "agent finished" with its Try again under it. Only a task whose turns predate the row reads its last answer."""
     from .general import ASSISTANT_TYPE, failed_line
+    from .turnend import LIVE_SQL
+    # ...one at work says nothing yet, and a start that never happened (turnend.unstart: its row over, empty) is no turn that ended
+    if (t := store._one("SELECT State FROM chatlog c WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND NOT " + LIVE_SQL + " AND NOT (State='done' AND "
+                        "json_extract(Body, '$.answer') IS NULL AND COALESCE(json_extract(Body, '$.text'), '')='' AND NOT EXISTS "
+                        "(SELECT 1 FROM chatlog k WHERE k.Parent=c.Id)) ORDER BY Id DESC LIMIT 1", (int(tid),))): return 'agentdone' if t['State'] == 'done' else 'stopped'
     last = store._one('SELECT CommentId, Body FROM comment WHERE TaskId=? AND ActorType=? ORDER BY CommentId DESC LIMIT 1', (int(tid), ASSISTANT_TYPE))
     if not last: return None
     return 'stopped' if failed_line(last['Body'])[1] else 'agentdone'
@@ -327,7 +334,7 @@ class TaskState:
     @cached_property
     def key(self) -> str:
         "Its state key, for the Tasks list, the Board, the page and the stage (stages.facts) - `base` as where it stands says it (standing)."
-        k = _held(self.base, standing(self.store, self.tid, self.base)) if self.base in ('agentdone', 'theirs', 'yours', 'answered') else self.base
+        k = _held(self.base, standing(self.store, self.tid, self.base)) if self.base in ('agentdone', 'theirs', 'yours', 'answered', 'stopped') else self.base
         # ...A WATCHED TASK WITH NOTHING OWED IS WATCHED, never "on you" (the owner, 2026-11-25): somebody else handles it (watch.py) - a card,
         # the agent's question or anybody's answer awaited still reads as it does
         from . import watch

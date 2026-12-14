@@ -445,7 +445,14 @@ def record_failure(store, tid: int, err, agent: str = '', label: str = 'The agen
         return None
     # ...A START THAT FAILED IS FAILED, SAID ONCE, with Start lit (locked rule 3: Taskuary starts nothing by itself - no tries on a clock)
     if not store.get_dispatch(tid): store.enqueue_dispatch(tid, None, agent, 'start failed')
-    if (row := store.dispatch_failed(tid, str(err), True)): store.add_comment(tid, 'router', 'agent', failed_line(err))
+    if not (row := store.dispatch_failed(tid, str(err), True)): return row
+    # ...WHERE ITS OWN ROW STANDS `starting`, IT FAILS THERE, its line on it - the chat road's (chatlog.failed, its line filed as the answer):
+    # it read starting, the failure came as a line of its own and the row was closed empty and dropped - a bubble that came and went
+    from . import chatlog, turnend
+    if turnend.own_row(store, tid):
+        chatlog.failed(store, tid)
+        store.add_comment(tid, 'router', general.ASSISTANT_TYPE, general.FAILED_MARK + failed_line(err))
+    else: store.add_comment(tid, 'router', 'agent', failed_line(err))
     return row
 
 
@@ -465,7 +472,8 @@ def schedule_due(store, startup: bool = False):
     running when it closed neither vanishes nor restarts from zero (PW-085/088). Returns the delay.
     `startup`: and what waited for a slot when it closed is drained now - nothing else would start it (freed)."""
     if startup and any(q.get('State') != 'retrying' for q in store.queued_dispatches()): drain_later(store, 5.0)
-    nxt = [q['NextAt'] for q in store.queued_dispatches() if q.get('State') == 'retrying' and q.get('NextAt')]
+    from .general import NO_CLOCK
+    nxt = [q['NextAt'] for q in store.queued_dispatches() if q.get('State') == 'retrying' and q.get('NextAt') and q['NextAt'] != NO_CLOCK]
     if not nxt: return None
     from datetime import datetime
     try: due = datetime.fromisoformat(min(nxt))

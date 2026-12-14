@@ -56,8 +56,9 @@ def _pressed(r) -> dict:
 # WHERE A POST HE PRESSED FOR THE BROWSER STANDS IS ONE COLUMN, review.Post - THE ONLY STORE OF IT (design-gaps 9: it was four keys of its
 # FinalText's result, found by LIKE): handing (pressed, its agent not told yet) | posting (Taskuary puts it up on its card, sitepost) | handed
 # (its agent has it) | unconfirmed (its Post ran, not yet seen on the site) - these four are out, not done (OUT) - then posted, or done (an act
-# its agent finished, `done`). One writer each step (store.decide_review / review_result / review_post), every reader below.
-HANDING, POSTING, HANDED, UNCONFIRMED, DONE = 'handing', 'posting', 'handed', 'unconfirmed', 'done'
+# its agent finished, `done`) - or not_seen: its Post ran, the turn that had it ended, and the site never showed it (unfinished): Not confirmed,
+# Check lit, never posted and never a second Post. One writer each step (store.decide_review / review_result / review_post), every reader below.
+HANDING, POSTING, HANDED, UNCONFIRMED, NOT_SEEN, DONE = 'handing', 'posting', 'handed', 'unconfirmed', 'not_seen', 'done'
 OUT = (HANDING, POSTING, HANDED, UNCONFIRMED)
 def handed(r: dict) -> bool:
     """PRESSED IS NOT DONE (walk 6, 2026-11-23: Post via the browser on a LinkedIn card approved it, and its agent was told "Done 7:31 AM: post to
@@ -81,7 +82,7 @@ def posting(r: dict) -> bool:
 def post_state(r: dict) -> str:
     """Where a post he pressed for the browser stands, as a state every surface draws by (card.view `post`) - never read off a sentence:
     posting (Taskuary puts it up on its card) | handing | handed (its agent has it) | unconfirmed (sent, not yet seen) | posted - else ''."""
-    return POSTED if posted(r) else r['Post'] if handed(r) else ''
+    return POSTED if posted(r) else r['Post'] if handed(r) or r.get('Post') == NOT_SEEN else ''
 
 
 # WHAT CAME OF A POST IS KEPT ON THE TAB THAT HOLDS ITS WORDS, WHICHEVER ROAD PUT IT UP (his live app, 2026-12-02: a Reddit tab read "the agent
@@ -103,7 +104,13 @@ def went_up(store, r: dict, url: str = '', picture=None, seen: bool = True) -> b
     if not seen: return store.review_result(r['ReviewId'], json.dumps({**p, 'result': {**(p.get('result') or {}), **more}}), post=UNCONFIRMED)
     got = {k: v for k, v in (p.get('result') or {}).items() if k not in ('signin', 'left')}
     from .card import went_said
-    return _settle(store, r, {**got, **went_result(url, picture if p.get('image') else None)}, lambda: went_said(store, r, {**got, **more}), post=POSTED)
+    # ...WHAT WAS SEEN IS THE CARD'S OWN, by its id and the words he approved (design rule 1: identity, never a match)
+    return _settle(store, r, {**got, **went_result(url, picture if p.get('image') else None), 'review': int(r['ReviewId']), 'approved': approved(p)},
+                   lambda: went_said(store, r, {**got, **more}), post=POSTED)
+def approved(p: dict) -> str:
+    "The revision of a post he pressed: a print of exactly what his press approved - its words, its title, its picture's name."
+    import hashlib
+    return hashlib.sha256(json.dumps([str(p.get(k) or '') for k in ('text', 'body', 'title', 'image')]).encode()).hexdigest()[:16]
 def went_result(url: str = '', picture=None, image: str = '') -> dict:
     "What a post that went up keeps on its card, whichever road put it up: posted, its link, whether its picture went (None: not known), its file."
     return {'done': POSTED, **({'url': url} if url else {}), **({'picture': bool(picture)} if picture is not None else {}),
@@ -355,14 +362,28 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
     out = []
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') ORDER BY ReviewId", (int(tid),)):
         if not handed(r) or posting(r) or not (ended or _told(store, r)) or r['ReviewId'] in steps: continue
-        # ...ITS ACT RAN AND ITS AGENT'S TURN ENDED (the owner, 2026-12-02: "if something errored it it should continue. otherwise just end yes"):
-        # a turn that ends, its run not failed, after the act its press covered (browsergate.covered: `acted`) or its Post pressed on the card
-        # and not yet seen (sitepost) settles it done; a post the page showed is settled already (went_up)
-        got = _pressed(r).get('result') or {}
-        if r['Post'] == UNCONFIRMED and not ended: went_up(store, r, got.get('url') or '', got.get('picture')); continue
+        # ...ITS POST RAN AND THE SITE NEVER SHOWED IT (the owner's written OK, 2026-12-13: "press post should say posting and then check if it
+        # went then status should be posted"): a turn's end - its run stopped or not - is no proof it went, nor leave to post it again. Not
+        # confirmed, with Check (check); a post the page showed is settled already (went_up)
+        if r['Post'] == UNCONFIRMED: store.review_post(r['ReviewId'], NOT_SEEN, was=(UNCONFIRMED,)); continue
         if store.review_unhanded(r['ReviewId'], 'superseded', UNFINISHED, FAILED_NOTE):
             store._exec('UPDATE review SET ActRetry=1 WHERE ReviewId=?', (r['ReviewId'],)); store._review_changed(r['ReviewId']); out.append(r['ReviewId'])
     return out
+# HIS CHECK ON A POST NOT CONFIRMED HANDS ITS AGENT THE READ, NEVER A SECOND WRITE: the card reads as its Post ran and is being confirmed
+# (unconfirmed) - its press covers no Post on the site again (browsergate._card_out) - and its agent hears his press as the fact it is
+CHECK_PRESS = ("The owner pressed Check on your {network} post card: its Post ran on {network}, and the post was not seen on the site. "
+               "Nothing more is posted from this card.")
+def check(store, rid: int, actor: str = 'owner') -> str:
+    "His Check on post `rid`, not confirmed (NOT_SEEN): told to its agent on the one road a press takes (to_agent). -> how it went, '' for none."
+    from .general import to_agent
+    from .proposals import POSTS
+    r = store.get_review(int(rid)) or {}
+    if r.get('Post') != NOT_SEEN or not store.review_post(int(rid), UNCONFIRMED, was=(NOT_SEEN,)): return ''
+    told = to_agent(store, int(r['TaskId']), CHECK_PRESS.format(network=POSTS.get(_pressed(r).get('type'), 'the site')), actor, start=True, pressed=True)
+    if not told: store.review_post(int(rid), NOT_SEEN, was=(UNCONFIRMED,))       # ...nobody took it: Not confirmed, Check lit again
+    return told
+
+
 # A SET IS ONE ACTION CARD FOR WAKING (the owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's
 # the same as the regular rule that it's one action card that you do not move on until all 3 are either posted or errored or dismissed"): a
 # press on one tab - posted or failed - wakes nobody while another tab of it still waits; the agent hears the whole set once it is settled

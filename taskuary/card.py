@@ -325,8 +325,8 @@ def lines(store, tid, asks: bool = True) -> list:
         elif c['kind'] == APPROVE and c['state'] == 'handed':
             d = json.loads(r.get('FinalText') or '{}') if str(r.get('FinalText') or '').startswith('{') else {}
             what = f"the {proposals.POSTS[d['type']]} post" if proposals.is_post(d) else ' '.join(str(r.get('Reason') or 'the act').split())[:120]
-            if cq.post_state(r) == cq.UNCONFIRMED:        # ...its act ran under his press: its agent checks it went (browsergate.after)
-                out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is posted - the agent is checking it went', 'line': f'{what} is posted - the agent is checking it went'})
+            if cq.post_state(r) == cq.UNCONFIRMED:        # ...its act ran under his press: posted only once the site shows it (browsergate.confirmed)
+                out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is posting - not yet seen on the site', 'line': f'{what} is posting - not yet seen on the site'})
             else: out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is with the agent, not done yet',
                               'line': f"{what} is handed to the agent - not done yet; its final press waits for your yes"})
         elif c['kind'] == APPROVE:
@@ -367,6 +367,7 @@ def did(store, c: dict, verb: str = None) -> str:
     if v == 'no': return f"{'Not sent' if letter else 'Dismissed'}: {what} - nothing {'went' if letter else 'ran'}."
     if v == 'edited': return f'Sent {what}, as edited.'
     if st == 'done' and (g := cq.posted(r)): return went_said(store, r, g)
+    if st == 'done' and cq.post_state(r) == cq.NOT_SEEN: return NOT_CONFIRMED
     if v == 'yes':
         got = cq._result(r) if r and st == 'done' else ''
         return f"{'Answered:' if asked(r) else 'Approved' if not letter else 'Sent'} {what}{'' if what[-1:] in '.?!' else '.'}" + (f' {got}' if got else '')
@@ -376,7 +377,9 @@ def did(store, c: dict, verb: str = None) -> str:
 # A PRESS THAT HANDED ITS ACT TO THE AGENT FOR A SITE (proposals.via_browser) SAYS WHERE THE HAND-OVER IS - never "Posted" before anything went up
 # (the owner, 2026-11-22), "Handed" only once the agent has it (its result's `told`; the owner, 2026-12-02: "Never leave user hanging.."), and
 # once its act ran under his press, posted while its agent checks it went ("otherwise just end yes")
-HANDING, POSTED_CHECKING, NOT_YET = 'Handing it over to the agent…', 'Sent - not yet seen on the site; the agent is checking it went.', "Nothing is posted until the site's own Post goes."
+# ...and NEVER POSTED UNTIL THE SITE SHOWS IT (the owner, 2026-12-13): its Post ran and is being confirmed, then posted, or not confirmed
+HANDING, POSTED_CHECKING, NOT_YET = 'Handing it over to the agent…', 'Posting - its Post ran; not yet seen on the site.', "Nothing is posted until the site's own Post goes."
+NOT_CONFIRMED = 'Not confirmed - its Post ran, but the post was not seen on the site. Check has the agent look; nothing is posted again.'
 def went_said(store, r: dict, g: dict) -> str:
     "A post that went up, as its tab keeps it (cardqueue.went_up): where, with its picture where that is known, its link - and where it is not on it."
     from .signin import named

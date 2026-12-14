@@ -163,3 +163,20 @@ def test_a_press_down_the_operations_road_reads_the_tables_row_off_the_rail_it_k
     r = c.post(f"/api/operations/{o['id']}/execute", headers=OWNER, json={'version': o['version']})
     assert r.status_code == 200 and r.json()['status'] == 'done', r.text
     assert not looked, f'the press looked rows up again: {looked}'
+
+
+def test_a_close_makes_no_order_key_for_the_rows_it_kept(restarted, monkeypatch):
+    """Mark done answers off the line it had, less the row it closed - a new list of the same rows - and the line made every row's order key
+    again for it (railwalk.line): ~2,700 keys a close on this home, a third of the press. A row of the last line keeps its key; only a row
+    the line never had is keyed."""
+    from taskuary import funnel, railwalk
+    s, tids = restarted
+    first = c.post('/api/walk/start', headers=OWNER, json={'light': True, 'fyi': 50}).json()
+    at = (c.post('/api/walk/next', headers=OWNER, json={'light': True, 'fyi': 50, 'from_key': first['item']['key']}).json().get('item') or {}).get('key')
+    rows = len(railwalk.line(railwalk._known(s)))
+    keys, real = [], funnel.order_key
+    monkeypatch.setattr(funnel, 'order_key', lambda item: keys.append(1) or real(item))
+    tid = next(r['tid'] for r in railwalk.line(railwalk._known(s)) if r.get('tid') and s.get_task(int(r['tid']))['Status'] == 'open')
+    r = c.post('/api/walk/leave', headers=OWNER, json={'key': f'task:{tid}', 'how': 'done', 'fyi': 50, 'light': True, 'from_key': at})
+    assert r.status_code == 200, r.text
+    assert len(keys) < 50, f'a close made {len(keys)} order keys over a line of {rows}'

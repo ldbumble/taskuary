@@ -43,6 +43,25 @@ const first = await page.evaluate(() => (document.querySelector("[data-tq-rail] 
 if (heading && first) await measure(`Section heading (${heading})`, `() => document.querySelector('[data-tq-section-head="${heading}"]')`,
   `() => [...document.querySelectorAll("[data-tq-task-page], [data-tq-table]")].some((e) => e.innerText.includes(${JSON.stringify(first.slice(0, 24))}))`);
 else console.log("(no section heading on the rail - skipped)");
+// Dismiss on a reply card: it says Dismissing… itself, and the Send beside it never reads Sending… while it is out
+await slow(page, 0);
+const dismiss = `() => [...document.querySelectorAll("[data-tq-review] button")].find((b) => b.getBoundingClientRect().width > 0 && b.innerText.trim() === "Dismiss" && !b.disabled)`;
+// ...the first row whose task holds a reply card with Dismiss lit (an earlier run may have sent the one it found)
+let row = "";
+for (let n = 0; n < 20 && !row; n++) {
+  const words = await page.evaluate((i) => { const r = [...document.querySelectorAll("[data-tq-rail] .tq-pile-row[data-tq-key]")][i]; r?.click(); return r?.innerText.split("\n").find((l) => l.trim().length > 8) || ""; }, n);
+  await sleep(1800);
+  if (await page.evaluate(fn(`() => !!(${dismiss})()`))) row = words;
+}
+if (row) {
+  await slow(page, SLOW);
+  await page.evaluate(() => { window.__tqSaid = []; const t = setInterval(() => { const b = [...document.querySelectorAll("[data-tq-review] button")].map((x) => x.innerText.trim());
+    window.__tqSaid.push(...b.filter((x) => /…$/.test(x))); }, 16); setTimeout(() => clearInterval(t), 3000); });
+  await measure("Dismiss on a reply card", dismiss, `() => [...document.querySelectorAll("[data-tq-review] button")].some((b) => b.innerText.trim() === "Dismissing…") || !(${dismiss})()`);
+  const said = [...new Set(await page.evaluate(() => window.__tqSaid))];
+  console.log(`  busy words on the card while Dismiss was out: ${said.join(", ") || "none"}${said.includes("Sending…") ? "  <- SEND SAID SENDING" : ""}`);
+  rows.at(-1).busyWords = said;
+} else console.log("(no reply card with Dismiss lit on the first 20 rows - skipped)");
 // the walk's start, on a new chat: its first row drawn at the press (funnelPile.pressOnto, how "start")
 await slow(page, 0);
 await page.keyboard.press("Escape"); await sleep(300);

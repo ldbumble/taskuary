@@ -431,10 +431,13 @@ export const closedElsewhere = (rail, how, fromKey, card) => how === "leave" && 
 // the table names nothing - the press then draws its row when its answer comes, and moves from the row on screen all the same (from_key)
 // ...ONE TEST FOR NEXT AND BACK (the owner, 2026-12-14: "and back"): the row Back leaves is the walk's own by key or alias as Next's is - by
 // its exact key alone, Back drew nothing at its press under a row on screen by another of its keys (`task:N`, a link, a search) and stood a round trip
+// ...AND THE WALK'S START TOO (the owner, 2026-12-14: "all buttons instant"): with no walk on, the row Next would bring (walk.below) is the
+// top of the line - what railwalk.start puts up (`_walk`: below is row 0 while nothing is on) - and Walk me through drew only "…" until it came
 export const pressOnto = (walk, rail, { putDown = null, how = "next", fromKey = null, key = null, card = null } = {}) => {
   const from = putDown || (how === "back" ? fromKey : null), stands = !!from && sameKey(rail, walk?.on, from, card);
   const onIt = !!putDown && stands, step = !stands ? null : how === "back" ? walk.above : walk.below;
-  const below = step || (key && how === "next" && key !== card?.key && !key.startsWith("fyis:") ? key : null);
+  const top = how === "start" && walk && !walk.on && !walk.ended ? walk.below || null : null;
+  const below = step || top || (key && how === "next" && key !== card?.key && !key.startsWith("fyis:") ? key : null);
   return { onIt, below };
 };
 // HOW A WALK MOVE GOES WHILE ANOTHER IS OUT (`out`: a move, a close or the Assistant's turn in flight). A ROW NAMED - a rail click, a link, a

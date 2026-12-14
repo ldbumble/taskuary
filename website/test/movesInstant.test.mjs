@@ -20,6 +20,10 @@ test("Done and Next draw the next task with 0 awaited requests: the row is the r
     assert.deepEqual([onIt, rail.find((r) => r.key === below)?.tid], [true, 3], how);
   }
   assert.equal(pressOnto(walk, rail, { how: "back", fromKey: "task:2", card: rail[1] }).below, "task:1", "Back, the row above");
+  // ...and Walk me through: no walk on, the row Next would bring is the top of the line - what the start puts up (railwalk._walk)
+  assert.equal(pressOnto({ on: null, ended: false, below: "task:1" }, rail, { how: "start" }).below, "task:1", "the walk's start, its first row");
+  assert.equal(pressOnto({ on: null, ended: true, below: "task:3" }, rail, { how: "start" }).below, null, "a walk that ended: the server says where");
+  assert.equal(pressOnto(walk, rail, { how: "start" }).below, null, "a walk on: the start is the server's to say");
   // ...and on the page nothing is awaited between the press and that row on the table: not in Mark done (TaskPage finish), not in the move
   const finish = between(src("TaskPage.jsx"), "const finish = async (status, note) => {", "try { await (onFinish");
   assert.doesNotMatch(finish, /\bawait\b|setTimeout/, "Mark done asks at the press - no beat before it");

@@ -43,6 +43,17 @@ const first = await page.evaluate(() => (document.querySelector("[data-tq-rail] 
 if (heading && first) await measure(`Section heading (${heading})`, `() => document.querySelector('[data-tq-section-head="${heading}"]')`,
   `() => [...document.querySelectorAll("[data-tq-task-page], [data-tq-table]")].some((e) => e.innerText.includes(${JSON.stringify(first.slice(0, 24))}))`);
 else console.log("(no section heading on the rail - skipped)");
+// the walk's start, on a new chat: its first row drawn at the press (funnelPile.pressOnto, how "start")
+await slow(page, 0);
+await page.keyboard.press("Escape"); await sleep(300);
+await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Close task" || b.title === "Close task")?.click());
+await sleep(500);
+await page.evaluate(() => document.querySelector("[data-tq-new-chat], [data-tq-new-chat-head]")?.click()); await sleep(2500);
+await slow(page, SLOW);
+const walkBtn = `() => [...document.querySelectorAll("button")].find((b) => b.getBoundingClientRect().width > 0 && b.innerText.trim() === "Walk me through my tasks")`;
+if (await page.evaluate(fn(`() => !!(${walkBtn})()`)))
+  await measure("Walk me through my tasks", walkBtn, "() => !!document.querySelector('[data-tq-task-page]') || /^#task=/.test(location.hash)");
+else console.log("(no Walk me through my tasks on a new chat - skipped)");
 await slow(page, 0);
 await writeFile(path.join(dir, "latency.json"), JSON.stringify(rows, null, 1));
 console.log(`\n${dir}`);

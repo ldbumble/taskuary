@@ -288,6 +288,6 @@ def test_an_unattended_turn_whose_step_taskuary_refused_goes_on_and_files_its_an
         assert len(resumes) == 1, resumes                                   # ...one turn of his routine, never asked again
         last = ses.store.last_worker_event(ses.task_id, skip=ws.NOTES) or {}
         assert last.get('Text') != clipool.ended_early('cancelled', cmd) and general.CARRY_ON not in str(last.get('Text')), last
-        said = json.dumps([c for c in ses.store.list_comments(ses.task_id)], default=str)
-        assert f'heard: `{cmd}` was not run' in said.replace('\\"', '"') and "not the owner's" in said, said[-1200:]
+        said = '\n'.join(str(c.get('Body') or '') for c in ses.store.list_comments(ses.task_id))     # ...read as said: a Windows path's \\ doubled in JSON
+        assert f'heard: `{cmd}` was not run' in said and "not the owner's" in said, said[-1200:]
         assert not events.take(ses.store, ses.task_id)[0]

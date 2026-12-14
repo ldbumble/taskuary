@@ -91,7 +91,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 // Recover once automatically; a real module error still reaches the view boundary on retry.
 import { autostartPlan, isGeneralKind, opensOnRegular } from "./autostart.js";
 import { barContinues } from "./taskWorkspace.js";
-import { SECTIONS, cameFrom, cameChip, judgedMarks, chatLatch, homeSection, liveTerminal, soloTodo, replyHolds, agentStatus, agentWord, reportLine, aboutOf, focusOf, fromLine as fromLineOf, fromStatus, sameWords, sectionFade, waitingOn, workPane, SLOT, SLOT_MS } from "./taskLayout.js";
+import { SECTIONS, cameFrom, cameChip, judgedMarks, chatLatch, homeSection, liveTerminal, soloTodo, replyHolds, agentStatus, agentWord, reportLine, aboutOf, focusOf, fromLine as fromLineOf, fromStatus, sameWords, sectionFade, waitingOn, workPane, SLOT, SLOT_MS, chatRoomFloor } from "./taskLayout.js";
 import { mainView, stageOf } from "./stages.js";
 import { railStatus, statusOf, taskStatus } from "./railStatus.js";
 import { StatusPill } from "./StatusMark.jsx";
@@ -2710,7 +2710,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                      well (CanvasItem keeps the whole height only for data-tq-agent-room="live") */
                   /* ...AND A CHAT TASK'S CHAT IS A PANE AT REST TOO ("chat"): its box stays on screen under the newest turn, as any chat app's,
                      never a scroll below a chat as tall as its words (the owner, 2026-11-04: "where is the prompt box") */
-                  <Box data-tq-agent-room={liveSession ? "live" : "chat"} sx={{ flex: "1 1 0", minHeight: canvas ? "max(240px, calc(100cqh - 113px))" : { xs: 360, md: 420 }, mb: 0,
+                  <Box data-tq-agent-room={liveSession ? "live" : "chat"} sx={{ flex: "1 1 0", minHeight: chatRoomFloor({ canvas, twoUp }), mb: 0,
                     display: "flex", flexDirection: "column", "& > *": { flex: 1, minHeight: 0 } }}>
                     <React.Suspense fallback={<Box sx={{ flex: 1, display: "grid", placeItems: "center" }}><CircularProgress size={22} /></Box>}>
                       {/* ONE CHAT FOR EVERY KIND (the owner, 2026-11-06: "one shared chat object for coding and regular"): the component reads its own

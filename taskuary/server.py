@@ -7685,17 +7685,21 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # stands, the row above and the row below, off the rows the move held (railwalk._walk) - never a second look at the rail here
     # ...and an answer not asked `light` (the phone, an older page) still carries a rail where none is warm: the one last built, with the
     # rows the move held as its rows (`held`) - said by the rail's one road, under that build's stamps, never built here
-    warm = along and funnel.warm(store)
+    # ...AND A LIGHT ANSWER CARRIES NO RAIL AT ALL (the owner, 2026-12-14: "next is still not instant why?"): the warm one said against the
+    # page's - presented, its FYI paged, encoded - was 90 ms of an idle press, on the one road a busy home never took (an agent's write
+    # empties the cache); idle or busy, the page now reads the rail behind the answer, as it already did whenever anything moved
+    warm = along and not body.light and funnel.warm(store)
     pile = _pile_along(fyi=body.fyi, force=False, since=body.since, held=not warm) \
         if warm or along and not body.light and funnel.known(store) else None
     # ...AND THE TASK THE MOVE PUT ON THE TABLE IS ON SCREEN (assistant_seen, `seen` saying so): a row the rail read ahead is opened by this
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
-    # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload, as a start's answer carries it - execute_operation): the page asked
-    # for it as a request of its own behind every move, 81 statements beside the move's own (design-gaps 3)
+    # ...AND THE MOVE ANSWERS THE MOVE ALONE (the owner, 2026-12-14: "next is still not instant why?" - "and back"): the task's whole open
+    # rode in every answer, read inside the press - its turns' files resolved on disk, its chat, its agent's state, 0.03-0.3 s idle and seconds
+    # under agents at work - while the page holds that very read already (taskDetail.warmTasks: the rows Next and Back bring, read ahead) or
+    # asks it at the press beside the move (AssistantView surface): a Next or a Back pressed behind it waited its turn on a read the page
+    # never needed from here
     if str(tid := (out.get('item') or {}).get('tid') or '').isdigit():
         assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
-        try: out['open'] = _open_read(int(tid))
-        except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
     # ...and with none warm, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
     return _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})
 

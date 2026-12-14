@@ -36,9 +36,10 @@ def _walk(verb, **body): r = c.post(f'/api/walk/{verb}', headers=OWNER, json={'f
 
 
 @pytest.mark.parametrize('verb', ['next', 'back'])
-def test_a_walk_move_is_one_commit_and_carries_its_open(desk, monkeypatch, verb):
+def test_a_walk_move_is_one_commit_and_answers_the_move_alone(desk, monkeypatch, verb):
     """Next and Back: the read of the row left, its badge, the line in the chat and the walk's place land in ONE commit (store.one_write), and the
-    task the move put on the table rides in the answer (`open`: task_open's payload) - the page asks for nothing after it."""
+    move answers the move alone (the owner, 2026-12-14: "next is still not instant why?"): the task it put on the table is read by the page
+    beside it - held already (taskDetail.warmTasks) or asked at the press - never inside it."""
     s, tid, *_ = desk
     at = _walk('start')
     for _ in range(3): at = _walk('next', from_key=at['item']['key'])       # ...mid-rail, on tasks: a row above and a row below
@@ -46,11 +47,10 @@ def test_a_walk_move_is_one_commit_and_carries_its_open(desk, monkeypatch, verb)
     n, commits, seen = _cost(s, monkeypatch, lambda: got.update(_walk(verb, from_key=at['item']['key'])))
     assert got['item'] and got['item']['key'] != at['item']['key'], 'the walk moved'
     assert commits <= 1, f'{verb} committed {commits} times'
-    # ...the move AND the open it carries: 229 as two requests (148 + the page's own open, 81) and 7 commits before; ~203 in one. The 90 the
-    # review asked for is not reached yet - what is left is the move's own reads of the row it presents (docs/plans/gap-speed.md)
+    # ...the move alone: 229 as two requests (148 + the page's own open, 81) and 7 commits before; ~203 with the open riding in it; the open
+    # is the page's own again, beside it (2026-12-14). What is left is the move's own reads of the row it presents (docs/plans/gap-speed.md)
     assert n < BOUND[verb], f'{verb} ran {n} statements'
-    if (t := got['item'].get('tid')):
-        assert got['open']['task']['task']['TaskId'] == int(t) and isinstance(got['open']['conversation']['items'], list), 'the open rode in the answer'
+    assert 'open' not in got and got.get('seen') == got['item'].get('tid'), 'the task\'s open rode in the move, or its CLI was not touched'
 
 
 def test_a_poll_that_moved_nothing_reads_its_name_alone(desk, monkeypatch):

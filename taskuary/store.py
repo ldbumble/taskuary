@@ -5995,7 +5995,11 @@ class SQLiteStore:
         with self.lock: cid = self._add_comment(task_id, actor, actor_type, body, line_id, files)
         # ...and the open chat hears it (run-tail: its chat moved - never task-changed, which colds the rail for a note): a comment was the
         # one write a chat shows that pushed nothing, and every open chat read itself again every 30 s at rest for it
-        self._poke('run-tail', task_id=task_id)
+        # ...A LINE NO CHAT DRAWS MOVES NO CHAT (the owner, 2026-12-14: "next is still not instant why?"): the Assistant's discussion of an
+        # item, kept on its task (concierge._mirror), is in no chat of it - yet every Next and Back wrote one on the task it put up, and its
+        # wake-up let go of the read the page held for that task and had the view just drawn read its chat again behind the press
+        from .concierge import DISCUSSION_ASSISTANT_TYPE, DISCUSSION_USER_TYPE
+        if actor_type not in (DISCUSSION_ASSISTANT_TYPE, DISCUSSION_USER_TYPE): self._poke('run-tail', task_id=task_id)
         return cid
     def _add_comment(self, task_id, actor, actor_type, body, line_id, files):
         cid = self._exec('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files) VALUES (?,?,?,?,?,?,?)',

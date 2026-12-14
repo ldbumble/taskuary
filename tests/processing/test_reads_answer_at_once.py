@@ -138,3 +138,61 @@ def test_next_answers_off_the_rail_it_knows_while_an_agent_writes(his_size, monk
     at = (first.get('item') or {}).get('key')
     out = c.post('/api/walk/next', headers=OWNER, json={'light': True, 'fyi': 50, 'from_key': at, 'read': [at] if at else []})
     assert out.status_code == 200 and ((out.json().get('item') or {}).get('key') or out.json().get('ended'))
+
+
+def test_next_and_back_answer_the_move_alone_while_an_agent_writes(his_size, monkeypatch):
+    """NEXT AND BACK ARE INSTANT (the owner, 2026-12-14: "next is still not instant why?" - "and back"; his log: Next 0.3-3.2 s while agents
+    worked, never a lock waited on). Each press made the order key of every row on the rail again, twice, to find the rows above and below;
+    read the whole open of the task it put up - its turns' files resolved on disk one by one - though the page held that read already; and
+    wrote its line on that task with a wake-up that had the view just drawn read its chat again. Here an agent writes all the while, and each
+    press is counted: keys made, files resolved, statements, and the chat wake-ups it caused. Invented people only."""
+    from taskuary import outputs, railwalk, store as store_mod
+    s, tid, sid = his_size
+    c.get('/api/funnel/pile?fyi=50', headers=OWNER)
+    line = railwalk.line(railwalk._known(s))
+    # ...the tasks the walk comes to, each with what an agent wrote over three turns, every file written again each turn
+    for row in [r for r in line if r.get('tid')][:8]:
+        t, base = int(row['tid']), outputs.folder(int(row['tid']))
+        base.mkdir(parents=True, exist_ok=True)
+        for turn in range(3):
+            cid = s.add_comment(t, 'agent', 'assistant_agent', f'turn {turn} done')
+            for f in range(3): (base / f'notes{f}.md').write_text(f'turn {turn} of file {f}\n' * 20, encoding='utf-8')
+            outputs.keep_turn(s, t, cid, 0)
+    stop, agent = threading.Event(), {}
+    def works():                                   # ...an agent at work on its own task: a step and a line every few milliseconds
+        agent['me'] = threading.current_thread(); k = 0
+        while not stop.wait(0.005):
+            k += 1
+            with s.one_write():
+                s.add_worker_event({'TaskId': tid, 'Sid': 'letters', 'Kind': 'tool', 'Text': f'step {k}'})
+                s.add_comment(tid, 'agent', 'agent', f'still on the letters, step {k}')
+    keys, resolved, tails, real_key, real_resolve, real_poke = [], [], [], funnel.order_key, outputs.resolve, s._poke
+    monkeypatch.setattr(funnel, 'order_key', lambda item: keys.append(1) or real_key(item))
+    monkeypatch.setattr(outputs, 'resolve', lambda *a, **k: resolved.append(a) or real_resolve(*a, **k))
+    monkeypatch.setattr(s, '_poke', lambda *kinds, **p: (tails.append(p.get('task_id')) if 'run-tail' in kinds else None, real_poke(*kinds, **p))[1])
+    first = c.post('/api/walk/start', headers=OWNER, json={'light': True, 'fyi': 50}).json()
+    at, ran = (first.get('item') or {}).get('key'), []
+    th = threading.Thread(target=works, daemon=True); th.start()
+    try:
+        for how in ('next', 'next', 'back', 'next', 'back', 'back'):
+            del keys[:], resolved[:], tails[:]
+            reads, mine = [], lambda q: None if threading.current_thread() is agent.get('me') else reads.append(q)
+            for cx in (s.cx, s._rail_cx, *s._readers):
+                if cx is not None: cx.set_trace_callback(mine)
+            got = c.post(f'/api/walk/{how}', headers=OWNER, json={'light': True, 'fyi': 50, 'from_key': at}).json()
+            for cx in (s.cx, s._rail_cx, *s._readers):
+                if cx is not None: cx.set_trace_callback(None)
+            put = int(t) if str(t := (got.get('item') or {}).get('tid') or '').isdigit() else None
+            ran.append((how, len(keys), len(resolved), put in tails, 'open' in got, len(reads)))
+            at = (got.get('item') or {}).get('key') or at
+    finally:
+        stop.set(); th.join()
+    rows = len(railwalk.line(railwalk._known(s)))
+    # ...a key a row at most where the press's own read took rows off the line (its line sorted once), never the rail's keys again to look
+    # above and below it; nothing on disk; no wake-up of the chat of the task it put up; no open in the answer; and the statements in bound
+    assert all(n <= rows + 20 for _, n, *_ in ran), f'order keys made per press over a line of {rows}: {ran}'
+    assert not any(r for _, _, r, *_ in ran), f'a press resolved files on disk: {ran}'
+    assert not any(w for *_, w, _, _ in ran), f'a press woke the chat of the task it put up: {ran}'
+    assert not any(o for *_, o, _ in ran), f'the task\'s whole open rode in a press: {ran}'
+    assert all(n < NEXT for *_, n in ran), f'statements per press over {NEXT}: {ran}'
+    assert [h for h, *_ in ran].count('back') == 3

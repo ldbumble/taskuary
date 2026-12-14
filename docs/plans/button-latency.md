@@ -157,6 +157,9 @@ running on the same four cores.
    - Walk me through my tasks draws its first row at the press (`funnelPile.pressOnto`, how `start`). With no walk on, `walk.below` is the
      top of the line, the row `railwalk.start` puts up.
    - The AI route switches, a goal's step tick and a check-back's × draw at the press. A refused change goes back, with why.
+   - Every Remove (`Removed.removeNow`, the one road every page removes by) puts its line up at the press, "Removing <it>…", with its
+     Undo once the server answers. A refusal takes the line down and is said where the press was.
+   - The Assistant's model pick is named on the composer at the press.
 4. **A press down the operations road reads the table's row off the rail the walk knows** (`concierge.on_table`).
    - Every priority, step tick, chip and Reopen first asks whether its act is about the item on the Assistant's table.
    - While an agent wrote, it looked that row up again (a keyed build over the whole snapshot) only to read which task the row is.
@@ -331,7 +334,8 @@ All paths are under `website/src/`. `op X` is the operations pair: `POST /api/op
 | **Settings** | | | | |
 | On/off switches, selects, chips, slider, text knobs | SettingsView saveSetting | PATCH /api/settings | the switch where he put it | yes ✓ |
 | Rule switch | SettingsView togglePolicy | POST /api/policies | the switch | yes ✓ |
-| Rule Save / delete | SettingsView | POST/DELETE /api/policies | "Saved" / Undo | no |
+| Rule Save | SettingsView | POST /api/policies | "Saved" | no |
+| Rule delete | SettingsView → removeNow | DELETE /api/policies/{id} | "Removing <it>…", then its Undo | yes ✓ |
 | AI route switches, a rule's remove | RouteRules save | POST /api/ai/route_rules | the switch | yes ✓ |
 | AI daily limit | RouteRules | PATCH /api/settings | the number | no |
 | Phone chat pick / listens / walk here | SettingsView | /api/assistant/doorways(/listens), /api/concierge/handoff | busy | busy / no |
@@ -342,14 +346,15 @@ All paths are under `website/src/`. `op X` is the operations pair: `POST /api/op
 | Test connection | ConnectorsView runTest | POST /api/connectors/{cid}/test | "Testing…" | busy (leaves the machine) |
 | Connect (mail / AI key) | ConnectorsView connect | /api/setup/first-run/key, /mail | spinner | busy (leaves the machine) |
 | Add another → Add | ConnectorsView add | POST /api/connectors | "Adding…", new card after the reload | busy |
-| Add / remove a source | ConnectorsView | POST/DELETE /api/sources | the row | no |
+| Add a source | ConnectorsView | POST /api/sources | the row | no |
+| Remove a source | ConnectorsView → removeNow | DELETE /api/sources/{id} | "Removing <it>…", then its Undo | yes ✓ |
 | Sign in / out (Microsoft, ChatGPT, Teams) | ConnectorsView | /ms/signin, /chatgpt/signin, … | busy | busy (leaves the machine) |
 | **Reports, routines, dashboards** | | | | |
 | Run now | ReportsView runNow | POST /api/reports/{sid}/rerun | "Running…" | yes |
 | A report's clock switch | ReportsView switchOn | POST /api/sources | the switch | yes ✓ |
 | A routine's clock switch | WorkflowEditor toggle | POST /api/sources | the switch and its "on / off" | yes ✓ |
 | Builder Save, Test, Preview, Replay; routine Run, Save, Fix | ReportsView, WorkflowEditor | /api/sources, /api/reports/preview, /api/workflows/… | busy | busy |
-| Remove (report, routine, dashboard) | ReportsView, WorkflowEditor, DashboardEditor | DELETE /api/sources/{sid} | Undo line | no |
+| Remove (report, routine, dashboard), a sign-in, Disconnect, Sign out | removeNow (every page's one road) | DELETE /api/sources/{sid} and the rest | "Removing <it>…", then its Undo | yes ✓ |
 | Dashboard tile ask / Save / Run; a view's answer pick | DashboardEditor, ViewSpec | /api/dashboards/tile, /rerun, /view-answer | busy / the pick | busy / no |
 | **Hub, wall, board** | | | | |
 | Hub vote / retire / restore | HubView | POST /api/hub/{id}/vote, /retire, /restore | the score | no |

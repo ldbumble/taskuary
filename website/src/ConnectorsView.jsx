@@ -2253,7 +2253,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   async function addPlaced(type, add) {
     let card = placedCard(connectors, type, add);
     if (!card) {
-      const base = `${oneOf(type) || type} - ${cardNameFor(add) || "new"}`;
+      const base = cardNameFor(add) || `New ${oneOf(type) || type}`;
       try {
         let made = null;
         for (let i = 1; !made && i < 9; i += 1) {

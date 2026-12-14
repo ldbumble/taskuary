@@ -504,3 +504,16 @@ def test_a_walk_holding_the_store_lock_and_a_page_reading_a_task_never_deadlock(
 
 
 if __name__ == '__main__': unittest.main()
+
+
+def test_a_card_that_waits_outranks_an_input_still_being_handed_over():
+    """Rule 6, a slow runner (2026-12-14): an input handed to its agent stood "on its way" after the turn that took it had already put its
+    card up - and the task read working over the card that waited on him."""
+    from taskuary import turnend
+    s = MemoryStore(); tid = task(s, Kind='general')
+    turnend.start(s, tid, handed=True)
+    try:
+        assert taskstate.working(s, tid), 'a hand-over with nothing waiting is at work'
+        card_waits(s, tid)
+        assert not taskstate.working(s, tid), 'a card of his waits: it is his move, whatever is still being handed'
+    finally: turnend.unstart(s, tid)

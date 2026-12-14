@@ -509,8 +509,9 @@ def working(store, tid, session: dict = None) -> bool:
     task 1536, 2026-12-02: "agent working" over a held push, steps running beside it).
     `session`: its live session's info where the caller holds it - its own `waiting` is the session's word, read as general.working reads it."""
     from . import turnend
-    if turnend.handing(store, int(tid)): return True        # ...an input handed to its agent is at work (contract 6)
-    return at_work(store, tid, session) and not owes_him(store, tid)        # ...any other start in flight among them: a card of his outranks it
+    # ...an input handed to its agent is at work (contract 6), as is any other start in flight - and a card of his outranks every one of them
+    # (rule 6): the hand-over of a turn that already put its card up read "working" over the card, on a slow runner (2026-12-14)
+    return (turnend.handing(store, int(tid)) or at_work(store, tid, session)) and not owes_him(store, tid)
 def at_work(store, tid, session: dict = None) -> bool:
     """Is a turn of its agent running, a card of his waiting on it or not - the chat's turn at work, held at his card (chatlog._serve); what runs
     for the task is `working`, which no card waiting on him is."""

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actReceipt, mergeDurableTurns } from "../src/assistantTurns.js";
+import { actReceipt, mergeDurableTurns, placeLine } from "../src/assistantTurns.js";
 
 test("durable chat turns reconcile with their optimistic bubbles instead of drawing twice", () => {
   const local = [
@@ -271,4 +271,28 @@ test("a task's line keeps its key when its row comes back under another name: Ne
   const two = [{ id: "a1", role: "assistant", card: { key: "reply:5", kind: "reply", tid: 9 } }, { id: "a2", role: "assistant", card: { key: "task:9", kind: "task", tid: 9 } }];
   const k = lineKeys(two);
   assert.equal(k.get("a2"), "item:task:9"); assert.equal(k.get("a1"), "a1");
+});
+
+// "open TQ-0001" answered "Here: [TQ-0001](#task=1)." and opened the task in the same tick: the words' line and the row drawn ahead under
+// them were both `a<now>`, and the row's answer, taking its drawn-ahead line down by id (AssistantView surface), took his answer with it -
+// gone until the chat's next read put the server's copy back at the foot (CI's rule-checks, 2026-12-14)
+test("an answer and the row it opens, drawn in one tick, are two lines: the row's answer takes only its own line down", async () => {
+  const { lineId } = await import("../src/assistantTurns.js");
+  const words = { id: lineId("a"), role: "assistant", text: "Here: [TQ-0001](#task=1)." };
+  const ahead = { id: lineId("a"), role: "assistant", text: "", card: { key: "processing:pi_1", kind: "task", tid: 1 }, ahead: true };
+  assert.notEqual(words.id, ahead.id);
+  const shown = placeLine([{ id: lineId("u"), role: "user", text: "open TQ-0001" }, words, ahead].filter((x) => x.id !== ahead.id),
+    { id: ahead.id, role: "assistant", text: "Opened TQ-0001.", card: ahead.card });
+  assert.deepEqual(shown.map((m) => m.text), ["open TQ-0001", "Here: [TQ-0001](#task=1).", "Opened TQ-0001."]);
+  // ...and each is still an optimistic bubble: the server's copy reconciles with it, never drawn a second time at the foot
+  const merged = mergeDurableTurns(shown, [{ id: 7, role: "user", text: "open TQ-0001" }, { id: 8, role: "assistant", text: "Here: [TQ-0001](#task=1)." }]);
+  assert.equal(merged.messages.length, 3); assert.deepEqual(merged.added, []);
+  // ...a thousand in one millisecond, a thousand names
+  assert.equal(new Set(Array.from({ length: 1000 }, () => lineId("r"))).size, 1000);
+});
+
+test("no chat line is named by the clock alone: two drawn in one tick would share it", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/AssistantView.jsx", import.meta.url), "utf8");
+  assert.deepEqual(src.match(/id: `\w\$\{Date\.now\(\)\}`|= `\w\$\{Date\.now\(\)\}`;/g) || [], []);
 });

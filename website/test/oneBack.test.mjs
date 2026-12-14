@@ -104,7 +104,7 @@ test("Back onto the entry the page loaded on lands on step 0, with nothing behin
     location: { pathname: "/", search: "", get hash() { return list[at].hash; }, set hash(v) { list.splice(at + 1); list.push({ state: null, hash: `#${v}` }); at += 1; fire("hashchange"); },
       get href() { return `http://app.test/${list[at].hash}`; } },
     history: { get state() { return list[at].state; }, pushState(s, _t, u) { list.splice(at + 1); list.push({ state: s, hash: u.slice(u.indexOf("#")) }); at += 1; },
-      replaceState(s, _t, u) { list[at] = { state: s, hash: u.slice(u.indexOf("#")) || "" }; }, back() { if (at > 0) { at -= 1; fire("popstate"); fire("hashchange"); } } },
+      replaceState(s, _t, u) { list[at] = { state: s, hash: u == null ? list[at].hash : u.slice(u.indexOf("#")) || "" }; }, back() { if (at > 0) { at -= 1; fire("popstate"); fire("hashchange"); } } },
     addEventListener: (t, f) => { (listeners[t] ||= []).push(f); }, dispatchEvent() {},
   };
   const { openAppLink, canGoBack: can, navBack: back } = await import(`../src/appLinks.js?load=${Date.now()}`);

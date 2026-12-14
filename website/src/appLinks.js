@@ -136,14 +136,15 @@ export const navTarget = ({ row = false, above = null, history = canGoBack(), fr
 // behind. Each such entry is counted the moment it is made, one past the entry it was made from
 // ...and the entry the page loaded on is counted too, as the first: unmarked, Back onto it was taken for a new step one past the place it
 // came from (the skill page's Back, 2026-12-14: landed on the task as step 2 of 2, so a page's Back named the page he had just left)
+// ...its address left as it stands (no URL given): a page with no real address of its own - a test's, an embed - is never asked to rewrite one
 let lastDepth = 0;
 if (typeof window !== "undefined") {
-  if (window.history.state?.tqDepth == null) window.history.replaceState({ ...window.history.state, tqDepth: 0 }, "", window.location.href);
+  if (window.history.state?.tqDepth == null) window.history.replaceState({ ...window.history.state, tqDepth: 0 }, "");
   PLACES[depth()] = window.location.hash || ""; lastDepth = depth();
 }
 if (typeof window !== "undefined") {
   const stamp = () => { const d = window.history.state?.tqDepth;
-    if (d == null) window.history.replaceState({ ...window.history.state, tqDepth: lastDepth + 1 }, "", window.location.href);
+    if (d == null) window.history.replaceState({ ...window.history.state, tqDepth: lastDepth + 1 }, "");
     lastDepth = Number(window.history.state?.tqDepth) || 0; PLACES[lastDepth] = window.location.hash || ""; };
   window.addEventListener("hashchange", stamp); window.addEventListener("tq-place", () => { lastDepth = depth(); });
   window.addEventListener("popstate", () => { if (window.history.state?.tqDepth != null) lastDepth = depth(); });

@@ -2,6 +2,25 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.5 - 2026-12-14
+
+- Pin approval to the answer target and preserve uncertainty across stale retries
+- Retain final corrections at handoff and avoid spending one reply on later obligations
+- Require matching approval before counting simulated portal submissions and posts
+- Pass synthetic prompts across the Windows sandbox using reader-owned slots
+- Continue after sign-in and bind simulated submission to the reviewed card across restart
+- His press that lands between a call's look at its card and its wait is that call's answer
+- A card that waits on him outranks an input still being handed to its agent
+- A cancelled check-back wakes nobody, and an open ask names its source in the brief
+- A free Agent tools endpoint named by its id runs without a card
+- fix(timewords): keep short and compact-offset ISO stamps in naive local time (#281)
+- Keep reminder dates local and handle timestamp overflow
+- A question card never tells him to fill out a box: the chat's own box answers it
+- An answer that opens a task keeps its words: each chat line gets its own id
+- Next and Back find the rows above and below off the line's kept order keys
+- A walk press answers the move alone: no task open, no rail, no chat wake-up
+- Back draws the row above at its press as Next draws the row below; a moved row's open is read beside the move
+
 ## 0.5.0.4 - 2026-12-13
 
 - Let a task agent request an independent review and show both rounds on the canvas

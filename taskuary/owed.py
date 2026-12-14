@@ -260,13 +260,16 @@ def line(r: dict, here: bool = True) -> str:
     due = f", due {_day(r['Due'])}" if r.get('Due') else ''
     if r['OpenedBy'] == 'ask':
         return (f"Owed on this task: {who}, asked {_day(r['Since'])}" if here else f"{who} asked {_day(r['Since'])}") \
-               + (f' ("{r["What"]}")' if r.get('What') and not here else '') + due + ', not answered'
+               + (f' ("{r["What"]}")' if r.get('What') and not here else '') + due + ', not answered' + (f" [m{r['Mid']}]" if here and r.get('Mid') else '')
     return f"Promised {who} to {r.get('What') or 'answer'} on {_day(r['Since'])}{due}" + ('' if r.get('ClosedAt') else ', not delivered yet')
 
 
 def lines(store, tid) -> list:
-    "What is owed on task `tid`, as facts - [] when nothing is."
-    try: return [line(r) for r in rows(store, tid)]
+    "What is owed on task `tid`, as facts - [] when nothing is. A stranger's ask still held for his Trust is not its agent's to read."
+    from . import origin
+    try:
+        rs = rows(store, tid); held = origin.withheld(store, tid) if rs else set()
+        return [line(r) for r in rs if r.get('Mid') not in held]
     except Exception as e: logger.debug(f'owed: task {tid} not read - {e}'); return []
 
 

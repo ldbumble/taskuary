@@ -871,3 +871,40 @@ def test_his_press_that_lands_between_the_calls_look_and_its_wait_is_its_answer(
     with mock.patch.object(agenttools, 'wait_for', late):
         got = agenttools.held(s, tid, '{"review": %d}' % rid, [rid], type('S', (), {'alive': True})())
     assert 'the wait at its card ended' not in got and str(rid) in got, got
+
+
+def test_old_goal_in_wake_does_not_hide_changed_owner_scope():
+    s = store()
+    tid = s.create_task({'Title': 'Price three sites', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'Only price two sites')
+    text = general.on_goal(s, tid, 'Check-back on Price three sites')
+    assert text.count('Price three sites') == text.count('Only price two sites') == 1
+    assert general.on_goal(s, tid, text) == text
+
+
+def test_fresh_harness_after_a_scope_change_gets_the_same_open_work():
+    from taskuary import context, events, memory, terminal
+    s = store()
+    goal = 'Get quotes for three sites'
+    revision = 'Only the first two sites. No orders.'
+    amendment = 'The revised deadline is Friday.'
+    tid = s.create_task({'Title': goal, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+    s.add_comment(tid, 'owner', general.USER_TYPE, revision)
+    events.commit(s, tid, events.top(s, tid))
+    mid = s.add_message(dict(TaskId=tid, Channel='email', ExternalId='rev', ConversationId='quotes',
+                             FromEmail='erin@northwind.example', FromName='Erin Blake', Subject='Revised quote deadline',
+                             SentAt='2026-11-10 10:00:00', BodyText=amendment, Status='routed'))
+    s.add_route(mid, tid, 'attach', None, 'triage', [], 'triage', verdict={'intent': 'task', 'sender_class': 'person'})
+    with mock.patch('taskuary.origin.withheld', return_value=set()):
+        resumed = general.turn_events(s, tid, events.top(s, tid))
+        assert all(word in resumed for word in (goal, revision, amendment))
+        events.commit(s, tid, events.top(s, tid))
+        fresh = general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2] + memory.of_task(s, tid)
+        cli = terminal.seed_text(s, tid) + context.build(s, tid)
+        for brief in (fresh, cli):
+            for fact in (goal, revision, amendment, f'm{mid}', 'Revised quote deadline'):
+                assert fact in brief, fact
+    with mock.patch('taskuary.origin.withheld', return_value={mid}):
+        from taskuary import owed
+        assert not owed.lines(s, tid)

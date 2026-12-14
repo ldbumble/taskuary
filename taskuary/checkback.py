@@ -150,6 +150,8 @@ def _release(store, key, e) -> None:
 
 def _hand(store, tid: int, what: str, key) -> None:
     "One due check handed over (fire): retired once the agent's road took it, else due again at the next tick."
+    # ...still this claim as its thread starts: one he cancelled, or the agent set anew, since it was claimed wakes nobody
+    if not store._one('SELECT 1 FROM checkback WHERE TaskId=? AND Reason=? AND At=? AND Claim=?', key): return
     try: how = fire(store, tid, what)
     except Exception as e: return _release(store, key, e)
     _release(store, key, 'its start failed') if how == 'failed' else _retire(store, key)

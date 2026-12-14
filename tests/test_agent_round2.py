@@ -397,3 +397,31 @@ def test_the_general_agent_never_reads_the_owners_lines_about_people_off_its_tas
     assert (block + brief).count('books the offsites') == 1, 'said once - a general agent is told it every turn, not in its brief too'
 
 
+def test_check_back_stays_due_until_handed_off_and_does_not_erase_a_new_one():
+    """A start that failed is due again; a check set anew while one was handed over stays; one cancelled after it was claimed wakes nobody."""
+    s = MemoryStore(); tid = owner_task(s)
+    checkback.set_check(s, tid, 'in 1 hour', 'First')
+    later = datetime.now() + timedelta(hours=2)
+    calls = []
+    def run(fn, *args): calls.append((fn, args))
+    assert checkback.due(s, later, spawn=run) == 1
+    assert checkback.of_task(s.get_task(tid))['what'] == 'First'
+    assert not checkback.due(s, later, spawn=run)
+    fn, args = calls.pop()
+    for result in ('failed',):
+        with mock.patch.object(checkback, 'fire', return_value=result):
+            fn(*args)
+        assert checkback.due(s, later, spawn=run) == 1
+        fn, args = calls.pop()
+    def replace(*_):
+        checkback.set_check(s, tid, 'in 3 hours', 'Second')
+        return 'woke'
+    with mock.patch.object(checkback, 'fire', side_effect=replace):
+        fn(*args)
+    assert checkback.of_task(s.get_task(tid))['what'] == 'Second'
+    assert checkback.due(s, later + timedelta(hours=3), spawn=run) == 1
+    checkback.cancel(s, tid)
+    fn, args = calls.pop()
+    with mock.patch.object(checkback, 'fire') as fired:
+        fn(*args)
+        fired.assert_not_called()

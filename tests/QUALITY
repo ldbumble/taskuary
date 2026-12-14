@@ -1,0 +1,42 @@
+# THE TESTS EVERY PUSH AND EVERY RELEASE RUNS (the owner, 2026-12-14: "i need quality tests only for the CI process" - "I need this quicker").
+# A file here pins something that must never break: a locked rule, an act that cannot be undone, what an agent may touch, the chat's order,
+# speed. Everything else runs nightly on Windows and macOS (ci.yml's schedule) and is fixed forward. One path per line, under tests/;
+# a folder takes every test file in it. Two parts on Windows, about ten minutes each.
+
+# the locked interactions and their lock
+tests/contract
+tests/test_contract_lock.py
+# speed: the locked statement bounds and every press, move and read answering at once
+tests/processing/test_presses_count_statements.py
+tests/processing/test_presses_fast.py
+tests/processing/test_moves_instant.py
+tests/processing/test_reads_answer_at_once.py
+tests/test_no_read_route_starts_anything.py
+# the chat: append-only, cards where they were raised, his line never under the agent's
+tests/test_chatlog.py
+tests/test_card_invariants.py
+tests/test_cards_never_relit.py
+tests/test_kept_under_a_card.py
+# acts that leave the computer: every write a card, pressed once, exactly as shown
+tests/test_agent_sends_are_proposals.py
+tests/test_every_card_takes_items.py
+tests/test_bulk_card.py
+tests/test_verdicts_settle.py
+tests/test_outcome_recovery.py
+tests/test_signup_from_a_message.py
+tests/test_browser_gate.py
+tests/test_replay_portal.py
+# what an agent may touch
+tests/test_shell_gate.py
+tests/test_scopes.py
+tests/test_sandbox.py
+# every agent road runs the same loop
+tests/test_acp_road.py
+tests/test_acp_coding.py
+tests/test_road_conformance.py
+# who is owed an answer, and when it is checked
+tests/test_owed.py
+tests/test_checkback.py
+# nothing of his in the public repo
+tests/test_no_personal_paths.py
+tests/test_demo.py

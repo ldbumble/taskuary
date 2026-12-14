@@ -16,12 +16,19 @@ SHARE = {'test_audit_scenarios.py': 0.2, 'test_assistant_queries.py': 0.08, 'tes
          # its 35 minutes at 68% on three runs in a row, no test hanging
          'test_card_invariants.py': 0.15}
 
-def shard(part: int, of: int, root='tests') -> list[str]:
-    all_ = list(Path(root).rglob('test_*.py')); total = sum(p.stat().st_size for p in all_)
+def quality(root='tests') -> list[Path]:
+    "The files tests/QUALITY names - a folder for every test file in it."
+    names = [l.strip() for l in (Path(root) / 'QUALITY').read_text(encoding='utf-8').splitlines() if l.strip() and not l.startswith('#')]
+    return [f for n in names for f in (sorted(Path(n).rglob('test_*.py')) if Path(n).is_dir() else [Path(n)])]
+
+def shard(part: int, of: int, root='tests', only=None) -> list[str]:
+    all_ = only or list(Path(root).rglob('test_*.py')); total = sum(p.stat().st_size for p in all_)
     size = lambda p: int(total * SHARE[p.name]) if p.name in SHARE else p.stat().st_size
     fs = sorted(all_, key=lambda p: (-size(p), str(p)))
     bins = [[0, []] for _ in range(of)]
     for f in fs: b = min(bins, key=lambda x: x[0]); b[0] += size(f); b[1].append(f.as_posix())
     return sorted(bins[part - 1][1])
 
-if __name__ == '__main__': print('\n'.join(shard(int(sys.argv[1]), int(sys.argv[2]))))
+if __name__ == '__main__':     # `part of` - the whole suite; `--quality part of` - only what tests/QUALITY names
+    q = sys.argv[1] == '--quality'; a = sys.argv[2:] if q else sys.argv[1:]
+    print('\n'.join(shard(int(a[0]), int(a[1]), only=quality() if q else None)))

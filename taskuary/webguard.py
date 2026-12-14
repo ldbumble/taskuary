@@ -34,6 +34,7 @@ _CGNAT = ipaddress.ip_network('100.64.0.0/10')
 
 
 def _why_blocked(ip) -> str:
+    if ip.version == 6 and ip.ipv4_mapped is not None: ip = ip.ipv4_mapped
     if ip.is_loopback: return 'loopback'
     if ip.is_link_local: return 'link-local (this is where the cloud metadata endpoint lives)'
     if ip.is_private: return 'a private network'

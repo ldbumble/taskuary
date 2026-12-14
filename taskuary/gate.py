@@ -464,9 +464,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         if answer != ALLOWED and held is not None: held[iid] = why if answer == HELD else f'Taskuary refused it: {why}'
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
         step = step_of(t['command'])
-        tell = answer == REFUSED and why and ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit()
-        if tell:
-            _heard(told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}")
+        if answer == REFUSED and why: out = _own(out, iid, told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}")
         elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
@@ -474,15 +472,18 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         return out
     # ...AND A CHECK OF TASKUARY'S OWN THAT BREAKS SAYS SO (the owner, 2026-12-09: "It says it can't do something but it can" - a rule that
     # raised, or a wait for his press that raised, was the adapter's bare "User refused permission", so the agent told him he had said no):
-    # still a no - an error is no yes - logged, and heard as Taskuary's own with the way on, by the one road every no takes (_no)
+    # still a no - an error is no yes - logged, and heard as Taskuary's own with the way on, by the one road every no of its own takes (_own)
     def sure(go, params):
         try: out = go()
         except Exception as e:
             tc = params.get('toolCall') or {}
             cmd = str(_raw(tc).get('command') or '') if isinstance(_raw(tc).get('command'), str) else ''
             logger.warning(f"acp permission: Taskuary's own check of {cmd[:200] or tc.get('title') or 'a tool call'} failed, so it is refused - {e!r}")
-            return _no(params, str(tc.get('toolCallId') or ''), held, told, ctx, f"{f'`{cmd[:200]}`' if cmd else 'That step'} was not run - Taskuary's own answer, "
-                       f"not the owner's: its check failed ({' '.join(str(e).split())[:160] or type(e).__name__}); nothing ran; try it again or raise it as a card with propose")
+            iid = str(tc.get('toolCallId') or '')
+            words = (f"{f'`{cmd[:200]}`' if cmd else 'That step'} was not run - Taskuary's own answer, not the owner's: its check failed "
+                     f"({' '.join(str(e).split())[:160] or type(e).__name__}); nothing ran; try it again or raise it as a card with propose")
+            if held is not None: held[iid] = words
+            return _own(acp.pick(params.get('options'), False), iid, told, ctx, words)
         return acp.Later(lambda gone: sure(lambda: out.run(gone), params)) if isinstance(out, acp.Later) else out
     return lambda params: sure(lambda: permit(params), params)
 
@@ -507,6 +508,17 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
     chatlog.answer(iid, words)                                  # ...and its step in the chat reads it (chatlog.step), on every road
     _heard(told, ctx, words)
     return acp.pick(params.get('options'), False)
+
+
+def _own(out: dict, iid: str, told, ctx, words: str) -> dict:
+    """Taskuary's own no, `out`, with what it says - the step's answer in the chat (chatlog.step: a failed step with its reason) and the agent's:
+    ON the answer where that answer ends its turn at the adapter (acp.SAID - codex-acp's only reject cancels: the turn goes on from these words,
+    acp.prompt), else by the one road (_heard). A no of Taskuary's own never ends a turn (the owner, 2026-12-14: "not acceptable..")."""
+    from . import acp, chatlog
+    chatlog.answer(iid, words)
+    if acp.ends(out): return acp.carrying(out, words)
+    _heard(told, ctx, words)
+    return out
 
 
 def _heard(told, ctx, words: str) -> None:

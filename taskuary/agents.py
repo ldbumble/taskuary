@@ -1898,9 +1898,9 @@ def _acp_gears(client, profile: dict, name: str, trace):
 STOP_GRACE = 2.0                 # seconds a stopped turn has to honour session/cancel before its process is closed
 
 
-# A NO OF OURS ENDS NOTHING BUT ITS STEP (the HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel"): a turn its adapter ended
-# there ended, its last words its answer, never his stop - and what the no said is an event its next turn is told (events.take). Taskuary
-# never prompts again in its place (locked rule 3, 2026-12-09: "we should never ever have that")
+# A NO OF OURS ENDS NOTHING BUT ITS STEP (the HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel"): what it said goes into the
+# running turn; where Taskuary's own no could only be answered by a cancel, the same turn goes on from its words (acp.prompt - the owner,
+# 2026-12-14: a routine ended there, "not acceptable.."); a turn his no ended is never his stop, and what the no said its next turn is told
 def _steer_beside(client, told: list, words: str) -> str:
     """What a no said, into the running turn at its next step (the owner, 2026-12-11: "steer it mid-turn when it has a moment"): sent from a
     thread of its own - a permission is answered on the thread that reads the adapter's replies, so a steer awaited there waits on itself -
@@ -1914,8 +1914,11 @@ def _steer_beside(client, told: list, words: str) -> str:
     return 'injected'
 
 
-def tell_rest(store, task_id, told: list) -> None:
-    "A no's reason the turn did not take in (`told`), kept as an event its agent's next turn is told - never a turn of its own."
+def tell_rest(store, task_id, told: list, client=None) -> None:
+    """A no's reason the turn did not take in (`told`, and what `client` was left carrying - acp.prompt goes on from it CARRY_MAX times), kept
+    as an event its agent's next turn is told - never a turn of its own."""
+    told.extend({'words': w, 'tell': True} for w in getattr(client, 'carry', None) or ())
+    if client is not None: client.carry = []
     if store is not None and str(task_id or '').isdigit():
         from . import events
         for t in told:
@@ -2076,7 +2079,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         raise e from kept
     finally:
         over.set(); asked.set()
-        tell_rest(gstore, task_id, told)
+        tell_rest(gstore, task_id, told, client)
         steps.flush(stop if ok else 'error')
         client.on_update, client.permit = None, None
         with _CLI_CHILDREN_LOCK: _CLI_CHILDREN.discard(client.p)

@@ -101,6 +101,43 @@ def test_a_no_that_ends_the_agents_turn_stops_it_part_way_never_as_his_stop_and_
                for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its card, answered
 
 
+def test_a_hard_refusal_its_adapter_could_only_answer_by_cancelling_is_heard_and_the_turn_goes_on():
+    """The owner, 2026-12-14: "why do i keep on getting this?? not acceptable.." - an unattended routine's agent (codex-acp) asked to run a
+    command that reads where sign-ins are kept; the gate refused it on its hard rule, the only reject codex-acp offered there - Codex's
+    `cancel` - aborted the turn, and the routine ended on "the turn ended at a step that was not run ... type to carry on", the refusal's own
+    way on never heard. A refused step is the step's answer: the same session goes on from the gate's own words, and the turn ends as its
+    agent ends it - nothing new said to it, nothing filed as his, and the refusal no event for a later turn."""
+    from taskuary import config, events
+    config.home().mkdir(parents=True, exist_ok=True); (secret := config.home() / 'config.toml').touch()
+    cmd = f'cat "{secret}"'
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Weekly review', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    out, ev = run(profile(), prompt='run the weekly review', env={'FAKE_ACP_ASK': cmd, 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
+    perm = next(d for k, _n, d in ev if k == 'permission')
+    assert perm['answer'] == gate.REFUSED and perm['why'].startswith(gate.NOT_RUN_SAID), perm
+    said = out[0]
+    assert said.startswith('Looking. heard: ') and 'turn=2' in said, said                 # ...the same process's next prompt: its session, not a new one
+    assert perm['why'] in said and "Taskuary's own answer, not the owner's" in said, said   # ...the gate's own sentence, with its way on, and no other
+    assert out[1] == 'sess_fake_1'
+    assert not events.take(s, tid)[0], 'heard in the turn - never again as an event for a later one'
+    assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)), 'a wall raises no card'
+
+
+def test_an_agent_that_asks_only_for_what_is_refused_goes_on_a_few_times_then_stops_part_way_said_so():
+    """The carry-on is bounded (acp.CARRY_MAX): an agent that asks the walled step again each time it is told no is stopped part-way at that
+    step, said so (acp.CutShort) - never a loop - and the last no it was not told is its next turn's event."""
+    from taskuary import config, events
+    config.home().mkdir(parents=True, exist_ok=True); (secret := config.home() / 'config.toml').touch()
+    cmd = f'cat "{secret}"'
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Weekly review', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    with pytest.raises(acp.CutShort) as e:
+        run(profile(), env={'FAKE_ACP_ASK': cmd, 'FAKE_ACP_ABORT': 'every'}, store=s, task_id=tid)
+    assert str(e.value) == clipool.ended_early('cancelled', cmd), str(e.value)
+    told = events.take(s, tid)[0]
+    assert cmd in told and "not the owner's" in told, told
+
+
 def test_a_turn_cancelled_by_his_stop_is_his_stop_never_cut_short():
     "His own Stop (the client's cancel) ending a turn is Cancelled, as ever - only a cancel nobody here sent is the adapter's end at a no."
     stop, got = threading.Event(), {}

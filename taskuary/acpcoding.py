@@ -438,7 +438,7 @@ class ACPCoding(Session):
                 self._record({'sessionUpdate': 'error', 'content': {'type': 'text', 'text': why}, '_meta': {'taskuary': 'error'}})
         finally:
             self.in_turn = False
-            agents.tell_rest(self.store, self.task_id, self.told)
+            agents.tell_rest(self.store, self.task_id, self.told, self.client)
             try: self.steps.flush(stop if ok else 'error')
             except Exception as e: logger.debug(f'acp coding: steps not flushed - {e}')
         self.stop_reason, self.turns = stop, self.turns + 1

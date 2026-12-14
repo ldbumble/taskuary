@@ -541,10 +541,12 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
             # or Try again answered "nothing was sent again" - a loop with no way out. Only the owner's own Send anyway goes past it.
             if checked['state'] != 'absent' and not anyway: return unknown(checked.get('reason') or 'the earlier delivery cannot be verified')
             if checked['state'] != 'absent': store.audit('review', rid, 'send_anyway', actor, detail={'checked': checked.get('state')})
-            # Only an explicit provider-confirmed absence permits another attempt.
+            # A changed conversation stops even an explicit override. It cannot tell us whether the earlier send went.
             moved, _latest = context_moved(store, rv)
             if moved:
                 store.mark_review_stale(rid)
+                if checked['state'] != 'absent':
+                    return {**unknown('the conversation changed and the earlier delivery cannot be verified'), 'stale': True}
                 finished = store.finish_review_delivery(rid, token, 'failed',
                                                         reason=f"The earlier attempt was confirmed absent, but the conversation changed - {buttons.label('redraft')} before sending.")
                 # the way on is the draft's own button, by its one name (buttons.json) - never a description of what to do

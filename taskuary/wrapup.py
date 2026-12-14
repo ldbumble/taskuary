@@ -179,8 +179,8 @@ def by_email(store, rid: int, actor: str = 'owner') -> dict:
     try: d = json.loads(rv.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): d = {}
     keep = {k: v for k, v in (d if isinstance(d, dict) else {}).items() if k in ('attachments', 'mailbox')}
-    store.review_answers(int(rid), mail['MessageId'])
-    store.set_review_deliver(int(rid), json.dumps({**(reply_envelope(store, mail) or {}), **keep}))
+    if not store.review_answers(rv, mail['MessageId'], json.dumps({**(reply_envelope(store, mail) or {}), **keep})):
+        return {'ok': False, 'why': 'The reply changed or delivery is unresolved. Check the card before switching to email.'}
     store.audit('review', int(rid), 'by_email', actor, detail={'from': m.get('MessageId'), 'to': mail['MessageId']})
     return {'ok': True, 'review_id': int(rid), 'message_id': mail['MessageId']}
 

@@ -6460,7 +6460,7 @@ class SQLiteStore:
             try:
                 raw = self.cx.execute('SELECT * FROM review WHERE ReviewId=?', (rid,)).fetchone()
                 row = dict(raw) if raw else {}
-                fields = ('Status', 'DraftText', 'Deliver', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'Kind')
+                fields = ('Status', 'DraftText', 'Deliver', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'AnswersMid', 'Kind')
                 if (not row or row.get('Status') != 'pending' or row.get('DeliveryClaim')
                         or row.get('DeliveryState') == 'sent'
                         or any(row.get(k) != expected.get(k) for k in fields)):
@@ -6586,9 +6586,20 @@ class SQLiteStore:
         check, so message history alone can briefly (and falsely) look unanswered.
         """
         return next(iter(self.sent_replies(message_id=message_id, task_id=task_id, limit=1)), None)
-    def review_answers(self, rid: int, mid) -> None:
-        "Reply `rid`, still his to send and no send under way, answers message `mid` from now on (wrapup.by_email)."
-        self._exec("UPDATE review SET MessageId=?, AnswersMid=? WHERE ReviewId=? AND Status IN ('pending','held') AND DeliveryClaim IS NULL", (mid, mid, int(rid)))
+    def review_answers(self, expected: dict, mid: int, deliver: str) -> bool:
+        """Change channel and answer target together. A press or attachment edit can win the race while
+        wrapup.by_email resolves the person's mailbox. An uncertain attempt keeps its original target."""
+        rid = expected['ReviewId']
+        with _DELIVERY_LOCK, self.lock:
+            cur = self.cx.execute("UPDATE review SET MessageId=?, AnswersMid=?, Deliver=? WHERE ReviewId=? "
+                                  "AND Status IN ('pending','held') AND DeliveryClaim IS NULL "
+                                  "AND IFNULL(DeliveryState,'') NOT IN ('sending','unknown','sent') "
+                                  "AND TaskId IS ? AND MessageId IS ? AND AnswersMid IS ? AND Deliver IS ?",
+                                  (mid, mid, deliver, rid, expected['TaskId'], expected['MessageId'],
+                                   expected['AnswersMid'], expected['Deliver']))
+            self.cx.commit(); self._writes += 1
+        if cur.rowcount: self._review_changed(rid)
+        return bool(cur.rowcount)
     def sent_receipts(self) -> list:
         "Every review whose words went out, with words - {ReviewId, DecidedAt}: what the ledger's record of sends is backfilled from."
         return self._rows("SELECT ReviewId, DecidedAt FROM review WHERE (DeliveryState='sent' OR (DeliveryState IS NULL AND Status IN ('approved','edited','sent'))) "

@@ -133,7 +133,9 @@ running on the same four cores.
    - A trust is a person's. The press remembers whoever wrote on the task (`senders.vouch`), plus the outside author a forwarded mail
      carries, so only a task one of those addresses wrote on, or rides in forwarded, can be let go.
    - It used to judge every held task in the home: about 5,000 statements and up to 1.6 s.
-   - An organisation, a tracker's source or an alert's source still reads every held task.
+   - People are matched by the key the vouch keeps them by (`senders.chat_key`: their address or chat id, else their name), and a
+     forward's outside author by an address its body names. The owner's own lines are left out, as the vouch leaves them.
+   - An organisation, a tracker's source or an alert's source, or a task with nobody to tell by, still reads every held task.
 2. **A lookup never waits on another writer's census** (`processing_unread.build`).
    - A row opened, or the table's item read before Remind me, reads the rows it names as they stand, with membership as last reconciled.
    - Only a lookup that finds nothing waits for the worker.
@@ -153,10 +155,18 @@ running on the same four cores.
 4. **A press down the operations road reads the table's row off the rail the walk knows** (`concierge.on_table`).
    - Every priority, step tick, chip and Reopen first asks whether its act is about the item on the Assistant's table.
    - While an agent wrote, it looked that row up again (a keyed build over the whole snapshot) only to read which task the row is.
-   - A row's task does not move under it, so the rail the walk knows answers. Only a row off that rail is looked up.
+   - It now reads the known row through `railwalk.known_item`, the road the chat's read of the table already takes. That never builds,
+     and it reads afresh a row whose own task moved since by more than a card.
+   - Only a row off that rail is looked up.
    - The result: Remind me went from 53-74 ms to 6 ms idle and Priority from 64-78 ms to 10 ms, with the busy-agent worst cases cut from
      2.0-3.5 s to under 0.2 s.
-5. **The stopwatch itself.**
+5. **A row of the walk's last line keeps its order key** (`railwalk.line`).
+   - A close answers off the line it had, less the row it closed. That is a new list of the same rows, and every row's key was made
+     again for it: 5,508 keys a close on a 2,753-row line.
+   - The last line holds its rows, so a row met again keeps its key. Only a row the line never had is keyed.
+   - Next went from 32-41 ms to 16-19 ms idle, Back from 27-33 to 14-17, and Mark done from 41-43 to 30-33. Under a busy agent, Next's
+     median went from about 125 ms to 19-58.
+6. **The stopwatch itself.**
    - It traces statements with one callback set once. Toggling a trace on a connection another thread was mid-statement on deadlocked
      (the connection mutex against the GIL).
    - It meters the rail build lock beside `store.lock`.
@@ -178,6 +188,9 @@ running on the same four cores.
 - `website/test/onlyThePressedSaysItsWord.test.mjs`: a reply card's send-side words never key on a Dismiss. Fails on the old card.
 - `test_a_press_down_the_operations_road_reads_the_tables_row_off_the_rail_it_knows`: a walk row up, an agent writing, a priority
   pressed. Fails on the old code (the row was looked up again).
+- `test_trust_on_a_chat_sender_known_by_name_alone_starts_their_other_held_task`: a sender by name beside one with an address. Fails on
+  the first, address-only version of fix 1.
+- `test_a_close_makes_no_order_key_for_the_rows_it_kept`: a close after a Next makes under 50 order keys. Fails on the old code (5,508).
 - The locked contract tests (`tests/contract`) were not touched and pass.
 
 ## Still slow, and why

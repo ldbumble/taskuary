@@ -888,8 +888,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // who holds it run down the operations road, so each is recorded and said in the chat when the task is on the Assistant's table
   // HOW HARD, WHAT DATA (the router, 2026-10-25): triage's judgement, shown only when it is not ordinary, and the owner's word over it
   const [judgeAt, setJudgeAt] = useState(null);
+  // ...his correction stands on the mark at his press (the owner, 2026-12-14: "all buttons instant"), the task's re-read what is stored after
   const judge = async (patch) => {
     setJudgeAt(null);
+    setDetail((d) => (d?.task?.TaskId === selected && d.judged ? { ...d, judged: { ...d.judged, ...patch, by: "owner" } } : d));
     try { await api.post(`/api/tasks/${selected}/judged`, patch); } catch (e) { setErr(opError(e, "That correction didn't go through - pick it again.")); }
     loadDetail(selected);
   };

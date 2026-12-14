@@ -16,6 +16,7 @@ const PRESSES = [
   ["SettingsView.jsx", "const togglePolicy = async (p) => {", /setPolicies\(/, "a rule's switch"],
   ["TaskPage.jsx", "const change = async (kind, params) => {", /setDetail\(/, "Who does it / Priority"],
   ["TaskPage.jsx", "const tick = async (s) => {", /setSteps\(/, "a goal's step tick"],
+  ["TaskPage.jsx", "const judge = async (patch) => {", /setDetail\(/, "a correction of how hard the work is, or its data"],
   ["RouteRules.jsx", "const save = async (patch, shown = patch) => {", /setP\(/, "an AI route switch"],
   ["ReportsView.jsx", "const switchOn = async (s) => {", /setSources\(/, "a report's clock"],
   ["WorkflowEditor.jsx", "const toggle = async () => {", /setOnNow\(/, "a routine's clock"],

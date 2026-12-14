@@ -537,7 +537,9 @@ def held_tasks(store, but=None, whole: bool = False) -> set:
     # task as never judged and left it held - what the writes before this read queued is written first (chatlog.settled)
     chatlog.settled()
     q, p = "SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Tags LIKE ?)", [f'%{HOLD_TAG}%']
-    ms = store.list_messages(int(but)) if but is not None and not whole else []
+    from .ingest import is_ours
+    # ...whoever wrote on it but him (vouch remembers none of his own): his address is on half his mail, and every task with it was judged
+    ms = [m for m in store.list_messages(int(but)) if not is_ours(m)] if but is not None and not whole else []
     if ms and not any(str(m.get('Channel') or '').lower() in senders.TRACKERS + senders.ALERTS for m in ms):
         who = sorted({a.lower() for m in ms for a in (m.get('FromEmail'), (senders.outsider(store, senders.row_msg(m), mid=m.get('MessageId')) or {}).get('addr'))
                       if a and str(a).strip()})

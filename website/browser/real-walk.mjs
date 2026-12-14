@@ -295,6 +295,10 @@ async function move(tid, m, ev, L, r, root = ev) {
   const b = m.act === "reject" ? c.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off) : c.buttons.find((x) => !NOT.test(x.id) && !x.off);
   if (!b) return `no ${m.act} button on card ${w.key}: ${c.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}`;
   const out = m.act === "reject" || w.kind === "questions" ? "" : await outward(c);
+  // ...AND HIS PRESS WAS ON THIS KIND OF CARD (Fable's review, 2026-12-14: the recorded press's kind was never compared, so his yes on a reply
+  // could approve whatever card waited here). A kind that differs from the one his press was on is dismissed as not his, never approved
+  const was = m.act === "reject" || !m.kind || m.kind === "any" ? "" : await rowKind(c);
+  if (was && was !== m.kind) return (await dismiss(tid, c, ev, r, `his press here was on a ${m.kind} card, not this ${was} one`)) ? `dismissed card ${w.key}: not his` : "nothing pressed";
   if (out && out !== (m.card || "")) return (await dismiss(tid, c, ev, r, `his press here was on ${m.card ? `a ${m.card}` : "another kind of"} card, not this ${out} one`)) ? `dismissed card ${w.key}: not his` : "nothing pressed";
   const before = { w: c.w, h: c.h }, at = now(), first = await press(tid, w.key, b.id);
   await sleep(1500);
@@ -307,6 +311,12 @@ async function move(tid, m, ev, L, r, root = ev) {
 // it was. A card whose press sends something out by itself - a browser act, a post (`outward`) - is approved only by his recorded press on that
 // same kind of card (the scenario's `card`); one the replay cannot read is taken for one.
 const outwardOf = (d) => d == null ? "unknown" : /"action"\s*:\s*"(browser_act|page_step)"/.test(d) ? "browser" : /"type"\s*:\s*"\w+_post"|"kind"\s*:\s*"post"/.test(d) ? "post" : "";
+async function pending(w) {
+  if (!/^\d+$/.test(w.key)) return null;
+  const r = await api("/api/reviews?status=pending");
+  return (r.data || []).find((y) => String(y.ReviewId) === w.key) || null;
+}
+const rowKind = async (w) => (await pending(w))?.Kind || "";
 async function outward(w) {
   if (!/^\d+$/.test(w.key)) return w.key.startsWith("held") ? "browser" : "unknown";
   const r = await api("/api/reviews?status=pending"), x = (r.data || []).find((y) => String(y.ReviewId) === w.key);

@@ -46,7 +46,8 @@ def brain(*answers):
     from what this call was shown."""
     seen, it = [], iter(answers)
     def llm(system, user, **kw):
-        seen.append((system, user)); a = next(it)
+        # ...past its script it has nothing more to say: a turn the check's answer gave back (investigate) lets what was held go
+        seen.append((system, user)); a = next(it, {'reads': [], 'ideas': []})
         if isinstance(a, dict):
             a = {'reads': a.get('reads') or [], 'ideas': [{k: v for k, v in d.items() if k != 'refs'}
                                                           | {'quotes': d.get('quotes') or [{'ref': r, 'quote': quoted(user, r)} for r in d.get('refs') or []],
@@ -109,7 +110,9 @@ def test_a_quote_not_in_what_it_read_or_a_number_it_cannot_back_drops_the_idea_a
                            idea('money', 'Vendor billing sent invoice 4471 twice - $1,200 may be paid twice', [f'msg{a}', f'msg{b}'],
                                 pitch='I caught a $1,200 double invoice before it was paid twice')]})
     out = lookout.tick(s, llm, force=True)
-    assert out['calls'] == 1 and out['held'] == ['Approvers sit on invoices', 'The backlog will pass 3000 invoices next month'] and len(out['raised']) == 1
+    # ...and what the check held is told its next turn, as a read's answer is: there it may answer them whole, or let them go
+    assert out['calls'] == 2 and out['held'] == ['Approvers sit on invoices', 'The backlog will pass 3000 invoices next month'] and len(out['raised']) == 1
+    assert 'WHAT THE CHECK HELD (turn 1):\n- "Approvers sit on invoices": the words' in llm.seen[1][1] and "WHAT IT KEPT: 'Vendor billing sent invoice 4471" in llm.seen[1][1]
     held = {h['title']: h['why'] for h in json.loads(s.get_setting(lookout.HELD_KEY))}
     assert held['Approvers sit on invoices'] == f'the words "approvers ignore the queue" are not in {w} as read'
     assert held['The backlog will pass 3000 invoices next month'] == 'the number 3000 is not in what it cites'
@@ -167,7 +170,7 @@ def test_the_run_reads_before_it_proposes_and_a_count_it_claims_is_counted_again
     told = llm.seen[1][1]
     assert 'search_mail "invoice 4471" (in and out, 30 days): 2 match' in told and 'search_mail "ledger sync" (his sent mail, 30 days): 1 match' in told
     assert f'msg{b} ' in told and 'Invoice 4471 for $1,200' in told and 'I run finance systems at Northwind' in told and 'Fix the Payworth export' in told
-    assert out['calls'] == 2 and [s.get_idea(i)['Text'] for i in out['raised']] == ['Invoice 4471 came 2 times in a week from Vendor billing']
+    assert out['calls'] == 3 and [s.get_idea(i)['Text'] for i in out['raised']] == ['Invoice 4471 came 2 times in a week from Vendor billing']
     assert json.loads(s.get_setting(lookout.HELD_KEY))[0]['why'] == 'it says 3 for "invoice 4471"; the mail holds 2'
     assert lookout.runs(s)[0]['reads'][:2] == ['search_mail invoice 4471', 'search_mail ledger sync'], 'what it read is on its run line'
 
@@ -175,7 +178,7 @@ def test_the_run_reads_before_it_proposes_and_a_count_it_claims_is_counted_again
 def test_an_invented_id_a_personal_thread_or_a_turned_down_family_is_never_raised():
     s, ids = world()
     llm = brain({'ideas': [idea('money', 'A charge nobody can find', ['msg987654'], quotes=[{'ref': 'msg987654', 'quote': 'a charge of some kind'}])]})
-    assert lookout.tick(s, llm, force=True)['raised'] == [] and len(llm.seen) == 1, 'an id the run never read rests on nothing'
+    assert lookout.tick(s, llm, force=True)['raised'] == [] and len(llm.seen) == 2, 'an id the run never read rests on nothing'
     # No more ideas like this on a credit idea: credit is not asked for again, and one the model offers anyway is dropped
     c = s.upsert_idea({'key': 'idea:lookout-credit-1', 'kind': 'credit', 'text': 'Show the export fix', 'action': {'type': 'lookout'}}, ago(days=8))
     assistant.act(s, c['IdeaId'], 'dismiss_kind', 'owner')
@@ -674,7 +677,7 @@ def test_every_run_leaves_a_line_and_three_with_nothing_say_so_once_on_the_rail(
     # ...and as data for the Reports panel (AdvisorRuns.jsx): what it looked at, read, raised, held and why, and what it used
     run = got['items'][1]
     assert run['deep'][0][0] == 'source:email' and run['held'][0] == ['You paid 99 dollars for nothing', 'the number 99 is not in what it cites']
-    assert run['used'].startswith('about ') and f'tokens in 1 call(s) (ceiling {lookout.RUN_TOKENS:,})' in run['used']
+    assert run['used'].startswith('about ') and f'tokens in 2 call(s) (ceiling {lookout.RUN_TOKENS:,})' in run['used']
 
 
 def test_a_task_agent_has_a_note_lead_tool_whose_door_is_its_own_and_it_reaches_the_advisor():
@@ -729,7 +732,7 @@ def test_a_month_with_two_expense_tools_a_price_rise_a_double_charge_and_a_weekl
     assert [a['stake']['said'] for a in acts] == ['$17,400 a year', '$380 once', '6 hours over 8 weeks (45: minutes to build one sheet - an estimate)']
     assert acts[0]['why'].endswith('What it comes to: $17,400 a year') and 'as the code worked it out: $17,400 a year = 1450 * 12' in lookout.brief(acts[0])
     r = lookout.runs(s)[0]
-    assert r['reads'][:2] == ['spend', 'repeats'] and r['tokens']['calls'] == 2 and r['tokens']['in'] + r['tokens']['out'] <= lookout.RUN_TOKENS
+    assert r['reads'][:2] == ['spend', 'repeats'] and r['tokens']['calls'] == 3 and r['tokens']['in'] + r['tokens']['out'] <= lookout.RUN_TOKENS
 
 
 def test_a_quiet_world_raises_nothing_costs_little_and_the_next_day_with_nothing_new_asks_nothing(monkeypatch):
@@ -1001,3 +1004,21 @@ def test_a_schema_another_job_sent_wrong_never_takes_the_looks_own_schema_off_th
     assert [x for x in sent if x[1] == 'lookout'] == [('json_schema', 'lookout')] * 2, f'the look kept its own schema: {sent}'
     run = lookout.runs(s)[0]
     assert run['reads'] and out['raised'] and not run['held'], run
+
+
+def test_an_idea_held_for_a_part_left_empty_is_answered_whole_on_the_next_turn_and_raised():
+    """The live run's ideas, held for a part left empty, were never seen again (2026-12-13). The check's answer is the run's next turn: the
+    idea answered whole there is raised; one held twice is held, with the second reason."""
+    s, ids = world()
+    w = f"msg{ids['backlog'][0]}"
+    llm = brain({'ideas': [idea('pitch', 'Check weekend punches before payroll uses the time data', [w], pitch=''),
+                           idea('pitch', 'Use the weekly meeting to agree on scope', [w], next_step='')]},
+                {'ideas': [idea('pitch', 'Check weekend punches before payroll uses the time data', [w]),
+                           idea('pitch', 'Use the weekly meeting to agree on scope', [w], next_step='', why='')]})
+    out = lookout.tick(s, llm, force=True)
+    told = llm.seen[1][1]
+    assert '- "Check weekend punches before payroll uses the time data": its pitch was left empty' in told
+    assert '- "Use the weekly meeting to agree on scope": its next step was left empty' in told
+    assert [s.get_idea(i)['Text'] for i in out['raised']] == ['Check weekend punches before payroll uses the time data']
+    assert lookout.runs(s)[0]['held'] == [['Use the weekly meeting to agree on scope', 'its why and next step were left empty']]
+    assert len(llm.seen) == 2, 'told once'

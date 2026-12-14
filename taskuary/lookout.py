@@ -848,7 +848,7 @@ def verify(store, d: dict, seen: dict, counts: dict, fams: list) -> tuple:
     from .workstreams import is_personal
     if not isinstance(d, dict) or d.get('family') not in fams: return None, 'not a family it may raise now'
     x = {k: _one(d.get(k), 600) for k in ('title', 'evidence', 'why', 'next_step', 'pitch')}
-    if not all(x.values()): return None, 'a part of it was left empty'
+    if (empty := [k.replace('_', ' ') for k, v in x.items() if not v]): return None, f"its {' and '.join(empty)} {'was' if len(empty) == 1 else 'were'} left empty"
     qs = [{'ref': str(q.get('ref') or '').strip().lower(), 'quote': _one(q.get('quote'), 300)} for q in d.get('quotes') or [] if isinstance(q, dict)]
     if not qs: return None, 'it quotes nothing it read'
     for q in qs:
@@ -963,11 +963,15 @@ def ref_line(store, ref: str) -> str:
 @aiusage.named('advisor.lookout')
 def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict | None:
     """The run: the model reads the window, asks for reads (STEPS turns, MAX_READS reads at most), and answers its ideas - all inside
-    RUN_TOKENS. None when it never answered; else {'ideas': as checked, 'dropped': [(idea, why)], 'reads': what it read, 'tokens'}."""
+    RUN_TOKENS. None when it never answered; else {'ideas': as checked, 'dropped': [(idea, why)], 'reads': what it read, 'tokens'}.
+    WHAT THE CHECK HELD IS ITS ANSWER, as a read's is (the owner's live app, 2026-12-13: "Verify the next payroll posts automatically" and
+    five more held for a part left empty, never seen again): where a turn is left, the next one is told which ideas held and why, once, and
+    what it answers again is checked the same way - an idea that held twice is dropped."""
     from .llm import ask_json
     SYS = system or prompt(store)
     LAST = '\n\nThis is your last turn: answer your ideas now, no reads.'
     counts, reads, said, fams, tok = {}, [], user, families(store), {'in': 0, 'out': 0, 'calls': 0, 'budget': RUN_TOKENS}
+    ok, held_ = [], []               # what passed the check, and what it held: kept across a turn the check's answer was told
     def cost(text): return (len(SYS) + len(text)) // 4 + PROPOSE_TOKENS        # a turn: its prompt, and the room to answer
     def spent(): return tok['in'] + tok['out']
     def ask(text):
@@ -1003,13 +1007,20 @@ def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict |
                 out.append(read(store, r, seen, counts)[:READ_CHARS])
             said += f'\n\nWHAT YOU READ (turn {step + 1}):\n' + '\n\n'.join(out)
             continue
-        ok, dropped = [], []
+        told, now_held = bool(held_), []
         for d in (got.data.get('ideas') or [])[:MAX_IDEAS * 2]:
             x, why = verify(store, d, seen, counts, fams)
-            if x: ok.append(x)
-            elif isinstance(d, dict) and d.get('title'): dropped.append(({'family': d.get('family'), 'title': _one(d.get('title'), 140)}, why))
-        return done(ideas=ok[:MAX_IDEAS], dropped=dropped)
-    return done()
+            if x:
+                if _norm(x['title']) not in {_norm(o['title']) for o in ok}: ok.append(x)
+            elif isinstance(d, dict) and d.get('title'): now_held.append(({'family': d.get('family'), 'title': _one(d.get('title'), 140)}, why))
+        # ...an idea held before and answered again is the answer's: held once more, or passed
+        held_ = [h for h in held_ if _norm(h[0]['title']) not in {_norm(o['title']) for o in ok} | {_norm(n[0]['title']) for n in now_held}] + now_held
+        if now_held and not told and not last:
+            said += (f'\n\nWHAT THE CHECK HELD (turn {step + 1}):\n' + '\n'.join(f"- \"{x['title']}\": {w}" for x, w in now_held)
+                     + (f"\nWHAT IT KEPT: {'; '.join(repr(o['title']) for o in ok)}" if ok else ''))
+            continue
+        return done(ideas=ok[:MAX_IDEAS], dropped=held_)
+    return done(ideas=ok[:MAX_IDEAS], dropped=held_)
 
 
 # ── WHERE IT LANDS ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

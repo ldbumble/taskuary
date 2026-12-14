@@ -901,7 +901,7 @@ def _card(store, kept, item, compact, live_state, now, states, noise, leads):
 
 
 def build(store, *, now=None, live_state=None, include_read=False, only=None,
-          full_history=False, keys=None):
+          full_history=False, keys=None, rail=False):
     """`keys`: a LOOKUP, not a rail - only the items answering to one of these keys are compacted and carded (calendar
     and broken connections as ever). Looking up Current carded every root to keep one: ~300 ms in the window, ~3 s
     over the whole history (P4, 2026-10-12). The kept cards are the ones the whole build makes; counts are theirs."""
@@ -918,8 +918,10 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     # ...A LOOKUP NEVER WAITS ON ANOTHER WRITER'S CENSUS (the owner, 2026-12-14: "all buttons instant"; a row opened or a task put away read
     # its one row here, and while an agent wrote every few milliseconds the membership worker was never caught up: each press waited out
     # SETTLE_WAIT twice, 3 s, for writes on some other task). The rows it names are read as they stand, their membership as last reconciled -
-    # a projection is read from the store as it is now - and only a lookup that finds none of them waits for the worker, as a rail does
-    for attempt in ((0, 1, 2) if keys is not None else (1, 2)):
+    # a projection is read from the store as it is now - and only a lookup that finds none of them waits for the worker, as a rail does.
+    # `rail`: the rail's own rows made again by their keys (funnel._patched) - a rail, which waits: read before the census lands, the next read
+    # found the census's own writes and built the rail again (3x the statements of a rail read under an agent)
+    for attempt in ((0, 1, 2) if keys is not None and not rail else (1, 2)):
         if attempt: processing_all.wait_settled(store)
         snapshot = store.processing_inventory_snapshot(
             fixed_now=now.isoformat(), live_state=live_state, display_only=True,

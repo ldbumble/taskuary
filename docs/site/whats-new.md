@@ -2,6 +2,42 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.3 - 2026-12-13
+
+- Revert "A call held at its card is told his press ended once what it wrote is in"
+- A post card's video is made MP4 once, and the card's answer names the file it carried
+- What is still open in the browser and agent design, each claim checked against the code
+- The opening page shows the digest again, without the owed list on top of it
+- The browser and agent gaps doc proposes its one design: each moment written once, where it happens
+- The gaps doc lists the header/card disagreement seen on CI after a failed start
+- The gaps doc covers every open gap: owed on its task, the risk at a hold, the care scores, and what is fundamentally wrong
+- The gaps doc says the care scores counted every unanswered message as a miss, which most were not
+- The FAQ comparison scrolls in a box no taller than the screen, its heading row held on top and its first column at the left
+- The design review, merged and tightened: one writer per decision, the fix order, and two owner decisions
+- The design review takes in the blank-slate review: the press race's cause, the corrected built/not-built rows, and the fix order
+- The design review's one design: every fact written once, when it happens, with what it belongs to and which door it goes through
+- The design review takes in the Codex review: three rules (identity, no inference from absence, durable delivery) and the event-cursor race it reproduced
+- A turn's outcome is read off its own row, every road alike
+- A card call's answer says what Taskuary changed of what its agent gave
+- A hold says what it risks, from what triage stored
+- Owed closes an ask only on evidence tied to that request
+- A stopped run or a failed start is not "needs you" by itself
+- A dismissed page step is the call's answer, and its tab is no place to do it
+- Demo holds say they were checked; hold-risk write-up and frame
+- A queued start that fails fails its own row; a setup wait is said once and its clock stops
+- A call from the Claude pane is a step from its start
+- docs/design/loop-truth.md: items 7, 10 and 11 - the tests, the fixes, what was deleted
+- A browser post reads Posting, then Posted only once the site shows it
+- docs/design/loop-readers.md: each reader fixed, its failing-then-passing test, what went
+- Every check-back comes due, once: a schedule per reason, claimed and retired
+- docs: the follow-through design note - items 3 and 4, their tests, what was deleted
+- His press is heard once, what a turn is handed is never lost, and every turn is told what its task made
+- A call waiting at its card hears his press once it has landed
+- Each conversation's triage waits on its own lock only
+- A card is raising until its row and waiter stand; the task's files are told in each turn's own words
+- No idle notice drawn as a question, the question card at chat scale, and the links scene waits for its answer
+- Next or Back pressed again while that step is out is that step, never a second jump
+
 ## 0.5.0.2 - 2026-12-13
 
 - Card design D: the owner's pick - Ticket for every card, Bold for questions; mock-ups and the standard to build

@@ -802,6 +802,20 @@ def test_a_conversation_the_cli_no_longer_has_starts_afresh_with_the_task_never_
     assert agents.GONE_LINE in notes and not any('No conversation found' in n or 'did not start over ACP' in n for n in notes)
 
 
+def test_a_conversation_gone_at_the_prompt_not_the_open_starts_afresh_and_takes_his_line(world, monkeypatch):
+    """The owner's live app, 2026-12-14 (Codex): the saved session reopened, then his line was answered "thread not found" - the turn read "the
+    agent stopped in the middle of its turn ... Try again". The conversation is gone either way: a fresh one, told the task, takes his line."""
+    from taskuary import agents
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_RESUME', '1'); monkeypatch.setenv('FAKE_ACP_GONE', 'prompt')
+    t = open_(s, tid, repo, seed='research the login letter', resume='sess_gone_2')
+    assert idle(t) and t.alive, 'the session ended with the conversation it lost'
+    said = [x for k, x in t.history if k == 'said'][-1]
+    assert 'heard:' in said and 'research the login letter' in said and 'resumed=' not in said, said
+    notes = [c['Body'] for c in s.list_comments(tid)]
+    assert agents.GONE_LINE in notes and not any('thread not found' in n or 'stopped in the middle' in n for n in notes), notes
+
+
 def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_what_to_press(world, monkeypatch):
     """The owner's live app, 2026-12-07: his line started a turn on Claude, whose adapter answered "session/new: Internal error" - the agents' own
     Claude had no sign-in inside the wall. The failure was a comment the chat never draws: his line stood under "waiting to start", nothing said.

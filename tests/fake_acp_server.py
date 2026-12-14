@@ -13,6 +13,7 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_FAIL=turn     its first turn answers with an error after a word, as an overloaded model's does
   FAKE_ACP_RESUME=1      it offers session/resume (no replay) beside session/load
   FAKE_ACP_GONE=1        it no longer has the session it is asked to reopen, as the CLI after its own cleanup says
+  FAKE_ACP_GONE=prompt   it reopens the session, then answers the first prompt on it that the thread is gone (codex-acp's "thread not found")
   FAKE_ACP_ASK=<command> the permission it asks for is to run that shell command (kind execute)
   FAKE_ACP_AFTER=<secs>  the turn works on that long after his answer to its permission
   FAKE_ACP_ABORT=1       its only reject is codex-acp's `cancel`, and a no ends its turn (stopReason cancelled, nothing said), as Codex's
@@ -184,6 +185,8 @@ for line in sys.stdin:
     elif method == 'session/set_config_option':
         SET[msg['params']['configId']] = msg['params']['value']
         reply(mid, {'configOptions': options()})
+    elif method == 'session/prompt' and os.environ.get('FAKE_ACP_GONE') == 'prompt' and RESUMED:
+        send({'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32603, 'message': f'Internal error - thread not found: {RESUMED}'}})
     elif method == 'session/prompt' and os.environ.get('FAKE_ACP_STEPS'):
         said = ' '.join(str(b.get('text') or '') for b in msg['params'].get('prompt') or [])
         if _STEPS and os.environ.get('FAKE_ACP_JOIN') == '1': _STEPS['joined'].append(mid); steps_hear(said)

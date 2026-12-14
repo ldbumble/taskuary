@@ -1,0 +1,167 @@
+"""EVERY PRESS, TIMED UNDER LOAD - A MEASURE, NEVER A TEST (the owner, 2026-12-14: "i need next/back and all buttons instant.." - his log:
+Next and Back 0.3-3.5 s while agents worked, 0.1-0.5 s idle). The gate is counted (test_presses_under_a_busy_agent.py); this is the stopwatch
+behind docs/plans/button-latency.md, run by hand:
+
+    python -m pytest tests/processing/measure_press_latency.py -s -q -p no:cacheprovider
+
+On the cold rail's home (600 tasks, 3,000 FYI, two profiles) each press runs through the real routes twice: the home quiet, then with an agent
+at work (a step and a line every 5 ms, each its own transaction, as a live worker writes) and an open page reading what it is woken to. Per
+press: wall ms (median / worst of its runs), ms waited on the store's lock, statements on every connection but the agent's. Invented people."""
+import json, os, re, statistics, sys, threading, time
+from unittest import mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from taskuary import cardqueue, funnel, general, outbound, proposals, server, store as store_mod
+from tests.processing.test_cold_rail_after_restart import _two_profiles, home, restarted  # noqa: F401 - the shared home
+
+pytestmark = pytest.mark.timeout(1800)
+OWNER = {'X-Taskuary-Token': 'pytest-owner-token'}
+c = TestClient(server.app)
+RUNS = 5
+
+
+def _task(s, title):
+    tid = s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'Source': 'email', 'OriginBase': 'owner'}, 'owner')
+    for j in range(30):
+        s.add_message({'TaskId': tid, 'Channel': 'email', 'ExternalId': f'{title}-{j}', 'ConversationId': title, 'Subject': title,
+                       'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'SourceName': 'alex@northwind.example',
+                       'BodyText': f'line {j} on {title} ' * 10, 'Status': 'routed', 'Direction': 'in', 'SentAt': f'2026-11-2{j % 7} 09:00:00'})
+    return tid
+
+
+def _card(s, tid, kind):
+    deliver = json.dumps({'channel': 'email', 'to': ['erin@northwind.example'], 'subject': 'October close'})
+    return {'send': lambda: s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Erin - done. Alex',
+                                          'Reason': 'assistant wrote this email', 'Deliver': deliver}),
+            'approve': lambda: s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'a split',
+                                             'DraftText': json.dumps({'action': 'break_out', 'title': 'Split the close'})}),
+            'dismiss': lambda: s.add_review({'TaskId': tid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'A draft', 'Reason': 'drafted'})}[kind]()
+
+
+@pytest.fixture
+def desk(restarted, monkeypatch):
+    s, tids = restarted
+    _two_profiles(s)
+    monkeypatch.setattr(funnel, 'PILE_EVERY', 3600); monkeypatch.setattr(cardqueue, 'FRESH', 3600.0)
+    monkeypatch.setattr(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
+    monkeypatch.setattr(outbound, 'send_block', lambda *a, **k: '')
+    monkeypatch.setattr(proposals, '_run', lambda *a, **k: {'done': True})
+    monkeypatch.setattr(general, 'say_line', lambda *a, **k: None)
+    started = mock.MagicMock(); started.return_value.send_prompt.return_value = 'On it.'
+    monkeypatch.setattr(general, 'start_session', started)
+    # ...membership kept current as the app keeps it: its own worker, woken by a read that waits on it (processing_all.wait_settled)
+    from taskuary import processing_all
+    worker = processing_all.MembershipWorker(s); worker.start()
+    server._pile_payload(force=True, fyi=50)
+    yield s, tids
+    worker.close()
+
+
+class Load:
+    """An agent at work on its own task, and his page open on another: the agent writes a step and a line every 5 ms, each its own transaction;
+    the page reads the rail and the chat it shows whenever something was written, as the browser does on a wake-up."""
+    def __init__(self, s, agent_tid, page_tid):
+        self.s, self.tid, self.page, self.stop, self.me = s, agent_tid, page_tid, threading.Event(), set()
+    def agent(self):
+        self.me.add(threading.get_ident()); k = 0
+        while not self.stop.wait(0.005):
+            k += 1
+            with self.s.one_write():
+                self.s.add_worker_event({'TaskId': self.tid, 'Sid': 'busy', 'Kind': 'tool', 'Text': f'step {k}'})
+                self.s.add_comment(self.tid, 'agent', 'agent', f'still at it, step {k}')
+    def reader(self):
+        self.me.add(threading.get_ident())
+        while not self.stop.wait(0.15):
+            c.get('/api/funnel/pile', params={'fyi': 50}); c.get(f'/api/tasks/{self.page}/conversation'); c.get(f'/api/tasks/{self.tid}/conversation')
+    def __enter__(self):
+        self.th = [threading.Thread(target=f, daemon=True) for f in (self.agent, self.reader)]
+        for t in self.th: t.start()
+        time.sleep(0.3); return self
+    def __exit__(self, *a):
+        self.stop.set()
+        for t in self.th: t.join()
+
+
+def _timed(s, load, press):
+    reads = []
+    mine = lambda q: None if load and threading.get_ident() in load.me else reads.append(q)
+    for cx in (s.cx, s._rail_cx, *s._readers):
+        if cx is not None: cx.set_trace_callback(mine)
+    t0 = time.perf_counter()
+    with store_mod.lock_wait_meter() as waited:
+        r = press()
+    took = time.perf_counter() - t0
+    for cx in (s.cx, s._rail_cx, *s._readers):
+        if cx is not None: cx.set_trace_callback(None)
+    if hasattr(r, 'status_code') and r.status_code >= 400: print('  !', r.status_code, r.text[:200])
+    return took * 1000, waited[0] * 1000, len(reads)
+
+
+def _presses(s, tids):
+    "Each press: a name, and a function making one fresh press (its own card or task where a press is used up)."
+    own = _task(s, 'October close')
+    walk = {'at': None}
+    fyis = [r['MessageId'] for r in s._rows("SELECT MessageId FROM message WHERE TaskId IS NULL AND Status='filed' ORDER BY MessageId DESC LIMIT 60")]
+    opened = [t for t in tids if s.get_task(t)['Status'] == 'open']
+    def walk_move(how):
+        def go():
+            if walk['at'] is None: walk['at'] = (c.post('/api/walk/start', headers=OWNER, json={'light': True, 'fyi': 50}).json().get('item') or {}).get('key')
+            r = c.post(f'/api/walk/{how}', headers=OWNER, json={'light': True, 'fyi': 50, 'from_key': walk['at']})
+            walk['at'] = (r.json().get('item') or {}).get('key') or walk['at']; return r
+        return go
+    def decide(kind, verb, text=None):
+        def go():
+            rid = _card(s, own, kind)
+            return c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': verb, **({'final_text': text} if text else {})})
+        return go
+    pop = lambda xs: xs.pop()
+    return {
+        'rail read (GET pile)': lambda: c.get('/api/funnel/pile', params={'fyi': 50}),
+        'open task (GET task)': lambda: c.get(f'/api/tasks/{own}'),
+        'open chat (GET conversation)': lambda: c.get(f'/api/tasks/{own}/conversation'),
+        'Next': walk_move('next'),
+        'Back': walk_move('back'),
+        'row click (walk/open)': lambda: c.post('/api/walk/open', headers=OWNER, json={'key': f'msg:{fyis[3]}', 'fyi': 50, 'light': True}),
+        'All read (funnel/settle)': lambda: c.post('/api/funnel/settle', headers=OWNER, json={'key': f'msg:{pop(fyis)}', 'verb': 'done', 'pressed': 'All read', 'fyi': 50}),
+        'Mark done (walk/leave)': lambda: c.post('/api/walk/leave', headers=OWNER, json={'key': f'task:{opened.pop()}', 'how': 'done', 'fyi': 50, 'light': True}),
+        'Send (slot card)': decide('send', 'approve', 'Hi Erin - done. Alex'),
+        'Approve (action card)': decide('approve', 'approve'),
+        'Dismiss (draft card)': decide('dismiss', 'reject'),
+        'chat send (his line)': lambda: c.post(f'/api/tasks/{own}/assistant/messages', headers=OWNER, json={'text': 'And the sheet, please'}),
+        'Reply on FYI': lambda: c.post(f'/api/messages/{pop(fyis)}/reply', headers=OWNER, json={}),
+        'search': lambda: c.get('/api/search', params={'q': 'October close'}),
+        'Trust': lambda: c.post(f'/api/tasks/{opened.pop()}/trust', headers=OWNER),
+        'Send to agent (dispatch)': lambda: c.post(f'/api/tasks/{opened.pop()}/dispatch', headers=OWNER, json={}),
+        'Stop agent': lambda: c.post(f'/api/tasks/{own}/agent/stop', headers=OWNER),
+        'Remind me': lambda: c.post(f'/api/tasks/{opened.pop()}/remind', headers=OWNER, json={'until': '2027-01-04'}),
+        'New task': lambda: c.post('/api/tasks', headers=OWNER, json={'Title': 'Call Gail about Trainly seats'}),
+        'Settings toggle': lambda: c.patch('/api/settings', headers=OWNER, json={'name': 'calendar_enabled', 'value': '0'}),
+    }
+
+
+def test_measure_every_press(desk):
+    s, tids = desk
+    if os.environ.get('SWITCH'): sys.setswitchinterval(float(os.environ['SWITCH']))
+    only = os.environ.get('ONLY')
+    presses = _presses(s, tids)
+    agent_tid, page_tid = [t for t in tids if s.get_task(t)['Status'] == 'open'][-2:]
+    rows = {}
+    for phase in ('idle', 'load'):
+        ctx = Load(s, agent_tid, page_tid) if phase == 'load' else None
+        if ctx: ctx.__enter__()
+        try:
+            for name, press in presses.items():
+                if only and not re.search(only, name): continue
+                runs = [_timed(s, ctx, press) for _ in range(RUNS)]
+                rows.setdefault(name, {})[phase] = (statistics.median(r[0] for r in runs), max(r[0] for r in runs),
+                                                    max(r[1] for r in runs), max(r[2] for r in runs))
+        finally:
+            if ctx: ctx.__exit__()
+    print('\n| press | idle ms (median/worst) | load ms (median/worst) | lock wait ms (load, worst) | statements (worst) |')
+    print('|---|---|---|---|---|')
+    for name, r in rows.items():
+        if 'load' not in r: continue
+        i, l = r['idle'], r['load']
+        print(f'| {name} | {i[0]:.0f} / {i[1]:.0f} | {l[0]:.0f} / {l[1]:.0f} | {l[2]:.0f} | {max(i[3], l[3])} |')

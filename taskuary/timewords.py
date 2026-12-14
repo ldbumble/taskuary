@@ -22,7 +22,7 @@ def _norm_tz(tz: str) -> str:
 def stamp(s) -> datetime | None:
     """ONE STAMP READER: a stored stamp as this machine's local, naive time - what every stamp is kept in (store.norm_stamp) - and one that
     names its own zone ('...Z', '+02:00') turned into it, never read as if it were local already. None when it is no time at all."""
-    if isinstance(s, datetime): return s.astimezone().replace(tzinfo=None) if s.tzinfo else s
+    if isinstance(s, datetime): return _local_naive(s)
     t = str(s or '').strip().replace('T', ' ')
     m = _STAMP.match(t)
     try:
@@ -31,8 +31,15 @@ def stamp(s) -> datetime | None:
         else:
             z = re.search(r'(Z|[+-]\d\d:?\d\d)$', t[19:], re.I) if len(t) > 19 else None
             d = datetime.fromisoformat(t[:19] + (_norm_tz(z[1]) if z else ''))
-        return d.astimezone().replace(tzinfo=None) if d.tzinfo else d
+        return _local_naive(d)
     except (TypeError, ValueError): return None
+
+
+def _local_naive(d: datetime) -> datetime | None:
+    try:
+        return d.astimezone().replace(tzinfo=None) if d.utcoffset() is not None else d
+    except (OverflowError, ValueError):
+        return None
 
 
 def clock(at) -> str:
@@ -45,8 +52,8 @@ def clock(at) -> str:
 def mins(at, now: datetime = None):
     """Minutes from `at` to `now` - past is positive, ahead negative. None when it is no time at all."""
     d = stamp(at)
-    n = now.astimezone().replace(tzinfo=None) if now and now.tzinfo else (now or datetime.now())
-    return None if d is None else (n - d).total_seconds() / 60
+    n = _local_naive(now) if now is not None else datetime.now()
+    return None if d is None or n is None else (n - d).total_seconds() / 60
 
 
 def span(m, long: bool = False, exact: bool = False) -> str:
@@ -79,9 +86,11 @@ def until_m(m) -> str:
 def back_in(stamp, now: datetime = None) -> str:
     """'in 30m', 'in 1h', 'in 3h', 'in 2d' until a For later row comes back - "< 30m" read as an age (the owner, 2026-09-30), so it
     reads forward as a meeting's does. '' once due, or for no time. funnelPile.railBack (timeWords.bandUntil) is the rail's live copy."""
-    at, m = _stamp(stamp), mins(stamp, now)
-    m = None if m is None else round(-m)
+    at = _stamp(stamp)
+    n = _local_naive(now) if now is not None else datetime.now()
+    if at is None or n is None: return ''
+    m = round((at - n).total_seconds() / 60)
     # ...a day off or more is counted BY THE CALENDAR (the walk, 2026-11-21: Next week, kept as 7 days on at 7 AM, read "in 6d" that evening)
-    if m is not None and m >= 1440: return f'in {(at.date() - (now or datetime.now()).date()).days}d'
-    return '' if m is None or m <= 0 else 'in 30m' if m < 30 else 'in 1h' if m < 60 else f'in {span(m)}'
+    if m >= 1440: return f'in {(at.date() - n.date()).days}d'
+    return '' if m <= 0 else 'in 30m' if m < 30 else 'in 1h' if m < 60 else f'in {span(m)}'
 _stamp = stamp

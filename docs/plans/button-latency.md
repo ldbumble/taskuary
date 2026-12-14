@@ -92,27 +92,40 @@ updates the shared rail cache for every write since its mark). Its time no longe
 what the earlier presses left on the home (Trust starting a person's tasks, and so on). It is the page's read behind a press, at most once a
 second while writes land (AssistantView `onLive` wait). It is listed under "still slow" below.
 
-## Browser: release → first visible change / its result (ms; every request held 500 ms)
+## Browser: release → first visible change / its result (ms)
 
-| press | view | before | after |
-|---|---|---|---|
-| Settings switch (on, then off) | Settings → Notifications | 537 / **1,105** | 6 / **1** |
-| Section heading on the rail | rail | 64 / 34 † | 60-102 / 32-41 |
-| Next | walk bar | - | 86 / 25 |
-| Next again, pointer left on it | walk bar | - | 66 / 39 |
-| Back | walk bar | - | 64 / 576 ‡ |
-| A rail row | rail | - | 80 / 35 |
-| Walk me through my tasks | day opener | 15 / **614** | 33 / **96-111** |
-| The up arrow, Assistant's box | chat | - | 24 / 14 |
+Taken on the vite dev build, which is slower than the shipped one, so these are upper bounds. With every request held 500 ms
+(`SLOW=500`), a press that waits on the server shows that wait, and one drawn at once does not.
+
+| press | view | before, held 500 ms | after, held 500 ms | after, idle |
+|---|---|---|---|---|
+| Settings switch (on, then off) | Settings → Notifications | 537 / **1,105** | 5-6 / **1-3** | - |
+| Walk me through my tasks | day opener | 15 / **614** | 30-87 / **46-110** | 32-74 / 64-136 |
+| Back | walk bar | 64 / **576** ‡ | 72 / **51** | 66-91 / 95-125 |
+| Next | walk bar | 86 / 25 | 112 / 38 | 82-102 / 69-72 |
+| Next again, pointer left on it | walk bar | 66 / 39 | 77 / 37 | 64-71 / 35-54 |
+| A rail row | rail | 80 / 35 | 93 / 38 | 106 / 89 |
+| Section heading on the rail | rail | 64 / 34 † | 61 / 42 | - |
+| The up arrow, a task's agent | task chat | - | - | 9 / 5 |
+| The up arrow, Assistant's box | chat | 24 / 14 | 26 / 17 | 29-31 / 17-25 |
+
+Every press was one click.
 
 † In this world the heading's first row was already the item on the table, so both builds went straight back to it. The heading now
 presses that row (the same road as a row click) instead of asking the server which row it is.
-‡ Back draws the row above at the press (frames: the new task's header and chat are up at once). Its action bar stays greyed until the
-task's own read lands, by the owner's ruling of 2026-11-09 ("greyed out until you can click it again", `actionRow.heldRow`), and the
-location hash moves with that read.
+‡ Back drew the row above at its press already. Its location and its action bar followed the task's own read. The bar stays greyed until
+that read lands, by the owner's ruling of 2026-11-09 ("greyed out until you can click it again", `actionRow.heldRow`).
 
-Idle (no delay), `press-measure.mjs`: Walk me through 18 / 207, Next 146 / 90, Back 58 / 102, a rail row 100 / 47, Send on a reply card
-62 / 6, the up arrow in a task 14 / 6. Every one was a single click.
+**Why the first change still takes 60-110 ms on Next, Back and a row.** A CPU profile of a Next click (Chrome DevTools protocol, dev
+build) shows the time is React rendering the new item and the rail under it: `renderWithHooks`, the rail's row list in AssistantView, MUI
+styles. No request is awaited. The shipped build drops the dev checks (`jsxDEV`, prop validation), which are about a third of it. Drawing
+the pressed button in the very frame of the click would need the item's render moved into a transition (React `startTransition`), with
+only the button's pressed state urgent. That is a change to how the whole table draws, so it is left for the owner to OK.
+
+The end-to-end burst (`website/browser/load-burst.mjs`, real server, mail arriving and being triaged, lines typed, presses, one Chrome
+clicking): Next and Back drew their first change at a median of ~95 ms and settled at ~256 ms, and a rail row's first change came at 9 ms.
+This is indicative only. Its stand-in agents are written for Windows (`claude.cmd`) and never ran here, and the full test suite was
+running on the same four cores.
 
 ## What was fixed, and how
 

@@ -541,10 +541,15 @@ def held_tasks(store, but=None, whole: bool = False) -> set:
     # ...whoever wrote on it but him (vouch remembers none of his own): his address is on half his mail, and every task with it was judged
     ms = [m for m in store.list_messages(int(but)) if not is_ours(m)] if but is not None and not whole else []
     if ms and not any(str(m.get('Channel') or '').lower() in senders.TRACKERS + senders.ALERTS for m in ms):
-        who = sorted({a.lower() for m in ms for a in (m.get('FromEmail'), (senders.outsider(store, senders.row_msg(m), mid=m.get('MessageId')) or {}).get('addr'))
-                      if a and str(a).strip()})
-        if who: q += f" AND EXISTS (SELECT 1 FROM message m WHERE m.TaskId=task.TaskId AND ({' OR '.join(['lower(m.FromEmail)=?', 'instr(lower(m.BodyText), ?)'] * len(who))}))"
-        p += [x for a in who for x in (a, a)]                 # ...no address at all on it (none to tell): every held task
+        # ...each by the key vouch keeps them by (senders.chat_key: their address or chat id, else their name), and the outside author a
+        # forward carries by an address its body names
+        who = sorted({k for m in ms if (k := senders.chat_key(m))})
+        out = sorted({a.strip().lower() for m in ms if '@' in (a := str((senders.outsider(store, senders.row_msg(m), mid=m.get('MessageId')) or {}).get('addr') or ''))})
+        bodies = sorted({a for a in [*who, *out] if '@' in a})
+        if who or bodies:                                   # ...nobody to tell by (none on it but him): every held task
+            said = ["lower(trim(COALESCE(NULLIF(m.FromEmail, ''), m.FromName, '')))=?"] * len(who) + ['instr(lower(m.BodyText), ?)'] * len(bodies)
+            q += f" AND EXISTS (SELECT 1 FROM message m WHERE m.TaskId=task.TaskId AND ({' OR '.join(said)}))"
+            p += [*who, *bodies]
     return {r['TaskId'] for r in store._rows(q, tuple(p)) if r['TaskId'] != but and hold(store, r['TaskId'])}
 def released(store, was: set) -> list:
     "Of the tasks `was` (held_tasks before a Trust press), the ones no sender holds now - judged afresh, never from the stored hold."

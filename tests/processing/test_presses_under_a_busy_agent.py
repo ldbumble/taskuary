@@ -180,3 +180,25 @@ def test_a_close_makes_no_order_key_for_the_rows_it_kept(restarted, monkeypatch)
     r = c.post('/api/walk/leave', headers=OWNER, json={'key': f'task:{tid}', 'how': 'done', 'fyi': 50, 'light': True, 'from_key': at})
     assert r.status_code == 200, r.text
     assert len(keys) < 50, f'a close made {len(keys)} order keys over a line of {rows}'
+
+
+def test_trust_on_a_chat_sender_known_by_name_alone_starts_their_other_held_task(monkeypatch):
+    """A chat line with no address is its sender's by name (senders.chat_key), and the vouch remembers them so: Trust on one of their tasks
+    lets the other go - the narrowing reads people by the key the vouch keeps, never by an address alone."""
+    from taskuary import chatlog
+    from taskuary.testing import MemoryStore
+    s = MemoryStore(); monkeypatch.setattr(server, 'store', s)
+    def line(subject):
+        t = s.create_task({'Title': subject, 'Kind': 'general', 'Source': 'teams', 'Status': 'open'}, 'router')
+        s.add_message({'TaskId': t, 'Channel': 'teams', 'SourceName': 'Northwind', 'FromEmail': '', 'FromName': 'Omar Keller',
+                       'Subject': subject, 'BodyText': 'Can you look at this?', 'Status': 'routed', 'ConversationId': f'chat-{subject}'})
+        return t
+    a, b = line('Invoice question'), line('Contract renewal')
+    # ...and somebody with an address on the first too: read by addresses alone, the press would know only them
+    s.add_message({'TaskId': a, 'Channel': 'teams', 'SourceName': 'Northwind', 'FromEmail': 'paula@vendor.example', 'FromName': 'Paula Vance',
+                   'Subject': 'Invoice question', 'BodyText': 'Adding my numbers.', 'Status': 'routed', 'ConversationId': 'chat-Invoice question'})
+    assert origin.hold(s, a) and origin.hold(s, b), 'a stranger by name holds both'
+    assert chatlog.settled(10)
+    starts = []; monkeypatch.setattr(server, '_trusted_starts', lambda tid, lifted=True: starts.append(tid) or 'started')
+    r = c.post(f'/api/tasks/{a}/trust', headers=OWNER)
+    assert r.status_code == 200 and r.json().get('released') == [b] and sorted(starts) == [a, b], r.text

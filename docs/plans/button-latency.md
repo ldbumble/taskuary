@@ -78,17 +78,18 @@ their own (`ONLY=...`), two runs (idle median / worst, busy agent median / worst
 | Not ours chip | 55-64 / 101 | 88-271 / 567 | 162-171 |
 | Row click | 58-83 / 168 | 140-189 / 217 | (first press on a fresh home: it builds) |
 
-Lock waits: under the busy agent, no press waited more than 1 ms on `store.lock` (one Send waited 21 ms once). None waited at all on the
-rail's build lock, before or after. The writer lock was never what made a press slow. The time went on work the press did that belonged to
+Lock waits: under the busy agent, no press waited more than 5 ms on `store.lock`, before or after, and none waited at all on the rail's
+build lock. The writer lock was never what made a press slow. The time went on work the press did that belonged to
 someone else:
 
 - Trust judged every stranger's task in the home again.
 - A lookup of one row waited for the membership worker to catch up with the agent's writes on another task. It waited `SETTLE_WAIT`
-  (1.5 s) twice, which is the 1.6 s worst case above and the shape of the owner's 0.3-3.5 s.
+  (1.5 s) twice. That is the 1.7-2.0 s worst cases above (row click, Remind me) and the shape of the owner's 0.3-3.5 s.
 
-\* Remind me's statements swing with how many of the agent's dirty rows the press's own read of the rail picks up (`store._rail_read`
-updates the shared rail cache for every write since its mark). Its time no longer does.
-\** Measured alone (`ONLY='rail read'`), the rail read under load is 59 / 151 now and 90 / 191 on the base. The full-run figure depends on
+Under load, a lookup's statements swing with how many of the agent's dirty rows its read of the rail picks up (`store._rail_read` updates
+the shared rail cache for every write since its mark). Its time no longer does.
+
+The rail read: measured alone (`ONLY='rail read'`), it is 59 / 151 under load now and 90 / 191 on the base. The full-run figure depends on
 what the earlier presses left on the home (Trust starting a person's tasks, and so on). It is the page's read behind a press, at most once a
 second while writes land (AssistantView `onLive` wait). It is listed under "still slow" below.
 
@@ -122,9 +123,9 @@ mousedown. The numbers above are the press's *result* (a DOM change), which foll
 
 **Why the result still takes 60-110 ms on Next, Back and a row.** A CPU profile of a Next click (Chrome DevTools protocol, dev
 build) shows the time is React rendering the new item and the rail under it: `renderWithHooks`, the rail's row list in AssistantView, MUI
-styles. No request is awaited. The shipped build drops the dev checks (`jsxDEV`, prop validation), which are about a third of it. Drawing
-the pressed button in the very frame of the click would need the item's render moved into a transition (React `startTransition`), with
-only the button's pressed state urgent. That is a change to how the whole table draws, so it is left for the owner to OK.
+styles. No request is awaited. The shipped build drops the dev checks (`jsxDEV`, prop validation), which are about a third of it. Getting the result
+up sooner means rendering less per press (the rail's rows, under "Still slow"). Alternatively the new item's render could move into a
+transition (React `startTransition`). Either changes how the whole table draws, so it is left for the owner to OK.
 
 The end-to-end burst (`website/browser/load-burst.mjs`, real server, mail arriving and being triaged, lines typed, presses, one Chrome
 clicking): Next and Back drew their first change at a median of ~95 ms and settled at ~256 ms, and a rail row's first change came at 9 ms.

@@ -144,6 +144,7 @@ def _message(e) -> str:
     if e.get('own'): head = f"The owner's own message on the thread, sent outside Taskuary (m{e.get('mid')}{', ' + where if where else ''})"
     elif e.get('mine'): head = f"The owner's ask (m{e.get('mid')})"
     else: head = f"Message from {named(e.get('who'), e.get('addr')) or 'someone'} (m{e.get('mid')}{', ' + where if where else ''})"
+    if e.get('excerpt'): head += ' (excerpt)'
     if e.get('elsewhere'): head += f", filed on {e['elsewhere']}"
     text = str(e.get('text') or '')
     from .general import reply_line
@@ -206,7 +207,7 @@ def render(rows: list, fresh: bool = False) -> str:
 def _mail_shown(store, m: dict) -> dict:
     "What the chat shows of it (general.mail_row): its words, and the line it answers or quotes."
     from .general import mail_row
-    try: return mail_row(store, m)
+    try: return mail_row(store, m, n=None)
     except Exception: return {'words': str(m.get('OwnText') or m.get('BodyText') or m.get('Subject') or '')}
 
 
@@ -224,9 +225,12 @@ def arrived(store, mid: int, tid: int = None) -> None:
     from .outbox import asked
     from .wrapup import from_owner
     mine = not own and from_owner(store, m)              # ...his ask, filed as the task's own row (New, the phone): his words, never fenced
+    from .triage import both_ends
+    r = _mail_shown(store, m)
+    words = both_ends(r['words'], 3000)
     body = dict(mid=mid, who=asked(m) or m.get('FromName') or '', addr='' if asked(m) else m.get('FromEmail') or '', channel=m.get('Channel') or '', own=own, mine=mine,
                 subject=str(m.get('Subject') or '').strip() if str(m.get('Channel') or 'email').lower() == 'email' else '',
-                text=(r := _mail_shown(store, m))['words'][:3000], files=files[:8], **({'parent': r['reply']} if r.get('reply') else {}))
+                text=words, files=files[:8], **({'excerpt': True} if words != r['words'] else {}), **({'parent': r['reply']} if r.get('reply') else {}))
     if tid and not ours(tid): add(store, tid, 'message', f'message:{mid}', **body)
     if own and m.get('ConversationId'):
         from .store import task_ref

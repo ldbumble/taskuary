@@ -297,3 +297,11 @@ def test_the_cursor_never_goes_back():
     events.commit(s, tid, upto=a)
     with mock.patch.object(events, '_cursor', lambda st, t: at): events.commit(s, tid, ids=[])
     assert events._cursor(s, tid)[0] >= a and not events.pending(s, tid)
+
+
+def test_resumed_mail_marks_a_cut_and_keeps_the_amendment_at_the_end():
+    s = store(); tid = task(s)
+    mail(s, tid, 2, 'Initial quote. ' + 'Line of detail. ' * 300 + 'Correction: two sites only.')
+    text = events.take(s, tid)[0]
+    assert 'Initial quote.' in text and 'Correction: two sites only.' in text
+    assert 'excerpt' in text.lower()

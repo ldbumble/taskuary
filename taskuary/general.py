@@ -1298,7 +1298,7 @@ def own_replies(store, tid: int, since: str = None) -> list:
     return [x for x in rows if not ours(x)]
 
 
-def mail_row(store, x: dict, n: int = 3000) -> dict:
+def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     """One message that came in (a JOINED row), as the chat draws it - every chat alike, a coding task's too: who,
     channel, when, their own words, and `mid` with how many `files` rode on it, which the bubble draws under the words (the owner,
     2026-11-08: a screenshot and a voice note came in, and the chat showed only the words).
@@ -1791,9 +1791,10 @@ def on_goal(store, tid: int, told: str) -> str:
     made = m if mine and (m := made_line(tid)) and m not in told else ''
     told = f'{told}\n\n{made}' if made else told
     # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
-    if not g or flat(g) in flat(told): return told
+    if not g: return told
     his = next((w for _, w in reversed(workerstate.his_lines(store, tid))), '')
     late = f'\nHis latest line: {his}' if his and flat(his) != flat(g) and flat(his) not in flat(told) else ''
+    if flat(g) in flat(told): return f'{told}{late}'
     return f'First asked: {g}{late}\n\n{told}'
 
 

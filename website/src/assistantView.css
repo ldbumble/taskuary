@@ -220,7 +220,6 @@
 .tq-work div { overflow: hidden; text-overflow: ellipsis; }
 /* beside its working words, on their line; tabular digits so the count does not jitter as it ticks */
 .tq-working { margin-left: 6px; font-size: 12px; line-height: 22px; color: var(--tq-secondary, #6e685f); font-variant-numeric: tabular-nums; vertical-align: middle; }
- }
 /* the day's opener is a LINE of the chat: the avatar column is the speaker, the body is left-aligned */
 .tq-welcome-msg { margin: 4px 0 16px; }   /* full width: the mark sits at the left edge, like every line of the chat */
 /* ...but SETUP is no line of the chat - its words are the Advisor's, in the dock: the mark's column only pushed the cards off-centre and

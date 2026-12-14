@@ -117,7 +117,10 @@ const SCENES = {
     await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 60000 }); await quiet();
     // ...the Assistant's answer opens that task itself: the link is clicked from another task's page, where it still stands in the answer
     await open(ctx.chats.find((c) => c.tid !== tid).tid); await cam(1);
-    run.links.push(...(await page.evaluate(probe("links", { root: "body", href: `#task=${tid}` }))));
+    let got = await page.evaluate(probe("links", { root: "body", href: `#task=${tid}` }));
+    // ...a narrow window keeps the answer off another task's page: then from where it was given, the home chat - it is still the link it gave
+    if (!got.length) { await home(); await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 15000 }).catch(() => 0); await cam(1); got = await page.evaluate(probe("links", { root: "body", href: `#task=${tid}` })); }
+    run.links.push(...got);
     const c = ctx.chats.find((c) => c.report);
     if (c) { await open(c.tid); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 2 })))); }
     await cam(0);

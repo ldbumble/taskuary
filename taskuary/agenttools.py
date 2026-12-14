@@ -1010,10 +1010,13 @@ def held(store, tid, out, raised: list, s):
     # said as it raised it - "Waiting on the owner's press", "Waiting for his press now" - and its agent raised the post again): once a call
     # has waited at a card, what it said before is over, settled or not
     waited = any((store.get_review(r) or {}).get('Status') in ('pending', 'held') for r in cand if isinstance(r, int))
-    if (said := wait_for(store, tid, cand, gone := lambda: not getattr(s, "alive", False))) is None and not waited:
-        # ...HIS PRESS THAT BEAT THE CALL'S OWN RETURN FROM RAISING IT IS ITS ANSWER ALL THE SAME: what came of the card, never what it said as it raised it
-        if not (his := [r for r in raised if isinstance(r, int) and (store.get_review(r) or {}).get('DecidedBy') == 'owner']): return out
-        said = _came_of(store, tid, his, False, lambda: [], gone)
+    if (said := wait_for(store, tid, cand, gone := lambda: not getattr(s, "alive", False))) is None:
+        # ...HIS PRESS THAT BEAT THE CALL'S OWN RETURN FROM RAISING IT IS ITS ANSWER ALL THE SAME: what came of the card, never what it said as it
+        # raised it - and so is one that landed between the look above and the wait's own (a slow runner, 2026-12-14: the wait found nothing
+        # left to wait on and the call was told its wait ended before what came of it, over a press that went)
+        his = [r for r in cand if isinstance(r, int) and (store.get_review(r) or {}).get('DecidedBy') == 'owner']
+        if his: said = _came_of(store, tid, his, False, lambda: [], gone)
+        elif not waited: return out
     # ...and a call of many (`items`) is answered once, each item's own result in it, from its card's record (bulkcard.answer)
     from . import bulkcard
     if said is not None and (many := bulkcard.answer(store, cand)): return _j(many)

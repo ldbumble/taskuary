@@ -852,3 +852,22 @@ def test_an_fyi_made_into_his_task_through_its_route_is_headed_with_no_senders_w
         for x in list(terminal.SESSIONS.values()):
             try: x.close()
             except Exception: pass
+
+
+def test_his_press_that_lands_between_the_calls_look_and_its_wait_is_its_answer():
+    """A slow runner, 2026-12-14: the call looked, its card waited; his press landed before the wait's own look, the wait found nothing left
+    to wait on, and the call was told its wait ended before what came of it - over a card he had answered."""
+    from unittest import mock
+    from taskuary import agenttools
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    s = MemoryStore(); f = Factory(s)
+    tid = f.task(title='Launch moved', kind='general')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'DraftText': 'It moved to Friday.'})
+    real = agenttools.wait_for
+    def late(store, t, rids, gone=None):
+        store.decide_review(rid, 'rejected', None, 'owner', 'not this week')        # ...his press, in the gap
+        return real(store, t, rids, gone)
+    with mock.patch.object(agenttools, 'wait_for', late):
+        got = agenttools.held(s, tid, '{"review": %d}' % rid, [rid], type('S', (), {'alive': True})())
+    assert 'the wait at its card ended' not in got and str(rid) in got, got

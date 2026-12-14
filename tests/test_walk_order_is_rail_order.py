@@ -40,7 +40,7 @@ class WalkOrderIsRailOrder(unittest.TestCase):
         self.assertEqual(self.w.read, [], 'Next on a task writes nothing: it stays in its place under Tasks (rule 4)')
         self.assertEqual(lanes.level_of(self.items[0]), 'task')
         self.assertEqual(self.w.start(), 'task:1', 'a new walk starts at the top, the task Next walked past included')
-        self.items[1] |= {'deferred': True}                          # Remind me puts task:2 in For later
+        self.items[1] = self.items[1] | {'deferred': True}           # Remind me puts task:2 in For later - the rail built again, a new row
         self.assertEqual(lanes.level_of(self.items[1]), 'later')
         self.assertEqual(self.w.next('task:1'), 'task:3', 'For later is off the walk\'s line')
 

@@ -44,22 +44,25 @@ def line(items: list) -> list:
     (the owner, 2026-11-02: Watch it "should keep it on the walk") - it sits below Tasks, so the walk reaches it after them (watch.py)."""
     # ...SORTED ONCE A PRESS (2026-12-10): a move, its words (_present) and where it stands (_stand) each asked for the line of the same
     # rows, and a quiet Next sorted the whole rail five times - 19,283 order keys, most of its 65 ms. The line of the rows last asked is kept
-    # ...AND ITS ORDER KEYS KEPT WITH IT (keys_of; the owner, 2026-12-14: "next is still not instant why?"): Back and Next made the key of
-    # every row on the rail again, twice a press, to find the row above and below - 700-1,000 keys a press on top of the sort's own
+    # ...AND KEPT BY ITS ROWS, NOT ITS LIST, ITS ORDER KEYS WITH IT (keys_of; the owner, 2026-12-14: "next is still not instant why?"): the rail
+    # in hand is handed out as a fresh copy each time (_known), so a list's identity missed at every press and the whole rail was sorted again,
+    # and Back and Next then made the key of every row again, twice, to find the row above and below - 700-1,000 keys a press. A rail's row
+    # is never written in place - a build makes new rows, and every read of it copies (funnel.one_state) - so the same rows are the same line
     global _LINE
-    if (hit := _LINE)[0] is items and hit[1] == len(items or ()): return hit[2]
-    keyed = sorted(((funnel.order_key(r), r) for r in items or () if not r.get('settling') and lanes.level_of(r) not in AWAY), key=lambda kr: kr[0])
+    rows = tuple(items or ())
+    if len((hit := _LINE)[0]) == len(rows) and all(a is b for a, b in zip(hit[0], rows)): return hit[1]
+    keyed = sorted(((funnel.order_key(r), r) for r in rows if not r.get('settling') and lanes.level_of(r) not in AWAY), key=lambda kr: kr[0])
     ln = [r for _, r in keyed]
-    _LINE = (items, len(items or ()), ln, [k for k, _ in keyed])
+    _LINE = (rows, ln, [k for k, _ in keyed])
     return ln
 
 
 def keys_of(ln: list) -> list:
     "The order key of each row of `ln`, in its order: the line's own, kept with it (line) - made here only for rows that are no line."
-    return hit[3] if (hit := _LINE)[2] is ln else [funnel.order_key(r) for r in ln]
+    return hit[2] if (hit := _LINE)[1] is ln else [funnel.order_key(r) for r in ln]
 
 
-_LINE = (None, 0, [], [])                             # (the rows, how many, their line, its keys): one slot, swapped whole - never written in place
+_LINE = ((), [], [])                                  # (the rows, their line, its keys): one slot, swapped whole - never written in place
 
 
 AWAY = ('later',)                                     # the section the walk never stands on: put away with a date

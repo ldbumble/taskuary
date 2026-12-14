@@ -934,7 +934,8 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
         try:
             rows, coverage, counts = processing_all.compact_inventory(
                 snapshot, query, include_excluded=include_read, degraded_ok=attempt != 1, keep=keep, leads=leads)
-            if attempt == 0 and not rows: continue
+            # ...and waits only where the census was behind: settled, nothing found is the answer, never a second read of the same rows
+            if attempt == 0 and not rows and (snapshot['coverage'].get('processing_reconciliation') or {}).get('pending', True): continue
             break
         except processing_all.AllError as e:      # a write landed between the settle check and the snapshot: once more
             if attempt == 2 or e.detail.get('code') != 'processing_coverage_pending': raise

@@ -233,9 +233,25 @@ def free(store, action, cfg) -> bool:
     "Is this call of `<card>_call` an endpoint its catalogue last priced at exactly 0 - Taskuary's record, never the caller's say-so?"
     a = str(action or '').strip().lower()
     if a not in CALLS or store is None: return False
+    card, eid = a[:-5], str((cfg or {}).get('id') or '').strip()
     try: had = json.loads(store.get_setting(PRICES) or '{}')
     except Exception: return False
-    return isinstance(had, dict) and had.get(f"{a[:-5]}:{str((cfg or {}).get('id') or '').strip()}") is True
+    if not isinstance(had, dict) or not eid: return False
+    return had[f'{card}:{eid}'] is True if f'{card}:{eid}' in had else _price_now(store, card, eid)
+
+
+def _price_now(store, card, eid) -> bool:
+    """NO PRICE ON RECORD, THE CATALOGUE ASKED ONCE (the owner, 2026-12-14: a skill naming a free endpoint by its id was a card at every call -
+    "this is useless if it asks for permission for every api call"): its inspect spends nothing, and what it says is kept. Unreachable, a card."""
+    from .reports import _connector, resolve_cfg
+    c = _connector(store, card)
+    if not (c and c.get('Active')): return False
+    try:
+        cfg = {**resolve_cfg(store, {'type': f'{card}_inspect', 'connector_id': c['ConnectorId']}), 'store': store, 'timeout': 10}
+        d = PROVIDERS[card].inspect(cfg, eid)
+    except Exception: return False
+    _note(cfg, card, [{**d, 'id': eid}])
+    return d.get('free') is True
 
 
 def _eid(cfg, tool) -> str:

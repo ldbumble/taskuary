@@ -2401,7 +2401,11 @@ def pages(text: str, limit: int = PAGE_CHARS, head: int = 0) -> list:
 _HAND = ('regular_agent', 'coding_agent')
 
 
-HOLD_LINE = 'New sender - not on your domain, and you have never written to them. Nothing starts until you choose.'
+def hold_line(store, item: dict | None) -> str:
+    "What the phone says of a held item: the hold as the task page and the rail say it (origin.held_said - who, and what it risks) - '' for none."
+    from . import origin
+    tid = str((item or {}).get('tid') or '')
+    return ((origin.hold(store, int(tid)) or {}).get('line') or '') if store is not None and tid.isdigit() else ''
 TRUST = 'Trust them'                          # the task page's own word for vouching for a stranger (strangerLine.js -> task.trust)
 TRUST_QUESTION = 'do you know this sender?'
 
@@ -2718,7 +2722,7 @@ def story_block(store, item: dict | None, draft: str = '', say: str = '', full: 
     else:
         verb = 'wrote' if kind == 'fyi' or it.get('lane') in ('fyi', 'report') else 'asked'
         lines.append(' · '.join(x for x in (f'{DOT_TASK} **{story_who(it)}** {verb}', channel_word(ch), age) if x))
-    if hold: lines.append(HOLD_LINE)
+    if hold and (h := hold_line(store, it)): lines.append(h)
     if said: lines.append(said[:1].upper() + said[1:])
     # what the thing IS, in its own words - a pull request's title and number, an email's subject - and the rest of the
     # summary: the first sentence says who wants what, never what it is (the owner, 2026-09-28: "at least the title")

@@ -106,7 +106,7 @@ The tests under [How to prove it](#how-to-prove-it) need separate checks for rou
 | 9 | A browser post can read Posted without site confirmation | reproduced, owner decision 1 |
 | 10 | A browser action was attempted after dismissal | reported, cause open |
 | 11 | Claude CLI pane lacks a general MCP start signal | missing producer verified, rendering needs a walk |
-| 12 | A stranger hold says nothing of the risk | partial evidence on master |
+| 12 | A stranger hold says nothing of the risk | **built** on `hold-risk` ([hold-risk.md](hold-risk.md)) |
 
 ### 1. His press is heard twice - reproduced, cause found
 

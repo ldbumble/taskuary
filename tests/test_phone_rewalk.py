@@ -157,7 +157,8 @@ class HeldStrangerTests(PhoneCase):
         self.s.update_task(tid, {'Summary': PATCH}, 'triage'); self.s.tag_task(tid, HOLD_TAG)
         self.ph.ready()
         card = text_of(self.ph.walk())
-        self.assertIn('New sender', card)
+        from taskuary import origin
+        self.assertEqual(card.count(origin.hold(self.s, tid)['line']), 1, card)       # ...the hold, as the task page says it (origin.held_said)
         for said in ('pushed a fix for the census export', 'run the tests and merge it today'):
             self.assertEqual(card.count(said), 1, card)
 

@@ -83,7 +83,8 @@ def test_a_chat_stranger_s_hold_is_the_stranger_hold_with_its_trust_presses():
     ok, why = senders.known(s, _msg('Ray Colton'), exclude_mid=mid)
     ingest.not_started(s, t, why)
     st = funnel.idle_state(s, t)
-    assert not ok and st['kind'] == 'held' and "haven't talked with them" in st['line'] and st['row'] == 'held for you - not started' and st.get('trust')
+    # ...said as the task and the phone say it (origin.held_said): who, and what it risks
+    assert not ok and st['kind'] == 'held' and st['line'].startswith(f"Waiting for you. {origin.hold(s, t)['line']}") and st['row'] == 'held for you - not started' and st.get('trust')
 
 c = TestClient(server.app)
 
@@ -379,7 +380,7 @@ def test_a_held_task_whose_sender_cannot_be_resolved_stays_held():
     s = _store(); channels._ORG.clear(); t = _held_task(s)
     with mock.patch.object(outbound, '_graph_token', return_value='tok'), mock.patch.object(channels.requests, 'get', _Graph(down=True)):
         st, o = funnel.idle_state(s, t), origin.of_task(s, t)
-    assert st['kind'] == 'held' and "haven't talked with them" in st['line'] and s.task_has_tag(t, HOLD_TAG) and o[0] == 'stranger'
+    assert st['kind'] == 'held' and st['line'].startswith(f"Waiting for you. {origin.hold(s, t)['line']}") and s.task_has_tag(t, HOLD_TAG) and o[0] == 'stranger'
 
 def test_a_read_reads_the_stale_hold_as_trusted_and_the_judge_drops_it():
     """A read never writes (the owner, 2026-12-09: "no need to reload or check the task"): the task reads trusted at once, and the hold no

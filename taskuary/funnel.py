@@ -704,6 +704,10 @@ def idle_state(store, tid, st=None) -> dict:
     # should never ever have that"): its record is below, and the task is simply still open
     if st.finished or st.transcript:
         return out('left', f'{_cap(agent)} finished its work - its record is below. The task is still open.' + old)
+    # A SENDER HE HAS NOT TRUSTED HOLDS IT: said as the task and the phone say it (origin.held_said - who, and what it risks), with its Trust
+    from . import origin, senders
+    if st.held and (h := origin.hold(store, tid)):
+        return {**out('held', f"Waiting for you. {h['line']}" + old, 'held for you - not started'), 'trust': senders.trust_offer(store, tid)}
     msg, lifted = st.inbound, False
     for r in reversed(store.message_routes(msg.get('MessageId')) or []) if msg.get('MessageId') else []:
         said = held_clause(r.get('Reason'))

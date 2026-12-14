@@ -43,7 +43,8 @@ def test_a_held_strangers_card_says_it_is_held_and_does_not_lead_with_send_to_ag
     chips = [{'verb': 'regular_agent', 'label': 'Send to agent'}, {'verb': 'reply', 'label': 'Reply'},
              {'verb': 'not_ours', 'label': 'Not for me'}, {'verb': 'next', 'label': 'Next'}]
     text = ra.turn_text({'say': 'x', 'item': item, 'chips': chips}, store=s)
-    assert text.count(ra.HOLD_LINE) == 1, text
+    from taskuary import origin
+    assert (h := origin.hold(s, tid)) and text.count(h['line']) == 1, text      # ...said as the task page says it (origin.held_said)
     assert text.count('Please wire the deposit today') == 1, text
     assert 'handed over, not started' not in text and 'Why it has not started' not in text
     # ...and offers no hand-off at all until the sender is trusted: Trust them, then Not ours (A3, 2026-10-22)

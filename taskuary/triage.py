@@ -186,6 +186,7 @@ def danger_of(v) -> tuple | None:
     if not isinstance(v, dict) or v.get('kind') not in DANGER_KINDS: return None
     says = ' '.join(str(v.get('says') or '').split())[:320]
     return (says, DANGER_KINDS[v['kind']]) if says else None
+def danger_none(v) -> bool: return v is None or v is False or v == {} or (isinstance(v, str) and v.strip().lower() in ('', 'null', 'none', 'no', 'false'))
 REFINES = _bullet('refines')
 REPEAT = _bullet('repeat')           # ...and whether a notice an open task holds, come again, changed: only a change wakes its agent (2026-11-15)
 SAME_NOTICE = _bullet('same_notice')   # ...and the filed notice a repeat of it is, so one failure stays one row (2026-11-16)
@@ -1108,6 +1109,9 @@ def classify_intent(msg: dict, llm=None, soul: str = None, notes: list = None, i
                 if out['intent'] == 'task' and j.get('needs_desktop') is True: out['needs_desktop'] = True
                 # ...and whether it is an attack (TRIAGE.md's danger), which holds the unattended start (ingest.danger, the owner 2026-10-28)
                 if (dg := danger_of(j.get('danger'))): out['danger'], out['danger_aim'] = dg
+                # ...and that its answer on it was READ - an attack named, or plainly none - so a hold can tell "checked, nothing found" from
+                # "not checked" (origin.risk): a bare sentence, or a verdict kept before this, says neither (the owner, 2026-12-13)
+                if dg or danger_none(j.get('danger')): out['danger_read'] = True
                 # the text around the sender's words that they did not write - what a screen leaves out (strip_wrapper)
                 wr = wrapper_in(j, msg.get('body') or '', msg.get('own_text') or '')
                 if wr: out['wrapper'] = wr

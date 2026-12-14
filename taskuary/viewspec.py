@@ -7,7 +7,7 @@ passes comes back normalised. A button only names a row button (buttons.json) to
 import json, re
 from pathlib import Path
 
-from . import buttons
+from . import buttons, visuals
 
 CAT = json.loads(Path(__file__).with_name('viewspec.json').read_text(encoding='utf-8'))
 CAPS, EVERY = CAT['caps'], CAT['every']
@@ -409,6 +409,14 @@ def _element(eid, e, names=()):
     props, spec = e.get('props') or {}, TYPES[t]
     if not isinstance(props, dict): raise ValueError(f'{at}.props must be an object')
     props = _alias(t, props)
+    if t == 'table' and isinstance(props.get('rows'), list):
+        # Some harnesses wrap individual rows as JSON strings. Only unpack complete records or arrays.
+        def unpack(row):
+            if isinstance(row, str) and row.lstrip().startswith(('[', '{')):
+                try: return json.loads(row)
+                except ValueError: pass
+            return row
+        props = {**props, 'rows': [unpack(r) for r in props['rows']]}
     if (bad := set(props) - set(spec)): raise ValueError(f'{at}.props has {", ".join(sorted(bad))} - a {t} takes {", ".join(spec)}')
     if (miss := [k for k, kind in spec.items() if kind.endswith('!') and props.get(k) in (None, '', [])]): raise ValueError(f'{at}.props needs {", ".join(miss)}')
     # ...records stand as they come: a table's columns are their keys, a chart's points their label and number columns
@@ -494,12 +502,26 @@ def element_fields() -> dict:
     takes = '; '.join(f"{', '.join(ts)}: {ps}" for ps, ts in by.items() if ps)
     # ...A VIEW'S OWN TYPE IS ONE THAT DRAWS (the design loop, 2026-12-06: `text` stood among them, a view of only words is refused (shown), and
     # Codex called show {type: text} on three tasks of five - a failed step on his screen each time): words go beside an element, in `elements`
-    return {'type': {'type': 'string', 'enum': [t for t in TYPES if t not in WORDS], 'description': f'{takes}. Examples: find_tools `show`'},
+    return {'type': {'type': 'string', 'enum': [t for t in TYPES if t not in WORDS] + list(visuals.RECIPES), 'description': f'{takes}. Examples: find_tools `show`'},
+            **{k: {'type': 'string', 'description': hint} for k, hint in
+               [('x', 'category or time column'), ('y', 'measure column'), ('series', 'group or interval end column')]},
             **{p: {**props[p], **({'items': _ITEMS[p]} if p in _ITEMS else {}), **({'description': _SAID[p]} if p in _SAID else {})} for p in CONTENTS}}
 def elements_schema() -> dict:
     "The show tool's `elements`: several elements, each shaped as the call's own."
     return {'type': 'array', 'items': {**_O(type='string', id='string'), 'required': ['type']},
             'description': 'several, each {type, ...as above}; a grid: children ids'}
+def _visual(spec):
+    """Resolve shortcuts before the normal shape, size, expression and link checks."""
+    kind = spec.get('type')
+    if not isinstance(kind, str): return spec
+    if kind not in visuals.RECIPES: return spec
+    props = spec.get('props') or {}
+    if not isinstance(props, dict): raise ValueError('props must be an object')
+    args = {**spec, **props}
+    chart = visuals.recipe(kind, args.get('rows'), args.get('x'), args.get('y'), args.get('series'))
+    return {**{k: v for k, v in args.items() if k not in ('rows', 'x', 'y', 'series', 'props')}, **chart}
+
+
 def _one(spec):
     "A view of one element given at the call's own top level, as the view of that one - ahead of any `elements` listed beside it."
     # ...and a brief's `sections` are its elements, each what its contents draw (a heading and its words, a heading and its points)
@@ -535,6 +557,7 @@ def _listed(els) -> dict:
     if not isinstance(els, dict): return els
     def one(e):
         if not isinstance(e, dict): return e
+        e = _visual(e)
         p, t = e.get('props') if isinstance(e.get('props'), dict) else {}, e.get('type')
         # ...a type not in the catalog, or none, keeps every field as its contents - what they draw is read from them (_guess)
         if t in TYPES: e = _alias(t, e)
@@ -561,6 +584,8 @@ EXAMPLES = {'chart': EXAMPLE,
                      'elements': [{'type': 'list', 'title': 'Ask', 'items': ['Is the discount in the price?']}]}}
 def example_for(spec, why: str) -> dict:
     "The passing view to show with a refusal: of the refused element's type where one is named and there is one of it, else a chart."
+    if isinstance(spec, dict) and isinstance(t := spec.get('type'), str) and t in visuals.RECIPES:
+        return visuals.example(t)
     try: els = _listed(_one(spec).get('elements') if isinstance(spec, dict) else None)
     except ValueError: els = None
     els = els if isinstance(els, dict) else {}
@@ -574,7 +599,9 @@ def example_for(spec, why: str) -> dict:
 def check(spec) -> dict:
     "The spec normalised, or a ValueError saying what to fix. Only what the root reaches is kept."
     if not isinstance(spec, dict): raise ValueError('the view must be an object {type, title?, ...its contents}')
-    spec = _one(spec)
+    if spec.get('rows') and not spec.get('type') and not spec.get('elements'):
+        spec = {**spec, 'type': 'table' if spec.get('columns') else 'auto'}
+    spec = _one(_visual(spec))
     els, root = _listed(spec.get('elements')), spec.get('root')
     if not isinstance(els, dict) or not els: raise ValueError('nothing to draw - give `type` and its contents, or `elements`, each {type, ...its contents}')
     if len(els) > CAPS['elements']: raise ValueError(f'{len(els)} elements - at most {CAPS["elements"]}')

@@ -58,13 +58,20 @@ export const turnMore = (more) => {
   return OUTS.get(more);
 };
 const outputsOf = (more) => turnMore(more).then((o) => o.steps);
+// ...AND ONLY ONCE IT IS ON SCREEN (the owner, 2026-12-14: "Takes 10 seconds after clicking next"): a chat of fifteen turns asked every open row's
+// outputs as it drew, and the task's own read queued in the browser behind them
+export const whenSeen = (el, f) => {
+  if (!el || typeof IntersectionObserver === "undefined") { f(); return () => {}; }
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); f(); } }, { rootMargin: "200px" });
+  io.observe(el); return () => io.disconnect();
+};
 const useFilled = (step, box) => {
   const [got, setGot] = React.useState(null), seen = React.useRef("");
   if (!step.more && step.detail) seen.current = step.detail;
   const fetch = React.useCallback(() => {
     if (step.more && step.outs) outputsOf(step.more).then((o) => setGot(withOutputs(step.outs, o))).catch(() => {});
   }, [step.more, step.outs]);
-  React.useEffect(() => { if (box.current?.open) fetch(); }, [fetch, box]);
+  React.useEffect(() => (box.current?.open ? whenSeen(box.current, fetch) : undefined), [fetch, box]);
   return [step.more ? got || seen.current || step.detail : step.detail, fetch];
 };
 export const StepRow = ({ step }) => {

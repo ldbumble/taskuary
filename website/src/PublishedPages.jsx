@@ -130,7 +130,7 @@ function MediaPlayer({ page }) {
     <div className="tq-published-media" data-tq-media={V} data-tq-box={V === "video" ? box.aspectRatio || box.height : "player"}>
       {err ? <div className="tq-published-note" data-tq-media-error="" style={V === "video" ? { ...box, background: "none", boxSizing: "border-box" } : undefined}>
         This {V === "video" ? "video" : "sound"} can't play here - Download it to open it in your player.</div>
-        : <V controls preload="metadata" src={attUrl(page)} onError={() => setErr(true)} title={page.name} style={box} />}
+        : <V controls preload="none" src={attUrl(page)} onError={() => setErr(true)} title={page.name} style={box} />}
     </div>
   );
 }

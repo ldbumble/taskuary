@@ -21,7 +21,7 @@ import { askedAt, chatOf, hear, land, stream } from "./chatStore.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
-import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
+import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
 import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
@@ -208,7 +208,7 @@ const LevelCtx = React.createContext("steps");
 const EditRow = ({ p }) => { const chat = React.useContext(ChatCtx), [got, setGot] = useState(null), box = useRef(null);
   const hunks = got || p.hunks, opens = chat && p.wrote && (p.cut || p.hunks.length);
   const fetch = useCallback(() => { if (p.cut && p.more && !got) turnMore(p.more).then((o) => setGot(editHunks(o.edits?.[p.id]))).catch(() => {}); }, [p.cut, p.more, p.id, got]);
-  useEffect(() => { if (box.current?.open) fetch(); }, [fetch]);
+  useEffect(() => (box.current?.open ? whenSeen(box.current, fetch) : undefined), [fetch]);
   return (
   <details ref={box} className="tq-aui-step tq-aui-step-edit tq-cc-edit" data-tq-edit={baseName(p.file)} onToggle={(e) => e.currentTarget.open && fetch()}
     {...(opens ? { open: true, "data-tq-wrote": "" } : {})}>

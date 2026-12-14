@@ -35,7 +35,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 // the static demo's guided journey: nothing outside the demo build ever draws it, so nothing there fetches it
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
-import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
+import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, keepOpen, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
@@ -2117,6 +2117,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (data.exhausted && !only.current?.startsWith("view:")) only.current = null;            // the mail ran out: Next continues with the rest of the pipe
     // a task opened to start its agent or an act (the Board's, a workflow's) carries that start onto the row the server answered with
     const card = data.item ? { ...data.item, ...(extra && extra.tid === data.item.tid ? { autostart: extra.autostart, act: extra.act } : {}) } : null;
+    if (data.open) keepOpen(data.open);          // ...the move's answer IS its task's open read (server _walk_answer `open`): nothing queues behind media
     if (card?.tid && Number(data.seen) === Number(card.tid)) touchTask(card.tid);    // ...the move touched its CLI (server _walk_answer): its view posts no touch of its own
     // ...the row a press drew ahead (surface) IS this line when it is the same row - its id kept, so the view in it stays mounted - and
     // comes down when the answer brought another
@@ -2278,7 +2279,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // so the view drawn at this press posts none beside it (taskDetail.touched)
       // ...AND ITS OPEN IS READ AT THE PRESS, BESIDE THE MOVE - never inside it (the owner, 2026-12-14: "next is still not instant why?" - "and
       // back"): the one read ahead is drawn (warmTasks), else it is asked now; the move answers the move alone (server _walk_answer)
-      if (drew?.tid) { touchTask(drew.tid); prefetchTask(api, drew.tid, true); }
+      if (drew?.tid) touchTask(drew.tid);
       data = await turn({ mode: key ? "next" : how, key: key || (how === "leave" ? fromKey : null), from_key: fromKey, press, ...(left || {}),
         ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}) });
       if (epoch !== chatEpoch.current) throw new Error("A new chat started.");

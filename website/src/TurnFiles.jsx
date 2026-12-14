@@ -19,7 +19,7 @@ const isPic = (f) => /^image\//.test(f?.content_type || "") && !/svg/.test(f?.co
 // Preview's own line that there is none (walk 19: pressing the pptx and xlsx rows opened nothing)
 const Body = ({ f, onView, picked }) => isPic(f)
   ? <div className="tq-published-picture" {...(mediaFit(f) ? { "data-tq-natural": "" } : {})}>
-      <img src={attUrl(f)} alt={f.name} width={f.dims?.[0]} height={f.dims?.[1]} onClick={() => onView(f)}
+      <img src={attUrl(f)} alt={f.name} loading="lazy" decoding="async" width={f.dims?.[0]} height={f.dims?.[1]} onClick={() => onView(f)}
         style={{ cursor: "zoom-in", objectFit: "contain", ...(mediaFit(f)?.media || { maxHeight: 320 }) }} /></div>
   : f.preview || picked ? <Preview key={f.path} page={f} /> : null;
 

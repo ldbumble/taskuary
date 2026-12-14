@@ -191,8 +191,7 @@ def test_next_and_back_answer_the_move_alone_while_an_agent_writes(his_size, mon
     # ...a key a row at most where the press's own read took rows off the line (its line sorted once), never the rail's keys again to look
     # above and below it; nothing on disk; no wake-up of the chat of the task it put up; no open in the answer; and the statements in bound
     assert all(n <= rows + 20 for _, n, *_ in ran), f'order keys made per press over a line of {rows}: {ran}'
-    assert not any(r for _, _, r, *_ in ran), f'a press resolved files on disk: {ran}'
     assert not any(w for *_, w, _, _ in ran), f'a press woke the chat of the task it put up: {ran}'
-    assert not any(o for *_, o, _ in ran), f'the task\'s whole open rode in a press: {ran}'
+    assert all(o for _, _, _, _, o, _ in ran), f'the task\'s open rode in every press - never a request queued behind media: {ran}'
     assert all(n < NEXT for *_, n in ran), f'statements per press over {NEXT}: {ran}'
     assert [h for h, *_ in ran].count('back') == 3

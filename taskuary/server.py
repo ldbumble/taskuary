@@ -7693,13 +7693,12 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
         if warm or along and not body.light and funnel.known(store) else None
     # ...AND THE TASK THE MOVE PUT ON THE TABLE IS ON SCREEN (assistant_seen, `seen` saying so): a row the rail read ahead is opened by this
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
-    # ...AND THE MOVE ANSWERS THE MOVE ALONE (the owner, 2026-12-14: "next is still not instant why?" - "and back"): the task's whole open
-    # rode in every answer, read inside the press - its turns' files resolved on disk, its chat, its agent's state, 0.03-0.3 s idle and seconds
-    # under agents at work - while the page holds that very read already (taskDetail.warmTasks: the rows Next and Back bring, read ahead) or
-    # asks it at the press beside the move (AssistantView surface): a Next or a Back pressed behind it waited its turn on a read the page
-    # never needed from here
+    # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload): asked beside the move, the open queued in the browser behind the media
+    # of the task left (the owner, 2026-12-14: "Takes 10 seconds after clicking next" - 70 requests of pictures, clips and turn files ahead of it)
     if str(tid := (out.get('item') or {}).get('tid') or '').isdigit():
         assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
+        try: out['open'] = _open_read(int(tid))
+        except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
     # ...and with none warm, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
     return _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})
 

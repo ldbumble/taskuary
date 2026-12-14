@@ -797,9 +797,10 @@ def tool_words(store, p: dict) -> str:
     if t in SQL and (k := statement(q)) and k not in READS: verb, what = clause(q), f'on {where}' if where else ''
     elif t == 'mcp' and str(p.get('tool') or '').strip(): verb, what = '', ' '.join(re.sub(r'[_\-.]+', ' ', str(p['tool'])).split())   # ...an MCP call is its tool
     else: what = where or (f'a {kq}' if q else op or t.replace('_', ' '))
-    try: c = reports._connector(store, reports.card_of(t), p.get('connector_id'))
+    try: c = reports._connector(store, reports.card_of(t), p.get('connector_id')) if not isinstance(p.get('connect'), dict) else None
     except (TypeError, ValueError): c = None
-    on = (c or {}).get('Name') or ''
+    from .docsync import at_words, where_of
+    on = (c or {}).get('Name') or at_words(where_of(reports.card_of(t), p.get('connect') or {}))
     return ' '.join(x for x in (verb, what, f'on {on}' if on else '') if x)
 
 
@@ -849,7 +850,8 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         try: p = shown_only({**query_only(p), **({'connector_id': p['connector_id']} if str(p.get('connector_id') or '').strip() else {})}, changed)
         except ValueError as e: lost = str(e)
         # ...on THE card it will run on, pinned now (reports.tool_card): the press ran the first card of its type, under a card naming it
-        if p.get('type') in REGISTRY and not p.get('connector_id'):
+        # ...one raised for a place no card points at yet (its `connect`: server.tool_run) runs on the card that will, once it does (_run)
+        if p.get('type') in REGISTRY and not p.get('connector_id') and not isinstance(p.get('connect'), dict):
             try: p = {**p, **({'connector_id': c['ConnectorId']} if (c := tool_card(store, p['type'], tid=task_id if actor == 'agent' else None)) else {})}
             except ValueError as e: several = str(e)
     # ...a run's ask to change its own routine is the card a run's own repair is (workflows.change_of): one card, one save
@@ -1597,7 +1599,15 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import REGISTRY, resolve_cfg
         from . import scopes
         # the owner approved THIS query, so it may commit - the one road to a write on a read-level SQL card
-        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', 'signature', PINNED)}
+        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', 'signature', 'connect', PINNED)}
+        # ...A CARD RAISED FOR A PLACE NO CARD POINTED AT runs on the one that points there now - his, added at its Connect - and says which
+        at = None
+        if isinstance(p.get('connect'), dict):
+            from .docsync import at_words, points_at, where_of
+            from .reports import card_of
+            if not (at := next((c for c in store.connectors_by_type(card_of(p['type'])) if c.get('Active') and points_at(c, p['connect'])), None)):
+                raise RuntimeError(f"no card of his points at {at_words(where_of(card_of(p['type']), p['connect']))} yet - its Connect adds one; nothing was run")
+            cfg['connector_id'] = at['ConnectorId']
         if p.get('image'):
             from . import outputs
             if why := picture_why(tid, p): raise RuntimeError(f'{why} - nothing was posted')
@@ -1614,6 +1624,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import STORE_BACKED
         if p['type'] in STORE_BACKED: cfg.setdefault('task_id', tid)
         out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': (w := scopes.kind_of(p['type'], cfg) != 'read')})), w)
+        if at: out = {**out, 'headline': f"{out['headline']} - on {at.get('Name') or at['Type']}, connector_id {at['ConnectorId']}"}
         # ...HIS PRESS RAN IT: somebody else's code he pressed runs free from now on, and what it spent is on its task (presspolicy)
         from . import presspolicy
         presspolicy.press(store, p['type'], cfg, actor); presspolicy.spend(store, tid, p['type'], actor)

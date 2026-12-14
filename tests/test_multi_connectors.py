@@ -359,3 +359,126 @@ class TeamsSignsInOnItsOwnCard(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AnotherDatabaseOfAConnectedKind(unittest.TestCase):
+    """The owner, 2026-12-14, after an agent hit a wall: "probably new card i assume. Why does the agent not ask me to add it no?" One SQL Server
+    card pointed at a local server; a task needed a lookup in a database on an Azure SQL server no card points at. The agent was told only "SQL
+    Server (mssql, connector_id N)", read SQL as connected, and wrote its own script. Now it sees where the card points; a call naming the other
+    place runs on no other card's connection - it is his Connect card for another card there, filled in, no secret; his green Test on that new
+    card is the press, and the call hears what came of it, connector_id and all. Invented world, the real routes; no SQL Server is reached."""
+
+    def setUp(self):
+        from taskuary import agenttools, reports
+        self.s, self.agenttools = server.store, agenttools
+        self.tid = self.s.create_task({'Title': 'Look up the Q3 ledger totals', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        self.local = self.s.connectors_by_type('mssql')[0]['ConnectorId']
+        self.s.save_connector({'ConnectorId': self.local, 'Active': 1, 'Roles': 'tool,report',
+                               'ConfigJson': json.dumps({'server': 'NW-SQL01', 'database': 'UserDb', 'auth': 'windows'})}, 'test')
+        self.s.touch_connector(self.local)                                           # ...tested green: connected
+        self.ran = []
+        self.reg = mock.patch.dict(reports.REGISTRY, {'mssql': lambda cfg: self.ran.append(cfg) or ('1 row', '[{"Total": 42}]')})
+        self.reg.start()
+        self.added = []
+
+    def tearDown(self):
+        self.reg.stop()
+        for cid in self.added: self.s.save_connector({'ConnectorId': cid, 'Active': 0, 'Name': f'removed {cid}', 'ConfigJson': '{}'}, 'test')
+        self.s.save_connector({'ConnectorId': self.local, 'Active': 0, 'ConfigJson': '{}'}, 'test')
+
+    def agent(self):
+        from taskuary import config, guard
+        srv = config.load()['server']
+        return {'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, self.tid)}
+
+    def call(self, **kw):
+        return TestClient(server.app).post('/api/tools/run', headers=self.agent(), json={'type': 'mssql', 'task_id': self.tid, **kw})
+
+    def test_the_agent_sees_where_each_card_points(self):
+        said = self.agenttools.connected_now(self.s, self.tid)
+        self.assertIn(f'connector_id {self.local}; server NW-SQL01, database UserDb, auth windows)', said)
+        self.assertIn('one of these at another place too (run_system naming that place raises its card)', said)
+
+    def test_a_call_naming_its_own_cards_place_runs_there(self):
+        r = self.call(server='nw-sql01', database='userdb', query='SELECT COUNT(*) FROM Users')
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([x.get('connector_id') for x in self.ran], [self.local])
+
+    def test_another_place_is_his_connect_card_and_his_green_test_runs_it_on_the_new_card(self):
+        from urllib.parse import unquote
+        from taskuary import mssql, verdicts
+        az = {'server': 'nw-sql-prod.database.windows.net', 'database': 'Ledger'}
+        r = self.call(**az, auth='entra', password='from-the-project-env', query='SELECT SUM(Amount) AS Total FROM Q3')
+        self.assertEqual(r.status_code, 202, r.text)
+        self.assertEqual(self.ran, [], 'it ran on the card of another server')
+        rv = self.s.get_review(r.json()['review'])
+        p = json.loads(rv['DraftText'])
+        self.assertEqual(p['connect'], {**az, 'auth': 'entra'})                           # ...where, and how it signs in - never the password
+        self.assertNotIn('password', json.dumps(p)); self.assertNotIn('connector_id', p)
+        self.assertIn('nw-sql-prod.database.windows.net', rv['Reason'] or rv['DraftText'])
+        fix = outbound.review_connect(self.s, rv)
+        self.assertEqual(fix['label'], 'Connect Microsoft SQL Server')
+        self.assertIn('No Microsoft SQL Server card of yours points at server nw-sql-prod.database.windows.net, database Ledger', fix['says'])
+        href, _, add = fix['href'].partition('&add=')
+        self.assertEqual((href, json.loads(unquote(add))), ('#connector=mssql', {**az, 'auth': 'entra'}))
+        # ...the same call again names his first card by number: refused with the way, never run there
+        wrong = self.call(**az, connector_id=self.local, query='SELECT 1')
+        self.assertEqual(wrong.status_code, 422); self.assertIn('does not point at', wrong.text); self.assertEqual(self.ran, [])
+        # ...his Connect: a new card of that kind, Add another, filled in from the link; his password, his Test
+        c = TestClient(server.app)
+        made = c.post('/api/connectors', json={'Type': 'mssql', 'Name': 'Ledger (Azure SQL)', 'ConfigJson': json.dumps({**az, 'auth': 'sql', 'username': 'reader'})})
+        self.assertEqual(made.status_code, 200, made.text)
+        new = made.json()['connectorId']; self.added.append(new)
+        c.post('/api/connectors', json={'ConnectorId': new, 'Secret': 'typed-on-the-card', 'Active': True})
+        settled = []
+        real = verdicts.decide
+        with mock.patch.object(mssql, 'test', return_value={'ok': True, 'version': 'Microsoft SQL Azure (RTM) 12.0', 'database': 'Ledger'}), \
+             mock.patch.object(verdicts, 'decide', side_effect=lambda *a, **k: settled.append(real(*a, **k)) or settled[-1]):
+            t = c.post(f'/api/connectors/{new}/test')
+            self.assertTrue(t.json()["ok"], t.text)
+            from tests.waiting import until
+            until(lambda: settled, 10)
+        self.assertEqual([x.get('connector_id') for x in self.ran], [new])               # ...on the new card, and only there
+        done = self.s.get_review(rv['ReviewId'])
+        self.assertEqual(done['Status'], 'approved')
+        self.assertIn(f'connector_id {new}', done['FinalText'])
+        self.assertIsNone(outbound.review_connect(self.s, done))
+        # ...and a second Test finds nothing waiting: the card ran once
+        with mock.patch.object(mssql, 'test', return_value={'ok': True, 'version': 'v', 'database': 'Ledger'}):
+            self.assertEqual(server._connected_for(self.s.get_connector(new)), [])
+
+    def test_run_system_raises_the_same_card_on_its_one_road(self):
+        """The agent's own tool, not the REST door: a run_system naming the other place is the card propose raises (kind system), carrying
+        where it reads and no password - one road, the same card."""
+        r = TestClient(server.app).post(f'/api/mcp?task={self.tid}', headers=self.agent(), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+            'name': 'run_system', 'arguments': {'type': 'mssql', 'server': 'nw-sql-prod.database.windows.net', 'database': 'Ledger', 'auth': 'sql',
+                                                'username': 'reader', 'password': 'from-the-project-env', 'query': 'SELECT 1'}}})
+        said = r.json()['result']['content'][0]['text']
+        self.assertEqual(self.ran, [], said)
+        [rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (self.tid,))
+        p = json.loads(rv['DraftText'])
+        self.assertEqual(p['connect'], {'server': 'nw-sql-prod.database.windows.net', 'database': 'Ledger', 'auth': 'sql', 'username': 'reader'})
+        self.assertNotIn('from-the-project-env', rv['DraftText'] + said)
+        self.assertIn('waits for his press', said)
+
+    def test_a_field_no_card_of_its_kind_keeps_is_no_other_place(self):
+        """Only what his cards of that kind name of their own place makes another place: a field none of them keeps (a port, a region) is
+        stripped as ever and the call runs on his card - never a Connect card for a place nobody saves."""
+        r = self.call(port=1433, query='SELECT 1')
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([x.get('connector_id') for x in self.ran], [self.local])
+
+    def test_a_write_raised_for_another_place_waits_for_his_own_press_after_the_green_test(self):
+        """Locked rule 9: his Test is the press of a READ that waited for that card; a statement that writes stays on its card, its Connect
+        now its Approve, and runs only at his press of it."""
+        from taskuary import mssql, proposals
+        az = {'server': 'nw-sql-prod.database.windows.net', 'database': 'Ledger'}
+        r = self.call(**az, query="UPDATE Q3 SET Amount = 0 WHERE Id = 7")
+        self.assertEqual(r.status_code, 202, r.text)
+        rid = r.json()['review']
+        new = self.s.save_connector({'Type': 'mssql', 'Name': 'Ledger write test', 'Active': 1, 'Roles': 'tool,report', 'ConfigJson': json.dumps({**az, 'auth': 'sql'})}, 'test')
+        self.added.append(new)
+        with mock.patch.object(mssql, 'test', return_value={'ok': True, 'version': 'v', 'database': 'Ledger'}):
+            self.assertEqual(server._connected_for(self.s.get_connector(new)), [])
+        self.assertEqual((self.s.get_review(rid)['Status'], self.ran), ('pending', []))
+        self.assertEqual([x['ReviewId'] for x in outbound.waits_on(self.s, self.s.get_connector(new))], [rid])

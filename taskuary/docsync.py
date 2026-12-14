@@ -122,13 +122,37 @@ def tool_cards(store, tid=None) -> list:
 # else says them), never a secret (connectorcatalog.map_secrets), each a short name as he typed it.
 def reaches(c: dict) -> str:
     "Where card `c` points - 'server sql.northwind.example, database ops' - from its saved connection; '' where it names no place."
-    from .reports import CONNECTION_KEYS
-    from .connectorcatalog import map_secrets, secret_keys
+    return at_words(place(c['Type'], _cfg(c)))
+def at_words(where: dict) -> str: return ', '.join(f"{k.replace('_', ' ')} {v}" for k, v in (where or {}).items())
+def _cfg(c: dict) -> dict:
     try: cfg = json.loads(c.get('ConfigJson') or '{}')
     except (TypeError, ValueError): cfg = {}
-    said = map_secrets(cfg, lambda _: None, secret_keys(c['Type'])) if isinstance(cfg, dict) else {}
+    return cfg if isinstance(cfg, dict) else {}
+def place(t: str, cfg: dict) -> dict:
+    "{field: value} of where `cfg` - a card of type `t`'s saved connection, or a call to it - points: its short connection fields, never a secret."
+    from .reports import ASKED, CONNECTION_KEYS
+    from .connectorcatalog import map_secrets, secret_keys
+    said = map_secrets(cfg, lambda _: None, secret_keys(t)) if isinstance(cfg, dict) else {}
     short = lambda v: isinstance(v, (str, int)) and not isinstance(v, bool) and 0 < len(' '.join(str(v).split())) <= 80
-    return ', '.join(f"{k.replace('_', ' ')} {' '.join(str(v).split())}" for k, v in said.items() if k in CONNECTION_KEYS and short(v))
+    return {k: ' '.join(str(v).split()) for k, v in said.items() if k in CONNECTION_KEYS and k not in ASKED.get(t, ()) and k != 'connector_id' and short(v)}
+# ...AND A CALL THAT NAMES ANOTHER PLACE IS NOT THE CARD'S (the owner, 2026-12-14: "Why does the agent not ask me to add it no?" - one SQL Server
+# card pointed at a local server, a task needed a database on another, and a call naming that server had it dropped and ran on the card's own):
+# the card of its type that points where the call says, matched on every field the call names
+def named_place(t: str, body: dict, cards=()) -> dict:
+    """Where call `body` to tool `t` says it reads (place) - by the fields `cards` (his of its kind) name of their own place; {} where it names
+    none, the card's own place then its card's. A field no card of its kind keeps is no other place of it (an Azure call's subscription)."""
+    from .reports import ASKED, card_of
+    kept = {k for c in cards for k in place(c['Type'], _cfg(c))}
+    got = {k: v for k, v in place(card_of(t), body or {}).items() if k not in ASKED.get(t, ()) and (k in kept or k in WHO)}
+    return got if set(got) - set(WHO) else {}
+# ...WHERE, never as whom or how: a username or a sign-in kind a call carries (read off a project's settings) is no other place - it is the card
+# that signs in, and the Connect card's filling for a new one
+WHO = ('username', 'user_id', 'sender_id', 'auth')
+def where_of(t: str, cfg: dict) -> dict: return {k: v for k, v in place(t, cfg).items() if k not in WHO}
+def points_at(c: dict, want: dict) -> bool:
+    "Does card `c` point where `want` (place of a call; any other field of it aside) says - each field it names the card's own, case aside?"
+    have, want = place(c['Type'], _cfg(c)), where_of(c['Type'], want)
+    return bool(want) and all(str(have.get(k, '')).casefold() == str(v).casefold() for k, v in want.items())
 def card_head(c: dict) -> str:
     "One connected card as every listing names it: its name, connector_id, Authority, and where it points (reaches)."
     from . import scopes

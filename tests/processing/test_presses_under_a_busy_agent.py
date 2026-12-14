@@ -143,3 +143,4 @@ def test_no_press_builds_the_rail_or_waits_on_the_census_while_an_agent_writes(r
     assert r.status_code < 300, r.text
     assert not built, f'{press} built the whole rail {len(built)} times inside the press'
     assert not waited, f'{press} waited on the membership worker {len(waited)} times for the agent\'s writes'
+

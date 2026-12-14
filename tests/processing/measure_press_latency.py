@@ -17,6 +17,9 @@ from taskuary import cardqueue, funnel, general, outbound, proposals, server, st
 from tests.processing.test_cold_rail_after_restart import _two_profiles, home, restarted  # noqa: F401 - the shared home
 
 pytestmark = pytest.mark.timeout(1800)
+# ...the rail read as the app reads it: the suite's own wrapper waits for the membership worker before every build (conftest
+# every_rail_is_a_started_home), a wait the app never makes - under an agent it put 1.5 s on presses that wait for nothing
+UNSTARTED_HOME = True
 OWNER = {'X-Taskuary-Token': 'pytest-owner-token'}
 c = TestClient(server.app)
 RUNS = 5
@@ -55,6 +58,7 @@ def desk(restarted, monkeypatch):
     from taskuary import processing_all
     worker = processing_all.MembershipWorker(s); worker.start()
     s._rail_build_lock = _Metered(s._rail_build_lock)
+    _traced_always(s, monkeypatch)
     server._pile_payload(force=True, fyi=50)
     yield s, tids
     worker.close()
@@ -99,21 +103,35 @@ class Load:
         for t in self.th: t.join()
 
 
-def _timed(s, load, press):
-    reads = []
-    mine = lambda q: None if load and threading.get_ident() in load.me else reads.append(q)
+# EVERY STATEMENT, COUNTED BY ONE TRACE SET ONCE: a trace put on or taken off a connection another thread is mid-statement on waits for that
+# connection's mutex holding the GIL, while that thread's trace waits for the GIL - the run hung (as test_presses_count_statements says of
+# its own). So the trace goes on every connection as the home opens, and a flag says whose statements are counted
+_TRACE = {'on': False, 'reads': [], 'skip': set()}
+def _trace(q):
+    if _TRACE['on'] and threading.get_ident() not in _TRACE['skip']: _TRACE['reads'].append(q)
+
+
+def _traced_always(s, monkeypatch):
+    import sqlite3
     for cx in (s.cx, s._rail_cx, *s._readers):
-        if cx is not None: cx.set_trace_callback(mine)
+        if cx is not None: cx.set_trace_callback(_trace)
+    connect = sqlite3.connect
+    def counted(*a, **k):
+        cx = connect(*a, **k); cx.set_trace_callback(_trace); return cx
+    monkeypatch.setattr(sqlite3, 'connect', counted)
+
+
+def _timed(s, load, press):
+    _TRACE.update(on=True, reads=[], skip=set(load.me) if load else set())
     t0 = time.perf_counter()
     rail = s._rail_build_lock; rail.waits.ms = 0.0
     with store_mod.lock_wait_meter() as waited:
         r = press()
     took = time.perf_counter() - t0
     waited[0] += rail.waits.ms / 1000
-    for cx in (s.cx, s._rail_cx, *s._readers):
-        if cx is not None: cx.set_trace_callback(None)
+    _TRACE['on'] = False
     if hasattr(r, 'status_code') and r.status_code >= 400: print('  !', r.status_code, r.text[:200])
-    return took * 1000, waited[0] * 1000, len(reads)
+    return took * 1000, waited[0] * 1000, len(_TRACE['reads'])
 
 
 def _presses(s, tids):

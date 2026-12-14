@@ -196,7 +196,9 @@ def test_a_question_ends_the_turn_is_on_him_and_his_answer_starts_the_next_in_hi
                                                            'fields': {'answers': [{'question': 'Which day did it move to?', 'answer': 'Friday'}]}})
         assert out.status_code < 300, out.text[:300]
         prompt = r.at_work()
-        assert 'answered your question "Which day did it move to?": Friday' in prompt and 'Monday' not in prompt and 'Card rv' not in prompt, prompt[-600:]
+        # ...his pick only, never the choice he passed over (the prompt's own date line may well name a Monday)
+        heard = prompt[prompt.index('answered your question'):] if 'answered your question' in prompt else prompt
+        assert 'answered your question "Which day did it move to?": Friday' in prompt and 'Monday' not in heard and 'Card rv' not in prompt, prompt[-600:]
         r.answer('Friday it is.')
         assert no_turn_starts(r) and state(r) == 'done', state(r)
 

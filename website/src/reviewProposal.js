@@ -392,7 +392,7 @@ const present = (review) => {
     destination: proposal.pr.repo || "",
     rows: [{ label: "Title", now: proposal.pr.title }, ...(proposal.pr.branch ? [{ label: "Branch", now: `${proposal.pr.branch} → ${proposal.pr.base}` }] : [])],
     approveLabel: APPROVE,
-    busyLabel: "opening…",
+    busyLabel: "Opening PR…",
     rejectLabel: "Dismiss",
     readOnly: true,
     bare: !String(proposal.body || "").trim(),

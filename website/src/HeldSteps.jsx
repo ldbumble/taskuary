@@ -17,7 +17,7 @@ import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, tookOf } from "./PassedCard.jsx";
 import { fmtDateTime } from "./dates.js";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import { FoldPress, Result, ReviewCard, stampFor, Ticket, linkWords } from "./Artifact.jsx";
+import { BusyLabel, FoldPress, Result, ReviewCard, stampFor, Ticket, linkWords } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
@@ -65,7 +65,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}
           <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}
             {...busyButton(running, "Running command")}>
-            {btn("approve", "action")}</Button>
+            {running ? <BusyLabel>Running…</BusyLabel> : btn("approve", "action")}</Button>
           {/* ...while Approve runs it is the row: Dismiss steps out of it, unseen in its place (card-design-2), so nothing moves */}
           <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" {...busyButton(busy === "reject", "Dismissing")} onClick={() => go("reject")} {...(running ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}>Dismiss</Button>
         </> : <>

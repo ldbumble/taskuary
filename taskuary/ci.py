@@ -13,6 +13,7 @@ task can write - an agent's answer that read `PULL REQUEST {...}` was the PR its
 """
 import json, re
 from datetime import datetime
+from time import monotonic
 from loguru import logger
 
 KEY = 'ci_landed'                 # :<tid> -> {'pr': {...}, 'push': {...}, 'kind': the one that happened last, 'fed': [failures handed back]}
@@ -170,15 +171,19 @@ def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner', rev
     from . import github, landing
     repo, branch, base = plan['repo'], plan['branch'], plan['base']
     c = _conn(store, repo)
+    start = monotonic()
     rc, out, err = landing._push_as_agent(store, task_id, plan['cwd'], 'push', '-u', 'origin', branch)
+    pushed = monotonic()
     if rc: raise RuntimeError(f"the push of {branch} was refused: {TOKEN_URL.sub('https://', (err or out))[:300]} - no pull request opened")
     try: pr = github.open_pr(c['Secret'], repo, branch, base, plan['title'], body)
     except Exception as e: raise RuntimeError(f'{branch} was pushed, but no pull request was opened: {str(e)[:300]}') from e
+    opened = monotonic()
     pr['repo'], pr['checks'], pr['checked_at'] = repo, None, None
     _save_pr(store, task_id, pr, actor)
     # ...one his card's press opened is said by that card, never again as a line (general.presses: a card's own act; walk 28, G1)
     store.audit('task', task_id, 'pr_opened', actor, detail={'repo': repo, 'number': pr['number'], **({'review': review} if review else {})})
-    logger.info(f'PR #{pr["number"]} opened for task {task_id} ({repo} {branch} -> {base})')
+    logger.info(f'PR #{pr["number"]} opened for task {task_id} ({repo} {branch} -> {base}), '
+                f'push {pushed - start:.2f}s, GitHub {opened - pushed:.2f}s, recording {monotonic() - opened:.2f}s')
     return pr
 
 

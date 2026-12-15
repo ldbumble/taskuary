@@ -260,12 +260,24 @@ export const linkWords = (l) => { const t = String(l?.text || ""); if (t && !/^\
 export const When = ({ a, at = "" }) => { const t = timeIn(a?.line) || (a?.mark !== "aside" && at ? fmtDateTime(at) : ""), line = [t, a?.rest].filter(Boolean).join(" · ") || (a?.mark === "aside" || a?.mark === "handed" ? a?.line : "");
   return !(line || a?.link) ? <span className="tq-tk-when tq-tk-said" /> : <Typography role="status" data-tq-sent-line="" component="span" className="tq-tk-when tq-tk-said" title={a.line || undefined} sx={{ textAlign: "right" }}>
   {line}{a.link && <>{line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" title={a.link.href}>{linkWords(a.link)}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>; };
+// Only the small label ticks. Keep elapsed time out of the accessible name.
+export function BusyLabel({ children }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const clock = setInterval(() => setSeconds(Math.round((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(clock);
+  }, []);
+  return <span className="tq-busy-label">{children}{seconds >= 2 &&
+    <span aria-hidden="true" className="tq-busy-time"> · {seconds}s</span>}</span>;
+}
+
 // ...and the pressed button itself, now its result: the same box, its word ("✓ Sent"), shimmering while it goes
 export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok";
   // ...a no is its plain word ("Dismissed", "Not sent"); a thing that went its tick and word ("✓ Sent")
   const words = a.mark === "aside" ? "Set aside" : String(a.label || (tone === "ok" ? "✓ Done" : tone === "fail" ? "Not done" : "Dismissed")).replace(/^✗\s*/, "");
   return <Box component="span" role="status" {...busyButton(a.working, words)} className="tq-tk-result" data-result={tone} data-tq-pressed={a.working ? "working" : a.mark || "approved"} title={a.mark === "aside" ? a.label : words}>
-    {words}</Box>; };
+    {a.working ? <BusyLabel>{words}</BusyLabel> : words}</Box>; };
 // ...THE SAME TICKET FOR A CARD THAT DRAWS ITS OWN INSIDE (a held step, a pressed card kept in its turn, a landing, a file): its kind and stamp,
 // its facts (label over value), its title and content, its bar - the classes ReviewCard draws with (ticket.css)
 export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = null, bar = null, why = null, band = false, className = "", children, ...rest }) => (
@@ -358,7 +370,8 @@ export function CardLine({ tabs: rows, children }) {
 function Press({ v, original, lit, anyLit, gone = false, plain = false }) {
   const filled = !plain && (v.id === lit || (!anyLit && v.tone === "p"));
   if (v.spin) return <Button size="small" disableElevation variant="contained" disabled data-tq-press={String(v.id).split(":").pop()} title={v.title || undefined}
-    {...(v.attrs || {})} {...busyButton(true, v.label)}>{original || v.original || v.label}</Button>;
+    {...(v.attrs || {})} {...busyButton(true, v.label)}>
+    <BusyLabel>{/…$/.test(v.label) ? v.label[0].toUpperCase() + v.label.slice(1) : original || v.original || v.label}</BusyLabel></Button>;
   // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's
   // secondary ink, darker under the pointer - the one filled press is what the eye finds first
   const quiet = plain || (!filled && (v.tone === "q" || v.tone === "x"));

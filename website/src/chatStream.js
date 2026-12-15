@@ -500,10 +500,13 @@ export const waitingChips = (pending, came = "") => {
   for (const x of pending || []) {
     if (x.kind !== "arrival") continue;
     const base = x.own ? `You on ${CHANNELS[String(x.channel || "").toLowerCase()] || x.channel || "another channel"}` : `From ${x.who || "someone"}`;
-    by.set(base, [...(by.get(base) || []), x.id]);
+    const group = by.get(base) || { ids: [], files: 0 };
+    group.ids.push(x.id);
+    group.files += Number(x.files || x.atts?.length || 0);
+    by.set(base, group);
   }
-  return [...by].map(([base, ids]) => ({ key: base, came: !!came && base === came, ids,
-    label: `${base} · ${ids.length}${base.startsWith("You on") ? "" : " new"}` }));
+  return [...by].map(([base, { ids, files }]) => ({ key: base, came: !!came && base === came, ids,
+    label: `${base} · ${ids.length}${base.startsWith("You on") ? "" : " new"}${files ? ` · ${files} file${files === 1 ? "" : "s"}` : ""}` }));
 };
 // THE WORKING LINE SAYS WHAT IS HAPPENING, AND WHAT WE ARE WAITING FOR (the owner, 2026-11-12: "in summary it says what its doing while it's
 // working instead of just ... which means nothing"; and on every level, "what it's doing and what are we waiting for"): one line beside a turn's

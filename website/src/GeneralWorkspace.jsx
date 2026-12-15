@@ -7,7 +7,7 @@ import { says, subState } from "./laneSays.js";
 import {
   AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useLocalRuntime,
 } from "@assistant-ui/react";
-import { Alert, Box, Button, CircularProgress, MenuItem, Select, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, MenuItem, Popover, Select, TextField, Typography } from "@mui/material";
 import SendIcon from "@mui/icons-material/ArrowUpward";
 import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
@@ -691,6 +691,13 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     return why;
   }, [task.TaskId, reloadList]);
   const chipsWaiting = waitingChips(merged.pending, came?.label || "");
+  const [preview, setPreview] = useState(null);
+  const pendingChip = preview?.tid === task.TaskId && chipsWaiting.find((c) => c.key === preview.key);
+  const pendingMail = pendingChip ? merged.pending.filter((x) => pendingChip.ids.includes(x.id)) : [];
+  const previewProps = (chip) => ({
+    component: "button", type: "button", "aria-haspopup": "dialog", title: `Preview ${chip.label}`,
+    onClick: (e) => setPreview({ anchor: e.currentTarget, key: chip.key, tid: task.TaskId }),
+  });
   // WHERE IT OPENS (chatStream.openAt), BEFORE THE FIRST PAINT (a layout effect): the lines of a long chat measure themselves as they are drawn;
   // what it opened on is held still while rows above measure in - until his move. Held at its foot it follows only what is NEW (chatStream.followsNew);
   // else the row he reads stays where it stood. No timer re-places it after the paint (recorded: a report opened, then slid 90px at 241ms)
@@ -853,8 +860,25 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             <OneBox root={ComposerPrimitive.Root} rootProps={{ onSubmit: (e) => { e.preventDefault(); sendBox(); } }} onFiles={onAttach} door
               chips={attachmentsRef.current.length || pics?.busy || pics?.err || came || chipsWaiting.length ? <>
                 {came && ((w) => <AttachChip data-tq-came-chip="" {...(w ? { "data-tq-pending-ids": w.ids.join(" ") } : {})} name={w ? w.label : came.label}
-                  title={came.title || came.label} icon={came.icon || false} onClick={came.onOpen} sx={{ cursor: came.onOpen ? "pointer" : "default" }} />)(chipsWaiting.find((c) => c.came))}
-                {chipsWaiting.filter((c) => !c.came).map((c) => <AttachChip key={c.key} data-tq-waiting-chip="" data-tq-pending-ids={c.ids.join(" ")} name={c.label} title={c.label} icon={false} />)}
+                  title={came.title || came.label} icon={came.icon || false} onClick={came.onOpen} {...(w ? previewProps(w) : {})} />)(chipsWaiting.find((c) => c.came))}
+                {chipsWaiting.filter((c) => !c.came).map((c) => <AttachChip key={c.key} data-tq-waiting-chip="" data-tq-pending-ids={c.ids.join(" ")} name={c.label} {...previewProps(c)} icon={false} />)}
+                {pendingChip && <Popover open anchorEl={preview.anchor} onClose={() => setPreview(null)}
+                  anchorOrigin={{ vertical: "top", horizontal: "left" }} transformOrigin={{ vertical: "bottom", horizontal: "left" }}>
+                  <Box role="dialog" aria-label="New messages" sx={{ width: "min(480px, 90vw)", p: 1.5 }}>
+                    <Typography variant="body2">These messages are waiting for the agent to review.</Typography>
+                    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, my: 1, maxHeight: "48vh", overflow: "auto" }}>
+                      <Arrived mail={pendingMail} tid={task.TaskId} />
+                    </Box>
+                    <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
+                      {pendingChip.came && came?.onOpen && <Button onClick={() => { setPreview(null); came.onOpen(); }}>Open source</Button>}
+                      <Button onClick={() => setPreview(null)}>Close</Button>
+                      {!merged.working && !merged.hold && !start && <Button variant="contained" onClick={() => {
+                        setPreview(null);
+                        sendLine("Review all new messages and attachments. Update any pending drafts for my review. Do not send anything.");
+                      }}>Review with agent</Button>}
+                    </Box>
+                  </Box>
+                </Popover>}
                 {/* ...his files, and their upload's state or why one failed, ON THE BOX (the owner, 2026-11-16: a paste's "Attaching..." stood at the
                     top of the chat and never resolved): the one attach road every box takes (promptImages.usePromptImages) */}
                 {pics && <>{fileChips(pics)}{fileState(pics)}</>}</> : null}

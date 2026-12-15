@@ -69,6 +69,8 @@ test("his line greys a card of several emails above it from the same frame", () 
 });
 
 test("what came in waits as a count on its sender's chip, his outside replies as their own, each naming the items it stands for", () => {
+  const incoming = [0, 1, 0, 1].map((files, i) => ({ id: "m:" + i, kind: "arrival", who: "Erin", channel: "whatsapp", files }));
+  assert.equal(waitingChips(incoming)[0].label, "From Erin · 4 new · 2 files");
   const p = [{ id: "m:5", kind: "arrival", who: "Erin Blake", channel: "email" }, { id: "m:6", kind: "arrival", who: "Erin Blake", channel: "email" },
     { id: "m:7", kind: "arrival", who: "Gail Moreno", channel: "email" }, { id: "m:8", kind: "arrival", own: true, who: "You", channel: "whatsapp" },
     { id: "l-9", kind: "line", text: "and the dates" }];

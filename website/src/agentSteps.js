@@ -330,7 +330,7 @@ const OWN = {
     doing: `Searching your mail${asking(a.words || a.subject || a.sender)}`, q: a.words || a.subject || a.sender || "" }),
   readmailbox: (a) => ({ kind: "mail", stem: "Read your mailbox", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`,
     doing: `Reading your mailbox${asking(a.words || a.who || a.folder)}`, q: a.words || a.who || "" }),
-  readmessage: () => ({ kind: "mail", summary: "Read an email" }),
+  readmessage: () => ({ kind: "mail", summary: "Read a message" }),
   readattachment: () => ({ kind: "read", summary: "Read an attachment" }),
   searchtasks: (a) => ({ kind: "task", summary: `Searched your tasks${asked(a.words)}`, doing: `Searching your tasks${asking(a.words)}` }),
   person: (a) => ({ kind: "mail", summary: a.name ? `Looked up ${clip(a.name, 40)} in your mail` : "Looked up a person in your mail" }),
@@ -605,6 +605,13 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       const step = byId.get(e.detail?.tool_call_id || e.name);
       if (!step) continue;
       step.output = String(e.detail?.result || "") || step.erred || "";
+      if (step.own && key(serverOf(step.tool)?.[2] || step.tool) === "readmessage") {
+        // The result names the channel. A request carries only the message id.
+        const channel = /"channel"\s*:\s*"([a-z]+)"/i.exec(step.output)?.[1]?.toLowerCase();
+        const label = { whatsapp: "a WhatsApp message", teams: "a Teams message", slack: "a Slack message",
+          telegram: "a Telegram message", sms: "a text message", email: "an email" }[channel];
+        if (typeof label === "string") step.summary = `Read ${label}`;
+      }
       if (step.erred) continue;
       if (e.detail?.never) step.never = true;
       // ...one held at its card waits for his press - never failed, never done before he pressed (chatStream.eventsOf)

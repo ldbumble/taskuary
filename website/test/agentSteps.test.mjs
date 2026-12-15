@@ -5,6 +5,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { describeCall, isWork, stepsOf } from "../src/agentSteps.js";
+
+test("read_message waits for the actual channel, including in the saved CLI trace", () => {
+  const name = "mcp__taskuary__read_message";
+  assert.equal(describeCall(name, { id: 3 }).summary, "Read a message");
+  for (const [channel, expected] of [["whatsapp", "Read a WhatsApp message"], ["email", "Read an email"], ["other", "Read a message"]]) {
+    const trace = [{ type: "tool_call", name, detail: { tool_call_id: "c", args: { id: 3 } } },
+      { type: "tool_result", name: "c", detail: { tool_call_id: "c", result: 'Done: ' + JSON.stringify({ channel }) } }];
+    assert.equal(stepsOf(trace, { keepStart: false })[0].summary, expected);
+  }
+});
 import { eventsOf } from "../src/chatStream.js";
 
 test("a heredoc written into a file reads as that file written, never 'Read <<EOF, and N more' (stress test 2026-11-02)", () => {

@@ -245,7 +245,9 @@ def said(store, tid: int, lines) -> None:
     "His lines a turn takes (general.take_kept): each one event, by the line's own comment id."
     for x in lines:
         if str(x.get('text') or '').strip() or x.get('files'):
-            add(store, tid, 'said', f"said:{x.get('id') or x.get('CommentId') or _ns()}", text=str(x.get('text') or ''), files=list(x.get('files') or []))
+            if add(store, tid, 'said', f"said:{x.get('id') or x.get('CommentId') or _ns()}", text=str(x.get('text') or ''), files=list(x.get('files') or [])):
+                from . import presswait
+                presswait.moved(store, tid)
 
 
 @_safe

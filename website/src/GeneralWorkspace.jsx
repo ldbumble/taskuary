@@ -23,7 +23,8 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
+import HeldSteps, { CommandRun } from "./HeldSteps.jsx";
+import { commandPositions, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -565,7 +566,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
   // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)
   // ...every review the list places, in whatever state: a card is drawn where the list has it and nowhere else
   const listed = items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []));
-  const stands = standing(items);
+  const stands = standing(items), commands = commandPositions(items);
   // ...and what a card it draws carries - a post's picture, an email's attachment - is that card's alone, never a file of a turn again (carried)
   const owned = carried(listed.flatMap((c) => [...(c.row ? [c.row] : []), ...(c.rows || []), ...(c.post ? [c.post] : [])]));
   // ...A CARD IS DRAWN FROM ITS OWN ROW IN THE LIST (one transcript, pass 1): its reviews (`row`, and a card of many's others: `rows`) and a post's card (`post`) ride on it, so the
@@ -583,7 +584,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     // ...a card moved past is its own card with `past`: greyed in its place, nothing to press
     if (grey && !got.length && !c.post) return c.was ? [wasCard(c, c.row)] : [];
     // ...and a set carries the step held on one of its tabs to that tab (`steps`: BulkCard), as a card of one carries its own
-    const mine =(n) => ({ ...(grey ? { past: true } : {}), ...(n.steps && c.step ? { step: c.step } : {}) });
+    const mine = (n) => ({ ...(n.node?.type === HeldSteps ? { movedRuns: commands.moved } : {}), ...(grey ? { past: true } : {}), ...(n.steps && c.step ? { step: c.step } : {}) });
     return c.post ? [<ActReview key={`post:${c.review}`} row={{ ...c.post, view: c.view }} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />]
       : got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>);
   };
@@ -599,7 +600,10 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
     if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
       cards={cardsOf(x)} skip={owned} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
-    if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"} />;
+    if (x.kind === "line") return <React.Fragment key={x.id}><ConvLine x={x} more={prev?.kind === "line"} />
+      {commands.after.get(x.id)?.map(st => <div key={st.run} className="tq-aui-message tq-aui-agent">
+        <div className="tq-aui-agent-body"><CommandRun tid={tid} run={st.run} at={st} /></div>
+      </div>)}</React.Fragment>;
     if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} /></div>;
     if (x.skill) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
     if (x.kind === "card") { const got = draw([x]); return got.length ? <div key={x.id} className="tq-aui-message tq-aui-agent" data-tq-item={x.id} data-tq-row-cards=""><div className="tq-aui-agent-body">{got}</div></div> : null; }

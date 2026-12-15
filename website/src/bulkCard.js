@@ -83,11 +83,11 @@ const took = (secs) => { if (secs == null) return ""; const s = Math.floor(secs)
 const PHASES = { running: "Running", finished: "Finished", failed: "Failed", stopped: "Stopped", gone: "Not running now" };
 export const runPhase = (st) => st?.phase || (st?.running ? "running" : st?.stopped ? "stopped" : st?.gone ? "gone" : st?.exit === 0 ? "finished" : st?.exit != null ? "failed" : "gone");
 export const runSaid = (st, more = 0) => { const ph = runPhase(st);
-  return [PHASES[ph], ph === "running" ? st.progress?.text || "" : "", ["finished", "failed"].includes(ph) && st.exit != null ? `exit ${st.exit}` : "",
+  return [PHASES[ph], ph === "running" ? (st.progress?.pct === 100 ? "Last step reported 100%" : st.progress?.text || "") : "", ["finished", "failed"].includes(ph) && st.exit != null ? `exit ${st.exit}` : "",
     ph !== "gone" && st.secs != null ? took(st.secs + (ph === "running" ? Math.max(0, more) : 0)) : ""].filter(Boolean).join(" · "); };
 // ...and its bar: how far its output counts it (serve.progress), a moving bar while it counts nothing; ended, full in how it ended
 export const commandBar = (st, more = 0) => {
   const ph = runPhase(st), p = st?.progress;
-  return { shown: true, value: ph === "running" ? p?.pct ?? null : ph === "finished" ? 100 : p?.pct ?? 100, said: st ? runSaid(st, more) : "Reading the command…" };
+  return { shown: true, value: ph === "running" ? (p?.pct === 100 ? null : p?.pct ?? null) : ph === "finished" ? 100 : p?.pct ?? 100, said: st ? runSaid(st, more) : "Reading the command…" };
 };
 

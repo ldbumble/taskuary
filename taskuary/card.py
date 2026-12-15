@@ -547,6 +547,10 @@ KEPT = ('row', 'was', 'card')            # ...what a settled card keeps beside i
 def kept_card(f: dict) -> dict | None: return (f or {}).get('card') or (p if isinstance(p := (f or {}).get('post'), dict) else None)
 def shown(f: dict) -> dict:
     "A kept card's view, as every view is sent."
+    # The approval is settled before its background command exits. Preserve the
+    # decision, but resolve the command from its run record, also for older chats.
+    if ((f or {}).get('run') or {}).get('running') and (st := run_of(f.get('row'))):
+        f = {**f, 'run': st}
     return {k: v for k, v in (f or {}).items() if k not in KEPT and not (k == 'post' and isinstance(v, dict))}
 SETTLED_RIDS = 'SELECT ReviewId FROM kept WHERE TaskId=?'        # ...the reviews whose card is over (chatlog.keep), by column
 def _kept(store, tid) -> dict:

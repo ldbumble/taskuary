@@ -26,7 +26,7 @@ import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
 const MARK = { ran: "✓", dismissed: "✗", failed: "✗", waiting: "" };
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
-export default function HeldSteps({ reviews, onChanged, toRow = false, past = false }) {
+export default function HeldSteps({ reviews, onChanged, toRow = false, past = false, movedRuns }) {
   useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
   // ...WHAT IT RUNS IS ALWAYS ON THE CARD (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
@@ -53,7 +53,8 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
   useVerbs(`held:${c.steps[0]?.id}`, live && !past ? [
     { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
-  return (<><MovedPast on={past}>
+  const continued = movedRuns?.has(c.run);
+  return (<><MovedPast on={past || continued}>
     {/* ...A TICKET (docs/card-design-d): its kind and where it runs on the stub, its title and what it runs on the right, its bar under both -
         pressed, Approve itself reads what came of it, the stub stamped */}
     <Ticket data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} word={n > 1 ? `${n} steps` : "Command"}
@@ -89,7 +90,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
         {folds(runs) && <FoldPress open={whole} set={setWhole} />}</>}
     </Ticket>
 </MovedPast>
-    {!!c.run && <CommandRun tid={c.tid} run={c.run} at={c.runAt} />}</>
+    {!!c.run && !continued && <CommandRun tid={c.tid} run={c.run} at={c.runAt} />}</>
   );
 }
 
@@ -100,29 +101,31 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
 const EVERY = 2000;
 const useRun = (tid, run, at) => {
   const [st, setSt] = useState(at && at.run === run ? at : null), [read, setRead] = useState(() => Date.now()), [now, setNow] = useState(() => Date.now());
-  const on = !st || st.running;
+  const [offline, setOffline] = useState(false);
+  const on = (!st || st.running) && !(at?.run === run && at.running === false);
+  const current = at?.run === run && at.running === false ? at : st;
   useEffect(() => {
     if (!on) return undefined;
     let live = true, t = 0;
     const look = async () => {
-      try { const r = await api.get(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}`); if (!live) return; setSt(r.data); setRead(Date.now()); if (r.data?.running) t = setTimeout(look, EVERY); }
-      catch { if (live) t = setTimeout(look, EVERY * 3); }
+      try { const r = await api.get(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}`); if (!live) return; setOffline(false); setSt(r.data); setRead(Date.now()); if (r.data?.running) t = setTimeout(look, EVERY); }
+      catch { if (live) { setOffline(true); t = setTimeout(look, EVERY * 3); } }
     };
     look();
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => { live = false; clearTimeout(t); clearInterval(tick); };
   }, [tid, run, on]);
   const stop = async () => { const r = await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`); setSt(r.data); setRead(Date.now()); };
-  return { st, more: (now - read) / 1000, stop };
+  return { st: current, offline: on && offline, more: (now - read) / 1000, stop };
 };
 // ...ITS OUTPUT A FEW LINES, THE SAME BOX FOR LIFE (the owner, 2026-12-09: "that card should never take up the whole screen.. all cards are the same
 // left side"): the last TAIL lines by default. Expanded output stays inside the card.
 const TAIL = 4, LINE = 15;
 export function CommandRun({ tid, run, at }) {
-  const { st, more, stop } = useRun(tid, run, at), [stopping, setStopping] = useState(false), live = !!st?.running, log = baseName(st?.log || "");
+  const { st, more, stop, offline } = useRun(tid, run, at), [stopping, setStopping] = useState(false), live = !!st?.running, log = baseName(st?.log || "");
   const tail = String(st?.tail || "").replace(/\s+$/, "").split("\n").slice(-TAIL).join("\n");
   const [expanded, expand] = useState(false), [full, setFull] = useState(null), [error, setError] = useState(false);
-  const output = useRef(null), [links, setLinks] = useState(null);
+  const follow = useRef(true), output = useRef(null), [links, setLinks] = useState(null);
   useEffect(() => {
     const card = output.current?.closest("[data-tq-kept-run]"), root = card?.closest(".tq-aui-viewport");
     const host = root?.parentElement.querySelector("[data-tq-running-links]");
@@ -131,6 +134,10 @@ export function CommandRun({ tid, run, at }) {
     observer.observe(card);
     return () => observer.disconnect();
   }, [live, run]);
+  React.useLayoutEffect(() => {
+    const box = output.current;
+    if (expanded && full != null && follow.current && box) box.scrollTop = box.scrollHeight;
+  }, [expanded, full]);
   useEffect(() => {
     if (!expanded || !log) return;
     const controller = new AbortController();
@@ -139,23 +146,25 @@ export function CommandRun({ tid, run, at }) {
       .then(({ data }) => { if (!controller.signal.aborted) setFull(data); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [tid, run, log, expanded, live]);
+  }, [tid, run, log, expanded, live, st?.tail]);
   return <ReviewCard kind="bulk" id={`run:${run}`} state={live ? "going" : "done"} data-tq-kept-run={run} data-tq-run-state={st ? runPhase(st) : "reading"}
     label={String(st?.command || "…").slice(0, 200)} before={processBar(commandBar(st, more))} settled={!!st && !live}
     press={[{ id: "stop", label: stopping ? "Stopping…" : "Stop", tone: "s", disabled: stopping, attrs: { "data-tq-run-stop": "" },
       run: async () => { setStopping(true); try { await stop(); } finally { setStopping(false); } } }]}>
+    {offline && <div role="status">Status unavailable. Retrying...</div>}
     {live && links && createPortal(<Button size="small" title={st.command} onClick={() =>
       output.current?.closest("[data-tq-kept-run]")?.scrollIntoView({ block: "center" })}>
       Show running command · {commandBar(st, more).said}
     </Button>, links)}
-    <Box component="pre" ref={output} data-tq-run-tail="" tabIndex={expanded ? 0 : undefined} aria-label="Command output" sx={{ m: 0, px: 0.75, py: 0.5, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM, lineHeight: `${LINE}px`,
+    <Box component="pre" ref={output} data-tq-run-tail=""
+      onScroll={({ currentTarget: el }) => { follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < LINE; }} tabIndex={expanded ? 0 : undefined} aria-label="Command output" sx={{ m: 0, px: 0.75, py: 0.5, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM, lineHeight: `${LINE}px`,
       height: expanded ? "min(32vh, 300px)" : TAIL * LINE + 8, boxSizing: "border-box", whiteSpace: "pre", overflow: expanded ? "auto" : "hidden", overscrollBehavior: "contain", textOverflow: "ellipsis" }}>
       {expanded ? error ? "Could not load the log. Close and reopen to retry." : full ?? "Loading log…" : tail || (st ? "Nothing printed yet." : "")}</Box>
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, height: 24, fontSize: 12 }}>
       {live && st.url && <a href={safeHref(st.url)} target="_blank" rel="noreferrer" data-tq-run-link="">{st.url.replace(/^https?:\/\//, "")}</a>}
       <Box sx={{ flex: 1 }} />
       {!!log && <Button size="small" data-tq-run-log="" data-tq-opens-under="" aria-expanded={expanded}
-        onClick={() => { setFull(null); expand(!expanded); }} sx={{ minWidth: 0, py: 0 }}>{expanded ? "Live tail" : "Whole log"}</Button>}
+        onClick={() => { follow.current = true; setFull(null); expand(!expanded); }} sx={{ minWidth: 0, py: 0 }}>{expanded ? "Live tail" : "Whole log"}</Button>}
     </Box>
   </ReviewCard>;
 }

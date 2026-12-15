@@ -918,13 +918,23 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     # here every beat under the store's lock, it held the lock for seconds (task 1514, 2026-12-02)
     # ...a post his press hands to the agent is settled once the agent HAS it (cardqueue.post_state: handed, never handing - its words
     # are this call's answer, proposals.hand_post)
-    # ...a command his press started is settled once its run ended and its end was told (serve.runs_on): the call waits at its card while it runs
+    # A new owner line releases the conversation while the watcher keeps the job.
+    # Only a running command can yield here. Other approvals still have to settle.
+    def waiting_on_run(r):
+        return runs_on(r) and not any(e['kind'] == 'said' for e in said_())
+
     settled = lambda: all((card.state_of(r) not in ('pending', 'pressed') or card.press_failed(r)) and r['ReviewId'] not in verdicts._RUNNING
-                          and cardqueue.post_state(r) != 'handing' and not runs_on(r)
+                          and cardqueue.post_state(r) != 'handing' and not waiting_on_run(r)
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(store, tid)] if land else []), settled, gone=gone, at=(store, int(tid))): return handed_on(store, tid, rids)
-    try: return _came_of(store, tid, rids, land, said_, gone)
+    try:
+        answer = _came_of(store, tid, rids, land, said_, gone)
+        if answer is not None:
+            for rid in rids:
+                if (st := card.run_of(store.get_review(rid))) and st['running']:
+                    answer += f"\nCommand {st['run']} is still running in the background. Its exit is pending."
+        return answer
     except Exception as e: logger.warning(f'task {tid}: what came of its cards was not given to the waiting call - {e}'); return handed_on(store, tid, rids)
 def asked(store, tid, qs, gone=None, title: str = '', over: str = '') -> tuple:
     """A QUESTION PUT TO HIM BY A CALL THAT IS NO TOOL OF OURS (a CLI's own question form or permission ask, a teammate's agent's) IS ask_owner'S

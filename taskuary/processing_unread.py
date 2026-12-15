@@ -742,7 +742,7 @@ FILED = 'filed:'
 FILED_SINCE = 'fyi_filed_since'     # what was filed before this shipped is not raised now: 84 rows on the owner's rail at once
 
 
-def filed_news(store, now, *, include_read=False, keys=None, days=14) -> list:
+def filed_news(store, now, *, include_read=False, keys=None, days=14, through=None) -> list:
     "One FYI card per CLOSED task that had a line filed onto it (ingest's filed road), the newest speaking, `more` the rest unread."
     from . import funnel
     from .ingest import filed_is_news, own_addresses
@@ -751,11 +751,12 @@ def filed_news(store, now, *, include_read=False, keys=None, days=14) -> list:
     # app start stamps it (processing_startup.initialize): a read writes nothing, and a home not started yet raises nothing older than now
     since = store.get_setting(FILED_SINCE) or now.strftime('%Y-%m-%d %H:%M:%S')
     floor = max(str(since), (now - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S'))
+    bound = ' AND m.TaskId=(SELECT TaskId FROM message WHERE MessageId=?) AND m.MessageId<=?' if through else ''
     rows = store._rows("""SELECT m.*, t.Title AS TaskTitle,
             (SELECT r.VerdictJson FROM route r WHERE r.MessageId=m.MessageId AND r.VerdictJson IS NOT NULL ORDER BY r.RouteId DESC LIMIT 1) AS Verdict
         FROM message m JOIN task t ON t.TaskId=m.TaskId
         WHERE m.Status='filed' AND t.Status IN ('done','dropped') AND IFNULL(m.Direction,'in')='in' AND IFNULL(m.Channel,'') NOT IN (%s) AND replace(m.CreatedAt,'T',' ')>=?
-        ORDER BY m.MessageId""" % ','.join('?' * len(OWN_CHANNELS)), (*OWN_CHANNELS, floor))
+        %s ORDER BY m.MessageId""" % (','.join('?' * len(OWN_CHANNELS)), bound), (*OWN_CHANNELS, floor, *((through, through) if through else ())))
     own = own_addresses(store)
     rows = [r for r in rows if filed_is_news(store, r, own)]
     if not rows: return []

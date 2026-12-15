@@ -315,6 +315,21 @@ class FiledLineJoinsTheWorkTests(unittest.TestCase):
         m = s.get_message(pic['message_id'])
         self.assertEqual((m['TaskId'], m['Status'], s.get_task(tid)['Status']), (tid, 'routed', 'open'))      # moved onto the work, never deleted
 
+    def test_all_read_on_filed_news_receipts_only_the_visible_mail(self):
+        from taskuary import processing_unread as pu
+        s = store(); tid = finished_task(s)
+        s.set_setting(pu.FILED_SINCE, '2026-01-01 00:00:00', 't')
+        stamp = '2026-11-16 09:00:00'
+        s.reconcile_processing_membership(fixed_now=stamp)
+        s.activate_processing_reads(fixed_now=stamp, live_state=[])
+        first, _ = arrived(s, mail(**WORDS), 'fyi')
+        next_mail, _ = arrived(s, mail(**{**WORDS, 'external_id': 'x4', 'sent_at': '2026-10-28 12:30:00'}), 'fyi')
+        s.set_funnel_state('filed:' + str(first['message_id']), 'done')
+        ids = {r['LocalId'] for r in s._rows("SELECT LocalId FROM processing_read_receipt WHERE EntityKind='message' AND Origin='explicit_done'")}
+        self.assertIn(str(first['message_id']), ids)
+        self.assertNotIn(str(next_mail['message_id']), ids)
+        self.assertEqual(s.get_task(tid)['Status'], 'done')
+
     def test_a_line_filed_on_a_closed_task_is_titled_by_its_own_subject_and_names_the_task_apart(self):
         # the owner, 2026-12-11: the row read "<who> wrote on <task> (closed): <first line>", the subject faint under it, the line again below
         from datetime import datetime

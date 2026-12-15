@@ -3887,6 +3887,16 @@ class SQLiteStore:
     def set_funnel_state(self, key, status, by='owner', until=None, note=None, *, expected_context=None, read=False, shown=None):
         from . import processing_reads
         stamp = _now()
+        # A filed FYI belongs to a closed task but has its own key, outside the processing
+        # aliases. Acknowledge just the folded messages up to the displayed one.
+        filed = []
+        if str(key).startswith('filed:') and (status == 'done' or status == 'surfaced' and read):
+            from .processing_unread import filed_news
+            if key[6:].isdigit():
+                for card in filed_news(self, datetime.now(), keys={key}, through=int(key[6:])):
+                    ids = card['member_ids']
+                    filed = processing_reads.units({'member_ids': ids, 'messages': [
+                        self.get_message(int(ref.split(':')[1])) for ref in ids]})
         # ...read ahead only for a write that reads the picture: Done, and a Surfaced that is a read or carries a note
         ahead = (self._ahead(lambda cur: processing_reads.active_version(cur) and (self._processing_read_target(cur, key) or (None,))[0])
                  if (status == 'done' or status == 'surfaced' and (read or note)) and not str(key).startswith('meeting:') else None)
@@ -3895,6 +3905,9 @@ class SQLiteStore:
             cur.execute('BEGIN IMMEDIATE')
             try:
                 version = processing_reads.active_version(cur)
+                if version and filed:
+                    processing_reads.record(cur, filed, version=version, at=stamp, by=by,
+                                            origin='explicit_done' if status == 'done' else 'surfaced')
                 clean = bool(version) and not self._processing_reconcile_status_cursor(cur)['pending']
                 if version and status in ('done', 'later', 'skip'):
                     calendar = str(key).startswith('meeting:')

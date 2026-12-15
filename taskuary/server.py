@@ -3158,7 +3158,7 @@ def _open_name(task_id: int, steps: bool = True) -> str | None:
     """THE ONE NAME A TASK'S KEPT READS ARE KEPT BY - '' while anything of it is in flight (nothing is kept), None for no such task. `steps`:
     what its open answers (its whole chat, chatlog.stamp), kept only at rest. Not `steps`: what its chat stands on beside its rows - the task's
     read, its agent's state (_stood) - by its log but for the steps of the turn at work (chatlog.stood), so a streamed step moves none of it.
-    Every table either reads of a task moves its log's name (store.CHAT_INPUTS)."""
+    Every table either reads of a task moves its name (store.CHAT_INPUTS; beside the chat, store.BESIDE_INPUTS)."""
     from . import chatlog, writeup
     if (n := (chatlog.stamp if steps else chatlog.stood)(store, task_id)) is None: return None
     # ...in flight: a start behind its turn, a write-up running, a start that waits its turn - a read kept across one said "agent done" while it

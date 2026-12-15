@@ -845,7 +845,7 @@ DROP INDEX IF EXISTS one_live_card;
 -- ...A CARD'S PLACE IS WRITTEN ONCE (one transcript, pass 3): its row never changes its place in the log or the turn it stands in
 CREATE TRIGGER IF NOT EXISTS chatlog_card_stays BEFORE UPDATE OF Id, Parent ON chatlog WHEN OLD.Kind='card' AND (NEW.Id != OLD.Id OR NEW.Parent IS NOT OLD.Parent)
   BEGIN SELECT RAISE(ABORT, 'a card row keeps its place in the chat'); END;
-CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER NOT NULL DEFAULT 0, Migrated TEXT, Steps INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER NOT NULL DEFAULT 0, Migrated TEXT, Steps INTEGER NOT NULL DEFAULT 0, Beside INTEGER NOT NULL DEFAULT 0);
 -- ...and which review each settled card holds (chatlog.keep, with its View): "is this card over" read by its own column, never out of every View
 CREATE TABLE IF NOT EXISTS kept (ReviewId INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Card INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_kept ON kept(TaskId);
@@ -1213,18 +1213,22 @@ CHAT_INPUTS = (
     ('worker_event', '{r}.TaskId', ''), ('origin_hold', '{r}.TaskId', ''), ('audit', '{r}.EntityId', "{r}.EntityType='task'"),
     ('task_file', '{r}.TaskId', ''),
     ('setting', 'CAST(substr({r}.Name, 9) AS INTEGER)', "{r}.Name LIKE 'landing:%'"),
-    # ...and what the task's read and its agent's state read of it beside the chat (server._stood, named by chatlog.stood) - missing here, a
-    # batch item settled, a difficulty judged or a session saved to resume read as before for 15 s (Fable, 2026-12-15).
-    # tests/test_big_task_opens_fast.py watches both reads' tables so this list cannot drift
+)
+# WHAT A TASK'S READ AND ITS AGENT'S STATE READ OF IT BESIDE THE CHAT (server._stood): a write moves the task's chatlog_task.Beside, read by
+# chatlog.stood alone - missing here, a batch item settled, a difficulty judged or a session saved to resume read as before for 15 s (Fable,
+# 2026-12-15); never by the chat's own name (chatlog.stamp), so a walk's own mark on a row does not throw away the open it lands on.
+# tests/test_big_task_opens_fast.py watches both reads' tables so these lists cannot drift
+BESIDE_INPUTS = (
     *((t, '{r}.TaskId', '') for t in ('run', 'waitroom', 'task_artifact', 'transcript', 'batch_item', 'boardnote', 'brainroute', 'draft_snapshot',
                                       'session_resume', 'task_judged')),
     ('operation', '{r}.TargetId', "{r}.TargetKind='task'"), ('outcome', '{r}.TargetId', "{r}.TargetKind='task'"),
-    # ...a feed row's handled state, by the key it is kept under (store.feed: msg, report, review, agent, idea)
+    # ...a feed row's handled state, by the key it is kept under (store.feed: msg, report, review, agent, idea; the task's own: task, wrap)
     ('funnel_state', "CASE substr({r}.Key, 1, instr({r}.Key, ':')) WHEN 'msg:' THEN (SELECT TaskId FROM message WHERE MessageId=CAST(substr({r}.Key, 5) AS INTEGER)) "
                      "WHEN 'report:' THEN (SELECT TaskId FROM message WHERE MessageId=CAST(substr({r}.Key, 8) AS INTEGER)) "
                      "WHEN 'review:' THEN (SELECT TaskId FROM review WHERE ReviewId=CAST(substr({r}.Key, 8) AS INTEGER)) "
-                     "WHEN 'agent:' THEN CAST(substr({r}.Key, 7) AS INTEGER) WHEN 'idea:' THEN (SELECT m.TaskId FROM idea i JOIN message m ON "
-                     "m.MessageId=i.MessageId WHERE i.IdeaId=CAST(substr({r}.Key, 6) AS INTEGER)) END",
+                     "WHEN 'agent:' THEN CAST(substr({r}.Key, 7) AS INTEGER) WHEN 'task:' THEN CAST(substr({r}.Key, 6) AS INTEGER) "
+                     "WHEN 'wrap:' THEN CAST(substr({r}.Key, 6) AS INTEGER) "
+                     "WHEN 'idea:' THEN (SELECT m.TaskId FROM idea i JOIN message m ON m.MessageId=i.MessageId WHERE i.IdeaId=CAST(substr({r}.Key, 6) AS INTEGER)) END",
      "{r}.Key NOT LIKE 'processing:%'"),
 )
 # ...and WHAT A TASK'S AGENT HEARD (the heard ledger) moves its name once a write, by this statement in the one module that writes it
@@ -1988,9 +1992,9 @@ class SQLiteStore:
             # ...a row from before `Tbl` names no table, and is read as one the census reads (processing_rail.census_moved)
             if 'Tbl' not in {r[1] for r in self.cx.execute('PRAGMA table_info(processing_dirty_row)')}:
                 self.cx.execute('ALTER TABLE processing_dirty_row ADD COLUMN Tbl TEXT')
-            if 'Steps' not in {r[1] for r in self.cx.execute('PRAGMA table_info(chatlog_task)')}:
-                self.cx.execute('ALTER TABLE chatlog_task ADD COLUMN Steps INTEGER NOT NULL DEFAULT 0')
-            processing_rail.install(self.cx, CHAT_INPUTS)
+            for c in {'Steps', 'Beside'} - {r[1] for r in self.cx.execute('PRAGMA table_info(chatlog_task)')}:
+                self.cx.execute(f'ALTER TABLE chatlog_task ADD COLUMN {c} INTEGER NOT NULL DEFAULT 0')
+            processing_rail.install(self.cx, CHAT_INPUTS, BESIDE_INPUTS)
             # what the census reads, apart from what readers need to see (processing_membership.CENSUS_INPUTS);
             # -1 never equals a generation, so a database new to these columns runs its next census in full
             rscols = {r[1] for r in self.cx.execute('PRAGMA table_info(processing_reconcile_state)')}

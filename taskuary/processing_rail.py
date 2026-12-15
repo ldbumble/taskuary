@@ -95,14 +95,15 @@ def _ref(kind, row):
     return kind if kind.startswith("'") else f'{row}.{kind}'
 
 
-def triggers(chat_inputs):
+def triggers(chat_inputs, beside=()):
     """ONE TRIGGER A TABLE AND ACTION, ONE STATEMENT A FACT (the owner, 2026-12-09: "46 trigger steps"): what only the row itself can say - the
     (kind, id) pairs the rail re-projects (DIRTY_ROWS) and the task whose chat it moves (store.CHAT_INPUTS) - written by the row's one trigger.
     Every generation a write moves is the writer's to mark once a transaction (store._Writer._flush), and a setting's marks too: each trigger
     on a table cost a statement a row, whether it fired or not."""
     chat = {t: (of, only, *steps) for t, of, only, *steps in chat_inputs if t != 'setting'}
+    beside = {t: (of, only) for t, of, only in beside}        # ...what a task's read stands on beside its chat (store.BESIDE_INPUTS): its Beside
     out = []
-    for table in [*DIRTY_ROWS, *(t for t in chat if t not in DIRTY_ROWS)]:
+    for table in [*DIRTY_ROWS, *(t for t in [*chat, *beside] if t not in DIRTY_ROWS)]:
         for action, rows in (('INSERT', ('NEW',)), ('UPDATE', ('NEW', 'OLD')), ('DELETE', ('OLD',))):
             body, conds = [], []
             if (pairs := DIRTY_ROWS.get(table)):
@@ -121,6 +122,11 @@ def triggers(chat_inputs):
                             'ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+excluded.Rev, Steps=Steps+excluded.Steps;' if steps else
                             f'INSERT INTO chatlog_task (TaskId, Rev) SELECT x, 1 FROM ({ids}) WHERE x IS NOT NULL ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+1;')
                 conds.append(' OR '.join(only.format(r=r) for r in rows) if only else '')
+            if table in beside:
+                of, only = beside[table]
+                ids = ' UNION '.join(f"SELECT {of.format(r=r)} AS x{' WHERE ' + only.format(r=r) if only else ''}" for r in rows)
+                body.append(f'INSERT INTO chatlog_task (TaskId, Beside) SELECT x, 1 FROM ({ids}) WHERE x IS NOT NULL ON CONFLICT(TaskId) DO UPDATE SET Beside=Beside+1;')
+                conds.append(' OR '.join(only.format(r=r) for r in rows) if only else '')
             when = f" WHEN {' OR '.join(f'({c})' for c in conds)}" if all(conds) else ''
             out.append(f"CREATE TRIGGER IF NOT EXISTS row_marks_{table}_{action.lower()} AFTER {action} ON {table}{when} BEGIN\n" + '\n'.join(body) + '\nEND')
     return out
@@ -130,13 +136,13 @@ def triggers(chat_inputs):
 GONE = ('processing_dirty_%', 'trust_gen_%', 'census_dirty_%', 'connector_gen_%', 'chat_rev_%', 'rail_dirty_%')
 
 
-def install(cx, chat_inputs):
+def install(cx, chat_inputs, beside=()):
     """Create the triggers, replacing any whose stored text is not today's, and drop the ones the writer's marks replaced. CREATE TRIGGER IF
     NOT EXISTS never reaches an existing database, so a new WHEN would otherwise never arrive on an install made before it. One savepoint: a
     write from another process between a DROP and its CREATE would leave no mark. SQLite keeps the text as written, minus IF NOT EXISTS."""
     have = dict(cx.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND (" + ' OR '.join(['name LIKE ?'] * (len(GONE) + 1)) + ')',
                            (*GONE, 'row_marks_%')).fetchall())
-    want = {sql.split()[5]: sql for sql in triggers(chat_inputs)}
+    want = {sql.split()[5]: sql for sql in triggers(chat_inputs, beside)}
     if all(have.get(n) == sql.replace(' IF NOT EXISTS', '', 1) for n, sql in want.items()) and set(have) == set(want): return
     cx.execute('SAVEPOINT rail_trigger')
     try:

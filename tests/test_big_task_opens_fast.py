@@ -651,8 +651,23 @@ def test_every_table_a_kept_read_reads_moves_its_name(transcript, monkeypatch):
     finally:
         for cx in (s.cx, s._rail_cx, *s._readers):
             if cx is not None: cx.set_trace_callback(None)
-    named = {t for t, *_ in sm.CHAT_INPUTS} | {t for t, _ in sm.TRUST_INPUTS} | {
+    named = {t for t, *_ in sm.CHAT_INPUTS} | {t for t, *_ in sm.BESIDE_INPUTS} | {t for t, _ in sm.TRUST_INPUTS} | {
         'chatlog_task', 'change_gen', 'dispatchq', 'connector',                 # ...read by the name itself (chatlog.stood, _open_name)
         'processing_dirty_row',                     # ...the mark store.funnel_states keeps its rows by: funnel_state, a chat input
         'ledger'}               # ...only as the mark of everyone known (peoplesearch._mark); a mail sent from this task settles its card
     assert read and read <= named, f'read beside the chat and never named: {sorted(read - named)}'
+
+
+def test_a_walk_s_mark_on_a_row_moves_what_stands_beside_the_chat_never_the_open_it_lands_on(transcript):
+    """A FEED ROW'S HANDLED STATE IS READ BESIDE THE CHAT, NOT BY IT (Fable, 2026-12-15): a walk move marks the row it lands on surfaced
+    (railwalk), and were that mark one of the chat's inputs, the move would throw away the kept open of the very task it lands on - a full
+    read on the Next path. It moves the name of what stands beside the chat (store.BESIDE_INPUTS), and never the open's."""
+    from taskuary import funnel
+    s, tid = transcript
+    chatlog.settled(5)
+    mid = s._one("SELECT MessageId FROM message WHERE TaskId=? ORDER BY MessageId DESC LIMIT 1", (tid,))['MessageId']
+    opened, beside = server._open_name(tid), server._open_name(tid, steps=False)
+    assert opened and beside
+    funnel.settle(s, f'msg:{mid}', 'surfaced', read=True); chatlog.settled(5)
+    assert server._open_name(tid) == opened, "a walk's mark on a row threw away the open it lands on"
+    assert server._open_name(tid, steps=False) != beside, "the row's handled state moved and what stands beside the chat kept its name"

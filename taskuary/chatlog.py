@@ -407,8 +407,9 @@ def stamp(store, tid: int, level: str = '') -> str | None:
 def stood(store, tid: int) -> str | None:
     """THE NAME OF WHAT TASK `tid`'S CHAT STANDS ON BESIDE ITS ROWS (the agent's state, the task's own read): its stamp but for the steps of
     the turn at work (store.CHAT_INPUTS: they move its Steps, not its Rev) - a streamed step names none of it again (his live app, 2026-12-15:
-    a 1,300-row task's state and read were made again at every step its agent streamed, 2-3 s a read under load)."""
-    return _named(store, tid, 'Rev')
+    a 1,300-row task's state and read were made again at every step its agent streamed, 2-3 s a read under load) - and with what those
+    reads read of the task beside its chat (store.BESIDE_INPUTS: its Beside, which the chat's own name never reads)."""
+    return _named(store, tid, 'Rev+Beside')
 
 
 def _named(store, tid: int, rev: str, level: str = '') -> str | None:

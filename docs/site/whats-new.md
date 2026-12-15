@@ -2,6 +2,18 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.12 - 2026-12-15
+
+- fix(webguard): unwrap IPv4-mapped IPv6 addresses so CGNAT checks apply (#282)
+- Skills change only when asked; routines can carry a new skill; card text 13px; View and edit a routine's skill
+- A streamed step is drawn as pushed, never read again; a working task off screen is not read ahead at each step
+- Shimmer on review buttons through posting and confirmation
+- Guide Codex through explicit model requests and keep gateway catalogs separate
+- Preview incoming messages and attachments while a card waits, label reads by channel and rebuild the web app
+- A long chat opens as a read and a draw: nothing measured per box at draw time, rows far off screen not laid out
+- Locked rule 2: a pressed post shows its own label working, its Post run once (the owner's OK, 2026-12-15)
+- Codex with no Node on PATH finds its own Node; an AI that won't start waits on its card's Reinstall
+
 ## 0.5.0.11 - 2026-12-15
 
 - A conversation its CLI lost is gone on every road, never a turn stopped part-way

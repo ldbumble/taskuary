@@ -28,7 +28,7 @@ if [ "$IDS" = 1 ]; then
   while IFS=$'	' read -r J NAME; do
     [ -n "$J" ] || continue
     case "$NAME" in
-      test*) I=$(pyids "$J")
+      test*|quality*) I=$(pyids "$J")     # ...the quick set's parts (quality (N), 2026-12-14) are tests too
         if [ -n "$I" ]; then sed 's/^/py /' <<<"$I"
         elif [[ "$NAME" =~ ^test\ \(([a-z-]+),\ [0-9.]+,\ ([0-9]+)\)$ ]]; then   # a sharded part that ran out of time: all of its files
           OF=$(gh run view "$RUN" --json jobs -q "[.jobs[] | select(.name | startswith(\"test (${BASH_REMATCH[1]},\"))] | length")

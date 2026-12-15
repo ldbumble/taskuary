@@ -609,3 +609,16 @@ class MainSourceTests(unittest.TestCase):
         self.assertNotIn('anthropic', types); self.assertNotIn('mssql', types)
         self.assertEqual(firstrun.state(self.s)['source_types'], types)
 
+
+
+class ConnectorNodeTests(unittest.TestCase):
+    def test_an_npm_shim_with_no_node_installs_node_before_the_connector(self):
+        """A client's live app, 2026-12-15: a portable CLI folder held npm.cmd and npx.cmd but no node.exe - the connector's Install saw npm and
+        skipped Node, so the press changed nothing. Node itself is what is asked."""
+        from taskuary import cliinstall, agents
+        ran = []
+        with mock.patch.object(cliinstall, 'WINDOWS', True), mock.patch.object(cliinstall, 'can_get_node', return_value=True), \
+             mock.patch.object(cliinstall, 'npm', return_value='C:/CodexCLI/node/npm.cmd'), mock.patch.object(agents, 'node_exe', return_value=''), \
+             mock.patch.object(cliinstall, 'ensure_on_path'), mock.patch('taskuary.acpadapter.install', return_value={'status': 'installed'}), mock.patch('taskuary.acpadapter.row', return_value={'pkg': 'x'}):
+            out = cliinstall.connector('codex', runner=lambda cmd, timeout=900: (ran.append(cmd), (1, 'no winget'))[1])
+        self.assertEqual(ran[:1], [cliinstall.NODE_WINGET], f'Node is installed first - {out}')

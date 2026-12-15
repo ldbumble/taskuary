@@ -91,8 +91,11 @@ def node_exe(near: str = '') -> str:
     was on PATH - every start said "'node' is not recognized" and nothing ran): PATH, PATH as it is now, else a node.exe beside the launcher
     `near` or one folder up, where a portable install keeps it. '' when this machine has none."""
     if (n := pathcache.which('node') or pathcache.which('node', path=_fresh_path())): return n
-    if near:
-        d = os.path.dirname(os.path.abspath(near))
+    try: npx = _resolve_cmd('npx')[0]                     # ...npm's own folder holds node.exe beside npx; npx.cmd ALONE is no Node (a client's
+    except (FileNotFoundError, IndexError): npx = ''      # portable Codex folder, 2026-12-15: npx.cmd and codex.CMD, no node.exe - every start failed)
+    for at in (near, npx):
+        if not at: continue
+        d = os.path.dirname(os.path.abspath(at))
         for c in (d, os.path.dirname(d), os.path.join(d, 'node'), os.path.join(os.path.dirname(d), 'node')):
             if os.path.isfile(f := os.path.join(c, 'node.exe' if os.name == 'nt' else 'node')): return f
     return ''
@@ -1569,12 +1572,12 @@ def adapter_missing(profile: dict) -> Exception | None:
     ad = {} if profile.get('acp') or profile.get('acp_cmd') else clis_mod.acp_adapter(str(profile.get('cmd') or ''))
     if not ad or demo.enabled(): return None
     c = str(profile.get('cmd') or ''); near = pathcache.which(c) or pathcache.which(c, path=_fresh_path()) or c
-    try: _resolve_cmd('npx'); npx = True
-    except FileNotFoundError: npx = False
-    # ...THE CONNECTOR IS NODE'S, every copy of it (its launcher is a node script): no Node here (none found, no npx), no start - whatever copy is kept
-    if npx or node_exe(near):
+    # ...THE CONNECTOR IS NODE'S, every copy of it - npx, a global, Taskuary's kept copy (its launcher is a node script): no Node here, no start
+    if node_exe(near):
         own = pathcache.which(ad['bin'])
-        if npx or (own and acpadapter.runs_pinned(ad, own)) or acpadapter.kept(ad): return None
+        if (own and acpadapter.runs_pinned(ad, own)) or acpadapter.kept(ad): return None
+        try: _resolve_cmd('npx'); return None
+        except FileNotFoundError: pass
     cli = _cli_name(str(profile['cmd'])); name = cli.capitalize()
     line = (f"{name}'s agents start through its agent connector, which needs Node.js - not on this computer. Install Node.js "
             f"(nodejs.org), then Install connector on {name}'s card under {words.name('ai_apps')} - this task starts once it is ready.")
@@ -1608,7 +1611,7 @@ def acp_launch(profile: dict) -> dict:
     # that comes while it is on its way waits for that one download (acpadapter.kept_soon); npx only where it failed or outran the wait
     if not own and not profile.get('acp_cmd') and not (own := acpadapter.kept(ad)): acpadapter.keep_soon(ad); own = acpadapter.kept_soon(ad)
     # ...and NO NPX is no road at all (a run with hands is ACP or nothing): its start waits on the connector's install (adapter_missing)
-    if not own and not profile.get('acp_cmd') and (gone := adapter_missing(profile)): raise gone
+    if not profile.get('acp_cmd') and (gone := adapter_missing(profile)): raise gone      # ...asked of a kept copy too: it runs on Node
     try: cmd = list(profile.get('acp_cmd') or ([own] if own else _resolve_cmd('npx') + ['-y', ad['pkg']]))
     except FileNotFoundError as e: raise acp_mod.ACPStartError(f"{ad['pkg']} cannot launch: {e}") from e
     cli = (_resolve_cmd(name) or [name])[-1]

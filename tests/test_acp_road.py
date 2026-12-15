@@ -362,6 +362,12 @@ def test_an_agent_that_dies_at_initialize_runs_nothing_and_never_reaches_the_com
         with pytest.raises(RuntimeError, match='nothing ran'): run(profile(args=['-p']), env={'FAKE_ACP_FAIL': 'init'}, store=MemoryStore())
 
 
+
+@pytest.fixture
+def has_node(monkeypatch):
+    "A machine with Node.js: the connector, every copy of it, runs on it (agents.node_exe)."
+    monkeypatch.setattr(agents, 'node_exe', lambda near='': '/opt/bin/node')
+
 class no_node:
     """A machine with no Node (the browser harness's bare PATH): no npx, no adapter installed, no copy of Taskuary's - and the owner's claude
     there (tests/fake_claude.py), which the command line must never reach."""
@@ -547,7 +553,7 @@ def test_a_failed_turns_late_close_never_kills_the_next_session_of_its_task():
 
 
 # ── how claude and codex launch ───────────────────────────────────────────────────────────────────────────────────────────
-def test_claude_and_codex_launch_through_their_pinned_adapter_driving_the_owner_s_own_binary():
+def test_claude_and_codex_launch_through_their_pinned_adapter_driving_the_owner_s_own_binary(has_node):
     for name, pkg in (('claude', 'claude-agent-acp@'), ('codex', 'codex-acp@')):
         with mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else [f'/opt/bin/{c}']), \
              mock.patch.object(agents.pathcache, 'which', return_value=None):
@@ -877,7 +883,7 @@ def test_a_coding_session_opens_on_the_kept_connector_as_a_chat_agent_s_does():
     assert agents.clis_mod.ADAPTERS['claude']['session_env'] == SESSION_ENV and 'session_env' not in agents.clis_mod.ADAPTERS['codex']
 
 
-def test_the_owner_s_own_codex_starts_with_openai_s_apps_and_plugins_off_as_an_ai_card_s_does():
+def test_the_owner_s_own_codex_starts_with_openai_s_apps_and_plugins_off_as_an_ai_card_s_does(has_node):
     """The owner, 2026-11-22: a Codex CLI agent, run on his own ~/.codex, called ChatGPT's Wallet app - "yes turn off". One table closes them
     for every Codex Taskuary starts - in the config.toml its process starts on (sandboxsetup.codex_config), since a session's own config
     (CODEX_CONFIG) left them listed and callable, its app-server running on the file (the replay, 2026-12-09); his own -c keys still ride."""
@@ -895,7 +901,7 @@ def test_the_owner_s_own_codex_starts_with_openai_s_apps_and_plugins_off_as_an_a
     assert cfg['skills']['bundled']['enabled'] is False         # ...and Codex's bundled skills index rides no task of his (the review, 2026-11-23)
 
 
-def test_a_codex_session_is_named_by_taskuary_so_the_adapter_asks_no_model_of_its_own_for_a_title():
+def test_a_codex_session_is_named_by_taskuary_so_the_adapter_asks_no_model_of_its_own_for_a_title(has_node):
     """Walk 27: codex-acp titles a session it has no name for after its first turn, by a model call on a model it names itself (gpt-5.6-luna) -
     an AI card's gateway refused each one, "Invalid model name", his first words sent with it. Named at its start by the adapter's own command,
     which it answers itself, the adapter never asks - and the naming is no turn of the conversation: nothing of it reaches the trace."""
@@ -931,7 +937,7 @@ def test_a_start_that_fails_once_is_tried_again_before_he_hears_of_it():
     assert got.value.fix['label'] == 'Reinstall it', 'a start that fails twice waits on its card, never a dead "try again"' 
 
 
-def test_each_installed_adapter_is_primed_once_and_let_go():
+def test_each_installed_adapter_is_primed_once_and_let_go(has_node):
     """The owner, 2026-11-22: "still takes 40 seconds" - the first start after launch spent 9.4 s loading the adapter cold; later ones under 4 s.
     Each adapter this computer has is started once in the background and closed; none it lacks."""
     from taskuary import acp as acp_mod
@@ -947,7 +953,7 @@ def test_each_installed_adapter_is_primed_once_and_let_go():
 
 
 
-def test_no_connector_is_started_ahead_through_npx_while_taskuary_s_own_copy_of_it_is_on_its_way(tmp_path, monkeypatch):
+def test_no_connector_is_started_ahead_through_npx_while_taskuary_s_own_copy_of_it_is_on_its_way(tmp_path, monkeypatch, has_node):
     """The real loop, 2026-12-09: a first Claude start waited 30-70 s on its connector beside two more downloads of the same package - the
     copy being kept, and a connector started ahead through npx that no task ever took (once the copy lands the next start is another launch).
     While the copy is fetched a launch says so, and nothing is started ahead of it; with the copy there, or no fetch going, one is."""
@@ -1422,3 +1428,16 @@ def test_a_portable_codex_whose_node_is_not_on_path_starts_with_that_node_or_wai
         node = d / ('node.exe' if os.name == 'nt' else 'node'); node.write_text('')
         assert agents.node_exe(str(shim)) == str(node), 'the portable Node beside its launcher is found'
         assert agents.adapter_missing(prof) is None, 'and the start goes ahead'
+
+
+def test_a_kept_connector_with_npx_beside_the_cli_but_no_node_waits_on_install_never_starts(tmp_path):
+    """A client's live app on 0.5.0.13, 2026-12-15: a card's Codex was a portable folder holding codex.CMD and npx.cmd, no node.exe anywhere, and
+    Taskuary's own copy of the connector was kept - npx counted as Node and a kept copy skipped the check, so every start failed "'node' is not
+    recognized" and the card said Update Codex. No Node is a start that waits on Install, whatever copy of the connector is kept."""
+    d = tmp_path / 'CodexCLI' / 'node'; d.mkdir(parents=True)
+    for f in ('codex.CMD', 'npx.cmd'): (d / f).write_text('@ECHO off\r\n"node" %*\r\n')
+    with mock.patch.object(agents.pathcache, 'which', side_effect=lambda n, path=None: str(d / 'codex.CMD') if 'codex' in str(n) and 'acp' not in str(n) else None), \
+         mock.patch.object(agents, '_fresh_path', return_value=''), mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: [str(d / f'{c}.cmd')]), \
+         mock.patch.object(agents.acpadapter, 'kept', return_value=str(tmp_path / 'kept' / 'codex-acp.cmd')):
+        with pytest.raises(agents.AdapterMissing, match='Node.js') as got: agents.acp_launch({'cmd': 'codex'})
+    assert got.value.fix['label'] == 'Install the connector', 'its press installs Node first (cliinstall), never "Update Codex"'

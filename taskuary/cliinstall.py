@@ -277,7 +277,9 @@ def connector(name: str, runner=None) -> dict:
     if not acpadapter.row(name):
         _set('failed', name, f'{name} needs no agent connector', verb='connector'); return state()
     # ...NODE FIRST where none is here and Windows can fetch it (get_node): the connector is npm's, and a CLI's agents start only through it
-    if not npm() and can_get_node():
+    # ...Node itself, not an npm shim: a portable CLI folder holds npm.cmd and npx.cmd with no node.exe (a client's live app, 2026-12-15)
+    from .agents import node_exe
+    if not node_exe() and can_get_node():
         _set('installing', name, 'Installing Node.js…', verb='connector')
         if (why := get_node(runner)): _set('failed', name, why, verb='connector'); return state()
     _set('installing', name, acpadapter.STEP, verb='connector')
@@ -323,7 +325,8 @@ def get_node(runner=None) -> str:
     for d in (os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'nodejs'),
               os.path.join(os.environ.get('APPDATA', ''), 'npm')):
         if os.path.isdir(d): ensure_on_path(d)
-    if npm(): return ''
+    from .agents import node_exe
+    if npm() and node_exe(): return ''
     return f'Node.js did not install (winget exited {rc}: {out[-200:]}). Install it from nodejs.org, then press Install again.'
 
 

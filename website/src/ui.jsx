@@ -1622,16 +1622,20 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code =
     const el = ref.current; if (!el) return;
     // a resize while the pointer is down on the box is the handle being dragged; settle it once the drag goes quiet
     const ro = new ResizeObserver(() => { if (!drag.current) return;
-      clearTimeout(drag.current.t); drag.current.t = setTimeout(() => setRows(Math.max(2, Math.round(el.clientHeight / line(el)))), 250); });
+      clearTimeout(drag.current.t); drag.current.t = setTimeout(() => { setRows(Math.max(2, Math.round(el.clientHeight / line(el)))); el.style.height = ""; }, 250); });
     ro.observe(el);
     const up = () => { drag.current = null; };   // the settle already queued still lands
     window.addEventListener("pointerup", up);
     return () => { ro.disconnect(); window.removeEventListener("pointerup", up); };
   }, []);
-  const field = <TextField fullWidth multiline minRows={Math.max(2, rows)} maxRows={whole ? undefined : Math.max(cap, rows)} value={value} onChange={onChange} {...rest}
+  // ...SIZED BY THE BROWSER, NOT BY SCRIPT (his live app, 2026-12-15: Next onto a chat of 40 such cards held the page 7.6 s - MUI's autosize read
+  // each box's style and measured a hidden copy, a layout of the whole page per box): the box is as tall as its words (field-sizing), its rows
+  // the floor and the cap as heights in its own lines. A drag on its handle settles into that floor, its dragged height let go
+  const field = <TextField fullWidth multiline value={value} onChange={onChange} {...rest} InputProps={{ inputComponent: "textarea" }}
     inputRef={ref} inputProps={{ ...inputProps, "data-tq-draft": "", onPointerDown: () => { drag.current = { t: 0 }; },
       onScroll: (e) => { if (marked) setTop(e.currentTarget.scrollTop); inputProps?.onScroll?.(e); } }}
-    sx={{ ...sx, "& textarea": { ...(sx?.["& textarea"] || {}), resize: "vertical", ...(code ? { overflowX: "hidden" } : {}) } }} />;
+    sx={{ ...sx, "& textarea": { ...(sx?.["& textarea"] || {}), resize: "vertical", fieldSizing: "content", minHeight: `${Math.max(2, rows)}lh`,
+      ...(whole ? {} : { maxHeight: `${Math.max(cap, rows)}lh` }), ...(code ? { overflowX: "hidden" } : {}) } }} />;
   const text = String(value ?? "");
   const pieces = [];
   // ...a mark's kind: "tint" a sentence a change brings or rewrites (textDiff.tints), quiet; none is a blank

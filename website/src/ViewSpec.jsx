@@ -4,8 +4,8 @@
 // Its buttons are never the page's own (data-tq-view-skip): the reader that lights one never finds this copy instead.
 // A VIEW IS DRAWN, NEVER ITS JSON (the owner, 2026-11-15): a spec the page cannot read is no view (viewSpec.viewOf - it stays a step), and one
 // that throws while drawing says so in a line - a view never takes the chat down with it.
-import React, { Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { markNums, useTableFit } from "./tableFit.js";
+import React, { Suspense, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useTableFit } from "./tableFit.js";
 import { Button, MenuItem, Slider, Switch, TextField } from "@mui/material";
 import PickedIcon from "@mui/icons-material/CheckRounded";
 import PlanDone from "@mui/icons-material/CheckBoxRounded";
@@ -72,18 +72,17 @@ function Table({ columns, rows }) {
   </TableBox>;
 }
 // ...A TABLE WIDER THAN ITS CARD KEEPS ITS COLUMNS AND SCROLLS INSIDE IT (the owner, 2026-12-05: "this should never go off the screen"), by the
-// one rule every table fits by (tableFit.js); `mark` sets what its drawn cells say of themselves
-function TableBox({ deps, mark = null, children }) {
+// one rule every table fits by (tableFit.js); `nums`: its columns of numbers marked
+function TableBox({ deps, nums = false, children }) {
   const ref = useRef(null);
-  useTableFit(ref, deps);
-  useLayoutEffect(() => { const t = ref.current?.querySelector("table"); if (mark && t) mark(t); }, deps);    // eslint-disable-line react-hooks/exhaustive-deps
+  useTableFit(ref, deps, nums);
   return <div className="tq-view-table" ref={ref}><table>{children}</table></div>;
 }
 // Markdown uses the same card width and table fitting as a structured view.
 // Fill the frame, keeping all rows and the original links visible.
 export const WordsTable = ({ children }) => (
   <Artifact as="section" fill className="tq-dash tq-view tq-words-table" data-tq-view="" aria-label="A table from the agent">
-    <div className="tq-view-el" data-tq-view-el="table"><section className="tq-view-card flush"><TableBox deps={[children]} mark={markNums}>{children}</TableBox></section></div>
+    <div className="tq-view-el" data-tq-view-el="table"><section className="tq-view-card flush"><TableBox deps={[children]} nums>{children}</TableBox></section></div>
   </Artifact>);
 
 // ...its cells worked out against the view's values and their own row's columns (lower case, _ for a space: viewSpec.colName)

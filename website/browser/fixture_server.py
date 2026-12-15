@@ -726,6 +726,52 @@ def _install_fresh_routes(app, store):
             return {"ok": True}
         return {"ok": False, "why": f"no op {op!r}"}
 
+    @app.post("/api/fixture/long-chat")
+    def fixture_long_chat(body: dict = Body(...)):
+        """A task whose chat is LONG (browser/long-chat.mjs; his live app, 2026-12-15: Next onto 1,271 chat rows held the page 10-14 s): `rows`
+        rows of his lines, mail from three people, the agent's words and commands, a table every 60 rows and a settled post card every 30 -
+        the shape, with invented people."""
+        import json, time
+        from datetime import datetime, timedelta
+        from taskuary import chatlog, general
+        n, t0 = int(body.get("rows") or 1200), time.time() - 86400 * 3
+        store.set_setting("owner_name", "Alex Doyle", "owner"); store.set_setting("owner_email", "alex@northwind.example", "owner")
+        tid = store.create_task({"Title": body.get("title") or f"Social posts for the quarter ({n} rows)", "Kind": "general", "Status": "open"}, "owner")
+        from taskuary import origin
+        origin.raise_to(store, tid, "trusted", "owner")         # ...its people his: their mail drawn on it, never held
+        who = [("Ray Colton", "ray@northwind.example"), ("Gail Moreno", "gail@northwind.example"), ("Erin Blake", "erin@northwind.example")]
+        table = "| Vendor | Owner | Seats | Cost | Renews | Next step |\n|---|---|---|---|---|---|\n" + "\n".join(
+            f"| {v} | {o} | {10 + r * 3} | ${1200 + r * 310:,} | {r + 1} Mar | Ask for last year's rate before the notice window closes |"
+            for r, (v, o) in enumerate(zip(["Payworth", "Trainly", "Spendly", "PhishGuard", "Payworth", "Trainly"], ["Erin Blake", "Gail Moreno", "Ray Colton"] * 2)))
+        post = lambda i: (f"Week {i}: what we learned rolling out expense approvals to a 40-person team.\n\n1. The approval flow mattered more than the price.\n"
+                          "2. Receipts by photo cut the month-end chase in half.\n3. One rule per vendor, not per person.\n\n#finance #ops")
+        for i in range(n):
+            at = t0 + i * 60
+            if i % 30 == 7:
+                done = {"TaskId": tid, "Status": "approved", "Origin": "agent", "DecidedBy": "owner", "DecidedAt": datetime.fromtimestamp(at).isoformat(" ", "seconds"), "FinalText": post(i)}
+                rid = store.add_review({**done, "Kind": "draft_reply", "Channel": "email", "DraftText": post(i),
+                                  "Deliver": json.dumps({"channel": "email", "to": ["erin@northwind.example"], "subject": "Re: Quarter posts"})} if i % 60 == 7 else
+                                 {**done, "Kind": "action", "Reason": "the post you asked for",
+                                  "DraftText": json.dumps({"action": "run_tool", "type": "linkedin_post", "network": "LinkedIn", "text": post(i), "why": "he asked"})})
+                rv = store.get_review(rid)      # ...drawn where it stood, settled, as the log puts a pressed card (chatlog: its row from the review)
+                chatlog.put(store, tid, "card", f"r:{rid}", chatlog._bare(chatlog._card_of(rv, [rv])), state="approved", src=f"review:{rid}", new=True)
+            elif i % 60 == 19:
+                chatlog.step(store, tid, "fx-long", f"t-{i}", {"k": "said", "text": f"Here are the renewals as of week {i}:\n\n{table}"}, state="completed")
+            elif i % 6 == 2:
+                w, e = who[i % 3]
+                store.add_message({"TaskId": tid, "Channel": "email", "SourceName": "alex@northwind.example", "ToEmail": "alex@northwind.example", "ExternalId": f"long-{tid}-{i}", "ConversationId": f"long-{tid}",
+                                   "FromName": w, "FromEmail": e, "Subject": "Quarter posts",
+                                   "BodyText": "About the March offsite bus: forty seats, the earlier pickup, and a question about the deposit. "
+                                               "Gail is copied and asked whether the venue can hold the room until six. " * 2,
+                                   "SentAt": datetime.fromtimestamp(at).isoformat(" ", "seconds"), "Status": "routed"})
+            elif i % 6 == 4: store.add_comment(tid, "owner", general.USER_TYPE, f"Line {i}: keep it short, and copy Gail.")
+            elif i % 2: chatlog.step(store, tid, "fx-long", f"w-{i}", {"k": "tool", "name": "Bash", "detail": f"python make_post.py --week {i}"}, state="completed")
+            else: chatlog.step(store, tid, "fx-long", f"s-{i}", {"k": "said", "text": f"Step {i}: read the thread, checked the calendar, and drafted the reply. **Nothing sent yet.**"}, state="completed")
+        # ...and at its foot the post that waits on him, its words his to change (his live app, 2026-12-15: each key he typed in it lagged)
+        store.add_review({"TaskId": tid, "Status": "pending", "Origin": "agent", "Kind": "action", "Reason": "the post you asked for",
+                                     "DraftText": json.dumps({"action": "run_tool", "type": "linkedin_post", "network": "LinkedIn", "text": post(n), "why": "he asked"})})
+        return {"taskId": tid}
+
     @app.post("/api/fixture/page-step")
     def fixture_page_step(body: dict = Body(...)):
         """A chat task's agent at work with its browser open, a step handed to him on its page and its hand_over call held there (browser/

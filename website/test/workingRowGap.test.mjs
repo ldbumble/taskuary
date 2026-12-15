@@ -148,7 +148,7 @@ test("nothing hidden keeps a box in the chat, and nothing holds a height it no l
   // ...and the task chat's working row is hosted where this page hosts it: ending the scroller, hanging under it
   const src = readFileSync(new URL("GeneralWorkspace.jsx", SRC), "utf-8");
   assert.match(src, /\[dotsAt, dotsHost\] = useDotsHost\(true\)/);
-  assert.match(src, /\{dotsHost\}\s*<\/ThreadPrimitive\.Viewport>/);
+  assert.match(src, /\{dotsHost\}\s*<\/div>/);
 });
 
 // THE OWNER'S CHAT, 2026-12-10: "Agent · 8:57 AM · working 25s", the agent's line and one step, then "Thinking..." under them - "this should not

@@ -1,5 +1,6 @@
 import ReviewExchange from "./ReviewExchange.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { DotsSlot, Transient, useDotsHost } from "./Transient.jsx";
 import { noteChat } from "./chatRows.js";
 import { landingKey } from "./landing.js";
@@ -130,15 +131,37 @@ export const subjectOf = (x, prev) => { const sub = String(x?.subject || "").tri
 /* WHAT CAME IN READS IN PLACE (the owner, 2026-11-11: "you should be able to hit expand and read the whole email"): a few lines, and - only
    where they are cut - one toggle that opens the whole message where it stands, whatever channel it came on. The line it quotes is cut and
    opened the same way (the real-data audit, 2026-12-08: a quoted email stood clamped at two lines with no way to the rest): `head` over it */
+// ...ITS WORDS CUT OR NOT, READ AS IT IS LAID OUT (his live app, 2026-12-15: a chat of 200 mails held the page while each read its own height in
+// turn): ONE watcher for every line (a ResizeObserver tells it once the line is laid out, before it is painted - a row far off screen is not laid
+// out and not read), every line it tells of read together, then drawn together - its "Show all" in the same frame
+const cuts = new Map();
+let cutRo = null;
+const watchCut = (e, set) => {
+  if (typeof ResizeObserver === "undefined") { set(e.scrollHeight > e.clientHeight + 1); return () => {}; }
+  cutRo ||= new ResizeObserver((es) => { const got = es.map(({ target: t }) => [cuts.get(t), t.scrollHeight > t.clientHeight + 1]).filter(([f]) => f);
+    flushSync(() => got.forEach(([f, on]) => f(on))); });
+  cuts.set(e, set); cutRo.observe(e);
+  return () => { cuts.delete(e); cutRo.unobserve(e); };
+};
+// A LONG CHAT OPENS AS A SHORT ONE DOES (the owner, 2026-12-15: "opening a task must be just a read and a draw"; his live app: Next onto 1,271 rows
+// held the page 10-14 s): a row far off screen is not laid out (generalWorkspace.css, content-visibility) and stands at the height it had when it
+// was last drawn - kept here by the task and the row, for the page's life - so the chat's height, where it opens and where he left it hold as if
+// every row were laid out. Read as the browser lays a row out (a ResizeObserver: no layout of its own), never while it is skipped
+const rowHigh = new Map(), rowOf = new WeakMap();
+let rowRo = null;
+const keepRows = (el, tid) => {
+  if (!el || typeof ResizeObserver === "undefined") return;
+  rowRo ||= new ResizeObserver((es) => es.forEach(({ target: r, borderBoxSize: [b] = [] }) => { const k = rowOf.get(r);
+    if (k && b?.blockSize > 0 && r.checkVisibility?.({ contentVisibilityAuto: true }) !== false) { rowHigh.set(k, b.blockSize); r.style.setProperty("--tq-row-kept", `${b.blockSize}px`); } }));
+  for (const r of el.children) { const id = r.getAttribute("data-tq-item"); if (!id) continue;
+    const k = `${tid}:${id}`; if (rowOf.get(r) === k) continue;
+    rowOf.set(r, k); const h = rowHigh.get(k); if (h) r.style.setProperty("--tq-row-kept", `${h}px`); rowRo.observe(r); }
+};
 export const ArrivedWords = ({ words, head = null, className = "tq-aui-arrived-words", ...rest }) => {
   const el = useRef(null), [open, setOpen] = useState(false), [cut, setCut] = useState(false);
-  // ...measured again whenever its box changes size: measured once, a card first drawn before its width settled read "not cut" for good, and
+  // ...read again whenever its box changes size: read once, a card first drawn before its width settled read "not cut" for good, and
   // its words stood clipped with no way to read them (the owner, 2026-12-07: "where is read more on email input prompt???")
-  React.useLayoutEffect(() => {
-    const e = el.current; if (!e || open) return undefined;
-    const fit = () => setCut(e.scrollHeight > e.clientHeight + 1), ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
-    fit(); ro?.observe(e); return () => ro?.disconnect();
-  }, [words, open]);
+  React.useLayoutEffect(() => { const e = el.current; return !e || open ? undefined : watchCut(e, setCut); }, [words, open]);
   return <><span ref={el} className={`${className}${open ? " tq-aui-arrived-open" : ""}`} dir="auto" {...rest}>{head}{head && " "}{words}</span>
     {(cut || open) && <button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-expand="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Show less" : "Show all"}</button>}</>;
 };
@@ -754,6 +777,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const reveal = () => { const v = viewport.current, c = comeForward(inner.current, seen.current);
       if (v && c && performance.now() - pressAt.current < PRESSED_FOR) v.scrollTop = revealAt(v, c); };
     pin(); queueMicrotask(() => { pin(); reveal(); }); });
+  // ...EACH ROW'S HEIGHT KEPT FOR ITS NEXT OPEN (keepRows): a row far off screen is not laid out, and stands at the height it last had
+  React.useLayoutEffect(() => keepRows(inner.current, task.TaskId));
   // WORDS ANOTHER DOOR HANDS THIS CHAT (`prompt`: an answer picked on the question's card): his next line, once
   const prompted = useRef(null);
   useEffect(() => {
@@ -804,8 +829,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   return (
     <AssistantRuntimeProvider runtime={runtime}><StopCtx.Provider value={onStop}>
       <ThreadPrimitive.Root className={chat ? "tq-aui-thread tq-aui-chat" : "tq-aui-thread"}>
-        {/* ...`data-tq-follows-end`: this scroller keeps its own place - its end, or where he scrolled to - and nothing else moves it (inView.unclip) */}
-        <ThreadPrimitive.Viewport ref={viewport} className="tq-aui-viewport" autoScroll={false} data-tq-follows-end="">
+        {/* ...`data-tq-follows-end`: this scroller keeps its own place - its end, or where he scrolled to - and nothing else moves it (inView.unclip).
+            A plain scroller, never assistant-ui's Viewport: that watched every change in the chat (a MutationObserver on its whole tree) and read its
+            height at each, a layout of the whole chat per key he typed in a card (his live app, 2026-12-15: each key lagged in a long chat) */}
+        <div ref={viewport} className="tq-aui-viewport" data-tq-follows-end="">
           <div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""} onClickCapture={(e) => { if (e.target?.closest?.("[data-tq-review-card]")) pressAt.current = performance.now(); }}>
             {!list && <Box data-tq-chat-reading="" sx={{ py: 6, display: "grid", placeItems: "center" }}><CircularProgress size={22} /></Box>}
             {chat && !!list && !merged.items.length && reading}
@@ -833,7 +860,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
           {/* ...THE WORKING ROW HANGS UNDER THE NEWEST LINE, as its next step (the owner, 2026-12-09: "i told you to fix this 10 times ... extra
               space"): its host stands at the transcript's end, in the scroller - never over the box, a band of room under the steps */}
           {dotsHost}
-        </ThreadPrimitive.Viewport>
+        </div>
           <div className="tq-aui-footer">
             {/* HIS LINE THAT WAITS IS PINNED JUST OVER THE BOX until the agent takes it, then it lands in the chat where it was heard (the owner,
                 2026-11-15: under the turn at work it went down the screen for as long as that turn wrote - a minute, on a terminal). It keeps its

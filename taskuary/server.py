@@ -3098,7 +3098,7 @@ def _open_read(task_id: int) -> dict:
 # What an open answers has a NAME (_open_name), kept exact by the writes themselves: its chat's stamp (chatlog.stamp - the Rev every write to
 # the task's own rows moves by trigger, in any process: store.CHAT_INPUTS; who is trusted and every setting a card reads: change_gen 'trust')
 # and the connection cards' count (change_gen 'connector': what a card's Send reads). While the name stands the read stands, and is answered
-# in the bytes it was encoded to. A task with anything live on it - a session, a start in flight, a routine at work - has no name: it is read
+# in the bytes it was encoded to. A task with anything live on it - a session, a start in flight or queued, a write-up, a routine at work - has no name: it is read
 # afresh every time, as before. A page that holds the read by that name is told so in one word (_walk_answer `have`) and nothing is sent.
 # What no write names (a file in its folder, a CLI installed, an AI card looked at) is read again BEHIND the answer once the read is OPEN_LOOK
 # s old: where it differs the read is dropped, its name never given again, and the page told as it is of any write (task-changed).
@@ -3110,11 +3110,15 @@ def _opens() -> tuple:
 
 def _open_name(task_id: int) -> str | None:
     "The name of what task `task_id`'s open answers now, in two statements - '' while anything of it is live, None for no such task."
-    from . import chatlog
+    from . import chatlog, writeup
     if (n := chatlog.stamp(store, task_id)) is None: return None
-    if not n.endswith('.') or turnend.starting(store, task_id): return ''          # ...its session's moment (chatlog._moment), a start behind it
-    g = store._one("SELECT Gen FROM change_gen WHERE Tbl='connector'")
-    return f"{n}{(g or {}).get('Gen') or 0}.{_opens()[1].get(task_id, 0)}"
+    # ...live: its session's moment or a routine at work (chatlog._moment), a start behind its turn, a write-up running, a start that waits its turn
+    if not n.endswith('.') or turnend.starting(store, task_id) or writeup.running(task_id): return ''
+    # ...but a start that FAILED for good waits on nothing but his Retry: its queue row, as it stands, is part of the name
+    r = store._one("SELECT (SELECT Gen FROM change_gen WHERE Tbl='connector') AS g, (SELECT QId || '.' || IFNULL(State, '') || '.' || IFNULL(Attempts, 0) || '.' "
+                   "|| IFNULL(NextAt, '') || '.' || IFNULL(BehindTaskId, '') FROM dispatchq WHERE TaskId=?) AS q", (int(task_id),)) or {}
+    if (q := r.get('q')) and (q.split('.')[1] != 'failed' or q.split('.')[3:] != ['', '']): return ''
+    return f"{n}{r.get('g') or 0}.{_opens()[1].get(task_id, 0)}.{q or ''}"
 
 def _open_kept(task_id: int, name=None) -> tuple:
     """Task `task_id`'s open: (the read, None) where it was read now and is not kept, (None, its bytes) from its read model - what it holds
@@ -3123,14 +3127,25 @@ def _open_kept(task_id: int, name=None) -> tuple:
     if name and (k := kept.get(task_id)) and k[0] == name:
         if time.monotonic() - k[1] > OPEN_LOOK: _open_look(task_id, k)
         return None, k[3]
-    out = _open_read(task_id)
-    # ...and only a chat whose answer is whole (never a part said against a list the page held): one still catching up is read again
-    if not name or not isinstance(n := (out.get('conversation') or {}).get('n'), list) or name != _open_name(task_id): return out, None
+    # ...read apart from what this answer has read so far, and named again after it the same way (store.request_reads keeps a read for a
+    # second, whatever another process wrote meanwhile): what is kept was read wholly between two looks at a name that did not move
+    with _read_afresh(): out = _open_read(task_id)
+    with _read_afresh(): stood = bool(name) and name == _open_name(task_id)
+    # ...and only a chat whose answer is whole (never a part said against a list the page held)
+    if not stood or not isinstance(n := (out.get('conversation') or {}).get('n'), list): return out, None
     k = (name, time.monotonic(), n, _encoded({**out, 'name': name}).body)
     with _OPENS_LOCK:
         kept.pop(task_id, None); kept[task_id] = k
         while len(kept) > 1 and sum(len(x[3]) for x in kept.values()) > OPENS_BYTES: kept.popitem(last=False)
     return None, k[3]
+
+@contextlib.contextmanager
+def _read_afresh():
+    "Inside, this answer's plain reads are asked of the database again, and kept among themselves only (store.request_reads)."
+    tok = store_mod._REQ.set({}) if store_mod._REQ.get() is not None else None
+    try: yield
+    finally:
+        if tok is not None: store_mod._REQ.reset(tok)
 
 def _open_look(task_id: int, k: tuple) -> None:
     "Behind an answer: the kept read `k` made again for what no write names - dropped, and the page told, where it no longer says the same."

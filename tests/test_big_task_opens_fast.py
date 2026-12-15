@@ -545,7 +545,13 @@ def test_a_task_at_rest_is_read_once_and_answered_from_that_read_until_a_write_m
         n = len(built)
         assert server.task_open(tid) == got and len(built) == n, f'after {what}: read once more, then kept'
     assert 'The cooler is fixed.' in json.dumps(server.task_open(tid)) and server.task_open(tid)['task']['task']['Title'].endswith('fixed')
-    # ...and a task with a session live on it has no name: every ask reads it
+    # ...and a task with a start that waits its turn has no name - every ask reads it - until the queue lets it go
+    s._exec("INSERT INTO dispatchq (TaskId, Agent, Reason, CreatedAt) VALUES (?, 'general', 'waits its turn', '2026-12-14 09:00:00')", (tid,))
+    n = len(built); server.task_open(tid)
+    assert len(built) == n + 1 and 'name' not in server.task_open(tid), 'a task with a start waiting its turn was answered from a kept read'
+    s._exec('DELETE FROM dispatchq WHERE TaskId=?', (tid,))
+    assert server.task_open(tid)['name']
+    # ...nor one with a session live on it
     monkeypatch.setattr(chatlog, '_moment', lambda t: 'at-work')
     n = len(built); server.task_open(tid); server.task_open(tid)
     assert len(built) == n + 2 and 'name' not in server.task_open(tid), 'a task with a live session was answered from a kept read'

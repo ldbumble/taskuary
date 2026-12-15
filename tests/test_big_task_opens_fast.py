@@ -576,3 +576,54 @@ def test_what_no_write_names_is_looked_at_again_behind_a_move_never_inside_an_an
     assert got['task']['checkout'] == 'moved on disk', 'the look answers what it read'
     now = server.task_open(tid)
     assert now['task']['checkout'] == 'moved on disk' and now['name'] != was['name'], 'the read a look found changed was answered again'
+
+
+def test_what_a_chat_stands_on_is_kept_across_its_steps_and_read_afresh_after_any_other_change(transcript, monkeypatch):
+    """THE KEPT READ IS THE FRESH ONE, ALWAYS (Fable on busy-server, 2026-12-15): what a working task's chat stands on beside its rows - the task's
+    read and its agent's state (server._stood) - is kept across the steps its agent streams, and after every other change it reads exactly what
+    a fresh read says: a card raised and settled, his line, the agent's question, a start standing behind the turn at work, a write-up running
+    and moving through its stages, the turn's end, a file filed, the session ended. Kept across those, it said "agent done" while one worked."""
+    import threading, time as _t
+    from taskuary import turnend, writeup
+    s, tid = transcript
+    monkeypatch.setattr(chatlog, '_moment', lambda t: 'at-work')           # ...its agent at work
+    chatlog.settled(5)
+    fresh = lambda: (server._revisioned(server._task_read(tid))['rev'], server._revisioned(server._assistant_payload(tid))['rev'])
+    kept = lambda: (server._task_detail(tid)['rev'], server._stood('chat', tid, lambda: server._revisioned(server._assistant_payload(tid)))['rev'])
+    kept()
+    made, real = [], server._task_read
+    monkeypatch.setattr(server, '_task_read', lambda t, *a, **k: made.append(t) or real(t, *a, **k))
+    for i in range(3):
+        chatlog.step(s, tid, 'sid19', f'go{i}', {'k': 'tool', 'name': 'edit', 'what': f'Draft part {i}'}, state='completed'); chatlog.settled(5)
+        kept()
+    assert not made, f'the task was read again {len(made)} times for three streamed steps'
+    rid = []
+    def writeup_on(stage):
+        def go():
+            with writeup._LOCK: writeup._JOBS[tid] = threading.Event()
+            writeup._begin(tid, stage, False)
+        return go
+    changes = {
+        'a card raised': lambda: rid.append(s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'Origin': 'agent',
+                                                          'DraftText': 'Hi Erin, the new terms. Alex'})) or chatlog.advance(s, tid),
+        'the card settled': lambda: s.decide_review(rid[-1], 'rejected', None, 'owner') or chatlog.advance(s, tid),
+        'his line': lambda: (s.add_comment(tid, 'owner', 'human', 'And the sheet, please', line_id='l-new'),
+                             chatlog.put(s, tid, 'line', 'l-new', {'text': 'And the sheet, please', 'at': _t.time()})),
+        "the agent's question": lambda: s.add_worker_event({'TaskId': tid, 'Sid': 'sid19', 'Kind': 'question', 'Text': 'Which sheet?'}),
+        'a start behind the turn at work': lambda: turnend.start(s, tid, behind=True),
+        'the start through': lambda: turnend.unstart(s, tid),
+        'a write-up running': writeup_on('reading'),
+        'its next stage': lambda: writeup._set(tid, writeup._STATE[tid]['job'], stage='writing'),
+        'the write-up over': lambda: writeup._JOBS[tid].set(),
+        "the turn's end": lambda: chatlog.update(s, tid, 't:sid19', state='done', text='Done with point 19.'),
+        'a file filed': lambda: s._exec('INSERT INTO task_file (TaskId, Path, Turn, Size) VALUES (?, ?, 20, 10)', (tid, 'terms.md')),
+        'the session ended': lambda: monkeypatch.setattr(chatlog, '_moment', lambda t: ''),
+    }
+    try:
+        for what, change in changes.items():
+            kept(); change(); chatlog.settled(5)
+            assert kept() == fresh(), f'after {what} the kept read is not what a fresh read says'
+    finally:
+        turnend._BEHIND.get(s, {}).pop(tid, None)
+        with writeup._LOCK: writeup._JOBS.pop(tid, None)
+        writeup._STATE.pop(tid, None)

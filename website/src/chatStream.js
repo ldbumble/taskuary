@@ -533,7 +533,7 @@ export const unborn = ({ drawn = [], marks = [], ask = null, asked = null, t = {
 export const startPending = (t) => !!t?.opening || (t?.state === "starting" && !!t.mine);
 export const workingLine = (parts, label, { slow = "", ...o } = {}) => {
   const line = working_(parts, label, o);
-  return slow && !o.ask ? `${line.replace(/…$/, "")} · ${slow}` : line;
+  return slow && !o.ask ? (line ? `${line.replace(/…$/, "")} · ${slow}` : slow) : line;
 };
 const working_ = (parts, label, { starting = false, later = false, ask = "", thinking = "", open = false, now = 0 } = {}) => {
   if (ask) return ask;
@@ -543,15 +543,17 @@ const working_ = (parts, label, { starting = false, later = false, ask = "", thi
   const inSight = open || workCount(parts) === 0;
   const say = (line, held) => (line && !(inSight && flat(newest.row).includes(flat(line))) ? line : held);
   // ...an edit being made, or a step at work, is the newest thing at work, in its own words (editRow `running`, stepLabel)
-  if (newest?.edit?.running) return say(newest.edit.summary, "Working…");
+  // ...ONLY WHAT IT IS DOING, NEVER A GENERIC WORD (the owner, 2026-12-14: no "Thinking…", "Working…" or "Waiting for the agent to start"): with
+  // no step of its own to name, the line is "" and the page draws the shimmer bar alone
+  if (newest?.edit?.running) return say(newest.edit.summary, "");
   if (newest?.st?.status === "running") {
-    const line = say(newest.row.split(/\r?\n/)[0].trim(), "Working…"), s = waited(newest.st, now);
-    return s ? `${line.replace(/…$/, "")} - ${elapsedText(s * 1000)}` : line;
+    const line = say(newest.row.split(/\r?\n/)[0].trim(), ""), s = waited(newest.st, now);
+    return s && line ? `${line.replace(/…$/, "")} - ${elapsedText(s * 1000)}` : line;
   }
   // ...and WHAT IT IS THINKING, while that is the newest thing it does (the owner, 2026-11-16: "Thinking..." for three minutes with nothing else):
   // the thought's latest words, as it writes them (chatlog._now `thinking`) - the one place a thought reads, never a step row (conversation._said)
   if (thinking && thinkingLine(thinking)) return thinkingLine(thinking);
-  return !newest && starting && !later ? "Waiting for the agent to start" : "Thinking…";
+  return "";
 };
 const flat = (t) => String(t || "").replace(/\s+/g, " ").replace(/[.…]+$/, "").trim();
 // a thought as one short line: its last sentence, cut at a word

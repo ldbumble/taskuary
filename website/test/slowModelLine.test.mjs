@@ -10,14 +10,14 @@ const slow = "HIPAA AI's hard model (gemini-4-neon) is answering slowly right no
 const label = (st) => st.label || "";
 
 test("the working line names the model's pace beside what it is doing", () => {
-  assert.equal(workingLine([], label, { slow }), `Thinking · ${slow}`);
+  assert.equal(workingLine([], label, { slow }), slow);
   const parts = [{ type: "work", steps: [{ status: "running", label: "Reading budget.md" }] }];
   assert.equal(workingLine(parts, label, { slow, open: false }), `Reading budget.md · ${slow}`);
 });
 
 test("back to usual, the line is what it was", () => {
-  assert.equal(workingLine([], label, {}), "Thinking…");
-  assert.equal(workingLine([], label, { slow: "" }), "Thinking…");
+  assert.equal(workingLine([], label, {}), "");
+  assert.equal(workingLine([], label, { slow: "" }), "");
 });
 
 test("a wait on him is said alone", () => {

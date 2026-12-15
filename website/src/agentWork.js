@@ -107,4 +107,4 @@ export const turnStamp = ({ running, start, end, now }) => {
 
 // The Assistant's answer being written: a real brain took 4-51 s behind three silent dots, which read as hung (the owner, 2026-10-20:
 // "working... Ns"). Nothing in the first second - most answers are back by then - and whole seconds after it, floored so it never jumps ahead.
-export const workingLine = (ms) => (ms >= 1000 ? `Working… ${elapsedText(Math.floor(ms / 1000) * 1000)}` : "");
+export const workingLine = (ms) => (ms >= 1000 ? elapsedText(Math.floor(ms / 1000) * 1000) : "");

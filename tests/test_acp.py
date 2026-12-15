@@ -242,6 +242,20 @@ class NothingElseChangesTests(unittest.TestCase):
         self.assertNotEqual(sig('the owner leads finance'), sig('the owner leads finance and payroll'))
 
     @pytest.mark.acp
+    def test_model_requests_use_native_delegation_and_only_the_current_catalog(self):
+        from taskuary import climodels, llm
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Make a short film', 'Kind': 'general', 'Status': 'open'}, 'o')
+        for card in (None, 7):
+            s.upsert_agent('codex', 'general', 'cli', json.dumps({'cmd': 'codex', 'args': ['exec', '--json'], 'card': card}))
+            with mock.patch.object(climodels, 'codex_models', return_value=[{'id': 'sample-artist'}]), \
+                    mock.patch.object(agents, 'run_cli', return_value=('ok', 'sess-1', None)) as run:
+                brain = llm.make_cli_llm(s, 'codex', cli_tools=True, keep=f'general:{tid}:sx', task_id=tid)
+                brain('Task instructions', 'Make a film')
+                said = agents.codex_instructions(run.call_args.args[0])
+                self.assertIn('native delegation', said)
+                self.assertEqual('sample-artist' in said, card is None)
+
     def test_codex_instructions_read_on_python_310(self):
         """Python 3.10 has no tomllib (the owner's machine runs 3.10): a bare `import tomllib` in the Codex road failed EVERY codex turn with
         "No module named 'tomllib'". Its file is read the way every other reader takes it - tomli where tomllib is not."""

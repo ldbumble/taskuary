@@ -697,9 +697,24 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
         if system and cli not in SYSTEM_CHANNEL and llm.session_id: say_to(llm.session_id, said)
         if stranger_mode in ('auto', 'look') and sid: store.set_setting(f'stranger_sid:{task_id}', sid, 'router')   # born in the stranger's folder
         return out
+    delegation = ''
+    if trusted and cli == 'codex' and _general(store, task_id):
+        from . import climodels
+        # A gateway has its own catalog. Never offer the owner's CLI models to a gateway session.
+        models = [] if prof.get('card') else climodels.codex_models()
+        choices = ', '.join(m['id'] for m in models)
+        delegation = (
+            '\n\nWhen the owner explicitly requests a model to do work, distinguish the agent doing the work from the tools it uses. '
+            'Check your native delegation tools and their model choices. If allowed and available, delegate the requested work to that model, '
+            'wait for its result and verify it. A media renderer can be a separate tool. Never claim a model ran without confirmation. '
+            'If the name is ambiguous, delegation is unavailable or the call fails, explain the specific limitation and ask before '
+            'substituting another model. Never start a separate CLI or change providers to work around a limit.'
+            + (f' Cached CLI picker names for matching only (check live availability): {choices}.' if choices else ''))
+
     def shaped(system, user):
         """The profile a call runs on and the prompt it sends - one answer for a call and for warm(), so the process warmed is
         the one the call takes."""
+        if system and delegation: system = str(system) + delegation
         run_prof, prompt = prof, f'{system}\n\n{user}'
         if system and cli == 'claude':
             # THE INSTRUCTIONS AS A SYSTEM PROMPT, not pasted above the owner's words: Claude read a persona in the user

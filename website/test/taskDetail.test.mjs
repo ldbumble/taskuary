@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forgetTasks, heldName, heldSteps, heldTask, keepOpen, keepTask, openRead, prefetchTask } from "../src/taskDetail.js";
+import { forgetTasks, heldName, heldSteps, heldTask, keepOpen, keepTask, lookAgain, openRead, prefetchTask } from "../src/taskDetail.js";
 import { chatOf, forget } from "../src/chatStore.js";
 let N = 0;      // ...each answer of a chat later in the server's order than the one before (chatlog.nth)
 
@@ -302,7 +302,16 @@ test("the open the page holds has the server's name for it: said on a move, gone
   assert.equal(heldName(4), null, "a view's own read of the task is not that open");
   keepOpen({ ...opened(4).data, name: "4.9.2..0.0" }); forgetTasks(4);
   assert.equal(heldName(4), null, "a write let the read go, and its name with it");
+  // ...and what no write names is looked at behind the move: asked once nothing is on its way, drawn only where it comes back under another name
+  keepOpen({ ...opened(4).data, name: "4.9.2..0.0" });
+  const asked = [], looks = (name, more = {}) => ({ get: async (url, o) => { asked.push([url, o?.params]); return { data: { ...opened(4).data, name, task: { task: { TaskId: 4, ...more } } } }; } });
+  lookAgain(looks("4.9.2..0.0", { Title: "the same read" }), 4); await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asked, [["/api/tasks/4/open", { ahead: 1, look: 1 }]], "the look is one read, ahead: it touches no CLI");
+  assert.equal(heldTask(4).task.Title, undefined, "a look that came back under the same name draws nothing");
+  lookAgain(looks("4.9.2..1.0", { Title: "moved on disk" }), 4); await new Promise((r) => setTimeout(r, 0));
+  assert.equal(heldTask(4).task.Title, "moved on disk"); assert.equal(heldName(4), "4.9.2..1.0", "one under another name is the read held from then on");
   const view = src("AssistantView.jsx");
+  assert.match(view, /if \(data\.look\) lookAgain\(api, data\.look\);/, "the answer of a move says a read gone old, and the page looks behind it");
   assert.match(view, /have: \{ \[drew\.tid\]: heldName\(drew\.tid\) \}/, "the move says the name of the read its press drew the row from");
   assert.match(view, /if \(data\.open\?\.same\) \{ if \(data\.item\?\.tid && !heldTask\(data\.item\.tid\)\) prefetchTask\(api, data\.item\.tid\); \}\s*else if \(data\.open\) keepOpen\(data\.open\);/,
     "an answer that says `same` keeps the read in hand - and reads the task where a write let it go meanwhile");

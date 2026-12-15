@@ -111,6 +111,14 @@ export const keepOpen = (o) => { const id = Number(o?.task?.task?.TaskId), at = 
 // every Next and Back onto a task read ahead was sent its whole open again, 1.6 MB of a long one, and waited for it to be built (the owner,
 // 2026-12-14: "Instant is the goal for every freaking button"). Only the open read itself is held by name - a view's own read (keepTask) is not
 export const heldName = (tid) => { const e = held.get(Number(tid)); return (fresh(e) && e.data && e.conv && e.name) || null; };
+// ...AND WHAT NO WRITE NAMES (a file in its folder, a CLI installed) IS LOOKED AT BEHIND THE MOVE, never inside it: the answer says the read it
+// stands on has gone old (server _walk_answer `look`), and the page asks for the look as a read of its own once nothing the screen asked for
+// is on its way - drawn only where it comes back under another name, over the read the move drew from
+export const lookAgain = (api, tid) => { const id = Number(tid), was = held.get(id)?.name;
+  if (!id || !was) return;
+  const go = () => api.get(`/api/tasks/${id}/open`, { params: { ahead: 1, look: 1 } })
+    .then(({ data }) => { if (data?.task?.task && data.name !== was && held.get(id)?.name === was) keepOpen(data); }).catch(() => {});
+  if (reading()) rested(go); else go(); };
 // ...one task's write leaves every other task's read as it was, its session with it
 export const forgetTasks = (tid = null) => {
   const paint = (e, id) => { if (e?.chatP || e?.conv) painted.set(id, { at: now(), rec: e }); };

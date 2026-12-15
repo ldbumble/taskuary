@@ -131,6 +131,13 @@ def test_a_move_onto_a_task_the_page_holds_sends_no_open_until_a_write_moves_it(
     with mock.patch.object(server, '_open_read', wraps=server._open_read) as read:
         again = _walk('next', from_key=first['key'], press='have-3', have={str(tid): name})
     assert again['open'] == {'name': name, 'same': True} and again['item']['tid'] == tid and not read.call_count, 'the page holds it: nothing is read or sent'
+    assert 'look' not in again, 'a read just made is not looked at again'
+    # ...a read gone old still answers at once, and says so: the look is the page's to ask behind the move, never the press's to wait for
+    _walk('back', from_key=again['item']['key'], press='have-3b')
+    with mock.patch.object(server, 'OPEN_LOOK', -1.), mock.patch.object(server, '_open_read', wraps=server._open_read) as read:
+        old = _walk('next', from_key=first['key'], press='have-3c', have={str(tid): name})
+    assert old['open'] == {'name': name, 'same': True} and old['look'] == tid and not read.call_count
+    again = old
     # ...a write to the task moves its name: the open the page holds is no longer it, and the new one rides
     s.add_comment(tid, 'Erin Blake', 'human', 'The file is fixed - resend when you can.')
     _walk('back', from_key=again['item']['key'], press='have-4')

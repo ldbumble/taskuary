@@ -557,21 +557,22 @@ def test_a_task_at_rest_is_read_once_and_answered_from_that_read_until_a_write_m
     assert len(built) == n + 2 and 'name' not in server.task_open(tid), 'a task with a live session was answered from a kept read'
 
 
-def test_what_no_write_names_is_read_again_behind_the_answer_and_the_page_told(transcript, monkeypatch):
-    """A file in its folder, a CLI installed: no write names them. A kept read older than OPEN_LOOK is read again behind the answer it gives;
-    where it no longer says the same it is dropped under a name never given again, and the page is told as it is of any write."""
+def test_what_no_write_names_is_looked_at_again_behind_a_move_never_inside_an_answer(transcript, monkeypatch):
+    """A file in its folder, a CLI installed: no write names them. A kept read older than OPEN_LOOK still answers at once, reading nothing;
+    the look is a read the page asks for behind the move (task_open_answer `look`). Where it says the same the read stands; where it no
+    longer does, the kept one is dropped under a name never given again."""
+    import json
     s, tid = transcript
     server.task_open(tid); chatlog.settled(5)
     was = server.task_open(tid)
     monkeypatch.setattr(server, 'OPEN_LOOK', -1.)                      # ...every kept read is old enough to look at again
-    poked, read = [], server._open_read
-    monkeypatch.setattr(s, '_poke', lambda *kinds, **k: poked.append((kinds, k.get('task_id'))))
-    assert server.task_open(tid) == was
-    until(lambda: not server._OPEN_LOOKS)
-    assert not poked and server.task_open(tid) == was, 'a look that found the same told the page, or dropped the read'
-    until(lambda: not server._OPEN_LOOKS)
+    built, read = [], server._open_read
+    monkeypatch.setattr(server, '_open_read', lambda t: built.append(t) or read(t))
+    assert server._open_old(tid) and server.task_open(tid) == was and not built, 'an answer read the task again because its read was old'
+    assert json.loads(server.task_open_answer(tid, ahead=True, look=True).body) == was and built == [tid], 'a look that found the same: the read stands'
     monkeypatch.setattr(server, '_open_read', lambda t: (o := read(t)) and {**o, 'task': {**o['task'], 'checkout': 'moved on disk'}})
     assert server.task_open(tid) == was, 'the answer waits for no look'
-    until(lambda: (('task-changed',), tid) in poked)
+    got = json.loads(server.task_open_answer(tid, ahead=True, look=True).body)
+    assert got['task']['checkout'] == 'moved on disk', 'the look answers what it read'
     now = server.task_open(tid)
     assert now['task']['checkout'] == 'moved on disk' and now['name'] != was['name'], 'the read a look found changed was answered again'

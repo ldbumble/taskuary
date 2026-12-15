@@ -3063,9 +3063,10 @@ def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
-def task_open_answer(task_id: int, ahead: bool = False):
-    "The open as the page asks it (task_open), in the bytes its read model keeps (_open_kept): never encoded again, nor on the event loop."
-    out, body = _open_kept(task_id)
+def task_open_answer(task_id: int, ahead: bool = False, look: bool = False):
+    """The open as the page asks it (task_open), in the bytes its read model keeps (_open_kept): never encoded again, nor on the event loop.
+    `look`: the page's read behind a move that answered from a read gone old (_walk_answer `look`) - read again for what no write names."""
+    out, body = _open_kept(task_id, look=look)
     if not ahead: assistant_seen(task_id)
     return Response(body, media_type='application/json') if body is not None else _encoded(out)
 
@@ -3098,12 +3099,14 @@ def _open_read(task_id: int) -> dict:
 # What an open answers has a NAME (_open_name), kept exact by the writes themselves: its chat's stamp (chatlog.stamp - the Rev every write to
 # the task's own rows moves by trigger, in any process: store.CHAT_INPUTS; who is trusted and every setting a card reads: change_gen 'trust')
 # and the connection cards' count (change_gen 'connector': what a card's Send reads). While the name stands the read stands, and is answered
-# in the bytes it was encoded to. A task with anything live on it - a session, a start in flight or queued, a write-up, a routine at work - has no name: it is read
-# afresh every time, as before. A page that holds the read by that name is told so in one word (_walk_answer `have`) and nothing is sent.
-# What no write names (a file in its folder, a CLI installed, an AI card looked at) is read again BEHIND the answer once the read is OPEN_LOOK
-# s old: where it differs the read is dropped, its name never given again, and the page told as it is of any write (task-changed).
+# in the bytes it was encoded to. A task with anything live on it - a session, a start in flight or queued, a write-up, a routine at work -
+# has no name: it is read afresh every time, as before. A page that holds the read by that name is told so in one word (_walk_answer `have`)
+# and nothing is sent.
+# What no write names (a file in its folder, a CLI installed, an AI card looked at) is read again once the read is OPEN_LOOK s old - never
+# inside a press: the move answers from the read it has and says it is old (`look`), and the page asks for the look behind it, as a read of
+# its own. Where that read no longer says the same, the kept one is dropped under a name never given again.
 OPENS_BYTES, OPEN_LOOK = 64 << 20, 15.
-_OPENS_LOCK, _OPEN_LOOKS = threading.Lock(), set()
+_OPENS_LOCK = threading.Lock()
 def _opens() -> tuple:
     "This store's kept opens and their names' salts: ({task id: (name, when read, its chat's `n`, bytes)}, {task id: looks that found it changed})."
     return store.__dict__.setdefault('_opens', (collections.OrderedDict(), {}))
@@ -3120,21 +3123,34 @@ def _open_name(task_id: int) -> str | None:
     if (q := r.get('q')) and (q.split('.')[1] != 'failed' or q.split('.')[3:] != ['', '']): return ''
     return f"{n}{r.get('g') or 0}.{_opens()[1].get(task_id, 0)}.{q or ''}"
 
-def _open_kept(task_id: int, name=None) -> tuple:
+def _open_old(task_id: int) -> bool:
+    "Is the read kept of task `task_id` old enough to be looked at again for what no write names."
+    return bool((k := _opens()[0].get(task_id)) and time.monotonic() - k[1] > OPEN_LOOK)
+
+def _open_kept(task_id: int, name=None, look: bool = False) -> tuple:
     """Task `task_id`'s open: (the read, None) where it was read now and is not kept, (None, its bytes) from its read model - what it holds
-    under the task's name as it stands (`name`: already asked), else read now and kept where the name stood through the whole read."""
-    name, kept = _open_name(task_id) if name is None else name, _opens()[0]
-    if name and (k := kept.get(task_id)) and k[0] == name:
-        if time.monotonic() - k[1] > OPEN_LOOK: _open_look(task_id, k)
-        return None, k[3]
+    under the task's name as it stands (`name`: already asked), else read now and kept where the name stood through the whole read.
+    `look`: a kept read gone old is read again, and dropped where it no longer says the same."""
+    name, (kept, salt) = _open_name(task_id) if name is None else name, _opens()
+    k = kept.get(task_id) if name else None
+    if k and k[0] != name: k = None
+    if k and not (look and _open_old(task_id)): return None, k[3]
     # ...read apart from what this answer has read so far, and named again after it the same way (store.request_reads keeps a read for a
     # second, whatever another process wrote meanwhile): what is kept was read wholly between two looks at a name that did not move
     with _read_afresh(): out = _open_read(task_id)
     with _read_afresh(): stood = bool(name) and name == _open_name(task_id)
     # ...and only a chat whose answer is whole (never a part said against a list the page held)
-    if not stood or not isinstance(n := (out.get('conversation') or {}).get('n'), list): return out, None
-    k = (name, time.monotonic(), n, _encoded({**out, 'name': name}).body)
+    if not stood or not isinstance(n := (out.get('conversation') or {}).get('n'), list):
+        if k: kept.pop(task_id, None)
+        return out, None
     with _OPENS_LOCK:
+        if k:
+            # ...the look: the same but for its chat's place in the order of answers (chatlog.nth) - the read stands, from now
+            if _encoded({**out, 'conversation': {**out['conversation'], 'n': k[2]}, 'name': name}).body == k[3]:
+                kept[task_id] = (name, time.monotonic(), k[2], k[3]); return None, k[3]
+            kept.pop(task_id, None); salt[task_id] = salt.get(task_id, 0) + 1
+            return out, None
+        k = (name, time.monotonic(), n, _encoded({**out, 'name': name}).body)
         kept.pop(task_id, None); kept[task_id] = k
         while len(kept) > 1 and sum(len(x[3]) for x in kept.values()) > OPENS_BYTES: kept.popitem(last=False)
     return None, k[3]
@@ -3146,28 +3162,6 @@ def _read_afresh():
     try: yield
     finally:
         if tok is not None: store_mod._REQ.reset(tok)
-
-def _open_look(task_id: int, k: tuple) -> None:
-    "Behind an answer: the kept read `k` made again for what no write names - dropped, and the page told, where it no longer says the same."
-    st, (kept, salt) = store, _opens()
-    def look():
-        try:
-            if store is not st: return
-            with request_reads(): new = _open_read(task_id)
-            same = isinstance(new.get('conversation'), dict) and _encoded({**new, 'conversation': {**new['conversation'], 'n': k[2]}, 'name': k[0]}).body == k[3]
-            with _OPENS_LOCK:
-                if kept.get(task_id) is not k: return
-                if same: kept[task_id] = (k[0], time.monotonic(), *k[2:]); return
-                kept.pop(task_id, None); salt[task_id] = salt.get(task_id, 0) + 1
-            st._poke('task-changed', task_id=int(task_id))
-        except Exception as e:
-            logger.debug(f'the kept open of task {task_id} was not read again: {e}')
-            with _OPENS_LOCK:
-                if kept.get(task_id) is k: kept.pop(task_id, None)
-        finally: _OPEN_LOOKS.discard((id(st), task_id))
-    if (id(st), task_id) in _OPEN_LOOKS: return
-    _OPEN_LOOKS.add((id(st), task_id))
-    threading.Thread(target=look, daemon=True, name='taskuary-open-look').start()
 
 @app.get('/api/tasks/{task_id}/turns/{n}/outputs')
 def turn_outputs(task_id: int, n: int):
@@ -7812,6 +7806,8 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
             if kept is not None and name and (body.have or {}).get(str(tid)) == name: out['open'] = {'name': name, 'same': True}
             elif kept is not None: opened = kept
             else: out['open'] = got
+            # ...and a read gone old is said so: the page asks for the look behind this answer (task_open_answer `look`), never inside it
+            if kept is not None and _open_old(int(tid)): out['look'] = int(tid)
         except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
     # ...and with none warm, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
     resp = _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})

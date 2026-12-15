@@ -2,6 +2,41 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.8 - 2026-12-14
+
+- A close with nothing sent on it is read by the memory's reflection, as a Not for me is
+- One knowledge base, many sources: his connected document connections, what he adds, and the Hub
+- The demo lets a file be put into its knowledge base; the add says one document, not 1 documents
+- kb_add's generated tool takes `data`: its docstring named it only after an "or"
+- The help pages say what the Knowledge base reads now: connected document connections, what is added, and the Hub in its search
+- The Knowledge base card's report: what was built, folded, left, and how to try it on the demo
+- An agent's knowledge search finds the unconnected sources without counting every indexed document
+- The Knowledge base card picks its vector store and its embedder: built in, LanceDB installed here, Qdrant, Pinecone or Azure AI Search; an AI card of his embeds
+- The Knowledge base card draws Search by meaning: the vector store and the embedder he picks, LanceDB's install, what is sent where
+- kb-providers design: the research on local and hosted vector stores and embedders, what was built, what is left, how to try it
+- The Knowledge base card says what it does with his documents now, names the store he picked, and shows a refused save of it
+- The Knowledge base card's store may be Elasticsearch or Weaviate too - Elastic Cloud or Weaviate Cloud, or his own
+- The Bedrock card embeds the knowledge base with Titan Text Embeddings, on InvokeModel with its API key
+- A hosted store that fails a search is not asked again for two minutes, and only his pick is ever sent to - pinned
+- A reindex says what it sent to the card's vector store and deleted there - on the card's button and in the kb_reindex report
+- kb-providers design: why Chroma was not added as the local store - its install measured heavier than LanceDB's
+- Cards to the pixel: no blank band under a reply's Send, one line a name, one top line
+- Card pixels: before and after every kind, at 1400 and 1000, light and dark
+- Card pixels: the two-email pair shot whole
+- The message box stays on screen under a waiting question, whatever the window's height
+- Whether workbooks can be previewed is asked once, not per file of every task read
+- A move writes nothing to the task it lands on, and sends no open the page holds
+- Mark done reads only the ideas still open, and the Assistant's chat once
+- The start reads the tasks under Next's into their read model, before he presses
+- A question card has no box of its own: his own words are his line in the chat's box
+- The open's name: a failed start's queue row is part of it, a waiting one is live
+- What no write names is looked at behind the move, by a read the page asks for
+- Work under way names only what it is doing; with nothing to name, a shimmer bar
+- A session that ended is part of the open's name; tests that pinned a press's line
+- Put back the locked chat-overlay test and the Workingâ€¦ under a new task's sent line
+- A new task's sent line shows the shimmer bar, not Workingâ€¦ - the locked overlay test changed with the owner's written OK
+- Saved permissions across tasks, folder access in Settings, a denser card, a security backlog and the README film
+
 ## 0.5.0.7 - 2026-12-14
 
 - Pin approval to the answer target and preserve uncertainty across stale retries

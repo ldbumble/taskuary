@@ -161,3 +161,33 @@ def test_mark_done_reads_only_the_ideas_still_open_and_the_chat_once(world):
     assert asked and None not in asked, f'the close read every idea, of any status: {asked}'
     dock = general.dock_task(s, 'owner')[0]['TaskId']
     assert chats.count(dock) <= 2, f'the close read the Assistant\'s chat {chats.count(dock)} times'
+
+
+# THE WALK'S END PAGE (the owner's live app, 2026-12-15): Back from "Good morning" stood a blank canvas for 15.7 s, Walk me through greyed over it.
+# The end's walk word names both rows, so the page draws each at its press: `above` is what Back from the end brings, `top` what the start does
+def test_the_end_page_names_the_rows_back_and_walk_me_through_bring(world):
+    s, src = world
+    w = Walk(s, src)
+    w.do('start'); end = w.do('next-to-end')
+    word = end['walk']
+    assert word['ended'] and not word['on'] and word['above'] and word['top'], word
+    back = _walk('back', from_key=None, press='end-b1')
+    assert back['item']['key'] == word['above'], 'Back from the end brought another row than the end page named'
+    assert back['walk']['top'] == word['top']
+    assert _walk('start', press='end-s1')['item']['key'] == word['top'], 'Walk me through brought another row than the end page named'
+
+
+def test_a_move_onto_a_task_the_page_holds_builds_no_open_even_where_none_is_kept(world):
+    """A long chat's open is built in the press wherever the server keeps none of it (a restart, a write since let it go): Back from the end page
+    onto such a task was 1.2 s. The page holds it by name - the name alone answers."""
+    from taskuary import server
+    s, src = world
+    w = Walk(s, src)
+    first = w.do('start')['item']
+    out = _walk('next', from_key=first['key'], press='kept-1')
+    tid, name = out['item']['tid'], out['open']['name']
+    _walk('back', from_key=out['item']['key'], press='kept-2')
+    server._opens()[0].clear()
+    with mock.patch.object(server, '_open_read', wraps=server._open_read) as read:
+        again = _walk('next', from_key=first['key'], press='kept-3', have={str(tid): name})
+    assert again['open'] == {'name': name, 'same': True} and not read.call_count, 'the open was built for a page that holds it'

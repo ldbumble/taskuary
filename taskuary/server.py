@@ -7823,12 +7823,14 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     if str(tid := (out.get('item') or {}).get('tid') or '').isdigit():
         assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
         try:
-            got, kept = _open_kept(int(tid), name := _open_name(int(tid)))
-            if kept is not None and name and (body.have or {}).get(str(tid)) == name: out['open'] = {'name': name, 'same': True}
-            elif kept is not None: opened = kept
-            else: out['open'] = got
+            # ...where the page holds it, the name alone answers: its open is never built for it (a long chat's was 1.2 s of a Back's press)
+            if (name := _open_name(int(tid))) and (body.have or {}).get(str(tid)) == name: out['open'], old = {'name': name, 'same': True}, True
+            else:
+                got, opened = _open_kept(int(tid), name)
+                if opened is None: out['open'] = got
+                old = opened is not None
             # ...and a read gone old is said so: the page asks for the look behind this answer (task_open_answer `look`), never inside it
-            if kept is not None and _open_old(int(tid)): out['look'] = int(tid)
+            if old and _open_old(int(tid)): out['look'] = int(tid)
         except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
     # ...and with none warm, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
     resp = _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})

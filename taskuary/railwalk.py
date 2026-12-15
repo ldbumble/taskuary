@@ -359,7 +359,9 @@ def _walk(store, st: dict, rows: list) -> dict:
     # `reads`: Next on the row on screen reads it and it leaves the rail (rule 4, its kind as it was put up) - so the page takes it off at
     # the press, not when the answer lands: a slow answer held a read FYI batch in its heading's count, an idea passed on the rail (2026-11-01)
     return {'on': st.get('on'), 'members': st.get('members') or [], 'ended': bool(st.get('ended')), 'reads': st.get('kind') == 'reads',
-            'above': (as_key(store, ln, n, down=False) if n is not None else None), 'below': as_key(store, ln, b) if b is not None else None}
+            'above': (as_key(store, ln, n, down=False) if n is not None else None), 'below': as_key(store, ln, b) if b is not None else None,
+            # ...`top`: the row Walk me through puts up (start: row 0, wherever the walk stands) - drawn at its press, from the end page too
+            'top': as_key(store, ln, 0) if ln else None}
 
 
 def as_key(store, ln, n, down=True) -> str:

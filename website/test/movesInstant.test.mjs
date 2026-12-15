@@ -20,10 +20,9 @@ test("Done and Next draw the next task with 0 awaited requests: the row is the r
     assert.deepEqual([onIt, rail.find((r) => r.key === below)?.tid], [true, 3], how);
   }
   assert.equal(pressOnto(walk, rail, { how: "back", fromKey: "task:2", card: rail[1] }).below, "task:1", "Back, the row above");
-  // ...and Walk me through: no walk on, the row Next would bring is the top of the line - what the start puts up (railwalk._walk)
-  assert.equal(pressOnto({ on: null, ended: false, below: "task:1" }, rail, { how: "start" }).below, "task:1", "the walk's start, its first row");
-  assert.equal(pressOnto({ on: null, ended: true, below: "task:3" }, rail, { how: "start" }).below, null, "a walk that ended: the server says where");
-  assert.equal(pressOnto(walk, rail, { how: "start" }).below, null, "a walk on: the start is the server's to say");
+  // ...and Walk me through: the top of the line, wherever the walk stands - what the start puts up (railwalk._walk `top`)
+  for (const w of [{ on: null, ended: false, below: "task:1", top: "task:1" }, { ...walk, top: "task:1" }])
+    assert.equal(pressOnto(w, rail, { how: "start" }).below, "task:1", "the walk's start, its first row");
   // ...and on the page nothing is awaited between the press and that row on the table: not in Mark done (TaskPage finish), not in the move
   const finish = between(src("TaskPage.jsx"), "const finish = async (status, note) => {", "try { await (onFinish");
   assert.doesNotMatch(finish, /\bawait\b|setTimeout/, "Mark done asks at the press - no beat before it");
@@ -33,6 +32,17 @@ test("Done and Next draw the next task with 0 awaited requests: the row is the r
   assert.ok(drawn.length > 0); assert.doesNotMatch(drawn.slice(drawn.indexOf("const drawn0")), /\bawait\b/, "the row is on the table before the move is asked");
   for (const f of ["TaskPage.jsx", "RemindMe.jsx", "CanvasItem.jsx", "AssistantView.jsx", "pressResult.js"]) assert.doesNotMatch(src(f), /pressBeat|PRESS_BEAT|useBeat/, `${f}: the beat is gone`);
   assert.doesNotMatch(src("pressResult.js"), /setTimeout/);
+});
+
+// THE WALK'S END PAGE (the owner's live app, 2026-12-15): Back from "Good morning" stood a blank canvas for 15.7 s and Walk me through greyed over
+// it - nothing on the table, so neither press drew a row, and the page waited on the answer and everything behind it. Each draws at its press
+test("Back and Walk me through from the walk's end page draw their row at the press, from the walk word the end page holds", () => {
+  const end = { on: null, ended: true, members: [], above: "task:3", below: null, top: "task:1" };
+  assert.equal(pressOnto(end, rail, { how: "back", fromKey: null, card: null }).below, "task:3", "Back: the last row of the walk");
+  assert.equal(pressOnto(end, rail, { how: "start", card: null }).below, "task:1", "Walk me through: the top");
+  // ...and nowhere else does Back draw what the walk does not stand on: a row on the table the walk is not on waits for its answer
+  assert.equal(pressOnto({ ...end, ended: false }, rail, { how: "back", fromKey: null }).below, null);
+  assert.equal(pressOnto(end, rail, { how: "back", fromKey: "task:9", card: { key: "task:9" } }).below, null);
 });
 
 test("a press made while a walk move is out is queued and sent after it, never refused - Done then Next, in the order pressed", async () => {

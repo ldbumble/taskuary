@@ -22,7 +22,7 @@ test("withWalk: only a whole walk word (one naming `below`) is taken, onto the s
 const ROWS = ["A", "B", "C", "D"];
 const server = () => {
   let on = null; const seen = new Map(), moves = [];
-  const word = () => { const i = ROWS.indexOf(on); return { on, members: [], above: ROWS[i - 1] || null, below: ROWS[i + 1] || null }; };
+  const word = () => { const i = ROWS.indexOf(on); return { on, members: [], above: ROWS[i - 1] || null, below: ROWS[i + 1] || null, top: ROWS[0] }; };
   return { moves, rail: () => ({ items: ROWS.map((key) => ({ key })), walk: word() }),
     post(route, { from_key, press }) {
       if (seen.has(press)) return seen.get(press);              // one press, one answer (railwalk._remember)

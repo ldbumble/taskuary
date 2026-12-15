@@ -4,6 +4,8 @@ never on their own). Each class of press, on the cold rail's home (600 tasks, 3,
 (the owner, 2026-12-11: "Test the code not the speed"): what a press reads that it never needed (every held task, the whole rail), and what it
 waits on that is another writer's. The stopwatch behind these is tests/processing/measure_press_latency.py; the table, docs/plans/button-latency.md.
 Invented people only."""
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -219,3 +221,66 @@ def test_a_chip_on_a_row_the_rail_knows_never_looks_it_up_while_an_agent_writes(
     r = c.post(f"/api/operations/{p['id']}/execute", headers=OWNER, json={'version': p['version']})
     assert r.status_code == 200 and r.json()['status'] == 'done', r.text
     assert not looked, f'the chip looked rows up again: {looked}'
+
+
+def _long_chat(s, turns=60, steps=20, files=100):
+    "A task of ~1,300 chat rows and a folder of files, every turn over - an agent's long week on one job."
+    from taskuary import chatlog, outputs, turnend
+    tid = s.create_task({'Title': 'Weekly drafts', 'Kind': 'general', 'Status': 'open', 'Source': 'manual', 'OriginBase': 'owner'}, 'owner')
+    for t in range(turns):
+        chatlog.put(s, tid, 'line', f'l:{t}', {'text': f'next round {t}', 'at': time.time() - 10_000 + t})
+        for k in range(steps):
+            chatlog.feed(s, tid, f'run{t}', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': f'c{k}', 'title': f'read notes {k}', 'kind': 'read',
+                                                    'status': 'completed', 'content': [{'type': 'content', 'content': {'type': 'text', 'text': 'x' * 400}}]})
+        chatlog.feed(s, tid, f'run{t}', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': f'm{t}', 'content': {'type': 'text', 'text': 'Round done.'}})
+        chatlog.flush(s, tid)
+        with s.lock:
+            for r in s.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND State NOT IN ('done','stopped','failed')", (tid,)).fetchall():
+                turnend.close_row_(s, dict(r), 'done')
+            s.cx.commit()
+    (d := outputs.folder(tid)).mkdir(parents=True, exist_ok=True)
+    for k in range(files): (d / f'draft-{k}.md').write_text('draft ' * 50)
+    return tid
+
+
+def test_a_streamed_step_reads_none_of_what_its_chat_stands_on_again(restarted, monkeypatch):
+    """A STEP IS ITS CHAT'S ROW, NOT ITS TASK'S STATE (his live app, 2026-12-15: an agent streaming on a 1,300-row task - the task's read 1.9 s, its
+    conversation 3.1 s, a walk move 3.3 s; 50-200 ms quiet). Each step the agent streamed moved its chat's one name, and every read named by it
+    was made again whole: the task's read (~50 statements), its agent's state (its files walked, its cards, its history). A step moves the chat's
+    Steps (store.CHAT_INPUTS), the rows drawn from it are served anew, and what the chat stands on beside them is read once a name (chatlog.stood).
+    The page reads while the agent streams - the task, its conversation, its open, Next and Back - and none of it is made again."""
+    from taskuary import chatlog
+    s, tids = restarted
+    tid = _long_chat(s)
+    assert s._one('SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=?', (tid,))['n'] > 1_200
+    c.post('/api/walk/start', headers=OWNER, json={'light': True, 'fyi': 50}).raise_for_status()
+    rev = {}
+    def conv():
+        r = c.get(f'/api/tasks/{tid}/conversation', headers=OWNER, params={'rev': rev.get('c', '')}); rev['c'] = r.json()['rev']; return r
+    at = lambda: c.get('/api/funnel/pile?fyi=50', headers=OWNER).json().get('walk', {}).get('on') or ''
+    reads = {'task': lambda: c.get(f'/api/tasks/{tid}', headers=OWNER), 'conversation': conv,
+             'open': lambda: c.get(f'/api/tasks/{tid}/open?ahead=1', headers=OWNER),
+             'next': lambda: c.post('/api/walk/next', headers=OWNER, json={'light': True, 'fyi': 50, 'from_key': at()}),
+             'back': lambda: c.post('/api/walk/back', headers=OWNER, json={'light': True, 'fyi': 50, 'from_key': at()})}
+    for go in reads.values(): go().raise_for_status()                    # ...the page has read them all once
+    made, real = [], server._assistant_payload
+    monkeypatch.setattr(server, '_assistant_payload', lambda t, *a, **k: (made.append(t), real(t, *a, **k))[1])
+    ran = {k: 0 for k in reads}
+    for n in range(5):
+        chatlog.feed(s, tid, 'live', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': f'go{n}', 'title': f'draft {n}', 'kind': 'edit', 'status': 'in_progress'})
+        chatlog.feed(s, tid, 'live', 'acp', {'sessionUpdate': 'tool_call_update', 'toolCallId': f'go{n}', 'status': 'completed'})
+        for k, go in reads.items():
+            if k == 'task': ran[k] = max(ran[k], _count(s, monkeypatch, lambda: go().raise_for_status()))
+            else: go().raise_for_status()
+    assert not [t for t in made if t == tid], f'the agent\'s state was made again {made.count(tid)} times for five streamed steps'
+    assert ran['task'] < 15, f'the task\'s read ran {ran["task"]} statements after a streamed step'
+
+
+def _count(s, monkeypatch, go) -> int:
+    from tests.processing.test_cold_rail_after_restart import _traced
+    reads = _traced(s, monkeypatch)
+    try: go()
+    finally:
+        for cx in (s.cx, s._rail_cx, *s._readers):
+            if cx is not None: cx.set_trace_callback(None)
+    return len(reads)

@@ -364,8 +364,8 @@ def _item(r: dict) -> dict:
 
 
 def rev(store, tid: int) -> int:
-    with store.lock: r = store.cx.execute('SELECT Rev FROM chatlog_task WHERE TaskId=?', (int(tid),)).fetchone()
-    return r['Rev'] if r else 0
+    with store.lock: r = store.cx.execute('SELECT Rev+Steps AS n FROM chatlog_task WHERE TaskId=?', (int(tid),)).fetchone()
+    return r['n'] if r else 0
 
 
 # THE ORDER OF EVERYTHING SERVED OF A TASK (design gap 2: the page kept ten copies of one task and picked among them by when each was ASKED,
@@ -401,7 +401,18 @@ def stamp(store, tid: int, level: str = '') -> str | None:
     """THE NAME OF WHAT TASK `tid`'S CHAT DRAWS NOW, in one statement - None where there is no such task. Its log's and its inputs' Rev (every
     write to what serve reads moves it, from any process: store.CHAT_INPUTS), who is trusted (change_gen), the level asked, and what its live
     session is doing this moment (_moment). A page that holds this name holds the chat: its poll is answered "same" with nothing else read."""
-    r = store._one("SELECT (SELECT 1 FROM task WHERE TaskId=?) AS t, (SELECT Rev FROM chatlog_task WHERE TaskId=?) AS r, "
+    return _named(store, tid, 'Rev+Steps', level)
+
+
+def stood(store, tid: int) -> str | None:
+    """THE NAME OF WHAT TASK `tid`'S CHAT STANDS ON BESIDE ITS ROWS (the agent's state, the task's own read): its stamp but for the steps of
+    the turn at work (store.CHAT_INPUTS: they move its Steps, not its Rev) - a streamed step names none of it again (his live app, 2026-12-15:
+    a 1,300-row task's state and read were made again at every step its agent streamed, 2-3 s a read under load)."""
+    return _named(store, tid, 'Rev')
+
+
+def _named(store, tid: int, rev: str, level: str = '') -> str | None:
+    r = store._one(f"SELECT (SELECT 1 FROM task WHERE TaskId=?) AS t, (SELECT {rev} FROM chatlog_task WHERE TaskId=?) AS r, "
                    "(SELECT Gen FROM change_gen WHERE Tbl='trust') AS g", (int(tid), int(tid)))
     return f"{int(tid)}.{r['r'] or 0}.{r['g'] or 0}.{level or ''}.{_moment(int(tid))}" if r and r['t'] else None
 
@@ -2112,7 +2123,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # ...named BEFORE it is read: a write between the two leaves the page a name older than what it holds, and its next poll reads again
     name = stamp(store, tid, level or '')
     # ...and its place in the order of answers (nth): the log's Rev read with its rows, in their one view - never a Rev older than what it draws
-    also = lambda: (_waits_from(store, tid), (store._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (tid,)) or {'Rev': 0})['Rev'] or 0)
+    also = lambda: (_waits_from(store, tid), (store._one('SELECT Rev+Steps AS n FROM chatlog_task WHERE TaskId=?', (tid,)) or {'n': 0})['n'] or 0)
     got = read(store, tid, level, ending, also=also, catch=False, name=name); w, at = got.pop('also')      # ...one view of the hand-over
     # ...the same rule on what this read holds (its answer may be filed between the check above and the read): the newest thing a finished
     # turn with nothing heard under it and no line of his waiting - nothing works, no dots under a finished answer

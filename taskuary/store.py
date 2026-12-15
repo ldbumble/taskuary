@@ -845,7 +845,7 @@ DROP INDEX IF EXISTS one_live_card;
 -- ...A CARD'S PLACE IS WRITTEN ONCE (one transcript, pass 3): its row never changes its place in the log or the turn it stands in
 CREATE TRIGGER IF NOT EXISTS chatlog_card_stays BEFORE UPDATE OF Id, Parent ON chatlog WHEN OLD.Kind='card' AND (NEW.Id != OLD.Id OR NEW.Parent IS NOT OLD.Parent)
   BEGIN SELECT RAISE(ABORT, 'a card row keeps its place in the chat'); END;
-CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER NOT NULL DEFAULT 0, Migrated TEXT);
+CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER NOT NULL DEFAULT 0, Migrated TEXT, Steps INTEGER NOT NULL DEFAULT 0);
 -- ...and which review each settled card holds (chatlog.keep, with its View): "is this card over" read by its own column, never out of every View
 CREATE TABLE IF NOT EXISTS kept (ReviewId INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Card INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_kept ON kept(TaskId);
@@ -1205,8 +1205,10 @@ TRUST_INPUTS = (
 # WHAT A TASK'S CHAT IS READ FROM (chatlog.serve): (table, the task a row belongs to, which rows). A write to any of them, from any process,
 # moves that task's chatlog_task.Rev - the name its chat poll answers "unchanged" by in one statement (chatlog.stamp). A table read by the chat
 # and missing here serves a stale chat to a page that holds it
+# ...but a STEP of the turn at work moves its Steps instead (a fourth field: which rows are steps): its chat moves by both (chatlog.stamp), and
+# what the chat stands on beside its rows - the agent's state, the task's own read - by Rev alone (chatlog.stood), so a streamed step reads none of it again
 CHAT_INPUTS = (
-    ('chatlog', '{r}.TaskId', ''), ('comment', '{r}.TaskId', ''), ('review', '{r}.TaskId', ''), ('message', '{r}.TaskId', ''),
+    ('chatlog', '{r}.TaskId', '', "{r}.Kind='step'"), ('comment', '{r}.TaskId', ''), ('review', '{r}.TaskId', ''), ('message', '{r}.TaskId', ''),
     ('route', '{r}.TaskId', ''), ('kept', '{r}.TaskId', ''), ('task', '{r}.TaskId', ''),
     ('worker_event', '{r}.TaskId', ''), ('origin_hold', '{r}.TaskId', ''), ('audit', '{r}.EntityId', "{r}.EntityType='task'"),
     ('task_file', '{r}.TaskId', ''),
@@ -1973,6 +1975,8 @@ class SQLiteStore:
             # ...a row from before `Tbl` names no table, and is read as one the census reads (processing_rail.census_moved)
             if 'Tbl' not in {r[1] for r in self.cx.execute('PRAGMA table_info(processing_dirty_row)')}:
                 self.cx.execute('ALTER TABLE processing_dirty_row ADD COLUMN Tbl TEXT')
+            if 'Steps' not in {r[1] for r in self.cx.execute('PRAGMA table_info(chatlog_task)')}:
+                self.cx.execute('ALTER TABLE chatlog_task ADD COLUMN Steps INTEGER NOT NULL DEFAULT 0')
             processing_rail.install(self.cx, CHAT_INPUTS)
             # what the census reads, apart from what readers need to see (processing_membership.CENSUS_INPUTS);
             # -1 never equals a generation, so a database new to these columns runs its next census in full

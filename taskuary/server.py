@@ -2674,6 +2674,33 @@ def _cut_messages(d: dict, keep: set) -> None:
     d['messagesCut'] = sum(1 for m in d['messages'] if m.get('stub'))
 
 def _task_detail(task_id: int, rev: str = '', whole: bool = False):
+    "The task's read (_task_read), kept by what it stands on (_stood): a step its agent streams reads none of it again."
+    return _revisioned(_task_read(task_id, True) if whole else _stood('task', task_id, lambda: _task_read(task_id)), rev)
+
+# WHAT A TASK'S CHAT STANDS ON BESIDE ITS ROWS IS READ ONCE A NAME (_stood_name): the task's read and its agent's state were made again at every
+# step an agent streamed - on a 1,300-row task, 2-3 s a read while it worked (his live app, 2026-12-15). What no table holds (a file on disk, a
+# setting, a session's screen) is read again after CHAT_KEPT s.
+_STOOD_LOCK = threading.Lock()
+def _stood_name(task_id: int) -> str | None:
+    """Its log but for the steps of the turn at work, who is trusted and its session's moment (chatlog.stood), every other write of its own -
+    a run, a start queued, a file filed (processing_dirty_row: never a step) - the connection cards, and its sessions that ended."""
+    from . import chatlog
+    if (n := chatlog.stood(store, task_id)) is None: return None
+    r = store._one("SELECT (SELECT Gen FROM change_gen WHERE Tbl='connector') AS g, "
+                   "(SELECT Id FROM processing_dirty_row WHERE Kind='task' AND LocalId=? ORDER BY Id DESC LIMIT 1) AS d", (str(int(task_id)),)) or {}
+    return f"{n}{r.get('g') or 0}.{r.get('d') or 0}.{','.join(str(k) for k, x in list(hub_term.SESSIONS.items()) if x.task_id == task_id)}"
+
+def _stood(what: str, task_id: int, make):
+    name, kept = _stood_name(task_id), store.__dict__.setdefault('_stood', collections.OrderedDict())
+    if name and (k := kept.get((what, task_id))) and k[0] == name and time.monotonic() - k[1] < CHAT_KEPT: return k[2]
+    got = make()                       # ...named before it is read: a write meanwhile is a newer name, never a read kept under the old one
+    if name:
+        with _STOOD_LOCK:
+            kept.pop((what, task_id), None); kept[(what, task_id)] = (name, time.monotonic(), got)
+            while len(kept) > 64: kept.popitem(last=False)
+    return got
+
+def _task_read(task_id: int, whole: bool = False):
     # ...A CARD THAT IS OVER IS SENT AS ITS CHAT KEEPS IT (card.kept_rows: the owner, 2026-12-02, "the chat is a straight transcript; past cards
     # mean nothing"): its review as it settled, with its view - never read again. Only the reviews of cards still open are read (`live`)
     d = store.task_detail(task_id, live=True)
@@ -2841,7 +2868,7 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
             # stays here: the page needs to know a conversation is waiting, not how to address it.
             'resumable': {'sid': rs['Sid'], 'agent': rs['Agent'], 'cwd': rs['Cwd'], 'at': rs['CreatedAt']} if rs else None,
             # ...and a coding task running on an AI card is a chat, as a general task's is (general.on_card)
-            'onCard': _gen_on_card(task_id)}, rev)
+            'onCard': _gen_on_card(task_id)})
 
 
 def _task_status(task_id: int, d: dict):
@@ -3072,10 +3099,11 @@ def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
     if rev and (kept := names.get((task_id, level))) and kept[:2] == (name, rev) and time.monotonic() - kept[2] < CHAT_KEPT: return {'rev': rev, 'same': True}
     with once():
         # ...a poll's name checked first; a first read waits for the pass the writes before it queued (chatlog.serve), then reads the state
-        chat = rev and _revisioned(_assistant_payload(task_id))
+        state = lambda: _stood('chat', task_id, lambda: _revisioned(_assistant_payload(task_id)))
+        chat = rev and state()
         if chat and rev == f"{name}~{chat['rev']}": return {'rev': rev, 'same': True}
         got = chatlog.serve(store, task_id, level or None, rev.split('~')[0])
-        chat = chat or _revisioned(_assistant_payload(task_id))
+        chat = chat or state()
         if got['rev'] == name: names[(task_id, level)] = (name, f"{name}~{chat['rev']}", time.monotonic())
         got = {**got, 'chat': chat, 'rev': f"{got['rev']}~{chat['rev']}"}
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())

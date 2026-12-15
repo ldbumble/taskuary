@@ -100,7 +100,7 @@ def triggers(chat_inputs):
     (kind, id) pairs the rail re-projects (DIRTY_ROWS) and the task whose chat it moves (store.CHAT_INPUTS) - written by the row's one trigger.
     Every generation a write moves is the writer's to mark once a transaction (store._Writer._flush), and a setting's marks too: each trigger
     on a table cost a statement a row, whether it fired or not."""
-    chat = {t: (of, only) for t, of, only in chat_inputs if t != 'setting'}
+    chat = {t: (of, only, *steps) for t, of, only, *steps in chat_inputs if t != 'setting'}
     out = []
     for table in [*DIRTY_ROWS, *(t for t in chat if t not in DIRTY_ROWS)]:
         for action, rows in (('INSERT', ('NEW',)), ('UPDATE', ('NEW', 'OLD')), ('DELETE', ('OLD',))):
@@ -113,9 +113,13 @@ def triggers(chat_inputs):
                 body.append(f"INSERT INTO processing_dirty_row(Kind, LocalId, Tbl) SELECT k, i, '{table}' FROM ({part}){' WHERE ' + cond if cond else ''};")
                 conds.append(cond)
             if table in chat:
-                of, only = chat[table]
-                ids = ' UNION '.join(f"SELECT {of.format(r=r)} AS x{' WHERE ' + only.format(r=r) if only else ''}" for r in rows)
-                body.append(f'INSERT INTO chatlog_task (TaskId, Rev) SELECT x, 1 FROM ({ids}) WHERE x IS NOT NULL ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+1;')
+                of, only, *steps = chat[table]
+                # ...a row that is a step of the turn at work moves the chat's Steps, any other its Rev (store.CHAT_INPUTS)
+                ids = ' UNION '.join(f"SELECT {of.format(r=r)} AS x{f', ({steps[0].format(r=r)}) AS s' if steps else ''}"
+                                     f"{' WHERE ' + only.format(r=r) if only else ''}" for r in rows)
+                body.append(f'INSERT INTO chatlog_task (TaskId, Rev, Steps) SELECT x, 1-s, s FROM ({ids}) WHERE x IS NOT NULL '
+                            'ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+excluded.Rev, Steps=Steps+excluded.Steps;' if steps else
+                            f'INSERT INTO chatlog_task (TaskId, Rev) SELECT x, 1 FROM ({ids}) WHERE x IS NOT NULL ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+1;')
                 conds.append(' OR '.join(only.format(r=r) for r in rows) if only else '')
             when = f" WHEN {' OR '.join(f'({c})' for c in conds)}" if all(conds) else ''
             out.append(f"CREATE TRIGGER IF NOT EXISTS row_marks_{table}_{action.lower()} AFTER {action} ON {table}{when} BEGIN\n" + '\n'.join(body) + '\nEND')

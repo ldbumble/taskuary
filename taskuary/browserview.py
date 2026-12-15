@@ -1207,6 +1207,13 @@ def _hat(store, sid: str) -> str:
     tid = getattr(hub_term.get(sid), 'task_id', None)
     return workstreams.of_task(store, int(tid)) if tid and store is not None else ''
 
+def _restorable_cookie(cookie: dict, now: float) -> bool:
+    """A session cookie lives with its browser. Older state files sometimes lack expiry metadata."""
+    if not isinstance(cookie, dict) or cookie.get('session'): return False
+    expiry = cookie.get('expires')
+    return expiry is None or (isinstance(expiry, (int, float)) and expiry > now)
+
+
 def seed(sid: str, store=None) -> int:
     "Seed `sid`'s restore state from the kept states and the live browsers of other sessions of its profile, once. How many cookies it starts with."
     from . import workstreams
@@ -1219,12 +1226,27 @@ def seed(sid: str, store=None) -> int:
         (d / PROFILES).write_text(json.dumps({**kept, session_name(sid): mine}), encoding='utf-8')
     ours = lambda ws: not walled or (ws is not None and ws in ('', mine))
     own = _own_state(sid)
-    if own.exists(): return 0
+    # Restoring every closed browser's transient sign-in cookies mixes unrelated login attempts.
+    # A surviving Chrome still owns its session, as do the live browsers read below.
+    now = time.time()
+    if own.exists():
+        if chrome_up(sid): return 0
+        with _KEEP_LOCK:
+            saved = json.loads(own.read_text(encoding='utf-8'))
+            cookies = saved.get('cookies') or []
+            kept_cookies = [c for c in cookies if _restorable_cookie(c, now)]
+            if len(kept_cookies) != len(cookies):
+                saved['cookies'] = kept_cookies
+                tmp = own.with_suffix('.json.tmp')
+                tmp.write_text(json.dumps(saved), encoding='utf-8')
+                os.replace(tmp, own)
+        return 0
     jar = {}
     key = lambda c: (c.get('name'), c.get('domain'), c.get('path'))
     for p in sorted(_kept_state(), key=lambda p: p.stat().st_mtime):          # the newest kept wins
         if not ours(kept.get(p.stem[len(RESTORE_KEY) + 1:])): continue
-        try: jar.update({key(c): c for c in (json.loads(p.read_text(encoding='utf-8')) or {}).get('cookies') or []})
+        try: jar.update({key(c): c for c in (json.loads(p.read_text(encoding='utf-8')) or {}).get('cookies') or []
+                         if _restorable_cookie(c, now)})
         except (OSError, ValueError, AttributeError): continue
     for other in [x for x in _listed() if x != str(sid)]:
         if ours(_hat(store, other)) and state(other, fresh=True).get('open'): jar.update({key(c): c for c in _live_cookies(other)})

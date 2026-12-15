@@ -153,7 +153,7 @@ def _warm_reads():
         _walk_settled(); p = _pile_payload(force=True) or {}
         b = str((p.get('walk') or {}).get('below') or '')
         b = b[5:].split(',')[0] if b.startswith('fyis:') else b          # ...a batch of FYIs by its first row, as the page marks it (nextMarkerKey)
-        if tid := next((i.get('tid') for i in p.get('items') or [] if b and i.get('key') == b), None): _open_read(tid)
+        if tid := next((i.get('tid') for i in p.get('items') or [] if b and i.get('key') == b), None): _open_kept(tid)
     rail = threading.Thread(target=read, args=('rail', rail_then_next), daemon=True, name='warm-rail')
     rail.start()
     # ...and npm's global list, the CLI cards' connector line (the real-data walk, 2026-12-08: Connections' AI CLIs came 19 s after the page,
@@ -3052,6 +3052,12 @@ def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
+def task_open_answer(task_id: int, ahead: bool = False):
+    "The open as the page asks it (task_open), in the bytes its read model keeps (_open_kept): never encoded again, nor on the event loop."
+    out, body = _open_kept(task_id)
+    if not ahead: assistant_seen(task_id)
+    return Response(body, media_type='application/json') if body is not None else _encoded(out)
+
 def task_open(task_id: int, ahead: bool = False):
     """OPENING A TASK IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else"): its
     header facts (task_detail), its transcript as the log keeps it with the one card that waits (chatlog.serve) and its agent's state, in one
@@ -3061,16 +3067,81 @@ def task_open(task_id: int, ahead: bool = False):
     no need to reload or check the task"): the log's catch-up (chatlog.catch_up - the turn's CLI log, mail that came in at rest, the cards) and
     what a task's words make it (origin.judge) are the pass every write queues (advance_soon); what it writes reaches the page as every write
     does (task-changed)."""
-    out = _open_read(task_id)
+    out, body = _open_kept(task_id)
+    if out is None: out = json.loads(body)
     if ahead: return out        # ...a row nobody has opened - the rail's own read, the pointer over it (taskDetail): the same answer, and no touch
     assistant_seen(task_id)
     return out
 
 def _open_read(task_id: int) -> dict:
-    "The open's one read, and nothing it touches: the page's (task_open) and the start's, made before the page asks for it (_warm_reads)."
+    "The open's one read, and nothing it touches: what its read model keeps (_open_kept)."
     from .readonce import once
     with store.held_settings(), once():
         return {'task': _task_detail(task_id), 'conversation': _chat_read(task_id)}
+
+# THE OPEN'S READ MODEL: A TASK AT REST IS READ ONCE, AND ANSWERED FROM THAT READ UNTIL A WRITE MOVES IT (the owner, 2026-12-14: "Instant is
+# the goal for every freaking button. Get this right once and for all"). A task's open was built from nothing at every ask - its mail, its
+# transcript, every card's view, every file of every turn: 0.15-0.5 s for a task of a hundred turns, 1.6 MB encoded each time - by the rail's
+# read ahead, by the pointer over its row, by the press, and again inside the answer of every Next and Back that landed on it. Nothing had
+# been written to it between any two of them.
+# What an open answers has a NAME (_open_name), kept exact by the writes themselves: its chat's stamp (chatlog.stamp - the Rev every write to
+# the task's own rows moves by trigger, in any process: store.CHAT_INPUTS; who is trusted and every setting a card reads: change_gen 'trust')
+# and the connection cards' count (change_gen 'connector': what a card's Send reads). While the name stands the read stands, and is answered
+# in the bytes it was encoded to. A task with anything live on it - a session, a start in flight, a routine at work - has no name: it is read
+# afresh every time, as before. A page that holds the read by that name is told so in one word (_walk_answer `have`) and nothing is sent.
+# What no write names (a file in its folder, a CLI installed, an AI card looked at) is read again BEHIND the answer once the read is OPEN_LOOK
+# s old: where it differs the read is dropped, its name never given again, and the page told as it is of any write (task-changed).
+OPENS_BYTES, OPEN_LOOK = 64 << 20, 15.
+_OPENS_LOCK, _OPEN_LOOKS = threading.Lock(), set()
+def _opens() -> tuple:
+    "This store's kept opens and their names' salts: ({task id: (name, when read, its chat's `n`, bytes)}, {task id: looks that found it changed})."
+    return store.__dict__.setdefault('_opens', (collections.OrderedDict(), {}))
+
+def _open_name(task_id: int) -> str | None:
+    "The name of what task `task_id`'s open answers now, in two statements - '' while anything of it is live, None for no such task."
+    from . import chatlog
+    if (n := chatlog.stamp(store, task_id)) is None: return None
+    if not n.endswith('.') or turnend.starting(store, task_id): return ''          # ...its session's moment (chatlog._moment), a start behind it
+    g = store._one("SELECT Gen FROM change_gen WHERE Tbl='connector'")
+    return f"{n}{(g or {}).get('Gen') or 0}.{_opens()[1].get(task_id, 0)}"
+
+def _open_kept(task_id: int, name=None) -> tuple:
+    """Task `task_id`'s open: (the read, None) where it was read now and is not kept, (None, its bytes) from its read model - what it holds
+    under the task's name as it stands (`name`: already asked), else read now and kept where the name stood through the whole read."""
+    name, kept = _open_name(task_id) if name is None else name, _opens()[0]
+    if name and (k := kept.get(task_id)) and k[0] == name:
+        if time.monotonic() - k[1] > OPEN_LOOK: _open_look(task_id, k)
+        return None, k[3]
+    out = _open_read(task_id)
+    # ...and only a chat whose answer is whole (never a part said against a list the page held): one still catching up is read again
+    if not name or not isinstance(n := (out.get('conversation') or {}).get('n'), list) or name != _open_name(task_id): return out, None
+    k = (name, time.monotonic(), n, _encoded({**out, 'name': name}).body)
+    with _OPENS_LOCK:
+        kept.pop(task_id, None); kept[task_id] = k
+        while len(kept) > 1 and sum(len(x[3]) for x in kept.values()) > OPENS_BYTES: kept.popitem(last=False)
+    return None, k[3]
+
+def _open_look(task_id: int, k: tuple) -> None:
+    "Behind an answer: the kept read `k` made again for what no write names - dropped, and the page told, where it no longer says the same."
+    st, (kept, salt) = store, _opens()
+    def look():
+        try:
+            if store is not st: return
+            with request_reads(): new = _open_read(task_id)
+            same = isinstance(new.get('conversation'), dict) and _encoded({**new, 'conversation': {**new['conversation'], 'n': k[2]}, 'name': k[0]}).body == k[3]
+            with _OPENS_LOCK:
+                if kept.get(task_id) is not k: return
+                if same: kept[task_id] = (k[0], time.monotonic(), *k[2:]); return
+                kept.pop(task_id, None); salt[task_id] = salt.get(task_id, 0) + 1
+            st._poke('task-changed', task_id=int(task_id))
+        except Exception as e:
+            logger.debug(f'the kept open of task {task_id} was not read again: {e}')
+            with _OPENS_LOCK:
+                if kept.get(task_id) is k: kept.pop(task_id, None)
+        finally: _OPEN_LOOKS.discard((id(st), task_id))
+    if (id(st), task_id) in _OPEN_LOOKS: return
+    _OPEN_LOOKS.add((id(st), task_id))
+    threading.Thread(target=look, daemon=True, name='taskuary-open-look').start()
 
 @app.get('/api/tasks/{task_id}/turns/{n}/outputs')
 def turn_outputs(task_id: int, n: int):
@@ -7408,6 +7479,7 @@ class RailWalkBody(BaseModel):
     pressed: str | None = None; since: str | None = None
     light: bool = False                 # the move's answer without the rail: the page reads it behind (NEXT TURNS BLUE AS THE MOVE SAVES)
     away: bool = False                  # a close whose row is no longer the one on the page's table: the act, and no move (railwalk.leave)
+    have: dict[str, str] | None = None  # {task id: the name of the open the page holds of it} - a move onto it sends none (_walk_answer)
     back: bool = False                  # a search pick: an item off the rail comes back onto it, unread (railwalk.open)
 class ConciergeSayBody(BaseModel):
     text: str; key: str | None = None; open_card: str | None = None; images: list[str] = []
@@ -7534,9 +7606,15 @@ def concierge_state():
     if pick.startswith('cli:') and not concierge.model_of(store):
         model = concierge.ASSISTANT_DEFAULT.get(re.split(r'[\\/]', str((chosen or {}).get('label') or pick[4:])).pop().split(' ')[0].lower(), model) or model
     from . import remote_assistant
-    return {'task': task, 'ref': task_ref(task['TaskId']), 'messages': concierge.history(store, task['TaskId']),
+    msgs, cur = concierge.history(store, task['TaskId']), concierge.restore_current(store, task['TaskId'])
+    # ...and the row on the table is the chat's last line where it keeps none of it: a press on the desk writes no line (railwalk._present),
+    # and the page draws the table's card as a line of its chat - a reload stood on a ringed row over an empty table
+    named = lambda c: isinstance(c, dict) and (c.get('key') == cur['key'] or cur['key'] in (c.get('aliases') or ()))
+    if cur and not any(named(m.get('card')) for m in msgs):
+        msgs = [*msgs, {'id': 'table', 'role': 'assistant', 'text': '', 'options': [], 'card': cur | {'chips': concierge.chips_for(store, cur)}, 'at': None}]
+    return {'task': task, 'ref': task_ref(task['TaskId']), 'messages': msgs,
             # the persisted Current, validated against the pile - never the last card of the history (PW-162)
-            'current': concierge.restore_current(store, task['TaskId']),
+            'current': cur,
             'providers': general.brain_options(store, keep=pick), 'pick': pick,
             'provider': (chosen or {}).get('label') or pick, 'model': model,
             # ...and whether this chat chose its own (the composer's picker) or speaks with the Assistant's default, and which that is
@@ -7696,12 +7774,22 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
     # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload): asked beside the move, the open queued in the browser behind the media
     # of the task left (the owner, 2026-12-14: "Takes 10 seconds after clicking next" - 70 requests of pictures, clips and turn files ahead of it)
+    # ...AS ITS READ MODEL KEEPS IT (_open_kept: its bytes, encoded once), AND NOT AT ALL WHERE THE PAGE HOLDS IT (`have`: the name of the open
+    # it holds of the row it drew at the press - the rail's read ahead): `open` then says only that name, `same`. Every Next and Back built the
+    # task's whole open inside the press and sent 1.6 MB of it over the read the page was already drawing (the owner, 2026-12-14: "Instant is
+    # the goal for every freaking button")
+    opened = None
     if str(tid := (out.get('item') or {}).get('tid') or '').isdigit():
         assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
-        try: out['open'] = _open_read(int(tid))
+        try:
+            got, kept = _open_kept(int(tid), name := _open_name(int(tid)))
+            if kept is not None and name and (body.have or {}).get(str(tid)) == name: out['open'] = {'name': name, 'same': True}
+            elif kept is not None: opened = kept
+            else: out['open'] = got
         except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
     # ...and with none warm, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
-    return _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})
+    resp = _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})
+    return resp if opened is None else Response(resp.body[:-1] + b',"open":' + opened + b'}', media_type='application/json')
 
 def _refused(e: ValueError) -> str:
     """A settle the store turned down, in words: the owner's chat showed "processing membership must be reconciled before

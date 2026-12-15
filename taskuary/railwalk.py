@@ -383,7 +383,15 @@ def _dock(store, actor):
 
 
 def _present(store, item, actor, *, picked, record=True, llm=None, rows=None):
+    """The row's words, chips and card (concierge.present_turn). A PRESS ON THE DESK WRITES NO LINE (the owner, 2026-12-14: "Instant is the
+    goal for every freaking button" - of the Assistant's line on a move: "I don't care about the dumb assistant. It's just a way to
+    navigate"): "Next up: TQ-0001." was kept in the Assistant's chat, copied onto the task it named and kept against it once more - three
+    writes a move, a quarter of its time, and the copy on the task moved that task's chat (store.CHAT_INPUTS), so the read the page held of
+    it ahead of the press was let go by the press itself and every Next waited on the task read again. The row on the table is the walk's
+    own state (state), read from there on a reload. A line is kept where the chat IS the screen or his words asked for the move: a phone
+    (it has no card), a turn he typed (concierge._TURN), a model wording it."""
     from . import concierge
+    record = record and (llm is not None or not concierge.routes() or concierge._TURN.get() is not None)
     return concierge.present_turn(store, item, actor=actor, picked=picked, record=record, llm=llm, left=max(0, len(line(rows or [])) - len(item.get('members') or [item.get('key')])))   # how many besides this one
 
 

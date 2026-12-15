@@ -35,7 +35,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 // the static demo's guided journey: nothing outside the demo build ever draws it, so nothing there fetches it
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
-import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, keepOpen, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
+import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldName, heldTask, keepOpen, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
@@ -1504,7 +1504,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...the LIGHT answer (the owner, 2026-11-06: Next turns blue as soon as the move saves): the move and the walk's word, never the rail
     // rebuilt for it - that rail is read behind the answer (landed), and the press after it is free at once
     if (walkRoute) return (await api.post(`/api/walk/${walkRoute}`, { key: body.key || null, from_key: body.from_key || null, press: body.press || null,
-      read: body.read || [], fyi: fyiWant.current, since: rails.current.since(), light: true, ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
+      read: body.read || [], fyi: fyiWant.current, since: rails.current.since(), light: true, ...(body.have ? { have: body.have } : {}), ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
       ...(body.away ? { away: true } : {}), ...(walkRoute === "open" && body.key && body.back ? { back: true } : {}) })).data;
     const stop = new AbortController(); stopRef.current = stop;
     const plain = async () => {
@@ -2117,7 +2117,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (data.exhausted && !only.current?.startsWith("view:")) only.current = null;            // the mail ran out: Next continues with the rest of the pipe
     // a task opened to start its agent or an act (the Board's, a workflow's) carries that start onto the row the server answered with
     const card = data.item ? { ...data.item, ...(extra && extra.tid === data.item.tid ? { autostart: extra.autostart, act: extra.act } : {}) } : null;
-    if (data.open) keepOpen(data.open);          // ...the move's answer IS its task's open read (server _walk_answer `open`): nothing queues behind media
+    // ...the move's answer IS its task's open read (server _walk_answer `open`): nothing queues behind media - or the one word that the read the
+    // page drew its row from is still that open (`same`, by its name: taskDetail heldName); one a write let go of meanwhile is read again
+    if (data.open?.same) { if (data.item?.tid && !heldTask(data.item.tid)) prefetchTask(api, data.item.tid); }
+    else if (data.open) keepOpen(data.open);
     if (card?.tid && Number(data.seen) === Number(card.tid)) touchTask(card.tid);    // ...the move touched its CLI (server _walk_answer): its view posts no touch of its own
     // ...the row a press drew ahead (surface) IS this line when it is the same row - its id kept, so the view in it stays mounted - and
     // comes down when the answer brought another
@@ -2281,7 +2284,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // back"): the one read ahead is drawn (warmTasks), else it is asked now; the move answers the move alone (server _walk_answer)
       if (drew?.tid) touchTask(drew.tid);
       data = await turn({ mode: key ? "next" : how, key: key || (how === "leave" ? fromKey : null), from_key: fromKey, press, ...(left || {}),
-        ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}) });
+        ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}),
+        ...(drew?.tid && heldName(drew.tid) ? { have: { [drew.tid]: heldName(drew.tid) } } : {}) });
       if (epoch !== chatEpoch.current) throw new Error("A new chat started.");
       // Back at the top moves nothing: what is on the table stays - and a row Back drew at its press comes down
       if (how === "back" && !data.item && data.top) { undraw(); if (data.pile) holdPile(data.pile); }

@@ -40,8 +40,9 @@ export const prefetchTask = (api, tid, ahead = false) => {
   // none of them again while this read is the newest word (openRead)
   const all = api.get(`/api/tasks/${id}/open`, ahead ? { params: { ahead: 1 } } : undefined).then(({ data }) => data || {});
   // ...a GOAL's steps with it: they were read only after the view mounted, and "no steps yet" stood over a goal with five (G8)
-  rec.p = all.then(({ task: data, conversation: conv }) => {
+  rec.p = all.then(({ task: data, conversation: conv, name }) => {
     if (!data?.task) throw new Error("no task");
+    rec.name = name || null;
     if (Array.isArray(conv?.items)) noteChat(id, conv.items);      // ...its settled cards' reviews ride on its chat (chatRows), told first
     rec.data = data; noteRead(id, data, asked);
     if (data.task.DoneWhen) api.get(`/api/tasks/${id}/steps`).then(({ data: d }) => { rec.steps = d?.steps || []; }).catch(() => {});
@@ -102,9 +103,14 @@ export const keepOpen = (o) => { const id = Number(o?.task?.task?.TaskId), at = 
   if (!id) return;
   const conv = Array.isArray(o.conversation?.items) ? o.conversation : null, e = held.get(id);
   if (conv) putChat(id, conv, at);
-  held.set(id, { at, data: o.task, p: Promise.resolve(o.task), steps: e?.steps, conv, chatDone: true });
+  held.set(id, { at, data: o.task, p: Promise.resolve(o.task), steps: e?.steps, conv, chatDone: true, name: o.name || null });
   touchTask(id);                        // ...its session began with this very answer
   noteRead(id, o.task, at); };
+// ...AND THE OPEN THE PAGE HOLDS HAS THE SERVER'S NAME FOR IT (server _open_name: what every write to the task moves). A move says the name of
+// the read it drew its row from (`have`), and the answer brings the open only where that is no longer its name (server _walk_answer `same`):
+// every Next and Back onto a task read ahead was sent its whole open again, 1.6 MB of a long one, and waited for it to be built (the owner,
+// 2026-12-14: "Instant is the goal for every freaking button"). Only the open read itself is held by name - a view's own read (keepTask) is not
+export const heldName = (tid) => { const e = held.get(Number(tid)); return (fresh(e) && e.data && e.conv && e.name) || null; };
 // ...one task's write leaves every other task's read as it was, its session with it
 export const forgetTasks = (tid = null) => {
   const paint = (e, id) => { if (e?.chatP || e?.conv) painted.set(id, { at: now(), rec: e }); };

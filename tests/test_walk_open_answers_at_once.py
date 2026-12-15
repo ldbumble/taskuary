@@ -85,3 +85,55 @@ def test_the_heavy_answer_still_carries_the_rail(world):
     first = Walk(s, src).do('start')['item']['key']
     out = json.loads(server.walk_next(server.RailWalkBody(from_key=first, press='heavy-h1')).body)
     assert out['pile'] and out['pile']['walk']['on'] == out['item']['key']
+
+
+# INSTANT IS THE GOAL FOR EVERY BUTTON (the owner, 2026-12-14): a move writes nothing to the task it lands on, and sends nothing the page holds
+def test_a_press_on_the_desk_keeps_no_line_and_writes_nothing_to_the_task_it_lands_on(world):
+    """Next, Back and a row click kept "Next up: TQ-0001." in the Assistant's chat and copied it onto the task: that copy moved the task's
+    chat, so the read the page held of it ahead of the press was let go by the press itself."""
+    from taskuary import chatlog, concierge, general
+    s, src = world
+    w = Walk(s, src)
+    first = w.do('start')['item']
+    dock = general.dock_task(s, 'owner')[0]['TaskId']
+    tids = [src[x]['tid'] for x in ('T1', 'T2', 'T5')]
+    lines, stamps, said = len(concierge.history(s, dock)), [chatlog.stamp(s, t) for t in tids], [len(s.list_comments(t)) for t in tids]
+    out = _walk('next', from_key=first['key'], press='quiet-1')
+    assert out['say'] and out['item']['tid'] == src['T2']['tid'], 'the answer still names the row it brought'
+    _walk('back', from_key=out['item']['key'], press='quiet-2'); _open(w.key('T5'))
+    assert len(concierge.history(s, dock)) == lines, 'a press on the desk kept a line in the Assistant\'s chat'
+    assert [len(s.list_comments(t)) for t in tids] == said, 'a move copied its line onto the task it landed on'
+    assert [chatlog.stamp(s, t) for t in tids] == stamps, 'a move moved the chat of the task it landed on: the read held of it was let go'
+
+
+def test_the_row_on_the_table_is_still_the_chats_last_line_after_a_reload(world):
+    "The page draws the table's card as a line of its chat: with no line kept for a press, the chat as read says the row on the table last."
+    from taskuary import server
+    s, src = world
+    w = Walk(s, src)
+    on = _walk('next', from_key=w.do('start')['item']['key'], press='reload-1')['item']
+    state = server.concierge_state()
+    assert state['current']['key'] == on['key'] and state['messages'][-1]['card']['key'] == on['key']
+    assert [m['card']['key'] for m in state['messages'] if m.get('card')].count(on['key']) == 1, 'once'
+
+
+def test_a_move_onto_a_task_the_page_holds_sends_no_open_until_a_write_moves_it(world):
+    """Every Next and Back built the whole open of the task it landed on inside the press and sent it, over the read the page had drawn its
+    row from. The page says the name of the open it holds (`have`); the answer brings the open only where that is no longer its name."""
+    from taskuary import server
+    s, src = world
+    w = Walk(s, src)
+    first = w.do('start')['item']
+    out = _walk('next', from_key=first['key'], press='have-1')
+    tid, name = out['item']['tid'], out['open']['name']
+    assert name and out['open']['task']['task']['TaskId'] == tid, 'the open rides with its name where the page holds none'
+    _walk('back', from_key=out['item']['key'], press='have-2')
+    with mock.patch.object(server, '_open_read', wraps=server._open_read) as read:
+        again = _walk('next', from_key=first['key'], press='have-3', have={str(tid): name})
+    assert again['open'] == {'name': name, 'same': True} and again['item']['tid'] == tid and not read.call_count, 'the page holds it: nothing is read or sent'
+    # ...a write to the task moves its name: the open the page holds is no longer it, and the new one rides
+    s.add_comment(tid, 'Erin Blake', 'human', 'The file is fixed - resend when you can.')
+    _walk('back', from_key=again['item']['key'], press='have-4')
+    moved = _walk('next', from_key=first['key'], press='have-5', have={str(tid): name})
+    assert moved['open'].get('name') != name and not moved['open'].get('same'), 'an open a write moved was answered as the one the page holds'
+    assert 'resend when you can' in json.dumps(moved['open']), 'and it carries the write'

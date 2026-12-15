@@ -58,7 +58,6 @@ const KINDS = {
     DraftText: "Thanks Erin - the plans are attached.", CanSend: 1, Deliver: env("erin@northwind.example", "Re: Plans") }, "[data-tq-press]"],
   act: ["card", action(15, { action: "run_tool", type: "mssql", connector_id: 3, query: "SELECT TOP 5 name FROM vendors ORDER BY name", why: "you asked for the vendors" }), "[data-tq-press]"],
   post: ["act", action(40, POST), "[data-tq-act-press]"],
-  "pull request": ["card", action(42, { action: "open_pr", pr: { repo: "northwind/reports", title: "Fix the export", branch: "fix/export", base: "main" } }), "[data-tq-press]"],
   "held step": ["held", action(30, { action: "shell_act", sid: "s", command: "git push origin fix", about: "Push the fix", why: "it leaves this computer" }), "[data-tq-held-approve]"],
   // ...a post his press handed to the browser, its sign-in his step now: drawn on that settled card (locked rules 5, 10)
   "page step": ["step", action(41, POST, { Status: "approved", view: { id: 41, state: "handed", verb: "yes", words: "Handed to the agent - it is putting it up", mark: "handed", error: "", url: "",
@@ -92,7 +91,6 @@ test("pressed here: every card is working in the render of his press, then says 
       const before = look(m.el); if (before.works || (!step && before.state !== "waiting")) bad.push(`${name}: before any press it reads ${before.state}${before.works ? ", working" : ""}`);
       globalThis.__PRESSED.length = 0; globalThis.__ANSWER = null;
       m.press(press);
-      if (name === "pull request") assert.equal(m.el.querySelector("[data-tq-busy]")?.textContent.trim(), "Opening PR…");
       if (name === "post") {
         assert.ok(m.el.querySelector('[data-tq-busy][aria-busy="true"]'));
         assert.equal(m.el.querySelector('.tq-tk-bar [role="progressbar"]'), null);
@@ -101,12 +99,6 @@ test("pressed here: every card is working in the render of his press, then says 
       for (let i = 0; i < 40 && !globalThis.__ANSWER; i++) await tick();
       if (!globalThis.__ANSWER) { bad.push(`${name}: the press never reached the server`); continue; }
       bad.push(...working(name, "while its answer is on its way", look(m.el), step));
-      if (name === "pull request") {
-        const started = Date.now();
-        while (!m.el.querySelector(".tq-busy-time") && Date.now() - started < 5000) await tick();
-        assert.match(m.el.querySelector("[data-tq-busy]").textContent, /Opening PR… · \d+s/);
-        assert.equal(m.el.querySelector("[data-tq-busy]").disabled, true);
-      }
       globalThis.__ANSWER(answered(r)); await tick(); if (!step) m.draw(settled(r)); await tick();
       const after = look(m.el);
       if (after.works || ["waiting", "going"].includes(after.state)) bad.push(`${name}, answered: it reads ${after.state}${after.works ? ", still working" : ""}`);

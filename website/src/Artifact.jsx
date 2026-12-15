@@ -168,7 +168,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const bar = bulk ? null : after ? <Box data-tq-after="" {...(after.working ? { "data-tq-after-working": "" } : {})} className="tq-tk-bar">
       {keptPress.length > 0 && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={keptPress} took={tookOf(keptPress, after.working ? "approved" : after.mark || "approved")} /></Box>}
       <Box className="tq-tk-row">
-        {after.working ? null : <When a={mark} at={at} />}
+        {after.working ? after.accepted && <span className="tq-tk-when tq-tk-said" role="status" style={{ textAlign: "right" }}>✓ Approved</span> : <When a={mark} at={at} />}
         <Result a={mark} />
       </Box></Box>
     : over ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-bar"><Box className="tq-tk-row"><KeptPresses shown asWaited press={keptPress} /></Box></Box>
@@ -276,7 +276,7 @@ export function BusyLabel({ children }) {
 export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok";
   // ...a no is its plain word ("Dismissed", "Not sent"); a thing that went its tick and word ("✓ Sent")
   const words = a.mark === "aside" ? "Set aside" : String(a.label || (tone === "ok" ? "✓ Done" : tone === "fail" ? "Not done" : "Dismissed")).replace(/^✗\s*/, "");
-  return <Box component="span" role="status" {...busyButton(a.working, words)} className="tq-tk-result" data-result={tone} data-tq-pressed={a.working ? "working" : a.mark || "approved"} title={a.mark === "aside" ? a.label : words}>
+  return <Box component="span" role={a.executing ? "progressbar" : "status"} {...busyButton(a.working, words)} className="tq-tk-result" data-result={tone} data-tq-pressed={a.working ? "working" : a.mark || "approved"} title={a.mark === "aside" ? a.label : words}>
     {a.working ? <BusyLabel>{words}</BusyLabel> : words}</Box>; };
 // ...THE SAME TICKET FOR A CARD THAT DRAWS ITS OWN INSIDE (a held step, a pressed card kept in its turn, a landing, a file): its kind and stamp,
 // its facts (label over value), its title and content, its bar - the classes ReviewCard draws with (ticket.css)
@@ -371,7 +371,7 @@ function Press({ v, original, lit, anyLit, gone = false, plain = false }) {
   const filled = !plain && (v.id === lit || (!anyLit && v.tone === "p"));
   if (v.spin) return <Button size="small" disableElevation variant="contained" disabled data-tq-press={String(v.id).split(":").pop()} title={v.title || undefined}
     {...(v.attrs || {})} {...busyButton(true, v.label)}>
-    <BusyLabel>{/…$/.test(v.label) ? v.label[0].toUpperCase() + v.label.slice(1) : original || v.original || v.label}</BusyLabel></Button>;
+    <BusyLabel>{/…$/.test(v.label) ? v.label[0].toUpperCase() + v.label.slice(1) : "Working…"}</BusyLabel></Button>;
   // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's
   // secondary ink, darker under the pointer - the one filled press is what the eye finds first
   const quiet = plain || (!filled && (v.tone === "q" || v.tone === "x"));

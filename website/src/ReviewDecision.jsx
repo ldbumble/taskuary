@@ -14,7 +14,7 @@ import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
 import { actionFor, asLeft, boxWords, cardOf, changed, choiceOf, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
-import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, isOpen, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard, HANDING } from "./cardView.js";
+import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, isOpen, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
 import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
@@ -28,7 +28,7 @@ import { useFoldBar } from "./foldBar.js";
 import { hint as btnHint, label as btn } from "./buttons.js";
 import { boxText, editAfterRefile, heldWords } from "./replyDraft.js";
 import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
-import { failLine, landed, landedSend, press } from "./press.js";
+import { failLine, landed, landedSend, press, runs } from "./press.js";
 import { settle } from "./chatStore.js";
 import { liveUp } from "./live.js";
 import { openAppLink } from "./appLinks.js";
@@ -301,7 +301,11 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       const out = await press(api, closeout.ReviewId,
         { verb, reply_text: verb !== "reject" && sendable && value.trim() ? value : null, cc: sendable ? ccNow : null, ...(sendable ? envelopeEdits("approve") : {}) }), data = out.data;
       // still going, or no answer in a minute: the card's own row says where it stands (press.js `working`) - never a line of ours
-      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
+      if (out.kind === "working" || !data) {
+        if (runs(out) && proposal && verb === "approve") setMark({ state: "going", pressed: verb, accepted: true });
+        if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again.");
+        setBusy(false); return;
+      }
       // refused before anything happened is not "approved, but it did not send"
       if (!data.ok && data.send_error) setCoFail({ text: data.send_error, offers: data.offers || [] });
       else if (data.send_error) setSendErr(replySendFailure(data));
@@ -519,6 +523,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const kept = !shut ? "" : sp?.text || (proposal ? ((rc) => (rc?.action ? reviewText({ ...r, DraftText: JSON.stringify({ ...rc, result: undefined }) }) : value))(receiptOf(r)) : over ? String(r.FinalText || r.DraftText || "") : "");
   const after = sp ? { mark: "sent", label: sentMark(sp), line: `${sentSaid(sp)}${sp.at ? ` · ${fmtDateTime(sp.at)}` : ""}` }
     // ...a questions card his line in the chat answered: its one result mark, where every card has it - never a ✓ on each question
+    : proposal && going && !done && !over && (mark?.accepted || viewOf(r).state === "pressed") ? { working: true, accepted: true, executing: true, label: "Running…" }
     : done && byLine(receiptOf(r)) ? ANSWERED
     : done ? ((o) => ({ mark: o.mark, label: o.label, line: o.line, ...(o.url ? { link: { href: o.url, text: o.url.replace(/^https?:\/\//, "").slice(0, 80) } } : {}) }))(outcomeOf(r))
     // ...his no in the word of the press he took (Dismiss), never a second word for it
@@ -807,10 +812,13 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const decide = async (verb) => {
     setBusy(verb); setErr("");
     const o = await press(api, row.ReviewId, { ...pressOf(verb, act, p, text, vals), ...permission.payload(verb) }, 2);
-    const line = landed(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
+    // A stored claim is the acknowledgement. Rendering it as an error grew the card, scrolled
+    // the controls out of view and briefly brought back a second Post button.
+    const line = landed(o) || runs(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
     // ...the card's view as the server answered it (card.view) - never one worked out here - his failed press said in the words it failed with
     const v = o.data?.view;
-    if (status && status !== "pending") { setSettled({ Status: status, view: line ? { ...v, state: "failed", mark: "failed", error: line } : v, url: o.data.result?.url || "", mine: o.kind !== "already" });
+    if (runs(o)) setSettled({ Status: "pending", mine: true, view: v });
+    else if (status && status !== "pending") { setSettled({ Status: status, view: line ? { ...v, state: "failed", mark: "failed", error: line } : v, url: o.data.result?.url || "", mine: o.kind !== "already" });
       inLine?.(row.ReviewId, { failed: !!line }); }
     else setErr(line);
     setFix(o.data?.connect || null);
@@ -879,16 +887,14 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const stepRow = step && gone && !past && ["posting", "handed"].includes(st.post) ? [
     { id: "approve", label: step.press === "done" ? "I'm done" : btn("approve", "action"), tone: "p", spin: busy === "step:approve", disabled: !!busy, run: () => decideStep("approve"), attrs: { "data-tq-act-step": step.review } },
     { ...dismiss, run: () => decideStep("reject") }] : null;
-  // ...by its post's state (stateOf): Taskuary putting it up on the card (sitepost), working until the card says what came of it; handed only
-  // once the agent has it - his press answered, the row not yet saying so, it is still being handed over
-  const handed = st.post === "handed";
-  // ...ITS POST GOING OR RAN, NOT YET SEEN ON THE SITE: the pressed button reads Posting… - posted only once the site shows it (the owner, 2026-12-13)
-  const after = stepRow || unseen ? null : gone && ["posting", "unconfirmed"].includes(st.post) ? { working: true, label: "Posting…" }
-    : gone && st.post === "handing" ? { working: true, label: HANDING }
-    : gone ? { mark: handed ? "handed" : "approved", label: handed ? "Handed to the agent" : `✓ ${done && !done.browser ? w.done : st.said}`,
-    line: handed ? st.said.replace(/^Handed to the agent - /, "") : "",
-    ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
-    : st.going ? { working: true, label: st.said || w.busy }
+  // Approval ends on the server's acknowledgement. Execution can take minutes and has its own outcome.
+  const handed = post && ["handing", "handed"].includes(st.post);
+  const after = stepRow || unseen ? null
+    : handed ? { mark: "approved", label: "✓ Approved", rest: "Agent is posting…" }
+    : post && ["posting", "unconfirmed"].includes(st.post) ? { working: true, accepted: true, label: "Posting…" }
+    : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : st.said}`,
+      ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
+    : st.going ? { working: true, accepted: true, executing: true, label: w.busy || st.said }
     : !st.live && !st.failed ? viewOf(row).mark === "aside" ? { mark: "aside", label: viewOf(row).aside || ASIDE_SAID } : { mark: "dismissed", label: `✗ ${st.said}` } : null;
   // ...the line as it stood while it waited, kept for the card's life: the settled row no longer says it is not connected
   const connectSaid = row?.connect ? `${row.connect.says}${post ? ` - Post via the browser is ${row.network || "the site"}'s own Post of exactly these words` : row.connect.waits ? ` - ${row.connect.waits}` : ""}` : "";

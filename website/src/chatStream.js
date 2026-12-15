@@ -374,7 +374,17 @@ export const anchorOf = (view, root, depth = 5) => {
   }
   return el ? { el, off: el.getBoundingClientRect().top - top } : null;
 };
-export const anchorShift = (view, a) => (a?.el?.isConnected ? a.el.getBoundingClientRect().top - view.getBoundingClientRect().top - a.off : 0);
+export const anchorShift = (view, a) => {
+  if (!a?.el?.isConnected) return 0;
+  const top = view.getBoundingClientRect().top, shift = a.el.getBoundingClientRect().top - top - a.off;
+  // A tall card can be scrolled to its footer while the saved anchor still names its
+  // heading. Don't pull a visible action or receipt out of view when the card settles.
+  if (shift < -1) {
+    const bar = a.el.closest?.(".tq-tk")?.querySelector(".tq-tk-bar")?.getBoundingClientRect();
+    if (bar && bar.top >= top && bar.top <= top + view.clientHeight && bar.bottom - shift > top + view.clientHeight) return 0;
+  }
+  return shift;
+};
 /* WHERE A CHAT OPENS - ONE RULE FOR EVERY CHAT (the owner, 2026-12-11: "most recent spot it was open to or on card approval"), in its first frame:
    (a) the card that waits on his press, its foot at the view's foot (revealAt; round-3 walk F4); else (b) where he left it (leftAt); else (c) the
    top of its newest reply, or the end where nearer (2026-11-24: opened at its bottom, a long answer was read from its last lines up). No timer:

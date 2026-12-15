@@ -4,7 +4,8 @@ import { busyButton } from "./busyButton.js";
 // steps numbered, every command under one "Show the commands", one Approve that runs them in order through the one decide door
 // (the one decide door with its `steps`, shellgate.approve_steps: it stops at the first that fails and says which) and one Dismiss. Once pressed it STAYS in the
 // turn (the owner, 2026-11-09: "leave the approval card in the agent turn as well with approved"): the press it took, and what came of it.
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Box, Button, Typography } from "@mui/material";
 import api from "./api";
 import { usePermissionChoice } from "./PermissionChoice.jsx";
@@ -115,22 +116,46 @@ const useRun = (tid, run, at) => {
   return { st, more: (now - read) / 1000, stop };
 };
 // ...ITS OUTPUT A FEW LINES, THE SAME BOX FOR LIFE (the owner, 2026-12-09: "that card should never take up the whole screen.. all cards are the same
-// left side"): the last TAIL lines in a box of their height - never a scroller - and the whole log, in the task's files, a click away
+// left side"): the last TAIL lines by default. Expanded output stays inside the card.
 const TAIL = 4, LINE = 15;
 export function CommandRun({ tid, run, at }) {
   const { st, more, stop } = useRun(tid, run, at), [stopping, setStopping] = useState(false), live = !!st?.running, log = baseName(st?.log || "");
   const tail = String(st?.tail || "").replace(/\s+$/, "").split("\n").slice(-TAIL).join("\n");
-  const whole = async () => { const r = await api.get(outputUrl(tid, log), { responseType: "blob" }); window.open(URL.createObjectURL(r.data), "_blank", "noopener"); };
+  const [expanded, expand] = useState(false), [full, setFull] = useState(null), [error, setError] = useState(false);
+  const output = useRef(null), [links, setLinks] = useState(null);
+  useEffect(() => {
+    const card = output.current?.closest("[data-tq-kept-run]"), root = card?.closest(".tq-aui-viewport");
+    const host = root?.parentElement.querySelector("[data-tq-running-links]");
+    if (!live || !host || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setLinks(entry.isIntersecting ? null : host), { root });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [live, run]);
+  useEffect(() => {
+    if (!expanded || !log) return;
+    const controller = new AbortController();
+    setError(false);
+    api.get(outputUrl(tid, log), { responseType: "text", signal: controller.signal, transformResponse: [(s) => s] })
+      .then(({ data }) => { if (!controller.signal.aborted) setFull(data); })
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [tid, run, log, expanded, live]);
   return <ReviewCard kind="bulk" id={`run:${run}`} state={live ? "going" : "done"} data-tq-kept-run={run} data-tq-run-state={st ? runPhase(st) : "reading"}
     label={String(st?.command || "…").slice(0, 200)} before={processBar(commandBar(st, more))} settled={!!st && !live}
     press={[{ id: "stop", label: stopping ? "Stopping…" : "Stop", tone: "s", disabled: stopping, attrs: { "data-tq-run-stop": "" },
       run: async () => { setStopping(true); try { await stop(); } finally { setStopping(false); } } }]}>
-    <Box component="pre" data-tq-run-tail="" sx={{ m: 0, px: 0.75, py: 0.5, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM, lineHeight: `${LINE}px`,
-      height: TAIL * LINE + 8, boxSizing: "border-box", whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis" }}>{tail || (st ? "Nothing printed yet." : "")}</Box>
+    {live && links && createPortal(<Button size="small" title={st.command} onClick={() =>
+      output.current?.closest("[data-tq-kept-run]")?.scrollIntoView({ block: "center" })}>
+      Show running command · {commandBar(st, more).said}
+    </Button>, links)}
+    <Box component="pre" ref={output} data-tq-run-tail="" tabIndex={expanded ? 0 : undefined} aria-label="Command output" sx={{ m: 0, px: 0.75, py: 0.5, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM, lineHeight: `${LINE}px`,
+      height: expanded ? "min(32vh, 300px)" : TAIL * LINE + 8, boxSizing: "border-box", whiteSpace: "pre", overflow: expanded ? "auto" : "hidden", overscrollBehavior: "contain", textOverflow: "ellipsis" }}>
+      {expanded ? error ? "Could not load the log. Close and reopen to retry." : full ?? "Loading log…" : tail || (st ? "Nothing printed yet." : "")}</Box>
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, height: 24, fontSize: 12 }}>
       {live && st.url && <a href={safeHref(st.url)} target="_blank" rel="noreferrer" data-tq-run-link="">{st.url.replace(/^https?:\/\//, "")}</a>}
       <Box sx={{ flex: 1 }} />
-      {!!log && <Button size="small" data-tq-run-log="" onClick={() => whole().catch(() => {})} sx={{ minWidth: 0, py: 0 }}>Whole log</Button>}
+      {!!log && <Button size="small" data-tq-run-log="" data-tq-opens-under="" aria-expanded={expanded}
+        onClick={() => { setFull(null); expand(!expanded); }} sx={{ minWidth: 0, py: 0 }}>{expanded ? "Live tail" : "Whole log"}</Button>}
     </Box>
   </ReviewCard>;
 }

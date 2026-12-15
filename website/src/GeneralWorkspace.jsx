@@ -832,6 +832,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
         {/* ...`data-tq-follows-end`: this scroller keeps its own place - its end, or where he scrolled to - and nothing else moves it (inView.unclip).
             A plain scroller, never assistant-ui's Viewport: that watched every change in the chat (a MutationObserver on its whole tree) and read its
             height at each, a layout of the whole chat per key he typed in a card (his live app, 2026-12-15: each key lagged in a long chat) */}
+        <div data-tq-running-links="" />
         <div ref={viewport} className="tq-aui-viewport" data-tq-follows-end="">
           <div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""} onClickCapture={(e) => { if (e.target?.closest?.("[data-tq-review-card]")) pressAt.current = performance.now(); }}>
             {!list && <Box data-tq-chat-reading="" sx={{ py: 6, display: "grid", placeItems: "center" }}><CircularProgress size={22} /></Box>}

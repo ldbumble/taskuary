@@ -368,7 +368,11 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
         # ...ITS POST RAN AND THE SITE NEVER SHOWED IT (the owner's written OK, 2026-12-13: "press post should say posting and then check if it
         # went then status should be posted"): a turn's end - its run stopped or not - is no proof it went, nor leave to post it again. Not
         # confirmed, with Check (check); a post the page showed is settled already (went_up)
-        if r['Post'] == UNCONFIRMED: store.review_post(r['ReviewId'], NOT_SEEN, was=(UNCONFIRMED,)); continue
+        # Native uploads can finish without a conventional form submit. Once the browser took over
+        # from the card, a missing receipt calls for a read-only check, never another upload.
+        if r['Post'] == UNCONFIRMED or (r['Post'] == HANDED and (_pressed(r).get('result') or {}).get('left')):
+            store.review_post(r['ReviewId'], NOT_SEEN, was=(r['Post'],))
+            continue
         if store.review_unhanded(r['ReviewId'], 'superseded', UNFINISHED, FAILED_NOTE):
             store._exec('UPDATE review SET ActRetry=1 WHERE ReviewId=?', (r['ReviewId'],)); store._review_changed(r['ReviewId']); out.append(r['ReviewId'])
     return out

@@ -4,7 +4,7 @@ The English and Chinese READMEs open with an 18-second film. GitHub displays the
 
 Set `FFMPEG_PATH` to an FFmpeg executable with `libwebp_anim` and `libx264`, or install `imageio_ffmpeg` for Python. Run the capture commands below before rendering the film. Use `--proof` to inspect sample frames in `.codex-tmp/readme/film` or `--encode` to regenerate both formats from the local master. The separate routing diagram comes from `website/render-readme-triage.mjs`.
 
-The README and [tour](../site/tour.md) use four screenshots from the same demo in an isolated browser fixture.
+The README and [tour](../site/tour.md) use three screenshot crops and a coding summary based on the fictional session in `taskuary/demo.py`. The summary condenses the terminal transcript for readability. Run `node website/render-showcase.mjs --code` to rebuild it independently.
 
 From the repository root, install the frontend dependencies in `website` and activate the project Python environment. Use Node 22 and a local Chrome or Edge installation.
 
@@ -15,7 +15,7 @@ node website/render-showcase.mjs
 node website/render-readme-film.mjs
 ```
 
-The capture saves 2× screenshots to `.codex-tmp/readme/retina-*.png`. The renderer lays out browser crops without redrawing the UI. The hero connects two crops of the same screen. Inspect the four `preview-*.png` files in the scratch folder for cropping and private data before using `work-*.png` from this folder. If the layout changes, adjust the crop coordinates in the renderer.
+The capture saves 2× screenshots to `.codex-tmp/readme/retina-*.png`. The renderer lays out the post, dashboard and invoice using browser crops. Inspect the four `preview-*.png` files in the scratch folder for cropping and private data before using `work-*.png` from this folder. If the layout changes, adjust the crop coordinates in the renderer.
 
 ## Earlier walkthrough images
 

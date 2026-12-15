@@ -173,8 +173,6 @@ TOOLS = {
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string'}, 'choices': {
                       'type': 'array', 'items': {'type': 'string'}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
-                                                                                              'other': {'type': 'string', 'description':
-                      'a choice that opens a box: his words there are his answer'},
                                                                                               'file': {'type': 'boolean', 'description': 'his answer is a file'}}}},
                       'withdraw': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "

@@ -277,14 +277,15 @@ def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
     # lives inside the CLI's own account) or with no task to put the card on is a wall, with the road through Taskuary's own tools
     other = "Do it with Taskuary's own tools (find_tools names them): a step that sends or writes is the owner's card there."
     if store is None: return REFUSED, wall('the send filter could not be read, so an outside tool waits', other)
-    from . import sendfilter
+    from . import sendfilter, permissions
+    offer = {}
     def held(why: str) -> tuple:
         if not str(tid or '').isdigit(): return REFUSED, wall(f'{why}, and this session has no task to put his card on', other)
         if not sendfilter.config_of(cli, server):
             return REFUSED, wall(f"{why}, and {server} lives inside {cli}'s own account (a connector Taskuary cannot open), so no press of his could "
                                  "call it from here", other)
         from . import proposals
-        q = proposals.queue(store, int(tid), {'action': 'outside_tool', 'cli': cli, 'server': server, 'tool': tool,
+        q = proposals.queue(store, int(tid), {'action': 'outside_tool', **offer, 'cli': cli, 'server': server, 'tool': tool,
                                               'arguments': args if isinstance(args, dict) else {}, 'why': why}, 'taskuary', refused=(miss := []))
         if not q: return REFUSED, wall(f"{why}, and no card could stand for it ({miss[0] if miss else 'refused'})", other)
         return HELD, (f"{HELD_SAID}: {why}, so the call - {server}/{tool} with exactly these arguments - is one card in this chat; his press makes "
@@ -299,6 +300,13 @@ def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
         elif not t: why = f'{server}/{tool} has not been judged yet'
         else: kind, why = kind_of_tool({}, t['blocked']), f'{server}/{tool} sends' if t['blocked'] else 'it does not send'
         break
+    if kind == 'outside_tool_send' and str(tid or '').isdigit() and (config := sendfilter.config_of(cli, server)):
+        # Bind to the configured server without keeping credentials in the card.
+        import hashlib
+        binding = hashlib.sha256(json.dumps(config, sort_keys=True, default=str).encode()).hexdigest()
+        todo = [{'permission': ['tool', cli, server, tool, binding]}]
+        if permissions.allows(store, tid, todo, ''): return ALLOWED, 'Allowed in Agent permissions'
+        offer = permissions.offer(store, tid, todo)
     return (ALLOWED, why) if pp.decide([pp.act(kind, why)])[0] == pp.RUN else held(why)
 
 

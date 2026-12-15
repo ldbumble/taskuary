@@ -16,7 +16,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const h = await startHarness();
 const page = await h.newPage(), errors = [];
 page.on('pageerror', e => errors.push(e.message));
-const size = (height = 900) => page.setViewport({ width: 1440, height, deviceScaleFactor: 2 });
+const showcase = process.argv.includes('--showcase');
+const size = (height = 900) => page.setViewport({ width: showcase ? 1340 : 1440, height, deviceScaleFactor: 2 });
 await size();
 
 // THE PICTURE IS THE PANE: the Taskuary pane - the task on its warm ground and the row under it - without the rail beside it; `whole`: the window
@@ -44,11 +45,34 @@ const clickRow = async re => {
 const reportsOpen = () => page.evaluate(() => { const f = document.querySelector('[data-tq-section-head="reports"] .fold');
   if (f && !document.querySelector('[data-tq-run="reports"] .tq-pile-row')) f.click(); });
 const moreReports = () => page.evaluate(() => document.querySelector('[data-tq-run="reports"] .tq-pile-more')?.click());
+async function captureShowcase() {
+  await size(1100);
+  await openTask('Fairhaven safety milestone');
+  await page.waitForSelector('[data-tq-act] img', { visible: true });
+  await shot('retina-post', true);
+  await openTask('PhishGuard renewal');
+  await shot('retina-invoice', true);
+  await size();
+  await openTask('northwind/importers');
+  await shot('retina-code', true);
+  await reportsOpen(); await moreReports(); await sleep(1800);
+  await clickRow(/Vendor spend, weekly/);
+  await page.waitForSelector('[data-tq-dashboard]', { visible: true }); await sleep(3000);
+  await shot('retina-dash', true);
+}
 try {
   await page.goto(h.ui, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-tq-rail] .tq-pile-row', { timeout: 30000 });
   await page.evaluate(() => document.fonts.ready); await sleep(2500);
 
+  if (showcase) await captureShowcase();
+  else await legacyTour();
+  assert.deepEqual(errors, []);
+} catch (e) {
+  await page.screenshot({ path: path.join(scratch, 'app-failure.png') }); throw e;
+} finally { await h.close(); }
+
+async function legacyTour() {
   // 02 A TASK IS ONE CHAT: what came in on the right with its channel and time, the agent's turn on the left - its time, how long it ran,
   // what this is about, what it did with its sources, and the question it leaves with the owner
   await openTask('Same-day pay'); await shot('task');
@@ -102,7 +126,4 @@ try {
   await page.evaluate(() => document.querySelector('[data-tq-row] [data-tq-next]').click()); await sleep(3000);
   await page.waitForFunction(() => /Statement of account/.test(document.querySelector('[data-tq-item-sections="fyis"]')?.innerText || ''), { timeout: 20000 });
   await shot('fyi');
-  assert.deepEqual(errors, []);
-} catch (e) {
-  await page.screenshot({ path: path.join(scratch, 'app-failure.png') }); throw e;
-} finally { await h.close(); }
+}

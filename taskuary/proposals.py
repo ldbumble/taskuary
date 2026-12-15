@@ -161,7 +161,7 @@ def _gate(a: str):
 # could file a "held step" of its own - a command of its choosing, on the card the owner reads as one Taskuary stopped
 NOT_ASKED = ('repair_workflow', 'change_setup', 'use_desktop', 'start_task', 'switch_ai', 'rerun_report', 'use_repo', 'move_profile', 'questions',
              'reason_message', 'outside_tool', 'add_signature', *HELD_ACTS)
-MARKS = ('closeout', 'flow_run')
+MARKS = ('closeout', 'flow_run', 'permission_offer')
 
 # A POST IS DRAWN AS THE POST (the owner, 2026-11-05: "it's not showing the post and the image as a linkedin post and asking me if i want to
 # post it"): a run_tool on one of these is the owner's words on a network, so its card shows them as a post, editable, with the picture
@@ -592,7 +592,7 @@ def unknown_tool(t) -> str:
 # fields and its picture, so a key beside them - a `script`, a `query` - would run unseen under the card's words. Only these ride beside them
 # ...and the picture's description (`alt`), drawn as the picture's own words on the card (the owner's live task, 2026-11-25: refused as "alt
 # would run unseen", the agent wrote its alt text into the card's why and a drafts file beside the cards)
-SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 'closeout', 'image', 'alt', 'signature', PINNED, 'image_path', 'result')   # the last four never run (_run)
+SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 'permission_offer', 'closeout', 'image', 'alt', 'signature', PINNED, 'image_path', 'result')   # the last four never run (_run)
 def _hidden(p: dict) -> tuple:
     "(the fields a declared act's card draws, the keys of `p` beside them) - ((), []) for a tool no card declares."
     from .connectorcatalog import action_for
@@ -910,6 +910,17 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             elif miss := cat.missing(act, p):
                 ok, why = False, (f"a {act['tool'].replace('_', ' ')} card needs {', '.join(f'`{k}`' for k in miss)} and was given none, so no card "
                                   f"was raised; give {'it' if len(miss) == 1 else 'them'} and call again - a read is the system's read, not this")
+    if ok and p.get('action') == 'run_tool' and not p.get('flow_run'):
+        # Both run_system and a directly proposed card come here. Only the final, validated
+        # connection and action determine the permission. Never accept one from the caller.
+        from . import permissions, scopes, store as store_mod
+        p.pop('permission_offer', None)
+        if p.get('type') in permissions.CONNECTOR_ACTIONS and str(p.get('connector_id') or '').isdigit():
+            conn = store.get_connector(int(p['connector_id']))
+            if (conn and conn.get('Active') and 'tool' in store_mod.roles_of(conn) and scopes.allows(conn, p['type'])
+                    and (scope := permissions.connector(p['type'], conn, p))
+                    and scopes.kind_of(p['type'], p, None, store, task_id) == 'send_connector'):
+                p.update(permissions.offer(store, task_id, [{'permission': scope}]))
     if ok and p.get('action') == 'break_out':
         p, miss = break_out(store, task_id, p)
         if miss: ok, why = False, miss
@@ -1596,7 +1607,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import REGISTRY, resolve_cfg
         from . import scopes
         # the owner approved THIS query, so it may commit - the one road to a write on a read-level SQL card
-        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', 'signature', 'connect', PINNED)}
+        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'permission_offer', 'image_path', 'result', 'network', 'signature', 'connect', PINNED)}
         # ...A CARD RAISED FOR A PLACE NO CARD POINTED AT runs on the one that points there now - his, added at its Connect - and says which
         at = None
         if isinstance(p.get('connect'), dict):

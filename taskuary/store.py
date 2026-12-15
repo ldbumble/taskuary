@@ -2922,14 +2922,10 @@ class SQLiteStore:
             self._exec("UPDATE idea SET Status='done', DecidedBy='task', DecidedAt=? WHERE Status IN ('open','snoozed') AND "
                        "IdeaId IN (SELECT CAST(substr(SourceRef,16) AS INTEGER) FROM task WHERE TaskId=? AND SourceRef LIKE 'assistant:idea:%')",
                        (_now(), task_id))
-        # ...and Done is the whole job: a task finished with three open boxes read as if the work were still
-        # owed (the owner, 2026-09-18). Dropped leaves them: nothing was done.
+        # Closing the task records a decision. Leave its individual checklist items as they were.
         if fields.get('Status') == 'done':
             # ...a batch's items with it: Done on the batch is the owner settling every line still open
             self._exec("UPDATE batch_item SET State='done', UpdatedAt=? WHERE TaskId=? AND State NOT IN ('done','ended')", (_now(), task_id))
-            items = self.task_checklist(task_id)
-            if any(not i.get('done') for i in items):
-                self._exec('UPDATE task SET Checklist=? WHERE TaskId=?', (json.dumps([{**i, 'done': True} for i in items]), task_id))
             self._tick_parent_step(task_id, actor)
         # THE LEDGER'S ONE CLOSE DOOR (outcomes.py): every road that closes a live task - Done, a batch, the chat, a self-close, a
         # pull request's end - passes here, so the "did it stay closed?" row is written once, from the same place. A write that

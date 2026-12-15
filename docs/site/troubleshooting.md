@@ -47,8 +47,7 @@ connection from the rail.
 ## Triage got it wrong
 
 First, work out whether triage ever saw it. Open the row: it says what decided the outcome and
-why. [What triage actually decides](how-it-works#what-triage-actually-decides) lists the eleven
-steps and which of them are deterministic gates.
+why. [What triage actually decides](how-it-works#what-triage-actually-decides) explains how connection roles, rules and message context affect routing.
 
 - **Stopped by a gate** (a feed connection, a policy rule, your own standing ruling, an agent
   already waiting) — the fix is that rule, that role or that ruling. The classifier was never

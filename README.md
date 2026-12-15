@@ -1,129 +1,94 @@
 # Taskuary
 
-[English](README.md) · [简体中文](README.zh-CN.md)
-
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ldbumble/taskuary/badge)](https://scorecard.dev/viewer/?uri=github.com/ldbumble/taskuary)
 [![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.0.7&asof=0.5.0.7-live)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://github.com/ldbumble/taskuary)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ldbumble/taskuary/badge)](https://scorecard.dev/viewer/?uri=github.com/ldbumble/taskuary)
+[![GitHub stars](https://img.shields.io/github/stars/ldbumble/taskuary?style=social)](https://github.com/ldbumble/taskuary)
 
-**AI agents that work your inbox. You approve what leaves.**
+**Six inboxes. What actually needs you?**
 
-Taskuary pulls mail, chats, tickets and reports into one list. An agent works each item - researches, drafts the
-reply, builds the spreadsheet, fills the form - and hands you one button: **Send**, **Pay**, **Post**. Nothing goes
-out until you press it.
+Taskuary brings email, chats and tickets into one work list. It groups related messages, sets aside routine updates and lets AI agents get started on work you delegate.
 
-Runs on your computer. Free, open source, bring your own AI (Claude Code, Codex, Gemini, an API key, or a local
-model). Early: **v0.5.0.7**, breaking changes possible before 1.0.
+[![Three messages from Teams, Gmail and WhatsApp come together as one task. An agent builds a weekly vendor spending dashboard.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4)
 
-<p align="center">
-  <a href="https://taskuary.com/demo/"><img
-    src="https://img.shields.io/badge/%E2%96%B6%20Try%20the%20demo-in%20your%20browser-2f4858?style=for-the-badge&labelColor=1f2a22"
-    alt="Try the Taskuary demo in your browser"></a>
-  &nbsp;
-  <a href="https://taskuary.com/docs/"><img
-    src="https://img.shields.io/badge/Docs-taskuary.com-2f4858?style=for-the-badge&labelColor=1f2a22"
-    alt="Read the documentation"></a>
-</p>
+**[Try the interactive demo](https://taskuary.com/demo/)** · [▶ Watch with sound · 18s](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4) · [Windows installer](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) · [Run locally](#run-locally) · [Docs](https://taskuary.com/docs/) · [简体中文](README.zh-CN.md)
 
-![The Game view: an office where every task, message and agent is a figure - the Agent Floor, the Meeting Room where people wait on you, the Memory Archive and the Assistant Core.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=smooth)
+If you’d like more people to find Taskuary, **[⭐ give it a star on GitHub](https://github.com/ldbumble/taskuary)**.
 
-## Install
+## Who decides what goes to an agent?
 
-**Windows:** [download the installer](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe). No admin rights, no Python; one admin yes at the end sets up the wall every agent runs in.
+You can let agents investigate routine requests while keeping code changes for manual handoff. Taskuary checks the source, sender, conversation and your rules. Open **Came from** to see why a message landed where it did.
 
-**Python 3.10+** (Windows, macOS, Linux - agents run on Windows and macOS only for now):
+| When a message arrives | What happens |
+| --- | --- |
+| It changes an existing request | The new message can join the original task, alongside its files, decisions and checklist. |
+| An agent can do the work | General and coding agents have separate auto-start settings. Eligible work can begin while you’re away. You can also choose **Send to agent** yourself. |
+| It needs a person | It stays on your list. If a colleague has taken it on, choose **Watch it** to follow the thread. |
+| It’s a newsletter, a thank-you or a routine update | It can go to **FYI** without opening a task. |
+| The sender is unknown or the message looks like an attempt to steer the AI | Automatic work is held for your review. |
+
+<details>
+<summary>See how six messages get sorted</summary>
+
+![Six messages from the demo become one audit task, an investigation, a draft for review and an FYI.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage.png)
+
+</details>
+
+## What do you come back to?
+
+Open **Reconcile the August GL export** in the [demo](https://taskuary.com/demo/). The agent compared the bank feed with the export and found four transfers that explain the gap. You can inspect the work and decide what to tell the person who asked.
+
+By default, GitHub issues wait for you to start an agent. You can enable automatic starts for trusted contributors per repository. Here, the agent reproduced a failed import, fixed it and ran the tests. The decision left for you is whether to open a pull request.
+
+![The coding agent reproduces an import failure, fixes it, runs nine tests and asks about opening a pull request.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/work-code.png)
+
+When someone asks for a public post, you can check the account, audience, wording and chart together. The list on the left keeps your other tasks in view.
+
+![A selected email opens a LinkedIn draft with its audience, chart and publishing controls.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/work-post.png)
+
+## What if the answer comes tomorrow?
+
+An agent can wait for a particular person or set a time to check back. If a supplier confirms the shipment but leaves out the tracking number, the agent can pick up the same task with the original request, your instructions and the missing detail still in view.
+
+Use **Mark done** when you’re finished. A later request can reopen that task. Sending a reply and closing the task are separate decisions.
+
+[Walk through the demo](https://taskuary.com/docs/tour) · [How routing works](https://taskuary.com/docs/how-it-works) · [Tasks and agents](https://taskuary.com/docs/tasks-and-agents)
+
+<details>
+<summary>Explore the virtual office in Game view</summary>
+
+Switch to **Game** in the demo. The same work list becomes an office you can walk through. Visit the Agent Floor to see work in progress, then head to the Meeting Room to see who needs an answer.
+
+[![Animated tour of Taskuary’s Game view, moving between the Agent Floor, Meeting Room and Memory Archive.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=smooth)](https://taskuary.com/demo/)
+
+</details>
+
+## Run locally
+
+Taskuary is open source and runs on your computer. Explore the built-in demo with fictional data and prepared agent sessions. No accounts or AI keys required.
+
+**[Windows installer](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe)** or Python 3.10+
 
 ```bash
 pip install taskuary
-taskuary            # opens http://127.0.0.1:7787
+taskuary --demo
 ```
 
-**Docker:** `docker compose up`. **Demo, no AI or accounts:** `taskuary --demo`.
+Run `taskuary` to connect your own inboxes. Choose **Claude Code, Codex, Gemini**, an API provider or a local model. Agents run on Windows and macOS. Linux supports the inbox and reports. Provider charges may apply.
 
-The first run asks for an AI and at least one inbox, and tests each connection before it goes live.
+Before connecting work accounts, review [what reaches your AI provider](docs/PRIVACY.md) and [how approvals and saved permissions work](https://taskuary.com/docs/security). You can revoke saved permissions in **Settings → Agent permissions**.
 
-## What it does
+## Contribute
 
-### 1. Everything lands in one list
+[Development setup](CONTRIBUTING.md) · [Good first issues](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Releases](https://github.com/ldbumble/taskuary/releases) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md)
 
-Mail (Gmail, Outlook), chats (Slack, Teams, WhatsApp, Telegram), GitHub, alerts and scheduled reports arrive on one
-rail, sorted into what needs work, what can wait, and what is just for your information. No more checking six apps.
+Early release **v0.5.0.7**. Breaking changes are possible before 1.0.
 
-![The work rail sorting the day into Tasks, Reports and FYI, beside the morning card.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/01-timeline-sources-and-times.png?v=chat)
-
-### 2. Every task is one chat
-
-What came in sits on the right, the agent's turns on the left: what it did, the result, and the next step. Type in
-the box to keep going.
-
-![A task as one chat: the request on the right, the agent's turn on the left with what it did and the next step.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/02-task.png?v=chat)
-
-### 3. The agent does the work, not just the summary
-
-It reads the thread, looks things up, uses your systems and a real browser, and comes back with the finished thing:
-the post with its chart, the reply with the spreadsheet attached, the payment filled in on the vendor's page. Coding
-work goes to Claude Code, Codex or Gemini.
-
-![The agent's turn: what it did, and a LinkedIn post with its chart waiting for one press.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/03-agent.png?v=chat)
-
-### 4. You press the last button
-
-Every email, post, push and payment waits as a card. Edit it, send it, or say no. Nothing leaves until you press.
-
-![A reply with its workbook attached, waiting on Send.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/04-next-steps.png?v=chat)
-
-### 5. It remembers
-
-Tell it once ("Ray owns the ledger now") and every agent knows from then on. Your edits to its drafts teach it how
-you write.
-
-![LEARNED.md: what Taskuary learned about how you work, each lesson with its evidence.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/11-learned-memory.png?v=chat)
-
-### 6. From your phone, too
-
-Work your list over WhatsApp or Telegram, with the same buttons. Plus scheduled reports and dashboards, routines,
-and saved sign-ins the agent uses without ever seeing the password.
-
-**[See a full day with Taskuary →](https://taskuary.com/docs/tour)**
-
-## Prompt injection
-
-Taskuary reads text written by strangers, so it assumes some of it is written to steer the AI. No model reliably
-refuses that, so Taskuary does not rely on the model. It limits what each step can do:
-
-- **Triage has no tools.** The model that reads incoming mail can only label it.
-- **Strangers don't start agents.** An agent works a task by itself only if the sender is trusted: your domain,
-  someone you have written to, or someone you vouched for. Anyone else's task waits for your **Trust** press. A
-  forged From address (failed DMARC/DKIM) counts as a stranger.
-- **Nothing leaves without you.** Every email, post, push and payment waits as a card for your press, and is
-  checked again when you approve it. An irreversible step in the browser waits too.
-- **The agent never holds a secret.** Taskuary types saved passwords itself, and credentials are removed from
-  prompts before they reach a hosted model.
-- **Agents have less authority than you** inside Taskuary, and a report that reads the open web can read only the
-  files it names.
-
-What it does not do yet: a trusted sender's message can still steer an agent within what that agent is allowed to
-do. The full model, the limits and what to set: [Security](https://taskuary.com/docs/security).
-
-## Privacy
-
-Your data stays in one file on your computer. Only what a task needs goes to the AI you chose; with a local model,
-nothing leaves. Details: [Privacy](docs/PRIVACY.md).
-
-## Installs
+<details>
+<summary>Daily PyPI installs</summary>
 
 ![Daily installs of taskuary from PyPI, mirror traffic excluded](https://raw.githubusercontent.com/ldbumble/taskuary/stats/downloads.svg)
 
-## Help build it
-
-**⭐ If Taskuary helps you, please [star the repo](https://github.com/ldbumble/taskuary/stargazers).** Stars are how
-other people find it, and the clearest signal of what to keep building.
-
-Contributors are welcome. A good first PR is a report connector: about 15 lines turns any system (Postgres, Google
-Sheets, Jira...) into a report an agent reads. [CONTRIBUTING.md](CONTRIBUTING.md) has the recipe, the repo map and
-the dev setup, and the [good first issues](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
-are waiting. Tests run offline, with no credentials. Please read the [Code of Conduct](CODE_OF_CONDUCT.md).
-
-MIT licensed. Security reports go to [SECURITY.md](SECURITY.md).
+</details>

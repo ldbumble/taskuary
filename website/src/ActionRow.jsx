@@ -1,3 +1,4 @@
+import { busyButton } from "./busyButton.js";
 // THE ONE ROW ABOVE THE CHAT LINE (layout B): whatever is on the table, its verbs are here - the decision first, the session's verbs
 // next, the rare ones behind More; Nav - Back and Next - is FIRST (the owner, 2026-09-30; Back beside Next 2026-10-27). The card registers them (actionRow.js); this only draws. Centred over the composer,
 // ONE filled button at most - the task's own recommended move - and a greyed decision says why it is greyed.
@@ -25,7 +26,7 @@ function Cluster({ g, btn, act = press }) {
           <Menu open={!!at} anchorEl={at} onClose={() => setAt(null)} anchorOrigin={{ vertical: "top", horizontal: "center" }} transformOrigin={{ vertical: "bottom", horizontal: "center" }}
             slotProps={{ paper: { sx: { minWidth: 200, borderRadius: 2 } } }}>
             {g.rest.map((v) => (
-              <MenuItem key={v.id} dense disabled={v.disabled} data-tq-inert={v.inert ? "" : undefined} title={(v.disabled && v.why) || v.title || undefined} data-tq-verb={v.id} data-tq-for={v.at}
+              <MenuItem key={v.id} dense disabled={v.disabled} data-tq-inert={v.inert ? "" : undefined} title={(v.disabled && v.why) || v.title || undefined} data-tq-verb={v.id} data-tq-for={v.at} {...busyButton(v.spin || v.busy, v.label)}
                 onClick={(e) => { const a = at; setAt(null); act(v.id, e, a, v.of); }} sx={{ fontSize: 13 }}>{v.label}</MenuItem>
             ))}
           </Menu></>}
@@ -132,7 +133,7 @@ export default function ActionRow({ inline = false, advised: given = null, hold 
   // ONE NAME PER BUTTON (buttons.json, the owner, 2026-10-17): the bar says the same words the hover, the Advisor and the menu say -
   // a short bar word ("Snooze", "Stop") beside a long hover one was two names for one button
   const btn = (v) => (
-    <button key={v.id} type="button" className={`tq-ab ${v.tone}`} disabled={v.disabled} aria-disabled={v.disabled || undefined} data-tq-inert={v.inert ? "" : undefined} data-tq-verb={v.id} data-tq-for={v.at}
+    <button key={v.id} type="button" className={`tq-ab ${v.tone}`} disabled={v.disabled} aria-disabled={v.disabled || undefined} data-tq-inert={v.inert ? "" : undefined} data-tq-verb={v.id} data-tq-for={v.at} {...busyButton(v.spin || v.busy, v.label)}
       title={(v.disabled && v.why) || v.title || (fit.tight ? v.label : undefined)} onClick={(e) => act(v.id, e, e.currentTarget, v.of)}><PressLabel v={v} /></button>
   );
   return (

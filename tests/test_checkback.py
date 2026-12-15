@@ -32,6 +32,19 @@ def _sync(fn, *a):
     except Exception: pass
 
 
+def test_done_then_checkback_preserves_unfinished_work(s):
+    tid = _task(s)
+    first, second = s.set_task_checklist(tid, ['Confirm delivery', 'Verify the daily schedule'], 'owner')
+    s.tick_checklist_item(tid, first['id'], True, 'agent')
+    checkback.set_check(s, tid, _day(1), 'verify the daily schedule')
+    s.update_task(tid, {'Status': 'done'}, 'owner')
+    assert s.task_checklist(tid) == [{**first, 'done': True}, second]
+    assert len(_tick(s, _at(days=2))) == 1
+    assert s.task_checklist(tid) == [{**first, 'done': True}, second]
+    assert '- [ ] Verify the daily schedule' in s.checklist_markdown(tid, ids=True)
+    assert not _tick(s, _at(days=2))
+
+
 def _tick(s, when, took=('told',)):
     "One tick of the reminders' clock at `when`; each hand-off the agent's road answers with the next of `took` (an exception raises). -> the words handed."
     said, took = [], list(took)

@@ -810,11 +810,13 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     """_decide, and a press on a card whose call is gone wakes its agent once with what came of it (told).
     `closes`: Send and close - the task's close, through its one gate, as the send went (out['shut']).
     `always`: his "Always approve this step" on a routine's write card - it runs now, and that step of that routine as saved runs unpressed
-    from then on (flow.grant). Only a routine's own step carries one; on any other card it is refused before anything runs."""
+    from then on (flow.grant). Other gates may offer a signed permission for a known target."""
     from .proposals import _draft
+    from . import permissions
     fr = _draft(rv).get('flow_run') if always else None
-    if always and (verb_in != 'approve' or not isinstance(fr, dict) or not fr.get('key')):
-        return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'send_error': 'only a routine\'s own write step can be always approved - nothing was run'}
+    scope = permissions.verified(store, rv.get('TaskId'), _draft(rv)) if always and not fr else None
+    if always and (verb_in != 'approve' or not scope and (not isinstance(fr, dict) or not fr.get('key'))):
+        return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'send_error': 'only a routine\'s own write step or a verified permission can be always approved - nothing was run'}
     # ...A LETTER FROM HIS OTHER PROFILE'S MAILBOX MOVES ITS TASK THERE AT HIS SEND (workstreams.moved_by, the owner's OK 2026-11-27): the move
     # first, as his picker makes it, so the send leaves as the moved task's; one refused before anything went puts it back
     # ...HIS PRESS IS ONE TRANSACTION (the owner, 2026-12-09: "it should be one no?"): what it decides, records and ticks lands at once - an act that
@@ -835,15 +837,19 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         crow = cardrow.row(store, tid, rid) if tid and rid else None
         held = crow is not None and presswait.holding(rid, (store, tid), crow)
         was = workstreams.moved_by(store, rv, a[2] if len(a) > 2 else kw.get('actor', 'owner')) if verb_in in ('approve', 'edit') else None
-        out = _decide(store, rv, verb_in, *a, **kw)
+        token = permissions.SAVING.set(bool(scope))
+        try: out = _decide(store, rv, verb_in, *a, **kw)
+        finally: permissions.SAVING.reset(token)
         if was is not None and not out.get('ok') and out.get('delivery') not in ('failed', 'unknown', 'sent'): workstreams.set_task(store, int(rv['TaskId']), was, 'taskuary')
-        if always and out.get('ok'):
+        if scope and out.get('ok') and not out.get('send_error') and not out.get('act_failed'):
+            out['always'] = permissions.save(store, scope, a[2] if len(a) > 2 else kw.get('actor', 'owner'))
+        elif fr and always and out.get('ok'):
             from . import flow
             out['always'] = flow.grant(store, fr, a[2] if len(a) > 2 else kw.get('actor', 'owner'), ran=True)
         # ...his yes on a proposed card is written down for the one rule (gate). A held act's own gate writes its own (perform)
         if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit'):
             from . import gate, proposals
-            if proposals._action(rv) not in proposals.HELD_ACTS: gate.remember(store, rv['TaskId'], [gate.card_key(proposals._draft(rv))])
+            if not scope and proposals._action(rv) not in proposals.HELD_ACTS: gate.remember(store, rv['TaskId'], [gate.card_key(proposals._draft(rv))])
         # ...and a yes that WENT is recorded by Taskuary itself - the to-do its card does is ticked (card.went) - one of a bulk card's rows too
         went = verb_in in ('approve', 'edit', 'merge_anyway') and out.get('ok') and not out.get('send_error') and rv.get('TaskId')
         if went:

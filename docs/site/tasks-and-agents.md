@@ -331,9 +331,9 @@ outlives the job that produced it.
 
 ## Checklists and closing
 
-A task can carry a checklist. Tick the boxes as you go, then press **Mark done** — ticking the last box does not close
-the task on its own. Closing a task ticks every remaining box: a closed task with open items is a lie about its own
-state.
+Tick individual boxes as you work. **Mark done** closes the task and records who closed it and when.
+Closing or reopening a task leaves every checkbox as you left it. An unchecked box on a closed task
+doesn't start any work. Ticking the last box leaves the task open until you close it.
 
 ## Replies
 

@@ -1,9 +1,10 @@
+import { busyButton } from "./busyButton.js";
 // WHO YOU TRUSTED (Settings -> Agent permissions; the readiness review, 2026-11-14): a Trust press was kept for good and nothing listed or undid
 // it. Each sender and organisation the owner trusted (senders.trusted), with Remove: their next message waits behind Trust again - and each
 // routine step he always approved (flow.standing_list), whose next write waits for his press once removed - and each folder he let agents into
 // (sandboxsetup.folder_list), whose Remove takes the wall's opening off it again.
 import React, { useEffect, useState } from "react";
-import { Box, Button, Typography } from "@mui/material";
+import { Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import api from "./api";
 import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
 
@@ -11,6 +12,15 @@ const id = (r) => `${r.kind}:${JSON.stringify(r.key)}`;
 
 export default function TrustedSenders() {
   const [rows, setRows] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState("");
+  const [folder, setFolder] = useState(""), [access, setAccess] = useState("read");
+  const add = async () => {
+    setBusy("folder"); setErr("");
+    try {
+      await api.post("/api/trusted/folder", { folder: folder.trim(), access });
+      setFolder(""); setAccess("read"); await load();
+    } catch (e) { setErr(e?.response?.data?.detail || "Could not save this folder. Check the path and try again."); }
+    finally { setBusy(""); }
+  };
   const load = () => api.get("/api/trusted").then(({ data }) => { setRows(data?.data || []); setErr(""); })
     // a server older than this page (or the public demo) has no list to show: nothing, rather than an error over a page of knobs
     .catch((e) => (e?.response?.status === 404 ? setRows([]) : setErr(e?.response?.data?.detail || "Who you trusted could not be read - Taskuary did not answer.")));
@@ -21,22 +31,27 @@ export default function TrustedSenders() {
     catch (e) { setErr(e?.response?.data?.detail || "That was not taken back - try again."); }
     finally { setBusy(""); }
   };
-  if (err) return <Typography variant="body2" role="alert" sx={{ color: "var(--tq-danger, #a33b3b)", py: 1.5 }}>{err}</Typography>;
-  if (!rows?.length) return null;
+  if (!rows && !err) return null;
   return (
     <Box data-tq-trusted="" sx={{ py: 1.5 }}>
-      <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5 }}>Who and what you trusted</Typography>
+      <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5 }}>Saved permissions</Typography>
       <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 0.5 }}>
-        A person or organisation's messages start an agent by themselves; a routine step you always approved runs without asking; a tool you
-        allowed to a server runs there without asking in that one task, until it closes; a folder you let agents into stays open to every
-        agent, past the wall they run in. Remove one and it waits for your press again.</Typography>
-      {rows.map((r) => (
+        Folder access applies to all agents across tasks, including subfolders. Remove a permission to restore the usual approval rules.</Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", py: 1 }}>
+        <TextField size="small" label="Full folder path" value={folder} onChange={e => setFolder(e.target.value)} disabled={!!busy} sx={{ flex: 1, minWidth: 180 }} />
+        <TextField select size="small" label="Access" value={access} onChange={e => setAccess(e.target.value)} disabled={!!busy} sx={{ minWidth: 156 }}>
+          <MenuItem value="read">Read only</MenuItem><MenuItem value="write">Read and write</MenuItem>
+        </TextField>
+        <Button disabled={!!busy || !folder.trim()} onClick={add} {...busyButton(busy === "folder", "Saving permission")} variant="outlined">{busy === "folder" ? "Saving..." : "Allow folder"}</Button>
+      </Box>
+      {err && <Typography role="alert" color="error" variant="body2">{String(err)}</Typography>}
+      {(rows || []).map((r) => (
         <Box key={id(r)} data-tq-trusted-row="" sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1, borderBottom: `1px solid ${BORDER}` }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography noWrap sx={{ fontSize: 13, color: INK }} title={r.label}>{r.label}</Typography>
-            {r.via && <Typography variant="caption" noWrap sx={{ color: FAINT, display: "block" }}>{`on ${r.via}`}</Typography>}
+            <Typography sx={{ fontSize: 13, color: INK, overflowWrap: "anywhere" }} title={r.label}>{r.label}</Typography>
+            {r.via && <Typography variant="caption" noWrap sx={{ color: FAINT, display: "block" }}>{r.via}</Typography>}
           </Box>
-          <Button size="small" variant="outlined" disabled={busy === id(r)} onClick={() => remove(r)} sx={{ color: DIM, borderColor: BORDER }}>
+          <Button size="small" variant="outlined" disabled={!!busy} onClick={() => remove(r)} {...busyButton(busy === id(r), "Removing permission")} sx={{ color: DIM, borderColor: BORDER }}>
             {busy === id(r) ? "Removing…" : "Remove"}</Button>
         </Box>
       ))}

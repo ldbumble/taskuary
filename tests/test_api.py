@@ -395,15 +395,18 @@ class ApiTests(unittest.TestCase):
         self.assertFalse(c.patch(f'/api/tasks/{tid}/checklist/{b["id"]}', json={'done': True}).json()['closed'])
         self.assertEqual(c.get(f'/api/tasks/{tid}').json()['task']['Status'], 'open')
 
-    def test_closing_the_task_ticks_every_box_and_dropping_it_ticks_none(self):
-        """The reverse door. A coding agent finished TQ-0646 with `--done` and the closed card kept three open
-        boxes, as if the work were still owed (the owner, 2026-09-18: "part of --done should be that,
-        no? same if it's saved manually"). Done means done, whoever says it; dropped means nothing was."""
+    def test_closing_or_dropping_leaves_individual_boxes_unchanged(self):
         boxes = lambda tid: [i['done'] for i in json.loads(c.get(f'/api/tasks/{tid}').json()['task']['Checklist'])]
         tid = c.post('/api/tasks', json={'Title': 'three steps'}).json()['taskId']
-        c.put(f'/api/tasks/{tid}/checklist', json={'items': ['read the log', 'find the cause', 'say what to rerun']})
+        items = c.put(f'/api/tasks/{tid}/checklist', json={'items': ['read the log', 'find the cause', 'say what to rerun']}).json()['checklist']
+        c.patch(f'/api/tasks/{tid}/checklist/{items[0]["id"]}', json={'done': True})
         c.patch(f'/api/tasks/{tid}', json={'Status': 'done'})
-        self.assertEqual(boxes(tid), [True, True, True])
+        task = c.get(f'/api/tasks/{tid}').json()['task']
+        self.assertEqual(task['Status'], 'done')
+        self.assertTrue(task['ClosedAt'])
+        self.assertEqual(boxes(tid), [True, False, False])
+        c.patch(f'/api/tasks/{tid}', json={'Status': 'open'})
+        self.assertEqual(boxes(tid), [True, False, False])
         other = c.post('/api/tasks', json={'Title': 'never mind'}).json()['taskId']
         c.put(f'/api/tasks/{other}/checklist', json={'items': ['one', 'two']})
         c.patch(f'/api/tasks/{other}', json={'Status': 'dropped'})

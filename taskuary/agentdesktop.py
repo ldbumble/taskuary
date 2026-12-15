@@ -257,9 +257,9 @@ def _verdict(v: dict | None, w: str) -> dict:
     from .browsergate import pays, pays_said, rule_of
     if v is None: return {'hold': True, 'what': w, 'why': "the AI's answer could not be read, so it waits for you"}
     said, app = ' '.join(str(v.get('what') or '').split())[:200] or w, ' '.join(str(v.get('app') or '').split())[:60]
-    hold, why, _k = rule_of(v)
+    hold, why, kind = rule_of(v)
     if not hold: return {'hold': False, 'what': said, 'why': ''}
-    return {'hold': True, 'what': said + pays_said(p := pays(v)), 'why': _unsure() if why == rule_of({})[1] else why, **({'app': app} if app else {}),
+    return {'hold': True, 'what': said + pays_said(p := pays(v)), 'why': _unsure() if why == rule_of({})[1] else why, **({'app': app} if app else {}), **({'kind': kind} if kind else {}),
             **({'pays': p} if p else {})}          # ...a payment: how much, to whom, on its card - his press every time (presspolicy.FLOOR)
 
 
@@ -308,6 +308,8 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
         from . import gate
         step = {'what': v['what'], 'why': v['why'], 'key': key(a, c, v), **({'kind': 'pay'} if v.get('pays') else {})}
         from . import presspolicy
+        from . import permissions
+        step['permission'] = permissions.control('desktop', _app(a, {}), a['verb'], c, v)
         how, told = presspolicy.answer(store, tid, [step])
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
@@ -315,7 +317,7 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
         if watched(tid, sid): return ready(store, tid, sid, a, v)
         if not _pending(store, tid, sid, a['args']):
             from . import proposals
-            proposals.queue(store, tid, {'action': 'desktop_act', 'sid': str(sid), 'args': a['args'], 'command': ' '.join([EXE, *a['args']]),
+            proposals.queue(store, tid, {'action': 'desktop_act', **permissions.offer(store, tid, [step]), 'sid': str(sid), 'args': a['args'], 'command': ' '.join([EXE, *a['args']]),
                                          'what': v['what'], 'why': v['why'], 'keys': [step['key']]}, 'agent')
             store.audit('task', tid, 'desktop_act_held', 'taskuary', 'system', {'verb': a['verb'], 'why': v['why']})
         from .selfclose import CARD_TAIL

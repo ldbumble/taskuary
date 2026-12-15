@@ -3,7 +3,7 @@
 Triage names the row (a title) and nothing else (2026-11-23): the ask is the sender's own words and the to-dos are the task's agent's
 or the owner's to write. The checklist is persisted on the task with stable item ids, rendered as GitHub task-list Markdown
 (`- [ ]` / `- [x]`), shared by the task page, the assistant and the worker brief, and kept
-separate from task completion: ticking every box closes nothing, and closing a task ticks nothing.
+separate from task completion. Closing and reopening leave every box unchanged.
 The owner's own edits are kept.
 """
 import json, tempfile, unittest
@@ -79,11 +79,33 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual([i['done'] for i in detail['checklist']], [True, False])
         self.assertIn('- [x] Add Priya to the payroll portal', detail['task']['ChecklistMd'])
 
-    def test_a_tick_never_closes_and_closing_ticks_every_box(self):
-        """A tick is a tick: Mark done is the close (T16, the owner, 2026-09-25 - the last tick closed it from
-        2026-09-18 to then). And closing ticks every box. "The list records what was done" left a coding agent's
-        `--done` on TQ-0646 showing three open boxes on a closed card (the owner, 2026-09-18: "part of
-        --done should be that, no? same if it's saved manually"). Dropped still ticks nothing."""
+    def test_followup_after_restart_preserves_the_checklist(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'tasks.db'
+            s = SQLiteStore(path)
+            tid = made(s)
+            first, last = s.task_checklist(tid)
+            s.tick_checklist_item(tid, first['id'], True, 'agent')
+            s.note_checklist_item(tid, last['id'], 'Awaiting a receipt', 'owner')
+            before = s.get_task(tid)['Checklist']
+            for _ in range(2):
+                s.update_task(tid, {'Status': 'done'}, 'owner')
+                self.assertEqual(s.get_task(tid)['Checklist'], before)
+            s.set_task_checklist(tid, TODOS, 'owner')
+            s.close()
+            s = SQLiteStore(path)
+            try:
+                self.assertTrue(ingest._reopen(s, tid, MSG, 'router', {'intent': 'task'}))
+                history = s._rows("SELECT Actor, At FROM outcome WHERE Kind='task.closed' AND TargetKind='task' AND TargetId=?", (tid,))
+                self.assertEqual([r['Actor'] for r in history], ['owner'])
+                self.assertTrue(history[0]['At'])
+                self.assertIsNone(s.get_task(tid)['ClosedAt'])
+                self.assertEqual(ingest.open_todos(s, tid), [{**last, 'note': 'Awaiting a receipt'}])
+                self.assertTrue(s.task_checklist(tid)[0]['done'])
+            finally:
+                s.close()
+
+    def test_checklist_completion_and_task_completion_are_independent(self):
         first, last = self.items
         self.c.patch(f'/api/tasks/{self.tid}/checklist/{first["id"]}', json={'done': True})
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'open')            # one box left: still open
@@ -92,8 +114,9 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual([i['done'] for i in self.s.task_checklist(self.tid)], [True, True])
         s2 = MemoryStore(); tid2 = made(s2)
         s2.update_task(tid2, {'Status': 'done'}, 'owner')
-        self.assertEqual([i['done'] for i in s2.task_checklist(tid2)], [True, True])
-        s2.update_task(tid2, {'Status': 'open'}, 'owner')                        # reopening un-ticks nothing
+        self.assertEqual([i['done'] for i in s2.task_checklist(tid2)], [False, False])
+        s2.update_task(tid2, {'Status': 'open'}, 'owner')
+        self.assertEqual([i['done'] for i in s2.task_checklist(tid2)], [False, False])
         s3 = MemoryStore(); tid3 = made(s3)
         s3.update_task(tid3, {'Status': 'dropped'}, 'owner')
         self.assertEqual([i['done'] for i in s3.task_checklist(tid3)], [False, False])

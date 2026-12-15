@@ -268,6 +268,9 @@ def answer(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: 
     if any(outcome(a.get('kind')) == NEVER for a in todo): return '', ''
     if big or any(a.get('kind') in FLOOR for a in todo): return '', ''
     what = '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo))
+    from . import permissions
+    if permissions.allows(store, tid, todo, cwd):
+        return 'approved', f'The agent went on to {what} under a permission saved in Settings.'
     if (repo := shellgate.trusted(store, cwd, todo)): return 'trusted', f"The agent went on to {what} on {repo} - a repo you trust to act on its own."
     ks = gate.keys(todo, cwd, line)
     return ('approved', f"The agent went on to {what} - you approved the same earlier in this task.") if ks and set(ks) <= _yes(store, tid) else ('', '')
@@ -275,7 +278,8 @@ def answer(store, tid: int, todo: list, cwd: str = '', big: bool = False, line: 
 
 def remember(store, tid: int, ks: list) -> None:
     "Write down his yes to these steps - answer() reads it. His no is told to the agent once, as his, and kept nowhere it is read again."
-    if not ks or not str(tid or '').isdigit(): return
+    from .permissions import SAVING
+    if SAVING.get() or not ks or not str(tid or '').isdigit(): return
     from .shellgate import turn_of
     try:
         turn = turn_of(store, int(tid))

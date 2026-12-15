@@ -3,6 +3,7 @@
 // sending you to another tab to make it (2026-09-22). A proposal (a skill, a setting, an
 // action) renders through the same card: proposalPresentation() gives it its own title, its
 // destination and its own labels, and nothing is sent to a sender.
+import { usePermissionChoice } from "./PermissionChoice.jsx";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cardEdit, seedEdit, holdEdit, onHeld, keepEdits, unsaved } from "./heldEdits.js";
 import { Alert, Box, Button, Typography, Menu, MenuItem } from "@mui/material";
@@ -186,6 +187,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // (the demo's own review is its own: its number may be a real one's)
   const rid = simulated ? `demo:${r.ReviewId}` : r.ReviewId, mark = useSyncExternalStore(hearMarks, () => (past ? null : markOf(rid)), () => (past ? null : markOf(rid))), look = cardLook(r, mark);
   const setMark = (m) => pressMark(rid, m);
+  const permission = usePermissionChoice(r?.ReviewId, proposalFrom(r)?.permission_offer);
   const [busyHere, setBusyHere] = useState(false);
   const setBusy = (b) => { setBusyHere(b); if (!b) endPress(rid); };
   const setSent = (s) => setMark(s ? { state: "sent" } : null);
@@ -329,7 +331,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         { verb, final_text: verb === "approve" && !delivery.frozen ? value : null, ...(r.Kind === "action" ? { shown: proposalFrom(r) } : delivery.frozen ? {} : { shown: drawnEnvelope(r) }),
           // only on the send: rejecting or "no reply needed" copies nobody on nothing
           cc: verb === "approve" && !proposal && !delivery.frozen ? ccNow : null, anyway, ...envelopeEdits(verb),
-          ...(always && verb === "approve" ? { always: true } : {}),
+          ...(always && verb === "approve" ? { always: true } : permission.payload(verb)),
           // ...a change card's boxes he changed, by their keys (workflows.edit_change): what he edited is what is saved
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
@@ -627,6 +629,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {!proposal && !isCal && !inBulk && <ReplyFiles part="attach" reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} channel={channel} onChanged={onChanged} toRow={toRow}
           disabled={off || delivery.frozen || shut} over={shut || past} />}</>}
       before={<>
+        {!shut && permission.field(busy)}
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
@@ -768,6 +771,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const p = row?.post || {}, act = actionFor(p.type), st = stateOf(row, live), tk = textKey(act);
   // ...HIS WORDS AND PICKS ARE KEPT BY THE CARD'S REVIEW (heldEdits.js): drawn again elsewhere in the chat - set down under a later turn, a
   // tab come back to - the card reads them back, never the proposal's again; one moved past too (heldEdits.cardEdit)
+  const permission = usePermissionChoice(row?.ReviewId, proposalFrom(row)?.permission_offer || p.permission_offer);
   const kept = cardEdit(row);
   const [text, setTextNow] = useState(kept?.text ?? String(p[tk] || "")), [vals, setValsNow] = useState(() => ({ ...valuesOf(act, p), ...kept?.vals })), [copied, setCopied] = useState(false);
   const setText = (v) => { if (!past) holdEdit(row.ReviewId, { text: v }); setTextNow(v); };
@@ -799,7 +803,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const moved = changed(act, p, vals), edits = Object.keys(moved).length ? { fields: moved } : {};
   const decide = async (verb) => {
     setBusy(verb); setErr("");
-    const o = await press(api, row.ReviewId, pressOf(verb, act, p, text, vals), 2);
+    const o = await press(api, row.ReviewId, { ...pressOf(verb, act, p, text, vals), ...permission.payload(verb) }, 2);
     const line = landed(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
     // ...the card's view as the server answered it (card.view) - never one worked out here - his failed press said in the words it failed with
     const v = o.data?.view;
@@ -905,7 +909,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
-        : null} why={stepRow ? "" : cardWhy(row)}
+        : !past && !gone && st.live ? permission.field(busy) : null} why={stepRow ? "" : cardWhy(row)}
       // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
       // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>

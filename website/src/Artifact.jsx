@@ -223,7 +223,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
           {files && <Box className="tq-tk-fact" data-tq-fact-of="Attached"><StubLabel>Attached</StubLabel>{files}</Box>}
         </Box>
         <Box className={`tq-tk-main${poster ? " tq-tk-post" : ""}`}>
-          {(head != null || face) && !poster && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: "14px", minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
+          {(head != null || face) && !poster && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: "8px", minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
             {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tk-post-face)", color: "var(--tk-kind)",
               display: "grid", placeItems: "center", fontWeight: 600, fontSize: 13 }}>{face}</Box>}
             <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -260,7 +260,7 @@ export const linkWords = (l) => { const t = String(l?.text || ""); if (t && !/^\
 export const When = ({ a, at = "" }) => { const t = timeIn(a?.line) || (a?.mark !== "aside" && at ? fmtDateTime(at) : ""), line = [t, a?.rest].filter(Boolean).join(" · ") || (a?.mark === "aside" || a?.mark === "handed" ? a?.line : "");
   return !(line || a?.link) ? <span className="tq-tk-when tq-tk-said" /> : <Typography role="status" data-tq-sent-line="" component="span" className="tq-tk-when tq-tk-said" title={a.line || undefined} sx={{ textAlign: "right" }}>
   {line}{a.link && <>{line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" title={a.link.href}>{linkWords(a.link)}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>; };
-// ...and the pressed button itself, now its result: the same box, its word ("✓ Sent"), working with a spinner while it goes
+// ...and the pressed button itself, now its result: the same box, its word ("✓ Sent"), shimmering while it goes
 export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok";
   // ...a no is its plain word ("Dismissed", "Not sent"); a thing that went its tick and word ("✓ Sent")
   const words = a.mark === "aside" ? "Set aside" : String(a.label || (tone === "ok" ? "✓ Done" : tone === "fail" ? "Not done" : "Dismissed")).replace(/^✗\s*/, "");
@@ -277,7 +277,7 @@ export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = 
           {x.node || <span className="tq-tk-val" title={x.title}>{x.value}</span>}</Box>)}
       </Box>
       <Box className="tq-tk-main">
-        {title != null && <Box data-tq-card-head="" sx={{ pb: "14px", minWidth: 0 }}><Typography component="div" className="tq-card-title tq-tk-title" sx={{ overflowWrap: "anywhere" }}>{title}</Typography></Box>}
+        {title != null && <Box data-tq-card-head="" sx={{ pb: "8px", minWidth: 0 }}><Typography component="div" className="tq-card-title tq-tk-title" sx={{ overflowWrap: "anywhere" }}>{title}</Typography></Box>}
         <Box data-tq-card-body="" style={{ display: "contents" }}>{children}</Box>
       </Box>
     </Box>
@@ -351,15 +351,14 @@ export function CardLine({ tabs: rows, children }) {
   );
 }
 
-// ...a press at work: the button's own shape in the neutral tint, its words in ink - never MUI's greyed disabled look
-export const WORKING = { bgcolor: "var(--tq-tint-neutral, #efece6)", color: INK };
 // ...one button of the press row: the lit one filled (the Advisor's pick, where it stands), else the press named by what it does - ON EVERY
 // CARD, AT EVERY WIDTH (the card gallery, 2026-11-25: Comment and Approve stood outlined where the task's bar "carried the pick" - a bar that
 // draws no card's press, and on a phone is not there); a folded one stays mounted, unseen, its width the one the fold measured
 // `plain`: a press that failed - its pressed button reads "Not sent" in the primary's place, the presses beside it outlined, the way past it
+// ...a press at work: the button's own shape in the neutral tint, its words in ink - never MUI's greyed disabled look
+export const WORKING = { bgcolor: "var(--tq-tint-neutral, #efece6)", color: INK };
 function Press({ v, lit, anyLit, gone = false, plain = false }) {
   const filled = !plain && (v.id === lit || (!anyLit && v.tone === "p"));
-  // ...the press at work reads what it is doing in its own place and shape - not a greyed control: the card is going, not off
   if (v.spin) return <Button size="small" disableElevation variant="contained" disabled data-tq-press={String(v.id).split(":").pop()} title={v.title || undefined}
     sx={{ "&.Mui-disabled": WORKING }} startIcon={<CircularProgress size={11} data-tq-sending="" color="inherit" />} {...(v.attrs || {})}>{v.label}</Button>;
   // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's

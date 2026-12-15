@@ -1121,6 +1121,10 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         fingerprint = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest() if fields else []
         step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, fingerprint], ensure_ascii=False),
                 **({'kind': 'pay'} if v.get('pays') else {})}                    # ...a payment: no earlier yes runs it (presspolicy.FLOOR)
+        from . import permissions
+        c = control(a, pg)
+        if not requested:
+            step['permission'] = permissions.control('browser', pg['url'], a['verb'], c, v)
         # A request for review always needs a new press, even on a previously approved form.
         how, told = pp.answer(store, tid, [step], cwd, big=requested)
         if how == 'approved':
@@ -1129,8 +1133,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         browserview.ended_on(sid)                                              # past any failure; a held act keeps no frame (keep_last)
         if not _pending(store, tid, sid, args, pg['url']):
             from . import proposals
-            c = control(a, pg)
-            proposals.queue(store, tid, {'action': 'browser_act', 'sid': str(sid), 'args': args, 'command': ' '.join([EXE, *args]),
+            proposals.queue(store, tid, {'action': 'browser_act', **permissions.offer(store, tid, [step]), 'sid': str(sid), 'args': args, 'command': ' '.join([EXE, *args]),
                                          # ...WITH THE TAB IT WAS HELD ON (held_tab): his press runs there, and only while that tab is on this page
                                          'url': (tab_ := _held_at(sid))[1] or pg['url'], **({'tab': tab_[0]} if tab_[0] else {}),
                                          'site': site, 'name': signin.named(pg.get('name') or site, sid), 'what': v['what'], 'why': v['why'], **({'cwd': cwd} if cwd else {}),

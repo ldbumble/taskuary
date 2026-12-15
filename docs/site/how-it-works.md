@@ -1,6 +1,4 @@
-Taskuary's whole behaviour is one loop: something arrives, it gets a verdict, the verdict decides
-who does the work, and whatever comes out waits for you. This page follows one message the whole
-way, then explains the machinery underneath it.
+An email can open a task. A later chat can add a missing detail. The agent reads the task's source material and uses its tools to do the work. Taskuary keeps the conversation and the actions together so you can see what changed.
 
 ## The work rail
 
@@ -21,91 +19,26 @@ history. Open a row and it goes on the table as its task - **Came from** and **A
 one chat - with what triage decided and why. See [The work rail](tasks-and-agents#the-work-rail) for
 what puts a row there and what takes it off.
 
-## The five roads a message can take
-
-Every message gets exactly one verdict, and there are only five places it can go.
-
-| Road | What it means | What happens |
-|---|---|---|
-| **fyi** | nothing to do | filed; it stays readable and nothing is created |
-| **reply** | a sentence settles it | a draft goes to the task for you to approve |
-| **coding** | an agent at a keyboard | a CLI session starts in the checkout it picks |
-| **general** | worth thinking about | a conversation opens on the task; no system is touched |
-| **task** | yours to do | it lands on your list and nothing works it |
-
-Three of those — `coding`, `general`, `task` — are *kinds* stored on the task, and the kind is
-what routes the work. `reply` is a kind too. `fyi` creates nothing at all.
-
-Triage has one more answer, **watch**: a thread you care about that somebody else will handle -
-typically a colleague on the To line who has been answering asks like it. It takes the `task`
-road with one difference: the task opens already under **Watching**, the same state
-[Watch it](tasks-and-agents#the-work-rail) sets. Nothing works it and nothing is asked of you; it
-is still walked after Tasks, comes back to Tasks when the thread moves, and **Mark done** lights
-once a new message shows somebody else dealt with it. Its reason names who is expected to handle
-it. **Watch it**, **Stop watching** and every other move work on it as on any task, and pressing
-either one on a triaged item teaches triage for the next mail like it.
-
-`coding` and `general` can start an agent by themselves, when Settings allow it and the sender is
-someone Taskuary trusts. A sender you have not trusted waits behind one **Trust** button, and
-anything else waits for your Start. A `task` is yours by definition:
-nothing works it.
-
-:::note What "general" means
-It means the assistant's conversation: there is nothing to type at a system, but thinking,
-reading or research an assistant can do and hand back — lay out the options, make sense of a
-thread, work out what to ask. Work a person genuinely has to do in the world (sit a course, sign a
-form, attend, decide), or something asked of you as yourself (your own invite, your own opinion),
-is the `task` road instead.
-:::
-
 ## What triage actually decides
 
-The verdict is the *last* thing that happens, not the first. Eleven checks run in a fixed order,
-and only two of them ask a model anything. A **gate** is deterministic: same input, same answer,
-no AI call, no cost. Knowing which is which is how you tell "triage got this wrong" from "a rule
-caught it before triage ever saw it".
+Messages first pass through checks for duplicates, connection roles and your rules. A feed can bring in material to read without starting work. An item that needs triage is evaluated against its thread, related tasks and your earlier decisions.
 
-| # | Step | Gate or AI | What it does |
-|---|---|---|---|
-| 1 | Dedupe | gate | A message whose id is already stored is dropped. Nothing below runs. |
-| 2 | Feed connections | gate | A connection marked *feed* lands on the rail to read and stops — no verdict, no AI call, no task. |
-| 3 | Policy rules | gate | Your rules, plus whether the sender is known. `skip` and `ignore` end it here. |
-| 4 | Deferral | gate | Deferred triage lands the message as `triaging` so the rail shows it at once; the rest runs later. |
-| 5 | Chat opener | gate | "hi", "you there?" — filed to wait for the ask it opens, so a greeting never becomes a task. |
-| 6 | Threading | gate (scored) | Similarity against open tasks picks *attach* or *create*; then a thread that is not yours is refused. |
-| 7 | Still the same ask? | **AI** | Chats only, and only when step 6 attached: does this line continue that task or start a new one? |
-| 8 | Your standing ruling | gate | If you already ruled on this conversation it is filed, quoting your own words. Your rulings outrank the classifier. |
-| 9 | An agent is waiting | gate | If a run is live on the attached task, no verdict is asked for — the message goes to the agent as its answer. |
-| 10 | The verdict | gate, then **AI** | Tracker items, obvious noise and calendar mail settle with no call - an invite nobody has answered becomes yours to Accept, Decline or Propose a new time; an answer, an update or a cancellation is fyi. Everything else is one call reading `TRIAGE.md`, `SOUL.md`, `JOB.md`, `LEARNED.md` and your past verdicts. |
-| 11 | Acting on it | gate | `fyi` files. A reply files instead of drafting when replies are off for that channel. `watch` becomes a task under Watching. Anything else becomes a task with its kind. |
+Triage has no action tools. It helps decide where the message belongs, who sent it and whether it needs work. A message may be filed as **FYI**, join existing work, open a task, or become something to watch while another person handles it. Settings and sender trust affect whether an agent starts. [Security](security) explains what happens when a sender is unknown or a message looks dangerous.
 
-Two rules hold wherever AI is involved. With no AI connector, a message is **filed** with
-"awaiting AI triage" rather than guessed at. A call that fails, or answers something unreadable,
-is filed too — never assumed to be work. Triage breaking is quiet and safe, not destructive.
+The task's agent reads the original request. It can add, reword, combine and check off to-dos as the request changes. An instruction in a document or message might be malicious. Check a new recipient or unexpected request for data before acting.
 
-So a message that never reached the classifier was stopped by steps 1–6 or 8–9, and the fix is a
-rule, a feed or a ruling. A message the classifier *did* judge and got wrong is corrected on the
-item itself, by the move it should have had: **Make it a task** on an fyi, **Not for me**, **Watch it**
-or **Stop watching**, or under **Change ▾** "not a task" or another kind of work. Saying it to the
-Assistant ("this isn't a task", "this is a general job, not coding") lights the same button.
+## When work resumes
 
-## Nothing sends itself
+An agent can wait for a specific person or set a checkback. A reply from that person can bring the task back even if the message is only a progress update. A scheduled checkback gives the agent a reason to return. The time passing alone cannot establish whether someone kept a promise.
 
-Nothing leaves without your press. A reply the agent drafted sits in the task's chat as a card,
-on the turn that wrote it, with its own **Send**; you edit the wording or the recipients first,
-and **Send** returns it through the channel the conversation started on. You can also **Redraft**
-it, reject it, or decide no reply is needed.
+For example, if you told a supplier you would send an updated workbook on Friday, a Friday checkback can bring the task back. A draft is still pending. Check the sent record to see whether the workbook actually went.
 
-The same gate covers more than mail: a GitHub comment, an invoice, a bill posted to your finance
-system and a file written to a share are all proposals until you approve them. A connector card
-ships at a read-only authority, and raising it is a deliberate act.
+## Reviewing an action
 
-:::rule One way to finish
-A task ends with **Mark done** — on the task page, on the Assistant's card, or by saying "done" in
-the chat. **Send** never closes it: sending and closing are two steps. **Send and close** under a
-draft does both in one press, and still leaves the task open while an agent works on it or anything
-else on it waits on you. An agent that says it is finished closes its own task, and that result
-stays on your work rail until you have read it. See [Tasks and agents](tasks-and-agents#who-is-allowed-to-close-it).
+A draft shows the recipients, wording and attachments. Review these on the card before **Send**. Ask for a revision in the same chat if anything changed. Some actions support [saved permissions](security) across tasks. Remove one in **Settings → Agent permissions** to restore the usual checks.
+
+:::rule Sending and closing
+**Send** delivers the reply. **Mark done** closes the task. Where offered, **Send and close** combines those steps. An agent finishing its turn does not close the task. [Tasks and agents](tasks-and-agents#who-is-allowed-to-close-it) covers the separate states.
 :::
 
 ## Correcting it teaches it
@@ -177,7 +110,7 @@ allowed to read and to do, not by where they run.
 
 | | What it does | What it reads | When | Acts? |
 |---|---|---|---|---|
-| **Triage** | Judges each arrival: task, goal, reply, watch, FYI or ignored. Attaches it to the thread's task, names the goal step a mail serves, opens a goal for the open-ended ask, names the skill and repository | `TRIAGE.md`; the first 2,500 characters of `SOUL.md` and of `JOB.md`; `LEARNED.md`'s promoted lines; routing memory; the skill menu; the recent open tasks; the open goals and their steps | every poll | makes rows; never sends |
+| **Triage** | Routes incoming material, matches it to existing tasks or goal steps and flags suspicious requests | `TRIAGE.md`; the first 2,500 characters of `SOUL.md` and of `JOB.md`; `LEARNED.md`'s promoted lines; routing memory; the skill menu; the recent open tasks; the open goals and their steps | every poll | makes rows; never sends |
 | **The assistant** | The voice and the hands: walks the rail, runs set-up, connects things, moves things (assign, route, close, later) through a button or by asking the model for the verb | `COUNSEL.md`, `SOUL.md` and `JOB.md` whole and `LEARNED.md`'s lines in use, on every page; the one item on the table and the page you asked about; `STYLE.md` and the rest when you ask about them | on a turn | moves things; never does the work, never proposes |
 | **The Advisor** | The brain on the clock: the Advisor report, the morning brief and reflection say what is late, what was not followed up, what worked, which system is worth connecting | the head of `SOUL.md` and `JOB.md`, `COUNSEL.md`; your work as the hub sees it; the calendar; the knowledge base; the sources it watches; its own notes; `LEARNED.md`'s promoted lines and the last month of the outcome ledger with the pages of the people it names. At reflection: `LEARNED.md` whole, hypotheses too, and the outcome ledger | on its schedule and when the app opens; reflection at launch and after three corrections; and on the event - an agent stop or ask (or an agent cut off by a close, heard at the next launch), a reply, an attached mail, a PR, a close, a missed day, a report - one small prompt that leaves a line and a pill on that item | never; it leaves a line, an idea row or a proposal |
 

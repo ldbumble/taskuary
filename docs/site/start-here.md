@@ -1,28 +1,19 @@
-Taskuary is your AI work partner, and it runs on your own machine. It reads the places work arrives —
-mail, chats, issue trackers, monitoring, your finance system — decides what each thing actually
-is, and brings you the few that need you. Coding jobs go to a coding agent in your repository.
-Answers come back as drafts you approve. Nothing is sent without you.
+Taskuary sorts work across your inboxes. A message can join an existing task, start an agent, wait for your decision or go straight to FYI.
 
-Getting started is three steps: install it, connect your mail, and open your first task. There is
-no account to create and no server to rent.
+**[Open the demo](https://taskuary.com/demo/)** or install Taskuary below and run `taskuary --demo`. The demo uses fictional data and prepared sessions. No AI key or live inbox is needed.
 
 ## What Taskuary is
 
-Three sentences, because the rest of this site is detail:
+Try three stops in the same work list.
 
-1. **Everything arrives on one rail.** A vendor's email, a GitHub pull request, a Teams
-   message, a failed nightly export and this morning's spend report are one list, sorted by what
-   each needs from you.
-2. **Each item gets one verdict.** A small AI reads it and decides: nothing to do, a sentence
-   settles it, an agent should work it, let's talk it through, or it's yours. That verdict is
-   visible, and arguing with it teaches the next one.
-3. **Work that can be done is done, and comes back for approval.** A coding agent works in your
-   checkout; replies wait on the task. Approving is always a human action.
+1. **Year-end audit** brings three emails together. Look for the extra document and the deadline that arrived after the first request.
+2. **Reconcile the August GL export** shows the work an agent can handle. It found four transfers that explain a difference of 4,180.
+3. **Fairhaven safety milestone** needs a decision from you. Check the draft, chart and audience before publishing.
 
-:::rule The one thing to understand
-Taskuary never sends anything by itself. Replies, comments, invoices and posts all wait for you
-on the task. The only deliberate exception is an alert you configured, which fires the moment its
-rule trips — an alert that waits for approval is not an alert.
+[See more examples in the tour](tour), including reports and coding work.
+
+:::rule Before connecting real accounts
+A hosted model receives context for the work it does. Start with one inbox and only the tools you need. Review [security and permissions](security) before enabling automatic actions or saving approvals across tasks.
 :::
 
 ## Install on Windows
@@ -139,7 +130,7 @@ Taskuary lets those be different brains, and the choice is mostly about what you
 | **Local brain** | Ollama or any OpenAI-compatible local server | a coding CLI, optionally the same local model | no key, and no mail leaving the machine |
 
 With no cloud key, set the AI that sorts your mail to your configured CLI in
-[Settings](settings#how-mail-is-sorted), and give that CLI a light model on its connector card so
+[Settings](settings#ai-that-sorts-your-mail), and give that CLI a light model on its connector card so
 routine triage does not burn the coding model.
 
 ## Updating

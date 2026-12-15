@@ -49,7 +49,7 @@ class SaveBeforeCloseTests(Base):
             wrapup.wrap(self.s, self.tid, close=True, actor='agent', final_message='Fixed: the cron ran as the wrong user.')
         self.assertEqual(order, ['saved', 'closed'])
         # no box is ticked from a `- [x] ...` line in the prose (2026-10-11): nothing gives the agent an item id to report,
-        # and a substring match ticked items it never named; closing the TASK ticks every box (done-ticks-every-box)
+        # and a substring match ticked items it never named. Closing also leaves the checklist alone.
         items = {i['text']: i['done'] for i in self.s.task_checklist(self.tid)}
         self.assertEqual(items, {'Find why the cron fails': False, 'Fix it': False, 'Re-run tonight': False})
         self.assertFalse(hasattr(wrapup, 'tick_reported_checklist'))

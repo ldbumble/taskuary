@@ -1,123 +1,54 @@
-One working day, through the real app, on fictional demo data: six asks from Northwind's people - a LinkedIn post,
-overtime figures, a dashboard, a research question, a seat count, an invoice to pay - and what the general agent did
-with each. You can click through the same day in the [demo](https://taskuary.com/demo/).
+[Open the demo](https://taskuary.com/demo/). The examples use fictional data and prepared sessions. You can explore without connecting your accounts.
 
 ## 1. Everything lands in one place
 
-Mail, chats, issue trackers, alerts, and reports arrive on one rail, sorted by what they need:
-**Tasks** (every open task - a spinning ring on the one an agent is working, a quiet shade on an urgent one), **For later**, **Reports**, the Advisor's ideas, and **FYI**. Beside it, the day opens on
-one card: what changed since last night, what was learned, the morning digest, your meetings, and
-what waits in each section - so you never open each system in turn. A goal is a task whose steps
-are tasks: triage opens one for an open-ended ask, and files later mail under the step it serves.
+Scan **Tasks**, **Reports** and **FYI**. An update about a successful export can stay in FYI. An email asking why the accounts disagree needs work. Open **Reconcile the August GL export** to see what the agent found.
 
-![The work rail sorting the day's items into Tasks, Reports, and FYI, beside the opening card: today's meetings, what waits under Tasks, and the morning digest unfolded - who wants what, what is in flight, and today.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/01-timeline-sources-and-times.png?v=chat)
+In **Year-end audit**, three messages form one task. The first asks for two reports. The second adds a document. The third supplies a deadline. Open **Came from** to see the original messages together.
 
 ## 2. Every task is one chat
 
-A task's Agent tab is one regular chat. What came in sits on the **right** - the mail or message with its
-channel, who sent it and when - and so does later mail that joined the thread, your own typed lines, and
-Taskuary's short triggers such as "Pressed Pay on the page". The agent's turns sit on the **left**, each with its
-time and how long it ran; while it works, its steps show live with a running clock.
+The request appears on the right. The agent's work appears on the left. Type in the box at the bottom to add an instruction. When a follow-up joins the task, the agent can see the earlier work alongside the new request.
 
-Each turn reads as three short sections: **What this is about**, **What I did** - the result itself first: the
-figure, the link, the file - and **Next steps**, where it hands you the action, asks a question, or says
-plainly that this one is yours. Here Sam asked on WhatsApp which payroll providers offer same-day pay; the agent
-compared three, with a link to each, and left the decision with you because it changes what staff pay.
-
-![A task as one chat: Sam Delgado's WhatsApp message on the right with its time, and the agent's turn on the left - its time and how long it ran, What this is about, What I did with three providers and a link to each, and Next steps saying the decision is yours.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/02-task.png?v=chat)
-
-Typing in the box at the bottom always continues the same conversation; there is no separate Continue or Run
-another button. Nothing on the task closes by itself - the agent never closes a task; you do, with **Mark done**.
+In **September overtime by site**, Erin first asks for September hours and costs. She adds August for comparison. The significant finding is where the increase came from. Fairhaven accounts for 144 of the 165 extra hours.
 
 ## 3. The agent sets up the action
 
-The point of a turn is the action, ready for one press: an email with its attachment, a LinkedIn or Bluesky post
-with its picture, a file it made (it opens in a preview), a form filled in on a real page. Priya asked for a LinkedIn
-post on a safety milestone; the agent read the quarter's safety log, wrote the post and made its chart, and the post
-waits under Next steps as the post it will be - who sees it, post now or save as a draft, and **Post to LinkedIn**.
+Open **Fairhaven safety milestone**. Priya asked for a LinkedIn post. Check the account, audience and timing, then compare the draft with the chart. The team recorded 412 days without a lost-time injury at one site. The chart shows how many near misses people reported across sites.
 
-![The agent's turn on Priya's request: what it is about, what it did - no lost-time injuries this quarter, 412 days at Fairhaven, near-miss reports up 38% - and under Next steps the LinkedIn post with its chart, the Anyone and Post now pickers, and Post to LinkedIn.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/03-agent.png?v=chat)
+![The selected task beside its LinkedIn draft, chart and publishing controls.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/work-post.png)
+
+In a connected account you can ask for changes before you publish. A draft set aside after a newer instruction is kept for reference.
 
 ## 4. The last word is yours
 
-Erin asked for September overtime by site. The agent built the workbook - it opens in place as a table - and drafted
-the reply with it attached. Then Erin wrote again on the same thread, asking for August beside it: her mail joins the
-chat on the right, and the agent's second turn puts the two months side by side, redrafts the reply and swaps the
-attachment. The first turn keeps the draft it wrote, read-only; only the newest turn's card has **Send**. Nothing is
-sent until you press it.
+A browser task can pause when a site needs you. In **PhishGuard renewal**, the agent reaches the payment form and asks you to check it. The example shows the owner's click and the confirmation that followed. Look for the receipt before treating the payment as complete.
 
-![Erin's overtime thread: the first turn's draft kept read-only, Erin's second email on the right, and the second turn - overtime up 165 hours and $6,200, the August and September workbook open as a table - with Next steps holding the reply to Erin, the workbook attached, and Send.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/04-next-steps.png?v=chat)
+![A fictional invoice request, sign-in handoff, payment click and receipt in one task.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/work-invoice.png)
+
+Review [saved permissions](security) before allowing future actions automatically. Completing a step and closing a task are separate decisions. Use **Mark done** when the task is finished.
 
 ## 5. Let the Assistant walk you through it
 
-Choose **Walk me through my tasks**. The Assistant puts one item on the table at a time, as the
-same task you would open yourself. Under it is one small bar, **Nav**: **Back** and **Next**, each greyed
-where there is nowhere to go. For anything else, type in the chat pill in the corner - a window opens out of
-it, and the Assistant already has the message, the thread, and your past decisions to answer from. Asked about
-the page on screen - a task, a connection, a report being set up, a setting - it works that page as you would,
-a step at a time in the chat: it fills boxes and presses Save, Test or Mark done, but a Send is only ever lit
-for you, and a secret never reaches it. Every **Set up with AI** opens this chat.
-
-![Sam's task on the table with the chat window open out of the corner pill: asked what is on the list, the Assistant answers beside the task without moving it.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/05-assistant.png?v=chat)
-
+Choose **Walk me through my tasks** on the opening screen. Use **Next** and **Back** to move through the list. Ask the Assistant a question from the corner of the app, or type in the task itself to talk to its agent.
 
 ## 6. Start your day before it gets busy
 
-Each morning the Assistant opens on what changed since last night, what it learned, today's meetings,
-and what waits in each section - and the morning digest unfolds in place, so it is never stale by the
-time you reach it.
-
-![An animated close-up of the morning: the opening card, then its morning digest unfolding - who wants what, what is in flight, and today's meetings.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/06-morning.gif?v=chat)
-
-## It never closes your task, and the browser is yours when it matters
-
-When you answer a thread yourself, outside Taskuary, the agent sees it and thinks again: Ruth asked for the seat
-count on a renewal, you replied to her first, and the agent says so, leaves its own draft unsent, and recommends
-closing. Closing stays your press.
-
-![Ruth's renewal thread: the agent's first turn with its draft to Ruth marked not sent, the trigger saying you answered Ruth yourself, and the agent's next turn - I see you answered Ruth there, I recommend closing - with nothing left to do.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/15-owner-answered.png?v=chat)
-
-A general agent can work in a browser. The page shows beside the chat only when you have a part in it: a sign-in,
-a one-time code, or a press that is yours on the real page. Marcus asked for a vendor invoice to be paid on the
-vendor's portal; the agent opened it, waited for your sign-in, filled in the payment and handed you **Pay**, then
-confirmed it went through.
-
-![The vendor invoice thread: Marcus's email, the agent opening the portal and asking for a sign-in, the Signed in trigger, the agent filling in the payment and handing over Pay, the Pressed Pay trigger, and its last turn with the confirmation number and nothing left to do.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/16-handover.png?v=chat)
+The opening screen shows your open work and today's meetings if a calendar is connected. You can also run a report or routine from here. For a longer job, create a goal and review its proposed steps. The [task guide](tasks-and-agents) explains when a task returns to your list.
 
 ## Reports, dashboards, and FYI open like work
 
-A report opens like a task, the report itself in the middle - its chart, its table, the files it attached - with
-**Make it a task** beside Next when it should become work. Dashboards land beside the reports; an agent can build
-one too, as it built Gail's vendor spend dashboard. On a report, an FYI or an Advisor idea the chat box is on the
-Agent tab only, and Came from shows the item. What needs nothing from you is batched: one FYI card holds every
-message of the batch, each folded to who, where, and its line, and **All read, next** moves on.
+Open **Reports** and choose **Vendor spend, weekly**. The dashboard shows two comparisons with different answers. Spend rose over seven days and dipped over 90. Drag the date slider or switch to the table to inspect the underlying amounts.
 
-![A report: Headcount by site, nightly, with its bar chart, table, and attached files, with Nav and Put it on my list under it.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/13-report.png?v=chat)
+![A vendor dashboard comparing weekly and 90-day spend above the daily breakdown.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/work-dash.png)
 
-![The Vendor spend, weekly dashboard the agent built: the last 90 and last 7 days with their change, spend by day stacked by vendor, top vendors, and spend by category.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/14-dashboard.png?v=chat)
+A report or FYI can become work through **Make it a task**. See [reports and routines](reports) for schedules, sources and alerts.
 
-![An FYI batch: six messages that need nothing, each folded to its sender, channel, subject, and first line, with All read, next in Nav under them.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/12-fyi.png?v=chat)
+## Fixing a bug in a checkout
 
-## General agents, coding agents, and how work fans out
+General work includes research, drafts, files and browser actions. Coding agents can work in a checkout. In the example below, the coding agent reproduces an import failure, fixes it and reruns the tests before asking about a pull request.
 
-A **coding agent** works in a terminal in your repository. A **general agent** works in a chat - research, a
-recommendation, a post, a drafted reply, a form filled in a browser - and nothing it prepares goes out until you
-press it. Both run on a **brain**: a CLI such as
-Claude Code or Codex, or an AI connection, with the model you chose on it.
-
-Most general asks are short. When triage reads one as quick, it is answered in a single call that leaves
-the same answer, draft, or question in the chat an agent would. Hard work, work that needs a browser, and
-a quick call that finds it needs more go to a full agent session.
-
-Work fans out at three levels:
-
-- **Agent sessions** run side by side up to **Settings → Agents at once** (4 by default, up to 16). The rest
-  wait their turn and start as sessions end. Sessions you start yourself are never held back.
-- **Quick work** has its own pool of eight calls at once, apart from that number, so a burst of mail is
-  answered without opening sessions.
-- **Inside a session**, a CLI may start its own subagents, background shells, and monitors. Taskuary reads
-  them from the session and keeps the agent shown as working while they run; they are part of that one
-  session, not extra ones.
+![A coding session showing the failed test, the fix and the passing suite.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/work-code.png)
 
 ## Use your coding CLI
 

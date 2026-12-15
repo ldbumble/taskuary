@@ -36,12 +36,16 @@ html[data-theme="dark"] {
 .tq-turn-frame.tq-turn-frame:not(.tq-tk):not(.tq-qc) { border-color: var(--tk-line); box-shadow: none; }
 .tq-tk-cols { display: flex; min-width: 0; }
 
+/* Leave the decision row visible in short windows, even with a very long draft or recipient list. */
+.tq-aui-viewport .tq-tk-cols { max-height: clamp(160px, 58dvh, 760px); overflow-y: auto; scrollbar-width: thin; }
+.tq-tk-main [data-tq-card-head] { padding-bottom: 8px; }
+.tq-tk-main [data-tq-held-commands] { padding: 7px 9px; font-size: 12px; line-height: 1.4; }
+
 /* THE STUB: 210px, tinted by kind, a dashed edge on its right */
-.tq-tk-stub { width: 210px; flex: none; box-sizing: border-box; padding: 22px 18px; display: flex; flex-direction: column; gap: 18px; min-width: 0;
+.tq-tk-stub { width: 210px; flex: none; box-sizing: border-box; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
   background: var(--tk-mail); border-right: 1px dashed var(--tk-mail-edge); transition: background-color 160ms ease, border-color 160ms ease; }
-/* ...WIDER WHERE THE CARD IS (the owner, 2026-12-12: an address is never broken after its @): at 210px a plain address in the stub's
-   bold ran onto two lines at the @. Fixed by the card's own width, never by what it holds, so a press that changes the stub moves nothing */
-@container tq-tk (min-width: 600px) { .tq-tk-stub { width: 256px; } }
+/* Reserve most of the card for the draft. Recipient rows still wrap within the stub. */
+@container tq-tk (min-width: 600px) { .tq-tk-stub { width: clamp(190px, 25cqw, 230px); } }
 .tq-tk-stub[data-tone="post"] { background: var(--tk-post); border-color: var(--tk-post-edge); }
 .tq-tk-stub[data-tone="ask"] { background: var(--tk-ask); border-color: var(--tk-ask-edge); }
 .tq-tk-stub[data-result="ok"] { background: var(--tk-ok-bg); border-color: var(--tk-ok-edge); }
@@ -90,8 +94,8 @@ html[data-theme="dark"] {
 .tq-tk-stub [data-tq-reply-files] .MuiButton-root { padding: 0; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--tq-link, #55697a); }
 
 /* THE CONTENT: its title in the display face, its words at reading size */
-.tq-tk-main { flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 22px 24px; display: flex; flex-direction: column; }
-.tq-tk-title.tq-tk-title, .tq-tk-main .tq-card-title[data-tq-review-label] { font: 600 19px/1.35 var(--tq-display); color: var(--tk-ink); letter-spacing: 0; }
+.tq-tk-main { flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 12px 16px; display: flex; flex-direction: column; }
+.tq-tk-title.tq-tk-title, .tq-tk-main .tq-card-title[data-tq-review-label] { font: 600 16px/1.3 var(--tq-display); color: var(--tk-ink); letter-spacing: 0; }
 .tq-tk-title textarea, .tq-tk-title [data-tq-act-line-read] { font: inherit !important; color: inherit; width: 100%; }
 .tq-tk-title textarea { border-bottom: 1px dashed transparent; }
 .tq-tk-title textarea:hover, .tq-tk-title textarea:focus { border-bottom-color: var(--tk-line); }
@@ -120,12 +124,12 @@ html[data-theme="dark"] {
 .tq-tk-main.tq-tk-post [data-tq-act-image], .tq-tk-main.tq-tk-post [data-tq-act-video] { width: 100%; height: auto; display: block; margin-top: 12px; border-radius: 8px; background: var(--tk-mail); }
 
 /* THE ACTION BAR: under both columns, a rule over it, the presses on its right - the primary filled, 44px tall */
-.tq-tk-bar { display: grid; border-top: 1px solid var(--tk-line); padding: 14px 18px; min-width: 0; }
+.tq-tk-bar { display: grid; border-top: 1px solid var(--tk-line); padding: 6px 12px; min-width: 0; }
 .tq-tk-bar > * { grid-area: 1 / 1; }
 .tq-tk-row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; min-width: 0; }
 .tq-tk-row[data-tq-kept-row] { visibility: hidden; }
 .tq-tk-row > .tq-tk-said { flex: 1 1 0; min-width: 0; margin-right: auto; }
-.tq-tk-bar .MuiButton-root { height: 44px; border-radius: 8px; font-size: 14px; text-transform: none; white-space: nowrap; flex-shrink: 0; box-shadow: none; }
+.tq-tk-bar .MuiButton-root { height: 44px; border-radius: 8px; font-size: 13px; text-transform: none; white-space: nowrap; flex-shrink: 0; box-shadow: none; }
 .tq-tk-bar .MuiButton-contained { min-width: 180px; padding: 0 20px; font-weight: 600; background: var(--tk-press); color: var(--tk-press-ink); }
 .tq-tk-bar .MuiButton-contained:hover { background: var(--tk-press-hover); }
 .tq-tk-bar .MuiButton-contained.Mui-disabled { background: var(--tk-press-off); color: var(--tk-press-ink); }
@@ -134,7 +138,7 @@ html[data-theme="dark"] {
 .tq-tk-bar [data-tq-press-row] > .MuiButton-text:first-child { margin-left: 0; }
 /* ...after a press the pressed button IS the result: the same box, green; the other's place holds the time */
 .tq-tk-result, .tq-tk-bar .tq-tk-result.tq-tk-result { height: 44px; min-width: 180px; box-sizing: border-box; padding: 0 20px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  flex: none; max-width: 100%; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--tk-ok-bg); color: var(--tk-ok); }
+  flex: none; max-width: 100%; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--tk-ok-bg); color: var(--tk-ok); }
 .tq-tk-result[data-result="no"], .tq-tk-result[data-result="working"], .tq-tk-bar .tq-tk-result.tq-tk-result:is([data-result="no"], [data-result="working"]) { background: var(--tk-no-bg); color: var(--tk-no); }
 .tq-tk-result[data-result="fail"], .tq-tk-bar .tq-tk-result.tq-tk-result[data-result="fail"] { background: var(--tk-fail-bg); color: var(--tk-fail); }
 /* ...one line, never wrapping the bar taller (the phone run: a wrapped time grew a PR card 256 px); the result gives way first (max 62%) */
@@ -206,7 +210,7 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
   background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge); }
 .tq-tk-headband > b, .tq-turn-frame.tq-published-page .tq-published-name span { font: 600 13px/1.3 var(--tq-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tk-kind); }
 .tq-tk-headband > b { font-size: 13px; }
-.tq-tk-headband .tq-view-title.tq-view-title { font: 600 19px/1.35 var(--tq-display); color: var(--tk-ink); }
+.tq-tk-headband .tq-view-title.tq-view-title { font: 600 16px/1.3 var(--tq-display); color: var(--tk-ink); }
 .tq-turn-frame.tq-published-page { border-color: var(--tk-line); box-shadow: none; }
 .tq-turn-frame.tq-published-page > .tq-published-row, .tq-turn-frame.tq-published-page > .tq-published-list { background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge) !important;
   padding: 14px 14px 14px 18px; }

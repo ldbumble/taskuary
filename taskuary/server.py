@@ -2493,7 +2493,22 @@ def trusted_list():
     # ...and every routine step he always approved (flow.grant)
     from . import presspolicy, sandboxsetup
     # ...and every folder he let agents into for good (sandboxsetup.let_in)
-    return {'data': senders.trusted(store) + flow.standing_list(store) + presspolicy.pressed_list(store) + sandboxsetup.folder_list(store)}
+    from . import permissions
+    return {'data': permissions.listing(store) + senders.trusted(store) + flow.standing_list(store) + presspolicy.pressed_list(store) + sandboxsetup.folder_list(store)}
+
+class FolderPermission(BaseModel):
+    folder: str
+    access: str
+
+
+@app.post('/api/trusted/folder')
+def allow_folder(body: FolderPermission, request: Request):
+    from . import sandboxsetup
+    _owner_only(request, 'Only the owner can grant folder access')
+    try: sandboxsetup.allow_folder(store, body.folder, body.access, ACTOR)
+    except (OSError, ValueError) as e: raise HTTPException(422, str(e))
+    return {'ok': True}
+
 
 class UntrustBody(BaseModel):
     kind: str
@@ -2505,7 +2520,10 @@ def trusted_remove(body: UntrustBody, request: Request):
     _owner_only(request, "taking back a trust is the owner's")
     from . import flow
     from . import presspolicy, sandboxsetup
-    if body.kind == 'wall_folder':
+    if body.kind == 'agent_permission':
+        from . import permissions
+        done = permissions.revoke(store, body.key, ACTOR)
+    elif body.kind == 'wall_folder':
         try: done = sandboxsetup.take_back(store, body.key, ACTOR)
         except OSError as e: raise HTTPException(409, f"the wall could not be closed on that folder again - {e}")
     else: done = (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else presspolicy.unpress(store, body.key, ACTOR)
@@ -5840,6 +5858,7 @@ def decide(rid: int, body: DecideBody, request: Request = None):
     road (verdicts), pushed as every row change is and served by the normal read. Nothing of a press is kept in memory: a restart under one
     is the claim the next start already tells (verdicts.cut_acts, the delivery's own check). What is refused before the claim - a blank, a
     card changed since it was shown, a second press - is this request's own answer, as ever."""
+    if body.always and request is not None: _owner_only(request, 'Only the owner can save permissions')
     if request is None or 'respond-async' not in str(request.headers.get('prefer') or '').lower(): return _card_now(press_review(store, rid, body), rid)
     from . import card
     st, behind = store, threading.Event()
@@ -5882,7 +5901,7 @@ def press_review(st, rid: int, body: DecideBody):
     if body.steps:
         from . import shellgate
         if body.verb not in ('approve', 'reject'): raise HTTPException(422, 'held steps are approved or dismissed')
-        try: return shellgate.approve_steps(st, [rid, *[i for i in body.steps if i != rid]], land, ACTOR, body.verb)
+        try: return shellgate.approve_steps(st, [rid, *[i for i in body.steps if i != rid]], land, ACTOR, body.verb, always=body.always)
         except ValueError as e: raise HTTPException(422, str(e))
     # ...in the demo a card can be put down and never sent (demo.refuse_verdict - the path alone cannot tell Dismiss from Send)
     if (why := demo.refuse_verdict(body.verb, rv.get('Kind'))):
@@ -9870,7 +9889,8 @@ def tool_run(body: dict, request: Request):
     hub_tools = {'handbook_search', 'handbook_write', 'handbook_vote',
                  'hub_search', 'hub_write', 'hub_vote', 'hub_comment'}
     actor = _hub_actor(request, (body or {}).get('author')) if t in hub_tools else ACTOR
-    # AN AGENT NEVER SENDS FROM HERE (the owner, 2026-10-25): a post, an invoice sent, an order, an MCP tool its server does not call
+    standing = False
+    # A send needs an owner approval or a saved permission matching the connection and action (the owner, 2026-10-25): a post, an invoice sent, an order, an MCP tool its server does not call
     # read-only - each waits as a proposal on the agent's own task, at any Authority, and the owner's press runs it. Before the scope
     # check on purpose: at read, the proposal was always the road, and the refusal only said so.
     if guard.scope_of(cfg['server'], request.headers) == guard.AGENT:
@@ -9888,6 +9908,10 @@ def tool_run(body: dict, request: Request):
         # ...unless he trusts the repository it acts on: the switch his pushes there already go by, the same answer as the shell's (shellgate.may)
         from . import shellgate
         if t in scopes.CODE_HOST and (card := shellgate.repo_card(store, (body or {}).get('repo'))) and card['ConnectorId'] == conn['ConnectorId']                 and shellgate.may(card, t): why = ''
+        from . import permissions
+        if why and k == 'send_connector' and (scope := permissions.connector(t, conn, body)) and permissions.allows(store, on, [{'permission': scope}], ''):
+            _own_task_only(request, int(on))
+            standing, why = True, ''
         if why and t in scopes.REACHES: return _agent_proposes(request, t, conn, body, why)
         # ...and a change above the card's Authority is the same proposal (docsync.agent_systems tells the agent so): the 403 below said
         # "raise it under the card", a step only the owner can take, and lit nothing for them to press. So is a call on a connection he
@@ -9906,9 +9930,9 @@ def tool_run(body: dict, request: Request):
     except PermissionError as e:
         store.audit('tool', conn['ConnectorId'], 'run_refused', actor, detail={'type': t, 'scope': scopes.scope_of(conn)})
         raise HTTPException(403, str(e))
-    return _tool_ran(t, conn, body, actor, request, wtid, author=t in hub_tools)
+    return _tool_ran(t, conn, body, actor, request, wtid, author=t in hub_tools, standing=standing)
 
-def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False) -> dict:
+def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False, standing: bool = False) -> dict:
     "One tool call run, on the card checked (`conn`; None for Taskuary's own records, reports.OWN_RECORDS), and audited - its rows, or why not."
     from . import scopes
     from .reports import query_only
@@ -9918,9 +9942,8 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # ...and the card checked above is the card that runs: query_only drops connector_id, which fell back to the first of the type
         tool_cfg = {**query_only(body), 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {})}
         if t == 'calendar': tool_cfg['_task'] = wtid           # ...whose call: an agent's reads its own profile's calendars (calendar.agenda)
-        # A WRITE COMMITS ONLY ON THE OWNER'S OWN CALL ON A CARD AT WRITE, whatever its executor (scopes.kind_of: every SQL card, an AWS operation);
-        # an agent's only ever reads - at read the batch is rolled back (mssql.run_query, db.read_only)
-        tool_cfg['_write'] = (guard.scope_of(cfg['server'], request.headers) != guard.AGENT and scopes.kind_of(t, tool_cfg) != 'read'
+        # Only the owner or a matching saved permission can commit at write authority.
+        tool_cfg['_write'] = ((standing or guard.scope_of(cfg['server'], request.headers) != guard.AGENT) and scopes.kind_of(t, tool_cfg) != 'read'
                               and scopes.rank(scopes.scope_of(conn or {})) >= scopes.rank('write'))
         # The token decides who spoke. A tool payload cannot claim to be the owner or
         # another agent, even though the executor accepts an author for internal calls.
@@ -9964,7 +9987,7 @@ def _mcp_tool(conn, body):
     return {'sends': v}
 
 # what an agent may not put on a proposal: where it runs is the card's, and a workflow's own resume or a close-out is Taskuary's
-_NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write')
+_NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write', 'permission_offer')
 
 def _off_card(tid: int, cid: int) -> int | None:
     "The card waiting on task `tid` for a call on connection `cid` - the one a second call on it while it is off stands behind."

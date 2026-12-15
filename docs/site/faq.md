@@ -57,9 +57,9 @@ decide what happens next. See [How triage works](how-it-works#what-triage-actual
 ## What do I approve?
 
 An agent can prepare a reply or propose a change to a connected system. Review the action on
-its card and approve it when you're ready. You can also configure scheduled reports and routines,
+its card and approve it when you're ready. A saved permission can apply across tasks. You can also configure scheduled reports and routines,
 and the private phone Assistant can answer you in that chat. See
-[Action approvals](how-it-works#nothing-sends-itself), [Reports and routines](reports), and
+[Action approvals](how-it-works#reviewing-an-action), [Reports and routines](reports), and
 [On your phone](phone).
 
 ## Does it run locally?

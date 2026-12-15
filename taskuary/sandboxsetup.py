@@ -375,6 +375,18 @@ def let_in(store, folder: str, write: bool = False, actor: str = 'owner'):
     store.set_setting(FOLDERS, json.dumps(allx), actor)
     store.audit('setting', 0, 'wall_folder_let_in', actor, detail={'folder': f, 'write': write})
 
+def allow_folder(store, path, access, actor):
+    folder = os.path.expanduser(path.strip())
+    if access not in ('read', 'write') or not os.path.isabs(folder) or not os.path.isdir(folder):
+        raise ValueError('Choose an existing folder by its full path and a valid access level.')
+    folder = os.path.realpath(folder)
+    if os.path.dirname(folder) == folder or any(_norm(d).startswith(_norm(folder) + os.sep) for d in sandbox.denied()):
+        raise ValueError('Choose a smaller folder that does not contain protected locations.')
+    if folders(store).get(folder) == 'write' and access == 'read':
+        raise ValueError('Remove the existing write permission before adding read-only access.')
+    let_in(store, folder, access == 'write', actor)
+
+
 def folder_list(store) -> list:
     "[{kind: 'wall_folder', key, label, via}] - for Settings -> Agent permissions, beside the rest of what he let agents do."
     return [{'kind': 'wall_folder', 'key': {'folder': f}, 'label': f, 'via': f"your yes - every agent may {'read and write' if w == 'write' else 'read'} it"}

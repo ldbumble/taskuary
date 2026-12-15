@@ -36,7 +36,7 @@ def walk_signin(agent):
 HOME_PARTS = ('config.toml', 'wall.key', 'connectors', 'context', 'prompts', 'skills', 'harness', 'bin', 'hooks', 'assistant')
 # ...and the agents' browser home: its kept cookies are his live sessions, and a walk's browser signs in to nothing of his (capture.fresh_browser)
 AGENT_SKIP = {'tmp', 'session-env', 'shell-snapshots', 'telemetry', 'cache', 'backups', 'agent-browser', '.agent-browser'}
-ROADS = ('api', 'cli')
+ROADS = ('api', 'cli', 'codex')
 # ...a task whose agent has a way out of its own - a program that posts, uploads or signs into another machine - is not walked: what its own
 # process does is not caught (capture.py). Read off the structure of commands and scripts, never off what a message means
 RISK = re.compile(r'\b(winrm|winrs|Invoke-Command|Enter-PSSession|New-PSSession|net use|sftp|scp|paramiko|pysftp|ftplib|Send-MailMessage)\b'
@@ -177,12 +177,13 @@ def pick(out, days=5):
 
 # ── road ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def road_pick(out, road) -> tuple:
-    "(pick, model) for a road, as his own settings name it: his AI card for hard work (api), or the walled Claude CLI (cli)."
+    "(pick, model) for a road, as his own settings name it: his AI card for hard work (api), or the walled Claude (cli) or Codex (codex) CLI."
     cx = db(out)
     st = lambda n: (cx.execute('SELECT Value FROM setting WHERE Name=?', (n,)).fetchone() or [''])[0]
-    if road == 'cli':
-        m = cx.execute("SELECT Model FROM session_resume WHERE Pick='cli:claude' AND Model!='' ORDER BY UpdatedAt DESC LIMIT 1").fetchone()
-        return 'cli:claude', m[0] if m else ''
+    if road in ('cli', 'codex'):
+        pick = 'cli:claude' if road == 'cli' else 'cli:codex'
+        m = cx.execute("SELECT Model FROM session_resume WHERE Pick=? AND Model!='' ORDER BY UpdatedAt DESC LIMIT 1", (pick,)).fetchone()
+        return pick, m[0] if m else ''
     hard = (_j(st('ai_route_brain_by_level')).get('hard') or {})
     cards = {f'connector:{i}' for (i,) in cx.execute("SELECT ConnectorId FROM connector WHERE Type='hipaa_ai' AND Active=1")}
     if hard.get('pick') in cards: return hard['pick'], hard.get('model') or ''
@@ -191,7 +192,8 @@ def road_pick(out, road) -> tuple:
 
 def road(out, name, ids, rounds=3, budget=3.0):
     out, rd = Path(out), Path(out, name)
-    if (h := signin_left(out / 'base' / 'agent')) < 2.5: raise SystemExit(f"the agents' Claude sign-in has {h} h left - walk once it has refreshed in his own app")
+    # ...only the Claude road runs on a Claude sign-in: his AI card's road needs none, and Codex says itself when it has none
+    if name == 'cli' and (h := signin_left(out / 'base' / 'agent')) < 2.5: raise SystemExit(f"the agents' Claude sign-in has {h} h left - walk once it has refreshed in his own app")
     restore(out); rm(rd) if rd.exists() else None; rd.mkdir(parents=True)
     pick_, model = road_pick(out, name)
     cx = db(out, ro=False)

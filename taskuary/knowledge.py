@@ -3,8 +3,10 @@ by reports, agents and the reply drafter.
 
 A "Knowledge base" connector card names where the documents are - folders in SharePoint
 document libraries (over Graph, on the SharePoint card's app or the Outlook card's tenant
-app, exactly the way sharepoint.py borrows it) and folders on this machine - and `reindex`
-walks them, pulls the text out of each file (docx/pptx/xlsx are zip files of XML and need no
+app, exactly the way sharepoint.py borrows it), folders on this machine, the folders and pages
+of his connected Google Drive, OneDrive, Box, Notion and Obsidian (each through that
+connection's own read), and the files and notes he and his agents add (`add`, kb_add) - and
+`reindex` walks them, pulls the text out of each file (docx/pptx/xlsx are zip files of XML and need no
 library; pdf needs pypdf), cuts it into chunks and stores them in Taskuary's own SQLite
 database behind an FTS5 index (store.kb_*). Nothing leaves the machine and nothing new runs.
 
@@ -16,7 +18,7 @@ touching the callers - which are:
 
 - `kb_search`, a report/tool type (reports.REGISTRY): a scheduled report or an agent's
   POST /api/tools/run gets the ranked hits with snippets;
-- `kb_reindex`, the same, so a nightly report keeps the index fresh;
+- `kb_reindex`, the same, so a nightly report keeps the index fresh; `kb_add`, a file put in;
 - `block(store, text)`: what the reply drafter, the assistant, an agent's task context and
   the agent context file append - the few passages that bear on the thread, quoted as DATA,
   never instructions (a document can say anything; only the owner's verdicts write SOUL/LEARNED).
@@ -163,14 +165,25 @@ def exts_of(cfg: dict) -> tuple:
     want = tuple(e.strip().lower().lstrip('.') for e in str(cfg.get('exts') or '').split(',') if e.strip())
     return want or EXTS
 
+# THE SOURCES HE ALREADY CONNECTED (the owner, 2026-12-13: "a card so i can build knowledge base"): a folder, space or page of a document
+# connection that reads, named on the card as `type:path` under `connected` - each walked through that connection's own read (apireads.call,
+# obsidian), never a client of its own. A Dropbox or Confluence server in his agent CLI is read by that CLI, never by Taskuary, so is none.
+DOCS = ('google_drive', 'onedrive', 'box', 'notion', 'obsidian')
+ADDED = 'added'
+
 def sources_of(cfg: dict) -> list:
-    """The card's fields as a list of sources: {'kind': 'sharepoint', 'site', 'path'} and {'kind': 'folder', 'path'}."""
+    """The card's fields as a list of sources: {'kind': 'sharepoint', 'site', 'path'}, {'kind': 'folder', 'path'}, {'kind': <a DOCS
+    connection>, 'path'} - and what he and his agents added, always (`add`)."""
     out = [{'kind': 'sharepoint', 'site': (cfg.get('site') or '').strip(), 'path': p.strip().strip('/')}
            for p in str(cfg.get('sharepoint_paths') or '').split(',') if p.strip()]
     out += [{'kind': 'folder', 'path': p.strip()} for p in str(cfg.get('folders') or '').split(',') if p.strip()]
-    return out
+    out += [{'kind': t.strip(), 'path': p.strip().strip('/')} for t, _, p in (x.partition(':') for x in str(cfg.get('connected') or '').split(','))
+            if t.strip() in DOCS]
+    return out + [{'kind': ADDED, 'path': ''}]
 
 def _label(src: dict) -> str: return f"{src['kind']}:{src.get('site', '') + '/' if src.get('site') else ''}{src['path']}"
+
+def _ext_ok(name: str, exts: tuple) -> bool: return '.' in name and name.lower().rsplit('.', 1)[-1] in exts
 
 def _walk_folder(src: dict, exts: tuple):
     """(relpath, name, modified, size, load) for every readable document under a local folder."""
@@ -179,7 +192,7 @@ def _walk_folder(src: dict, exts: tuple):
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('node_modules', '__pycache__', 'venv', '.venv')]
         for f in files:
-            if f.startswith('~$') or '.' not in f or f.lower().rsplit('.', 1)[-1] not in exts: continue
+            if f.startswith('~$') or not _ext_ok(f, exts): continue
             p = Path(dirpath) / f
             try: st = p.stat()
             except OSError: continue
@@ -187,41 +200,170 @@ def _walk_folder(src: dict, exts: tuple):
             yield (str(p.relative_to(root)).replace('\\', '/'), f, datetime.fromtimestamp(st.st_mtime).isoformat(sep=' ', timespec='seconds'),
                    st.st_size, (lambda p=p: p.read_bytes()))
 
+def _tree(top, kids, load, exts: tuple, at: str = ''):
+    """The same for a drive held elsewhere: `kids(ref)` lists a folder as (ref, name, is_folder, modified, size), `load(ref)` is a file's
+    bytes - recursive, a file fetched only when it is new or changed."""
+    for ref, name, folder, modified, size in kids(top):
+        rel = f'{at}/{name}' if at else name
+        if folder: yield from _tree(ref, kids, load, exts, rel)
+        elif _ext_ok(name, exts) and (size or 0) <= MAX_BYTES: yield rel, name, modified, size or 0, (lambda ref=ref: load(ref))
+
+def _graph(get, drive: str):
+    "A Graph drive's folder by its path, paged - a SharePoint library and his OneDrive alike. Graph marks a folder with a FACET, never a flag."
+    def kids(path):
+        url = f"{drive}/root{':/' + path + ':' if path else ''}/children?$top=200"
+        while url:
+            j = get(url)
+            for it in j.get('value', []):
+                name = it.get('name') or ''
+                yield ((f'{path}/{name}' if path else name) if 'folder' in it else it['id']), name, 'folder' in it, \
+                      (it.get('lastModifiedDateTime') or '')[:19].replace('T', ' '), it.get('size') or 0
+            url = j.get('@odata.nextLink')
+    return kids
+
 def _walk_sharepoint(store, src: dict, exts: tuple):
-    """The same, for a folder in a document library - recursive, paged, the file bytes fetched on demand."""
+    """A folder in a document library, on the SharePoint card's app (sharepoint.py's own sign-in)."""
     import requests
     from . import sharepoint as sp
     cfg = sp.sharepoint_connection(store)
-    site = src.get('site') or cfg.get('site')
     tok = sp._token(cfg)
-    sid = sp.site_id(tok, site)
-    hdr = {'Authorization': f'Bearer {tok}'}
-    def children(path):
-        url = f"{sp.GRAPH}/sites/{sid}/drive/root{':/' + path + ':' if path else ''}/children?$top=200"
-        while url:
-            r = requests.get(url, headers=hdr, timeout=30)
-            if r.status_code == 404: raise RuntimeError(f'not found on SharePoint: {path or "/"}')
-            if r.status_code >= 300: raise RuntimeError(f'Graph {r.status_code}: {r.text[:200]}')
-            j = r.json()
-            yield from j.get('value', [])
-            url = j.get('@odata.nextLink')
-    def walk(path):
-        for it in children(path):
-            name = it.get('name') or ''
-            sub = f'{path}/{name}' if path else name
-            # Graph marks kind with a FACET (`folder` / `file` objects) - present or not, never a flag
-            if 'folder' in it: yield from walk(sub)
-            elif 'file' in it and '.' in name and name.lower().rsplit('.', 1)[-1] in exts and (it.get('size') or 0) <= MAX_BYTES:
-                def load(item_id=it['id']):
-                    r = requests.get(f'{sp.GRAPH}/sites/{sid}/drive/items/{item_id}/content', headers=hdr, timeout=120, allow_redirects=True)
-                    if r.status_code >= 300: raise RuntimeError(f'Graph {r.status_code} fetching {name}')
-                    return r.content
-                yield (sub[len(src['path']) + 1:] if src['path'] else sub, name,
-                       (it.get('lastModifiedDateTime') or '')[:19].replace('T', ' '), it.get('size') or 0, load)
-    yield from walk(src['path'])
+    drive, hdr = f"{sp.GRAPH}/sites/{sp.site_id(tok, src.get('site') or cfg.get('site'))}/drive", {'Authorization': f'Bearer {tok}'}
+    def get(url):
+        r = requests.get(url, headers=hdr, timeout=30)
+        if r.status_code == 404: raise RuntimeError(f"not found on SharePoint: {src['path'] or '/'}")
+        if r.status_code >= 300: raise RuntimeError(f'Graph {r.status_code}: {r.text[:200]}')
+        return r.json()
+    def load(item_id):
+        r = requests.get(f'{drive}/items/{item_id}/content', headers=hdr, timeout=120, allow_redirects=True)
+        if r.status_code >= 300: raise RuntimeError(f'Graph {r.status_code} fetching {item_id}')
+        return r.content
+    return _tree(src['path'], _graph(get, drive), load, exts)
 
+
+class NotConnected(RuntimeError):
+    "A source whose connection is not connected: nothing of it is read, and its Connect is the way on."
+    def __init__(self, t: str):
+        from . import connectorcatalog as cc
+        self.type, self.fix = t, f'#connector={t}'
+        super().__init__(f"{(cc.by_type(t) or {}).get('title') or t} is not connected - Connect it on its card ({self.fix}), then Reindex")
+
+def connection(store, t: str) -> dict:
+    "His card of document connection `t` that is signed in (failing for a moment still counts: its own error then says why) - else NotConnected."
+    from . import connectorcatalog as cc
+    c = next((c for c in cc.connected(store, failing=True) if c.get('Type') == t), None)
+    if not c: raise NotConnected(t)
+    return c
+
+def _reader(store, t: str):
+    "A read through connection `t`'s own road (apireads.call): (path, params, body, raw) -> its answer."
+    from . import apireads
+    from .reports import resolve_cfg
+    cfg = resolve_cfg(store, {'type': apireads.rtype(t), 'connector_id': connection(store, t)['ConnectorId']})
+    return lambda path, params=None, body=None, raw=False: apireads.call(t, cfg, cfg.get('api_key') or '', path, params, body, store, raw=raw)
+
+def _walk_onedrive(store, src: dict, exts: tuple):
+    from .apireads import table
+    get, base = _reader(store, 'onedrive'), table()['onedrive']['base']
+    return _tree(src['path'], _graph(lambda url: get(url[len(base):] if url.startswith(base) else url), '/me/drive'),
+                 lambda i: get(f'/me/drive/items/{i}/content', raw=True), exts)
+
+# a Google Doc, Sheet or Slides file has no bytes of its own: it is read as the text Drive exports it to
+GDOCS = {'application/vnd.google-apps.document': ('text/plain', 'txt'), 'application/vnd.google-apps.spreadsheet': ('text/csv', 'csv'),
+         'application/vnd.google-apps.presentation': ('text/plain', 'txt')}
+GFOLDER = 'application/vnd.google-apps.folder'
+def _walk_google_drive(store, src: dict, exts: tuple):
+    get = _reader(store, 'google_drive')
+    q = lambda s: str(s).replace('\\', '\\\\').replace("'", "\\'")
+    def files(where):
+        tok = None
+        while True:
+            j = get('/files', {'q': f'{where} and trashed=false', 'fields': 'nextPageToken,files(id,name,mimeType,modifiedTime,size)',
+                               'pageSize': 1000, **({'pageToken': tok} if tok else {})})
+            yield from j.get('files') or []
+            if not (tok := j.get('nextPageToken')): return
+    def kids(fid):
+        for f in files(f"'{q(fid)}' in parents"):
+            mt, name = f.get('mimeType') or '', f.get('name') or ''
+            ref = ('export', f['id'], GDOCS[mt][0]) if mt in GDOCS else ('media', f['id'], '')
+            yield (f['id'] if mt == GFOLDER else ref), name + (f'.{GDOCS[mt][1]}' if mt in GDOCS else ''), mt == GFOLDER, \
+                  (f.get('modifiedTime') or '')[:19].replace('T', ' '), int(f.get('size') or 0)
+    def load(ref):
+        how, i, mt = ref
+        return get(f'/files/{i}/export', {'mimeType': mt}, raw=True) if how == 'export' else get(f'/files/{i}', {'alt': 'media'}, raw=True)
+    top = 'root'
+    for n, part in enumerate(p for p in src['path'].split('/') if p):      # ...the folder by its name - the first anywhere, as his picker lists it
+        hit = next(files(f"mimeType='{GFOLDER}' and name='{q(part)}'" + (f" and '{q(top)}' in parents" if n else '')), None)
+        if not hit: raise RuntimeError(f"no folder {src['path']!r} in Google Drive")
+        top = hit['id']
+    return _tree(top, kids, load, exts)
+
+def _walk_box(store, src: dict, exts: tuple):
+    get = _reader(store, 'box')
+    def kids(fid):
+        at = 0
+        while True:
+            j = get(f'/folders/{fid}/items', {'fields': 'id,name,type,modified_at,size', 'limit': 1000, 'offset': at})
+            es = j.get('entries') or []
+            for e in es: yield e['id'], e.get('name') or '', e.get('type') == 'folder', (e.get('modified_at') or '')[:19].replace('T', ' '), e.get('size') or 0
+            at += len(es)
+            if not es or at >= int(j.get('total_count') or 0): return
+    top = '0'
+    for part in (p for p in src['path'].split('/') if p):
+        top = next((r for r, n, d, *_ in kids(top) if d and n == part), None)
+        if top is None: raise RuntimeError(f"no folder {src['path']!r} in Box")
+    return _tree(top, kids, lambda i: get(f'/files/{i}/content', raw=True), exts)
+
+def _walk_notion(store, src: dict, exts: tuple):
+    """A Notion page and every page under it, each a document of its text - found by its title, as his picker lists it."""
+    if 'md' not in exts: return
+    get = _reader(store, 'notion')
+    words = lambda rt: ''.join(x.get('plain_text') or '' for x in rt or [])
+    def blocks(bid):
+        cur = None
+        while True:
+            j = get(f'/blocks/{bid}/children', {'page_size': 100, **({'start_cursor': cur} if cur else {})})
+            yield from j.get('results') or []
+            if not j.get('has_more') or not (cur := j.get('next_cursor')): return
+    def page(pid, title, edited, at=''):
+        title = (title or 'Untitled').replace('/', '-')
+        lines, subs = [title], []
+        for b in blocks(pid):
+            t = b.get('type') or ''
+            if t == 'child_page': subs.append((b['id'], (b.get('child_page') or {}).get('title'), b.get('last_edited_time') or ''))
+            elif (said := words((b.get(t) or {}).get('rich_text'))): lines.append(said)
+        body, rel = '\n'.join(lines).encode(), f'{at}/{title}' if at else title
+        yield f'{rel}.md', f'{title}.md', edited[:19].replace('T', ' '), len(body), (lambda body=body: body)
+        for sid, st, se in subs: yield from page(sid, st, se, rel)
+    name = lambda p: words(next((v.get('title') for v in (p.get('properties') or {}).values() if v.get('type') == 'title'), []))
+    found = get('/search', body={'query': src['path'], 'filter': {'property': 'object', 'value': 'page'}}).get('results') or []
+    top = next((p for p in found if name(p).strip().lower() == src['path'].lower()), None)
+    if not top: raise RuntimeError(f"no Notion page {src['path']!r} is shared with the integration")
+    yield from page(top['id'], name(top), top.get('last_edited_time') or '')
+
+def _walk_obsidian(store, src: dict, exts: tuple):
+    "His vault where it lies, through the Obsidian card's own reading of it (obsidian.notes: never .obsidian, .trash or a link out)."
+    from . import obsidian
+    from .reports import resolve_cfg
+    connection(store, 'obsidian')
+    root = obsidian.vault(resolve_cfg(store, {'type': 'obsidian_read'}))
+    if 'md' not in exts: return
+    for f in obsidian.notes(root):
+        rel = obsidian._rel(root, f)
+        if src['path'] and not rel.startswith(src['path'] + '/'): continue
+        st = f.stat()
+        yield (rel[len(src['path']) + 1:] if src['path'] else rel), f.name, datetime.fromtimestamp(st.st_mtime).isoformat(sep=' ', timespec='seconds'), \
+              st.st_size, (lambda f=f: f.read_bytes())
+
+def added_dir(cid) -> Path:
+    "What he and his agents put into the knowledge base: a folder of its own in Taskuary's home - its own store, written unpressed."
+    from . import config
+    return config.home() / 'knowledge' / str(int(cid))
+
+WALKS = {'sharepoint': _walk_sharepoint, 'onedrive': _walk_onedrive, 'google_drive': _walk_google_drive, 'box': _walk_box,
+         'notion': _walk_notion, 'obsidian': _walk_obsidian}
 def walk(store, src: dict, exts: tuple):
-    return _walk_sharepoint(store, src, exts) if src['kind'] == 'sharepoint' else _walk_folder(src, exts)
+    if src['kind'] == ADDED: return _walk_folder({'path': str(added_dir(src['cid']))}, exts)
+    return WALKS[src['kind']](store, src, exts) if src['kind'] in WALKS else _walk_folder(src, exts)
 
 
 # ── the index ─────────────────────────────────────────────────────────────────────────────────
@@ -229,8 +371,8 @@ def cards(store, connector_id=None) -> list:
     cs = [store.get_connector(int(connector_id))] if connector_id else store.connectors_by_type('knowledge')
     return [c for c in cs if c and c.get('Type') == 'knowledge']
 
-def reindex(store, connector_id=None, prune: bool = True) -> dict:
-    """Walk every source of every (or one) Knowledge card; extract, chunk and store what is new or
+def reindex(store, connector_id=None, prune: bool = True, kind: str = None) -> dict:
+    """Walk every source of every (or one) Knowledge card - or only its sources of `kind`; extract, chunk and store what is new or
     changed; drop what is gone. Unchanged files (same modified stamp and size) are not re-read -
     a nightly run over a library that did not move costs a listing and nothing else."""
     t0, res = time.time(), {'indexed': 0, 'unchanged': 0, 'removed': 0, 'skipped': 0, 'errors': [], 'sources': 0}
@@ -239,7 +381,8 @@ def reindex(store, connector_id=None, prune: bool = True) -> dict:
         cid, cfg = c['ConnectorId'], cfg_of(c)
         exts = exts_of(cfg)
         for src in sources_of(cfg):
-            label, seen = _label(src), set()
+            if kind and src['kind'] != kind or src['kind'] == ADDED and not added_dir(cid).is_dir(): continue     # ...nothing added yet: no source
+            src, label, seen = {**src, 'cid': cid}, _label(src), set()
             res['sources'] += 1
             try:
                 for rel, name, modified, size, load in walk(store, src, exts):
@@ -265,8 +408,9 @@ def reindex(store, connector_id=None, prune: bool = True) -> dict:
                                   'Size': size, 'Chars': len(text)}, parts, vecs, getattr(emb, 'model', '') if vecs else '')
                     res['indexed'] += 1
                 if prune: res['removed'] += store.kb_prune(cid, label, seen)
-            except Exception as e:
+            except Exception as e:             # ...one source that fails is said, the others indexed; one not connected keeps what it had
                 res['errors'].append(f'{label}: {e}')
+                if isinstance(e, NotConnected): res.setdefault('connect', []).append(e.fix)
                 logger.warning(f'knowledge: {label} failed - {e}')
         if emb:                                    # passages indexed before it was switched on, or with another model, or while it was down
             try: res['embedded'] = kbembed.backfill(store, emb, cid)
@@ -293,12 +437,62 @@ def _query(text: str, most: int = 40) -> str:
         if len(words) >= most: break
     return ' OR '.join(f'"{w}"' for w in words)
 
-def search(store, text: str, limit: int = 8, connector_id=None) -> list:
-    """Ranked passages for a question or a thread: [{'name','path','source','modified','snippet','score'}]."""
+def search(store, text: str, limit: int = 8, connector_id=None, hub: bool = False) -> list:
+    """Ranked passages for a question or a thread: [{'name','path','source','modified','snippet','score'}] - `hub`: the Company Hub's
+    entries that bear on it after them, as hits of the same shape (a search, not a prompt: the Hub has its own block)."""
     q = _query(text)
     hits = store.kb_search(q, limit, connector_id) if q else []
     if store.get_setting('kb_semantic', '0') == '1': hits = _hybrid(store, text, hits, limit, connector_id)
-    return [{**h, 'snippet': passage(h.pop('text', '') or '', h.get('snippet') or '')} for h in hits]
+    out = [{**h, 'snippet': passage(h.pop('text', '') or '', h.get('snippet') or '')} for h in hits]
+    return out + (_hub(store, text, limit) if hub and not connector_id else [])
+
+def _hub(store, text: str, limit: int) -> list:
+    """THE HUB IS ONE SHELF OF WHAT IS KNOWN, NOT A SECOND SEARCH (the owner, 2026-12-13): its live entries - notes people and agents
+    wrote and voted on - by the Hub's own ranking (store.lore_posts), each naming its shelf as its source."""
+    if not str(text or '').strip(): return []
+    try: rows = store.lore_posts(q=text, limit=limit)
+    except Exception as e: logger.debug(f'knowledge: the Hub was not searched - {e}'); return []
+    return [{'name': r['Title'], 'path': f"#{r['LoreId']}", 'source': f"hub:{r['Topic']}", 'modified': str(r.get('UpdatedAt') or '')[:19],
+             'snippet': ' '.join(str(r.get('Body') or r['Title']).split())[:HIT_CHARS * 2]} for r in rows]
+
+def offered(store) -> list:
+    """His document connections a source can come from, each as it stands: connected (with the folders or pages it lists through its own
+    read - connectorcatalog.lists, the road suggest lists a system's objects by) or not (with its Connect)."""
+    from . import connectorcatalog as cc, suggest
+    out = []
+    for t in DOCS:
+        row = {'type': t, 'title': (cc.by_type(t) or {}).get('title') or t, 'objects': []}
+        try: c = connection(store, t)
+        except NotConnected as e: out.append({**row, 'connected': False, 'fix': e.fix}); continue
+        row.update(connected=True, word=(how := suggest._how({'type': t, 'id': c['ConnectorId']})).get('word') or '')
+        if how:
+            try: row['objects'] = [n for _, n in suggest._listing(store, {'id': c['ConnectorId'], 'type': t}, how)]
+            except Exception as e: row['error'] = str(e)[:200]
+        out.append(row)
+    return out
+
+def unread(store) -> list:
+    "The sources not read because their connection is not connected: [{'label', 'why', 'fix'}] - what a search did not cover, and its Connect."
+    return [r for c in cards(store) for r in _sources(store, c) if r.get('connected') is False]
+
+def add(store, path: str, data: bytes, connector_id=None) -> dict:
+    """ONE FILE PUT INTO THE KNOWLEDGE BASE (the owner, 2026-12-13: "so i can build knowledge base"), by him on its card or by an agent's
+    kb_add: kept in its own folder (added_dir) under `path` - the same path again replaces it - and indexed at once. Taskuary's own store,
+    so nothing waits for a press; nothing leaves the machine. A path that climbs out, or a kind it does not read, is refused and nothing kept."""
+    c = next(iter(cards(store, connector_id)), None)
+    if not c: raise ValueError('there is no Knowledge base card')
+    rel = '/'.join(p for p in str(path or '').replace('\\', '/').split('/') if p not in ('', '.'))
+    if not rel or '..' in rel.split('/') or ':' in rel or str(path).strip().startswith(('/', '\\')): raise ValueError(f'{path!r} is not a path inside the knowledge base - e.g. Policies/refunds.md')
+    if not _ext_ok(rel, exts_of(cfg_of(c))): raise ValueError(f'{rel} is not a kind the knowledge base reads ({", ".join(exts_of(cfg_of(c)))}) - a note is a .md')
+    if len(data or b'') > MAX_BYTES: raise ValueError(f'{rel} is over {MAX_BYTES // 2**20} MB')
+    f = added_dir(c['ConnectorId']) / rel
+    old = f.read_bytes() if f.is_file() else None
+    f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(data or b'')
+    r = reindex(store, c['ConnectorId'], kind=ADDED)
+    if not store.kb_doc(c['ConnectorId'], _label({'kind': ADDED, 'path': ''}), rel):      # ...it did not read: kept nowhere, said why
+        f.write_bytes(old) if old is not None else f.unlink()
+        raise ValueError(f"{rel} was not added - {'; '.join(r['errors']) or 'it holds no text'}")
+    return {'path': rel, 'source': _label({'kind': ADDED, 'path': ''}), 'connector_id': c['ConnectorId'], 'docs': r['docs'], 'chunks': r['chunks']}
 
 
 def _hybrid(store, text: str, keyword: list, limit: int, connector_id=None) -> list:
@@ -338,20 +532,34 @@ def passage(text: str, snip: str = '', size: int = HIT_CHARS * 2) -> str:
 # ── what the callers get ──────────────────────────────────────────────────────────────────────
 def run_kb_search(cfg):
     """{"query": "resident refund policy", "top": 8} - the passages of the indexed documents (the
-    Knowledge base card: SharePoint libraries, local folders) that best match, ranked, with the
-    file each came from. "connector_id" picks one Knowledge card when there are several."""
+    Knowledge base card: local folders, SharePoint libraries, his connected document connections,
+    what was added) and the Company Hub's entries that best match, ranked, with the source each came from. "connector_id" picks one Knowledge card when there are several."""
     from .reports import rows_out, row_limit
     store, q = cfg['store'], str(cfg.get('query') or cfg.get('q') or '').strip()
     if not q: raise RuntimeError('no query given - e.g. {"query": "refund policy"}')
     lim, mine = row_limit(cfg)
     try: top = max(1, min(50, int(cfg.get('top') or 8)))
     except (TypeError, ValueError): top = 8
-    hits = search(store, q, top + 1, cfg.get('connector_id'))
+    hits = search(store, q, top + 1, cfg.get('connector_id'), hub=True)
     rows = [{'name': h['name'], 'path': h['path'], 'source': h['source'], 'modified': h['modified'], 'passage': h['snippet']} for h in hits]
     head, body = rows_out(rows, min(lim, top), unit=f'passages for "{q[:60]}"', mine=mine)
     n = store.kb_count(cfg.get('connector_id'))
     if not rows: head += f" (nothing matched in {n['docs']} indexed documents)" if n['docs'] else ' (the knowledge base is empty - index it on the Knowledge base card)'
     return head, body
+
+def run_kb_add(cfg):
+    """{"path": "Policies/refunds.md", "text": "...", "data": "<base64>"} - put a note (`text`) or a file (`data`) into the knowledge base:
+    kept in its own folder on this computer and indexed at once, so a search finds it. The same path again replaces it."""
+    import base64, binascii
+    if cfg.get('data'):
+        try: data = base64.b64decode(str(cfg['data']), validate=True)
+        except (binascii.Error, ValueError): raise RuntimeError('"data" is not base64 - a note goes as "text"') from None
+    elif str(cfg.get('text') or '').strip(): data = str(cfg['text']).encode('utf-8')
+    else: raise RuntimeError('nothing to add - give "text" (a note) or "data" (a file, base64), with its "path"')
+    try: r = add(cfg['store'], cfg.get('path') or '', data, cfg.get('connector_id'))
+    except ValueError as e: raise RuntimeError(str(e)) from None
+    n = lambda k, w: f"{r[k]} {w}{'s' * (r[k] != 1)}"
+    return f"{r['path']} is in the knowledge base ({r['source']}) - {n('docs', 'document')} / {n('chunks', 'passage')} indexed", json.dumps(r)
 
 def run_kb_reindex(cfg):
     """{} - re-read the Knowledge base card's sources and refresh the index: new and changed files
@@ -380,19 +588,40 @@ def block(store, text: str, budget: int = BLOCK_BUDGET, limit: int = 4, connecto
             + '\n'.join(lines))
 
 def status(store, c: dict) -> dict:
+    "What the index holds, when it was last indexed, and each source as it stands (`standing`)."
     n = store.kb_count(c['ConnectorId'])
     try: last = json.loads(store.get_setting(f"kb_last:{c['ConnectorId']}") or 'null')
     except ValueError: last = None
-    return {**n, 'sources': len(sources_of(cfg_of(c))), 'last': last}
+    return {**n, 'sources': standing(store, c), 'last': last}
+
+def standing(store, c: dict) -> list:
+    """Each source of the card: its label, kind, path and how many documents of it are indexed - and for one read through a connection,
+    whether that connection is connected, with its Connect where it is not (the card draws it beside the source)."""
+    have = {}
+    for d in store.kb_docs(c['ConnectorId']): have[d.get('Source')] = have.get(d.get('Source'), 0) + 1
+    return [{**r, 'docs': have.get(r['label'], 0)} for r in _sources(store, c)]
+
+def _sources(store, c: dict) -> list:
+    "Each source of the card, and for one read through a connection whether it is connected - with its Connect where it is not."
+    out = []
+    for src in sources_of(cfg_of(c)):
+        row = {'label': _label(src), 'kind': src['kind'], 'path': src['path']}
+        if src['kind'] in DOCS:
+            try: connection(store, src['kind']); row['connected'] = True
+            except NotConnected as e: row.update(connected=False, fix=e.fix, why=str(e))
+        out.append(row)
+    return out
 
 def test(store, c: dict) -> str:
-    """The card's Test: every source reachable (a folder exists, a SharePoint path lists), and what the
-    index holds. Reachability, not a crawl - indexing is the Reindex button or the kb_reindex report."""
+    """The card's Test: every source reachable (a folder exists, a SharePoint path lists, a connection is connected and its folder there
+    lists), and what the index holds. Reachability, not a crawl - indexing is the Reindex button or the kb_reindex report."""
     cfg, out = cfg_of(c), []
-    srcs = sources_of(cfg)
-    if not srcs: raise RuntimeError('no sources yet - name SharePoint folders (sharepoint_paths) or local folders (folders) on the card')
+    srcs = [s for s in sources_of(cfg) if s['kind'] != ADDED]
+    if not srcs and not store.kb_count(c['ConnectorId'])['docs']:
+        raise RuntimeError('no sources yet - name SharePoint folders (sharepoint_paths), local folders (folders) or folders of your connected '
+                           'document connections (connected) on the card, or add a file to it')
     for src in srcs:
-        it = walk(store, src, exts_of(cfg))
+        it = walk(store, {**src, 'cid': c['ConnectorId']}, exts_of(cfg))
         try:
             first = next(it, None)
             out.append(f"{_label(src)}: reachable" + (f" (first document: {first[1]})" if first else ' (no documents of the indexed kinds)'))

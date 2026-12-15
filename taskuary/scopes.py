@@ -107,6 +107,7 @@ ACTIONS = {
     'smb_write': 'write', 'smb_move': 'write', 'sftp_put': 'write', 'sftp_move': 'write',
     'sharepoint_save': 'write', 'onedrive_save': 'write',     # a file saved: a write, so an agent's waits for his press (2026-11-25)
     'kb_search': 'read',     # the knowledge base is Taskuary's own index; searching it moves nothing (kb_reindex writes it: default)
+    'kb_add': 'write',       # ...a note or a file put into it writes that index and its own folder: Taskuary's own store (OWN_STORE), unpressed
     # the handbook is Taskuary's own store and the whole point is that agents fill it, so reading
     # it is free. WRITING it is a write - not because it can reach anything (it cannot leave the
     # machine) but because an entry is a claim the next agent is handed as fact, and "who may put
@@ -217,7 +218,7 @@ BY_CALL = {'aws': 'runs an AWS operation that is not a read - it may send, chang
 # their own rules? ... to write to the systems or any connector should require approval mechanically"). What an executor IS is its line in
 # ACTIONS above - a read runs, anything else (an unclassified one included) is a card - so there is no list of quiet writes to keep. The one
 # exception is Taskuary's OWN store: an agent's Hub entry, a vote, the knowledge base re-read, another agent run - nothing leaves the machine.
-OWN_STORE = frozenset({'handbook_write', 'handbook_vote', 'hub_write', 'hub_vote', 'hub_comment', 'kb_reindex', 'agent'})
+OWN_STORE = frozenset({'handbook_write', 'handbook_vote', 'hub_write', 'hub_vote', 'hub_comment', 'kb_reindex', 'kb_add', 'agent'})
 # ...and what NO agent's call reaches at all, its press included: code on THIS machine. A script is the owner's, saved by him into a report or a
 # routine (flow_run marks a routine's own step); an agent's proposal of one would put arbitrary code behind a card's words (red team F1)
 NEVER_AGENT = frozenset({'python_script'})

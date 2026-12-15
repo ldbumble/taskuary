@@ -974,45 +974,14 @@ def went(store, tid, sid, pg: dict):
     kept = [(r, s) for r, s in zip(rs, got) if not s.get('held') and cardqueue.went_up(store, r, s.get('link') or '', picture(pg, cardqueue_card(r)), bool(s.get('up')))]
     return [r['ReviewId'] for r, s in kept if s.get('up')]
 def _words(r) -> str: p = cardqueue_card(r); return str(p.get('text') or p.get('body') or '')
-def _reddit_receipt(c, url, p):
-    """A native video upload may bypass the form submit observer. Require the actual post page."""
-    u = urlsplit(url)
-    m = re.fullmatch(r'/r/([^/]+)/comments/([a-z0-9]+)(?:/[^/]*)?/?', u.path)
-    if (not m or u.scheme != 'https' or u.hostname not in ('www.reddit.com', 'reddit.com') or
-            p.get('type') != 'reddit_post' or m[1].lower() != str(p.get('subreddit') or '').lower() or
-            not p.get('title') or not p.get('text')): return ''
-    from .signin import COMPOSER
-    media = str(p.get('image') or '')
-    selector = 'video' if re.search(r'\.(mp4|m4v|mov|webm)$', media, re.I) else 'img' if media else ''
-    args = [m[2], p['title'], p['text'], selector]
-    match = c.js("(([id,title,body,media]) => {" + COMPOSER + """
-      const post = document.getElementById('t3_' + id);
-      if (!post || !post.matches('shreddit-post') || !seen(post)) return false;
-      const heading = post.getAttribute('post-title') || post.querySelector('h1,[slot=title]')?.textContent;
-      return bare(heading) === bare(title) && carrying(body).some(e => within(post,e) && bare(e.textContent) === bare(body))
-        && (!media || deepIn(post,media).some(seen));
-    })(""" + json.dumps(args) + ")")
-    return url if match is True else ''
-
-
 def confirmed(store, tid, sid) -> list:
     """A POST OF HIS WHOSE POST RAN IS POSTED ONLY ON WHAT ITS SITE SHOWS (the owner's written OK, 2026-12-13: "press post should say posting and
     then check if it went then status should be posted"): the page its agent is on, on that card's site, holds an item carrying exactly the words
     he approved, with its own link (sitepost.shown) - kept on that card by its id (cardqueue.went_up). -> the ids now posted."""
     from . import cardqueue, connectorcatalog as cat, signin, sitepost
-    rs = store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') AND Post IN (?,?,?) ORDER BY ReviewId",
-                     (int(tid), cardqueue.UNCONFIRMED, cardqueue.NOT_SEEN, cardqueue.HANDED))
-    rs = [r for r in rs if r['Post'] != cardqueue.HANDED or cardqueue_card(r).get('type') == 'reddit_post']
+    rs = store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Post IN (?,?) ORDER BY ReviewId", (int(tid), cardqueue.UNCONFIRMED, cardqueue.NOT_SEEN))
     if not rs: return []
-    def read(c):
-        url = c.js('location.href') or ''
-        def receipt(r):
-            p = cardqueue_card(r)
-            if p.get('type') == 'reddit_post' and '/comments/' in url:
-                return _reddit_receipt(c, url, p)
-            return '' if r['Post'] == cardqueue.HANDED else sitepost.shown(c, _words(r))
-        return url, [receipt(r) for r in rs]
-    try: url, links = signin.looking(sid, read) or ('', [])
+    try: url, links = signin.looking(sid, lambda c: (c.js('location.href'), [sitepost.shown(c, _words(r)) for r in rs])) or ('', [])
     except Exception as e: logger.debug(f'browsergate: the page was not read for a post to confirm - {e}'); return []      # ...a page not read shows nothing
     site = cat.site_card(_site(str(url or '')))
     return [r['ReviewId'] for r, link in zip(rs, links) if link and site and site['type'] == (cat.action_for(cardqueue_card(r).get('type')) or {}).get('card')

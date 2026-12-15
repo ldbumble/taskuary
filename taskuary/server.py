@@ -3121,7 +3121,9 @@ def _open_name(task_id: int) -> str | None:
     r = store._one("SELECT (SELECT Gen FROM change_gen WHERE Tbl='connector') AS g, (SELECT QId || '.' || IFNULL(State, '') || '.' || IFNULL(Attempts, 0) || '.' "
                    "|| IFNULL(NextAt, '') || '.' || IFNULL(BehindTaskId, '') FROM dispatchq WHERE TaskId=?) AS q", (int(task_id),)) or {}
     if (q := r.get('q')) and (q.split('.')[1] != 'failed' or q.split('.')[3:] != ['', '']): return ''
-    return f"{n}{r.get('g') or 0}.{_opens()[1].get(task_id, 0)}.{q or ''}"
+    # ...and a session of it that ended and is still listed (hub_term.for_task `ended`: what Done and Pause need) is no row of any table
+    ended = ','.join(str(k) for k, x in list(hub_term.SESSIONS.items()) if x.task_id == task_id)
+    return f"{n}{r.get('g') or 0}.{_opens()[1].get(task_id, 0)}.{q or ''}.{ended}"
 
 def _open_old(task_id: int) -> bool:
     "Is the read kept of task `task_id` old enough to be looked at again for what no write names."

@@ -200,7 +200,11 @@ def test_a_search_pick_opens_as_a_row_click_does(desk, monkeypatch):
     builds, real = [], funnel.build
     monkeypatch.setattr(funnel, 'build', lambda *a, **k: (k.get('keys') or builds.append(1), real(*a, **k))[1])   # ...the whole rail, not one key's
     walk = lambda key, **b: c.post('/api/walk/open', headers=OWNER, json={'key': key, 'light': True, **b}).raise_for_status().json()
-    click = _count(s, monkeypatch, lambda: walk(f'task:{closed[1]}'))       # ...the same task, by its link: the road of a click on it
+    # ...the same task, by its link: the road of a click on it - on a rail a write to that task has just moved, as the bring-back's does.
+    # The click used to keep a line of the Assistant's, ~140 statements the pick was measured under; a press on the desk keeps none now
+    # (railwalk._present, 2026-12-14), so the two are counted over the same rail: what differs is the bring-back's own look-up and write
+    s._exec('UPDATE task SET UpdatedAt=? WHERE TaskId=?', ('2026-12-11 09:00:00', closed[1])); s.audit('task', closed[1], 'noted', 'owner', 'human', {})
+    click = _count(s, monkeypatch, lambda: walk(f'task:{closed[1]}'))
     walk(f'task:{closed[0]}')                                                  # ...and he moves on to another before he searches for it
     clicked, own, bring, trace, picked = len(builds), [], funnel.bring_back, [], []
     def brought(store, key):                                   # ...the statements of the bring-back's own look-up and write

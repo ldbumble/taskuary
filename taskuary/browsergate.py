@@ -407,8 +407,38 @@ def setting(act: dict) -> bool:
 # document is said by its number. The agent decides what comes next (AGENT.md): another way, later, or the one question. Status and timing
 # are the browser's facts, not a reading of the page's words.
 SETTLE_WAIT = 12.0
-STATUS_JS = ("(() => { const n = performance.getEntriesByType('navigation')[0]; return {status: n ? n.responseStatus || 0 : 0, url: location.href, "
-             "title: document.title}; })()")
+STATUS_JS = r"""(() => {
+  const n = performance.getEntriesByType('navigation')[0], body = document.body;
+  // A login app can finish its document request and stay on a progress indicator forever.
+  // Only flag an empty/loading shell. A still form, embedded login or canvas is usable.
+  // ...told by structure, never by the page's words: blank, or marked busy, or still animating - with nothing to use on it
+  const text = (body?.innerText || '').trim();
+  const visible = e => e.offsetWidth > 2 && e.offsetHeight > 2 && getComputedStyle(e).visibility !== 'hidden';
+  const content = root => {
+    if ([...root.querySelectorAll('input,button,textarea,select,a[href],iframe,canvas,video,img,[contenteditable],[role=button]')].some(visible)) return true;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.shadowRoot && (content(e.shadowRoot) || [...e.shadowRoot.children].some(c => visible(c) && c.innerText?.trim()))) return true;
+    }
+    return false;
+  };
+  const waiting = /^https?:$/.test(location.protocol) && (!body || (!content(body) &&
+    (document.readyState === 'loading' || !!body.querySelector('[aria-busy=true],[role=progressbar],progress') ||
+     (!text && (!body.querySelector('svg') || !!body.querySelector('svg animate,svg animateTransform') ||
+                document.getAnimations().some(a => a.playState === 'running'))))));
+  return {status: n ? n.responseStatus || 0 : 0, url: location.href, title: document.title,
+          waiting, age: performance.now()};
+})()"""
+
+
+def page_progress(sid, tab):
+    """The visible document's age and loading state. No field values or page text leave Chrome."""
+    from . import signin, browserview
+    if not tab or sid in browserview.FILLING: return None
+    c = signin.Cdp(browserview.devtools_url(sid), tab, exact=True)
+    try:
+        f = c.js(STATUS_JS) or {}
+        return f['age'] / 1000, bool(f.get('waiting'))
+    finally: c.close()
 
 
 def outcome(sid: str, store=None, seen: dict = None) -> str:
@@ -438,11 +468,19 @@ def page_error(sid: str, seen: dict = None, his: bool = False) -> str:
     from . import signin
     try:
         c = signin.connect(sid)
-        try: f = c.js(STATUS_JS) or {}
+        try:
+            f = c.js(STATUS_JS) or {}
+            if his and f.get('waiting'):
+                end = time.monotonic() + 4
+                while f.get('waiting') and time.monotonic() < end:
+                    time.sleep(.25)
+                    f = c.js(STATUS_JS) or {}
         finally: c.close()
     except Exception: return ''
     if seen is not None: seen.update({k: str(f.get(k) or '') for k in ('url', 'title')})
     n = int(f.get('status') or 0) if str(f.get('status') or '0').isdigit() else 0
+    if his and f.get('waiting') and n < 400:
+        return 'TASKUARY: the page is still loading. No usable controls appeared for the requested step.'
     if n < 400 and not str(f.get('url') or '').startswith('chrome-error:') or his and n in PAST_HIM: return ''
     what = ('the browser\'s own error page - it could not load' if n < 400 else 'a server error' if n >= 500
             else 'a refusal - it turns this visit away' if n in (401, 403, 429) else 'an error')

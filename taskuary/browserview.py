@@ -44,7 +44,7 @@ _TTL = 2.0                      # state() is on the terminal-listing poll path: 
 LAUNCH_WAIT = 25.0
 ATTACH = 0.6                    # of LAUNCH_WAIT: the helper's attach to a Chrome that answers - and the most its own desktop is given
 LAUNCH_POLL = 0.25
-CLOSE_WAIT = 20.0               # agent-browser's own close of a session
+CLOSE_WAIT = 5.0                # after preserving state, fall back to ending this session's helpers
 FAILED = {}                     # sid -> why its last start did not bring a browser up (failed_why)
 NAV_WAIT = 45.0                 # one page load on a browser that is already up, not a launch: a slow sign-in page, not a cold Chrome
 LAST = {}                       # sid -> the newest frame seen by any relay: what Snapshot files
@@ -288,18 +288,41 @@ async def relay(ws, sid: str):
 
 
 async def _relay(ws, sid: str, url: str):
-    import asyncio, websockets
+    import asyncio, contextlib, websockets
     # ...WHILE A STEP ON A TAB WAITS ON HIM, THE VIEW IS THAT TAB (his_tab): agent-browser's stream is its own tab's, so its frames are dropped
     # and the tab handed to him is cast straight from its Chrome (_cast), his input going there; the agent's new tabs never take it
     his = {'tab': '', 'task': None, 'inbox': None}
     try:
         # agent-browser only admits browser Origins from localhost; a client with none is a tool
-        async with websockets.connect(url, origin='http://localhost', max_size=MAX_FRAME) as up:
+        # A reconnect after a missing picture can have a healthy Chrome and a frozen
+        # helper. Use the same exact-tab stream as a handoff. The viewer never supplies a tab id.
+        direct = getattr(ws, 'query_params', {}).get('recover') == '1'
+        async with (contextlib.nullcontext(None) if direct else
+                    websockets.connect(url, origin='http://localhost', max_size=MAX_FRAME)) as up:
+            received = time.monotonic()
+            async def readiness():
+                from .browsergate import page_progress
+                last = False
+                while True:
+                    await asyncio.sleep(3)
+                    tab = his['tab'] or active_tab(sid)
+                    try: progress = await asyncio.to_thread(page_progress, sid, tab)
+                    except Exception: continue  # tab may be navigating or already closed
+                    if progress is None or tab != (his['tab'] or active_tab(sid)): continue
+                    age, loading = progress
+                    # A still form is fine. A document newer than the last frame is not.
+                    if not his['tab'] and age > 1 and time.monotonic() - received > age + .25:
+                        await ws.send_text('{"type":"stale"}')
+                    waiting = loading and age >= 12
+                    if waiting != last:
+                        await ws.send_text(json.dumps({'type': 'waiting', 'waiting': waiting}))
+                        last = waiting
             async def steer():
                 was = None
                 while True:
                     h, a = await asyncio.to_thread(his_tab, sid), await asyncio.to_thread(active_tab, sid)
-                    want = h if h and h != a else ''
+                    want = (h or a) if direct else h if h and h != a else ''
+                    if direct and (not want or (his['task'] and his['task'].done())): return
                     # ...a tab the agent opened or went to since hides his: his is brought to the front again, and the cast goes on
                     if want and want == his['tab'] and was is not None and a != was: await asyncio.to_thread(front, sid, want)
                     was = a
@@ -310,6 +333,7 @@ async def _relay(ws, sid: str, url: str):
                         if want: his['task'] = asyncio.create_task(_cast(ws, sid, want, his['inbox']))
                     await asyncio.sleep(FOLLOW_EVERY)
             async def down():
+                nonlocal received
                 since, fresh, idle = time.time(), False, False
                 async for m in up:
                     m = m if isinstance(m, str) else m.decode('utf-8', 'replace')
@@ -336,6 +360,7 @@ async def _relay(ws, sid: str, url: str):
                     if sid in FILLING and (k := _KIND.search(m)) and k.group(1) == 'frame':
                         if q := _SEQ.search(m): await up.send(json.dumps({'type': 'ack', 'seq': int(q.group(1))}))
                         continue
+                    if (k := _KIND.search(m)) and k.group(1) == 'frame': received = time.monotonic()
                     remember(sid, m)
                     await ws.send_text(m)
                 # the BROWSER hung up (closed or crashed): its page is no longer the page, so a pane reopened on a relaunch reads the
@@ -353,14 +378,18 @@ async def _relay(ws, sid: str, url: str):
                         if sid not in FILLING and (t := _TAB.fullmatch(m.strip())): await asyncio.to_thread(switch_tab, sid, t.group(1))
                         continue
                     # ...an ack is not input: the page's ack of the frame it drew just before the fill still goes, or the stream stalls on it
-                    if sid not in FILLING or _ACK.search(m): await up.send(m)
+                    if up and (sid not in FILLING or _ACK.search(m)): await up.send(m)
             # ...the window follower rides beside the view and never ends it: it returns at once where another view follows the session,
             # or where its Chrome does not answer - and taken as one of the view's own ends, that closed the stream as it opened (CI, 2026-11-19)
             watch_windows(sid)                  # ...its windows followed while the browser is open (one watcher a session, never this view's)
             # ...the first look before any frame is passed on: a view opened onto a step already handed over draws his tab from its first frame
             h, a = await asyncio.to_thread(his_tab, sid), await asyncio.to_thread(active_tab, sid)
-            if h and h != a: his.update(tab=h, inbox=asyncio.Queue()); his['task'] = asyncio.create_task(_cast(ws, sid, h, his['inbox']))
-            tasks = [asyncio.create_task(down()), asyncio.create_task(back()), asyncio.create_task(steer())]
+            if direct: h = h or a
+            if h and (direct or h != a):
+                his.update(tab=h, inbox=asyncio.Queue())
+                his['task'] = asyncio.create_task(_cast(ws, sid, h, his['inbox']))
+            tasks = [asyncio.create_task(f()) for f in (back, steer, readiness)]
+            if not direct: tasks.append(asyncio.create_task(down()))
             done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in [*pending, *([his['task']] if his['task'] else [])]: t.cancel()
             for t in done:
@@ -427,7 +456,8 @@ def went_to(r: dict, tab: str) -> str:
 async def _cast(ws, sid: str, tab: str, inbox):
     "Tab `tab`'s own screencast to the view, as agent-browser's frames read, and the view's input and acks to that tab - until cancelled."
     import asyncio, websockets
-    url = next((str(t.get('webSocketDebuggerUrl') or '') for t in await asyncio.to_thread(pages, sid) if t.get('id') == tab), '')
+    target = next((t for t in await asyncio.to_thread(pages, sid) if t.get('id') == tab), {})
+    url = str(target.get('webSocketDebuggerUrl') or '')
     if not url: return
     n, seq, owed = 0, 0, None
     try:
@@ -436,6 +466,9 @@ async def _cast(ws, sid: str, tab: str, inbox):
                 nonlocal n
                 n += 1; await cd.send(json.dumps({'id': n, 'method': method, 'params': params or {}}))
             await call('Page.enable'); await call('Page.bringToFront')
+            if target.get('url') and sid not in FILLING:
+                out = json.dumps({'type':'url', 'url':target['url']})
+                remember(sid, out); await ws.send_text(out)
             await call('Page.startScreencast', {'format': 'jpeg', 'quality': 80, 'everyNthFrame': 1})
             async def frames():
                 nonlocal seq, owed
@@ -447,6 +480,9 @@ async def _cast(ws, sid: str, tab: str, inbox):
                         out = json.dumps({'type': 'url', 'url': u}); remember(sid, out); await ws.send_text(out); continue
                     if r.get('method') != 'Page.screencastFrame': continue
                     p, seq = r.get('params') or {}, seq + 1
+                    if sid in FILLING:
+                        await call('Page.screencastFrameAck', {'sessionId': p.get('sessionId')})
+                        continue
                     md = dict(p.get('metadata') or {}); md['timestamp'] = float(md.get('timestamp') or time.time()) * 1000   # agent-browser's ms
                     out = json.dumps({'type': 'frame', 'seq': seq, 'data': p.get('data') or '', 'metadata': md})
                     remember(sid, out); owed = p.get('sessionId')
@@ -934,6 +970,7 @@ def close(sid: str, tid: int = None):
         if tid: keep_frame(tid, sid)
         if (stop := _CLOCKS.pop(sid, None)): stop.set()
         if (stop := _WINDOWS.pop(sid, None)): stop.set()
+        with _RESIZE_LOCK: _RESIZING.pop(sid, None)
         if exe and _read(session_name(sid), 'stream'):
             _safe_keep(sid)                                        # what it holds now, whether or not agent-browser's own save on close works
             shut(sid, exe, 'could not close the browser of')
@@ -1692,6 +1729,41 @@ def close_orphans() -> int:
     return n
 
 
+_RESIZE_LOCK = threading.Lock()
+_RESIZING = {}
+
+
+def _resize_done(sid, job, proc):
+    """Drain the newest size only. A resize from a closed session cannot relaunch its helper."""
+    try: proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    with _RESIZE_LOCK:
+        if _RESIZING.get(sid) is not job: return
+        del _RESIZING[sid]
+        if job['next'] != job['size']:
+            _resize(sid, job['exe'], job['next'])
+
+
+def _resize(sid, exe, size):
+    w, h = size
+    lock = _START_LOCKS.get(sid)
+    if lock and lock.locked(): return False
+    if sid in _RESIZING:
+        _RESIZING[sid]['next'] = size
+        return True
+    try:
+        proc = spawn.popen([exe, '--session', session_name(sid), 'set', 'viewport', str(w), str(h)], **_cli(sid),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, close_fds=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.debug(f'could not resize the browser of {sid}: {e}')
+        return False
+    job = _RESIZING[sid] = {'exe': exe, 'size': size, 'next': size}
+    threading.Thread(target=_resize_done, args=(sid, job, proc), daemon=True).start()
+    return True
+
+
 def set_viewport(sid: str, w: int, h: int) -> bool:
     """Render the page at the SHAPE OF THE PANE the owner is watching it in.
 
@@ -1712,13 +1784,7 @@ def set_viewport(sid: str, w: int, h: int) -> bool:
     # is next shown or focused.
     lock = _START_LOCKS.get(sid)
     if (lock and lock.locked()) or not state(sid, fresh=True).get('open'): return False
-    try:
-        spawn.popen([exe, '--session', session_name(sid), 'set', 'viewport', str(w), str(h)], **_cli(sid),
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, close_fds=True)
-        return True
-    except (OSError, subprocess.SubprocessError) as e:
-        logger.debug(f'could not resize the browser of {sid}: {e}')
-        return False
+    with _RESIZE_LOCK: return _resize(sid, exe, (w, h))
 
 
 # WHAT THE BRIEF SAYS ABOUT ACTS THAT CAN'T BE UNDONE, by whether this session's hook can hold them (browsergate.py). It used to

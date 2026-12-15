@@ -15,6 +15,41 @@ c = TestClient(server.app)
 JPEG = base64.b64encode(b'\xff\xd8\xff\xe0 not really a jpeg \xff\xd9').decode()
 
 
+def test_handoff_waits_for_controls_but_never_offers_an_endless_spinner():
+    from taskuary import browsergate, signin
+    client = mock.Mock()
+    loading = {'waiting': True, 'status': 200}
+    with mock.patch.object(signin, 'connect', return_value=client), mock.patch.object(browsergate, 'time') as clock:
+        client.js.return_value = loading
+        clock.monotonic.side_effect = [0, 1, 5]
+        assert 'still loading' in browsergate.page_error('walk', his=True)
+        assert client.js.call_count == 2
+        client.js.side_effect = [loading, {'waiting': False, 'status': 200}]
+        clock.monotonic.side_effect = [0, 1]
+        assert browsergate.page_error('walk', his=True) == ''
+        client.js.side_effect = [{'status': 431}]
+        assert '431' in browsergate.page_error('walk', his=True)
+
+
+def test_viewport_bursts_only_send_the_last_pending_shape_and_stop_on_close():
+    sid = 'resize-test'
+    proc = mock.Mock()
+    with mock.patch.object(bv, '_cli', return_value={}), mock.patch.object(bv.spawn, 'popen', return_value=proc) as start, \
+            mock.patch.object(bv.threading, 'Thread'):
+        try:
+            for height in (700, 800, 900):
+                assert bv._resize(sid, 'ab', (1200, height))
+            assert start.call_count == 1
+            bv._resize_done(sid, bv._RESIZING[sid], proc)
+            assert start.call_count == 2
+            assert start.call_args.args[0][-2:] == ['1200', '900']
+            bv._resize(sid, 'ab', (1200, 1000))
+            bv._resize_done(sid, bv._RESIZING.pop(sid), proc)
+            assert start.call_count == 2
+        finally:
+            bv._RESIZING.pop(sid, None)
+
+
 def _free_port():
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0)); return s.getsockname()[1]

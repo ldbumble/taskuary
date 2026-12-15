@@ -80,5 +80,5 @@ test("New's sent line: his bubble in the flow, its Working… over it, taking no
   assert.equal(got.querySelector("[data-tq-chat-line='new']")?.textContent, "Reply to Erin about the plans");
   assert.deepEqual(inFlow(got).map((e) => e.outerHTML.slice(0, 80)), [], "nothing transient in the flow");
   assert.equal(inHost(got), 1, "its Working… in the host");
-  assert.ok(got.querySelector("[data-tq-dots-host] [data-tq-working-bar]"), "its shimmer bar, never a generic word");
+  assert.match(got.querySelector("[data-tq-dots-host]").textContent, /Working…/);
 });

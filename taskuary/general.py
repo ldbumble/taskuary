@@ -1151,6 +1151,9 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     # ...its own words on an event to a chat (a check-back come due, a fold) are that turn's brief, drawn in the chat as the line it was handed
     brief = said if event and t and handles(t) else ''
     if said and not brief: events.note(store, tid, said)
+    # ...AND ON A CLOSED TASK THEY START NOTHING: only his own line opens it again (above), and its next turn hears them. A turn owed for a mail
+    # that came in while the agent worked ran when Mark done cut that turn, and a new agent took a whole turn on the task just closed
+    if (t or {}).get('Status') in ('done', 'dropped'): return ''
     from .agenttools import front
     if not (event or pressed) and front(store, tid): return 'kept'
     # ...A START STILL COMING UP (its session not yet there) opens on the task with everything on it, this too: never a second start beside

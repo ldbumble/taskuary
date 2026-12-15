@@ -299,7 +299,7 @@ class ACPCoding(Session):
         from . import clisetup
         try: out = clisetup.signed_in(self.cli) is False
         except Exception: out = False
-        why = agents.signed_out_msg(self.cli, 'not signed in', self.cli) if out else agents.HELD_ONLY.format(cli=self.cli.capitalize(), why=f' ({_said(e)})')
+        why = agents.signed_out_msg(self.cli, 'not signed in', self.cli) if out else str(agents.start_failed(self.cli, _said(e)))
         general.say_failure(self.store, self.task_id, [], why)
         term.release_task(self.store, self.task_id, 'terminal')
         self._emit(None)

@@ -490,7 +490,7 @@ def test_an_adapter_that_will_not_start_runs_nothing_and_the_task_says_why(world
     assert until(lambda: t.sid not in terminal.SESSIONS and not t.alive and any("couldn't start" in (c.get('Body') or '') for c in s.list_comments(tid)))
     assert not [x for x in terminal.SESSIONS.values() if x.task_id == tid]
     said = [c.get('Body') or '' for c in s.list_comments(tid)]
-    assert any("couldn't start" in b and 'nothing ran' in b and 'Try again' in b for b in said) and not any('terminal' in b for b in said)
+    assert any("couldn't start" in b and 'nothing ran' in b and 'Reinstall it' in b for b in said) and not any('terminal' in b for b in said)
 
 
 @pytest.mark.parametrize('how', ['no adapter', 'a stranger'])

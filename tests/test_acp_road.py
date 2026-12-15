@@ -916,7 +916,7 @@ def test_a_codex_session_is_named_by_taskuary_so_the_adapter_asks_no_model_of_it
 def test_a_start_that_fails_once_is_tried_again_before_he_hears_of_it():
     """The owner's live app, 2026-11-22: "Codex did not start ... (session/new: Internal error)" after 40 s, at a busy minute; both his cards
     started in 0.9 s a moment later. Nothing ran on a failed start, so it is tried once more; only a second failure is his to see."""
-    from taskuary import acp as acp_mod
+    from taskuary import acp as acp_mod, harness
     calls = []
     def flaky(*a, **k):
         calls.append(1)
@@ -927,7 +927,8 @@ def test_a_start_that_fails_once_is_tried_again_before_he_hears_of_it():
         assert agents.run_cli(prof, 'draw it', lambda *a, **k: None) == ('done', 'sid1', '') and len(calls) == 2
     with mock.patch.object(agents, '_acp_road', return_value=True), \
          mock.patch.object(agents, 'run_acp', side_effect=acp_mod.ACPStartError('session/new: Internal error')):
-        with pytest.raises(RuntimeError, match="couldn't start just now"): agents.run_cli(prof, 'draw it', lambda *a, **k: None)
+        with pytest.raises(harness.NotReady, match="Reinstall it on its card") as got: agents.run_cli(prof, 'draw it', lambda *a, **k: None)
+    assert got.value.fix['label'] == 'Reinstall it', 'a start that fails twice waits on its card, never a dead "try again"' 
 
 
 def test_each_installed_adapter_is_primed_once_and_let_go():
@@ -952,7 +953,7 @@ def test_no_connector_is_started_ahead_through_npx_while_taskuary_s_own_copy_of_
     While the copy is fetched a launch says so, and nothing is started ahead of it; with the copy there, or no fetch going, one is."""
     import time
     ad = agents.clis_mod.ADAPTERS['claude']
-    monkeypatch.setattr(agents, '_resolve_cmd', lambda n: [f'/opt/bin/{n}']); monkeypatch.setattr(agents.pathcache, 'which', lambda n: None)
+    monkeypatch.setattr(agents, '_resolve_cmd', lambda n: [f'/opt/bin/{n}']); monkeypatch.setattr(agents.pathcache, 'which', lambda n, path=None: None)
     monkeypatch.setattr(agents.acpadapter, 'kept', lambda a: ''); monkeypatch.setattr(agents.acpadapter, 'keep_soon', lambda a: True)
     monkeypatch.setattr(agents.acpadapter, '_FETCHING', {ad['pkg']: agents.acpadapter.threading.Event()}); monkeypatch.setattr(agents.acpadapter, 'WAIT', 0)
     assert agents.acp_launch({'cmd': 'claude'})['ahead'] is False           # ...through npx, its copy on the way
@@ -1403,3 +1404,21 @@ def test_a_question_ends_the_turn_and_his_answer_typed_or_pressed_starts_the_nex
         w.settle()
         assert len(w.prompts()) == n + 1 and not [b for b in BOOKKEEPING if b in text], text[-600:]
     finally: w.close()
+
+
+def test_a_portable_codex_whose_node_is_not_on_path_starts_with_that_node_or_waits_with_install(tmp_path):
+    """A client's live app, 2026-12-15: codex was a portable install's codex.CMD (an npm shim that runs "node"), no Node on PATH - every
+    start answered "'node' is not recognized" twice and said Codex couldn't start. Node beside the launcher is found and handed to the
+    connector's PATH; no Node anywhere is a start that waits on Install, never a turn that failed."""
+    d = tmp_path / 'CodexCLI' / 'node'; d.mkdir(parents=True)
+    shim = d / 'codex.CMD'; shim.write_text('@ECHO off\r\nSET "_prog=node"\r\n"%_prog%" "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n')
+    (d / 'node_modules' / '@openai' / 'codex' / 'bin').mkdir(parents=True); (d / 'node_modules' / '@openai' / 'codex' / 'bin' / 'codex.js').write_text('')
+    prof = {'cmd': str(shim)}
+    with mock.patch.object(agents.pathcache, 'which', side_effect=lambda n, path=None: str(shim) if 'codex' in str(n) else None), \
+         mock.patch.object(agents, '_fresh_path', return_value=''), mock.patch.object(agents.acpadapter, 'kept', return_value='kept-launcher.cmd'):
+        assert agents.node_exe(str(shim)) == '', 'no Node anywhere'
+        gone = agents.adapter_missing(prof)
+        assert isinstance(gone, agents.AdapterMissing) and 'Node.js' in str(gone), 'a kept connector with no Node to run it waits on Install'
+        node = d / ('node.exe' if os.name == 'nt' else 'node'); node.write_text('')
+        assert agents.node_exe(str(shim)) == str(node), 'the portable Node beside its launcher is found'
+        assert agents.adapter_missing(prof) is None, 'and the start goes ahead'

@@ -1213,6 +1213,19 @@ CHAT_INPUTS = (
     ('worker_event', '{r}.TaskId', ''), ('origin_hold', '{r}.TaskId', ''), ('audit', '{r}.EntityId', "{r}.EntityType='task'"),
     ('task_file', '{r}.TaskId', ''),
     ('setting', 'CAST(substr({r}.Name, 9) AS INTEGER)', "{r}.Name LIKE 'landing:%'"),
+    # ...and what the task's read and its agent's state read of it beside the chat (server._stood, named by chatlog.stood) - missing here, a
+    # batch item settled, a difficulty judged or a session saved to resume read as before for 15 s (Fable, 2026-12-15).
+    # tests/test_big_task_opens_fast.py watches both reads' tables so this list cannot drift
+    *((t, '{r}.TaskId', '') for t in ('run', 'waitroom', 'task_artifact', 'transcript', 'batch_item', 'boardnote', 'brainroute', 'draft_snapshot',
+                                      'session_resume', 'task_judged')),
+    ('operation', '{r}.TargetId', "{r}.TargetKind='task'"), ('outcome', '{r}.TargetId', "{r}.TargetKind='task'"),
+    # ...a feed row's handled state, by the key it is kept under (store.feed: msg, report, review, agent, idea)
+    ('funnel_state', "CASE substr({r}.Key, 1, instr({r}.Key, ':')) WHEN 'msg:' THEN (SELECT TaskId FROM message WHERE MessageId=CAST(substr({r}.Key, 5) AS INTEGER)) "
+                     "WHEN 'report:' THEN (SELECT TaskId FROM message WHERE MessageId=CAST(substr({r}.Key, 8) AS INTEGER)) "
+                     "WHEN 'review:' THEN (SELECT TaskId FROM review WHERE ReviewId=CAST(substr({r}.Key, 8) AS INTEGER)) "
+                     "WHEN 'agent:' THEN CAST(substr({r}.Key, 7) AS INTEGER) WHEN 'idea:' THEN (SELECT m.TaskId FROM idea i JOIN message m ON "
+                     "m.MessageId=i.MessageId WHERE i.IdeaId=CAST(substr({r}.Key, 6) AS INTEGER)) END",
+     "{r}.Key NOT LIKE 'processing:%'"),
 )
 # ...and WHAT A TASK'S AGENT HEARD (the heard ledger) moves its name once a write, by this statement in the one module that writes it
 # (conversation.hear and its kin): a trigger moved it once a row, and his first line on a 60-mail thread ran 120 statements doing it

@@ -617,6 +617,11 @@ def test_what_a_chat_stands_on_is_kept_across_its_steps_and_read_afresh_after_an
         'the write-up over': lambda: writeup._JOBS[tid].set(),
         "the turn's end": lambda: chatlog.update(s, tid, 't:sid19', state='done', text='Done with point 19.'),
         'a file filed': lambda: s._exec('INSERT INTO task_file (TaskId, Path, Turn, Size) VALUES (?, ?, 20, 10)', (tid, 'terms.md')),
+        'a difficulty judged': lambda: s.judge_task(tid, {'difficulty': 'hard'}, 'owner'),
+        'a batch item added': lambda: s.add_batch_item(tid, 'conv-1', None, 1, 'Item one', 'https://example.com/1'),
+        'its state': lambda: s.update_batch_item(tid, 'conv-1', {'State': 'done', 'Result': 'ok'}),
+        'a session saved to resume': lambda: s.save_session(tid, 'claude', 'm', 'native-1', 'ctx'),
+        'a route chosen': lambda: s._exec("INSERT INTO brainroute (TaskId, At, Why) VALUES (?, datetime('now'), 'because')", (tid,)),
         'the session ended': lambda: monkeypatch.setattr(chatlog, '_moment', lambda t: ''),
     }
     try:
@@ -627,3 +632,27 @@ def test_what_a_chat_stands_on_is_kept_across_its_steps_and_read_afresh_after_an
         turnend._BEHIND.get(s, {}).pop(tid, None)
         with writeup._LOCK: writeup._JOBS.pop(tid, None)
         writeup._STATE.pop(tid, None)
+
+
+def test_every_table_a_kept_read_reads_moves_its_name(transcript, monkeypatch):
+    """WHAT THE KEPT READS READ, THE NAME COVERS (Fable, 2026-12-15: a hand-picked list of changes passed while a batch item, a judged
+    difficulty, a saved session and a route each left the kept task read stale). Every table the task's read and its agent's state read is a
+    table whose write moves the task's name: its chat's inputs (store.CHAT_INPUTS), what moves who is trusted (store.TRUST_INPUTS: change_gen
+    'trust'), or what the name reads itself (server._open_name). A new read of a new table fails here until it is named."""
+    import re
+    from taskuary import store as sm
+    s, tid = transcript
+    monkeypatch.setattr(chatlog, '_moment', lambda t: 'at-work'); chatlog.settled(5)
+    names = {r[0] for r in s.cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    read = set()
+    for cx in (s.cx, s._rail_cx, *s._readers):
+        if cx is not None: cx.set_trace_callback(lambda q: read.update(x for x in re.findall(r'\b(?:FROM|JOIN)\s+(\w+)', q, re.I) if x in names))
+    try: server._task_read(tid); server._assistant_payload(tid)
+    finally:
+        for cx in (s.cx, s._rail_cx, *s._readers):
+            if cx is not None: cx.set_trace_callback(None)
+    named = {t for t, *_ in sm.CHAT_INPUTS} | {t for t, _ in sm.TRUST_INPUTS} | {
+        'chatlog_task', 'change_gen', 'dispatchq', 'connector',                 # ...read by the name itself (chatlog.stood, _open_name)
+        'processing_dirty_row',                     # ...the mark store.funnel_states keeps its rows by: funnel_state, a chat input
+        'ledger'}               # ...only as the mark of everyone known (peoplesearch._mark); a mail sent from this task settles its card
+    assert read and read <= named, f'read beside the chat and never named: {sorted(read - named)}'

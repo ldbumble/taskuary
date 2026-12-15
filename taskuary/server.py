@@ -2682,9 +2682,13 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
 # file on disk, a setting, a session's screen) is read again after CHAT_KEPT s.
 _STOOD_LOCK = threading.Lock()
 def _stood(what: str, task_id: int, make):
-    name, kept = _open_name(task_id, steps=False), store.__dict__.setdefault('_stood', collections.OrderedDict())
-    if name and (k := kept.get((what, task_id))) and k[0] == name and time.monotonic() - k[1] < CHAT_KEPT: return k[2]
-    got = make()
+    kept = store.__dict__.setdefault('_stood', collections.OrderedDict())
+    # ...named and read apart from what this answer has read so far (store.request_reads), as _open_kept is: never a read from before a
+    # write kept under a name from after it
+    with _read_afresh():
+        name = _open_name(task_id, steps=False)
+        if name and (k := kept.get((what, task_id))) and k[0] == name and time.monotonic() - k[1] < CHAT_KEPT: return k[2]
+        got = make()
     # ...kept only where the name stood through the whole read (_open_kept's rule): a start or a write that began under it is read again
     with _read_afresh(): stood = bool(name) and name == _open_name(task_id, steps=False)
     with _STOOD_LOCK:
@@ -3153,22 +3157,22 @@ def _opens() -> tuple:
 def _open_name(task_id: int, steps: bool = True) -> str | None:
     """THE ONE NAME A TASK'S KEPT READS ARE KEPT BY - '' while anything of it is in flight (nothing is kept), None for no such task. `steps`:
     what its open answers (its whole chat, chatlog.stamp), kept only at rest. Not `steps`: what its chat stands on beside its rows - the task's
-    read, its agent's state (_stood) - by its log but for the steps of the turn at work (chatlog.stood) and every other write of the task's own
-    (processing_dirty_row: a run, a file filed - never a step), so a streamed step moves none of it."""
+    read, its agent's state (_stood) - by its log but for the steps of the turn at work (chatlog.stood), so a streamed step moves none of it.
+    Every table either reads of a task moves its log's name (store.CHAT_INPUTS)."""
     from . import chatlog, writeup
     if (n := (chatlog.stamp if steps else chatlog.stood)(store, task_id)) is None: return None
     # ...in flight: a start behind its turn, a write-up running, a start that waits its turn - a read kept across one said "agent done" while it
     # worked (Fable, 2026-12-15: locked rule 6). An open, also its session's moment or a routine at work (chatlog._moment)
     if (steps and not n.endswith('.')) or turnend.starting(store, task_id) or writeup.running(task_id): return ''
     # ...but a start that FAILED for good waits on nothing but his Retry: its queue row, as it stands, is part of the name
-    d = '' if steps else ", (SELECT Id FROM processing_dirty_row WHERE Kind='task' AND LocalId=? ORDER BY Id DESC LIMIT 1) AS d"
     r = store._one("SELECT (SELECT Gen FROM change_gen WHERE Tbl='connector') AS g, (SELECT QId || '.' || IFNULL(State, '') || '.' || IFNULL(Attempts, 0) || '.' "
-                   f"|| IFNULL(NextAt, '') || '.' || IFNULL(BehindTaskId, '') FROM dispatchq WHERE TaskId=?) AS q{d}",
-                   (int(task_id),) if steps else (int(task_id), str(int(task_id)))) or {}
+                   "|| IFNULL(NextAt, '') || '.' || IFNULL(BehindTaskId, '') FROM dispatchq WHERE TaskId=?) AS q", (int(task_id),)) or {}
     if (q := r.get('q')) and (q.split('.')[1] != 'failed' or q.split('.')[3:] != ['', '']): return ''
-    # ...and a session of it that ended and is still listed (hub_term.for_task `ended`: what Done and Pause need) is no row of any table
-    ended = ','.join(str(k) for k, x in list(hub_term.SESSIONS.items()) if x.task_id == task_id)
-    return f"{n}{r.get('g') or 0}.{_opens()[1].get(task_id, 0)}.{q or ''}.{ended}" + ('' if steps else f".{r.get('d') or 0}")
+    # ...and a session of it that ended and is still listed (hub_term.for_task `ended`: what Done and Pause need) is no row of any table -
+    # nor is a live terminal's phase (working, parked on a prompt): what stands beside the chat of a task with one is read afresh (Fable, 2026-12-15)
+    ts = [(k, x) for k, x in list(hub_term.SESSIONS.items()) if x.task_id == task_id]
+    if not steps and any(getattr(x, 'alive', False) for _, x in ts): return ''
+    return f"{n}{r.get('g') or 0}.{_opens()[1].get(task_id, 0)}.{q or ''}.{','.join(str(k) for k, _ in ts)}"
 
 def _open_old(task_id: int) -> bool:
     "Is the read kept of task `task_id` old enough to be looked at again for what no write names."

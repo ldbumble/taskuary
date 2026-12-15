@@ -110,3 +110,15 @@ class RouteHeadTests(unittest.TestCase):
             self.assertEqual(route_intent(reason), want, reason)
         self.assertEqual(route_why('triage: work for the coding agent in org/app - it breaks · new task'), 'it breaks · new task')
         self.assertEqual(category_of({'MsgStatus': 'filed', 'RouteReason': 'triage: nothing to do - a notice', 'Channel': 'email'}), 'info')
+
+
+class DefensiveInputTests(unittest.TestCase):
+    def test_handles_none_and_iterable_team_domains(self):
+        from taskuary.categories import header_mark
+        self.assertIsNone(header_mark(None))
+        self.assertIsNone(header_class(None))
+        self.assertEqual(sender_class(None, TEAM), 'person')
+        self.assertEqual(category_of(None, TEAM), 'filed')
+        self.assertEqual(team_domains_of(None), set())
+        self.assertEqual(team_domains_of({'owner_email': 'alex@northwind.example', 'team_domains': ['Vendor.example', ' northwind.org ']}),
+                         {'northwind.example', 'vendor.example', 'northwind.org'})

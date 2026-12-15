@@ -71,6 +71,7 @@ def header_class(h) -> str | None:
 
 def header_mark(h) -> tuple | None:
     "(class, the header that said so) - header_class's answer with its evidence, which triage is told (header_words); None when none did."
+    if not h or not hasattr(h, 'get'): return None
     g = lambda k: str(h.get(k) or '').strip()
     auto = g('Auto-Submitted').lower()
     for cls, k, hit in (('automated', 'Auto-Submitted', auto and not auto.startswith('no')), ('automated', 'X-Auto-Response-Suppress', None),
@@ -89,6 +90,7 @@ def sender_class(r: dict, team_domains=()) -> str:
     """'person' | 'automated' | 'bulk' for a message row: a chat line is always a person; otherwise the row's
     SenderClass (the verdict's, else the headers') - and nothing at all is a person. `team_domains` is kept for
     the callers; the address no longer decides anything."""
+    if not isinstance(r, dict): return 'person'
     if (r.get('Channel') or '') in CHAT: return 'person'
     sc = str(r.get('SenderClass') or '').lower()
     return sc if sc in SENDER_CLASSES else 'person'
@@ -110,6 +112,7 @@ def automated(r: dict) -> bool:
 
 def category_of(r: dict, team_domains=()) -> str:
     """One category for a feed row (store.feed columns: MsgStatus, RouteReason, TaskKind…)."""
+    if not isinstance(r, dict): r = {}
     st, reason = r.get('MsgStatus') or r.get('Status') or '', (r.get('RouteReason') or '').lower()
     if r.get('Channel') == 'report': return 'report'
     if r.get('Channel') == 'assistant': return 'assistant'         # the assistant's own post (assistant.py)
@@ -136,6 +139,10 @@ def category_of(r: dict, team_domains=()) -> str:
 
 def team_domains_of(settings) -> set:
     """Your organisation: the owner's own domain plus Settings → team_domains (csv). `settings`: a store (its two keys read) or a dict of them."""
+    if settings is None: return set()
     if hasattr(settings, 'get_setting'): settings = {k: settings.get_setting(k) for k in ('owner_email', 'team_domains')}
-    out = {_domain(settings.get('owner_email'))} | {d.strip().lower() for d in (settings.get('team_domains') or '').split(',')}
+    elif not isinstance(settings, dict): return set()
+    raw = settings.get('team_domains')
+    extra = raw if isinstance(raw, (list, tuple, set, frozenset)) else str(raw or '').split(',')
+    out = {_domain(settings.get('owner_email'))} | {str(d).strip().lower() for d in extra if d}
     return {d for d in out if d}

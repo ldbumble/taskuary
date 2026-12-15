@@ -5771,14 +5771,15 @@ def receipt_turn(store, op: dict, actor: str = 'owner', table: bool = False, pre
     # ...and what was pressed on the item on its table (`table`, on_table): that is this chat, and the owner is looking at it
     raw = store.get_setting('assistant_dock_task_id')
     dock_tid = int(raw) if str(raw or '').isdigit() else None
-    proposed = bool(dock_tid) and (op.get('id') in PRESSED or _chat_proposed(store, dock_tid, op.get('id')))
+    wrote = bool(dock_tid) and _chat_proposed(store, dock_tid, op.get('id'))        # ...read once: the chat's every line, for both answers below
+    proposed = bool(dock_tid) and (op.get('id') in PRESSED or wrote)
     if not dock_tid or not (table or proposed): return {'say': line, 'chips': []}
     # ...but a BUTTON PRESSED ON A TASK is the task's, never a line in the Assistant's chat (the owner, 2026-11-10: "i still see the
     # assistant gets numbers in the corner of messages that happens on tasks ... the agents don't tell the assistant anything unless you
     # ask assistant questions"): a Send that failed, a send's Mark done and Next, an act with no card raised the pill's number over a
     # press made on the task, which already says what happened where it was pressed (taskOps.runOperation). The chat keeps what it
     # was asked: a proposal it wrote (_chat_proposed) and an act run inside the owner's own turn to it (`table` without `press`)
-    own = _chat_proposed(store, dock_tid, op.get('id')) or (table and not press)
+    own = wrote or (table and not press)
     if st != 'done':
         if not own: return {'say': line, 'chips': []}
         way = recover(store, op, actor)
@@ -5804,6 +5805,7 @@ def receipt_turn(store, op: dict, actor: str = 'owner', table: bool = False, pre
 
 def _chat_proposed(store, dock_tid: int, oid: str) -> bool:
     for c in general.chat_rows(store, dock_tid):
+        if oid and str(oid) not in (c.get('Body') or ''): continue           # ...a line that never names the act is not its proposal: no card parsed for it
         m = _MARK.search(c.get('Body') or '')
         if not m: continue
         try: card = json.loads(m.group(1))

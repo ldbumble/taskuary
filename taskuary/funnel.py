@@ -1990,7 +1990,8 @@ def _task_ideas(store, tid: int) -> list:
         try: a = json.loads(i.get('ActionJson') or '{}')
         except ValueError: return False
         return a.get('tid') == tid or (a.get('mid') is not None and a['mid'] in mids)
-    return [i['IdeaId'] for i in store.list_ideas() if i.get('Status') in ('open', 'snoozed') and about(i)]
+    # ...only the ideas still open are read (list_ideas by status): every Mark done read every idea ever raised, its whole row, to find none
+    return [i['IdeaId'] for st in ('open', 'snoozed') for i in store.list_ideas(st) if about(i)]
 
 
 def _idea_done(store, key: str, by: str):

@@ -137,3 +137,20 @@ def test_a_move_onto_a_task_the_page_holds_sends_no_open_until_a_write_moves_it(
     moved = _walk('next', from_key=first['key'], press='have-5', have={str(tid): name})
     assert moved['open'].get('name') != name and not moved['open'].get('same'), 'an open a write moved was answered as the one the page holds'
     assert 'resend when you can' in json.dumps(moved['open']), 'and it carries the write'
+
+
+def test_mark_done_reads_only_the_ideas_still_open_and_the_chat_once(world):
+    """Mark done read every idea the Advisor ever raised, whole, to find the open ones about its task - and every line of the Assistant's
+    chat twice, parsing each card, to ask whether the chat had proposed the close."""
+    from taskuary import general
+    s, src = world
+    w = Walk(s, src)
+    w.do('start')
+    asked, chats, ideas, rows = [], [], s.list_ideas, general.chat_rows
+    with mock.patch.object(s, 'list_ideas', lambda status=None, mid=None: asked.append(status) or ideas(status, mid)), \
+         mock.patch.object(general, 'chat_rows', lambda st, tid, *a, **k: chats.append(tid) or rows(st, tid, *a, **k)):
+        out = _walk('leave', key=w.key('T1'), how='done', press='done-1')
+    assert out['item'] and s.get_task(src['T1']['tid'])['Status'] == 'done'
+    assert asked and None not in asked, f'the close read every idea, of any status: {asked}'
+    dock = general.dock_task(s, 'owner')[0]['TaskId']
+    assert chats.count(dock) <= 2, f'the close read the Assistant\'s chat {chats.count(dock)} times'

@@ -149,7 +149,7 @@ export function SuggestChips({ sg, words, on }) {
   const place = () => {
     const c = caretAt.current?.getBoundingClientRect?.(), b = boxOf(sg.mark.current);
     if (!c || !b) return;
-    const where = placeList(c, b.getBoundingClientRect(), window.innerHeight, window.innerWidth);
+    const where = placeList(c, b.getBoundingClientRect(), window.innerHeight, window.innerWidth, list.some(c => c.word === "table") ? 520 : 360);
     setAt((was) => (was && ["left", "width", "top", "bottom"].every((k) => was[k] === where[k]) ? was : where));
   };
   const placeRef = useRef(place); placeRef.current = place;
@@ -167,11 +167,11 @@ export function SuggestChips({ sg, words, on }) {
       aria-label="Things you can pick - Tab or a click puts one in, Esc hides" style={at}>
       {list.map((c, i) => <button key={`${c.kind}:${c.id}`} type="button" role="option" aria-selected={i === active}
         className={`tq-suggest-row${i === active ? " on" : ""}`} data-tq-suggest-chip={i} data-tq-kind={c.kind}
-        title="Puts this in your line as one piece - Backspace takes it out"
+        title={c.word === "table" ? [c.label, c.sub].join(" - ") : "Puts this in your line as one piece - Backspace takes it out"}
         onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => sg.setActive(i)} onClick={() => sg.take(c)}>
         <span className="tq-suggest-kind">{kindWord(c)}</span>
-        <span className="tq-suggest-label">{c.label}</span>
-        {c.sub && <span className="tq-suggest-sub">{c.sub}</span>}
+        <span className="tq-suggest-label" style={c.word === "table" ? { flex: "1 1 auto", whiteSpace: "normal", overflowWrap: "anywhere" } : undefined}>{c.word === "table" ? c.label.replace(/^table /, "") : c.label}</span>
+        {c.sub && <span className="tq-suggest-sub" style={c.word === "table" ? { flex: "0 1 110px" } : undefined}>{c.sub}</span>}
         {i === active && <kbd>Tab</kbd>}
       </button>)}
     </div>, document.body) : null}

@@ -99,6 +99,34 @@ def test(cfg: dict) -> dict:
         return {'ok': False, 'error': str(walled(e, cfg))[:900]}
 
 
+def catalogue(cfg, read):
+    "Table names only. Keep local names short and qualify other accessible databases."
+    if azure(cfg.get('server')) or cfg.get('dsn'): return read(cfg)
+    # Discover names on the authenticated connection. No composer text enters SQL.
+    query = cfg['query'].rsplit(' ORDER BY', 1)[0]
+    discovery = (f"SELECT s, n, NULL AS db FROM ({query}) AS local_tables UNION ALL "
+                 "SELECT NULL, NULL, name FROM sys.databases WHERE database_id > 4 AND state = 0 "
+                 "AND name <> DB_NAME() AND HAS_DBACCESS(name) = 1 ORDER BY 3, 1, 2")
+    try: rows = read({**cfg, 'query': discovery})
+    except Exception: return read(cfg)
+    names = [r['db'] for r in rows if r.get('db')]
+    out = [r for r in rows if not r.get('db')]
+    for start in range(0, len(names), 8):
+        parts = []
+        for db in names[start:start + 8]:
+            ident = '[' + db.replace(']', ']]') + ']'
+            parts.append("SELECT TABLE_CATALOG COLLATE DATABASE_DEFAULT + '.' + TABLE_SCHEMA COLLATE DATABASE_DEFAULT AS s, "
+                         f"TABLE_NAME COLLATE DATABASE_DEFAULT AS n FROM {ident}.INFORMATION_SCHEMA.TABLES")
+        try: out.extend(read({**cfg, 'query': ' UNION ALL '.join(parts) + ' ORDER BY 1, 2'}))
+        except Exception:
+            # A database may have gone offline since discovery.
+            for part in parts:
+                try: out.extend(read({**cfg, 'query': part}))
+                except Exception: continue
+        if len(out) >= cfg['max_rows']: break
+    return out
+
+
 def run_report(cfg: dict):
     """Report executor: (headline, summary) for the timeline. One row past the limit is
     fetched so the headline can admit when the result was cut (see reports.rows_out)."""

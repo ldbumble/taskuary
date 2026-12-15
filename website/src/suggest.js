@@ -39,10 +39,11 @@ export function locate(chip, text, caret = text.length) {
 // mid-word), or still exactly the words it matched. A row found by meaning has no words to fit; one an earlier word found goes at his next word.
 export function fits(chip, text, caret = text.length) {
   const m = String(chip?.match ?? "");
-  if (!m) return true;
+  if (!m) return chip?.kind !== "object" || chip.span?.[0] === caret;
   const at = locate(chip, text, caret);
   if (!at) return false;
   const typed = text.slice(at[0], Math.max(at[1], caret)).toLowerCase(), label = String(chip.label ?? "").toLowerCase();
+  if (chip.word === "table") return label.includes(typed);
   return typed === m.toLowerCase() || [...label.matchAll(/(?:^|[^a-z0-9])(?=[a-z0-9])/g)].some((x) => label.startsWith(typed, x.index + x[0].length));
 }
 export const standing = (chips, text, caret) => (String(text ?? "").trim() ? chips.filter((c) => fits(c, text, caret)) : []);
@@ -158,6 +159,10 @@ export function suggester({ post, show, pause = PAUSE, clock = () => (typeof per
       const chips = Array.isArray(r?.chips) ? r.chips.filter((c) => c && c.kind && c.label) : [];
       keep({ ms: Math.round(clock() - at), server: r?.ms ?? null, ranker: r?.ranker || "", rank: !!body.rank, n: chips.length });
       show(chips, k, !!body.rank);
+      // A cold catalogue may finish after the pause. Cancel with the same box sequence.
+      if (r?.loading && mine === seq && clock() - at < 30000) {
+        wait = timer(() => { wait = null; if (mine === seq) ask(mine, body, k, at); }, 600);
+      }
     }, () => { flights = flights.filter((c) => c !== ctrl); });     // ...an ask that failed leaves what stands
   };
   return {

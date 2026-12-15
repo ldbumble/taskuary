@@ -161,20 +161,25 @@ def systems(store) -> list:
     return out
 
 
+def _title(title):
+    return ' '.join(str(title or '').split())[:70]
+
+
 def _tasks(store) -> list:
     rows = store._rows("""SELECT TaskId, Title FROM task WHERE IFNULL(SourceRef,'') <> 'assistant:dock'
                           AND Status IN ('open','in_progress','waiting') ORDER BY UpdatedAt DESC LIMIT 300""")
     from .store import task_ref
-    return [{'kind': 'task', 'id': str(r['TaskId']), 'label': f"{task_ref(r['TaskId'])} {' '.join(str(r['Title'] or '').split())[:70]}".strip(),
-             'sub': 'open task', 'names': [(tuple(_words(f"{task_ref(r['TaskId'])} {r['Title'] or ''}")), True),
+    return [{'kind': 'task', 'id': str(r['TaskId']), 'label': f"{task_ref(r['TaskId'])} {_title(r['Title'])}".strip(),
+             'sub': 'open task', 'names': [(tuple(_words(f"{task_ref(r['TaskId'])} {_title(r['Title'])}")), True),
+                       (tuple(_words(_title(r['Title']))), False),
                                            *(((x,), False) for x in (str(r['TaskId']), f"tq{r['TaskId']}", task_ref(r['TaskId']).lower().replace('-', '')))]} for r in rows]
 
 
 def _notes(store) -> list:
     try: rows = store.lore_posts(limit=200, sort='top')
     except Exception: return []
-    return [{'kind': 'note', 'id': str(r['LoreId']), 'label': ' '.join(str(r['Title'] or '').split())[:70], 'sub': f"Hub · {r.get('Topic') or 'note'}",
-             'names': [(tuple(_words(r['Title'])), True)]} for r in rows if r.get('Title')]
+    return [{'kind': 'note', 'id': str(r['LoreId']), 'label': _title(r['Title']), 'sub': f"Hub · {r.get('Topic') or 'note'}",
+             'names': [(tuple(_words(_title(r['Title']))), True)]} for r in rows if r.get('Title')]
 
 
 def _people(store) -> list:
@@ -271,7 +276,7 @@ def named(store, text: str, picked=(), skip=()) -> list:
     return list(dict.fromkeys(ids))
 
 
-_OBJECTS, OBJECT_TTL, OBJECT_WAIT, OBJECTS_MAX = {}, 300.0, 0.4, 500     # a system's listing is kept 5 min; a pause waits on it this long
+_OBJECTS, OBJECT_TTL, OBJECT_WAIT, OBJECTS_MAX = {}, 300.0, 0.4, 50_000     # a system's listing is kept 5 min; a pause waits on it this long
 _READ = ThreadPoolExecutor(max_workers=2, thread_name_prefix='suggest-objects')
 _FETCHING = {}
 
@@ -312,19 +317,28 @@ def _at(x, path):
 
 def _listing(store, s: dict, how: dict) -> list:
     "One listing read on the system's own executor (reports.REGISTRY, run_system's road), as [(word, name)] in its own order."
-    from .reports import REGISTRY, resolve_cfg, pair
-    cfg = resolve_cfg(store, {**(how.get('with') or {}), 'type': how['tool'], 'connector_id': int(s['id']), 'max_rows': OBJECTS_MAX})
-    rows = _at(_rows(pair(REGISTRY[how['tool']](cfg))[1]), how.get('rows'))
+    from .reports import REGISTRY, resolve_cfg, pair, wide_rows
+    limit = OBJECTS_MAX if how['word'] == 'table' else 500
+    cfg = resolve_cfg(store, {**(how.get('with') or {}), 'type': how['tool'], 'connector_id': int(s['id']), 'max_rows': limit})
+    # Use the catalogue itself, before the report summary's text cutoff.
+    def read(request):
+        with wide_rows():
+            data = _at(_rows(pair(REGISTRY[how['tool']](request))[1]), how.get('rows'))
+        return [data] if isinstance(data, dict) and not how.get('rows') else data
+    if how['tool'] == 'mssql':
+        from . import mssql
+        rows = mssql.catalogue(cfg, read)
+    else: rows = read(cfg)
     keys = how['name'] if isinstance(how['name'], list) else [how['name']]
     want = (how.get('where') or {}).items()
     out = []
     for r in rows if isinstance(rows, list) else ():
         if not isinstance(r, dict) or any((_at(r, k) is None) if v is True else (_at(r, k) != v) for k, v in want): continue
         if n := '.'.join(str(v) for k in keys if (v := _at(r, k)) not in (None, '')): out.append((how['word'], n))
-    return list(dict.fromkeys(out))[:OBJECTS_MAX]
+    return list(dict.fromkeys(out))[:limit]
 
 
-def refresh(store, ids, wait: float = OBJECT_WAIT) -> None:
+def refresh(store, ids, wait: float = OBJECT_WAIT) -> bool:
     """List the objects of each system among `ids` that lists its own (`_how`) where its listing is missing or older than OBJECT_TTL - its
     own read, on a thread of its own, waiting at most `wait` here: one still out fills the cache for the next pause."""
     now, futs = time.monotonic(), []
@@ -347,12 +361,30 @@ def refresh(store, ids, wait: float = OBJECT_WAIT) -> None:
     for f in futs:
         try: f.result(timeout=max(0.0, end - time.monotonic()))
         except Exception: pass
+    return any(not f.done() for f in futs)
 
 
-def _objects_of(store, ids) -> list:
+def _catalogue_hits(rows, sid, query, have):
+    # Rank the full catalogue before allocating chips. A match inside a compound
+    # identifier (invoice in apInvoiceHistory) comes after exact and prefix hits.
+    if not rows or rows[0][0] != 'table': return rows
+    buckets = ([], [], [])
+    limit = PER_KIND['object']
+    for word, name in rows:
+        full = name.lower()
+        if query and query not in full and query != word: continue
+        if f'object:{sid}:{name}' in have: continue
+        short = full.rsplit('.', 1)[-1]
+        rank = 0 if query in (short, full) else 1 if short.startswith(query) or full.startswith(query) else 2
+        if len(buckets[rank]) < limit: buckets[rank].append((word, name))
+        if not query and len(buckets[1]) == limit: break
+    return [row for bucket in buckets for row in bucket][:limit]
+
+
+def _objects_of(store, ids, query, have) -> list:
     by = {s['id']: s['label'] for s in pools(store)['system']}
     return [{'kind': 'object', 'id': f'{sid}:{n}', 'label': f'{w} {n}', 'sub': f'in {by.get(sid, "")}', 'sys': sid, 'word': w,
-             'names': [(tuple(_words(f'{w} {n}')), True)]} for sid in ids for w, n in objects(store, sid)]
+             'names': [(tuple(_words(f'{w} {n}')), True)]} for sid in ids for w, n in _catalogue_hits(objects(store, sid), sid, query, have)]
 
 
 # ---- what is under the caret --------------------------------------------------------------------------------------------------
@@ -405,13 +437,13 @@ def _names(kind: str, thing: dict, only=None) -> list:
     return list(thing.get('names') or ()) + (list(thing.get('at') or ()) if only == 'person' or not thing.get('names') else [])
 
 
-def _fit(q: list, names: list, whole: bool = False) -> int:
+def _fit(q: list, names: list, whole: bool = False, start: bool = False) -> int:
     """How the run `q` fits a thing's names: its words are a name's words in order, from the name's start (or any word of it where `anywhere`),
     the last one the start of its word unless `whole` - each whole word 3, the last one's start 2; the best name, from its start 1 more.
     0 = it does not fit: never mid-word, never a word out of order."""
     best, n = 0, len(q)
     for ws, anywhere in names:
-        for i in range(len(ws) - n + 1 if anywhere else min(1, len(ws) - n + 1)):
+        for i in range(len(ws) - n + 1 if anywhere and not start else min(1, len(ws) - n + 1)):
             if ws[i:i + n - 1] != tuple(q[:-1]) or not (ws[i + n - 1] == q[-1] if whole else ws[i + n - 1].startswith(q[-1])): continue
             best = max(best, 3 * (n - 1) + (3 if ws[i + n - 1] == q[-1] else 2) + (i == 0))
     return best
@@ -433,7 +465,13 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
     only, runs = under(text, caret, spans)
     ctx = [] if only else named(store, text, picked, skip)
     if not runs and not ctx: return []
-    have, pool = {f"{p.get('kind')}:{p.get('id')}" for p in picked or () if isinstance(p, dict)}, {**pools(store, task_id), 'object': _objects_of(store, ctx)}
+    have = {f"{p.get('kind')}:{p.get('id')}" for p in picked or () if isinstance(p, dict)}
+    query = runs[-1][2].lower() if runs else ''
+    # Inside a picked connection's next identifier the user is filtering the catalogue.
+    # Ordinary prose still goes through word-boundary matching and relevance ranking.
+    searching = {sid for p, sp in _pairs(picked, skip) if sp and (sid := _sys_of(p))
+                 and sp[1] <= caret and text[sp[1]:caret].strip().lower() == query}
+    pool = {**pools(store, task_id), 'object': _objects_of(store, ctx, query, have)}
     names = {s['label'] for s in pool['system'] if s['id'] in ctx}
     end = caret + len(re.match(r'\S*', text[caret:]).group(0))
     # ...straight after a system he picked, or a read on one: its objects, nothing typed yet
@@ -448,24 +486,29 @@ def candidates(store, text: str, caret: int = None, task_id=None, picked=(), ski
             if f"{kind}:{thing['id']}" in have or (kind == 'task' and thing['id'] == str(task_id or '')): continue     # ...nor the task he is in
             rel = related(kind, thing)
             k = (kind, thing['id'])
+            table = kind == 'object' and thing['word'] == 'table' and thing['sys'] in searching
             for s0, e0, q, here in runs:
                 qw = _words(q)
                 if not qw:                               # ...a bare '@' or '/': all of that kind, in their own order
                     f = 1
                 # ...the word before his space names an act, a person, a system or an object only whole ('email ' its act)
                 elif not here and kind not in ('action', 'person', 'system', 'object'): continue
-                elif not (f := _fit(qw, _names(kind, thing, only), whole=not here)): continue
+                elif table and here and q.lower() == query and len(q) >= 2: f = 3
+                # One word in prose must start the title. A standalone search or a phrase
+                # can still find words within a title.
+                elif not (f := _fit(qw, _names(kind, thing, only), whole=not here,
+                                    start=kind in TITLED and len(qw) == 1 and bool(text[:s0].strip()))): continue
                 # ...and a thing found by its title from four letters on, where nothing narrowed the list: typing 'the' or 'si' in a sentence
                 # brought up a list of titles under every word (the intent-box recording) - four in the word at the caret, or whole words of
                 # its title before it ('user management ski' -> the user management skill)
                 elif not only and kind in TITLED and len(qw[-1]) < 4 and not (len(qw) > 1 and len(''.join(qw[:-1])) >= 4): continue
                 # ...a fragment under three letters brings a person ('er' -> Erin), nothing else ('su' is no list of every act)
-                elif not only and len(''.join(qw)) < 3 and kind != 'person': continue
+                elif not only and len(''.join(qw)) < 3 and kind != 'person' and not table: continue
                 # ...a system his words already named before the caret is offered by its steps, not as its name again
                 elif not here and kind == 'system' and thing['id'] in ctx: continue
                 rank = (f * 10 + len(qw) * 5 + (CONTEXT if rel else 0), -s0, -KINDS.index(kind), -n)
                 if k not in best or rank > best[k][0]:
-                    a0 = s0 if only else _own(text, s0, e0, thing['label'])      # ...an '@' or '/' pick takes its mark too
+                    a0 = s0 if only or table else _own(text, s0, e0, thing['label'])      # ...an '@' or '/' pick takes its mark too
                     best[k] = (rank, {**{x: thing[x] for x in ('kind', 'id', 'label', 'sub', 'word') if x in thing}, 'span': [a0, e0], 'match': text[a0:e0]})
             # ...a step of a system his line names comes by that alone, after his words - an object only straight after it or a read he picked on it
             if rel and k not in best and not only and (kind != 'object' or thing['sys'] == after):
@@ -569,8 +612,18 @@ def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: 
     if not card(store): why.append('off'); return done([])
     if not rank: return done(candidates(store, text, caret, task_id, picked, skip, settled=False))
     # ...at his pause: the objects of the systems his line names, where the cache is old - beside the decision model's call, never a keystroke's
-    refresh(store, ctx := named(store, text, picked, skip))
+    loading = refresh(store, ctx := named(store, text, picked, skip))
     things = candidates(store, text, caret, task_id, picked, skip, settled=True)
+    if loading: return {**done(things), 'loading': True}
+    # A picked SQL connection already establishes intent. Keep exact/prefix/fragment
+    # order and avoid sending its table names through the optional model.
+    end = len(text) if caret is None else caret
+    for p, span in reversed(_pairs(picked, skip)):
+        if not span or span[1] > end: continue
+        if str(p.get('id', '')).startswith('read:') and len(text[span[1]:end].split()) <= 1:
+            tables = [c for c in things if c.get('word') == 'table' and c['id'].partition(':')[0] == _sys_of(p)]
+            if tables: return done(tables)
+        break
     things, rk, w = order(store, text, task_id, things, ask, ctx)
     if w: why.append(w)
     return done(things)

@@ -18,7 +18,7 @@ const young = (e) => !!e && now() - e.at < TTL;
 // ...AND UNDER THE LIVE SOCKET A READ IS HELD UNTIL A WRITE SAYS OTHERWISE, never by its age (the owner, 2026-12-09: "we need the rail click
 // around and task loading to be instant"): every write to a task is pushed (task-changed, run-tail) and lets its read go (feedTasks), so one
 // still held IS the newest word however long ago it was asked. With the socket down nothing says so, and only a young one is drawn
-const fresh = (e) => young(e) || (!!e && fed && liveUp());
+const fresh = (e) => !e?.stale && (young(e) || (!!e && fed && liveUp()));
 
 // ask for a task's view ahead of drawing it - once per tid while the last read is fresh; a failure is held as nothing
 // `ahead`: the rail's own read of a row nobody has pressed (warmTasks) - it touches nothing on the server: no agent's CLI is kept open for it
@@ -69,7 +69,7 @@ const PAINT = 5000, painted = new Map();             // tid -> { at, rec }: a re
 // 2026-12-10). With the socket down nothing says a write came: only a read landed within OPEN_FRESH ms is taken, however long the server took
 // over it. What changes after comes as it always does: the poke, the live run's rows, the slow look. `k`: "conv", "data"
 export const OPEN_FRESH = 4000;
-export const openRead = (tid, k) => { const e = held.get(Number(tid)); return e && (fed && liveUp() || now() - e.at < OPEN_FRESH) && e[k] ? e[k] : null; };
+export const openRead = (tid, k) => { const e = held.get(Number(tid)); return e && !e.stale && (fed && liveUp() || now() - e.at < OPEN_FRESH) && e[k] ? e[k] : null; };
 // ...AND THE TOUCH THAT KEEPS ITS AGENT'S CLI OPEN IS THE OPEN'S, MADE ONCE: by the open read (server task_open), by the walk's move that put
 // the task on the table (server _walk_answer), else by the view's own post (GeneralWorkspace) - which then says it every minute. A read ahead
 // (the pointer over a row, the rail's own) touches nothing: it was a real open, a CLI kept warm, for every row the pointer crossed
@@ -165,10 +165,13 @@ export const feedTasks = (api) => {
   feedApi = api; fed = true; allMoved = now();
   // ...a write lets the task's read go, all of them when it names none (a hello: the socket back, the window shown again); its chat moving
   // lets go of the read alone - the session it has is the one it had
+  // ...AND A CHAT MOVING IS NEVER READ AHEAD AGAIN (his live app, 2026-12-15: a working task he had left was read whole every few seconds, its
+  // 5 MB chat 0.2-0.5 s of the server each, while its agent streamed): the read is held as old - a press reads it anew - and the pump leaves
+  // it; the write that ends the turn (task-changed) lets it go, and it is read ahead once then
   const off = onLive(["task-changed", "run-tail"], (ev) => {
     const ids = ev?.type === "hello" ? null : taskIdsOf(ev);
     if (!ids) { allMoved = now(); missed.clear(); if (ev?.type !== "run-tail") forgetTasks(null); }
-    else for (const id of ids) { movedAt.set(id, now()); missed.delete(id); if (ev.type === "run-tail") { held.delete(id); } else forgetTasks(id); }
+    else for (const id of ids) { movedAt.set(id, now()); missed.delete(id); if (ev.type !== "run-tail") forgetTasks(id); else if (held.has(id)) held.get(id).stale = true; }
     soon();
   });
   return () => { off(); fed = false; feedApi = null; clearTimeout(later); later = 0; };

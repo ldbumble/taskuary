@@ -2,7 +2,7 @@
 // please"). It was drawn from two reads that each redrew - the transcript (/conversation) and the agent's state beside it (/assistant), each
 // with its own poll and its own listener - so one press woke both: ~10 reads in 5 s on his machine, headers drawn then gone, rows that came
 // and went. Now the real task chat is mounted over a stub server and driven through an open, a press, a burst of five pokes and a turn
-// streaming ten steps: each wake is ONE read of ONE route, and what is drawn only ever grows - in its order - whatever order the reads land in.
+// streaming ten steps: each wake is ONE read of ONE route, a pushed step none, and what is drawn only ever grows - in its order - whatever order the reads land in.
 // Invented people (Erin Blake, northwind.example).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -94,15 +94,26 @@ test("each wake is one read of the one route, and the chat drawn only grows in i
       for (let i = 0; i < 5; i += 1) push({ type: "task-changed", task_id: 7 }); });
     // ...a turn starts
     await phase("a turn started", () => { server = list(4, [mail, line, press1, press2, turn("working", 0)], { working: true }); push({ type: "task-changed", task_id: 7 }); });
-    // ...and streams ten steps, each pushed as it is written; the read they wake was taken before them and lands after them
-    await phase("a turn streaming ten steps", () => { held = true;
-      for (let n = 1; n <= 10; n += 1) push({ type: "run-tail", task_id: 7, steps: [{ tid: 7, turn: "t:l:1:0", step: said(n) }] }); }, 100);
-    await wait(50); assert.ok(landing, "the read the steps woke is on its way"); landing(); await wait(600);
+    // ...and streams ten steps, each pushed as it is written: a pushed step IS its row as a read serves it (chatlog.pushed), drawn with no read at
+    // all (his live app, 2026-12-15: each step woke a read of a long chat, 0.2-0.4 s of the server each, every other press queued behind them)
+    const step = (n, t = "t:l:1:0") => push({ type: "run-tail", task_id: 7, steps: [{ tid: 7, turn: t, step: said(n) }] });
+    let n0 = reads().length;
+    for (let n = 1; n <= 10; n += 1) step(n);
+    await wait(700);
+    assert.deepEqual(reads().slice(n0), [], "a streamed step on a turn the chat holds is drawn as it was pushed - never read again");
+    for (let n = 1; n <= 10; n += 1) assert.ok(drawn(v.el).includes(`s${n}`), `streamed step ${n} drawn - ${drawn(v.el).join(" ")}`);
+    // ...and a read taken before steps lands after them: they stay drawn
+    n0 = reads().length; held = true; server = list(5, [mail, line, press1, press2, turn("working", 10)], { working: true });
+    push({ type: "task-changed", task_id: 7 }); await wait(50);
+    assert.ok(landing, "the read the write woke is on its way"); step(11); step(12); await wait(50); landing(); await wait(600);
+    assert.equal(reads().length - n0, 1, "one write, one read - the steps streamed under it read nothing");
     const mid = drawn(v.el);
-    for (let n = 1; n <= 10; n += 1) assert.ok(mid.includes(`s${n}`), `a streamed step stays drawn after a read taken before it lands - ${mid.join(" ")}`);
+    for (let n = 1; n <= 12; n += 1) assert.ok(mid.includes(`s${n}`), `a streamed step stays drawn after a read taken before it lands - ${mid.join(" ")}`);
+    // ...and a step on a turn the chat does not hold yet is read: its turn comes with the read
+    await phase("a step on a turn not drawn yet", () => step(13, "t:l:1:1"));
     // ...a read with nothing in it (a store mid-restart) draws nothing away
-    await phase("an empty read", () => { server = { ...list(5, []), working: true }; push({ type: "task-changed", task_id: 7 }); });
-    await phase("the turn ended", () => { server = list(6, [mail, line, press1, press2, turn("done", 10)]); push({ type: "task-changed", task_id: 7 }); });
+    await phase("an empty read", () => { server = { ...list(6, []), working: true }; push({ type: "task-changed", task_id: 7 }); });
+    await phase("the turn ended", () => { server = list(7, [mail, line, press1, press2, turn("done", 10)]); push({ type: "task-changed", task_id: 7 }); });
   } finally { v?.end(); }
 });
 

@@ -163,7 +163,7 @@ test("a task read is kept by the moment it was asked, and the rail draws again w
 // THE RAIL'S ROWS ARE HELD BEFORE THEY ARE PRESSED, AND THE SOCKET KEEPS THEM (the owner, 2026-12-09: "we need the rail click around and task
 // loading to be instant"): a row's first open stood as a title over a spinner for the whole read - 1.4 s at the median of his live log. The
 // rows the rail names are read ahead, one at a time; a press draws from what is held and awaits nothing; a write lets one go and it is read again
-test("a rail row pressed draws from the store with no read awaited, however long it was held; a write to it is one read more, never beside a task on screen", async () => {
+test("a rail row pressed draws from the store with no read awaited, however long it was held; a write to it is one read more, never beside a task on screen nor at a step streamed", async () => {
   const { __testFanout, __testReset } = await import("../src/live.js");
   const { feedTasks, showing, touched, unmoved, warmTasks } = await import("../src/taskDetail.js");
   const prev = globalThis.WebSocket, clock = Date.now;
@@ -198,8 +198,18 @@ test("a rail row pressed draws from the store with no read awaited, however long
     await until(() => heldTask(5));
     assert.equal(opens().length, 4, "one read for the write, and none for the task on screen");
     assert.equal(unmoved(5, clock() + 1), true);
-    shown(); await until(() => heldTask(6));
-    assert.equal(opens().length, 5, "left, it is read once");
+    // ...AND A TASK WHOSE AGENT STREAMS IS NOT READ AHEAD AGAIN AT EACH STEP (his live app, 2026-12-15: one he had left was read whole every few
+    // seconds while its agent worked, a 5 MB chat each time): left, it waits for the write that ends its turn, and a press reads it anew
+    shown(); await new Promise((r) => setTimeout(r, 100));
+    assert.equal(opens().length, 4, "left while its chat moves, it is not read ahead");
+    assert.equal(heldTask(6), null, "...and what is held of it is old: a press reads it anew");
+    __testFanout({ type: "task-changed", task_id: 6 });
+    await until(() => heldTask(6));
+    assert.equal(opens().length, 5, "the write that ends its turn: read once");
+    for (let i = 0; i < 3; i += 1) __testFanout({ type: "run-tail", task_id: 6 });
+    assert.equal(heldTask(6), null, "a step streamed: the read held is old");
+    await new Promise((r) => setTimeout(r, 1800));
+    assert.equal(opens().length, 5, "...and three steps streamed read nothing ahead");
   } finally { off(); __testReset(); globalThis.WebSocket = prev; Date.now = clock; forgetTasks(); }
 });
 

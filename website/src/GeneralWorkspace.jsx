@@ -356,10 +356,10 @@ export function useConversation(tid, on, busy = false) {
   }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
   const going = !!list?.working || !!list?.chat?.starting || busy;
   // ...a turn at work is read as it moves: each step it records is pushed (run-tail - general.GeneralSession._moved, a pty's output, an ACP
-  // step), read at most every 600 ms; a write to the task - a press, a card settled or raised, mail - is pushed too (task-changed). ONE
+  // step) - a push with no row of its own read at most every 600 ms; a write to the task - a press, a card settled or raised, mail - is pushed too (task-changed). ONE
   // LISTENER hears both and wakes the one read. A slow look backs it up while at work - every tick while the socket is down, under it every 3 s
   // ...AND THE STEPS IT PUSHED AS IT WROTE THEM GO INTO THE SAME LIST AT ONCE (the owner, 2026-11-23: words stream into their row): each run-tail's
-  // steps (chatlog.pushed) are appended to their turn by id, once per animation frame - the read that follows finds the same rows, and grows the list
+  // steps (chatlog.pushed) are appended to their turn by id, once per animation frame - the next read finds the same rows, and grows the list
   const queued = useRef([]), frame = useRef(0);
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
   const patch = useCallback((steps) => {
@@ -376,7 +376,14 @@ export function useConversation(tid, on, busy = false) {
     // /conversation in his log): every write a chat shows is pushed now, a comment too (store.add_comment), and a socket that was down says
     // hello as it comes back (live.js), which the listener below reads
     const [wake, stop] = going ? looking(load, 600, 600, 3000, liveUp) : coalesced(load, 600);
-    const off = onTask(tid, ["run-tail", "task-changed"], (ev) => { if (ev?.steps?.length) patch(ev.steps); wake(); });
+    // ...A STEP PUSHED IS ITS ROW AS THE READ SERVES IT (chatlog.pushed), SO IT IS NEVER READ AGAIN (his live app, 2026-12-15: each streamed step
+    // woke a read of the whole chat and its agent's state, 0.2-0.4 s of the server each on a long task - every other press queued behind them):
+    // only a step on a turn this copy does not hold yet wakes the read; the look every 3 s still backs it up
+    const off = onTask(tid, ["run-tail", "task-changed"], (ev) => {
+      const held = ev?.type === "run-tail" && ev.steps?.length && ev.steps.every((p) => chatOf(tid)?.items?.some((x) => x.id === p.turn));
+      if (ev?.steps?.length) patch(ev.steps);
+      if (!held) wake();
+    });
     // ...AND HIS PRESS IS A WAKE TOO (locked rules 8 and 10: the card kept behind the one he settled is drawn then): its answer settles its own
     // row and reads nothing else (ReviewDecision `reads`), so with its push lost the next card stood undrawn - one poll by the list's name
     const offPress = hear(tid, (_, pressed) => pressed && wake());

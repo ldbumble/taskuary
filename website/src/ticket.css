@@ -36,8 +36,6 @@ html[data-theme="dark"] {
 .tq-turn-frame.tq-turn-frame:not(.tq-tk):not(.tq-qc) { border-color: var(--tk-line); box-shadow: none; }
 .tq-tk-cols { display: flex; min-width: 0; }
 
-/* Leave the decision row visible in short windows, even with a very long draft or recipient list. */
-.tq-aui-viewport .tq-tk-cols { max-height: clamp(160px, 58dvh, 760px); overflow-y: auto; scrollbar-width: thin; }
 .tq-tk-main [data-tq-card-head] { padding-bottom: 8px; }
 .tq-tk-main [data-tq-held-commands] { padding: 7px 9px; font-size: 12px; line-height: 1.4; }
 

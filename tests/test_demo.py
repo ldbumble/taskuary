@@ -166,6 +166,13 @@ class TheCardsOwnButtonsTests(unittest.TestCase):
                 self.assertEqual(demo.refuse('POST', path), '', path)
             self.assertEqual(demo.refuse('PATCH', '/api/operations/abc'), '')
 
+    def test_a_file_is_put_into_the_knowledge_base_but_no_folder_of_the_host_is_read(self):
+        """The owner, 2026-12-13: building the knowledge base is tried on the demo - a file or note added lands in its own home and index;
+        Reindex walks folders and connections of the computer it runs on, so it stays shut."""
+        with on():
+            self.assertEqual(demo.refuse('POST', '/api/knowledge/add'), '')
+            self.assertTrue(demo.refuse('POST', '/api/knowledge/reindex'))
+
     def test_a_confirmed_proposal_runs_by_its_kind(self):
         from taskuary import operations
         s = MemoryStore(); t = s.create_task({'Title': 'Order new badges', 'Status': 'open'}, 'owner')

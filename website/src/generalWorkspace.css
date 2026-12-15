@@ -77,7 +77,19 @@
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: tqShimmer 2.2s linear infinite; }
 @keyframes tqShimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 @media (prefers-reduced-motion: reduce) { .tq-shimmer { animation: none; -webkit-text-fill-color: currentColor; background: none; } }
-.tq-aui-footer { flex: 0 0 auto; padding: 10px 18px 8px; background: var(--tq-panel, #fbfaf7); border-top: 1px solid var(--tq-border, #e4e0d9); }
+/* ...AND WITH NO STEP OF ITS OWN TO NAME, A BAR ALONE (the owner, 2026-12-14: never a generic "Thinking…" or "Working…"): the same light, passing */
+.tq-shimmer-bar { display: inline-block; width: 56px; height: 4px; border-radius: 2px; vertical-align: middle;
+  background: linear-gradient(90deg, var(--tq-border, #e4e0d9) 0%, var(--tq-border, #e4e0d9) 30%, var(--tq-muted, #8b877e) 50%, var(--tq-border, #e4e0d9) 70%,
+  var(--tq-border, #e4e0d9) 100%) 0 0 / 250% 100%; animation: tqShimmer 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .tq-shimmer-bar { animation: none; background: var(--tq-muted, #8b877e); opacity: 0.5; } }
+.tq-aui-footer { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 10px 18px 8px; background: var(--tq-panel, #fbfaf7); border-top: 1px solid var(--tq-border, #e4e0d9); }
+/* THE BOX NEVER GOES UNDER (the owner, 2026-12-14: a question card on his screen and "no input box?? what happened here"): in a short chat the
+   footer gives way by what stands over the box - a stranger's line, the no-AI line, his waiting lines - which scroll in their own room; the box
+   and its hint keep their height. The chat over it is at its least already (.tq-aui-viewport min-height 0) */
+.tq-aui-footer > * { flex: none; }
+/* ...and the chat over the footer gives way first, down to its least, before the footer gives any (a shrink weighted far over the footer's) */
+.tq-aui-thread > .tq-aui-viewport { flex-shrink: 1000; }
+.tq-aui-footer > .tq-aui-over-box { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .tq-aui-composer { width: 100%; margin: 0 auto; min-height: 40px; display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; padding: 6px 7px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
 .tq-aui-input { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 5px 5px; overflow-x: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tq-aui-input::placeholder { color: var(--tq-muted, #8f8b84); }

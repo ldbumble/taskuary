@@ -477,5 +477,13 @@ LOGOS.hipaa_ai = ({ sx }) => (
     style={{ width: "1em", height: "1em", fontSize: sx?.fontSize ?? 15, display: "block", flexShrink: 0, borderRadius: "27%" }} />
 );
 
+// the Knowledge base card's vector stores (kbstores.py): each picked on that card, so each wears its own mark there
+LOGOS.lancedb = (p) => <T p={p} bg="#E24C3B" text="L" />;
+LOGOS.qdrant = (p) => <T p={p} bg="#DC244C" text="Q" />;
+LOGOS.pinecone = (p) => <T p={p} bg="#000" text="P" />;
+LOGOS.azure_search = (p) => <T p={p} bg="#0078D4" text="AS" size={9} />;
+LOGOS.elastic = (p) => <T p={p} bg="#00BFB3" text="E" />;
+LOGOS.weaviate = (p) => <T p={p} bg="#61BD73" text="W" />;
+
 export const hasLogo = (k) => !!LOGOS[k];
 export const Logo = ({ name, sx }) => (LOGOS[name] ? LOGOS[name]({ sx }) : null);

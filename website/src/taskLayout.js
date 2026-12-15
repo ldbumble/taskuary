@@ -7,6 +7,15 @@ import { fmtDate } from "./dates.js";
 import { drawerLit, mainView, sectionOf, stageOf } from "./stages.js";
 import { waitingEmails } from "./taskLifecycle.js";
 
+// THE MESSAGE BOX IS ALWAYS ON SCREEN (the owner, 2026-12-14, a question card on his screen: "and no input box?? what happened here"): the chat's
+// box is its room's foot, so nothing over it may be taller than the view it is seen in. The canvas view is the chat body's height and no more
+// (CanvasItem; 100cqh + 14px + its 12px margin is the body's whole height) - a 340px floor stood taller than the body of a window ~560px high,
+// and the box went under the dock's Back / Next. The chat's room in a section laid side by side fills that section (it is absolutely placed, its
+// height known) by flex - a 240px floor over a guess at the heads above it (100cqh - 113px) ran past the section's foot whenever the window
+// was short or the strip's buttons took a second row. Only a stacked page (a phone's) keeps a floor: it scrolls as a whole there
+export const CANVAS_ITEM_HEIGHT = "calc(100cqh + 14px)";
+export const chatRoomFloor = ({ canvas = false, twoUp = false } = {}) => (twoUp ? 0 : canvas ? "max(240px, calc(100cqh - 113px))" : { xs: 360, md: 420 });
+
 // WHILE AN AGENT WORKS THE WORK TAKES THE WHOLE WIDTH: a live session - coding or general, working or waiting on you (the rail's
 // spinning ring, or its hand) - and From folds to one line over it; the terminal is never covered or squeezed. `sessionView` is the
 // page's own "the session fills the page" (a live session the owner has not stepped back from).

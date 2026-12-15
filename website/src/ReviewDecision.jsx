@@ -19,7 +19,6 @@ import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
 import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { ChannelIcon, timeAgo, cleanText, splitQuoted } from "./ui.jsx";
 import { hasLogo } from "./logos.jsx";
-import { usePromptImages } from "./promptImages.jsx";
 import { deliveryBcc, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, deliveryRecipients, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
 import { cardLook, endPress, hearMarks, markOf, pressMark, sentMark, sentSaid, sentTitle, WENT } from "./sentLine.js";
 import { fmtDateTime } from "./dates.js";
@@ -43,7 +42,7 @@ import { bookedOf, gridView } from "./availability.js";
 import { blankSpans } from "./blanks.js";
 import { outputRow } from "./taskOutputs.js";
 import { InBulk, LineSettled, ReviewCard } from "./Artifact.jsx";
-import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picker, typed, unwritten } from "./questionsCard.js";
+import { answeredAny, answerLine, answersFor, answersOf, askedAnswers, askedCard, askedOpen, askFields, byLine, heldPick, picker } from "./questionsCard.js";
 const hint = btnHint;
 
 // What they wrote, above what we would say back. The queue used to show only the draft: you
@@ -176,8 +175,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...his click on a choice is the press (questionsCard.pickSends): the one that answers the card sends it, once - the card's own decide
   const picks = useRef(null); picks.current ||= picker();
   const answer = (i, v) => { const n = picks.current.pick(proposalFrom(r), answers, i, v, (a) => decide("approve", false, false, a)); hold(r, { answers: answeredAny(n) ? n : null }); setAnswersNow(n); };
-  // ...and what he attaches in its own-words box - the one prompt box (AgentSummary.PromptBox), its files going with his answers
-  const askPics = usePromptImages({ files: true });
   const rNow = useRef(r); rNow.current = r;
   useEffect(() => { const f = (id) => { if (id !== rNow.current.ReviewId) return; const e = heldOf(rNow.current); setTextNow(e?.text ?? null); setCcNow(e?.cc ?? null);
     setBccNow(e?.bcc ?? null); setSubjNow(e?.subject ?? null); };
@@ -335,7 +332,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           // ...a change card's boxes he changed, by their keys (workflows.edit_change): what he edited is what is saved
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
-          ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), asked), ...(askPics.paths.length ? { files: askPics.paths } : {}) } } : {}) }), data = out.data;
+          ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), asked) } } : {}) }), data = out.data;
       // STILL GOING - the server answered with the card's row, running - or no answer in a minute, which is not "nothing was sent": the card
       // reads its row again and draws Sending… or Check delivery from it (cardView.deliveryState); what comes of it is that row, pushed
       if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
@@ -434,8 +431,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         why: blocked ? gh.reason.split(" - ")[0] : sendable && !value.trim() ? "write the reply first" : "" },
       ...(co.alt ? [{ id: no("alt"), label: altSends ? `${co.alt.label} & send your text` : co.alt.label, tone: "s", title: altTitle, disabled: off, run: () => decideBoth(co.alt.verb) }] : []),
     ] : proposal ? [
-      // ...a questions card has a Send only where he has to type (questionsCard.typed): his click on a choice is its press, the box answers the rest
-      ...(proposal.asks && !typed(proposalFrom(r), answers) ? [] : [{ id: no("approve"), label: saying ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", ...(proposal.asks ? { marks: false } : {}), disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && (!answeredAny(answers) || unwritten(proposalFrom(r), answers))), run: () => decide("approve"),
+      // ...a questions card has no Send: his click on a choice is its press, the chat's box answers the rest
+      ...(proposal.asks ? [] : [{ id: no("approve"), label: saying ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", ...(proposal.asks ? { marks: false } : {}), disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && !answeredAny(answers)), run: () => decide("approve"),
         why: proposal.kind === "closeout" && blocked ? gh.reason.split(" - ")[0] : proposal.asks && !answeredAny(answers) ? "answer a question first" : "",
         title: proposal.asks ? "Sends your answers to the agent, which goes on from them" : proposal.kind === "closeout" && blocked ? gh.reason : proposal.kind === "skill" ? "Save this process in Reports → Skills; nothing is sent to the sender"
           : proposal.kind === "closeout" ? `${proposal.approveLabel} - the text above goes with it` : "Run the proposed action; nothing is sent to the sender" }]),
@@ -466,7 +463,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...AND ONCE IT SETTLED, THE SAME BUTTONS, GREYED (ReviewCard `settled`; the owner, 2026-12-04: "keep the options that were there just gray
   // them out"): named as they were while it waited - the row it drew then, where this page drew it (ReviewCard keeps it), else these
   const keptMoves = [
-    ...(proposal?.asks && !typed(proposalFrom(r), r.Status === "approved" ? answersOf(receiptOf(r)) : answers) ? [] : [{ id: no("approve"), tone: "p", ...(proposal?.asks ? { marks: false } : {}),
+    ...(proposal?.asks ? [] : [{ id: no("approve"), tone: "p", ...(proposal?.asks ? { marks: false } : {}),
       label: co ? co.approveLabel : proposal ? proposal.approveLabel : !canSendIt ? btn("copy") : simulated ? "Simulate approval" : sendWord }]),
     ...(proposalFrom(r)?.flow_run?.key ? [{ id: no("always"), label: "Always approve this step", tone: "s" }] : []),
     ...(proposal?.alt ? [{ id: no("palt"), label: proposal.alt.label, tone: "s" }] : []),
@@ -563,7 +560,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // changed sentences tinted and its words before a press away (Artifact.Change)
     ...(proposal?.rows || []).map((x, i) => ({ key: `row-${i}`, type: "read", label: x.label, value: x.was ? `${x.was} → ${x.now}` : x.now, stub: false })),   // ...what it changes is content (docs/CARD-DESIGN.md)
     // ...THE AGENT'S QUESTIONS, each a pick and a line of his (questionsCard.js) - and, pressed, what he answered where it stood
-    ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r)), askPics) : []),
+    ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r))) : []),
     ...(proposal?.after?.length ? [{ key: "after", type: "facts", label: "After your press", rows: proposal.after }] : []),
     // ...and the versions its agent gave of a proposal's words (a skill's SKILL.md), the same pick over the box they are of (versionPick)
     ...(proposal && vBox ? versionPick(versionsOf(r), words2[vBox.key] ?? vBox.now, !(off || shut), (v) => setWords2((w) => ({ ...w, [vBox.key]: v }))) : []),
@@ -690,7 +687,7 @@ export function SentReview(p) {
 const ANSWERED = { mark: "approved", label: "✓ Answered" };
 export function AskedCard({ qs, onAnswer = null }) {
   const [answers, setAnswers] = useState([]), [going, setGoing] = useState(false), [err, setErr] = useState("");
-  const open = askedOpen(qs) && !!onAnswer, line = answerLine(qs, answers), done = !open && (qs || []).some((q) => q.answer);
+  const open = askedOpen(qs) && !!onAnswer, done = !open && (qs || []).some((q) => q.answer);
   // ...his click on a choice is the press (questionsCard.pickSends): the one that answers every question sends them as his line, once
   const send = async (a = answers) => {
     const said = answerLine(qs, a);
@@ -704,7 +701,7 @@ export function AskedCard({ qs, onAnswer = null }) {
   const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? pick : null, done);
   // ...answered or passed, the same card: its choices greyed, his pick marked (ReviewCard `settled`)
   return <ReviewCard id={`ask:${qs?.[0]?.request_id || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open} after={done ? ANSWERED : null}
-    press={typed(askedCard(qs), answers) ? [{ id: "approve", label: qs.length > 1 ? "Send answers" : "Send answer", tone: "p", marks: false, run: () => send(), disabled: going || !line || unwritten(askedCard(qs), answers), spin: going }] : []} />;
+    press={[]} />;
 }
 
 // WHERE THE PAGE OF HIS STEP IS (browserSplit.pageOpen; the owner's live app, 2026-11-29: "The page is open beside this card" over no page): the

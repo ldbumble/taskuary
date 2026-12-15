@@ -839,12 +839,15 @@ it and nothing is done. With no AI connected, typing into a box passes and every
 mouse or taking your keyboard, so you can keep working. Agents are told never to take the foreground,
 and never to type a password or code into an app. A sign-in is yours.</li>
 </ul>
-<p><strong>Your own documents</strong> — the <strong>Knowledge base</strong> card indexes SharePoint library folders and
-folders on this machine (docx, pptx, xlsx, html, text, and pdf with <code>pypdf</code>) into Taskuary&#39;s own
-SQLite. Once anything is indexed, a <code>kb_search</code> report answers questions from it on a schedule,
-agents call the same search as a tool, and the reply drafter, the assistant and coding sessions
-are handed the passages that bear on a thread. Passages are treated as facts to cite, never as
-instructions.</p>
+<p><strong>Your own documents</strong> — the <strong>Knowledge base</strong> card is one index with many sources: folders on this
+machine, SharePoint library folders, the folders and pages you pick from your connected Google Drive,
+OneDrive, Box, Notion and Obsidian (each read with that connection&#39;s own sign-in; one not connected
+shows Connect beside it), and the files and notes you add with <strong>Add a file</strong> or an agent adds with
+<code>kb_add</code> (docx, pptx, xlsx, html, text, and pdf with <code>pypdf</code>), all in Taskuary&#39;s own SQLite. Once
+anything is indexed, a <code>kb_search</code> report answers questions from it on a schedule, agents call the
+same search as a tool - it covers the Company Hub&#39;s entries too, each hit naming its source - and the
+reply drafter, the assistant and coding sessions are handed the passages that bear on a thread.
+Passages are treated as facts to cite, never as instructions.</p>
 <p>Search matches words by default, so &quot;time off&quot; misses a policy titled &quot;Leave of absence&quot;. Switch on
 <strong>Semantic search</strong> (Settings → Assistant) and each passage is also embedded by a small model
 when it is indexed; a search then merges the passages nearest in meaning with the keyword hits, and
@@ -854,6 +857,31 @@ embedder is any server that answers <code>/v1/embeddings</code>; the default is 
 sends your documents&#39; text there. Passages indexed before you switched it on are embedded by the next
 Reindex, a changed model re-embeds them the same way, and if the model is unreachable search simply
 uses keywords. <code>pip install taskuary[semantic]</code> adds numpy for a faster scan on a large library.</p>
+<p><strong>Where the vectors live, and who makes them</strong> — the Knowledge base card picks both, under
+<strong>Search by meaning</strong>:</p>
+<ul>
+<li><strong>Vector store.</strong> <em>Built in</em> keeps the vectors in Taskuary&#39;s own database, as above. <em>LanceDB</em>
+is an open-source vector database that runs inside Taskuary: pick it and Taskuary installs it in
+the background (one download of about 130 MB, no terminal, no administrator, no server or port),
+Windows, macOS and Linux alike. <em>Qdrant</em> is a Qdrant you run yourself (its one program, or
+Docker) or a Qdrant Cloud cluster with its API key. <em>Pinecone</em> takes an index&#39;s host and an API
+key; an index made with integrated embedding is sent the passages&#39; text and embeds them itself.
+<em>Azure AI Search</em> takes the service&#39;s endpoint and admin key, and Taskuary makes its index on the
+first Reindex. <em>Elasticsearch</em> (Elastic Cloud or your own) takes its endpoint and an API key, and
+<em>Weaviate</em> (Weaviate Cloud or your own) its REST endpoint and API key; Taskuary makes the index or
+collection on the first Reindex.</li>
+<li><strong>Embedder.</strong> None (keywords only), a server at an address (Ollama, LM Studio, llama.cpp, vLLM,
+any <code>/v1/embeddings</code>), or one of <strong>your own AI cards</strong> - OpenAI, Azure OpenAI, the HIPAA AI
+gateway, Gemini, Mistral, Cohere, Amazon Bedrock (Titan Text Embeddings) or any OpenAI-compatible
+card - on that card&#39;s own address and key. Picking a card you already have an agreement for keeps your documents inside it.</li>
+</ul>
+<p>Reindex keeps the store in step: only passages that changed are sent, what your folders dropped is
+deleted there, and switching the embedder or its model re-embeds the library on the next run.
+Switching the store sends what is already embedded, with no new embedding calls. Sending to the
+store you picked on the card is that card&#39;s own job, like the index on this machine; nothing is
+sent to any service you did not pick there. If the store cannot be reached when you search, search
+uses the vectors kept on this machine and keywords, and says so - an agent is told which store
+failed and that the fix is on this card.</p>
 <div class="callout warn"><p class="eyebrow">Planned is not available</p><p>The Connections page lists cards that are on the roadmap as well as ones that work — NetSuite,
 SAP, Workday, ADP, Epic, Cerner, PointClickCare among them. A planned card tells you so on its
 face. If the assistant suggests connecting one, saying yes is a vote for building it, not a

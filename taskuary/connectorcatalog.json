@@ -724,11 +724,23 @@
       "title": "Knowledge base",
       "group": "Files & sheets",
       "planned": false,
-      "desc": "Search your own documents, indexed on this machine - for reports, agents and reply drafts.",
+      "desc": "Search your own documents - for reports, agents and reply drafts. Kept on this machine, in LanceDB, or in Pinecone, Azure AI Search, Qdrant, Elasticsearch or Weaviate.",
       "match": [
         "knowledge base",
         "knowledge",
-        "base"
+        "base",
+        "vector database",
+        "vector store",
+        "embeddings",
+        "lancedb",
+        "pinecone",
+        "azure ai search",
+        "qdrant",
+        "elasticsearch",
+        "weaviate"
+      ],
+      "secret_config": [
+        "store_key"
       ]
     },
     {
@@ -926,6 +938,7 @@
     },
     {
       "type": "notion",
+      "lists": {"word": "page", "tool": "notion_read", "with": {"path": "/search", "body": {"filter": {"property": "object", "value": "page"}}}, "rows": "results", "name": "properties.title.title.0.plain_text"},
       "title": "Notion",
       "group": "Project management",
       "planned": false,

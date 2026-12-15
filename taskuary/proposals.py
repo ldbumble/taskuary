@@ -363,9 +363,9 @@ ASKS, ASKS_MIN, ASKS_MAX = 'questions', 1, 6
 PRESS = {ASKS: 'answer'}
 def press_of(p: dict) -> str: return PRESS.get((p or {}).get('action'), 'approve')
 def asks_of(p: dict) -> list:
-    """A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out. ITS CHOICE FOR HIS OWN
-    WORDS (`other`, its label; the owner, 2026-11-30: "If you write change something it should be input box to type in what"): picked, the card
-    opens a box, and what he writes is the answer, said with its label (OTHER_SEP). ITS SUGGESTED ANSWER (`recommend`) IS ONE OF ITS CHOICES,
+    """A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out. NO BOX ON THE CARD (the
+    owner, 2026-12-14: "just remove it, it's confusing, we have box on bottom anyway"): his own words are his line in the chat's box, so an
+    `other` a saved session still sends draws nothing, and a choice that only repeats it is no choice. ITS SUGGESTED ANSWER (`recommend`) IS ONE OF ITS CHOICES,
     first - one that is none is no pick (the walks, 2026-12-07: "Tell me the bakery's name" stood as pick 1, and `other` alone drew a lone "1.
     Other"): a question with no real choices is answered in his own words, in the box."""
     qs = (p or {}).get(ASKS)
@@ -374,10 +374,9 @@ def asks_of(p: dict) -> list:
         cs = [c for c in dict.fromkeys(_flat(c) for c in cs) if c and c != o][:6]
         cs = sorted(cs, key=lambda c: c != _flat(q.get('recommend')))
         # ...A QUESTION ANSWERED WITH A FILE (`file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one)
-        return {'question': _flat(q.get('question')), 'choices': cs, **({'other': o} if o and cs else {}), **({'file': True} if q.get('file') is True else {})}
+        return {'question': _flat(q.get('question')), 'choices': cs, **({'file': True} if q.get('file') is True else {})}
     return [one(q) for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and _flat(q.get('question'))]
 def _flat(x) -> str: return ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
-OTHER_SEP = ' - '
 # ...WHAT A QUESTIONS CARD HOLDS IS WHOLE, at any length - the card wraps it. QUESTION_MAX: what a question Taskuary itself words fits in
 QUESTION_MAX = 300
 def asks_card(question, qs) -> tuple:
@@ -417,10 +416,7 @@ def answers_of(p: dict, fields: dict = None) -> list:
     got = (fields or {}).get('answers') if isinstance(fields, dict) else None
     # ...each as its words, or as {question, answer} - the shape his answers are kept and told in (answered)
     got = [str((a.get('answer') if isinstance(a, dict) else a) or '').strip() if not isinstance(a, list) else '' for a in (got if isinstance(got, list) else [])]
-    # ...his own-words choice picked and nothing written is no answer: never its label passed on as if it said what (his task, 2026-11-30: the
-    # agent was told "Change something first" and had to ask again what)
-    bare = lambda q, a: q.get('other') and a in (q['other'], q['other'] + OTHER_SEP.rstrip())
-    return [('' if bare(q, a := got[i] if i < len(got) else '') else a) for i, q in enumerate(asks_of(p))]
+    return [got[i] if i < len(got) else '' for i, _ in enumerate(asks_of(p))]
 def files_of(fields) -> list:
     "What he attached in the card's own-words box (the one prompt box's saved uploads) - paths, as every door sends `files`."
     got = (fields or {}).get('files') if isinstance(fields, dict) else None

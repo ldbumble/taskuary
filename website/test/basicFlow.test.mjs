@@ -98,7 +98,7 @@ test("a call at work past a few seconds says what it waits on and for how long, 
   assert.equal(workingLine(parts, stepLabel, { now: (at + WAIT_SAID - 1) * 1000 }), "Opening youtube.example in the browser");
   assert.equal(workingLine(parts, stepLabel), "Opening youtube.example in the browser");
   // ...and where its row is in sight (the fold open) the line is the wait alone, never its words twice
-  assert.equal(workingLine(parts, stepLabel, { now: (at + 25) * 1000, open: true }), "Working - 25s");
+  assert.equal(workingLine(parts, stepLabel, { now: (at + 25) * 1000, open: true }), "", "its step already in sight: no generic word - the bar alone (the owner, 2026-12-14)");
   // ...and the fold over it never says it opened what is still opening (the screen read "1 step - opened youtube.com" for five minutes)
   assert.equal(foldLine(parts), "1 step - opening youtube.example in the browser");
 });
@@ -110,11 +110,11 @@ test("a turn at work says what is happening, or what we wait for, beside its dot
     { type: "work", steps: [{ summary: "Ran a command", doing: "Running a command", status: "running" }] }];
   assert.equal(workingLine(parts, label), "Running a command");
   // ...and what we wait for, where no step runs: the model writing, a session opening, his press (waitingOn)
-  assert.equal(workingLine([{ type: "work", steps: [{ summary: "Read a.csv", status: "done" }] }], label), "Thinking…");
-  assert.equal(workingLine([], label, { starting: true }), "Waiting for the agent to start");
+  assert.equal(workingLine([{ type: "work", steps: [{ summary: "Read a.csv", status: "done" }] }], label), "");
+  assert.equal(workingLine([], label, { starting: true }), "");
   // ...on the chat's first turn only: a later one starting again is the work going on - no words of the app's (the owner, 2026-11-16), and
   // never bare dots either (the walks, 2026-11-17): it reads as the turn it becomes, its agent at work - a later one OPENING is not `later` (ConvTurn)
-  assert.equal(workingLine([], label, { starting: true, later: true }), "Thinking…");
+  assert.equal(workingLine([], label, { starting: true, later: true }), "");
   // ...and while it thinks, the thought's latest words (chatlog._now `thinking`) - never a bare "Thinking…" for minutes (the owner, 2026-11-16) -
   // the one place a thought reads: it is never a row (the owner, 2026-11-23)
   const thinking = "The owner wants two bakeries. Tatte opens at 7 on Sundays, so I should check Bakey next.";
@@ -123,7 +123,7 @@ test("a turn at work says what is happening, or what we wait for, beside its dot
   const { thinkingLine } = await import("../src/chatStream.js");
   assert.ok(thinkingLine("word ".repeat(80)).length <= 110);
   // ...and the answer it is writing is its own row, streamed into it (the owner, 2026-11-23) - never a second copy on this line
-  assert.equal(workingLine([{ type: "said", text: "Option one is Salem. Option two is" }], label, { doing: "Option one is Salem. Option two is" }), "Thinking…");
+  assert.equal(workingLine([{ type: "said", text: "Option one is Salem. Option two is" }], label, { doing: "Option one is Salem. Option two is" }), "");
   assert.equal(workingLine(parts, label, { ask: "Waiting for you to sign in" }), "Waiting for you to sign in");
   const { waitingOn } = await import("../src/chatStream.js");
   assert.equal(waitingOn({ permissions: [{}] }), "", "no second kind of approval: a held step is its action card, never a wait on the turn");
@@ -143,7 +143,7 @@ test("an edit still being made is \"Editing x\" in its row and on the working li
   // ...made once its call returned, or once the turn is over
   const made = turnParts(eventsOf([steps[0], { ...steps[1], status: "completed" }], true), { live: true });
   assert.equal(made.at(-1).summary, "Edited budget.py (+1 −1)");
-  assert.equal(workingLine(made, label), "Thinking…");
+  assert.equal(workingLine(made, label), "");
   assert.ok(!turnParts(eventsOf(steps, false)).some((p) => p.type === "edit"), "one that never returned is no edit made once the turn is over");
 });
 
@@ -162,13 +162,13 @@ test("a start reads pending only where the server says its agent is opening, or 
   const { startPending, workingLine } = await import("../src/chatStream.js");
   const line = (t) => workingLine([], (s) => s.summary, { starting: startPending(t) });
   // ...an answered question, the server's turn a beat from working, its CLI up: the agent is at work, never "waiting to start" (task chat, 2026-12-08)
-  assert.equal(line({ id: "t:2", kind: "turn", state: "starting", steps: [] }), "Thinking…");
-  assert.equal(line({ id: "t:2", kind: "turn", state: "working", steps: [] }), "Thinking…");
+  assert.equal(line({ id: "t:2", kind: "turn", state: "starting", steps: [] }), "");
+  assert.equal(line({ id: "t:2", kind: "turn", state: "working", steps: [] }), "");
   // ...its CLI really opening, by the server's own trace
-  assert.equal(line({ id: "t:2", kind: "turn", state: "starting", opening: true, steps: [] }), "Waiting for the agent to start");
+  assert.equal(line({ id: "t:2", kind: "turn", state: "starting", opening: true, steps: [] }), "");
   // ...and the turn the page drew under his line before its read came back
   const got = withMine({ items: [mail], pending: [], working: false }, [{ id: "l-2", kind: "line", text: "Ask Erin", at: new Date(), rest: true }]);
-  assert.equal(line(got.items.at(-1)), "Waiting for the agent to start");
+  assert.equal(line(got.items.at(-1)), "");
 });
 
 // THE OWNER'S CHAT, 2026-12-08: "Agent · working 7s", an empty band, then the dots - a turn at work that has drawn nothing has no head: its dots

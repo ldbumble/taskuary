@@ -18,8 +18,7 @@ import { changeSaid, lengthSaid, sentenceChange, tints } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 import { fmtDateTime } from "./dates.js";
-import { BOX_ATTACH, isOther, otherWords, withWords } from "./questionsCard.js";
-import { PromptBox } from "./AgentSummary.jsx";
+import { BOX_ATTACH } from "./questionsCard.js";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
@@ -458,17 +457,10 @@ export const Picks = ({ label, choices, value, onPick, disabled = false, attr })
 
 // ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, and a pick where it gave choices - pressed again it is let go. One with no
 // choices is the question alone: his answer is his line in the chat's box (the owner, 2026-11-29). Once pressed, what he answered, where it
-// stood; answered by his line, a ✓ beside the question - his words are that line, never drawn twice. ITS OWN-WORDS CHOICE (`other`; the owner,
-// 2026-11-30: "If you write change something it should be input box to type in what"): picked, a box opens under it for what he means
+// stood; answered by his line, a ✓ beside the question - his words are that line, never drawn twice. NO BOX OF ITS OWN (the owner, 2026-12-14:
+// "just remove it, it's confusing, we have box on bottom anyway"): his own words are his line in the chat's box
 export const Ask = ({ f }) => {
-  const q = { other: f.other || "" }, own = isOther(q, f.value);
-  const choices = [...(f.choices || []).map((c) => ({ value: c, label: c, on: f.value === c })), ...(q.other ? [{ value: OTHER_PICK, label: q.other, on: own }] : [])];
-  // ...his own words ARE the card's answer (f.value), held by the card: the box reads and writes them in the one words shape (PromptBox.words)
-  const at = useRef(f); at.current = f;
-  const mine = useMemo(() => { const get = () => otherWords({ other: at.current.other || "" }, at.current.value);
-    return { get, sub: () => () => {}, set: (w) => at.current.onChange(withWords({ other: at.current.other || "" }, typeof w === "function" ? w(get()) : w)) }; }, []);
-  // Keep one answer line in the layout from the first paint, including after settlement.
-  const slot = q.other ? { height: 48, overflow: "auto", display: "flow-root" } : {};
+  const choices = (f.choices || []).map((c) => ({ value: c, label: c, on: f.value === c }));
   return <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
       {f.label}
@@ -478,23 +470,17 @@ export const Ask = ({ f }) => {
     {/* ...THE AGENT'S LEAN UNDER ITS ONE QUESTION (C, Bold): what it found, what it would pick - quieter than the question */}
     {f.lean && <Typography data-tq-card-why="" data-tq-ask-lean="" sx={{ mt: -0.75, mb: 2, overflowWrap: "anywhere" }}>{f.lean}</Typography>}
     {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,
-        the one he picked marked; his own words under their choice; a question with no choices, his answer */}
+        the one he picked marked; a question with no choices, his answer */}
     {!f.editable ? <>
       {choices.length > 0 && <Box data-tq-ask-kept="" aria-disabled="true"><Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice" disabled onPick={() => {}} /></Box>}
-      <Box sx={slot}>{!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-        {own ? otherWords(q, f.value) : f.value}</Typography>}</Box>
+      {!f.said && !choices.length && f.value && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {f.value}</Typography>}
       {f.file && <AttachDoor on={false} />}</>
-      : <>{choices.length > 0 && <>
-        <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
-          onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
-        {/* ...IN THE ONE BOX (AgentSummary.PromptBox; the owner, 2026-12-01: "This box should match the prompt box with voice note and attachments
-            allowed. It should be the same code"): paperclip, pictures and files, words, mic - the card's own press sends it, with his files */}
-        {q.other && <Box sx={slot}>{own && f.pics && <Box sx={{ mt: 0.25, mb: 0.5 }}><PromptBox words={mine} pics={f.pics} autoFocus
-          placeholder="Write what you mean" label={`${q.other}: what you mean`} boxAttrs={{ "data-tq-ask-own": "" }} /></Box>}</Box>}</>}
+      : <>{choices.length > 0 && <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
+          onPick={(c) => f.onChange(f.value === c ? "" : c)} />}
         {f.file && <AttachDoor on />}</>}
   </Box>;
 };
-const OTHER_PICK = "tq:own-words";
 // ...A QUESTION ANSWERED WITH A FILE (its `file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one):
 // the chat box's own paperclip a press away on the card - his file and his line are the answer - greyed in its place once it is settled
 const AttachDoor = ({ on }) => <Typography {...(on ? pressable(() => window.dispatchEvent(new Event(BOX_ATTACH))) : { "aria-disabled": "true" })} data-tq-ask-attach=""

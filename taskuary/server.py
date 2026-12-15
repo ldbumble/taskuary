@@ -12764,7 +12764,37 @@ def knowledge_reindex(body: ReindexBody):
 def knowledge_search(q: str, limit: int = 8, connector_id: int | None = None):
     """Ranked passages for a question - what the card's search box shows."""
     from . import knowledge
-    return {'data': knowledge.search(store, q, max(1, min(50, limit)), connector_id)}
+    hits = knowledge.search(store, q, max(1, min(50, limit)), connector_id, said=(lost := []))
+    return {'data': hits, 'said': lost}
+
+@app.get('/api/knowledge/vectors')
+def knowledge_vectors(connector_id: int):
+    """The card's vector store and embedder as they stand (kbstores.status), and what it can pick (kbstores.choices). A read."""
+    from . import kbstores
+    c = store.get_connector(connector_id)
+    if not c or c.get('Type') != 'knowledge': raise HTTPException(404, 'not a Knowledge base card')
+    return {**kbstores.status(store, c), **kbstores.choices(store)}
+
+@app.get('/api/knowledge/sources')
+def knowledge_sources(connector_id: int):
+    """The card's sources as they stand (a Connect beside one whose connection is not connected) and his document connections a source can
+    come from, with what each lists - what the card's picker draws."""
+    from . import knowledge
+    c = store.get_connector(connector_id)
+    if not c or c.get('Type') != 'knowledge': raise HTTPException(404, 'no such Knowledge base card')
+    return {'sources': knowledge.standing(store, c), 'offered': knowledge.offered(store)}
+
+class KbAddBody(BaseModel): connector_id: int | None = None; path: str; text: str | None = None; data: str | None = None
+
+@app.post('/api/knowledge/add')
+def knowledge_add(body: KbAddBody):
+    """A file or a note he puts into the knowledge base on its card - the road an agent's kb_add takes (knowledge.run_kb_add)."""
+    from . import knowledge
+    try: head, out = knowledge.run_kb_add({'store': store, **body.model_dump(exclude_none=True)})
+    except RuntimeError as e: return {'ok': False, 'error': str(e)}
+    r = json.loads(out)
+    store.audit('connector', r['connector_id'], 'kb_add', ACTOR, detail={'path': r['path']})
+    return {'ok': True, 'said': head, **r}
 
 # ── the semantic layer (semantic.py): business numbers proved against known ones ──
 class MetricBody(BaseModel):

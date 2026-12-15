@@ -1183,7 +1183,7 @@ export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = 
       {busy && !!steps.length && <AgentSteps data={{ steps }} />}
       {!!work.length && <div className="tq-work">{work.map((w, i) => <div key={i}>{w}</div>)}</div>}</div></div>}
     {(!streaming || timed) && <Transient slot={slot}><div className="tq-aui-thinking tq-pending-sign" role="status" aria-label="The answer is on its way" data-tq-working="">
-      {!streaming && !timed && <span className="tq-shimmer">Working…</span>}
+      {!streaming && !timed && <span className="tq-shimmer-bar" data-tq-working-bar="" />}
       {/* ...and how long it has been at it, where the dots alone were silent: its own clock, so the chat does not redraw each second */}
       {timed && <WorkingFor />}
       {/* an answer that hangs had no way out: New chat is refused while one is being written (dock/new 409) */}

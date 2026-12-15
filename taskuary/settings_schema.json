@@ -78,6 +78,13 @@
       "desc": "The model that reads your documents for their meaning, so a search finds a passage by what it says.",
       "help": "Changing it re-embeds the library on the next Reindex; passages embedded with the old model are ignored meanwhile, so results fall back to keywords until then."
     },
+    "kb_embed_card": {
+      "group": "Assistant",
+      "label": "Embedding AI card",
+      "type": "text",
+      "desc": "An AI card of yours that embeds instead of the server above (its number, picked on the Knowledge base card).",
+      "help": "Blank: the embedding server above. Set: that card's own address and key embed your passages - OpenAI, Azure OpenAI, the HIPAA AI gateway or any OpenAI-compatible card - so the text goes only where that card already sends your work. Changing it, or the model, re-embeds the library on the next Reindex."
+    },
     "kb_semantic_min": {
       "group": "Assistant",
       "label": "Least similarity (0-1)",

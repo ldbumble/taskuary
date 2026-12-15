@@ -12,8 +12,8 @@ const src = fs.readFileSync(path.join(import.meta.dirname, "../src/AssistantView
 test("nothing in the first second, then whole seconds that never run ahead", () => {
   assert.equal(workingLine(0), "");
   assert.equal(workingLine(999), "");
-  assert.equal(workingLine(1000), "Working… 1s");
-  assert.equal(workingLine(6999), "Working… 6s");
-  assert.equal(workingLine(65400), "Working… 1m 05s");
+  assert.equal(workingLine(1000), "1s");
+  assert.equal(workingLine(6999), "6s");
+  assert.equal(workingLine(65400), "1m 05s");
 });
 

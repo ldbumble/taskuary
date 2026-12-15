@@ -56,11 +56,6 @@ test("a questions card answered keeps every choice, greyed, the picked one marke
   assert.deepEqual(kept(done).map(text), ["Dismiss"], "its picks were its press: no Send drawn, before or after");
   assert.deepEqual(took(done), [], "no button marked as pressed"); assert.ok(allOff(done), "nothing to press");
   assert.equal((done.match(/data-tq-pressed="approved"[^>]*>✓ Answered</g) || []).length, 1, "its one result mark");
-  // ...answered in his own words, by its Send: the Send stays, greyed, never a second green beside "✓ Answered"
-  const O = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] };
-  const own = card(act(O, { ReviewId: 42, Status: "approved", FinalText: JSON.stringify({ ...O, result: { answers: [{ question: "Build it as planned?", answer: "Change something first - the wage spread" }] } }) }));
-  assert.deepEqual(kept(own).map(text), ["Send answers", "Dismiss"]); assert.deepEqual(took(own), []);
-  assert.deepEqual(choices(own, "data-tq-ask-choice").map((c) => [c.label, c.off, c.on]), [["Yes, build it", true, false], ["Change something first", true, true]]);
 });
 
 test("a question asked in words keeps its choices and Send once answered", async () => {
@@ -205,8 +200,6 @@ const SETTLED = {
   "a pull request opened": (k) => k.card(done({ action: "open_pr", repo: "northwind/ledger", title: "Fix the rounding", branch: "fix-rounding" }, { url: "https://github.example/northwind/ledger/pull/7" })),
   "a questions card answered by its picks": (k) => k.card(done({ action: "questions", questions: [{ question: "Which day?", choices: ["Tuesday", "Thursday"] }, { question: "How long?", choices: ["30 min", "1 hour"] }] },
     { answers: [{ question: "Which day?", answer: "Thursday" }, { question: "How long?", answer: "1 hour" }] })),
-  "a questions card answered in his own words": (k) => k.card(done({ action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] },
-    { answers: [{ question: "Build it as planned?", answer: "Change something first - the wage spread" }] })),
   "a questions card answered by his line": (k) => k.card(done({ action: "questions", questions: [{ question: "Which vendors?" }, { question: "How long?", choices: ["30 min"] }] },
     { answers: [{ question: "Which vendors?", answer: "Payworth" }, { question: "How long?", answer: "30 min" }], by_line: true })),
   "a question asked in words, answered": (k) => k.asked([{ request_id: "r9", text: "Which room?", choices: ["North", "South"], open: false, answer: "South" }], null),
@@ -288,7 +281,7 @@ test("a settled card of every kind has no box that takes the focus, and holds wh
       && (["TEXTAREA", "INPUT"].includes(e.tagName) || e.hasAttribute("contenteditable") || e.getAttribute("role") === "textbox"));
   const invite = (more = {}) => reply({ ReviewId: 33, MessageId: 9, FromName: "Gail Moreno", FromEmail: "gail@northwind.example", DraftText: "",
     Deliver: JSON.stringify({ channel: "email", to: ["gail@northwind.example"], subject: "Accepted: Tasting", kind: "calendar", act: "accept", provider: "outlook", event_id: "ev-1" }), ...more });
-  const P_ = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes"], other: "Change something first" }] };
+  const P_ = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes"] }] };
   const KINDS = { invite: invite(), email: reply(), chat: reply({ ReviewId: 34, Kind: "draft", Channel: "whatsapp", Deliver: null }), questions: act(P_),
     skill: act({ action: "skill", slug: "weekly-post", title: "Weekly post", text: "Write the weekly post in two sentences." }, { ReviewId: 43 }) };
   const SETTLED = { sent: { Status: "approved", DecidedAt: "2026-12-09 09:05:00" }, dismissed: { Status: "rejected", DecidedAt: "2026-12-09 09:05:00" }, "set aside": "past" };

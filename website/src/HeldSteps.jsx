@@ -104,6 +104,11 @@ const useRun = (tid, run, at) => {
   const [offline, setOffline] = useState(false);
   const on = (!st || st.running) && !(at?.run === run && at.running === false);
   const current = at?.run === run && at.running === false ? at : st;
+  // Older servers only report the tail. Count observed silence from the first matching poll.
+  const [unchangedSince, setUnchangedSince] = useState(Date.now);
+  useEffect(() => setUnchangedSince(Date.now()), [run, current?.tail]);
+  const progress = current?.running && current.quiet_secs == null
+    ? { ...current, quiet_secs: Math.max(0, (read - unchangedSince) / 1000) } : current;
   useEffect(() => {
     if (!on) return undefined;
     let live = true, t = 0;
@@ -116,7 +121,7 @@ const useRun = (tid, run, at) => {
     return () => { live = false; clearTimeout(t); clearInterval(tick); };
   }, [tid, run, on]);
   const stop = async () => { const r = await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`); setSt(r.data); setRead(Date.now()); };
-  return { st: current, offline: on && offline, more: (now - read) / 1000, stop };
+  return { st: progress, offline: on && offline, more: (now - read) / 1000, stop };
 };
 // ...ITS OUTPUT A FEW LINES, THE SAME BOX FOR LIFE (the owner, 2026-12-09: "that card should never take up the whole screen.. all cards are the same
 // left side"): the last TAIL lines by default. Expanded output stays inside the card.

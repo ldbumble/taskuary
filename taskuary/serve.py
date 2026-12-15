@@ -182,7 +182,11 @@ def state(rid: str) -> dict:
     try: secs = max(0, int(((end or datetime.now()) - datetime.fromisoformat(m['since'])).total_seconds()))
     except (KeyError, TypeError, ValueError): secs = None
     phase = 'running' if running else 'stopped' if m.get('stopped') else 'gone' if rc is None and not end else 'finished' if rc == 0 else 'failed'
-    return {'run': m['run'], 'running': running, 'url': m.get('url') if running else '', 'tail': tail[-TAIL:], 'exit': rc,
+    quiet = None
+    if running and m.get('log'):
+        try: quiet = max(0, int(datetime.now().timestamp() - os.path.getmtime(m['log'])))
+        except OSError: pass
+    return {'run': m['run'], 'running': running, 'quiet_secs': quiet, 'url': m.get('url') if running else '', 'tail': tail[-TAIL:], 'exit': rc,
             'stopped': bool(m.get('stopped')), 'tid': m.get('tid'), 'since': m.get('since'), 'log': m.get('log'), 'command': m.get('command') or '',
             'cwd': m.get('cwd') or '', 'phase': phase, 'secs': secs, 'ended': end and end.isoformat(timespec='seconds'), 'progress': progress(tail)}
 def _ended_at(m: dict):

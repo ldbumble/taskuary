@@ -444,7 +444,7 @@ def view(store, r: dict, off=None) -> dict:
 # read "approved" over a "waiting for your input" pill - "not sure what it's doing??"): what it is now, read off its run (serve.state), rides
 # on the pressed card's view so the run's card is drawn whole at once - running with how far and how long, then how it ended. The pressed
 # card itself stays as he pressed it; the pill (taskstate) reads the same run.
-RUN_KEYS = ('run', 'phase', 'running', 'since', 'secs', 'ended', 'exit', 'stopped', 'url', 'tail', 'progress', 'command', 'log')
+RUN_KEYS = ('run', 'phase', 'running', 'since', 'secs', 'quiet_secs', 'ended', 'exit', 'stopped', 'url', 'tail', 'progress', 'command', 'log')
 def run_of(r: dict) -> dict | None:
     "The run his press on held step `r` started (serve.state, its tail cut for the card), else None."
     if (r or {}).get('Kind') != 'action' or r.get('Status') in ('pending', 'held'): return None

@@ -641,20 +641,23 @@ def test_no_sign_in_is_put_to_him_beside_a_card_that_waits(w):
 
 # ── 6. THE TURN'S END: needs him / done / working - and the chat shows only that ──────────────────────────────────────────────────────
 
-def test_a_turn_that_ends_over_a_post_it_was_handed_and_did_not_put_up_fails_it_on_its_card_with_try_again_lit(w):
-    """The owner, 2026-12-02: "Never leave user hanging..". His live task: the agent ended its turn over a post he had handed it for the
-    browser, not put up, its "attach the video, then press Post" a quiet line - the header read done and nothing was lit. A turn that ends
-    over a handed card not done fails that card where it stands, with why and Try again, and the task waits on him."""
+def test_a_turn_that_ends_over_a_post_it_was_handed_and_did_not_put_up_reads_not_confirmed_with_check_never_a_second_post(w):
+    """The owner, 2026-12-02: "Never leave user hanging.." - and 2026-12-15, OK'd in writing for this test: a post handed for the browser whose
+    turn ended before the site showed it reads not confirmed with Check, never a second Post ("that rule was not about words but about the
+    backend process that it should only run once"). His live task: the agent ended its turn over a post he had handed it, not put up - the
+    header read done and nothing was lit. Now the card says not confirmed where it stands, the task waits on him, and his Check hands its agent
+    the read of the site - once."""
     rid, _ = w.post('x', 'Invoices in one place - live Monday.')
     with w.wakes(): assert c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()['ok']
     w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'Opened X. Attach the video, then press Post.')
     ws.record(w.s, w.tid, 'run1', 'turn_end', text='Opened X.', source='api')
     r = w.s.get_review(rid)
-    assert r['Status'] == 'superseded' and r['ActError'] and proposals.retryable(w.s, r), r
+    assert cardqueue.post_state(r) == cardqueue.NOT_SEEN and not r.get('ActRetry') and not proposals.retryable(w.s, r), r
     assert w.waits_on() == 'you', 'never "done" over a card it was handed and did not finish'
     n = len(w.woken)
-    with w.wakes(): assert c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()['ok']
-    assert len(w.woken) == n + 1 and cardqueue.handed(w.s.get_review(rid)), 'his Try again hands it to the agent again'
+    with w.wakes(): assert c.post(f'/api/reviews/{rid}/check', headers=OWNER).json()['ok']
+    assert len(w.woken) == n + 1, 'his Check hands its agent the read of the site'
+    assert not c.post(f'/api/reviews/{rid}/check', headers=OWNER).json()['ok'], 'a second Check does nothing'
 
 
 def test_a_post_handed_to_a_run_that_never_started_fails_on_its_card_never_reads_handing_for_good(w):

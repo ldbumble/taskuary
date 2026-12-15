@@ -892,7 +892,11 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
                 changed.append(f"{f.name} made the MP4 {p.get('network') or 'its network'} takes: the card carries {p['image']} (in this task's files; {f.name} kept as it was)")
             except RuntimeError as e: ok, why = False, f"{video_why(p, f) or f.name + ' is no MP4'}, and it could not be made one ({e})"
         if ok and (why := picture_why(task_id, p)): ok = False
-        elif ok and p.get('image') and (seen := picture_print(task_id, p)): p = {**p, PINNED: seen}
+        elif ok and p.get('image'):
+            if seen := picture_print(task_id, p): p = {**p, PINNED: seen}
+            elif is_post(p):
+                ok, why = False, (f"Taskuary could not read {p['image']} for the preview. Close the file or export a readable "
+                                  "copy into this task's outputs folder, then propose the post again with that copy.")
     # ...and what the agent left unnamed on a card's choices comes from the connection's own defaults (Connections), so the card shows them
     if ok and p.get('action') == 'run_tool':
         from . import connectorcatalog as cat

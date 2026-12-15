@@ -1898,6 +1898,7 @@ def done(store, tid: int, rid: str) -> bool:
     is its Try again: the agent opens the page again and hands the step back."""
     from . import browserview, buttons, pagestep, workerstate as ws
     req = next((r for r in ws.open_requests(ws.events(store, tid)) if r['RequestId'] == rid), None)
+    checked = time.time()
     lost = bool(req) and gone(req['Sid'], rid, of=(store, tid))
     # ...HIS PRESS IS SAID BY ITS CARD (the owner's rules, part 4; 2026-11-27: "if you write something it's not the card, not below it"): the step's
     # card reads Done, and "You pressed I'm done on <site>" stood under it - the row names the card, as a card's own act does (proposals.execute)
@@ -1907,8 +1908,12 @@ def done(store, tid: int, rid: str) -> bool:
                          f"cannot tell whether it was. They pressed {buttons.label('try_again')}; the page was at {browserview.last_page(tid) or 'its address'}.")
         # ...ON THE TAB IT WAS HANDED OVER ON (the owner, 2026-11-15): he may have shown another tab meanwhile, and the agent's next command works
         # the tab shown - so the browser goes back to the step's own tab before the agent is told to look
-        if h.get('tab'): browserview.switch_tab(h['sid'], h['tab'])
-        return pressed_done(h.get('what'), shows=shows(h['sid']))
+        sid, tab = h['sid'], h.get('tab')
+        if tab and browserview.active_tab(sid) != tab and not browserview.switch_tab(sid, tab):
+            return pressed_done(h.get('what')) + ' Could not return to the original tab. Check the tab before continuing.'
+        # gone() just fetched the live targets. No second connection or page script on the press path.
+        page = next((p for p in browserview.seen_pages(sid, checked) if tab and p.get('id') == tab), {})
+        return pressed_done(h.get('what'), shows=shows(sid, page) if tab else shows(sid))
     h = _close(store, tid, rid, 'Try again' if lost else browserview.TURN_DONE, tell=say)
     # ...A PRESS ON A HAND-OVER ALREADY CLOSED IS STILL HIS PRESS (walk 5, 2026-11-19: "I'm done" left no line and nothing moved for a minute -
     # the watch had closed the hand-over a beat before): a line in his voice, and the agent told to look and go on - never a press into nothing
@@ -1926,12 +1931,13 @@ def done(store, tid: int, rid: str) -> bool:
     return True
 
 
-def shows(sid) -> str:
-    "What the page of session `sid` shows now - its title and address - for the agent told of his press; '' where it cannot be read."
+def shows(sid, page=None) -> str:
+    "Reuse the live target when the step already checked its tab. Sign-in steps can have no tab id."
     from . import signin
-    now = signin.looking(sid, lambda c: _look(c, ''), None) or {}
+    now = page if page is not None else signin.looking(sid, lambda c: _look(c, ''), None) or {}
     title = ' '.join(str(now.get('title') or '').split())[:160]
-    return f'"{title}" ({now.get("href")})' if title and now.get('href') else str(now.get('href') or '')
+    url = str(now.get('url') or now.get('href') or '')
+    return f'"{title}" ({url})' if title and url else url
 
 
 def pressed_done(step: str = '', site: str = '', shows: str = '') -> str:

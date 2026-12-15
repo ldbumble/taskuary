@@ -93,7 +93,9 @@ TOOLS = {
                              "the sentences of their mail that state a number (a seat count, a price, a total) with the message id and date, "
                              "and what Taskuary's record holds on them. `who`: a name, company or address. Read-only.",
                      _S({'who': _STR}, ('who',)), ('GET', '/api/agent/messages')),
-    'search_knowledge': ('read', "Search the owner's knowledge base - his documents in indexed folders and SharePoint libraries, not his mail "
+    'search_knowledge': ('read', "Search the owner's knowledge base - the documents indexed from his folders, SharePoint libraries and the "
+                                 "folders and pages of his connected Google Drive, OneDrive, Box, Notion and Obsidian, what he and agents "
+                                 "added to it (kb_add), and the Company Hub's entries - each hit naming its source; not his mail "
                                  "(search_messages). Read-only.",
                          _S({'query': _STR}, ('query',)), ('GET', '/api/knowledge/search')),
     'owner_memory': ('read', "Look up the owner's memory: what they said (their rules, their hours, who handles what - each with the subject "
@@ -1781,13 +1783,16 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(lookout.figures(store, str(a.get('who') or ''), reader=tid), fence_it=True)
     if name == 'search_knowledge':
         from . import knowledge
-        hits = knowledge.search(store, a.get('query', ''))
-        if hits: return _out(_j(hits), fence_it=True)
+        hits, gap = knowledge.search(store, a.get('query', ''), hub=True), knowledge.unread(store)
+        # ...A SOURCE WHOSE CONNECTION IS NOT CONNECTED WAS NOT SEARCHED, and says so with its Connect (the owner, 2026-12-13)
+        missed = gap and 'not searched, its connection not connected: ' + '; '.join(f"{g['label']} - Connect [{g['kind']}]({g['fix']})" for g in gap)
+        if hits: return answer(done=_out(_j(hits), fence_it=True), not_done=missed, next=missed and 'his Connect on that card reads it in at the next Reindex')
         # ...A MISS THERE IS NOT A MISS IN HIS MAIL (walk 36: a knowledge search came back empty and both posts went out generic, while a
         # colleague's mail held every fact): his saved mail is searched for the same words, by the road search_messages takes
         mail = [h for h in mailsearch.search(store, words=str(a.get('query') or ''), limit=5, tid=tid) if not h.get('missing')]
-        return _out('Nothing in the knowledge base matches that.' + (f' His saved mail does - the same words, as search_messages finds them:\n\n'
-                                                                    f'{mailsearch.says(mail, store)}' if mail else ''), fence_it=bool(mail))
+        return answer(done=mail and _out('His saved mail has the same words, as search_messages finds them:\n\n' + mailsearch.says(mail, store), fence_it=True),
+                      not_done='Nothing in the knowledge base matches that' + (f'; {missed}' if missed else ''),
+                      next='other words, or search_messages and the web' + (' - or his Connect on that card' if missed else ''))
     if name == 'owner_memory':
         from . import memory
         return _out(memory.lookup(store, str(a.get('about') or ''), target=f'task:{tid}'))

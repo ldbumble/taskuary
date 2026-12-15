@@ -12654,6 +12654,27 @@ def knowledge_search(q: str, limit: int = 8, connector_id: int | None = None):
     from . import knowledge
     return {'data': knowledge.search(store, q, max(1, min(50, limit)), connector_id)}
 
+@app.get('/api/knowledge/sources')
+def knowledge_sources(connector_id: int):
+    """The card's sources as they stand (a Connect beside one whose connection is not connected) and his document connections a source can
+    come from, with what each lists - what the card's picker draws."""
+    from . import knowledge
+    c = store.get_connector(connector_id)
+    if not c or c.get('Type') != 'knowledge': raise HTTPException(404, 'no such Knowledge base card')
+    return {'sources': knowledge.standing(store, c), 'offered': knowledge.offered(store)}
+
+class KbAddBody(BaseModel): connector_id: int | None = None; path: str; text: str | None = None; data: str | None = None
+
+@app.post('/api/knowledge/add')
+def knowledge_add(body: KbAddBody):
+    """A file or a note he puts into the knowledge base on its card - the road an agent's kb_add takes (knowledge.run_kb_add)."""
+    from . import knowledge
+    try: head, out = knowledge.run_kb_add({'store': store, **body.model_dump(exclude_none=True)})
+    except RuntimeError as e: return {'ok': False, 'error': str(e)}
+    r = json.loads(out)
+    store.audit('connector', r['connector_id'], 'kb_add', ACTOR, detail={'path': r['path']})
+    return {'ok': True, 'said': head, **r}
+
 # ── the semantic layer (semantic.py): business numbers proved against known ones ──
 class MetricBody(BaseModel):
     Name: str | None = None; Label: str | None = None; Grain: str | None = None

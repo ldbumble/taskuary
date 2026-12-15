@@ -926,6 +926,7 @@
     },
     {
       "type": "notion",
+      "lists": {"word": "page", "tool": "notion_read", "with": {"path": "/search", "body": {"filter": {"property": "object", "value": "page"}}}, "rows": "results", "name": "properties.title.title.0.plain_text"},
       "title": "Notion",
       "group": "Project management",
       "planned": false,

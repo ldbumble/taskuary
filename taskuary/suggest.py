@@ -302,8 +302,9 @@ def _rows(body):
 
 
 def _at(x, path):
-    "x's value at a dotted path, its keys in any case - None where it is not there."
+    "x's value at a dotted path, its keys in any case, a number the place in a list (Notion's title.0) - None where it is not there."
     for k in str(path or '').split('.') if path else ():
+        if isinstance(x, list) and k.isdigit(): x = x[int(k)] if int(k) < len(x) else None; continue
         if not isinstance(x, dict): return None
         x = x.get(k, next((v for kk, v in x.items() if str(kk).lower() == k.lower()), None))
     return x

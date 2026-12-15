@@ -290,8 +290,10 @@ def _posts(s: dict, bare: str) -> bool:
     return any(p == bare or re.fullmatch(p, bare) for p in s.get('post') or ())
 
 
-def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, body=None, store=None):
-    """One read. A body goes only to a path the row lists as a read (`post`) - every other call is a GET; nothing else is ever sent."""
+def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, body=None, store=None, raw: bool = False):
+    """One read. A body goes only to a path the row lists as a read (`post`) - every other call is a GET; nothing else is ever sent.
+    `raw`: a file's own bytes (the knowledge base indexing his Drive) - where the vendor hands the download to an address of its own
+    (Graph's and Box's /content answer 302), that one address is fetched with no key on it."""
     s = table()[t]; a = auth_of(s, cfg)
     base, h, q, f = request_parts(t, cfg, key, store)
     path = _path(_names(_path(path), f))
@@ -314,7 +316,10 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     if s.get('local_tls') and urlsplit(url).hostname in ('localhost', '127.0.0.1', '::1'): kw['verify'] = False
     r = (sent(s, requests.post, url, **({'data': body} if s.get('body_as') == 'form' else {'json': body}), **kw) if post
          else sent(s, requests.get, url, **kw))
+    if raw and r.status_code in (301, 302, 303, 307, 308) and str(r.headers.get('Location') or '').startswith('https://'):
+        r = sent(s, requests.get, r.headers['Location'], timeout=TIMEOUT * 4, allow_redirects=False)
     if r.status_code >= 300 or refused(s, r): raise answered(s, a, r)      # ...a vendor that says no with a 200 too
+    if raw: return r.content
     try: return r.json()
     except ValueError: return feed(r.text) if '<rss' in r.text[:500] or '<feed' in r.text[:500] else r.text
 

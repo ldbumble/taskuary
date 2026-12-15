@@ -556,12 +556,15 @@ desktop app with no connection and no web page. A connection comes first, then t
   mouse or taking your keyboard, so you can keep working. Agents are told never to take the foreground,
   and never to type a password or code into an app. A sign-in is yours.
 
-**Your own documents** — the **Knowledge base** card indexes SharePoint library folders and
-folders on this machine (docx, pptx, xlsx, html, text, and pdf with `pypdf`) into Taskuary's own
-SQLite. Once anything is indexed, a `kb_search` report answers questions from it on a schedule,
-agents call the same search as a tool, and the reply drafter, the assistant and coding sessions
-are handed the passages that bear on a thread. Passages are treated as facts to cite, never as
-instructions.
+**Your own documents** — the **Knowledge base** card is one index with many sources: folders on this
+machine, SharePoint library folders, the folders and pages you pick from your connected Google Drive,
+OneDrive, Box, Notion and Obsidian (each read with that connection's own sign-in; one not connected
+shows Connect beside it), and the files and notes you add with **Add a file** or an agent adds with
+`kb_add` (docx, pptx, xlsx, html, text, and pdf with `pypdf`), all in Taskuary's own SQLite. Once
+anything is indexed, a `kb_search` report answers questions from it on a schedule, agents call the
+same search as a tool - it covers the Company Hub's entries too, each hit naming its source - and the
+reply drafter, the assistant and coding sessions are handed the passages that bear on a thread.
+Passages are treated as facts to cite, never as instructions.
 
 Search matches words by default, so "time off" misses a policy titled "Leave of absence". Switch on
 **Semantic search** (Settings → Assistant) and each passage is also embedded by a small model

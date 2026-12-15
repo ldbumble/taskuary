@@ -157,8 +157,9 @@ only part of that review. See [What leaves your machine](index#what-leaves-your-
 Not by retraining a model — it learns the way a new hire does, by being given the material and
 corrected on the job:
 
-- **Your documents.** The Knowledge base indexes folders on the machine and SharePoint libraries
-  (manuals, SOPs, policies). Agents, the Assistant and reply drafts are handed the passages that
+- **Your documents.** The Knowledge base indexes folders on the machine, SharePoint libraries, the
+  folders and pages of your connected Google Drive, OneDrive, Box, Notion and Obsidian, and the files
+  you add to it (manuals, SOPs, policies). Agents, the Assistant and reply drafts are handed the passages that
   bear on the work. See [Connections](connections#data-and-report-sources).
 - **Your systems.** Connect what has an API; for what only has a web screen, the agent works it in
   the browser while you watch.

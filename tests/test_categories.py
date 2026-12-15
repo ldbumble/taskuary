@@ -3,8 +3,9 @@ split behind it - a colleague's FYI and a vendor's newsletter are both 'nothing 
 must not wear the same tag. WHO sent it is the triage verdict's `sender_class`, or before one
 the mail's own list / auto-submission headers - never the address or a footer word (2026-10-11)."""
 import email, unittest
+from types import SimpleNamespace
 
-from taskuary.categories import category_of, header_class, sender_class, team_domains_of
+from taskuary.categories import category_of, header_class, header_mark, sender_class, team_domains_of
 from taskuary.store import MemoryStore
 
 TEAM = {'northwind.example'}
@@ -110,3 +111,24 @@ class RouteHeadTests(unittest.TestCase):
             self.assertEqual(route_intent(reason), want, reason)
         self.assertEqual(route_why('triage: work for the coding agent in org/app - it breaks · new task'), 'it breaks · new task')
         self.assertEqual(category_of({'MsgStatus': 'filed', 'RouteReason': 'triage: nothing to do - a notice', 'Channel': 'email'}), 'info')
+
+
+class DefensiveInputTests(unittest.TestCase):
+    def test_handles_none_and_iterable_team_domains(self):
+        self.assertIsNone(header_mark(None))
+        self.assertIsNone(header_class(None))
+        self.assertEqual(sender_class(None, TEAM), 'person')
+        self.assertEqual(category_of(None, TEAM), 'filed')
+        self.assertEqual(team_domains_of(None), set())
+        self.assertEqual(team_domains_of({'owner_email': 'alex@northwind.example', 'team_domains': ['Vendor.example', ' northwind.org ']}),
+                         {'northwind.example', 'vendor.example', 'northwind.org'})
+
+    def test_ignores_non_callable_getters(self):
+        self.assertIsNone(header_mark(SimpleNamespace(get=True)))
+        self.assertEqual(team_domains_of(SimpleNamespace(get_setting=True)), set())
+
+    def test_ignores_non_string_domain_settings(self):
+        self.assertEqual(team_domains_of({'owner_email': 42, 'team_domains': ['Vendor.example', 42, None]}),
+                         {'vendor.example'})
+        self.assertEqual(team_domains_of({'owner_email': 'alex@northwind.example', 'team_domains': 42}),
+                         {'northwind.example'})

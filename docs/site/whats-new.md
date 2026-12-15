@@ -2,6 +2,23 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.14 - 2026-12-15
+
+- Show the running action, elapsed time and a stronger sweep on approval cards
+- fix(categories): guard None/non-dict inputs and accept iterable team_domains
+- Validate category headers and team domain settings
+- Record mailbox read receipts for filed FYIs through the displayed message
+- Check native Reddit receipts after browser handoff without offering a duplicate upload
+- Keep approval actions visible, acknowledge execution and return to running logs in chat
+- Keep model requests in the user turn and remove Codex delegation instructions
+- Compare assistant inbox workflows and model choices on equal terms
+- Keep command progress below follow-ups and release the waiting agent on owner input
+- Search accessible SQL Server catalogues before limiting suggestions and filter incidental title matches
+- Show elapsed silence separately from command completion on running cards
+- Hold out df80ab8dc until the owner rules: a post handed for the browser, its turn ended unposted, reads not confirmed with Check - the locked contract (2026-12-02) pins failed with Try again
+- Revert "Revert "Check native Reddit receipts after browser handoff without offering a duplicate upload""
+- No Node.js is a start that waits on Install, whatever copy of the connector is kept; Install installs Node when node.exe is missing
+
 ## 0.5.0.13 - 2026-12-15
 
 - fix(webguard): unwrap IPv4-mapped IPv6 addresses so CGNAT checks apply (#282)

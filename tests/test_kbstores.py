@@ -140,7 +140,8 @@ class HostedStoreTests(unittest.TestCase):
         for store, cfg in HOSTED.items():
             with self.subTest(store=store):
                 s, emb, fake = MemoryStore(), None, Hosted()
-                emb = embedding(s); c = card(s, store, self.dir, **cfg)
+                d = docs()                                                    # ...its own folder: one store's edits never another's start
+                emb = embedding(s); c = card(s, store, d, **cfg)
                 with mock.patch.object(kbembed, 'make', return_value=emb), mock.patch('requests.request', side_effect=fake), \
                         mock.patch.object(kbembed, 'semantic_hits', side_effect=AssertionError('the store answers, not the local scan')):
                     head, body = kb.run_kb_reindex({'store': s, 'connector_id': c['ConnectorId']})       # the kb_reindex report's road
@@ -148,16 +149,15 @@ class HostedStoreTests(unittest.TestCase):
                     self.assertEqual((r['indexed'], r['sent'], r['errors']), (2, 2, [])); self.assertIn('2 sent to its vector store', head)
                     self.assertEqual(len(fake.points), 2)
                     hits = kb.search(s, 'time off')                       # no shared word: found by meaning, in the store he picked
-                    self.assertEqual([(h['name'], h['source']) for h in hits], [('leave.md', f'folder:{self.dir}')])
+                    self.assertEqual([(h['name'], h['source']) for h in hits], [('leave.md', f'folder:{d}')])
                     self.assertIn('twelve weeks', hits[0]['snippet'])
                     self.assertEqual(kb.reindex(s, c['ConnectorId'])['sent'], 0)            # nothing changed: nothing sent again
                     lines = kbstores.test(s, c)                                   # the card's Test: the embedder, then what the store holds
                     self.assertEqual(len(lines), 2); self.assertIn('fake-1', lines[0]); self.assertIn(urlparse(cfg['store_url'] if '//' in cfg['store_url'] else '//' + cfg['store_url']).hostname, lines[1])
-                    (self.dir / 'parking.md').write_text('Parking permits are renewed yearly.', encoding='utf-8')
+                    (d / 'parking.md').write_text('Parking permits are renewed yearly.', encoding='utf-8')
                     r = kb.reindex(s, c['ConnectorId'])
-                    self.assertEqual((r['sent'], r['deleted']), (1, 1)); self.assertEqual(len(fake.points), 2)   # the changed file only
-                    (self.dir / 'parking.md').write_text('Parking permits come from the front desk.', encoding='utf-8')
-                    kb.reindex(s, c['ConnectorId'])
+                    # the changed file only - its old passage deleted there, or written over where SQLite gave the new passage its old id
+                    self.assertEqual(r['sent'], 1); self.assertLessEqual(r['deleted'], 1); self.assertEqual(len(fake.points), 2)
 
     def test_switching_the_embedder_re_embeds_and_resends(self):
         fake = Hosted(); emb = embedding(self.s); c = card(self.s, 'qdrant', self.dir, **HOSTED['qdrant'])

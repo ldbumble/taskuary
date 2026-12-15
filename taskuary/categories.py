@@ -71,7 +71,7 @@ def header_class(h) -> str | None:
 
 def header_mark(h) -> tuple | None:
     "(class, the header that said so) - header_class's answer with its evidence, which triage is told (header_words); None when none did."
-    if not h or not hasattr(h, 'get'): return None
+    if not callable(getattr(h, 'get', None)): return None
     g = lambda k: str(h.get(k) or '').strip()
     auto = g('Auto-Submitted').lower()
     for cls, k, hit in (('automated', 'Auto-Submitted', auto and not auto.startswith('no')), ('automated', 'X-Auto-Response-Suppress', None),
@@ -138,11 +138,21 @@ def category_of(r: dict, team_domains=()) -> str:
 
 
 def team_domains_of(settings) -> set:
-    """Your organisation: the owner's own domain plus Settings → team_domains (csv). `settings`: a store (its two keys read) or a dict of them."""
-    if settings is None: return set()
-    if hasattr(settings, 'get_setting'): settings = {k: settings.get_setting(k) for k in ('owner_email', 'team_domains')}
-    elif not isinstance(settings, dict): return set()
+    """The owner's domain plus team_domains, supplied as CSV or a list, tuple, set or frozenset of strings.
+
+    Settings can be a dict or a store with a get_setting method.
+    """
+    get_setting = getattr(settings, 'get_setting', None)
+    if callable(get_setting):
+        settings = {key: get_setting(key) for key in ('owner_email', 'team_domains')}
+    if not isinstance(settings, dict):
+        return set()
+    owner = settings.get('owner_email')
+    owner_domain = _domain(owner) if isinstance(owner, str) else ''
     raw = settings.get('team_domains')
-    extra = raw if isinstance(raw, (list, tuple, set, frozenset)) else str(raw or '').split(',')
-    out = {_domain(settings.get('owner_email'))} | {str(d).strip().lower() for d in extra if d}
+    if isinstance(raw, str):
+        raw = raw.split(',')
+    elif not isinstance(raw, (list, tuple, set, frozenset)):
+        raw = ()
+    out = {owner_domain} | {d.strip().lower() for d in raw if isinstance(d, str)}
     return {d for d in out if d}

@@ -11,6 +11,15 @@ def answering(payload, seen=None):
     return llm
 
 
+def test_workflow_builder_can_link_shared_skills_without_copying_private_instructions(monkeypatch):
+    from taskuary import skills
+    books = [{'slug': 'invoice-review', 'description': 'Check invoice totals.', 'body': 'private steps'},
+             {'slug': 'restricted', 'description': 'Restricted procedure', 'profile': 'other'},
+             {'slug': 'archived', 'description': 'Old procedure', 'enabled': False}]
+    monkeypatch.setattr(skills, 'list_all', lambda: books)
+    assert compose.workflow_catalog(MemoryStore())['skills'] == ['- invoice-review: Check invoice totals.']
+
+
 def test_ai_agent_workflow_names_no_worker():
     """A routine runs on the general agents' brain - no worker is offered the model or kept from what it names (2026-11-23)."""
     store = MemoryStore()

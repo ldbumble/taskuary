@@ -461,6 +461,20 @@ class SkillOnTheCard(unittest.TestCase):
         return self.call('propose', {'kind': 'routine', 'routine': 'Weekly user review', 'cron': '0 9 * * 1', 'skill': str(self.dir),
                                      'prompt': 'Run the user review skill and list what it finds.'})
 
+    def test_inline_skill_and_schedule_are_reviewed_together_before_saving(self):
+        from taskuary import skills, workflows
+        got = self.call('propose', {'kind': 'routine', 'routine': 'Weekly review', 'daily_at': '08:00',
+                                    'browser': True, 'skill_text': USERS, 'text': 'Review users.',
+                                    'done_when': 'An editable review card.'})
+        self.assertTrue(got.get('review'), got)
+        [row] = self.cards()
+        p = json.loads(row['DraftText'])
+        self.assertIsNone(skills.read('user-review'))
+        cfg, why = workflows.script_routine(self.s, p)
+        self.assertFalse(why)
+        self.assertEqual(cfg['skill'], p['adds_skill']['slug'])
+        self.assertEqual((cfg['daily_at'], cfg['browser'], cfg['done_when']), ('08:00', True, 'An editable review card.'))
+
     def test_a_routine_whose_skill_is_not_his_yet_is_one_card_holding_both_and_his_press_saves_both_as_shown(self):
         from taskuary import skills, skillshare, verdicts
         got = self.ask()

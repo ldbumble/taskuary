@@ -215,8 +215,7 @@ class ThePlaybooksAreMovedOnce(unittest.TestCase):
         self.assertEqual(skills.read('bill'), ONBOARD)
 
     def test_a_card_raised_for_one_before_is_greyed_where_it_stands_never_run(self):
-        """Skills learn from the work by themselves now (skill_learn.py): a skill card still waiting from before - under the old name too - is
-        set aside at startup, kept where it stood, and its task's old mark taken off; nothing is filed."""
+        """Legacy skill cards are retired at startup without writing a skill."""
         s = MemoryStore(); tid = s.create_task({'Title': 'Post the hardware store charge', 'Kind': 'general', 'Tags': proposals.HELD}, 't')
         rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'file a new PLAYBOOK',
                             'DraftText': json.dumps({'action': 'write_playbook', 'slug': 'card-bill', 'text': OLD_BILL})})
@@ -284,9 +283,7 @@ SESSION = 'matched the hardware store to vendor 87, expense account 6120, create
 
 
 class NoEndingDraftsOne(unittest.TestCase):
-    """The owner, 2026-11-26: a side model read every finished task and drafted a skill in its agent's place - a second voice, a
-    12,000-character call per task, and the thing that reopened a task he had closed. It is gone; the work keeps the skills, once a task is
-    over, on the memory's clock, with no card (skill_learn.py)."""
+    """Ending a task never generates a skill."""
     def setUp(self): _clean()
 
     def _task(self, s, tags=''):
@@ -548,21 +545,13 @@ if __name__ == '__main__':
 
 
 def test_a_skill_that_says_nothing_of_how_the_job_is_done_is_refused():
-    """The owner, 2026-11-11: "why would you create a blank playbook". A name and when it applies is no skill: one rule (skills.check), and the
-    road that writes skills from the work (skill_learn.learn) files nothing that fails it."""
-    import json
-    from taskuary import skill_learn, skills
-    from taskuary.store import MemoryStore
+    from taskuary import skills
     blank = '---\nname: month-end\ndescription: Close the month. Use when the month ends.\n---\n'
     full = blank + '1. Pull the ledger.\n2. Reconcile it.\n'
     for text in (blank, blank.replace('---\n', '---\nmetadata: {uses: quickbooks}\n', 1), '# Month-end close', ''):
         try: skills.check(text); raise AssertionError(f'passed: {text!r}')
         except ValueError as e: assert 'needs' in str(e)
     assert skills.check(full)['body'] and skills.check('# Month-end close\n\n1. Pull the ledger.\n2. Reconcile it.')['body']      # the steps written out under it
-    s = MemoryStore(); tid = s.create_task({'Title': 'Close October', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    s.add_comment(tid, 'claude', 'agent', 'Pulled the ledger and reconciled it.')
-    assert skill_learn.learn(s, tid, lambda *a, **k: json.dumps({'skill': 'month-end', 'text': blank})) is None
-    assert skills.read('month-end') is None
 
 
 # ── the skills a home starts with (skills.seed) ──────────────────────────────────────────────────────────────────────────────────────────

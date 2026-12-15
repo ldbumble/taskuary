@@ -17,7 +17,7 @@
   "routine": {
    "said": "a routine",
    "step": "Asked for your yes",
-   "guide": "`routine` its title (none: the one this task is a run of; a new title makes one), and what changes: `text` its instructions, or `script` (standard-library Python, rows on stdin, JSON rows out) with `reads`, or `flow` its steps; `skill` it uses, `browser`, `daily_at` | `cron` | `every_minutes`, `goal`, `done_when`, `rename`."
+   "guide": "`routine` its title (none: the one this task is a run of; a new title makes one), and what changes: `text` its instructions, or `script` (standard-library Python, rows on stdin, JSON rows out) with `reads`, or `flow` its steps; `skill` it uses, or `skill_text` a new SKILL.md saved with it, `browser`, `daily_at` | `cron` | `every_minutes`, `goal`, `done_when`, `rename`."
   },
   "git": {
    "said": "a git push, PR or merge",

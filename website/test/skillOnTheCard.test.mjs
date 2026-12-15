@@ -5,6 +5,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { proposalPresentation, reviewText } from "../src/reviewProposal.js";
 
+test("a scheduled routine shows its instructions once and its completion evidence separately", () => {
+  const p = { action: "save_routine", title: "Weekly review", prompt: "Inspect the directory.", done_when: "An editable review card." };
+  assert.equal(reviewText(card(p)), p.prompt);
+  assert.equal(proposalPresentation(card(p)).destination, p.done_when);
+  assert.equal(proposalPresentation(card({ ...p, done_when: p.prompt })).destination, "");
+});
+
 const SKILL = { slug: "user-review", title: "User review", description: "Review the directory's user accounts.", text: "---\nname: user-review\n---\nList them.\n",
   files: [{ name: "notes.md", size: 20 }], ignored: [], shown: "abc", src: [{ name: "notes.md", data: "bGVhdmVycw==" }] };
 const card = (p) => ({ Kind: "action", ReviewId: 1, Status: "pending", DraftText: JSON.stringify(p) });

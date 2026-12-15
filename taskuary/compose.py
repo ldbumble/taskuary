@@ -136,7 +136,7 @@ def with_watch(cfg: dict, watch) -> dict:
 
 def workflow_catalog(store) -> dict:
     """Trusted choices an AI workflow builder may use; credentials never enter its prompt."""
-    from . import zoho
+    from . import skills, zoho
     from .connectorcatalog import connected
     zoho_cards = []
     for row in store.list_connectors():
@@ -148,6 +148,7 @@ def workflow_catalog(store) -> dict:
             except Exception as e: item['error'] = str(e)[:300]
         zoho_cards.append(item)
     return {'zoho_monthly_invoices': zoho_cards,
+            'skills': [skills.line(b) for b in skills.offered(store, profile='')],
             # what a workflow may work IN: the signed-in connections (connectorcatalog.connected), by id and name - never their settings
             'connections': [{'id': c['ConnectorId'], 'name': c.get('Name') or c.get('Type'), 'type': c.get('Type')}
                             for c in connected(store, failing=True)],

@@ -1306,9 +1306,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said, err = tool(self.tid, 'propose', kind='skill', text='x')
         self.assertTrue(err); self.assertIn('is not one of', said)
 
-    def test_a_skill_is_no_card_the_work_keeps_it(self):
-        """Skills learn from the work by themselves (skill_learn.py, the owner 2026-12-03): no agent raises one for his press - a call for one is
-        answered with the kinds there are, and nothing waits on him."""
+    def test_a_standalone_skill_is_not_a_proposal_kind(self):
         said, err = tool(self.tid, 'propose', kind='skill', name='renewal-uplift', text='---\nname: renewal-uplift\ndescription: Renewals.\n---\nCompare.')
         self.assertTrue(err); self.assertNotIn('skill', agenttools.KINDS); self.assertEqual(self.cards(), [])
 

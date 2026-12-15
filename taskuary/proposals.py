@@ -1012,9 +1012,9 @@ _ISSUE = re.compile(r'github\.com/([^/]+/[^/]+)/issues/(\d+)')
 _PULL = re.compile(r'github\.com/([^/]+/[^/]+)/pull/(\d+)')
 
 
-# ── A SKILL IS NO CARD ANY MORE (the owner, 2026-12-03: "do it without asking user"): skills learn from the work by themselves
-# (skill_learn.py). A card an agent offered for one before that, still waiting, is greyed where it stands (retire_skill_cards) - never run.
+# Retire old skill cards without applying their contents. Keep the old note readable.
 SKILL, HELD = 'save_skill', 'held:playbook'
+RETIRED_SKILL = 'This legacy skill card is no longer supported.'
 SKILLS_LEARN = 'skills learn from the work now - this card is not needed'
 
 
@@ -1026,7 +1026,7 @@ def retire_skill_cards(store) -> int:
     for r in store._rows("SELECT ReviewId, TaskId FROM review WHERE Kind='action' AND Status IN ('pending','held') AND (DraftText LIKE '%save_skill%' "
                          "OR DraftText LIKE '%write_playbook%' OR DraftText LIKE '%amend_playbook%')"):
         if _action(store.get_review(r['ReviewId']) or {}) not in (SKILL, 'write_playbook', 'amend_playbook'): continue
-        n += settle(store, r['ReviewId'], 'superseded', None, 'taskuary', note=SKILLS_LEARN)
+        n += settle(store, r['ReviewId'], 'superseded', None, 'taskuary', note=RETIRED_SKILL)
     for t in store._rows("SELECT TaskId, Tags FROM task WHERE Tags LIKE ?", (f'%{HELD}%',)):
         store.update_task(t['TaskId'], {'Tags': ','.join(x for x in str(t['Tags']).split(',') if x.strip() and x != HELD)}, 'taskuary')
     return n
@@ -1052,7 +1052,7 @@ RUN_REPLACED = "replaced by the routine's next run"          # workflows.land: a
 
 def passed(rv: dict | None) -> bool:
     "Whether review `rv` is a card the conversation moved past (move_on) - not pressable, and its press route says so (passed_why)."
-    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, RUN_REPLACED, SKILLS_LEARN)
+    return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') in (SET_ASIDE, NOT_NEEDED, RUN_REPLACED, SKILLS_LEARN, RETIRED_SKILL)
 
 
 def greyed_by_input(rv: dict | None) -> bool:

@@ -184,7 +184,7 @@ TOOLS = {
     'add_skill': ('own', "Add a skill to the owner's skills in Taskuary, or change one he has: saved at once and shown in his chat; the SKILL.md "
                          "it replaces is kept, and its path answered, to put back. `file`: a SKILL.md, a skill's folder or a .zip you may read; "
                          "or `text`: the SKILL.md whole. `skill`: the name of his skill it changes - none adds a new one. A routine that uses "
-                         "it can carry it instead (propose kind routine, `skill` its path): its one card saves both.",
+                         "it can carry it instead (propose kind routine, `skill` its path or `skill_text` the SKILL.md): its one card saves both.",
                   _S({'file': _STR, 'text': _STR, 'skill': {**_STR, 'description': 'his skill this changes; none: a new one'}}),
                   ('POST', '/api/agent/propose')),
     # ...and his routines, read as they are saved (the owner, 2026-11-26): what one does, when, with what - and the skill it uses, by name
@@ -329,7 +329,10 @@ TOOLS = {
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
                                  'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
                     'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
-                    'title': _STR, 'skill': _STR, 'routine': _STR,
+                    'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
+                    'routine': {**_STR, 'description': 'routine: its title'},
+                    'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name and description frontmatter), saved with the routine at his press'},
+                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer'}, 'browser': {'type': 'boolean'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
                     'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
@@ -2138,10 +2141,15 @@ def git_act(store, tid: int, a: dict) -> dict:
 ROUTINE = ('prompt', 'script', 'reads', 'flow', 'skill', 'browser', 'daily_at', 'cron', 'every_minutes', 'goal', 'done_when', 'rename', 'why')
 def routine_act(store, a: dict, tid=None) -> dict:
     from . import skills, workflows
+    from .proposals import ADDS
     name, keep = str(a.get('routine') or '').strip(), {x: a[x] for x in ROUTINE if a.get(x) not in (None, '')}
     # ...ITS SKILL, WHERE IT IS NOT YET HIS, RIDES ON ITS CARD (proposals.ADDS): `skill` the path of a SKILL.md, a skill's folder or a .zip
-    if (uses := str(keep.get('skill') or '').strip()) and skills.read(uses.lstrip('/')) is None and tid is not None and skill_at(store, tid, uses):
-        from .proposals import ADDS
+    if body := str(a.get('skill_text') or '').strip():
+        if keep.get('skill'):
+            raise ValueError('Give skill to link an existing skill or skill_text to create one. Choose one.')
+        keep[ADDS] = skill_pack(store, tid, text=body)
+        keep['skill'] = keep[ADDS]['slug']
+    elif (uses := str(keep.get('skill') or '').strip()) and skills.read(uses.lstrip('/')) is None and tid is not None and skill_at(store, tid, uses):
         # ...ONE OF HIS BY ITS OWN NAME IS THAT SKILL CHANGED (a routine re-raised with its skill rewritten saved a '-2' copy its routine then named,
         # and his own stood unchanged): the card shows his beside what it becomes, as add_skill's `skill` does
         pk = skill_pack(store, tid, uses)

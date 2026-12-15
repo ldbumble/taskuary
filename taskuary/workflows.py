@@ -350,7 +350,8 @@ def script_routine(store, p: dict) -> tuple:
         if uses and not has_skill(uses, p): return {}, NO_SKILL.format(uses)
         cfg = {'type': 'agent', **({'access': 'write'} if kind == 'routine' else {}), 'title': title, 'prompt': str(p['prompt']).strip(),
                **outcome, **({'based_on': based} if based else {}),
-               **({'skill': skills.key(uses)} if uses else {}), **{k: p[k] for k in CLOCK if p.get(k)}}
+               **({'skill': skills.key(uses)} if uses else {}), **({'browser': p['browser']} if isinstance(p.get('browser'), bool) else {}),
+               **{k: p[k] for k in CLOCK if p.get(k)}}
         if why := schedule_error(cfg): return {}, why
         if any(x.get('Channel') == 'report' and str(x.get('Address') or '').casefold() == title.casefold() for x in store.list_sources(active_only=False)):
             return {}, f'a routine or report named {title!r} already exists - give this one its own name, or change that one (propose kind routine with that title)'

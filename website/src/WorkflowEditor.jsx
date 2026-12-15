@@ -8,6 +8,7 @@ import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, MenuItem, Sel
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import api from "./api";
+import { SkillDetail } from "./SkillShelf.jsx";
 import { label as btnLabel } from "./buttons.js";
 import { BORDER, DIM, FAINT, INK, card } from "./theme.jsx";
 import { removeNow } from "./Removed.jsx";
@@ -104,6 +105,7 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
   const [msg, setMsg] = useState(null);
   // his skills, for "Uses skill" - the one library (GET /api/skills); none read yet is no list, and the box still takes a name
   const [skillList, setSkillList] = useState([]);
+  const [openSkill, setOpenSkill] = useState("");
   useEffect(() => { let on = true; api.get("/api/skills").then(({ data }) => { if (on) setSkillList(data?.data || []); }).catch(() => {}); return () => { on = false; }; }, []);
   // REMOVE IS AT ONCE (the owner, 2026-10-21): the Workflows list says "Removed <it> - Undo", and Recently deleted keeps it 30 days
   const remove = async () => {
@@ -288,6 +290,14 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
                 <Typography variant="caption" sx={{ color: FAINT, display: "block" }} noWrap>{b?.description}</Typography>
               </Box>); }}
             renderInput={(p) => <TextField {...p} placeholder="none" />} sx={{ width: 380, maxWidth: "100%", bgcolor: "var(--tq-panel, #fff)" }} />
+          {skillList.some((s) => s.slug === cfg.skill) && <>
+            <Button size="small" aria-expanded={openSkill === cfg.skill}
+              onClick={() => setOpenSkill(openSkill === cfg.skill ? "" : cfg.skill)}>
+              {openSkill === cfg.skill ? "Hide skill" : `View and edit ${cfg.skill}`}
+            </Button>
+            {openSkill === cfg.skill && <SkillDetail key={cfg.skill} slug={cfg.skill}
+              onGone={() => { setOpenSkill(""); setSkillList((list) => list.filter((s) => s.slug !== cfg.skill)); }} />}
+          </>}
         </Field>
         {brain && <Field label="Model" hint="the general agents' own unless this job is hard enough to need a stronger model or more thought">
           <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>

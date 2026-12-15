@@ -279,7 +279,7 @@ def build(store, w: dict) -> dict:
     for r in w.get('routines') or []:
         from taskuary import skills, workflows
         if r.get('skill_text'): skills.write(r['skill'], r['skill_text'])
-        cfg = {'type': 'agent', 'access': 'write', 'title': r['title'], 'prompt': r['prompt'], **{k: r[k] for k in ('goal', 'skill', 'daily_at', 'replace_runs') if k in r}}
+        cfg = {'type': 'agent', 'access': 'write', 'title': r['title'], 'prompt': r['prompt'], **{k: r[k] for k in ('goal', 'skill', 'daily_at', 'replace_runs', 'done_when', 'ask_first', 'browser') if k in r}}
         out['routines'][r['title']] = workflows.save(store, {'Channel': 'report', 'Address': r['title'], 'Owner': 'owner', 'Active': 1, 'ConfigJson': json.dumps(cfg)}, 'owner')
 
     # ── a report's run on the rail (Send to agent starts from it)

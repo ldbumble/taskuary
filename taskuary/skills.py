@@ -18,9 +18,7 @@ Three readers, none of which re-reads the mail to second-guess triage:
   skill:<name>; the tag routes it, like repo: does.
 - every agent's context carries brief() - the same names and descriptions - and it reads one whole through its `skills` tool (lookup).
   A stranger's task carries none, as it carries nothing else of the owner's.
-- the work keeps them (skill_learn.py): a task over is read once on the memory's clock, and the skill it used is rewritten from his
-  corrections, or a new one filed for a kind of work that will come again - Taskuary's own store, no card; a quiet line at the foot of that
-  task's chat says so, with the change and Undo.
+- Memory never edits skills. A saved routine reads its linked skill at run time.
 """
 import json, os, re, shutil, time
 from pathlib import Path

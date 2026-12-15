@@ -296,12 +296,7 @@ def reflect(store, llm=None) -> bool:
 
 def reflect_if_due(store) -> bool:
     """Startup and the clock: reflect when REFLECT_AT corrections queued, once a day when one did, or once a day when EPISODE_AT episodes
-    of his own work came in. Never on silence, never on a day a reflection failed. Each task closed since the last look is read for his
-    skills first, on this same clock (skill_learn.run: one quiet pass, no card)."""
-    try:
-        from . import skill_learn
-        skill_learn.run(store)
-    except Exception as e: logger.warning(f'skill learning skipped: {e}')
+    of his own work came in. Never on silence, never on a day a reflection failed. Memory never edits skills."""
     try: n = int(store.get_setting('learn_pending') or 0)
     except ValueError: n = 0
     if _failed_today(store): return False

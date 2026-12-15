@@ -258,12 +258,12 @@ def opened(store, tid, p: dict) -> bool:
     return all(not any(_in(f, r) for r in nev) and any(_in(f, r) for r in ok) for f in map(os.path.normcase, map(str, p['reads'])))
 
 
-def granted(store, tid) -> list:
+def granted(store, tid, write=False) -> list:
     "The folders he let agents into: for good (sandboxsetup.folders) - and a task's own, as his presses before a yes was kept for good were."
     if store is None: return []
     from .sandboxsetup import folders
-    kept = [_n(f) for f in folders(store)]
-    if not str(tid or '').isdigit(): return kept
+    kept = [_n(f) for f, mode in folders(store).items() if mode == 'write' or (not write and mode == 'read')]
+    if write or not str(tid or '').isdigit(): return kept
     return kept + [r['Pattern'][len(GRANT):] for r in store.perm_rules(int(tid)) if str(r.get('Pattern') or '').startswith(GRANT) and r.get('Answer') == 'allow']
 
 
@@ -287,14 +287,14 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     from . import floor
     mine, nev, sids = own(store, tid, cwd, wrote=not replaces), _never(), () if write else _sids(store, tid)
     made = FILES.get(int(tid), set()) if replaces and str(tid or '').isdigit() else set()
-    ok = granted(store, tid) + ([_n(tempfile.gettempdir())] if write else _open())
+    ok = granted(store, tid, write) + ([_n(tempfile.gettempdir())] if write else _open())
     verb = 'write' if write else 'read'
     held, blind, out, whole, ran = {}, False, [], set(), set()
     for raw in paths or []:
         if raw is None: blind = True; continue
         # ...WHAT A LATER SESSION RUNS IS NEVER JUST WORK (red team #2, T2): a git hook, git's config, a CLI's settings or hooks - the floor's
         # one list (floor._is_conf), on every road - waits for his press even in the agent's own checkout; his yes lets that one file be written
-        if write and floor._is_conf(c := floor._norm(raw)) and not any(_in(_n(raw), _n(g)) for g in granted(store, tid)):
+        if write and floor._is_conf(c := floor._norm(raw)) and _n(raw) not in granted(store, tid, write=True):
             out.append(settings(f'write {os.path.basename(c)}', _n(raw))); continue
         p, pat = _n(_cut(raw)), _n(raw)
         # ...a never-place is never the work's: only a work folder INSIDE it (the task's scratch, outputs, mail in Taskuary's home) lets a
@@ -383,7 +383,8 @@ def refused(store, tid, sid, out, write: bool = False, waits: bool = False, cmd:
     p = resolved(p)
     folder, name = (p, '') if os.path.isdir(p) else (os.path.dirname(p), os.path.basename(p))
     if (why := sandboxsetup.walled_off(folder)): return shellgate._deny(why)
-    kept = next((w for f, w in sandboxsetup.folders(store).items() if _in(_n(folder), _n(f))), '')
+    modes = {w for f, w in sandboxsetup.folders(store).items() if _in(_n(folder), _n(f))}
+    kept = 'write' if 'write' in modes else 'read' if 'read' in modes else ''
     if kept == 'write' or kept and not write: sandboxsetup._open(folder, kept == 'write'); return {}
     return shellgate.check(store, int(tid), sid, '', reads=[ask(folder, [name] if name else [], write, 'outside_wall')], waits=waits)
 
@@ -512,6 +513,29 @@ _REDIRECT = re.compile(r'^\d?>>?&?$|^&>$')
 _WRITERS = {'tee', 'out-file', 'set-content', 'add-content', 'new-item', 'ni', 'sc', 'ac', 'touch', 'mkdir', 'md', 'truncate', 'clear-content', 'clc'}
 _WHOLE = {'tee', 'tee-object', 'out-file', 'set-content', 'sc', 'truncate', 'clear-content', 'clc'}      # ...the ones that write a file whole
 _COPIES = {'cp', 'mv', 'copy', 'move', 'copy-item', 'move-item', 'cpi', 'mi', 'xcopy', 'robocopy', 'rsync', 'install', 'ln'}
+def _content_target(w):
+    """Parse simple PowerShell content writes. Backtick-n in the value is text, not a computed filename.
+    Leave redirection, expressions and unrecognised parameter sets to the full parser."""
+    args, named, pos = iter(w[1:]), {}, []
+    for token in args:
+        if not token.startswith('-'):
+            pos.append(token)
+            continue
+        key = token.lower()
+        if key in ('-force', '-nonewline'): continue
+        if key not in ('-path', '-literalpath', '-value', '-encoding') or key in named: return None
+        val = next(args, '')
+        if not val or val.startswith('-'): return None
+        if key == '-encoding' and not val.isalnum(): return None
+        named[key] = val
+    if '-path' in named and '-literalpath' in named: return None
+    path = named.get('-path') or named.get('-literalpath') or (pos.pop(0) if pos else '')
+    value = named.get('-value') or (pos.pop(0) if pos else '')
+    if not path or not value or pos or re.search(r'[<>|$(),\x60%]', path): return None
+    if re.search(r'[$<>|]|\x60(?![nrt])', value): return None
+    return path
+
+
 def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, writes: list = None, unread: list = None) -> list:
     """Every path a shell line names as an argument, through `cd`, `bash -c "..."` and `--opt=value` - None for one built from a variable
     it cannot read. The program itself, options, URLs and switches (`/s`) are not paths. `made` gets the files the line writes rather than
@@ -546,6 +570,9 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
         while w and (re.match(r'^[A-Za-z_]\w*=', w[0]) or w[0].lower() in ('&', 'sudo', 'time', 'nohup', 'command', 'exec', 'call', 'then', 'do', 'if', 'else')): w = w[1:]
         if not w: continue
         tool = sp.name(w[0])
+        if tool in ('add-content', 'set-content', 'ac', 'sc') and (dest_path := _content_target(w)):
+            # Keep the actual destination, including ordinary relative names and links.
+            w = [w[0], at(dest_path, here) or dest_path]
         # ...a line handed to another shell, or to the shell to run again (`eval "cat <path>"`, PowerShell's iex), is that line (shellparse.inner)
         if tool in sp.SHELLS or tool in ('eval', 'iex', 'invoke-expression'):
             for l, _ in sp.inner(w): out += command_paths(l, here, env, made, writes, unread)

@@ -1027,3 +1027,9 @@ def test_a_bulk_card_dismissed_while_its_run_is_at_work_does_nothing():
     mark(s, out['batch'], cardrow.RUNNING)
     bulkcard.dismiss(s, out['batch'])
     assert [r['Status'] for r in bulkcard.rows(s, out['batch'])] == ['pending'] * 3, 'Stop is the press while it runs; Dismiss is not drawn'
+
+
+def test_bulk_blind_copy_must_match_snapshot():
+    row = {'Kind': 'draft', 'Deliver': json.dumps({'bcc': ['copy@cedar.example']}), 'DraftText': 'hello'}
+    assert bulkcard.unlike_drawn(None, row, {'card': {'bcc': None}, 'text': 'hello'})
+    assert not bulkcard.unlike_drawn(None, row, {'card': {'bcc': ['copy@cedar.example']}, 'text': 'hello'})

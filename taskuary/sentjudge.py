@@ -27,7 +27,7 @@ LATER = 3                  # later messages of the owner's on the thread shown b
 SYSTEM = shipped.prompt('sentjudge')
 WANT = {'type': 'object', 'required': ['verdicts'], 'properties': {'verdicts': {'type': 'array', 'items': {
     'type': 'object', 'required': ['id', 'asks_them', 'promise'],
-    'properties': {'id': {'type': 'string'}, 'asks_them': {'type': 'boolean'}, 'promise': {'type': 'boolean'}, 'what': {'type': 'string'},
+    'properties': {'id': {'type': 'string'}, 'asks_them': {'type': 'boolean'}, 'promise': {'type': 'boolean'}, 'what': {'type': 'string', 'description': 'One short verb phrase naming the commitment, without commentary.', 'maxLength': 120},
                    'due': {'type': ['string', 'null']}, 'delivered': {'type': 'boolean'}, 'delivers': {'type': 'array', 'items': {'type': 'string'}},
                    'task': {'type': ['integer', 'null']}}}}}}
 _LOCK = threading.Lock()   # one judging pass at a time: the Advisor and the digest firing together would pay twice
@@ -91,6 +91,13 @@ def kept_done(store, mid: int):
     if (c := checkback.of_task(t)) and c['what'] == owed.check_what(store.promisee(m), v.get('What'), v.get('Due'))[:checkback.WHAT_CHARS]: checkback.cancel(store, t['TaskId'], 'promise')
 
 
+def _commitment(v):
+    # Keep the obligation even when a provider ignores the schema. Never put an
+    # overlong explanation or a truncated fragment on the owner's reminder.
+    phrase = ' '.join(str(v.get('what') or '').split())
+    return phrase if len(phrase) <= 120 else 'follow up on the sent message'
+
+
 def _ask(llm, items: list) -> list:
     from .llm import ask_json
     a = ask_json(llm, SYSTEM, f"TODAY: {datetime.now().strftime('%a %d %b %Y')}\n\n" + '\n\n'.join(items), want=WANT, need=('verdicts',))
@@ -126,7 +133,7 @@ def judge(store, llm=None, days: int = DAYS) -> int:
             m, opened, later, shown = hit
             promise = v.get('promise') is True
             done = later[-1]['MessageId'] if promise and v.get('delivered') is True and later else None
-            what = ' '.join(str(v.get('what') or '').split())[:160] if promise else ''
+            what = _commitment(v) if promise else ''
             # PART OF WORK ALREADY OPEN (2026-10-26): a mail the owner sent from their mail app about a task they had made by hand -
             # "the numbers are in the shared folder, done Sunday" - became a promise task of its own, the thread became that task's,
             # and the other side's question about the work joined it there and not the work's task (the owner: "can email add itself
@@ -162,7 +169,7 @@ def judge_text(store, body: str, subject: str = '', to: str = '', llm=None, owed
     if not v: return None
     shown = {f"o{r['OwedId']}": r['OwedId'] for r in owed}
     return {'asks_them': v.get('asks_them') is True, 'promise': v.get('promise') is True,
-            'what': ' '.join(str(v.get('what') or '').split())[:160], 'due': _date(v.get('due')),
+            'what': _commitment(v), 'due': _date(v.get('due')),
             'delivers': [shown[str(x)] for x in v.get('delivers') or [] if str(x) in shown]}    # ...only a promise it was shown
 
 

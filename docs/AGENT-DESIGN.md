@@ -4,6 +4,8 @@ Written 2026-11-29 from the owner's rulings. This is the framework for anyone, h
 The rules it rests on are in [CLAUDE.md](../CLAUDE.md): the owner's rules 1-6 and the locked basic interactions. Where this
 document and the locked interactions ever differ, the locked interactions win, and this document is fixed.
 
+See the [agent security backlog](agent-security-backlog.md) for the OWASP review and checks to add before expanding unattended work.
+
 ## 1. What the app is for
 
 **AI agents that do the owner's work. He approves what leaves.**

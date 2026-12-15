@@ -1252,13 +1252,14 @@ def working_tids(store, live_state=_LIVE_UNSET, now: datetime = None) -> set:
 
 
 def build(store, now: datetime = None, keep_surfaced: bool = False, live_state=_LIVE_UNSET,
-          full_history: bool = False, keys=None) -> dict:
-    """The rail, from the one builder there is (processing_unread.build). `keys`: a lookup - it cards only what answers to them."""
+          full_history: bool = False, keys=None, rail: bool = False) -> dict:
+    """The rail, from the one builder there is (processing_unread.build). `keys`: a lookup - it cards only what answers to them; `rail`: those
+    keys are the rail's own rows made again (_patched), read as a rail is."""
     from .processing_unread import build as shared_build
     from .readonce import once
     # ...the facts every row asks the same (the owner's addresses, the accounts' tags, the mailboxes) read once for the whole rail
     with once(): return shared_build(store, now=now or datetime.now(), include_read=keep_surfaced, live_state=None if live_state is _LIVE_UNSET else live_state,
-                                     full_history=full_history, keys=keys)
+                                     full_history=full_history, keys=keys, rail=rail)
 
 
 def _chat_only(store, low, high) -> bool:
@@ -1343,7 +1344,7 @@ def _patched(store, top, workers) -> dict | None:
     stale = [i for i in full if i.get('tid') in tids or i['key'] in reads and (reads[i['key']] is None or reads[i['key']] & tids)]
     if any(map(folds, stale)): return None
     names = {k for i in stale for k in (i['key'], *(i.get('aliases') or ()))} | {f'task:{t}' for t in tids}
-    got = build(store, keep_surfaced=True, keys=sorted(names))
+    got = build(store, keep_surfaced=True, keys=sorted(names), rail=True)
     new = {i['key']: i for i in got['items'] if i.get('kind') == 'meeting' or names & {i['key'], *(i.get('aliases') or ())}}
     if any(map(folds, new.values())): return None
     gone = {i['key'] for i in stale} | {i['key'] for i in full if i.get('kind') == 'meeting'}
@@ -1989,7 +1990,8 @@ def _task_ideas(store, tid: int) -> list:
         try: a = json.loads(i.get('ActionJson') or '{}')
         except ValueError: return False
         return a.get('tid') == tid or (a.get('mid') is not None and a['mid'] in mids)
-    return [i['IdeaId'] for i in store.list_ideas() if i.get('Status') in ('open', 'snoozed') and about(i)]
+    # ...only the ideas still open are read (list_ideas by status): every Mark done read every idea ever raised, its whole row, to find none
+    return [i['IdeaId'] for st in ('open', 'snoozed') for i in store.list_ideas(st) if about(i)]
 
 
 def _idea_done(store, key: str, by: str):

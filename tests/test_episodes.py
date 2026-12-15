@@ -124,3 +124,29 @@ def test_a_draft_somebody_else_put_down_is_no_verdict_of_the_owners_and_a_close_
     said = learning.gather(s, _since())
     assert 'the agent said no reply is owed' not in said and concierge.CLOSED_TASK not in said
     assert "owner's note: facilities answers these" in said and 'gail@northwind.example' in said
+
+
+def test_a_close_with_nothing_sent_is_read_by_the_reflection_as_a_not_for_me_is():
+    """THE OWNER, 2026-12-13: Mark done with no reply and no card pressed says "mail like this needs no reply from me" exactly as Not for me
+    does - two such closes are what a learned line rests on. A notice owes nobody an answer, so the episodes never carried its close; the
+    gather's owner corrections now do. A close after his reply went, or after his press on a card, is no such word."""
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    s = MemoryStore(); f = Factory(s)
+    def closed(title, who, sent=False, pressed=False):
+        tid = f.task(title=title, kind='general')
+        mid = f.message(task_id=tid, subject=title, body='Your weekly usage summary is ready.', from_name='Notices', from_email=who,
+                        conversation_id=f'email:{title}', sent_at=C._stamp(datetime.now() - timedelta(hours=3)))
+        if sent: s.add_message({'TaskId': tid, 'ExternalId': f'out-{tid}', 'ConversationId': f'email:{title}', 'Channel': 'email', 'Direction': 'out',
+                                'FromName': 'You', 'FromEmail': 'alex@northwind.example', 'Subject': f'Re: {title}', 'BodyText': 'Thanks.',
+                                'SentAt': C._stamp(datetime.now() - timedelta(hours=1)), 'Status': 'context'})
+        if pressed: s.decide_review(s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email',
+                                                  'DraftText': 'Thanks, noted. Alex'}), 'approved', None, 'owner', '')
+        s.update_task(tid, {'Status': 'done'}, 'owner')
+        return tid
+    a, b = closed('Usage summary, week 48', 'notices@vendor.example'), closed('Usage summary, week 49', 'notices@vendor.example')
+    replied, approved = closed('Seat count', 'omar@northwind.example', sent=True), closed('Badge request', 'gail@northwind.example', pressed=True)
+    said = learning.gather(s, _since())
+    assert f'closed_nothing_sent task{a} "Usage summary, week 48" from notices@vendor.example' in said and f'closed_nothing_sent task{b}' in said
+    assert f'task{replied}' not in said and f'task{approved}' not in said, 'something went: not a close with nothing sent'
+    assert learning.resolves(s, f'task{a}') and episodes.is_act(f'task{a}'), 'a learned line may cite it'

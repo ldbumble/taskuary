@@ -1094,8 +1094,7 @@ def _wrap_session(store, tid, task, close, actor, sid, final_message, no_reply, 
         raise ValueError(f'the result could not be saved ({str(e)[:160]}) - the session was left open; try again')
     # NO BOX IS TICKED FROM PROSE (2026-10-11, "everything should be ai"): a `- [x] ...` line anywhere in the transcript
     # ticked whichever item's words it contained or was contained by - "- [x] Fix it" ticked "Fix it" and also "Fix it
-    # tomorrow after the review". Nothing in the brief gives the agent an item id to report, so there is no honest match;
-    # a close ticks every box (store.update_task, done-ticks-every-box) and a wrap that leaves the task open leaves them.
+    # tomorrow after the review". Closing a task leaves each checklist item in its recorded state.
     # ...and the task card shows the LAST MESSAGE over the summary when there is one, so the question leads that too
     store.add_comment(tid, agent, 'agent', f'{REPORT}\n{report}')
     if found: term.close(found)              # done means done - the pty and its shells go too, once the result is safe

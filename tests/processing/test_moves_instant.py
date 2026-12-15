@@ -17,6 +17,7 @@ from tests.processing.test_presses_count_statements import OWNER, _count, c, des
 
 pytestmark = pytest.mark.timeout(300)
 REPS = 12
+_START = general.start_session
 
 
 def _open_keys(s, n):
@@ -111,6 +112,45 @@ def test_done_on_a_task_whose_agent_will_not_stop_answers_at_once_and_so_does_th
     assert _settled(15) and sorted(stopped) == ['agent', 'served'], 'and the agent and what the task kept running were stopped'
 
 
+def test_done_under_a_turn_his_press_began_answers_at_once_and_no_agent_starts_on_the_closed_task(desk, monkeypatch):
+    """The live shape (2026-12-15): his press on a card woke the agent (follow_up), a mail came in while that turn worked - a turn owed for it -
+    and he pressed Mark done in the walk. The close cut the turn; its end ran the turn owed, and a new agent took a whole turn on the task he
+    had just closed. Here the agent's turn lets go only on `let_go`, set after the press has answered: the press never waited on it, and
+    once it ends nothing more opens or is asked on the closed task."""
+    from taskuary import clipool, server
+    s, *_ = desk
+    key, tid = _open_keys(s, 6)[2]
+    monkeypatch.setattr(server, '_trusted_starts', lambda *a, **k: 'started')
+    c.post(f'/api/tasks/{tid}/trust', headers=OWNER).raise_for_status()      # ...his own task: nothing held
+    s.update_task(tid, {'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    asked, opened, let_go = [], [], threading.Event()
+    def brain(*a, cancel=None, **k):
+        def ask(system, user, **kw):
+            asked.append(user)
+            if len(asked) == 1: cancel.wait(30); let_go.wait(30); raise clipool.Cancelled('cancelled')
+            return 'Compared the two quotes.'
+        return ask
+    monkeypatch.setattr(general, 'start_session', lambda *a, **k: (opened.append(1), _START(*a, **k))[1])     # ...the real one: the desk stands one in
+    monkeypatch.setattr(general, '_selected', lambda *a, **k: ('cli:claude', 'Claude', ''))
+    monkeypatch.setattr(general.llm_mod, 'build_llm', brain)
+    monkeypatch.setattr(terminal, 'SESSIONS', {})
+    _press('open', key=key)
+    assert general.follow_up(s, tid, cut=True)
+    until = time.monotonic() + 20
+    while not asked and time.monotonic() < until: time.sleep(0.02)
+    assert asked, 'the turn his press began is at work'
+    assert general.to_agent(s, tid, 'Erin Blake wrote again about the quotes.', 'router', event=True) == 'queued', 'a turn is owed for her mail'
+    out = _press('leave', key=key, how='done')
+    assert out['item'] and out['item']['key'] != key and s.get_task(tid)['Status'] == 'done', 'Done closed it and answered the next row'
+    assert not let_go.is_set() and len(asked) == 1, 'it answered with the cut turn still ending: the press never waited on it'
+    let_go.set()
+    busy = lambda: any(t.name in (f'follow-up-{tid}', f'owed-{tid}') for t in threading.enumerate())    # ...the cut turn's end, and what it set going
+    until = time.monotonic() + 20
+    while busy() and time.monotonic() < until: time.sleep(0.02)
+    assert _settled(15) and len(opened) == 1 and len(asked) == 1, f'an agent was started on the closed task: {len(opened)} opens, {len(asked)} turns'
+    assert not s.get_dispatch(tid), 'and nothing is owed to it'
+
+
 def test_a_close_behind_a_write_up_closes_the_row_first_and_stops_the_agent_after_it(desk, monkeypatch):
     "A write-up still running for the task is never cut short by its close: the row closes at once, the agent stops once it is harvested."
     s, *_ = desk
@@ -200,7 +240,11 @@ def test_a_search_pick_opens_as_a_row_click_does(desk, monkeypatch):
     builds, real = [], funnel.build
     monkeypatch.setattr(funnel, 'build', lambda *a, **k: (k.get('keys') or builds.append(1), real(*a, **k))[1])   # ...the whole rail, not one key's
     walk = lambda key, **b: c.post('/api/walk/open', headers=OWNER, json={'key': key, 'light': True, **b}).raise_for_status().json()
-    click = _count(s, monkeypatch, lambda: walk(f'task:{closed[1]}'))       # ...the same task, by its link: the road of a click on it
+    # ...the same task, by its link: the road of a click on it - on a rail a write to that task has just moved, as the bring-back's does.
+    # The click used to keep a line of the Assistant's, ~140 statements the pick was measured under; a press on the desk keeps none now
+    # (railwalk._present, 2026-12-14), so the two are counted over the same rail: what differs is the bring-back's own look-up and write
+    s._exec('UPDATE task SET UpdatedAt=? WHERE TaskId=?', ('2026-12-11 09:00:00', closed[1])); s.audit('task', closed[1], 'noted', 'owner', 'human', {})
+    click = _count(s, monkeypatch, lambda: walk(f'task:{closed[1]}'))
     walk(f'task:{closed[0]}')                                                  # ...and he moves on to another before he searches for it
     clicked, own, bring, trace, picked = len(builds), [], funnel.bring_back, [], []
     def brought(store, key):                                   # ...the statements of the bring-back's own look-up and write

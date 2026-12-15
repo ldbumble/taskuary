@@ -15,7 +15,7 @@ its stream through chatlog.step, his presses and lines through the routes his pa
 
 Plus the live shape the owner saw: after a pressed card the turn says a line, reads, then raises a reply - drawn after its call, Send lit.
 Invented people only (CLAUDE.md)."""
-import json, random, threading, time
+import json, os, random, threading, time
 
 import pytest
 
@@ -28,7 +28,8 @@ from taskuary import workerstate as ws
 pytestmark = [pytest.mark.timeout(180)]
 MAIL = {'intent': 'reply_only', 'kind': 'task', 'title': 'Erin asks if Tuesday works'}
 OPTS = [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]
-WAITS, AGENTS, STEPS, SEEDS = ('pending', 'offer'), ('card', 'step', 'said'), 25, 60      # AGENTS: what is the agent's in the served read
+WAITS, AGENTS, STEPS = ('pending', 'offer'), ('card', 'step', 'said'), 25
+SEEDS = int(os.environ.get('TASKUARY_INVARIANT_SEEDS') or 60)      # every push runs a few timelines (tests/QUALITY); the nightly run all 60      # AGENTS: what is the agent's in the served read
 norm = lambda t: ' '.join(str(t or '').split())
 NETS, BULK = ('linkedin', 'x', 'bluesky'), 100                                 # a set's tabs; how many letters one bulk call carries
 PAGE = {'open': True, 'url': 'https://pay.vendor.example/checkout'}

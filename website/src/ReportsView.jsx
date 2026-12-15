@@ -432,7 +432,9 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
     load();
   };
   // a report's clock, on or off - its row's switch and its builder's are this one road (the owner, 2026-11-02)
+  // ...standing where he put it at his press (the owner, 2026-12-14: "all buttons instant"), the re-read after it what is stored
   const switchOn = async (s) => {
+    setSources((all) => (all || []).map((x) => (x.SourceId === s.SourceId ? { ...x, Active: !s.Active } : x)));
     try { await api.post("/api/sources", { SourceId: s.SourceId, Active: !s.Active }); }
     catch (e) { press.fail(s.SourceId, `It could not be switched ${s.Active ? "off" : "on"} - ${e?.response?.data?.detail || "the app did not answer"}. Try again.`); }
     load();

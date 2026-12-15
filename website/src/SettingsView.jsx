@@ -535,13 +535,17 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
   // re-reads either way so what you see is what is stored - a refused switch flips back.
   const { run, note } = useSaveNote();
   const savePolicy = async (p) => { if ((await run(() => api.post("/api/policies", p), { ok: "Rule saved" })).ok) setDraft(null); load(); };
-  const togglePolicy = async (p) => { await run(() => api.post("/api/policies", { PolicyId: p.PolicyId, Active: !p.Active }),
+  const togglePolicy = async (p) => { setPolicies((all) => (all || []).map((x) => (x.PolicyId === p.PolicyId ? { ...x, Active: !p.Active } : x)));
+    await run(() => api.post("/api/policies", { PolicyId: p.PolicyId, Active: !p.Active }),
     { ok: p.Active ? "Rule switched off" : "Rule switched on" }); load(); };
   // REMOVE IS AT ONCE (the owner, 2026-10-21): "Removed <rule> - Undo" over the list, and Recently deleted keeps it 30 days
   const deletePolicy = async (p) => { await run(() => removeNow(() => api.delete(`/api/policies/${p.PolicyId}`), "rule", p.Name), { ok: "", lead: "Not removed — " }); load(); };
   // `el`: the text box that was typed in - put back to the stored value when the save is refused,
   // or it keeps showing a value that is not the one in force
+  // ...AND THE KNOB MOVES AT HIS PRESS (the owner, 2026-12-14: "all buttons instant"): a switch flipped only once the save and two re-reads
+  // came back. It stands where he put it now; the re-read after the save is still what is stored, so a refused one flips back
   const saveSetting = async (name, value, el) => {
+    setSettings((all) => all.map((s) => (s.Name === name ? { ...s, Value: value } : s)));
     const { ok } = await run(() => api.patch("/api/settings", { name, value }));
     if (!ok && el) el.value = settings.find((s) => s.Name === name)?.Value ?? "";
     if (ok && name === "developer_mode") refreshCapabilities();

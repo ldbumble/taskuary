@@ -200,6 +200,23 @@ def complexity(cx, tid, rows, cards, moves) -> dict:
     n['score'] = 4 * n['cards_touched'] + n['tools'] + 3 * n['browser'] + 2 * n['shell'] + 2 * min(n['action_cards'], 6) + min(n['turns'], 10) + 2 * min(n['his_moves'], 8) + min(n['minutes'] // 10, 6)
     return n
 
+def press_identity(cx, rid):
+    """Local replay evidence. Bind the original draft, final content and delivery separately."""
+    from hashlib import sha256
+    def digest(s): return sha256((s or '').encode('utf-8')).hexdigest()
+    try:
+        row = cx.execute('SELECT Kind, DraftText, FinalText, Deliver, COALESCE(AnswersMid, MessageId) FROM review WHERE ReviewId=?', (rid,)).fetchone()
+    except sqlite3.OperationalError as exc:
+        if 'no such column' in str(exc): return None
+        raise
+    if not row: return None
+    kind, draft, final, deliver, mid = row
+    msg = message(cx, mid) if mid else {}
+    if mid and not msg.get('external_id'): return None
+    return {'kind': kind, 'draft': digest(draft), 'final': digest(final or draft), 'delivery': digest(deliver),
+            'message': digest(msg['external_id']) if mid else None}
+
+
 def history(out, days=14):
     "One scenario per task an agent worked in the last `days`: its origin, his moves in order, its cards, and the checks his own failures set."
     out, cx = Path(out), rw.db(out)
@@ -237,7 +254,7 @@ def history(out, days=14):
         for rid, kind, st, draft, final, at in cx.execute("SELECT ReviewId, Kind, Status, DraftText, FinalText, DecidedAt FROM review WHERE TaskId=? AND DecidedBy='owner'", (tid,)):
             if st not in PRESSED: continue
             edit = final if final and final != draft and not str(final).startswith('{') else ''
-            ev.append((_t(at), 1e12, {'do': 'press', 'kind': kind, 'act': PRESSED[st], 'card': outward(final or draft), **({'edit': edit} if edit else {})}, None))
+            ev.append((_t(at), 1e12, {'do': 'press', 'kind': kind, 'act': PRESSED[st], 'expected': press_identity(cx, rid), 'card': outward(final or draft), **({'edit': edit} if edit else {})}, None))
         ev.sort(key=lambda x: (x[0], x[1]))
         # ...its origin is the arrival that made the task, where one did: an arrival's time is when it was sent, so a message of its thread
         # that came days before and was filed (a bare link, a picture whose file is gone) sorted first, and the replay began on it
@@ -763,10 +780,8 @@ def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True, ref='or
     "A round on a checkout of master of its own: `scs` on every road, or exactly `pairs` {(scenario, road)} - the runs a fix's root showed in."
     out = Path(out); OUT_[0] = out
     if SLOTS[0] is None: SLOTS[0] = threading.BoundedSemaphore(jobs)
-    # ...THE CLAUDE ROAD RUNS ON A COPY OF HIS AGENTS' SIGN-IN, never refreshed in a copy (Claude rotates its refresh token: his own agents would be
-    # signed out). Refreshed in his app since, it is copied in again; with too little left the claude road sits this round out - the others run
-    if (h := rw.signin_left(out / 'base' / 'agent')) < 2.5 and rw.signin_left(rw.AGENT_SRC) > h:
-        shutil.copy2(Path(rw.AGENT_SRC, 'claude', '.credentials.json'), Path(out, 'base', 'agent', 'claude', '.credentials.json')); h = rw.signin_left(out / 'base' / 'agent')
+    # ...THE CLAUDE ROAD RUNS ON THE WALKS' OWN SIGN-IN (rw.walk_signin), never his agents': a copy that refreshed signed his agents out
+    rw.walk_signin(out / 'base' / 'agent'); h = rw.signin_left(out / 'base' / 'agent')
     if h < 2.5 and 'claude' in roads: roads = [r for r in roads if r != 'claude']; say(f"the agents' Claude sign-in has {h} h left: the claude road sits this round out")
     if not roads: raise SystemExit('no road can run')
     if not name: name = f"r{1 + max([int(p.name[1:]) for p in out.glob('r[0-9]*') if p.name[1:].isdigit()] or [0]):03d}"

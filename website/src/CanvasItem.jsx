@@ -13,17 +13,15 @@ import { adviceShown, stripWord } from "./advice.js";
 import { TableVerbs, useHost, useVerbs } from "./actionRow.js";
 import { rowWhy } from "./railStatus.js";
 import { hint as btnHint, label as btnLabel } from "./buttons.js";
+import { CANVAS_ITEM_HEIGHT } from "./taskLayout.js";
 
 // the height the view takes: the chat body's own, less its padding - the same in both states (see above). Said in CSS,
 // against the chat body as a SIZE container (assistantView.css .tq-chat-body): a height measured in script was stale
 // whenever the body was measured hidden or before it settled, and the view sat at its 420px floor under a screen of
 // empty canvas (the owner, 2026-09-29: "fill up more width and more height ... see more in one screen")
-// ...and ALL of it (the owner, 2026-10-18: "you can almost never see the full output text"): 100cqh is already the body's
-// content box, so taking its padding off again left 26px of cream under the view; only the view's own 12px margin comes off now.
-// The floor is lower too - at 1366x768 the 420px floor was taller than the body, and the view's head scrolled out of sight.
-// ...and the body's PADDING is the view's too (2026-10-18, "top is not high enough"): its top meets the body's top (AssistantView
-// toEnd and the pin), so the 26px of padding plus 14 = the body's whole height less a 12px gap over the dock.
-export const CANVAS_ITEM_HEIGHT = "max(340px, calc(100cqh + 14px))";
+// ...and ALL of it (the owner, 2026-10-18: "you can almost never see the full output text"), NEVER MORE: no floor over the body's own height, so
+// the box at its foot is always in sight (taskLayout.CANVAS_ITEM_HEIGHT)
+export { CANVAS_ITEM_HEIGHT };
 // ...and a view of WORDS stops a drop short of it (the owner, 2026-10-26: "size of the task looks too big, should we not leave a drop of
 // space under it" - and "if agent is open then use the full space"): the same 12px gap again under its cap; a pane keeps the whole height
 export const wordsCap = (h) => (typeof h === "number" ? h - 12 : `calc(${h} - 12px)`);

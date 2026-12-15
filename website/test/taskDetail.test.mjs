@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forgetTasks, heldSteps, heldTask, keepTask, openRead, prefetchTask } from "../src/taskDetail.js";
+import { forgetTasks, heldName, heldSteps, heldTask, keepOpen, keepTask, lookAgain, openRead, prefetchTask } from "../src/taskDetail.js";
 import { chatOf, forget } from "../src/chatStore.js";
 let N = 0;      // ...each answer of a chat later in the server's order than the one before (chatlog.nth)
 
@@ -283,4 +283,36 @@ test("no row is read ahead beside a read the screen asked for: the read-ahead st
     answered();
     assert.deepEqual(calls, ["/api/tasks/4/open"], "the last one back: the first row, at once");
   } finally { off(); forgetTasks(); __testReset(); globalThis.WebSocket = prev; }
+});
+
+// INSTANT IS THE GOAL FOR EVERY BUTTON (the owner, 2026-12-14): every Next and Back onto a task read ahead was sent its whole open again - 1.6 MB of
+// a long one, built inside the press. The open has the server's name for it (server _open_name); a move says the name of the read it drew its row
+// from, and the answer brings the open only where that is no longer its name
+test("the open the page holds has the server's name for it: said on a move, gone with the read a write let go, never a view's own read", async () => {
+  forgetTasks();
+  const api = { get: async (url) => opened(Number(url.split("/")[3]), { name: "4.7.2..0.0" }) };
+  assert.equal(heldName(4), null, "nothing held, nothing named");
+  await prefetchTask(api, 4, true); await new Promise((r) => setTimeout(r, 0));
+  assert.equal(heldName(4), "4.7.2..0.0", "a read ahead is held under the name the server gave it");
+  keepOpen({ ...opened(4).data, name: "4.8.2..0.0" });
+  assert.equal(heldName(4), "4.8.2..0.0", "the open a move brought is held under its own name");
+  keepOpen(opened(4).data);
+  assert.equal(heldName(4), null, "an open with no name (a task with a turn at work) is held under none: its move brings it again");
+  keepOpen({ ...opened(4).data, name: "4.9.2..0.0" }); keepTask(4, { task: { TaskId: 4, Title: "newer" } });
+  assert.equal(heldName(4), null, "a view's own read of the task is not that open");
+  keepOpen({ ...opened(4).data, name: "4.9.2..0.0" }); forgetTasks(4);
+  assert.equal(heldName(4), null, "a write let the read go, and its name with it");
+  // ...and what no write names is looked at behind the move: asked once nothing is on its way, drawn only where it comes back under another name
+  keepOpen({ ...opened(4).data, name: "4.9.2..0.0" });
+  const asked = [], looks = (name, more = {}) => ({ get: async (url, o) => { asked.push([url, o?.params]); return { data: { ...opened(4).data, name, task: { task: { TaskId: 4, ...more } } } }; } });
+  lookAgain(looks("4.9.2..0.0", { Title: "the same read" }), 4); await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asked, [["/api/tasks/4/open", { ahead: 1, look: 1 }]], "the look is one read, ahead: it touches no CLI");
+  assert.equal(heldTask(4).task.Title, undefined, "a look that came back under the same name draws nothing");
+  lookAgain(looks("4.9.2..1.0", { Title: "moved on disk" }), 4); await new Promise((r) => setTimeout(r, 0));
+  assert.equal(heldTask(4).task.Title, "moved on disk"); assert.equal(heldName(4), "4.9.2..1.0", "one under another name is the read held from then on");
+  const view = src("AssistantView.jsx");
+  assert.match(view, /if \(data\.look\) lookAgain\(api, data\.look\);/, "the answer of a move says a read gone old, and the page looks behind it");
+  assert.match(view, /have: \{ \[drew\.tid\]: heldName\(drew\.tid\) \}/, "the move says the name of the read its press drew the row from");
+  assert.match(view, /if \(data\.open\?\.same\) \{ if \(data\.item\?\.tid && !heldTask\(data\.item\.tid\)\) prefetchTask\(api, data\.item\.tid\); \}\s*else if \(data\.open\) keepOpen\(data\.open\);/,
+    "an answer that says `same` keeps the read in hand - and reads the task where a write let it go meanwhile");
 });

@@ -556,12 +556,15 @@ desktop app with no connection and no web page. A connection comes first, then t
   mouse or taking your keyboard, so you can keep working. Agents are told never to take the foreground,
   and never to type a password or code into an app. A sign-in is yours.
 
-**Your own documents** — the **Knowledge base** card indexes SharePoint library folders and
-folders on this machine (docx, pptx, xlsx, html, text, and pdf with `pypdf`) into Taskuary's own
-SQLite. Once anything is indexed, a `kb_search` report answers questions from it on a schedule,
-agents call the same search as a tool, and the reply drafter, the assistant and coding sessions
-are handed the passages that bear on a thread. Passages are treated as facts to cite, never as
-instructions.
+**Your own documents** — the **Knowledge base** card is one index with many sources: folders on this
+machine, SharePoint library folders, the folders and pages you pick from your connected Google Drive,
+OneDrive, Box, Notion and Obsidian (each read with that connection's own sign-in; one not connected
+shows Connect beside it), and the files and notes you add with **Add a file** or an agent adds with
+`kb_add` (docx, pptx, xlsx, html, text, and pdf with `pypdf`), all in Taskuary's own SQLite. Once
+anything is indexed, a `kb_search` report answers questions from it on a schedule, agents call the
+same search as a tool - it covers the Company Hub's entries too, each hit naming its source - and the
+reply drafter, the assistant and coding sessions are handed the passages that bear on a thread.
+Passages are treated as facts to cite, never as instructions.
 
 Search matches words by default, so "time off" misses a policy titled "Leave of absence". Switch on
 **Semantic search** (Settings → Assistant) and each passage is also embedded by a small model
@@ -572,6 +575,32 @@ embedder is any server that answers `/v1/embeddings`; the default is Ollama on t
 sends your documents' text there. Passages indexed before you switched it on are embedded by the next
 Reindex, a changed model re-embeds them the same way, and if the model is unreachable search simply
 uses keywords. `pip install taskuary[semantic]` adds numpy for a faster scan on a large library.
+
+**Where the vectors live, and who makes them** — the Knowledge base card picks both, under
+**Search by meaning**:
+
+- **Vector store.** *Built in* keeps the vectors in Taskuary's own database, as above. *LanceDB*
+  is an open-source vector database that runs inside Taskuary: pick it and Taskuary installs it in
+  the background (one download of about 130 MB, no terminal, no administrator, no server or port),
+  Windows, macOS and Linux alike. *Qdrant* is a Qdrant you run yourself (its one program, or
+  Docker) or a Qdrant Cloud cluster with its API key. *Pinecone* takes an index's host and an API
+  key; an index made with integrated embedding is sent the passages' text and embeds them itself.
+  *Azure AI Search* takes the service's endpoint and admin key, and Taskuary makes its index on the
+  first Reindex. *Elasticsearch* (Elastic Cloud or your own) takes its endpoint and an API key, and
+  *Weaviate* (Weaviate Cloud or your own) its REST endpoint and API key; Taskuary makes the index or
+  collection on the first Reindex.
+- **Embedder.** None (keywords only), a server at an address (Ollama, LM Studio, llama.cpp, vLLM,
+  any `/v1/embeddings`), or one of **your own AI cards** - OpenAI, Azure OpenAI, the HIPAA AI
+  gateway, Gemini, Mistral, Cohere, Amazon Bedrock (Titan Text Embeddings) or any OpenAI-compatible
+  card - on that card's own address and key. Picking a card you already have an agreement for keeps your documents inside it.
+
+Reindex keeps the store in step: only passages that changed are sent, what your folders dropped is
+deleted there, and switching the embedder or its model re-embeds the library on the next run.
+Switching the store sends what is already embedded, with no new embedding calls. Sending to the
+store you picked on the card is that card's own job, like the index on this machine; nothing is
+sent to any service you did not pick there. If the store cannot be reached when you search, search
+uses the vectors kept on this machine and keywords, and says so - an agent is told which store
+failed and that the fix is on this card.
 
 :::warn Planned is not available
 The Connections page lists cards that are on the roadmap as well as ones that work — NetSuite,

@@ -71,8 +71,9 @@ def test_the_rail_carries_the_walk_and_the_row_below_is_the_row_the_press_brings
     # ...and the walk's word rides in the answer itself, off the rows the move held: no press builds the rail to carry it (2026-12-10)
     assert done['walk']['above'] == first['item']['key'] and 'below' in done['walk'], 'the answer says where the walk stands, above and below'
     # ...and an answer not asked `light` (the phone, an older page) still carries the rail as the move left it: the one last built, with the
-    # rows the move held - and what the move wrote beside it, so a page that reads stamps reads the rail behind
-    assert done['pile']['walk'] == done['walk'] and 'wrote' in done, 'the rail rides along with the walk as the move left it'
+    # rows the move held - and, where the move wrote under it, what it wrote, so a page that reads stamps reads the rail behind. A press on
+    # the desk keeps no line of the Assistant's (railwalk._present, 2026-12-14), so the rail it carries may be the warm one, whole
+    assert done['pile']['walk'] == done['walk'] and ('wrote' in done or funnel.warm(db)), 'the rail rides along with the walk as the move left it'
     assert built.call_count == 0, 'the press built the rail to carry it'
 
 
@@ -86,14 +87,16 @@ def test_a_write_landing_mid_press_never_refuses_it(api):
     assert done['item']['key'] == below, 'the row below the one the page showed, whatever moved'
 
 
-def test_a_repeated_press_is_one_answer_and_one_line(api):
+def test_a_repeated_press_is_one_answer_and_no_line(api):
+    """...and a press on the desk keeps no line of the Assistant's at all (railwalk._present; the owner, 2026-12-14: "It's just a way to
+    navigate"): the retry is the first press's answer, and neither wrote one."""
     db, client = api
     first = post(client, '/api/walk/start')
     n = lines(db)
     one = post(client, '/api/walk/next', from_key=first['item']['key'], press='walk-api-repeat')
     two = post(client, '/api/walk/next', from_key=first['item']['key'], press='walk-api-repeat')
     assert one['item']['key'] == two['item']['key'] and one['answer_hash'] == two['answer_hash']
-    assert lines(db) == n + 1, 'a retry wrote a second line'
+    assert lines(db) == n, 'a press on the desk, or its retry, wrote a line'
 
 
 def test_back_at_the_top_moves_nothing_and_back_writes_no_read(api):

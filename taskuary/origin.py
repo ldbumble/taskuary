@@ -525,15 +525,32 @@ def heard(store, tid, msgs) -> list:
 # ...TRUST IS A PRESS ON A PERSON, NOT A TASK (the owner, 2026-11-11: "Trust starts the held agent"; the roads audit, 2026-11-19 #6): Omar
 # Keller held on two tasks, trusted on one, stayed held on the other until a second Trust. The press remembers him (senders.vouch, read by
 # of_message on every task); these two say which of his other tasks it released, so the press starts them too
-def held_tasks(store, but=None) -> set:
-    "The open tasks an untrusted sender's words hold now, other than `but` - read before a Trust press."
+def held_tasks(store, but=None, whole: bool = False) -> set:
+    """The open tasks an untrusted sender's words hold now, other than `but` - read before a Trust press on `but`. A TRUST IS A PERSON'S (the
+    owner, 2026-12-14: "all buttons instant" - Trust judged every held task in the home again, ~5,000 statements and a third of a second on a
+    home of 300 strangers' tasks, for the two its person wrote): the press remembers whoever wrote on `but`, and the outside author a mail of
+    theirs forwards (senders.vouch), so only a task one of those addresses wrote on - or rides in, forwarded - can be let go by it. `whole`
+    (an organisation: its tenant, its workspace say more than an address), or a tracker's or an alert's source on `but`: every held task."""
     from .ingest import HOLD_TAG
     from . import chatlog
     # ...ORIGIN IS WRITTEN BY THE CHAT LOG'S WORKER (judge, chatlog._job): a Trust pressed a beat after a sender's second mail landed read that
     # task as never judged and left it held - what the writes before this read queued is written first (chatlog.settled)
     chatlog.settled()
-    rows = store._rows("SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Tags LIKE ?)", (f'%{HOLD_TAG}%',))
-    return {r['TaskId'] for r in rows if r['TaskId'] != but and hold(store, r['TaskId'])}
+    q, p = "SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Tags LIKE ?)", [f'%{HOLD_TAG}%']
+    from .ingest import is_ours
+    # ...whoever wrote on it but him (vouch remembers none of his own): his address is on half his mail, and every task with it was judged
+    ms = [m for m in store.list_messages(int(but)) if not is_ours(m)] if but is not None and not whole else []
+    if ms and not any(str(m.get('Channel') or '').lower() in senders.TRACKERS + senders.ALERTS for m in ms):
+        # ...each by the key vouch keeps them by (senders.chat_key: their address or chat id, else their name), and the outside author a
+        # forward carries by an address its body names
+        who = sorted({k for m in ms if (k := senders.chat_key(m))})
+        out = sorted({a.strip().lower() for m in ms if '@' in (a := str((senders.outsider(store, senders.row_msg(m), mid=m.get('MessageId')) or {}).get('addr') or ''))})
+        bodies = sorted({a for a in [*who, *out] if '@' in a})
+        if who or bodies:                                   # ...nobody to tell by (none on it but him): every held task
+            said = ["lower(trim(COALESCE(NULLIF(m.FromEmail, ''), m.FromName, '')))=?"] * len(who) + ['instr(lower(m.BodyText), ?)'] * len(bodies)
+            q += f" AND EXISTS (SELECT 1 FROM message m WHERE m.TaskId=task.TaskId AND ({' OR '.join(said)}))"
+            p += [*who, *bodies]
+    return {r['TaskId'] for r in store._rows(q, tuple(p)) if r['TaskId'] != but and hold(store, r['TaskId'])}
 def released(store, was: set) -> list:
     "Of the tasks `was` (held_tasks before a Trust press), the ones no sender holds now - judged afresh, never from the stored hold."
     for tid in was: store._exec('DELETE FROM origin_hold WHERE TaskId=?', (int(tid),))

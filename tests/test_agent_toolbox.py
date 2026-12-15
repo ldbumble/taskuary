@@ -1833,21 +1833,19 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         limit = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']
         self.assertNotIn('maxLength', limit['question']); self.assertNotIn('maxLength', limit['choices']['items'])
 
-    def test_a_choice_for_his_own_words_is_its_card_and_his_pick_alone_answers_nothing(self):
-        """His coding task, 2026-11-30: he picked "Change something first" on the agent's card, and the agent was told just that - it had to ask
-        again what. A choice the agent marks as his own words (`other`) opens a box on the card; what he writes is the answer, with its label,
-        and the label alone answers nothing. One such question is a card of its own."""
+    def test_his_own_words_are_his_line_in_the_chat_box_never_a_box_on_the_card(self):
+        """The owner, 2026-12-14, of the own-words choice that opened a second box on the question card: "just remove it, it's confusing, we
+        have box on bottom anyway". The tool offers no such choice; one a saved session still sends draws nothing, and a choice that only
+        repeats it is no choice - his own words are his next line, as a question with no choices already is."""
         from taskuary import proposals
-        o = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['other']
-        self.assertTrue(o.get('description'))
-        said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
+        self.assertNotIn('other', self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties'])
+        said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it', 'Change something first'],
+                                                            'other': 'Change something first'}])
         self.assertFalse(err, said); self.assertIn(agenttools.ASKED, said)           # ...the question ends the turn (the owner, 2026-12-11)
         [rv] = proposals.asks_waiting(self.s, self.tid)
         p = json.loads(rv['DraftText'])
-        self.assertEqual(proposals.asks_of(p), [{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
-        self.assertEqual(proposals.answers_of(p, {'answers': ['Change something first']}), [''], 'the label alone is no answer')
-        self.assertEqual(proposals.answers_of(p, {'answers': ['Change something first - spread wages by working days']}),
-                         ['Change something first - spread wages by working days'])
+        self.assertEqual(proposals.asks_of(p), [{'question': 'Build it as planned?', 'choices': ['Yes, build it']}])
+        self.assertEqual(proposals.answers_of(p, {'answers': ['Yes, build it']}), ['Yes, build it'])
 
     def test_a_question_answered_with_a_file_keeps_it_on_its_card(self):
         """A real-data replay, 2026-12-09: the agent asked for a file with no choices, and nothing on the card took one. A question marked `file`
@@ -2452,6 +2450,13 @@ class OneRoadForEveryRead(TheServer):
             self.assertFalse(err, said); self.assertIn('Ledger review', said); self.assertIn('Erin Blake', said)
             self.assertEqual((got['start'].date().isoformat(), got['end'].date().isoformat()), ('2026-11-16', '2026-11-23'))
             self.assertIn('Ledger review', lookups.calendar_read(self.s, {'since': '2026-11-16', 'until': '2026-11-22'}))
+            said, err = tool(self.tid, 'calendar', date='2026-11-20')
+            self.assertFalse(err, said)
+            self.assertEqual((got['start'].date().isoformat(), got['end'].date().isoformat()), ('2026-11-20', '2026-11-21'))
+            said, err = tool(self.tid, 'calendar', **{'from': '2026-11-16', 'to': '2026-11-22'})
+            self.assertFalse(err, said)
+            self.assertEqual((got['start'].date().isoformat(), got['end'].date().isoformat()), ('2026-11-16', '2026-11-23'))
+            self.assertTrue(tool(self.tid, 'calendar', date='today', until='tomorrow')[1])
             said, err = tool(self.tid, 'calendar', since='last spring')
         self.assertTrue(err); self.assertIn('not a day', said)
 

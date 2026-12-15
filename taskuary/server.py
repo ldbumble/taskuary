@@ -133,6 +133,7 @@ from . import cliinstall as _cliinstall
 _cliinstall.ON_DONE.append(_harness_ready)
 
 
+WARM_OPENS = 8           # the tasks at the top of the walk's line read ahead as the app starts (_warm_reads)
 def _warm_reads():
     """THE PAGE'S FIRST READS, MADE BEFORE IT ASKS (the owner's restart, 2026-11-16: the setup, first-run and agents reads each looked for
     every AI CLI on every PATH folder, and the rail was built from nothing, all inside the page's first requests - 2-6 s each, on top of the
@@ -149,11 +150,21 @@ def _warm_reads():
     # ...and the task Next will bring, which the page reads ahead as it draws the rail (taskDetail.prefetchTask): its first open built the
     # process's own reads - the code it loads, the names every sender goes by, the banner count - inside his request (a replay of real
     # tasks, 2026-12-09: 2.6-4.9 s on the start's first open, 0.2-0.4 s on the same read after)
+    # ...AND THE TASKS UNDER IT, each read into its read model (_open_kept) before the page reads them ahead and he presses onto them (the
+    # owner, 2026-12-14: "Instant is the goal for every freaking button"): one task was read, the others built inside the page's first reads
+    # and his first presses - 0.7 s the second Next after a start. A first read lets the log catch up with what was left at rest
+    # (chatlog.catch_up), which moves its name: that one is read once more behind the pass, and kept
     def rail_then_next():
+        from . import chatlog
         _walk_settled(); p = _pile_payload(force=True) or {}
         b = str((p.get('walk') or {}).get('below') or '')
         b = b[5:].split(',')[0] if b.startswith('fyis:') else b          # ...a batch of FYIs by its first row, as the page marks it (nextMarkerKey)
-        if tid := next((i.get('tid') for i in p.get('items') or [] if b and i.get('key') == b), None): _open_read(tid)
+        rows = p.get('items') or []
+        at = next((n for n, i in enumerate(rows) if b and i.get('key') == b), None)
+        tids = list(dict.fromkeys(i['tid'] for i in (rows[at:] if at is not None else []) if i.get('tid')))[:WARM_OPENS]
+        again = [t for t in tids if _open_kept(t)[1] is None and _open_name(t)]
+        if again: chatlog.settled(30)
+        for t in again: _open_kept(t)
     rail = threading.Thread(target=read, args=('rail', rail_then_next), daemon=True, name='warm-rail')
     rail.start()
     # ...and npm's global list, the CLI cards' connector line (the real-data walk, 2026-12-08: Connections' AI CLIs came 19 s after the page,
@@ -2461,7 +2472,7 @@ def _vouch(task_id: int, scope: str = '') -> tuple:
     other task their words held starts at once, as this one does (the owner, 2026-11-11). -> (org or None, [the other tasks it started]).
     Raises ValueError where there is no organisation to name."""
     from . import origin, senders
-    was = origin.held_tasks(store, but=task_id)
+    was = origin.held_tasks(store, but=task_id, whole=scope == 'org')
     org = senders.trust_org(store, task_id, ACTOR) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR)
     others = []
     # ...each start that breaks is kept on its own task (_trust_start), never in the way of the one he pressed
@@ -2482,7 +2493,22 @@ def trusted_list():
     # ...and every routine step he always approved (flow.grant)
     from . import presspolicy, sandboxsetup
     # ...and every folder he let agents into for good (sandboxsetup.let_in)
-    return {'data': senders.trusted(store) + flow.standing_list(store) + presspolicy.pressed_list(store) + sandboxsetup.folder_list(store)}
+    from . import permissions
+    return {'data': permissions.listing(store) + senders.trusted(store) + flow.standing_list(store) + presspolicy.pressed_list(store) + sandboxsetup.folder_list(store)}
+
+class FolderPermission(BaseModel):
+    folder: str
+    access: str
+
+
+@app.post('/api/trusted/folder')
+def allow_folder(body: FolderPermission, request: Request):
+    from . import sandboxsetup
+    _owner_only(request, 'Only the owner can grant folder access')
+    try: sandboxsetup.allow_folder(store, body.folder, body.access, ACTOR)
+    except (OSError, ValueError) as e: raise HTTPException(422, str(e))
+    return {'ok': True}
+
 
 class UntrustBody(BaseModel):
     kind: str
@@ -2494,7 +2520,10 @@ def trusted_remove(body: UntrustBody, request: Request):
     _owner_only(request, "taking back a trust is the owner's")
     from . import flow
     from . import presspolicy, sandboxsetup
-    if body.kind == 'wall_folder':
+    if body.kind == 'agent_permission':
+        from . import permissions
+        done = permissions.revoke(store, body.key, ACTOR)
+    elif body.kind == 'wall_folder':
         try: done = sandboxsetup.take_back(store, body.key, ACTOR)
         except OSError as e: raise HTTPException(409, f"the wall could not be closed on that folder again - {e}")
     else: done = (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else presspolicy.unpress(store, body.key, ACTOR)
@@ -3052,6 +3081,13 @@ def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
+def task_open_answer(task_id: int, ahead: bool = False, look: bool = False):
+    """The open as the page asks it (task_open), in the bytes its read model keeps (_open_kept): never encoded again, nor on the event loop.
+    `look`: the page's read behind a move that answered from a read gone old (_walk_answer `look`) - read again for what no write names."""
+    out, body = _open_kept(task_id, look=look)
+    if not ahead: assistant_seen(task_id)
+    return Response(body, media_type='application/json') if body is not None else _encoded(out)
+
 def task_open(task_id: int, ahead: bool = False):
     """OPENING A TASK IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else"): its
     header facts (task_detail), its transcript as the log keeps it with the one card that waits (chatlog.serve) and its agent's state, in one
@@ -3061,16 +3097,91 @@ def task_open(task_id: int, ahead: bool = False):
     no need to reload or check the task"): the log's catch-up (chatlog.catch_up - the turn's CLI log, mail that came in at rest, the cards) and
     what a task's words make it (origin.judge) are the pass every write queues (advance_soon); what it writes reaches the page as every write
     does (task-changed)."""
-    out = _open_read(task_id)
+    out, body = _open_kept(task_id)
+    if out is None: out = json.loads(body)
     if ahead: return out        # ...a row nobody has opened - the rail's own read, the pointer over it (taskDetail): the same answer, and no touch
     assistant_seen(task_id)
     return out
 
 def _open_read(task_id: int) -> dict:
-    "The open's one read, and nothing it touches: the page's (task_open) and the start's, made before the page asks for it (_warm_reads)."
+    "The open's one read, and nothing it touches: what its read model keeps (_open_kept)."
     from .readonce import once
     with store.held_settings(), once():
         return {'task': _task_detail(task_id), 'conversation': _chat_read(task_id)}
+
+# THE OPEN'S READ MODEL: A TASK AT REST IS READ ONCE, AND ANSWERED FROM THAT READ UNTIL A WRITE MOVES IT (the owner, 2026-12-14: "Instant is
+# the goal for every freaking button. Get this right once and for all"). A task's open was built from nothing at every ask - its mail, its
+# transcript, every card's view, every file of every turn: 0.15-0.5 s for a task of a hundred turns, 1.6 MB encoded each time - by the rail's
+# read ahead, by the pointer over its row, by the press, and again inside the answer of every Next and Back that landed on it. Nothing had
+# been written to it between any two of them.
+# What an open answers has a NAME (_open_name), kept exact by the writes themselves: its chat's stamp (chatlog.stamp - the Rev every write to
+# the task's own rows moves by trigger, in any process: store.CHAT_INPUTS; who is trusted and every setting a card reads: change_gen 'trust')
+# and the connection cards' count (change_gen 'connector': what a card's Send reads). While the name stands the read stands, and is answered
+# in the bytes it was encoded to. A task with anything live on it - a session, a start in flight or queued, a write-up, a routine at work -
+# has no name: it is read afresh every time, as before. A page that holds the read by that name is told so in one word (_walk_answer `have`)
+# and nothing is sent.
+# What no write names (a file in its folder, a CLI installed, an AI card looked at) is read again once the read is OPEN_LOOK s old - never
+# inside a press: the move answers from the read it has and says it is old (`look`), and the page asks for the look behind it, as a read of
+# its own. Where that read no longer says the same, the kept one is dropped under a name never given again.
+OPENS_BYTES, OPEN_LOOK = 64 << 20, 15.
+_OPENS_LOCK = threading.Lock()
+def _opens() -> tuple:
+    "This store's kept opens and their names' salts: ({task id: (name, when read, its chat's `n`, bytes)}, {task id: looks that found it changed})."
+    return store.__dict__.setdefault('_opens', (collections.OrderedDict(), {}))
+
+def _open_name(task_id: int) -> str | None:
+    "The name of what task `task_id`'s open answers now, in two statements - '' while anything of it is live, None for no such task."
+    from . import chatlog, writeup
+    if (n := chatlog.stamp(store, task_id)) is None: return None
+    # ...live: its session's moment or a routine at work (chatlog._moment), a start behind its turn, a write-up running, a start that waits its turn
+    if not n.endswith('.') or turnend.starting(store, task_id) or writeup.running(task_id): return ''
+    # ...but a start that FAILED for good waits on nothing but his Retry: its queue row, as it stands, is part of the name
+    r = store._one("SELECT (SELECT Gen FROM change_gen WHERE Tbl='connector') AS g, (SELECT QId || '.' || IFNULL(State, '') || '.' || IFNULL(Attempts, 0) || '.' "
+                   "|| IFNULL(NextAt, '') || '.' || IFNULL(BehindTaskId, '') FROM dispatchq WHERE TaskId=?) AS q", (int(task_id),)) or {}
+    if (q := r.get('q')) and (q.split('.')[1] != 'failed' or q.split('.')[3:] != ['', '']): return ''
+    # ...and a session of it that ended and is still listed (hub_term.for_task `ended`: what Done and Pause need) is no row of any table
+    ended = ','.join(str(k) for k, x in list(hub_term.SESSIONS.items()) if x.task_id == task_id)
+    return f"{n}{r.get('g') or 0}.{_opens()[1].get(task_id, 0)}.{q or ''}.{ended}"
+
+def _open_old(task_id: int) -> bool:
+    "Is the read kept of task `task_id` old enough to be looked at again for what no write names."
+    return bool((k := _opens()[0].get(task_id)) and time.monotonic() - k[1] > OPEN_LOOK)
+
+def _open_kept(task_id: int, name=None, look: bool = False) -> tuple:
+    """Task `task_id`'s open: (the read, None) where it was read now and is not kept, (None, its bytes) from its read model - what it holds
+    under the task's name as it stands (`name`: already asked), else read now and kept where the name stood through the whole read.
+    `look`: a kept read gone old is read again, and dropped where it no longer says the same."""
+    name, (kept, salt) = _open_name(task_id) if name is None else name, _opens()
+    k = kept.get(task_id) if name else None
+    if k and k[0] != name: k = None
+    if k and not (look and _open_old(task_id)): return None, k[3]
+    # ...read apart from what this answer has read so far, and named again after it the same way (store.request_reads keeps a read for a
+    # second, whatever another process wrote meanwhile): what is kept was read wholly between two looks at a name that did not move
+    with _read_afresh(): out = _open_read(task_id)
+    with _read_afresh(): stood = bool(name) and name == _open_name(task_id)
+    # ...and only a chat whose answer is whole (never a part said against a list the page held)
+    if not stood or not isinstance(n := (out.get('conversation') or {}).get('n'), list):
+        if k: kept.pop(task_id, None)
+        return out, None
+    with _OPENS_LOCK:
+        if k:
+            # ...the look: the same but for its chat's place in the order of answers (chatlog.nth) - the read stands, from now
+            if _encoded({**out, 'conversation': {**out['conversation'], 'n': k[2]}, 'name': name}).body == k[3]:
+                kept[task_id] = (name, time.monotonic(), k[2], k[3]); return None, k[3]
+            kept.pop(task_id, None); salt[task_id] = salt.get(task_id, 0) + 1
+            return out, None
+        k = (name, time.monotonic(), n, _encoded({**out, 'name': name}).body)
+        kept.pop(task_id, None); kept[task_id] = k
+        while len(kept) > 1 and sum(len(x[3]) for x in kept.values()) > OPENS_BYTES: kept.popitem(last=False)
+    return None, k[3]
+
+@contextlib.contextmanager
+def _read_afresh():
+    "Inside, this answer's plain reads are asked of the database again, and kept among themselves only (store.request_reads)."
+    tok = store_mod._REQ.set({}) if store_mod._REQ.get() is not None else None
+    try: yield
+    finally:
+        if tok is not None: store_mod._REQ.reset(tok)
 
 @app.get('/api/tasks/{task_id}/turns/{n}/outputs')
 def turn_outputs(task_id: int, n: int):
@@ -5747,6 +5858,7 @@ def decide(rid: int, body: DecideBody, request: Request = None):
     road (verdicts), pushed as every row change is and served by the normal read. Nothing of a press is kept in memory: a restart under one
     is the claim the next start already tells (verdicts.cut_acts, the delivery's own check). What is refused before the claim - a blank, a
     card changed since it was shown, a second press - is this request's own answer, as ever."""
+    if body.always and request is not None: _owner_only(request, 'Only the owner can save permissions')
     if request is None or 'respond-async' not in str(request.headers.get('prefer') or '').lower(): return _card_now(press_review(store, rid, body), rid)
     from . import card
     st, behind = store, threading.Event()
@@ -5789,7 +5901,7 @@ def press_review(st, rid: int, body: DecideBody):
     if body.steps:
         from . import shellgate
         if body.verb not in ('approve', 'reject'): raise HTTPException(422, 'held steps are approved or dismissed')
-        try: return shellgate.approve_steps(st, [rid, *[i for i in body.steps if i != rid]], land, ACTOR, body.verb)
+        try: return shellgate.approve_steps(st, [rid, *[i for i in body.steps if i != rid]], land, ACTOR, body.verb, always=body.always)
         except ValueError as e: raise HTTPException(422, str(e))
     # ...in the demo a card can be put down and never sent (demo.refuse_verdict - the path alone cannot tell Dismiss from Send)
     if (why := demo.refuse_verdict(body.verb, rv.get('Kind'))):
@@ -5891,7 +6003,7 @@ def closeout_act(rid: int, act: str):
             from .timewords import plural
             said = f"Re-ran the failed checks on {plural(n, 'workflow run')}"
     except github.Refused as e:
-        github.learn(tok, p['repo'], e); raise HTTPException(422, str(e))
+        github.learn(tok, p['repo'], e, cross=act == 'update' and not seen['pr'].get('same_repo', True)); raise HTTPException(422, str(e))
     except (RuntimeError, requests.RequestException) as e: raise HTTPException(422, str(e))
     if rv.get('TaskId'): store.add_comment(rv['TaskId'], ACTOR, 'human', f"{said} - {p['repo']}#{p['number']}. Press {buttons.label('approve', 'action')} again once the checks pass.")
     return {'ok': True, 'said': said}
@@ -7408,6 +7520,7 @@ class RailWalkBody(BaseModel):
     pressed: str | None = None; since: str | None = None
     light: bool = False                 # the move's answer without the rail: the page reads it behind (NEXT TURNS BLUE AS THE MOVE SAVES)
     away: bool = False                  # a close whose row is no longer the one on the page's table: the act, and no move (railwalk.leave)
+    have: dict[str, str] | None = None  # {task id: the name of the open the page holds of it} - a move onto it sends none (_walk_answer)
     back: bool = False                  # a search pick: an item off the rail comes back onto it, unread (railwalk.open)
 class ConciergeSayBody(BaseModel):
     text: str; key: str | None = None; open_card: str | None = None; images: list[str] = []
@@ -7534,9 +7647,15 @@ def concierge_state():
     if pick.startswith('cli:') and not concierge.model_of(store):
         model = concierge.ASSISTANT_DEFAULT.get(re.split(r'[\\/]', str((chosen or {}).get('label') or pick[4:])).pop().split(' ')[0].lower(), model) or model
     from . import remote_assistant
-    return {'task': task, 'ref': task_ref(task['TaskId']), 'messages': concierge.history(store, task['TaskId']),
+    msgs, cur = concierge.history(store, task['TaskId']), concierge.restore_current(store, task['TaskId'])
+    # ...and the row on the table is the chat's last line where it keeps none of it: a press on the desk writes no line (railwalk._present),
+    # and the page draws the table's card as a line of its chat - a reload stood on a ringed row over an empty table
+    named = lambda c: isinstance(c, dict) and (c.get('key') == cur['key'] or cur['key'] in (c.get('aliases') or ()))
+    if cur and not any(named(m.get('card')) for m in msgs):
+        msgs = [*msgs, {'id': 'table', 'role': 'assistant', 'text': '', 'options': [], 'card': cur | {'chips': concierge.chips_for(store, cur)}, 'at': None}]
+    return {'task': task, 'ref': task_ref(task['TaskId']), 'messages': msgs,
             # the persisted Current, validated against the pile - never the last card of the history (PW-162)
-            'current': concierge.restore_current(store, task['TaskId']),
+            'current': cur,
             'providers': general.brain_options(store, keep=pick), 'pick': pick,
             'provider': (chosen or {}).get('label') or pick, 'model': model,
             # ...and whether this chat chose its own (the composer's picker) or speaks with the Assistant's default, and which that is
@@ -7696,12 +7815,26 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
     # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload): asked beside the move, the open queued in the browser behind the media
     # of the task left (the owner, 2026-12-14: "Takes 10 seconds after clicking next" - 70 requests of pictures, clips and turn files ahead of it)
+    # ...AS ITS READ MODEL KEEPS IT (_open_kept: its bytes, encoded once), AND NOT AT ALL WHERE THE PAGE HOLDS IT (`have`: the name of the open
+    # it holds of the row it drew at the press - the rail's read ahead): `open` then says only that name, `same`. Every Next and Back built the
+    # task's whole open inside the press and sent 1.6 MB of it over the read the page was already drawing (the owner, 2026-12-14: "Instant is
+    # the goal for every freaking button")
+    opened = None
     if str(tid := (out.get('item') or {}).get('tid') or '').isdigit():
         assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
-        try: out['open'] = _open_read(int(tid))
+        try:
+            # ...where the page holds it, the name alone answers: its open is never built for it (a long chat's was 1.2 s of a Back's press)
+            if (name := _open_name(int(tid))) and (body.have or {}).get(str(tid)) == name: out['open'], old = {'name': name, 'same': True}, True
+            else:
+                got, opened = _open_kept(int(tid), name)
+                if opened is None: out['open'] = got
+                old = opened is not None
+            # ...and a read gone old is said so: the page asks for the look behind this answer (task_open_answer `look`), never inside it
+            if old and _open_old(int(tid)): out['look'] = int(tid)
         except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
     # ...and with none warm, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
-    return _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})
+    resp = _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})
+    return resp if opened is None else Response(resp.body[:-1] + b',"open":' + opened + b'}', media_type='application/json')
 
 def _refused(e: ValueError) -> str:
     """A settle the store turned down, in words: the owner's chat showed "processing membership must be reconciled before
@@ -9758,7 +9891,8 @@ def tool_run(body: dict, request: Request):
     hub_tools = {'handbook_search', 'handbook_write', 'handbook_vote',
                  'hub_search', 'hub_write', 'hub_vote', 'hub_comment'}
     actor = _hub_actor(request, (body or {}).get('author')) if t in hub_tools else ACTOR
-    # AN AGENT NEVER SENDS FROM HERE (the owner, 2026-10-25): a post, an invoice sent, an order, an MCP tool its server does not call
+    standing = False
+    # A send needs an owner approval or a saved permission matching the connection and action (the owner, 2026-10-25): a post, an invoice sent, an order, an MCP tool its server does not call
     # read-only - each waits as a proposal on the agent's own task, at any Authority, and the owner's press runs it. Before the scope
     # check on purpose: at read, the proposal was always the road, and the refusal only said so.
     if guard.scope_of(cfg['server'], request.headers) == guard.AGENT:
@@ -9776,6 +9910,10 @@ def tool_run(body: dict, request: Request):
         # ...unless he trusts the repository it acts on: the switch his pushes there already go by, the same answer as the shell's (shellgate.may)
         from . import shellgate
         if t in scopes.CODE_HOST and (card := shellgate.repo_card(store, (body or {}).get('repo'))) and card['ConnectorId'] == conn['ConnectorId']                 and shellgate.may(card, t): why = ''
+        from . import permissions
+        if why and k == 'send_connector' and (scope := permissions.connector(t, conn, body)) and permissions.allows(store, on, [{'permission': scope}], ''):
+            _own_task_only(request, int(on))
+            standing, why = True, ''
         if why and t in scopes.REACHES: return _agent_proposes(request, t, conn, body, why)
         # ...and a change above the card's Authority is the same proposal (docsync.agent_systems tells the agent so): the 403 below said
         # "raise it under the card", a step only the owner can take, and lit nothing for them to press. So is a call on a connection he
@@ -9794,9 +9932,9 @@ def tool_run(body: dict, request: Request):
     except PermissionError as e:
         store.audit('tool', conn['ConnectorId'], 'run_refused', actor, detail={'type': t, 'scope': scopes.scope_of(conn)})
         raise HTTPException(403, str(e))
-    return _tool_ran(t, conn, body, actor, request, wtid, author=t in hub_tools)
+    return _tool_ran(t, conn, body, actor, request, wtid, author=t in hub_tools, standing=standing)
 
-def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False) -> dict:
+def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False, standing: bool = False) -> dict:
     "One tool call run, on the card checked (`conn`; None for Taskuary's own records, reports.OWN_RECORDS), and audited - its rows, or why not."
     from . import scopes
     from .reports import query_only
@@ -9806,9 +9944,8 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # ...and the card checked above is the card that runs: query_only drops connector_id, which fell back to the first of the type
         tool_cfg = {**query_only(body), 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {})}
         if t == 'calendar': tool_cfg['_task'] = wtid           # ...whose call: an agent's reads its own profile's calendars (calendar.agenda)
-        # A WRITE COMMITS ONLY ON THE OWNER'S OWN CALL ON A CARD AT WRITE, whatever its executor (scopes.kind_of: every SQL card, an AWS operation);
-        # an agent's only ever reads - at read the batch is rolled back (mssql.run_query, db.read_only)
-        tool_cfg['_write'] = (guard.scope_of(cfg['server'], request.headers) != guard.AGENT and scopes.kind_of(t, tool_cfg) != 'read'
+        # Only the owner or a matching saved permission can commit at write authority.
+        tool_cfg['_write'] = ((standing or guard.scope_of(cfg['server'], request.headers) != guard.AGENT) and scopes.kind_of(t, tool_cfg) != 'read'
                               and scopes.rank(scopes.scope_of(conn or {})) >= scopes.rank('write'))
         # The token decides who spoke. A tool payload cannot claim to be the owner or
         # another agent, even though the executor accepts an author for internal calls.
@@ -9852,7 +9989,7 @@ def _mcp_tool(conn, body):
     return {'sends': v}
 
 # what an agent may not put on a proposal: where it runs is the card's, and a workflow's own resume or a close-out is Taskuary's
-_NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write')
+_NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write', 'permission_offer')
 
 def _off_card(tid: int, cid: int) -> int | None:
     "The card waiting on task `tid` for a call on connection `cid` - the one a second call on it while it is off stands behind."
@@ -12652,7 +12789,37 @@ def knowledge_reindex(body: ReindexBody):
 def knowledge_search(q: str, limit: int = 8, connector_id: int | None = None):
     """Ranked passages for a question - what the card's search box shows."""
     from . import knowledge
-    return {'data': knowledge.search(store, q, max(1, min(50, limit)), connector_id)}
+    hits = knowledge.search(store, q, max(1, min(50, limit)), connector_id, said=(lost := []))
+    return {'data': hits, 'said': lost}
+
+@app.get('/api/knowledge/vectors')
+def knowledge_vectors(connector_id: int):
+    """The card's vector store and embedder as they stand (kbstores.status), and what it can pick (kbstores.choices). A read."""
+    from . import kbstores
+    c = store.get_connector(connector_id)
+    if not c or c.get('Type') != 'knowledge': raise HTTPException(404, 'not a Knowledge base card')
+    return {**kbstores.status(store, c), **kbstores.choices(store)}
+
+@app.get('/api/knowledge/sources')
+def knowledge_sources(connector_id: int):
+    """The card's sources as they stand (a Connect beside one whose connection is not connected) and his document connections a source can
+    come from, with what each lists - what the card's picker draws."""
+    from . import knowledge
+    c = store.get_connector(connector_id)
+    if not c or c.get('Type') != 'knowledge': raise HTTPException(404, 'no such Knowledge base card')
+    return {'sources': knowledge.standing(store, c), 'offered': knowledge.offered(store)}
+
+class KbAddBody(BaseModel): connector_id: int | None = None; path: str; text: str | None = None; data: str | None = None
+
+@app.post('/api/knowledge/add')
+def knowledge_add(body: KbAddBody):
+    """A file or a note he puts into the knowledge base on its card - the road an agent's kb_add takes (knowledge.run_kb_add)."""
+    from . import knowledge
+    try: head, out = knowledge.run_kb_add({'store': store, **body.model_dump(exclude_none=True)})
+    except RuntimeError as e: return {'ok': False, 'error': str(e)}
+    r = json.loads(out)
+    store.audit('connector', r['connector_id'], 'kb_add', ACTOR, detail={'path': r['path']})
+    return {'ok': True, 'said': head, **r}
 
 # ── the semantic layer (semantic.py): business numbers proved against known ones ──
 class MetricBody(BaseModel):

@@ -1121,7 +1121,8 @@ class ApiTests(unittest.TestCase):
             chats = c.get('/api/concierge/chats').json()['data']
             self.assertEqual(len(chats), 1); self.assertEqual(chats[0]['title'], 'what did she attach?'); self.assertTrue(chats[0]['open'])
             one = c.get(f"/api/concierge/chats/{chats[0]['taskId']}").json()
-            self.assertEqual(len(one['messages']), 3)
+            # ...his question and its answer: the move that brought the row up is kept as no line (railwalk._present, 2026-12-14)
+            self.assertEqual(len(one['messages']), 2)
             self.assertEqual(c.get('/api/concierge/chats/999').status_code, 404)
             self.assertEqual(c.post('/api/funnel/settle', json={'key': 'x', 'verb': 'burn'}).status_code, 422)
 

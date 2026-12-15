@@ -61,7 +61,7 @@ def test_rejected_arguments_reach_model_as_repairable_error(task, tool):
     rid = press(s, tid, dict(action='run_tool', type=tool, args=dict(period='recent')),
                 'superseded', 'Invalid period. Expected week or year.')
     result = on_wire(s, tid, rid)
-    assert result['isError']
+    assert not result['isError'], 'a card\'s answer is never a tool error: its call held at the card (tests/contract)'
     payload = json.loads(result['content'][0]['text'])
     assert s.get_review(rid)['ActError'] in payload['not_done']
     assert tool.replace('_call', '_inspect') in payload['next']
@@ -74,7 +74,7 @@ def test_ambiguous_dispatch_never_recommends_a_replay(task):
     rid = press(s, tid, dict(action='run_tool', type='x_post'), 'approved', Post='not_seen',
                 FinalText=json.dumps(dict(action='run_tool', type='x_post')), DeliveryAttemptedAt='2026-01-01 10:00:00')
     result = on_wire(s, tid, rid)
-    assert result['isError']
+    assert not result['isError'], 'a card\'s answer is never a tool error: its call held at the card (tests/contract)'
     payload = json.loads(result['content'][0]['text'])
     assert 'done' not in payload and payload['not_done']
     assert s.get_review(rid)['Post'] == 'not_seen' and not s.get_review(rid)['ActRetry']

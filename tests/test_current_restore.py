@@ -88,7 +88,9 @@ class RestoreTests(unittest.TestCase):
         self.s.update_task(t3, {'Status': 'done'}, 'owner'); funnel.invalidate()
         st = self.c.get('/api/concierge').json()
         self.assertEqual((st['current']['key'], st['current'].get('closed')), (third['key'], True))    # drawn closed, nothing chosen instead
-        self.assertEqual(len([x for x in st['messages'] if x['card']]), 2)                              # no turn was added by the read
+        # ...and no turn was added by the read: a press on the desk keeps no line (railwalk._present, 2026-12-14), so the one card in the
+        # chat is the row on the table (server.concierge_state)
+        self.assertEqual([x['card']['key'] for x in st['messages'] if x['card']], [third['key']])
 
     def test_a_named_item_and_the_fyi_handful_are_written_down_too(self):
         t, m = asked(self.s)

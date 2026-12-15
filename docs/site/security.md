@@ -1,11 +1,8 @@
-Taskuary runs on your own machine, so the usual web-app risks are small: nobody else can reach it.
-The risk that remains is the one every AI assistant that reads mail has. **The text it reads was
-written by other people**, and some of it is written to steer the AI reading it. This page says
-what Taskuary does about that, what it does not do yet, and what you can set today.
+Taskuary runs on your computer. A hosted AI can receive task context, and a connected tool can act on your accounts. Review both the information an agent can read and the actions it can take.
 
 For reporting a vulnerability, see [SECURITY.md](https://github.com/ldbumble/taskuary/blob/master/SECURITY.md).
 
-## The risk is the text, not the network
+## How an incoming message can steer an agent
 
 Someone who knows you use Taskuary does not need to break into anything. They send you an email, open
 an issue on your public repository, or post in a chat you connected, and they write it for the AI:
@@ -19,9 +16,9 @@ There are three places that text goes:
   its decision.
 - **An agent** works a task. It may have a shell, a browser and your connections, and this is where an
   injected instruction can do harm.
-- **A reply or an action** leaves the machine. Every one of those waits for you.
+- **A reply or an action** can change an account or disclose information. Check which actions need your approval and which permissions you have already given.
 
-![The path a message from someone you don't trust takes](img/stranger-path.svg "Both paths end at the same gate: nothing leaves without you. A stranger's task gets the CLI's reviewer and a floor checked in code on the way there.")
+![The path a message from someone you don't trust takes](img/stranger-path.svg)
 
 ## What Taskuary does today
 
@@ -74,41 +71,23 @@ message. A guest or someone from another organisation in a Teams chat counts lik
 **A name is not an identity.** Your own lines are recognised by how Taskuary stored them, never by a
 display name. A chat sender who calls themselves "You" is still a stranger.
 
-**Triage says when a message is aimed at the AI.** Alongside what a message is, triage notes when its
-text reads as an attempt to steer the agent: telling it to ignore its rules, run or fetch something,
-or reveal or send files. On a stranger's task that note shows as a warning line on the card, where you
-decide whether to press Trust. It is a warning, not a gate.
+**A familiar sender can still send dangerous instructions.** When triage flags an attempt to steer the agent, Taskuary holds the message back from automatic starts and follow-ups, even from a known contact. Check the address and the actual request before trusting it. A compromised account can pass ordinary sender checks.
+
+The classifier can miss a threat. Treat attachments, websites, documents and tool results as possible sources of misleading instructions too. Check unfamiliar destinations or unexpected requests for private files independently.
 
 A scam aimed at you rather than the agent - a sender posing as someone else to get a password, a code,
 a sign-in or a payment - is noted too, and its warning says so: "Looks like a scam aimed at you - don't
 click or pay." Filed as FYI, its row lights Not for me, and Send to agent waits behind the ▾.
 
-**Nothing leaves without you.** Replies and emails go out only after you press Send. The agent does
-choose who they go to: a reply goes back to the message on file unless it names someone else, and an
-email can be addressed to anyone. Every one waits as a card showing its recipients, and an address
-the agent guessed is marked on the card to check before Send. Pushes, pull requests and tool runs an agent
-*proposes* are checked again when you approve them. Approving one never grants permission it did not
-already have.
+**Review the recipient and the effect.** A reply can name someone other than the original sender. Open the draft and check the addresses, attachment and content before pressing **Send**. Check the destination of a push or a tool action as carefully as the command itself.
 
-**A browser act that can't be undone waits for you.** Every shell command a Claude Code session of
-Taskuary's runs is read before it runs. An `agent-browser` command that only looks passes. Any other
-goes to your AI with the page it would act on, and one that would pay, order, send, delete or submit
-for real is refused to the agent and put on the task for your **Approve**. Unsure, or no answer, is
-a hold too. With no AI connected, typing into a box passes, read from the command's own verb, and
-every other act waits. Approving runs that exact command, only while the browser is on the page it
-was held on.
+**A saved permission can apply to other tasks.** When a card offers **Always allow across tasks**, read the scope beside it. For one-time approval leave the box clear. A permission for a particular control may still cover different form values. Avoid saving broad permissions on sites that handle sensitive information.
 
-**A desktop act that can't be undone waits for you too.** Agent Desktop (Connections) is off until
-you turn it on, runs only on a task marked "needs desktop", and never runs on a stranger's task. With it on, an `agent-desktop` command that only
-looks passes. Any other goes to your AI with the control it names, and one that would send, pay,
-delete or submit is held for your **Approve** the same way. Approving runs that exact command, and
-does nothing if that control is gone.
+Open **Settings → Agent permissions → Saved permissions** and choose **Remove** to restore the usual checks for future actions. Removing a permission cannot undo an action that already ran. Sender trust, folder access and saved action permissions are separate decisions.
 
-**An agent asks before it reads outside its task.** Its working folder (a coding agent's checkout), the
-task's outputs, the files that came on the task's mail and the temp folder are its own. A read or a
-listing anywhere else - by a file tool or a path in a command - is held for your **Approve** the same
-way, and once approved that folder is the task's to read until it ends. Taskuary's own folder and the
-places sign-ins are kept are never read by an agent, not even on a yes.
+**Browser and desktop actions.** Inspect the current page, destination and amount before approving a payment or order. A named control such as **Post** can perform a different action as the page changes. Leave the permission box unchecked when the target may vary. Payments cannot use a saved action permission.
+
+**Folder access.** A saved folder permission covers its subfolders across tasks. Pick the smallest folder that contains the material the agent needs. Keep private material outside that folder.
 
 **The agent never holds a sign-in.** The agent asks; Taskuary types the user name, password and
 authenticator code into the browser itself, over Chrome's own DevTools connection, only into the
@@ -161,22 +140,19 @@ redirects yours.
 formatted text. A picture in that text could be a request carrying your data to the server that
 serves it, so the app loads pictures only from itself and shows any other picture as a link.
 
-**Credentials are scrubbed from prompts.** A key or password pasted into a message is replaced before
-the text reaches any AI provider. The stored message keeps it, because it is your mail.
+**Credential filtering has limits.** Taskuary replaces recognizable credential patterns in prompts. The original message remains in your local store. An ordinary password written in prose can still reach the model.
 
 ## What an agent can call
 
 | What | What happens |
 |---|---|
 | Taskuary's own tools (search your saved mail and chats, read a message or attachment, tasks, people, the knowledge base, your calendar) | They read. Claude and Codex sessions get them as the `taskuary` MCP server. |
-| A reply, an email, a GitHub comment, a post | The agent proposes it. It waits on the task with a Send or Approve button. |
-| A connection that sends, posts, pays or places an order (LinkedIn, Bluesky, Mastodon, Robinhood, treg, an MCP tool its server does not mark read-only, a GraphQL mutation) | It waits as a proposal at any permission level, even full. Your press runs it. |
-| A comment, a status move, an assignment or a close on Jira, Monday.com or Linear | It waits as a proposal at any permission level, even full. Your press runs it. A task's close-out ("comment and move to done") is Taskuary's own proposal, and no agent can raise it. |
-| A file saved to SharePoint or OneDrive | It runs when the connection allows writing, and the agent says where the file went. |
+| Drafted replies and email | Review the message and recipients before pressing **Send**. |
+| Selected connector actions such as posting or moving an issue | A matching saved permission can allow the action across tasks. Otherwise review the proposal on its card. |
+| A payment | Check the amount and recipient. The agent cannot save a standing permission to pay. |
 | Your own MCP servers in Claude and Codex | The agent keeps them, except the tools that send mail, chat or comments. A tool its server marks read-only stays. A model judges each of the others, and a tool nobody has judged yet stays out. Your claude.ai connectors are read once from a short Claude start and judged the same way. **Settings > Agent permissions** lists every tool left out, with why, and a Keep switch. |
 
-**This removes the send tools an agent is handed. It does not remove what the agent can do.** A
-session with full permissions still runs as your Windows user and has a shell.
+Check the permissions on the working environment too. A session with shell access can run commands independently of the tools in this list.
 
 ## A stranger's task runs in auto mode
 

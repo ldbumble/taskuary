@@ -78,15 +78,18 @@ export function RouteRules() {
     // a server older than this page (or the public demo) has no router to show: the cards alone are the whole truth there
     .catch((e) => (e?.response?.status === 404 ? setP(false) : setSay(err(e, "could not read how jobs are routed")))), []);
   useEffect(() => { load(); }, [load]);
-  const save = async (patch) => {
+  // ...drawn as he set it at his press (the owner, 2026-12-14: "all buttons instant"): a switch flipped only once the save answered. The answer
+  // is still what is stored, and a refused save reads the rules again, so a switch that did not take goes back
+  const save = async (patch, shown = patch) => {
+    setP((x) => (x ? { ...x, ...shown } : x));
     try { setSay(""); const r = await api.post("/api/ai/route_rules", patch); setP(r.data); setCap(String(r.data.cap ?? "")); }
-    catch (e) { setSay(err(e, "could not save that")); }
+    catch (e) { setSay(err(e, "could not save that")); load(); }
   };
   if (p === false) return null;
   if (!p) return say ? <Alert severity="warning" sx={{ mb: 1.5, fontSize: 12.5 }}>{say}</Alert> : null;
   const auto = p.mode === "auto";
   const rules = p.rules || [];
-  const put = (next) => save({ rules: next.map(({ sentence, ...r }) => r) });
+  const put = (next) => save({ rules: next.map(({ sentence, ...r }) => r) }, { rules: next });
   const addRule = () => {
     const id = `${add.difficulty === "any" ? "" : `${add.difficulty}-`}${add.job}-${add.tier}`;
     const when = { job: [add.job], ...(add.difficulty === "any" ? {} : { difficulty: [add.difficulty] }) };

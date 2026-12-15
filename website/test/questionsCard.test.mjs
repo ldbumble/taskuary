@@ -20,9 +20,6 @@ test("its data is its questions: a field each, his answers by place, and only wh
   assert.deepEqual(fs.map((f) => [f.type, f.label, f.value, f.editable]), [["ask", "Who is the site for?", "Locals", true], ["ask", "Which pages?", "", true], ["ask", "What tone?", "", true]]);
   fs[1].onChange("One page"); assert.deepEqual(got, [[1, "One page"]]);
   assert.equal(askFields(P, ["Locals"])[0].editable, false, "pressed: read-only");
-  // ...its own-words box is the one prompt box: the card's attachments ride on each field it can be typed in (the owner, 2026-12-01)
-  const pics = { paths: [] };
-  assert.equal(askFields(P, [], () => {}, false, pics)[0].pics, pics); assert.equal(askFields(P, [], null, false, pics)[0].pics, undefined);
   assert.deepEqual(answersFor(P, [" Locals ", undefined]), ["Locals", "", ""]);
   assert.equal(answeredAny(["", "  "]), false); assert.equal(answeredAny(["", "Warm"]), true);
   assert.deepEqual(answersOf(JSON.parse(pressed.FinalText)), ["Locals", "One page", ""]);
@@ -139,24 +136,20 @@ test("a questions card answered by his line in the chat says Answered once, wher
   assert.doesNotMatch(html, /data-tq-ask-said=/, "never a tick on each question as well");
 });
 
-test("a choice for his own words opens his box: his words are the answer, with its label - the label alone answers nothing", async () => {
-  // ...his task, 2026-11-30: "Change something first" picked and sent bare, and the agent had to ask again what
-  const { isOther, otherWords, withWords, unwritten } = await import("../src/questionsCard.js");
+test("his own words are his line in the chat's box: no own-words choice and no box on the card", async () => {
+  // ...the owner, 2026-12-14, of the choice that opened a second box on the card: "just remove it, it's confusing, we have box on bottom anyway"
+  const { waiting } = await page();
   const Q = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] };
   const [q] = asksOf(Q);
-  assert.equal(q.other, "Change something first");
-  assert.equal(askFields(Q, [])[0].other, "Change something first", "the card's field carries it");
-  assert.ok(isOther(q, "Change something first") && !isOther(q, "Yes, build it"));
-  assert.equal(withWords(q, "spread wages by working days"), "Change something first - spread wages by working days");
-  assert.equal(otherWords(q, withWords(q, "the wage spread")), "the wage spread");
-  assert.equal(withWords(q, ""), "Change something first", "emptied: picked, nothing written");
-  assert.ok(unwritten(Q, ["Change something first"]), "picked and left empty: no Send");
-  assert.ok(!unwritten(Q, ["Change something first - the wage spread"]) && !unwritten(Q, ["Yes, build it"]));
-  assert.deepEqual(answersFor(Q, ["Change something first"]), [""], "never the label alone");
-  assert.deepEqual(answersFor(Q, [" Change something first - the wage spread "]), ["Change something first - the wage spread"]);
+  assert.equal(q.other, undefined, "a saved card's own-words choice is not carried");
+  assert.equal(askFields(Q, [])[0].other, undefined);
+  assert.deepEqual(answersFor(Q, [" Yes, build it "]), ["Yes, build it"]);
+  const html = waiting(rv({ DraftText: JSON.stringify(Q) }));
+  assert.deepEqual([...html.matchAll(/data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]), ["Yes, build it"], "its real choices only");
+  assert.doesNotMatch(html, /Change something first|data-tq-ask-own=|<textarea|<input/, "no own-words row, no box of its own");
 });
 
-test("its choices are one a row, full width - never wrapped chips; its own-words choice is the last row", async () => {
+test("its choices are one a row, full width - never wrapped chips", async () => {
   // ...the owner, 2026-11-30: "you should layout options 1. 2. 3 in row after row instead of haphazardly" - and 2026-12-12, C's 56px rows for a
   // question ("C for questions is the best though.."): a row each, in order, no numbers drawn
   const { waiting } = await page();
@@ -165,9 +158,7 @@ test("its choices are one a row, full width - never wrapped chips; its own-words
   const html = waiting(rv({ DraftText: JSON.stringify(Q) }));
   assert.equal((html.match(/data-tq-picks-rows=/g) || []).length, 2, "one list of rows a question");
   assert.deepEqual([...html.matchAll(/class="[^"]*\btq-pick\b[^"]*"[^>]*data-tq-ask-choice="([^"]*)"/g)].map((m) => m[1]),
-    ["Home, Menu, Contact", "One page", "tq:own-words", "Warm", "Plain"], "a row each, in each question's own list");
-  assert.match(html, /data-tq-ask-choice="tq:own-words"[^>]*>.*?Something else/s, "its own-words choice, the last row");
-  assert.doesNotMatch(html, /data-tq-ask-own=/, "its box opens only once it is picked");
+    ["Home, Menu, Contact", "One page", "Warm", "Plain"], "a row each, in each question's own list");
 });
 
 // HIS CLICK ON A CHOICE IS THE PRESS (the owner, 2026-12-04, over an answered card with "✓ Send answers" and "✓ Answered" both green: "let's
@@ -202,18 +193,15 @@ test("a two-question card records the first pick and sends both on the second, o
   picker().pick(free, ["Payworth"], 1, "30 min", (x) => none.push(x)); assert.deepEqual(none, []);
 });
 
-test("its own-words choice picked keeps Send until he writes - the only Send a pick card draws", async () => {
-  const { picker, typed, pickSends } = await import("../src/questionsCard.js"), { waiting } = await page();
-  const Q = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it"], other: "Change something first" }] };
+test("a pick card never draws a Send: a click is its press, the chat's box the rest", async () => {
+  const { picker, pickSends } = await import("../src/questionsCard.js"), { waiting } = await page();
+  const Q = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes, build it", "Not yet"] }] };
   const sent = [];
-  picker().pick(Q, [], 0, "Change something first", (a) => sent.push(a));
-  assert.deepEqual(sent, [], "his own words are still to write: nothing sent");
-  assert.ok(typed(Q, ["Change something first"]) && !typed(Q, ["Yes, build it"]) && !typed(Q, []));
-  assert.ok(!pickSends(Q, ["Change something first - the wage spread"]), "his words go by his Send, not a click");
+  picker().pick(Q, [], 0, "Yes, build it", (a) => sent.push(a));
+  assert.deepEqual(sent, [["Yes, build it"]], "his click sends it");
+  assert.ok(!pickSends(Q, []));
   const card = (ans, id) => waiting(rv({ ReviewId: id, DraftText: JSON.stringify(Q), OwnerEdit: ans ? JSON.stringify({ answers: ans }) : null }));
   assert.doesNotMatch(card(null, 61), /data-tq-press="approve"/, "nothing picked: no Send");
-  assert.match(card(["Change something first"], 62), /<button[^>]*disabled=""[^>]*data-tq-press="approve"[^>]*>Send answers</, "picked, nothing written: Send, off");
-  assert.match(card(["Change something first - the wage spread"], 63), /<button(?![^>]*disabled="")[^>]*data-tq-press="approve"[^>]*>Send answers</, "written: Send, lit");
   assert.doesNotMatch(card(["Yes, build it"], 64), /data-tq-press="approve"/, "a choice picked: no Send");
 });
 

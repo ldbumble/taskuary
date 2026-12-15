@@ -737,6 +737,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
     if hold: what, why = what or 'Run this command as you', why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
+    writable = [a['folder'] for a in reads or [] if a.get('folder') and a.get('tool') == 'write']
     # ...ONE CARD FOR ONE CALL, EVEN WHEN TWO GATES HEAR IT AT ONCE (recorded on the real CLI, 2026-11-16: the hook and the ACP gate held the
     # same command in the same millisecond, and the card read "2 steps" and ran it twice): the look and the filing are one step
     from . import presswait
@@ -749,7 +750,9 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         else:
             from . import proposals
             token = presswait.new() if waits else ''
-            rid = (proposals.queue(store, tid, {'action': 'shell_act', 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd), 'shell': shell, 'cwd': cwd or '',
+            from . import permissions
+            offer = {} if hold else permissions.offer(store, tid, todo, cwd)
+            rid = (proposals.queue(store, tid, {'action': 'shell_act', **offer, 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd), 'shell': shell, 'cwd': cwd or '',
                                          # the card's In: the folder a delete aims at, never the agent's own scratch folder it ran from
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
                                          'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)) or what, 'why': why,
@@ -757,7 +760,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          'where': next((a.get('where') or folder(cwd, a['to']) for a in todo if a.get('where') or str(a.get('to') or '').startswith('@')), ''),
                                          'keys': gate.keys(todo, cwd, cmd),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
-                                         **({'reads': folders} if folders else {}),
+                                         **({'reads': folders, 'write_folders': writable} if folders else {}),
                                          **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
             # ...A CARD THAT COULD NOT STAND IS NO WAIT (a hold nobody can see or answer is a dead end): refused at once, and why
             if not rid: return presswait.drop(token) or _deny(gate.wall(f"no card could stand for it ({miss[0] if miss else 'refused'})", 'Nothing ran; try it again.'))
@@ -1194,7 +1197,11 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
                                "as you. Start the task again to have it asked afresh, or trust its sender first")
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'by': 'its call'})
         return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
-    try: readgate.grant(store, p.get('reads'), v == 'write')
+    try:
+        # Older cards recorded only one mode. New cards carry a mode per destination.
+        writable = p.get('write_folders', p.get('reads') if v == 'write' else [])
+        for folder_name in p.get('reads') or []:
+            readgate.grant(store, [folder_name], folder_name in writable)
     except ValueError as e: raise RuntimeError(str(e)) from e
     # ...HIS PRESS RUNS THE CALL THAT WAITS FOR IT (presswait): the agent's own call goes on in its own process, and its result is what it hears -
     # walled too: its network git is the launcher's, each call judged where it runs (git_run), and his yes remembered here is what lets its push
@@ -1415,7 +1422,7 @@ FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not 
 # ONE APPROVE FOR A TURN'S HELD STEPS (approve_steps): each step is approved through the one decide door, in order; the agent hears once, at the end
 _batch = contextvars.ContextVar('shellgate_batch', default=None)
 
-def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = 'approve', before: list = None) -> dict:
+def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = 'approve', before: list = None, always: bool = False) -> dict:
     """The owner's one Approve on a held-steps card: each review, in the order given, through `decide` (verdicts.decide - the same checks a
     single Approve gets: pending, re-validated, run by perform). Stops at the first that does not go and says which; the rest stay waiting.
     `verb` 'reject': the card's one Dismiss - every step dismissed, the agent told once. A step that runs on (serve.watch) hands the steps
@@ -1425,11 +1432,12 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
     if not rvs or any(not r or r.get('Kind') != 'action' or json.loads(r.get('DraftText') or '{}').get('action') != 'shell_act' for r in rvs):
         raise ValueError('only held shell steps are approved together')
     if len({r.get('TaskId') for r in rvs}) != 1: raise ValueError('held steps of one task only')
+    if always and len(rvs) != 1: raise ValueError('Save one permission at a time')
     tid, told, done, failed, refused, busy, on = rvs[0]['TaskId'], list(before or []), [], None, '', '', ''
     tok = _batch.set(told)
     try:
         for i, rv in enumerate(rvs):
-            out = decide(store, rv, verb, actor=actor)
+            out = decide(store, rv, verb, actor=actor, **({'always': True} if always else {}))
             # ...A STEP REFUSED BEFORE IT RAN DID NOT FAIL (the held-steps round, 2026-11-18): a second press of an answered card - a double
             # click, a page or phone that had not read the first - woke the agent with "step 1 failed: this one was already approved". Only a
             # step that ran and failed (its act's own error) is a failure; a refusal stops the card, leaves every step as it stands, tells nobody

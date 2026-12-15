@@ -161,7 +161,7 @@ def _gate(a: str):
 # could file a "held step" of its own - a command of its choosing, on the card the owner reads as one Taskuary stopped
 NOT_ASKED = ('repair_workflow', 'change_setup', 'use_desktop', 'start_task', 'switch_ai', 'rerun_report', 'use_repo', 'move_profile', 'questions',
              'reason_message', 'outside_tool', 'add_signature', *HELD_ACTS)
-MARKS = ('closeout', 'flow_run')
+MARKS = ('closeout', 'flow_run', 'permission_offer')
 
 # A POST IS DRAWN AS THE POST (the owner, 2026-11-05: "it's not showing the post and the image as a linkedin post and asking me if i want to
 # post it"): a run_tool on one of these is the owner's words on a network, so its card shows them as a post, editable, with the picture
@@ -363,9 +363,9 @@ ASKS, ASKS_MIN, ASKS_MAX = 'questions', 1, 6
 PRESS = {ASKS: 'answer'}
 def press_of(p: dict) -> str: return PRESS.get((p or {}).get('action'), 'approve')
 def asks_of(p: dict) -> list:
-    """A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out. ITS CHOICE FOR HIS OWN
-    WORDS (`other`, its label; the owner, 2026-11-30: "If you write change something it should be input box to type in what"): picked, the card
-    opens a box, and what he writes is the answer, said with its label (OTHER_SEP). ITS SUGGESTED ANSWER (`recommend`) IS ONE OF ITS CHOICES,
+    """A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out. NO BOX ON THE CARD (the
+    owner, 2026-12-14: "just remove it, it's confusing, we have box on bottom anyway"): his own words are his line in the chat's box, so an
+    `other` a saved session still sends draws nothing, and a choice that only repeats it is no choice. ITS SUGGESTED ANSWER (`recommend`) IS ONE OF ITS CHOICES,
     first - one that is none is no pick (the walks, 2026-12-07: "Tell me the bakery's name" stood as pick 1, and `other` alone drew a lone "1.
     Other"): a question with no real choices is answered in his own words, in the box."""
     qs = (p or {}).get(ASKS)
@@ -374,10 +374,9 @@ def asks_of(p: dict) -> list:
         cs = [c for c in dict.fromkeys(_flat(c) for c in cs) if c and c != o][:6]
         cs = sorted(cs, key=lambda c: c != _flat(q.get('recommend')))
         # ...A QUESTION ANSWERED WITH A FILE (`file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one)
-        return {'question': _flat(q.get('question')), 'choices': cs, **({'other': o} if o and cs else {}), **({'file': True} if q.get('file') is True else {})}
+        return {'question': _flat(q.get('question')), 'choices': cs, **({'file': True} if q.get('file') is True else {})}
     return [one(q) for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and _flat(q.get('question'))]
 def _flat(x) -> str: return ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
-OTHER_SEP = ' - '
 # ...WHAT A QUESTIONS CARD HOLDS IS WHOLE, at any length - the card wraps it. QUESTION_MAX: what a question Taskuary itself words fits in
 QUESTION_MAX = 300
 def asks_card(question, qs) -> tuple:
@@ -417,10 +416,7 @@ def answers_of(p: dict, fields: dict = None) -> list:
     got = (fields or {}).get('answers') if isinstance(fields, dict) else None
     # ...each as its words, or as {question, answer} - the shape his answers are kept and told in (answered)
     got = [str((a.get('answer') if isinstance(a, dict) else a) or '').strip() if not isinstance(a, list) else '' for a in (got if isinstance(got, list) else [])]
-    # ...his own-words choice picked and nothing written is no answer: never its label passed on as if it said what (his task, 2026-11-30: the
-    # agent was told "Change something first" and had to ask again what)
-    bare = lambda q, a: q.get('other') and a in (q['other'], q['other'] + OTHER_SEP.rstrip())
-    return [('' if bare(q, a := got[i] if i < len(got) else '') else a) for i, q in enumerate(asks_of(p))]
+    return [got[i] if i < len(got) else '' for i, _ in enumerate(asks_of(p))]
 def files_of(fields) -> list:
     "What he attached in the card's own-words box (the one prompt box's saved uploads) - paths, as every door sends `files`."
     got = (fields or {}).get('files') if isinstance(fields, dict) else None
@@ -596,7 +592,7 @@ def unknown_tool(t) -> str:
 # fields and its picture, so a key beside them - a `script`, a `query` - would run unseen under the card's words. Only these ride beside them
 # ...and the picture's description (`alt`), drawn as the picture's own words on the card (the owner's live task, 2026-11-25: refused as "alt
 # would run unseen", the agent wrote its alt text into the card's why and a drafts file beside the cards)
-SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 'closeout', 'image', 'alt', 'signature', PINNED, 'image_path', 'result')   # the last four never run (_run)
+SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 'permission_offer', 'closeout', 'image', 'alt', 'signature', PINNED, 'image_path', 'result')   # the last four never run (_run)
 def _hidden(p: dict) -> tuple:
     "(the fields a declared act's card draws, the keys of `p` beside them) - ((), []) for a tool no card declares."
     from .connectorcatalog import action_for
@@ -628,7 +624,7 @@ def _to(x) -> list: return sorted({' '.join(str(a).split()).lower() for a in (x 
 # A LETTER'S ENVELOPE AS ITS CARD DRAWS IT (red team round 6: only its To was held to what was shown - its Cc, its subject, where it leaves
 # from and the files on it could change under the words he read): each part read the one way, for the press (unlike_shown) and for an
 # agent's save over a card he has put his hand to (wrapup.repoints)
-DRAWN = {'to': _to, 'cc': _to, 'subject': lambda x: ' '.join(str(x or '').split()), 'mailbox': lambda x: str(x or '').strip().lower(),
+DRAWN = {'to': _to, 'cc': _to, 'bcc': _to, 'subject': lambda x: ' '.join(str(x or '').split()), 'mailbox': lambda x: str(x or '').strip().lower(),
          'attachments': lambda x: sorted((str(f.get('name') or ''), str(f.get('sha256') or '')) for f in x or [] if isinstance(f, dict))}
 def unlike_drawn(env: dict, shown: dict) -> list:
     "The parts of envelope `env` that are not as `shown` names them - only the parts `shown` names."
@@ -896,7 +892,11 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
                 changed.append(f"{f.name} made the MP4 {p.get('network') or 'its network'} takes: the card carries {p['image']} (in this task's files; {f.name} kept as it was)")
             except RuntimeError as e: ok, why = False, f"{video_why(p, f) or f.name + ' is no MP4'}, and it could not be made one ({e})"
         if ok and (why := picture_why(task_id, p)): ok = False
-        elif ok and p.get('image') and (seen := picture_print(task_id, p)): p = {**p, PINNED: seen}
+        elif ok and p.get('image'):
+            if seen := picture_print(task_id, p): p = {**p, PINNED: seen}
+            elif is_post(p):
+                ok, why = False, (f"Taskuary could not read {p['image']} for the preview. Close the file or export a readable "
+                                  "copy into this task's outputs folder, then propose the post again with that copy.")
     # ...and what the agent left unnamed on a card's choices comes from the connection's own defaults (Connections), so the card shows them
     if ok and p.get('action') == 'run_tool':
         from . import connectorcatalog as cat
@@ -914,6 +914,17 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             elif miss := cat.missing(act, p):
                 ok, why = False, (f"a {act['tool'].replace('_', ' ')} card needs {', '.join(f'`{k}`' for k in miss)} and was given none, so no card "
                                   f"was raised; give {'it' if len(miss) == 1 else 'them'} and call again - a read is the system's read, not this")
+    if ok and p.get('action') == 'run_tool' and not p.get('flow_run'):
+        # Both run_system and a directly proposed card come here. Only the final, validated
+        # connection and action determine the permission. Never accept one from the caller.
+        from . import permissions, scopes, store as store_mod
+        p.pop('permission_offer', None)
+        if p.get('type') in permissions.CONNECTOR_ACTIONS and str(p.get('connector_id') or '').isdigit():
+            conn = store.get_connector(int(p['connector_id']))
+            if (conn and conn.get('Active') and 'tool' in store_mod.roles_of(conn) and scopes.allows(conn, p['type'])
+                    and (scope := permissions.connector(p['type'], conn, p))
+                    and scopes.kind_of(p['type'], p, None, store, task_id) == 'send_connector'):
+                p.update(permissions.offer(store, task_id, [{'permission': scope}]))
     if ok and p.get('action') == 'break_out':
         p, miss = break_out(store, task_id, p)
         if miss: ok, why = False, miss
@@ -1600,7 +1611,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import REGISTRY, resolve_cfg
         from . import scopes
         # the owner approved THIS query, so it may commit - the one road to a write on a read-level SQL card
-        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', 'signature', 'connect', PINNED)}
+        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'permission_offer', 'image_path', 'result', 'network', 'signature', 'connect', PINNED)}
         # ...A CARD RAISED FOR A PLACE NO CARD POINTED AT runs on the one that points there now - his, added at its Connect - and says which
         at = None
         if isinstance(p.get('connect'), dict):

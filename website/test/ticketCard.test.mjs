@@ -135,3 +135,31 @@ test("a post through the browser reads Posting… on its pressed button, then No
   assert.deepEqual(live(d).map((b) => b.textContent), ["Check"], "its one press is Check");
   assert.ok(!/Posted/.test(d.body.textContent), "never posted on no proof");
 });
+
+// ...THE OWNER, 2026-12-14, of a reply copying one: "this is not pixel perfect. extra space on bottom" - and a long display name broke in the stub,
+// its last word alone on a line. A reply on its task drew a line under the bar that every chat hid, and its empty room stayed a blank band under
+// Send; a name and an address are each one line, cut with the whole of it on hover
+const REPLY = { ...EMAIL, ReviewId: 12, Kind: "reply", Deliver: env({ to: ['"Moreno-Blake, Gail D. at NORTHWIND HOLDINGS" <gail.moreno-blake@holdings.northwind.example>'], cc: ["erin@northwind.example"] }) };
+test("a reply ends at its bar: nothing drawn under Send to leave a band of blank card", async () => {
+  const d = dom((await P).card(REPLY)), frame = d.querySelector("[data-tq-review-card]");
+  assert.ok(bar(d), "the reply has its bar");
+  assert.equal(d.querySelector("[data-tq-then-line]"), null, "no line under the bar for a chat to hide");
+  const under = frame.querySelector(":scope > .tq-tk-under");
+  assert.ok(!under || !under.children.length, "nothing under the bar - its room is drawn only for what it holds");
+});
+
+test("a name and an address are each one line on the stub: cut where too long, the whole of it on hover, never broken after the @", async () => {
+  const d = dom((await P).card(REPLY)), gail = stubOf(d).querySelector("[data-tq-person-line]");
+  const name = gail.querySelector(".tq-tk-name .tq-tk-clip"), addr = gail.querySelector(".tq-tk-addr .tq-tk-clip");
+  assert.equal(name?.getAttribute("title"), "Moreno-Blake, Gail D. at NORTHWIND HOLDINGS", "the whole name on hover");
+  assert.equal(addr?.getAttribute("title"), "gail.moreno-blake@holdings.northwind.example", "the whole address on hover");
+  assert.equal(stubOf(d).querySelectorAll("wbr").length, 0, "no place to break an address");
+  const css = readFileSync(new URL("../src/ticket.css", import.meta.url), "utf8"), rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\/>]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] || "";
+  assert.match(rule(".tq-tk-name, .tq-tk-addr"), /white-space: nowrap/, "one line each");
+  assert.match(rule(".tq-tk-clip"), /text-overflow: ellipsis/, "cut with an ellipsis");
+  assert.doesNotMatch(rule(".tq-tk-name") + rule(".tq-tk-addr"), /overflow-wrap/, "never wrapped");
+  // ...and its Remove beside the line, centred on it
+  const cc = [...stubOf(d).querySelectorAll("[data-tq-cc-row] [data-tq-person-line]")].pop();
+  assert.ok(cc.querySelector(".tq-tk-name > button[aria-label^='Remove'], .tq-tk-addr > button[aria-label^='Remove']"), "the Remove is on the address's own line");
+  assert.match(rule(".tq-tk-name, .tq-tk-addr"), /align-items: center/);
+});

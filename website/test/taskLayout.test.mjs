@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { SECTIONS, homeSection, liveTerminal, soloTodo, cameFrom, cameChip, judgedMarks, agentStatus, agentWord, reportLine, fromStatus, TAB_MOST, focusOf, fromLine, holderName, mainOf, nextInDrawer, sameWords, sectionFade, waitingOn, workPane } from "../src/taskLayout.js";
+import { CANVAS_ITEM_HEIGHT, chatRoomFloor, SECTIONS, homeSection, liveTerminal, soloTodo, cameFrom, cameChip, judgedMarks, agentStatus, agentWord, reportLine, fromStatus, TAB_MOST, focusOf, fromLine, holderName, mainOf, nextInDrawer, sameWords, sectionFade, waitingOn, workPane } from "../src/taskLayout.js";
 import { STAGE, sectionOf } from "../src/stages.js";
 import { taskSource } from "./taskSource.mjs";
 
@@ -176,4 +176,29 @@ test("triage's marks on a message: only where not ordinary", () => {
   assert.equal(judgedMarks({ data_class: "sensitive" }), "sensitive data");
   assert.equal(judgedMarks({ difficulty: "standard", data_class: "ordinary" }), "");
   assert.equal(judgedMarks(null), "");
+});
+
+// THE MESSAGE BOX IS ALWAYS ON SCREEN UNDER WHAT WAITS ON HIM (the owner, 2026-12-14, a question card on his screen: "and no input box?? what
+// happened here"). The live shape, in a window ~520px high: the canvas view held a 340px floor over a chat body 273px tall, and its chat room a
+// 240px floor over a guess at the heads above it - the room's foot, the box, stood under the dock's Back / Next; a stranger's task lost it
+// under its own trust line too. What is checked is the geometry, never a word: each height said in CSS, read at the body's height
+const cssPx = (expr, cqh) => Function(`"use strict"; return (${String(expr).replace(/(-?[\d.]+)cqh/g, (_, n) => `${(n * cqh) / 100}`).replace(/px/g, "")
+  .replace(/calc\(/g, "(").replace(/\b(max|min)\(/g, "Math.$1(")})`)();
+test("the canvas view is never taller than the chat body it is seen in, and a side-by-side chat fills its section with no floor over it", () => {
+  for (const body of [220, 273, 313, 420, 700, 1000]) assert.ok(cssPx(CANVAS_ITEM_HEIGHT, body) <= body + 14, `a ${body}px body: the view ${cssPx(CANVAS_ITEM_HEIGHT, body)}px`);
+  assert.equal(chatRoomFloor({ canvas: true, twoUp: true }), 0, "laid side by side, its section's height is known: the room is that height, by flex");
+  assert.equal(chatRoomFloor({ canvas: false, twoUp: true }), 0);
+  assert.ok(chatRoomFloor({ canvas: true, twoUp: false }), "a stacked page scrolls as a whole: its room keeps a floor");
+});
+test("in a short chat what stands over the box scrolls in its own room, and the chat gives way before the footer does", () => {
+  const css = fs.readFileSync(new URL("../src/generalWorkspace.css", import.meta.url), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (sel) => Object.fromEntries((css.match(new RegExp(`(^|\\})\\s*${sel.replace(/[.>*]/g, (c) => `\\${c}`)}\\s*\\{([^}]*)\\}`, "m"))?.[2] || "")
+    .split(";").map((d) => d.split(":").map((x) => x.trim())).filter((d) => d[0]));
+  assert.match(rule(".tq-aui-footer").flex, /^0 1 /, "the footer may give way"); assert.equal(rule(".tq-aui-footer")["min-height"], "0");
+  assert.equal(rule(".tq-aui-footer > *").flex, "none", "the box and its hint keep their height");
+  assert.equal(rule(".tq-aui-footer > .tq-aui-over-box")["overflow-y"], "auto", "a stranger's line, the no-AI line, his waiting lines: scrolled");
+  assert.ok(Number(rule(".tq-aui-thread > .tq-aui-viewport")["flex-shrink"]) >= 100, "the chat over it shrinks first");
+  const ws = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf-8");
+  const over = ws.slice(ws.indexOf('className="tq-aui-over-box"'), ws.indexOf("<OneBox root="));
+  for (const k of ["<PendingStrip", "<HeldStart", "{noAi}"]) assert.ok(over.indexOf(k) > 0 && over.indexOf(k) < over.indexOf("</div>\n"), `${k} stands in the room over the box`);
 });

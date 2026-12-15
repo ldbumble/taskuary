@@ -44,13 +44,13 @@ function ownMoves(s, run, w) {
     // ...BUT A WATCHED TASK IS NOBODY'S WORK FOR HIM (the owner, 2026-11-25: "Trust <name>" lit on a thread somebody else handles): its Trust
     // waits in More, and the watch's own move stands on the row
     ...(s.trust && !s.closed ? [{ id: "trust", ...(s.watching ? { group: "more" } : { group: "decide", tone: "p", unblocks: true }),
-      label: s.trust.busy ? "Starting…" : s.trust.label, run: run.trust, ...off(s.trust.busy ? "it is starting" : ""), title: s.trust.hint }] : []),
+      ...(s.trust.busy ? { busy: true } : {}), label: s.trust.busy ? "Starting…" : s.trust.label, run: run.trust, ...off(s.trust.busy ? "it is starting" : ""), title: s.trust.hint }] : []),
     ...(s.closed && pressWord(s.closedWith) ? [{ id: "closed-result", group: "decide", tone: "s", label: `✓ ${pressWord(s.closedWith)}`, result: true, disabled: true,
       why: "you closed it - Reopen brings it back" }] : []),
     s.closed
-      ? { id: "reopen", group: "decide", tone: "s", label: s.reopening ? "Reopening…" : w.label("reopen"), run: run.reopen, ...off(s.reopening ? "it is reopening" : ""), title: w.hint("reopen") }
+      ? { id: "reopen", group: "decide", tone: "s", ...(s.reopening ? { busy: true } : {}), label: s.reopening ? "Reopening…" : w.label("reopen"), run: run.reopen, ...off(s.reopening ? "it is reopening" : ""), title: w.hint("reopen") }
       // ...a live session has no primary; nor a waiting draft: its Send, under the draft, is the move (2026-10-06), so Mark done stands outlined
-      : { id: "done", group: "more", label: s.finishing ? "Marking done…" : w.label("done"), ...off(s.finishing ? "it is closing" : ""), run: run.done, title: w.doneHint,
+      : { id: "done", group: "more", ...(s.finishing ? { busy: true } : {}), label: s.finishing ? "Marking done…" : w.label("done"), ...off(s.finishing ? "it is closing" : ""), run: run.done, title: w.doneHint,
         promote: !s.live && !s.waitingDraft && !(s.trust && !s.watching) && !s.invite, beside: s.live },
     // ...Mark done with words: its card opens in the conversation, under the item
     { id: "close-note", group: "more", label: w.label("close-note"), run: run.note, title: w.hint("close-note"), ...off(s.closed ? CLOSED : s.live ? LIVE : "") },

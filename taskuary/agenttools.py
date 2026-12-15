@@ -93,7 +93,9 @@ TOOLS = {
                              "the sentences of their mail that state a number (a seat count, a price, a total) with the message id and date, "
                              "and what Taskuary's record holds on them. `who`: a name, company or address. Read-only.",
                      _S({'who': _STR}, ('who',)), ('GET', '/api/agent/messages')),
-    'search_knowledge': ('read', "Search the owner's knowledge base - his documents in indexed folders and SharePoint libraries, not his mail "
+    'search_knowledge': ('read', "Search the owner's knowledge base - the documents indexed from his folders, SharePoint libraries and the "
+                                 "folders and pages of his connected Google Drive, OneDrive, Box, Notion and Obsidian, what he and agents "
+                                 "added to it (kb_add), and the Company Hub's entries - each hit naming its source; not his mail "
                                  "(search_messages). Read-only.",
                          _S({'query': _STR}, ('query',)), ('GET', '/api/knowledge/search')),
     'owner_memory': ('read', "Look up the owner's memory: what they said (their rules, their hours, who handles what - each with the subject "
@@ -113,9 +115,9 @@ TOOLS = {
                         "itself, as it goes under every email, one line per line (\"Best,\" then \"Alex\") - it becomes their "
                         "saved signature. It keeps the owner's own words; a sender's are not his. Nothing of it shows on his screen.",
                  _S({'note': _STR, 'subject': _STR, 'about': _STR, 'signature': {'type': 'boolean'}}, ('note',)), ('POST', '/api/agent/remember')),
-    'calendar': ('read', "The owner's meetings from `since` through `until`, past or ahead - each today, tomorrow, yesterday or YYYY-MM-DD; "
+    'calendar': ('read', "The owner's meetings for a single `date` or from `since` through `until`, past or ahead - each today, tomorrow, yesterday or YYYY-MM-DD; "
                          "today through two weeks on by default - from every connected calendar, with who and where. Read-only.",
-                 _S({'since': _STR, 'until': _STR}), ('GET', '/api/calendar/upcoming')),
+                 _S({'since': _STR, 'until': _STR, 'date': _STR, 'from': _STR, 'to': _STR}), ('GET', '/api/calendar/upcoming')),
     'list_systems': ('read', "The owner's other systems you may use (databases, ERPs, file shares, SharePoint...), each with its "
                              "connector id, Authority and tool types, and every other connection as it stands now. Read-only.", _S({}), ('GET', '/api/connectors')),
     # ...and a how-to read when the work comes to one, instead of riding in every prompt (guides.py, 2026-11-09)
@@ -171,8 +173,6 @@ TOOLS = {
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string'}, 'choices': {
                       'type': 'array', 'items': {'type': 'string'}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
-                                                                                              'other': {'type': 'string', 'description':
-                      'a choice that opens a box: his words there are his answer'},
                                                                                               'file': {'type': 'boolean', 'description': 'his answer is a file'}}}},
                       'withdraw': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
@@ -1034,7 +1034,7 @@ def held(store, tid, out, raised: list, s):
     if said is not None and (many := bulkcard.answer(store, cand)): return _j(many)
     return came(store, cand, said)
 class FailedPress(str):
-    """Execution failed after approval. Preserve the shared card body and signal failure on the wire."""
+    """Execution failed after approval: the shared card body, marked so its task records the failure (_failed)."""
 
 
 def _after_failure(r, ref):
@@ -1781,18 +1781,30 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(lookout.figures(store, str(a.get('who') or ''), reader=tid), fence_it=True)
     if name == 'search_knowledge':
         from . import knowledge
-        hits = knowledge.search(store, a.get('query', ''))
-        if hits: return _out(_j(hits), fence_it=True)
+        hits, gap = knowledge.search(store, a.get('query', ''), hub=True, said=(lost := [])), knowledge.unread(store)
+        # ...A SOURCE WHOSE CONNECTION IS NOT CONNECTED WAS NOT SEARCHED, and says so with its Connect (the owner, 2026-12-13); WHAT COULD NOT BE
+        # SEARCHED IS SAID too (kbstores.hybrid): a store whose key was turned away left keyword hits, and they read as all
+        missed = '; '.join(lost + (gap and ['not searched, its connection not connected: ' + '; '.join(f"{g['label']} - Connect [{g['kind']}]({g['fix']})" for g in gap)]))
+        if hits: return answer(done=_out(_j(hits), fence_it=True), not_done=missed,
+                               next=missed and ('his Connect on that card reads it in at the next Reindex' if gap else 'go on with these - what is named is fixed on his Knowledge base card'))
         # ...A MISS THERE IS NOT A MISS IN HIS MAIL (walk 36: a knowledge search came back empty and both posts went out generic, while a
         # colleague's mail held every fact): his saved mail is searched for the same words, by the road search_messages takes
         mail = [h for h in mailsearch.search(store, words=str(a.get('query') or ''), limit=5, tid=tid) if not h.get('missing')]
-        return _out('Nothing in the knowledge base matches that.' + (f' His saved mail does - the same words, as search_messages finds them:\n\n'
-                                                                    f'{mailsearch.says(mail, store)}' if mail else ''), fence_it=bool(mail))
+        return answer(done=mail and _out('His saved mail has the same words, as search_messages finds them:\n\n' + mailsearch.says(mail, store), fence_it=True),
+                      not_done='Nothing in the knowledge base matches that' + (f'; {missed}' if missed else ''),
+                      next='other words, or search_messages and the web' + (' - or his Connect on that card' if gap else ''))
     if name == 'owner_memory':
         from . import memory
         return _out(memory.lookup(store, str(a.get('about') or ''), target=f'task:{tid}'))
     if name == 'calendar':
         from .calendar import reachable, read as cal_read
+        for alias, key in (('from', 'since'), ('to', 'until')):
+            if not a.get(alias): continue
+            if a.get(key) and a[alias] != a[key]: raise ValueError(f'conflicting calendar fields: {key} and {alias}')
+            a = {**a, key: a[alias]}
+        if a.get('date'):
+            if a.get('since') or a.get('until'): raise ValueError('provide date alone or since and until')
+            a = {**a, 'since': a['date'], 'until': a['date']}
         # ...READING IT SWITCHED OFF IS HIS CARD TO SWITCH IT ON (the owner, 2026-11-25: "what should a user do next when it refuses things?"):
         # it answered "No calendar is connected" over a connected one, and its Connect link could not lift the switch - the one press is his
         if store.get_setting('calendar_enabled', '1') != '1':
@@ -2508,7 +2520,7 @@ def at_work(store, tid, name: str, args, meta):
     try: chatlog.step(store, int(tid), sid, ref, one(status='running'), state='running')
     except Exception as e: logger.debug(f'task {tid}: the start of {name} was not written - {e}'); return None
     def ends(said, bad):
-        st = 'failed' if bad else 'completed'
+        st = 'failed' if bad or unsuccessful(said) else 'completed'
         try: chatlog.step(store, int(tid), sid, ref, one(status=st, output=str(said or '')[:2000]), state=st)
         except Exception as e: logger.debug(f'task {tid}: the end of {name} was not written - {e}')
     return ends
@@ -2538,6 +2550,17 @@ def answer(done: str = '', not_done: str = '', next: str = '', data: dict = None
     # ...a view's or files' mark is read from where it stands to the end of the answer (viewSpec.specIn, filesOf): what carries one goes last
     return '\n'.join([*lines, f'{DONE}{done}'] if any(m in done for m in _MARKED) else [f'{DONE}{done}', *lines])
 _MARKED = ('TASKUARY-VIEW ', 'TASKUARY-FILES ')
+def unsuccessful(text) -> bool:
+    """Read the tool's own result envelope, independent of the transport status."""
+    if not isinstance(text, str): return False
+    text = text.lstrip()
+    if text.startswith(NOT_DONE): return not any(line.startswith(DONE) for line in text.splitlines())
+    if not text.startswith('{'): return False
+    try: data = json.loads(text)
+    except (ValueError, RecursionError): return False
+    return data.get('ok') is False or bool(data.get('not_done') and not data.get('done'))
+
+
 def reply(name: str, go, args: dict = None) -> tuple:
     "THE ONE WRAPPER every road's call ends in (rpc, the card's relay): (go()'s answer in the one shape - or its failure - and whether it failed)."
     from . import capture
@@ -2555,7 +2578,7 @@ def reply(name: str, go, args: dict = None) -> tuple:
         return answer(not_done=f'{name} reached nothing: {len(caught)} request(s) it made were held in this captured run and never sent - {where}; '
                                'what came back was a stand-in, not the answer', next='go on with what does not hang on it - it reaches its service outside a captured run'), True
     if err is not None: return failed(name, err, args), True
-    if isinstance(out, FailedPress): return out, True
+    # ...a card's press that failed is answered as every card is - not done, why, the way on - never a tool error (tests/contract: its call holds)
     if (said := answered(out)) is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures = out.pictures
     return said, False
 def answered(out) -> str:

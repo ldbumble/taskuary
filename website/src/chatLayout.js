@@ -4,9 +4,9 @@
 //    ConvLine, generalWorkspace.css .tq-aui-user), BUBBLE of the chat wide at most.
 //  - WHAT COMES BACK - words, cards, files, views - stands on the left; every card and artifact but a dashboard is CARD wide, "a drop wider than
 //    half" the chat (appTheme.css .tq-turn-frame), never wider than the chat: what is wider inside it scrolls or wraps in its own box (tableFit.js).
-//  - A dashboard alone takes the chat's whole width (.tq-turn-wide).
+//  - A dashboard alone takes the chat's whole width (.tq-dash-canvas.tq-turn-wide).
 // The CSS holds these as --tq-turn-item and --tq-bubble-w (appTheme.css); CSS_VARS is what they must read.
-export const CARD = { share: 0.7, floor: 420 }, BUBBLE = { share: 0.75 };
+export const CARD = { share: 0.7, floor: 420 }, BUBBLE = { share: 0.7 };
 export const CSS_VARS = { "--tq-turn-item": `min(100%, max(min(100%, ${CARD.floor}px), ${CARD.share * 100}cqw))`, "--tq-bubble-w": `${BUBBLE.share * 100}%` };
 // ...in pixels, for a chat `chat` px wide
 export const cardPx = (chat) => Math.min(chat, Math.max(Math.min(chat, CARD.floor), CARD.share * chat));

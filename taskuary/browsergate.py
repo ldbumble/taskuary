@@ -407,8 +407,38 @@ def setting(act: dict) -> bool:
 # document is said by its number. The agent decides what comes next (AGENT.md): another way, later, or the one question. Status and timing
 # are the browser's facts, not a reading of the page's words.
 SETTLE_WAIT = 12.0
-STATUS_JS = ("(() => { const n = performance.getEntriesByType('navigation')[0]; return {status: n ? n.responseStatus || 0 : 0, url: location.href, "
-             "title: document.title}; })()")
+STATUS_JS = r"""(() => {
+  const n = performance.getEntriesByType('navigation')[0], body = document.body;
+  // A login app can finish its document request and stay on a progress indicator forever.
+  // Only flag an empty/loading shell. A still form, embedded login or canvas is usable.
+  // ...told by structure, never by the page's words: blank, or marked busy, or still animating - with nothing to use on it
+  const text = (body?.innerText || '').trim();
+  const visible = e => e.offsetWidth > 2 && e.offsetHeight > 2 && getComputedStyle(e).visibility !== 'hidden';
+  const content = root => {
+    if ([...root.querySelectorAll('input,button,textarea,select,a[href],iframe,canvas,video,img,[contenteditable],[role=button]')].some(visible)) return true;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.shadowRoot && (content(e.shadowRoot) || [...e.shadowRoot.children].some(c => visible(c) && c.innerText?.trim()))) return true;
+    }
+    return false;
+  };
+  const waiting = /^https?:$/.test(location.protocol) && (!body || (!content(body) &&
+    (document.readyState === 'loading' || !!body.querySelector('[aria-busy=true],[role=progressbar],progress') ||
+     (!text && (!body.querySelector('svg') || !!body.querySelector('svg animate,svg animateTransform') ||
+                document.getAnimations().some(a => a.playState === 'running'))))));
+  return {status: n ? n.responseStatus || 0 : 0, url: location.href, title: document.title,
+          waiting, age: performance.now()};
+})()"""
+
+
+def page_progress(sid, tab):
+    """The visible document's age and loading state. No field values or page text leave Chrome."""
+    from . import signin, browserview
+    if not tab or sid in browserview.FILLING: return None
+    c = signin.Cdp(browserview.devtools_url(sid), tab, exact=True)
+    try:
+        f = c.js(STATUS_JS) or {}
+        return f['age'] / 1000, bool(f.get('waiting'))
+    finally: c.close()
 
 
 def outcome(sid: str, store=None, seen: dict = None) -> str:
@@ -438,11 +468,19 @@ def page_error(sid: str, seen: dict = None, his: bool = False) -> str:
     from . import signin
     try:
         c = signin.connect(sid)
-        try: f = c.js(STATUS_JS) or {}
+        try:
+            f = c.js(STATUS_JS) or {}
+            if his and f.get('waiting'):
+                end = time.monotonic() + 4
+                while f.get('waiting') and time.monotonic() < end:
+                    time.sleep(.25)
+                    f = c.js(STATUS_JS) or {}
         finally: c.close()
     except Exception: return ''
     if seen is not None: seen.update({k: str(f.get(k) or '') for k in ('url', 'title')})
     n = int(f.get('status') or 0) if str(f.get('status') or '0').isdigit() else 0
+    if his and f.get('waiting') and n < 400:
+        return 'TASKUARY: the page is still loading. No usable controls appeared for the requested step.'
     if n < 400 and not str(f.get('url') or '').startswith('chrome-error:') or his and n in PAST_HIM: return ''
     what = ('the browser\'s own error page - it could not load' if n < 400 else 'a server error' if n >= 500
             else 'a refusal - it turns this visit away' if n in (401, 403, 429) else 'an error')
@@ -1121,6 +1159,10 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         fingerprint = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest() if fields else []
         step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, fingerprint], ensure_ascii=False),
                 **({'kind': 'pay'} if v.get('pays') else {})}                    # ...a payment: no earlier yes runs it (presspolicy.FLOOR)
+        from . import permissions
+        c = control(a, pg)
+        if not requested:
+            step['permission'] = permissions.control('browser', pg['url'], a['verb'], c, v)
         # A request for review always needs a new press, even on a previously approved form.
         how, told = pp.answer(store, tid, [step], cwd, big=requested)
         if how == 'approved':
@@ -1129,8 +1171,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         browserview.ended_on(sid)                                              # past any failure; a held act keeps no frame (keep_last)
         if not _pending(store, tid, sid, args, pg['url']):
             from . import proposals
-            c = control(a, pg)
-            proposals.queue(store, tid, {'action': 'browser_act', 'sid': str(sid), 'args': args, 'command': ' '.join([EXE, *args]),
+            proposals.queue(store, tid, {'action': 'browser_act', **permissions.offer(store, tid, [step]), 'sid': str(sid), 'args': args, 'command': ' '.join([EXE, *args]),
                                          # ...WITH THE TAB IT WAS HELD ON (held_tab): his press runs there, and only while that tab is on this page
                                          'url': (tab_ := _held_at(sid))[1] or pg['url'], **({'tab': tab_[0]} if tab_[0] else {}),
                                          'site': site, 'name': signin.named(pg.get('name') or site, sid), 'what': v['what'], 'why': v['why'], **({'cwd': cwd} if cwd else {}),
@@ -1857,6 +1898,7 @@ def done(store, tid: int, rid: str) -> bool:
     is its Try again: the agent opens the page again and hands the step back."""
     from . import browserview, buttons, pagestep, workerstate as ws
     req = next((r for r in ws.open_requests(ws.events(store, tid)) if r['RequestId'] == rid), None)
+    checked = time.time()
     lost = bool(req) and gone(req['Sid'], rid, of=(store, tid))
     # ...HIS PRESS IS SAID BY ITS CARD (the owner's rules, part 4; 2026-11-27: "if you write something it's not the card, not below it"): the step's
     # card reads Done, and "You pressed I'm done on <site>" stood under it - the row names the card, as a card's own act does (proposals.execute)
@@ -1866,8 +1908,12 @@ def done(store, tid: int, rid: str) -> bool:
                          f"cannot tell whether it was. They pressed {buttons.label('try_again')}; the page was at {browserview.last_page(tid) or 'its address'}.")
         # ...ON THE TAB IT WAS HANDED OVER ON (the owner, 2026-11-15): he may have shown another tab meanwhile, and the agent's next command works
         # the tab shown - so the browser goes back to the step's own tab before the agent is told to look
-        if h.get('tab'): browserview.switch_tab(h['sid'], h['tab'])
-        return pressed_done(h.get('what'), shows=shows(h['sid']))
+        sid, tab = h['sid'], h.get('tab')
+        if tab and browserview.active_tab(sid) != tab and not browserview.switch_tab(sid, tab):
+            return pressed_done(h.get('what')) + ' Could not return to the original tab. Check the tab before continuing.'
+        # gone() just fetched the live targets. No second connection or page script on the press path.
+        page = next((p for p in browserview.seen_pages(sid, checked) if tab and p.get('id') == tab), {})
+        return pressed_done(h.get('what'), shows=shows(sid, page) if tab else shows(sid))
     h = _close(store, tid, rid, 'Try again' if lost else browserview.TURN_DONE, tell=say)
     # ...A PRESS ON A HAND-OVER ALREADY CLOSED IS STILL HIS PRESS (walk 5, 2026-11-19: "I'm done" left no line and nothing moved for a minute -
     # the watch had closed the hand-over a beat before): a line in his voice, and the agent told to look and go on - never a press into nothing
@@ -1885,12 +1931,13 @@ def done(store, tid: int, rid: str) -> bool:
     return True
 
 
-def shows(sid) -> str:
-    "What the page of session `sid` shows now - its title and address - for the agent told of his press; '' where it cannot be read."
+def shows(sid, page=None) -> str:
+    "Reuse the live target when the step already checked its tab. Sign-in steps can have no tab id."
     from . import signin
-    now = signin.looking(sid, lambda c: _look(c, ''), None) or {}
+    now = page if page is not None else signin.looking(sid, lambda c: _look(c, ''), None) or {}
     title = ' '.join(str(now.get('title') or '').split())[:160]
-    return f'"{title}" ({now.get("href")})' if title and now.get('href') else str(now.get('href') or '')
+    url = str(now.get('url') or now.get('href') or '')
+    return f'"{title}" ({url})' if title and url else url
 
 
 def pressed_done(step: str = '', site: str = '', shows: str = '') -> str:

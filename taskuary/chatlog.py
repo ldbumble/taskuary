@@ -548,13 +548,6 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # is written under it (step), and what the turn does after his press comes under it
             # ...each where its row says it was raised (`after`, written once as it was put: put)
             x['cards'] = [_item(k) for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
-            # ...but A QUESTION CARD IS ITS TURN'S LAST WORD (it ends the turn: locked rule 4): drawn once the turn is over, at its foot under all it
-            # said (`after` its last step) - so nothing it said comes later to stand over his answer, and nothing on screen moves for it
-            calls = {k['Key']: k for k in ks if k['Kind'] == 'step'}
-            asks = [c for c in x['cards'] if _asks(calls.get(c.get('call') or c.get('after')))]
-            if r['State'] in LIVE: x['cards'] = [c for c in x['cards'] if c not in asks]
-            elif x['steps']:
-                for c in asks: c['after'] = x['steps'][-1]['id']
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"

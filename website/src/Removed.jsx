@@ -6,7 +6,7 @@ import RestoreIcon from "@mui/icons-material/RestoreFromTrash";
 import api from "./api.js";
 import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { plural } from "./timeWords.js";
-import { announceRemoved, clearRemoved, lastRemoved, onRemoved, removedLine, showsRemoved } from "./removed.js";
+import { announceRemoved, clearRemoved, goingLine, lastRemoved, onRemoved, removedLine, showsRemoved } from "./removed.js";
 
 export const restoreDeleted = async (did) => (await api.post(`/api/deleted/${did}/restore`)).data;
 
@@ -27,18 +27,24 @@ export function UndoLine({ kinds, onRestored, sx }) {
     <Box data-tq-undo={r.kind} role="status" sx={{ display: "flex", alignItems: "center", gap: 1, px: 1.25, py: 0.5, mb: 1.5, borderRadius: 1.5,
       bgcolor: "var(--tq-inset, #f3efe8)", border: `1px solid ${BORDER}`, ...sx }}>
       <Typography variant="body2" sx={{ color: INK, flex: 1, minWidth: 0 }} noWrap>
-        {removedLine(r.title, r.verb)}{err ? <Box component="span" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}> - {err}</Box> : ""}
+        {r.going ? goingLine(r.title, r.verb) : removedLine(r.title, r.verb)}{err ? <Box component="span" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}> - {err}</Box> : ""}
       </Typography>
-      <Button size="small" disabled={busy} onClick={undo} sx={{ fontWeight: 700 }}>Undo</Button>
+      {!r.going && <Button size="small" disabled={busy} onClick={undo} sx={{ fontWeight: 700 }}>Undo</Button>}
       <IconButton size="small" aria-label="Dismiss" title="Dismiss" onClick={() => clearRemoved(r.did)}><CloseIcon sx={{ fontSize: 14 }} /></IconButton>
     </Box>
   );
 }
 
-// A Remove from a page: the press, the server's answer, and the line - in one call, so every page removes the same way
+// A Remove from a page: the press, the server's answer, and the line - in one call, so every page removes the same way. The line is up at
+// the press ("Removing <it>…"), its Undo with the answer; a refusal takes it down and is said where the press was, as before
+let going = 0;
 export async function removeNow(call, kind, title, verb = "Removed") {
-  const { data } = await call();
-  return announceRemoved({ did: data?.deleted, title: data?.title || title, kind: data?.kind || kind, verb });
+  const mine = `going:${++going}`;
+  announceRemoved({ did: mine, title, kind, verb, going: true });
+  try {
+    const { data } = await call();
+    return announceRemoved({ did: data?.deleted, title: data?.title || title, kind: data?.kind || kind, verb });
+  } catch (e) { clearRemoved(mine); throw e; }
 }
 
 // Recently deleted: what a Remove kept, for KEEP_DAYS, each with Restore. `version` reloads it when a Remove happens elsewhere.

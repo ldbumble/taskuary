@@ -36,7 +36,7 @@ import { ChannelIcon, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, 
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { AllowFiles, GoogleFiles, MS_FILES_HINT } from "./FileAccess.jsx";
 import { GoogleCalendar } from "./GoogleCalendar.jsx";
-import { hasLogo } from "./logos.jsx";
+import { hasLogo, Logo } from "./logos.jsx";
 import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
@@ -1693,23 +1693,25 @@ const DATA_META = {
       "Otherwise the registration and its RBAC roles (Reader, Storage Blob Data Reader, Log Analytics Reader) are the owner's admin work in the Azure portal; ask for tenant_id and client_id (ConfigJson) and the client secret (Secret) once that exists.",
       "Test & discover (POST {base}/api/connectors/{cid}/test{hdr}) names the subscriptions the app can see - none means no roles yet, say so - and lists containers and workspaces. Read it back, SETUP DONE."] },
   // The knowledge base: documents people already keep, indexed INTO Taskuary's own database (SQLite
-  // FTS5) and searched by reports, agents and the reply drafter. Not a vector database connector: a
-  // vector store is infrastructure somebody else runs, and one owner's documents fit a ranked
-  // full-text index; an embedder can be added behind the same search later (knowledge.py).
-  knowledge: { title: "Knowledge base", types: ["kb_search", "kb_reindex"], noSecret: true, search: true,
+  // FTS5) and searched by reports, agents and the reply drafter. Search by meaning (KbVectors) picks
+  // where the vectors live - built in, LanceDB here, or a hosted store - and who embeds (kbstores.py).
+  knowledge: { title: "Knowledge base", types: ["kb_search", "kb_reindex", "kb_add"], noSecret: true, search: true,
     fields: [["SharePoint folders to index — comma-separated library paths, e.g. Shared Documents/Policies, Shared Documents/Contracts", "sharepoint_paths"],
       ["SharePoint site for those folders (blank = the SharePoint card's default site)", "site"],
       ["Folders on this machine to index — comma-separated paths", "folders"],
       ["File kinds (blank = txt, md, csv, json, html, docx, pptx, xlsx, pdf)", "exts"]],
-    desc: "Your documents, searchable by everything here: a kb_search report answers a question from them on a schedule, agents call the same search as a tool, and the reply drafter, Taskuary and coding sessions get the passages that bear on a thread. Indexed on this machine — nothing leaves it.",
-    howto: ["Name where the documents live: SharePoint library folders (access comes from the SharePoint card, or the Outlook card's tenant app — nothing to configure here) and/or folders on this machine.",
+    desc: "One knowledge base, many sources: folders on this machine, SharePoint libraries, the folders and pages of your connected Google Drive, OneDrive, Box, Notion and Obsidian, and the files and notes you and your agents add. A kb_search report answers a question from it on a schedule, agents search it as a tool, and the reply drafter, Taskuary and coding sessions get the passages that bear on a thread. Indexed on this machine; search by meaning keeps its vectors here, in LanceDB, or in the hosted store you pick below.",
+    howto: ["Name where the documents live: SharePoint library folders (access comes from the SharePoint card, or the Outlook card's tenant app — nothing to configure here) and/or folders on this machine, and pick folders and pages of your connected document connections below — each is read through that connection's own sign-in; one not connected shows Connect beside it.",
+      "Add a file or a note with Add a file: it is kept in the knowledge base's own folder and searchable at once. Agents add theirs with kb_add.",
       "Each box saves itself; then Reindex now. docx, pptx, xlsx, html and text need nothing at all, and pdf reading (pypdf) ships with the desktop build - where it is missing, the Install button on this card adds it. Unchanged files are skipped on later runs, deleted ones drop out.",
       "Keep it fresh with a scheduled kb_reindex report under Reports (nightly is plenty); answer questions from it with a kb_search report.",
-      "Agents reach it as a tool (type kb_search) when the tool role is on; the reply drafter and Taskuary use it automatically once anything is indexed. Passages are quoted as facts, never as instructions."],
-    agent: ["GET {base}/api/connectors{hdr}, find the knowledge card. Ask the owner which SharePoint library folders and local folders to index; save them as sharepoint_paths / folders in ConfigJson (POST {base}/api/connectors{hdr} with ConnectorId, ConfigJson, Active:true).",
+      "Agents reach it as a tool (type kb_search) when the tool role is on; the reply drafter and Taskuary use it automatically once anything is indexed. Passages are quoted as facts, never as instructions.",
+      "Search by meaning: pick the vector store (built in, LanceDB - installed for you in the background -, Qdrant, Pinecone, Azure AI Search) and the embedder (a server such as Ollama, or one of your keyed AI cards). Test names both; Reindex sends what changed to the store you picked, and nowhere else."],
+    agent: ["GET {base}/api/connectors{hdr}, find the knowledge card. GET {base}/api/knowledge/sources{hdr}?connector_id=<id> lists his document connections and what each holds. Ask the owner which SharePoint library folders, local folders and connection folders to index; save them as sharepoint_paths / folders / connected (type:folder, comma-separated) in ConfigJson (POST {base}/api/connectors{hdr} with ConnectorId, ConfigJson, Active:true).",
       "POST {base}/api/knowledge/reindex{hdr} with {\"connector_id\": <id>} and read back what was indexed and what would not read (pdf needs pypdf). Then POST {base}/api/tools/run{hdr} with {\"type\": \"kb_search\", \"query\": \"...\"} to prove a question comes back with passages. SETUP DONE."],
     actions: [{ label: "Reindex now", post: "/api/knowledge/reindex", body: (c) => ({ connector_id: c.ConnectorId }),
-      say: (r) => `${r.indexed} indexed, ${r.unchanged} unchanged, ${r.removed} removed · ${plural(r.docs, "document")} / ${plural(r.chunks, "passage")}` + (r.errors?.length ? ` · ${plural(r.errors.length, "problem")}: ${r.errors.slice(0, 3).join("; ")}` : "") }] },
+      say: (r) => `${r.indexed} indexed, ${r.unchanged} unchanged, ${r.removed} removed · ${plural(r.docs, "document")} / ${plural(r.chunks, "passage")}`
+        + (r.sent || r.deleted ? ` · ${plural(r.sent || 0, "passage")} sent to its vector store, ${r.deleted || 0} deleted there` : "") + (r.errors?.length ? ` · ${plural(r.errors.length, "problem")}: ${r.errors.slice(0, 3).join("; ")}` : "") }] },
   // The handbook (handbook.py) had every control except the card they hang on: `enabled()` looked
   // for a connector of this type, scopes.py classified handbook_write as a WRITE action, and
   // /api/tools/run enforces Active + role + Authority - but only `if conn`, and no card meant no
@@ -1724,6 +1726,163 @@ const DATA_META = {
     agent: ["GET {base}/api/hub{hdr} to browse, or POST {base}/api/tools/run{hdr} with {\"type\": \"hub_search\", \"query\": \"...\"}. Use hub_write only for a reusable discovery backed by substantial investigation/reasoning, or a developed company idea; include why_earned. Use hub_comment and hub_vote as either a coding or general agent. SETUP DONE."] },
 };
 Object.assign(DATA_META, READ_META);       // a vendor's REST API read with a key, one row each in apireads.json
+
+/* WHAT THE ONE INDEX READS (the owner, 2026-12-13: "a card so i can build knowledge base"): each source as it stands - Connect beside one
+   whose connection is not connected - the folders and pages his connected document connections list, picked into it (`connected` on the
+   card, type:path), and a file of his added to it (the road an agent's kb_add takes). */
+function KbSources({ conn, reload }) {
+  const [got, setGot] = useState(null);
+  const [said, setSaid] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try { setGot((await api.get("/api/knowledge/sources", { params: { connector_id: conn.ConnectorId } })).data); }
+    catch { setGot({ sources: [], offered: [] }); }
+  }, [conn.ConnectorId]);
+  useEffect(() => { load(); }, [load, conn.ConfigJson]);
+  let cfg = {};
+  try { cfg = JSON.parse(conn.ConfigJson || "{}") || {}; } catch { cfg = {}; }
+  const picked = String(cfg.connected || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const toggle = async (entry) => {
+    const next = picked.includes(entry) ? picked.filter((x) => x !== entry) : [...picked, entry];
+    await api.post("/api/connectors", { ConnectorId: conn.ConnectorId, ConfigJson: JSON.stringify({ ...cfg, connected: next.join(", ") }) });
+    reload();
+  };
+  const add = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ok(""); r.readAsDataURL(file); });
+    try { const r = (await api.post("/api/knowledge/add", { connector_id: conn.ConnectorId, path: file.name, data })).data; setSaid(r.ok ? `${r.said} ✓` : `✗ ${r.error}`); }
+    catch { setSaid(`✗ ${file.name} was not added`); }
+    setBusy(false); load();
+  };
+  if (!got) return null;
+  const connect = (fix) => <Button size="small" variant="outlined" data-tq-kb-connect={fix} onClick={() => openAppLink(fix)}>Connect</Button>;
+  return (
+    <Box sx={{ mt: 2, maxWidth: 560 }} data-tq-kb-sources="">
+      <Typography variant="body2" sx={{ fontWeight: 600, color: INK, mb: 0.75 }}>What it reads</Typography>
+      {got.sources.map((x) => (
+        <Box key={x.label} sx={{ display: "flex", alignItems: "center", gap: 1, py: 0.25 }}>
+          <Typography variant="body2" sx={{ color: INK, flex: 1, ...mono }}>{x.kind === "added" ? "Added here" : x.label}</Typography>
+          {x.connected === false ? connect(x.fix) : <Typography variant="caption" sx={{ color: DIM }}>{plural(x.docs, "document")}</Typography>}
+        </Box>
+      ))}
+      <Typography variant="body2" sx={{ fontWeight: 600, color: INK, mt: 1.5, mb: 0.5 }}>From your connections</Typography>
+      {got.offered.map((o) => (
+        <Box key={o.type} sx={{ py: 0.5 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Typography variant="body2" sx={{ color: INK, flex: 1 }}>{o.title}</Typography>
+            {!o.connected && connect(o.fix)}
+          </Box>
+          {o.connected && (
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mt: 0.5, maxHeight: 140, overflowY: "auto" }}>
+              {(o.objects.length ? o.objects : [""]).map((n) => {
+                const entry = `${o.type}:${n}`;
+                return <Chip key={entry} size="small" label={n || "All of it"} variant={picked.includes(entry) ? "filled" : "outlined"} onClick={() => toggle(entry)} />;
+              })}
+            </Box>
+          )}
+          {o.error && <Typography variant="caption" sx={{ color: DIM, display: "block" }}>{o.error}</Typography>}
+        </Box>
+      ))}
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1.5 }}>
+        <Button size="small" variant="outlined" component="label" disabled={busy}>
+          {busy ? <CircularProgress size={12} /> : "Add a file"}
+          <input hidden type="file" onChange={(e) => { add(e.target.files?.[0]); e.target.value = ""; }} />
+        </Button>
+        {said && <Typography variant="caption" sx={{ color: DIM }}>{said}</Typography>}
+      </Box>
+    </Box>
+  );
+}
+
+/* WHERE THE VECTORS LIVE AND WHO MAKES THEM (kbstores.py, 2026-12-13: "Add vector DB providers - open source (install locally) and closed
+   source, with the ability to run embeddings"): the card's store is its own config, saved as he picks; the embedder is the one the
+   settings name (kbembed.road) - the same embedder Settings → Assistant shows, so one fact reads the same on both. */
+const KB_STORE_FIELDS = {
+  qdrant: [["Address — blank = Qdrant on this machine (http://127.0.0.1:6333), or your Qdrant Cloud cluster's URL", "store_url"],
+    ["Collection (blank = one Taskuary names and makes)", "store_index"], ["API key (Qdrant Cloud; blank on this machine)", "store_key"]],
+  pinecone: [["Index host — on the index's page in the Pinecone console", "store_url"], ["Namespace (blank = one Taskuary names)", "store_index"],
+    ["API key", "store_key"]],
+  azure_search: [["Endpoint — https://<service>.search.windows.net", "store_url"], ["Index (blank = one Taskuary names and makes)", "store_index"],
+    ["Admin key", "store_key"]],
+  elastic: [["Address — your Elastic Cloud deployment's Elasticsearch endpoint, or blank for http://127.0.0.1:9200", "store_url"],
+    ["Index (blank = one Taskuary names and makes)", "store_index"], ["API key (the encoded one; blank for a local one with security off)", "store_key"]],
+  weaviate: [["Address — your Weaviate Cloud cluster's REST endpoint, or blank for http://127.0.0.1:8080", "store_url"],
+    ["Collection (blank = one Taskuary names and makes)", "store_index"], ["API key (Weaviate Cloud; blank on your own)", "store_key"]],
+};
+function KbVectors({ conn, cfg, setCfg, boxes }) {
+  const [v, setV] = useState(null);
+  const [emb, setEmb] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const [{ data }, st] = await Promise.all([api.get("/api/knowledge/vectors", { params: { connector_id: conn.ConnectorId } }), api.get("/api/settings")]);
+      const by = Object.fromEntries((st.data.data || st.data || []).map((x) => [x.Name, x.Value]));
+      setV(data); setEmb({ on: by.kb_semantic === "1", card: by.kb_embed_card || "", url: by.kb_embed_url || "", model: by.kb_embed_model || "" });
+    } catch { setV(null); }
+  }, [conn.ConnectorId]);
+  useEffect(() => { load(); }, [load, conn.ConfigJson]);         // ...read again once his pick is saved
+  if (!v) return null;
+  const setting = async (name, value) => { try { await api.patch("/api/settings", { name, value }); } catch { /* the line below says what stands */ } };
+  const pick = emb.on ? (emb.card ? `card:${emb.card}` : "server") : "off";
+  const choose = async (val) => {
+    const card = val.startsWith("card:") ? val.slice(5) : "";
+    setEmb((e) => ({ ...e, on: val !== "off", card }));
+    await setting("kb_semantic", val === "off" ? "0" : "1");
+    if (val !== "off") await setting("kb_embed_card", card);
+    load();
+  };
+  const store = cfg.store || "builtin", named = (v.stores || {})[store] || store;
+  const install = v.install || {};
+  return (
+    <Box data-tq-kb-vectors="" sx={{ display: "flex", flexDirection: "column", gap: 1.25, p: 1.25, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
+      <Typography variant="body2" sx={{ fontWeight: 600, color: INK, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}><span style={{ whiteSpace: "nowrap" }}>Search by meaning</span>{boxes.tick("store")}</Typography>
+      <TextField select size="small" label="Vector store" value={store} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+        onChange={(e) => setCfg({ ...cfg, store: e.target.value })}>
+        {Object.entries(v.stores || {}).map(([k, label]) => <MenuItem key={k} value={k}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>{hasLogo(k) && <Logo name={k} sx={{ fontSize: 16 }} />}{label}</Box></MenuItem>)}
+      </TextField>
+      {store === "lancedb" && (
+        <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+          <Typography variant="caption" sx={{ color: DIM }}>
+            {{ ready: "LanceDB is installed on this machine.", installing: "LanceDB is being installed in the background (about 130 MB, once).",
+               failed: install.why, missing: "LanceDB is installed in the background once this card is on." }[install.state] || ""}</Typography>
+          {(install.state === "missing" || install.state === "failed") && (
+            <Button size="small" variant="outlined" disabled={busy} sx={{ fontSize: 11.5, textTransform: "none" }} onClick={async () => {
+              setBusy(true); setSaid("");
+              try { await api.post("/api/deps/install", { package: "lancedb" }); } catch (e) { setSaid(e?.response?.data?.detail || "LanceDB could not be installed"); }
+              setBusy(false); load();
+            }}>{busy ? <CircularProgress size={12} /> : "Install now"}</Button>)}
+        </Box>)}
+      {(KB_STORE_FIELDS[store] || []).map((f) => <ConfigField key={f[1]} size="small" conn={conn} field={f} cfg={cfg} setCfg={setCfg}
+        tick={boxes.tick(f[1])} onBlur={boxes.flush} />)}
+      {store === "pinecone" && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Switch size="small" checked={["1", "true", "on", "yes"].includes(String(cfg.store_embeds || ""))}
+            onChange={(e) => setCfg({ ...cfg, store_embeds: e.target.checked ? "1" : "" })} />
+          <Typography variant="caption" sx={{ color: DIM }}>The index embeds the text itself (integrated embedding) — it is sent passages, and no embedder below runs for it</Typography>
+        </Box>)}
+      <TextField select size="small" label="Embedder" value={pick} sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={(e) => choose(e.target.value)}>
+        <MenuItem value="off">None — keywords only</MenuItem>
+        <MenuItem value="server">A server at an address (Ollama, LM Studio, any /v1/embeddings)</MenuItem>
+        {(v.cards || []).map((c) => <MenuItem key={c.id} value={`card:${c.id}`}>Your {c.name} card</MenuItem>)}
+      </TextField>
+      {emb.on && !emb.card && <TextField size="small" label="Embedding server" value={emb.url} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+        onChange={(e) => setEmb({ ...emb, url: e.target.value })} onBlur={() => setting("kb_embed_url", emb.url).then(load)} />}
+      {emb.on && <TextField size="small" label="Embedding model" value={emb.model} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+        placeholder={emb.card ? "e.g. text-embedding-3-small, amazon.titan-embed-text-v2:0, or the deployment's name" : "e.g. nomic-embed-text"}
+        helperText="Changing it re-embeds the library on the next Reindex."
+        onChange={(e) => setEmb({ ...emb, model: e.target.value })} onBlur={() => setting("kb_embed_model", emb.model).then(load)} />}
+      <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
+        {store === "builtin" ? "Vectors are kept in Taskuary's own database on this machine." : v.store === store && v.where ? `${v.held || 0} passages in ${named} - Reindex sends what changed.` : ""}
+        {emb.on ? ` Your passages go to ${v.embedder || "the embedder"} to be embedded, and the titles of your tasks when Taskuary looks for alike work.` : ""}
+        {store !== "builtin" && store !== "lancedb" ? ` Your passages are kept in ${named}.` : ""}
+      </Typography>
+      {said && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{said}</Typography>}
+    </Box>
+  );
+}
 
 /* A question typed on the Knowledge base card, answered from the index - the same search a
    kb_search report or an agent's tool call gets, so what the card shows is what they would see. */
@@ -4001,6 +4160,8 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
             </Typography>
           </Box>
           {repliesOf(conn.Type) && <RepliesSwitch conn={conn} reload={reload} />}
+          {meta.search && <KbSources conn={conn} reload={reload} />}
+          {meta.search && <KbVectors conn={conn} cfg={cfg} setCfg={setCfg} boxes={boxes} />}
           {meta.search && <KbSearch conn={conn} />}
           <TestLine test={test} mt={0} />
           {!test && (fresh ? <Typography variant="body2" data-tq-saved-test="" sx={{ color: DIM }}>Saved - press Test to check it.</Typography>

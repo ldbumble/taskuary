@@ -2,6 +2,119 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.11 - 2026-12-15
+
+- A conversation its CLI lost is gone on every road, never a turn stopped part-way
+- A browser press reuses the tab it checked, and a post whose picture cannot be read is never a card
+
+## 0.5.0.10 - 2026-12-15
+
+- A closed task's agent is never started again by a turn owed to it
+- Back and Walk me through from the walk's end page draw their task at the press
+
+## 0.5.0.9 - 2026-12-15
+
+- README: the coding picture is a typeset summary of the demo's session, not a cropped terminal
+- A new browser no longer inherits every closed browser's sign-in cookies
+- The browser view never shows a stale page or an endless spinner as his page
+
+## 0.5.0.8 - 2026-12-14
+
+- A close with nothing sent on it is read by the memory's reflection, as a Not for me is
+- One knowledge base, many sources: his connected document connections, what he adds, and the Hub
+- The demo lets a file be put into its knowledge base; the add says one document, not 1 documents
+- kb_add's generated tool takes `data`: its docstring named it only after an "or"
+- The help pages say what the Knowledge base reads now: connected document connections, what is added, and the Hub in its search
+- The Knowledge base card's report: what was built, folded, left, and how to try it on the demo
+- An agent's knowledge search finds the unconnected sources without counting every indexed document
+- The Knowledge base card picks its vector store and its embedder: built in, LanceDB installed here, Qdrant, Pinecone or Azure AI Search; an AI card of his embeds
+- The Knowledge base card draws Search by meaning: the vector store and the embedder he picks, LanceDB's install, what is sent where
+- kb-providers design: the research on local and hosted vector stores and embedders, what was built, what is left, how to try it
+- The Knowledge base card says what it does with his documents now, names the store he picked, and shows a refused save of it
+- The Knowledge base card's store may be Elasticsearch or Weaviate too - Elastic Cloud or Weaviate Cloud, or his own
+- The Bedrock card embeds the knowledge base with Titan Text Embeddings, on InvokeModel with its API key
+- A hosted store that fails a search is not asked again for two minutes, and only his pick is ever sent to - pinned
+- A reindex says what it sent to the card's vector store and deleted there - on the card's button and in the kb_reindex report
+- kb-providers design: why Chroma was not added as the local store - its install measured heavier than LanceDB's
+- Cards to the pixel: no blank band under a reply's Send, one line a name, one top line
+- Card pixels: before and after every kind, at 1400 and 1000, light and dark
+- Card pixels: the two-email pair shot whole
+- The message box stays on screen under a waiting question, whatever the window's height
+- Whether workbooks can be previewed is asked once, not per file of every task read
+- A move writes nothing to the task it lands on, and sends no open the page holds
+- Mark done reads only the ideas still open, and the Assistant's chat once
+- The start reads the tasks under Next's into their read model, before he presses
+- A question card has no box of its own: his own words are his line in the chat's box
+- The open's name: a failed start's queue row is part of it, a waiting one is live
+- What no write names is looked at behind the move, by a read the page asks for
+- Work under way names only what it is doing; with nothing to name, a shimmer bar
+- A session that ended is part of the open's name; tests that pinned a press's line
+- Put back the locked chat-overlay test and the Workingâ€¦ under a new task's sent line
+- A new task's sent line shows the shimmer bar, not Workingâ€¦ - the locked overlay test changed with the owner's written OK
+- Saved permissions across tasks, folder access in Settings, a denser card, a security backlog and the README film
+
+## 0.5.0.7 - 2026-12-14
+
+- Pin approval to the answer target and preserve uncertainty across stale retries
+- Retain final corrections at handoff and avoid spending one reply on later obligations
+- Require matching approval before counting simulated portal submissions and posts
+- Pass synthetic prompts across the Windows sandbox using reader-owned slots
+- Continue after sign-in and bind simulated submission to the reviewed card across restart
+- His press that lands between a call's look at its card and its wait is that call's answer
+- A card that waits on him outranks an input still being handed to its agent
+- A cancelled check-back wakes nobody, and an open ask names its source in the brief
+- A free Agent tools endpoint named by its id runs without a card
+- fix(timewords): keep short and compact-offset ISO stamps in naive local time (#281)
+- Keep reminder dates local and handle timestamp overflow
+- A refused step is the step's answer, never the turn's end
+- His press that did a held call never ends its turn either
+- docs: a no over ACP is the step's answer, never the turn's end
+- A question card never tells him to fill out a box: the chat's own box answers it
+- SQL Server card reaches Azure SQL: encrypted, Entra sign-in, firewall said with its way past
+- An answer that opens a task keeps its words: each chat line gets its own id
+- Another place of a connected kind is his Connect card for another card there
+- Connections opens the new card a Connect for another place asks for; Entra on the SQL card
+- Next and Back find the rows above and below off the line's kept order keys
+- A walk press answers the move alone: no task open, no rail, no chat wake-up
+- Back draws the row above at its press as Next draws the row below; a moved row's open is read beside the move
+- A card made for another place is named by that place
+- Trust judges only the held tasks its person wrote on
+- A row looked up by its key never waits on another writer's census
+- Every press draws its pressed state at once, and only the pressed button says its word
+- Next carries its task's open again; the chat's media and turn files load only once on screen
+- The rail's own rows made again by their keys are read as a rail, after the census
+- Walk me through my tasks draws its first row at the press
+- A turn's outputs are read once its row is on screen, its mount's toggle too; a card's picture loads lazily
+- An AI route switch, a goal's step and a check-back's x draw at the press
+- One system connected more than once is one card with a tab per connection; a connection a step used opens from its row
+- The Assistant's model pick is named on the composer at the press
+- The Advisor's look keeps its own schema: a format one job's schema was refused in is remembered for that schema, not the card
+- What the Advisor's check held is told the run's next turn, so an idea is not lost for a part it could fill
+- The Advisor's quiet line says what its looks held and why, each part of his work by its own name
+- Trust's narrowing leaves his own mail out, as the vouch does
+- An Advisor idea opens as a report: its title once, what it found as the turn, the box carrying it as a chip
+- A conversation Codex lost is found gone at the prompt too: a fresh one, told the task, takes the line
+- Walk me through tasks starts on the rail on his screen while the run's first build is still going
+- A question card is its turn's last word: drawn once the turn is over, under all it said, never kept to land over his answer
+- A press down the operations road reads the table's row off the rail the walk knows
+- A row of the walk's last line keeps its order key: a close no longer keys the whole rail again
+- Trust's narrowing reads people by the key the vouch keeps, a name where a chat line has no address
+- on_table reads the table's row by railwalk.known_item, the road the chat's read of the table takes
+- Codex's cleanup: a browser press that may have gone reads not confirmed with Check, a reply card bound to the message it answers, goals and done-when carried as facts
+- A lookup reads its rows a second time only where the census was behind
+- Back is one road: the browser's own step, the address's one listener opens what it names
+- Work under way is its words with a light passing over them, never three bouncing dots
+- A chip reads its row off the rail the walk knows, by the road the table's read takes
+- A Remove says Removing <it>â€¦ at its press, its Undo with the answer
+- His correction of how hard the work is, or what data it carries, stands on its mark at the press
+- A promise due today still gets its check-back, later that day
+- Back's step mark leaves the page's address as it stands
+- A question card stands where it was raised; what the agent says after it is drawn as it comes
+- A failed card press is answered as a card is, and his reply read back inside a thread answers on it again
+- Codex's follow-ups to Fable's review: recipients, Bcc on bulk cards, the scorer, the replay's checks
+- A move's read of its task checks its folder once, not once per file of every turn
+- Drop a stray closing brace the working-line change left in the chat's CSS
+
 ## 0.5.0.6 - 2026-12-14
 
 - Pin approval to the answer target and preserve uncertainty across stale retries

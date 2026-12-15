@@ -116,7 +116,9 @@ class TheBrowser:
         return 0, '✓ Done'
 
     def __enter__(self):
-        self.ps = [mock.patch.object(browserview, 'state', self.state), mock.patch.object(bg, '_run', self.run)]
+        from taskuary import signin            # ...its form read as the page holds it: none of its boxes filled in this stand-in, and readable
+        self.ps = [mock.patch.object(browserview, 'state', self.state), mock.patch.object(bg, '_run', self.run),
+                   mock.patch.object(signin, 'form_state', lambda sid: {'fields': []})]
         for p in self.ps: p.start()
         return self
 

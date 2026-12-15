@@ -133,6 +133,19 @@ class DoneIsAPress(unittest.TestCase):
         [row] = self.s._rows("SELECT Detail FROM audit WHERE EntityId=? AND Action='browser_act_pressed'", (self.tid,))
         self.assertEqual(json.loads(row['Detail'])['review'], step)
 
+    def test_done_on_current_tab_reuses_live_targets_without_switch_or_script(self):
+        with mock.patch.object(browserview, 'active_tab', return_value='AAA1'):
+            rid = self.turn()
+            target = {'id': 'AAA1', 'url': PAY, 'title': 'Course fee'}
+            with mock.patch.object(browserview, '_devtools', return_value=[dict(target, type='page')]), \
+                    mock.patch.object(browserview, 'SEEN_TABS', {}), \
+                    mock.patch.object(browserview, 'switch_tab') as switch, \
+                    mock.patch.object(signin_mod(), 'looking') as look:
+                ws.answer(self.s, self.tid, rid, '', press=True)
+                self.assertIn('Course fee', self.heard()[0][0])
+                switch.assert_not_called()
+                look.assert_not_called()
+
     def test_his_done_puts_the_browser_back_on_the_steps_own_tab_before_the_agent_looks(self):
         """The owner, 2026-11-15: sites are tabs of one browser, and while a step was his he could show another tab - the agent, told to
         look at the page, worked whichever tab he left showing. The tab the step was handed over on is kept with it, and his I'm done

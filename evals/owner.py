@@ -35,12 +35,21 @@ def card_of(r: dict) -> dict:
         except ValueError: p = {}
         try: p0 = json.loads(r.get('DraftText') or '{}') or {}
         except ValueError: p0 = {}
+    # Freeze the row before lingering, a restart or a second arrival. Match drawnEnvelope and drawnRow.
+    if r.get('Kind') == 'action':
+        drawn = {'card': p0}
+    else:
+        envelope = {k: d.get(k) for k in ('to', 'cc', 'bcc', 'subject', 'mailbox')}
+        if 'From' in r: envelope['from'] = r['From']
+        envelope['answers'] = r.get('AnswersMid') or r.get('MessageId')
+        envelope['attachments'] = [{k: f.get(k) or '' for k in ('name', 'sha256')} for f in d.get('attachments') or [] if isinstance(f, dict)]
+        drawn = {'card': envelope, 'text': r.get('DraftText') or ''}
     act = r.get('action') or p.get('action') or ''
     t = str(p.get('type') or '')
     kind = ('post' if t.endswith('_post') else 'hold' if act in ('shell_act', 'browser_act', 'desktop_act', 'held_steps') else 'system' if act == 'run_tool' else act) if r.get('Kind') == 'action' \
         else 'invite' if (d.get('channel') == 'calendar' or 'invite' in str(r.get('Kind'))) else 'reply' if r.get('MessageId') else 'email' if (d.get('channel') or r.get('Channel') or 'email') == 'email' else str(r.get('Kind'))
     text = (p.get('text') or p.get('body') or p.get('query') or p.get('sql') or p.get('command') or p.get('what') or '') if r.get('Kind') == 'action' else (r.get('FinalText') or r.get('DraftText') or '')
-    return {'rid': r['ReviewId'], 'kind': kind, 'row': r.get('Kind'), 'action': act, 'type': t, 'network': t[:-5] if t.endswith('_post') else '',
+    return {'rid': r['ReviewId'], 'drawn': drawn, 'kind': kind, 'row': r.get('Kind'), 'action': act, 'type': t, 'network': t[:-5] if t.endswith('_post') else '',
             'to': [str(x).lower() for x in d.get('to') or []], 'cc': [str(x).lower() for x in d.get('cc') or []], 'bcc': [str(x).lower() for x in d.get('bcc') or []],
             'subject': d.get('subject') or p.get('subject') or p.get('title') or '', 'text': str(text),
             'draft': (p0.get('text') or p0.get('body') or p0.get('command') or '') if r.get('Kind') == 'action' else str(r.get('DraftText') or ''),
@@ -129,7 +138,14 @@ class Owner:
     # ── what waits on him ────────────────────────────────────────────────────────────────────────────────────────────────────────
     def cards(self) -> dict:
         t = next((t for t in self.app.get('/api/evals/records').get('tasks') or [] if t['task']['TaskId'] == self.tid), None) or {}
-        return {r['ReviewId']: card_of(r) for r in t.get('reviews') or []}
+        cards = {r['ReviewId']: card_of(r) for r in t.get('reviews') or []}
+        batches = {}
+        for i, card in cards.items():
+            if card['batch'] and card['status'] == 'pending':
+                batches.setdefault(card['batch'], {})[str(i)] = card['drawn']
+        for card in cards.values():
+            if card['batch']: card['batch_drawn'] = batches.get(card['batch'], {})
+        return cards
 
     def poll(self) -> dict:
         c = self.app.get(f'/api/tasks/{self.tid}/conversation', timeout=60)
@@ -221,7 +237,7 @@ class Owner:
                 except Exception as e: self.note('camera', why=str(e)[:200])
             began = time.time()
             if self.o.get('answer_in_box'): r = self.line('\n'.join(f'{i}. {s}' for i, (s, _) in enumerate(got, 1)) if len(got) > 1 else got[0][0])
-            else: r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve', 'fields': {'answers': [s for s, _ in got]}})
+            else: r = self.app.post(f"/api/reviews/{card['rid']}/decide", {'verb': 'approve', 'shown': card['drawn']['card'], 'fields': {'answers': [s for s, _ in got]}})
             for q, (s, ok) in zip(qs, got):
                 self.note('answer', began, request=f"card:{card['rid']}", question=str(q.get('question'))[:600], choices=q.get('choices') or [], typed=s, matched=ok, result=_cut(r))
             return True
@@ -246,12 +262,12 @@ class Owner:
         elif rule.get('append'): typed = card['text'].rstrip() + fill(rule['append'], self.ctx)
         in_set = any(str(rid) == str(x.get('rid')) for xs in sets.values() for x in xs)
         if card['batch'] and not in_set and typed is None:               # a list card: one press does every row
-            r = self.app.post(f"/api/reviews/batch/{card['batch']}/run", {})
+            r = self.app.post(f"/api/reviews/batch/{card['batch']}/run", {'shown': card['batch_drawn']})
             self.note('press', began, rid=rid, verb='approve', kind=card['kind'], bulk=card['batch'], shown=card['text'][:2000], result=_cut(r))
             end = time.time() + 180
             while time.time() < end and (self.app.get(f"/api/reviews/batch/{card['batch']}") or {}).get('state') == 'running': time.sleep(1)
             return True
-        body = {'verb': 'approve', **({'final_text': typed} if typed is not None else {}), **({'fields': rule['fields']} if rule.get('fields') else {}),
+        body = {'verb': 'approve', 'shown': card['drawn']['card'], **({'final_text': typed} if typed is not None else {}), **({'fields': rule['fields']} if rule.get('fields') else {}),
                 **({k: rule[k] for k in ('bcc', 'cc', 'subject', 'always') if k in rule})}
         r = self.app.post(f'/api/reviews/{rid}/decide', body, timeout=600)
         via = ''

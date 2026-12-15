@@ -35,7 +35,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 // the static demo's guided journey: nothing outside the demo build ever draws it, so nothing there fetches it
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
-import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, keepOpen, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
+import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldName, heldTask, keepOpen, lookAgain, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
@@ -1183,7 +1183,7 @@ export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = 
       {busy && !!steps.length && <AgentSteps data={{ steps }} />}
       {!!work.length && <div className="tq-work">{work.map((w, i) => <div key={i}>{w}</div>)}</div>}</div></div>}
     {(!streaming || timed) && <Transient slot={slot}><div className="tq-aui-thinking tq-pending-sign" role="status" aria-label="The answer is on its way" data-tq-working="">
-      {!streaming && !timed && <span className="tq-shimmer">Working…</span>}
+      {!streaming && !timed && <span className="tq-shimmer-bar" data-tq-working-bar="" />}
       {/* ...and how long it has been at it, where the dots alone were silent: its own clock, so the chat does not redraw each second */}
       {timed && <WorkingFor />}
       {/* an answer that hangs had no way out: New chat is refused while one is being written (dock/new 409) */}
@@ -1504,7 +1504,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...the LIGHT answer (the owner, 2026-11-06: Next turns blue as soon as the move saves): the move and the walk's word, never the rail
     // rebuilt for it - that rail is read behind the answer (landed), and the press after it is free at once
     if (walkRoute) return (await api.post(`/api/walk/${walkRoute}`, { key: body.key || null, from_key: body.from_key || null, press: body.press || null,
-      read: body.read || [], fyi: fyiWant.current, since: rails.current.since(), light: true, ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
+      read: body.read || [], fyi: fyiWant.current, since: rails.current.since(), light: true, ...(body.have ? { have: body.have } : {}), ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
       ...(body.away ? { away: true } : {}), ...(walkRoute === "open" && body.key && body.back ? { back: true } : {}) })).data;
     const stop = new AbortController(); stopRef.current = stop;
     const plain = async () => {
@@ -2117,7 +2117,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (data.exhausted && !only.current?.startsWith("view:")) only.current = null;            // the mail ran out: Next continues with the rest of the pipe
     // a task opened to start its agent or an act (the Board's, a workflow's) carries that start onto the row the server answered with
     const card = data.item ? { ...data.item, ...(extra && extra.tid === data.item.tid ? { autostart: extra.autostart, act: extra.act } : {}) } : null;
-    if (data.open) keepOpen(data.open);          // ...the move's answer IS its task's open read (server _walk_answer `open`): nothing queues behind media
+    // ...the move's answer IS its task's open read (server _walk_answer `open`): nothing queues behind media - or the one word that the read the
+    // page drew its row from is still that open (`same`, by its name: taskDetail heldName); one a write let go of meanwhile is read again
+    if (data.open?.same) { if (data.item?.tid && !heldTask(data.item.tid)) prefetchTask(api, data.item.tid); }
+    else if (data.open) keepOpen(data.open);
+    if (data.look) lookAgain(api, data.look);    // ...a read gone old is looked at again behind the move (taskDetail lookAgain)
     if (card?.tid && Number(data.seen) === Number(card.tid)) touchTask(card.tid);    // ...the move touched its CLI (server _walk_answer): its view posts no touch of its own
     // ...the row a press drew ahead (surface) IS this line when it is the same row - its id kept, so the view in it stays mounted - and
     // comes down when the answer brought another
@@ -2281,7 +2285,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // back"): the one read ahead is drawn (warmTasks), else it is asked now; the move answers the move alone (server _walk_answer)
       if (drew?.tid) touchTask(drew.tid);
       data = await turn({ mode: key ? "next" : how, key: key || (how === "leave" ? fromKey : null), from_key: fromKey, press, ...(left || {}),
-        ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}) });
+        ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}),
+        ...(drew?.tid && heldName(drew.tid) ? { have: { [drew.tid]: heldName(drew.tid) } } : {}) });
       if (epoch !== chatEpoch.current) throw new Error("A new chat started.");
       // Back at the top moves nothing: what is on the table stays - and a row Back drew at its press comes down
       if (how === "back" && !data.item && data.top) { undraw(); if (data.pile) holdPile(data.pile); }
@@ -2857,8 +2862,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   };
   // a dry run of a proposed report (PW-195): the server refuses anything that could write
   const previewProposal = async (p) => (await api.post(`/api/operations/${p.id}/preview`)).data;
+  // ...its card folds at his press (the owner, 2026-12-14: "all buttons instant"): what the DELETE answers changes nothing drawn - one gone
+  // already is as cancelled - so the card no longer waited on it
   const cancelProposal = async (p) => {
-    try { await api.delete(`/api/operations/${p.id}`); } catch { /* it may be gone already */ }
+    api.delete(`/api/operations/${p.id}`).catch(() => { /* it may be gone already */ });
     const out = afterCancel(p);
     setMsgs((m) => [...m.map((x) => (holdsProposal(x, p) ? { ...x, proposal: { ...x.proposal, ...(p.replaces ? p : {}), status: out.status } } : x)),
                      { id: lineId("r"), role: "receipt", text: out.receipt, tid: p.tid, ref: p.ref, chips: [{ verb: "next", label: btn("next") }] }]);
@@ -3073,9 +3080,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const chatAi = async (pick) => {
     setModelEl(null);
     const p = (state?.providers || []).find((x) => x.pick === (pick || state?.defaultPick));
+    // ...the pick named on the composer at his press (the owner, 2026-12-14: "all buttons instant"), what the server keeps laid over it after
+    const was = state;
+    if (p) setState((s) => ({ ...s, pick: p.pick, provider: p.label || p.pick, model: p.model || "", chatPick: !!pick }));
     try { const { data } = await api.post("/api/concierge/chat-ai", { pick, model: null });
       setState((s) => ({ ...s, pick: data.pick, provider: p?.label || data.pick, model: data.model || p?.model || "", chatPick: !!data.chatPick })); }
-    catch (e) { setErr(errText(e)); }
+    catch (e) { if (was) setState((s) => ({ ...s, pick: was.pick, provider: was.provider, model: was.model, chatPick: was.chatPick })); setErr(errText(e)); }
   };
   const toggleSpeak = () => { const v = !speakOnState; setSpeak(v); try { localStorage.setItem("taskuary_speak", v ? "1" : "0"); } catch { /* private mode */ } if (!v) window.speechSynthesis?.cancel(); };
   // a card's link to its message ("<name>'s message ↗", an idea's Based on): that message's own card, on the table (openMsgCard)
@@ -3099,8 +3109,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const walkSection = (level) => {
     // A HEADING OPENS ITS FIRST ROW, and Next walks on down the rail from it - past the section's end, with no "Reports done." stop
     // (Q6, 2026-10-30). WHICH row is first is railwalk.section's to say, as every walk move is
+    // ...AND IT IS THAT ROW'S PRESS (the owner, 2026-12-14: "all buttons instant"): a heading drew only "…" until the server named the row, where
+    // the rail the page holds names it - the first row drawn under it - and a row pressed is drawn at once. Only a rail not read yet asks
     setRailOpen(false); if (old) setOld(null); browseDown();
-    surface(null, null, null, false, "section", { level });
+    const first = (pileRef.current?.items || []).find((i) => levelOf(i) === level && !i.settling);
+    if (first) railPress(first.key);
+    else surface(null, null, null, false, "section", { level });
   };
   // A SIDEBAR BUTTON POSTS ITS BROWSE CARD into the conversation - no AI, no tab: the newest one is the live one, and an
   // earlier one folds to its line, so only one detail is ever mounted (the canvas redesign, 2026-09-29)

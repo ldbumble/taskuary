@@ -42,16 +42,21 @@ def work_folder(tid: int) -> Path:
 def content_type(name: str) -> str: return TYPES.get(Path(name).suffix.lower()) or mimetypes.guess_type(name)[0] or 'application/octet-stream'
 
 
+@lru_cache(maxsize=1)
 def can_sheet() -> bool:
-    "openpyxl ships in the desktop exe (deps.BUNDLE); a plain pip install may not have it - then a workbook is Download only."
+    """openpyxl ships in the desktop exe (deps.BUNDLE); a plain pip install may not have it - then a workbook is Download only. Asked once:
+    a failed import is searched for again every time, and a task's read asked it per file (a tenth of an open, 2026-12-14)."""
     try: import openpyxl  # noqa: F401
     except ImportError: return False
     return True
 
 
 def _base_ok(base: Path) -> bool:
-    "The folder itself is ours too: a scratch/outputs that is a link to somewhere else serves nothing."
-    return not any(q.is_symlink() for q in (base.parent, base)) and base.resolve().is_relative_to((config.home() / 'scratch').resolve())
+    """The folder itself is ours too: a scratch/outputs that is a link to somewhere else serves nothing. Once per page read (readonce): a
+    move's read of its task asked it for every file of every turn, a tenth of each Next on a long task (2026-12-14)."""
+    from .readonce import kept
+    return kept(('base_ok', str(base)), lambda: not any(q.is_symlink() for q in (base.parent, base))
+                and base.resolve().is_relative_to((config.home() / 'scratch').resolve()))
 
 
 _DRIVE = re.compile(r'^[A-Za-z]:|^[\\/]{2}')

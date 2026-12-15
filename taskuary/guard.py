@@ -214,6 +214,8 @@ OWNER_ONLY = (
     (r'DELETE', r'^/api/tasks/\d+/check-back$', "cancelling the agent's check-back is the owner's press - the agent sets its own"),
     (r'POST', r'^/api/tasks/\d+/desktop$', "marking a task 'needs desktop' hands its agent the owner's desktop - never its own agent's press"),
     (r'POST', r'^/api/tasks/\d+/trust$', "raising a task's origin is the owner's decision (origin.raise_to) - never a session's"),
+    (r'POST', r'^/api/trusted/folder$', "Only the owner can grant folder access"),
+    (r'POST', r'^/api/knowledge/add$', "Only the owner adds to the knowledge base on its card; an agent's kb_add is a card for his press"),
     (r'POST', r'^/api/trusted/remove$', "taking back a trust is the owner's - who starts an agent by their mail is his word (senders.untrust)"),
     (r'POST', r'^/api/sources/\d+/always$', "approving a routine's or report's write for good is the owner's press (flow.grant)"),
     (r'POST', r'^/api/tasks/\d+/assistant/seen$', "the owner's open task keeps its agent's process warm - a session never keeps itself alive (clipool.touch)"),

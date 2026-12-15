@@ -14,7 +14,8 @@ const one = (w) => String(w || "").split(/\r?\n/).map((x) => x.trim()).find(Bool
 export const rowOf = (r) => {
   if (r.Kind !== "action") {
     const e = env(r), to = (Array.isArray(e.to) ? e.to : [e.to]).filter(Boolean).join(", ") || r.FromEmail || "";
-    return { id: r.ReviewId, target: to, line: e.subject || one(r.DraftText), flags: (e.guessed || []).some((g) => to.includes(g)) ? ["address guessed"] : [] };
+    const target = [to, ...["cc", "bcc"].flatMap(k => e[k]?.length ? [(k === "cc" ? "Cc " : "Bcc ") + [].concat(e[k]).join(", ")] : [])].join(" ? ");
+    return { id: r.ReviewId, target, line: e.subject || one(r.DraftText), flags: (e.guessed || []).some((g) => to.includes(g)) ? ["address guessed"] : [] };
   }
   const p = proposalFrom(r) || {};
   const target = [p.repo && (p.number != null ? `${p.repo}#${p.number}` : p.repo), p.to, p.target].filter(Boolean).join(" · ");

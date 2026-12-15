@@ -22,7 +22,7 @@ test("withWalk: only a whole walk word (one naming `below`) is taken, onto the s
 const ROWS = ["A", "B", "C", "D"];
 const server = () => {
   let on = null; const seen = new Map(), moves = [];
-  const word = () => { const i = ROWS.indexOf(on); return { on, members: [], above: ROWS[i - 1] || null, below: ROWS[i + 1] || null }; };
+  const word = () => { const i = ROWS.indexOf(on); return { on, members: [], above: ROWS[i - 1] || null, below: ROWS[i + 1] || null, top: ROWS[0] }; };
   return { moves, rail: () => ({ items: ROWS.map((key) => ({ key })), walk: word() }),
     post(route, { from_key, press }) {
       if (seen.has(press)) return seen.get(press);              // one press, one answer (railwalk._remember)
@@ -54,7 +54,8 @@ test("rapid presses with the rail never landing in between: each moves one row o
   await pg.press("start");
   for (const want of ["B", "C", "D"]) { assert.equal(pg.busy, false, "Next is free once the answer is in"); assert.equal((await pg.press()).item.key, want); }
   assert.deepEqual(srv.moves, ["A", "B", "C", "D"], "no row skipped, none moved twice");
-  assert.deepEqual(pg.drawn.filter((d) => d.startsWith("ahead:")), ["ahead:B", "ahead:C", "ahead:D"], "each next row drawn at its press from the light walk word");
+  // ...the start's own first row too, from the walk the page holds before any walk is on (pressOnto, how "start")
+  assert.deepEqual(pg.drawn.filter((d) => d.startsWith("ahead:")), ["ahead:A", "ahead:B", "ahead:C", "ahead:D"], "each row drawn at its press from the light walk word");
   assert.equal(walkOf(pg.pile).below, null, "and on the last row Next has nothing below - it goes before the rail lands");
 });
 
@@ -73,5 +74,5 @@ test("a walk older than the row on the table draws nothing ahead, and the press 
   await pg.press("start"); await pg.press();
   pg.pile = { ...pg.pile, walk: { on: "A", below: "B", above: null, members: [] } };      // the rail as it stood before the last move
   const out = await pg.press();
-  assert.equal(out.item.key, "C"); assert.ok(!pg.drawn.includes("ahead:B", 2), "no row B drawn twice"); assert.deepEqual(srv.moves, ["A", "B", "C"]);
+  assert.equal(out.item.key, "C"); assert.ok(!pg.drawn.includes("ahead:B", pg.drawn.indexOf("ahead:B") + 1), "no row B drawn twice"); assert.deepEqual(srv.moves, ["A", "B", "C"]);
 });

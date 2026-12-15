@@ -16,7 +16,7 @@ const page = () => (P_ ||= (async () => {
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
-      import ReviewDecision from "./src/ReviewDecision.jsx"; import { CARD_MEDIA } from "./src/Artifact.jsx"; import { addressLines } from "./src/ui.jsx";
+      import ReviewDecision from "./src/ReviewDecision.jsx"; import { CARD_MEDIA } from "./src/Artifact.jsx"; import { addressLines } from "./src/replyDelivery.js";
       export { CARD_MEDIA, addressLines };
       export const card = (r) => renderToStaticMarkup(<ReviewDecision review={r} onChanged={() => {}} />);` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
@@ -80,10 +80,29 @@ test("a press that failed reads Not sent in its bar, its stub stamped, its reaso
   assert.ok([...bar.querySelectorAll("[data-tq-press]")].every((b) => /MuiButton-text/.test(b.className)), "the way past it quiet - never a lit row of buttons again");
 });
 
+test("pending and sent cards keep each full display name with its own address", async () => {
+  const k = await page(), long = "Long".repeat(40);
+  const to = ["erin@northwind.example", '"Colton, Ray, Jr." <ray@northwind.example>', "gail@northwind.example", long + " <p@northwind.example>"];
+  for (const state of [reply(), STATES.sent]) {
+    const d = doc(k.card({ ...state, FromName: "Blake @ East, Erin at Northwind", Deliver: env({ to, cc: [to[1], to[2]], bcc: [to[1]] }) }));
+    // ...each one line, cut with "…" where too long and the whole of it on hover (the owner, 2026-12-14: "card pixels should be .... show the whole
+    // thing on hover"): the full words are kept, in the line and in its title
+    assert.deepEqual([...d.querySelectorAll("[data-tq-cc-row] .tq-tk-addr .tq-tk-clip")].map(a => [a.textContent, a.getAttribute("title")]),
+      [["ray@northwind.example", "ray@northwind.example"], ["ray@northwind.example", "ray@northwind.example"]]);
+    const people = [...d.querySelectorAll("[data-tq-to-line] [data-tq-person-line]")];
+    assert.ok(people.every(p => [...p.querySelectorAll(".tq-tk-clip")].every(s => s.getAttribute("title") === s.textContent)), "the whole of each on hover");
+    assert.deepEqual(people.map(p => [...p.querySelectorAll(".tq-tk-clip")].map(s => s.textContent)), [
+      ["Blake @ East, Erin at Northwind", to[0]], ["Colton, Ray, Jr.", "ray@northwind.example"],
+      [to[2]], [long, "p@northwind.example"],
+    ]);
+  }
+});
+
 test("To, Cc and Bcc list one address a line", async () => {
   const k = await page(), d = doc(k.card(reply({ Deliver: env({ to: ["erin@northwind.example", "paula@northwind.example"] }) })));
   const to = d.querySelector("[data-tq-to-line]"), cc = d.querySelector("[data-tq-cc-row]");
-  const lines = (e) => [...e.querySelectorAll("[data-tq-person-line]")].map((p) => [...p.querySelectorAll("span")].map((x) => x.textContent.replace(/✕/g, "")).join(" <") + (p.querySelectorAll("span").length > 1 ? ">" : ""));
+  // ...a person's lines: its name, then its address (each one line, cut with its whole value on hover - ticketCard.test)
+  const lines = (e) => [...e.querySelectorAll("[data-tq-person-line]")].map((p) => [...p.children].map((x) => x.textContent.replace(/✕/g, "")).join(" <") + (p.children.length > 1 ? ">" : ""));
   assert.deepEqual(lines(to), ["Erin Blake <erin@northwind.example>", "paula@northwind.example"]);
   assert.deepEqual(lines(cc), ["gail@northwind.example", "ray@northwind.example"]);
   assert.deepEqual(k.addressLines("Blake, Erin <erin@northwind.example>, gail@northwind.example"), ["Blake, Erin <erin@northwind.example>", "gail@northwind.example"],

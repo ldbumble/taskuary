@@ -511,3 +511,68 @@ def test_a_card_never_looked_at_is_looked_at_on_the_clock_never_by_the_open(heav
     assert looked and all(n.startswith('harness-look-') for n in looked) and not started
     card = next(iter(harness._KNOWN))
     assert harness.ready(s, f'connector:{card}') == '', 'what the look found is what the next read says'
+
+
+# ── THE OPEN'S READ MODEL (the owner, 2026-12-14: "Instant is the goal for every freaking button. Get this right once and for all"): a task at
+# rest was read from nothing at every ask - the rail's read ahead, the pointer over its row, the press, and inside every Next and Back
+def test_a_task_at_rest_is_read_once_and_answered_from_that_read_until_a_write_moves_it(transcript, monkeypatch):
+    """Its open is read once and answered from that read, in the bytes it was encoded to, while its name stands (server._open_name) - and every
+    write that an open reads moves the name: a line on the task, a mail, its card, its own row, a setting, a connection card. Never kept
+    while anything of it is live."""
+    import json
+    s, tid = transcript
+    server.task_open(tid); chatlog.settled(5)
+    built, read = [], server._open_read
+    monkeypatch.setattr(server, '_open_read', lambda t: built.append(t) or read(t))
+    first = server.task_open(tid)
+    assert first['name'] and len(built) <= 1, 'a task at rest is read, and named'
+    built.clear()
+    assert server.task_open(tid) == first and server.task_open(tid, ahead=True) == first and not built, 'read again with nothing written'
+    assert json.loads(server.task_open_answer(tid, ahead=True).body) == first and not built, 'the page is answered in the bytes kept'
+    rid = s._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,))['ReviewId']
+    writes = {'a line on it': lambda: s.add_comment(tid, 'Erin Blake', 'human', 'The cooler is fixed.'),
+              'a mail on it': lambda: s.add_message({'TaskId': tid, 'Status': 'routed', 'Channel': 'email', 'ExternalId': 'kept-1', 'Subject': 'Re: the cooler',
+                                                     'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Thanks - seen.', 'Direction': 'in'}),
+              'its card': lambda: s.update_review_draft(rid, 'A new draft of the reply.', None),
+              'its own row': lambda: s.update_task(tid, {'Title': 'Site ops: the walk-in cooler, fixed'}, 'owner'),
+              'a setting': lambda: s.set_setting('owner_email', 'alex@northwind.example', 'owner'),
+              'a connection card': lambda: s._exec("INSERT INTO connector (Type, Name, ConfigJson, Active) VALUES ('imap', 'Mail', '{}', 1)")}
+    for what, write in writes.items():
+        was, n = server.task_open(tid)['name'], len(built)
+        write(); chatlog.settled(5)
+        got = server.task_open(tid)
+        assert len(built) > n and got['name'] and got['name'] != was, f'{what} was written and the open was answered from the read before it'
+        n = len(built)
+        assert server.task_open(tid) == got and len(built) == n, f'after {what}: read once more, then kept'
+    assert 'The cooler is fixed.' in json.dumps(server.task_open(tid)) and server.task_open(tid)['task']['task']['Title'].endswith('fixed')
+    # ...and a task with a start that waits its turn has no name - every ask reads it - until the queue lets it go
+    s._exec("INSERT INTO dispatchq (TaskId, Agent, Reason, CreatedAt) VALUES (?, 'general', 'waits its turn', '2026-12-14 09:00:00')", (tid,))
+    n = len(built); server.task_open(tid)
+    assert len(built) == n + 1 and 'name' not in server.task_open(tid), 'a task with a start waiting its turn was answered from a kept read'
+    s._exec('DELETE FROM dispatchq WHERE TaskId=?', (tid,))
+    assert server.task_open(tid)['name']
+    # ...nor one with a session live on it
+    monkeypatch.setattr(chatlog, '_moment', lambda t: 'at-work')
+    n = len(built); server.task_open(tid); server.task_open(tid)
+    assert len(built) == n + 2 and 'name' not in server.task_open(tid), 'a task with a live session was answered from a kept read'
+
+
+def test_what_no_write_names_is_looked_at_again_behind_a_move_never_inside_an_answer(transcript, monkeypatch):
+    """A file in its folder, a CLI installed: no write names them. A kept read older than OPEN_LOOK still answers at once, reading nothing;
+    the look is a read the page asks for behind the move (task_open_answer `look`). Where it says the same the read stands; where it no
+    longer does, the kept one is dropped under a name never given again."""
+    import json
+    s, tid = transcript
+    server.task_open(tid); chatlog.settled(5)
+    was = server.task_open(tid)
+    monkeypatch.setattr(server, 'OPEN_LOOK', -1.)                      # ...every kept read is old enough to look at again
+    built, read = [], server._open_read
+    monkeypatch.setattr(server, '_open_read', lambda t: built.append(t) or read(t))
+    assert server._open_old(tid) and server.task_open(tid) == was and not built, 'an answer read the task again because its read was old'
+    assert json.loads(server.task_open_answer(tid, ahead=True, look=True).body) == was and built == [tid], 'a look that found the same: the read stands'
+    monkeypatch.setattr(server, '_open_read', lambda t: (o := read(t)) and {**o, 'task': {**o['task'], 'checkout': 'moved on disk'}})
+    assert server.task_open(tid) == was, 'the answer waits for no look'
+    got = json.loads(server.task_open_answer(tid, ahead=True, look=True).body)
+    assert got['task']['checkout'] == 'moved on disk', 'the look answers what it read'
+    now = server.task_open(tid)
+    assert now['task']['checkout'] == 'moved on disk' and now['name'] != was['name'], 'the read a look found changed was answered again'

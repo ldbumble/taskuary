@@ -18,16 +18,15 @@ import { changeSaid, lengthSaid, sentenceChange, tints } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 import { fmtDateTime } from "./dates.js";
-import { BOX_ATTACH, isOther, otherWords, withWords } from "./questionsCard.js";
-import { PromptBox } from "./AgentSummary.jsx";
+import { BOX_ATTACH } from "./questionsCard.js";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
-export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, children, ...rest }) {
+export default function Artifact({ as = "div", label = null, press = null, fill = false, className = "", sx, frameRef = null, children, ...rest }) {
   return (
-    <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}>
+    <Box ref={frameRef} component={as} className={`tq-turn-frame${fill ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}>
       {label != null && <Box data-tq-artifact-label="" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{label}</Box>}
       {children}
       {press}
@@ -224,7 +223,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
           {files && <Box className="tq-tk-fact" data-tq-fact-of="Attached"><StubLabel>Attached</StubLabel>{files}</Box>}
         </Box>
         <Box className={`tq-tk-main${poster ? " tq-tk-post" : ""}`}>
-          {(head != null || face) && !poster && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: "14px", minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
+          {(head != null || face) && !poster && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, pb: "8px", minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
             {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tk-post-face)", color: "var(--tk-kind)",
               display: "grid", placeItems: "center", fontWeight: 600, fontSize: 13 }}>{face}</Box>}
             <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -261,7 +260,7 @@ export const linkWords = (l) => { const t = String(l?.text || ""); if (t && !/^\
 export const When = ({ a, at = "" }) => { const t = timeIn(a?.line) || (a?.mark !== "aside" && at ? fmtDateTime(at) : ""), line = [t, a?.rest].filter(Boolean).join(" · ") || (a?.mark === "aside" || a?.mark === "handed" ? a?.line : "");
   return !(line || a?.link) ? <span className="tq-tk-when tq-tk-said" /> : <Typography role="status" data-tq-sent-line="" component="span" className="tq-tk-when tq-tk-said" title={a.line || undefined} sx={{ textAlign: "right" }}>
   {line}{a.link && <>{line ? " · " : ""}<a href={safeHref(a.link.href)} target="_blank" rel="noopener noreferrer" title={a.link.href}>{linkWords(a.link)}<OpenInNewIcon sx={{ fontSize: 12, ml: 0.25, verticalAlign: "-1px" }} /></a></>}</Typography>; };
-// ...and the pressed button itself, now its result: the same box, its word ("✓ Sent"), working with a spinner while it goes
+// ...and the pressed button itself, now its result: the same box, its word ("✓ Sent"), shimmering while it goes
 export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok";
   // ...a no is its plain word ("Dismissed", "Not sent"); a thing that went its tick and word ("✓ Sent")
   const words = a.mark === "aside" ? "Set aside" : String(a.label || (tone === "ok" ? "✓ Done" : tone === "fail" ? "Not done" : "Dismissed")).replace(/^✗\s*/, "");
@@ -278,7 +277,7 @@ export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = 
           {x.node || <span className="tq-tk-val" title={x.title}>{x.value}</span>}</Box>)}
       </Box>
       <Box className="tq-tk-main">
-        {title != null && <Box data-tq-card-head="" sx={{ pb: "14px", minWidth: 0 }}><Typography component="div" className="tq-card-title tq-tk-title" sx={{ overflowWrap: "anywhere" }}>{title}</Typography></Box>}
+        {title != null && <Box data-tq-card-head="" sx={{ pb: "8px", minWidth: 0 }}><Typography component="div" className="tq-card-title tq-tk-title" sx={{ overflowWrap: "anywhere" }}>{title}</Typography></Box>}
         <Box data-tq-card-body="" style={{ display: "contents" }}>{children}</Box>
       </Box>
     </Box>
@@ -352,15 +351,14 @@ export function CardLine({ tabs: rows, children }) {
   );
 }
 
-// ...a press at work: the button's own shape in the neutral tint, its words in ink - never MUI's greyed disabled look
-export const WORKING = { bgcolor: "var(--tq-tint-neutral, #efece6)", color: INK };
 // ...one button of the press row: the lit one filled (the Advisor's pick, where it stands), else the press named by what it does - ON EVERY
 // CARD, AT EVERY WIDTH (the card gallery, 2026-11-25: Comment and Approve stood outlined where the task's bar "carried the pick" - a bar that
 // draws no card's press, and on a phone is not there); a folded one stays mounted, unseen, its width the one the fold measured
 // `plain`: a press that failed - its pressed button reads "Not sent" in the primary's place, the presses beside it outlined, the way past it
+// ...a press at work: the button's own shape in the neutral tint, its words in ink - never MUI's greyed disabled look
+export const WORKING = { bgcolor: "var(--tq-tint-neutral, #efece6)", color: INK };
 function Press({ v, lit, anyLit, gone = false, plain = false }) {
   const filled = !plain && (v.id === lit || (!anyLit && v.tone === "p"));
-  // ...the press at work reads what it is doing in its own place and shape - not a greyed control: the card is going, not off
   if (v.spin) return <Button size="small" disableElevation variant="contained" disabled data-tq-press={String(v.id).split(":").pop()} title={v.title || undefined}
     sx={{ "&.Mui-disabled": WORKING }} startIcon={<CircularProgress size={11} data-tq-sending="" color="inherit" />} {...(v.attrs || {})}>{v.label}</Button>;
   // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's
@@ -458,15 +456,10 @@ export const Picks = ({ label, choices, value, onPick, disabled = false, attr })
 
 // ...ONE OF THE AGENT'S QUESTIONS (questionsCard.js): the question, and a pick where it gave choices - pressed again it is let go. One with no
 // choices is the question alone: his answer is his line in the chat's box (the owner, 2026-11-29). Once pressed, what he answered, where it
-// stood; answered by his line, a ✓ beside the question - his words are that line, never drawn twice. ITS OWN-WORDS CHOICE (`other`; the owner,
-// 2026-11-30: "If you write change something it should be input box to type in what"): picked, a box opens under it for what he means
+// stood; answered by his line, a ✓ beside the question - his words are that line, never drawn twice. NO BOX OF ITS OWN (the owner, 2026-12-14:
+// "just remove it, it's confusing, we have box on bottom anyway"): his own words are his line in the chat's box
 export const Ask = ({ f }) => {
-  const q = { other: f.other || "" }, own = isOther(q, f.value);
-  const choices = [...(f.choices || []).map((c) => ({ value: c, label: c, on: f.value === c })), ...(q.other ? [{ value: OTHER_PICK, label: q.other, on: own }] : [])];
-  // ...his own words ARE the card's answer (f.value), held by the card: the box reads and writes them in the one words shape (PromptBox.words)
-  const at = useRef(f); at.current = f;
-  const mine = useMemo(() => { const get = () => otherWords({ other: at.current.other || "" }, at.current.value);
-    return { get, sub: () => () => {}, set: (w) => at.current.onChange(withWords({ other: at.current.other || "" }, typeof w === "function" ? w(get()) : w)) }; }, []);
+  const choices = (f.choices || []).map((c) => ({ value: c, label: c, on: f.value === c }));
   return <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
       {f.label}
@@ -476,23 +469,17 @@ export const Ask = ({ f }) => {
     {/* ...THE AGENT'S LEAN UNDER ITS ONE QUESTION (C, Bold): what it found, what it would pick - quieter than the question */}
     {f.lean && <Typography data-tq-card-why="" data-tq-ask-lean="" sx={{ mt: -0.75, mb: 2, overflowWrap: "anywhere" }}>{f.lean}</Typography>}
     {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,
-        the one he picked marked; his own words under their choice; a question with no choices, his answer */}
+        the one he picked marked; a question with no choices, his answer */}
     {!f.editable ? <>
       {choices.length > 0 && <Box data-tq-ask-kept="" aria-disabled="true"><Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice" disabled onPick={() => {}} /></Box>}
-      {!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-        {own ? otherWords(q, f.value) : f.value}</Typography>}
+      {!f.said && !choices.length && f.value && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {f.value}</Typography>}
       {f.file && <AttachDoor on={false} />}</>
-      : <>{choices.length > 0 && <>
-        <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
-          onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
-        {/* ...IN THE ONE BOX (AgentSummary.PromptBox; the owner, 2026-12-01: "This box should match the prompt box with voice note and attachments
-            allowed. It should be the same code"): paperclip, pictures and files, words, mic - the card's own press sends it, with his files */}
-        {own && f.pics && <Box sx={{ mt: 0.25, mb: 0.5 }}><PromptBox words={mine} pics={f.pics} autoFocus
-          placeholder="Write what you mean" label={`${q.other}: what you mean`} boxAttrs={{ "data-tq-ask-own": "" }} /></Box>}</>}
+      : <>{choices.length > 0 && <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
+          onPick={(c) => f.onChange(f.value === c ? "" : c)} />}
         {f.file && <AttachDoor on />}</>}
   </Box>;
 };
-const OTHER_PICK = "tq:own-words";
 // ...A QUESTION ANSWERED WITH A FILE (its `file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one):
 // the chat box's own paperclip a press away on the card - his file and his line are the answer - greyed in its place once it is settled
 const AttachDoor = ({ on }) => <Typography {...(on ? pressable(() => window.dispatchEvent(new Event(BOX_ATTACH))) : { "aria-disabled": "true" })} data-tq-ask-attach=""
@@ -539,8 +526,9 @@ function Field({ f, onView, stub = false, title = false }) {
   const [open, setOpen] = useState(false);
   if (stub) return <StubField f={f} />;
   // ...a ticket's subject is its title: the display face, his to change in place (docs/card-design-d)
-  if (title) return f.editable ? <OneLine f={{ ...f, label: "Subject" }} data-tq-act-line={f.key} data-tq-subject="" placeholder={f.placeholder || "(no subject)"} sx={{ ...FOCUS_RING, width: "100%", py: 0.25 }} />
-    : <Box data-tq-act-line-read={f.key} sx={{ display: "block", py: 0.25, borderBottom: "1px solid transparent", ...(f.over ? { color: DIM } : {}) }}>{String(f.value ?? "") || <Box component="span" sx={{ color: FAINT }}>{f.placeholder || "(no subject)"}</Box>}</Box>;
+  // ...its first line on the card's top line, as a title that is not his to change (the owner, 2026-12-14): its rule's room under it only
+  if (title) return f.editable ? <OneLine f={{ ...f, label: "Subject" }} data-tq-act-line={f.key} data-tq-subject="" placeholder={f.placeholder || "(no subject)"} sx={{ ...FOCUS_RING, width: "100%", pb: 0.25 }} />
+    : <Box data-tq-act-line-read={f.key} sx={{ display: "block", pb: 0.25, borderBottom: "1px solid transparent", ...(f.over ? { color: DIM } : {}) }}>{String(f.value ?? "") || <Box component="span" sx={{ color: FAINT }}>{f.placeholder || "(no subject)"}</Box>}</Box>;
   if (f.type === "change") return <Change f={f} />;
   if (f.type === "ask") return <Ask f={f} />;
   if (f.type === "picks") return <Box data-tq-picks={f.key} sx={{ mb: 0.75 }}><Picks label={f.label} choices={f.choices} value={f.value} onPick={f.onChange}

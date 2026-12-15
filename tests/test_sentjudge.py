@@ -191,3 +191,9 @@ class AdvisorLineTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+def test_an_overlong_explanation_is_not_a_promise_label():
+    from taskuary.sentjudge import _commitment
+    assert _commitment({'what': 'book the room'}) == 'book the room'
+    assert _commitment({'what': 'discussion ' * 16}) == 'follow up on the sent message'

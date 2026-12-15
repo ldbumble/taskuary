@@ -984,6 +984,10 @@ CREATE TABLE IF NOT EXISTS kb_chunk (ChunkId INTEGER PRIMARY KEY, DocId INTEGER,
 -- optional semantic search (kbembed.py): one unit-length float32 vector per passage, written only while the
 -- owner has it switched on. Keyed by the embedding MODEL: a changed model leaves old rows unread, then re-embedded.
 CREATE TABLE IF NOT EXISTS kb_vec (ChunkId INTEGER PRIMARY KEY, Model TEXT, Dim INTEGER, Vec BLOB);
+-- ...and what a knowledge card's own vector store (kbstores.py: LanceDB, Qdrant, Pinecone, Azure AI Search) holds of its passages: one row per
+-- passage sent to that TARGET (the card, the store, where, the model), with a hash of what was sent - so a changed passage goes again, one
+-- the index dropped is deleted there, and an unchanged one is never sent twice
+CREATE TABLE IF NOT EXISTS kb_sync (Target TEXT, ChunkId INTEGER, Hash INTEGER, PRIMARY KEY (Target, ChunkId));
 -- ...and the same embedder's vectors of the hub's own short texts (textsim.py): a task's title and summary, a memory line - keyed by what
 -- the text is ("task:12") and the model, with a hash of what it said, so a changed title is embedded again and an unchanged one never
 CREATE TABLE IF NOT EXISTS text_vec (Key TEXT, Model TEXT, Hash TEXT, Dim INTEGER, Vec BLOB, PRIMARY KEY (Key, Model));
@@ -1287,6 +1291,7 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     'suggest_by': 'off',
                     # optional semantic search over the knowledge base (kbembed.py). OFF: nothing is embedded or imported.
                     'kb_semantic': '0', 'kb_embed_url': 'http://127.0.0.1:11434', 'kb_embed_model': 'nomic-embed-text',
+                    'kb_embed_card': '',             # an AI card of his that embeds instead (kbembed.road): its id
                     'kb_semantic_min': '0.5',
                     # the assistant's POST on the Timeline (assistant.py): what it looks for, the silence and
                     # quiet that count as news, how much it says. Its clock and its instruction live on the
@@ -2917,14 +2922,10 @@ class SQLiteStore:
             self._exec("UPDATE idea SET Status='done', DecidedBy='task', DecidedAt=? WHERE Status IN ('open','snoozed') AND "
                        "IdeaId IN (SELECT CAST(substr(SourceRef,16) AS INTEGER) FROM task WHERE TaskId=? AND SourceRef LIKE 'assistant:idea:%')",
                        (_now(), task_id))
-        # ...and Done is the whole job: a task finished with three open boxes read as if the work were still
-        # owed (the owner, 2026-09-18). Dropped leaves them: nothing was done.
+        # Closing the task records a decision. Leave its individual checklist items as they were.
         if fields.get('Status') == 'done':
             # ...a batch's items with it: Done on the batch is the owner settling every line still open
             self._exec("UPDATE batch_item SET State='done', UpdatedAt=? WHERE TaskId=? AND State NOT IN ('done','ended')", (_now(), task_id))
-            items = self.task_checklist(task_id)
-            if any(not i.get('done') for i in items):
-                self._exec('UPDATE task SET Checklist=? WHERE TaskId=?', (json.dumps([{**i, 'done': True} for i in items]), task_id))
             self._tick_parent_step(task_id, actor)
         # THE LEDGER'S ONE CLOSE DOOR (outcomes.py): every road that closes a live task - Done, a batch, the chat, a self-close, a
         # pull request's end - passes here, so the "did it stay closed?" row is written once, from the same place. A write that
@@ -8041,6 +8042,40 @@ class SQLiteStore:
         w, p = (' JOIN kb_chunk c ON c.ChunkId=v.ChunkId JOIN kb_doc d ON d.DocId=c.DocId WHERE v.Model=? AND d.ConnectorId=?', (model, cid)) \
             if cid else (' WHERE v.Model=?', (model,))
         with self.lock: return [tuple(r) for r in self.cx.execute(f'SELECT v.ChunkId, v.Dim, v.Vec FROM kb_vec v{w}', p).fetchall()]
+    # ── a card's own vector store mirrors the passages (kbstores.sync) ──
+    def _kb_hash(self):
+        import zlib
+        self.cx.create_function('kb_hash', 1, lambda t: zlib.crc32(str(t or '').encode('utf-8', 'replace')), deterministic=True)
+    def kb_sync_owed(self, cid, target: str, model: str = '', limit: int = 64) -> list:
+        """Passages of card `cid` the target does not hold as they read now: [{ChunkId, Text, Name, Path, Source, Seq, Hash, Vec}] - Vec is the
+        passage's kb_vec blob from `model` (None when it has none yet; '' asks for none: a store that embeds the text itself)."""
+        with self.lock:
+            self._kb_hash()
+            return [dict(r) for r in self.cx.execute(
+                "SELECT c.ChunkId, c.Text, d.Name, d.Path, d.Source, c.Seq, kb_hash(d.Source || '/' || d.Path || char(10) || c.Text) Hash, v.Vec "
+                'FROM kb_chunk c JOIN kb_doc d ON d.DocId=c.DocId LEFT JOIN kb_vec v ON v.ChunkId=c.ChunkId AND v.Model=? '
+                'LEFT JOIN kb_sync s ON s.Target=? AND s.ChunkId=c.ChunkId '
+                "WHERE d.ConnectorId=? AND (s.ChunkId IS NULL OR s.Hash != kb_hash(d.Source || '/' || d.Path || char(10) || c.Text)) "
+                + ('AND v.Vec IS NOT NULL ' if model else '') + 'ORDER BY c.ChunkId LIMIT ?', (model, target, cid, limit)).fetchall()]
+    def kb_sync_gone(self, cid, target: str) -> list:
+        "ChunkIds the target holds that the index no longer has - a document deleted or re-read."
+        with self.lock:
+            return [r[0] for r in self.cx.execute('SELECT s.ChunkId FROM kb_sync s LEFT JOIN kb_chunk c ON c.ChunkId=s.ChunkId '
+                                                  'LEFT JOIN kb_doc d ON d.DocId=c.DocId WHERE s.Target=? AND (c.ChunkId IS NULL OR d.ConnectorId IS NOT ?)',
+                                                  (target, cid)).fetchall()]
+    def kb_sync_mark(self, target: str, sent: list = (), dropped: list = ()):
+        "sent: [(ChunkId, Hash)] now held by the target; dropped: ChunkIds deleted there. One transaction."
+        with self.lock:
+            self.cx.executemany('INSERT OR REPLACE INTO kb_sync (Target, ChunkId, Hash) VALUES (?,?,?)', [(target, c, h) for c, h in sent])
+            self.cx.executemany('DELETE FROM kb_sync WHERE Target=? AND ChunkId=?', [(target, c) for c in dropped])
+            self.cx.commit(); self._writes += 1
+    def kb_sync_count(self, target: str) -> int:
+        return self._one('SELECT COUNT(*) n FROM kb_sync WHERE Target=?', (target,))['n']
+    def kb_sync_forget(self, cid, keep: str = '') -> int:
+        "Drop the record of every other target of card `cid` (a store or model he moved away from): what they hold is theirs now."
+        with self.lock:
+            n = self.cx.execute('DELETE FROM kb_sync WHERE Target LIKE ? AND Target != ?', (f'{cid}|%', keep)).rowcount
+            self.cx.commit(); return n
     def kb_chunk_hits(self, chunk_ids: list) -> list:
         """The kb_search hit shape for these passages, in the order given (no snippet: nothing matched a WORD)."""
         if not chunk_ids: return []

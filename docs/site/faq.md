@@ -57,9 +57,9 @@ decide what happens next. See [How triage works](how-it-works#what-triage-actual
 ## What do I approve?
 
 An agent can prepare a reply or propose a change to a connected system. Review the action on
-its card and approve it when you're ready. You can also configure scheduled reports and routines,
+its card and approve it when you're ready. A saved permission can apply across tasks. You can also configure scheduled reports and routines,
 and the private phone Assistant can answer you in that chat. See
-[Action approvals](how-it-works#nothing-sends-itself), [Reports and routines](reports), and
+[Action approvals](how-it-works#reviewing-an-action), [Reports and routines](reports), and
 [On your phone](phone).
 
 ## Does it run locally?
@@ -157,8 +157,9 @@ only part of that review. See [What leaves your machine](index#what-leaves-your-
 Not by retraining a model — it learns the way a new hire does, by being given the material and
 corrected on the job:
 
-- **Your documents.** The Knowledge base indexes folders on the machine and SharePoint libraries
-  (manuals, SOPs, policies). Agents, the Assistant and reply drafts are handed the passages that
+- **Your documents.** The Knowledge base indexes folders on the machine, SharePoint libraries, the
+  folders and pages of your connected Google Drive, OneDrive, Box, Notion and Obsidian, and the files
+  you add to it (manuals, SOPs, policies). Agents, the Assistant and reply drafts are handed the passages that
   bear on the work. See [Connections](connections#data-and-report-sources).
 - **Your systems.** Connect what has an API; for what only has a web screen, the agent works it in
   the browser while you watch.

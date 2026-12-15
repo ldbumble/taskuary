@@ -24,11 +24,14 @@ export const turnStart = (t) => ((t?.began || t?.started) ? (t.began || t.starte
 // `at`: the time its head says, set once (GeneralWorkspace turnAt) - the count is from `start`, its clock
 // ...and NEVER "working" (the owner, 2026-12-10: "this should not have thinking on bottom and on top? it's a freaking chat"): that the turn works
 // is said once, by its working row at its foot (ConvTurn `dots`); its head says when it began and how long it has run, as it does once done
+// ...and HIS STOP SAYS SO AT ONCE (the owner, 2026-12-14: "all buttons instant"): the x drew nothing until the turn ended a beat or a minute
+// later, and invited a second press. Pressed, it reads Stopping… where it stood, until the turn it stops is over and its head goes
 export const RunClock = ({ start, at = null }) => {
-  const [now, setNow] = useState(() => Date.now()), stop = React.useContext(StopCtx);
+  const [now, setNow] = useState(() => Date.now()), stop = React.useContext(StopCtx), [stopping, setStopping] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   return <span data-tq-ran="" data-tq-run-clock="" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 500, marginLeft: 8 }}>
     {start == null ? null : `· ${when(at || new Date(start))} · ${elapsedText(Math.max(0, now - start))}`}
-    {stop && <IconButton size="small" data-tq-stop-run="" aria-label="Stop the agent" title="Stops this turn - the chat stays, and what you type next carries on"
-      onClick={stop} sx={{ ml: 0.5, p: 0.25, my: "-6px", verticalAlign: "-3px" }}><CloseIcon sx={{ fontSize: 13 }} /></IconButton>}</span>;
+    {stop && (stopping ? <span data-tq-stopping="" style={{ marginLeft: 6, fontStyle: "italic" }}>· Stopping…</span>
+      : <IconButton size="small" data-tq-stop-run="" aria-label="Stop the agent" title="Stops this turn - the chat stays, and what you type next carries on"
+        onClick={() => { setStopping(true); stop(); }} sx={{ ml: 0.5, p: 0.25, my: "-6px", verticalAlign: "-3px" }}><CloseIcon sx={{ fontSize: 13 }} /></IconButton>)}</span>;
 };

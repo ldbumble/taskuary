@@ -88,6 +88,15 @@ class OnePress(unittest.TestCase):
         server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'Active': 0}, 'test')
         shutil.rmtree(outputs.folder(self.tid), ignore_errors=True)       # the home is shared: another test's task of this number would offer the picture
 
+    def test_unreadable_media_cannot_become_a_post_card(self):
+        refused = []
+        with mock.patch.object(proposals, 'picture_print', return_value=''):
+            row = proposals.queue(server.store, self.tid, {
+                'action': 'run_tool', 'type': 'linkedin_post', 'connector_id': self.card['ConnectorId'],
+                'image': 'gas-prices.png', 'text': 'Weekly update'}, refused=refused)
+        self.assertIsNone(row)
+        self.assertIn('readable copy', refused[0])
+
     def propose(self, **kw):
         return c.post('/api/agent/propose', headers=agent(self.tid), json={
             'task_id': self.tid, 'action': 'run_tool', 'type': 'linkedin_post', 'connector_id': self.card['ConnectorId'],

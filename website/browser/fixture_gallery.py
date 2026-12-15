@@ -113,13 +113,14 @@ def install(app, store):
 
     @app.post("/api/fixture/gallery/task")
     def gallery_task(body: dict = Body(...)):
-        """A task its agent is at work on: the owner's ask (`ask`), a colleague's mail it came from (`mail`: its words; `channel`), where it
+        """A task its agent is at work on: the owner's ask (`ask`), a colleague's mail it came from (`mail`: its words; `channel`;
+        `from_name` and `from_email`, Erin Blake's where not given), where it
         points (`source`). Answers with the headers the agent's CLI posts its tool calls with, and its outputs folder."""
         store_mod.set_owner(store, "Alex Doyle", "alex@northwind.example", "owner")
         tid = store.create_task({"Title": body["title"], "Kind": "general", "Status": "open", "OriginBase": "owner", "SourceRef": body.get("source") or None,
                                  "Summary": body.get("ask") or ""}, "owner")
-        mid = body.get("mail") and store.add_message({"TaskId": tid, "ExternalId": f"fx-gallery-{tid}", "Channel": body.get("channel") or "email", "FromName": "Erin Blake",
-            "FromEmail": "erin@northwind.example", "ToEmail": "alex@northwind.example", "Subject": body.get("subject") or "Vendor plans", "SentAt": "2026-11-24 08:00:00",
+        mid = body.get("mail") and store.add_message({"TaskId": tid, "ExternalId": f"fx-gallery-{tid}", "Channel": body.get("channel") or "email",
+            "FromName": body.get("from_name") or "Erin Blake", "FromEmail": body.get("from_email") or "erin@northwind.example", "ToEmail": "alex@northwind.example", "Subject": body.get("subject") or "Vendor plans", "SentAt": "2026-11-24 08:00:00",
             "BodyText": body["mail"], "Status": "routed"})
         store.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, body.get("ask") or "Set it up for my press.")
         f = outputs.folder(tid); f.mkdir(parents=True, exist_ok=True)

@@ -3,9 +3,10 @@ on:
   push: { branches: [master, main] }
   pull_request: { branches: [master, main] }
   workflow_dispatch: # Run required checks on a bot-created chart PR.
-  # ...and a full run on master's head every hour that no push cancels (2026-12-09): with six fixers pushing every few minutes each push
-  # run cancelled the one before, and no full run ever finished. A scheduled run keeps a group of its own, by its commit (below)
-  schedule: [{ cron: '23 * * * *' }]
+  # THE FULL SUITE RUNS NIGHTLY, on Windows and macOS (the owner, 2026-12-14: "i need quality tests only for the CI process" - a release
+  # waited ten hours on the whole suite twice over and on macOS runners that never came). A push and a release run tests/QUALITY; what the
+  # night finds is fixed forward. A run started by hand is the full one too
+  schedule: [{ cron: '23 6 * * *' }]
 
 # Fork PRs get a read-only token. First-time outside collaborators still need a
 # maintainer to click "Approve and run workflows" (repo Actions setting) - the
@@ -16,7 +17,8 @@ permissions: { contents: read }
 # commits already superseded (2026-11-21). A release commit, a pull request, a run started by hand and the hourly run each keep a group of their own
 concurrency:
   group: ci-${{ github.ref }}-${{ (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'Release ')) && 'push' || github.sha }}
-  cancel-in-progress: true
+  # ...and a push no longer cancels the one before (2026-12-14): a push's run is the quality set, minutes long, and a cancelled run reads red
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci-required:
@@ -25,7 +27,7 @@ jobs:
     # ...the browser suites and the walk are gone (the owner, 2026-11-05: "remove the browser test suites"); a release is gated by the suite and the web build
     # ...and the screen checks are back as ONE small suite (the owner, 2026-12-06: "I need this perfect ... only general fixes, don't sprawl code"):
     # rule-checks pins the standing rules he kept finding regressed, as geometry and timing - never a layout, never a word
-    needs: [test, build-web, docker, rule-checks, py310]
+    needs: [quality, test, build-web, docker, rule-checks, py310]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every CI job to pass
@@ -53,21 +55,28 @@ jobs:
       - run: pip install -e .[dev]
       - run: python -m pytest -q tests/contract tests/test_acp.py tests/test_acp_road.py tests/test_docs_and_llm.py tests/test_config.py tests/test_harness.py tests/test_taskstate.py
 
-  # ...and the hour's full run is started from a push too: the schedule above fired none of its first three hours (2026-12-09). A push to
-  # master starts a full run (a run by hand, its own group) where none has started in the last 45 minutes; it takes seconds, so a push
-  # cancelled by the next one has started it already
-  full-hourly:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
-    permissions: { actions: write }
+  # THE QUALITY SET - every push and every release: tests/QUALITY on Windows as he runs it, in three parts of about eight minutes. A few of
+  # the card invariants' timelines, all of them nightly
+  quality:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3] }
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env: { TASKUARY_INVARIANT_SEEDS: "6" }
     steps:
-      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
-        run: |
-          last=$(gh run list --workflow ci.yml --branch master --limit 40 --json event,createdAt -q '[.[] | select(.event=="workflow_dispatch" or .event=="schedule")][0].createdAt // ""')
-          if [ -z "$last" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt 2700 ]; then gh workflow run ci.yml --ref master && echo "full run started"
-          else echo "a full run started at $last"; fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - run: pip install -e .[dev]
+      - run: python tools/test_shard.py --quality ${{ matrix.part }} 3 > shard.txt
+        shell: bash
+      - run: python -m pytest -v -o faulthandler_timeout=120 @shard.txt
+        shell: bash
 
   test:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +84,7 @@ jobs:
         # ...and AN ORDINARY PUSH RUNS THE CORE ONLY (the owner, 2026-11-10: "can we remove any non core ci test runs to make it faster"):
         # the suite on Windows and the web build. macOS, the docker image and the one-file exe are checked where they ship -
         # a release commit, a pull request, a run started by hand - so a push takes three test jobs, not six, and nothing queues behind macOS
-        os: ${{ fromJSON((startsWith(github.event.head_commit.message, 'Release ') || github.event_name != 'push') && '["windows-latest","macos-latest"]' || '["windows-latest"]') }}
+        os: ["windows-latest", "macos-latest"]
         python: ["3.12"]
         # three parts in parallel (tools/test_shard.py): one Windows job took 20-24 of 35 minutes and a slow runner timed out; as halves
         # the slower Windows half still took 16 min of pytest, the longest wait in a release (2026-11-09) - thirds bring it near 10

@@ -29,3 +29,17 @@ width. email addresses list are still horizontal and not vertical no?"
 - **A failure is read whole.** "Not sent" where the press stood, the reason wrapping under it, then the presses to try again or say no.
 - **Addresses one a line.** To, Cc and Bcc list each address on its own line under the label.
 - **A picture is the card's width.** It sits in a 1.91:1 box from its first frame, never taller than 420 px, shown whole (never cropped).
+
+## Pixel perfect: no stray space, one line a name, one grid (2026-12-14)
+
+"this is not pixel perfect. extra space on bottom" - of a reply copying one, its footer a band taller than its button, a long display name
+broken in the stub with its last word alone on a line.
+
+- **The footer is its controls plus the card's padding**, the same room over the button as under it; nothing drawn (or hidden) under it
+  leaves blank card.
+- **A name and an address are each one line** on the stub: cut with an ellipsis where too long, the whole value on hover; addresses stay one a
+  line, stacked; a Remove sits centred on its line.
+- **One grid**: a fact's label and its lines on one left edge, the presses at the label's end on its baseline; the stub's kind and the
+  content's first line on one top line; the stub and the content end together at the footer's rule.
+
+The measures are `website/browser/pixels.mjs`; the fixes and their pictures are [card-design/PIXELS.md](card-design/PIXELS.md).

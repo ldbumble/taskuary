@@ -246,8 +246,7 @@ def run(road: str, model: str = '', tasks=None, budget: float = 6.0, out: str = 
               + (f"  FAILED: {', '.join(c['id'] for c in res['criteria'] if c['pass'] is False)}" if any(c['pass'] is False for c in res['criteria']) else ''), flush=True)
         _write(folder, meta, results, spent)
         if rec.get('interrupted'): break
-        # ...an AI that refused every try at connecting (walk 37: the gateway's budget spent) refuses the next task too: the failed task keeps its
-        # score, the rest are not run, with why - four tasks ran in 20 s into the same refusal and were scored as the model's work
+        # A refused connection before execution is unscored. Keep the reason for the remaining tasks.
         if c and not stalled and not any(x.get('ok') for x in c): halt =f"not run: the AI did not connect on {spec['id']} ({c[-1].get('why') or '?'})"[:300]
     scrub(folder)
     if (hits := secrets_in(folder)): print(f'SECRET CHECK: the gateway is still named in {hits} - do not share this run')

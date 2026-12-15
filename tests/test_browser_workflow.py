@@ -297,6 +297,27 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
         self.assertEqual(browserview._listed(), {})
 
 
+    def test_closed_sessions_do_not_accumulate_login_headers(self):
+        import json, time
+        sessions = self.dir / 'sessions'; sessions.mkdir()
+        cookie = {'domain': 'portal.example', 'path': '/', 'value': 'x' * 1024}
+        device = dict(cookie, name='device', expires=time.time() + 86400, session=False)
+        for i in range(12):
+            state = {'cookies': [device, dict(cookie, name=f'login{i}', session=True),
+                                 dict(cookie, name='temporary', expires=-1),
+                                 dict(cookie, name='expired', expires=time.time() - 60)],
+                     'origins': [{'origin': 'https://portal.example'}]}
+            browserview._own_state(f'old{i}').write_text(json.dumps(state))
+        self.assertEqual(browserview.seed('new'), 1)
+        self.assertEqual(json.loads(browserview._own_state('new').read_text())['cookies'], [device])
+        own = browserview._own_state('old0')
+        with mock.patch.object(browserview, 'chrome_up', return_value=True):
+            browserview.seed('old0')
+        self.assertEqual(len(json.loads(own.read_text())['cookies']), 4)
+        with mock.patch.object(browserview, 'chrome_up', return_value=False):
+            browserview.seed('old0')
+        self.assertEqual(json.loads(own.read_text()), {'cookies': [device], 'origins': state['origins']})
+
     def test_a_new_browser_starts_signed_in_where_another_task_is_signed_in_now(self):
         """The browser audit, 2026-11-15: cookies were kept only when a browser closed, so a second task opened while the first task's
         browser was still up signed in again from the vault - on a site that asks a code, a new code each time. The new session is seeded,
@@ -306,7 +327,7 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
         old = {'name': 'sess', 'value': 'old', 'domain': 'portal.example', 'path': '/'}
         (sessions / 'taskuary-tq-run-0.json').write_text(json.dumps({'cookies': [old, {'name': 'pref', 'value': 'dark', 'domain': 'news.example', 'path': '/'}]}))
         browserview.listed('run-a', True, [11])
-        live = {'name': 'sess', 'value': 'live', 'domain': 'portal.example', 'path': '/'}
+        live = {'name': 'sess', 'value': 'live', 'domain': 'portal.example', 'path': '/', 'session': True}
         with mock.patch.object(browserview, 'state', side_effect=lambda sid, fresh=False: {'open': sid == 'run-a'}),              mock.patch.object(browserview, '_live_cookies', side_effect=lambda sid: [live] if sid == 'run-a' else []):
             self.assertEqual(browserview.seed('run-b'), 2)
             got = {c['name']: c['value'] for c in json.loads((sessions / 'taskuary-tq-run-b.json').read_text())['cookies']}

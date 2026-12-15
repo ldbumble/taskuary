@@ -454,6 +454,13 @@ def acp_steps(updates: list) -> list:
             if u.get('status'): s['status'] = u['status']
             if (d := _meta(u, 'terminal_output_delta', 'data')): s['out'] = s.get('out', '') + d
             elif not s.get('out') and u.get('status') in ('completed', 'failed') and (o := _out(u)): s['output'] = o
+            # A successful ACP exchange can carry an MCP tool failure.
+            raw = u.get('rawOutput')
+            result = raw.get('result', raw) if isinstance(raw, dict) else None
+            from .agenttools import unsuccessful
+            if (isinstance(result, dict) and result.get('isError') is True
+                    or s.get('status') == 'completed' and str(s.get('name')).startswith('mcp__taskuary__') and unsuccessful(s.get('output'))):
+                s['status'] = 'failed'
             # ...a step that failed says why in his words (say.step_why) - its output stays for the agent and the open row
             if s.get('status') == 'failed':
                 from . import say

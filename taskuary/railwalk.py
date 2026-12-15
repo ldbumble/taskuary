@@ -46,9 +46,14 @@ def line(items: list) -> list:
     # rows, and a quiet Next sorted the whole rail five times - 19,283 order keys, most of its 65 ms. The line of the rows last asked is kept
     # ...AND ITS ORDER KEYS KEPT WITH IT (keys_of; the owner, 2026-12-14: "next is still not instant why?"): Back and Next made the key of
     # every row on the rail again, twice a press, to find the row above and below - 700-1,000 keys a press on top of the sort's own
+    # ...AND A ROW OF THE LAST LINE KEEPS ITS KEY (the owner, 2026-12-14: "all buttons instant"): a close answers off the line it had less the
+    # row it closed - a new list of the same rows - and every row's key was made again for it. The last line holds its rows, so a row met
+    # again here is that same row, its key the one made for it
     global _LINE
     if (hit := _LINE)[0] is items and hit[1] == len(items or ()): return hit[2]
-    keyed = sorted(((funnel.order_key(r), r) for r in items or () if not r.get('settling') and lanes.level_of(r) not in AWAY), key=lambda kr: kr[0])
+    had = {id(r): k for r, k in zip(hit[2], hit[3])}
+    keyed = sorted(((had.get(id(r)) or funnel.order_key(r), r) for r in items or () if not r.get('settling') and lanes.level_of(r) not in AWAY),
+                   key=lambda kr: kr[0])
     ln = [r for _, r in keyed]
     _LINE = (items, len(items or ()), ln, [k for k, _ in keyed])
     return ln
@@ -354,7 +359,9 @@ def _walk(store, st: dict, rows: list) -> dict:
     # `reads`: Next on the row on screen reads it and it leaves the rail (rule 4, its kind as it was put up) - so the page takes it off at
     # the press, not when the answer lands: a slow answer held a read FYI batch in its heading's count, an idea passed on the rail (2026-11-01)
     return {'on': st.get('on'), 'members': st.get('members') or [], 'ended': bool(st.get('ended')), 'reads': st.get('kind') == 'reads',
-            'above': (as_key(store, ln, n, down=False) if n is not None else None), 'below': as_key(store, ln, b) if b is not None else None}
+            'above': (as_key(store, ln, n, down=False) if n is not None else None), 'below': as_key(store, ln, b) if b is not None else None,
+            # ...`top`: the row Walk me through puts up (start: row 0, wherever the walk stands) - drawn at its press, from the end page too
+            'top': as_key(store, ln, 0) if ln else None}
 
 
 def as_key(store, ln, n, down=True) -> str:
@@ -378,7 +385,15 @@ def _dock(store, actor):
 
 
 def _present(store, item, actor, *, picked, record=True, llm=None, rows=None):
+    """The row's words, chips and card (concierge.present_turn). A PRESS ON THE DESK WRITES NO LINE (the owner, 2026-12-14: "Instant is the
+    goal for every freaking button" - of the Assistant's line on a move: "I don't care about the dumb assistant. It's just a way to
+    navigate"): "Next up: TQ-0001." was kept in the Assistant's chat, copied onto the task it named and kept against it once more - three
+    writes a move, a quarter of its time, and the copy on the task moved that task's chat (store.CHAT_INPUTS), so the read the page held of
+    it ahead of the press was let go by the press itself and every Next waited on the task read again. The row on the table is the walk's
+    own state (state), read from there on a reload. A line is kept where the chat IS the screen or his words asked for the move: a phone
+    (it has no card), a turn he typed (concierge._TURN), a model wording it."""
     from . import concierge
+    record = record and (llm is not None or not concierge.routes() or concierge._TURN.get() is not None)
     return concierge.present_turn(store, item, actor=actor, picked=picked, record=record, llm=llm, left=max(0, len(line(rows or [])) - len(item.get('members') or [item.get('key')])))   # how many besides this one
 
 

@@ -1,3 +1,4 @@
+import { busyButton } from "./busyButton.js";
 // Some work is not ours to do: hand it to the person whose job it is - in your own words, as one send card on the task that your press
 // sends (the owner, 2026-12-02: "Yes, a normal card"), or as your ask to the task's agent, which writes the forward from the task's own context and raises its card (the owner, 2026-11-27: "side model should
 // never work in agent canvas"). Its own module because two places offer it: the Tasks header bar, and the Timeline panel you get by
@@ -88,7 +89,7 @@ export const Handoff = ({ taskId, onRaised, said = null }) => {
         placeholder="What they need to know - its card goes up on the task as you write it, or the note to the agent when you press Send to agent." />
       <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
         <Button size="small" variant="contained" disableElevation disabled={!!busy || !to.trim() || !text.trim()}
-          startIcon={busy === "send" ? <CircularProgress size={11} sx={{ color: "#fff" }} /> : <ForwardToInboxIcon sx={{ fontSize: 15 }} />}
+          {...busyButton(busy === "send", "Preparing the card")} startIcon={busy === "send" ? <CircularProgress size={11} sx={{ color: "#fff" }} /> : <ForwardToInboxIcon sx={{ fontSize: 15 }} />}
           onClick={raise}>Put up its card</Button>
         {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
       </Box>

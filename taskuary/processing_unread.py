@@ -901,7 +901,7 @@ def _card(store, kept, item, compact, live_state, now, states, noise, leads):
 
 
 def build(store, *, now=None, live_state=None, include_read=False, only=None,
-          full_history=False, keys=None):
+          full_history=False, keys=None, rail=False):
     """`keys`: a LOOKUP, not a rail - only the items answering to one of these keys are compacted and carded (calendar
     and broken connections as ever). Looking up Current carded every root to keep one: ~300 ms in the window, ~3 s
     over the whole history (P4, 2026-10-12). The kept cards are the ones the whole build makes; counts are theirs."""
@@ -915,8 +915,14 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     # ...and a lookup past the window reads the window with the named roots beside it (store._rail_lookup), never a rail of the whole history
     looked = full_history and keys is not None
     window = query_for(store, only)['days'] if looked else query['days']
-    for attempt in (1, 2):
-        processing_all.wait_settled(store)
+    # ...A LOOKUP NEVER WAITS ON ANOTHER WRITER'S CENSUS (the owner, 2026-12-14: "all buttons instant"; a row opened or a task put away read
+    # its one row here, and while an agent wrote every few milliseconds the membership worker was never caught up: each press waited out
+    # SETTLE_WAIT twice, 3 s, for writes on some other task). The rows it names are read as they stand, their membership as last reconciled -
+    # a projection is read from the store as it is now - and only a lookup that finds none of them waits for the worker, as a rail does.
+    # `rail`: the rail's own rows made again by their keys (funnel._patched) - a rail, which waits: read before the census lands, the next read
+    # found the census's own writes and built the rail again (3x the statements of a rail read under an agent)
+    for attempt in ((0, 1, 2) if keys is not None and not rail else (1, 2)):
+        if attempt: processing_all.wait_settled(store)
         snapshot = store.processing_inventory_snapshot(
             fixed_now=now.isoformat(), live_state=live_state, display_only=True,
             history_days=window, lookup=(query['days'], keys) if looked else None)
@@ -927,7 +933,9 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
         leads = processing_all.stamped_leads(snapshot['items'])     # one count serves the rows and the review cards (card_for)
         try:
             rows, coverage, counts = processing_all.compact_inventory(
-                snapshot, query, include_excluded=include_read, degraded_ok=attempt == 2, keep=keep, leads=leads)
+                snapshot, query, include_excluded=include_read, degraded_ok=attempt != 1, keep=keep, leads=leads)
+            # ...and waits only where the census was behind: settled, nothing found is the answer, never a second read of the same rows
+            if attempt == 0 and not rows and (snapshot['coverage'].get('processing_reconciliation') or {}).get('pending', True): continue
             break
         except processing_all.AllError as e:      # a write landed between the settle check and the snapshot: once more
             if attempt == 2 or e.detail.get('code') != 'processing_coverage_pending': raise

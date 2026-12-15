@@ -18,7 +18,7 @@ test("a row says whom or what it goes to, its one line, and what to check", () =
 test("the one press carries each row as the card drew it, as one card's press carries its own", () => {
   // red team round 7: a row rewritten after it was drawn went at his press (taskuary/bulkcard.unlike_drawn)
   const m = drawnRow(mail(1, "owner1@cedar.example"));
-  assert.deepEqual(m, { card: { to: ["owner1@cedar.example"], cc: null, subject: "Interest in 1 Market St", mailbox: null, attachments: [] }, text: "Hello - about Market St." });
+  assert.deepEqual(m, { card: { to: ["owner1@cedar.example"], cc: null, bcc: null, subject: "Interest in 1 Market St", mailbox: null, attachments: [] }, text: "Hello - about Market St." });
   assert.deepEqual(drawnRow(close(7)), { card: JSON.parse(close(7).DraftText) });
 });
 
@@ -213,4 +213,11 @@ test("a bulk card waiting draws Dismiss beside its press, and its run at work re
   assert.deepEqual(posted, ["/api/reviews/batch/b1/dismiss"], "his no is the one dismiss route, nothing run");
   R.reset(); R.render(BulkCard, { rows, run: { key: "b1", state: "running", total: 3, done: 1, failed: 0, left: 0 }, tid: 7, onChanged: () => {} }); await flush();
   assert.deepEqual(card().props.press.map((v) => v.label), ["Sending…", "Stop the rest"], "while it runs: its press reads what it does, Stop where Dismiss stood");
+});
+
+test("a blind copy appears in the list and the approval snapshot", () => {
+  const r = mail(1, "owner1@cedar.example");
+  r.Deliver = JSON.stringify({ ...JSON.parse(r.Deliver), bcc: ["copy@cedar.example"] });
+  assert.match(rowOf(r).target, /Bcc copy@cedar.example/);
+  assert.deepEqual(drawnRow(r).card.bcc, ["copy@cedar.example"]);
 });

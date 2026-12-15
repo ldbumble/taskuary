@@ -26,3 +26,20 @@ test("the Undo line: announced by the press, drawn by the list that holds its ki
   // the server's answer names the kind it filed it under: a report and a workflow are told apart there
   assert.deepEqual(fromAnswer({ deleted: 3, title: "AP ageing", kind: "workflow" }, "report"), { did: 3, title: "AP ageing", kind: "workflow" });
 });
+
+test("the line is up at the press: Removing <it>… with no Undo, then the answer's line, or nothing where the press was refused", async () => {
+  const { goingLine } = await import("../src/removed.js");
+  assert.equal(goingLine("Outlook mail"), "Removing Outlook mail…");
+  assert.equal(goingLine("ChatGPT", "Signed out of"), "Signing out of ChatGPT…");
+  assert.equal(goingLine("the Codex CLI", "Disconnected"), "Disconnecting the Codex CLI…");
+  const at = announceRemoved({ did: "going:1", title: "Payworth receipts", kind: "rule", going: true });
+  assert.equal(at.going, true); assert.equal(showsRemoved(at, ["rule"]), true);
+  const done = announceRemoved({ did: 9, title: "Payworth receipts", kind: "rule" });
+  assert.equal(done.going, undefined, "the answer's line has its Undo"); assert.equal(lastRemoved().did, 9);
+  clearRemoved(9);
+  // ...and the one road every page removes by puts the line up before it asks (Removed.jsx removeNow)
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/Removed.jsx", import.meta.url), "utf8"), fn = src.slice(src.indexOf("export async function removeNow"));
+  assert.ok(fn.indexOf("going: true") < fn.indexOf("await call()"), "the line goes up before the call");
+  assert.match(fn, /catch \(e\) \{ clearRemoved\(mine\); throw e; \}/, "a refusal takes it down and is said where the press was");
+});

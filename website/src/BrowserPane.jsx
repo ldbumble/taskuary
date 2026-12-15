@@ -40,6 +40,8 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
   const box = useRef(null), canvas = useRef(null), sendRef = useRef(null), img = useRef(null), fit = useRef(null);
   const { devMode } = useAgents();
   const [live, setLive] = useState(false);
+  const [waitingPage, setWaitingPage] = useState(false);
+  const [noFrame, setNoFrame] = useState(false);
   const [url, setUrl] = useState(url0);
   const [tabs, setTabs] = useState(() => TABS.get(sid) || []);     // the browser's tabs (browserSplit.tabList): a strip once there are two
   /* THE PAGE THE SERVER SAYS IT IS ON. A reopened task mounts this before the parent's first poll, so
@@ -69,7 +71,9 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
     clearTimeout(shapeTimer.current);
     shapeTimer.current = setTimeout(() => {
       shape.current = want;
-      api.post(`/api/terminals/${sid}/browser/viewport`, want).catch(() => { shape.current = null; });
+      api.post(`/api/terminals/${sid}/browser/viewport`, want).then(r => {
+        if (r.data?.set === false && shape.current === want) shape.current = null;
+      }).catch(() => { shape.current = null; });
     }, now ? 0 : 400);      // ...at once for a view that is opening: the wait is for a splitter being dragged
   };
 
@@ -93,7 +97,9 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
 
   const draw = (m, send) => {
     const im = new Image();
+    im.onerror = () => send?.({ type: "ack", seq: m.seq });
     im.onload = () => {
+      if (send !== sendRef.current) return;
       /* LIVE IS THE SOCKET, NOT THE CLOCK. This went grey four seconds after the last frame -
          and an ack-paced stream sends no frame at all while a page sits still, so a sign-in
          form the agent was waiting on read as a dead pane (2026-09-15). It is live until the
@@ -101,7 +107,7 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
       const show = () => { clearTimeout(late.current); img.current = im; paint(); setLive(true); };
       // the FIRST frame of a connection sends the pane's shape: one sent while the browser was still starting is refused (browserview.set_viewport),
       // and the page would stay letterboxed - black bars at its sides - until a resize (2026-11-04)
-      if (!shaped.current) { shaped.current = true; firstAt.current = Date.now(); fitViewport(true, true); }
+      if (!shaped.current) { shaped.current = true; firstAt.current = Date.now(); fitViewport(false, true); }
       /* ...AND THE FIRST PICTURE WAITS FOR THAT SHAPE, a moment: the page was drawn small between bars, then again at its size - a thing that
          appears and then moves (recorded, the browser round 2026-11-14). Only while nothing is drawn yet, and never for long: a still
          page sends no second frame, so the one held is drawn when the wait is over (browserSplit.holdFirst). */
@@ -113,16 +119,33 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
     im.src = m.src;
   };
   useEffect(() => {
+    setWaitingPage(false); setNoFrame(false);
     if (!open) { setLive(false); return undefined; }
-    let ws, closed = false, retry = null, tries = 0;
-    const connect = () => {
-      ws = new WebSocket(wsUrl(sid));
-      const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
+    let ws, closed = false, retry = null, tries = 0, first;
+    const connect = (recover = false) => {
+      const address = new URL(wsUrl(sid));
+      if (recover) address.searchParams.set("recover", "1");
+      ws = new WebSocket(address.href);
+      const socket = ws;
+      const missing = () => {
+        if (closed || ws !== socket) return;
+        setNoFrame(true); setLive(false); setWaitingPage(false);
+        img.current = null; fit.current = null; paint();
+        clearTimeout(first); clearTimeout(late.current);
+        held.current = null; shaped.current = false;
+        socket.close();
+        if (!recover) connect(true);
+      };
+      const send = (m) => socket.readyState === 1 && socket.send(JSON.stringify(m));
       sendRef.current = send;
       ws.onmessage = (e) => {
+        if (closed || ws !== socket) return;
         const m = parseMessage(e.data);
         if (!m) return;
+        if (m.type === "stale" && !document.hidden) { missing(); return; }
+        if (m.type === "waiting") setWaitingPage(m.waiting);
         if (m.type === "frame") {
+          clearTimeout(first); tries = 0; setNoFrame(false);
           /* A TAB NOBODY IS LOOKING AT was still paying for all of it: a 50KB decode and a repaint
              every 80ms, and an ack asking for the next one. The stream is ack-paced end to end
              (browserview.py), so holding the ack stops it at the source - Chrome stops capturing -
@@ -150,11 +173,22 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
          true brings it back; in between, the retry backs off instead of hammering. */
       // ...and the page is asked for this pane's shape as the view connects, not after its first picture: asked then, the view stood empty
       // for the 1.7 s the reshaping took (recorded at 800x600, the browser round 2026-11-14)
-      ws.onopen = () => { tries = 0; fitViewport(true, true); };
-      ws.onclose = () => { setLive(false); shaped.current = false; clearTimeout(late.current); if (!closed) retry = setTimeout(connect, Math.min(15000, 2000 * 2 ** tries++)); };
+      // A fast remount can get the tab greeting but no picture. Reconnect the viewer only.
+      // A still page after its first picture is healthy, even for hours.
+      first = setTimeout(missing, recover ? 6000 : 2600);
+      ws.onopen = () => { if (!closed && ws === socket) fitViewport(true, true); };
+      ws.onclose = () => {
+        if (closed || ws !== socket) return;
+        clearTimeout(first);
+        setLive(false); setWaitingPage(false); shaped.current = false; clearTimeout(late.current);
+        retry = setTimeout(connect, Math.min(15000, 250 * 2 ** tries++));
+      };
     };
     connect();
-    return () => { closed = true; clearTimeout(retry); ws?.close(); };
+    return () => {
+      closed = true; clearTimeout(first); clearTimeout(retry); clearTimeout(late.current);
+      held.current = null; sendRef.current = null; ws?.close();
+    };
   }, [sid, open]);
   useEffect(() => {
     const wake = () => {
@@ -354,7 +388,7 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
           <Box data-tq-browser-starting="" sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
             pointerEvents: "none" }}>
             {/* ...and once the browser has answered, what is awaited is its page's picture - said, not an empty box */}
-            <Typography sx={{ ...mono, fontSize: 11.5, color: "var(--tq-warning, #a8a196)" }}>{attached ? "loading the page…" : "starting the browser…"}</Typography>
+            <Typography sx={{ ...mono, fontSize: 11.5, color: "var(--tq-warning, #a8a196)" }}>{noFrame ? "No picture yet. Reconnecting to the browser…" : attached ? "loading the page…" : "starting the browser…"}</Typography>
           </Box>
         )}
         {/* Only before the first frame: once a page has painted, a momentary "not connected"
@@ -413,6 +447,9 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
           can tick. A held act's Approve / Dismiss, and the owner's turn with its hand-back; both flow back into the agent's chat. */}
       {/* ...A HELD STEP IS ONE CARD, IN ONE PLACE (the Codex walk, 2026-11-19: the same Approve stood in the chat and again here): its card is
           the chat's - the page says only that it waits there */}
+      {live && waitingPage && !filling && <Box role="status" data-tq-browser-stalled="" sx={bar}>
+        The site is still loading. Try Reload or tell the agent the page is stuck.
+      </Box>}
       {!!waiting.length && <Box data-tq-browser-waits="" sx={bar}>
         <Typography sx={barText}><Box component="span" sx={{ color: CATPPUCCIN.yellow, fontWeight: 600 }}>Waits for your Approve in the chat: </Box>
           {waiting.map((h) => h.what).join("; ")}</Typography></Box>}

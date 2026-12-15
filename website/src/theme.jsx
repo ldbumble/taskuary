@@ -187,7 +187,12 @@ export const createAppTheme = (mode = "light") => createTheme({
         // button"). A label too long for its room is a label to shorten, not to fold.
         root: { textTransform: "none", fontWeight: 600, fontSize: 12.5, borderRadius: 8,
           whiteSpace: "nowrap", flexShrink: 0 },
-        contained: { boxShadow: "none", "&:hover": { boxShadow: "0 2px 8px rgba(47,107,79,.25)" } },
+        contained: ({ theme, ownerState }) => ({
+          boxShadow: "none", "&:hover": { boxShadow: "0 2px 8px rgba(47,107,79,.25)" },
+          "&.Mui-disabled:is([aria-busy=true], :has(.MuiCircularProgress-root))": {
+            backgroundColor: theme.palette[ownerState.color]?.main, color: theme.palette[ownerState.color]?.contrastText,
+          },
+        }),
       },
     },
     MuiChip: { styleOverrides: { root: { fontWeight: 600 } } },

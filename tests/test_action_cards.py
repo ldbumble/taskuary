@@ -350,6 +350,25 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.assertEqual(len(woken), 1); self.assertIn(sitepost.RESTARTED['writing'], woken[0])
         self.assertEqual(sitepost.sweep(self.s), [], 'once')
 
+    def test_native_post_receipt_after_composer_handoff(self):
+        from taskuary import browsergate, cardqueue, signin
+        p = {**self.P, 'result': {'left': 'No title box'}}
+        self.s.decide_review(self.rid, 'approved', json.dumps(p), 'owner', post='handed')
+        page = mock.Mock()
+        link = 'https://www.reddit.com/r/strollers/comments/abc123/'
+        with mock.patch.object(signin, 'looking', lambda sid, read: read(page)):
+            page.js.side_effect = [link.replace('strollers', 'other')]
+            self.assertEqual(browsergate.confirmed(self.s, self.tid, 'tab'), [])
+            page.js.side_effect = [link, False]
+            self.assertEqual(browsergate.confirmed(self.s, self.tid, 'tab'), [])
+            cardqueue.unfinished(self.s, self.tid, ended=True)
+            r = self.s.get_review(self.rid)
+            self.assertEqual((r['Post'], r['Status']), (cardqueue.NOT_SEEN, 'approved'))
+            self.assertFalse(r['ActRetry'])
+            page.js.side_effect = [link, True]
+            self.assertEqual(browsergate.confirmed(self.s, self.tid, 'tab'), [self.rid])
+            self.assertEqual(cardqueue.posted(self.s.get_review(self.rid))['url'], link)
+
     def test_a_restart_after_its_post_was_pressed_is_never_leave_to_post_it_again(self):
         """The owner's written OK, 2026-12-13: "press post should say posting and then check if it went then status should be posted". A restart
         after its Post was pressed handed it on as a post to put up - a second Post of words that may have gone. It stays one whose Post ran:

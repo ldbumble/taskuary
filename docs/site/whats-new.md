@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.11 - 2026-12-15
+
+- A conversation its CLI lost is gone on every road, never a turn stopped part-way
+- A browser press reuses the tab it checked, and a post whose picture cannot be read is never a card
+
 ## 0.5.0.10 - 2026-12-15
 
 - A closed task's agent is never started again by a turn owed to it

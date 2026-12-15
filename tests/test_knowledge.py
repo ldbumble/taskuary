@@ -412,13 +412,15 @@ class SearchToolTests(unittest.TestCase):
         tmp = Path(os.environ['TASKUARY_HOME']) / f'kbtool-{time.time_ns()}'; tmp.mkdir()
         (tmp / 'invoices.md').write_text('Vendor invoices are approved by Paula Vance within five days.', encoding='utf-8')
         cid = _card(st, {'folders': str(tmp), 'connected': 'box:Contracts'})
+        self.addCleanup(shutil.rmtree, kb.added_dir(cid), True)    # ...or the next store's card 1 indexes this test's added note
         kb.reindex(st, cid)
         kb.add(st, 'notes/invoices.md', b'Invoices over the limit go to Marcus Reed.')
         handbook.post(st, 'Vendor invoices post on the first Wednesday', 'The close runs then.', topic='finance', author='owner')
         with mock.patch.object(server, 'store', st):
             text, err = tool(tid, 'search_knowledge', query='vendor invoices')
         self.assertFalse(err, text)
-        for said in (f'folder:{tmp}', 'added:', 'hub:finance', 'Paula Vance', 'Marcus Reed', 'first Wednesday'): self.assertIn(said, text)
+        self.assertIn('"source": "folder:', text); self.assertIn(tmp.name, text)     # the path itself rides JSON-escaped on Windows
+        for said in ('added:', 'hub:finance', 'Paula Vance', 'Marcus Reed', 'first Wednesday'): self.assertIn(said, text)
         self.assertIn('box:Contracts', text); self.assertIn('#connector=box', text)        # ...not searched, said with its Connect
         with mock.patch.object(server, 'store', st):
             text, err = tool(tid, 'search_knowledge', query='zebra giraffe')

@@ -308,7 +308,9 @@ def prompt_failure(name: str, e, cmd0: str = '', sid=None, card=None) -> Excepti
     from . import say
     from .failures import refused
     if isinstance(e, PartWay): return type(e)(str(e), getattr(e, 'session_id', None) or sid)     # ...said in its own sentence (acp.CutShort)
-    if f := failure_of(name, str(e), cmd0, card=card): return f
+    # ...A CONVERSATION ITS CLI NO LONGER HAS IS GONE ON EVERY ROAD, at the open or at the prompt (the owner's live app, 2026-12-15: Codex reopened a
+    # chat's saved thread, then answered his line "thread not found" - read without its id, it was "stopped in the middle of its turn" and nothing ran)
+    if f := failure_of(name, str(e), cmd0, resume=sid, card=card): return f
     if getattr(e, 'method', '') != 'session/prompt' or say.provider_said(str(e)) or refused(str(e)): return None
     logger.warning(f'acp: {name} answered its turn with an error - {str(e)[:600]}')
     return acp_mod.DiedMidTurn(MID_TURN, sid)
@@ -2077,7 +2079,9 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         # ...AND A TURN THAT FAILED KEEPS THE CONVERSATION IT WAS ON (the HIPAA walk, 2026-11-21): a gateway's 429 ended a first turn, and its
         # try again opened a fresh Codex thread that learned it all again and wrote the workbook a second time. The try resumes this one
         kept = Unfinished(str(e), client.session_id); kept.__cause__ = e
-        if f := prompt_failure(name, e, launch['cmd'][0], client.session_id, card=profile.get('card')): raise f from kept
+        if f := prompt_failure(name, e, launch['cmd'][0], client.session_id, card=profile.get('card')):
+            if isinstance(f, Gone): raise f from e          # ...nothing of a gone conversation is kept: its turn goes to a fresh one (general.send_prompt)
+            raise f from kept
         raise e from kept
     finally:
         over.set(); asked.set()

@@ -8,7 +8,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import acp, gate, agents, clipool, clis, shellgate
+from taskuary import acp, gate, agents, clipool, clis, general, shellgate
 from taskuary.store import MemoryStore
 from taskuary.testing import ran_by, turn_told
 from tests.waiting import until
@@ -636,6 +636,18 @@ def test_a_resume_the_agent_refuses_is_gone_and_the_fresh_conversation_it_opened
         assert clipool._POOL[key] is conv and sid == conv.sid                 # the conversation opened for it, not a second start
         assert 'heard: the whole conversation' in said and 'turn=1' in said and 'resumed=' not in said
         assert not any(agents.gone(str(d)) or 'did not start' in str(d) for _k, _n, d in ev), ev
+    finally: clipool.close(key)
+
+
+def test_a_conversation_gone_at_the_prompt_is_gone_on_the_chat_road_too_never_stopped_mid_turn():
+    """The owner's live app, 2026-12-15 (Codex, a chat task): the saved thread reopened, then his line was answered "thread not found". The coding
+    road said it Gone; the chat road read it without its id - "the agent stopped in the middle of its turn", and nothing ran. Every road: Gone."""
+    key = 'general:test-acp-gone-prompt'
+    try:
+        with mock.patch.object(agents, '_resolve_cmd', return_value=[FAKE[0]]), pytest.raises(agents.Gone) as got:
+            agents.run_cli(profile(keep_alive=key), 'run it once and schedule it', lambda *a: None, resume='sess_gone_3',
+                           extra_env={'FAKE_ACP_RESUME': '1', 'FAKE_ACP_GONE': 'prompt'})
+        assert not general._unfinished(got.value), 'a gone conversation is not a turn cut part-way: its turn goes to a fresh one'
     finally: clipool.close(key)
 
 

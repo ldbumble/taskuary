@@ -5,7 +5,7 @@ import { busyButton } from "./busyButton.js";
 // (the one decide door with its `steps`, shellgate.approve_steps: it stops at the first that fails and says which) and one Dismiss. Once pressed it STAYS in the
 // turn (the owner, 2026-11-09: "leave the approval card in the agent turn as well with approved"): the press it took, and what came of it.
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { Box, Button, CircularProgress, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import api from "./api";
 import { usePermissionChoice } from "./PermissionChoice.jsx";
 import { heldCard, proposalFrom } from "./reviewProposal.js";
@@ -17,7 +17,7 @@ import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, tookOf } from "./PassedCard.jsx";
 import { fmtDateTime } from "./dates.js";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import { FoldPress, Result, ReviewCard, stampFor, Ticket, WORKING, linkWords } from "./Artifact.jsx";
+import { FoldPress, Result, ReviewCard, stampFor, Ticket, linkWords } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
@@ -64,8 +64,8 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
         {live ? <>
           {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}
           <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}
-            {...busyButton(running, "Running command")} sx={running ? { "&.Mui-disabled": WORKING } : undefined} startIcon={running ? <CircularProgress size={11} color="inherit" /> : null}>
-            {running ? "Running…" : btn("approve", "action")}</Button>
+            {...busyButton(running, "Running command")}>
+            {btn("approve", "action")}</Button>
           {/* ...while Approve runs it is the row: Dismiss steps out of it, unseen in its place (card-design-2), so nothing moves */}
           <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" {...busyButton(busy === "reject", "Dismissing")} onClick={() => go("reject")} {...(running ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}>Dismiss</Button>
         </> : <>

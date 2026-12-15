@@ -74,7 +74,7 @@ const elsewhere = (r) => ({ ...r, ReviewId: r.ReviewId + 100, DeliveryClaim: "c1
 
 const cardOf = (el) => el.querySelector("[data-tq-act-state]");
 const look = (el) => { const c = cardOf(el);
-  return { state: c?.getAttribute("data-tq-act-state") || "", works: !!c?.querySelector('[role="progressbar"]') || [...(c?.querySelectorAll("button:not([data-tq-kept-press])") || [])].some((b) => /…$/.test(b.textContent.trim())),
+  return { state: c?.getAttribute("data-tq-act-state") || "", works: !!c?.querySelector('[data-tq-busy][aria-busy="true"]'),
     lit: [...(c?.querySelectorAll("button") || [])].filter((b) => !b.disabled && b.matches("[data-tq-press], [data-tq-act-press], [data-tq-act-dismiss], [data-tq-act-step], [data-tq-held-approve], [data-tq-held-dismiss]"))
       .map((b) => b.textContent.trim()) }; };
 const tick = () => new Promise((ok) => setTimeout(ok, 15));
@@ -91,6 +91,10 @@ test("pressed here: every card is working in the render of his press, then says 
       const before = look(m.el); if (before.works || (!step && before.state !== "waiting")) bad.push(`${name}: before any press it reads ${before.state}${before.works ? ", working" : ""}`);
       globalThis.__PRESSED.length = 0; globalThis.__ANSWER = null;
       m.press(press);
+      if (name === "post") {
+        assert.ok(m.el.querySelector('[data-tq-busy][aria-busy="true"]'));
+        assert.equal(m.el.querySelector('.tq-tk-bar [role="progressbar"]'), null);
+      }
       bad.push(...working(name, "the render of his press", look(m.el), step));
       for (let i = 0; i < 40 && !globalThis.__ANSWER; i++) await tick();
       if (!globalThis.__ANSWER) { bad.push(`${name}: the press never reached the server`); continue; }

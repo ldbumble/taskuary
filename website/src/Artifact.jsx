@@ -6,6 +6,7 @@
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Popover, Typography } from "@mui/material";
+import { busyButton } from "./busyButton.js";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { KeptPresses, keptRow, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, cardCopyText } from "./cardView.js";
@@ -176,9 +177,8 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
         {/* ...A PRESS THAT FAILED READS "Not sent" WHERE ITS RESULT WOULD STAND (docs/CARD-DESIGN-OWNER.md), the way past it - its presses - beside it,
             the reason whole under the bar */}
         {stamp?.tone === "fail" ? <><Result a={{ mark: "failed", label: no }} />{tail && <Box className="tq-tk-said">{tail}</Box>}</> : tail && <Box className="tq-tk-said">{tail}</Box>}
-        {/* ...WHILE ONE PRESS WORKS IT IS THE ROW (card-design-2; the owner, 2026-12-12: "don't have extra buttons after"): it reads "Sending…" where
-            it stood, the presses he did not take unseen in their places - nothing moves */}
-        {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} gone={working && !v.spin && !v.keep} plain={stamp?.tone === "fail" && !v.spin} />)}
+        {press.map((v) => <Press key={v.id} v={v} original={v.spin && PRESSES.get(String(id))?.find((p) => p.id === v.id)?.label}
+          lit={lit} anyLit={anyLit} gone={working && !v.spin && !v.keep} plain={stamp?.tone === "fail" && !v.spin} />)}
       </Box></Box>;
   // ...WHAT FAILED, WHOLE, UNDER THE BAR (the owner, 2026-12-11: "the reason and the way past it right under it"): the presses over it are the way on
   const why2 = failText && !(after && !after.working && stillGoing(failText)) ? <Typography role={info ? "status" : "alert"} className="tq-tk-why" data-tone={info ? "info" : "fail"}
@@ -264,8 +264,8 @@ export const When = ({ a, at = "" }) => { const t = timeIn(a?.line) || (a?.mark 
 export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok";
   // ...a no is its plain word ("Dismissed", "Not sent"); a thing that went its tick and word ("✓ Sent")
   const words = a.mark === "aside" ? "Set aside" : String(a.label || (tone === "ok" ? "✓ Done" : tone === "fail" ? "Not done" : "Dismissed")).replace(/^✗\s*/, "");
-  return <Box component="span" role="status" className="tq-tk-result" data-result={tone} data-tq-pressed={a.working ? "working" : a.mark || "approved"} title={a.mark === "aside" ? a.label : words}>
-    {a.working && <CircularProgress size={13} color="inherit" />}{words}</Box>; };
+  return <Box component="span" role="status" {...busyButton(a.working, words)} className="tq-tk-result" data-result={tone} data-tq-pressed={a.working ? "working" : a.mark || "approved"} title={a.mark === "aside" ? a.label : words}>
+    {words}</Box>; };
 // ...THE SAME TICKET FOR A CARD THAT DRAWS ITS OWN INSIDE (a held step, a pressed card kept in its turn, a landing, a file): its kind and stamp,
 // its facts (label over value), its title and content, its bar - the classes ReviewCard draws with (ticket.css)
 export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = null, bar = null, why = null, band = false, className = "", children, ...rest }) => (
@@ -355,12 +355,10 @@ export function CardLine({ tabs: rows, children }) {
 // CARD, AT EVERY WIDTH (the card gallery, 2026-11-25: Comment and Approve stood outlined where the task's bar "carried the pick" - a bar that
 // draws no card's press, and on a phone is not there); a folded one stays mounted, unseen, its width the one the fold measured
 // `plain`: a press that failed - its pressed button reads "Not sent" in the primary's place, the presses beside it outlined, the way past it
-// ...a press at work: the button's own shape in the neutral tint, its words in ink - never MUI's greyed disabled look
-export const WORKING = { bgcolor: "var(--tq-tint-neutral, #efece6)", color: INK };
-function Press({ v, lit, anyLit, gone = false, plain = false }) {
+function Press({ v, original, lit, anyLit, gone = false, plain = false }) {
   const filled = !plain && (v.id === lit || (!anyLit && v.tone === "p"));
   if (v.spin) return <Button size="small" disableElevation variant="contained" disabled data-tq-press={String(v.id).split(":").pop()} title={v.title || undefined}
-    sx={{ "&.Mui-disabled": WORKING }} startIcon={<CircularProgress size={11} data-tq-sending="" color="inherit" />} {...(v.attrs || {})}>{v.label}</Button>;
+    {...(v.attrs || {})} {...busyButton(true, v.label)}>{original || v.original || v.label}</Button>;
   // ...A NO IS QUIET (docs/CARD-DESIGN.md rule 4: red says a failure, never a choice): Dismiss and every no are one text button in the card's
   // secondary ink, darker under the pointer - the one filled press is what the eye finds first
   const quiet = plain || (!filled && (v.tone === "q" || v.tone === "x"));

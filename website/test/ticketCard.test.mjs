@@ -119,6 +119,13 @@ test("a post shows as its network will: its picture across the whole preview, an
 // POSTING, THEN POSTED ONLY ONCE THE SITE SHOWS IT (the owner's written OK, 2026-12-13: "press post should say posting and then check if it went then
 // status should be posted"): the pressed button reads Posting… while its Post runs or ran unseen; a turn that ended with nothing seen reads Not
 // confirmed where its result stands, its one press Check
+test("busy controls have a reversing highlight with a static reduced-motion state", () => {
+  const css = readFileSync(new URL("../src/ticket.css", import.meta.url), "utf8");
+  assert.match(css, /\[data-tq-busy\]::after\s*\{[^}]*animation:\s*tq-busy-sweep[^}]*infinite alternate/);
+  assert.match(css, /@keyframes tq-busy-sweep/);
+  assert.match(css, /prefers-reduced-motion: reduce\)\s*\{\s*\[data-tq-busy\]::after\s*\{[^}]*animation: none/);
+});
+
 test("a post through the browser reads Posting… on its pressed button, then Not confirmed with Check - never Posted before the site shows it", async () => {
   const k = await P, X = { action: "run_tool", type: "x_post", text: "Invoices in one place - live Monday." };
   const via = (post, words) => action(41, X, { Status: "approved", DecidedAt: "2026-12-12 10:44:00", FinalText: JSON.stringify({ ...X, result: {} }), Post: post,
@@ -127,6 +134,8 @@ test("a post through the browser reads Posting… on its pressed button, then No
     const d = dom(k.act(via(post, "Posting - its Post ran; not yet seen on the site.")));
     assert.ok(bar(d).hasAttribute("data-tq-after-working"), `${post}: the pressed button works`);
     assert.equal(bar(d).querySelector(".tq-tk-result")?.textContent.trim(), "Posting…", post);
+    assert.ok(bar(d).querySelector('.tq-tk-result[data-tq-busy][aria-busy="true"]'));
+    assert.equal(bar(d).querySelector('[role="progressbar"]'), null);
     assert.ok(!stubOf(d).querySelector("[data-tq-stamp]"), `${post}: no stamp - nothing is posted yet`);
     assert.equal(live(d).length, 0, `${post}: nothing to press while it runs`);
   }

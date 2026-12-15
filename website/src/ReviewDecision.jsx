@@ -425,7 +425,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ...(connect ? [
       { id: no("connect"), label: connect.label, tone: "p", disabled: off, run: connectRun(connect.href), title: connect.title || `${connect.says} - opens its connection`, attrs: { "data-tq-act-connect": "" } },
     ] : delivery.frozen ? [
-      { id: no("approve"), label: delivery.active ? pw.busy : saying ? "Checking delivery…" : delivery.label, tone: "p", disabled: off || !delivery.canCheck,
+      { id: no("approve"), label: delivery.active ? proposal?.busyLabel || pw.busy : saying ? "Checking delivery…" : delivery.label, tone: "p", disabled: off || !delivery.canCheck,
         run: () => decide("approve"), title: delivery.line, why: delivery.active ? "waiting for the provider" : "" },
       ...(unconfirmed ? [{ id: no("anyway"), label: btn("approve", "unknown"), tone: "s", disabled: off, run: sendAnyway, title: btnHint("approve", "unknown") }] : []),
     ] : co && !r.Stale ? [
@@ -608,7 +608,10 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   };
   const wayOn = shut ? [] : [...(fix && !past ? [{ id: no("fix"), label: fix.label, tone: "s", run: () => openAppLink(fix.href), title: "Opens where this is fixed" }] : []),
     ...offers.map((o) => ({ id: no(`offer:${o}`), label: OFFER_LABEL[o], tone: "s", disabled: off || delivery.frozen, title: OFFER_HINT[o], run: () => runOffer(o) }))];
-  const presses = shut ? keptMoves : [...wayOn,...moves.map((v) => ({ ...v, spin: busy && /…$/.test(String(v.label)), tone: v.id === no("reject") ? "x" : v.tone })),
+  const presses = shut ? keptMoves : [...wayOn,...moves.map((v) => ({ ...v,
+    spin: (busy || delivery.active) && /…$/.test(String(v.label)),
+    original: v.id === no("approve") ? proposal?.approveLabel : undefined,
+    tone: v.id === no("reject") ? "x" : v.tone })),
     ...calOthers.map(([a, w]) => ({ id: `cal:${a}`, label: switching === a ? "Setting up…" : w, tone: "s", disabled: off || !!switching, run: () => answerInstead(a), title: calTitle(w, a),
       hidden: !bar.shown(`cal:${a}`), attrs: { "data-tq-cal-instead": a, "data-tq-bar-item": `cal:${a}` } })),
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
@@ -868,7 +871,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     { id: "connect", label: row.connect.label, tone: post ? "s" : "p", run: connectRun(row.connect.href), attrs: { "data-tq-act-connect": "" } },
     { id: "copy", label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "s", disabled: !text.trim(), title: hint("copy"), attrs: { "data-tq-act-copy": "" },
       run: () => { try { navigator.clipboard?.writeText(text); setCopied(true); } catch { /* the words stay on the card */ } } }, dismiss]
-    : [{ id: "approve", label: busy === "approve" ? w.busy : w.press, tone: "p", spin: busy === "approve", disabled: !ok, run: () => decide("approve"),
+    : [{ id: "approve", label: busy === "approve" ? w.busy : w.press, original: w.press, tone: "p", spin: busy === "approve", disabled: !ok, run: () => decide("approve"),
       title: act.note || hint("approve", post ? "post" : "action"), attrs: { "data-tq-act-press": "" } }, dismiss];
   // ...HIS PRESS SETTLED THE CARD, AND A PAGE STEP OF PUTTING IT UP IS ITS NEXT STEP (locked rules 2, 5, 10; both engines' eval round: an X tab
   // posted through the browser went back from done to waiting when its sign-in came, lost 16 px and relit above his newest line): the step's

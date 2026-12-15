@@ -240,8 +240,19 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-tk-bar .tq-tk-row > .tq-tk-result.tq-tk-result[data-result="fail"] { order: 4; }
 /* ...no grip to drag on a card's words: the box grows with them (DraftField), and a post reads as its network shows it */
 .tq-tk-main [data-tq-draft-box] textarea { resize: none !important; }
-/* ...a press at work reads what it is doing in its own box, the neutral tint - not a greyed control */
-.tq-tk-bar .MuiButton-contained.Mui-disabled:has([data-tq-sending]), .tq-tk-bar .MuiButton-contained.Mui-disabled:has(.MuiCircularProgress-root) { background: var(--tk-press); color: var(--tk-press-ink); opacity: 0.88; }
+/* Keep the action color through the click and confirmation phases. */
+.tq-tk-bar .MuiButton-contained.Mui-disabled[data-tq-busy], .tq-tk-bar .tq-tk-result.tq-tk-result[data-result="working"],
+.tq-tk-bar .MuiButton-contained.Mui-disabled:has(.MuiCircularProgress-root) { background: var(--tk-press); color: var(--tk-press-ink); opacity: 1; }
+[data-tq-busy] { position: relative; overflow: hidden; isolation: isolate; }
+[data-tq-busy]::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 22%, currentColor 50%, transparent 78%);
+  opacity: .32; animation: tq-busy-sweep 1.1s ease-in-out infinite alternate;
+}
+@keyframes tq-busy-sweep { from { transform: translateX(-82%); } to { transform: translateX(82%); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-tq-busy]::after { animation: none; inset: auto 12% 3px; height: 2px; background: currentColor; opacity: .75; }
+}
 /* ...a card stands a paragraph's room off the words after it */
 .tq-turn-frame:is(.tq-tk, .tq-qc, .tq-tk-set, .tq-published-page, .tq-view) { margin-bottom: 16px; }
 .tq-turn-frame .tq-turn-frame:is(.tq-tk, .tq-qc) { margin-bottom: 0; }

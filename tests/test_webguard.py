@@ -52,6 +52,14 @@ class WhatIsRefusedTests(unittest.TestCase):
                 webguard.check_url('http://tailscale-host.example/')
         self.assertIn('CGNAT', str(e.exception))
 
+    def test_ipv4_mapped_ipv6_cgnat_is_refused(self):
+        with mock.patch.object(webguard.socket, 'getaddrinfo', side_effect=_resolves_to('::ffff:100.64.1.2')):
+            with self.assertRaises(RuntimeError) as e:
+                webguard.check_url('http://tailscale-v6.example/')
+        self.assertIn('CGNAT', str(e.exception))
+        with mock.patch.object(webguard.socket, 'getaddrinfo', side_effect=_resolves_to('::ffff:93.184.216.34')):
+            webguard.check_url('https://public-v6.example/page')
+
     def test_every_resolved_address_is_checked_not_just_the_first(self):
         """A name with one public and one loopback record would otherwise pass, and the OS
         would connect to whichever it preferred."""

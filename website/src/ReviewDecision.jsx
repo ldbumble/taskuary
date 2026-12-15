@@ -272,7 +272,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // without the file. The move becomes answering by email with the file; sending the words alone stays beside it.
   const chatFile = !proposal && !co && !isSlot && !r.Stale && !delivery.frozen && canSendIt
     && (channel || "email") !== "email" && (deliveryFiles(filedDelivery).length > 0 || filesPromised(r));
-  // ...what its one word does, said under it in every state (the card's rows never change); its press's own title only while it can be pressed
+  // ...what its one word does: its press's own title, while it can be pressed. Never a line under the bar (the owner, 2026-12-14: "extra space on
+  // bottom" - drawn there and hidden in every chat, it kept the card's under-room open, a blank band under Send)
   const thenSaid = simulated ? "This approves the fictional reply and completes the demo task. No email is sent."
     : co ? `${co.approveLabel} ${co.then}${sendable ? `, then sends your reply to ${replyContext(r)}` : ""} - and only that; ${stays}.`
     : chatFile ? `A ${channel} message cannot carry a file. Reply by email with the file, or send the words alone.`
@@ -651,8 +652,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* ...and once it settled, its room kept where it stood, unseen (the owner, 2026-12-12: nothing said after the press but its result): taken away, a post card said no to shrank by it (448 -> 425 px,
             the card gallery's size check, 2026-12-12) */}
         {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75, ...(shut ? { visibility: "hidden" } : {}) }} {...(shut ? { "aria-hidden": "true" } : {})}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}
-        {/* what the one word does HERE - the buttons never change, this line does; it stays as the card settles (one shell: the same rows) */}
-        {thenSaid && <Typography data-tq-then-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{thenSaid}</Typography>}
       </>}>
     </ReviewCard>
   );

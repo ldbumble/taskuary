@@ -133,6 +133,7 @@ from . import cliinstall as _cliinstall
 _cliinstall.ON_DONE.append(_harness_ready)
 
 
+WARM_OPENS = 8           # the tasks at the top of the walk's line read ahead as the app starts (_warm_reads)
 def _warm_reads():
     """THE PAGE'S FIRST READS, MADE BEFORE IT ASKS (the owner's restart, 2026-11-16: the setup, first-run and agents reads each looked for
     every AI CLI on every PATH folder, and the rail was built from nothing, all inside the page's first requests - 2-6 s each, on top of the
@@ -149,11 +150,21 @@ def _warm_reads():
     # ...and the task Next will bring, which the page reads ahead as it draws the rail (taskDetail.prefetchTask): its first open built the
     # process's own reads - the code it loads, the names every sender goes by, the banner count - inside his request (a replay of real
     # tasks, 2026-12-09: 2.6-4.9 s on the start's first open, 0.2-0.4 s on the same read after)
+    # ...AND THE TASKS UNDER IT, each read into its read model (_open_kept) before the page reads them ahead and he presses onto them (the
+    # owner, 2026-12-14: "Instant is the goal for every freaking button"): one task was read, the others built inside the page's first reads
+    # and his first presses - 0.7 s the second Next after a start. A first read lets the log catch up with what was left at rest
+    # (chatlog.catch_up), which moves its name: that one is read once more behind the pass, and kept
     def rail_then_next():
+        from . import chatlog
         _walk_settled(); p = _pile_payload(force=True) or {}
         b = str((p.get('walk') or {}).get('below') or '')
         b = b[5:].split(',')[0] if b.startswith('fyis:') else b          # ...a batch of FYIs by its first row, as the page marks it (nextMarkerKey)
-        if tid := next((i.get('tid') for i in p.get('items') or [] if b and i.get('key') == b), None): _open_kept(tid)
+        rows = p.get('items') or []
+        at = next((n for n, i in enumerate(rows) if b and i.get('key') == b), None)
+        tids = list(dict.fromkeys(i['tid'] for i in (rows[at:] if at is not None else []) if i.get('tid')))[:WARM_OPENS]
+        again = [t for t in tids if _open_kept(t)[1] is None and _open_name(t)]
+        if again: chatlog.settled(30)
+        for t in again: _open_kept(t)
     rail = threading.Thread(target=read, args=('rail', rail_then_next), daemon=True, name='warm-rail')
     rail.start()
     # ...and npm's global list, the CLI cards' connector line (the real-data walk, 2026-12-08: Connections' AI CLIs came 19 s after the page,

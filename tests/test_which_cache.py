@@ -252,7 +252,8 @@ def test_the_start_opens_the_task_next_brings_so_the_pages_read_ahead_finds_it_m
     monkeypatch.setattr(server, 'store', MemoryStore())
     monkeypatch.setattr(server, '_walk_settled', lambda *a, **k: True)
     for m, f in ((setup_mod, 'page'), (firstrun, 'state'), (server, 'agents'), (acpadapter, 'installed')): monkeypatch.setattr(m, f, lambda *a, **k: None)
-    for below, want in (('task:7', [7]), ('fyis:fyi:3,fyi:4', [3]), (None, [])):
+    # ...and the tasks under it, in the rail's order (server.WARM_OPENS, 2026-12-14): the page reads those ahead next, and he presses onto them
+    for below, want in (('task:7', [7, 3, 4]), ('fyis:fyi:3,fyi:4', [3, 4]), (None, [])):
         pile = {'items': [{'key': 'task:7', 'tid': 7}, {'key': 'fyi:3', 'tid': 3}, {'key': 'fyi:4', 'tid': 4}], 'walk': {'below': below}}
         monkeypatch.setattr(server, '_pile_payload', lambda *a, **k: pile)
         opened = []

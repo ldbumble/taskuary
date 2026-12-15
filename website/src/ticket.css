@@ -149,11 +149,12 @@ html[data-theme="dark"] {
 
 /* NARROW (a phone, the chat at half width) - and a band wherever the content needs the card's whole width (a file, a view, a card in a card):
    the stub stacks over the content, its facts in a wrapping row of label over value; addresses stay one a line */
-/* Give the draft the full card width when account details would take up a third of it. */
+/* Give the draft the full card width when account details would take up a third of it - the details UNDER it, so the card's head stays its top
+   line and pins at the chat's top (screen rule truth.sticky_head_pinned) */
 @container tq-tk (560px < width < 760px) {
   .tq-tk-cols:has(> .tq-tk-post) { flex-direction: column; }
   .tq-tk-cols:has(> .tq-tk-post) > .tq-tk-stub {
-    width: auto; flex-flow: row wrap; gap: 8px 18px; border-right: 0; border-bottom: 1px dashed var(--tk-post-edge);
+    width: auto; flex-flow: row wrap; gap: 8px 18px; border-right: 0; border-top: 1px dashed var(--tk-post-edge); order: 1;
   }
 }
 @container tq-tk (max-width: 560px) {

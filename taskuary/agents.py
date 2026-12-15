@@ -86,6 +86,18 @@ def _fresh_path() -> str:
     return os.pathsep.join(p for p in parts if p)
 
 
+def node_exe(near: str = '') -> str:
+    """WHERE NODE IS, ONE ANSWER (a client's live app, 2026-12-15: his codex was a portable install's codex.CMD, which runs "node", and no Node
+    was on PATH - every start said "'node' is not recognized" and nothing ran): PATH, PATH as it is now, else a node.exe beside the launcher
+    `near` or one folder up, where a portable install keeps it. '' when this machine has none."""
+    if (n := pathcache.which('node') or pathcache.which('node', path=_fresh_path())): return n
+    if near:
+        d = os.path.dirname(os.path.abspath(near))
+        for c in (d, os.path.dirname(d), os.path.join(d, 'node'), os.path.join(os.path.dirname(d), 'node')):
+            if os.path.isfile(f := os.path.join(c, 'node.exe' if os.name == 'nt' else 'node')): return f
+    return ''
+
+
 def _shim_target(path: str) -> list:
     r"""What an npm .CMD shim actually runs. The shim is four lines of batch around one real
     program - claude.CMD ends with "%dp0%\node_modules\@anthropic-ai\claude-code\bin\claude.exe" %* -
@@ -108,7 +120,7 @@ def _shim_target(path: str) -> list:
     if exe and js: return [exe, js]          # node.exe + the cli script
     if exe: return [exe]
     if js:
-        node = pathcache.which('node')
+        node = node_exe(path)
         return [node, js] if node else []
     return []
 
@@ -1556,10 +1568,13 @@ def adapter_missing(profile: dict) -> Exception | None:
     from . import demo, failures, words
     ad = {} if profile.get('acp') or profile.get('acp_cmd') else clis_mod.acp_adapter(str(profile.get('cmd') or ''))
     if not ad or demo.enabled(): return None
-    own = pathcache.which(ad['bin'])
-    if (own and acpadapter.runs_pinned(ad, own)) or acpadapter.kept(ad): return None
-    try: _resolve_cmd('npx'); return None
-    except FileNotFoundError: pass
+    c = str(profile.get('cmd') or ''); near = pathcache.which(c) or pathcache.which(c, path=_fresh_path()) or c
+    try: _resolve_cmd('npx'); npx = True
+    except FileNotFoundError: npx = False
+    # ...THE CONNECTOR IS NODE'S, every copy of it (its launcher is a node script): no Node here (none found, no npx), no start - whatever copy is kept
+    if npx or node_exe(near):
+        own = pathcache.which(ad['bin'])
+        if npx or (own and acpadapter.runs_pinned(ad, own)) or acpadapter.kept(ad): return None
     cli = _cli_name(str(profile['cmd'])); name = cli.capitalize()
     line = (f"{name}'s agents start through its agent connector, which needs Node.js - not on this computer. Install Node.js "
             f"(nodejs.org), then Install connector on {name}'s card under {words.name('ai_apps')} - this task starts once it is ready.")
@@ -1598,6 +1613,8 @@ def acp_launch(profile: dict) -> dict:
     except FileNotFoundError as e: raise acp_mod.ACPStartError(f"{ad['pkg']} cannot launch: {e}") from e
     cli = (_resolve_cmd(name) or [name])[-1]
     env = {k: v.replace('{cli}', cli) for k, v in ad['env'].items()}
+    # ...AND NODE ON ITS PATH (node_exe): the connector's launcher and a CLI's .cmd both run "node" by name
+    if not pathcache.which('node') and (nd := node_exe(pathcache.which(name) or cli)): env['PATH'] = os.path.dirname(nd) + os.pathsep + _fresh_path()
     args = _own_settings(profile, name, list(profile.get('args') or clis_mod.preset_args(name) or []))
     meta, dirs, system = None, [], ''
     if family == 'claude':
@@ -2097,6 +2114,18 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
 HELD_ONLY = "{cli} couldn't start just now, so nothing ran{why}. Try again, or pick another AI for this task"
 
 
+def start_failed(cmd: str, why: str, card=None) -> Exception:
+    """A START THAT FAILED TWICE IS AN ENGINE THAT WILL NOT START (the owner, 2026-12-15, a client's Codex failing on every new task: "If codex is
+    failing why doesn't it take you to card to reinstall it"; 2026-12-01: "If something doesn't work you go to card to try to reinstall"): its
+    task waits on it (harness.NotReady, general.queue_retry - tried again, and started once its card mends it), its line says why, and its press
+    is the card's Reinstall - never a dead "try again"."""
+    if card is not None: return engine_failed(cmd, why, cmd, card)
+    from . import failures, words
+    cli = _cli_name(str(cmd or '')); name = cli.capitalize(); why = re.sub(r'\s+', ' ', str(why or '')).strip()[:200]
+    return _harness.NotReady(f"{name} couldn't start, so nothing ran ({why}). Reinstall it on its card under {words.name('ai_apps')} - this task starts once it "
+                             f"answers.", cli, name, why, failures._fix('Reinstall it', 'ai_apps'))
+
+
 def spawn_env(profile: dict, extra_env: dict = None) -> dict:
     "A headless CLI's environment: the process's own, or - for a stranger's task (profile strict_env) - only what terminal.STRICT_ENV lets through."
     from .terminal import strict_ok          # lazy: terminal imports this module
@@ -2138,7 +2167,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
                 try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
                 except acp_mod.ACPStartError as again: e = again
             logger.warning(f"acp: {profile.get('cmd')} did not start twice - {str(e)[:300]}")
-            raise RuntimeError(HELD_ONLY.format(cli=_cli_name(str(profile.get('cmd') or '')).capitalize(), why='')) from e
+            raise start_failed(str(profile.get('cmd') or ''), str(e), profile.get('card')) from e
     profile = with_cmd(profile, store); name = profile['cmd']
     family = _cli_name(name)
     args = list(profile.get('args') or preset_args(name) or ['-p'])

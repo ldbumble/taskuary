@@ -1783,16 +1783,18 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(lookout.figures(store, str(a.get('who') or ''), reader=tid), fence_it=True)
     if name == 'search_knowledge':
         from . import knowledge
-        hits, gap = knowledge.search(store, a.get('query', ''), hub=True), knowledge.unread(store)
-        # ...A SOURCE WHOSE CONNECTION IS NOT CONNECTED WAS NOT SEARCHED, and says so with its Connect (the owner, 2026-12-13)
-        missed = gap and 'not searched, its connection not connected: ' + '; '.join(f"{g['label']} - Connect [{g['kind']}]({g['fix']})" for g in gap)
-        if hits: return answer(done=_out(_j(hits), fence_it=True), not_done=missed, next=missed and 'his Connect on that card reads it in at the next Reindex')
+        hits, gap = knowledge.search(store, a.get('query', ''), hub=True, said=(lost := [])), knowledge.unread(store)
+        # ...A SOURCE WHOSE CONNECTION IS NOT CONNECTED WAS NOT SEARCHED, and says so with its Connect (the owner, 2026-12-13); WHAT COULD NOT BE
+        # SEARCHED IS SAID too (kbstores.hybrid): a store whose key was turned away left keyword hits, and they read as all
+        missed = '; '.join(lost + (gap and ['not searched, its connection not connected: ' + '; '.join(f"{g['label']} - Connect [{g['kind']}]({g['fix']})" for g in gap)]))
+        if hits: return answer(done=_out(_j(hits), fence_it=True), not_done=missed,
+                               next=missed and ('his Connect on that card reads it in at the next Reindex' if gap else 'go on with these - what is named is fixed on his Knowledge base card'))
         # ...A MISS THERE IS NOT A MISS IN HIS MAIL (walk 36: a knowledge search came back empty and both posts went out generic, while a
         # colleague's mail held every fact): his saved mail is searched for the same words, by the road search_messages takes
         mail = [h for h in mailsearch.search(store, words=str(a.get('query') or ''), limit=5, tid=tid) if not h.get('missing')]
         return answer(done=mail and _out('His saved mail has the same words, as search_messages finds them:\n\n' + mailsearch.says(mail, store), fence_it=True),
                       not_done='Nothing in the knowledge base matches that' + (f'; {missed}' if missed else ''),
-                      next='other words, or search_messages and the web' + (' - or his Connect on that card' if missed else ''))
+                      next='other words, or search_messages and the web' + (' - or his Connect on that card' if gap else ''))
     if name == 'owner_memory':
         from . import memory
         return _out(memory.lookup(store, str(a.get('about') or ''), target=f'task:{tid}'))

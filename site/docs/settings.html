@@ -230,6 +230,10 @@ agent</strong> group is not shown and every job goes to a general agent - see
 <p><code>kb_embed_model</code> · type: text · default: <code>nomic-embed-text</code></p>
 <p>The model that reads your documents for their meaning, so a search finds a passage by what it says.</p>
 <p>Changing it re-embeds the library on the next Reindex; passages embedded with the old model are ignored meanwhile, so results fall back to keywords until then.</p>
+<h3 id="embedding-ai-card">Embedding AI card<a class="anchor" href="#embedding-ai-card" aria-label="Link to this section">#</a></h3>
+<p><code>kb_embed_card</code> · type: text · default: blank</p>
+<p>An AI card of yours that embeds instead of the server above (its number, picked on the Knowledge base card).</p>
+<p>Blank: the embedding server above. Set: that card&#39;s own address and key embed your passages - OpenAI, Azure OpenAI, the HIPAA AI gateway or any OpenAI-compatible card - so the text goes only where that card already sends your work. Changing it, or the model, re-embeds the library on the next Reindex.</p>
 <h3 id="least-similarity-0-1">Least similarity (0-1)<a class="anchor" href="#least-similarity-0-1" aria-label="Link to this section">#</a></h3>
 <p><code>kb_semantic_min</code> · type: number · default: <code>0.5</code></p>
 <p>How close a passage must be in meaning to count as a hit.</p>

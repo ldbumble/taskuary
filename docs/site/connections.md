@@ -576,6 +576,32 @@ sends your documents' text there. Passages indexed before you switched it on are
 Reindex, a changed model re-embeds them the same way, and if the model is unreachable search simply
 uses keywords. `pip install taskuary[semantic]` adds numpy for a faster scan on a large library.
 
+**Where the vectors live, and who makes them** — the Knowledge base card picks both, under
+**Search by meaning**:
+
+- **Vector store.** *Built in* keeps the vectors in Taskuary's own database, as above. *LanceDB*
+  is an open-source vector database that runs inside Taskuary: pick it and Taskuary installs it in
+  the background (one download of about 130 MB, no terminal, no administrator, no server or port),
+  Windows, macOS and Linux alike. *Qdrant* is a Qdrant you run yourself (its one program, or
+  Docker) or a Qdrant Cloud cluster with its API key. *Pinecone* takes an index's host and an API
+  key; an index made with integrated embedding is sent the passages' text and embeds them itself.
+  *Azure AI Search* takes the service's endpoint and admin key, and Taskuary makes its index on the
+  first Reindex. *Elasticsearch* (Elastic Cloud or your own) takes its endpoint and an API key, and
+  *Weaviate* (Weaviate Cloud or your own) its REST endpoint and API key; Taskuary makes the index or
+  collection on the first Reindex.
+- **Embedder.** None (keywords only), a server at an address (Ollama, LM Studio, llama.cpp, vLLM,
+  any `/v1/embeddings`), or one of **your own AI cards** - OpenAI, Azure OpenAI, the HIPAA AI
+  gateway, Gemini, Mistral, Cohere, Amazon Bedrock (Titan Text Embeddings) or any OpenAI-compatible
+  card - on that card's own address and key. Picking a card you already have an agreement for keeps your documents inside it.
+
+Reindex keeps the store in step: only passages that changed are sent, what your folders dropped is
+deleted there, and switching the embedder or its model re-embeds the library on the next run.
+Switching the store sends what is already embedded, with no new embedding calls. Sending to the
+store you picked on the card is that card's own job, like the index on this machine; nothing is
+sent to any service you did not pick there. If the store cannot be reached when you search, search
+uses the vectors kept on this machine and keywords, and says so - an agent is told which store
+failed and that the fix is on this card.
+
 :::warn Planned is not available
 The Connections page lists cards that are on the roadmap as well as ones that work — NetSuite,
 SAP, Workday, ADP, Epic, Cerner, PointClickCare among them. A planned card tells you so on its

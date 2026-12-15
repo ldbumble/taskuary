@@ -645,8 +645,38 @@ class GithubRefusalWordsTests(unittest.TestCase):
     def test_a_missing_grant_is_said_in_githubs_own_names(self):
         with self.assertRaises(github.Refused) as e:
             github._ok(self._r(403, 'Resource not accessible by personal access token', 'contents=write; contents=write,workflows=write'), 'merge #7')
-        self.assertIn('may not merge #7', str(e.exception)); self.assertIn('Contents: write', str(e.exception))
-        self.assertNotIn('api.github.com', str(e.exception)); self.assertEqual(e.exception.needs, 'Contents: write')
+        self.assertIn('would not merge #7', str(e.exception)); self.assertIn('Contents: write', str(e.exception))
+        self.assertNotIn('api.github.com', str(e.exception))
+        self.assertEqual(e.exception.ways, ['Contents: write', 'Contents: write, Workflows: write'], "every way GitHub accepts, kept")
+
+    def test_a_403_says_what_github_accepts_never_that_the_token_lacks_it(self):
+        """A fork's branch refused to a token holding every grant here read "it needs Pull requests: write" - advice that could not help."""
+        with self.assertRaises(github.Refused) as e:
+            github._ok(self._r(403, 'Resource not accessible by personal access token', 'pull_requests=write; contents=write'), 'update the branch of #42')
+        said = str(e.exception)
+        self.assertIn('update the branch of #42', said); self.assertIn('Pull requests: write or Contents: write', said)
+        self.assertNotIn('needs', said); self.assertIn('if this token lacks that', said)
+
+    def test_a_refused_act_on_a_fork_leaves_this_repositorys_grants(self):
+        github._GRANTS.clear()
+        with mock.patch.object(github.requests, 'request', return_value=self._r(422, 'Validation Failed')):
+            github.grants('tok-fork', 'northwind/ledger')
+        refused = github.Refused('no', 403, 'Pull requests: write', ['Pull requests: write'])
+        github.learn('tok-fork', 'northwind/ledger', refused, cross=True)
+        github.learn('tok-fork', 'northwind/ledger', github.Refused('no', 403, 'a or b', ['Pull requests: write', 'Contents: write']))
+        self.assertTrue(github.grants('tok-fork', 'northwind/ledger')['pull_requests'], "neither a fork's refusal nor an ambiguous one downgrades it")
+        github.learn('tok-fork', 'northwind/ledger', refused)
+        self.assertFalse(github.grants('tok-fork', 'northwind/ledger')['pull_requests'], "one way, on the repository itself: remembered")
+
+    def test_the_close_out_reading_sends_no_request_even_with_nothing_known(self):
+        from taskuary import ghcloseout
+        github._GRANTS.clear()
+        with mock.patch.object(github.requests, 'request') as req, mock.patch.object(github.requests, 'post') as post, \
+             mock.patch.object(github.requests, 'put') as put, mock.patch.object(github, 'pr', return_value={**OPEN, 'draft': False}), \
+             mock.patch.object(github, 'checks', return_value=RED):
+            seen = ghcloseout.assess(armed(MemoryStore()), 'northwind/ledger', 7)
+        self.assertEqual((req.call_count, post.call_count, put.call_count), (0, 0, 0), "no probe and no write from a reading")
+        self.assertNotEqual(seen.get('state'), 'denied', "nothing known is not a denial - GitHub decides at the press")
 
     def test_a_revoked_token_and_a_missing_item_read_as_what_they_are(self):
         with self.assertRaises(github.Refused) as e: github._ok(self._r(401, 'Bad credentials'), 'merge #7')
@@ -667,7 +697,7 @@ class GithubRefusalWordsTests(unittest.TestCase):
         github._GRANTS.clear()
         with mock.patch.object(github.requests, 'request', return_value=self._r(422, 'Validation Failed')):
             self.assertTrue(github.grants('tok-learn', 'northwind/ledger')['contents'])
-        github.learn('tok-learn', 'northwind/ledger', github.Refused('no', 403, 'Contents: write'))
+        github.learn('tok-learn', 'northwind/ledger', github.Refused('no', 403, 'Contents: write', ['Contents: write']))
         self.assertFalse(github.grants('tok-learn', 'northwind/ledger')['contents'])
 
 

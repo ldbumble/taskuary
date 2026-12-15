@@ -77,7 +77,8 @@ def assess(store, repo: str, number: int, pr: dict = None) -> dict:
     if p.get('state') == 'closed': return {**out, 'state': 'closed', 'reason': f"#{number} was closed on GitHub without merging"}
     # THE TOKEN'S OWN GRANTS, not the user's role (2026-09-29: the role read admin, the merge got a 403). A missing grant is
     # the owner's to add on GitHub - never a conflict to send back to the agent, and never a button that can only fail.
-    g = github.grants(tok, repo)
+    # ...what is already known, never a probe: this reading runs to draw a card and sends nothing (the settings page's check probes)
+    g = github.grants(tok, repo, probe=False)
     need = [f"{github.PERMS[k]}: write" for k in ('contents', *(('pull_requests',) if p.get('draft') else ())) if g.get(k) is False]
     if need:
         return {**out, 'state': 'denied', 'kind': 'permission', 'needs': ', '.join(need),

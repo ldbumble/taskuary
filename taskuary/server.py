@@ -6003,7 +6003,7 @@ def closeout_act(rid: int, act: str):
             from .timewords import plural
             said = f"Re-ran the failed checks on {plural(n, 'workflow run')}"
     except github.Refused as e:
-        github.learn(tok, p['repo'], e); raise HTTPException(422, str(e))
+        github.learn(tok, p['repo'], e, cross=act == 'update' and not seen['pr'].get('same_repo', True)); raise HTTPException(422, str(e))
     except (RuntimeError, requests.RequestException) as e: raise HTTPException(422, str(e))
     if rv.get('TaskId'): store.add_comment(rv['TaskId'], ACTOR, 'human', f"{said} - {p['repo']}#{p['number']}. Press {buttons.label('approve', 'action')} again once the checks pass.")
     return {'ok': True, 'said': said}

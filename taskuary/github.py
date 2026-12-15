@@ -19,16 +19,18 @@ WHERE = 'github.com - Settings - Developer settings - Personal access tokens'
 
 class Refused(RuntimeError):
     """GitHub said no. `needs` names the token permission when that was the reason ("Contents: write") - a token's
-    grant, not a state of the pull request, so no agent can fix it and a retry repeats it."""
-    def __init__(self, msg: str, status: int = 0, needs: str = ''):
-        super().__init__(msg); self.status, self.needs = status, needs
+    grant, not a state of the pull request, so no agent can fix it and a retry repeats it. `ways`: every grant set GitHub
+    accepts for the act - the header names what the ENDPOINT takes, never which one this token lacks."""
+    def __init__(self, msg: str, status: int = 0, needs: str = '', ways=()):
+        super().__init__(msg); self.status, self.needs, self.ways = status, needs, list(ways)
 
 
-def needs_of(r) -> str:
-    """'contents=write; contents=write,workflows=write' -> 'Contents: write' (the first way GitHub accepts)."""
-    first = str(r.headers.get('x-accepted-github-permissions') or '').split(';')[0].strip()
-    return ', '.join(f"{PERMS.get(k, k.replace('_', ' ').capitalize())}: {v}" for k, _, v in
-                     (p.strip().partition('=') for p in first.split(',') if '=' in p))
+def ways_of(r) -> list:
+    """'contents=write; contents=write,workflows=write' -> ['Contents: write', 'Contents: write, Workflows: write']: each way GitHub accepts."""
+    return [w for alt in str(r.headers.get('x-accepted-github-permissions') or '').split(';')
+            if (w := ', '.join(f"{PERMS.get(k.strip(), k.strip().replace('_', ' ').capitalize())}: {v.strip()}" for k, _, v in
+                                (p.strip().partition('=') for p in alt.split(',') if '=' in p)))]
+def needs_of(r) -> str: return ' or '.join(ways_of(r))
 
 
 def _ok(r, what: str):
@@ -36,13 +38,17 @@ def _ok(r, what: str):
     if getattr(r, 'ok', True) and int(getattr(r, 'status_code', 200) or 200) < 400: return r
     try: why = str(r.json().get('message') or '')
     except ValueError: why = r.text[:200]
-    needs = needs_of(r) if r.status_code == 403 else ''
+    ways = ways_of(r) if r.status_code == 403 else []
+    needs = ' or '.join(ways)
     if r.status_code == 401: msg = f'GitHub refused the token (expired or revoked) - paste a new one on the GitHub connection'
     elif needs and 'not accessible' in why.lower():
-        msg = f'the GitHub token may not {what} - it needs {needs} for this repository ({WHERE})'
+        # ...what GitHub accepts for this act, not proof of what the token lacks: an act on another account's fork is refused to a
+        # token that holds every grant here (a fine-grained token reaches only its owner's repositories)
+        msg = (f'GitHub would not {what}: {why}. It accepts a token with {needs} for this - '
+               f'if this token lacks that on the repository it acts on, add it ({WHERE})')
     elif r.status_code == 404: msg = f'GitHub cannot see that with this token - it may be private to the token, or gone'
     else: msg = f'GitHub would not {what}: {why or r.status_code}'
-    raise Refused(msg, r.status_code, needs)
+    raise Refused(msg, r.status_code, needs, ways)
 
 
 # WHAT THIS TOKEN MAY DO HERE. The role GET /repos reports is the USER's - a fine-grained token with none of the grants
@@ -63,14 +69,16 @@ def _gkey(tok, repo):
     return hashlib.sha256(str(tok or '').encode()).hexdigest()[:16], str(repo or '').lower()
 
 
-def grants(tok, repo, fresh: bool = False) -> dict:
+def grants(tok, repo, fresh: bool = False, probe: bool = True) -> dict:
     """{perm: True|False} for this token on this repo - False only where GitHub said so (a 403 naming it). Cached per
     token and repo; a new token is a new key, so pasting one is re-read at once. A probe that errors is left True -
-    GitHub still decides at the act, and its refusal is then remembered (learn)."""
+    GitHub still decides at the act, and its refusal is then remembered (learn). `probe=False`: only what is already known - a
+    reading that must send nothing (ghcloseout.assess); {} when nothing is, and GitHub decides at the act."""
     import time
     k = _gkey(tok, repo)
     at, got = _GRANTS.get(k, (0, None))
     if got is not None and not fresh and time.time() - at < GRANT_TTL: return dict(got)
+    if not probe: return {}
     out = {}
     for perm, method, path, body in GRANT_PROBES:
         try:
@@ -82,11 +90,13 @@ def grants(tok, repo, fresh: bool = False) -> dict:
     return dict(out)
 
 
-def learn(tok, repo, err):
-    """A real act GitHub refused for a missing grant: remember it, so the next card does not offer it again."""
+def learn(tok, repo, err, cross: bool = False):
+    """A real act GitHub refused for a missing grant: remember it, so the next card does not offer it again - only where the refusal
+    can only mean this token lacks this one grant on `repo`: one way accepted, of one grant, on an act on `repo` itself. `cross`: the
+    act reached another repository (a fork's branch), so its refusal says nothing about `repo`'s grants."""
     import time
-    if not isinstance(err, Refused) or not err.needs: return
-    perm = next((k for k, w in PERMS.items() if err.needs.startswith(w + ':')), None)
+    if cross or not isinstance(err, Refused) or len(getattr(err, 'ways', None) or ()) != 1 or ',' in err.ways[0]: return
+    perm = next((k for k, w in PERMS.items() if err.ways[0] == w + ': write'), None)
     if not perm: return
     k = _gkey(tok, repo)
     at, got = _GRANTS.get(k, (time.time(), {}))

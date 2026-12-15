@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.10 - 2026-12-15
+
+- A closed task's agent is never started again by a turn owed to it
+- Back and Walk me through from the walk's end page draw their task at the press
+
 ## 0.5.0.9 - 2026-12-15
 
 - README: the coding picture is a typeset summary of the demo's session, not a cropped terminal

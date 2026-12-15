@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.9 - 2026-12-15
+
+- README: the coding picture is a typeset summary of the demo's session, not a cropped terminal
+- A new browser no longer inherits every closed browser's sign-in cookies
+- The browser view never shows a stale page or an endless spinner as his page
+
 ## 0.5.0.8 - 2026-12-14
 
 - A close with nothing sent on it is read by the memory's reflection, as a Not for me is

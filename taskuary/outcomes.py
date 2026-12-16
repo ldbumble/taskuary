@@ -25,9 +25,14 @@ def record(store, kind: str, target_kind: str, target_id, actor: str = 'owner', 
     a hook - none of which may fail for it. An unknown kind is a programming error and raises."""
     if kind not in KINDS: raise ValueError(f'not an outcome kind: {kind}')
     try:
-        return store._exec('INSERT INTO outcome (Kind,TargetKind,TargetId,Actor,At,FactsJson,NextMove,NextAt) VALUES (?,?,?,?,?,?,?,?)',
-                           (kind, target_kind, int(target_id or 0), actor, at or _now(), json.dumps(facts or {}),
-                            '' if next_move is None else str(next_move)[:300], _now() if next_move is not None else None))
+        oid = store._exec('INSERT INTO outcome (Kind,TargetKind,TargetId,Actor,At,FactsJson,NextMove,NextAt) VALUES (?,?,?,?,?,?,?,?)',
+                          (kind, target_kind, int(target_id or 0), actor, at or _now(), json.dumps(facts or {}),
+                           '' if next_move is None else str(next_move)[:300], _now() if next_move is not None else None))
+        # ...a task's close is read beside its chat (store.BESIDE_WRITERS); what a press sent is not
+        if kind == 'task.closed' and target_kind == 'task' and target_id:
+            from .store import BESIDE_MOVED
+            store._exec(BESIDE_MOVED, (int(target_id),))
+        return oid
     except Exception as e:
         logger.warning(f'outcome {kind} on {target_kind} {target_id} not recorded: {e}'); return 0
 

@@ -621,7 +621,8 @@ def test_what_a_chat_stands_on_is_kept_across_its_steps_and_read_afresh_after_an
         'a batch item added': lambda: s.add_batch_item(tid, 'conv-1', None, 1, 'Item one', 'https://example.com/1'),
         'its state': lambda: s.update_batch_item(tid, 'conv-1', {'State': 'done', 'Result': 'ok'}),
         'a session saved to resume': lambda: s.save_session(tid, 'claude', 'm', 'native-1', 'ctx'),
-        'a route chosen': lambda: s._exec("INSERT INTO brainroute (TaskId, At, Why) VALUES (?, datetime('now'), 'because')", (tid,)),
+        'a route chosen': lambda: s.add_brain_route({'TaskId': tid, 'At': '2026-12-15 09:00:00', 'Why': 'because'}),
+        'the task closed': lambda: __import__('taskuary.outcomes', fromlist=['record']).record(s, 'task.closed', 'task', tid, facts={'why': 'done'}),
         'the session ended': lambda: monkeypatch.setattr(chatlog, '_moment', lambda t: ''),
     }
     try:
@@ -651,7 +652,7 @@ def test_every_table_a_kept_read_reads_moves_its_name(transcript, monkeypatch):
     finally:
         for cx in (s.cx, s._rail_cx, *s._readers):
             if cx is not None: cx.set_trace_callback(None)
-    named = {t for t, *_ in sm.CHAT_INPUTS} | {t for t, *_ in sm.BESIDE_INPUTS} | {t for t, _ in sm.TRUST_INPUTS} | {
+    named = {t for t, *_ in sm.CHAT_INPUTS} | {t for t, *_ in sm.BESIDE_INPUTS} | set(sm.BESIDE_WRITERS) | {t for t, _ in sm.TRUST_INPUTS} | {
         'chatlog_task', 'change_gen', 'dispatchq', 'connector',                 # ...read by the name itself (chatlog.stood, _open_name)
         'processing_dirty_row',                     # ...the mark store.funnel_states keeps its rows by: funnel_state, a chat input
         'ledger'}               # ...only as the mark of everyone known (peoplesearch._mark); a mail sent from this task settles its card

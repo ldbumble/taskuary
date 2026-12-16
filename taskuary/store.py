@@ -1219,9 +1219,10 @@ CHAT_INPUTS = (
 # 2026-12-15); never by the chat's own name (chatlog.stamp), so a walk's own mark on a row does not throw away the open it lands on.
 # tests/test_big_task_opens_fast.py watches both reads' tables so these lists cannot drift
 BESIDE_INPUTS = (
-    *((t, '{r}.TaskId', '') for t in ('run', 'waitroom', 'task_artifact', 'transcript', 'batch_item', 'boardnote', 'brainroute', 'draft_snapshot',
+    *((t, '{r}.TaskId', '') for t in ('run', 'waitroom', 'task_artifact', 'transcript', 'batch_item', 'boardnote', 'draft_snapshot',
                                       'session_resume', 'task_judged')),
-    ('operation', '{r}.TargetId', "{r}.TargetKind='task'"), ('outcome', '{r}.TargetId', "{r}.TargetKind='task'"),
+    ('operation', "CASE {r}.TargetKind WHEN 'task' THEN {r}.TargetId WHEN 'message' THEN (SELECT TaskId FROM message WHERE MessageId={r}.TargetId) END",
+     "{r}.TargetKind IN ('task', 'message')"),
     # ...a feed row's handled state, by the key it is kept under (store.feed: msg, report, review, agent, idea; the task's own: task, wrap)
     ('funnel_state', "CASE substr({r}.Key, 1, instr({r}.Key, ':')) WHEN 'msg:' THEN (SELECT TaskId FROM message WHERE MessageId=CAST(substr({r}.Key, 5) AS INTEGER)) "
                      "WHEN 'report:' THEN (SELECT TaskId FROM message WHERE MessageId=CAST(substr({r}.Key, 8) AS INTEGER)) "
@@ -1231,6 +1232,11 @@ BESIDE_INPUTS = (
                      "WHEN 'idea:' THEN (SELECT m.TaskId FROM idea i JOIN message m ON m.MessageId=i.MessageId WHERE i.IdeaId=CAST(substr({r}.Key, 6) AS INTEGER)) END",
      "{r}.Key NOT LIKE 'processing:%'"),
 )
+# ...and where a trigger would cost every write a statement for the few the reads read (SQLite starts a trigger before its WHEN), the writer
+# moves it, for those alone: a route chosen on a task (add_brain_route - triage writes one for no task at every arrival) and a task's close
+# (outcomes.record - a press writes what it sent there too)
+BESIDE_WRITERS = ('brainroute', 'outcome')
+BESIDE_MOVED = 'INSERT INTO chatlog_task (TaskId, Beside) VALUES (?, 1) ON CONFLICT(TaskId) DO UPDATE SET Beside=Beside+1'
 # ...and WHAT A TASK'S AGENT HEARD (the heard ledger) moves its name once a write, by this statement in the one module that writes it
 # (conversation.hear and its kin): a trigger moved it once a row, and his first line on a 60-mail thread ran 120 statements doing it
 CHAT_MOVED = 'INSERT INTO chatlog_task (TaskId, Rev) VALUES (?, 1) ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+1'
@@ -5401,7 +5407,10 @@ class SQLiteStore:
                         'EscalatedFrom', 'Outcome', 'Ms', 'Ran', 'TokensIn', 'Cached', 'TokensOut', 'Calls', 'Sid', 'Caller', 'Cost')
     def add_brain_route(self, rec: dict) -> int:
         cols = [c for c in self.BRAIN_ROUTE_COLS if rec.get(c) is not None]
-        return self._exec_unseen(f"INSERT INTO brainroute ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", [rec[c] for c in cols])
+        with self.lock, self._undone():
+            rid = self.cx.execute(f"INSERT INTO brainroute ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", [rec[c] for c in cols]).lastrowid
+            if rec.get('TaskId'): self.cx.execute(BESIDE_MOVED, (int(rec['TaskId']),))        # ...its task's newest route, read beside its chat
+            self.cx.commit(); return rid
     def _exec_unseen(self, q, p=()):
         with self.lock, self._undone():
             cur = self.cx.execute(q, p); self.cx.commit(); return cur.lastrowid

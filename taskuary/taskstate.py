@@ -77,9 +77,7 @@ def open_question(store, tid: int) -> dict | None:
     ...READ OFF THE TASK'S WHOLE RECORD, NEVER ITS NEWEST RUN'S ALONE (the review, 2026-12-10, "agent done" over a question): asked on a run
     that then idled out, and mail woke a new one - a new run, and not him speaking - whose own events held no question: it was gone, and the
     task read done. A question in the agent's words (workerstate.in_words) stands across runs; a step on a page is its own run's."""
-    sid = workerstate.current_sid(store, tid)
-    evs = [e for e in store.worker_events(tid) or [] if e['Kind'] not in workerstate.REQUESTS or str(e['Sid']) == sid or workerstate.in_words(e)]
-    reqs = {r['request_id']: r for r in map(workerstate._public_request, workerstate.open_requests(evs))}        # ...one carried to a new run, once
+    reqs = {r['request_id']: r for r in map(workerstate._public_request, workerstate.task_requests(store, tid))}        # ...one carried to a new run, once
     return workerstate.shown_ask([r for r in reqs.values() if workerstate.own_question(r)])
 
 

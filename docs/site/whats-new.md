@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.18 - 2026-12-16
+
+- Use the gateway voice alias and enable local suggestions on HIPAA AI setup
+- Settings shows only the suggestion modes this install can use; under HIPAA AI an existing outside choice reads as local matching only
+- A task opening shows "Loading taskâ€¦" in the working sign, then "Preparing a reply" once its reply is under way
+
 ## 0.5.0.17 - 2026-12-16
 
 - His line retires a start queued on his setup, and the queue re-reads its row before it starts one: no second turn from a stale copy

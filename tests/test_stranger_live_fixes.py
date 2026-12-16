@@ -579,7 +579,8 @@ def test_growing_hold_reviews_only_new_pulls_and_shares_one_diff_budget(monkeypa
     assert strangerpr.review(s, t)
     assert [call.args[1] for call in fetch.call_args_list] == [m['SourceLink'] for m in new]
     prompt = reader.asked[-1]
-    assert 'Partial review' in prompt and 'hidden tail' not in prompt
+    assert 'Partial review' not in prompt and 'hidden tail' not in prompt
+    assert any(c['Body'].startswith(strangerpr.PARTIAL) for c in s.list_comments(t, internal=True))
     assert prompt.count('z' * (batch.DIFF_CHARS // 2)) == 2
     assert not strangerpr.review(s, t)
 

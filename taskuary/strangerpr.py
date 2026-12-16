@@ -39,7 +39,10 @@ def not_toolless(store, tid) -> str:
     return ''
 
 
-def material(store, tid, pulls: list) -> str:
+PARTIAL = 'Partial review \u2014 only excerpts checked.'
+
+
+def material(store, tid, pulls: list, partial=None) -> str:
     "What the review reads: each pull request's head, title, words, CI verdict and diff - the contributor's, fenced; the rest Taskuary's facts."
     from . import batch, terminal
     out = [terminal.FENCE_LINE, f'WHAT YOU CAN DO HERE: {HANDS}', f'HIS ASK: {ASK}']
@@ -53,8 +56,8 @@ def material(store, tid, pulls: list) -> str:
         ci = batch._ci(store, link, sha) if sha else ''
         cut = len(d) > limit
         body = m.get('BodyText') or ''
-        if cut or len(body) > 4000 or len(ci) > 1000:
-            out.append('Partial review. Tell the owner that only excerpts were checked. Do not assume omitted material is safe.')
+        if partial is not None and (cut or len(body) > 4000 or len(ci) > 1000 or not d):
+            partial.append(m['MessageId'])
         out += [f"PULL REQUEST {link or m.get('Subject') or ''}", f"TITLE: {terminal.fence(m.get('Subject') or '')}",
                 f"DESCRIPTION (its first line is GitHub's, naming the author's role on the repository):\n{terminal.fence(body[:4000])}",
                 *([f'CI ON GITHUB (its tests ran there, on this head):\n{terminal.fence(ci[:1000])}'] if ci else []),
@@ -104,16 +107,19 @@ def review(store, tid) -> bool:
         brain = llm.build_llm(store, job='coding', task_id=tid)      # no cwd, no cli_tools: the run with every tool off
         if not brain: return False
         turnend.start(store, tid)
-        try: said, ok = str(brain(str(store.doc('soul') or ''), material(store, tid, fresh)) or '').strip(), True
+        partial = []
+        try: said, ok = str(brain(str(store.doc('soul') or ''), material(store, tid, fresh, partial)) or '').strip(), True
         except Exception as e:
             logger.warning(f'task {tid}: the read-only review failed - {e}')
             said, ok = f'{general.FAILED_MARK}The safety review could not run: {" ".join(str(e).split())[:200]}', False
         # ...his Trust while it read started the agent with its hands (its start took this turn over): nothing of the review is filed under it
         if not (now := held_pulls(store, tid)): return False
+        if ok and said and partial:
+            said = f'{PARTIAL}\n\n{said}'
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, said or f'{general.FAILED_MARK}The safety review came back empty.')
         general.new_run(store, tid, 'router', said=REVIEWED)
         if ok and said: store.set_setting(KEY.format(tid), mark, 'router')        # ...a failure is read again at the next refused start
-        store.audit('task', tid, 'stranger_review', 'router', 'agent', {'mids': mark, 'ok': bool(ok and said), 'read': [m['MessageId'] for m in fresh]})
+        store.audit('task', tid, 'stranger_review', 'router', 'agent', {'mids': mark, 'ok': bool(ok and said), 'read': [m['MessageId'] for m in fresh], 'partial': partial})
         again = [m['MessageId'] for m in now] != [m['MessageId'] for m in pulls]   # ...a new commit came in while it read: that one is read too
     except Exception as e:
         logger.warning(f'task {tid}: the read-only review was not filed - {e}'); return False

@@ -6,7 +6,21 @@
 // held against the words it was made over, so a draft written again under it - the thread moved, the agent filed other words - dropped it,
 // and the box, and his Send, went back to generated words. It is held by the review alone now, and kept on the server as he types
 // (POST /api/reviews/{id}/held): there no draft is written over it, and it is read back after a reload, a restart or on another screen.
-const edits = new Map(), heard = new Set(), known = new Set(), timers = new Map();
+const edits = new Map(), heard = new Map(), known = new Set();
+// One writer per review. A slow request must finish before a newer draft can reach the server.
+const pending = new Map(), listeners = new Set();
+const warn = (e) => { e.preventDefault(); e.returnValue = true; };
+export const onSaveChange = (f) => { listeners.add(f); return () => listeners.delete(f); };
+export const saveFailed = (id) => !!pending.get(id)?.failed;
+const changed = () => listeners.forEach((f) => f());
+const schedule = (id) => {
+  if (!pending.size) globalThis.addEventListener?.("beforeunload", warn);
+  const job = pending.get(id) || { version: 0 };
+  pending.set(id, job);
+  job.version++;
+  clearTimeout(job.timer);
+  job.timer = setTimeout(() => flushEdit(id), 400);
+};
 let save = null;
 export const heldEdit = (id) => edits.get(id) || null;
 // ...the edit the server kept for a card this page has not typed into (the review row's OwnerEdit), read once: his later taking it back
@@ -29,16 +43,53 @@ export const holdEdit = (id, part) => {
   const e = { ...(edits.get(id) || {}), ...part };
   known.add(id);
   if (Object.values(e).every((v) => v == null)) edits.delete(id); else edits.set(id, e);
-  heard.forEach((f) => f(id));
-  if (save) { clearTimeout(timers.get(id)); timers.set(id, setTimeout(() => flushEdit(id), 400)); }
+  if (save) schedule(id);
+  heard.get(id)?.forEach((f) => f(id));
+  heard.get(null)?.forEach((f) => f(id));
 };
-export const onHeld = (f) => { heard.add(f); return () => { heard.delete(f); }; };
+// A long conversation can contain hundreds of cards. Notify only copies of this draft.
+export const onHeld = (f, id = null) => {
+  const group = heard.get(id) || new Set();
+  group.add(f);
+  heard.set(id, group);
+  return () => { group.delete(f); if (!group.size) heard.delete(id); };
+};
 // ...kept on the server a moment after he stops typing, and at once where something is about to read it there (flushEdit: his own Redraft)
 export const keepEdits = (f) => { save = f; };
-export const unsaved = (id) => timers.has(id);
+export const unsaved = (id) => pending.has(id);
 // ...and before any press on it: one that carries no words of its own (the rail's, a list's one press) sends the ones kept there
-export const savedEdit = (id) => (unsaved(id) ? flushEdit(id) : undefined);
-export const flushEdit = async (id) => {
-  clearTimeout(timers.get(id)); timers.delete(id);
-  try { await save?.(id, heldEdit(id)); } catch { /* the page still holds it, and the press carries it */ }
+export const SAVE_ERROR = "Draft not saved. Retry saving before continuing.";
+export const MOVED_ERROR = "The draft changed while it was saving - press again to send it.";
+// A press carries the words shown when it was pressed: an edit landing while it waited for the save is a new draft, pressed anew.
+export const savedEdit = async (id, text) => {
+  if (unsaved(id) && !(await flushEdit(id))) throw new Error(SAVE_ERROR);
+  const now = heldEdit(id)?.text;
+  if (text != null && now != null && now !== text) throw new Error(MOVED_ERROR);
+};
+export const flushEdit = (id) => {
+  const job = pending.get(id);
+  if (!job) return Promise.resolve(true);
+  if (job.writing) return job.writing;
+  job.writing = Promise.resolve().then(async () => {
+    for (;;) {
+      clearTimeout(job.timer);
+      const version = job.version;
+      try {
+        const result = await save(id, heldEdit(id));
+        if (result?.data?.ok === false) throw new Error(SAVE_ERROR);
+      } catch {
+        if (version !== job.version) continue;
+        job.writing = null;
+        job.failed = true;
+        changed();
+        return false;
+      }
+      if (version !== job.version) continue;
+      pending.delete(id);
+      if (!pending.size) globalThis.removeEventListener?.("beforeunload", warn);
+      if (job.failed) changed();
+      return true;
+    }
+  });
+  return job.writing;
 };

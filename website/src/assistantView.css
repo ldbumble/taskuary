@@ -250,6 +250,11 @@
 .tq-day-pane { min-width: 0; background: var(--tq-panel, #fffdfb); border: 1px solid var(--tq-border, #e6e0d6); border-radius: 10px; padding: 9px 14px 10px; }
 .tq-day-pane { display: flex; flex-direction: column; }
 .tq-activity { gap: 9px; }
+.tq-spend-options { display: flex; flex-wrap: wrap; gap: 5px; }
+.tq-spend-options button { font: inherit; font-size: 12px; color: inherit; background: transparent; border: 1px solid var(--tq-border, #e6e0d6); border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+.tq-spend-options button:hover, .tq-spend-options button[aria-pressed="true"] { border-color: var(--tq-secondary, #6e685f); }
+.tq-spend-options button[aria-pressed="true"] { background: var(--tq-text, #262521); color: var(--tq-panel, #fffdfb); }
+.tq-spend-options strong { margin-left: 4px; font-variant-numeric: tabular-nums; }
 .tq-totals { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
 .tq-totals > div { display: grid; gap: 2px; padding-inline-start: 14px; border-inline-start: 1px solid var(--tq-border, #e6e0d6); }
 .tq-totals > div:first-child { border: 0; padding: 0; }

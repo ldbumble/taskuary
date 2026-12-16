@@ -5,7 +5,7 @@
 // destination and its own labels, and nothing is sent to a sender.
 import { usePermissionChoice } from "./PermissionChoice.jsx";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { cardEdit, seedEdit, holdEdit, onHeld, keepEdits, unsaved } from "./heldEdits.js";
+import { cardEdit, seedEdit, holdEdit, onHeld, keepEdits, unsaved, onSaveChange, saveFailed, savedEdit, flushEdit, SAVE_ERROR } from "./heldEdits.js";
 import { Alert, Box, Button, Typography, Menu, MenuItem } from "@mui/material";
 import api from "./api";
 import ReplyFiles from "./ReplyFiles.jsx";
@@ -98,6 +98,19 @@ const hold = (r, part) => holdEdit(r.ReviewId, part);
 // ...and on the server as he types (heldEdits.js): what is in a box is his there too, never written over
 keepEdits((id, edit) => api.post(`/api/reviews/${id}/held`, { edit }));
 
+function DraftSaveWarning({ id }) {
+  const failed = useSyncExternalStore(onSaveChange, () => saveFailed(id), () => false);
+  const [retrying, setRetrying] = useState(false);
+  if (!failed) return null;
+  return <Alert severity="warning" data-tq-unsaved="" sx={{ mb: 1 }}
+    action={<Button color="inherit" disabled={retrying} onClick={async () => {
+      setRetrying(true);
+      try { await flushEdit(id); } finally { setRetrying(false); }
+    }}>{retrying ? "Saving…" : "Retry save"}</Button>}>
+    Draft not saved. Keep this tab open to avoid losing your edits.
+  </Alert>;
+}
+
 const CAL_ACT = { accept: btn("accept_invite"), decline: btn("decline_invite"), propose: "Propose", schedule: "Invite" };
 // ...and ITS PRESS SAYS THE ACT (the owner, 2026-11-08: "fix it like email or all other actions"): the card the agent set up is pressed as
 // what it does - Accept, Decline, Propose this time, Send invite - where an email's says Send
@@ -179,7 +192,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const rNow = useRef(r); rNow.current = r;
   useEffect(() => { const f = (id) => { if (id !== rNow.current.ReviewId) return; const e = heldOf(rNow.current); setTextNow(e?.text ?? null); setCcNow(e?.cc ?? null);
     setBccNow(e?.bcc ?? null); setSubjNow(e?.subject ?? null); };
-    return onHeld(f); }, []);
+    return onHeld(f, r.ReviewId); }, [r.ReviewId]);
   // SENT STAYS SENT until the page's re-read takes the card away (the owner, 2026-10-26: "when you hit send on close out email it grey's
   // out and then turns blue again then closes"): busy still ends when the decide answers, as 2026-10-18 ruled, but the button after it
   // reads "Sent" and stays off - a blue Send again over a reply already gone invited a second press
@@ -637,6 +650,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {!proposal && !isCal && !inBulk && <ReplyFiles part="attach" reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} channel={channel} onChanged={onChanged} toRow={toRow}
           disabled={off || delivery.frozen || shut} over={shut || past} />}</>}
       before={<>
+        {!shut && !past && <DraftSaveWarning id={r.ReviewId} />}
         {!shut && permission.field(busy)}
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
@@ -786,7 +800,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   // ...his picks and lines are kept as the press sends them too (`fields`: only what he moved), so a press from another screen sends them
   const setVals = (f) => { const n = f(vals), m = changed(act, p, n); if (!past) holdEdit(row.ReviewId, { vals: n, fields: Object.keys(m).length ? m : null }); setValsNow(n); };
   // ...and one review drawn twice reads the same in both, as a reply's two cards do
-  useEffect(() => (past ? undefined : onHeld((id) => { const e = id === row?.ReviewId && seedEdit(id); if (e?.text != null) setTextNow(e.text); if (e?.vals) setValsNow(e.vals); })), [row?.ReviewId, past]);
+  useEffect(() => (past ? undefined : onHeld((id) => { const e = seedEdit(id); if (e?.text != null) setTextNow(e.text); if (e?.vals) setValsNow(e.vals); }, row?.ReviewId)), [row?.ReviewId, past]);
   const [pressing, setBusy] = useState(""), [err, setErr] = useState(""), [viewing, setViewing] = useState(null), [fix, setFix] = useState(null);
   const done = answered && settled.mine && ["approved", "edited"].includes(settled.Status) ? settled : null;
   const busy = pressing || held;
@@ -820,18 +834,20 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     if (runs(o)) setSettled({ Status: "pending", mine: true, view: v });
     else if (status && status !== "pending") { setSettled({ Status: status, view: line ? { ...v, state: "failed", mark: "failed", error: line } : v, url: o.data.result?.url || "", mine: o.kind !== "already" });
       inLine?.(row.ReviewId, { failed: !!line }); }
-    else setErr(line);
+    else setErr(line === SAVE_ERROR ? "" : line);
     setFix(o.data?.connect || null);
     if (o.kind !== "error" && reads(o)) onChanged?.();
     setBusy("");
   };
   const viaBrowser = async () => {
     setBusy("browser"); setErr("");
-    try { const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, ...edits });
+    try {
+      await savedEdit(row.ReviewId, text);
+      const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, ...edits });
       if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view });
       else setErr(data?.why || "It could not be handed over.");
       if (reads({ settled: settle(data?.row) })) onChanged?.(); }
-    catch (e) { setErr(e?.response?.data?.detail || e?.message || "It could not be handed over."); }
+    catch (e) { if (e.message !== SAVE_ERROR) setErr(e?.response?.data?.detail || e?.message || "It could not be handed over."); }
     setBusy("");
   };
   // ...the held step's own press: the one decide road, on the step's review - what it did is this card's next state, as the list says it
@@ -918,7 +934,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
-        : !past && !gone && st.live ? permission.field(busy) : null} why={stepRow ? "" : cardWhy(row)}
+        : !past && !gone && st.live ? <><DraftSaveWarning id={row.ReviewId} />{permission.field(busy)}</> : null} why={stepRow ? "" : cardWhy(row)}
       // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
       // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>

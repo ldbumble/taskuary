@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 import { workingLine } from "./agentWork.js";
+import { dollars, todaySpend } from "./todaySpend.js";
 import { Box, CircularProgress, IconButton, Menu, MenuItem, Popover, Tooltip, Typography, useMediaQuery } from "@mui/material";
 import HistoryIcon from "@mui/icons-material/History";
 import EditNoteIcon from "@mui/icons-material/EditNote";
@@ -219,9 +220,8 @@ function DayHold({ loading, children }) {
 // ── the pipe: the top of the rail ────────────────────────────────────────────────────────────
 // An assistant that has just woken up says hello like one (the owner, 2026-09-04: "it should be
 // good morning/afternoon or whatever it is and should say how can i help").
-const dollars = (n) => n > 0 && n < 0.01 ? "<$0.01" : "$" + n.toFixed(2);
-
 function TodayActivity({ onReading }) {
+  const [basis, setBasis] = useState("all");
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -252,24 +252,35 @@ function TodayActivity({ onReading }) {
     return () => { requests.drop(); clearTimeout(timer); off(); document.removeEventListener("visibilitychange", resume); };
   }, [onReading]);
   if (failed) return <div className="tq-day-pane" role="status">Activity unavailable. Retrying automatically.</div>;
-  const parts = Object.entries(data?.spend || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  const total = parts.reduce((sum, [, n]) => sum + n, 0);
-  const spend = data?.unknown && !total ? "Unknown" : dollars(total);
+  const usage = todaySpend(data || {});
+  // A running server may still be serving the API-only response after a UI update.
+  const supportsPlan = data?.plan_equivalent != null;
+  const { parts, total, missing } = supportsPlan ? usage[basis] : usage.api;
   return <section className="tq-day-pane tq-activity" aria-label="Today's activity" data-tq-activity="">
     <div className="tq-day-h">Today so far</div>
     <div className="tq-totals">
       {[["Messages in", data?.mail], ["Tasks closed", data?.closed], ["Reports run", data?.reports],
-        ["AI spend", data ? spend : null]].map(([label, value]) =>
+        [data && !supportsPlan ? usage.api.label : "AI usage estimate", data ? usage.all.display : null]].map(([label, value]) =>
         <div key={label}><span>{label}</span><b>{value ?? "…"}</b></div>)}
     </div>
+    {supportsPlan && <div className="tq-spend-options" role="group" aria-label="Break down AI usage">
+      {Object.entries(usage).map(([key, item]) =>
+        <button type="button" key={key} aria-pressed={basis === key} onClick={() => setBasis(key)}>
+          {item.label} <strong>{item.display}</strong>
+        </button>)}
+    </div>}
     {!!parts.length && <div className="tq-spend">
       <div className="tq-spend-bar" aria-hidden="true">{parts.map(([who, n]) =>
         <i key={who} data-who={who} style={{ flex: n / total }} />)}</div>
       <div className="tq-spend-key">{parts.map(([who, n]) =>
         <span key={who}><i data-who={who} />{who} <strong>{dollars(n)}</strong></span>)}</div>
     </div>}
-    {data && <small>{[data.estimated && "Includes estimates", !!data.unknown && "Some prices unavailable",
-      "Subscription fees excluded"].filter(Boolean).join(" · ")}</small>}
+    {data && <small aria-live="polite">
+      {missing > 0 && <strong>{missing} {missing === 1 ? "record excluded" : "records excluded"} for missing usage or prices. </strong>}
+      {!supportsPlan ? "Restart Taskuary to include CLI and plan usage."
+        : basis === "api" ? "Provider charges where reported, otherwise estimated at list prices."
+        : "CLI and plan usage is valued at API list prices. Subscription fees are excluded."}
+    </small>}
   </section>;
 }
 

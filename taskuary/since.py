@@ -55,17 +55,31 @@ def live(store, now=None):
     now = now or datetime.now()
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     mail, reports, closed = _counts(store, start)
-    costs, memo, unknown, estimated = {}, {}, 0, False
+    costs, equivalent, memo = {}, {}, {}
+    unknown, plan_unknown, estimated = 0, 0, False
     for r in store.brain_routes_since(start.isoformat(sep=' ')):
         if r.get('Pick') == 'demo' and r.get('TokensIn') is None: continue
         amount, billing = aiusage.cost(store, r, memo)
-        if billing == 'unknown': unknown += 1
-        if amount is None: continue
-        estimated |= billing == 'priced'
+        # Provider-reported amounts (including zero) win. Only unbilled plan rows
+        # receive an equivalent, so a metered API behind cli:card-* is counted once.
+        if billing == 'local': continue
+        if billing == 'plan':
+            amount, _ = aiusage.list_cost(r)
+            if amount is None:
+                plan_unknown += 1
+                continue
+            bucket = equivalent
+        else:
+            if amount is None:
+                unknown += 1
+                continue
+            estimated |= billing == 'priced'
+            bucket = costs
         who = aiusage.who(r.get('Job'), r.get('Caller'))
-        costs[who] = round(costs.get(who, 0) + amount, 6)
+        bucket[who] = round(bucket.get(who, 0) + amount, 6)
     return {'reading': welcome.mail_reading(), 'mail': mail, 'reports': reports, 'closed': closed,
-            'spend': costs, 'estimated': estimated, 'unknown': unknown}
+            'spend': costs, 'estimated': estimated, 'unknown': unknown,
+            'plan_equivalent': equivalent, 'plan_unknown': plan_unknown}
 
 
 def overnight(store, now: datetime = None) -> dict:

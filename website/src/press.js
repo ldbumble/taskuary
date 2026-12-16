@@ -31,7 +31,11 @@ const post = async (api, url, body, wait) => {
   catch (e) { return outcomeOf(null, e); } };
 // `wait`: how many times the one patience this press is given - an act that runs something takes longer than a reply handed to its provider
 // ...what he typed into the card is on the server before its press is (heldEdits.js): a press with no words of its own sends his
-export const press = async (api, rid, body, wait = 1) => { await savedEdit(rid); return post(api, `/api/reviews/${rid}/decide`, { final_text: null, note: null, ...body }, wait); };
+export const press = async (api, rid, body, wait = 1) => {
+  try { await savedEdit(rid, body?.final_text); }
+  catch (e) { return { kind: "error", data: null, why: e.message, thrown: e }; }
+  return post(api, `/api/reviews/${rid}/decide`, { final_text: null, note: null, ...body }, wait);
+};
 // ...and a turn's held steps, approved or dismissed together: the same decide door, the rest of the card's steps with it (`steps`) - it stops at
 // the first that fails, and `why` is that step's
 export const pressSteps = async (api, ids, verb, more = {}) => { const o = await press(api, ids[0], { verb, steps: ids, ...more }, ids.length);

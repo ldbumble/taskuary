@@ -60,12 +60,15 @@ def _body(r: dict) -> dict:
 def _row(r: dict) -> dict: return {**_body(r), 'id': r['Id'], 'at': r['At'], 'kind': r['Kind']}
 
 
-def pending(store, tid: int, upto: int = None) -> list:
-    "The events on task `tid` past its cursor (and up to `upto`) that no turn was handed yet, oldest first."
+def pending(store, tid: int, upto: int = None, withheld: set = None) -> list:
+    """The events on task `tid` past its cursor (and up to `upto`) that no turn was handed yet, oldest first. `withheld`: filled with the ids
+    passed by as held - what this read did NOT hand over."""
     at, told = _cursor(store, tid)
     rows = store._rows('SELECT * FROM event WHERE TaskId=? AND Id>? AND Id<=? ORDER BY Id', (int(tid), at, upto if upto is not None else 2 ** 62))
     held = _held(store, tid, rows)
+    if withheld is not None: withheld |= held
     return [_row(r) for r in rows if r['Id'] not in told and r['Id'] not in held]
+_PASSED = {}                    # (task, upto) -> the held ids a take passed by: its commit never moves past them, whatever Trust did since
 
 
 def _held(store, tid: int, rows) -> set:
@@ -83,7 +86,10 @@ def commit(store, tid: int, upto: int = None, ids=()) -> None:
         at, told = _cursor(store, tid)
         # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so
         # his Trust hands it to the next turn, once
-        if upto and upto > at and (held := _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
+        # ...AND ONE HELD WHEN THE TURN WAS HANDED ITS EVENTS STAYS HELD FOR THAT TURN (Codex's review, 2026-12-16): his Trust between the take
+        # and this commit made the line unheld here, and the cursor passed a message the agent never saw
+        passed = {i for i in _PASSED.pop((int(tid), upto), ()) if at < i <= (upto or 0)}
+        if upto and upto > at and (held := passed | _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
             ids, upto = {*ids, *(r['Id'] for r in rows if r['Id'] not in held)}, min(held) - 1
         at = max(at, upto or 0); told = {i for i in told | set(ids) if i > at}
         store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=MAX(Upto, excluded.Upto), Told=excluded.Told',
@@ -104,7 +110,9 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
     hands over by words of its own (the waiting room's: his lines, the mail it passes in) - passed by, never said twice."""
     upto = top(store, tid) if upto is None else upto
     skip = set(skip) | (set(IN_BRIEF) if fresh else set())
-    rows = [e for e in pending(store, tid, upto) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
+    held = set()
+    rows = [e for e in pending(store, tid, upto, held) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
+    if held: _PASSED[(int(tid), upto)] = held
     return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 

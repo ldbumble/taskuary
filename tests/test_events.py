@@ -213,6 +213,20 @@ class HeldStranger(unittest.TestCase):
         self.assertEqual(told('Now?').count('payroll file'), 1)
         self.assertFalse([e for e in events.pending(s, tid) if e.get('mid') == x])       # ...told, its event is past the cursor: never again
 
+    def test_his_trust_while_a_turn_holds_its_events_still_hands_the_held_line_to_the_next_turn(self):
+        """Codex's review, 2026-12-16: his Trust between a turn's take and its commit made the held line unheld at the commit, and the cursor
+        moved past a message no turn was ever handed. The turn's commit stops before what its take passed by; the next turn hears it once."""
+        from taskuary import origin
+        s, tid, x = self.held()
+        said, upto = events.take(s, tid)
+        self.assertNotIn('payroll file', said)
+        origin.raise_to(s, tid, 'trusted', 'owner')          # ...his Trust, while that turn works
+        events.commit(s, tid, upto)
+        self.assertEqual([e.get('mid') for e in events.pending(s, tid) if e.get('mid') == x], [x], 'passed by and never told')
+        nxt, upto2 = events.take(s, tid)
+        self.assertEqual(nxt.count('payroll file'), 1); events.commit(s, tid, upto2)
+        self.assertFalse([e for e in events.pending(s, tid) if e.get('mid') == x])
+
     def test_a_conversation_said_afresh_is_not_briefed_with_a_held_line(self):
         s, tid, x = self.held(kept=False)
         self.say(s, tid, 'Pick the pilot up again.', kept=False)

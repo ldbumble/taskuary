@@ -134,11 +134,25 @@ def of_items(items) -> list:
         name, ct = str(a.get('name') or 'file'), a.get('contentType')
         if a.get('isInline') or _skipped(name, ct): continue
         raw = a.get('contentBytes')
-        if not raw: out.append({'name': name, 'note': 'not a file here - open the original'}); continue
-        if not isinstance(raw, (str, bytes)): out.append({'name': name, 'note': 'could not be read'}); continue
+        try:
+            if not raw: out.append({'name': name, 'note': 'not a file here - open the original'}); continue
+            if isinstance(raw, (str, bytes, bytearray)):
+                encoded_size = len(raw)
+            else:
+                raw = memoryview(raw)
+                encoded_size = raw.nbytes
+        except (TypeError, ValueError):
+            out.append({'name': name, 'note': 'could not be read'})
+            continue
         size = _safe_size(a.get('size'))
-        if size > READ_BYTES or len(raw) > READ_BYTES * 4 // 3 + 4:
-            out.append({'name': name, 'note': f'{_mb(max(size, len(raw) * 3 // 4))}, over the {_mb(READ_BYTES)} read limit'}); continue
+        if size > READ_BYTES or encoded_size > READ_BYTES * 4 // 3 + 4:
+            limit = f'over the {_mb(READ_BYTES)} read limit'
+            try:
+                note = f'{_mb(max(size, encoded_size * 3 // 4))}, {limit}'
+            except OverflowError:
+                note = limit
+            out.append({'name': name, 'note': note})
+            continue
         try: data = base64.b64decode(raw)
         except Exception: out.append({'name': name, 'note': 'could not be read'}); continue
         out.append(read(name, data))

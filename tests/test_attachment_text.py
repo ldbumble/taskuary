@@ -239,3 +239,20 @@ def test_of_items_skips_malformed_entries_and_bad_sizes():
     assert got[1]['text'] == 'second line'
     assert got[2]['note'] == 'could not be read'
     assert 'USD 4,812.50' in got[3]['text']
+
+
+def test_of_items_skips_an_attachment_with_an_extreme_reported_size():
+    payload = base64.b64encode(b'hello world')
+    got = attachtext.of_items([
+        {'name': 'oversized.txt', 'size': 10**400, 'contentBytes': payload},
+        {'name': 'next.txt', 'contentBytes': payload},
+    ])
+    assert 'read limit' in got[0]['note']
+    assert got[1]['text'] == 'hello world'
+
+
+@pytest.mark.parametrize('buffer', [bytes, bytearray, memoryview])
+def test_of_items_decodes_bytes_like_payloads(buffer):
+    payload = buffer(base64.b64encode(b'hello world'))
+    got = attachtext.of_items([{'name': 'attachment.txt', 'contentBytes': payload}])
+    assert got[0]['text'] == 'hello world'

@@ -81,7 +81,7 @@ const DEMO_SETUP = { left: 0 };      // the static demo: nothing to finish, so t
 const SUPPORT_URL ="https://github.com/ldbumble/taskuary/issues/new/choose";
 
 // The bell: what is FAILING right now - a connector whose poll errors, the triage brain down, a
-// report that failed - in the last few hours (problems.STALE_HOURS) - each with the way to where it is fixed. The setup chip beside it says
+// report that failed - in the last 24 hours - each with the way to where it is fixed. The setup chip beside it says
 // what is not yet set up; this says what was working and is not. Grey and quiet when nothing is.
 // "3h ago" alone hides a day boundary: the clock time says which morning
 const fmtWhen = (s) => fmtStamp(asUtc(s), [], { weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -100,6 +100,18 @@ function Bell({ onGo, onAsk }) {
   // every page): what fails is a sync, a report's run or a send, and each is a write that is pushed - read once a burst has passed,
   // at most as often as the clock read it
   useEffect(() => { load(); return onLive(["ingest-status", "feed-changed", "task-changed"], load, { wait: 2000, max: 30000 }); }, [load]);
+  // Expire even on a quiet page. One local timeout for the next boundary, no API polling.
+  useEffect(() => {
+    const ends = [...items, ...news].map(p => p.expires).filter(Number.isFinite);
+    if (!ends.length) return;
+    const timer = setTimeout(() => {
+      const now = Date.now() / 1000;
+      const keep = rows => rows.filter(p => !p.expires || p.expires > now);
+      setItems(keep);
+      setNews(keep);
+    }, Math.max(0, Math.min(...ends) * 1000 - Date.now()));
+    return () => clearTimeout(timer);
+  }, [items, news]);
   const n = items.length;
   const put = async (p) => {
     setBusy(p.key);
@@ -113,7 +125,7 @@ function Bell({ onGo, onAsk }) {
   };
   return (
     <>
-      <Tooltip title={n ? `${plural(n, "thing")} failing — click to see` : news.length ? news[news.length - 1].title : "Nothing is failing"}>
+      <Tooltip title={n ? `${plural(n, "thing")} failing — click to see` : news.length ? news[news.length - 1].title : "No recent failures"}>
         <IconButton size="small" onClick={(e) => { setEl(e.currentTarget); load(); }} sx={{ position: "relative" }}>
           {n ? <NotificationsActiveIcon sx={{ fontSize: 18, color: "var(--tq-danger, #8a3646)" }} /> : <NotificationsNoneIcon sx={{ fontSize: 18, color: DIM }} />}
           {!n && news.length > 0 && (
@@ -132,8 +144,8 @@ function Bell({ onGo, onAsk }) {
       <Popover open={!!el} anchorEl={el} onClose={() => setEl(null)} data-tq-view="bell" data-tq-view-label="The bell - what is failing right now"
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }} transformOrigin={{ vertical: "top", horizontal: "right" }}
         slotProps={{ paper: { sx: { width: 440, p: 1.5, mt: 0.5 } } }}>
-        <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK, mb: n ? 0.25 : 0.5 }}>{n ? "Failing right now" : "Nothing is failing"}</Typography>
-        {!n && <Typography variant="caption" sx={{ color: DIM, display: "block" }}>Mail, AI and reports are all working. Anything you dismissed comes back if it fails again after working.</Typography>}
+        <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK, mb: n ? 0.25 : 0.5 }}>{n ? "Failing right now" : "No recent failures"}</Typography>
+        {!n && <Typography variant="caption" sx={{ color: DIM, display: "block" }}>Notifications disappear after 24 hours.</Typography>}
         {items.map((p) => (
           <Box key={p.key} sx={{ py: 0.85, borderTop: `1px solid ${BORDER}`, display: "flex", gap: 1.25, alignItems: "flex-start" }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>

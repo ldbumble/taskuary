@@ -49,6 +49,13 @@ export const turnSteps = (t) => {
 // with words alone. A turn still at work that has done nothing yet adds nothing
 export const paneRuns = (items) => (items || []).reduce((out, x) => {
   if (x.kind === "line") return [...out, { line: x.id, acts: [] }];
+  // A social draft is reviewed in chat. End the research pane's automatic display
+  // even when the draft arrived in the same turn. Explicit Show and page handoffs
+  // still take priority in paneFolds.
+  if (cardsIn(x).some(c => c.status === "pending" && c.post?.post?.network)) {
+    const last = out.at(-1);
+    return [...out.slice(0, -1), { line: last?.line ?? null, acts: [false] }];
+  }
   if (x.kind !== "turn") return out;
   const acts = [...((x.cards || []).some((c) => c.after === null) ? [false] : []),
     ...turnSteps(x).filter((st) => st.k === "tool").map((st) => !!describeCall(st.name, argsOf(st)).browser)];

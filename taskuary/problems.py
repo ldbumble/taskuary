@@ -20,12 +20,9 @@ timed out once reads fine ten minutes later, so a connector's failure shows only
 and one that healed inside that never rang, so it says no "working again" either. What no retry heals shows at
 once: Microsoft signing the owner out, the bridge given up on, a report run that failed or did not go out.
 
-It then stays up for as long as it is true - no clock takes it down. A four-hour cut (2026-10-01) let a report that
-failed at 6 am say nothing by 10, and a connector whose poller stopped go quiet while still broken. A failure with
-no time at all is from before the stamp existed: old by definition, never shown.
-
-AND IT ANNOUNCES ITS OWN END (`news`), until the owner says Got it (2026-10-26: "once it recovers it still shows
-issue and recovery until dismissed"): what failed, from when to when - a quiet line beside the bell, never a red
+The bell shows each failure for 24 hours from the start of its episode. Retries do not reset
+the clock. Diagnostics still see unresolved failures. Recovery starts its own 24-hour window
+as a quiet line beside the bell, never a red
 one, because the worst part of an outage is not knowing whether it is over. Microsoft signing the owner out and
 the triage brain going down say theirs in the assistant's own voice: "Back on. 14 came in, 2 need you."
 """
@@ -35,7 +32,8 @@ from datetime import datetime, timedelta
 
 GRACE_MINUTES = 10                    # a connector failing for less than this is a retry still at work, not news
 NEWS_HOURS = 6                        # a second hand-over of held mail inside this joins the first (held)
-NEWS_KEEP = 20                        # news stays until Got it; past this many, the oldest goes
+NEWS_KEEP = 20
+BELL_SECONDS = 24 * 60 * 60
 
 DISMISSED = 'problems_dismissed'      # {key: signature of the failure the owner read}
 NEWS = 'problems:news'                # {key: what ended, and when} - the text is worked out when it is read
@@ -159,12 +157,20 @@ def _said(store, key, e) -> dict | None:
     return None
 
 
+def _expires(stamp):
+    start = _when(stamp)
+    return int(start.timestamp() + BELL_SECONDS) if start else 0
+
+
 def news(store) -> list:
-    """What ended on its own, said quietly: the bell's calm half. It stays until Got it."""
+    """What ended on its own, said quietly: the bell's calm half. Shown for a day or until dismissed."""
+    now = datetime.now().timestamp()
     out = []
     for k, e in sorted(_load(store.get_setting(NEWS)).items(), key=lambda kv: str(kv[1].get('at') or '')):
+        expires = _expires(e.get('at'))
+        if expires <= now: continue
         said = _said(store, k, e)
-        if said: out.append({'key': k, 'kind': 'news', 'since': e.get('at'), 'connector': None, **said})
+        if said: out.append({'key': k, 'kind': 'news', 'expires': expires, 'since': e.get('at'), 'connector': None, **said})
     return out
 
 
@@ -414,7 +420,8 @@ def collect(store, all_of_them: bool = False) -> list:
         seen.add(p['key']); uniq.append(p)
     ring, uniq = _episodes(store, uniq)
     if all_of_them: return uniq          # the troubleshooter and the facts see a retry still at work too
-    uniq = ring
+    now = datetime.now().timestamp()
+    uniq = [{**p, 'expires': end} for p in ring if (end := _expires(p['from'])) > now]
     # ...minus the ones the owner has read, and only while they are the SAME failure
     put_down = _dismissed(store)
     # ...and the bell he reads says each in his words (say.plain) - the troubleshooter and the facts above keep the raw text

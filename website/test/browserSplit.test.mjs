@@ -309,6 +309,14 @@ test("the pane opens on a page act, never folds mid-turn, folds after his line o
   assert.equal(folds([l1, turn("t1", [cmd("a"), page("b")], "working")]), false, "its first page act opens it");
   assert.equal(folds([l1, turn("t1", [cmd("a"), page("b"), cmd("c"), file("d")], "working")]), false, "never folded mid-turn by what follows");
   const t1 = turn("t1", [page("a"), cmd("b")]);
+  const draft = { kind: "card", status: "pending", post: { post: { network: "LinkedIn" } } };
+  const research = turn("research", [page("research-page", "https://www.reddit.com/"), cmd("draft")], "working", [draft]);
+  assert.equal(folds([l1, research]), true, "reviewing a social draft folds the research page in the same turn");
+  assert.equal(folds([l1, t1, draft]), true, "a standalone post review also folds the page");
+  assert.equal(folds([l1, research], { kept: "shown" }), false, "explicit Show wins");
+  assert.equal(folds([l1, research], { waits: true }), false, "a required browser action stays visible");
+  assert.equal(folds([l1, research, l2, turn("next", [page("new")])]), false, "later browsing can reopen");
+  assert.equal(folds([l1, t1, { ...draft, status: "superseded" }]), false, "an old draft does not interrupt current work");
   assert.equal(folds([l1, t1]), false, "the turn ends: it stays - nothing folds it on its own");
   assert.equal(folds([l1, t1, l2]), false, "his next line: still open until the new turn's first act");
   assert.equal(folds([l1, t1, l2, turn("t2", [], "starting")]), false, "a turn starting with nothing done: unchanged");

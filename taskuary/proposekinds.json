@@ -25,6 +25,7 @@
    "guide": "`how` push, pr, land, rebase, discard, comment, or merge / close the PR, issue or item this task opened or came from (`text`). `cwd`, `repo`: its checkout and its origin by default; `deploy`: the branch it deploys."
   },
   "system": {
+   "internal": true,
    "said": "a write on his systems",
    "step": "Asked for your yes",
    "guide": "`type`, `connector_id`, its fields (list_systems)."

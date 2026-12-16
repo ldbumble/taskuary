@@ -20,9 +20,13 @@ from loguru import logger
 from .proposals import NETWORKS
 # propose's `kind`: what his press does (_review), said in ONE registry, proposekinds.json, that the page's step line reads too: kind ->
 # (what his press does, the fields the guide tells of it). The tool's description and the guide are written from it (said_kinds, kinds_guide)
-KINDS = {k: (v['said'], v.get('guide', '')) for k, v in json.loads((Path(__file__).parent / 'proposekinds.json').read_text(encoding='utf-8'))['kinds'].items()}
-def said_kinds() -> str: return ', '.join(w for w, _ in KINDS.values())
-def kinds_guide() -> str: return "THE REST OF `propose`'S KINDS:\n" + ''.join(f'- {k}: {g}\n' for k, (_, g) in KINDS.items() if g)
+_PK = json.loads((Path(__file__).parent / 'proposekinds.json').read_text(encoding='utf-8'))['kinds']
+KINDS = {k: (v['said'], v.get('guide', '')) for k, v in _PK.items()}
+# ...AND WHAT THE AGENT IS OFFERED leaves out the internal ones (`system`: a connector's own write tool raises that card - the walk, 2026-12-16:
+# an agent called propose kind=system and was refused); KINDS still accepts them, for the internal road (Codex's review)
+OFFERED = [k for k, v in _PK.items() if not v.get('internal')]
+def said_kinds() -> str: return ', '.join(KINDS[k][0] for k in OFFERED)
+def kinds_guide() -> str: return "THE REST OF `propose`'S KINDS:\n" + ''.join(f'- {k}: {KINDS[k][1]}\n' for k in OFFERED if KINDS[k][1])
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
 BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
@@ -318,7 +322,7 @@ TOOLS = {
                            f"press. `kind` is what his press does: {said_kinds()}. Each call is a new card unless it `replaces` an unsent one. "
                            "A routine with `every_minutes` repeats its `text` (monitoring) from his press on.",
                 {'type': 'object', 'properties': {
-                    'kind': {'type': 'string', 'enum': list(KINDS)},
+                    'kind': {'type': 'string', 'enum': OFFERED},
                     'text': {'type': 'string', 'description': 'the whole message, exactly as it goes (an email goes as plain text)'},
                     'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
@@ -2048,7 +2052,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     # no card drew, and he saw it only after his press): a saved session's `why_to` is read as that note
     if str(a.get('why_to') or '').strip(): a = {**{x: v for x, v in a.items() if x != 'why_to'}, 'why': ' - '.join(x for x in (str(a.get('why') or '').strip(), str(a['why_to']).strip()) if x)}
     if k == 'act': a, k = old_act(a); fit('propose', {**a, 'kind': k})       # ...its kind's needed fields, as a call by its kind has them checked
-    if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(KINDS)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
+    if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(OFFERED)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
     # ...THE MAIL A REPLY ANSWERS JOINS ITS TASK, AND THE REPLY GOES ON ITS THREAD (the HIPAA walk, 2026-12-06: on his own ask "tell Gail yes"
     # the reply to Gail's mail went as a fresh email "Re: ..." with no thread, and her mail stood "to go" on the rail): a mail no task holds,
     # that this task may read, is placed on it as the owner's other items are (server._bring) - then it is the reply road's like any other
@@ -2230,7 +2234,7 @@ def _takes(k):
     own, need = TOOLS['propose'][2]['properties'], BY_KIND['propose'].get(k, ())
     more = [x for x in USES.get(k, ()) if x not in own and x not in need] if k != 'routine' else []
     return ' '.join(filter(None, [k, ', '.join(need), f"({', '.join(more)})" if more else '']))
-TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join(_takes(k) for k in KINDS if k in BY_KIND['propose'] or k in USES)
+TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join(_takes(k) for k in OFFERED if k in BY_KIND['propose'] or k in USES)
 
 
 

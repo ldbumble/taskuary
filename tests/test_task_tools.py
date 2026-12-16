@@ -283,3 +283,19 @@ class DocsPageTests(unittest.TestCase):
         from pathlib import Path
         page = (Path(toolcatalog.__file__).resolve().parent.parent / toolcatalog.DOCS_PAGE).read_text(encoding='utf-8')
         self.assertEqual(page.replace('\r\n', '\n'), toolcatalog.docs_markdown(), 'run: python -m taskuary.toolcatalog')
+
+
+def test_propose_offers_no_internal_kind_and_still_raises_its_card():
+    """The walk, 2026-12-16: an agent called propose kind=system - a kind the connector's own write tool raises - and was refused. The kinds
+    offered (schema, description, the refusal's list) leave the internal one out; the internal road still raises its card."""
+    from taskuary import agenttools
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    schema = agenttools.TOOLS['propose'][2]['properties']['kind']
+    assert 'system' not in schema['enum'] and 'system' not in agenttools.said_kinds().split(', ') and '- system:' not in agenttools.kinds_guide()
+    s = MemoryStore(); tid = Factory(s).task(title='Lock the budget', kind='general')
+    try: agenttools._review(s, tid, {'kind': 'nope'}, {})
+    except ValueError as e: assert 'system' not in str(e).split('is not one of')[1].split('.')[0]
+    got = []
+    agenttools._review(s, tid, {'kind': 'system', 'type': 'mssql', 'connector_id': 1, 'sql': 'UPDATE b SET locked=1 WHERE id=3'}, {'propose': lambda tid, p: got.append(p) or {'ok': True}})
+    assert got, 'the internal road no longer raises its card'

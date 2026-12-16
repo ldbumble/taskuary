@@ -1,0 +1,93 @@
+{
+  "model": "gemini-decision-2",
+  "scores": {
+    "email": {
+      "action": 0.1075,
+      "person": 0.9666,
+      "system": 0.2864,
+      "object": 0.1007,
+      "task": 0.1614,
+      "file": 0.1628,
+      "note": 0.1404,
+      "skill": 0.1125,
+      "routine": 0.098
+    },
+    "chat": {
+      "action": 0.1137,
+      "person": 0.9729,
+      "system": 0.6646,
+      "object": 0.0255,
+      "task": 0.0809,
+      "file": 0.1293,
+      "note": 0.0992,
+      "skill": 0.077,
+      "routine": 0.0621
+    },
+    "meeting": {
+      "action": 0.1069,
+      "person": 0.9252,
+      "system": 0.3233,
+      "object": 0.033,
+      "task": 0.1462,
+      "file": 0.0728,
+      "note": 0.11,
+      "skill": 0.0703,
+      "routine": 0.1486
+    },
+    "post": {
+      "action": 0.2528,
+      "person": 0.113,
+      "system": 0.8139,
+      "object": 0.0492,
+      "task": 0.0938,
+      "file": 0.306,
+      "note": 0.7813,
+      "skill": 0.0968,
+      "routine": 0.1297
+    },
+    "read": {
+      "action": 0.1652,
+      "person": 0.0463,
+      "system": 0.423,
+      "object": 0.8544,
+      "task": 0.0981,
+      "file": 0.0925,
+      "note": 0.1615,
+      "skill": 0.2692,
+      "routine": 0.1069
+    },
+    "report": {
+      "action": 0.1859,
+      "person": 0.0953,
+      "system": 0.627,
+      "object": 0.4772,
+      "task": 0.2034,
+      "file": 0.5074,
+      "note": 0.1644,
+      "skill": 0.1799,
+      "routine": 0.1677
+    },
+    "dashboard": {
+      "action": 0.2595,
+      "person": 0.0682,
+      "system": 0.7792,
+      "object": 0.4406,
+      "task": 0.1372,
+      "file": 0.8342,
+      "note": 0.0814,
+      "skill": 0.1324,
+      "routine": 0.118
+    },
+    "routine": {
+      "action": 0.1364,
+      "person": 0.193,
+      "system": 0.2785,
+      "object": 0.0618,
+      "task": 0.4786,
+      "file": 0.1004,
+      "note": 0.1063,
+      "skill": 0.5779,
+      "routine": 0.4414
+    }
+  }
+}

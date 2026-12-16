@@ -575,3 +575,26 @@ def test_a_picked_skill_or_routine_reaches_the_agent_as_that_item(lib):
                     f'[Weekly payroll check routine] his routine: Weekly payroll check (#{rid}, routine) - runs {said[1].split(" - runs ")[1]}']
     from taskuary import workflows
     assert said[1].split('his routine: ')[1] in workflows.lookup(w, ''), 'the line the routines tool lists, by which the agent runs it'
+
+
+def test_hipaa_decision_scores_order_local_matches_without_a_provider(ema):
+    cid = ema.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1}, 't')
+    assert suggest.LOCAL in suggest.knob_notes(ema)[suggest.BY]['Options']
+    ema.set_setting(suggest.BY, suggest.LOCAL, 't')
+    assert set(suggest.SCORES['email']) == set(suggest.KINDS)
+    assert all(set(row) == set(suggest.KINDS) and all(0 <= x <= 1 for x in row.values()) for row in suggest.SCORES.values())
+    args = dict(picked=[{'kind': 'action', 'id': 'meeting', 'label': 'Schedule a meeting'}], skip=[[0, 18]])
+    with mock.patch.object(suggest, 'state', side_effect=AssertionError('no private context')), \
+         mock.patch.object(suggest._JEV, 'submit', side_effect=AssertionError('no hosted ranking')), \
+         mock.patch('requests.sessions.Session.request', side_effect=AssertionError('no remote request')):
+        text = 'Schedule a meeting ema'
+        before = suggest.chips(ema, text, **args)
+        after = suggest.chips(ema, text, rank=True, **args)
+        assert picks(before)[:2] == [('action', 'Email'), ('person', 'Emaline Ward')]
+        assert picks(after)[:2] == list(reversed(picks(before)[:2]))
+        assert after['ranker'] == suggest.LOCAL
+        assert picks(suggest.chips(ema, text, rank=True)) == picks(after)
+        assert picks(suggest.chips(ema, 'Schedule a meeting @ema', rank=True, **args)) == [('person', 'Emaline Ward')]
+        assert suggest.chips(ema, 'ema', rank=True)['ranker'] == 'plain'
+        ema.save_connector({'ConnectorId': cid, 'Active': 0}, 't')
+        assert not suggest.chips(ema, text, rank=True, **args)['chips']

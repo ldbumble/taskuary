@@ -60,15 +60,27 @@ def _body(r: dict) -> dict:
 def _row(r: dict) -> dict: return {**_body(r), 'id': r['Id'], 'at': r['At'], 'kind': r['Kind']}
 
 
-def pending(store, tid: int, upto: int = None, withheld: set = None) -> list:
-    """The events on task `tid` past its cursor (and up to `upto`) that no turn was handed yet, oldest first. `withheld`: filled with the ids
-    passed by as held - what this read did NOT hand over."""
+def pending(store, tid: int, upto: int = None) -> list:
+    "The events on task `tid` past its cursor (and up to `upto`) that no turn was handed yet, oldest first."
     at, told = _cursor(store, tid)
     rows = store._rows('SELECT * FROM event WHERE TaskId=? AND Id>? AND Id<=? ORDER BY Id', (int(tid), at, upto if upto is not None else 2 ** 62))
     held = _held(store, tid, rows)
-    if withheld is not None: withheld |= held
     return [_row(r) for r in rows if r['Id'] not in told and r['Id'] not in held]
-_PASSED = {}                    # (task, upto) -> the held ids a take passed by: its commit never moves past them, whatever Trust did since
+
+
+def trusted(store, tid: int, mids) -> None:
+    """HIS TRUST HANDS A HELD MESSAGE ON AS A NEW EVENT (Codex's review, 2026-12-16): a turn handed its events before his press, committed after it,
+    moved the cursor past a message it never saw. The held event is kept as told and the message put on again at the ledger's end - every turn,
+    in flight or next, hears it once."""
+    if not (mids := set(mids or ())): return
+    with store.lock:
+        at, told = _cursor(store, tid)
+        olds = [r for r in store._rows("SELECT Id, Key, Body FROM event WHERE TaskId=? AND Kind='message' AND Id>?", (int(tid), at))
+                if r['Id'] not in told and _body(r).get('mid') in mids]
+        for r in olds: add(store, tid, 'message', f"{r['Key']}:trusted", **_body(r))
+        store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Told=excluded.Told',
+                         (int(tid), at, json.dumps(sorted(told | {r['Id'] for r in olds}))))
+        store.cx.commit()
 
 
 def _held(store, tid: int, rows) -> set:
@@ -86,10 +98,7 @@ def commit(store, tid: int, upto: int = None, ids=()) -> None:
         at, told = _cursor(store, tid)
         # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so
         # his Trust hands it to the next turn, once
-        # ...AND ONE HELD WHEN THE TURN WAS HANDED ITS EVENTS STAYS HELD FOR THAT TURN (Codex's review, 2026-12-16): his Trust between the take
-        # and this commit made the line unheld here, and the cursor passed a message the agent never saw
-        passed = {i for i in _PASSED.pop((int(tid), upto), ()) if at < i <= (upto or 0)}
-        if upto and upto > at and (held := passed | _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
+        if upto and upto > at and (held := _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
             ids, upto = {*ids, *(r['Id'] for r in rows if r['Id'] not in held)}, min(held) - 1
         at = max(at, upto or 0); told = {i for i in told | set(ids) if i > at}
         store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=MAX(Upto, excluded.Upto), Told=excluded.Told',
@@ -110,9 +119,7 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
     hands over by words of its own (the waiting room's: his lines, the mail it passes in) - passed by, never said twice."""
     upto = top(store, tid) if upto is None else upto
     skip = set(skip) | (set(IN_BRIEF) if fresh else set())
-    held = set()
-    rows = [e for e in pending(store, tid, upto, held) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
-    if held: _PASSED[(int(tid), upto)] = held
+    rows = [e for e in pending(store, tid, upto) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
     return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 
@@ -164,7 +171,11 @@ def _card(e) -> str:
     """One card's new state: ITS CARD'S OWN SENTENCE (card.view's words - the one the desk, the phone and the Assistant say; the owner,
     2026-12-02: "Yes, one wording"), then what only its agent needs beside it - whose decision it was (locked rule 2: his no is told as his
     own), what set it aside, the words that went or that wait, whom it went to, his answers."""
+    from .kinds import OWNER_ACTORS
     s, by, note, st = e.get('status'), e.get('by') or '', _flat(e.get('note')), e.get('state') or ''
+    # ...WHOSE PRESS IT WAS, read off the decision the event already holds - never a field of its own, so a card unchanged since an upgrade
+    # writes no new event (Codex's review, 2026-12-16)
+    his = by in OWNER_ACTORS and (e.get('mark') == 'approved' or st == 'pending' and bool(e.get('error')))
     head = f"Card rv{e.get('rid')}" + (f" ({e['what']})" if e.get('what') else '')
     said = str(e.get('said') or s or 'changed')
     if e.get('back'): said += ' (up for his press again)'
@@ -176,10 +187,10 @@ def _card(e) -> str:
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('file'): said += f" Its file: {e['file']} (this task's files)"
-    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
+    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on' if his else 'was to go'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
     # ...AND WHOSE PRESS IT WAS, FROM HIS DECISION ON THE ROW (the walk, 2026-12-16: told only "Sent the reply", the agent wrote him "Taskuary sent
     # the reply"): his press, said apart from whether it went
-    if e.get('his'): said += ' - by his press'
+    if his: said += ' - by his press'
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
@@ -312,7 +323,6 @@ def _state(store, r: dict) -> dict | None:
     # Marcus", and its agent told him "whichever you chose on the card"): the words his press sent - or that he pressed Send on and that did
     # not go - on every card with words, changed by him or not; a version he picked, by its label
     pressed = v['mark'] == 'approved' or v['state'] == 'pending' and v['error']
-    from .kinds import OWNER_ACTORS
     final = went(r) if pressed else ''
     answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
     # ...one his own line set aside says no why: his line is told as its own, once (locked rule 4), never again inside the card's
@@ -324,7 +334,7 @@ def _state(store, r: dict) -> dict | None:
     try: d = json.loads(r.get('DraftText') or '{}') if r.get('Kind') == 'action' else {}
     except (TypeError, ValueError): d = {}
     f = d.get('image') if isinstance(d, dict) else None
-    return dict(**({'file': f} if isinstance(f, str) and f else {}), **_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], his=bool(pressed and r.get('DecidedBy') in OWNER_ACTORS), said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
+    return dict(**({'file': f} if isinstance(f, str) and f else {}), **_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v),
                 # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)

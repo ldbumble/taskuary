@@ -133,7 +133,7 @@ TOOLS = {
                             "what comes back. Read-only. `queries`: several searches at once - they run together, one answer for all.",
                    _S({'query': _STR, 'queries': {'type': 'array', 'items': _STR}}, ()), ('GET', '/api/search')),
     'run_system': ('reach', "Read one of the owner's systems (list_systems): {type, connector_id, ...its fields}; its rows come back. A "
-                           "write - a send, post, save, pay or order - is not run here: it is raised as the card propose kind system raises.",
+                           "write - a send, post, save, pay or order - is not run here: it is raised as a card for his press.",
                    {'type': 'object', 'properties': {'type': _STR, 'connector_id': _INT}, 'required': ['type'],
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read

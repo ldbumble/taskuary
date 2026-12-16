@@ -147,7 +147,7 @@ def restore(out):
         if (home / n).exists(): rm(home / n)
         if (base / n).is_dir(): shutil.copytree(base / n, home / n)
     for f in ('capture.jsonl', 'instance.json'): (home / f).unlink(missing_ok=True)
-    rm(Path(out, 'agent')) if Path(out, 'agent').exists() else None; shutil.copytree(base / 'agent', Path(out, 'agent')); walk_signin(Path(out, 'agent')); clone(out)
+    rm(Path(out, 'agent')) if Path(out, 'agent').exists() else None; shutil.copytree(base / 'agent', Path(out, 'agent'), ignore=lambda d, ns: [n for n in ns if n in SIGNIN_NAMES]); walk_signin(Path(out, 'agent')); clone(out)
 
 
 # ── pick ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -196,7 +196,8 @@ def road_pick(out, road) -> tuple:
 def road(out, name, ids, rounds=3, budget=3.0):
     out, rd = Path(out), Path(out, name)
     # ...only the Claude road runs on a Claude sign-in: his AI card's road needs none, and Codex says itself when it has none
-    if name == 'cli' and (h := signin_left(out / 'base' / 'agent')) < 2.5: raise SystemExit(f"the agents' Claude sign-in has {h} h left - walk once it has refreshed in his own app")
+    # ...read off the walk's own sign-in, the one restore puts in the copy: the base holds none (Codex's review, 2026-12-16)
+    if name == 'cli' and (h := signin_left(WALK_SIGNIN)) < 2.5: raise SystemExit(f"the walk's own Claude sign-in ({WALK_SIGNIN}) has {h} h left - sign it in again")
     restore(out); rm(rd) if rd.exists() else None; rd.mkdir(parents=True)
     pick_, model = road_pick(out, name)
     cx = db(out, ro=False)

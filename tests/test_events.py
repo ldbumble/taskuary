@@ -227,6 +227,21 @@ class HeldStranger(unittest.TestCase):
         self.assertEqual(nxt.count('payroll file'), 1); events.commit(s, tid, upto2)
         self.assertFalse([e for e in events.pending(s, tid) if e.get('mid') == x])
 
+    def test_his_trust_during_a_take_retried_at_the_same_end_or_read_twice_hands_the_line_once(self):
+        """Codex's review, 2026-12-16: a take interrupted at its end, his Trust, the take retried at that same end and committed - the line came
+        back again on the next take. And two reads of one end. Each way the line is heard once, by one take."""
+        from taskuary import origin
+        s, tid, x = self.held()
+        _, upto = events.take(s, tid)                        # ...interrupted: never committed
+        origin.raise_to(s, tid, 'trusted', 'owner')
+        again, _ = events.take(s, tid, upto=upto); peek, _ = events.take(s, tid, upto=upto)
+        self.assertNotIn('payroll file', again + peek)
+        events.commit(s, tid, upto)
+        heard = []
+        for _ in range(2):
+            said, u = events.take(s, tid); heard.append(said.count('payroll file')); events.commit(s, tid, u)
+        self.assertEqual(heard, [1, 0])
+
     def test_a_conversation_said_afresh_is_not_briefed_with_a_held_line(self):
         s, tid, x = self.held(kept=False)
         self.say(s, tid, 'Pick the pilot up again.', kept=False)
@@ -332,3 +347,29 @@ def test_a_card_he_pressed_is_told_as_his_press_and_one_the_agent_settled_never_
         return [l for l in events.render(events.pending(s, tid), fresh=True).splitlines() if f'rv{rid}' in l]
     assert any('by his press' in l for l in told('owner')), 'his press was not told as his'
     assert not any('by his press' in l for l in told('agent')), "the agent's own settling was told as his press"
+
+
+def test_an_unchanged_card_read_again_writes_no_event_and_stays_heard():
+    """Codex's review, 2026-12-16: a field kept on the card's event wrote one more event for an unchanged approved card after an upgrade, and
+    card_heard went false. Whose press it was is read at render; an unchanged card read again writes nothing and stays heard."""
+    s = store(); tid = task(s)
+    post = {'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'}
+    rids = []
+    for by in ('owner', 'agent', None):
+        rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
+        if by: s.decide_review(rid, 'approved', json.dumps({**post, 'result': {'headline': 'posted'}}), by)
+        rids.append(rid)
+    _, u = events.take(s, tid); events.commit(s, tid, u)
+    n = lambda: s._one("SELECT COUNT(*) AS n FROM event WHERE TaskId=? AND Kind='card'", (tid,))['n']
+    before = n()
+    for _ in range(2):
+        for rid in rids: events.card(s, s.get_review(rid))
+    assert n() == before and all(events.card_heard(s, tid, rid) for rid in rids)
+
+
+def test_a_failed_send_says_he_pressed_it_only_when_he_did():
+    "Codex's review, 2026-12-16: a failed send's words read 'What he pressed Send on' for an agent's or an unknown actor's decision."
+    base = {'kind': 'card', 'rid': 1, 'status': 'pending', 'state': 'pending', 'error': True, 'final': 'See you at nine.'}
+    said = lambda **k: events._card({**base, **k})
+    assert 'he pressed Send on' in said(by='owner') and 'by his press' in said(by='owner')
+    for by in ('agent', '', 'router'): assert 'he pressed Send on' not in said(by=by) and 'by his press' not in said(by=by) and 'was to go' in said(by=by)

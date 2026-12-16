@@ -430,3 +430,15 @@ def test_a_walk_copy_never_holds_his_agents_sign_in(tmp_path, monkeypatch):
     assert not [p for p in (out / 'base').rglob('*') if p.name in real_walk.SIGNIN_NAMES], 'the base kept a sign-in'
     real_walk.restore(out)
     assert all((out / 'agent' / d / f).read_text() == 'WALK' for d, f in real_walk.SIGNIN_FILES), 'the restored copy is not signed in as the walk'
+
+
+def test_a_walk_road_reads_the_walks_own_sign_in_never_the_base(tmp_path, monkeypatch):
+    "Codex's review, 2026-12-16: the base holds no sign-in now, so the Claude road's check read none and refused - it reads the walk's own."
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools')); import real_walk, time, json as j
+    walk = tmp_path / 'walk-signin'; (walk / 'claude').mkdir(parents=True)
+    monkeypatch.setattr(real_walk, 'WALK_SIGNIN', walk); monkeypatch.setattr(real_walk, 'restore', lambda out: (_ for _ in ()).throw(KeyboardInterrupt))
+    def signed(h): (walk / 'claude' / '.credentials.json').write_text(j.dumps({'claudeAiOauth': {'expiresAt': (time.time() + h * 3600) * 1000}}))
+    signed(10)
+    with pytest.raises(KeyboardInterrupt): real_walk.road(tmp_path / 'out', 'cli', [1])      # ...past the check, on to restore
+    signed(1)
+    with pytest.raises(SystemExit, match="walk's own"): real_walk.road(tmp_path / 'out', 'cli', [1])

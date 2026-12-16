@@ -550,14 +550,20 @@ def knob_notes(store) -> dict:
     """What Settings draws for the one row on this install now: {BY: {Options, OptionLabels, Note?, Link?}} - Off and each decision-model
     card switched on with a key, by its name; with none, the row says so and links to Connections; under HIPAA AI, the local ranking option."""
     from . import decide
-    have = decide.cards(store, keyed=True)
-    out = {'Options': [OFF, *[f"connector:{c['ConnectorId']}" for c in have]],
-           'OptionLabels': {OFF: 'Off', **{f"connector:{c['ConnectorId']}": decide.label(c) for c in have}}}
+    labels = {OFF: 'Off'}
+    out = {'OptionLabels': labels}
     if hipaa(store):
-        out['Options'].insert(1, LOCAL)
-        out['OptionLabels'][LOCAL] = 'HIPAA AI ? Gemini Decision 2 (local)'
-        out['Note'] = 'HIPAA AI uses generic scores from Gemini Decision 2 on this device. Other ranking services are blocked.'
-    elif not have: out |= {'Note': NO_CARD, 'Link': 'connections'}
+        labels[LOCAL] = 'HIPAA AI (Gemini Decision 2, local)'
+        out['Note'] = 'HIPAA AI can rank suggestions on this device. No text is sent to Gemini.'
+        # An existing external selection keeps its local-only fallback while HIPAA AI is on.
+        # Never offer another external service or change the stored choice.
+        if (current := card(store)) and current['Type'] != LOCAL:
+            labels[f"connector:{current['ConnectorId']}"] = 'Local matching only'
+    else:
+        labels.update({f"connector:{c['ConnectorId']}": decide.label(c) for c in decide.cards(store, keyed=True)})
+        if len(labels) == 1: out |= {'Note': NO_CARD, 'Link': 'connections'}
+    out['Options'] = list(labels)
+    if store.get_setting(BY) not in labels: out['Value'] = OFF
     return {BY: out}
 
 

@@ -13149,6 +13149,8 @@ def settings():
     # ...and what holds for a knob on this install now (suggest.knob_notes: the decision-model cards Suggestions by offers, or none)
     from . import suggest
     notes = suggest.knob_notes(store)
+    if notes[suggest.BY]['Options'] == [suggest.OFF]:
+        rows = [r for r in rows if r['Name'] != suggest.BY]
     return {'data': [{**r, 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}
 
 @app.patch('/api/settings')

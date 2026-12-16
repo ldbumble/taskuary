@@ -598,3 +598,22 @@ def test_hipaa_decision_scores_order_local_matches_without_a_provider(ema):
         assert suggest.chips(ema, 'ema', rank=True)['ranker'] == 'plain'
         ema.save_connector({'ConnectorId': cid, 'Active': 0}, 't')
         assert not suggest.chips(ema, text, rank=True, **args)['chips']
+
+
+def test_settings_show_only_available_suggestion_modes(w):
+    from taskuary import server
+    def row():
+        with mock.patch.object(server, 'store', w):
+            return next((r for r in server.settings()['data'] if r['Name'] == suggest.BY), None)
+    saved = w.get_setting(suggest.BY)
+    assert row()['Options'] == ['off', saved]
+    hip = w.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1}, 't')
+    assert row()['OptionLabels'][saved] == 'Local matching only'
+    assert w.get_setting(suggest.BY) == saved
+    w.set_setting(suggest.BY, 'off', 't')
+    assert row()['Options'] == ['off', suggest.LOCAL]
+    w.set_setting(suggest.BY, suggest.LOCAL, 't')
+    w.save_connector({'ConnectorId': hip, 'Active': 0}, 't')
+    assert row()['Value'] == 'off' and w.get_setting(suggest.BY) == suggest.LOCAL
+    w.save_connector({'ConnectorId': int(saved.split(':')[1]), 'Active': 0}, 't')
+    assert row() is None

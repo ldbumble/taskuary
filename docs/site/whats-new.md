@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.19 - 2026-12-16
+
+- A command run on another computer waits for his press, the computer and the command shown
+- Today's spend separates plan value from billed API; a checklist line takes a paragraph's length; a draft is saved before its press
+- An agent's connector runs on Node itself, inside the wall, never on a "node" it must find; Update says one line
+
 ## 0.5.0.18 - 2026-12-16
 
 - Use the gateway voice alias and enable local suggestions on HIPAA AI setup

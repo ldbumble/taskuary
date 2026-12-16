@@ -319,3 +319,16 @@ def test_resumed_mail_marks_a_cut_and_keeps_the_amendment_at_the_end():
     text = events.take(s, tid)[0]
     assert 'Initial quote.' in text and 'Correction: two sites only.' in text
     assert 'excerpt' in text.lower()
+
+
+def test_a_card_he_pressed_is_told_as_his_press_and_one_the_agent_settled_never_is():
+    """The walk, 2026-12-16: told only "Sent the reply", the agent wrote him "Taskuary sent the reply". A card he pressed - gone out or failed -
+    is told as his press; one nobody of his decided is not."""
+    s = store(); tid = task(s)
+    post = {'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'}
+    def told(by):
+        rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
+        s.decide_review(rid, 'approved', json.dumps({**post, 'result': {'headline': 'posted'}}), by)
+        return [l for l in events.render(events.pending(s, tid), fresh=True).splitlines() if f'rv{rid}' in l]
+    assert any('by his press' in l for l in told('owner')), 'his press was not told as his'
+    assert not any('by his press' in l for l in told('agent')), "the agent's own settling was told as his press"

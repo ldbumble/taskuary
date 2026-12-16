@@ -177,6 +177,9 @@ def _card(e) -> str:
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('file'): said += f" Its file: {e['file']} (this task's files)"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
+    # ...AND WHOSE PRESS IT WAS, FROM HIS DECISION ON THE ROW (the walk, 2026-12-16: told only "Sent the reply", the agent wrote him "Taskuary sent
+    # the reply"): his press, said apart from whether it went
+    if e.get('his'): said += ' - by his press'
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
@@ -309,6 +312,7 @@ def _state(store, r: dict) -> dict | None:
     # Marcus", and its agent told him "whichever you chose on the card"): the words his press sent - or that he pressed Send on and that did
     # not go - on every card with words, changed by him or not; a version he picked, by its label
     pressed = v['mark'] == 'approved' or v['state'] == 'pending' and v['error']
+    from .kinds import OWNER_ACTORS
     final = went(r) if pressed else ''
     answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
     # ...one his own line set aside says no why: his line is told as its own, once (locked rule 4), never again inside the card's
@@ -320,7 +324,7 @@ def _state(store, r: dict) -> dict | None:
     try: d = json.loads(r.get('DraftText') or '{}') if r.get('Kind') == 'action' else {}
     except (TypeError, ValueError): d = {}
     f = d.get('image') if isinstance(d, dict) else None
-    return dict(**({'file': f} if isinstance(f, str) and f else {}), **_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
+    return dict(**({'file': f} if isinstance(f, str) and f else {}), **_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], his=bool(pressed and r.get('DecidedBy') in OWNER_ACTORS), said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v),
                 # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)

@@ -411,6 +411,10 @@ def models_by_job(store, cfg: dict, cid: int, only_blank: bool = False) -> dict:
     for slot in JOBS:
         if free(slot): aidefaults.apply(store, cfg, slot, f'connector:{cid}', actor='migration' if only_blank else 'owner')
     typ, conf = _boxes(store, cid)
+    if typ == 'hipaa_ai':
+        from . import suggest
+        if store.get_setting(suggest.BY) == suggest.OFF and store.setting_writer(suggest.BY) in ('', 'migration'):
+            store.set_setting(suggest.BY, suggest.LOCAL, 'migration')
     agent = str(conf.get(TIER_BOX.get(typ, 'model')) or '').strip()
     return {'fast': str(conf.get('light_model') or '').strip() or agent, 'agent': agent}
 

@@ -502,6 +502,17 @@ class HipaaGatewayHears(unittest.TestCase):
                 ('gemini-3.8-flash', 'claude-sonnet-5-5', 'gemini-4-hydrogen', 'gemini-4-neon', 'hipaa-ai')]
         return R(200, {'data': rows + [{'model_name': 'hipaa-image', 'model_info': {'mode': 'image_generation'}}]}, {'Content-Type': 'application/json'})
 
+    def test_voice_alias_is_scoped_to_the_access_code_and_refreshes(self):
+        cfg = {'base_url': 'https://gw.example'}
+        with mock.patch('taskuary.llm.audio_models', side_effect=[['hipaa-ai', 'hipaa-voice'], ['hipaa-ai'], ['hipaa-voice']]), \
+             mock.patch.object(voice.time, 'monotonic', return_value=1) as clock:
+            pick = lambda key: voice._gateway_model(cfg, cfg['base_url'], key)
+            self.assertEqual(pick('a'), 'hipaa-voice')
+            self.assertEqual(pick('b'), 'hipaa-ai')
+            self.assertEqual(pick('b'), 'hipaa-ai')
+            clock.return_value = 302
+            self.assertEqual(pick('b'), 'hipaa-voice')
+
     def test_the_card_own_model_hears_at_low_effort_when_the_gateway_says_it_takes_audio(self):
         "2026-11-25: a dictation took 149.5 s on the first 'flash' listed, thinking up to 1,535 tokens; the card's own model at low answers in 2-4 s"
         hear = ('gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-neon', 'hipaa-ai')

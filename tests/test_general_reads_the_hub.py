@@ -32,7 +32,9 @@ class GeneralReadsTheHubTests(unittest.TestCase):
         tid = s.create_task({'Title': 'Draft the Payworth renewal note', 'Kind': 'general', 'Status': 'open'}, 't')
         _mail(s, 'Payworth renewal', 'Can you draft the note for the renewal?', 0, tid)
         s.add_comment(tid, 'agent', 'agent', f'{wrapup.REPORT}\nDrafted half; waiting on the signed quote.')
-        s.cx.execute('UPDATE task SET OriginBase=? WHERE TaskId=?', (origin, tid)); s.cx.commit()
+        # ...under the store's lock, as every road writes: the chatlog worker passes over these comments on its own thread, on the same
+        # connection, and a bare write beside it came back 'no more rows available' (the nightly, 2026-12-16)
+        with s.lock: s.cx.execute('UPDATE task SET OriginBase=? WHERE TaskId=?', (origin, tid)); s.cx.commit()
         return s, tid
 
     def test_the_general_prompt_carries_past_work_the_last_run_meetings_and_goals(self):

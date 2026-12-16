@@ -249,6 +249,7 @@ def test_a_queued_start_that_fails_fails_its_own_row_where_it_stands():
     seen, unstart = [], turnend.unstart
     def watched(store, t, **kw): seen.append(served()); return unstart(store, t, **kw)
     def no(*a, **k): raise RuntimeError('the session would not open')
+    s.enqueue_dispatch(tid, None, 'assistant', 'claude is not signed in', turn=general.SETUP_TURN)
     with mock.patch.object(general, 'start_session', no), mock.patch.object(turnend, 'unstart', watched), mock.patch.object(general.threading, 'Thread') as th:
         assert general.retry_turn(s, tid)
         th.call_args.kwargs['target']()
@@ -278,3 +279,28 @@ def test_a_start_waiting_on_setup_is_said_once_and_its_clock_stops_after_the_las
         assert blackboard.schedule_due(s) is None, 'and nothing armed for it'
         general.setup_ready(s, lambda on: on == 7)
     assert blackboard._due(s.get_dispatch(tid), now()), 'what it waits on came up: due at once'
+
+
+def test_a_queued_start_his_line_already_took_starts_no_second_turn():
+    """The walk, 2026-12-16: a chat's start queued on his setup (queue_retry) was started by the queue from its own copy after his later line had
+    begun the turn - the agent did the whole job again and raised a fourth card for an act he had pressed three times. His line retires the
+    queued start; the queue re-reads its row before it starts, and a row not due (a replacement backing off) is not started early."""
+    from taskuary import blackboard
+    s = MemoryStore(); tid = Factory(s).task(title='Lock the three budgets', kind='general', status='in_progress')
+    queue = lambda: s.enqueue_dispatch(tid, None, 'assistant', 'claude is not signed in', turn=general.SETUP_TURN)
+    # ...his line takes the turn: the queued start is gone
+    queue()
+    with mock.patch.object(general, '_start_behind'), mock.patch.object(general, '_start_line'), mock.patch.object(general.threading, 'Thread'):
+        general.take_line(s, tid, 'Lock them now please', wait=False)
+    assert s.get_dispatch(tid) is None, 'his line left the queued start behind it'
+    # ...the row let go while the queue checked for room: nothing starts from its stale copy
+    from taskuary import turnend
+    turnend.unstart(s, tid); queue()
+    def room(st): st.clear_dispatch(tid); return True
+    with mock.patch('taskuary.ingest.has_room', room), mock.patch.object(general.threading, 'Thread') as th:
+        blackboard.drain(s)
+    assert not th.called, 'the queue started a turn his line had already taken'
+    # ...a replacement still backing off is not started early
+    queue(); s._exec("UPDATE dispatchq SET NextAt='2999-01-01 00:00:00' WHERE TaskId=?", (tid,))
+    with mock.patch.object(general.threading, 'Thread') as th:
+        assert general.retry_turn(s, tid) is False and not th.called and s.get_dispatch(tid)

@@ -119,10 +119,16 @@
     if (F.length < CAP) F.push(f);
   };
   const touched = () => { dirty = true; hot = performance.now() + HOT; };
-  const ch = new MessageChannel(), next = () => requestAnimationFrame(() => ch.port2.postMessage(0));
-  ch.port1.onmessage = () => { const t = performance.now(); if (dirty || t < hot || t - read >= IDLE) snap(); next(); };
-  setInterval(() => { if (performance.now() - read >= IDLE) snap(); }, IDLE);          // ...a page that paints nothing is still read
-  new MutationObserver(touched).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  // ...ONLY WHAT WAS PAINTED IS READ: a change written after the last frame has not been laid out and painted yet - read then, a row React had
+  // just put up measured without what the page's own ResizeObservers add before the paint (an arrival's Show all, 23 px), a resize no one saw
+  // (truth.chat_only_grows on CI, 2026-12-16). The next frame paints it, and its read follows
+  let unpainted = false;
+  const ch = new MessageChannel(), next = () => requestAnimationFrame(() => { unpainted = false; ch.port2.postMessage(0); });
+  // ...but never starved: a page that writes in every frame (a stream) is read at the third frame skipped
+  let skipped = 0;
+  ch.port1.onmessage = () => { const t = performance.now(); if (dirty || t < hot || t - read >= IDLE) { if (!unpainted || ++skipped > 2) { skipped = 0; snap(); } } next(); };
+  setInterval(() => { if (!unpainted && performance.now() - read >= IDLE) snap(); }, IDLE);          // ...a page that paints nothing is still read
+  new MutationObserver(() => { unpainted = true; touched(); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   for (const ev of ["scroll", "load", "transitionrun", "transitionend", "animationstart", "animationend"]) document.addEventListener(ev, touched, true);
   for (const ev of ["hashchange", "resize"]) addEventListener(ev, touched);
   const mark = (kind, key, verb) => { if (M.length < 2000) M.push([kind, now(), tidNow(), key, window.__tqCam ? 1 : 0, verb || ""]); touched(); };

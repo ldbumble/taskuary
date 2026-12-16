@@ -68,9 +68,19 @@ def denied() -> list:
     return list(dict.fromkeys([str(config.home()), *(str(h / c) for c in _CREDS), *(str(h / c) for c in SECRET_PLACES.get(sys.platform, ()))]))
 
 def back() -> list:
-    "[(path, writable)] inside the denied places that a walled agent still reaches."
+    "[(path, writable)] inside the denied places that a walled agent still reaches - and the runtimes its CLIs run on (runtimes)."
     from . import config
-    return [(str(config.home() / n), w) for n, w in AGENT_PARTS]
+    return [(str(config.home() / n), w) for n, w in AGENT_PARTS] + [(d, False) for d in runtimes()]
+
+def runtimes() -> list:
+    """The folders of his profile that Node and his AI CLIs run from, read+execute for the agents (a client's live app on 0.5.0.18: Node and
+    Codex in a per-user install folder the agents' user could not open - "'"node"' is not recognized" on every start, where the same Node ran
+    for him). Outside his profile they are Windows' own to share; a denied place is never one of them."""
+    from . import agents, pathcache
+    h, no = Path.home(), denied()
+    found = [agents.node_exe()] + [pathcache.which(c) for c in ('codex', 'claude')]
+    dirs = {os.path.dirname(os.path.realpath(f)) for f in found if f}
+    return sorted(d for d in dirs if _under(d, h) and not any(_under(d, x) for x in no))
 
 def policy() -> dict:
     "The one policy both walls are built from."

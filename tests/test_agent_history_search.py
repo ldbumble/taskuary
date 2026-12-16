@@ -226,7 +226,7 @@ class TheCliTests(unittest.TestCase):
         args = cli.argparse.Namespace(**{a: None for a in cli.AGENT_ACTS}, **{f: None for f in cli.OWNER_ACTS})
         args.search = ''
         self.assertEqual(cli._acts(args), ['search'])
-        with self.assertRaises(SystemExit): cli._refuse_outside(args)
+        with self.assertRaises(SystemExit): cli._refuse_outside(args, 7)
 
 
 def a_claude(test):

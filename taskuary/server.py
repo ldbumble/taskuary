@@ -5659,13 +5659,21 @@ class HandoffBody(BaseModel):
 # ── the agent wall (blackboard.py): what the agents leave for each other ─────────────────
 class NoteBody(BaseModel):
     body: str; kind: str = 'note'; agent: str | None = None
-    cwd: str | None = None; task_id: int | None = None; files: str | None = None
+    cwd: str | None = None; task_id: int | None = None; files: str | None = None; sid: str | None = None
+
+def _as_stranger(request: Request):
+    """A session on a task that runs as a stranger's NOW (origin.stranger, asked on this request - a teammate chat bound since its start, his
+    power for it changed) reaches what a stranger's token does: a stranger's own token is refused at the door (guard.stranger_denied)."""
+    from . import origin
+    if guard.scope_of(cfg['server'], request.headers) == guard.AGENT and origin.stranger(store, guard.session_tid(cfg['server'], request.headers)):
+        raise HTTPException(403, f'agents cannot do this: {guard.STRANGER_WHY}.')
 
 @app.get('/api/board/notes')
 def board_notes(request: Request, cwd: str = '', limit: int = 60, all: bool = False):
     """Live handoffs by default; durable note history when ``all`` is requested - a stranger's task's notes in either for
     the owner's own screen only, since a session reads this into its own context (blackboard.without_strangers)."""
     owner = guard.scope_of(cfg['server'], request.headers) == guard.OWNER
+    _as_stranger(request)
     rows = (blackboard.history(store, cwd or None, limit, strangers=owner) if all
             else blackboard.live_wall(store, cwd, limit, strangers=owner))
     # `owner`: the name a note the owner wrote may carry - the wall used to hardcode one (2026-10-11)
@@ -5680,7 +5688,7 @@ def board_post(body: NoteBody, request: Request):
     tid = body.task_id if owner else guard.session_tid(cfg['server'], request.headers)
     try:
         return blackboard.post(store, body.body, body.kind, (body.agent or ACTOR) if owner else _session_actor(request, body.agent), body.cwd or '',
-                               tid, body.files or '', owner=owner)
+                               tid, body.files or '', sid=body.sid, owner=owner)
     except ValueError as e: raise HTTPException(422, str(e))
 
 @app.post('/api/board/notes/{note_id}/read')
@@ -6255,6 +6263,7 @@ def _hub_actor(request: Request, claimed: str | None = None) -> str:
 def _require_hub_write(request: Request):
     from . import guard, scopes
     if guard.scope_of(cfg['server'], request.headers) != guard.AGENT: return
+    _as_stranger(request)
     conn = store.get_connector_by_type('handbook')
     if not conn: return
     try: scopes.require(conn, 'hub_write')

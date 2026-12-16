@@ -3,7 +3,6 @@ import argparse, os, socket, subprocess, threading, webbrowser
 import uvicorn
 from .timewords import plural
 from . import __version__, config, launchkey
-from .sandbox import inside
 try: import tomllib
 except ImportError: import tomli as tomllib  # py3.10
 try: import winreg as _winreg           # here, not in open_when_ready's thread, which must import nothing
@@ -103,12 +102,12 @@ def _open_keyed(url):
     _open_private(launchkey.link(url))
 
 
-# ── INSIDE A STRANGER'S SESSION (wave B, B1) ────────────────────────────────────────────────────────────────────────
+# ── INSIDE AN AGENT'S SESSION (wave B, B1) ──────────────────────────────────────────────────────────────────────────
 # This process runs with the session's own rights, and every in-process road reads Taskuary's home: --prompts prints the
 # owner's documents and mail, --link mints the owner's key, and config.load() falls back to config.toml's OWNER token the
-# moment a session unsets its own. An owner's session already has full permissions, so this buys nothing there and stays
-# as it was. A stranger's session runs only the agent commands that go over HTTP with its own task-bound token, where the
-# server's STRANGER scope decides.
+# moment a session unsets its own. So no session runs the owner's commands, and each of its own goes over HTTP with its
+# own task-bound token, where the server decides on every request whether its task runs as a stranger's (origin.stranger):
+# his own task's session was decided here from a copy of that fact that went stale (F6). A stranger's session runs fewer.
 AGENT_ACTS = ('reply', 'reply_file', 'draft', 'draft_file', 'attach', 'item', 'tick', 'untick', 'note', 'waiting_on', 'reply_not_needed', 'withdraw_draft', 'board', 'learned', 'upvote', 'downvote', 'comment',
               'search', 'message', 'memory',        # ...and the owner's mail history and memory, which a stranger's task never reads
               'sign_form',                          # ...and the owner's signature, which never goes on a stranger's form
@@ -123,64 +122,44 @@ NO_TOKEN = ("not sent: this session has no token of its own (TASKUARY_TOKEN) - T
             "session never borrows it. Restart the session from its task.")
 def _flag(a): return '--' + a.replace('_', '-')
 
-def _stranger_task(tid: int) -> bool:
-    """Fail closed: a task whose origin cannot be read counts as a stranger's. READ, NEVER WRITTEN (his live app, 2026-11-23: inside Codex's
-    sandbox the agent's commands cannot write the database, and opening the store runs its schema - so every Codex agent on his own task
-    was refused the browser as "a stranger's task"): the origin the server keeps on the task (origin.of_task writes it), on a read-only open."""
-    import sqlite3
-    from pathlib import Path
-    try:
-        cx = sqlite3.connect(f"file:{Path(config.db_path()).as_posix()}?mode=ro", uri=True, timeout=5)
-        try: r = cx.execute('SELECT Origin FROM task WHERE TaskId=?', (int(tid),)).fetchone()
-        finally: cx.close()
-        if r is not None and r[0]: return r[0] == 'stranger'
-    except Exception: return True
-    # ...an origin never stored yet is worked out as the server would (it writes it), and one that cannot be is a stranger's
-    try:
-        from . import origin
-        from .store import SQLiteStore
-        return origin.of_task(SQLiteStore(config.db_path()), tid)[0] == 'stranger'
-    except Exception: return True
-
 def session() -> tuple:
-    """(is this an agent's session, the stranger's task it works - 0 when it names none - or None when it is the owner's).
+    """(is this an agent's session, the task it is kept to - 0 when it names none - or None when it is not kept to one), from its token alone.
 
-    Any one marker Taskuary put in the environment makes it a session (launchkey.in_session). It is the OWNER's only when it
-    proves so: a token bound to a task (guard.task_proof), which a stranger's session never holds (R28), and that task not a stranger's.
-    Anything less is a stranger's - a session that unset its task or its token is not taken at its word. The CLI's own
-    markers (CLAUDECODE and kin) are not used: the owner's own Claude Code in a terminal sets them too."""
+    Any one marker Taskuary put in the environment makes it a session (launchkey.in_session). A session holding its task's own token
+    (guard.task_proof) is a full one; a stranger's token (R28), or anything less - a session that unset its task or its token - keeps it to its
+    task, never taken at its word. Whether that task runs as a stranger's now is the server's, decided on each request (origin.stranger): no
+    agent command reads the store. The CLI's own markers (CLAUDECODE and kin) are not used: the owner's own Claude Code in a terminal sets them too."""
     import os
     tok, tid = os.environ.get('TASKUARY_TOKEN') or '', os.environ.get('TASKUARY_TASK') or ''
     if m := launchkey.STRANGER_TOKEN.fullmatch(tok): return True, int(m[1])
     if not launchkey.in_session(): return False, None
-    # ...INSIDE THE WALL the home is shut to it (sandbox.inside), so no token there was readable: the one it holds is the one it was handed,
-    # every act goes over HTTP where the server's scope decides, and an in-process read of the home is the OS's to refuse
-    if inside(): return True, (None if tok else int(tid) if tid.isdigit() else 0)
-    if (m := launchkey.TASK_TOKEN.fullmatch(tok)) and tid in ('', m[1]) and not _stranger_task(int(m[1])): return True, None
+    if (m := launchkey.TASK_TOKEN.fullmatch(tok)) and tid in ('', m[1]): return True, None
     return True, int(tid) if tid.isdigit() else 0
 
 def _acts(args) -> list:
     return [a for a in AGENT_ACTS if (getattr(args, a) is not None if a in ('reply', 'draft', 'search', 'message', 'memory') else bool(getattr(args, a)))]
 
-def _refuse_outside(args):
-    "SystemExit unless every command asked for is one a stranger's session may run - and at least one is (bare `taskuary` starts the app)."
-    acts = _acts(args)
-    bad = [_flag(f) for f in OWNER_ACTS if getattr(args, f) not in (None, False)] + [_flag(a) for a in acts if a not in STRANGER_ACTS]
+def _refuse_outside(args, stranger):
+    """SystemExit unless every command asked for is one this agent session may run - and at least one is (bare `taskuary` starts the app).
+    `stranger`: the task a session is kept to (session), whose commands are fewer; the owner's own commands are no session's."""
+    acts, may = _acts(args), AGENT_ACTS if stranger is None else STRANGER_ACTS
+    bad = [_flag(f) for f in OWNER_ACTS if getattr(args, f) not in (None, False)] + [_flag(a) for a in acts if a not in may]
     if acts and not bad: return
-    raise SystemExit(f"taskuary: {', '.join(bad) or 'starting or opening the app'} refused - this is an agent session on a "
-                     f"stranger's task, which reaches only its own task. It runs {', '.join(map(_flag, STRANGER_ACTS))}; the rest is the owner's.")
+    kept = '' if stranger is None else " on a stranger's task, which reaches only its own task"
+    raise SystemExit(f"taskuary: {', '.join(bad) or 'starting or opening the app'} refused - this is an agent session{kept}. "
+                     f"It runs {', '.join(map(_flag, may))}; the rest is the owner's.")
 
 def _session_srv() -> dict:
-    "Where the server is, and the SESSION's own token - config.toml's is the owner's, and a stranger's session must not borrow it."
+    "Where the server is, and the SESSION's own token - config.toml's is the owner's, and no session borrows it."
     import os
     return {**(config._read().get('server') or {}), **config._env_server(), 'token': os.environ.get('TASKUARY_TOKEN') or ''}
 
-def _post(path: str, body: dict, stranger, timeout: int = 60, hdr: dict = None):
-    """POST to the running server as this session: (response, its JSON) - or None, said, when there is no server to reach
-    or (a stranger's session) no token of its own. The owner's sessions keep config's token as they always did."""
+def _post(path: str, body: dict, agent: bool, timeout: int = 60, hdr: dict = None):
+    """POST to the running server as this process: (response, its JSON) - or None, said, when there is no server to reach or (an agent's
+    session) no token of its own. The owner's own shell keeps config's token."""
     import requests
-    srv = _session_srv() if stranger is not None else config.load()['server']
-    if stranger is not None and not srv['token']: print(NO_TOKEN); return None
+    srv = _session_srv() if agent else config.load()['server']
+    if agent and not srv['token']: print(NO_TOKEN); return None
     host = '127.0.0.1' if srv.get('host') in ('0.0.0.0', '::', '', None) else srv['host']
     base = f"http://{host}:{srv.get('port') or 7787}"
     try:
@@ -190,11 +169,11 @@ def _post(path: str, body: dict, stranger, timeout: int = 60, hdr: dict = None):
         print(f'could not reach Taskuary at {base}: {e}'); return None
 
 
-def _get(path: str, params: dict, stranger, timeout: int = 60):
-    "GET from the running server as this session: (response, its JSON) - or None, said, as _post."
+def _get(path: str, params: dict, agent: bool, timeout: int = 60):
+    "GET from the running server as this process: (response, its JSON) - or None, said, as _post."
     import requests
-    srv = _session_srv() if stranger is not None else config.load()['server']
-    if stranger is not None and not srv['token']: print(NO_TOKEN); return None
+    srv = _session_srv() if agent else config.load()['server']
+    if agent and not srv['token']: print(NO_TOKEN); return None
     host = '127.0.0.1' if srv.get('host') in ('0.0.0.0', '::', '', None) else srv['host']
     base = f"http://{host}:{srv.get('port') or 7787}"
     try:
@@ -204,7 +183,7 @@ def _get(path: str, params: dict, stranger, timeout: int = 60):
         print(f'could not reach Taskuary at {base}: {e}'); return None
 
 
-def _history(args, stranger):
+def _history(args, agent):
     """`taskuary --search` / `--message ID`: the owner's own mail and messages, read through the server (mailsearch.py) on this
     session's task - the way in, so an agent never writes code of its own to read a mailbox or the database."""
     import os, sys
@@ -216,9 +195,9 @@ def _history(args, stranger):
         from .mailsearch import message_id
         try: mid = message_id(args.message)
         except ValueError as e: print(f'not read: {e}'); return
-        got = _get(f'/api/agent/messages/{mid}', {'task_id': int(tid)}, stranger)
+        got = _get(f'/api/agent/messages/{mid}', {'task_id': int(tid)}, agent)
     else: got = _get('/api/agent/messages', {'task_id': int(tid), 'words': args.search or '', 'sender': args.sender, 'subject': args.subject,
-                                             'since': args.since, 'until': args.until, 'limit': args.limit}, stranger)
+                                             'since': args.since, 'until': args.until, 'limit': args.limit}, agent)
     if not got: return
     r, out = got
     if r.status_code != 200: print(f"not read: {out.get('detail') or r.text[:200]}"); return
@@ -231,7 +210,7 @@ def _history(args, stranger):
     if rest: print('\nTHE REST OF THE THREAD, oldest first:\n' + '\n'.join(f"[{m['id']}] {m['when']} - {m['from']}: {m['snippet']}" for m in rest))
 
 
-def _memory(args, stranger):
+def _memory(args, agent):
     """`taskuary --memory [WHO]`: the owner's memory, looked up through the server on this session's task (memory.lookup). The server
     refuses a stranger's task."""
     import os, sys
@@ -239,13 +218,13 @@ def _memory(args, stranger):
     except (AttributeError, OSError): pass
     tid = os.environ.get('TASKUARY_TASK')
     if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no task to read the memory for'); return
-    got = _get('/api/agent/memory', {'task_id': int(tid), 'about': args.memory or args.about or ''}, stranger)
+    got = _get('/api/agent/memory', {'task_id': int(tid), 'about': args.memory or args.about or ''}, agent)
     if not got: return
     r, out = got
     print(out.get('says') or '' if r.status_code == 200 else f"not read: {out.get('detail') or r.text[:200]}")
 
 
-def _sign_form(args, stranger):
+def _sign_form(args, agent):
     """`taskuary --sign-form FILE|ATTACHMENT_ID [--form JSON]`: the sign_form tool for a CLI with no MCP - a PDF filled and signed with
     the owner's saved signature (handsign), into this task's folder and shown in the chat. This process reads a FILE and sends its
     bytes; the server never opens a path it is handed. Nothing is sent: --reply ... --attach the signed copy for the owner's Send."""
@@ -262,7 +241,7 @@ def _sign_form(args, stranger):
     else:
         try: body.update(name=os.path.basename(src), data=base64.b64encode(open(src, 'rb').read()).decode())
         except OSError as e: print(f'not signed: cannot read {src}: {e.strerror or e}'); return
-    got = _post('/api/agent/sign-form', body, stranger, timeout=120)
+    got = _post('/api/agent/sign-form', body, agent, timeout=120)
     if not got: return
     r, out = got
     print(out.get('says') or out if r.status_code == 200 else f"not signed: {out.get('detail') or r.text[:200]}")
@@ -414,7 +393,7 @@ def main():
         except ValueError as e: raise SystemExit(f'taskuary: {e}')
         return
     agent, stranger = session()
-    if stranger is not None: _refuse_outside(args)
+    if agent: _refuse_outside(args, stranger)
     if args.demo:
         import os
         from . import demo, spawn
@@ -429,7 +408,7 @@ def main():
         except (AttributeError, OSError): pass
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no task to wait on'); return
-        got = _post('/api/agent/waiting', {'task_id': int(tid), 'who': args.waiting_on, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
+        got = _post('/api/agent/waiting', {'task_id': int(tid), 'who': args.waiting_on, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
         print(f"the task waits on {args.waiting_on}; their reply brings it back to the owner." if out.get('ok')
@@ -458,10 +437,10 @@ def main():
         who = os.environ.get('TASKUARY_AGENT') or 'agent'
         got = (_post('/api/agent/draft', {'task_id': int(tid), 'text': text, 'to': args.to, 'subject': args.subject, 'slot': args.slot,
                                           'agent': who, 'files': files, 'cc': args.cc or [], 'mailbox': args.sender,
-                                          'guessed': args.guessed or [], 'then': args.then}, stranger) if drafting
+                                          'guessed': args.guessed or [], 'then': args.then}, agent) if drafting
                else _post('/api/agent/reply', {'task_id': int(tid), 'text': text, 'agent': who, 'files': files, 'follow_up': args.follow_up,
                                                 'to': args.to, 'answers': args.answers, 'only': args.only, 'cc': args.cc, 'why': args.why,
-                                                'then': args.then}, stranger))
+                                                'then': args.then}, agent))
         if not got: return
         r, out = got
         # ...saying to WHOM it was saved: "reply saved" alone let a question meant for one requester sit as an answer to another (2026-11-02)
@@ -489,7 +468,7 @@ def main():
         if not args.result.strip(): print('nothing reported - say what you found with --result'); return
         got = _post('/api/agent/item', {'task_id': int(tid), 'item': args.item, 'result': args.result, 'overlap': args.overlap,
                                         'settled': bool(args.settled), 'propose': args.propose,
-                                        'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
+                                        'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
         print(f"item {args.item}: {'settled' if out.get('state') == 'done' else 'waiting on the owner'}" if out.get('ok')
@@ -501,7 +480,7 @@ def main():
         except (AttributeError, OSError): pass
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no reply to mark'); return
-        got = _post('/api/agent/not-needed', {'task_id': int(tid), 'why': args.reply_not_needed, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
+        got = _post('/api/agent/not-needed', {'task_id': int(tid), 'why': args.reply_not_needed, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
         print("marked not needed - the draft is put down, kept under Not sent." if out.get('ok')
@@ -511,7 +490,7 @@ def main():
         import os
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no page to hand over'); return
-        got = _post('/api/agent/hand-over', {'task_id': int(tid), 'what': args.hand_over, 'site': args.site}, stranger)
+        got = _post('/api/agent/hand-over', {'task_id': int(tid), 'what': args.hand_over, 'site': args.site}, agent)
         if not got: return
         r, out = got
         print(out.get('says') if out.get('ok') else f"not handed over: {out.get('why') or out.get('detail') or r.text[:200]}")
@@ -522,7 +501,7 @@ def main():
         except (AttributeError, OSError): pass
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no draft to withdraw'); return
-        got = _post('/api/agent/withdraw-draft', {'task_id': int(tid), 'why': args.withdraw_draft, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
+        got = _post('/api/agent/withdraw-draft', {'task_id': int(tid), 'why': args.withdraw_draft, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
         print("withdrawn - the draft is kept under Not sent; nothing was sent." if out.get('ok')
@@ -535,7 +514,7 @@ def main():
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no task to open a browser for'); return
         sid = os.environ.get('TASKUARY_SID') or (os.environ.get('AGENT_BROWSER_SESSION') or '')[3:]
-        got = _post('/api/agent/browser', {'task_id': int(tid), 'url': args.browser, 'sid': sid}, stranger, timeout=90)
+        got = _post('/api/agent/browser', {'task_id': int(tid), 'url': args.browser, 'sid': sid}, agent, timeout=90)
         if not got: return
         r, out = got
         print(f"the browser is open on {out.get('url')} - go on with agent-browser (snapshot -i -c, click, read); do not open it again" if out.get('ok')
@@ -548,7 +527,7 @@ def main():
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no task the owner told you this on'); return
         got = _post('/api/agent/remember', {'task_id': int(tid), 'note': args.remember, 'subject': args.subject, 'about': args.about, 'signature': args.signature,
-                                            'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
+                                            'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
         print(out.get('says') if out.get('ok') else out.get('detail') or f'not kept: {r.text[:200]}')
@@ -560,7 +539,7 @@ def main():
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no task to check back on'); return
         when, what = args.check_back
-        got = _post('/api/agent/check-back', {'task_id': int(tid), 'when': when, 'what': what, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
+        got = _post('/api/agent/check-back', {'task_id': int(tid), 'when': when, 'what': what, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
         print(f"check-back set for {out.get('when')}: {out.get('what')} - you are woken on this task then" if out.get('ok')
@@ -573,7 +552,7 @@ def main():
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no task to work in a checkout'); return
         target, why = args.use_repo[0], ' '.join(args.use_repo[1:])
-        got = _post('/api/agent/use-repo', {'task_id': int(tid), 'path_or_name': target, 'why': why}, stranger)
+        got = _post('/api/agent/use-repo', {'task_id': int(tid), 'path_or_name': target, 'why': why}, agent)
         if not got: return
         r, out = got
         print(out.get('says') if out.get('ok') else f"not used: {out.get('detail') or r.text[:200]}")
@@ -585,21 +564,21 @@ def main():
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no checklist to tick'); return
         got = _post('/api/agent/tick', {'task_id': int(tid), 'item': args.tick or args.untick, 'done': bool(args.tick),
-                                        'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
+                                        'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
         print(out.get('says') if out.get('ok') else f"not ticked: {out.get('detail') or r.text[:200]}")
         return
-    if args.search is not None or args.message is not None: return _history(args, stranger)
-    if args.memory is not None: return _memory(args, stranger)
-    if args.sign_form: return _sign_form(args, stranger)
-    if args.note and (stranger is not None or inside()):
-        # a stranger's note: through the board door, which pins it to the token's own task (B2 keeps it off the others' seeds)
+    if args.search is not None or args.message is not None: return _history(args, agent)
+    if args.memory is not None: return _memory(args, agent)
+    if args.sign_form: return _sign_form(args, agent)
+    if args.note and agent:
+        # a session's note: through the board door, which pins it to the token's own task (B2 keeps a stranger's off the others' seeds)
         import os, sys
         try: sys.stdout.reconfigure(encoding='utf-8', errors='replace')
         except (AttributeError, OSError): pass
         got = _post('/api/board/notes', {'body': args.note, 'kind': args.kind, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent',
-                                         'cwd': os.environ.get('TASKUARY_CWD') or os.getcwd()}, stranger, timeout=30,
+                                         'cwd': os.environ.get('TASKUARY_CWD') or os.getcwd(), 'sid': os.environ.get('TASKUARY_SID')}, agent, timeout=30,
                     hdr=lambda srv: {'X-Taskuary-Token': srv['token']})
         if not got: return
         r, out = got
@@ -612,13 +591,13 @@ def main():
         from .store import SQLiteStore, task_ref
         try: sys.stdout.reconfigure(encoding='utf-8', errors='replace')
         except (AttributeError, OSError): pass
-        # ...INSIDE THE WALL the store is shut to this process (sandbox.inside): the Hub and the wall through the server's own doors
-        store = None if inside() else SQLiteStore(config.db_path())
+        # ...an agent's session reads and writes the Hub and the wall through the server's own doors, which decide its task's mode live
+        store = None if agent else SQLiteStore(config.db_path())
         cwd = os.environ.get('TASKUARY_CWD') or os.getcwd()
         who = os.environ.get('TASKUARY_AGENT') or 'agent'
         tid = os.environ.get('TASKUARY_TASK')
         def hub(path, body):
-            got = _post(path, body, stranger)
+            got = _post(path, body, agent)
             if got and got[0].status_code != 200: print(f"not done: {got[1].get('detail') or got[0].text[:200]}")
             return got[1] if got and got[0].status_code == 200 else None
         if args.upvote or args.downvote or args.comment:
@@ -656,9 +635,7 @@ def main():
             except ValueError as e: print(f'not posted: {e}'); return
             print(f"posted to the wall as {n['Agent']} [{n['Kind']}]")
             return
-        if args.all and store:
-            rows = store.notes(bb.norm(cwd), 40, rolled=True)
-            if agent: rows = bb.without_strangers(store, rows)     # the history, as a session reads it: no stranger's task's words
+        if args.all and store: rows = store.notes(bb.norm(cwd), 40, rolled=True)
         else:
             # Liveness belongs to the running server's terminal registry. A fresh CLI process has
             # an empty registry of its own, so reading SQLite here would mislabel active SID notes
@@ -669,11 +646,12 @@ def main():
             if not base:
                 host = '127.0.0.1' if srv.get('host') in ('0.0.0.0', '::', '', None) else srv['host']
                 base = f"http://{host}:{srv.get('port') or 7787}"
-            token = os.environ.get('TASKUARY_TOKEN') or srv.get('token') or ''
+            token = _session_srv()['token'] if agent else os.environ.get('TASKUARY_TOKEN') or srv.get('token') or ''
+            if agent and not token: print(NO_TOKEN); return
             try:
                 response = requests.get(f'{base.rstrip("/")}/api/board/notes', timeout=5,
                                         headers={'X-Taskuary-Token': token} if token else {},
-                                        params={'cwd': cwd, 'limit': 20, **({'limit': 40, 'all': True} if args.all else {})})     # ...--all here only inside the wall
+                                        params={'cwd': cwd, 'limit': 20, **({'limit': 40, 'all': True} if args.all else {})})     # ...--all here only for a session
                 response.raise_for_status()
                 payload = response.json()
                 if not isinstance(payload, dict) or not isinstance(payload.get('data'), list):
@@ -723,9 +701,6 @@ def main():
     host, port = args.host or cfg['server']['host'], args.port or cfg['server']['port']
     url = public_url(host, port)
     if args.link:
-        # ...the owner's, from his own terminal: an agent's session - his own task's too - is handed no address that signs in as him
-        if agent: raise SystemExit("taskuary: --link refused - this is an agent's session, and the address it prints signs in as the owner. "
-                                   "It is his to run in his own terminal.")
         if _busy(host, port) and _is_taskuary(url): print(launchkey.remote_link(url, config.home()))
         else: print(f'Taskuary is not running at {url} - start it with `taskuary`, then ask again.')
         return

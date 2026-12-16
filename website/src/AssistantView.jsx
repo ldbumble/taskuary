@@ -1132,15 +1132,15 @@ function WorkingFor() {
 // THE ANSWER ON ITS WAY (tq-pending, assistantView.css): only what will STAY is in the chat - its words as they stream, its steps, its work. What
 // comes and goes - the "…", how long it has been at it, its Stop - stands over the chat's foot in `slot`, taking no room (Transient.jsx; walk 2,
 // 2026-12-07: nothing transient in a chat's flow)
-export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = false, slot = null, onStop }) {
+export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = false, loadingTask = false, slot = null, onStop }) {
   const streaming = busy && !!words;
   if (!on) return null;
   return <>{(streaming || (busy && !!steps.length) || !!work.length) && <div className="tq-msg tq-pending"><div className="avatar"><AssistantMark /></div>
     <div className="body">{streaming && <div className="tq-words" data-tq-words="">{looksMd(words) ? <Md text={words} /> : words.split("\n").map((p, i) => <p key={i}>{p}</p>)}</div>}
       {busy && !!steps.length && <AgentSteps data={{ steps }} />}
       {!!work.length && <div className="tq-work">{work.map((w, i) => <div key={i}>{w}</div>)}</div>}</div></div>}
-    {(!streaming || timed) && <Transient slot={slot}><div className="tq-aui-thinking tq-pending-sign" role="status" aria-label="The answer is on its way" data-tq-working="">
-      {!streaming && !timed && <PendingReply />}
+    {(!streaming || timed) && <Transient slot={slot}><div className="tq-aui-thinking tq-pending-sign" role="status" aria-label={loadingTask ? "Loading task" : "The answer is on its way"} data-tq-working="">
+      {!streaming && !timed && <PendingReply loadingTask={loadingTask} />}
       {/* ...and how long it has been at it, where the dots alone were silent: its own clock, so the chat does not redraw each second */}
       {timed && <WorkingFor />}
       {/* an answer that hangs had no way out: New chat is refused while one is being written (dock/new 409) */}
@@ -3664,6 +3664,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // in the chat - its words as they stream, its steps, its work (tq-pending, assistantView.css). What comes and goes - the "…", how long it has
   // been at it, its Stop - stands over the chat's foot, taking no room (Transient.jsx; walk 2, 2026-12-07: nothing transient in a chat's flow)
   const pendingLine = <PendingAnswer on={busy || phoneBusy || nextComing || walkDots} busy={busy} words={words} steps={steps} work={work}
+    loadingTask={!answering.current && (!!flight || nextComing || walkDots)}
     timed={busy && answering.current && !DEMO} slot={popPending ? popDots : tableDots}
     onStop={() => { api.post("/api/concierge/stop").catch(() => {}); stopRef.current?.abort(); }} />;
   const errLine = err && <Typography component="div" data-tq-err-line="" sx={{ color: "var(--tq-danger, #7a2f3c)", fontSize: 12, mb: 1 }}>{err}<ReportLink text={err} /></Typography>;

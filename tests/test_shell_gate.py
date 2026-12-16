@@ -675,6 +675,16 @@ class ReadingOutside(unittest.TestCase):
             self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work, every=True), ([], rg.NEVER), cmd)
         self.assertEqual(rg.command_paths('cat ${HOME:-/x}/.ssh/id_ed25519', self.work), [None], 'a default it cannot follow is held, never skipped')
 
+    def test_a_refused_read_names_the_path_that_tripped_it(self):
+        """The walk, 2026-12-16: a line reading several files was refused as "where sign-ins and keys are kept" with no path; the agent could
+        not tell which part. The refusal it is told names the path."""
+        from pathlib import Path
+        from taskuary import gate, readgate as rg
+        f = str(Path(self.secret).parent / 'config.toml')
+        _, never = rg.of_command(self.s, self.tid, f'git status; cat "{f}"', self.work, every=True)
+        self.assertEqual(never, rg.NEVER)
+        self.assertIn('config.toml', gate.wall(never, gate.instead(never)))
+
     def test_a_secret_named_by_a_script_a_file_url_a_link_or_the_home_variable_is_never_read(self):
         """Red team #2, T3: an inline script that reads os.environ['TASKUARY_HOME'] + '/config.toml', `curl file://...`, a plain name that is a
         link to config.toml, and $TASKUARY_HOME where the server itself was started without it (the live app) - each read the owner token

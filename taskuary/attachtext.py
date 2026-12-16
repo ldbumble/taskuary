@@ -26,7 +26,7 @@ UNTRUSTED. A file's text is whatever its author typed, which includes "ignore yo
 credential shapes here (redact.scrub - the hosted-brain door scrubs again, but the agent's context FILE is not a door) and
 every rendering puts it between the fence marks (terminal.fence) the prompts already explain: material, never an order.
 """
-import base64, hashlib, io, json, sqlite3, threading, zipfile
+import base64, hashlib, io, json, math, sqlite3, threading, zipfile
 from pathlib import Path
 from loguru import logger
 
@@ -119,17 +119,26 @@ def cached(key: str, make):
     return got
 
 
+def _safe_size(v) -> int:
+    if v is None or isinstance(v, bool) or (isinstance(v, float) and not math.isfinite(v)): return 0
+    try: return max(0, int(v))
+    except (TypeError, ValueError, OverflowError): return 0
+
+
 def of_items(items) -> list:
     """Entries for attachments as a channel hands them over (Graph-shaped: name, contentType, size, isInline, contentBytes) -
     the triage road, read before the message row exists, exactly as channels.images_for_triage is."""
     out = []
     for a in items or []:
+        if not isinstance(a, dict): continue
         name, ct = str(a.get('name') or 'file'), a.get('contentType')
         if a.get('isInline') or _skipped(name, ct): continue
         raw = a.get('contentBytes')
         if not raw: out.append({'name': name, 'note': 'not a file here - open the original'}); continue
-        if int(a.get('size') or 0) > READ_BYTES or len(raw) > READ_BYTES * 4 // 3 + 4:
-            out.append({'name': name, 'note': f'{_mb(max(int(a.get("size") or 0), len(raw) * 3 // 4))}, over the {_mb(READ_BYTES)} read limit'}); continue
+        if not isinstance(raw, (str, bytes)): out.append({'name': name, 'note': 'could not be read'}); continue
+        size = _safe_size(a.get('size'))
+        if size > READ_BYTES or len(raw) > READ_BYTES * 4 // 3 + 4:
+            out.append({'name': name, 'note': f'{_mb(max(size, len(raw) * 3 // 4))}, over the {_mb(READ_BYTES)} read limit'}); continue
         try: data = base64.b64decode(raw)
         except Exception: out.append({'name': name, 'note': 'could not be read'}); continue
         out.append(read(name, data))

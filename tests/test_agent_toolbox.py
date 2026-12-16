@@ -1191,7 +1191,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         listed = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
         self.assertTrue(listed['propose']['_meta']['anthropic/alwaysLoad']); self.assertIn('propose', agenttools.CORE)
         self.assertFalse({'propose_post', 'propose_email', 'propose_reply'} & set(listed))
-        self.assertEqual(set(listed['propose']['inputSchema']['properties']['kind']['enum']), set(agenttools.KINDS))
+        self.assertEqual(set(listed['propose']['inputSchema']['properties']['kind']['enum']), set(agenttools.OFFERED))
         # ...a post's networks are its own field on every road (the owner, 2026-11-27): one call, one card, a tab each
         p = listed['propose']['inputSchema']['properties']
         self.assertIn('networks', p); self.assertNotIn('network', p)
@@ -1295,7 +1295,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         from taskuary import guides
         listed = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
         desc, enum = listed['propose']['description'], listed['propose']['inputSchema']['properties']['kind']['enum']
-        self.assertEqual(enum, list(agenttools.KINDS))
+        self.assertEqual(enum, agenttools.OFFERED)
         self.assertIn(agenttools.said_kinds(), desc)
         guided = re.findall(r'^- (\w+):', guides.read('propose'), re.M)
         self.assertTrue(guided); self.assertLessEqual(set(guided), set(agenttools.KINDS))
@@ -1746,7 +1746,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 
     def test_the_act_is_the_kind_with_its_fields_in_the_schema(self):
         tools = self.listed(); p = tools['propose']['inputSchema']['properties']
-        self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'command', 'break_out'})
+        self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'routine', 'git', 'setting', 'command', 'break_out'})
         self.assertEqual(set(p['how']['enum']), {'push', 'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})
         for f in ('routine', 'skill', 'media', 'after_press'): self.assertIn(f, p)
         self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')
@@ -2577,6 +2577,7 @@ class EveryToolAnswersInOneShape(TheServer):
         "Task 1381: an agent was refused twice 'run_tool needs type' - propose's schema now shows each kind's needed fields, and the first call is right."
         kind = agenttools.TOOLS['propose'][2]['properties']['kind']['description']
         for k, need in agenttools.BY_KIND['propose'].items():
+            if k not in agenttools.OFFERED: continue          # ...an internal kind is raised by its own tool, never offered
             self.assertIn(f"{k} {', '.join(need)}", kind)
             said, err = tool(self.tid, 'propose', kind=k)
             self.assertTrue(err, said); self.assertEqual(_checked('propose', said, err), [])

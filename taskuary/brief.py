@@ -28,12 +28,14 @@ def build(store, tid: int, instruction: str = None, repo: str = None, context_bu
     from .triage import own_words
     from .general import with_files as _with_files
     t = store.get_task(tid) or {}
-    msgs = [m for m in store.list_messages(tid) if m.get('Status') not in ('context', 'skipped')]
+    from .origin import withheld
+    held = withheld(store, tid)            # ...never a line kept from its agent until he trusts its sender, nor in the thread around it
+    msgs = [m for m in store.list_messages(tid) if m.get('Status') not in ('context', 'skipped') and m['MessageId'] not in held]
     last = msgs[-1] if msgs else None
     context = ''
     if last:
         lines = exchange_lines(store, {'conversation_id': last.get('ConversationId'), 'subject': last.get('Subject'),
-                                       'sent_at': None}, budget=context_budget)
+                                       'sent_at': None}, budget=context_budget, skip=held)
         context = '\n'.join(lines)
         if not context: context = own_words(str(last.get('BodyText') or ''))
     atts = [a for m in msgs for a in store.list_attachments(m['MessageId']) if a.get('Path')]

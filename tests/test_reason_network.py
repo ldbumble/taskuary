@@ -349,7 +349,8 @@ def test_a_judge_call_reads_none_of_the_laptop_users_own_claude_md_on_either_roa
     got = settings(argv)
     assert got['fastMode'] is True and got['claudeMdExcludes'] == hooks.not_his()['claudeMdExcludes']
     assert f'{Path.home().as_posix()}/.claude/CLAUDE.md' in got['claudeMdExcludes']
-    with mock.patch.object(agents.pathcache, 'which', return_value=None), mock.patch.object(agents, '_resolve_cmd', return_value=['/opt/bin/claude']):
+    with mock.patch.object(agents.pathcache, 'which', return_value=None), mock.patch.object(agents, '_resolve_cmd', return_value=['/opt/bin/claude']), \
+         mock.patch.object(agents, 'node_exe', return_value='/opt/bin/node'):
         opts = agents.acp_launch(judge)['meta']['claudeCode']['options']
     assert opts['settingSources'] == ['project', 'local']
     assert json.loads(Path(opts['settings']).read_text(encoding='utf-8'))['claudeMdExcludes'] == hooks.not_his()['claudeMdExcludes']

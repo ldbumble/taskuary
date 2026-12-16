@@ -9,7 +9,8 @@ from taskuary import llm
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = re.compile(r'https?://([^/\s"\'<>`)\]\\]+)')
-NEAR, REACH = re.compile(r'hipaa', re.I), 3
+# ...the CARD's name (HIPAA AI, hipaa_ai), not the word: a vendor table's "HIPAA BAA" column is about the vendor, never the gateway
+NEAR, REACH = re.compile(r'hipaa[ _-]?ai', re.I), 3
 SKIP = ('site/demo/', 'taskuary/web/', 'site/docs/search.json')      # built copies of files scanned at their source
 
 

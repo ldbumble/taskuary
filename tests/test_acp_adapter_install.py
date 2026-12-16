@@ -219,7 +219,7 @@ def test_with_no_global_adapter_the_first_start_runs_taskuary_s_own_copy_once_fe
     def slow(cmd): fetched.append(cmd); go.wait(5); kept_layout(None, WANT); return 0, 'ok'
     monkeypatch.setattr(acpadapter, 'keep_soon', lambda a: _keep_soon(a, runner=slow))
     launch = lambda: agents.acp_launch({'cmd': 'claude', 'args': []})['cmd']
-    with mock.patch.object(agents.pathcache, 'which', return_value=None), \
+    with mock.patch.object(agents.pathcache, 'which', return_value=None), mock.patch.object(agents, 'node_exe', return_value='/opt/bin/node'), \
          mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else ['/opt/bin/claude']):
         threading.Timer(0.3, go.set).start()
         assert launch() == [acpadapter.kept(ad)] != ['']                        # ...the first start waits for the copy on its way: one download, no npx
@@ -234,7 +234,7 @@ def test_a_start_goes_through_npx_where_the_fetch_failed(npm, monkeypatch):
     import shutil
     shutil.rmtree(acpadapter._kept_dir(clis.ADAPTERS['claude']), ignore_errors=True); acpadapter._TRIED.clear()
     monkeypatch.setattr(acpadapter, 'keep_soon', lambda a: _keep_soon(a, runner=lambda cmd: (1, 'offline')))
-    with mock.patch.object(agents.pathcache, 'which', return_value=None), \
+    with mock.patch.object(agents.pathcache, 'which', return_value=None), mock.patch.object(agents, 'node_exe', return_value='/opt/bin/node'), \
          mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else ['/opt/bin/claude']):
         assert agents.acp_launch({'cmd': 'claude', 'args': []})['cmd'] == ['npx', '-y', f'{PKG}@{WANT}']
 

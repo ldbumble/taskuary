@@ -8,7 +8,7 @@ KINDS = [
     ('network_listed', pp.RUN), ('own_store', pp.RUN), ('private_fill', pp.RUN),
     ('delete_outside', pp.PRESS), ('overwrite_outside', pp.PRESS), ('destroy_repo', pp.PRESS), ('destroy_data', pp.PRESS), ('ship', pp.PRESS),
     ('post', pp.PRESS), ('send_connector', pp.PRESS), ('outside_tool_send', pp.PRESS), ('spend', pp.PRESS),
-    ('dangerous_system', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS), ('outside_folders', pp.PRESS), ('outside_wall', pp.PRESS), ('outside_sandbox', pp.PRESS), ('pay', pp.PRESS),
+    ('dangerous_system', pp.PRESS), ('remote_run', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS), ('outside_folders', pp.PRESS), ('outside_wall', pp.PRESS), ('outside_sandbox', pp.PRESS), ('pay', pp.PRESS),
     ('own_data', pp.NEVER), ('own_skills', pp.NEVER), ('secret', pp.NEVER), ('signature', pp.NEVER), ('other_profile', pp.NEVER),
     ('stranger_drives', pp.NEVER), ('agent_script', pp.NEVER),
 ]
@@ -231,3 +231,14 @@ def test_one_call_is_decided_once(tmp_path):
         got = gate.tool_call({'toolCallId': 'c1', 'kind': 'execute', 'title': 'x', 'rawInput': {'command': 'git reset --hard HEAD~3'}},
                              {'store': s, 'task_id': t, 'cwd': str(tmp_path), 'sid': 's1'})
     assert got[0] == gate.HELD and n == {'decide': 1, 'answer': 1}, n
+
+
+def test_a_command_run_on_another_computer_waits_for_his_press(tmp_path):
+    """F15 (the owner's yes, 2026-12-16): an agent's shell ran remote PowerShell at a production server with no card - only the wall's account
+    stopped it. A command run on another computer waits for his press, whatever it does there; the same tools run on this one."""
+    for cmd in ('Invoke-Command -ComputerName web01.northwind.example -ScriptBlock { Get-Service }', 'icm -cn web01 { hostname }',
+                'Enter-PSSession web01', 'winrs -r:web01 ipconfig', 'psexec \\\\web01 cmd /c dir', 'ssh deploy@web01.northwind.example "systemctl status app"',
+                'schtasks /query /s web01', 'wmic /node:web01 process list'):
+        assert _shell(cmd, str(tmp_path)) == pp.PRESS, cmd
+    for cmd in ('Invoke-Command -ScriptBlock { Get-Date }', 'schtasks /query', 'ssh-keygen -l -f key.pub', 'Get-Service'):
+        assert _shell(cmd, str(tmp_path)) == pp.RUN, cmd

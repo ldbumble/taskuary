@@ -434,7 +434,16 @@ _SYSTEM = {'shutdown', 'reboot', 'halt', 'poweroff', 'diskpart', 'bcdedit', 'fdi
 _SYSTEM_SUB = {'reg': {'add', 'delete', 'import', 'restore', 'load', 'unload', 'copy'}, 'sc': {'config', 'delete', 'create', 'stop', 'failure'},
                'schtasks': {'/create', '/delete', '/change'}, 'systemctl': {'enable', 'disable', 'mask', 'stop', 'kill', 'isolate', 'poweroff', 'reboot'},
                'icacls': {'/grant', '/deny', '/setowner', '/reset', '/remove'}, 'takeown': None, 'chown': {'-r', '-R'}, 'chmod': {'-r', '-R'}}
-_LOCAL = ('git', 'dd', *_SQL, *_SYSTEM, *_SYSTEM_SUB, *_CLOUD)
+# A COMMAND RUN ON ANOTHER COMPUTER (presspolicy 'remote_run'): the remoting tools, read by their own grammar - a target computer named
+_REMOTE = {'enter-pssession', 'etsn', 'new-pssession', 'nsn', 'winrs', 'psexec', 'psexec64', 'paexec', 'plink'}
+_REMOTE_AT = {'invoke-command': ('-computername', '-cn', '-session', '-hostname', '-vmname', '-containerid'), 'icm': ('-computername', '-cn', '-session', '-hostname'),
+              'schtasks': ('/s',), 'wmic': ('/node',), 'invoke-wmimethod': ('-computername',), 'invoke-cimmethod': ('-computername', '-cimsession')}
+def _runs_elsewhere(tool: str, argv: list, w: list) -> bool:
+    if tool in _REMOTE: return True
+    if tool == 'ssh': return len(w) >= 2         # ...a host and a command after it; `ssh host` alone is a sign-in he types himself
+    low = [str(x).lower().split(':')[0] for x in argv[1:]]
+    return any(a == f or a.startswith(f + ':') for a in low for f in _REMOTE_AT.get(tool, ()))
+_LOCAL = ('git', 'dd', 'ssh', *_SQL, *_SYSTEM, *_SYSTEM_SUB, *_CLOUD, *_REMOTE, *_REMOTE_AT)
 def _local(cmd: str, cwd: str = '') -> list:
     raw = shell_text(str(cmd or ''))
     out = []
@@ -443,7 +452,9 @@ def _local(cmd: str, cwd: str = '') -> list:
         if not argv: continue
         tool, w, flags = _name(argv[0]), _words(argv)[1], [str(t) for t in argv[1:] if str(t).startswith('-')]
         line = ' '.join(argv)[:400]
-        if tool == 'git':
+        if _runs_elsewhere(tool, argv, w):
+            out.append(pp.act('remote_run', f'run a command on another computer ({tool})', tool=tool, command=line))
+        elif tool == 'git':
             if _git_gone(argv, w, flags):
                 out.append(pp.act('destroy_repo', f"throw away work in the repository (git {' '.join([*w[:1], *flags[:2]])})", tool='git', command=line))
         elif tool in _SQL and destroys(_sql_text(argv, raw, cwd)):

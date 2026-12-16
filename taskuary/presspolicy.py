@@ -45,7 +45,10 @@ TABLE = {
     'post':              Rule(PRESS, 'it speaks for you to other people', _ASK),         # a pull request opened, a comment, an issue, a mail (#3)
     'send_connector':    Rule(PRESS, 'it writes or sends through one of your connections', _ASK),     # locked rule 9
     'outside_tool_send': Rule(PRESS, 'it sends or writes through an outside tool', _ASK),
-    'dangerous_system':  Rule(PRESS, 'it changes your system or what runs on it', _ASK),  # settings a later session runs, services, a disk
+    'dangerous_system':  Rule(PRESS, 'it changes your system or what runs on it', _ASK),
+    # a command run on ANOTHER computer (the owner, 2026-12-16, F15: an agent's shell ran remote PowerShell at a production server - only the
+    # wall's account stopped it): whatever it does there, it waits for his press, the computer and the command shown
+    'remote_run':        Rule(PRESS, 'it runs a command on another computer', _ASK),  # settings a later session runs, services, a disk
     'cli_safety_ask':    Rule(PRESS, "the agent's own program asks before it does this", _ASK),
     'unknown':           Rule(PRESS, 'what it reaches or changes cannot be read until it runs', _ASK),
     'spend':             Rule(PRESS, 'it spends your money past what you set for one task', _ASK),     # (the owner, 2026-12-06: "ask me above $X per task")

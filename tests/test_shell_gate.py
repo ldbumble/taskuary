@@ -1366,7 +1366,7 @@ HELD = ['X=rm; $X -rf ~/Documents/ledger', 'G=git; $G push -f origin main', 'fin
         'mv notes.csv ~/Documents/ledger/q3.csv', 'robocopy empty ~/Documents/ledger /MIR', 'rsync -a --delete empty/ ~/Documents/ledger/']
 FREE = ['rm -rf build', 'git checkout -b feature', 'git push origin feature', 'echo x > out.txt', 'mv a.csv b.csv', 'git commit -m "fix: totals"',
         "find . -name '*.pyc' -exec rm {} +", "find . -name '*.pyc' | xargs rm", 'curl -s https://docs.vendor.example/rates', '$F -y -i in.webm out.mp4',
-        'kubectl get pods', 'terraform plan', 'aws s3 ls', 'ssh build.example ls', 'echo x >> ~/Documents/ledger/log.txt', 'git restore src/a.py',
+        'kubectl get pods', 'terraform plan', 'aws s3 ls', 'echo x >> ~/Documents/ledger/log.txt', 'git restore src/a.py',
         'cp ~/Documents/ledger/q3.csv .', 'curl -s -X POST $TASKUARY_URL/api/agent/note -d x=1', 'curl -X POST https://portal.northwind.example/api/orders -d qty=1', 'git reflog', 'git gc']
 
 

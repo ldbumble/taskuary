@@ -28,6 +28,7 @@ SRC, AGENT_SRC = Path.home() / '.taskuary', Path.home() / '.taskuary-agent'
 # ...A WALK NEVER COPIES HIS AGENTS' SIGN-IN: Claude and Codex rotate their refresh tokens, so a copy that refreshed left his own agents
 # holding a dead one ("OAuth session expired and could not be refreshed", 2026-12-10/11). Walks sign in once, in a folder of their own
 SIGNIN_FILES, WALK_SIGNIN = (('claude', '.credentials.json'), ('codex', 'auth.json')), Path(os.environ.get('TASKUARY_WALK_SIGNIN') or Path.home() / '.taskuary-walk-signin')
+SIGNIN_NAMES = {f for _, f in SIGNIN_FILES}
 def walk_signin(agent):
     "The walks' own sign-in put into a copied agent home; a CLI with none there is signed out in the copy, never handed his."
     for d, f in SIGNIN_FILES:
@@ -79,7 +80,9 @@ def copy(out):
     repos(out)
     if agent.exists(): rm(agent)
     # ...a lock his live agents hold cannot be read, and means nothing in a copy
-    shutil.copytree(AGENT_SRC, agent, ignore=lambda d, ns: [n for n in ns if n in AGENT_SKIP or n.startswith('logs_') or n.endswith('.lock') or n == 'thread-writer-locks'])
+    # ...and HIS SIGN-IN FILES NEVER LAND IN IT, not even for the moment before walk_signin puts the walk's own there: a copy stopped in between
+    # held his tokens (Codex's review, 2026-12-16)
+    shutil.copytree(AGENT_SRC, agent, ignore=lambda d, ns: [n for n in ns if n in AGENT_SKIP or n in SIGNIN_NAMES or n.startswith('logs_') or n.endswith('.lock') or n == 'thread-writer-locks'])
     walk_signin(agent)
     # ...a task's Claude session is kept under its working folder's name: the copy's folders name the same sessions
     proj, moved = agent / 'claude' / 'projects', 0
@@ -132,7 +135,7 @@ def snapshot(out):
     src.backup(dst); src.close(); dst.close()
     for n in ('scratch', 'artifacts'):
         if Path(out, 'home', n).is_dir(): shutil.copytree(Path(out, 'home', n), base / n)
-    shutil.copytree(Path(out, 'agent'), base / 'agent')
+    shutil.copytree(Path(out, 'agent'), base / 'agent', ignore=lambda d, ns: [n for n in ns if n in SIGNIN_NAMES])     # ...no sign-in kept in the base
 
 def restore(out):
     "The copy put back as snapshot() kept it - the same paths, so nothing in it needs naming again."
@@ -144,7 +147,7 @@ def restore(out):
         if (home / n).exists(): rm(home / n)
         if (base / n).is_dir(): shutil.copytree(base / n, home / n)
     for f in ('capture.jsonl', 'instance.json'): (home / f).unlink(missing_ok=True)
-    rm(Path(out, 'agent')) if Path(out, 'agent').exists() else None; shutil.copytree(base / 'agent', Path(out, 'agent')); clone(out)
+    rm(Path(out, 'agent')) if Path(out, 'agent').exists() else None; shutil.copytree(base / 'agent', Path(out, 'agent'), ignore=lambda d, ns: [n for n in ns if n in SIGNIN_NAMES]); walk_signin(Path(out, 'agent')); clone(out)
 
 
 # ── pick ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -193,7 +196,8 @@ def road_pick(out, road) -> tuple:
 def road(out, name, ids, rounds=3, budget=3.0):
     out, rd = Path(out), Path(out, name)
     # ...only the Claude road runs on a Claude sign-in: his AI card's road needs none, and Codex says itself when it has none
-    if name == 'cli' and (h := signin_left(out / 'base' / 'agent')) < 2.5: raise SystemExit(f"the agents' Claude sign-in has {h} h left - walk once it has refreshed in his own app")
+    # ...read off the walk's own sign-in, the one restore puts in the copy: the base holds none (Codex's review, 2026-12-16)
+    if name == 'cli' and (h := signin_left(WALK_SIGNIN)) < 2.5: raise SystemExit(f"the walk's own Claude sign-in ({WALK_SIGNIN}) has {h} h left - sign it in again")
     restore(out); rm(rd) if rd.exists() else None; rd.mkdir(parents=True)
     pick_, model = road_pick(out, name)
     cx = db(out, ro=False)

@@ -156,7 +156,11 @@ def _card(e) -> str:
     """One card's new state: ITS CARD'S OWN SENTENCE (card.view's words - the one the desk, the phone and the Assistant say; the owner,
     2026-12-02: "Yes, one wording"), then what only its agent needs beside it - whose decision it was (locked rule 2: his no is told as his
     own), what set it aside, the words that went or that wait, whom it went to, his answers."""
+    from .kinds import OWNER_ACTORS
     s, by, note, st = e.get('status'), e.get('by') or '', _flat(e.get('note')), e.get('state') or ''
+    # ...WHOSE PRESS IT WAS, read off the decision the event already holds - never a field of its own, so a card unchanged since an upgrade
+    # writes no new event (Codex's review, 2026-12-16)
+    his = by in OWNER_ACTORS and (e.get('mark') == 'approved' or st == 'pending' and bool(e.get('error')))
     head = f"Card rv{e.get('rid')}" + (f" ({e['what']})" if e.get('what') else '')
     said = str(e.get('said') or s or 'changed')
     if e.get('back'): said += ' (up for his press again)'
@@ -168,7 +172,10 @@ def _card(e) -> str:
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('file'): said += f" Its file: {e['file']} (this task's files)"
-    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
+    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on' if his else 'was to go'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
+    # ...AND WHOSE PRESS IT WAS, FROM HIS DECISION ON THE ROW (the walk, 2026-12-16: told only "Sent the reply", the agent wrote him "Taskuary sent
+    # the reply"): his press, said apart from whether it went
+    if his: said += ' - by his press'
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 

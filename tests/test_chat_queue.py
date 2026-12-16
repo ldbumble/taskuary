@@ -271,6 +271,20 @@ class OneConversationNotTwentyTests(unittest.TestCase):
         self.assertIn('- You batch expense approvals on Monday mornings', seen[3]['user'].split(general.UNLEARNED)[1])
         self.assertNotIn('Marcus', seen[3]['user'], 'the one it was already told is taken back is not said again')
 
+    def test_a_line_the_selection_left_out_is_never_told_as_taken_back(self):
+        """The walk, 2026-12-16: every kept conversation was told the people on its task and his signature were "no longer true" - lines that
+        were never memory rows, or that this turn's selection merely left out. Only a stored take-back is told, and never one said again since."""
+        from taskuary import memory
+        s = MemoryStore()
+        block = general.LEARNED_HEAD + ':\n- address gail@vendor.example (mailed)\n- Best, Alex'
+        self.assertEqual(general.unlearned(s, ('h', 's', {block})), '', 'lines nobody took back were told as no longer true')
+        a = memory.remember(s, 'Payworth invoices go to Erin Blake', subject='payworth invoices')
+        told = {general.LEARNED_HEAD + ':\n' + memory.said_line(memory.rows(s)[-1], True)}
+        memory.mark(s, a['key'], 'forget')
+        self.assertIn('Erin Blake', general.unlearned(s, ('h', 's', told)), 'his Forget was not told')
+        memory.remember(s, 'Payworth invoices go to Erin Blake', subject='payworth invoices')        # ...said again: live once more
+        self.assertNotIn('Erin Blake', general.unlearned(s, ('h', 's', told)))
+
     def test_a_cli_that_cannot_resume_starts_over_rather_than_failing(self):
         """Its history was cleared, or the id aged out: say the whole thing again, once."""
         brain, seen = self._brain(fail_on_resume=True)

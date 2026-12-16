@@ -93,10 +93,9 @@ class BlackboardTests(unittest.TestCase):
         self.s.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': 'claude', 'cwd': r'C:\code\repo'}))
         term.SESSIONS['a'] = fake_session(t1, r'C:\code\repo', files=['reports.py'])
         started = []
-        real, bb.likely_overlap = bb.likely_overlap, lambda s, tid, ps: (ps[0], 'same files')
         real_s, term.start_on_task = term.start_on_task, lambda *a, **k: started.append(a[1])
         try: _auto_code(self.s, t2)
-        finally: bb.likely_overlap, term.start_on_task = real, real_s
+        finally: term.start_on_task = real_s
         self.assertEqual((started, self.s.queued_dispatches()), ([t2], []))
 
     def test_no_overlap_starts_with_awareness(self):
@@ -104,10 +103,9 @@ class BlackboardTests(unittest.TestCase):
         self.s.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': 'claude', 'cwd': r'C:\code\repo'}))
         term.SESSIONS['a'] = fake_session(t1, r'C:\code\repo')
         started = []
-        real_o, bb.likely_overlap = bb.likely_overlap, lambda s, tid, ps: (None, '')
         real_s, term.start_on_task = term.start_on_task, lambda *a, **k: started.append(a[1])
         try: _auto_code(self.s, t2)
-        finally: bb.likely_overlap, term.start_on_task = real_o, real_s
+        finally: term.start_on_task = real_s
         self.assertEqual(started, [t2])
         self.assertEqual(self.s.queued_dispatches(), [])
 
@@ -150,10 +148,9 @@ class BlackboardTests(unittest.TestCase):
         self.s.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': 'claude', 'cwd': r'C:\code\repo'}))
         term.SESSIONS['a'] = fake_session(t1, r'C:\code\repo', files=['reports.py'])
         started = []
-        real, bb.likely_overlap = bb.likely_overlap, lambda s, tid, ps: (ps[0], 'same files')
         real_s, term.start_on_task = term.start_on_task, lambda *a, **k: started.append(a[1])
         try: _auto_code(self.s, t2)
-        finally: bb.likely_overlap, term.start_on_task = real, real_s
+        finally: term.start_on_task = real_s
         # t1 is already live (its session exists) and t2 just started: both are running, neither queued
         self.assertIn(t1, [p['tid'] for p in bb.peers(self.s, r'C:\code\repo')])
         self.assertEqual((started, self.s.queued_dispatches()), ([t2], []))
@@ -161,9 +158,7 @@ class BlackboardTests(unittest.TestCase):
     def test_the_advisory_reaches_the_seed(self):
         t1, t2 = self.task('First in'), self.task('Would collide')
         term.SESSIONS['a'] = fake_session(t1, r'C:\code\repo', files=['reports.py'])
-        real, bb.likely_overlap = bb.likely_overlap, lambda s, tid, ps: (ps[0], 'both touch reports.py')
-        try: seed = term.seed_text(self.s, t2, 'do it', 'org/repo', r'C:\code\repo')
-        finally: bb.likely_overlap = real
+        seed = term.seed_text(self.s, t2, 'do it', 'org/repo', r'C:\code\repo')
         self.assertIn('reports.py', seed)
 
     def test_an_obsolete_overlap_blocker_does_not_double_start(self):

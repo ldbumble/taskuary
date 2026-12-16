@@ -409,3 +409,36 @@ def test_a_tool_call_whose_read_the_gate_held_says_it_reached_nothing(captured, 
     assert agenttools.reply('run_system', lambda: '{"ok": true, "headline": "3 items", "output": "x"}')[1] is False
     assert capture.UNDER.get() is None
 
+
+
+def test_a_walk_copy_never_holds_his_agents_sign_in(tmp_path, monkeypatch):
+    "tools/real_walk.py: stopped right after the agent home is copied, the copy holds none of his sign-in; a restore puts back the walk's own only."
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools')); import real_walk, frozen_copy
+    his, walk, out = tmp_path / 'agent-src', tmp_path / 'walk-signin', tmp_path / 'out'
+    for root, word in ((his, 'HIS'), (walk, 'WALK')):
+        for d, f in real_walk.SIGNIN_FILES: (root / d).mkdir(parents=True, exist_ok=True); (root / d / f).write_text(word)
+    (his / 'claude' / 'settings.json').write_text('{}')
+    monkeypatch.setattr(real_walk, 'AGENT_SRC', his); monkeypatch.setattr(real_walk, 'WALK_SIGNIN', walk); monkeypatch.setattr(real_walk, 'HOME_PARTS', ())
+    monkeypatch.setattr(frozen_copy, 'copy', lambda *a, **k: {}); monkeypatch.setattr(real_walk, 'repos', lambda out: None)
+    def stop(agent): raise KeyboardInterrupt
+    monkeypatch.setattr(real_walk, 'walk_signin', stop)
+    with pytest.raises(KeyboardInterrupt): real_walk.copy(out)
+    held = [p for p in (out / 'agent').rglob('*') if p.is_file() and p.read_text(errors='ignore') == 'HIS']
+    assert not held and (out / 'agent' / 'claude' / 'settings.json').exists(), f'his sign-in landed in the copy: {held}'
+    monkeypatch.undo(); monkeypatch.setattr(real_walk, 'WALK_SIGNIN', walk); monkeypatch.setattr(real_walk, 'clone', lambda out: None)
+    import sqlite3; (out / 'home').mkdir(parents=True); sqlite3.connect(out / 'home' / 'taskuary.db').close(); real_walk.snapshot(out)
+    assert not [p for p in (out / 'base').rglob('*') if p.name in real_walk.SIGNIN_NAMES], 'the base kept a sign-in'
+    real_walk.restore(out)
+    assert all((out / 'agent' / d / f).read_text() == 'WALK' for d, f in real_walk.SIGNIN_FILES), 'the restored copy is not signed in as the walk'
+
+
+def test_a_walk_road_reads_the_walks_own_sign_in_never_the_base(tmp_path, monkeypatch):
+    "Codex's review, 2026-12-16: the base holds no sign-in now, so the Claude road's check read none and refused - it reads the walk's own."
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools')); import real_walk, time, json as j
+    walk = tmp_path / 'walk-signin'; (walk / 'claude').mkdir(parents=True)
+    monkeypatch.setattr(real_walk, 'WALK_SIGNIN', walk); monkeypatch.setattr(real_walk, 'restore', lambda out: (_ for _ in ()).throw(KeyboardInterrupt))
+    def signed(h): (walk / 'claude' / '.credentials.json').write_text(j.dumps({'claudeAiOauth': {'expiresAt': (time.time() + h * 3600) * 1000}}))
+    signed(10)
+    with pytest.raises(KeyboardInterrupt): real_walk.road(tmp_path / 'out', 'cli', [1])      # ...past the check, on to restore
+    signed(1)
+    with pytest.raises(SystemExit, match="walk's own"): real_walk.road(tmp_path / 'out', 'cli', [1])

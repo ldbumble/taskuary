@@ -305,3 +305,42 @@ def test_resumed_mail_marks_a_cut_and_keeps_the_amendment_at_the_end():
     text = events.take(s, tid)[0]
     assert 'Initial quote.' in text and 'Correction: two sites only.' in text
     assert 'excerpt' in text.lower()
+
+
+def test_a_card_he_pressed_is_told_as_his_press_and_one_the_agent_settled_never_is():
+    """The walk, 2026-12-16: told only "Sent the reply", the agent wrote him "Taskuary sent the reply". A card he pressed - gone out or failed -
+    is told as his press; one nobody of his decided is not."""
+    s = store(); tid = task(s)
+    post = {'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'}
+    def told(by):
+        rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
+        s.decide_review(rid, 'approved', json.dumps({**post, 'result': {'headline': 'posted'}}), by)
+        return [l for l in events.render(events.pending(s, tid), fresh=True).splitlines() if f'rv{rid}' in l]
+    assert any('by his press' in l for l in told('owner')), 'his press was not told as his'
+    assert not any('by his press' in l for l in told('agent')), "the agent's own settling was told as his press"
+
+
+def test_an_unchanged_card_read_again_writes_no_event_and_stays_heard():
+    """Codex's review, 2026-12-16: a field kept on the card's event wrote one more event for an unchanged approved card after an upgrade, and
+    card_heard went false. Whose press it was is read at render; an unchanged card read again writes nothing and stays heard."""
+    s = store(); tid = task(s)
+    post = {'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'}
+    rids = []
+    for by in ('owner', 'agent', None):
+        rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post)})
+        if by: s.decide_review(rid, 'approved', json.dumps({**post, 'result': {'headline': 'posted'}}), by)
+        rids.append(rid)
+    _, u = events.take(s, tid); events.commit(s, tid, u)
+    n = lambda: s._one("SELECT COUNT(*) AS n FROM event WHERE TaskId=? AND Kind='card'", (tid,))['n']
+    before = n()
+    for _ in range(2):
+        for rid in rids: events.card(s, s.get_review(rid))
+    assert n() == before and all(events.card_heard(s, tid, rid) for rid in rids)
+
+
+def test_a_failed_send_says_he_pressed_it_only_when_he_did():
+    "Codex's review, 2026-12-16: a failed send's words read 'What he pressed Send on' for an agent's or an unknown actor's decision."
+    base = {'kind': 'card', 'rid': 1, 'status': 'pending', 'state': 'pending', 'error': True, 'final': 'See you at nine.'}
+    said = lambda **k: events._card({**base, **k})
+    assert 'he pressed Send on' in said(by='owner') and 'by his press' in said(by='owner')
+    for by in ('agent', '', 'router'): assert 'he pressed Send on' not in said(by=by) and 'by his press' not in said(by=by) and 'was to go' in said(by=by)

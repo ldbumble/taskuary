@@ -275,10 +275,15 @@ def setup_ready(store, fits) -> None:
 def retry_turn(store, tid: int) -> bool:
     """A chat's queued start (queue_retry), run now: his ask carried out, told as the fact it is (SETUP_FACT) - never as a press of his. Its row
     goes when a turn answers (_file); a start refused now is the queue's failed start, said in one line with Start lit (blackboard.record_failure)."""
-    t = store.get_task(tid) or {}
-    if not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting'): store.clear_dispatch(tid); return False
-    if at_work(store, tid): return False
-    turnend.start(store, tid)
+    # ...RE-READ AND CLAIMED IN ONE WRITE (the walk, 2026-12-16: the drain's snapshot started a turn his later line had already taken; the
+    # agent did the whole job again): still a due setup start of an idle task, or nothing starts; the worker goes after the commit
+    from . import blackboard
+    with store.one_write():
+        q, t = store.get_dispatch(tid) or {}, store.get_task(tid) or {}
+        if q.get('Turn') != SETUP_TURN or not blackboard._due(q, datetime.now().isoformat(sep=' ', timespec='seconds')): return False
+        if not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting'): store.clear_dispatch(tid); return False
+        if at_work(store, tid): return False
+        turnend.start(store, tid)
     def go():
         try: start_session(store, tid, actor='router').send_prompt(SETUP_FACT, as_owner=False)
         except Exception as e:
@@ -579,7 +584,7 @@ def coding_brief(store, tid: int, stranger: bool = False, opening: bool = True) 
     from . import blackboard as bb, terminal
     cwd = workdir(store, tid)
     said = [terminal.repo_line(store, tid, store.get_task(tid) or {}, cwd=cwd),
-            bb.briefing(store, cwd, exclude_tid=tid, assess_for=tid if opening and not stranger else None), bb.wall_text(store, cwd, for_tid=tid)]
+            bb.briefing(store, cwd, exclude_tid=tid), bb.wall_text(store, cwd, for_tid=tid)]
     return '\n\n'.join(o for o in said if o)
 
 
@@ -1962,7 +1967,9 @@ def freeze(s, head: str, late, kept: bool, by_line: bool = False) -> tuple[str, 
 
 # WHAT THE OWNER TOOK BACK, A KEPT CONVERSATION IS TOLD (the memory round, 2026-11-14: "Wrong/Forget undoes it", "nobody reads both as true"):
 # a line Forgotten, marked Wrong or replaced by a newer fact simply left the block, and a conversation that had read it went on believing
-# it. Plain reading: the memory lines this conversation was told that LEARNED.md no longer holds - never one the budget merely left out
+# it. Read off the STORE, never off the text: a line is taken back only when its memory row is (Forgotten, Wrong, replaced...) and no live line
+# says the same now - a line the selection merely left out this time is no taken-back fact (the walk, 2026-12-16: every kept conversation was
+# told the people on its task and his signature were "no longer true")
 LEARNED_HEAD = 'WHAT TASKUARY HAS LEARNED ABOUT THE OWNER'
 UNLEARNED = "NO LONGER IN THE OWNER'S MEMORY - taken back or replaced since you read them, so no longer true:"
 def unlearned(store, frozen) -> str:
@@ -1971,7 +1978,8 @@ def unlearned(store, frozen) -> str:
     told = {l for x in frozen[2] if x.startswith(LEARNED_HEAD) for l in x.splitlines()[1:] if l.startswith('- ')}
     if not told: return ''
     now = {memory.said_line(r, s) for r in memory.in_use(store) for s in (True, False)}
-    gone = sorted(told - now)
+    down = {memory.said_line(r, s) for r in memory.rows(store, live=False) if r['Status'] in memory.DOWN for s in (True, False)}
+    gone = sorted((told & down) - now)
     return '\n'.join([UNLEARNED, *gone]) if gone else ''
 
 
@@ -3654,6 +3662,9 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     # ...A TASK A STRANGER'S MAIL STARTED HANDS NOTHING TO AN AGENT (origin.keeps_him): his line is kept and waits by the box, behind the Trust
     # action - on his own task a stranger only joined, his line goes on (origin.his_own)
     if (h := origin.keeps_him(store, tid)): return t, None, {'kept': wait_line(store, tid, text, files, line_id), 'held': h['line']}, None
+    # ...HIS LINE IS THE START THAT WAS OWED: a chat's start queued on his setup (queue_retry) is retired by the line that starts the turn, or the
+    # queue started a second one behind it from its own copy (the walk, 2026-12-16: a fourth SQL-write card for an act pressed three times)
+    let_go_retry(store, tid)
     # ...A TASK HE TYPES INTO IS HIS (selfclose.claim, as a session he opened)
     if not handles(t):
         from . import selfclose

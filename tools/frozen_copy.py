@@ -76,16 +76,21 @@ def copy(src: Path, out: Path, files=True, keep=False) -> dict:
     try: live.backup(cx)
     finally: live.close()
     got = {'home': str(out), 'db_mb': round((out / 'taskuary.db').stat().st_size / 1e6)}
+    # ...STRIPPED BEFORE ANY FILE IS COPIED: a folder a live agent held (WinError 5) stopped the copy after the database and before the strip,
+    # and left a copy with every secret and connection live in it (the overnight audit, 2026-12-16)
+    with cx: got['paths'], got['stripped'] = rehome(cx, src, out), ({} if keep else strip(cx))
+    cx.close()
     if files:
         for d in FILES:
             if not (src / d).is_dir(): continue
             since = time.time() - RECENT[d] * 86400 if d in RECENT else 0
             for f in (src / d).iterdir():
                 if f.stat().st_mtime < since: continue
-                if f.is_dir(): shutil.copytree(f, out / d / f.name, dirs_exist_ok=True, ignore=_big)
-                elif f.stat().st_size <= BIG: (out / d).mkdir(parents=True, exist_ok=True); shutil.copy2(f, out / d / f.name)
-    with cx: got['paths'], got['stripped'] = rehome(cx, src, out), ({} if keep else strip(cx))
-    cx.close()
+                # ...and a file or folder that cannot be read (held open) is left out, said, never the end of the copy
+                try:
+                    if f.is_dir(): shutil.copytree(f, out / d / f.name, dirs_exist_ok=True, ignore=_big)
+                    elif f.stat().st_size <= BIG: (out / d).mkdir(parents=True, exist_ok=True); shutil.copy2(f, out / d / f.name)
+                except OSError as e: got.setdefault('skipped', []).append(f'{f}: {e}')
     return got
 
 

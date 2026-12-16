@@ -108,6 +108,23 @@ def test_a_frozen_copy_takes_every_secret_out_and_names_its_own_files(tmp_path):
     with pytest.raises(SystemExit): frozen_copy.copy(src, src / 'inside')        # ...never a copy inside the home it copies
 
 
+def test_a_folder_that_cannot_be_copied_leaves_no_secret_in_the_copy(tmp_path, monkeypatch):
+    "A folder a live agent held stopped the copy after its database and before the strip: the copy kept every secret (the overnight audit, 2026-12-16)."
+    import shutil, sqlite3
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools')); import frozen_copy
+    src, out = tmp_path / 'home', tmp_path / 'audit' / 'home'; (src / 'scratch' / 'outputs' / 'TQ-7' / '.cache').mkdir(parents=True)
+    (src / 'attachments').mkdir(); (src / 'attachments' / 'slip.png').write_bytes(b'png')
+    cx = sqlite3.connect(src / 'taskuary.db')
+    cx.execute("CREATE TABLE connector(ConnectorId INTEGER PRIMARY KEY, Type TEXT, ConfigJson TEXT, Secret TEXT, Active INTEGER)")
+    cx.execute("INSERT INTO connector VALUES (1, 'imap', '{}', 'hunter2', 1)"); cx.commit(); cx.close()
+    def held(*a, **k): raise PermissionError(5, 'Access is denied')
+    monkeypatch.setattr(shutil, 'copytree', held)
+    got = frozen_copy.copy(src, out)
+    c = sqlite3.connect(out / 'taskuary.db')
+    assert c.execute('SELECT Secret, Active FROM connector').fetchone() == ('', 0), 'the copy kept a secret'
+    assert (out / 'attachments' / 'slip.png').exists() and any('TQ-7' in s for s in got['skipped']), 'one held folder ended the copy unsaid'
+
+
 # ── a captured run (capture.py): the real app at work, and no write leaves ───────────────────────────────────────────────────────────
 import json, smtplib, imaplib, urllib.request
 from smtplib import SMTP as RealSMTP, SMTP_SSL as RealSMTP_SSL          # ...the classes, as the suite's guard never replaced them

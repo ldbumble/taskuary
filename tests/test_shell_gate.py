@@ -1842,6 +1842,33 @@ def test_a_walled_git_read_that_runs_a_program_or_writes_out_of_reach_runs_nothi
         assert r['rc'] == 1 and r['err'] and not ran, (a, r)
 
 
+@pytest.mark.parametrize('status,user,use_local', [(403, 'Northwind', True), (403, 'another', False), (200, '', False), (500, '', False)])
+def test_approved_github_push_with_a_followup_gh_read(tmp_path, status, user, use_local):
+    s = MemoryStore()
+    tid = Factory(s).task('Land the reviewed fix')
+    cid = _github(s)
+    s.save_connector({'ConnectorId': cid, 'ConfigJson': json.dumps({'login': 'northwind'})}, 't')
+    url = 'https://github.com/northwind/ledger.git'
+    cmd = f"git -C '{tmp_path.as_posix()}' push {url} HEAD:refs/heads/main\nif ($LASTEXITCODE -eq 0) {{ gh pr view 283 --repo northwind/ledger }}"
+    env = {'GIT_CONFIG_COUNT': '0', 'GH_TOKEN': KEY}
+    with mock.patch.object(sg, 'as_him', return_value=(env, '')), mock.patch.object(sg.shutil, 'which', return_value='/tools/gh'), \
+         mock.patch('requests.get') as probe, mock.patch('taskuary.spawn.run') as cli, \
+         mock.patch('taskuary.serve.run', return_value=(0, 'done', None)) as run:
+        probe.return_value.__enter__.return_value.status_code = status
+        cli.return_value = SimpleNamespace(returncode=0, stdout=user)
+        sg.perform(s, tid, {'command': cmd, 'cwd': str(tmp_path), 'what': 'push the fix', 'shell': 'PowerShell'})
+    probe.assert_called_once()
+    assert probe.call_args.args[0] == url + '/info/refs?service=git-receive-pack'
+    assert cli.call_count == int(status == 403)
+    run.assert_called_once()
+    vehicle = run.call_args.kwargs['env']
+    assert vehicle['GH_TOKEN'] == KEY
+    if use_local:
+        assert vehicle['GIT_CONFIG_KEY_2'] == f'credential.{url}.helper'
+        assert 'unset GH_TOKEN' in vehicle['GIT_CONFIG_VALUE_2'] and KEY not in vehicle['GIT_CONFIG_VALUE_2']
+    else: assert vehicle['GIT_CONFIG_COUNT'] == '0'
+
+
 def test_a_walled_push_his_press_runs_goes_with_the_connected_cards_sign_in(walled_repo):
     s, tid, work, bare, calls = walled_repo
     _github(s)

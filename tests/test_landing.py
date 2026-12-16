@@ -49,6 +49,29 @@ class LandingTests(unittest.TestCase):
         self.assertIsNone(landing.mark_start(self.s, self.tid, self.cwd))
         self.assertEqual(landing.record(self.s, self.tid)['start'], first)
 
+    def test_existing_branch_does_not_count_as_the_uncommitted_fix(self):
+        from taskuary import ci, proof
+        self.branch('other-work', ask=False)
+        proof.mark_start(self.s, self.tid, self.cwd)
+        with open(os.path.join(self.cwd, 'ledger.py'), 'a', encoding='utf-8') as f:
+            f.write('new work\n')
+        with mock.patch.object(ci, 'base_of', return_value='master'):
+            plan = ci.pr_plan(self.s, self.tid, {'cwd': self.cwd, 'repo': 'northwind/ledger'})
+            self.assertIn('uncommitted changes', ci.pr_why(plan))
+            commit(self.cwd, 'ledger.py', 'new work\n')
+            self.assertEqual(ci.pr_why(ci.pr_plan(self.s, self.tid, {'cwd': self.cwd, 'repo': 'northwind/ledger'})), '')
+
+    def test_approval_cannot_push_a_different_commit_from_the_reviewed_branch(self):
+        from taskuary import ci
+        self.branch(ask=False)
+        p = {'cwd': self.cwd, 'repo': 'northwind/ledger'}
+        with mock.patch.object(ci, 'base_of', return_value='master'), mock.patch.object(ci, 'push_and_open') as push:
+            p['pr'] = ci.pr_plan(self.s, self.tid, p)
+            commit(self.cwd, 'other.py', 'unreviewed\n')
+            with self.assertRaisesRegex(RuntimeError, 'Nothing pushed'):
+                ci.open_for_task(self.s, self.tid, p=p)
+            push.assert_not_called()
+
     def test_no_landing_card_stands_until_its_agent_raises_it(self):
         """The checkout's question stood by itself - a card no agent raised. The card is the agent's own ask, and nothing lands before his
         press on it."""

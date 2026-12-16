@@ -84,7 +84,7 @@ def pr_plan(store, task_id: int, p: dict = None) -> dict:
     that asks for it (proposals.queue: the card gallery, 2026-11-25 - a PR card showed its body alone, "On this task") and the press that opens
     it (open_for_task). `p`: the agent's proposal - its own `title` for it, else the task's; the checkout it names (`cwd`), any git checkout,
     else the session's; and its `repo` only where nothing else says which."""
-    from . import landing, terminal as hub_term
+    from . import landing, proof, terminal as hub_term
     p, t = p or {}, store.get_task(task_id) or {}
     # ...THE CHECKOUT THE AGENT NAMES IS THE ONE, WHEREVER IT IS (the owner's live task, 2026-12-07: its work in a worktree it made beside his
     # checkout, the card refused four times for "no checkout is known" - "this should ask not just fail??"): the card names the repository and
@@ -95,9 +95,13 @@ def pr_plan(store, task_id: int, p: dict = None) -> dict:
     asked = str(p.get('cwd') or '').strip()
     cwd = landing.top(asked) if asked else (landing.top(ses) and ses) or landing.checkout(store, task_id) or ses
     repo = known_repo(store, task_id, cwd) or str(p.get('repo') or '')
+    head = landing.sha(cwd, 'HEAD') if cwd else ''
+    # A pre-existing feature branch can already be ahead of main while the task's fix is entirely local.
+    unchanged = bool(head and proof.started_at(store, task_id, cwd).get('head') == head)
     # ...its title the work's own words, never the task's handle: what goes to GitHub is read by people who have no Taskuary (walk 28, G1)
     return {'title': (' '.join(str(p.get('title') or '').split()) or t.get('Title') or 'work')[:120],
             'repo': repo, 'branch': branch_for(store, task_id, cwd) if cwd else '', 'base': base_of(store, cwd, repo), 'cwd': cwd,
+            **({'sha': head} if head else {}), **({'unchanged': True} if unchanged else {}),
             **({'asked': asked} if asked and not cwd else {})}
 
 
@@ -161,6 +165,11 @@ def pr_why(plan: dict) -> str:
                 'branch of its own (git switch -c <name>) and commit it there first')
     onto = f'origin/{base}' if _git(cwd, 'rev-parse', '--verify', '--quiet', f'refs/remotes/origin/{base}') else base
     if (_git(cwd, 'rev-list', '--count', f'{onto}..{branch}') or '0').strip() in ('', '0'): return f'nothing committed on {branch} - commit the fix first'
+    if plan.get('unchanged'):
+        from . import landing
+        if landing.dirty(cwd):
+            return (f'{branch} still points to the commit from before this task and has uncommitted changes. '
+                    'Check the working directory and commit the fix on its intended branch before proposing the pull request.')
     return ''
 
 
@@ -191,6 +200,9 @@ def open_for_task(store, task_id: int, actor='owner', p: dict = None, review: in
     """Push this task's branch and open (or find) its draft PR. `p`: the proposal its card showed - what was shown is what is opened
     (pr_plan), the agent's own `body` its words. One that cannot go (pr_why) is refused with the fix, as it is at the raise."""
     plan = pr_plan(store, task_id, p)
+    shown = (p or {}).get('pr') or {}
+    if any(shown.get(k) and shown[k] != plan.get(k) for k in ('repo', 'branch', 'base', 'sha')):
+        raise RuntimeError('The repository, branch or commit changed since the card was shown. Nothing pushed. Check the fix and propose it again.')
     if (why := pr_why(plan)): raise RuntimeError(why)
     return push_and_open(store, task_id, plan, pr_body(store, task_id, plan['repo'], p), actor, review)
 

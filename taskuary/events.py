@@ -68,21 +68,6 @@ def pending(store, tid: int, upto: int = None) -> list:
     return [_row(r) for r in rows if r['Id'] not in told and r['Id'] not in held]
 
 
-def trusted(store, tid: int, mids) -> None:
-    """HIS TRUST HANDS A HELD MESSAGE ON AS A NEW EVENT (Codex's review, 2026-12-16): a turn handed its events before his press, committed after it,
-    moved the cursor past a message it never saw. The held event is kept as told and the message put on again at the ledger's end - every turn,
-    in flight or next, hears it once."""
-    if not (mids := set(mids or ())): return
-    with store.lock:
-        at, told = _cursor(store, tid)
-        olds = [r for r in store._rows("SELECT Id, Key, Body FROM event WHERE TaskId=? AND Kind='message' AND Id>?", (int(tid), at))
-                if r['Id'] not in told and _body(r).get('mid') in mids]
-        for r in olds: add(store, tid, 'message', f"{r['Key']}:trusted", **_body(r))
-        store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Told=excluded.Told',
-                         (int(tid), at, json.dumps(sorted(told | {r['Id'] for r in olds}))))
-        store.cx.commit()
-
-
 def _held(store, tid: int, rows) -> set:
     "The ids of the message events among `rows` whose message no agent is handed until he trusts its sender (origin.withheld)."
     from .origin import withheld

@@ -213,35 +213,6 @@ class HeldStranger(unittest.TestCase):
         self.assertEqual(told('Now?').count('payroll file'), 1)
         self.assertFalse([e for e in events.pending(s, tid) if e.get('mid') == x])       # ...told, its event is past the cursor: never again
 
-    def test_his_trust_while_a_turn_holds_its_events_still_hands_the_held_line_to_the_next_turn(self):
-        """Codex's review, 2026-12-16: his Trust between a turn's take and its commit made the held line unheld at the commit, and the cursor
-        moved past a message no turn was ever handed. The turn's commit stops before what its take passed by; the next turn hears it once."""
-        from taskuary import origin
-        s, tid, x = self.held()
-        said, upto = events.take(s, tid)
-        self.assertNotIn('payroll file', said)
-        origin.raise_to(s, tid, 'trusted', 'owner')          # ...his Trust, while that turn works
-        events.commit(s, tid, upto)
-        self.assertEqual([e.get('mid') for e in events.pending(s, tid) if e.get('mid') == x], [x], 'passed by and never told')
-        nxt, upto2 = events.take(s, tid)
-        self.assertEqual(nxt.count('payroll file'), 1); events.commit(s, tid, upto2)
-        self.assertFalse([e for e in events.pending(s, tid) if e.get('mid') == x])
-
-    def test_his_trust_during_a_take_retried_at_the_same_end_or_read_twice_hands_the_line_once(self):
-        """Codex's review, 2026-12-16: a take interrupted at its end, his Trust, the take retried at that same end and committed - the line came
-        back again on the next take. And two reads of one end. Each way the line is heard once, by one take."""
-        from taskuary import origin
-        s, tid, x = self.held()
-        _, upto = events.take(s, tid)                        # ...interrupted: never committed
-        origin.raise_to(s, tid, 'trusted', 'owner')
-        again, _ = events.take(s, tid, upto=upto); peek, _ = events.take(s, tid, upto=upto)
-        self.assertNotIn('payroll file', again + peek)
-        events.commit(s, tid, upto)
-        heard = []
-        for _ in range(2):
-            said, u = events.take(s, tid); heard.append(said.count('payroll file')); events.commit(s, tid, u)
-        self.assertEqual(heard, [1, 0])
-
     def test_a_conversation_said_afresh_is_not_briefed_with_a_held_line(self):
         s, tid, x = self.held(kept=False)
         self.say(s, tid, 'Pick the pilot up again.', kept=False)

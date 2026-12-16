@@ -1,7 +1,7 @@
 """Everything the task page can do, the Assistant can do as a tool (the owner, 2026-09-25: "anything you can do on
 the actual task should be in assistant tools available"). Each case is the model's CALL line, scripted, then the
 card's confirm button through the shared handler - and the task afterwards is what the page's own button leaves."""
-import os
+import os, pytest
 import json, unittest
 from unittest import mock
 
@@ -299,3 +299,14 @@ def test_propose_offers_no_internal_kind_and_still_raises_its_card():
     got = []
     agenttools._review(s, tid, {'kind': 'system', 'type': 'mssql', 'connector_id': 1, 'sql': 'UPDATE b SET locked=1 WHERE id=3'}, {'propose': lambda tid, p: got.append(p) or {'ok': True}})
     assert got, 'the internal road no longer raises its card'
+
+
+def test_a_kind_given_as_a_list_or_an_object_is_refused_with_a_call_that_works():
+    "Codex's review, 2026-12-16: kind=['system'] raised a TypeError inside the refusal's own example; it is answered like any wrong kind."
+    from taskuary import agenttools
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task(title='Lock the budget', kind='general')
+    for bad in (['system'], {'k': 'system'}):
+        with pytest.raises(ValueError, match='Next: call propose'): agenttools.call(s, tid, 'propose', {'kind': bad, 'answers': 'letters'}, {})
+        assert not s._rows('SELECT 1 FROM review WHERE TaskId=?', (tid,))

@@ -1558,7 +1558,7 @@ def example(name: str, given: dict = None, bad=()) -> dict:
     odd = {v for k, v in was.items() if k in bad and k not in ps and isinstance(v, str) and v.strip() and len(v) <= 200}
     if len(odd) == 1 and len(keys) == 1 and (ps.get(keys[0]) or {}).get('type') == 'string' and keys[0] not in given: given = {**given, keys[0]: odd.pop()}
     kept = {k: v if len(json.dumps(v, default=str)) <= 200 else f'<your {k}>' if isinstance(v, str) else _sample(k, ps.get(k) or {})
-            for k, v in given.items() if (k in ps or s.get('additionalProperties')) and (not _off(k, v, p := ps.get(k) or {}) or name == 'propose' and k == 'kind' and v in KINDS)
+            for k, v in given.items() if (k in ps or s.get('additionalProperties')) and (not _off(k, v, p := ps.get(k) or {}) or name == 'propose' and k == 'kind' and isinstance(v, str) and v in KINDS)
             and (p.get('type') != 'integer' or _NUM.fullmatch(str(v)))}
     return {**kept, **{k: UNLISTED[k]() if k in UNLISTED and k not in ps else _sample(k, ps.get(k) or {})
                        for k in dict.fromkeys(keys) if (k in ps or s.get('additionalProperties')) and k not in kept}}

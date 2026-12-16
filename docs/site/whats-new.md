@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.16 - 2026-12-16
+
+- A closed task picked in search is reopened; a queued start says what it really waits for (Codex)
+- A reply on its way shows the spinning bloom, "Preparing a reply" - the locked overlay test changed with the owner's written OK
+
 ## 0.5.0.15 - 2026-12-16
 
 - A streamed step reads none of what its chat stands on again: the task's read and the agent's state are kept by a name a step does not move

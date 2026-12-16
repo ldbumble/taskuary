@@ -754,7 +754,7 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
     # ...never on a stranger's task (origin.py): who the owner is is what a planted line would ask for
     from .brief import background
     from . import origin
-    stranger = origin.of_task(store, tid)[0] == 'stranger'
+    stranger = origin.stranger(store, tid)
     # ...JOB.md as THIS task's workstream reads it: its own section, never the other hats' (workstreams.job_view, 2026-11-01)
     from .workstreams import of_task as _ws_of
     bg = '' if general or stranger else background(store, workstream=_ws_of(store, tid) or None)
@@ -851,7 +851,7 @@ def for_prompt(store, tid: int, chars: int = GENERAL_CHARS) -> str:
     """What the hub knows about a task, for the general agent's prompt - the coding agent's context file (build), capped. Not on a
     stranger's task: the sender's history and the owner's day are what a planted line would ask for (origin.py)."""
     from . import origin
-    if origin.of_task(store, tid)[0] == 'stranger': return ''
+    if origin.stranger(store, tid): return ''
     try: text = build(store, tid, general=True)
     except Exception as e: logger.debug(f'context: the general read skipped - {e}'); return ''
     if not text: return ''

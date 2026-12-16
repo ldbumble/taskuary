@@ -200,7 +200,7 @@ def _keep(store, tid: int, oid: int, who, what, due) -> None:
     (checkback); never on a stranger's task. Nothing else is written: the row is the record, read by the task's agent (lines)."""
     from . import checkback, general, origin
     t = store.get_task(tid) or {}
-    if general.handles(t) and origin.of_task(store, tid)[0] != 'stranger':
+    if general.handles(t) and not origin.stranger(store, tid):
         # A check on the task is not a deadline promised to the recipient: one with no day is checked soon. ...A PROMISE DUE TODAY IS CHECKED
         # LATER TODAY (Fable's review, 2026-12-14: one made after 07:00 for the same day was refused as a day gone, the refusal swallowed, and the
         # promise stood with no check-back): its day's end, or within the hour where that is already near
@@ -291,7 +291,7 @@ def opening(store, now: datetime = None) -> list:
     day, out, strange = (now or datetime.now()).strftime('%Y-%m-%d'), [], {}
     for r in rows(store):
         tid = r.get('Task')
-        if tid and (strange.setdefault(tid, origin.of_task(store, tid)[0] == 'stranger')): continue
+        if tid and (strange.setdefault(tid, origin.stranger(store, tid))): continue
         t = store.get_task(tid) if tid else None
         # ...a promise shows on its day, or once nothing else holds it: no day, and no open task it is on
         if r['OpenedBy'] != 'ask' and (str(r['Due'])[:10] > day if r.get('Due') else t and t.get('Status') not in ('done', 'dropped')): continue

@@ -570,7 +570,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             if not no_hands: stranger_mode = origin.launch_mode(store, task_id, hub_agents.cli_of(prof, agent_name), str(prof.get('cmd') or ''))
             # ...and a run that would LOOK (research: Read, WebFetch) gets no tools at all: the floor is a hook, and a
             # headless look has none, so a stranger's mail could read a key and fetch it out
-            elif research and origin.of_task(store, task_id)[0] == 'stranger':
+            elif research and origin.stranger(store, task_id):
                 stranger_mode = 'look'
             if stranger_mode in ('auto', 'look'): sd = str(origin.stranger_dir(task_id))
         except origin.Refusal as e: raise origin.refused(e)

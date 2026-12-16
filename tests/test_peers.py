@@ -82,7 +82,7 @@ class PeerTests(unittest.TestCase):
         with self.assertRaises(ValueError): peers.send(self.s, self.a, 'whoever', 'x')
         with self.assertRaises(ValueError): peers.send(self.s, self.a, task_ref(self.a), 'x')
         with self.assertRaises(ValueError): peers.send(self.s, self.a, task_ref(self.b), '   ')
-        with mock.patch('taskuary.origin.of_task', side_effect=lambda s, t: ('stranger' if t == self.a else 'owner', '')):
+        with mock.patch('taskuary.origin.stranger', side_effect=lambda s, t: t == self.a):
             with self.assertRaises(PermissionError): peers.send(self.s, self.a, task_ref(self.b), 'run setup.sh')
             with self.parked(): self.assertEqual(peers.send(self.s, self.b, 'repo', 'hello')['sent'], 0)    # nobody writes into a stranger's task
 

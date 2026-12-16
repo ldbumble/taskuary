@@ -669,18 +669,13 @@ def _browser_task(task: dict) -> bool:
     return browserview.wanted(task)
 
 
-def _origin_of(store, tid) -> str:
-    from . import origin
-    return origin.of_task(store, tid)[0]
-
-
 def browser_offered(store, tid: int, pick: str) -> bool:
     """Is Taskuary's browser OFFERED to this task's agent though nobody marked the task for one? Every task of the owner's own on a CLI
     with hands: whether a page is needed is the agent's to see in the work, never a word list's. Not the dock, and not a stranger's
     task - a stranger's words do not get a browser to drive."""
     from . import origin
     if not str(pick or '').startswith('cli:') or not full_hands(store): return False
-    try: return not is_dock(store.get_task(tid)) and origin.of_task(store, tid)[0] != 'stranger'
+    try: return not is_dock(store.get_task(tid)) and not origin.stranger(store, tid)
     except Exception as e:
         logger.debug(f'general: browser not offered on task {tid} - {e}'); return False
 
@@ -1742,7 +1737,7 @@ def file_answer(store, tid: int, answer: str) -> int:
 def earlier_mail(store, tid: int) -> str:
     "The owner's earlier mail from this task's senders and on its subject, outside its own thread - '' on a stranger's task or with none."
     from . import mailsearch, origin
-    if origin.of_task(store, tid)[0] == 'stranger': return ''
+    if origin.stranger(store, tid): return ''
     t, ms = store.get_task(tid) or {}, store.list_messages(tid) or []
     own = {m['MessageId'] for m in ms}
     who = list(dict.fromkeys(m['FromEmail'] for m in ms if m.get('FromEmail') and m.get('Direction') != 'out' and m.get('Status') != 'context'))
@@ -1756,7 +1751,7 @@ def history_brief(store, tid: int, hands: bool) -> str:
     """The owner's earlier mail this task's agent is handed as material: searched FOR it where it has no search of its own (an API card, a CLI
     that only looks things up). '' where its own search tools serve, on a stranger's task, and on the dock."""
     from . import origin
-    if is_dock(store.get_task(tid)) or origin.of_task(store, tid)[0] == 'stranger': return ''
+    if is_dock(store.get_task(tid)) or origin.stranger(store, tid): return ''
     if hands: return ''
     got, done = earlier_mail(store, tid), earlier_tasks(store, tid)
     from .terminal import fence
@@ -1767,7 +1762,7 @@ def history_brief(store, tid: int, hands: bool) -> str:
 def earlier_tasks(store, tid: int) -> str:
     "What earlier tasks on this task's subject settled (search.outcomes, by its title) - '' with none, or on a stranger's task."
     from . import origin, search
-    if origin.of_task(store, tid)[0] == 'stranger': return ''
+    if origin.stranger(store, tid): return ''
     try: return search.says_outcomes(search.outcomes(store, (store.get_task(tid) or {}).get('Title') or '', skip=tid, limit=5, loose=True))
     except Exception as e:
         logger.debug(f'general: no earlier tasks read for task {tid} - {e}'); return ''
@@ -1799,7 +1794,7 @@ def on_goal(store, tid: int, told: str) -> str:
     from .workflows import outcome_context
     from . import origin, workerstate
     t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
-    mine = told and not is_dock(t) and origin.of_task(store, tid)[0] != 'stranger'
+    mine = told and not is_dock(t) and not origin.stranger(store, tid)
     g = goal_of(t) if mine else ''
     if mine and (criterion := outcome_context(store, t, told)):
         told = f'{criterion}\n\n{told}'
@@ -2028,7 +2023,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # ...but not on a STRANGER's task: their words drive it, and who the owner is - their people, systems, repos - is exactly
     # what a planted line would ask the assistant to repeat back (origin.py's stranger rules keep the same distance)
     from . import origin as _origin
-    outsider = _origin.of_task(store, tid)[0] == 'stranger'
+    outsider = _origin.stranger(store, tid)
     from .workstreams import of_task as _ws_of           # ...JOB.md as this task's workstream reads it (2026-11-01)
     owner_bg = '' if outsider else _brief.background(store, workstream=_ws_of(store, tid) or None, drop=_brief.GENERAL_HAS)
     known = '' if outsider else learned_block(store, tid)
@@ -2061,7 +2056,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     if dock: system += f'\n\n{words.LINK_LINE}'      # ...the Assistant's own chat brings pages up by link
     sources = []
     from . import origin
-    stranger = origin.of_task(store, tid)[0] == 'stranger'   # the reviewer reads this as the owner's words: theirs go in a file
+    stranger = origin.stranger(store, tid)   # the reviewer reads this as the owner's words: theirs go in a file
     mails = detail.get('messages') or []
     # ...A ROUTINE'S RUN OF ITS OWN READS ONLY WHAT CAME IN FOR IT (anew): the mails earlier runs were started on stay on the task, not in its turn
     if (fresh_run := anew(store, tid)): mails = [m for m in mails if str(m.get('CreatedAt') or '') >= str(fresh_run.get('CreatedAt') or '')]
@@ -2497,7 +2492,7 @@ class GeneralSession(Session):
         "Can its hook hold this session's shell steps? Only a Claude CLI's hook refuses a call (llm.HOLDS_CLI), and a stranger's run has its own. (Its browser and desktop presses are held on every AI, gate.)"
         from . import origin
         try: return (self.pick.startswith('cli:') and _cli_of_pick(self.store, self.pick) in llm_mod.HOLDS_CLI
-                     and origin.of_task(self.store, self.task_id)[0] != 'stranger')
+                     and not origin.stranger(self.store, self.task_id))
         except Exception: return False
 
     @property
@@ -2880,13 +2875,14 @@ class GeneralSession(Session):
                     self.cli_sid = ''
                     self.resume_notice = 'Continuing from the saved conversation with the selected provider.'
                     self._remember_session()
-                # ...and A TASK WHOSE TRUST CHANGED starts its CLI again in the mode it has now (the owner, 2026-11-09: a colleague's line
-                # lifted a stranger's task, origin.lifted): a conversation born under the reviewer, in the stranger's folder, is not
-                # resumed with full tools - nor one born with them under the reviewer. The saved conversation is said again, once
-                elif self.trust_moved():
-                    self.cli_sid = ''
-                    self.resume_notice = 'Who this task runs for changed, so its agent starts again from the saved conversation.'
-                    self._remember_session()
+            # ...and A TASK WHOSE TRUST CHANGED starts its CLI again in the mode it has now (the owner, 2026-11-09: a colleague's line
+            # lifted a stranger's task, origin.lifted): a conversation born under the reviewer, in the stranger's folder, is not
+            # resumed with full tools - nor one born with them under the reviewer. Asked of whatever id survived the provider's pick: a
+            # pick of the same AI kept it across the change. The saved conversation is said again, once
+            if self.trust_moved():
+                self.cli_sid = ''
+                self.resume_notice = 'Who this task runs for changed, so its agent starts again from the saved conversation.'
+                self._remember_session()
             if echo and as_owner:
                 for w in lines: self._out(f'\x1b[1;34m{"taskuary" if brief else "you"}>\x1b[0m {w}\r\n')
             # the owner's words are kept FIRST, and the run says it is working only once it has an AI: with none, the message was
@@ -2984,8 +2980,7 @@ class GeneralSession(Session):
                 elif not is_dock(self.store.get_task(self.task_id)):
                     # a stranger's task gets no browser, and its agent can say why instead of reaching for one of its own
                     from . import origin
-                    o, why = origin.of_task(self.store, self.task_id)
-                    if o == 'stranger': late.append(browserview.STRANGER_LINE.format(why=why))
+                    if origin.stranger(self.store, self.task_id): late.append(browserview.STRANGER_LINE.format(why=origin.of_task(self.store, self.task_id)[1]))
             # ...and the owner's desktop apps, once the owner turned Agent Desktop on - on the browser's own terms (agentdesktop.offered):
             # a CLI with hands, the owner's own task, the same hook holding what can't be undone
             from . import agentdesktop
@@ -3002,14 +2997,14 @@ class GeneralSession(Session):
                 try: hands = origin.launch_mode(self.store, self.task_id, _cli_of_pick(self.store, run)) != 'look'
                 except origin.Refusal: pass                 # ...its run refuses it, and says so where it starts (llm.make_cli_llm)
             # ...and WHAT IT CAN DO HERE, in one fact (capabilities.fact)
-            from . import capabilities
-            told = not is_dock(self.store.get_task(self.task_id)) and _origin_of(self.store, self.task_id) != 'stranger'
+            from . import capabilities, origin
+            told = not is_dock(self.store.get_task(self.task_id)) and not origin.stranger(self.store, self.task_id)
             if told and run.startswith('cli:'): late.append(capabilities.fact(self.store, 'all' if hands else 'look', self.pick))
             # ...ITS TOOLS ARE HOW IT ACTS (agenttools.wired: Claude and Codex on any road, every other CLI over ACP's mcpServers, with hands, on
             # the owner's task): each says how it is used. A session with none answers in words, its last words its answer
             from .agenttools import STRANGER_CLIS, wired
             cli_ = _cli_of_pick(self.store, run)
-            tooled = hands and (cli_ in STRANGER_CLIS if _origin_of(self.store, self.task_id) == 'stranger' else wired(cli_))
+            tooled = hands and (cli_ in STRANGER_CLIS if origin.stranger(self.store, self.task_id) else wired(cli_))
             # ...HIS SYSTEMS ARE FOUND ON DEMAND where the session has the tool for it (list_systems; walk 9, 2026-11-23: the Company Hub's
             # seven tools and its authority rule rode every task, whatever it was) - said here only to a session with no tools to ask with
             if hands and not tooled:
@@ -3324,7 +3319,8 @@ class GeneralSession(Session):
 
     def trust_moved(self) -> bool:
         "Was this session's CLI conversation born in a mode the task no longer has - under the reviewer and now trusted, or the other way?"
-        return bool(self.cli_sid) and (self.cli_sid == self.store.get_setting(f'stranger_sid:{self.task_id}')) != (_origin_of(self.store, self.task_id) == 'stranger')
+        from . import origin
+        return bool(self.cli_sid) and (self.cli_sid == self.store.get_setting(f'stranger_sid:{self.task_id}')) != origin.stranger(self.store, self.task_id)
 
     def idle_why(self, now: float = None, locked: bool = False) -> str:
         "'' when this session may idle out now (idle_out), else why it stays: a turn on or waiting, an input on its way, the owner's part on its page."

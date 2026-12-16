@@ -2652,7 +2652,7 @@ def triage_wants_browser(store, tid) -> bool:
         if not isinstance(v, dict) or not isinstance(v.get('needs_browser'), bool): continue
         if not v['needs_browser']: return False
         from . import origin
-        try: return origin.of_task(store, tid)[0] != 'stranger'
+        try: return not origin.stranger(store, tid)
         except Exception as e:
             logger.debug(f'ingest: origin unread on {task_ref(tid)}, no browser - {e}'); return False
     return False

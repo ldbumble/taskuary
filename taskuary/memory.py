@@ -507,7 +507,7 @@ def of_task(store, tid) -> str:
     from . import origin
     from .workstreams import of_task as ws_of
     try:
-        if tid and origin.of_task(store, tid)[0] == 'stranger': return ''
+        if origin.stranger(store, tid): return ''
         ms, t = (store.list_messages(tid), store.get_task(tid) or {}) if tid else ([], {})
         got = for_task(store, set().union(*map(people_of, ms)) if ms else set(), ws_of(store, tid) if tid else '', target=f'task:{tid}',
                        topic=f"{t.get('Title') or ''} {t.get('Summary') or ''}")

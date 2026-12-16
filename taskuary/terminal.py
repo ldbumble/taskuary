@@ -892,7 +892,7 @@ def bind_ext(t, ext_id: str) -> None:
 
 def _stranger_task(store, tid) -> bool:
     from . import origin
-    return origin.of_task(store, tid)[0] == 'stranger'
+    return origin.stranger(store, tid)
 
 def _stranger_msg(store, m: dict) -> str:
     files = '; '.join(f"{a['Name']} ({a['Path']})" for a in store.list_attachments(m['MessageId']) if a.get('Path'))
@@ -1864,7 +1864,7 @@ def _whole(store, tid, what: str, text: str) -> str:
     from .context import put
     from .store import task_ref
     try:
-        d = origin.stranger_dir(tid) if origin.of_task(store, tid)[0] == 'stranger' else outputs.work_folder(tid)
+        d = origin.stranger_dir(tid) if origin.stranger(store, tid) else outputs.work_folder(tid)
         return put(d / f"{task_ref(tid)}-{'-'.join(what.split())}-{hashlib.sha1(text.encode()).hexdigest()[:8]}.txt", text)
     except Exception as e: logger.warning(f'the whole {what} of task {tid} not filed: {e}'); return ''
 
@@ -1918,7 +1918,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     m = msgs[-1] if msgs else None
     from . import origin as _origin
     # the reviewer reads this prompt as the owner's intent: a stranger's words go to a labelled file (origin.stranger_file), never here
-    stranger, theirs = _origin.of_task(store, tid)[0] == 'stranger', []
+    stranger, theirs = _origin.stranger(store, tid), []
     # ...headed with the task's goal as it was stored when the task was made (store.goal_of), where its title stood - but his own typed words
     # that are the goal stand below as his ASK, whole and line by line, under the task's name: flattened into this heading they lost both
     from .store import goal_of
@@ -2720,9 +2720,9 @@ def stranger_now(store, tid, t=None) -> str:
     # ...a general chat (send_prompt) is no full-tools CLI: its floor is its own (general.py), judged at every turn it takes
     if not t or not tid or getattr(t, 'mode', 'full') != 'full' or hasattr(t, 'send_prompt'): return ''
     from . import origin
-    try: o = origin.of_task(store, tid)[0]
-    except Exception as e: o = 'stranger'; logger.warning(f'task {tid}: could not read who wrote on it, so nothing goes in - {e}')
-    if o != 'stranger': return ''
+    try: o = origin.stranger(store, tid)
+    except Exception as e: o = True; logger.warning(f'task {tid}: could not read who wrote on it, so nothing goes in - {e}')
+    if not o: return ''
     try:
         last = next((c for c in reversed(store.list_comments(tid)) if c.get('Actor') == 'router'), None)
         if (last or {}).get('Body') != STRANGER_NOW: store.add_comment(tid, 'router', 'agent', STRANGER_NOW)

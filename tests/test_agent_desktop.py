@@ -134,7 +134,7 @@ class Holding(unittest.TestCase):
         self.assertEqual(proposals.parse(proposals.MARK + ' {"action": "use_desktop"}'), [])
 
     def test_a_strangers_task_never_drives_the_desktop(self):
-        with mock.patch('taskuary.origin.of_task', return_value=('stranger', 'a sender nobody vouched for')):
+        with mock.patch('taskuary.origin.stranger', return_value=True):
             out = self.check(v={'irreversible': False, 'sure': True, 'what': 'types'})
         self.assertTrue(self.denied(out)); self.assertIn('not vouched for', out['hookSpecificOutput']['permissionDecisionReason'])
 
@@ -272,7 +272,7 @@ class TheMark(unittest.TestCase):
         self.said({'intent': 'task', 'needs_desktop': False})
         with installed(): self.assertFalse(ad.mark_from_triage(self.s, self.tid))
         self.said({'intent': 'task', 'needs_desktop': True})
-        with installed(), mock.patch('taskuary.origin.of_task', return_value=('stranger', 'nobody vouched')):
+        with installed(), mock.patch('taskuary.origin.stranger', return_value=True):
             self.assertFalse(ad.mark_from_triage(self.s, self.tid))
 
     def test_triage_is_asked_and_keeps_it_on_a_task_only(self):

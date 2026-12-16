@@ -41,8 +41,7 @@ class AdvisoryOverlapTests(Base):
         t1, t2 = self.task('First in'), self.task('Would collide', 'also touches reports.py')
         term.SESSIONS['a'] = fake_session(t1, 'a', files=['reports.py'])
         started = []
-        with mock.patch.object(bb, 'likely_overlap', return_value=({'tid': t1, 'ref': task_ref(t1), 'title': 'First in'}, 'same files')), \
-             mock.patch.object(term, 'start_on_task', side_effect=lambda s, tid, *a, **k: started.append(tid)):
+        with mock.patch.object(term, 'start_on_task', side_effect=lambda s, tid, *a, **k: started.append(tid)):
             ingest._auto_code(self.s, t2)
         self.assertEqual(started, [t2]); self.assertEqual(self.s.queued_dispatches(), [])
         self.assertFalse(any('Queued behind' in c['Body'] for c in self.s.list_comments(t2)))
@@ -60,8 +59,7 @@ class AdvisoryOverlapTests(Base):
         term.SESSIONS['a'] = fake_session(t1, 'a', files=['reports.py'])
         self.s.enqueue_dispatch(t2, None, 'coding', 'ranked', value=0.7, why='asked directly')
         started = []
-        with mock.patch.object(bb, 'likely_overlap', return_value=({'tid': t1, 'ref': task_ref(t1), 'title': 'Running'}, 'same files')), \
-             mock.patch.object(term, 'start_on_task', side_effect=lambda s, tid, *a, **k: started.append(tid)):
+        with mock.patch.object(term, 'start_on_task', side_effect=lambda s, tid, *a, **k: started.append(tid)):
             bb.drain(self.s)
         self.assertEqual(started, [t2])
 
@@ -78,19 +76,10 @@ class BriefingTests(Base):
         t1, t2 = self.task('First in', 'rewrite the report scheduler'), self.task('Newcomer')
         term.SESSIONS['a'] = fake_session(t1, 'a', agent='codex', files=[r'C:\code\repo\reports.py'])
         bb.post(self.s, 'taking reports.py, do not touch until I say ready', 'working', 'codex', CWD, t1, sid='a')
-        with mock.patch.object(bb, 'likely_overlap', return_value=({'tid': t1, 'ref': task_ref(t1), 'title': 'First in'}, 'both touch the scheduler')):
-            text = bb.briefing(self.s, CWD, exclude_tid=t2, assess_for=t2)
-        for needle in (task_ref(t1), 'codex', 'rewrite the report scheduler', 'reports.py', 'taking reports.py', 'SIMILAR WORK', 'both touch the scheduler',
-                       'Coordinate', 'stage and commit ONLY files you yourself changed'):
+        text = bb.briefing(self.s, CWD, exclude_tid=t2)
+        for needle in (task_ref(t1), 'codex', 'rewrite the report scheduler', 'reports.py', 'taking reports.py', 'Coordinate', 'stage and commit ONLY files you yourself changed'):
             self.assertIn(needle, text, needle)
         self.assertNotIn('locked', text.lower()); self.assertNotIn('worktree', text.lower())
-
-    def test_no_assessment_is_not_no_overlap(self):
-        t1, t2 = self.task('First in'), self.task('Newcomer')
-        term.SESSIONS['a'] = fake_session(t1, 'a', files=['reports.py'])
-        with mock.patch.object(bb, 'likely_overlap', return_value=(None, '')):
-            text = bb.briefing(self.s, CWD, exclude_tid=t2, assess_for=t2)
-        self.assertIn(task_ref(t1), text); self.assertIn('not assessed', text.lower()); self.assertIn('reports.py', text)
 
     def test_a_closed_sessions_note_is_not_current_ownership(self):
         t1, t2 = self.task('Finished'), self.task('Newcomer')
@@ -163,3 +152,15 @@ class SessionIdentityTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NoOverlapModel(Base):
+    def test_a_coding_start_with_peers_makes_no_model_call_and_lists_them(self):
+        """The walk, 2026-12-16: every coding start beside a peer waited on a model's guess at overlap. The agent reads the facts itself."""
+        t1, t2 = self.task('First in', 'rewrite the report scheduler'), self.task('Newcomer')
+        term.SESSIONS['a'] = fake_session(t1, 'a', agent='codex', files=[r'C:\code\repo\reports.py'])
+        called = []
+        with mock.patch('taskuary.llm.build_llm', side_effect=lambda *a, **k: called.append(k) or None):
+            text = term.seed_text(self.s, t2, 'do it', 'org/repo', CWD)
+        assert not called, 'a model was asked about overlap'
+        assert task_ref(t1) in text and 'reports.py' in text

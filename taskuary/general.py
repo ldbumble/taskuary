@@ -584,7 +584,7 @@ def coding_brief(store, tid: int, stranger: bool = False, opening: bool = True) 
     from . import blackboard as bb, terminal
     cwd = workdir(store, tid)
     said = [terminal.repo_line(store, tid, store.get_task(tid) or {}, cwd=cwd),
-            bb.briefing(store, cwd, exclude_tid=tid, assess_for=tid if opening and not stranger else None), bb.wall_text(store, cwd, for_tid=tid)]
+            bb.briefing(store, cwd, exclude_tid=tid), bb.wall_text(store, cwd, for_tid=tid)]
     return '\n\n'.join(o for o in said if o)
 
 

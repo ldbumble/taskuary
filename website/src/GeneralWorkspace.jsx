@@ -1,7 +1,7 @@
 import ReviewExchange from "./ReviewExchange.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { DotsSlot, Transient, useDotsHost } from "./Transient.jsx";
+import { DotsSlot, PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 import { noteChat } from "./chatRows.js";
 import { landingKey } from "./landing.js";
 import { says, subState } from "./laneSays.js";
@@ -202,6 +202,17 @@ const Earlier = ({ mail }) => {
   return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-earlier={mail.length} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
     {open ? "Hide earlier messages" : `${mail.length} earlier message${mail.length === 1 ? "" : "s"}`}</button>
     {open && <div className="tq-aui-arrived-earlier"><Arrived mail={mail} /></div>}</>;
+};
+// The server removes each pending arrival when it joins the recorded conversation.
+export const PendingArrivals = ({ pending, tid, onChanged }) => {
+  const mail = pending.filter((x) => x.kind === "arrival");
+  if (!mail.length) return null;
+  return <section aria-label="New messages" data-tq-pending-arrivals="">
+    <div className="tq-aui-hint">New messages awaiting agent review</div>
+    {mail.map((x, i) => <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}>
+      <Arrived mail={[x]} prev={mail[i - 1]} tid={tid} onChanged={onChanged} />
+    </div>)}
+  </section>;
 };
 // a press's event line: its words without the closing stop, then the time - "You changed its workstream · 3:12 PM"
 export const pressLine = (words, stamp) => [String(words || "").trim().replace(/\.$/, ""), stamp].filter(Boolean).join(" · ");
@@ -471,7 +482,7 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
     ? <span className="tq-shimmer" data-tq-compacting="">Compacting…</span>
-    : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <span className="tq-shimmer-bar" data-tq-working-bar="" />}</div></Transient>;
+    : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <PendingReply />}</div></Transient>;
   // ...A TURN AT WORK WITH NOTHING TO SHOW YET IS ITS DOTS ALONE (the owner's chat, 2026-12-08: "Agent · working 7s", an empty band, then the
   // dots): its head is drawn with its first words, step or card - the chat grows at its foot then, nothing above it moves
   if (dots && unborn({ drawn, marks, ask, asked, t })) return <div data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state} data-tq-turn-unborn="" style={{ display: "contents" }}>{dots}</div>;
@@ -622,8 +633,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
    and the canvas scrolled the whole task to centre it, as far as it would go */
 /* WHAT WAITS FOR THE AGENT, OVER THE BOX (the owner, 2026-11-12, as Codex shows a queued message): HIS lines typed while a turn works, one
    slim row each on his side - the newest two, "+N more" over them - with Send now where the turn takes words mid-turn (the list's `now`) and a
-   trash that takes it back. What came in waits as a count on its sender's chip (waitingChips), never a row here. Each in one place: here
-   until the agent hears it, then in the chat where it heard it. */
+   trash that takes it back. Incoming messages appear beside the conversation in PendingArrivals. */
 const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop = null, onNow = null }) => {
   const rows = items.filter((x) => x.kind !== "arrival"), shown = waitingShown(rows, 2), more = rows.length - shown.length;
   const [going, setGoing] = useState(""), [why, setWhy] = useState("");
@@ -847,6 +857,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
               <div className="tq-aui-welcome-copy">Research, plan, write, analyze, or coordinate. This conversation stays on the task.</div></div></div>}
             <RetryCtx.Provider value={retry}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><DotsSlot.Provider value={dotsAt}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
               landing={landNode} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></RetryCtx.Provider>
+            <PendingArrivals pending={merged.pending} tid={task.TaskId} onChanged={nextAt?.refresh} />
             {/* WHAT THE SOURCE WAITS ON THE OWNER FOR, while it works too (`cards`): a CLI's screen while it asks */}
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}

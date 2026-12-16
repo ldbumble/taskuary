@@ -47,10 +47,13 @@ const reviewCard = {
   preview: "Are we still moving AP over on Thursday? I need to tell the team.",
 };
 
-// THE DEMO OPENS ON ITS TOUR (taskuary/demo.py TOUR): the owner's own to-do, the rail's first row as it is the server demo's, and
-// what /api/demo's `opens` names, so the canvas opens on it here too
 export const DEMO_TOUR = "Start here - what Taskuary can do";
+export const BAKERY = "Bakery - how did the autumn quarter go?";
 const pileItems = [
+  {
+    bind: { task: BAKERY }, kind: "review", lane: "approve", title: BAKERY, who: "you", when: "2026-09-03 08:40:00",
+    why: "Quarterly results and a supplier reply to review", channel: "own",
+  },
   {
     bind: { task: DEMO_TOUR, key: "task" }, kind: "todo", lane: "yours", title: DEMO_TOUR, who: "Taskuary", when: "2026-09-02 23:58:00",
     why: "the tour of the demo: every step is something to try here", channel: "own",
@@ -59,12 +62,6 @@ const pileItems = [
   {
     bind: { task: "Month-end close is short by 4,180", key: "task" }, kind: "todo", lane: "yours", title: "Month-end close is short by 4,180",
     who: "Marcus Reed", when: "2026-09-03 01:10:00", why: "a concrete ask, addressed to you, with a date on it", channel: "email",
-  },
-  // ...and a chat of pictures (taskuary/demo.py BAKERY): his question on the bakery's quarter, answered in charts an agent made
-  {
-    bind: { task: "Bakery - how did the autumn quarter go?", key: "task" }, kind: "wrapup", lane: "yours", title: "Bakery - how did the autumn quarter go?",
-    who: "you", when: "2026-09-03 08:40:00", why: "agent done", channel: "own", finished: true,
-    preview: "How the bakery did from September to November, where its money comes from and goes, and what to watch next.",
   },
   {
     bind: { task: "northwind/importers#214 - census sync fails when a site has no manager", key: "agent" },
@@ -112,6 +109,11 @@ const pileItems = [
     bind: { task: "New starter on Monday - laptop + accounts", key: "agent" }, kind: "agent", lane: "working", title: "New starter on Monday - laptop + accounts",
     who: "Priya Shah", when: "2026-09-03 00:20:19", why: "a regular agent has it; nothing for you until it stops",
     agent: "Taskuary", working: "Taskuary", asking: false, channel: "email",
+  },
+  {
+    bind: { task: "Reconcile the August GL export" }, kind: "wrapup", lane: "yours", finished: true,
+    title: "Reconcile the August GL export", who: "coding", when: "2026-09-03 09:45:00", channel: "github",
+    why: "The agent finished the reconciliation", preview: "The bank feed and export now agree. Review the four matching transfers.",
   },
 ];
 

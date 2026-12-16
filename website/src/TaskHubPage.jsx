@@ -386,7 +386,7 @@ export default function TaskHubPage() {
   useEffect(() => {
     const tid = demo?.opens?.tid, report = demo?.opens?.report;
     if ((!tid && !report) || cameTo.current) return;
-    try { if (sessionStorage.getItem("tq-demo-opened")) return; sessionStorage.setItem("tq-demo-opened", "1"); } catch { /* no storage: open it */ }
+    if (!DEMO) try { if (sessionStorage.getItem("tq-demo-opened")) return; sessionStorage.setItem("tq-demo-opened", "1"); } catch { /* no storage: open it */ }
     ask(report ? { kind: "report", sid: report } : { kind: "task", tid });
   }, [demo?.opens?.tid, demo?.opens?.report, ask]);
   const [selectedTask, setSelectedTask] = useState(null);

@@ -14,7 +14,7 @@ import FIXTURES from "./demoFixtures.json";
 import { hint, label } from "./buttons.js";
 import { track } from "./demoTrack";
 import { demoTerminalRecording } from "./demoTerminal.js";
-import { DEMO_ASSISTANT_TIMELINE, createDemoAssistantState, installDemoAssistantTimeline } from "./demoAssistantData.js";
+import { BAKERY, DEMO_ASSISTANT_TIMELINE, createDemoAssistantState, installDemoAssistantTimeline } from "./demoAssistantData.js";
 import { fmtStamp, rebase, shiftDays } from "./demoClock.js";
 import { STATIC_OUTPUTS } from "./taskOutputs.js";
 import { demoRepair, demoSaveSource, demoStepTest, installDemoWorkflows } from "./demoWorkflows.js";
@@ -64,6 +64,63 @@ const scriptedAssistant = scripted(createDemoAssistantState(state));
 const numbersWorkflow = isGuidedDemo(typeof location !== "undefined" ? location.search : "");
 export const DEMO_GUIDED = DEMO && numbersWorkflow;
 if (numbersWorkflow) installNumbersWorkflow(state, scriptedAssistant);
+else {
+  // Fill in the work between the recorded arrivals and the decisions shown in the rail.
+  const replies = {
+    "Month-end close is short by 4,180": "I matched the bank feed against the August export. Four transfers total $4,180. They appear in the bank feed but have no outside party, so the export skipped them. The reconciliation task has the matching rows.",
+    "Inventory the fields the old export": "I compared both export headers. Site, service date and amount map directly. The old manager field can be blank. I flagged that case for the import test.",
+    "northwind/importers#214": "I reproduced the failure with an empty manager field. The importer expects every site to have a manager. Should a missing manager skip only that site, or fail the entire sync?",
+    "New starter on Monday": "I checked the onboarding list. The laptop is reserved for Monday. Email and calendar access are ready. Finance folder access still needs the team lead's approval.",
+    "Year-end audit": "I sorted the requests into bank statements, vendor invoices and payroll. The first two are ready. Payroll needs a separate access review before it can be shared.",
+  };
+  for (const task of state["/api/tasks"].data) {
+    const key = Object.keys(replies).find((prefix) => task.Title.startsWith(prefix));
+    const chat = state["/api/tasks/detail"][`${task.TaskId}:conversation`];
+    if (!key || !chat || chat.items.some((x) => x.kind === "turn")) continue;
+    if (!chat.items.length) chat.items.push({ id: `q:${task.TaskId}`, kind: "line", text: task.Title, at: task.CreatedAt });
+    chat.items.push({ id: `t:demo:${task.TaskId}`, kind: "turn", state: "done", at: task.UpdatedAt || task.CreatedAt,
+      steps: [{ k: "said", id: `s:demo:${task.TaskId}`, text: replies[key] }], cards: [] });
+  }
+  const first = scriptedAssistant.pile.items[0];
+  if (first?.title === BAKERY && first.tid) {
+    state["/api/demo"].opens = { tid: first.tid };
+    const detail = state["/api/tasks/detail"][first.tid], conversation = state["/api/tasks/detail"][`${first.tid}:conversation`];
+    const rid = 89001, mid = 89002, at = now();
+    Object.assign(first, { rid, mid, key: `review:${rid}`, channel: "email", who: "Alex Baker" });
+    const mail = { TaskId: first.tid, MessageId: mid, FromName: "Alex Baker", FromEmail: "alex@creamery.example",
+      Channel: "email", Subject: "Winter butter pricing", SentAt: at, Direction: "in",
+      BodyText: "Our December price list includes a 9% increase for butter. Would you like a quote for a three-month order?" };
+    const view = { id: `rv${rid}`, state: "pending", words: "Review the reply to Alex Baker", presses: ["approve"], waits: true, lit: true };
+    const draft = { ...mail, ReviewId: rid, Kind: "draft", Status: "pending", CreatedAt: at, CanSend: true, view,
+      DraftText: "Hi Alex, could you quote a fixed price for December through February at our current weekly volume? Please include delivery and any minimum order. Thanks!" };
+    detail.messages.push(mail);
+    state["/api/messages/one"][mid] = mail;
+    detail.reviews.push(draft);
+    state["/api/reviews"].data.push(draft);
+    const plot = { title: "Butter costs at current volume", spec: {
+      height: 95, data: { values: [
+        { month: "Sep", cost: 2000 }, { month: "Oct", cost: 2000 }, { month: "Nov", cost: 2000 },
+        { month: "Dec", cost: 2180 }, { month: "Jan", cost: 2180 }, { month: "Feb", cost: 2180 },
+      ] },
+      mark: { type: "bar", cornerRadiusEnd: 4 },
+      encoding: {
+        x: { field: "month", type: "ordinal", sort: null, title: null, axis: { labelAngle: 0 } },
+        y: { field: "cost", type: "quantitative", title: null, axis: { format: "$,.0f", tickCount: 3 } },
+        color: { field: "cost", type: "nominal", scale: { range: ["#39786b", "#ca763e"] }, legend: null },
+        tooltip: [{ field: "month" }, { field: "cost", format: "$,.0f" }],
+      },
+    } };
+    const chart = { root: "a", elements: { a: { type: "plot", props: plot } } };
+    conversation.items.push({ kind: "arrival", id: `m:${mid}`, mid, at, channel: mail.Channel, who: mail.FromName, subject: mail.Subject, words: mail.BodyText },
+      { kind: "turn", id: "t:butter", state: "done", at, cards: [], steps: [
+        { k: "tool", id: "s:butter", name: "show", status: "completed", output: `TASKUARY-VIEW ${JSON.stringify(chart)}` },
+        { k: "said", id: "s:quote", text: "The increase adds $180 a month, or $540 over the winter. I drafted a request for a fixed price." },
+      ] },
+      { kind: "card", id: `r:${rid}`, review: rid, rids: [rid], what: "draft", at, status: "pending", state: "pending", stands: true, view });
+    conversation.needsOwner = true;
+    detail.State = { ...detail.State, key: "approve", word: "ready to send", mark: "\u{1F3C1}", hint: first.why };
+  }
+}
 let numbersStarted = false;
 scriptedAssistant.transcripts[scriptedAssistant.activeTaskId] = scriptedAssistant.messages;
 // The rest of the Assistant Game's office, invented like everything in the demo world: people who wrote on
@@ -79,8 +136,6 @@ if (!numbersWorkflow) {
     943: ["slack", "Erin Blake", "@erin", "Heads up: the payroll portal moved to single sign-on", "From Monday the payroll portal signs in through the company login. Nothing to do unless your bookmark breaks."],
     944: ["email", "Paula Vance", "pvance@vendor.example", "Badge printer quote", "Following up on the badge printer quote from last week - it is valid until Friday. Want me to hold it?"],
   };
-  // the coding agent's task in the recording, by what it is - its number moves whenever the seed does
-  const gl = (state["/api/tasks"]?.data || []).find((t) => t.Title === "Reconcile the August GL export")?.TaskId || 4;
   const one = (state["/api/messages/one"] ||= {});
   for (const [mid, [channel, who, from, subject, body]] of Object.entries(said))
     one[mid] = { MessageId: Number(mid), TaskId: null, Channel: channel, Subject: subject, FromName: who, FromEmail: from, SentAt: at(new Date(Date.now() - 50 * 60000)),
@@ -93,8 +148,6 @@ if (!numbersWorkflow) {
     { key: "msg:943", kind: "fyi", lane: "fyi", title: said[943][3], who: said[943][1], when: at(new Date()), why: "an announcement - nothing to do", mid: 943, channel: "slack", preview: said[943][4] },
     { key: "idea:badges", kind: "idea", lane: "forgotten", title: "The badge printer quote has gone quiet", who: "Paula Vance", when: scripted(["2026-09-01 14:00:00"])[0],
       why: "no reply since Monday; the quote runs out Friday", idea_kind: "cold", channel: "assistant", action: { type: "followup", mid: 944 }, mid: 944 },
-    { key: `agentdone:${gl}`, kind: "agentdone", lane: "yours", closed: true, title: "Reconcile the August GL export", who: "coding", when: at(new Date()), tid: gl, ref: `TQ-${String(gl).padStart(4, "0")}`,
-      summary: "Found the two inter-company rows the export dropped; the fix is on a branch with a test.", channel: "github" },
   );
 }
 let nextId = 9000;
@@ -390,8 +443,15 @@ const scriptedSay = (asked, key) => {
 // both the progress and the answer at navigation time.
 // THE DEMO'S CHAT IS THE SERVER'S OWN LIST, as recorded (demo_fixtures.mjs: GET /conversation of every task - a coding task's turns and
 // each card in its turn among them), and what the visitor said in the demo since stands under it: his line, the scripted answer, a turn at work
+let chatRead = 0;
 const demoConversation = (box, kept) => {
-  const items = [...(kept?.items || [])]; let anchor = items.findLast((x) => x.kind !== "turn" && x.kind !== "card")?.id || "0", n = items.length;
+  const items = clone(kept?.items || []);
+  // Older recordings store the review separately. The live reader expects it on each card.
+  for (const card of items.flatMap((item) => item.kind === "card" ? [item] : item.cards || [])) {
+    const review = state["/api/reviews"].data.find((r) => r.ReviewId === card.review);
+    if (review) card.row = clone(review);
+  }
+  let anchor = items.findLast((x) => x.kind !== "turn" && x.kind !== "card")?.id || "0", n = items.length;
   const said = (m) => (m.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
   // ...the recorded messages are the list's already: only the ones the demo added since (their ids are the demo's own)
   if (box && box.kept0 == null) box.kept0 = kept ? (box.messages || []).filter((m) => !/^(u|a|d)\d+$/.test(String(m.id))).length : 0;
@@ -404,7 +464,7 @@ const demoConversation = (box, kept) => {
   const busy = !!box?.session?.busy;
   if (busy) items.push({ id: `t:${anchor}:${n}`, kind: "turn", state: "working", steps: [], cards: [], started: Date.now() / 1000 });
   // ...and what the chat stands on beside it, in the same answer (server _chat_read `chat`)
-  return { ...(kept || {}), rev: `${items.length}:${busy}:${items.at(-1)?.id || ""}`, items, chat: clone(box) || { messages: [], providers: [], session: null }, pending: [], working: busy, started: null, asking: null, permissions: [], live: null,
+  return { ...(kept || {}), n: [0, ++chatRead], rev: `${items.length}:${busy}:${items.at(-1)?.id || ""}`, items, chat: clone(box) || { messages: [], providers: [], session: null }, pending: [], working: busy, started: null, asking: null, permissions: [], live: null,
     hold: kept?.hold || null, published: kept?.published || [], ran: items.some((x) => x.kind === "turn") };
 };
 
@@ -562,7 +622,24 @@ const write = (method, url, body) => {
       }
       scriptedAssistant.pile.rev = `demo-assistant-${++nextId}`;
     }
-    return { ok: true, status: review?.Status || "handled", demo: true };
+    if (!review) return { ok: true, status: "handled", demo: true };
+    const sent = body?.verb === "approve";
+    const view = { ...review.view, state: "done", verb: body?.verb, mark: sent ? "approved" : "dismissed",
+      words: sent ? "Demo approved. Nothing was sent." : "Dismissed in the demo.", waits: false, lit: false, presses: [] };
+    review.view = view;
+    const detail = state["/api/tasks/detail"][review.TaskId];
+    const stored = detail?.reviews?.find((r) => r.ReviewId === review.ReviewId);
+    if (stored) Object.assign(stored, review);
+    const conv = state["/api/tasks/detail"][`${review.TaskId}:conversation`];
+    for (const item of conv?.items || []) {
+      for (const card of item.kind === "card" ? [item] : item.cards || []) {
+        if (card.review === review.ReviewId && card.status === "pending")
+          Object.assign(card, { status: review.Status, state: review.Status, view, waits: false, decided: now() });
+      }
+    }
+    if (conv) conv.needsOwner = detail.reviews.some((r) => r.Status === "pending");
+    return { ok: true, status: review.Status, demo: true, row: { task: review.TaskId, review: review.ReviewId,
+      view, waits: false, status: review.Status, n: [0, ++chatRead] } };
   }
 
   if (method === "post" && (m = p.match(/^\/api\/reviews\/(\d+)\/draft$/))) {

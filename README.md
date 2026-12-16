@@ -29,12 +29,9 @@ You can let agents investigate routine requests while keeping code changes for m
 | It’s a newsletter, a thank-you or a routine update | It can go to **FYI** without opening a task. |
 | The sender is unknown or the message looks like an attempt to steer the AI | Automatic work is held for your review. |
 
-<details>
-<summary>See how six messages get sorted</summary>
+**See how six messages get sorted**
 
 ![Six messages from the demo become one audit task, an investigation, a draft for review and an FYI.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage.png)
-
-</details>
 
 ## What do you come back to?
 

@@ -34,3 +34,32 @@ test("the bakery chat: three of his questions, each answered with its views draw
   const sum = (f) => flow.filter(f).reduce((a, l) => a + l.value, 0);
   assert.equal(sum((l) => l.target === "Revenue"), sum((l) => l.source === "Revenue"));
 });
+
+test("the static demo opens its first task with readable history, charts and a working local approval", async () => {
+  const { build } = await import("esbuild");
+  const { fileURLToPath } = await import("node:url");
+  const { put, settle, chatOf } = await import("../src/chatStore.js");
+  const bundle = await build({ entryPoints: [fileURLToPath(new URL("../src/demoApi.js", import.meta.url))],
+    bundle: true, write: false, format: "esm", define: { "import.meta.env.VITE_DEMO": '"1"' } });
+  const { default: api } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+  const read = async (url) => (await api.get(url)).data;
+  const tid = (await read("/api/demo")).opens.tid;
+  assert.equal(tid, (await read("/api/funnel/pile")).items[0].tid);
+  await Promise.all(chats.map(async ([key, recorded]) => {
+    const id = Number(key.split(":")[0]);
+    const { conversation } = await read(`/api/tasks/${id}/open`);
+    assert.ok(put(id, conversation), key);
+    assert.ok(chatOf(id).items.length >= recorded.items.length);
+  }));
+  const chat = chatOf(tid);
+  assert.ok(shows(chat).length >= 8);
+  assert.equal(normalise(specIn(shows(chat).at(-1).output)).elements.a.type, "plot");
+  const card = chat.items.at(-1);
+  assert.equal(card.row.Status, "pending");
+  const { data } = await api.post(`/api/reviews/${card.review}/decide`, { verb: "approve" });
+  assert.ok(data.demo && settle(data.row));
+  assert.equal(chatOf(tid).items.at(-1).view.lit, false);
+  const next = await read(`/api/tasks/${tid}/conversation`);
+  assert.ok(put(tid, next));
+  assert.equal(next.items.at(-1).row.Status, "sent");
+});

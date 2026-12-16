@@ -68,7 +68,7 @@ test("a general chat that has answered is agent state, not \"not started\"", () 
   assert.equal(agentPhase({ transcript: true, handed: true }), AGENT.finished);
   assert.equal(agentPhase({ transcript: true, state: "stopped", handed: true }), AGENT.stopped);
   // a new sender's task the server reads held says so, never "waiting to start" (taskstate, 2026-11-17)
-  assert.equal(agentPhase({ state: "held", handed: true }), "new sender");
+  assert.equal(agentPhase({ state: "held", handed: true }), "trust required");
   assert.equal(focusStage({ kind: "general", task: "open", agent: "stopped and saved", reply: "not drafted" }), "agent");
 });
 

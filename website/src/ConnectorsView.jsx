@@ -189,7 +189,7 @@ const META = {
       "Poll GET {base}/api/connectors/{cid}/wa/status{hdr} every 5 seconds and read manager.phase: installing → starting → running; bridge becomes true when it answers. If phase is failed, read manager.detail - node missing means the owner installs Node 18+ from nodejs.org (the one install that is theirs); anything else, report it and stop.",
       "If connected is false: do NOT print the QR here (a terminal QR is too big to scan) and do NOT ask for a phone number. The card above this terminal draws the bridge's QR itself and redraws it as it rotates - tell the owner to scan it from the phone: WhatsApp > Linked devices > Link a device. Poll GET http://127.0.0.1:8977/status every 5 seconds until connected is true. Only if the owner SAYS they would rather type a code: ask for the number, restart the bridge with --phone <digits only>, and relay pairingCode from /status.",
       "Run the connector Test (POST {base}/api/connectors/{cid}/test{hdr}); it confirms pairing and authorizes nothing by itself.",
-      "Ask the owner whether every direct chat should come in or only specific ones. Add * only when they explicitly choose every direct chat. GET {base}/api/connectors/{cid}/wa/chats{hdr} lists groups the paired account belongs to plus direct chats Taskuary or the bridge has seen; add each wanted JID with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"whatsapp\", \"Address\": \"<jid>\", \"ConnectorId\": {cid}, \"Active\": true}. Groups always require their exact JID.",
+      "Ask which individual chats the owner wants. Each group and direct chat must be selected separately. Only future messages will come in. GET {base}/api/connectors/{cid}/wa/chats{hdr} lists groups the paired account belongs to plus direct chats Taskuary or the bridge has seen; add each wanted JID with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"whatsapp\", \"Address\": \"<jid>\", \"ConnectorId\": {cid}, \"Active\": true}. Groups always require their exact JID.",
       "Turn the connector on (POST {base}/api/connectors{hdr} with {\"ConnectorId\": {cid}, \"Active\": true}), remind the owner the bridge must stay running, and say SETUP DONE."] },
   imessage: { group: "Messaging", channel: "imessage", srcLabel: "Chat ids (optional — blank takes every chat)", srcPh: "iMessage;-;+15551234567",
     fields: [["Look back this many days on first sync (blank = from now on)", "lookback_days", "", "Only read on the FIRST sync — years of private history never import by accident"],
@@ -4813,8 +4813,8 @@ const WaChats = ({ conn, mine, reload, onNavigate, onRoster, toggle, ask = null 
         What comes in
       </Typography>
       <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 0.75 }}>
-        Chats reachable through this paired account. Groups are loaded from WhatsApp; direct chats appear once Taskuary or the
-        bridge has seen them. Switch a chat on and it comes in; a <b>group</b> joins the funnel only when you switch it on here.
+        Switch on each chat separately. Selecting a group keeps members' direct chats private.
+        Only new messages arrive after you switch a chat on. Earlier messages stay in WhatsApp.
         <Button size="small" onClick={load} sx={{ ml: 1, fontSize: 11, textTransform: "none", py: 0 }}>refresh</Button>
       </Typography>
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.75, flexWrap: "wrap" }}>

@@ -18,8 +18,7 @@ test("suggestions are one row, Suggestions by, and it names the models that can 
   const k = schema.knobs.suggest_by;
   assert.equal(k.type, "select");
   assert.deepEqual(k.options, ["off"], "the cards are this install's own, listed by the server");
-  assert.match(k.desc, /TypeSafe Jev or SubQ's Snap/);
-  assert.match(k.desc, /Chat models are too slow/);
+  assert.match(k.desc, /Off hides suggestions/);
   for (const gone of ["suggest_on", "suggest_rank", "suggest_engine", "intent1_key", "intent1_url"]) assert.ok(!schema.knobs[gone], `${gone} is gone`);
 });
 

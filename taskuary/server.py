@@ -8402,7 +8402,7 @@ def review_by_email(rid: int):
 def _owners(rid: int):
     "The owner's hand is on this draft (an edit, a readdress, a file): theirs now, never held as an earlier agent session's (wrapup.stale_draft)."
     from .wrapup import OWNER_SID
-    store.set_review_sid(rid, OWNER_SID)
+    if (store.get_review(rid) or {}).get('DraftSid') != OWNER_SID: store.set_review_sid(rid, OWNER_SID)     # ...once: not again at every pause
 
 class HeldBody(BaseModel): edit: dict | None = None
 @app.post('/api/reviews/{rid}/held')

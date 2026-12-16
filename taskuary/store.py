@@ -6858,7 +6858,13 @@ class SQLiteStore:
         with self.lock:
             cur = self.cx.execute("UPDATE review SET OwnerEdit=? WHERE ReviewId=? AND Status IN ('pending','held')", (json.dumps(e) if e else None, rid))
             self.cx.commit(); self._writes += 1
-        if cur.rowcount: self._review_changed(rid)
+        # ...and NO PAGE IS TOLD (the owner, 2026-12-15: typing in a card was slow on a long task): his words are drawn by the box he types in;
+        # a push here had his chat, its task and the rail read and drawn again at every pause. The row's trigger moves the chat's name, so the
+        # next read of the task (a reload, another screen) reads them. What the agent is told of its card carries his words as they stand
+        # (events.card: an event row, which wakes no page)
+        if cur.rowcount:
+            from . import events
+            events.card(self, self.get_review(rid))
         return bool(cur.rowcount)
     def his_words_back(self, rid):
         "His own ask for other words (Redraft, a rewrite he asked for) takes the ones he typed back: the draft written for it stands in the box."

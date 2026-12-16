@@ -672,3 +672,25 @@ def test_a_walk_s_mark_on_a_row_moves_what_stands_beside_the_chat_never_the_open
     funnel.settle(s, f'msg:{mid}', 'surfaced', read=True); chatlog.settled(5)
     assert server._open_name(tid) == opened, "a walk's mark on a row threw away the open it lands on"
     assert server._open_name(tid, steps=False) != beside, "the row's handled state moved and what stands beside the chat kept its name"
+
+
+def test_what_he_types_into_a_card_is_kept_and_wakes_no_read_of_the_chat(transcript, monkeypatch):
+    """Typing into a waiting card (the owner, 2026-12-15: typing in a card is slow on a long task): each pause kept his words (the /held press),
+    and that write told every page the task changed - its chat, its task, the rail - so the whole chat was read and drawn again at every pause,
+    the first key also twice (the draft made his, _owners). His words are kept and the next open of the task reads them; no page is woken."""
+    import json
+    from fastapi.testclient import TestClient
+    s, tid = transcript
+    rid = s._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,))['ReviewId']
+    server.task_open(tid); chatlog.settled(5)
+    pokes, poke = [], s._poke
+    monkeypatch.setattr(s, '_poke', lambda *k, **kw: pokes.append(k) or poke(*k, **kw))
+    c = TestClient(server.app)
+    for typed in ('Hi Erin', 'Hi Erin, the cooler', 'Hi Erin, the cooler is fixed.'):
+        assert c.post(f'/api/reviews/{rid}/held', json={'edit': {'text': typed}}).json()['ok']
+    chatlog.settled(5)
+    assert s.get_review(rid)['OwnerEdit'] and json.loads(s.get_review(rid)['OwnerEdit'])['text'] == 'Hi Erin, the cooler is fixed.'
+    assert len([k for k in pokes if 'task-changed' in k]) <= 1, f'his typing woke the chat: {pokes}'
+    assert 'Hi Erin, the cooler is fixed.' in json.dumps(server.task_open(tid)), 'the next open did not read what he typed'
+    told = s._one("SELECT * FROM event WHERE TaskId=? AND Kind='card' ORDER BY Id DESC LIMIT 1", (tid,))
+    assert 'Hi Erin, the cooler is fixed.' in json.dumps(told, default=str), 'what the agent is told of its card kept an earlier pause of his words'

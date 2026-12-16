@@ -64,7 +64,7 @@
 /* ...THE TASK CHAT'S WORKING ROW IS ITS NEXT STEP LINE (the owner, 2026-12-09: "i told you to fix this 10 times ... extra space"): its host ends
    the transcript (GeneralWorkspace), the newest item ends flush on it, and the row hangs the step gap under it - in the scroller's own foot room,
    which is the row's height, so its coming and going moves nothing */
-.tq-conv > :is(:last-child, :has(+ [data-tq-turn-unborn]:last-child)), .tq-conv > :last-child > .tq-aui-agent-body { margin-bottom: 0; padding-bottom: 0; }
+.tq-conv > :is(:last-child, [data-tq-before-unborn]:not(:last-child)), .tq-conv > :last-child > .tq-aui-agent-body { margin-bottom: 0; padding-bottom: 0; }
 /* ...and EACH MESSAGE OF A TURN IS A PARAGRAPH (the owner, 2026-11-11, over three messages of one working turn: stacked as consecutive lines,
    0px between): a block of its words keeps a paragraph's room under it whatever comes next - more words, its steps, its answer - at work
    and at rest, in a fold too. The room is a paragraph's own inside one message (md.jsx `& p`) */
@@ -176,7 +176,7 @@
 .tq-aui-user-head { justify-self: end; }
 .tq-aui-chat .tq-aui-user-head { color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
 /* ...the owner's next line in a row sits close under the one before, a new minute's time alone over it (GeneralWorkspace UserMessage) */
-.tq-aui-chat .tq-aui-message:has(+ .tq-aui-user-more) { margin-bottom: 8px; }
+.tq-aui-chat .tq-aui-message.tq-aui-before-more { margin-bottom: 8px; }
 .tq-aui-chat .tq-aui-user-more .tq-aui-user-head { font-weight: 500; color: var(--tq-muted, #8b877e); }
 /* ...THE CHAT TAKES THE ROOM (the owner, 2026-11-05: "let's make the ui components as minimal as possible to leave space for that chat"): its box
    sits on the card's foot, and inside it the draft is the message and its Send - no Redraft bar or button (the chat redrafts it when asked),

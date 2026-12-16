@@ -42,8 +42,7 @@ test("a quoted line cut at its clamp has Show all, and Show all opens it", async
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { flushSync } from "react-dom"; import { createRoot } from "react-dom/client";
-      import { ArrivedWords, PendingArrivals } from "./src/GeneralWorkspace.jsx";
-      export const arrivals = (el, pending) => { const r = createRoot(el); flushSync(() => r.render(<PendingArrivals pending={pending} />)); return r; };
+      import { ArrivedWords } from "./src/GeneralWorkspace.jsx";
       export const draw = (el, props) => { const r = createRoot(el); flushSync(() => r.render(<ArrivedWords {...props} />)); return r; };` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
@@ -52,11 +51,6 @@ test("a quoted line cut at its clamp has Show all, and Show all opens it", async
     k = await import(pathToFileURL(f).href);
   } finally { clearInterval(hold); }
   const el = document.createElement("div"); document.body.append(el);
-  const inbox = document.createElement("div");
-  const messages = [1, 2, 3, 4].map((id) => ({ id: "m:" + id, kind: "arrival", channel: "whatsapp", words: "Update " + id }));
-  k.arrivals(inbox, [...messages, { id: "l:5", kind: "line", words: "Unsent" }]);
-  assert.deepEqual([...inbox.querySelectorAll(".tq-aui-arrived-words")].map((x) => x.textContent), messages.map((x) => x.words));
-  assert.doesNotMatch(inbox.textContent, /Unsent/);
   k.draw(el, { className: "tq-aui-arrived-reply", "data-tq-arrived-reply": "", head: "Erin Blake · Nov 3", words: "Can you send the October numbers? ".repeat(12) });
   await new Promise((ok) => setTimeout(ok, 20));
   const quote = el.querySelector("[data-tq-arrived-reply]"), more = el.querySelector("[data-tq-arrived-expand]");

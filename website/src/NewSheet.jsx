@@ -46,7 +46,7 @@ import { FOCUS_RING, pressable } from "./pressable.js";
 import { madeRow } from "./funnelPile.js";
 import SwitchAi from "./SwitchAi.jsx";
 import { usePicks, useWords, useWordsOf } from "./SuggestChips.jsx";
-import { Transient, useDotsHost } from "./Transient.jsx";
+import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 
 // what the card IS, as its title: New's own box asks, and a card the Assistant wrote from it says what it made of the words
 const TITLE = { chat: "What do you need?", agent: "An agent's job", workflow: "A routine", report: "A report", dashboard: "A dashboard",
@@ -194,7 +194,7 @@ export function SentLine({ text }) {
   return <Box data-tq-new-sent="" sx={{ mt: 1.25 }}>
     <div className="tq-aui-chat"><div className="tq-aui-message tq-aui-user" data-tq-chat-line="new"><div className="tq-aui-user-bubble" dir="auto">{text}</div></div></div>
     {host}<Transient slot={slot}><div className="tq-aui-thinking" role="status" data-tq-working="" style={{ gap: 8, color: DIM, fontSize: 13 }}>
-      <span className="tq-shimmer-bar" data-tq-working-bar="" /></div></Transient></Box>;
+      <PendingReply /></div></Transient></Box>;
 }
 
 export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = false, initialKind = "chat", initialHow = "", initialText = "", line = null,

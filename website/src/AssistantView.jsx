@@ -9,7 +9,7 @@
 // hover previews, click pins). Past chats slide over; New chat starts a fresh conversation.
 // Everything durable lives on the server; this file only draws and pushes buttons.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Transient, useDotsHost } from "./Transient.jsx";
+import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 import { workingLine } from "./agentWork.js";
 import { Box, CircularProgress, IconButton, Menu, MenuItem, Popover, Tooltip, Typography, useMediaQuery } from "@mui/material";
 import HistoryIcon from "@mui/icons-material/History";
@@ -1183,7 +1183,7 @@ export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = 
       {busy && !!steps.length && <AgentSteps data={{ steps }} />}
       {!!work.length && <div className="tq-work">{work.map((w, i) => <div key={i}>{w}</div>)}</div>}</div></div>}
     {(!streaming || timed) && <Transient slot={slot}><div className="tq-aui-thinking tq-pending-sign" role="status" aria-label="The answer is on its way" data-tq-working="">
-      {!streaming && !timed && <span className="tq-shimmer-bar" data-tq-working-bar="" />}
+      {!streaming && !timed && <PendingReply />}
       {/* ...and how long it has been at it, where the dots alone were silent: its own clock, so the chat does not redraw each second */}
       {timed && <WorkingFor />}
       {/* an answer that hangs had no way out: New chat is refused while one is being written (dock/new 409) */}
@@ -2250,7 +2250,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...the row drawn ahead taken down, the table back on the row the press left (a failed press, a Back that found the top) - unless the
     // owner has drawn another row since, or drew this one himself (pre: it stays, under the error)
     const undraw = () => { const a = drew; drew = null; if (a && !pre) { setMsgs((m) => m.filter((x) => x.id !== a.id)); if (!off()) putOnTable(was); } };
-    if (belowItem && !pre) {
+    if (belowItem && !pre && !(left?.back && (belowItem.closed || belowItem.kind === "agentdone"))) {
       const id = lineId("a");
       drew = { id, key: belowItem.key, tid: belowItem.tid };
       setMsgs((m) => [...m, { id, role: "assistant", text: "", options: [], chips: [], card: belowItem, ahead: true }]);
@@ -3199,7 +3199,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...its read - on its way, else asked now (a cold link: nothing read it ahead) - is waited for (the task's whole answer, tens of ms) and drawn,
     // and the move goes behind it to fill it in place
     const go = () => {
-      if ((made || seen || read) && row !== currentRef.current && (key !== currentRef.current?.key || became)) ahead();
+      // The search move returns the reopened detail. Never flash its cached closed card first.
+      const restoring = back && (row?.closed || ["done", "dropped"].includes(heldTask(tidOf)?.task?.Status));
+      if (!restoring && (made || seen || read) && row !== currentRef.current && (key !== currentRef.current?.key || became)) ahead();
       setRailOpen(false); if (old) setOld(null); if (!held) browseDown();
       const going = surface(key, asUser || null, null, false, "next", back ? { back: true } : null, extra);
       if (held) Promise.resolve(going).finally(() => browseDownRef.current?.());
@@ -4026,15 +4028,15 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // the one road - the canvas shows it, the rail rings it, the walk stands on it. The row already on the table is brought back into view
   const railPress = (key, back = false) => {
     const isCur = !!currentItem && !old && !table.folded && currentItem.key === key;
-    if (isCur || (table.folded && key === table.key)) { backToTable(key); return; }
+    if (!back && (isCur || (table.folded && key === table.key))) { backToTable(key); return; }
     pull(key, null, null, back);
   };
   // ...a task by number: its row when the rail holds it, else the same pull with its row made at the press from the hit (madeRow, as New's) - by
   // its link it went a hash round trip, the task left standing lit until the read came (a closed one searched while on another, 2026-11-19)
   // ...and a Search hit on a task too (FeedView onPress): it pulled `task:N`, which no rail row is keyed by
   const pressRow = (n, hit = null, o = null) => {
-    prefetchTask(api, n);
     const row = rowOfTask(pile?.items, n);
+    if (!(o?.back && (["done", "dropped"].includes(hit?.status) || row?.kind === "agentdone"))) prefetchTask(api, n);
     if (row) railPress(row.key, !!o?.back); else openTaskCard({ tid: n, row: hit ? madeRow(n, hit.title, ["done", "dropped"].includes(hit.status), hit.arrived_at) : null, back: !!o?.back });
     return !!row;
   };

@@ -2,6 +2,23 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.15 - 2026-12-16
+
+- A streamed step reads none of what its chat stands on again: the task's read and the agent's state are kept by a name a step does not move
+- One name for every kept read of a task, and nothing kept while a start or a write-up is in flight
+- Every table a task's kept reads read moves its name; a live terminal's task is read afresh
+- What a task's read stands on beside its chat moves its own counter, never the chat's name: a walk's mark keeps the open it lands on
+- A pull request's press opens exactly the commit its card showed, and never a branch from before the task with the fix left uncommitted
+- A push he approved to a repo his connected login owns goes with his own GitHub CLI sign-in where the connection's token may not push
+- A route triage chose for no task, or what a press sent, moves no task's name: the Send press back under its locked bound
+- Recurring checks are a routine every N minutes; a stranger's pull request is screened as it arrives and held as this task's alone (Codex)
+- A reply on its way shows "Preparing a reply"; the static demo opens its first task with history, charts and a local approval (Codex)
+- The turn's wait is its shimmer bar again, as the locked contract pins it
+- A safety review read in part says so on its own comment, never as an instruction to the model (Codex)
+- A proposal the Assistant raised wears its press as a badge, never a "Done - <button>" line
+- What he types into a card is kept and wakes no page: a pause no longer re-reads and redraws the whole chat
+- The chat restyles no row per key typed into a card, and new mail waits on its chip again
+
 ## 0.5.0.14 - 2026-12-15
 
 - Show the running action, elapsed time and a stronger sweep on approval cards

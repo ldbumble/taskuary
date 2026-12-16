@@ -255,10 +255,10 @@
     },
     {
       "key": "held",
-      "word": "new sender",
+      "word": "trust required",
       "role": "muted",
       "mark": "🔒",
-      "hint": "first message from this address — nothing was started on it by itself"
+      "hint": "The agent is waiting for your approval to work on this task."
     },
     {
       "key": "mine",

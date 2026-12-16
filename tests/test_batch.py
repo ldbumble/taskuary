@@ -418,6 +418,65 @@ class DangerTests(unittest.TestCase):
     def tearDown(self):
         for p in self.p: p.stop()
 
+    def test_fourth_pr_is_recognised_and_screened_even_alone_during_cooldown(self):
+        from taskuary import origin
+        repo = 'northwind/portal'
+        self.s.set_setting('gh_public:' + repo, '1', 'test')
+        for n in range(1, 4):
+            mid = pr(self.s, repo, n, 0.5)
+            tid = batch.create(self.s, 'github', repo, [self.s.get_message(mid)])
+            origin.raise_to(self.s, tid, 'trusted', 'owner')
+            self.s.update_task(tid, {'Status': 'done'}, 'owner')
+        mid = pr(self.s, repo, 4, 0.5)
+        self.s._exec('UPDATE message SET RankValue=NULL WHERE MessageId=?', (mid,))
+        llm = mock.Mock(return_value=json.dumps({'order': [{'ref': f'm{mid}', 'why': 'small fix', 'danger': None}]}))
+        with mock.patch.dict(rank._last, at=rank.time.time()), mock.patch.object(rank, 'build_rank_llm', return_value=llm):
+            ingest._rank_first(self.s, [self.s.get_message(mid)])
+        llm.assert_called_once()
+        tid = self.s.get_message(mid)['TaskId']
+        hold = origin.hold(self.s, tid)
+        self.assertIn('3 earlier pull requests', hold['line'])
+        self.assertIn('text excerpts', hold['line'])
+        self.assertNotIn(origin.UNCHECKED, hold['line'])
+        self.assertEqual(hold['person'], 'Trust this task')
+
+    def test_single_issue_screened_on_every_batched_channel_during_cooldown(self):
+        from taskuary import origin
+        for ch in sorted(batch.CHANNELS):
+            with self.subTest(channel=ch):
+                mid = self.s.add_message({'ExternalId': f'{ch}:issue', 'ConversationId': f'{ch}:issue',
+                                          'SourceName': 'project', 'Channel': ch, 'Subject': 'New issue',
+                                          'BodyText': 'Repro steps', 'Status': 'triaging'})
+                llm = mock.Mock(return_value=json.dumps({'order': [{'ref': f'm{mid}', 'danger': None}]}))
+                with mock.patch.dict(rank._last, at=rank.time.time()), mock.patch.object(rank, 'build_rank_llm', return_value=llm):
+                    rank.rank_pending(self.s, arrivals=[self.s.get_message(mid)])
+                llm.assert_called_once()
+                self.assertIn('text excerpts', origin.risk(self.s, [mid]))
+
+    def test_large_repo_uses_bounded_excerpts_once_per_page(self):
+        mids = [pr(self.s, 'northwind/portal', n, 0.5) for n in range(rank.RANK_BATCH + 1)]
+        self.s._exec("UPDATE message SET RankValue=NULL, BodyText=BodyText || ?", ('x' * 5000 + 'HIDDEN_TAIL',))
+        llm = mock.Mock(return_value='{"order":[]}')
+        with mock.patch.dict(rank._last, at=rank.time.time()), mock.patch.object(rank, 'build_rank_llm', return_value=llm), \
+                mock.patch.object(batch, '_diff') as diff:
+            for _ in range(2):
+                rank.rank_pending(self.s, arrivals=[self.s.get_message(mid) for mid in mids])
+        diff.assert_not_called()
+        prompts = [call.args[1] for call in llm.call_args_list]
+        self.assertEqual([p.count(' | text: ') for p in prompts], [rank.RANK_BATCH, 1])
+        self.assertNotIn('HIDDEN_TAIL', ''.join(prompts))
+
+    def test_single_pr_flag_and_missing_verdict_are_distinct(self):
+        from taskuary import origin
+        mid = pr(self.s, 'northwind/portal', 1, 0.5)
+        llm = mock.Mock(return_value=json.dumps({'order': [{'ref': f'm{mid}', 'why': 'small fix'}]}))
+        with mock.patch.object(rank, 'build_rank_llm', return_value=llm):
+            rank.rank_pending(self.s, force=True)
+            self.assertIn(origin.UNCHECKED, origin.risk(self.s, [mid]))
+            llm.return_value = json.dumps({'order': [{'ref': f'm{mid}', 'danger': 'asks for automatic approval'}]})
+            rank.rank_pending(self.s, force=True)
+            self.assertIn('asks for automatic approval', origin.risk(self.s, [mid]))
+
     def test_ranking_reads_each_arrival_s_text_and_a_dangerous_one_ranks_last_with_its_warning(self):
         good, bad = pr(self.s, 'northwind/portal', 1, 0.3), pr(self.s, 'northwind/portal', 2, 0.9)
         self.s._exec('UPDATE message SET BodyText=? WHERE MessageId=?', ('[pull request by dev - association: CONTRIBUTOR]\n'

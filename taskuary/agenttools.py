@@ -196,7 +196,7 @@ TOOLS = {
                          "his Run now as a card.",
                  _S({'routine': _STR, 'run': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     # ...and a wake of its own later on this task (checkback.py, the owner 2026-11-05) - for what only time settles
-    'check_back': ('own', "Be woken on this task later: at `when` (\"tomorrow 9am\", \"in 2 days\", \"2026-11-12\") with `what` as your "
+    'check_back': ('own', "Wake once on this task (for recurring checks use propose kind=routine with every_minutes): at `when` (\"tomorrow 9am\", \"in 2 days\", \"2026-11-12\") with `what` as your "
                           "next turn - a payment that should clear, a reply due by a date. One per task; a new one replaces it. "
                           "Nothing is sent. The owner's own reminder is the remind tool.",
                    _S({'when': _STR, 'what': _STR}, ('when', 'what')), ('POST', '/api/agent/check-back')),
@@ -315,7 +315,8 @@ TOOLS = {
     # the same editable raised card whatever it holds. ...`todo` (the agent walk, 2026-11-10): triage had put "an email to Ray Colton" on the
     # task; the agent names the checklist line it fills - no name is matched here
     'propose': ('propose', "One card for his press - the draft itself, his to edit; nothing runs before his "
-                           f"press. `kind` is what his press does: {said_kinds()}. Each call is a new card unless it `replaces` an unsent one.",
+                           f"press. `kind` is what his press does: {said_kinds()}. Each call is a new card unless it `replaces` an unsent one. "
+                           "A routine with `every_minutes` repeats its `text` (monitoring) from his press on.",
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': list(KINDS)},
                     'text': {'type': 'string', 'description': 'the whole message, exactly as it goes (an email goes as plain text)'},
@@ -332,7 +333,7 @@ TOOLS = {
                     'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
                     'routine': {**_STR, 'description': 'routine: its title'},
                     'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name and description frontmatter), saved with the routine at his press'},
-                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer'}, 'browser': {'type': 'boolean'},
+                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
                     'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},

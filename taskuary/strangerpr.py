@@ -43,19 +43,41 @@ def material(store, tid, pulls: list) -> str:
     "What the review reads: each pull request's head, title, words, CI verdict and diff - the contributor's, fenced; the rest Taskuary's facts."
     from . import batch, terminal
     out = [terminal.FENCE_LINE, f'WHAT YOU CAN DO HERE: {HANDS}', f'HIS ASK: {ASK}']
+    # Share the diff budget across the newly held items in this review.
+    limit = batch.DIFF_CHARS // max(1, len(pulls))
     for m in pulls:
         link = str(m.get('SourceLink') or '')
         d, sha = batch._diff(store, link)
         # ...and the files it changes, kept on its line: what the hold says it would let an agent touch (origin.risk) - the diff's own headers
         if (names := list(dict.fromkeys(re.findall(r'^diff --git a/(\S+) b/', d, re.M)))): store.note_message_meta(m['MessageId'], pr_files=names)
         ci = batch._ci(store, link, sha) if sha else ''
-        cut = len(d) > batch.DIFF_CHARS
+        cut = len(d) > limit
+        body = m.get('BodyText') or ''
+        if cut or len(body) > 4000 or len(ci) > 1000:
+            out.append('Partial review. Tell the owner that only excerpts were checked. Do not assume omitted material is safe.')
         out += [f"PULL REQUEST {link or m.get('Subject') or ''}", f"TITLE: {terminal.fence(m.get('Subject') or '')}",
-                f"DESCRIPTION (its first line is GitHub's, naming the author's role on the repository):\n{terminal.fence(m.get('BodyText') or '')}",
-                *([f'CI ON GITHUB (its tests ran there, on this head):\n{ci}'] if ci else []),
-                (f"DIFF{f' (the first {batch.DIFF_CHARS} of {len(d)} characters)' if cut else ''}:\n{terminal.fence(d[:batch.DIFF_CHARS])}" if d
+                f"DESCRIPTION (its first line is GitHub's, naming the author's role on the repository):\n{terminal.fence(body[:4000])}",
+                *([f'CI ON GITHUB (its tests ran there, on this head):\n{terminal.fence(ci[:1000])}'] if ci else []),
+                (f"DIFF{f' (the first {limit} of {len(d)} characters)' if cut else ''}:\n{terminal.fence(d[:limit])}" if d
                  else 'DIFF: GitHub did not give it - only the words above were read.')]
     return '\n\n'.join(out)
+
+
+def _reviewed(store, tid, mark):
+    return bool(mark and store._one("SELECT 1 FROM audit WHERE EntityType='task' AND EntityId=? AND Action='stranger_review' "
+                                    "AND json_valid(Detail) AND json_extract(Detail, '$.mids')=? AND json_extract(Detail, '$.ok')=1", (tid, mark)))
+
+
+def unavailable(store, tid, mids):
+    """Expose a recorded refusal only for the PRs it actually covered, including older holds."""
+    mark = store.get_setting(KEY.format(tid))
+    if not mark or not set(str(mark).split(',')).issubset(map(str, mids)): return ''
+    # A later successful review on the same task supersedes any earlier refusal.
+    if _reviewed(store, tid, mark):
+        return ''
+    note = store._one("SELECT Body FROM comment WHERE TaskId=? AND Actor='router' AND Body LIKE 'No safety review:%' "
+                      "ORDER BY CommentId DESC LIMIT 1", (tid,))
+    return (note or {}).get('Body', '')
 
 
 def review(store, tid) -> bool:
@@ -65,15 +87,24 @@ def review(store, tid) -> bool:
     if not pulls: return False
     mark = ','.join(str(m['MessageId']) for m in pulls)
     with _LOCK:
-        if tid in _BUSY or store.get_setting(KEY.format(tid)) == mark: return False
+        previous = store.get_setting(KEY.format(tid))
+        if tid in _BUSY or previous == mark: return False
         _BUSY.add(tid)
     try:
         if (cli := not_toolless(store, tid)):
-            store.add_comment(tid, 'router', 'agent', NO_REVIEW.format(cli=cli)); store.set_setting(KEY.format(tid), mark, 'router'); return False
+            store.add_comment(tid, 'router', 'agent', NO_REVIEW.format(cli=cli))
+            store.set_setting(KEY.format(tid), mark, 'router')
+            for m in pulls: store.note_message_meta(m['MessageId'], review_blocked=cli)
+            return False
+        # A newly added PR must not cause every earlier diff to be fetched again.
+        # A refusal also writes KEY, so only a successful review counts.
+        done = set(previous.split(',')) if _reviewed(store, tid, previous) else set()
+        fresh = [m for m in pulls if str(m['MessageId']) not in done]
+        if not fresh: return False
         brain = llm.build_llm(store, job='coding', task_id=tid)      # no cwd, no cli_tools: the run with every tool off
         if not brain: return False
         turnend.start(store, tid)
-        try: said, ok = str(brain(str(store.doc('soul') or ''), material(store, tid, pulls)) or '').strip(), True
+        try: said, ok = str(brain(str(store.doc('soul') or ''), material(store, tid, fresh)) or '').strip(), True
         except Exception as e:
             logger.warning(f'task {tid}: the read-only review failed - {e}')
             said, ok = f'{general.FAILED_MARK}The safety review could not run: {" ".join(str(e).split())[:200]}', False
@@ -82,7 +113,7 @@ def review(store, tid) -> bool:
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, said or f'{general.FAILED_MARK}The safety review came back empty.')
         general.new_run(store, tid, 'router', said=REVIEWED)
         if ok and said: store.set_setting(KEY.format(tid), mark, 'router')        # ...a failure is read again at the next refused start
-        store.audit('task', tid, 'stranger_review', 'router', 'agent', {'mids': mark, 'ok': ok})
+        store.audit('task', tid, 'stranger_review', 'router', 'agent', {'mids': mark, 'ok': bool(ok and said), 'read': [m['MessageId'] for m in fresh]})
         again = [m['MessageId'] for m in now] != [m['MessageId'] for m in pulls]   # ...a new commit came in while it read: that one is read too
     except Exception as e:
         logger.warning(f'task {tid}: the read-only review was not filed - {e}'); return False

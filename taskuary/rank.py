@@ -217,7 +217,7 @@ def _arrival_line(r: dict) -> str:
     """What the ranking call is given about one arrival. There is no task yet, so no Title and no
     Summary exist - only the header the message came in with."""
     who = r.get('FromName') or r.get('FromEmail') or ''
-    bits = [f"m{r['MessageId']}", str(r.get('Subject') or '(no subject)')[:110], f"{who} \u00b7 {r.get('Channel') or ''}"]
+    bits = [f"m{r['MessageId']}", str(r.get('Subject') or '(no subject)')[:110], f"{str(who)[:100]} \u00b7 {r.get('Channel') or ''}"]
     if r.get('Channel') == 'github':
         from .batch import association
         bits.append(f"author: {association(r.get('BodyText')).lower()}")
@@ -226,17 +226,31 @@ def _arrival_line(r: dict) -> str:
     return ' | '.join(bits)
 
 
-def rank_pending(store, force: bool = False) -> int:
+def rank_pending(store, force: bool = False, arrivals=None) -> int:
     """Rank what is waiting to be JUDGED, before any of it is. One listwise call over the batch -
     forty subjects in one call, never forty calls - and the floor when there is no brain to ask.
 
     This is the whole point of bulk mode: triage is the expensive step, so it must be spent on the
     items that deserve it, which means something has to order them first, cheaply."""
-    if not force and time.time() - _last['at'] < RERANK_EVERY: return 0
-    if not _lock.acquire(blocking=False): return 0
+    from . import batch
+    cooling = not force and time.time() - _last['at'] < RERANK_EVERY
+    # New tracker items skip ordinary triage, even beyond the first page. Comments
+    # on existing tasks still go through triage and need no separate screening call.
+    def skips_triage(r):
+        return batch.batches(r.get('Channel')) and not store.task_for_conversation(r.get('ConversationId'))
+
+    incoming = [r for r in arrivals or () if r.get('RankValue') is None and skips_triage(r)]
+    if cooling and not incoming: return 0
+    # An unrelated dispatch rerank may be running. New tracker rows are admitted
+    # immediately after this call, so skipping a busy lock would lose their check.
+    if not _lock.acquire(blocking=bool(incoming)): return 0
     try:
-        _last['at'] = time.time()
-        rows = [r for r in store.pending_triage(RANK_BATCH) if mode_for(store, r) == 'rank']
+        rows = []
+        if not cooling:
+            _last['at'] = time.time()
+            rows = [r for r in store.pending_triage(RANK_BATCH) if mode_for(store, r) == 'rank']
+        seen = {r['MessageId'] for r in rows}
+        rows.extend(r for r in incoming if r['MessageId'] not in seen)
         if not rows: return 0
         from .ingest import owner_addresses
         mine = owner_addresses(store)
@@ -250,12 +264,14 @@ def rank_pending(store, force: bool = False) -> int:
         if not llm: return len(rows)
         # A BATCHED input is ranked on its own: a batch is one repository's best, so a value is only ever compared with
         # its own repository's (batch.py). Everything else shares one pool, as before.
-        from . import batch
         pools = {}
         for r in rows:
             pools.setdefault((r.get('Channel'), r.get('SourceName')) if batch.batches(r.get('Channel')) else None, []).append(r)
         for pool in pools.values():
-            if len(pool) >= 2: _order(store, llm, pool)
+            # Each new tracker item needs the excerpt check, even alone.
+            for i in range(0, len(pool), RANK_BATCH):
+                group = pool[i:i + RANK_BATCH]
+                if len(group) >= 2 or skips_triage(group[0]): _order(store, llm, group)
         return len(rows)
     finally:
         _lock.release()
@@ -264,18 +280,21 @@ def rank_pending(store, force: bool = False) -> int:
 def _order(store, llm, rows: list):
     """One listwise call over these arrivals; its order IS their rank."""
     try:
-        out = llm(RANK_SYSTEM, 'Arrivals:\n' + '\n'.join(_arrival_line(r) for r in rows), max_tokens=900)
+        out = llm(RANK_SYSTEM, 'Arrivals:\n' + '\n'.join(_arrival_line(r) for r in rows), max_tokens=max(900, 36 * len(rows)))
         j = json_of(out)
         order = [str(o.get('ref') or '') for o in j.get('order') or []]
         whys = {str(o.get('ref') or ''): str(o.get('why') or '')[:60] for o in j.get('order') or []}
         bad = {str(o.get('ref') or ''): ' '.join(str(o.get('danger') or '').split())[:160] for o in j.get('order') or []
                if isinstance(o, dict) and str(o.get('danger') or '').strip().lower() not in ('', 'null', 'none')}
+        checked = {o.get('ref') for o in j.get('order') or [] if isinstance(o, dict) and 'danger' in o and o['danger'] is None}
         clean = [x for x in order if x not in bad]     # a dangerous one is not a place in the order: it goes below all of it
         k = len(clean)
         for r in rows:
             ref = f"m{r['MessageId']}"
             if ref not in order: continue
             store.set_message_danger(r['MessageId'], bad.get(ref), 'agent')     # ranking reads only text that steers the agent
+            if ref in checked:
+                store.note_message_meta(r['MessageId'], rank_danger_read=True)
             # judged dangerous: last, with the warning as its reason - a warning, not a gate (the owner, 2026-10-15)
             if ref in bad: store.set_message_rank(r['MessageId'], SUSPECT, f'judged dangerous - {bad[ref]}'[:200], 'rank'); continue
             # the MODEL's position IS the rank here. The floor is the fallback, not half of it:

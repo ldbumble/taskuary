@@ -1764,6 +1764,30 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertTrue(err); self.assertIn('`kind`', said); self.assertIn('git', said)
         for never in ('merge_pr', 'close_item', 'repair_workflow', 'questions'): self.assertNotIn(never, said)
 
+    def test_monitoring_uses_existing_routine_card_and_schedule(self):
+        from taskuary import ingest, proposals, reports, workflows
+        listing = self.listed()['propose']
+        self.assertIn('monitoring', listing['description'])
+        self.assertIn('every_minutes', listing['inputSchema']['properties'])
+        text = 'Check the public release feed for version 2 and draft a message for review when published.'
+        said, err = tool(self.tid, 'propose', kind='routine', routine='Release check', every_minutes=7, text=text)
+        self.assertFalse(err, said)
+        [card] = self.cards()
+        self.assertIn('every 7 minutes', json.loads(card['DraftText'])['runs'])
+        self.assertFalse(any(src['Address'] == 'Release check' for src in self.s.list_sources()))
+        proposals.execute(self.s, card, 'owner')
+        [source] = [src for src in self.s.list_sources() if src['Address'] == 'Release check']
+        sid = source['SourceId']
+        self.assertEqual(json.loads(source['ConfigJson'])['every_minutes'], 7)
+        with mock.patch.object(workflows, '_spawn', lambda fn: fn()), mock.patch.object(ingest, '_auto_general') as start:
+            for run in (1, 2):
+                self.assertFalse(any(src['SourceId'] == sid for src in reports.due_reports(self.s)))
+                self.s._exec("UPDATE source SET LastPolledAt=datetime('now','localtime','-7 minutes') WHERE SourceId=?", (sid,))
+                [due] = [src for src in reports.due_reports(self.s) if src['SourceId'] == sid]
+                reports.run_one(self.s, due)
+                self.assertEqual(start.call_count, run)
+                self.assertIn(text, start.call_args.args[2])
+
     def test_what_the_listing_leaves_out_is_still_read_by_its_card(self):
         """The tool budget (2026-11-28): fields that alias a listed one or are Taskuary's own default are read, never listed. A routine's
         instructions are its card's `text`; a setting card takes its `changes`."""

@@ -132,6 +132,7 @@ def trust_offer(store, tid: int, msgs=None) -> dict | None:
     # - unless its own start was held for that sender: then the Trust is its way on
     if not m or (m.get('Channel') == 'email' and not can_hold(m, held)): return None
     meta, ch = _chat_meta(m), (m.get('Channel') or '').lower()
+    if ch == 'github': return {'person': 'Trust this task', 'org': None}
     if ch in ALERTS: return {'person': 'Trust alerts from this source', 'org': None}
     from .triage import person_name
     from .waiton import person

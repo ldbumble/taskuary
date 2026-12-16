@@ -440,13 +440,23 @@ def risk(store, mids, m: dict = None) -> str:
     addr = str(m.get('FromEmail') or '').strip().lower()
     before = (store._one('SELECT COUNT(*) n FROM message WHERE lower(FromEmail)=? AND MessageId<?', (addr, first)) or {}).get('n', 0) if addr else None
     who = '' if before is None else 'Their first message to you' if not before else 'They wrote once before' if before == 1 else f'They wrote {before} times before'
+    from . import proof
+    if proof.is_pull(m) and addr:
+        prior = store._one("SELECT COUNT(DISTINCT ConversationId) n FROM message WHERE Channel='github' AND lower(FromEmail)=? "
+                           "AND MessageId<? AND BodyText LIKE '[pull request by %' AND ConversationId<>?",
+                           (addr, first, m.get('ConversationId') or ''))['n']
+        if prior: who = f"Returning contributor with {prior} earlier pull request{'s' if prior != 1 else ''}"
     files, atts, links = [], [], set()
+    ranked = set()
     for r in rows:
         try: meta = json.loads(r.get('MailMetaJson') or '{}') or {}
         except (TypeError, ValueError): meta = {}
+        if meta.get('rank_danger_read') is True: ranked.add(r['MessageId'])
         files += [f for f in meta.get('pr_files') or () if f not in files]
         atts += [str(a.get('Name') or 'a file') for a in held.get(r['MessageId'], ()) if not a.get('Inline')]
         links |= set(_LINK.findall(str(r.get('OwnText') or r.get('BodyText') or ''))) | {str(x[-1]) for x in meta.get('links') or () if x}
+    if not flag and ranked - read and all(r['MessageId'] in read | ranked for r in rows):
+        said = 'No attempt to steer the agent was flagged in the text excerpts checked during ranking.'
     has = [*([f"changes {_n(len(files), 'file')} ({_named(files)})"] if files else []),
            *([f"has {_n(len(atts), 'attachment')} ({_named(atts)})"] if atts else []), *([f"has {_n(len(links), 'link')}"] if links else [])]
     it = ', '.join(has[:-1]) + (' and ' if len(has) > 1 else '') + (has[-1] if has else '')
@@ -465,7 +475,7 @@ def hold(store, tid) -> dict | None:
 # from any process. The cold rail after a restart judged every open task's senders afresh, ~4 s of its first pile (2026-11-24)
 # ...and the rules it was judged BY: a stored hold outlives an update, so a change to who counts as trusted (the mail-proof rule, 2026-11-24)
 # moves this and every task is judged again on its next read
-RULES = 8
+RULES = 9
 _SIG = """SELECT t.Status, t.TrustedThrough, t.JoinedLate, t.OriginBase, t.Tags, (SELECT COUNT(*) FROM message WHERE TaskId=t.TaskId) n,
     (SELECT MAX(MessageId) FROM message WHERE TaskId=t.TaskId) m, (SELECT Gen FROM change_gen WHERE Tbl='trust') g,
     (SELECT json_array(MAX(r.RouteId), SUM(length(IFNULL(x.Danger, '')) + length(IFNULL(x.MailMetaJson, ''))), (SELECT COUNT(*) FROM attachment a
@@ -575,6 +585,13 @@ def _hold(store, tid: int, t: dict, msgs=None) -> dict | None:
     from .categories import automated
     unverified = getattr(said.get(m.get('MessageId')), 'unverified', False) or (automated(m) and senders.auth(m) != 'pass')     # ...a machine's mail is known only by the server's word
     r = risk(store, mids, m)
+    if m.get('Channel') == 'github':
+        from . import strangerpr
+        who = str(m.get('FromName') or who)
+        line = f"@{who} needs your approval for this task."
+        if reason := strangerpr.unavailable(store, tid, mids): r = f'{r} {reason}'
+        return {'line': f'{line} {r}', 'joined': f'{line} {r}', 'risk': r, 'person': offer['person'], 'org': None,
+                'who': who, 'mids': mids, 'after': 'Trust applies to the current task only. Future pull requests are checked separately.'}
     # ...said whole once here, and once for a thread an agent already worked (JOINED_LINE): every surface shows one of these two, never its own
     return {'line': held_said(UNVERIFIED_LINE if unverified else HELD_LINE, named, r), 'joined': held_said(JOINED_LINE, who, r), 'risk': r,
             'person': offer['person'], 'org': offer.get('org'), 'who': who, 'mids': mids, 'after': TRUST_AFTER}

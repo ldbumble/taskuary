@@ -518,7 +518,7 @@ def _rank_first(store, rows: list) -> list:
     if not rows or not rank.any_rank(store): return rows
     ranked = [r for r in rows if rank.mode_for(store, r) == 'rank']
     if not ranked: return rows
-    try: rank.rank_pending(store)
+    try: rank.rank_pending(store, arrivals=ranked)
     except Exception as e: logger.debug(f'ranking the pool failed, arrival order stands: {e}')
     fresh = {r['MessageId']: r for r in store.pending_triage(_ALL, ranked=True)}
     keep = {r['MessageId'] for r in ranked}

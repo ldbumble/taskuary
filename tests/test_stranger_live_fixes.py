@@ -564,6 +564,26 @@ def test_a_strangers_pull_request_is_read_with_no_hands_at_once_and_the_hold_sta
     ing.held_start(s, t, origin.Refusal('again'))
     assert len(r.asked) == 1
 
+def test_growing_hold_reviews_only_new_pulls_and_shares_one_diff_budget(monkeypatch):
+    from taskuary import batch, strangerpr
+    s = _store(); t = _stranger_pr(s)
+    monkeypatch.setattr(strangerpr, 'not_toolless', lambda store, tid: '')
+    reader = _refused_start(monkeypatch, s, t)
+    held = strangerpr.held_pulls(s, t)
+    assert len(held) == 1
+    new = [dict(held[0], MessageId=9000 + i, SourceLink=f'https://github.com/example/demo/pull/{i}',
+                BodyText='y' * 5000 + 'hidden tail') for i in (2, 3)]
+    monkeypatch.setattr(strangerpr, 'held_pulls', lambda store, tid: held + new)
+    fetch = mock.Mock(return_value=('z' * 60000, 'abc'))
+    monkeypatch.setattr(batch, '_diff', fetch)
+    assert strangerpr.review(s, t)
+    assert [call.args[1] for call in fetch.call_args_list] == [m['SourceLink'] for m in new]
+    prompt = reader.asked[-1]
+    assert 'Partial review' in prompt and 'hidden tail' not in prompt
+    assert prompt.count('z' * (batch.DIFF_CHARS // 2)) == 2
+    assert not strangerpr.review(s, t)
+
+
 def test_the_read_only_review_runs_on_a_cli_with_every_tool_off(monkeypatch):
     """What the review's call is built as, on the real road (llm.make_cli_llm with no cwd and no cli_tools): Claude with no tools at all, the
     owner's MCP servers denied, no bypass, no Taskuary tool or card on any token - on a task held for a stranger, which a run with hands refuses."""
@@ -584,6 +604,7 @@ def test_a_pull_request_is_never_handed_to_an_ai_whose_floor_still_runs_commands
     r = _refused_start(monkeypatch, s, t)
     assert r.built == [] and r.asked == []
     assert any(c['Body'] == strangerpr.NO_REVIEW.format(cli='codex') for c in s.list_comments(t, internal=True))
+    assert strangerpr.NO_REVIEW.format(cli='codex') in origin.hold(s, t)['line']
     s2 = _store('claude'); t2 = _stranger_pr(s2)
     assert strangerpr.not_toolless(s2, t2) == ''
 

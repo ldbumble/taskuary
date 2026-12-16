@@ -65,6 +65,11 @@ def test_an_api_cards_agent_launches_codex_on_the_cards_provider_with_the_key_in
     assert c['features']['mcp_tool_list_changed'] is True and c['suppress_unstable_features_warning'] is True
     from taskuary import agenttools
     assert all(f'{k}=true' in agenttools.codex_args(5) for k in harness.TOOL_KEYS)
+    # The HIPAA AI profile and a standalone Codex session both reach the same scheduling tool.
+    for cli, args in [(agents.cli_of(prof), prof['args']), ('codex', ['exec'])]:
+        assert f'mcp_servers.{agenttools.SERVER}.url="{agenttools.url(5)}"' in agenttools.session_args(s, cli, 5, args)
+    proposal = next(t for t in agenttools.listing(tid=5) if t['name'] == 'propose')
+    assert 'every_minutes' in proposal['inputSchema']['properties']
 
 
 def test_a_cards_codex_keeps_codexs_own_instructions_sub_agents_and_goals_on_every_task_but_the_commentary_sentence(here, monkeypatch):

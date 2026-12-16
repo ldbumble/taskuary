@@ -1,7 +1,7 @@
 import ReviewExchange from "./ReviewExchange.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { DotsSlot, PendingReply, Transient, useDotsHost } from "./Transient.jsx";
+import { DotsSlot, Transient, useDotsHost } from "./Transient.jsx";
 import { noteChat } from "./chatRows.js";
 import { landingKey } from "./landing.js";
 import { says, subState } from "./laneSays.js";
@@ -482,7 +482,7 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
     ? <span className="tq-shimmer" data-tq-compacting="">Compacting…</span>
-    : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <PendingReply />}</div></Transient>;
+    : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <span className="tq-shimmer-bar" data-tq-working-bar="" />}</div></Transient>;
   // ...A TURN AT WORK WITH NOTHING TO SHOW YET IS ITS DOTS ALONE (the owner's chat, 2026-12-08: "Agent · working 7s", an empty band, then the
   // dots): its head is drawn with its first words, step or card - the chat grows at its foot then, nothing above it moves
   if (dots && unborn({ drawn, marks, ask, asked, t })) return <div data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state} data-tq-turn-unborn="" style={{ display: "contents" }}>{dots}</div>;

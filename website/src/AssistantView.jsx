@@ -9,7 +9,7 @@
 // hover previews, click pins). Past chats slide over; New chat starts a fresh conversation.
 // Everything durable lives on the server; this file only draws and pushes buttons.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
+import { Transient, useDotsHost } from "./Transient.jsx";
 import { workingLine } from "./agentWork.js";
 import { Box, CircularProgress, IconButton, Menu, MenuItem, Popover, Tooltip, Typography, useMediaQuery } from "@mui/material";
 import HistoryIcon from "@mui/icons-material/History";
@@ -1183,7 +1183,7 @@ export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = 
       {busy && !!steps.length && <AgentSteps data={{ steps }} />}
       {!!work.length && <div className="tq-work">{work.map((w, i) => <div key={i}>{w}</div>)}</div>}</div></div>}
     {(!streaming || timed) && <Transient slot={slot}><div className="tq-aui-thinking tq-pending-sign" role="status" aria-label="The answer is on its way" data-tq-working="">
-      {!streaming && !timed && <PendingReply />}
+      {!streaming && !timed && <span className="tq-shimmer-bar" data-tq-working-bar="" />}
       {/* ...and how long it has been at it, where the dots alone were silent: its own clock, so the chat does not redraw each second */}
       {timed && <WorkingFor />}
       {/* an answer that hangs had no way out: New chat is refused while one is being written (dock/new 409) */}

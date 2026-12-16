@@ -24,6 +24,11 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
   const [busy, setBusy] = useState(""), [err, setErr] = useState("");
   if (!queued) return null;
   const failed = queued.state === "failed", retrying = queued.state === "retrying", ranked = queued.value != null;
+  const waiting = queued.wait === "starting" ? "The agent is starting."
+    : queued.behind ? `Waiting on ${queued.behind}.`
+    : ranked ? "Queued by priority. The agent will start automatically."
+    : queued.wait === "capacity" ? "All agent slots are busy. The agent will start when one is free."
+    : "Queued to start automatically.";
   // a SETUP error ("unknown agent") fails every Start the same way - Start now is not the fix, and must not be offered as one
   const setup = failed && queued.permanent, onSetup = !!queued.setup && !failed, fix = !failed && !onSetup && queued.fix?.href ? queued.fix : null;
   // a start that failed and will try again read "Waiting for a free agent slot"; and the reason was the raw exception -
@@ -48,8 +53,7 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
           : onSetup ? SETUP_WAIT
           : fix ? queued.lastError
           : retrying ? `I couldn't start yet - I'll try again${at ? ` at ${at}` : " shortly"}.`
-          : queued.behind ? `I'm waiting on ${queued.behind} - I'll start by myself when it's done.`
-          : "I'm waiting for a free agent slot - I'll start by myself as soon as one frees up."}</Typography>
+          : waiting}</Typography>
       {onSetup && <SetupMove />}
       {fix && <FixMove fix={fix} />}
       <Button size="small" disabled={!!busy} onClick={(e) => act(e, "cancel")} sx={{ fontSize: 11.5, minHeight: 0, py: 0, px: 0.75, flexShrink: 0 }}>
@@ -60,7 +64,7 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
     <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 0.75, px: 1.1, py: 0.8, bgcolor: c.bg, border: `1px solid ${c.bd}55`,
       borderLeft: `3px solid ${c.bd}`, borderRadius: 1.25 }}>
       <Typography variant="caption" sx={{ color: c.ink, fontWeight: 600, display: "block", fontSize: compact ? 10 : 11.5, lineHeight: 1.4 }}>
-        {failed ? "⏳ Couldn't start" : onSetup ? "⏳ Waiting for Setup" : retrying ? `⏳ Couldn't start yet - trying again${at ? ` at ${at}` : " shortly"}` : queued.behind ? `⏳ Waiting on ${queued.behind}`
+        {failed ? "⏳ Couldn't start" : onSetup ? "⏳ Waiting for Setup" : retrying ? `⏳ Couldn't start yet - trying again${at ? ` at ${at}` : " shortly"}` : queued.wait === "starting" ? "Starting" : queued.behind ? `⏳ Waiting on ${queued.behind}`
           : "⏳ Waiting its turn"}
         {!failed && queued.behindTitle ? ` — “${queued.behindTitle}”` : ""}
       </Typography>
@@ -70,8 +74,7 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
           : failed ? `${why || "It ran out of tries"}. It won't try again by itself - Start now tries once more, Cancel takes it off the queue.`
           : fix ? queued.lastError
           : retrying ? `${why ? `${why}. ` : ""}Nothing to do yet - Cancel if you'd rather it didn't.`
-          : ranked ? `${queued.why ? `${queued.why} · ` : ""}waiting work starts most valuable first, and this starts when it comes up`
-          : `${queued.why ? `${queued.why} · ` : queued.reason ? `${queued.reason} · ` : ""}starts by itself when a slot frees up`}
+          : waiting}
       </Typography>
       <Box sx={{ display: "flex", gap: 0.75, mt: 0.6 }}>
         {onSetup && <SetupMove sx={{ fontSize: 10.5, minHeight: 24, py: 0, px: 1.1 }} />}

@@ -79,4 +79,27 @@ def test_a_closed_hit_says_where_the_rail_brings_it_back_and_the_pick_builds_no_
     out = railwalk.open(s, f'task:{shut}', back=True)
     assert out['item']['tid'] == shut and not builds, f'the pick built the whole rail {len(builds)} times'
     row = next(r for r in funnel.pile(s)['items'] if r.get('tid') == shut)
-    assert row.get('brought') and row['arrived_at'] == hit['arrived_at'] == out['item']['arrived_at'], 'the hit, the answer and the rail: one place'
+    assert s.get_task(shut)['Status'] == 'open'
+    assert not row.get('brought') and not out['item'].get('closed')
+    railwalk.next(s, out['item']['key'])
+    assert any(r.get('tid') == shut for r in funnel.pile(s)['items'])
+
+
+@pytest.mark.parametrize('status', ['done', 'dropped'])
+def test_search_pick_then_immediate_next_keeps_task_open_without_typing(s, status):
+    tid = s.create_task({'Title': 'Ledger adjustments', 'Kind': 'general'}, 'owner')
+    s.add_comment(tid, 'owner', 'human', 'Keep this history')
+    s.update_task(tid, {'Status': status}, 'owner')
+    before = s.list_comments(tid, internal=True)
+    funnel.pile(s)
+    key = f'task:{tid}'
+    opened = railwalk.open(s, key, back=True)
+    assert opened['item']['tid'] == tid and not opened['item'].get('closed')
+    assert not opened['walk']['reads']
+    assert s.get_task(tid)['Status'] == 'open' and not s.get_task(tid)['ClosedAt']
+    railwalk.next(s, opened['item']['key'])
+    assert any(r.get('tid') == tid for r in funnel.pile(s)['items'])
+    railwalk.open(s, key, back=True)
+    assert s.get_task(tid)['Status'] == 'open'
+    assert all(c in s.list_comments(tid, internal=True) for c in before)
+    assert s._one("SELECT COUNT(*) n FROM audit WHERE EntityType='task' AND EntityId=? AND Action='reopen'", (tid,))['n'] == 1

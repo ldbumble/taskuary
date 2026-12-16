@@ -100,6 +100,7 @@ class QueueTests(unittest.TestCase):
             self.assertIn('Ranked:', s.list_comments(high)[-1]['Body'])
             s.set_setting('auto_sessions', '2', 't'); blackboard.drain(s)
             self.assertEqual(started, [low, high])
+            self.assertFalse(any('slot freed up' in c['Body'] for c in s.list_comments(low)))
 
     def test_the_drain_takes_the_highest_value_first_when_several_wait(self):
         s = MemoryStore(); s.set_setting('auto_sessions', '1', 't')

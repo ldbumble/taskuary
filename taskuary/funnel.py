@@ -640,7 +640,7 @@ def idle_state(store, tid, st=None) -> dict:
     `st`: the task's record (taskstate.TaskState), when the caller holds one. The facts are its own - this words them, in this order.
     """
     from . import taskstate
-    from .blackboard import failed_line
+    from .blackboard import dispatch_wait, failed_line
     st = st or taskstate.task_state(store, tid=tid)
     t = st.t
     agent = agent_word(t.get('Kind'))
@@ -675,10 +675,12 @@ def idle_state(store, tid, st=None) -> dict:
             at = str(q.get('NextAt') or '')[11:16]
             return out('retrying', f"Couldn't start yet ({err or 'no reason given'}) - trying again {f'at {at}' if at else 'shortly'}." + old,
                        f"couldn't start yet - trying again {f'at {at}' if at else 'shortly'}")
-        # a ranked wait is not a full house: it waits for its turn in value order, with free slots or not (rank.py)
-        if q.get('Value') is not None:
+        wait = dispatch_wait(store, q)
+        if wait == 'starting': return out('queued', 'The agent is starting.' + old, 'starting')
+        if wait == 'ranked':
             return out('queued', 'Waiting its turn. Waiting work starts most valuable first, and this starts when it comes up.' + old,
                        'queued - waiting its turn')
+        if wait != 'capacity': return out('queued', 'Queued to start automatically.' + old, 'queued')
         return out('queued', f'Waiting its turn. Every agent slot is busy, and {agent} starts on this when one frees up.' + old,
                    'queued - starts when a slot frees')
     # A LIVE SESSION IS NOT "NOT STARTED" (the stress test, 2026-11-02): a general session leaves no run row and no transcript while it lives, so
@@ -2091,23 +2093,15 @@ def settle(store, key: str, verb: str, by: str = 'owner', hours: float = None, n
     return {'key': key, 'verb': verb, 'until': until, **({'says': says} if says else {})}
 
 
-BROUGHT_BACK = 'brought_back'          # ...a closed task picked in search: on the rail until his read after it
-
-
 def bring_back(store, key: str) -> bool:
-    """AN ITEM BROUGHT BACK IS ON THE RAIL, UNREAD (the owner, 2026-12-01: "if you bring back a fyi through search it should not go away
-    again unless you hit all read next ... same for report or anything"): whatever the key names - an FYI, a report run, a dashboard, an
-    idea, a closed task's news - is as it was when it arrived, and stays on the rail until his own read of it. One rule for every kind:
-    a task closed - by him or its agent - is on the rail again too, still closed (BROUGHT_BACK, read by processing_unread.brought_at),
-    until his read of it after the pick (the owner, 2026-12-01: "it should put it back on rail like it never left for all items")."""
+    """Picking a task in Search restores active work. Other results come back unread."""
     try: it = next_item(store, key, include_surfaced=True) or {}
     except Exception as e: logger.debug(f'funnel: {key} could not be looked up to bring back - {e}'); it = {}
     back = store.unread_funnel_item(key) or bool(it.get('key') and it['key'] != key and store.unread_funnel_item(it['key']))
     if (tid := it.get('tid')) and (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'):
-        store.audit('task', int(tid), BROUGHT_BACK, 'owner', 'human', {}); back = True
-        # ...and the task is touched, so its kept card is made again (processing_unread._kept_cards keeps a task's card until a write moves
-        # it) - its UpdatedAt only: UpdatedBy says whose close it was (processing_unread.finish_evidence)
-        store._exec('UPDATE task SET UpdatedAt=? WHERE TaskId=?', (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), int(tid)))
+        from . import general
+        general.reopen(store, int(tid), 'owner', 'reopen', {'from': 'search'})
+        back = True
     invalidate()
     return back
 

@@ -260,4 +260,4 @@ def test_a_search_pick_opens_as_a_row_click_does(desk, monkeypatch):
     assert not clicked and not builds[clicked:], f'the pick built the rail {len(builds) - clicked} times'
     assert len(own) == 1 and n - own[0] <= click, f'the search pick ran {n} statements, {own} of them bringing it back; the click {click}'
     rows = funnel.pile(s)['items']                             # ...and the rail read behind it holds it, unread, until his read
-    assert any(r.get('tid') == closed[1] and r.get('brought') for r in rows), 'the pick did not bring it back onto the rail'
+    assert any(r.get('tid') == closed[1] and not r.get('closed') for r in rows), 'the pick did not bring it back onto the rail'

@@ -405,6 +405,15 @@ def _at_work(tid) -> bool:
 _STARTING, START_WAIT = set(), 30.0
 def starting_count() -> int: return len([t for t in list(_STARTING) if not _at_work(t)])
 
+def dispatch_wait(store, q):
+    """A queue entry survives while the worker starts. Only report capacity when it blocks the start."""
+    if q.get('TaskId') in _STARTING: return 'starting'
+    if q.get('Value') is not None: return 'ranked'
+    if q.get('State') in ('retrying', 'failed') or q.get('Turn'): return 'queued'
+    from .ingest import has_room
+    return 'queued' if has_room(store) else 'capacity'
+
+
 def subagent_count() -> int:
     "Subagents the live sessions left running at their last Stop (hooks.py keeps them on the session) - light load, ingest.agent_load."
     from . import terminal as term
@@ -543,7 +552,7 @@ def _started(store, q, said) -> None:
     if q.get('Turn'): return                                  # ...a turn owed is its own road's to clear and say (general.run_owed)
     store.clear_dispatch(q['TaskId'])
     store.add_comment(q['TaskId'], 'router', 'agent', 'Started - ' + ('it was waiting behind ' + task_ref(b) + ' for likely overlap, which no longer holds work back.'
-                                                                      if b else 'an agent slot freed up and it was next in line.'))
+                                                                      if b else 'the agent picked up the queued task.'))
 
 _SAID = threading.Lock()
 
@@ -556,7 +565,7 @@ def _start_queued(store, q, t, done, said):
         if turn:
             # ...told or woken, its row is through (run_owed); still owed (its agent took another turn meanwhile), the row stays as it is
             if general.run_owed(store, tid) in ('told', 'woke') and q.get('Reason'):
-                store.add_comment(tid, 'router', 'agent', 'Started - an agent slot freed up and it was next in line.')
+                store.add_comment(tid, 'router', 'agent', 'Started - the agent picked up the queued turn.')
             return
         elif general.handles(t):
             from .ingest import _start_general

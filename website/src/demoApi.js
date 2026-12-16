@@ -170,6 +170,8 @@ const query = (url) => String(url || "").includes("?") ? String(url).split("?").
 
 // a read: the exact url, then the path alone, then a shape that will not crash a caller
 const read = (url) => {
+  if (url === "/api/since?live=true") return { reading: false, mail: 47, closed: 8, reports: 3,
+    spend: { Tasks: 1.62, Triage: 0.48, Assistant: 0.25 }, estimated: true, unknown: 0 };
   const p = path(url);
   if (p === "/api/assistant/previous-work") {
     const reviews = state["/api/reviews"]?.data || [];

@@ -36,13 +36,8 @@ def _finished(since: str) -> tuple:
 from .timewords import plural as _plural
 
 
-def overnight(store, now: datetime = None) -> dict:
-    """{line, heading, mail, reports, closed, sessions} since the owner was last here. line is '' when nothing happened. Mail is
-    counted the way the greeting counts it (welcome.came_in: by when it was SENT, history and context left out), so the
-    opening screen and the greeting say one number."""
+def _counts(store, start):
     from .welcome import came_in
-    now = now or datetime.now()
-    start, word = _start(store, now)
     since = start.strftime('%Y-%m-%d %H:%M:%S')
     mail = came_in(store, start)
     reports = _n(store, "SELECT COUNT(*) n FROM message WHERE CreatedAt>=? AND Channel='report'", (since,))
@@ -51,6 +46,36 @@ def overnight(store, now: datetime = None) -> dict:
     from .store import INTERNAL_TASK_BASE
     closed = _n(store, "SELECT COUNT(*) n FROM task WHERE ClosedAt>=? AND Status='done' AND TaskId<? AND IFNULL(SourceRef,'')!=?",
                 (since, INTERNAL_TASK_BASE, DOCK_TAG))
+    return mail, reports, closed
+
+
+def live(store, now=None):
+    """The home screen uses the dashboard's billing rules and only today's route rows."""
+    from . import aiusage, welcome
+    now = now or datetime.now()
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    mail, reports, closed = _counts(store, start)
+    costs, memo, unknown, estimated = {}, {}, 0, False
+    for r in store.brain_routes_since(start.isoformat(sep=' ')):
+        if r.get('Pick') == 'demo' and r.get('TokensIn') is None: continue
+        amount, billing = aiusage.cost(store, r, memo)
+        if billing == 'unknown': unknown += 1
+        if amount is None: continue
+        estimated |= billing == 'priced'
+        who = aiusage.who(r.get('Job'), r.get('Caller'))
+        costs[who] = round(costs.get(who, 0) + amount, 6)
+    return {'reading': welcome.mail_reading(), 'mail': mail, 'reports': reports, 'closed': closed,
+            'spend': costs, 'estimated': estimated, 'unknown': unknown}
+
+
+def overnight(store, now: datetime = None) -> dict:
+    """{line, heading, mail, reports, closed, sessions} since the owner was last here. line is '' when nothing happened. Mail is
+    counted the way the greeting counts it (welcome.came_in: by when it was SENT, history and context left out), so the
+    opening screen and the greeting say one number."""
+    now = now or datetime.now()
+    start, word = _start(store, now)
+    since = start.strftime('%Y-%m-%d %H:%M:%S')
+    mail, reports, closed = _counts(store, start)
     # FINISHED IS THE RUN'S OWN RECORD (_finished), never a transcript row: one is filed the moment a hook names the CLI's session id,
     # and again when a close kills the pane - so sessions the window's X cut off read "finished" (B3, 2026-10-11). The ones whose run
     # ended any other way before a turn of theirs ended are said apart.

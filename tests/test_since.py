@@ -122,3 +122,17 @@ class WhatChangedTests(unittest.TestCase):
                                       'subject': 'Export check — Errors:', 'message_id': mid,
                                       'summary': 'Errors:\n- The ledger export failed twice: read timed out after 600s.\n- More detail'})
         self.assertEqual(since.cards(s)[0]['text'], 'Export check: The ledger export failed twice: read timed out after 600s.')
+
+
+def test_home_uses_today_and_dashboard_prices_without_reading_the_digest():
+    from unittest.mock import patch
+    s = MemoryStore()
+    for day, cost in [('06', 9), ('07', 0.25), ('07', None)]:
+        s.add_brain_route({'At': f'2026-10-{day} 08:15:00', 'Job': 'triage', 'Model': 'unknown-test',
+                           'Pick': 'connector:8', 'Cost': cost})
+    with patch.object(since, 'digest', side_effect=AssertionError('no snapshot')):
+        d = since.live(s, NOW)
+        assert sum(d['spend'].values()) == .25 and d['unknown'] == 1
+        assert not d['estimated'] and d['closed'] == 0
+        s.add_brain_route({'At': '2026-10-07 08:40:00', 'Job': 'general', 'Cost': .75})
+        assert sum(since.live(s, NOW)['spend'].values()) == 1

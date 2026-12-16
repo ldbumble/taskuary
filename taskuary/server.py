@@ -11351,10 +11351,10 @@ def owed_not(oid: int):
     except LookupError as e: raise HTTPException(404, str(e))
 
 @app.get('/api/since')
-def since_summary():
+def since_summary(live: bool = False):
     """The opening screen's two lines: what happened since last night, and what was learned this week (since.py - no model)."""
     from . import since
-    return since.summary(store)
+    return since.live(store) if live else since.summary(store)
 
 @app.get('/api/learned/changes')
 def learned_changes(days: int = 30):

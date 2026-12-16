@@ -243,49 +243,32 @@
 /* ...the date and the panes' names in the app's own type and case, never monospace capitals (the screen walk, 2026-12-02: "YOUR DAY · CALENDAR") */
 .tq-welcome .tq-welcome-head > span { font: 500 12px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); white-space: nowrap; }
 .tq-day-box { display: flex; flex-direction: column; gap: 8px; text-align: left; }
-/* TWO CARDS IN ONE ROW, then the digest (the owner, 2026-10-31: "more compact please. not everything has that much screen ... make them
+/* TWO CARDS IN ONE ROW, then today's activity (the owner, 2026-10-31: "more compact please. not everything has that much screen ... make them
    cards"): a grid row stands both at the taller one's height, and that height is their content's - the day's list asks for a few lines
    (assistantCards EV_SHOWN) and scrolls the rest, so ten meetings or none the row is the same shape. A 13" laptop first. */
 .tq-day { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; text-align: left; }
-.tq-day-pane, .tq-since { min-width: 0; background: var(--tq-panel, #fffdfb); border: 1px solid var(--tq-border, #e6e0d6); border-radius: 10px; padding: 9px 14px 10px; }
+.tq-day-pane { min-width: 0; background: var(--tq-panel, #fffdfb); border: 1px solid var(--tq-border, #e6e0d6); border-radius: 10px; padding: 9px 14px 10px; }
 .tq-day-pane { display: flex; flex-direction: column; }
-/* WHAT CHANGED WHILE YOU WERE AWAY, on top of the same card (mock-up "A +", 2026-10-08): counted, no model; the digest folded under it */
-.tq-since { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.tq-since > * { align-self: stretch; }
-.tq-since > .tq-linkish { align-self: flex-start; font-size: 12.5px; }
-.tq-since-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.tq-welcome .tq-since-head > span:last-child { font-size: 12.5px; color: var(--tq-secondary, #6e685f); }
-.tq-since-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-@container (max-width: 640px) { .tq-since-cards { grid-template-columns: minmax(0, 1fr); } }
-.tq-since-card { display: flex; flex-direction: column; gap: 4px; min-height: 60px; padding: 10px 12px; border: 1px solid var(--tq-border, #ece7de); border-radius: 10px;
-  background: var(--tq-panel, #fffdfb); text-align: left; font: inherit; color: var(--tq-text, #262521); cursor: pointer; transition: border-color .15s, background .15s; }
-.tq-since-card:hover { border-color: var(--tq-border, #d3ccc1); background: var(--tq-panel, #fbf9f6); }
-.tq-since-card:focus-visible { outline: 2px solid var(--tq-success, #7d9a7c); outline-offset: 2px; }
-.tq-welcome .tq-since-card .lbl { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--tq-secondary, #6e685f); }
-.tq-since-card .lbl i { width: 7px; height: 7px; border-radius: 50%; background: #7b7366; flex: 0 0 auto; }
-.tq-since-card.agent .lbl i { background: #55697a; }
-.tq-since-card.report .lbl i { background: #827356; }
-.tq-welcome .tq-since-card.agent .lbl { color: var(--tq-link, #55697a); font-weight: 600; }
-.tq-welcome .tq-since-card.report .lbl { color: var(--tq-warning, #827356); font-weight: 600; }
-.tq-since-card.agent { border-left: 3px solid #55697a; }
-.tq-since-card.report { border-left: 3px solid #827356; }
-.tq-welcome .tq-since-card .txt { font-size: 13px; line-height: 1.35; color: var(--tq-text, #262521); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.tq-since-digest { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--tq-secondary, #6e685f); }
-.tq-welcome .tq-since-digest > span { font-size: 12.5px; }
-.tq-welcome .tq-since-digest .tag { font: 600 10.5px 'IBM Plex Mono', Consolas, monospace; letter-spacing: .08em; color: #fff;
-  background: #827356; border-radius: 4px; padding: 3px 7px; }
-.tq-welcome .tq-since-digest[data-tq-learned] .tag { background: #55697a; }
-.tq-welcome .tq-since-digest > span:not(.tag):not(.sep) { color: var(--tq-text, #262521); }
-.tq-since-digest .sep { color: var(--tq-warning, #d8d1c5); }
-.tq-since-digest .tq-linkish { text-decoration: none; font-weight: 600; }
-.tq-since-body { border-top: 1px dashed var(--tq-border, #e3dccf); padding-top: 8px; max-height: 520px; overflow: auto; }
-/* folded, the body is cut at the last whole line that fits above the fold (SinceBlock) - the fade says there is more under it */
-.tq-since-body.cut { overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); }
-/* the digest's own sections, tightened here only: the Reports page keeps DigestText's roomier drawing */
-.tq-since-body div:has(> section) { gap: 6px; }
-.tq-since-body section h3 { padding: 4px 10px; font-size: 12.5px; }
-.tq-since-body section ol { padding-top: 5px; padding-bottom: 5px; }
-.tq-since-body section li { margin-bottom: 1px; line-height: 1.45; }
+.tq-activity { gap: 9px; }
+.tq-totals { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+.tq-totals > div { display: grid; gap: 2px; padding-inline-start: 14px; border-inline-start: 1px solid var(--tq-border, #e6e0d6); }
+.tq-totals > div:first-child { border: 0; padding: 0; }
+.tq-totals b { color: var(--tq-text, #262521); font: 600 21px/1.25 'IBM Plex Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tq-spend-bar, .tq-spend-key, .tq-spend-key span { display: flex; align-items: center; }
+.tq-spend-bar { gap: 2px; height: 7px; border-radius: 5px; overflow: hidden; margin: 4px 0 8px; }
+.tq-spend-key { flex-wrap: wrap; gap: 3px 18px; }
+.tq-spend-key span { gap: 6px; }
+.tq-spend i { background: #8b8177; width: 8px; height: 8px; }
+.tq-spend-key i { border-radius: 50%; }
+.tq-spend i[data-who="Tasks"] { background: #53856e; }
+.tq-spend i[data-who="Triage"] { background: #5b7e9a; }
+.tq-spend i[data-who="Assistant"] { background: #bd8c49; }
+.tq-spend i[data-who="Advisor"] { background: #9180ae; }
+.tq-activity small { font-size: 11.5px; color: var(--tq-secondary, #6e685f); }
+@container (max-width: 520px) {
+  .tq-totals { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .tq-totals > div:nth-child(odd) { padding: 0; border: 0; }
+}
 .tq-day.solo { grid-template-columns: minmax(0, 1fr); }
 @container (max-width: 640px) { .tq-day { grid-template-columns: minmax(0, 1fr); } }
 .tq-welcome .tq-day-h { display: block; margin: 0 0 3px; font: 600 12px/18px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); }

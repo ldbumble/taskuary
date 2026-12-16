@@ -29,7 +29,7 @@ import DigestText from "./DigestText.jsx";
 import ViewSpec from "./ViewSpec.jsx";
 import { citeHref, ideaSource, ideaView, madeTask, reportView, routineSource } from "./madeTask.js";
 import TodayMeetingsStrip from "./TodayMeetingsStrip.jsx";
-import { useCalendarToday } from "./calendarToday.js";
+import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { ROLES, ASSISTANT } from "./theme.jsx";
 import { laneMeta } from "./funnelPile.js";
 import { age, ago, plural } from "./timeWords.js";
@@ -48,7 +48,7 @@ import OwnerForm from "./OwnerForm.jsx";
 import { FirstSync } from "./SetupWizard.jsx";
 import { gistOf, refOf, summarize, stateOf, whoOf } from "./walkSummary.js";
 import { connError, openBugReport } from "./bugReportOpen.js";
-import { dayLabel, fmtTime } from "./dates.js";
+import { dayLabel, fmtDate, fmtTime } from "./dates.js";
 import { useShare } from "./Share.jsx";
 import ItemSections, { ItemLay, ItemPart, startItem } from "./ItemSections.jsx";
 import { arrivalHand, arrivalMoves, cardCovers, handToItem, ownReplies, sendToAgent, whoName } from "./itemHand.js";
@@ -1173,9 +1173,15 @@ export const namedTasks = (g) => (g?.key === "task" ? { rows: g.rows.slice(0, NA
 export function DayOpener({ groups = [], onSection, onOpen, top = null, loading = false }) {
   const today = useCalendarToday();
   const [, tick] = useState(0);
-  useEffect(() => { const id = setInterval(() => tick((v) => v + 1), 60000); return () => clearInterval(id); }, []);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!document.hidden) { tick((v) => v + 1); refreshToday(55000); }
+    }, 60000);
+    return () => clearInterval(id);
+  }, []);
   const all = today?.events || [], evs = all.filter((e) => !e.all_day), allDay = all.filter((e) => e.all_day);
-  const now = Date.now(), next = evs.findIndex((e) => atLocal(e.start) > now);
+  const date = new Date(), hour = date.getHours();
+  const now = date.getTime(), next = evs.findIndex((e) => atLocal(e.start) > now);
   // the now line sits between what is behind you and what is ahead - not above a day that has not started
   const nowAt = next === -1 ? (evs.length ? evs.length : -1) : next > 0 ? next : -1;
   // A LONG DAY SCROLLS INSIDE ITS CARD (the owner, 2026-10-31: "make sure it matches if left side has 10 meetings or none it still looks
@@ -1195,6 +1201,7 @@ export function DayOpener({ groups = [], onSection, onOpen, top = null, loading 
   // beside the rail's TASKS 13 - an agent at work or a wait on them is a task on the rail and was left out here. The headline and each
   // band count every row the rail draws under it (summarize's `n`, the rail's own count), so the opener and the rail say one number
   const tasks = act.reduce((n, g) => n + (SECTION[g.key]?.on_you ? g.n ?? g.rows.length : 0), 0);
+  const working = act.flatMap((g) => g.rows).filter((i) => i.lane === "working").length;
   const bandN = (g) => g.n ?? g.rows.length;
   const row = (g) => { const named = namedTasks(g); return (
     <React.Fragment key={g.key}>
@@ -1229,6 +1236,8 @@ export function DayOpener({ groups = [], onSection, onOpen, top = null, loading 
   const nLines = allDay.length + evs.length, room = Math.min(nLines, EV_SHOWN) * EV_ROW + (nowAt >= 0 ? EV_NOW : 0);
   return (
     <div className="tq-day-box">
+      <div className="tq-welcome-head"><b>{hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}</b>
+        <span>{fmtDate(date, "en-US", { weekday: "short", day: "numeric", month: "short" })} · {fmtTime(date, "en-US", { hour: "numeric", minute: "2-digit" })}</span></div>
     {(agenda || waits) && <div className={`tq-day${agenda && waits ? "" : " solo"}`}>
       {!!cal && (
         <div className="tq-day-pane tq-day-agenda" data-tq-cal={cal}>
@@ -1259,13 +1268,13 @@ export function DayOpener({ groups = [], onSection, onOpen, top = null, loading 
         <div className="tq-day-pane tq-day-wait">
           {/* ...said ONCE (the owner, 2026-10-28): "13 TASKS" stood over a Tasks row saying 13 - the row names its band and counts it; the
               heading names the card (what is open, the owner's word of 2026-10-31), never a band: "TASKS" over the Tasks row read twice (2026-11-12) */}
-          <div className="tq-day-h">{loading ? "Counting…" : tasks ? "What's open" : "Nothing on you"}</div>
+          <div className="tq-day-h">{loading ? "Counting…" : tasks ? "What's open" : "Nothing on you"}
+            {!loading && working > 0 && <span> · {plural(working, "agent")} working</span>}</div>
           {!groups.length && <div className="note">Your mail is still being read - what needs you shows up here.</div>}
           {act.map(row)}
         </div>
       )}
     </div>}
-    {/* ...and the morning digest right under the two cards (SinceBlock; the owner, 2026-10-30) */}
     {top}
     </div>
   );

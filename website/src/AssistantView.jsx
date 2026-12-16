@@ -85,7 +85,6 @@ import { isCoveragePending } from "./processingAll.js";
 import { actReceipt, lineId, lineKeys, mergeDurableTurns, nextBadge, pickLine, placeLine, pressChip, pressLine, pressedNoteOf, pressedOf, unseenAnswers } from "./assistantTurns.js";
 import { lightOf, litAfter, litOn, litPick, litPull } from "./assistantLight.js";
 import * as pageView from "./pageView.js";
-import DigestText from "./DigestText.jsx";
 import { firstAppLink, linkName, navBack, navTarget, onStep, openAppLink, recordPlace } from "./appLinks.js";
 import { goStraight } from "./SetupWithAi.jsx";
 import { BOARD, hashFor, keepsPlace, opensTask } from "./canvasLinks.js";
@@ -112,14 +111,12 @@ import { floorOf, slackFor } from "./inView.js";
 const CanvasBrowse = lazyView(() => import("./CanvasBrowse.jsx"));
 import { ROADS, roadOfCard } from "./timelineState.js";
 import { walkAdvances } from "./walkStep.js";
-import { fmtDate, fmtTime } from "./dates.js";
 import { noteWrite } from "./wrote.js";
 import { LIT, STEP_SAID, finishLine } from "./connectorStep.js";
 import { revealRing } from "./railReveal.js";
 import { pressable } from "./pressable.js";
 import { coalesce } from "./coalesce.js";
 import { takeAsk } from "./askAssistant.js";
-import { digestLabel } from "./digestLabel.js";
 import { AT_END, leaveAt, openAt } from "./chatStream.js";
 import "./assistantView.css";
 
@@ -199,7 +196,7 @@ export const keyForRow = (r) => r.ReviewStatus === "pending" && r.ReviewId ? `re
 // each pushed it down under a reaching pointer. While any of them is still loading, the region above the row keeps the height
 // it settled at last time at this width - this browser's memory, so a first load has none and draws as before. Settled, the
 // region is its own height again, and the page looks exactly as it did.
-const DAY_H = "taskuary_day_height";
+const DAY_H = "taskuary_day_height_live";
 const dayHeights = () => { try { return JSON.parse(window.localStorage.getItem(DAY_H) || "{}") || {}; } catch { return {}; } };
 function DayHold({ loading, children }) {
   const ref = useRef(null), today = useCalendarToday(), settled = !loading && !!today;
@@ -222,98 +219,58 @@ function DayHold({ loading, children }) {
 // ── the pipe: the top of the rail ────────────────────────────────────────────────────────────
 // An assistant that has just woken up says hello like one (the owner, 2026-09-04: "it should be
 // good morning/afternoon or whatever it is and should say how can i help").
-// WHAT ALREADY HAPPENED, under the tiles that say what waits (the row-bot comparison, 2026-10-07): the mail read and filed,
-// the reports that ran, the agents that finished, and what was learned this week - counted on the server, no model, so the
-// opening screen never waits on one. Nothing to say says nothing.
-// ...ITS LAST ANSWER IS KEPT for the next time the card is drawn: drawn anew with nothing read - every trip home by the logo - it said the day was
-// still being counted ("Counting…") for the beat its read took, between two frames that said "What's open" (the hammer round, 2026-11-18)
-let sinceKept = null;
-function SinceBlock({ onOpen, onReading }) {
-  const [d, setD] = useState(() => sinceKept);
-  const [open, setOpen] = useState(false);
-  const [writing, setWriting] = useState("");
-  const read = useCallback(() => api.get("/api/since").then(({ data }) => { sinceKept = data; setD(data); return data; }), []);
-  useEffect(() => { let live = true; read().catch(() => {}); return () => { live = false; }; }, [read]);
-  // read once on mount, it kept the counts from before the startup catch-up had read a message (B5, 2026-10-11)
-  useEffect(() => onLive(["arrive"], () => { read().catch(() => {}); }), [read]);
-  const o = d?.overnight || {}, cards = d?.cards || [], dg = d?.digest || {};
-  // LOADING, NOT MISSING (the owner, 2026-10-14: "put the digest right away on load and the numbers ... in loading mode"): while
-  // the launch still reads the mail or writes the digest, the card says so and reads again until both are in
-  const pending = !d || d.reading || dg.writing;
-  useEffect(() => { onReading?.(!d || !!d.reading); }, [d, onReading]);
-  useEffect(() => { if (!d || !pending) return undefined; const id = setTimeout(() => read().catch(() => {}), 4000); return () => clearTimeout(id); }, [d, pending, read]);
-  // ...and THE DIGEST OPENS FOLDED: the day's card is the view, "See the full digest" opens it (the owner, 2026-10-16: "the morning
-  // digest should open closed not open so this is the view") - only Write a fresh one, asked for, opens it by itself
-  // "Write a fresh one" runs the report now (about twenty seconds) and the folded line follows it until the new one is in
-  const fresh = async () => {
-    if (!dg.source_id || writing.startsWith("Writing")) return;
-    const was = dg.at;
-    setWriting("Writing a fresh one…");
-    try { await api.post(`/api/reports/${dg.source_id}/rerun`); }
-    catch (e) { setWriting(`It could not start - ${errText(e)}`); return; }
-    for (let i = 0; i < 30; i += 1) {
-      await new Promise((r) => setTimeout(r, 4000));
-      const now = await read().catch(() => null);
-      if (now?.digest?.at && now.digest.at !== was) { setWriting(""); setOpen(true); return; }
-    }
-    setWriting("Still writing - it lands here when it's done.");
-  };
-  // THE OPENER IS THE DAY, THEN THE DIGEST (the owner, 2026-10-30: "it should just show the 2 cards your day then the tasks count. Under it
-  // the morning digest first few rows of it, then with more button"): the away counts, the away cards and the memory line are gone from
-  // here - this block is the digest alone, under DayOpener's two cards: its first lines, More for the rest
-  // AS MANY LINES AS THE SCREEN HAS ROOM FOR (the owner, 2026-10-31: "move up the morning digest beginning of report until more depending
-  // on screen size"): folded, the body stops at the last whole line above the chat's fold - what stands under it (More, the way-in buttons)
-  // kept in view - and never fewer than PREVIEW_MIN; measured again whenever the window or the cards above it change size
-  const PREVIEW_MIN = 3, MORE_H = 22, bodyEl = useRef(null), moreEl = useRef(null), [fit, setFit] = useState(null);
-  useLayoutEffect(() => {
-    const el = bodyEl.current, box = el?.closest(".tq-chat-body"), msg = el?.closest(".tq-welcome-msg");
-    if (open || !el) { setFit(null); return undefined; }
-    const measure = () => {
-      const r = el.getBoundingClientRect(), ends = [...el.querySelectorAll("li")].map((li) => li.getBoundingClientRect().bottom - r.top);
-      if (!box || !msg || !ends.length) { setFit(null); return; }
-      const b = box.getBoundingClientRect(), fold = b.top + box.clientHeight - parseFloat(getComputedStyle(box).paddingBottom || 0);
-      const under = msg.getBoundingClientRect().bottom + parseFloat(getComputedStyle(msg).marginBottom || 0) - r.bottom
-        - (moreEl.current?.offsetHeight || 0) + MORE_H;
-      const n = Math.max(PREVIEW_MIN, ends.filter((e) => e <= fold - r.top - under).length);
-      setFit(n >= ends.length ? null : Math.ceil(ends[n - 1]) + 6);
-    };
-    measure();
-    const ro = new ResizeObserver(measure); [box, msg?.querySelector(".tq-day")].forEach((x) => x && ro.observe(x));
-    return () => ro.disconnect();
-  }, [open, dg.text]);
-  if (!pending && !dg.source_id) return null;
-  const spin = (words) => <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><CircularProgress size={12} thickness={5} sx={{ color: "var(--tq-warning, #827356)" }} />{words}</span>;
-  const more = fit != null;
-  return (
-    <div className="tq-since" data-tq-since="">
-      {dg.source_id && dg.writing && !writing && <div className="tq-since-digest" data-tq-digest="" data-tq-digest-writing="">
-        {/* queued by Finish setup (firstrun.first_digest): not written until the mail it reads is sorted - said so, with how many are left */}
-        <span className="tag">{digestLabel()}</span>{spin(dg.waiting ? `Not written yet - ${plural(dg.waiting, "email")} still being sorted first`
-          : "Writing today's digest…")}
-      </div>}
-      {dg.source_id && !(dg.writing && !writing) && <>
-        <div className="tq-since-digest" data-tq-digest="">
-          <span className="tag">{digestLabel(dg.at)}</span>
-          {dg.at ? <span>written {ago(dg.at)}</span> : <span>not written yet today</span>}
-          <span className="sep">|</span>
-          {/* while it writes, the button IS the status - a spinner, not the button beside a second line saying the same (2026-10-13) */}
-          {writing.startsWith("Writing")
-            ? spin(writing)
-            : <button type="button" className="tq-linkish" onClick={fresh}>Write a fresh one</button>}
-          {writing && !writing.startsWith("Writing") && <span>{writing}</span>}
-        </div>
-        {dg.text && <div ref={bodyEl} className={`tq-since-body${more ? " cut" : ""}`} style={more ? { maxHeight: fit } : undefined} data-tq-digest-text="">
-          <DigestText text={dg.text} sourceId={dg.source_id} /></div>}
-        {dg.text && (more || open) && <button ref={moreEl} type="button" className="tq-linkish" data-tq-digest-more="" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          {open ? "Less ▴" : "More ▾"}</button>}
-      </>}
-    </div>
-  );
-}
+const dollars = (n) => n > 0 && n < 0.01 ? "<$0.01" : "$" + n.toFixed(2);
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+function TodayActivity({ onReading }) {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let timer;
+    const requests = coalesce(async (signal) => {
+      if (signal.aborted || document.hidden) return;
+      clearTimeout(timer);
+      let delay = 30000;
+      try {
+        const { data: next } = await api.get("/api/since?live=true", { signal, timeout: 10000 });
+        if (signal.aborted) return;
+        if (!next?.spend) throw new Error("Missing activity summary");
+        setData(next);
+        setFailed(false);
+        onReading(!!next.reading);
+        if (next.reading) delay = 4000;
+      } catch {
+        if (!signal.aborted) { setFailed(true); onReading(false); }
+      } finally {
+        if (!signal.aborted) timer = setTimeout(read, delay);
+      }
+    });
+    const read = () => requests.run("today");
+    const resume = () => { if (!document.hidden) { read(); refreshToday(10000); } };
+    const off = onLive(["arrive", "feed-changed", "task-changed"], read, { wait: 500, max: 3000 });
+    document.addEventListener("visibilitychange", resume);
+    read();
+    return () => { requests.drop(); clearTimeout(timer); off(); document.removeEventListener("visibilitychange", resume); };
+  }, [onReading]);
+  if (failed) return <div className="tq-day-pane" role="status">Activity unavailable. Retrying automatically.</div>;
+  const parts = Object.entries(data?.spend || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const total = parts.reduce((sum, [, n]) => sum + n, 0);
+  const spend = data?.unknown && !total ? "Unknown" : dollars(total);
+  return <section className="tq-day-pane tq-activity" aria-label="Today's activity" data-tq-activity="">
+    <div className="tq-day-h">Today so far</div>
+    <div className="tq-totals">
+      {[["Messages in", data?.mail], ["Tasks closed", data?.closed], ["Reports run", data?.reports],
+        ["AI spend", data ? spend : null]].map(([label, value]) =>
+        <div key={label}><span>{label}</span><b>{value ?? "…"}</b></div>)}
+    </div>
+    {!!parts.length && <div className="tq-spend">
+      <div className="tq-spend-bar" aria-hidden="true">{parts.map(([who, n]) =>
+        <i key={who} data-who={who} style={{ flex: n / total }} />)}</div>
+      <div className="tq-spend-key">{parts.map(([who, n]) =>
+        <span key={who}><i data-who={who} />{who} <strong>{dollars(n)}</strong></span>)}</div>
+    </div>}
+    {data && <small>{[data.estimated && "Includes estimates", !!data.unknown && "Some prices unavailable",
+      "Subscription fees excluded"].filter(Boolean).join(" · ")}</small>}
+  </section>;
 }
 
 // The one hook React runs BEFORE it changes the page (getSnapshotBeforeUpdate, class components only): Pile reads where its rows are
@@ -1905,7 +1862,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const todo = () => readFirstRun().catch(() => {});
     window.addEventListener("tq-first-run", show); window.addEventListener("tq-setup-changed", todo);
     return () => { offRead(); window.removeEventListener("tq-first-run", show); window.removeEventListener("tq-setup-changed", todo); };
-  }, []);       // the launch still reading the mail (SinceBlock): the counts wait
+  }, []);       // the launch still reading the mail (TodayActivity): the counts wait
   useEffect(() => onLive(["chat-changed"], (ev) => {
     setPhoneBusy(!!ev?.thinking);
     readChat().catch(() => { /* the tick reads again */ });
@@ -3232,14 +3189,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       {/* TASKUARY SPEAKING, the way every line of the chat is: the mark is the speaker's avatar in
           the left column, never inline with the greeting (the owner, 2026-09-23: "it should be the
           person talking"), and the whole day fits one screen without scrolling */}
-      <div className="tq-welcome-head"><b>{greeting()}</b>
-        <span>{fmtDate(new Date(), "en-US", { weekday: "short", day: "numeric", month: "short" })} · {fmtTime(new Date(), "en-US", { hour: "numeric", minute: "2-digit" })}</span></div>
-      {/* no card.away line here: SinceBlock below already says what came in, and the two counts read as a contradiction (U6) */}
-      {/* the start of the walk: the day's meetings, then who wants what - the best of the Morning
-          digest, on the screen the day opens on (2026-09-23) */}
       <DayHold loading={pileLoading || mailReading}>
       <DayOpener groups={items.length ? summarize(railPile ? pileRows(railPile) : items).groups : []} onSection={walkSection} onOpen={(k) => pull(k, null)}
-        loading={mailReading || pileLoading} top={<SinceBlock onOpen={(k) => pull(k, null)} onReading={setMailReading} />} />
+        loading={mailReading || pileLoading} top={<TodayActivity onReading={setMailReading} />} />
       {/* no "Nothing is waiting on you - ask me anything" line when the day is empty: the card above says it and the buttons below
           are the choices (the owner, 2026-10-22: "what is this blank text?? buttons do the talking.." / "I hate free text") */}
       {/* ...nor a "Loading..." line under the card (the owner, 2026-10-28: a stray line under the calendar while the opener loaded): the

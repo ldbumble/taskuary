@@ -117,7 +117,8 @@ class LifecycleTests(unittest.TestCase):
         self.assertIsNone(out['item']); self.assertEqual(out['say'], concierge.ALL_DONE)
         # 9. the whole conversation reads as the day it was
         roles = self.chat()
-        self.assertEqual([c for _, _, c in roles if c], ['brief', 'todo', 'proposal', 'agent', 'review'])   # the watcher wrote no card of its own
+        # ...the watcher wrote no card of its own, and a walk's move keeps no line of the row it brought up (railwalk._present, 2026-12-14)
+        self.assertEqual([c for _, _, c in roles if c], ['brief', 'proposal'])
         self.assertEqual([r for r, _, _ in roles].count('user'), 1)
 
     def test_first_agent_started_after_a_quiet_watch_is_announced_and_carries_its_session(self):

@@ -876,8 +876,11 @@ class ClosingTests(unittest.TestCase):
         self.assertEqual(s.get_task(t)['Status'], 'waiting')                        # not closed on the words
         self.assertEqual(run(s, out['proposal']).json()['status'], 'done')
         self.assertEqual(s.get_task(t)['Status'], 'done')
-        # no card of the item in this chat to wear the press (concierge._stamp_pressed), so its line is said
-        self.assertIn(f'Done - Mark done · TQ-{t:04d}', last_receipt(s))
+        # ...the proposal pressed wears its press as a badge (concierge._stamp_pressed): no "Done - Mark done" line under it (the owner, 2026-10-22)
+        self.assertNotIn('Done - ', last_receipt(s))
+        rows = [c for c in general.chat_rows(s, general.dock_task(s)[0]['TaskId']) if c.get('ActorType') == general.ASSISTANT_TYPE]
+        card = json.loads(concierge._MARK.search(rows[-1]['Body']).group(1))
+        self.assertEqual((card['kind'], card.get('pressed')), ('proposal', 'Mark done'))
         self.assertEqual([i for i in funnel.build(s)['items'] if i.get('tid') == t], [])
 
     def test_a_close_made_outside_this_chat_says_nothing_in_it(self):

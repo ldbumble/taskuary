@@ -5666,8 +5666,10 @@ def _item_of_target(store, op: dict) -> tuple:
     return None, set()
 
 
-def _item_line(store, dock_tid: int, keys, tid=None):
-    """(comment, card) of the newest dock line whose card is the item - by its key, or its task - else (None, None)."""
+def _item_line(store, dock_tid: int, keys, tid=None, op=None):
+    """(comment, card) of the newest dock line whose card is the item - by its key, or its task - or the proposal `op` was raised on;
+    else (None, None). A walk's press keeps no line of the row it stood on (railwalk._present): the proposal pressed is the card that
+    wears it, never a "Done - <button>" line under it (the owner, 2026-10-22)."""
     # ...NEWEST FIRST, A PAGE AT A TIME (the owner, 2026-12-14: "next is still not instant why?"): every Next read the whole chat of the walk
     # to stamp the card it left - the line it put up a press ago - and the chat grows a line a press
     before = None
@@ -5678,7 +5680,9 @@ def _item_line(store, dock_tid: int, keys, tid=None):
             if not (m := _MARK.search(c.get('Body') or '')): continue
             try: card = json.loads(m.group(1))
             except ValueError: continue
-            if not isinstance(card, dict) or card.get('kind') in ('words', 'proposal'): continue
+            if not isinstance(card, dict): continue
+            if op and card.get('kind') == 'proposal' and str(card.get('op') or '') == str(op): return c, card
+            if card.get('kind') in ('words', 'proposal'): continue
             if card.get('key') in keys or (tid and str(card.get('tid') or '') == str(tid)): return c, card
         if len(rows) < ITEM_PAGE: return None, None
         before = rows[-1]['CommentId']
@@ -5690,8 +5694,8 @@ def _stamp_pressed(store, dock_tid: int, op: dict, label: str) -> bool:
     past task - like button marked done not free text"): the newest dock line carrying the item gets the button's own label as `pressed`,
     which the page draws as a badge in that card's corner."""
     tid, keys = _item_of(store, op)
-    if not tid and not keys: return False
-    c, card = _item_line(store, dock_tid, keys, tid)
+    if not tid and not keys and not op.get('id'): return False
+    c, card = _item_line(store, dock_tid, keys, tid, op.get('id'))
     if not c: return False
     # the button's own word: "Remind me: Thu 5 Nov" is the receipt's - the badge is the button the page drew, "Remind me"
     # ...and a Close with a note wears its note beside the badge (the owner, 2026-10-23: "write on it marked done with note")

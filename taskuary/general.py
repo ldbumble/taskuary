@@ -1967,7 +1967,9 @@ def freeze(s, head: str, late, kept: bool, by_line: bool = False) -> tuple[str, 
 
 # WHAT THE OWNER TOOK BACK, A KEPT CONVERSATION IS TOLD (the memory round, 2026-11-14: "Wrong/Forget undoes it", "nobody reads both as true"):
 # a line Forgotten, marked Wrong or replaced by a newer fact simply left the block, and a conversation that had read it went on believing
-# it. Plain reading: the memory lines this conversation was told that LEARNED.md no longer holds - never one the budget merely left out
+# it. Read off the STORE, never off the text: a line is taken back only when its memory row is (Forgotten, Wrong, replaced...) and no live line
+# says the same now - a line the selection merely left out this time is no taken-back fact (the walk, 2026-12-16: every kept conversation was
+# told the people on its task and his signature were "no longer true")
 LEARNED_HEAD = 'WHAT TASKUARY HAS LEARNED ABOUT THE OWNER'
 UNLEARNED = "NO LONGER IN THE OWNER'S MEMORY - taken back or replaced since you read them, so no longer true:"
 def unlearned(store, frozen) -> str:
@@ -1976,7 +1978,8 @@ def unlearned(store, frozen) -> str:
     told = {l for x in frozen[2] if x.startswith(LEARNED_HEAD) for l in x.splitlines()[1:] if l.startswith('- ')}
     if not told: return ''
     now = {memory.said_line(r, s) for r in memory.in_use(store) for s in (True, False)}
-    gone = sorted(told - now)
+    down = {memory.said_line(r, s) for r in memory.rows(store, live=False) if r['Status'] in memory.DOWN for s in (True, False)}
+    gone = sorted((told & down) - now)
     return '\n'.join([UNLEARNED, *gone]) if gone else ''
 
 

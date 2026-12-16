@@ -2,6 +2,25 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.17 - 2026-12-16
+
+- His line retires a start queued on his setup, and the queue re-reads its row before it starts one: no second turn from a stale copy
+- Expire bell notices after a day, discover routine skills, and fit reports and post reviews to chat
+- His Trust while a turn works no longer loses the held line: the turn's commit stops before what its take passed by
+- A kept conversation is told a line was taken back only when its memory row was, never when the selection left it out
+- propose offers no internal kind: `system` leaves the schema, the description and the refusal's list, and its road still raises its card
+- A meeting he asked to set up is named the invite it sends, not "the calendar answer"
+- A card he pressed is told to its agent as his press, gone out or failed; one he never decided is not
+- No model guesses at overlap before a coding start: the agent reads its peers and their files itself
+- A read refused for a sign-in place names the path that tripped it
+- An old act's refusal still hands a call that works: an accepted internal kind stays in its next call
+- Check the target checkout for literal GitHub pushes even in large workspaces
+- Retire questions across sessions so reopened tasks show incoming mail
+- Rank tied HIPAA AI autocomplete matches locally with generic Gemini Decision 2 scores
+- Codex's review of the batch: the walk reads its own sign-in, Trust hands a held line on through Told, his press is read at render
+- Trust's hand-on is taken out of this batch, and a kind given as a list is refused, never a TypeError
+- Replace the home digest with current tasks, meetings and today's AI spend
+
 ## 0.5.0.16 - 2026-12-16
 
 - A closed task picked in search is reopened; a queued start says what it really waits for (Codex)

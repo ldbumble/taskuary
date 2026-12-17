@@ -245,7 +245,9 @@ def no_flicker(S):
 
 
 def sticky_head(S):
-    pins = [(s['label'], k['sticky']) for s in S.shots for k in s.get('cards') or [] if k.get('sticky')]
+    pins = [(s['label'], {**k['sticky'], 'in_place': k['sticky'].get('own') is not None and
+             k['sticky']['head_top'] - k['sticky']['card_top'] <= k['sticky']['own'] + MOVE})
+            for s in S.shots for k in s.get('cards') or [] if k.get('sticky')]
     # ...a head that stands low only because it has not reached the top yet - in its own place under what the card draws above it (a narrow
     # ticket's stub) - is not loose: its place in the card is the least it ever stood below the card's top
     seen = [(f, k) for f in S.frames for k in f.get('cards') or [] if k.get('hd') is not None and f.get('sc')]

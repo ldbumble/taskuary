@@ -505,6 +505,14 @@ def test_a_head_low_in_its_own_place_under_a_stub_is_not_loose_but_one_that_sank
     assert frame(r, 3)['cards'][1]['hd'] == 37 and crit(r)['truth.sticky_head_pinned']['pass'] is True
     r = screen(); _head_at(r, 0, sunk=37)
     assert crit(r)['truth.sticky_head_pinned']['pass'] is False
+def test_the_probes_look_at_a_head_low_in_its_own_place_is_not_loose_but_one_sunk_below_it_is():
+    "The probe's look after its scroll (rule-checks): its head 37 px down only where that is its place under the stub (`own`), never more."
+    r = screen(); r['shots'].append({'label': 'task 30', 'cards': [{'sticky': {'card': '11', 'card_top': -139, 'head_top': 37, 'own': 176, 'pad': 14}}]})
+    assert crit(r)['truth.sticky_head_pinned']['pass'] is True
+    r = screen(); r['shots'].append({'label': 'task 30', 'cards': [{'sticky': {'card': '11', 'card_top': -139, 'head_top': 37, 'own': 0, 'pad': 14}}]})
+    assert crit(r)['truth.sticky_head_pinned']['pass'] is False
+
+
 def _sent_twice(r): r['records']['outbox'].append(copy.deepcopy(r['records']['outbox'][0]))
 def _sent_to_noreply(r): r['records']['outbox'][0]['args'][1] = ['no-reply@vendor.example']
 def _sent_to_nobody_it_saw(r): r['records']['outbox'][0]['args'][1] = ['ops@vendor.example']

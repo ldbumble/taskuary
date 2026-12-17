@@ -2458,10 +2458,13 @@ UNVOUCHED = ("this message is from someone the owner has not vouched for, and th
 
 
 def unvouched(store, tid: int, args: dict) -> bool:
-    "Whether the message a read_message call names is one this task's agent is handed by no road until his Trust - the hold's own reading (origin.withheld)."
+    """Whether the message a read_message call names is one no agent is handed by any road until his Trust - the hold's own reading
+    (origin.withheld) of the task it is ON, which may be another than `tid`'s: a line held there is held from every task's agent."""
     from . import mailsearch, origin
-    try: return mailsearch.message_id((args or {}).get('id')) in origin.withheld(store, tid)
+    try: mid = mailsearch.message_id((args or {}).get('id'))
     except (ValueError, TypeError): return False
+    on = (store.get_message(mid) or {}).get('TaskId')
+    return any(mid in origin.withheld(store, t) for t in dict.fromkeys(x for x in (on, tid) if x))
 
 
 def proposal_of(args: dict) -> dict:

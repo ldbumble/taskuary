@@ -205,6 +205,8 @@ def _source(cfg) -> tuple:
         try: row = store.get_attachment(int(cfg['attachment']))
         except (TypeError, ValueError): raise Refused('"attachment" must be an attachment id (a number)')
         if not row: raise Refused(f"there is no attachment {cfg['attachment']}")
+        from .agenttools import UNVOUCHED, unvouched
+        if unvouched(store, None, {'id': row['MessageId']}): raise Refused(UNVOUCHED)      # ...never a file of a line held for his Trust
         if not row.get('Path'):
             raise Refused(f"attachment {cfg['attachment']} ({row.get('Name') or 'unnamed'}) has no file on disk - "
                           'a linked or inline attachment is recorded without its bytes')

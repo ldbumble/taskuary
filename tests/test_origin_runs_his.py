@@ -285,6 +285,27 @@ def test_a_held_line_s_file_rides_on_no_reply_or_draft_of_his_agent_until_his_tr
         origin.raise_to(s, t, 'trusted', 'owner'); chatlog.settled(10)
         got = reply(); assert got.status_code == 200 and len(saved) == 1 and f.name in attached() and mine(), got.text
 
+def test_a_line_held_on_another_task_is_held_from_every_task_s_agent(monkeypatch):
+    from taskuary import agenttools, attachtext, config, files, outputs
+    s = _store(); a, b = _his(s), _his(s); r = _reply(s, b)
+    f = config.home() / 'attachments' / f'f6-{r}' / 'wire-terms.txt'; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(f'{TANGERINE} terms')
+    aid = _file(s, r, f); chatlog.settled(10); assert r in origin.withheld(s, b) and r not in origin.withheld(s, a)
+    opened, copied, real_read, real_take = [], [], attachtext.read, outputs.take_in
+    monkeypatch.setattr(attachtext, 'read', lambda *x, **k: opened.append(x[0]) or real_read(*x, **k))
+    monkeypatch.setattr(outputs, 'take_in', lambda *x, **k: copied.append(x) or real_take(*x, **k))
+    def call(**k):
+        try: return str(agenttools.call(s, a, 'read_attachment', k, {}, ()))
+        except ValueError as e: return str(e)
+    def written():
+        try: return files._source({'attachment': aid, 'store': s})[1]
+        except files.Refused as e: return str(e)
+    for _ in range(2):                                              # ...and asked again, by every spelling of its id
+        for k in ({'id': aid}, {'id': f'attachment {aid}'}, {'id': f'#{aid}'}): assert TANGERINE not in call(**k), k
+        assert agenttools.UNVOUCHED in str(written())
+    assert not opened and not copied
+    origin.raise_to(s, b, 'trusted', 'owner'); chatlog.settled(10)
+    assert TANGERINE in call(id=aid) and opened and written() == f.resolve()
+
 # ── the CLI: a session's acts go to the server with its own token ────────────────────────────────────────────────────────
 def _session(monkeypatch, t, stranger=False, cwd='C:/repo'):
     for k in ('TASKUARY_TASK', 'TASKUARY_SID', 'TASKUARY_AGENT', 'TASKUARY_CWD', 'TASKUARY_URL', 'TASKUARY_API'): monkeypatch.delenv(k, raising=False)

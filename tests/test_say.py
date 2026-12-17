@@ -32,7 +32,7 @@ def test_no_agent_facing_words_reach_the_owner():
 
 def test_the_presses_he_reads_in_the_chat_are_said_by_it():
     refused = general.PRESSES['land_refused']({'how': 'push', 'why': GIT})
-    assert refused.endswith("it did not go: error: failed to push some refs to 'https://github.com/northwind/ledger.git'") and 'REFUSED' not in refused
+    assert refused.endswith("it did not go: error: failed to push some refs \u2014 ! [rejected]        main -> main (fetch first)") and 'REFUSED' not in refused  # ...git's own why
     assert general._signed_in({'site': 'trainly.example', 'ok': True, 'why': 'a code was asked', 'signup': True}).startswith('signed up on trainly.example')
     assert general._signed_in({'site': 'toll.example', 'ok': True}).startswith('signed in to toll.example')
 

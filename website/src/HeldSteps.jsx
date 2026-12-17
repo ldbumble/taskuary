@@ -18,9 +18,10 @@ import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, tookOf } from "./PassedCard.jsx";
 import { fmtDateTime } from "./dates.js";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import { BusyLabel, CodePreview, FoldPress, Result, ReviewCard, stampFor, Ticket, linkWords } from "./Artifact.jsx";
+import { BusyLabel, FoldPress, Result, ReviewCard, stampFor, Ticket, linkWords } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
+import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
 const MARK = { ran: "✓", dismissed: "✗", failed: "Failed", waiting: "", released: "Approved", running: "Running", unknown: "Not confirmed" };
@@ -31,8 +32,8 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
   // ...WHAT IT RUNS IS ALWAYS ON THE CARD (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
   // command he could not see; the owner, 2026-12-01: two cards, one title, each command folded under it - "same approval twice?")
-  const [busy, setBusy] = useState(""), [err, setErr] = useState("");
-  const runs = c.steps.filter((s) => s.command).length ? c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n") : "";
+  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [whole, setWhole] = useState(false);
+  const runs = c.steps.filter((s) => s.command).length ? c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n") : "", fold = folds(runs) && !whole;
   const go = async (verb) => {
     setBusy(verb); setErr("");
     const o = await pressSteps(api, c.waiting, verb), data = o.data;
@@ -96,7 +97,11 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
         This card will not run it again.
       </details>}
       {/* ...a read outside the task's folders has no command to show (readgate.py) */}
-      {!!runs && <CodePreview f={{ value: runs }} held />}
+      {/* ...WHAT IT RUNS, DRAWN WHOLE, the same waiting and once pressed (the owner, 2026-12-04): wrapped, never sideways (codeBox.js), folded past the
+          one bound every card keeps (codeBox.FOLD), the whole a click away */}
+      {!!runs && <><Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
+        sx={{ m: 0, p: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: "8px", fontSize: 12, lineHeight: 1.4, color: INK, ...(fold ? FOLDED : {}) }}>{runs}</Box>
+        {folds(runs) && <FoldPress open={whole} set={setWhole} />}</>}
     </Ticket>
 </MovedPast>
     {!!c.run && !continued && <CommandRun tid={c.tid} run={c.run} at={c.runAt} />}</>

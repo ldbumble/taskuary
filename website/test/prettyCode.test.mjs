@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { prettyCode } from "../src/prettyCode.js";
-import { foldsCode } from "../src/codeBox.js";
 import { atChatBottom } from "../src/chatStream.js";
 
 test("SQL Server preview keeps session options, identifiers and data intact", () => {
@@ -10,9 +9,6 @@ test("SQL Server preview keeps session options, identifiers and data intact", ()
   assert.ok(pretty.startsWith("SET XACT_ABORT ON;\nSET NOCOUNT ON;\nBEGIN TRANSACTION;"));
   assert.match(pretty, /WHERE\n +b\.Code = 'a  b'\n +AND b\.Id = 1/);
   assert.equal(pretty.replace(/\s/g, ""), raw.replace(/\s/g, ""));
-  assert.ok(foldsCode(pretty));
-  assert.ok(foldsCode("x".repeat(271)));
-  assert.ok(!foldsCode("one\ntwo\nthree"));
 });
 
 test("preserve unsupported source, comments, exact JSON numbers and script strings", () => {

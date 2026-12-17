@@ -23,7 +23,7 @@ import { BOX_ATTACH } from "./questionsCard.js";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
 import { prettyCode } from "./prettyCode.js";
-import { CODE_WRAP, FOLDED, folds, foldsCode } from "./codeBox.js";
+import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
 export default function Artifact({ as = "div", label = null, press = null, fill = false, className = "", sx, frameRef = null, children, feedback, ...rest }) {
@@ -600,34 +600,18 @@ function StubField({ f }) {
     {f.note && <span className="tq-tk-note">{f.note}</span>}
     {f.type === "read" && folds(f.value) && <FoldPress open={open} set={setOpen} />}</Box>;
 }
-export function CodePreview({ f, held = false }) {
-  const [open, setOpen] = useState(false), [source, setSource] = useState(false);
-  // Keep a short, single SELECT readable in full without turning it into a folded preview.
-  const pretty = useMemo(() => /^\s*select\b[^;\r\n]{0,100};?$/i.test(f.value)
-    ? f.value : prettyCode(f.value, f.language), [f.value, f.language]);
-  const long = foldsCode(pretty) || foldsCode(f.value), folded = long && !open;
-  const original = source && !folded;
-  const changed = pretty !== f.value;
-  return <Box data-tq-code-preview="" sx={{ minWidth: 0 }}>
-    {original && f.editable ?
-      <DraftField value={f.value} onChange={f.onChange} code whole marks={[]} autoFocus
-        inputProps={{ "aria-label": "Original code", "data-tq-code": "", style: { ...CODE_WRAP, fontFamily: "monospace" } }} />
-      : <Box component="pre" data-tq-held-commands={held ? "" : undefined} data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE_WRAP}
-        {...(folded ? { "data-tq-folded": "" } : {})}
-        sx={{ m: 0, px: 1.5, py: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1.5, fontSize: 13, lineHeight: 1.55, color: INK,
-          fontFamily: "Consolas, ui-monospace, monospace", tabSize: 4 }}>
-        <span style={folded ? FOLDED : undefined}>{original ? f.value : pretty}</span>
-      </Box>}
-    <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, flexWrap: "wrap" }}>
-      {long && <FoldPress open={open} set={(next) => { setOpen(next); setSource(false); }} />}
-      {!folded && (changed || f.editable || source) && <Button size="small" data-tq-opens-under="" onClick={() => setSource(!source)}>
-        {source ? "Preview" : f.editable ? "Edit source" : "View original"}
-      </Button>}
-    </Box>
-  </Box>;
+// WHAT RUNS IS WHAT THE CARD SHOWS (locked rules 2 and 11): a query, a script or a command stands as its own source - his to change in the box
+// it always was, whole up to the one bound every card keeps (codeBox.FOLD). The formatted reading (prettyCode: its white space only) is a view he
+// asks for, read-only, of the source as it stands with his edits - never the card's first face, and never what a press sends
+export function CodePreview({ f, children }) {
+  const [pretty, setPretty] = useState(false), laid = useMemo(() => prettyCode(f.value, f.language), [f.value, f.language]);
+  if (laid === String(f.value ?? "")) return children;
+  return <>{pretty ? <Box component="pre" data-tq-act-text="" data-tq-code="" data-tq-code-pretty="" tabIndex={0} style={CODE_WRAP}
+      sx={{ m: 0, px: 1.5, py: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1.5, fontSize: 13, lineHeight: 1.55, color: f.over ? DIM : INK, tabSize: 4 }}>{laid}</Box> : children}
+    <Button size="small" data-tq-opens-under="" data-tq-code-format="" aria-pressed={pretty} disabled={f.over === true} onClick={() => setPretty(!pretty)}>{pretty ? "Original" : "Formatted"}</Button></>;
 }
 
-function Field({ f, onView, stub = false, title = false }) {
+function Field({ f, onView, stub = false, title = false, plain = false }) {
   const [open, setOpen] = useState(false);
   if (stub) return <StubField f={f} />;
   // ...a ticket's subject is its title: the display face, his to change in place (docs/card-design-d)
@@ -673,7 +657,7 @@ function Field({ f, onView, stub = false, title = false }) {
     // ...and once its card settled, in the secondary ink as every word that went is (docs/CARD-DESIGN.md rule 7)
     : <Box data-tq-act-line-read={f.key} sx={{ ...INLINE, flex: 1, minWidth: 0, borderBottom: "1px solid transparent", fontSize: 13, fontWeight: 600, color: f.over ? DIM : INK, py: 0.25,
         overflowWrap: "anywhere" }}>{String(f.value ?? "") || <Box component="span" sx={{ fontWeight: 400, color: FAINT }}>{f.placeholder || (f.optional ? "none" : "\u200b")}</Box>}</Box>}</Row>;   // ...an empty one keeps its line, saying it was empty: blank, the row lost its height at the press (the card gallery's size check)
-  if (f.code && !f.hidden && !f.marks?.length) return <CodePreview f={f} />;
+  if (f.code && !plain && !f.hidden && !f.marks?.length) return <CodePreview f={f}><Field f={f} onView={onView} plain /></CodePreview>;
   // ...the words: his to change in the one box every card writes in (DraftField: it grows, it marks a blank, a spinner while the AI writes) -
   // read-only once it went. LONG (codeBox.FOLD; a settled draft's `clamp`: past three lines) it is folded to its first lines, the rest a press away
   const long = f.clamp ? String(f.value || "").split("\n").length > 3 || String(f.value || "").length > 260 : folds(f.value), fold = long && !open && !f.marks?.length && !f.hidden;

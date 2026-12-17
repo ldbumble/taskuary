@@ -151,6 +151,27 @@ test("a held command pressed keeps the command it showed, drawn whole the same w
   }
 });
 
+// WHAT WAITS FOR HIS PRESS IS DRAWN AS IT WILL RUN (locked rules 2 and 11; "he would press Approve on a command he could not see"): a query of a
+// few statements stood re-laid-out by a formatter and folded to its first three lines, its WHERE under the fold and its own text a press away.
+// The source is the card's face, whole up to the one bound every card keeps (codeBox.FOLD); the formatted reading is a view he asks for.
+test("a query of several statements, or a command of several lines, waits exactly as it will run: never re-laid-out or folded short", async () => {
+  const { card, held } = await P;
+  const LONG = "SET NOCOUNT ON; UPDATE orders SET total = 3 WHERE region = 'North' AND id = 1; SELECT name, total FROM orders WHERE region = 'North' AND total > 1000 ORDER BY total DESC";
+  const p = { ...SQL, query: LONG }, waits = card(act(p)), done = card(act(p, { Status: "approved", FinalText: JSON.stringify({ ...p, result: { said: "1 row" } }), DecidedAt: "2026-12-04 09:05:00" }));
+  for (const [html, what] of [[waits, "waiting"], [done, "approved"]]) {
+    assert.deepEqual(codeOf(html).map((c) => c.text), [LONG], `${what}: the query, character for character, and nothing else drawn as code`);
+    assert.doesNotMatch(html, /data-tq-folded/, `${what}: whole`);
+  }
+  assert.match(waits, /<textarea[^>]*data-tq-code=""/, "his to change where it stands, with no press before it");
+  assert.match(waits, /<button[^>]*data-tq-code-format=""[^>]*aria-pressed="false"/, "the formatted reading is a press away");
+  assert.ok(allOff(done), "settled: every button greyed, that one too");
+  const CMD = ["cd reports", "python build.py --month 11", "git add out", "git commit -m november", "git push origin reports"].join(" &&\n");
+  const step = act({ action: "shell_act", sid: "s", command: CMD, what: "publish the month's report" });
+  for (const html of [held([step]), held([{ ...step, Status: "approved", DecidedAt: "2026-12-04 09:05:00" }])]) {
+    assert.deepEqual(codeOf(html).map((c) => c.text), [CMD]); assert.doesNotMatch(html, /data-tq-folded/, "five lines are under the bound: all of them drawn");
+  }
+});
+
 test("an email sent or dismissed keeps its to, subject and words", async () => {
   const { card } = await P, WORDS = "Thanks Erin - the plans are attached.";
   const waits = card(reply());

@@ -354,6 +354,7 @@ def resume(store, actor: str = 'owner', to: str = None) -> dict:
     from . import railwalk
     held = restore_current(store, general.dock_task(store, actor)[0]['TaskId'])
     with railwalk.seated(to) if to is not None else nullcontext():
+        if to and railwalk.view(store) != 'all': railwalk.reset(store)
         return railwalk.open(store, held['key'], actor=actor) if held and held.get('key') else railwalk.start(store, actor=actor)
 
 
@@ -4570,6 +4571,8 @@ def end_turn(store, line: list, actor: str = 'owner', write: bool = True) -> dic
     # (the owner, 2026-11-10: "where is the button to start over?")
     if line or tasks: say, chips = ('' if desk else "That's the bottom of the list."), [{**buttons.chip('walk'), 'bar': True}, *opens]
     else: say, chips = all_done(store), []
+    if not desk and line:
+        say += f"\n{len(line)} still listed · {lanes.census(line)['on_you']} need you."
     if write: record(store, tid, 'assistant', say, {'kind': 'words', 'key': None, 'chips': chips} if chips else None)
     return {'item': None, 'say': say, 'options': [], 'chips': chips, 'left': len(line), 'exhausted': None, 'over': True}
 
@@ -4698,7 +4701,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # "No coding tool is connected ... Nothing was made" with Claude Code connected and its own Send to agent fixing the same bug (the walks)
     from . import agents as hub_agents
     if kind == 'coding' and not hub_agents.developer_mode(store): kind = 'general'
-    if why := start_refusal(store, kind): raise ValueError(why)
+    if kind != 'task' and (why := start_refusal(store, kind)): raise ValueError(why)
     tid = dock_tid or general.dock_task(store, actor)[0]['TaskId']
     brief = job if door else _handoff_brief(store, tid, job)
     # ...HIS WORDS ARE THE TASK'S OWN MESSAGE, AND ONLY HIS WORDS (recorded on the real CLI, 2026-11-15: the new task's bubble read his ask

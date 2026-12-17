@@ -975,7 +975,9 @@ def send_targets(store) -> list:
         cfg = _cfg(c)
         # YOURS, and marked as such. The builder defaults to this rather than to whatever chat
         # spoke most recently, which is how an alert addressed itself to an input group.
-        add(ch, cfg.get('assistant_chat') or cfg.get('notify_chat'), f'you — your own {ch}',
+        from .remote_assistant import configured_chat
+        own_chat = configured_chat(cfg, ch) if ch == 'whatsapp' else cfg.get('assistant_chat') or cfg.get('notify_chat')
+        add(ch, own_chat, f'you — your own {ch}',
             f"the chat Taskuary talks to you in, on the {c['Name']} card", mine=True)
         if ch == 'email': add(ch, cfg.get('address'), f"you — {cfg.get('address')}", f"the mailbox on the {c['Name']} card", mine=True)
     # WhatsApp's paired account knows about reachable chats that have never entered Taskuary:

@@ -4735,7 +4735,8 @@ const WaChats = ({ conn, mine, reload, onNavigate, onRoster, toggle, ask = null 
   }, [ask?.at]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [standing, setStanding] = useState(null);   // the phone_assistant setting
   const SHOWN = 8;
-  const guideJid = String(parse(conn.ConfigJson).assistant_chat || parse(conn.ConfigJson).notify_chat || "");
+  const chatConfig = parse(conn.ConfigJson);
+  const guideJid = String(("assistant_chat" in chatConfig ? chatConfig.assistant_chat : chatConfig.notify_chat) || "").trim();
   const load = useCallback(async () => {
     try { const { data } = await api.get(`/api/connectors/${conn.ConnectorId}/wa/chats`), got = readChats(data); setRows(got.rows); setErr(got.err);
       if (!got.err) onRoster?.(new Set(got.rows.map((r) => r.jid))); }

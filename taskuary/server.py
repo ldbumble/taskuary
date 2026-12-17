@@ -7692,11 +7692,13 @@ def concierge_state():
             # ...and whether this chat chose its own (the composer's picker) or speaks with the Assistant's default, and which that is
             'chatPick': bool(concierge.chat_choice(store)), 'defaultPick': concierge.default_pick(store),
             # the chats this walk can be handed to, and the one it is in right now
-            'doorways': remote_assistant.doorways(store), 'handoff': remote_assistant.handoff(store),
+            'doorways': remote_assistant.doorways(store), 'handoff': remote_assistant.walk_status(store),
             # the demo's own brain is a script (demo.brain): "No AI connected" over a chat that answered was a lie (the UX walk, 2026-10-22)
             'scripted': demo.enabled()}
 
-class ConciergeHandoffBody(BaseModel): channel: str
+class ConciergeHandoffBody(BaseModel):
+    channel: str
+    mode: str = 'desktop'
 
 # NO DESKTOP LOCK WHILE THE WALK IS ON THE PHONE (the owner, 2026-10-23: "we used to have that if we were talking on the phone it
 # would lock the screen on desktop but we should probably get rid of that"): every desktop turn below runs as it would without a
@@ -7707,7 +7709,7 @@ class ConciergeHandoffBody(BaseModel): channel: str
 def concierge_handoff(body: ConciergeHandoffBody):
     """Send the walk to a chat the owner already has connected: it says hello there. The tab keeps working."""
     from . import remote_assistant
-    try: return remote_assistant.start_handoff(store, body.channel, ACTOR)
+    try: return remote_assistant.start_handoff(store, body.channel, ACTOR, mode=body.mode)
     except ValueError as e: raise HTTPException(422, str(e))
     except RuntimeError as e: raise HTTPException(502, str(e))       # the bridge or the bot could not be reached
 
@@ -13201,7 +13203,7 @@ def assistant_doorways():
     """Where the assistant can be reached, per channel - for Settings -> Phone & chats - and the walk handed to one right now, if any."""
     from . import remote_assistant
     return {'data': remote_assistant.doorway_state(store),
-            'standing': store.get_setting('phone_assistant') == '1', 'handoff': remote_assistant.handoff(store)}
+            'standing': store.get_setting('phone_assistant') == '1', 'handoff': remote_assistant.walk_status(store)}
 
 class DoorwayBody(BaseModel):
     channel: str
@@ -13226,6 +13228,20 @@ def set_assistant_doorway(body: DoorwayBody):
             except Exception as e: logger.warning(f'{body.channel}: the hello to the chosen chat did not go - {e}')
         threading.Thread(target=hello, daemon=True, name=f'{body.channel}-hello').start()
     return out
+
+@app.post('/api/assistant/doorways/test')
+def test_assistant_doorway(body: DoorwayBody):
+    """Send only to the current private chat. A test must not replace an open poll."""
+    from . import remote_assistant as ra
+    c = ra.doorway(store, body.channel) if body.channel in ra.CHANNELS else None
+    if not c or ra.chat_of(c) != body.chat:
+        raise HTTPException(422, 'Check your private chat and listening setting.')
+    try:
+        ra.send(store, body.channel, body.chat, 'Test message from Taskuary. Your phone can receive messages here.',
+                c['ConnectorId'], asked=True)
+    except RuntimeError as e: raise HTTPException(502, str(e))
+    return {'sent': True}
+
 
 @app.post('/api/assistant/doorways/listens')
 def set_assistant_listens(body: ListensBody):

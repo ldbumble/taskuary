@@ -471,6 +471,14 @@
       "desc": "The default for a channel that has never been asked. Each channel above answers for itself once you set it.",
       "help": "Name the Taskuary chat on the WhatsApp or Telegram card under Connections first. Taskuary then listens only to messages you send in that exact private chat. Other people, other chats and groups cannot command it. This is separate from the Notifications role, so the Taskuary chat is not subscribed to ordinary Taskuary alerts.\n\nIt is the SAME walk the desktop runs, on the same conversation and the same list of work: the item on the table stays where it was, a reply you ask for is drafted, and a yes sends it. The choices arrive as a poll on WhatsApp and as buttons on Telegram; typing a choice's number works on both.\n\nThis switch is the standing permission. Taskuary's own \"in WhatsApp\" button on the desktop hands the walk over for a session whether or not it is on; the desktop keeps working beside it.\n\nThe chat only ever answers you: Taskuary writes to it only while you are talking to it there (your last message within 30 minutes, until you say stop) - never a reminder, a follow-up or a summary on its own, and not an urgent item either unless you turn on \"Text me urgent items even when I haven't written\".\n\nBecause answers can contain private workspace information, use a chat only you can read — WhatsApp's Message yourself, or your own private chat with the Telegram bot. Off (default) leaves your messages ignored as before."
     },
+    "phone_quiet_hours": {
+      "group": "Assistant on your phone",
+      "label": "Quiet hours on WhatsApp and Telegram",
+      "type": "select",
+      "options": ["off", "19:00-08:00", "20:00-08:00", "21:00-07:00", "22:00-07:00"],
+      "desc": "Silence unsolicited urgent alerts. Replies and promised follow-ups continue during an active conversation.",
+      "help": "Uses this computer's local clock. Quiet hours apply outside active conversations, even if urgent alerts are enabled."
+    },
     "phone_urgent_unasked": {
       "group": "Assistant on your phone",
       "label": "Text me urgent items even when I haven't written",

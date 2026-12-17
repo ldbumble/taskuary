@@ -38,7 +38,21 @@ _PRESSES = OrderedDict()                              # press id -> the Answer i
 
 
 # ── the line ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-def line(items: list) -> list:
+def view(store, st=None):
+    """The selected view belongs to the phone cursor, including between incoming turns."""
+    if not seat(): return 'all'
+    return (state(store) if st is None else st).get('view') or 'all'
+
+
+def line(items: list, store=None, st=None) -> list:
+    rows = full_line(items)
+    mode = view(store, st) if store is not None else 'all'
+    if mode == 'all': return rows
+    from . import phone_walk
+    return phone_walk.filtered(store, rows, mode)
+
+
+def full_line(items: list) -> list:
     """The rows the walk stands on, in the rail's own drawing order: everything the rail draws but For later (rows Remind me put away,
     rule 5) and rows still being triaged. Nothing else filters it - if the rail draws a row, the walk can stand on it. Watching is walked
     (the owner, 2026-11-02: Watch it "should keep it on the walk") - it sits below Tasks, so the walk reaches it after them (watch.py)."""
@@ -346,7 +360,7 @@ def answer_hash(out: dict) -> str:
 def _walk(store, st: dict, rows: list) -> dict:
     """Where the walk stands on `rows`: {on, members, ended, reads, above, below} - `below` the key Next would bring, `above` the key Back
     would. Every Answer carries it, off the rows the move held (rule 7), and peek reads the same: one pass over one line."""
-    ln = line(rows)
+    ln = line(rows, store, st)
     first = _tuple(st.get('first'))
     if st.get('on') or st.get('ended'):
         last = _tuple(st.get('last'))
@@ -393,12 +407,14 @@ def _present(store, item, actor, *, picked, record=True, llm=None, rows=None):
     (it has no card), a turn he typed (concierge._TURN), a model wording it."""
     from . import concierge
     record = record and (llm is not None or not concierge.routes() or concierge._TURN.get() is not None)
-    return concierge.present_turn(store, item, actor=actor, picked=picked, record=record, llm=llm, left=max(0, len(line(rows or [])) - len(item.get('members') or [item.get('key')])))   # how many besides this one
+    return concierge.present_turn(store, item, actor=actor, picked=picked, record=record, llm=llm, left=max(0, len(line(rows or [], store)) - len(item.get('members') or [item.get('key')])))   # how many besides this one
 
 
 def _end(store, st, rows, actor, record=True):
     from . import concierge
-    return concierge.end_turn(store, line(rows), actor=actor, write=record)
+    # Exhausting one view does not mean the entire queue is empty.
+    remaining = line(rows, store, st) or full_line(rows)
+    return concierge.end_turn(store, remaining, actor=actor, write=record)
 
 
 def _remember(press, out):
@@ -413,13 +429,14 @@ def _again(press):
 
 
 # ── the calls ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-def start(store, actor: str = 'owner', press: str = None, llm=None) -> dict:
+def start(store, actor: str = 'owner', press: str = None, llm=None, *, view='all') -> dict:
     """The Walk button, words asking for a walk, a walk again: the TOP row of the line on screen (a batch when it is FYI). Reads nothing."""
     with _LOCK:
         if (hit := _again(press)): return hit
         st, rows = _blank(), _rows(store)
+        if seat() and view != 'all': st['view'] = view
         st['started'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')     # which walk this is: the phone names an urgent arrival once a walk
-        ln = line(rows)
+        ln = line(rows, store, st)
         if not ln:
             st.update(ended=True); _write(store, st)
             return _remember(press, _answer(store, st, rows, _end(store, st, rows, actor)))
@@ -504,7 +521,7 @@ def _next(store, from_key, actor, read, llm, effect, rows):
             except Exception as e: logger.debug(f'railwalk: {k} on the page over the table was not read - {e}')
     # ...what was read has left the rail: taken off the rows in hand, never the whole rail rebuilt to see it gone
     if gone: rows = [r for r in rows if r['key'] not in set(gone)]
-    ln = line(rows)
+    ln = line(rows, store, st)
     n = _below(ln, place[1], skip=members_of(frm))
     if n is None:
         was_end = st.get('ended') and not frm
@@ -534,7 +551,7 @@ def _back(store, from_key, actor, rows):
     # - an agent at work writes every few seconds - Back was 217 ms, 576 at worst, of which the build was all but 40 (2026-12-10)
     st = state(store)
     frm = from_key or st.get('on')
-    ln = line(rows)
+    ln = line(rows, store, st)
     if not frm and st.get('ended') and st.get('last'): n = _above(ln, _tuple(st['last']), inclusive=True)
     else:
         place = place_of(store, frm, st, rows) if frm else None
@@ -593,12 +610,13 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
 
 def top(store) -> dict | None:
     """The row a walk starts on, as an item - read only: what `start` would put up, with nothing written."""
-    ln = line(_rows(store))
+    ln = line(_rows(store), store)
     return as_item(store, _batch(store, ln, 0, True)) if ln else None
 
 
 def section(store, level: str, actor: str = 'owner', press: str = None) -> dict:
     """A section heading clicked: its first row, and Next walks on down the rail past the section's end (Q6: no "Reports done." stop)."""
+    if view(store) != 'all': reset(store)
     rows = _rows(store)
     first = _first((r for r in (line(rows) if level not in AWAY else rows) if lanes.level_of(r) == level and not r.get('settling')), None)
     if not first: return {'item': None, 'say': '', 'options': [], 'chips': [], 'walk': _walk(store, state(store), rows)}
@@ -644,7 +662,7 @@ def _act(store, item: dict, how: str, actor: str, note: str = None, until: str =
         # ...a task closed, or closing, is known from the task itself: the line was built again only to see it gone (2026-11-09)
         if (tid := item.get('tid')) and (writeup.closing(int(tid)) or (store.get_task(int(tid)) or {}).get('Status') in ('done', 'dropped')):
             return {'closed': True}
-        return {'closed': not find(line(_known(store)), item['key'])}
+        return {'closed': not find(line(_known(store), store), item['key'])}
     # ...a card's own Done (an FYI batch's All read, a reply sent from its card): the row settled, nothing behind it closed
     if how == 'settle': _settle_unmoved(store, item, actor); return {'closed': True}
     # ...Remind me through the picker's own road (remind.set_reminder): its agent-open refusal and its receipt stay the same

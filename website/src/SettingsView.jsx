@@ -213,11 +213,17 @@ const PhoneDoorways = ({ onNavigate }) => {
   // the list fills from chats the app has SEEN, so the owner is told to go and message themselves -
   // coming back to this window is the moment to look again, without a reload
   useEffect(() => { const f = () => load(); window.addEventListener("focus", f); return () => window.removeEventListener("focus", f); }, [load]);
+  useEffect(() => {
+    if (!handoff) return;
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 60000);
+    return () => clearInterval(timer);
+  }, [handoff, load]);
   const [looking, setLooking] = useState(false);
   const lookAgain = async () => { setLooking(true); await load(); setLooking(false); };
   // a button, not a sentence that names a tab: the card opens with the chat already in front of you
   const toCard = (channel) => openAppLink(`connector=${channel || ""}`);
   const choose = async (channel, chat) => {
+    setTestResult("");
     setBusy(channel); setWErr("");
     try { await api.post("/api/assistant/doorways", { channel, chat }); await load(); }
     catch (e) { setWErr(e?.response?.data?.detail || "could not set that chat"); }
@@ -231,9 +237,18 @@ const PhoneDoorways = ({ onNavigate }) => {
   };
   // HAND THE WALK TO THE PHONE, from here too - the Assistant tab's "Walk me through them in …" by the same road (remote_assistant.start_handoff):
   // it says hello in that chat and the desktop keeps working. Taking it back is the same press the tab's Walk it here makes.
-  const walk = async (channel, back = false) => {
+  const [testResult, setTestResult] = useState("");
+  const testChat = async ({ channel, chat }) => {
+    setBusy(channel); setWErr(""); setTestResult("");
+    try {
+      await api.post("/api/assistant/doorways/test", { channel, chat });
+      setTestResult(chat);
+    } catch (e) { setWErr(e?.response?.data?.detail || "Could not send the test. Check the WhatsApp connection."); }
+    finally { setBusy(""); }
+  };
+  const walk = async (channel, back = false, mode = "desktop") => {
     setBusy(channel); setWErr("");
-    try { await api.post(back ? "/api/concierge/handoff/end" : "/api/concierge/handoff", back ? {} : { channel }); await load(); }
+    try { await api.post(back ? "/api/concierge/handoff/end" : "/api/concierge/handoff", back ? {} : { channel, mode }); await load(); }
     catch (e) { setWErr(e?.response?.data?.detail || (back ? "could not take the walk back" : "could not hand the walk over")); }
     setBusy("");
   };
@@ -269,11 +284,15 @@ const PhoneDoorways = ({ onNavigate }) => {
                 <Select size="small" value={r.listens || "walk"} disabled={busy === r.channel}
                   sx={{ bgcolor: "var(--tq-panel, #fff)", fontSize: 12.5, minWidth: 260 }}
                   onChange={(e) => listen(r.channel, e.target.value)}>
-                  <MenuItem value="always" sx={{ fontSize: 12 }}>listens any time you message it</MenuItem>
-                  <MenuItem value="walk" sx={{ fontSize: 12 }}>listens once a walk is handed over, and after it comes back</MenuItem>
+                  <MenuItem value="always" sx={{ fontSize: 12 }}>Whenever I message it</MenuItem>
+                  <MenuItem value="during" sx={{ fontSize: 12 }}>Only during a walkthrough</MenuItem>
+                  <MenuItem value="off" sx={{ fontSize: 12 }}>Off</MenuItem>
+                  <MenuItem value="walk" sx={{ fontSize: 12 }}>After the first handoff (keeps listening)</MenuItem>
                 </Select>
                 <Typography variant="caption" sx={{ color: FAINT, flex: 1, minWidth: 200 }}>
-                  {r.listens === "always"
+                  {r.listens === "off" ? "No Assistant replies. Your WhatsApp or Telegram connection stays linked."
+                    : r.listens === "during" ? "Replies stop when you end the walk. After a break, type /resume in your chat."
+                    : r.listens === "always"
                     ? "Anything you type there runs the same walk the chat here runs — and may include private mail, tasks, reviews and agent output."
                     : "Quiet until you hand a walk over from the chat here. Once a walk comes back, that chat keeps listening, so a message there picks it up again."}
                 </Typography>
@@ -291,8 +310,28 @@ const PhoneDoorways = ({ onNavigate }) => {
                       startIcon={<ChannelIcon channel={r.channel} sx={{ fontSize: 14 }} />} onClick={() => walk(r.channel)}
                       title={`I say hello in ${CHANNEL_NAME[r.channel] || r.channel} and take you through what is waiting there; the desktop keeps working beside it`}>
                       Walk me through them in {CHANNEL_NAME[r.channel] || r.channel}</Button>}
-                    {st.state === "walking" && <Button size="small" disabled={busy === r.channel} onClick={() => walk(r.channel, true)}>{btnLabel("walk_here")}</Button>}
+                    {["idle", "paused"].includes(st.state) && <Button size="small" variant="outlined" disabled={!!busy} onClick={() => walk(r.channel, false, "resume")}>Resume on phone</Button>}
+                    {["idle", "paused", "walking"].includes(st.state) && <Button size="small" disabled={!!busy} onClick={() => walk(r.channel, false, "restart")}>Start over</Button>}
+                    {["idle", "paused", "walking"].includes(st.state) && <Button size="small" disabled={busy === r.channel} onClick={() => walk(r.channel, true)}>{btnLabel("walk_here")}</Button>}
                   </Box>
+                  {r.chat && r.listens !== "off" && (
+                    <Box sx={{ mt: 1, maxWidth: 600, bgcolor: "var(--tq-panel, #fff)", border: `1px solid ${BORDER}`, borderRadius: 2, p: 1.5 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>Try it on your phone</Typography>
+                      <Typography variant="body2" sx={{ color: DIM, mt: .5 }}>
+                        {r.listens === "always" || ["idle", "paused", "walking"].includes(st.state) ? "Type /menu in your selected chat, then choose Just what needs me." : "Start or resume a walk here, then type /menu in your chat."}
+                        {" "}Use /next to pass a task, /back to revisit it and /pause to save your place. Keep this computer awake and online.
+                      </Typography>
+                      <Button size="small" disabled={!!busy} onClick={() => testChat(r)}>Send test message</Button>
+                      {testResult === r.chat && <Typography role="status" variant="caption">Sent. Check your selected chat for the test message.</Typography>}
+                    </Box>
+                  )}
+                  {st.state === "unset" && r.channel === "whatsapp" && r.options?.length === 1 && r.options[0].mine && (
+                    <Box sx={{ mt: 1 }}>
+                      <Button size="small" variant="outlined" disabled={!!busy} onClick={() => choose(r.channel, r.options[0].to)}>
+                        Use {r.options[0].name || "my private chat"} and send greeting
+                      </Button>
+                    </Box>
+                  )}
                   {!!steps.length && <Box component="ol" sx={{ m: 0, mt: 0.5, pl: 2.25, color: DIM, fontSize: 12.5, lineHeight: 1.6 }}>
                     {steps.map((s) => <li key={s}>{s}</li>)}</Box>}
                 </Box>);

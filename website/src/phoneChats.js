@@ -27,9 +27,19 @@ export function doorwayStatus(r, handoff = null) {
   const name = CHANNEL_NAME[r?.channel] || r?.channel || "This channel";
   if (!r?.live) return { state: "off", line: `${name} is not switched on yet.` };
   if (!r.chat) return { state: "unset", line: "Not set up - no chat is picked yet." };
-  if (handoff && handoff.channel === r.channel && String(handoff.chat || "") === String(r.chat)) return { state: "walking", line: "On - walking you through your tasks there now." };
+  if (r.listens === "off") return { state: "disabled", line: "Listening is off. Your chat stays selected." };
+  if ((handoff?.paused || handoff?.idle) && handoff.channel === r.channel && handoff.chat === r.chat) {
+    const when = handoff.lastActive ? new Date(handoff.lastActive * 1000).toLocaleString() : "";
+    const state = handoff.paused ? "paused" : "idle";
+    return { state, line: `Walkthrough ${state}` + (when ? " · Last active " + when : "") };
+  }
+  if (handoff && handoff.channel === r.channel && String(handoff.chat || "") === String(r.chat)) {
+    const when = handoff.lastActive ? new Date(handoff.lastActive * 1000).toLocaleString() : "";
+    return { state: "walking", line: "Walkthrough active" + (when ? " · Last active " + when : "") };
+  }
+  if (r.listens === "during") return { state: "walk", line: "Start a walkthrough here to enable replies." };
   return r.listens === "always" ? { state: "on", line: "On - it answers whenever you write to it." }
-    : { state: "walk", line: "On during a walk - quiet until you hand one over, and after it comes back." };
+    : { state: "walk", line: "Listens after the first handoff, including after you return to desktop." };
 }
 
 // the Hand the walk button is offered where a walk can actually go: switched on, a chat picked, nothing already walking there

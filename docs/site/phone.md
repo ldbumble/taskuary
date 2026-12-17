@@ -24,8 +24,9 @@ pick the chat and whether it may listen.
 1. Connect WhatsApp or Telegram under [Connections](connections#chat).
 2. Send a message to the private chat you want to use — on WhatsApp that is the **Message
    yourself** chat.
-3. Pick that chat in Settings. Taskuary names it as the Assistant chat and switches on the
-   assistant for it.
+3. In **Settings → Phone & chats**, press **Look again**, then select your private chat. Taskuary sends a greeting when you select a new chat.
+4. Choose **Whenever I message it** for phone-first use. **Only during a walkthrough** accepts messages until you end the handoff. After 30 minutes of inactivity by default, the conversation goes idle. You can still type **/resume** on your phone. **After the first handoff** keeps listening after you return to the desktop. **Off** stops Assistant replies while keeping the chat selected.
+5. On WhatsApp or Telegram, **Send test message** sends a greeting to the selected chat. Check for it on your phone. The computer running Taskuary must stay awake and online.
 
 The Assistant then offers **Walk me through them in WhatsApp** (or Telegram) for each chat set up
 this way — on its own page and on Phone & chats. **Which chat the Assistant offers** in the same section picks one — WhatsApp, Telegram,
@@ -39,6 +40,26 @@ the picker is a convenience rather than the guard.
 
 Only messages sent by the linked owner account, in that exact chat, are accepted. Taskuary marks
 its own bridge output so its notifications can never loop back in as if you had typed them.
+
+## Your WhatsApp or Telegram menu
+
+Type **/menu** to see what is waiting. Plain replies go to the Assistant for interpretation, even when a card is open. Use slash commands or tap the latest choices to navigate. The existing Help and Stop shortcuts still work. **Just what needs me** uses the same definition as the desktop. Approvals, agents and reports appear when the queue contains matching items. Counts overlap. **Walk through everything** follows the current queue, excluding items put away for later and items still in triage.
+
+| Type | Result |
+|---|---|
+| **/next** | Pass a task without closing it. On a report this can mark it read. |
+| **/back** | Return to the preceding item in this view. |
+| **/more** | Read additional details. |
+| **/pause** | Keep your place and pause walk interruptions. Requested follow-ups still arrive while the conversation is active. |
+| **/resume** | Reopen the current item, including after an idle period. |
+| **/refresh** | Recount your queue and show the menu. |
+| **/restart** | Start the full walk from the first item. |
+| **/stop** | End the walkthrough. Your listening preference still applies. |
+| **/help** | Show available commands. |
+
+For a personal to-do, tap **Create a task**, type up to 500 characters, then confirm the preview. Use **/cancel** to leave without saving. Plain words such as Back or Resume are treated as the task title. This creates a personal task without starting an agent. Dates in the description are plain text.
+
+When Taskuary explicitly asks for edited text or instructions for an agent, the next message goes to that field. Use **Stop** to cancel. Select only the latest poll. Approval and send choices can run immediately.
 
 ## What it can do
 
@@ -55,15 +76,14 @@ runs: one unresolved item at a time, one question, and it waits for your answer 
 The phone is not given a cut-down version of it — the walk carries out the page's job, including
 the actions at the end of each item.
 
-Answers you give on the phone land in the desktop conversation too, because it is one
-conversation with two doors.
+Your phone and desktop share task updates. Answers you send to an agent appear in the task conversation on the desktop. Each screen keeps its own place in the queue.
 
 ### Choosing
 
 The phone is the desktop Assistant in a chat, word for word. Every button the desktop card draws is a
 numbered line here, and on WhatsApp the same choices come again as a **poll** under the message, so one
 tap picks - even when the only choice is **Next**. A number or a tap runs exactly what the desktop's button runs,
-and no model reads it. Only words you type go to the model.
+and no model reads it. Free-form requests use the configured AI. Menu choices and navigation within a walk work without one.
 
 ![A number or a poll tap runs the desktop's action; Not for me asks how far, Send to agent asks what it should do, an unclear checkout asks which repository; typed words go to the model](img/phone-choices.svg "A pick is the button; words are words.")
 
@@ -75,7 +95,7 @@ and no model reads it. Only words you type go to the model.
 | a coding job with no clear checkout | "Which repository?" — the best guess first; the one you pick starts |
 | **More** | the rest of a long message - or, on a finished agent, its report - then the same choices |
 | an old number, after you have already replied | nothing — a list answers one reply, then its numbers are gone |
-| anything typed - "next" and "set up a report" too | the model reads it, with the same tools as the desktop. No typed word is a shortcut; only a number or a poll tap is a pill |
+| other typed requests | the Assistant interprets the request using the same tools as on the desktop |
 
 Typed words are answered by the **Assistant's** brain - the same one, and the same model, as the Assistant in the app
 (Settings → How mail is sorted → Assistant). A Claude Assistant runs at **low effort** unless its model names one
@@ -85,7 +105,7 @@ Typed words are answered by the **Assistant's** brain - the same one, and the sa
 
 A drafted reply comes to the chat with the draft and the desktop's own choices under it - **Send**, **Send and
 close**, **Redraft** - as numbers or poll taps. Nothing goes out without that pick: approving on your phone is the same
-deliberate act as approving on the page. The chat never pings you on its own: it speaks when you write to it or hand it the walk.
+deliberate act as approving on the page. Urgent notifications outside a conversation require explicit opt-in. Quiet hours silence those unsolicited alerts. Replies and promised follow-ups still arrive during an active conversation.
 
 What you type goes the same way: anything that sends or closes - a reply, a hand-off, **Mark done** - asks yes or no
 first. A small change that sends nothing and closes nothing is done at once and said: a priority, the kind of work, its
@@ -97,18 +117,13 @@ Off unless you switch it on (Settings → Phone & chats). Once a day, the assist
 waiting, today's meetings. It is the morning brief's voice, cut to the length of something you
 read while walking.
 
-It fires once per day, not once per app start, and it is the same cap the brief itself uses: if
-today's line has gone out, reopening the app does not produce another.
+The morning line requires an active conversation. It can appear once a day after 6 AM while the conversation is open. Restarting Taskuary does not trigger a second briefing.
 
 ## Handing over
 
-When a conversation on the phone reaches something better done at a keyboard — a coding session,
-a long document, a report builder — the assistant hands over rather than pretending. The tab it
-hands to locks onto that item so you arrive where the conversation left off, and the phone thread
-says so plainly instead of going quiet.
+For a long draft, a coding session or a report that needs a larger screen, open the same task on the desktop using its TQ number. You can keep working there while the phone holds its place.
 
-The reverse is true too: a walk started on the page can be picked up on the phone, because the
-walk's position belongs to the conversation rather than to the surface you started it on.
+Choose **Walk me through them in WhatsApp** to start from the desktop's current item. Both screens stay usable. An inactive handoff shows **Idle**. **Paused** means you chose to pause. Use **Resume on phone** to return to the saved phone item or **Start over** for the whole queue. **Walk it here** ends the handoff. To stop listening entirely, choose **Off** under **Settings → Phone & chats**.
 
 ## Agent channels: a chat into one coding agent
 

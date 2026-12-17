@@ -1021,6 +1021,22 @@ def send_targets(store) -> list:
     ]} for ch, tos in seen.items()]
 
 
+def reply_audience(store, msg: dict) -> str:
+    """Show the proposed group before drafting, using exactly the card's addressing rules."""
+    if str(msg.get('Channel') or '').lower() != 'email' or msg.get('Direction') == 'out' or msg.get('Status') in ('context', 'history'):
+        return ''
+    from .terminal import fence
+    try:
+        env = reply_envelope(store, msg)
+    except (ValueError, TypeError, AttributeError):
+        return ''  # Incomplete mailbox metadata must not suppress the message itself.
+    if not env or len(env['to']) + len(env['cc']) < 2: return ''
+    def group(label, addresses):
+        words = ', '.join(' '.join(a.split())[:120] for a in addresses[:10])
+        return label + ' ' + fence(words) + (f' (+{len(addresses)-10} more)' if len(addresses) > 10 else '')
+    return 'Default Reply all — ' + ' · '.join(group(k, env[k]) for k in ('to', 'cc') if env[k])
+
+
 def reply_envelope(store, msg: dict, mode: str = 'reply_all'):
     """Who an email reply goes to (PW-063): Reply all by default - the sender (or the message's Reply-To),
     the original To and CC participants, the sending mailbox's own addresses excluded, deduplicated case-

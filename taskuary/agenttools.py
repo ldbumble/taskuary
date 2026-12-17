@@ -325,7 +325,7 @@ TOOLS = {
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': OFFERED},
                     'text': {'type': 'string', 'description': 'the whole message, exactly as it goes (an email goes as plain text)'},
-                    'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
+                    'to': {'type': 'array', 'items': _STR, 'description': "reply: identifies the message to answer. Email defaults to Reply all on that message. Address people already included directly."},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
                     'bcc': {'type': 'array', 'items': _STR},
                     'answers': {'type': 'integer', 'description': 'reply: the message it answers'},

@@ -148,7 +148,7 @@ def _message(e) -> str:
     if e.get('elsewhere'): head += f", filed on {e['elsewhere']}"
     text = str(e.get('text') or '')
     from .general import reply_line
-    return f"{head}:\n" + ''.join(f'{r}\n' for r in [reply_line(e.get('parent'))] if r) + \
+    return f"{head}:\n" + ''.join(f'{r}\n' for r in [e.get('audience'), reply_line(e.get('parent'))] if r) + \
         f"{text if e.get('own') or e.get('mine') else fence(text)}" + _files(e.get('files'))
 
 
@@ -238,7 +238,10 @@ def arrived(store, mid: int, tid: int = None) -> None:
     body = dict(mid=mid, who=asked(m) or m.get('FromName') or '', addr='' if asked(m) else m.get('FromEmail') or '', channel=m.get('Channel') or '', own=own, mine=mine,
                 subject=str(m.get('Subject') or '').strip() if str(m.get('Channel') or 'email').lower() == 'email' else '',
                 text=words, files=files[:8], **({'excerpt': True} if words != r['words'] else {}), **({'parent': r['reply']} if r.get('reply') else {}))
-    if tid and not ours(tid): add(store, tid, 'message', f'message:{mid}', **body)
+    if tid and not ours(tid):
+        from .outbound import reply_audience
+        if not own and not mine and (audience := reply_audience(store, m)): body['audience'] = audience
+        add(store, tid, 'message', f'message:{mid}', **body)
     if own and m.get('ConversationId'):
         from .store import task_ref
         for r in store._rows("SELECT DISTINCT t.TaskId FROM message t JOIN task k ON k.TaskId=t.TaskId WHERE t.ConversationId=? AND t.TaskId<>IFNULL(?,0) "

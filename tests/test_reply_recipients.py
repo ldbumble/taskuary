@@ -30,6 +30,30 @@ def test_left_alone_it_is_the_reply_all_it_always_was():
     assert out['recipients'] == {'to': env['to'], 'cc': env['cc']}
 
 
+def test_default_audience_reaches_new_and_continuing_turns_before_drafting():
+    from taskuary import events, outbound
+    s, tid, ids = thread()
+    s._exec('UPDATE task SET TrustedThrough=? WHERE TaskId=?', (ids[-1], tid))
+    msg = s.get_message(ids[-1])
+    hint = outbound.reply_audience(s, msg)
+    assert 'Reply all' in hint and all(a in hint for a in (RAY, GAIL, ERIN))
+    assert 'alex@northwind.example' not in hint
+    assert hint in general.prompt_parts(s, tid)[2]
+    events.arrived(s, ids[-1], tid)
+    assert hint in events.take(s, tid)[0]
+    assert 'Reply all' in agenttools.TOOLS['propose'][2]['properties']['to']['description']
+
+
+def test_reply_audience_never_includes_blind_copies_or_previous_outgoing_mail():
+    from taskuary import outbound
+    s, tid, ids = thread()
+    msg = dict(s.get_message(ids[-1]), RecipientsJson=json.dumps({'to': [RAY], 'cc': [GAIL], 'bcc': [PAULA]}))
+    hint = outbound.reply_audience(s, msg)
+    assert PAULA not in hint and RAY in hint and GAIL in hint
+    assert not outbound.reply_audience(s, dict(msg, Direction='out'))
+    assert not outbound.reply_audience(s, dict(msg, Channel='whatsapp'))
+
+
 def test_something_sensitive_goes_to_that_one_person_only_and_answers_their_earlier_mail():
     s, tid, ids = thread()
     out = wrapup.agent_reply(s, tid, 'Hi Ray - I found the short check and payroll is correcting it this week.', 'assistant',

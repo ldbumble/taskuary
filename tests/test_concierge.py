@@ -1283,7 +1283,8 @@ class EndOfWalkTests(unittest.TestCase):
     def test_the_phone_says_it_is_the_bottom_and_offers_its_walk(self):
         with concierge.delivering(concierge.PHONE):
             out = concierge.end_turn(MemoryStore(), self.rows((4, 'Quarter plan', 'yours')))
-        self.assertEqual(out['say'], "That's the bottom of the list.")
+        # ...and its one short status: what is still listed and how much of it needs him (30fc633, the phone's walk)
+        self.assertEqual(out['say'], "That's the bottom of the list.\n1 still listed · 1 need you.")
         self.assertEqual([c['verb'] for c in out['chips']], ['walk', 'open'])
 
     def test_nothing_left_offers_no_walk(self):

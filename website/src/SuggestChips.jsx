@@ -13,6 +13,9 @@ export function usePicks() { return useRef({ list: [] }).current; }
 
 const boxOf = (mark) => mark?.parentElement || null;
 const fieldOf = (mark) => boxOf(mark)?.querySelector("textarea") || null;
+// The chat stays mounted behind Game, Board and other pages. Its list lives on
+// document.body, so it must check the actual editor before it can appear.
+const focused = (mark) => !!mark && fieldOf(mark) === document.activeElement;
 const setCaret = (mark, at, then) => requestAnimationFrame(() => { const el = fieldOf(mark); if (el && document.activeElement === el) el.setSelectionRange(at, at); then?.(); });
 
 // WHAT IS ASKED AND SHOWN LIVES BESIDE THE BOX, NEVER IN IT (the owner, 2026-12-04: "the typing is now slowed down since it's calculating
@@ -40,7 +43,7 @@ const caretIn = (key) => { const n = parseInt(String(key), 10); return Number.is
 // HIS KEY NEVER REDRAWS THE BOX AROUND HIS WORDS (the owner, 2026-12-07: "Typing should never ever be slow"): what this hands the box is made
 // once and reads his words as they stand when it is called; only the list beside them (SuggestChips) follows them as he types
 export function useSuggest(words, { on = false, where = "box", taskId = null, picks = null } = {}) {
-  const ctx = useRef({}); ctx.current = { where, taskId, things: !!picks, put: on && words ? words.set : null, picks, words };
+  const ctx = useRef({}); ctx.current = { where, taskId, things: on && !!picks, put: on && words ? words.set : null, picks, words };
   const st = useMemo(() => store(EMPTY), []);
   const sg = useMemo(() => {
     const mark = { current: null };
@@ -55,14 +58,14 @@ export function useSuggest(words, { on = false, where = "box", taskId = null, pi
     const s = suggester({
       post: (body, signal) => api.post("/api/suggest", { ...body, where: ctx.current.where, task_id: ctx.current.taskId }, { signal }).then((r) => r.data),
       show: (chips, key) => st.set((was) => {
-        const keep = ctx.current.things ? chips : [];      // ...a box whose door carries no picks offers none
+        const keep = ctx.current.things && focused(mark.current) ? chips : [];
         return !keep.length && !was.chips.length ? was : { chips: keep, key, active: 0 };
       }),
     });
     // ...where his caret is, read off the box as it stands - never a place kept from before his last key (a stale one asked for 'email e' as
     // if the caret still followed the space, and the list blinked off for a frame - the intent-box recording)
     const caretNow = () => { const el = fieldOf(mark.current), v = now().text; return el && el.value === v ? Math.min(el.selectionStart ?? v.length, v.length) : v.length; };
-    const ask = () => { const { text, toks } = now(), c = ctx.current; if (!c.put) return; s.typed(text, caretNow(), c.picks ? { picked: picked(toks), skip: skipOf(toks) } : {}); };
+    const ask = () => { const { text, toks } = now(), c = ctx.current; if (!c.put || !focused(mark.current)) return; s.typed(text, caretNow(), c.picks ? { picked: picked(toks), skip: skipOf(toks) } : {}); };
     // ...a caret moved by a key or a click asks for what is under it - the same quiet timer, no redraw of the box
     const onCaret = (e) => { if (e.target === fieldOf(mark.current)) ask(); };
     // ...the list that stands: the answer for this box, or the one before it while this one is asked for - never a blank beat between keys
@@ -80,6 +83,7 @@ export function useSuggest(words, { on = false, where = "box", taskId = null, pi
         const got = cut(e.key, text, toks, el.selectionStart, el.selectionEnd);
         if (got) { e.preventDefault(); tk = { text: got.text, toks: got.toks }; set(got.text); setCaret(mark.current, got.caret, ask); return true; }
       }
+      if (!el || e.target !== el || !focused(mark.current)) return false;
       const list = listNow(), { active } = st.get();
       return onListKey(e, list, { active: Math.min(active, Math.max(0, list.length - 1)), take, hide, sent: () => s.sent(text), trigger: picking(text, caretNow()),
         move: (d) => st.set((v) => ({ ...v, active: (v.active + d + list.length) % list.length })) });
@@ -148,19 +152,35 @@ export function SuggestChips({ sg, words, on }) {
   const anchor = Math.min(asked ?? lay.text.length, lay.text.length, ...starts);
   const place = () => {
     const c = caretAt.current?.getBoundingClientRect?.(), b = boxOf(sg.mark.current);
-    if (!c || !b) return;
+    if (!c || !b || !focused(sg.mark.current) || !b.getClientRects().length || !c.height) {
+      setAt(null);
+      return;
+    }
     const where = placeList(c, b.getBoundingClientRect(), window.innerHeight, window.innerWidth, list.some(c => c.word === "table") ? 520 : 360);
     setAt((was) => (was && ["left", "width", "top", "bottom"].every((k) => was[k] === where[k]) ? was : where));
   };
   const placeRef = useRef(place); placeRef.current = place;
-  const has = list.length > 0, hasRef = useRef(has); hasRef.current = has;
+  const has = on && list.length > 0, hasRef = useRef(has); hasRef.current = has;
   const onCaret = useCallback((el) => { caretAt.current = el; if (hasRef.current) placeRef.current(); }, []);
-  useEffect(() => {
-    if (!has) return undefined;
-    const on = () => placeRef.current();
-    window.addEventListener("resize", on); window.addEventListener("scroll", on, true);
-    return () => { window.removeEventListener("resize", on); window.removeEventListener("scroll", on, true); };
-  }, [has]);
+  useLayoutEffect(() => {
+    if (!has) { setAt(null); return undefined; }
+    const field = fieldOf(sg.mark.current);
+    if (!field || !focused(sg.mark.current)) { sg.hide(); return undefined; }
+    const update = () => {
+      if (!focused(sg.mark.current) || !field.getClientRects().length) sg.hide();
+      else placeRef.current();
+    };
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(field);
+    field.addEventListener("blur", sg.hide);
+    window.addEventListener("resize", update); window.addEventListener("scroll", update, true);
+    return () => {
+      observer?.disconnect();
+      field.removeEventListener("blur", sg.hide);
+      window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true);
+    };
+  }, [has, sg]);
   return <span ref={sg.mark} hidden={!on} data-tq-suggest-mark="" style={{ display: "contents" }}>
     {on && <TokenLayer mark={sg.mark} layer={lay} anchor={anchor} onCaret={onCaret} />}
     {has && at ? createPortal(<div className="tq-suggest" data-tq-suggest="" role="listbox"

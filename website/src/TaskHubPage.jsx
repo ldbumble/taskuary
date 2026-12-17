@@ -483,6 +483,7 @@ export default function TaskHubPage() {
   };
   // SETUP IS THE ASSISTANT CANVAS (the owner, 2026-10-14: "Remove the popup things just use the assistant canvas"): the
   // chip takes you there, where FirstRun asks its three questions. No dialog opens itself over the app any more.
+  const [setupVisible, setSetupVisible] = useState(false);
   const openSetup = () => { go("Assistant"); setTimeout(() => window.dispatchEvent(new Event("tq-first-run")), 60); };
   // ...and from anywhere a move to a setup step is lit (setupSteps.openSetup: a start waiting on the agent sandbox)
   useEffect(() => { window.addEventListener("tq-open-setup", openSetup); return () => window.removeEventListener("tq-open-setup", openSetup); });
@@ -640,7 +641,8 @@ export default function TaskHubPage() {
           <StaleBuild />
           {/* ...and the static demo has the same Setup, which says how to install Taskuary: the chat's own setup button went (the owner,
               2026-10-19) and the demo was left with no way to that page. A server run with --demo keeps its badge where it was */}
-          {(DEMO || !demo) && <SetupChip state={DEMO ? DEMO_SETUP : setup} onOpen={openSetup} />}
+          {(DEMO || !demo) && <SetupChip state={DEMO ? DEMO_SETUP : setup} showing={setupVisible}
+            onOpen={setupVisible ? () => window.dispatchEvent(new Event("tq-leave-setup")) : openSetup} />}
           <ThemeToggle />
           {phone ? <HelpMenu onReload={() => setTick(tick + 1)} onStopped={setStopped} /> : <Tooltip title="Report a problem">
             <IconButton onClick={() => openBugReport()} size="small" aria-label="Report a problem">
@@ -675,7 +677,7 @@ export default function TaskHubPage() {
               {/* Game is the same Assistant, walked: the chat stays mounted behind it so its conversation survives the switch */}
               <Box sx={{ display: asstGame ? "none" : "block" }}>
                 <AssistantView key={`a${tick}`} onOpenTask={openTask} onNavigate={go}
-                  active={tab === "Assistant" && !asstGame} request={canvasReq} />
+                  active={tab === "Assistant" && !asstGame} request={canvasReq} onSetupVisible={setSetupVisible} />
               </Box>
               {asstGame && (
                 <React.Suspense fallback={<CircularProgress size={22} sx={{ m: 4 }} />}>

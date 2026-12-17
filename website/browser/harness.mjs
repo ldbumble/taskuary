@@ -397,8 +397,7 @@ export async function bodyText(page) {
 }
 
 export async function clickNav(page, label) {
-  // THE TABS ARE GONE (the canvas redesign, 0.3.7.0): Reports, Connections, Hub and Settings are the sidebar's buttons and
-  // open as browse cards in the Assistant's canvas; the Board is the top bar's one switch, and so is the way back.
+  // Canvas pages share one rail entry. Open it before selecting a tab.
   const sidebar = { Reports: "reports", Connections: "connections", Hub: "hub", Settings: "settings" }[label];
   if (sidebar || label === "Board" || label === "Assistant" || label === "Timeline") {
     const done = await page.evaluate((key, want) => {
@@ -409,13 +408,18 @@ export async function clickNav(page, label) {
       if (want === "Board") { if (!onBoard) document.querySelector('[data-tq-view="board"]')?.click(); return !!sw; }
       if (sw?.getAttribute("data-tq-view-switch") !== "chat") document.querySelector('[data-tq-view="chat"]')?.click();   // back to the Assistant first
       if (!key) return true;
-      const nav = document.querySelector(`[data-tq-nav="${key}"]`);
-      if (!visible(nav)) document.querySelector('[aria-label="Your work"]')?.click();   // a phone keeps it in the drawer
-      const again = document.querySelector(`[data-tq-nav="${key}"]`);
-      again?.click();
-      return !!again;
+      if (visible(document.querySelector(`[role=tab][data-tq-nav="${key}"]`))) return true;
+      const entry = () => document.querySelector('[data-tq-sidenav] [data-tq-nav=new]');
+      if (!visible(entry())) document.querySelector('[aria-label="Your work"]')?.click();
+      entry()?.click();
+      return true;
     }, sidebar || null, label);
     if (!done) throw new Error(`navigation item not found: ${label}`);
+    if (sidebar) {
+      const tab = `[role=tab][data-tq-nav="${sidebar}"]`;
+      await page.waitForSelector(tab, { visible: true });
+      await page.click(tab);
+    }
     return;
   }
   const clicked = await page.evaluate((wanted) => {

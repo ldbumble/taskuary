@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { busyButton } from "./busyButton.js";
 // THE ONE ROW ABOVE THE CHAT LINE (layout B): whatever is on the table, its verbs are here - the decision first, the session's verbs
 // next, the rare ones behind More; Nav - Back and Next - is FIRST (the owner, 2026-09-30; Back beside Next 2026-10-27). The card registers them (actionRow.js); this only draws. Centred over the composer,
@@ -36,7 +37,7 @@ function Cluster({ g, btn, act = press }) {
 }
 
 // the row says what to do, by type - not which task or how long it waited: the card above says both (the owner, 2026-10-13)
-export default function ActionRow({ inline = false, advised: given = null, hold = false, early = true, says = "" }) {
+export default function ActionRow({ inline = false, walkHost = null, advised: given = null, hold = false, early = true, says = "" }) {
   // `hold` (actionRow.useRowHold, its number): the new row is not whole yet - the row drawn last stays up as it was, and its presses do
   // nothing, until it is; with none drawn yet (a reload) there is no row until then. Never hidden, never drawn twice - and a held button
   // that would do nothing is greyed while it would (heldRow)
@@ -124,9 +125,10 @@ export default function ActionRow({ inline = false, advised: given = null, hold 
   const sig = `${parts}|${avail}|${phone}|${JSON.stringify(m)}`, extra = over.at === sig ? over.n : 0;
   // ...and a desk bar too narrow for even its narrowest layout with the worded Nav draws the phone's short one (actionRow.navShort)
   const short = phone || navShort(row, m, avail);
-  const fit = fitRow(row, short && !phone ? shortParts(m) : m, avail, phone, extra);
+  const fit = fitRow(walkHost ? { ...row, next: null, back: null } : row, short && !phone ? shortParts(m) : m, avail, phone, extra);
   // ...and there an FYI batch's "All read, next" says "All read", its arrow left off (the owner, 2026-11-03): at 900-960 it ran ~20px past the bar's end
-  const nextWord = next && short && !phone ? shortNext(next.label) : next?.label;
+  const navCompact = short && !walkHost;
+  const nextWord = next && navCompact && !phone ? shortNext(next.label) : next?.label;
   useLayoutEffect(() => { if (box && fit.level < fit.last && box.scrollWidth > box.clientWidth + 1) setOver({ at: sig, n: extra + 1 }); });
   if (!inline && hosted) return null;                  // a phone's task view carries its own row
   if (!decide.length && !agent.length && !more.length && !next && !back) return null;
@@ -136,20 +138,21 @@ export default function ActionRow({ inline = false, advised: given = null, hold 
     <button key={v.id} type="button" className={`tq-ab ${v.tone}`} disabled={v.disabled} aria-disabled={v.disabled || undefined} data-tq-inert={v.inert ? "" : undefined} data-tq-verb={v.id} data-tq-for={v.at} {...busyButton(v.spin || v.busy, v.label)}
       title={(v.disabled && v.why) || v.title || (fit.tight ? v.label : undefined)} onClick={(e) => act(v.id, e, e.currentTarget, v.of)}><PressLabel v={v} /></button>
   );
-  return (
-    <div className={inline ? "tq-arow inline" : "tq-arow"} role="toolbar" aria-label={ref ? `What to do with ${ref}` : "What to do with this one"} data-tq-row=""
-      aria-busy={hold || undefined}>
-      <div className={fit.tight ? "tq-arow-verbs tight" : "tq-arow-verbs"} ref={setBox} data-tq-fold={fit.level}>
-        {/* NAV, ONE PILL (the owner, 2026-10-27): the walk's Back (up the line) and Next (down it), labelled like the types - never folded */}
-        {(next || back) && <div className="tq-cl tq-cl-next" role="group" aria-label={NAV} data-tq-type="nav">
+  const navigation = (next || back) && <div className="tq-cl tq-cl-next" role="group" aria-label={NAV} data-tq-type="nav">
           {/* ...no "NAV" tag over it (audit, 2026-11-05: a label nobody had explained); on a phone and a squeezed desk bar (navShort) Back is its
               arrow alone, its name on it for a reader */}
           <div className="tq-cl-b">
-            {back && <button type="button" className={`tq-ab ${back.tone} next`} data-tq-back="" data-tq-walk-back="" data-tq-short={short ? "" : undefined}
+            {back && <button type="button" className={`tq-ab ${back.tone} next`} data-tq-back="" data-tq-walk-back="" data-tq-short={navCompact ? "" : undefined}
               aria-label={back.label} title={back.title || back.label} disabled={back.disabled} aria-disabled={back.disabled || undefined}
-              onClick={(e) => act(back.id, e, e.currentTarget, back.of)}>{short ? "" : back.label}</button>}
+              onClick={(e) => act(back.id, e, e.currentTarget, back.of)}>{navCompact ? "" : back.label}</button>}
             {next && <button type="button" className={`tq-ab ${next.tone} next`} data-tq-next="" data-tq-bare={nextWord !== next.label ? "" : undefined} {...(String(next.id).endsWith(":back") ? { "data-tq-back": "" } : {})} title={next.title || undefined} disabled={next.disabled} aria-disabled={next.disabled || undefined}
-              onClick={(e) => act(next.id, e, e.currentTarget, next.of)}>{nextWord}</button>}</div></div>}
+              onClick={(e) => act(next.id, e, e.currentTarget, next.of)}>{nextWord}</button>}</div></div>;
+  return <>
+    {walkHost && createPortal(navigation, walkHost)}
+    {(!walkHost || fit.groups.length > 0) && <div className={inline ? "tq-arow inline" : "tq-arow"} role="toolbar" aria-label={ref ? `What to do with ${ref}` : "What to do with this one"} data-tq-row=""
+      aria-busy={hold || undefined}>
+      <div className={fit.tight ? "tq-arow-verbs tight" : "tq-arow-verbs"} ref={setBox} data-tq-fold={fit.level}>
+        {!walkHost && navigation}
         {fit.groups.map((g) => <Cluster key={g.type} g={g} btn={btn} act={act} />)}
       </div>
       {why && <div className="tq-arow-why" role="status" data-tq-row-why="">{why}</div>}
@@ -167,8 +170,8 @@ export default function ActionRow({ inline = false, advised: given = null, hold 
           </div>
         </div>
       </div>
-    </div>
-  );
+    </div>}
+  </>;
 }
 
 // the parts' widths off the hidden copy, and the gaps off the row's own styles - rounded up, so a fit is never a fraction short

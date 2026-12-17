@@ -19,6 +19,7 @@ import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
 import CloseIcon from "@mui/icons-material/Close";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import api from "./api";
+import { label as buttonLabel } from "./buttons.js";
 import OwnerForm from "./OwnerForm.jsx";
 import { BORDER, DIM, FAINT, INK, PANEL2, ROLES } from "./theme.jsx";
 import { firstSyncProgress, startFirstSync } from "./setupSync.js";
@@ -38,7 +39,11 @@ export const useSetup = (tick) => {
 
 /* Gone once the four are done; the optional walk remains available afterwards.
    Assistant header is always there and covers more than this ever did. */
-export const SetupChip = ({ state, onOpen }) => {
+export const SetupChip = ({ state, onOpen, showing = false }) => {
+  if (showing) return <Box component="button" type="button" onClick={onOpen} data-tq-setup-return=""
+    aria-label="Back from setup" sx={{ ml: { xs: 0, sm: 1 }, px: 1, py: 0.35, borderRadius: 99, border: `1px solid ${BORDER}`,
+      color: "inherit", bgcolor: "transparent", font: "inherit", fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" }}>
+    &larr; {buttonLabel("back")}</Box>;
   // the first run's own next step and steps left (firstrun.py's `todo` and `left`, the one setup state) - the chip read "Set up · 2
   // steps" beside three questions (2026-10-15)
   if (!state) return null;

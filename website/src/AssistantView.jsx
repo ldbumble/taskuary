@@ -958,9 +958,10 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
   if (m.role === "browse" && canvas?.browsing !== m.id) return null;
   if (m.role === "browse") return (
     <div className="tq-browse-line tq-canvas-live" data-tq-browse-line={m.area}>
-      <CanvasBrowse area={m.area} state={m.state || {}} live={canvas?.browsing === m.id}
+      <CanvasBrowse savedNew={m.saved?.new} area={m.area} state={m.state || {}} live={canvas?.browsing === m.id}
         onState={(state) => actions.browseState(m.id, state)} onOpenCard={actions.openCard} onReopen={() => actions.browse(m.area, m.state)}
-        onNavigate={actions.navigate} onOpenTask={actions.openTask} onClose={() => actions.browseClose(m.id)} />
+        onNavigate={actions.navigate} onOpenTask={actions.openTask} onClose={actions.browseClose}
+        onTab={(area) => actions.browse(area, undefined, true)} />
     </div>
   );
   if (m.role === "receipt") return (
@@ -1159,7 +1160,7 @@ export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = 
     </div></Transient>}</>;
 }
 
-export default function AssistantView({ onOpenTask, onNavigate, active = true, request = null }) {
+export default function AssistantView({ onOpenTask, onNavigate, active = true, request = null, onSetupVisible }) {
   const [state, setState] = useState(null);           // /api/concierge: the dock task, its turns, the AI choices
   // A set-up walk-through, running HERE. The conversation binds to that task's own session - which
   // is the one with the browser and the operator's brain - so the owner never leaves this tab to be
@@ -3080,9 +3081,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (first) railPress(first.key);
     else surface(null, null, null, false, "section", { level });
   };
-  // A SIDEBAR BUTTON POSTS ITS BROWSE CARD into the conversation - no AI, no tab: the newest one is the live one, and an
-  // earlier one folds to its line, so only one detail is ever mounted (the canvas redesign, 2026-09-29)
-  const browse = (area, state = {}) => {
+  // The five pages share a single canvas entry. Keep its identity across tab changes.
+  const browse = (area, state = {}, tab = false) => {
     if (area === "connections") readLists(api);        // its lists asked for now, beside its chunk (connectorLists.js)
     navHow.current = "push";
     setRailOpen(false); if (old) setOld(null); setExpanded(false);
@@ -3091,7 +3091,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // one - a second unmounted the first mid-dialog (a #skill link opening New skill), and old links posted two
     setMsgs((m) => {
       const live = [...m].reverse().find((x) => x.role === "browse" || (x.card && !x.card.background_event));
-      if (live?.role === "browse" && live.area === area) return m.map((x) => (x.id === live.id ? { ...x, state, down: false } : x));
+      if (tab && live?.role === "browse" && !live.down) {
+        const saved = { ...live.saved, [live.area]: live.state };
+        return m.map((x) => x === live ? { ...x, area, saved, state: saved[area] || {} } : x);
+      }
+      if (live?.role === "browse" && live.area === area) return m.map((x) => (x.id === live.id ? { ...x, state, saved: live.down ? undefined : x.saved, down: false } : x));
       return [...m, { id, role: "browse", area, state }];
     });
     putOnTable(null, "view");                          // its top in view, held there while it loads
@@ -3103,8 +3107,13 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // connection tab open"): the open view folds to its line now, and the "…" waits under it while the item loads
   // ...but a New card left behind is no record of anything - nothing was made - so it goes, the way its Cancel takes it: folded,
   // it stood in the chat as a bare "New" (the walk click-through, 2026-10-17)
+  const returnFromPages = () => {
+    setRailOpen(false);
+    browseDown();
+    putOnTable(null, "view");
+  };
   const browseDown = () => { openCardRef.current = null; setMsgs((m) => m.filter((x) => !(x.role === "browse" && x.area === "new"))
-    .map((x) => (x.role === "browse" && !x.down ? { ...x, down: true } : x))); };
+    .map((x) => (x.role === "browse" && !x.down ? { ...x, saved: undefined, down: true } : x))); };
   // ...and it goes the rail's own road (2026-10-19 UI walk): a task opened by name was put down as a bare "task:N" card the server
   // never heard of, so the rail marked nothing, Next served it again and a reload put back the walk's last item. The server answers
   // `task:N` for any task (funnel.item_for_key), through the task's own row when the rail has one. Only a busy walk, which refuses
@@ -3266,8 +3275,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...and a page opened over it is put away with the fold: the item under it was folded by the page, not by its X
     reopen: (key, onTable) => { if (onTable) { setFoldedKey(null); browseDown(); putOnTable(null, "view"); } else pull(key); },
     browseState: (id, state) => { navHow.current = "push"; holdBottom.current = true; setMsgs((m) => m.map((x) => (x.id === id ? { ...x, state } : x))); },
-    browse: (area, state) => browse(area, state),
-    browseClose: (id) => setMsgs((m) => m.filter((x) => x.id !== id)),    // the New card, closed: its line goes
+    browse,
+    browseClose: returnFromPages,
     // ...and pressed: the line that wrote it says what it started, as the server now has it (a reload reads the same words)
     openCard,
     walk: walkTo, walkSaved, walkRestart, chip: runChip, busy: busy || deferring || resetting, nextOff: (busy && !flight) || deferring || resetting,
@@ -3290,6 +3299,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const setupCovered = useRef(false);
   const setupOver = !!(firstRun && (browsing || setupCard));
   setupCovered.current = setupOver;
+  useEffect(() => {
+    onSetupVisible?.(!!(active && firstRun && !setupOver));
+    const leave = () => { setFirstRun(false); setRailOpen(false); };
+    window.addEventListener("tq-leave-setup", leave);
+    return () => { window.removeEventListener("tq-leave-setup", leave); onSetupVisible?.(false); };
+  }, [active, firstRun, setupOver, onSetupVisible]);
   // THE TABLE, ONE RECORD (tableState.js): folded by its X or under a page opened over it, the item keeps its key - and the Advisor
   // keeps quiet, its button never acting on what nobody can see. The strip speaks only for the item on the table, at rest.
   const drawn = old || firstRun || current || cardKey ? null : drawnKey(shown, (c) => showsTask(c, cardFor(c)));
@@ -3371,7 +3386,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // ...and on a desk Back is ALWAYS on the bar, greyed where there is nowhere to go back to (the owner, 2026-10-29: the bar is Back and Next)
   useVerbs("nav", [{ id: BACK, group: "back", label: backNav.label || btn("back"),
     title: backNav.kind === "row" ? btnHint("back") : backNav.label || backNav.why, disabled: backNav.disabled || moving, why: moving ? "" : backNav.why,
-    run: goBack }], !backNav.disabled || (deskChat && !firstRun));
+    run: goBack }], !browsing && (!backNav.disabled || (deskChat && !firstRun)));
   const atEnd = !!current && table.speaks && onWalk && !walkNow.below;
   useEffect(() => { navEnd(atEnd); }, [atEnd]);
   useEffect(() => () => navEnd(false), []);
@@ -3759,6 +3774,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     </Menu>}
   </div>
   );
+  const [walkHost, setWalkHost] = useState(null);
+  const actionRow = <ActionRow walkHost={chatApart ? walkHost : null} advised={stripPick || setupLit} hold={rowHold} early={rowEarly} />;
   const chat = (
     <div className="tq-asst-col" style={{ position: "relative", flex: 1, minHeight: 0 }}>
       <div className="tq-chat-head">
@@ -3766,7 +3783,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         {/* ONE BACK ON A SCREEN (the design walk, 2026-11-20): the head's arrow and its "Back to TQ-..." chip were two more ways back beside the
             bar's Back, which walks the same list of places (appLinks.navBack) - the bar's is the one */}
         <div className="who" style={{ minWidth: 0 }}><b>{ASSISTANT_NAME}</b>{old && <span>An earlier chat · {fmtDateTime(old.at)}</span>}</div>
-        <div className="grow" />
+        {chatApart && !old && !walk
+          ? <div className="tq-head-actions">{actionRow}</div>
+          : <div className="grow" />}
         <Tooltip title="Your work"><IconButton size="small" onClick={() => setRailOpen(true)} sx={{ display: { xs: "inline-flex", md: "none" } }}><ViewSidebarIcon sx={{ fontSize: 18, color: DIM }} /></IconButton></Tooltip>
         {/* ONE AI PICKER, THE COMPOSER'S (the owner, 2026-10-29): the header's own AI popover is gone - the model picker at the foot of
             the box chooses this chat's AI, a new chat starts on Settings -> AI defaults, and the default is changed there */}
@@ -3901,7 +3920,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       {/* NO LOCK WHILE THE WALK IS ON THE PHONE (the owner, 2026-10-23: "we used to have that if we were talking on the phone it would
           lock the screen on desktop but we should probably get rid of that"): the box stays, and the table follows the phone's walk */}
       {!old && !walk && (
-        <div className="tq-compose" data-tq-desk-chat={chatApart ? "" : undefined} {...pics.drop}>
+        <div className="tq-compose" data-tq-empty-foot={chatApart && (newOpen || (taskInView && !boxWide && !popOpen)) ? "" : undefined} data-tq-desk-chat={chatApart ? "" : undefined} {...pics.drop}>
           {/* THE CHAT WINDOW (the owner, 2026-10-28: "let's make that a chat box when you click on the chat box ui to pop up"): a support-style
               panel at the canvas's bottom right, over the dock - its head, the conversation scrolling inside, newest at the foot, and the box
               under it as its floor (the box is the panel's last band, assistantView.css). Shut, it stays mounted: the last line's chips are
@@ -3952,7 +3971,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
           <div className="tq-dock-line">
           {/* ...and during setup the move setup fills (FirstRun's tone) is the one lit - nothing was, so the page said "pick it" over a
               plain Back and a greyed Next (2026-10-19) */}
-          <ActionRow advised={stripPick || setupLit} hold={rowHold} early={rowEarly} />
+          {!chatApart && actionRow}
           {!chatApart && !newOpen && composeBox}
           </div>
           </div>
@@ -4010,7 +4029,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   return (
     <>
     {DEMO && <DemoJourney onChanged={() => loadPile(true)} />}
-    <FeedView onOpenTask={onOpenTask} active={active} onGo={(tab, key) => browse(key)} navOn={navOn}
+    <FeedView walkHost={setWalkHost} onOpenTask={onOpenTask} active={active} onGo={(tab, key) => browse(key)} onReturn={returnFromPages} navOn={navOn}
       onInventoryFilter={inventoryFilterChanged} unreadInventory={pile}
       // a task Removed as not a task leaves the rail with "Removed <title> - Undo" over it (Removed.jsx); Undo puts it back on the rail
       top={<><UndoLine kinds={["task"]} onRestored={() => loadPile(true)} sx={{ mx: 1, mt: 1, mb: 1 }} /><Pile pile={railPile} settingUp={firstRun ? setupTodo || "finish setting up" : ""} noAi={!!state && !(state.providers || []).length}

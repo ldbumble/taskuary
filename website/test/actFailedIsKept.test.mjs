@@ -14,6 +14,8 @@ test("a denied check lookup inside a merge script asks for read access, not PR c
   const cmd = '$pr = gh pr view 31 -R team/project --json statusCheckRollup\ngh pr merge 31 -R team/project';
   const error = "GraphQL: Resource not accessible by personal access token (repository.pullRequest.statusCheckRollup.nodes.0.commit.statusCheckRollup)";
   assert.deepEqual(githubAccessHelp(cmd, error), { repo: "team/project", checks: true });
+  assert.deepEqual(githubAccessHelp("gh repo view --repo=team/other\n" + cmd, error),
+    { repo: undefined, checks: true });
   assert.equal(githubAccessHelp(cmd, "Required check failed"), null);
 });
 const step = (id, command, about, status = "pending", extra = {}) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: status,

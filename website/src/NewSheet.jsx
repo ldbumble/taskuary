@@ -197,7 +197,7 @@ export function SentLine({ text }) {
       <PendingReply /></div></Transient></Box>;
 }
 
-export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = false, initialKind = "chat", initialHow = "", initialText = "", line = null,
+export default function NewSheet({ open, active = true, onClose, onDone, onOpenTask, inline = false, initialKind = "chat", initialHow = "", initialText = "", line = null,
   initialChannel = "", initialTo = "", initialMeeting = null }) {
   const [kind, setKind] = useState(initialKind);
   const said = useRef(null);      // the words, as the field debounces them
@@ -279,10 +279,10 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
   const me = useId();
   useVerbs(`new-connect${me}`, named ? [{ id: "new:open-connector", group: "decide", tone: "s", label: `Open the ${named.title} card`,
     title: `${named.title} is connected on its own card under Connections - no agent needed`,
-    run: () => { onClose?.(); openAppLink(`#connector=${named.type}`); } }] : [], open && !!named);
+    run: () => { onClose?.(); openAppLink(`#connector=${named.type}`); } }] : [], open && active && !!named);
   // ...and what it needs is a button on the row, not a sentence pointing at Connections
   useVerbs(`new-send${me}`, [{ id: "new:connect-sending", group: "decide", tone: "s", label: "Connect a mailbox",
-    title: "Sending needs a mailbox or a chat with replies on", run: () => openAppLink(place("mail").href) }], open && targetsRead && kind === "send" && !targets.length);
+    title: "Sending needs a mailbox or a chat with replies on", run: () => openAppLink(place("mail").href) }], open && active && targetsRead && kind === "send" && !targets.length);
 
   const chanTargets = (targets.find((t) => t.channel === channel)?.to) || [];
   const mailTargets = (targets.find((t) => t.channel === "email")?.to) || [];
@@ -404,7 +404,7 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
     <Shell {...shell}>
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 0.5 }}>
         <Box sx={{ flex: 1 }}>{TITLE[kind] || "What are we starting?"}</Box>
-        <IconButton aria-label="Close new task" size="small" onClick={close}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>
+        {!inline && <IconButton aria-label="Close new task" size="small" onClick={close}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>}
       </DialogTitle>
 
       {/* NEW IS ONE BOX (the owner, TQ-1397: "we could have new as you just ask ... you ask the agent what you need and it should do it"): no

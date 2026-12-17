@@ -194,6 +194,23 @@
 .tq-chat-head .who { min-width: 0; flex-shrink: 0; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tq-chat-head .who span { display: inline; font-size: 10.5px; color: var(--tq-secondary, #6e685f); margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-chat-head .grow { flex: 1; }
+/* The walk sits outside the scrolling list, above any temporary sync alerts. */
+.tq-rail-walk:empty { display: none; }
+.tq-rail-walk .tq-cl-next { background: transparent; padding: 0; }
+.tq-rail-walk .tq-cl-b { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.tq-rail-walk .tq-cl-next .tq-ab { min-height: 30px; padding-inline: 6px; border-radius: 8px; }
+.tq-rail-walk .tq-ab[data-tq-next]:only-child { grid-column: 1 / -1; }
+.tq-head-actions { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
+.tq-chat-head .tq-head-actions .tq-arow { margin: 0; width: 100%; }
+.tq-chat-head .tq-head-actions .tq-arow-verbs { justify-content: flex-end; width: 100%; }
+.tq-head-actions .tq-arow-verbs > .tq-cl-next { order: 1; margin: 0 0 0 auto; }
+.tq-head-actions .tq-arow-verbs > .tq-cl-next ~ .tq-cl:last-child { margin-right: 0; }
+.tq-head-actions .tq-cl-next .tq-ab { min-height: 26px; }
+.tq-compose[data-tq-desk-chat][data-tq-empty-foot] { padding: 0; min-height: 0; box-shadow: none; }
+.tq-compose[data-tq-empty-foot] > .tq-chat-unit { display: none; }
+.tq-compose[data-tq-empty-foot] > .tq-dock { display: none; }
+.tq-browse-line [role="tabpanel"] { scroll-margin-top: 54px; }
+
 /* the way back to the task you were working on: quiet, the size of the header icons, never wider than half the head (a phone) */
 .tq-stage-mode { display: inline-flex; border: 1px solid var(--tq-border, #ddd6cb); border-radius: 99px; overflow: hidden; flex: 0 0 auto; }
 .tq-stage-mode button { border: 0; background: transparent; padding: 4px 10px; font: 600 10.5px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); cursor: pointer; white-space: nowrap; }

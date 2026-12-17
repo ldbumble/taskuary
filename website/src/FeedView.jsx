@@ -22,10 +22,7 @@ import { onLive } from "./live.js";
 import { feedHeaders, feedOk, takeFeed } from "./feedLoad.js";
 import { ALERT_INK, PILL_COLORS, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ACCENT } from "./theme.jsx";
 import SyncIcon from "@mui/icons-material/Sync";
-import BarChartIcon from "@mui/icons-material/BarChart";
-import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
-import TravelExploreIcon from "@mui/icons-material/TravelExplore";
-import TuneIcon from "@mui/icons-material/Tune";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { SIDE_NAV } from "./sideNav.js";
 import { localDay, tsMs, tzNow } from "./ui.jsx";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
@@ -86,8 +83,7 @@ function NavTip({ title, children }) {
   return <Tooltip title={title} placement="right" open={open && !pressed} onOpen={() => setOpen(true)} onClose={() => { setOpen(false); setPressed(false); }}>
     <span style={{ display: "block" }} onClickCapture={() => setPressed(true)}>{children}</span></Tooltip>;
 }
-// the sidebar buttons' marks, one per SIDE_NAV key
-const NAV_ICONS = { new: AddIcon, reports: BarChartIcon, connections: PowerOutlinedIcon, hub: TravelExploreIcon, settings: TuneIcon };
+const [newPage] = SIDE_NAV;
 
 function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChange, page = "" }) {
   const [panel, setPanel] = useState({ at: null, on: page });
@@ -195,7 +191,7 @@ function NextIn({ atRef, render }) {
   return render(atRef.current ? Math.max(0, Math.round((atRef.current - Date.now()) / 1000)) : null);
 }
 
-export default function FeedView({ onOpenTask, active = true, top = null, stage = null, onPull = null, railOnNarrow = false, onInventoryFilter = null, unreadInventory = null, onGo = null, onPress = null, navOn = "", openNew = 0, setupMode = false, setupOver = false, setupRail = null }) {
+export default function FeedView({ onOpenTask, active = true, top = null, walkHost = null, stage = null, onPull = null, railOnNarrow = false, onInventoryFilter = null, unreadInventory = null, onGo = null, onReturn = null, onPress = null, navOn = "", openNew = 0, setupMode = false, setupOver = false, setupRail = null }) {
   // below md there is no stage beside the rail; whatever is opened slides over it instead, so a
   // tap on a row is never a tap that did nothing
   const narrow = useMediaQuery("(max-width:899.95px)");
@@ -545,25 +541,17 @@ export default function FeedView({ onOpenTask, active = true, top = null, stage 
         {/* the header. Frozen by construction now rather than by position:sticky - it is a
             flex sibling of the scroller, so nothing can slide over it and nothing has to be
             measured to keep it out of the way. */}
-        {/* THE SIDEBAR'S BUTTONS (the canvas redesign, 2026-09-29): New, then the parts of the app you browse, one line
-            each. They stay put - only the rows under them scroll. */}
-        <Box data-tq-sidenav="" sx={{ flexShrink: 0, display: "flex", flexDirection: "column", gap: "1px", px: 1, pt: 1, pb: 0.75,
-          borderBottom: `1px solid ${BORDER}` }}>
-          {SIDE_NAV.map((n) => {
-            const Icon = NAV_ICONS[n.key];
-            return (
-              <NavTip key={n.key} title={n.hint}>
-                <Box component="button" type="button" data-tq-nav={n.key} aria-current={navOn === n.key ? "page" : undefined}
-                  onClick={() => (n.key === "new" && !onGo ? setNewOpen(true) : onGo?.(n.go, n.key))}
-                  sx={{ display: "flex", alignItems: "center", gap: 1.25, width: "100%", height: 30, px: 1.25, border: 0,
-                    borderRadius: "8px", cursor: "pointer", fontFamily: "inherit", fontSize: 12.5, fontWeight: 600, textAlign: "left",
-                    color: navOn === n.key ? INK : "var(--tq-secondary, #4d4a43)", bgcolor: navOn === n.key ? "var(--tq-inset, #e4e9ee)" : "transparent",
-                    "& svg": { fontSize: 16, color: "var(--tq-secondary, #6e685f)" }, "&:hover": { bgcolor: navOn === n.key ? "var(--tq-inset, #e4e9ee)" : PANEL2 } }}>
-                  <Icon />{n.label}
-                </Box>
-              </NavTip>
-            );
-          })}
+        <Box data-tq-sidenav="" sx={{ flexShrink: 0, px: 1, pt: 1, pb: 0.75, borderBottom: `1px solid ${BORDER}` }}>
+          <NavTip title={navOn ? "Return to your work" : "New, Reports, Connections, Hub and Settings"}>
+            <Box component="button" type="button" data-tq-nav={navOn ? "back" : "new"}
+              onClick={() => navOn && onReturn ? onReturn() : onGo ? onGo(newPage.go, newPage.key) : setNewOpen(true)}
+              sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%", height: 30, px: 1.25, border: 0,
+                borderRadius: "8px", cursor: "pointer", fontFamily: "inherit", fontSize: 12.5, fontWeight: 600,
+                color: INK, bgcolor: `color-mix(in srgb, ${INK} 5%, ${PANEL})`, "& svg": { fontSize: 16 },
+                "&:hover": { bgcolor: `color-mix(in srgb, ${INK} 10%, ${PANEL})` } }}>
+              {navOn ? <><ArrowBackIcon />{bLabel("back")}</> : <><AddIcon />{newPage.label}<ChevronRightIcon sx={{ ml: "auto" }} /></>}
+            </Box>
+          </NavTip>
         </Box>
         <Box sx={{ flexShrink: 0, bgcolor: "transparent",
           px: 1.5, pt: 1.1, pb: 0.75, display: "flex", flexDirection: "column", gap: 0.75 }}>
@@ -645,6 +633,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, stage 
               {syncUnknown ? bLabel("sync_now", "unknown") : syncing || bgSync ? syncPhaseLabel(syncPhase) : bLabel("sync_now")}
             </Button>
           </Box>
+          {!narrow && !setupMode && <div ref={walkHost} className="tq-rail-walk" />}
           {/* a brain that errors on every call used to look like slow triage: rows parked on
               "triaging…" and nothing saying why. The last error stays until it answers again. */}
           {/* ...said the way the owner should hear it (problems.thinking), with the raw cause on hover only - and it stays

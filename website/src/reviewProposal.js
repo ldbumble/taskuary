@@ -624,7 +624,8 @@ const runOn = (steps) => steps.some((s) => s.result?.run && !s.result?.url);
 // An old receipt identifies the operation but cannot tell us which saved token ran.
 export function githubAccessHelp(command, error) {
   if (!/resource not accessible by personal access token/i.test(error)) return null;
-  const repo = command.match(/(?:^|\s)(?:--repo(?:=|\s+)|-R\s+)["']?([\w.-]+\/[\w.-]+)(?=["'\s]|$)/)?.[1];
+  const repos = new Set(Array.from(command.matchAll(/(?:^|\s)(?:--repo(?:=|\s+)|-R\s+)["']?([\w.-]+\/[\w.-]+)(?=["'\s]|$)/g), m => m[1]));
+  const repo = repos.size === 1 ? repos.values().next().value : undefined;
   if (/\bstatusCheckRollup\b/i.test(error)) return { repo, checks: true };
   const create = /\(createPullRequest\)/i.test(error) || /^gh\s+pr\s+create\b/i.test(command);
   if (!create) return null;

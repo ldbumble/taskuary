@@ -7,8 +7,14 @@
 // detail through BrowseFrame instead of its tab's rail. Every step is client state: nothing above it in the scroll
 // changes, and nothing asks the server for the rail. The open card is the conversation's subject (onOpenCard, in words).
 import React, { Suspense, useEffect, useRef } from "react";
-import { Box, CircularProgress, Typography } from "@mui/material";
-import { BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
+import AddIcon from "@mui/icons-material/Add";
+import BarChartIcon from "@mui/icons-material/BarChart";
+import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
+import TravelExploreIcon from "@mui/icons-material/TravelExplore";
+import TuneIcon from "@mui/icons-material/Tune";
+import { SIDE_NAV } from "./sideNav.js";
+import { Box, CircularProgress, Typography, Tabs, Tab, IconButton } from "@mui/material";
+import { BORDER, DIM, FAINT, INK, PANEL, ROLES } from "./theme.jsx";
 import { nothingMatches } from "./searchHits.js";
 import { lazyView } from "./lazyView.jsx";
 // each area is its own chunk, all asked for as soon as this one runs (lazyView): a deep link lands without a second wait
@@ -18,6 +24,7 @@ const SettingsView = lazyView(() => import("./SettingsView.jsx"));
 import NewSheet from "./NewSheet.jsx";
 const HubView = React.lazy(() => import("./HubView.jsx"));
 
+const tabIcons = { new: AddIcon, reports: BarChartIcon, connections: PowerOutlinedIcon, hub: TravelExploreIcon, settings: TuneIcon };
 const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px solid ${on ? "#55697a" : BORDER}`, cursor: "pointer",
   bgcolor: on ? "#55697a" : PANEL, color: on ? "#fff" : "var(--tq-secondary, #4d4a43)", fontFamily: "inherit", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" });
 
@@ -48,7 +55,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   useEffect(() => { if (live && opened && !landsAt.current) one.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, opened, which]);
   useEffect(() => { if (live && section != null && !landsAt.current) root.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, section]);
   return (
-    <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "8px" }}>
+    <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "54px" }}>
       {/* 1. sections */}
       <Box sx={{ border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, px: 2, py: 1.75 }}>
         <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.25, flexWrap: "wrap" }}>
@@ -80,7 +87,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
 
       {/* 3. one - the view's own detail, in place of its list */}
       {detail && (
-        <Box ref={one} data-tq-browse-one="" tabIndex={-1} sx={{ scrollMarginTop: "8px", outline: "none", border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, overflow: "hidden" }}>
+        <Box ref={one} data-tq-browse-one="" tabIndex={-1} sx={{ scrollMarginTop: "54px", outline: "none", border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, overflow: "hidden" }}>
           {/* NO BACK CRUMB OVER IT (the design walk, 2026-11-20: four Backs on one screen - the head's arrow, "Back to TQ-...", the bar's Back and
               "< Email" here). The bar's Back is the one: opening a card is a step of the address, so Back returns to the list */}
           <Box sx={{ p: { xs: 1, sm: 1.75 } }}>{detail}</Box>
@@ -124,27 +131,54 @@ const NoSubject = ({ onOpenCard }) => { useEffect(() => { onOpenCard?.(null); },
 
 // One browse card on the chat line: which area, and its state ({section, open}) - the view keeps the rest.
 // `live` is false once a newer browse card is posted, so only one detail is ever mounted.
-export default function CanvasBrowse({ area, state, onState, live, onOpenCard, onNavigate, onOpenTask, onReopen, onClose }) {
+export default function CanvasBrowse({ area, savedNew, onTab, state, onState, live, onOpenCard, onNavigate, onOpenTask, onReopen, onClose }) {
   const frame = (props) => <BrowseFrame {...props} live={live} onOpenCard={onOpenCard} onReopen={onReopen} />;
   const common = { browse: frame, browseState: state, onBrowseState: onState };
   if (!live) return null;                // ...a page put down is not drawn: the one that replaced it is the view (funnelPile.pastView)
   // NEW is the one area that starts something: the card is the sheet's own form, in the conversation, and closing it
   // takes the line away (an earlier browse card folds to its title; this one has nothing left to read once it is closed)
-  if (area === "new") return (
-    // ...written up by the Assistant when a typed ask was new work (concierge._new): its tab and its words, its own button to press
-    <Box data-tq-browse="new"><NoSubject onOpenCard={onOpenCard} /><NewSheet key={`${state?.kind || ""}|${state?.text || ""}|${state?.channel || ""}|${state?.to || ""}|${JSON.stringify(state?.meeting || "")}`} inline open onClose={onClose}
-      onOpenTask={onOpenTask} initialKind={state?.kind || "chat"} initialHow={state?.how || ""} initialText={state?.text || ""}
-      initialChannel={state?.channel || ""} initialTo={state?.to || ""} initialMeeting={state?.meeting || null}
-      line={state?.line} /></Box>
-  );
+  const tabs = SIDE_NAV.some((n) => n.key === area);
+  const draft = area === "new" ? state : savedNew;
   return (
-    <Box data-tq-browse={area}>
+    <Box data-tq-browse={area} onKeyDown={(e) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing &&
+          e.currentTarget.contains(e.target) && !e.target.closest("input, textarea, [contenteditable], [data-tq-new]")) {
+        e.stopPropagation(); onClose?.();
+      }
+    }}>
+      {tabs && <Box sx={{ position: "sticky", top: 0, zIndex: 3, display: "flex", alignItems: "center", gap: 1,
+        bgcolor: PANEL, borderBottom: `1px solid ${BORDER}`, mb: 1.25, pt: 0.5 }}>
+        <Tabs value={area} aria-label="Workspace" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile
+          onChange={(_, next) => onTab(next)} sx={{ flex: 1, minWidth: 0, minHeight: 38,
+            "& .MuiTabs-indicator": { display: "none" },
+            "& .MuiTab-root": { minWidth: 0, minHeight: 38, px: { xs: 1.15, lg: 1.75 }, py: 0.75, mr: 0.5,
+              textTransform: "none", fontSize: 13, fontWeight: 600, color: DIM, borderRadius: "9px 9px 0 0",
+              bgcolor: `color-mix(in srgb, ${INK} 5%, ${PANEL})`, border: `1px solid ${BORDER}`, borderBottom: 0,
+              "& svg": { fontSize: 17, mr: 0.75 }, "&:hover": { bgcolor: ROLES.you.tint, color: INK },
+              "&.Mui-selected": { bgcolor: ROLES.done.solid, borderColor: ROLES.done.solid, color: "white" },
+              "&.Mui-focusVisible": { outline: "2px solid currentColor", outlineOffset: -4 } } }}>
+          {SIDE_NAV.map(({ key, label }) => <Tab key={key} value={key} label={label} data-tq-nav={key}
+            icon={React.createElement(tabIcons[key])} iconPosition="start"
+            id={`workspace-tab-${key}`} aria-controls={`workspace-panel-${key}`} />)}
+        </Tabs>
+        <IconButton size="small" aria-label="Return to your work" onClick={onClose} sx={{ color: DIM, width: 28, height: 28 }}>&times;</IconButton>
+      </Box>}
+      {area === "new" && <NoSubject onOpenCard={onOpenCard} />}
+      {draft && <div hidden={area !== "new"} role="tabpanel" id="workspace-panel-new" aria-labelledby="workspace-tab-new">
+        <NewSheet key={JSON.stringify([draft.kind, draft.text, draft.channel, draft.to, draft.meeting])} inline open active={area === "new"} onClose={onClose}
+          onOpenTask={onOpenTask} initialKind={draft.kind || "chat"} initialHow={draft.how || ""} initialText={draft.text || ""}
+          initialChannel={draft.channel || ""} initialTo={draft.to || ""} initialMeeting={draft.meeting || null}
+          line={draft.line} />
+      </div>}
+      {area !== "new" && <div role={tabs ? "tabpanel" : undefined} id={`workspace-panel-${area}`}
+        aria-labelledby={tabs ? `workspace-tab-${area}` : undefined}>
       {area === "connections" && <ConnectorsView onNavigate={onNavigate} {...common} />}
       {area === "reports" && <ReportsView onOpenTask={onOpenTask} {...common} />}
       {area === "settings" && <SettingsView onNavigate={onNavigate} {...common} />}
       {/* ...and About you - docs, skills, memory - the same view on its own page (the owner, 2026-11-06) */}
       {area === "about" && <SettingsView key="about" area="about" onNavigate={onNavigate} {...common} />}
       {area === "hub" && <Suspense fallback={<CircularProgress size={20} />}><HubView onOpenTask={onOpenTask} {...common} /></Suspense>}
+      </div>}
     </Box>
   );
 }

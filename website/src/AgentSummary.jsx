@@ -24,6 +24,7 @@ export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachB
   const Root = root, pick = useRef(null), sg = useSuggest(words, { ...suggest, on: !!suggest });
   useEffect(() => { if (!door) return undefined; const f = () => pick.current?.click(); window.addEventListener(BOX_ATTACH, f); return () => window.removeEventListener(BOX_ATTACH, f); }, [door]);
   return <Root className="tq-aui-composer" data-tq-one-box="" {...rootProps} onKeyDownCapture={(e) => { if (!sg.onKeyDownCapture(e)) rootProps.onKeyDownCapture?.(e); }}
+    onFocusCapture={(e) => { sg.onCaret(e); rootProps.onFocusCapture?.(e); }}
     onKeyUpCapture={sg.onCaret} onClickCapture={sg.onCaret} onSelectCapture={sg.onCaret}
     onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) sg.hide(); rootProps.onBlurCapture?.(e); }}>
     <SuggestChips sg={sg} words={words} on={!!suggest} />

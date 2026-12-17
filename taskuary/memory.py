@@ -508,7 +508,7 @@ def of_task(store, tid) -> str:
     from .workstreams import of_task as ws_of
     try:
         if origin.stranger(store, tid): return ''
-        ms, t = (store.list_messages(tid), store.get_task(tid) or {}) if tid else ([], {})
+        ms, t = (origin.heard(store, tid), store.get_task(tid) or {}) if tid else ([], {})
         got = for_task(store, set().union(*map(people_of, ms)) if ms else set(), ws_of(store, tid) if tid else '', target=f'task:{tid}',
                        topic=f"{t.get('Title') or ''} {t.get('Summary') or ''}")
     except Exception as e: logger.debug(f'memory of task {tid}: {e}'); return ''

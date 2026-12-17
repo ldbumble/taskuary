@@ -920,7 +920,7 @@ def resume_seed(instruction: str = '', store=None, tid: int = None, pressed: boo
             from . import context as ctx
             since = str((store.last_transcript(tid) or {}).get('CreatedAt') or '')
             from .origin import heard
-            new = [m for m in heard(store, tid, store.list_messages(tid)) if ctx.is_new(m, since)] if since else []     # the file marks the same ones
+            new = [m for m in heard(store, tid) if ctx.is_new(m, since)] if since else []     # the file marks the same ones
             cpath = ctx.write(store, tid)
             if new and _stranger_task(store, tid):
                 from . import origin
@@ -1914,7 +1914,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     _ad.mark_from_triage(store, tid)                 # ...the desktop's the same way, only with its card on (2026-10-31)
     t = store.get_task(tid) or {}
     from .origin import heard
-    msgs = [m for m in heard(store, tid, store.list_messages(tid)) if m.get('Status') != 'context']     # ...never a line held for his Trust
+    msgs = [m for m in heard(store, tid) if m.get('Status') != 'context']     # ...never a line held for his Trust
     m = msgs[-1] if msgs else None
     from . import origin as _origin
     # the reviewer reads this prompt as the owner's intent: a stranger's words go to a labelled file (origin.stranger_file), never here
@@ -2123,9 +2123,9 @@ def repo_map(store) -> dict:
 
 
 def task_blob(store, tid: int) -> str:
+    from .origin import heard
     t = store.get_task(tid) or {}
-    return ' '.join([t.get('Title') or '', str(t.get('Summary') or '')[:2000]]
-                    + [str(m.get('BodyText') or '')[:2000] for m in store.list_messages(tid)])
+    return ' '.join([t.get('Title') or '', str(t.get('Summary') or '')[:2000]] + [str(m.get('BodyText') or '')[:2000] for m in heard(store, tid)])
 
 
 def rank_repos(store, tid: int, profile: dict, text: str = None) -> list:

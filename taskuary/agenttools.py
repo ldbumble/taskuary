@@ -2284,7 +2284,7 @@ def task_files(store, tid: int) -> list:
     from pathlib import Path
     from . import outputs
     from .store import files_of
-    rows = outputs.task_files(store, int(tid))
+    rows = outputs.task_files(store, int(tid), agent=True)
     out = [f"{r['name']}: {r['path'] if r.get('attachment') or not r.get('path') else outputs.folder(int(tid)) / r['path']}"
            for r in rows if not r.get('chrome') and r.get('saved', True)]
     out += [f"{Path(p).name}: {p}" for p in files_of(store.get_task(int(tid)))]

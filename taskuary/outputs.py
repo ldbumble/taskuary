@@ -556,14 +556,15 @@ def deliverables(rows: list) -> list:
 
 
 
-def task_files(store, tid: int) -> list:
+def task_files(store, tid: int, agent: bool = False) -> list:
     """WHICH FILES A TASK HAS, one list for every surface: what CAME with it - its messages' attachments, once each, in message order,
     `attachment` the id the agent and a Send name it by - then what its agent MADE (deliverables, newest first). The phone's Send files
     read the outputs folder alone and never offered the contract the task came with; the agent's turn read the attachments alone.
-    `chrome`: a picture inline in a mail - a signature's logo, which the page draws as chrome (Attachments.jsx), not a file sent."""
-    from . import mailfiles
-    came, seen = [], set()
-    for m in (store.task_detail(int(tid)) or {}).get('messages') or []:
+    `chrome`: a picture inline in a mail - a signature's logo, which the page draws as chrome (Attachments.jsx), not a file sent. `agent`: as
+    its agent is handed them - a message withheld from it until he trusts its sender brings none of its files (origin.heard)."""
+    from . import mailfiles, origin
+    came, seen, ms = [], set(), (store.task_detail(int(tid)) or {}).get('messages') or []
+    for m in (origin.heard(store, tid, ms) if agent else ms):
         for a in store.list_attachments(m['MessageId']) or []:
             k = str(a.get('Path') or '').strip() or f"attachment:{a.get('AttachmentId')}"
             if k in seen: continue

@@ -127,7 +127,7 @@ FOUND, FOUND_CHARS = 6, 600
 def brief_messages(store, tid: int) -> list:
     "The messages the brief reads (build): a message kept only as context is not the task's."
     from .origin import heard
-    return [m for m in heard(store, tid, store.list_messages(tid)) if m.get('Status') != 'context']     # ...never a line held for his Trust
+    return [m for m in heard(store, tid) if m.get('Status') != 'context']     # ...never a line held for his Trust
 
 
 def _found(store, query: str, items: list, k: int = FOUND) -> list:
@@ -683,7 +683,7 @@ def joins(store, tid: int) -> list:
     road = {r['MessageId']: r for r in store.list_routes(tid)}          # the last word on each message's place here
     from .origin import heard
     out = []
-    for m in heard(store, tid, store.list_messages(tid)):
+    for m in heard(store, tid):
         if m.get('Status') == 'context': continue                       # the owner's own replies: the SENT section and the thread carry them
         r = road.get(m['MessageId']) or {}
         try: v = json.loads(r.get('VerdictJson') or 'null') or {}
@@ -805,7 +805,7 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
     if sent := ledger.sent_here(store, tid, 3): parts.append(f'{SENT_HEAD} (newest first - these went out; none of them is waiting)\n' + '\n\n'.join(map(went, sent)))
     if general: return '\n\n'.join(parts) if len(parts) > 1 else ''
     if docs := documents(store, tid): parts.append(docs)
-    allm = heard(store, tid, store.list_messages(tid))
+    allm = heard(store, tid)
     if len(allm) > 1:
         # NEWEST FIRST, and what came after the agent's last run is never the part cut. Oldest-first under the cap kept the three
         # first mails of an eight-mail thread and dropped the five after them - the very ones a reopened task is about - while the
@@ -883,10 +883,11 @@ def documents(store, tid: int) -> str:
     """## Documents on this task: every document the thread LINKS to (linkdocs), once each - its id, kind and address, what was
     read of it (a table as csv rows), and the call that reads it in full. '' when the thread links to nothing."""
     from . import attachtext, linkdocs
-    try: docs = linkdocs.of_task(store, tid)
+    from .origin import heard
+    try: docs = linkdocs.of_task(store, tid, ms := heard(store, tid))      # ...never a link in a line held for his Trust
     except Exception as e: logger.debug(f'context: linked documents skipped - {e}'); return ''
     if not docs: return ''
-    by_mid = {m['MessageId']: m for m in store.list_messages(tid) or []}
+    by_mid = {m['MessageId']: m for m in ms}
     trusted = {mid: linkdocs._trusted(store, m) for mid, m in by_mid.items()}
     rows = []
     for d in docs:

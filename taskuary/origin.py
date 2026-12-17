@@ -529,8 +529,9 @@ def _quiet(store, tid: int, t: dict, msgs=None) -> list:
     past, memo, seen = senders.since(t), _memo(store), {}
     return [m['MessageId'] for m in msgs if past(m) and not _own(m) and (m.get('Channel') or '') not in OURS
             and not senders.can_hold(m) and (r := of_message(store, m, memo, seen)) and r[0] == 'stranger']
-def heard(store, tid, msgs) -> list:
-    "`msgs` of task `tid` less what is withheld from its agent."
+def heard(store, tid, msgs=None) -> list:
+    "The messages of task `tid` its agent may hear - `msgs`, else all of the task's - less what is withheld from it: every road into an agent's input reads them here."
+    msgs = store.list_messages(int(tid)) if msgs is None else msgs
     return [m for m in msgs if m.get('MessageId') not in w] if (w := withheld(store, tid)) else list(msgs)
 # ...TRUST IS A PRESS ON A PERSON, NOT A TASK (the owner, 2026-11-11: "Trust starts the held agent"; the roads audit, 2026-11-19 #6): Omar
 # Keller held on two tasks, trusted on one, stayed held on the other until a second Trust. The press remembers him (senders.vouch, read by

@@ -1739,8 +1739,9 @@ def earlier_mail(store, tid: int) -> str:
     from . import mailsearch, origin
     if origin.stranger(store, tid): return ''
     t, ms = store.get_task(tid) or {}, store.list_messages(tid) or []
-    own = {m['MessageId'] for m in ms}
-    who = list(dict.fromkeys(m['FromEmail'] for m in ms if m.get('FromEmail') and m.get('Direction') != 'out' and m.get('Status') != 'context'))
+    own = {m['MessageId'] for m in ms}             # ...every line of its own left out of what is found; its senders only from what it may hear
+    who = list(dict.fromkeys(m['FromEmail'] for m in origin.heard(store, tid, ms)
+                             if m.get('FromEmail') and m.get('Direction') != 'out' and m.get('Status') != 'context'))
     try: hits = [h for h in mailsearch.meeting_reads(store, who, t.get('Title') or '', tid=tid) if h['id'] not in own]
     except Exception as e:
         logger.debug(f'general: no earlier mail read for task {tid} - {e}'); hits = []
@@ -1878,9 +1879,9 @@ def learned_block(store, tid: int) -> str:
 # task writes the replies (propose_reply). The newest notes first, within a budget; the people on this task's lines, theirs only
 VOICE_CHARS = 1_200
 def voice_block(store, tid: int, budget: int = VOICE_CHARS) -> str:
-    from . import byrecipient
+    from . import byrecipient, origin
     try:
-        to = {str(m.get('FromEmail') or '').lower() for m in store.list_messages(tid) if m.get('FromEmail') and str(m.get('Direction') or 'in') != 'out'}
+        to = {str(m.get('FromEmail') or '').lower() for m in origin.heard(store, tid) if m.get('FromEmail') and str(m.get('Direction') or 'in') != 'out'}
         m = _NOTES.search(store.get_doc('style') or '')
         notes = [l.strip() for l in (m.group(0) if m else '').splitlines()[1:] if l.strip().startswith('- ')][::-1]
         out, used = [], 0
@@ -1990,7 +1991,7 @@ def people_line(store, tid: int) -> str:
     "Who wrote on the task, at the address their mail came from - '' with none. Never the owner's own mail."
     from .origin import heard
     seen = {}
-    for m in heard(store, tid, store.list_messages(int(tid))):
+    for m in heard(store, tid):
         a = str(m.get('FromEmail') or '').strip()
         if '@' in a and str(m.get('Direction') or 'in') != 'out' and m.get('Status') != 'context': seen.setdefault(a.lower(), (m.get('FromName') or '', a))
     got = [f"{' '.join(str(n).split())} <{a}>" if n else a for n, a in list(seen.values())[-PEOPLE_N:]]
@@ -3018,7 +3019,7 @@ class GeneralSession(Session):
             # ...THE FILES THE TASK CAME WITH, BY EVERY DOOR: a mail's attachments and his ask's own (its Files field - New, the phone). New's
             # were saved and drawn on his line, and never named to the agent (walk 9, 2026-11-23: five asks "from this" answered "no file")
             from .store import files_of
-            source_paths = [r['path'] for r in outputs.task_files(self.store, self.task_id) if r.get('attachment') and r['path']] \
+            source_paths = [r['path'] for r in outputs.task_files(self.store, self.task_id, agent=True) if r.get('attachment') and r['path']] \
                            + files_of(self.store.get_task(self.task_id))
             paths = list(dict.fromkeys(source_paths + list(attachments or [])
                                        + [m.group('path') for m in _IMAGE_PATH.finditer(text)]))

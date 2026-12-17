@@ -2,7 +2,7 @@
 his own task, and every road that asked "does this task run as a stranger's" asked "is any untrusted word on it" instead (origin.of_task): his
 own task got the stranger's prompt, no tools, no memory, no mail. How a task RUNS is origin.stranger, decided on each request; what a stranger
 wrote stays out of every agent's input (origin.withheld); what becomes durable (a skill) still waits for his Trust. Invented people only."""
-import json, shutil, sys, tempfile, pytest
+import json, pathlib, shutil, sys, tempfile, pytest
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import (agentchannels as ac, agents, blackboard, chatlog, cli, context, events, general, guard, handbook, llm, memory, origin,
@@ -108,6 +108,67 @@ def test_a_skill_waits_for_his_trust_while_his_task_runs_his():
     finally:
         skills.delete('ledger-close'); skills.purge(now=10 ** 12); shutil.rmtree(skills.folder() / 'ledger-close', ignore_errors=True)
 
+
+
+# ── nothing of a held line reaches the agent by another road: its files, its sender, its words, its links ────────────────────
+def _file(s, mid, path, name=None):
+    return s.add_attachment({'MessageId': mid, 'ExternalId': f'{mid}:{name or path}', 'Name': name or pathlib.Path(path).name, 'ContentType': '', 'Size': 1, 'Path': str(path)})
+
+def _asked(s, t):
+    "One turn of his agent -> (what it was told, the pictures it was handed)."
+    got = {}
+    def brain(system, user, **k): got.update(user=user, images=k.get('images') or []); return 'done'
+    with mock.patch.object(agents, 'connection_brains', lambda store, cfg=None: [('claude', {'cmd': 'claude'})]), \
+         mock.patch.object(llm, 'build_llm', lambda *a, **k: brain), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
+        general.start_session(s, t, pick='cli:claude').send_prompt('go on', pick='cli:claude')
+    return got['user'], [b for _, b in got['images']]
+
+@pytest.mark.parametrize('held_first', [False, True])
+def test_a_held_line_s_files_reach_no_agent_and_the_same_file_on_a_line_it_hears_still_does(tmp_path, held_first):
+    import base64
+    s = _store(); t = _his(s); events.commit(s, t, events.top(s, t))
+    pic, both, txt = tmp_path / 'wire.png', tmp_path / 'ledger.png', tmp_path / 'wire-terms.txt'
+    pic.write_bytes(b'\x89PNG-held'); both.write_bytes(b'\x89PNG-both'); txt.write_text(TANGERINE)
+    # ...the held line first in the thread (sent earlier, read in later - a colleague's line after it would vouch for it), or last
+    m = _mail(s, t, 'erin@northwind.example', FromName='Erin Blake', BodyText='The ledger as it stands.', SentAt='2026-12-16T10:00:00'); _file(s, m, both)
+    r = _mail(s, t, 'kai@vendor.example', FromName='Kai Rowe', BodyText=f'{TANGERINE} terms attached.', SentAt=f"2026-12-16T{'09' if held_first else '11'}:00:00")
+    for f in (pic, txt, both): _file(s, r, f)
+    chatlog.settled(10); assert origin.hold(s, t) and [x['MessageId'] for x in s.list_messages(t)][1:] == ([r, m] if held_first else [m, r])
+    user, images = _asked(s, t)
+    assert str(pic) not in user and str(txt) not in user and str(both) in user
+    assert images == [base64.b64encode(b'\x89PNG-both').decode()]
+    from taskuary import agenttools, outputs
+    named = '\n'.join(agenttools.task_files(s, t))
+    assert str(pic) not in named and str(txt) not in named and str(both) in named
+    assert {r['path'] for r in outputs.task_files(s, t) if r.get('attachment')} == {str(pic), str(txt), str(both)}, 'his own list keeps them all'
+
+def test_a_held_sender_steers_no_lookup_his_agent_makes():
+    from taskuary import byrecipient, mailsearch
+    s = _store(); t = _his(s); r = _reply(s, t); chatlog.settled(10); assert r in origin.withheld(s, t)
+    seen = {}
+    with mock.patch.object(mailsearch, 'meeting_reads', lambda store, who, title, tid=None: seen.setdefault('who', who) and
+                           [{'id': r, 'from': 'kai@vendor.example'}, {'id': 99999, 'from': 'erin@northwind.example'}]), \
+         mock.patch.object(mailsearch, 'says', lambda hits: seen.setdefault('hits', [h['id'] for h in hits]) and 'x'):
+        general.earlier_mail(s, t)
+    assert seen['who'] == ['erin@northwind.example'] and seen['hits'] == [99999], 'his own thread is still left out of what is found'
+    with mock.patch.object(memory, 'for_task', lambda store, people, *a, **k: seen.setdefault('people', set(people)) and ''):
+        memory.of_task(s, t)
+    assert not any('kai' in str(x) for x in seen['people']) and any('erin' in str(x) for x in seen['people'])
+    with mock.patch.object(byrecipient, 'block', lambda store, to, budget: seen.setdefault('to', set(to)) and ''):
+        general.voice_block(s, t)
+    assert seen['to'] == {'erin@northwind.example'}
+    assert TANGERINE not in terminal.task_blob(s, t) and 'December ledger' in terminal.task_blob(s, t)
+
+def test_a_link_in_a_held_line_is_neither_read_nor_listed_until_a_line_it_hears_has_it():
+    from taskuary import linkdocs
+    url = 'https://docs.google.com/spreadsheets/d/WIRE0TANGERINE0SHEET/edit'
+    s = _store(); t = _his(s); r = _reply(s, t, word=f'sheet {url}'); chatlog.settled(10); assert r in origin.withheld(s, t)
+    reads = []
+    with mock.patch.object(linkdocs, 'read', lambda store, d, **k: reads.append((d['url'], k.get('trusted'))) or {'text': 'rows'}):
+        for _ in range(2): assert url not in context.documents(s, t) and url not in context.build(s, t)
+        assert not reads
+        _mail(s, t, 'erin@northwind.example', FromName='Erin Blake', BodyText=f'The sheet: {url}'); chatlog.settled(10)
+        assert context.documents(s, t).count(url) == 1 and len(reads) == 1
 
 # ── his session keeps its conversation; one born in the other mode starts again ─────────────────────────────────────────────
 def _turn(s, t, born, pick='cli:claude'):

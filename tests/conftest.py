@@ -12,6 +12,10 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlsplit
 
+# ONE COPY OF THIS MODULE: pytest loads it as `conftest`, and `from tests.conftest import ...` ran it again under another name - a second
+# suite root, the environment's homes and TMP pointed at it, and every later test's guard and token read against the first (CI, 2026-12-17)
+if __name__ != 'conftest': raise ImportError("import the suite's helpers as `from conftest import ...`, never as tests.conftest")
+
 # The console ``pytest`` entrypoint does not prepend cwd like ``python -m pytest``.
 # An editable install may point at the owner's other checkout: always test THIS
 # worktree, and fail rather than mix already-imported application modules.

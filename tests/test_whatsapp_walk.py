@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 
 from taskuary import concierge, general, messengers, railwalk, remote_assistant as ra
-from tests.conftest import start_home
+from conftest import start_home
 from tests.test_remote_assistant import JID, armed_store
 
 

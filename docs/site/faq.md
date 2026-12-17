@@ -172,7 +172,7 @@ corrected on the job:
   bear on the work. See [Connections](connections#data-and-report-sources).
 - **Your systems.** Connect what has an API; for what only has a web screen, the agent works it in
   the browser while you watch.
-- **Your jobs.** Agents can save reusable procedures and improve agent-maintained skills.
+- **Your jobs.** Taskuary can learn browser navigation when a task finishes and update agent-maintained routes.
   You can undo changes from the task. Skills you write, import or edit require your approval for changes.
   See [Brains and skills](tasks-and-agents#brains-and-skills).
 - **Your judgment.** Each verdict you correct becomes a lesson for the next message like it. See

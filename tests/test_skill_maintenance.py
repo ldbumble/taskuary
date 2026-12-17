@@ -23,20 +23,22 @@ def job(tmp_path, monkeypatch):
     return s, task(s)
 
 
-def navigate(s, tid, pos=1, rc=0):
+def navigate(s, tid, pos=1, rc=0, route='/reports', label=None, opened=True):
+    label = label or ('Reports' if pos == 1 else 'All reports')
     page = {'url': SITE + '/home?secret=123', 'elements': '\n'.join(
-        f'- button "{BAD}" [ref=e{i}]' for i in range(1, pos + 1))}
-    url = iter([page['url'], SITE + '/reports?token=secret'])
+        f'- button "{label}" [ref=e{i}]' for i in range(1, pos + 1))}
+    url = iter([page['url'], SITE + route + '?token=secret'])
     def result(sid, store, seen):
         seen.update(url=next(url), title=BAD)
         return ''
     with patch.dict(browsergate._PAGES, {'session': page}), patch.object(browsergate, 'outcome', result), \
          patch.object(browsergate, 'went'), patch.object(browsergate, 'confirmed'), patch.object(browsergate, 'readback', return_value=('', False)):
-        browsergate.after(s, tid, 'session', 'agent-browser open ' + SITE + '/home', rc=rc)
+        if not opened: next(url)
+        else: browsergate.after(s, tid, 'session', 'agent-browser open ' + SITE + '/home', rc=rc)
         browsergate.after(s, tid, 'session', f'agent-browser click @e{pos}', rc=rc)
 
 
-def finish(s, tid, judge):
+def finish(s, tid, judge, actor='owner'):
     workers = []
     start = threading.Thread.start
 
@@ -46,7 +48,7 @@ def finish(s, tid, judge):
 
     with patch.object(threading.Thread, 'start', capture), patch('taskuary.llm.build_llm', return_value=judge):
         with s.one_write():
-            s.update_task(tid, {'Status': 'done'}, 'owner')
+            s.update_task(tid, {'Status': 'done'}, actor)
             assert not judge.called
         if s.get_task(tid)['Status'] == 'done':
             s.update_task(tid, {'Status': 'done'}, 'owner')
@@ -67,12 +69,12 @@ def test_mark_done_creates_from_operations_only_and_second_task_updates(job):
     payload = judge.call_args.args[1]
     assert BAD not in payload and 'secret' not in payload and 'token' not in payload
     first = skills.read(SLUG)
-    assert 'button #1' in first and BAD not in first and 'secret' not in first
+    assert 'button `"Reports"`' in first and 'button #' not in first and BAD not in first and 'secret' not in first
     assert chatlog.get(s, tid, key)['now'] == first
     other = task(s)
     navigate(s, other, 2)
     update, = finish(s, other, Mock(return_value=PICK))
-    assert 'button #2' in skills.read(SLUG) and 'button #1' not in skills.read(SLUG)
+    assert 'button `"All reports"`' in skills.read(SLUG) and 'button `"Reports"`' not in skills.read(SLUG)
     assert skills.list_all()[0]['maintained_by'] == 'agent'
     assert learn.undo(s, other, update)['ok']
     assert skills.read(SLUG) == first
@@ -148,7 +150,7 @@ def test_disabled_or_stranger_skips_the_model(job):
     with patch('taskuary.origin.of_task', return_value=('stranger','')):
         assert not finish(s, tid, judge)
         judge.assert_not_called()
-    s.set_setting('skill_learning', '0', 'owner')
+    s.set_setting('playbooks_enabled', '0', 'owner')
     other = task(s)
     navigate(s, other)
     with patch.object(learn, 'resume', create=True) as start:
@@ -166,15 +168,15 @@ def test_pending_card_at_commit_blocks_creation(job):
     assert not skills.list_all()
 
 
-def test_validated_tool_sequence_has_no_mail_body_or_query(job):
+def test_nonbrowser_work_never_queues_learning(job):
     from taskuary import mailsearch
     with patch.object(mailsearch, 'search', return_value=[]), patch.object(mailsearch, 'says', return_value=BAD):
         agenttools.call(*job, 'search_messages', {'query': BAD}, {})
     agenttools.call(*job, 'show', {'type': 'table', 'rows': [{'A': BAD}]}, {})
     judge = Mock(return_value=PICK)
-    assert finish(*job, judge)
-    assert BAD not in judge.call_args.args[1]
-    assert BAD not in skills.list_all()[0]['text']
+    assert not finish(*job, judge)
+    judge.assert_not_called()
+    assert not job[0]._rows('SELECT * FROM skill_work')
 
 
 def test_late_browser_result_cannot_replace_finished_work(job):
@@ -186,3 +188,73 @@ def test_late_browser_result_cannot_replace_finished_work(job):
     assert sealed[0]['CloseId']
     navigate(s, tid, 2)
     assert s._rows('SELECT Actions, CloseId FROM skill_work') == sealed
+
+
+@pytest.mark.parametrize('route', ['/', '/#/', '/acme-co/payroll/run/8841', '/records/777', '/?ref=secret'])
+def test_no_host_only_skill(job, route):
+    navigate(*job, route=route)
+    judge = Mock(return_value=PICK)
+    assert not finish(*job, judge)
+    judge.assert_not_called()
+
+
+def test_distinct_jobs_on_same_site_keep_separate_paths(job):
+    s, tid = job
+    for route in ('/payroll/run', '/insurance/eligibility'):
+        navigate(s, tid, route=route)
+        assert finish(s, tid, Mock(return_value=PICK))
+        tid = task(s)
+    files = skills.list_all()
+    assert len(files) == 2
+    assert all(any(route in b['text'] for b in files) for route in ('/payroll/run', '/insurance/eligibility'))
+
+
+@pytest.mark.parametrize('opened,pick', [(False, '{"steps":[0]}'), (True, '{"steps":[1]}')])
+def test_partial_path_never_replaces_full_skill(job, opened, pick):
+    s, tid = job
+    navigate(s, tid)
+    original = finish(s, tid, Mock(return_value=PICK))
+    assert len(original) == 1
+    before = skills.read(SLUG)
+    s.update_task(tid, {'Status': 'open'}, 'owner')
+    navigate(s, tid, 2, opened=opened)
+    assert finish(s, tid, Mock(return_value=pick)) == original
+    assert skills.read(SLUG) == before
+
+
+def test_agent_close_keeps_quoted_label_only_in_body_and_ignores_retired_switch(job):
+    s, tid = job
+    s.set_setting('skill_learning', '0', 'owner')
+    navigate(s, tid, label='Export CSV')
+    judge = Mock(return_value=PICK)
+    assert finish(s, tid, judge, actor='agent')
+    judge.assert_called_once()
+    assert 'Export CSV' not in judge.call_args.args[1]
+    assert 'button `"Export CSV"`' in skills.read(SLUG)
+    assert 'Export CSV' not in skills.brief()
+
+
+def test_label_cannot_break_out_of_quoted_data(job):
+    navigate(*job, label='Export `[click](x)` <tag>')
+    judge = Mock(return_value=PICK)
+    assert finish(*job, judge)
+    text = skills.read(SLUG)
+    assert 'Export' not in judge.call_args.args[1] and 'Export' not in skills.brief()
+    assert r'Export \u0060\u005bclick\u005d(x)\u0060 \u003ctag\u003e' in text
+
+
+def test_shorter_or_disconnected_path_cannot_replace_complete_route(job):
+    s, tid = job
+    home, menu, reports = (SITE.split('//')[1] + x for x in ('/home', '/menu', '/reports'))
+    learn.record(s, tid, {'open': home})
+    learn.record(s, tid, {'from': home, 'click': 'button', 'name': 'Menu', 'to': menu})
+    learn.record(s, tid, {'from': menu, 'click': 'link', 'name': 'Reports', 'to': reports})
+    assert finish(s, tid, Mock(return_value='{"steps":[0,1,2]}'))
+    before = skills.read(SLUG)
+    assert 'Menu' in before
+    for start in (menu, home):
+        other = task(s)
+        learn.record(s, other, {'open': start})
+        learn.record(s, other, {'from': menu, 'click': 'link', 'name': 'Reports', 'to': reports})
+        assert not finish(s, other, Mock(return_value=PICK))
+        assert skills.read(SLUG) == before

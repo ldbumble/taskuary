@@ -355,9 +355,9 @@ Two levels, and the difference is worth holding onto:
 - A **skill** is a job — what it is, when to use it, and how it is done here, in your words.
   It is a `SKILL.md` in a folder of its own, the format Claude Code and other agents use.
 
-When a job reveals a reusable procedure, Taskuary can save a new skill or improve one it maintains.
+When you or an agent finishes a browser task, Taskuary can save a navigation path or improve one it maintains.
 Editing the skill yourself protects it from further automatic changes. The task shows what changed and offers Undo.
-See [Skills](reports#skills) for the setting and review controls.
+See [Skills](reports#skills) for the review controls.
 
 Each connector card lists the skills that name it, and the words themselves are edited on
 **Reports → Skills**, where each has an on/off switch.

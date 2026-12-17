@@ -105,13 +105,6 @@
       "desc": "Match new mail to skills and make them available to agents.",
       "help": "Switch this off to stop matching, use and automatic skill learning. Your saved skills stay in Skills."
     },
-    "skill_learning": {
-      "group": "Agents",
-      "label": "Learn reusable skills",
-      "type": "switch",
-      "desc": "When a task is marked done, learn from successful actions and improve agent-maintained skills.",
-      "help": "Uses one background AI pass per eligible completed task. Human edits stop automatic changes to that skill. See changes and undo them in the task. Switching this off still allows explicit skill requests."
-    },
     "email_signature": {
       "group": "Replies",
       "label": "Email signature",

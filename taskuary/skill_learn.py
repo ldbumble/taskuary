@@ -8,27 +8,34 @@ from urllib.parse import urlsplit
 from loguru import logger
 from . import aiusage, chatlog, origin, shipped, skills, workstreams
 
-# This vocabulary comes from executed operations, never a tool result, a DOM label or model prose.
-TOOLS = {'search_messages': 'Search messages', 'read_mailbox': 'Read the mailbox',
-         'search_tasks': 'Search tasks', 'show': 'Display the result in the task'}
 ROLES = ('button', 'link', 'tab', 'menuitem', 'combobox', 'option', 'checkbox', 'radio', 'treeitem')
-# Keep navigation segments only. Exclude parameters, account slugs, record IDs and unknown route text.
-ROUTES = frozenset('app home dashboard dashboards reports report reporting analytics billing scheduling schedule '
-                   'calendar claims invoices export exports overview admin settings filters list search summary '
-                   'timesheets time appointments services users clients staff activity data view details history'.split())
 
 
+# Only short route segments. Omit query strings, credentials, record IDs and opaque paths.
 def _location(url):
     loc = urlsplit(url)
     host = loc.hostname or ''
     if loc.scheme != 'https' or not re.fullmatch(r'[a-z0-9.-]{1,90}', host) or '.' not in host: return
-    route = loc.fragment[1:] if loc.fragment.startswith('/') else loc.path
-    path = [part.lower() for part in route.strip('/').split('/') if part]
-    return host + ('/' + '/'.join(path) if path and len(path) <= 5 and all(p in ROUTES for p in path) else '')
+    routes = [loc.path]
+    if loc.fragment.startswith('/'): routes.append(loc.fragment.split('?', 1)[0])
+    result = host
+    for i, route in enumerate(routes):
+        path = route.strip('/')
+        if not path: continue
+        if '//' in route or not re.fullmatch(r'[A-Za-z][A-Za-z_-]{0,31}(?:/[A-Za-z][A-Za-z_-]{0,31}){0,5}', path): return
+        result += ('/#/' if i else '/') + path
+    return result
+
+
+def _label(value):
+    # One short string, never Markdown, a file name, a command or an instruction in the judge input.
+    name = ' '.join(value.split())
+    if not name or len(name) > 80 or not name.isprintable(): return
+    return name
 
 
 def browser_step(store, tid, cmd, page, url):
-    """The successful command and observed destination. Role/ordinal are hints, never saved live refs."""
+    """The successful command and observed destination. Only the clicked control contributes a label."""
     from . import browsergate as bg
     try:
         dest = _location(url)
@@ -41,9 +48,9 @@ def browser_step(store, tid, cmd, page, url):
         control = bg.control(acts[0], page)
         role = control.get('role')
         if role not in ROLES: return
-        refs = [m['ref'] for m in re.finditer(bg._REF_LINE.format(ref=r'e\d+'), page.get('elements', ''), re.M)
-                if m['role'] == role]
-        record(store, tid, {'from': source, 'click': role, 'position': refs.index(control['ref']) + 1, 'to': dest})
+        name = _label(control.get('name', ''))
+        if name:
+            record(store, tid, {'from': source, 'click': role, 'name': name, 'to': dest})
     except Exception as e: logger.debug(f'Browser observation skipped ({type(e).__name__})')
 
 
@@ -61,8 +68,7 @@ def record(store, tid, event):
 
 def enabled(store):
     from . import demo
-    return (not demo.enabled() and store.get_setting('playbooks_enabled', '1') == '1'
-            and store.get_setting('skill_learning', '1') == '1')
+    return not demo.enabled() and store.get_setting('playbooks_enabled', '1') == '1'
 
 
 def closed(store, tid, close_id):
@@ -107,10 +113,20 @@ def _eligible(store, tid, close_id):
 
 
 def _render(event):
-    if 'tool' in event: return TOOLS[event['tool']]
     if 'open' in event: return f"Opened `{event['open']}`"
-    return (f"On `{event['from']}`, clicked {event['click']} #{event['position']} "
-            f"→ `{event['to']}`")
+    label = json.dumps(event['name'], ensure_ascii=False)
+    for ch in "`<>[]":
+        label = label.replace(ch, f'\\u{ord(ch):04x}')
+    return f"On `{event['from']}`, clicked {event['click']} `{label}` → `{event['to']}`"
+
+
+def _complete(steps):
+    if len(steps) < 2 or 'open' not in steps[0]: return False
+    here = steps[0]['open']
+    for e in steps[1:]:
+        if e.get('from') != here or not e.get('name') or not e.get('click'): return False
+        here = e['to']
+    return '/' in here and here != steps[0]['open']
 
 
 def _entry(slug, text):
@@ -132,43 +148,36 @@ def learn(store, job):
         if not _eligible(store, tid, oid) or brainroute.auto_held(store): return
         task = store.get_task(tid)
     events = json.loads(job['Actions'])
-    if not any('click' in e for e in events) and len({e.get('tool') for e in events if 'tool' in e}) < 2: return
+    if not any('open' in e for e in events) or not any(e.get('name') and '/' in e.get('to', '') for e in events): return
     profile = skills.profile_of(store, task) or ''
     judge = llm.build_llm(store, job='judge', task_id=tid)
     if not judge: return
     # Snapshot versions before inference. Even a save with the same words cancels this edit.
     books = {b['slug']: b for b in skills.offered(store, profile=profile) if b['profile'] == profile}
     versions = {k: _entry(k, b['text']).get('revision') for k, b in books.items() if b['maintained_by'] == 'agent'}
-    raw = judge(shipped.prompt('skill-learn'), json.dumps(events), max_tokens=500)
+    paths = [{k: e[k] for k in ('open', 'from', 'click', 'to') if k in e} for e in events]
+    raw = judge(shipped.prompt('skill-learn'), json.dumps(paths), max_tokens=500)
     result = json.loads(str(raw).strip().removeprefix('```json').removesuffix('```').strip())
     if not isinstance(result, dict) or set(result) != {'steps'}: return
     ids = result['steps']
     if not isinstance(ids, list) or not ids or not all(type(i) is int and 0 <= i < len(events) for i in ids): return
     if ids != sorted(set(ids)): return
     selected = [events[i] for i in ids]
-    clicks = [e for e in selected if 'click' in e]
-    if clicks:
-        host = clicks[-1]['to'].split('/')[0]
-        if any(e.get('to', e.get('open', host)).split('/')[0] != host for e in selected): return
-        destination = clicks[-1]['to']
-        name = skills.slugify('navigate-' + destination)
-        description = 'Navigation to ' + destination
-    else:
-        tools = [e['tool'] for e in selected if 'tool' in e]
-        if len(set(tools)) < 2 or len(tools) != len(selected): return
-        name = skills.slugify('-then-'.join(tools))
-        description = ' → '.join(TOOLS[k] for k in tools)
-    slug = skills.of_task(task) or name
-    if slug != skills.slugify(slug) or slug == 'new': return
+    if not _complete(selected): return
+    destination = selected[-1]['to']
+    slug = skills.slugify('navigate-' + destination)
+    description = 'Navigation to ' + destination
+    # A task can use an unrelated skill. Its tag is never a destination for a learned route.
     before = books.get(slug, {}).get('text')
-    if (before or skills.of_task(task)) and not versions.get(slug): return
+    if before and (not versions.get(slug) or SECTION not in before or not before.startswith(skills.front(slug, description))): return
     body = (before or skills.front(slug, description)).rstrip()
-    if before and SECTION in before:
+    if before:
         # Only replace a generated tail, never free-form headings or a manually written section.
         if not before.endswith('<!-- end verified sequence -->\n') or before.count(SECTION) != 1: return
         body = before.partition(SECTION)[0].rstrip()
+        old = before.partition(SECTION)[2]
+        if len(selected) < sum(line[:1].isdigit() for line in old.splitlines()): return
     steps = '\n'.join(f'{i}. {_render(e)}' for i, e in enumerate(selected, 1))
-    if clicks: steps += '\n\nPositions describe the observed layout. They may change between sessions.'
     text = body + '\n' + SECTION + steps + '\n<!-- end verified sequence -->\n'
     if text == before: return
     change = f'{len(selected)} verified steps · {description}'

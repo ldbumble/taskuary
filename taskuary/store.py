@@ -1388,7 +1388,7 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     # close an issue, run a tool); each lands on the task for approval
                     'proposals_enabled': '1',
                     # triage matches mail to the skills, and a recurring job is proposed as one (skills.menu / draft)
-                    'playbooks_enabled': '1', 'skill_learning': '1',
+                    'playbooks_enabled': '1',
                     # Share -> Shared link: a read-only page for one result on this network (sharing.py). Off: no link exists
                     'share_links_lan': '0',
                     # ...served on a port of its own (sharing.share_app), never Taskuary's: blank = sharing.SHARE_PORT

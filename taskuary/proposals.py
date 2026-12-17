@@ -515,7 +515,6 @@ SETTING_ALLOW = {
     'funnel_max': 'how much the pipe holds at once',
     'calendar_enabled': 'read your calendar',
     'playbooks_enabled': 'let agents follow skills, and the work keep them',
-    'skill_learning': 'learn reusable skills when a task is marked done',
     'agent_issues_enabled': 'treat GitHub issues as the tracker (off = GitHub items are rows on the work rail, not tasks)',
     'email_signature': 'the signature under every email you send',        # ...an agent's word on how he signs (server.agent_remember)
 }

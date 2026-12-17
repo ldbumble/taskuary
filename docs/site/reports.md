@@ -338,13 +338,12 @@ wording untouched; the old folder (`~/.taskuary/playbooks`) is still there as a 
 - **New skill** builds one with AI from a past email or your own words - the draft appears in
   the conversation with its **Approve** - or opens the editor to write it by hand.
 - **Agent maintained** marks procedures that Taskuary can improve automatically. The row shows the latest change and time.
-  When a task is marked done, a single background AI pass can select successful steps to save or update.
-  It sees recorded actions, such as visited routes and control positions. Email, page text, field values and the agent's reply stay out.
-  Positions are hints because a site can change its layout. Ordinary turns do not trigger learning.
+  When you or an agent finishes a task with browser work, one background AI pass can select a repeatable navigation path.
+  The saved skill records page routes and the quoted names of clicked controls. The AI choosing the path sees routes and roles only.
+  Ordinary turns and tasks without browser clicks skip this pass.
   In the task, **See the change** compares versions and **Undo** restores the earlier one or removes a new skill.
 - A skill you write, import or edit stays protected. An agent's proposed edit appears on a review card.
   Existing skills without a maintenance record also require your approval.
-- In **Settings → Agents**, turn off **Learn reusable skills** to skip the extra AI call. You can still ask an agent to save a skill.
 - **Export** on a skill's row saves its folder as one zip - the file to send someone. It drops into
   Claude Code's or another agent's skills folder as it is.
 - **Import** takes a zip, a folder or a single `SKILL.md`. You see the whole text first, and one

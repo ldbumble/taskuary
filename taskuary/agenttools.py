@@ -745,11 +745,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...and a name that is no tool is answered so at once (no_tool), never behind a card
         with in_line(store, tid, None if takes_back or n not in TOOLS else turn(store, tid), me, files=kind != 'read', kept=takes_back or kind == 'propose' or n == 'tick' or n not in TOOLS) as no:
             if no: return no.card if kind == 'propose' or carded(n, a) else no              # ...a card call answers one object, as when it raises one
-            result = _in_line(store, tid, n, a, doors, skip, holder(store, tid, n))
-            if n in ('search_messages', 'search_tasks', 'read_mailbox', 'show') and result and NOT_DONE not in str(result):
-                from . import skill_learn
-                skill_learn.record(store, tid, {'tool': n})
-            return result
+            return _in_line(store, tid, n, a, doors, skip, holder(store, tid, n))
 def _in_line(store, tid, n, a, doors, skip, holds) -> str:
     "call's own work, its place in its task's line taken (in_line): `holds`, its turn at work - it waits at a card it raises."
     was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None

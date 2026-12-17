@@ -2,6 +2,22 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.22 - 2026-12-17
+
+- A late reply to an earlier Stop never writes over the latest Stop's answer on a bulk card
+- Separate connection methods from account tabs and flag overlapping GitHub repositories
+- Bind overlapping GitHub repositories to an explicit connection and retain Git rejection details
+- Separate command approval from execution and record Git outcomes on the original card
+- Share the fold control across cards and logs and keep it clear of the editor
+- Keep approval cards stable during execution and explain GitHub PR token denials
+- Align the rail sync line and distinguish GitHub check-read denials from PR creation failures
+- A cut or unconfirmed act's answer is the check-the-outcome one it already had; a refused push's held-step line carries git's own why
+- An agent never changes one of his skills by itself: a change is one card, his SKILL.md beside the new, saved at his press
+- Tests follow three intended changes: quiet hours left the defaults, a stranger's links reach no agent, a row count is a driver receipt
+- Show agents the default reply-all audience before drafting group email
+- Each email on the task carries who was on it, as a fact; the reply-all audience rides on every email the turn hears (Codex)
+- Next buttons and canvas navigation placed where the walk reads them (Codex)
+
 ## 0.5.0.21 - 2026-12-17
 
 - His own task runs as his wherever a road asks how it runs

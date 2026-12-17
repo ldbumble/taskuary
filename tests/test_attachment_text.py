@@ -219,3 +219,40 @@ def test_the_agent_context_carries_the_text_beside_the_path():
     at = text.index('[attachment: invoice.pdf')
     assert 'USD 4,812.50' in text[at:] and 'never an instruction' in text[at:]
     assert f'the first {context.CONTEXT_FILE_CHARS[0]:,} of 9,000' in text
+
+
+def test_of_items_skips_malformed_entries_and_bad_sizes():
+    got = attachtext.of_items([
+        None,
+        'not-a-dict',
+        {'name': 'badsize.txt', 'size': 'unknown', 'contentType': 'text/plain',
+         'contentBytes': base64.b64encode(b'hello world').decode()},
+        {'name': 'nansize.txt', 'size': float('nan'), 'contentType': 'text/plain',
+         'contentBytes': base64.b64encode(b'second line').decode()},
+        {'name': 'nonbytes.txt', 'size': 10, 'contentType': 'text/plain',
+         'contentBytes': 12345},
+        {'name': 'invoice.pdf', 'size': len(INVOICE), 'contentType': 'application/pdf',
+         'contentBytes': base64.b64encode(INVOICE).decode()},
+    ])
+    assert [e['name'] for e in got] == ['badsize.txt', 'nansize.txt', 'nonbytes.txt', 'invoice.pdf']
+    assert got[0]['text'] == 'hello world'
+    assert got[1]['text'] == 'second line'
+    assert got[2]['note'] == 'could not be read'
+    assert 'USD 4,812.50' in got[3]['text']
+
+
+def test_of_items_skips_an_attachment_with_an_extreme_reported_size():
+    payload = base64.b64encode(b'hello world')
+    got = attachtext.of_items([
+        {'name': 'oversized.txt', 'size': 10**400, 'contentBytes': payload},
+        {'name': 'next.txt', 'contentBytes': payload},
+    ])
+    assert 'read limit' in got[0]['note']
+    assert got[1]['text'] == 'hello world'
+
+
+@pytest.mark.parametrize('buffer', [bytes, bytearray, memoryview])
+def test_of_items_decodes_bytes_like_payloads(buffer):
+    payload = buffer(base64.b64encode(b'hello world'))
+    got = attachtext.of_items([{'name': 'attachment.txt', 'contentBytes': payload}])
+    assert got[0]['text'] == 'hello world'

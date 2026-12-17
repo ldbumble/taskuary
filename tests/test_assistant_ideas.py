@@ -29,10 +29,12 @@ class HealthTests(unittest.TestCase):
         s.add_report_run(A.AR['sid'], {'at': '2026-09-18 08:00:00', 'title': 'Monthly AR Report', 'failed': True, 'error': 'login timed out'})
         wf = s.save_source({'Channel': 'report', 'Address': 'wf2', 'Active': 1, 'ConfigJson': json.dumps({'title': 'Nightly sync', 'type': 'agent', 'access': 'write', 'cron': '0 1 * * *'})}, 't')
         cid = s.save_connector({'Type': 'teams', 'Name': 'Teams live', 'Active': 1, 'ConfigJson': '{}', 'Secret': 'x'}, 't')
-        s._exec('UPDATE connector SET LastError=?, LastErrorAt=? WHERE ConnectorId=?', ('token expired', '2026-09-18 06:00:00', cid))
+        # ...failing an hour: past a retry's grace, inside the bell's day (problems.BELL_SECONDS)
+        from datetime import timedelta
+        failed_at = (datetime.now() - timedelta(hours=1)).isoformat(sep=' ', timespec='seconds')
+        s._exec('UPDATE connector SET LastError=?, LastErrorAt=? WHERE ConnectorId=?', ('token expired', failed_at, cid))
         # a workflow is not "never run" the minute it is saved: it waits a day from when the Advisor first saw it
         self.assertNotIn(f'health:workflow:{wf}', {i['key'] for i in assistant.health_ideas(s)})
-        from datetime import timedelta
         ideas = {i['key']: i for i in assistant.health_ideas(s, datetime.now() + timedelta(days=1, minutes=1))}
         self.assertIn('failed its last three runs', ideas[f"health:report:{A.AR['sid']}"]['text'])
         self.assertEqual(ideas[f"health:report:{A.AR['sid']}"]['action']['tab'], 'Reports')

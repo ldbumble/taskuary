@@ -5697,7 +5697,9 @@ def _stamp_pressed(store, dock_tid: int, op: dict, label: str) -> bool:
     past task - like button marked done not free text"): the newest dock line carrying the item gets the button's own label as `pressed`,
     which the page draws as a badge in that card's corner."""
     tid, keys = _item_of(store, op)
-    if not tid and not keys and not op.get('id'): return False
+    # ...an act about no item - a report set up from words, a connection - keeps its line (receipt_turn): its badge would hide where
+    # it went and that it waits on an authorization
+    if not tid and not keys: return False
     c, card = _item_line(store, dock_tid, keys, tid, op.get('id'))
     if not c: return False
     # the button's own word: "Remind me: Thu 5 Nov" is the receipt's - the badge is the button the page drew, "Remind me"

@@ -22,6 +22,7 @@ KINDS = {'stat': ((), 1), 'progress': (('target',), 1), 'line': (('x',), 2), 'ar
          'stacked': (('x', 'series'), 2), 'pie': (('x',), 2), 'table': ((), 4), 'list': (('label',), 2),
          # ...and two that hold several: a strip of numbers (`items`, each a stat), and one chart over the days whose measure and split are
          # switched on top (`metrics`, each a source's per-day count or sum and the columns that may split it) - one card, not five alike
+         'heatmap': (('x',), 4), 'compare': (('x',), 2), 'timeline': (('label',), 2),
          'kpis': (('items',), 4), 'trend': (('metrics',), 4)}
 HOLDS = {'kpis': 'items', 'trend': 'metrics'}
 
@@ -181,7 +182,7 @@ GLANCE = {'type': 'dashboard', 'title': 'Taskuary at a glance', 'daily_at': '07:
           'filters': {'range': 7, 'segment': 'channel'},
           'components': [
               # the answer first: what came in, what became work, what got done, what waits on him, and what the AI cost
-              {'kind': 'kpis', 'title': 'This week', 'said': 'What came in, what became work, what got done, what waits on me and what the AI cost',
+              {'kind': 'kpis', 'title': 'Work overview', 'said': 'What came in, what became work, what got done, what waits on me and what the AI cost',
                'w': 4, 'items': [
                    {'title': 'Came in', 'source': 'mail', 'agg': 'count'},
                    {'title': 'Became work', 'source': 'tasks', 'agg': 'count', 'good': 'up'},
@@ -202,10 +203,16 @@ GLANCE = {'type': 'dashboard', 'title': 'Taskuary at a glance', 'daily_at': '07:
                     'order': _WHO},
                    {'label': 'AI tokens', 'source': 'ai', 'agg': 'sum', 'y': 'tokens', 'splits': [['who', 'who'], ['model', 'model']], 'order': _WHO}]},
               # ...how what came in became done - the bridge from the volume to the outcome - beside what is waiting on him
-              {'kind': 'bar', 'title': 'From mail to done', 'said': 'How far what came in got, stage by stage, each as a share of what came in',
-               'source': 'flow', 'x': 'stage', 'order': list(STAGES), 'share': True, 'w': 2},
               {'kind': 'list', 'title': 'Waiting on you', 'said': 'The open tasks that have waited longest on me, with how long, at most 6',
                'source': 'tasks', 'label': 'title', 'meta': 'waiting', 'where': _yours, 'range': False, 'sort': 'arrived', 'limit': 6, 'w': 2},
+              {'kind': 'timeline', 'title': 'Recently completed', 'said': 'Work marked done by day, newest first',
+               'source': 'closed', 'label': 'title', 'meta': 'ref', 'where': {'status': 'done'}, 'limit': 6, 'w': 2},
+              {'kind': 'heatmap', 'title': 'Inbox activity', 'said': 'When messages arrived, by channel and day',
+               'source': 'mail', 'x': 'channel', 'agg': 'count', 'w': 4},
+              {'kind': 'bar', 'title': 'From mail to done', 'said': 'How far what came in got, stage by stage, each as a share of what came in',
+               'source': 'flow', 'x': 'stage', 'order': list(STAGES), 'share': True, 'w': 2},
+              {'kind': 'compare', 'title': 'Agent outcomes', 'said': 'Compare session outcomes with the previous period',
+               'source': 'agents', 'x': 'outcome', 'agg': 'count', 'limit': 6, 'w': 2},
               # ...and what the AI cost: whom it worked for, and what one piece of work takes
               {'kind': 'pie', 'title': 'AI spend by who', 'said': "Each one's share of the dollars: triage, the Advisor, tasks and the Assistant",
                'source': 'ai', 'x': 'who', 'agg': 'sum', 'y': 'cost', 'unit': '$', 'order': _WHO, 'w': 2},
@@ -232,7 +239,14 @@ def migrate_glance(store) -> int:
     n = 0
     for src in store.list_sources(active_only=False):
         cfg = cfg_of(src)
-        if src.get('Channel') != 'report' or not is_dashboard(cfg) or glance_print(cfg.get('components') or []) not in GLANCE_WAS: continue
+        if src.get('Channel') != 'report' or not is_dashboard(cfg): continue
+        comps = cfg.get('components') or []
+        if glance_print(comps) not in GLANCE_WAS:
+            # The previous layout also allowed per-tile source and sentence edits.
+            # Only upgrade an exact match, including those fields and the data bindings.
+            import hashlib
+            if cfg.get('sources') != GLANCE['sources'] or hashlib.sha256(json.dumps(comps, sort_keys=True).encode()).hexdigest() != (
+                    'caa070a483a2d33805def2f38c283daa1a6c36d8beba7436cd0841129d60f562'): continue
         store.save_source({'SourceId': src['SourceId'], 'ConfigJson': json.dumps({**cfg, 'sources': GLANCE['sources'], 'components': GLANCE['components']})}, 'migrate')
         n += 1
     return n
@@ -262,6 +276,9 @@ def describe(c: dict, spec: dict = None) -> str:
             f'a table of {src}' + (f": {', '.join(map(_col, c['columns']))}" if c.get('columns') else '') if k == 'table' else
             f"a list of {src}, each reading its {_col(c.get('label'))}" + (f" with its {_col(c['meta'])} under it" if c.get('meta') else '') if k == 'list'
             else what)
+    if k == 'compare': head = f"{what} by {_col(c.get('x'))} compared with the previous period"
+    if k == 'heatmap': head = f"{what} by {_col(c.get('x'))} over time"
+    if k == 'timeline': head = f"Recent {_col(c.get('label'))} from {src} by day"
     if (w := c.get('where')) and isinstance(w, dict): head += ' where ' + ' and '.join(f'{_col(a)} is {b}' for a, b in w.items())
     r = c.get('range')
     if r is False: head += ' right now'
@@ -448,6 +465,15 @@ def validate(spec: dict, store=None) -> tuple:
                 return False, f"{top.get('title') or f'component {n}'}: each measure's \"splits\" is a list of [label, column]"
         if top.get('w') is not None and top['w'] not in (1, 2, 3, 4): return False, f"{top.get('title') or f'component {n}'}: \"w\" is 1 to 4 columns"
         for c in parts(top):
+            if c.get('kind') in ('heatmap', 'compare', 'timeline'):
+                date = source_of(spec, c.get('source')).get('date')
+                if not isinstance(date, str) or not date.strip() or c.get('range') is False:
+                    return False, f"{c['kind']} needs a dated source and a date range"
+                field = 'label' if c['kind'] == 'timeline' else 'x'
+                if not isinstance(c.get(field), str) or not c[field].strip():
+                    return False, f"{c['kind']} needs a column name for {field}"
+                if c.get('kind') != 'timeline' and c.get('agg', 'count') not in ('sum', 'count'):
+                    return False, f"{c['kind']} supports count or sum"
             if why := _part_why(c, c.get('title') or top.get('title') or f'component {n}', keys): return False, why
     if not isinstance(spec.get('filters') or {}, dict): return False, 'the filters are name: value pairs, such as range: 30'
     rng = (spec.get('filters') or {}).get('range')
@@ -645,6 +671,10 @@ def _panel(spec, data, c, days) -> list:
     if k == 'progress':
         v, goal = aggregate(rows, agg, y, c.get('per')) or 0, _num(c.get('target')) or 0
         return [f"{t}: {fmt(v)} of {fmt(goal)}" + (f' ({round(100 * min(1, v / goal))}%)' if goal else '')]
+    if k == 'timeline':
+        date = source_of(spec, c['source'])['date']
+        dated = sorted((r for r in rows if r.get(date)), key=lambda r: str(r[date]), reverse=True)
+        return [f'{t}:', *(f"- {r[date]} · {r.get(c['label'])}" for r in dated[:int(c.get('limit') or 6)])] if dated else [f'{t}: nothing']
     if k == 'list':
         if s := c.get('sort'):
             col = s.lstrip('-'); rows = sorted(rows, key=lambda r: (_num(r.get(col)) is None, _num(r.get(col)) or 0, str(r.get(col) or '')), reverse=s.startswith('-'))
@@ -657,7 +687,7 @@ def _panel(spec, data, c, days) -> list:
         for r in rows: by.setdefault(_key_of(r.get(c.get('x'))), []).append(r)
         f = fmt_of(c)
         return [f'{t}:', *(f"{x}: " + ', '.join(f'{s} {f(v)}' for s, v in _groups(rs, c.get('series'), agg, y)) for x, rs in sorted(by.items()))]
-    gs = _groups(rows, c.get('x'), agg, y, int(_num(c.get('limit')) or 8), c.get('order')) if k in ('bar', 'pie') else sorted(_groups(rows, c.get('x'), agg, y))
+    gs = _groups(rows, c.get('x'), agg, y, int(_num(c.get('limit')) or 8), c.get('order')) if k in ('bar', 'pie', 'compare', 'heatmap') else sorted(_groups(rows, c.get('x'), agg, y))
     return [f'{t}:', *(f'{x}: {fmt_of(c)(v)}' for x, v in gs)] if gs else [f'{t}: nothing']
 
 

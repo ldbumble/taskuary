@@ -5,6 +5,7 @@
 // the page drawn.
 import React, { useCallback, useMemo, useState } from "react";
 import "./dashboard.css";
+import { Heatmap, Timeline, Comparison } from "./Insights.jsx";
 import { DASH } from "../words.js";
 import { openAppLink } from "../appLinks.js";
 import { Bars, Drill, Kpis, Line, List, Pie, Progress, Stacked, StatTile, Table, Trend } from "./charts.jsx";
@@ -35,6 +36,10 @@ export default function Dashboard({ spec, data, stale = false, onOpen = openAppL
     // a series' colour follows its entity: by the tile's own `order` where it gives one (triage, Advisor, tasks, Assistant - the same colour
     // on the columns and the pie), else by its share of all the source's rows, dealt before any filter
     const slotsOf = (col) => (c.order?.length ? Object.fromEntries(c.order.map((k, n) => [String(k), n])) : seriesSlots(rowsOf(data, c.source), col));
+    const date = dateOf(spec, c), windowDays = spanOf(c, days);
+    if (c.kind === "heatmap") return <Heatmap key={key} {...props} rows={rows} date={date} days={windowDays} now={now} />;
+    if (c.kind === "compare") return <Comparison key={key} {...props} {...statOf(c)} />;
+    if (c.kind === "timeline") return <Timeline key={key} {...props} rows={rows} date={date} onOpen={open} />;
     if (c.kind === "stat") return <StatTile key={key} {...props} {...statOf(c)} />;
     if (c.kind === "kpis") return <Kpis key={key} {...props} cells={(c.items || []).map((x) => ({ c: x, ...statOf(x) }))} />;
     if (c.kind === "trend") {

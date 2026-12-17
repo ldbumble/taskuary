@@ -78,7 +78,7 @@
 <div class="entry on">
       <a class="page" href="./reports" aria-current="page">Reports and the Advisor</a>
       <button class="chev" type="button" aria-expanded="true" aria-label="Hide Reports and the Advisor's sections"></button>
-      <div class="secs"><a class="sec" href="#a-report-is-a-pipeline" data-sec="a-report-is-a-pipeline">A report is a pipeline</a><a class="sec" href="#sources" data-sec="sources">Sources</a><a class="sec" href="#letting-the-ai-write-the-source-cards" data-sec="letting-the-ai-write-the-source-cards">Letting the AI write the source cards</a><a class="sec" href="#the-ai-pass" data-sec="the-ai-pass">The AI pass</a><a class="sec" href="#where-a-run-goes" data-sec="where-a-run-goes">Where a run goes</a><a class="sec" href="#schedules" data-sec="schedules">Schedules</a><a class="sec" href="#the-advisor" data-sec="the-advisor">The Advisor</a><a class="sec" href="#routines" data-sec="routines">Routines</a><a class="sec" href="#skills" data-sec="skills">Skills</a><a class="sec" href="#stateful-routines" data-sec="stateful-routines">Stateful routines</a><a class="sec" href="#sage-intacct-specifically" data-sec="sage-intacct-specifically">Sage Intacct, specifically</a><a class="sec" href="#api" data-sec="api">API</a></div>
+      <div class="secs"><a class="sec" href="#a-report-is-a-pipeline" data-sec="a-report-is-a-pipeline">A report is a pipeline</a><a class="sec" href="#sources" data-sec="sources">Sources</a><a class="sec" href="#letting-the-ai-write-the-source-cards" data-sec="letting-the-ai-write-the-source-cards">Letting the AI write the source cards</a><a class="sec" href="#the-ai-pass" data-sec="the-ai-pass">The AI pass</a><a class="sec" href="#explore-taskuary-at-a-glance" data-sec="explore-taskuary-at-a-glance">Explore Taskuary at a glance</a><a class="sec" href="#where-a-run-goes" data-sec="where-a-run-goes">Where a run goes</a><a class="sec" href="#schedules" data-sec="schedules">Schedules</a><a class="sec" href="#the-advisor" data-sec="the-advisor">The Advisor</a><a class="sec" href="#routines" data-sec="routines">Routines</a><a class="sec" href="#skills" data-sec="skills">Skills</a><a class="sec" href="#stateful-routines" data-sec="stateful-routines">Stateful routines</a><a class="sec" href="#sage-intacct-specifically" data-sec="sage-intacct-specifically">Sage Intacct, specifically</a><a class="sec" href="#api" data-sec="api">API</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./advisor">The Advisor</a>
@@ -233,6 +233,14 @@ vanishing.</li>
 <li>When one column is a measure worth plotting, the model that just read every row says so and the
 run hands back a bar chart beside the text.</li>
 </ul>
+<h2 id="explore-taskuary-at-a-glance">Explore Taskuary at a glance<a class="anchor" href="#explore-taskuary-at-a-glance" aria-label="Link to this section">#</a></h2>
+<p>Open <strong>Taskuary at a glance</strong> under Reports. Its cards use saved records from this installation. Choose a date range or drag the slider. The channel filter applies to sources with a channel column. <strong>Waiting on you</strong> reflects open work at the time of the run, regardless of the date range.</p>
+<ul>
+<li><strong>Inbox activity</strong> shows when each channel was busiest. Choose a cell or the peak to inspect its messages. Longer ranges group several days per column.</li>
+<li><strong>Agent outcomes</strong> compares the chosen period with the preceding period of equal length. Select a bar to inspect its sessions. With all dates selected, or without earlier records, only current totals appear.</li>
+<li><strong>Recently completed</strong> groups finished tasks by day. Collapse a date or select a task to open it.</li>
+</ul>
+<p>When creating a dashboard, try asking for “a heatmap of messages by channel, a comparison of agent outcomes with the previous week, and a timeline of completed tasks.” Each view needs a dated source. Use <strong>Table</strong> for exact chart values.</p>
 <h2 id="where-a-run-goes">Where a run goes<a class="anchor" href="#where-a-run-goes" aria-label="Link to this section">#</a></h2>
 <p>Every report has one route card: four lines, and each line is <strong>every run</strong>, <strong>ask the AI</strong> (a
 sentence the judge answers yes or no to), <strong>when a rule trips</strong> (a number or words - no AI), or

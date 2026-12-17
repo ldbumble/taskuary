@@ -10,4 +10,7 @@ COMPONENTS - only these presets, each {"kind", "title", "said", "source": "<a so
 - "trend": ONE chart over the days instead of several alike, "metrics": [{"label", "source", "agg", "y", "where", "unit", "splits": [[label, column], ...]}] - the measure and its split are switched on top of it. w 4.
 - "table": rows. "columns": [...], optional "sort": "<column>" or "-<column>", "limit".
 - "list": items, each one line. "label" = the column a person reads, optional "meta" column, "sort", "limit". A row with a task_id column opens that task when pressed.
-
+- "heatmap": category rows against time buckets, coloured by intensity, with drill-down to the actual records. Use for recurring patterns such as channel traffic. Bind "x" to the category. Prefer w=4.
+- "compare": paired bars by category for the selected period and the previous equal period, with a signed change. Bind "x" to a category such as outcome. Use w=2 or 4.
+- "timeline": most recent dated records grouped by day with expandable details. Bind "label" to the record title and optionally "meta" to a short reference. Use w=2 or 4.
+These three require a source with a date column set. Never set range=false. For heatmap and compare use count, or sum with numeric y. Use only where the question benefits from that view. Avoid duplicating the same numbers.

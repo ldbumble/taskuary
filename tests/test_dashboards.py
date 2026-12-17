@@ -254,8 +254,8 @@ def test_the_template_validates_reads_only_taskuary_data_and_fits_one_screen():
     assert {x['type'] for x in spec['sources']} == {'taskuary_data'}
     assert len(spec['components']) <= dashboards.MAX_COMPONENTS
     # ONE STORY (the owner, 2026-11-25): the week's numbers first, then every day in one chart, the flow beside what waits, then the cost
-    assert [c['kind'] for c in spec['components']] == ['kpis', 'trend', 'bar', 'list', 'pie', 'kpis']
-    assert len({c['title'] for c in spec['components']}) == 6 and not any(c.get('title') == 'Who writes most' for c in spec['components'])
+    assert [c['kind'] for c in spec['components']] == ['kpis', 'trend', 'list', 'timeline', 'heatmap', 'bar', 'compare', 'pie', 'kpis']
+    assert len({c['title'] for c in spec['components']}) == 9 and not any(c.get('title') == 'Who writes most' for c in spec['components'])
 
 
 def test_the_template_runs_deterministically_over_the_apps_own_rows():
@@ -694,3 +694,32 @@ def test_a_run_whose_numbers_fell_to_nothing_retires_the_row_that_still_said_the
     assert out['message_id'] is None and 'nothing to show yet' in out['subject']
     st = s._one('SELECT Status FROM funnel_state WHERE Key=?', (f'report:{first}',))
     assert st and st['Status'] == 'done'
+
+
+@pytest.mark.parametrize('kind,field,column', [('heatmap', 'x', 'kind'), ('compare', 'x', 'kind'), ('timeline', 'label', 'title')])
+def test_dated_presets_bind_only_to_known_columns(kind, field, column):
+    tile = {'kind': kind, 'source': 'tasks', field: column}
+    seen = {'tasks': {'columns': ['kind', 'title', 'arrived']}}
+    assert dashboards.check_tile(SPEC, tile, seen) == (tile, '')
+    assert not dashboards.check_tile(SPEC, {**tile, field: 'missing'}, seen)[0]
+    assert not dashboards.check_tile(SPEC, {**tile, 'range': False}, seen)[0]
+    assert not dashboards.check_tile({**SPEC, 'sources': [{'key': 'tasks'}]}, tile)[0]
+    assert kind in compose.DASHBOARD_COMPONENTS
+
+
+def test_glance_upgrades_the_exact_previous_layout_only():
+    old = [c.copy() for c in dashboards.GLANCE['components'] if c['kind'] not in ('compare', 'timeline', 'heatmap')]
+    old[0]['title'] = 'This week'
+    old[2], old[3] = old[3], old[2]
+    s = MemoryStore()
+    row = next(r for r in s.list_sources(active_only=False) if r['Address'] == dashboards.GLANCE['title'])
+    def save(components):
+        cfg = {**dashboards.GLANCE, 'components': components, 'daily_at': '09:25'}
+        s.save_source({'SourceId': row['SourceId'], 'ConfigJson': json.dumps(cfg)}, 'owner')
+    save([{**old[0], 'said': 'My own overview'}, *old[1:]])
+    assert dashboards.migrate_glance(s) == 0
+    save(old)
+    assert dashboards.migrate_glance(s) == 1
+    assert dashboards.migrate_glance(s) == 0
+    updated = next(r for r in s.list_sources(active_only=False) if r['SourceId'] == row['SourceId'])
+    assert json.loads(updated['ConfigJson'])['daily_at'] == '09:25'

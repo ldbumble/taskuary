@@ -142,6 +142,7 @@ export const delta = (rows, date, days, agg, y, now = new Date(), per) => {
   if (!date || !days) return null;
   const cut = daysAgo(days - 1, now), prevCut = daysAgo(days * 2 - 1, now);
   const cur = rows.filter((r) => dayOf(r[date]) >= cut), prev = rows.filter((r) => { const d = dayOf(r[date]); return d >= prevCut && d < cut; });
+  if (!prev.length) return null;
   const a = aggregate(cur, agg, y, per), b = aggregate(prev, agg, y, per);
   if (a === null || b === null) return null;
   return { now: a, prev: b, change: a - b, pct: b ? (a - b) / Math.abs(b) : null };
@@ -187,7 +188,7 @@ export const segmentValues = (data, column) => {
 export const itemLink = (r) => r?.task_id ? `task=${r.task_id}` : r?.message_id ? `msg=${r.message_id}` : null;
 
 // the grid: four columns at full width, two on a tablet, one on a phone - a stat is a quarter, a chart half, a table the row
-export const spanOf4 = (c) => Math.max(1, Math.min(4, Number(c.w) || (c.kind === "stat" || c.kind === "progress" ? 1 : c.kind === "table" ? 4 : 2)));
+export const spanOf4 = (c) => Math.max(1, Math.min(4, Number(c.w) || (c.kind === "stat" || c.kind === "progress" ? 1 : ["table", "heatmap"].includes(c.kind) ? 4 : 2)));
 
 // WHAT A SHARED DASHBOARD CARRIES (Share.jsx's useShare): its stat tiles as lines, over the spec's own range, and the rows it drew -
 // one source's rows as they are, several sources' each marked with its label so one table still says which read a row came from.

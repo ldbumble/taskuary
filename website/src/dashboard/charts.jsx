@@ -83,7 +83,7 @@ function Spark({ points }) {
 
 // a value and its unit: the unit is set smaller, in the muted ink, so the number stays the thing read
 const Value = ({ v, unit, of }) => (
-  <div className="tq-dash-value">{fmtOf({ unit })(v)}{unit && unit !== "$" && v !== null && v !== undefined && <span className="u">{unit}</span>}{of}</div>
+  <div key={String(v)} className="tq-dash-value">{fmtOf({ unit })(v)}{unit && unit !== "$" && v !== null && v !== undefined && <span className="u">{unit}</span>}{of}</div>
 );
 // the change: its sign, coloured only when a direction is good ("good": "none" is a measure with no better way), and its share
 // ...a pill: its arrow the direction, its colour whether that is good, its figure the share where there is one to take it of
@@ -122,11 +122,11 @@ export function StatTile({ c, onDrill, stale, ...stat }) {
 // ── A STRIP OF NUMBERS (`kpis`): the answer first - each its own stat, side by side in one card, divided by a hairline; a press drills ─
 export function Kpis({ c, cells, onDrill, stale }) {
   return (
-    <Card c={c} w={c.w || 4} stale={stale} className="tq-dash-kpis">
+    <Card c={c} w={c.w || 4} stale={stale} className={c.i === 0 && c.w === 4 ? "tq-dash-kpis di-hero" : "tq-dash-kpis"}>
       <div className="tq-dash-kpirow" style={{ "--n": cells.length }}>
         {cells.map(({ c: x, ...stat }) => (
           <div key={x.title} className="tq-dash-kpi" role="button" tabIndex={0} aria-label={x.title}
-            onClick={() => onDrill({ title: x.title, rows: stat.rows })} onKeyDown={(e) => { if (e.key === "Enter") onDrill({ title: x.title, rows: stat.rows }); }}>
+            onClick={() => onDrill({ title: x.title, rows: stat.rows })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onDrill({ title: x.title, rows: stat.rows }); } }}>
             <div className="tq-dash-kpi-h">{x.title}</div>
             <StatBody c={x} {...stat} strip />
           </div>))}
@@ -380,13 +380,20 @@ export function List({ c, rows, onOpen, stale }) {
 
 // a pressed mark's rows: the table at the top of the grid, closed by its own button or Escape
 export function Drill({ drill, columns, onOpen, onClose }) {
+  const panel = useRef(null);
+  useEffect(() => {
+    const trigger = document.activeElement;
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView?.({ block: "nearest" });
+    return () => { if (trigger?.isConnected && document.activeElement === document.body) trigger.focus(); };
+  }, [drill]);
   useEffect(() => {
     const esc = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
   const cols = readable(columns.length ? columns : Object.keys(drill.rows[0] || {}));
   return (
-    <section className="tq-dash-card w4 tq-dash-drill" aria-label={`${DASH.rows_behind}: ${drill.title}`} data-tq-dash-drill="">
+    <section ref={panel} tabIndex={-1} className="tq-dash-card w4 tq-dash-drill" aria-label={`${DASH.rows_behind}: ${drill.title}`} data-tq-dash-drill="">
       <div className="tq-dash-h"><h3>{DASH.rows_behind} · {drill.title} · {drill.rows.length}</h3>
         <button type="button" className="tq-dash-flip" onClick={onClose}>{DASH.close}</button></div>
       <TableBody c={{ kind: "table", columns: cols }} rows={drill.rows} columns={cols} onOpen={onOpen} />

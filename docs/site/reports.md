@@ -100,6 +100,16 @@ file as they are.
 - When one column is a measure worth plotting, the model that just read every row says so and the
   run hands back a bar chart beside the text.
 
+## Explore Taskuary at a glance
+
+Open **Taskuary at a glance** under Reports. Its cards use saved records from this installation. Choose a date range or drag the slider. The channel filter applies to sources with a channel column. **Waiting on you** reflects open work at the time of the run, regardless of the date range.
+
+- **Inbox activity** shows when each channel was busiest. Choose a cell or the peak to inspect its messages. Longer ranges group several days per column.
+- **Agent outcomes** compares the chosen period with the preceding period of equal length. Select a bar to inspect its sessions. With all dates selected, or without earlier records, only current totals appear.
+- **Recently completed** groups finished tasks by day. Collapse a date or select a task to open it.
+
+When creating a dashboard, try asking for “a heatmap of messages by channel, a comparison of agent outcomes with the previous week, and a timeline of completed tasks.” Each view needs a dated source. Use **Table** for exact chart values.
+
 ## Where a run goes
 
 Every report has one route card: four lines, and each line is **every run**, **ask the AI** (a

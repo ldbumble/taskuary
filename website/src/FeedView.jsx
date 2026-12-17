@@ -95,22 +95,19 @@ function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChan
   const label = filterLabel(cat, pick);
   return (
     <>
-      {/* THE ROW'S ONE CONTROL since the Timeline tab went (the owner, 2026-10-15: "replace it with the filter being a little
-          larger"): full width, and it says on its face what the rail is narrowed to - it was an icon beside Work | Timeline
-          that left that to its tooltip. It fills in when the rail is narrowed. */}
       <Box component="button" type="button" onClick={(e) => { setPanel((st) => filterPanel(st, { type: "press", target: e.currentTarget, page })); setSrcQ(""); }}
-        data-tq-filter="true" aria-expanded={!!el} aria-label={`Filter the rail - ${label}`}
-        sx={{ flex: 1, minWidth: 0, height: 30, display: "flex", alignItems: "center", gap: 0.75, px: 1.25,
-          borderRadius: "8px", border: `1px solid ${narrowed ? "var(--tq-border, #b9c3cb)" : BORDER}`, bgcolor: narrowed ? "var(--tq-inset, #e4e9ee)" : PANEL,
-          cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600, color: narrowed ? INK : DIM, textAlign: "left",
-          "&:hover": { borderColor: "var(--tq-border, #b9c3cb)", bgcolor: narrowed ? "var(--tq-inset, #e4e9ee)" : PANEL } }}>
-        <FilterAltIcon sx={{ fontSize: 15, color: narrowed ? ACCENT : DIM, flexShrink: 0 }} />
-        <Box component="span" sx={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</Box>
-        <ChevronRightIcon sx={{ fontSize: 14, color: FAINT, transform: "rotate(90deg)", flexShrink: 0 }} />
+        data-tq-filter="true" aria-expanded={!!el} aria-label={`Filter the rail - ${label}`} title={narrowed ? label : "Filter by kind or source"}
+        sx={{ flex: "0 0 auto", width: narrowed ? "auto" : 32, maxWidth: "60%", height: 28, display: "flex", alignItems: "center",
+          justifyContent: "center", gap: 0.5, px: narrowed ? 1 : 0, borderRadius: "7px",
+          border: `1px solid ${narrowed ? BORDER : "transparent"}`, bgcolor: narrowed ? PANEL2 : "transparent",
+          cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600, color: narrowed ? INK : DIM,
+          "&:hover": { borderColor: BORDER, bgcolor: PANEL2 } }}>
+        <FilterAltIcon sx={{ fontSize: 16, flexShrink: 0 }} />
+        {narrowed && <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</Box>}
       </Box>
       <Popover open={!!el} anchorEl={el} onClose={close}
-        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-        transformOrigin={{ vertical: "top", horizontal: "left" }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
         slotProps={{ paper: { sx: { width: 320, maxHeight: 560, p: 1.25 } } }}>
         <Typography sx={{ fontSize: 9.5, fontWeight: 600, letterSpacing: ".1em", textTransform: "uppercase", color: FAINT, mb: 0.75 }}>Kind</Typography>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6, mb: 1.25 }}>
@@ -541,20 +538,29 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
         {/* the header. Frozen by construction now rather than by position:sticky - it is a
             flex sibling of the scroller, so nothing can slide over it and nothing has to be
             measured to keep it out of the way. */}
-        <Box data-tq-sidenav="" sx={{ flexShrink: 0, px: 1, pt: 1, pb: 0.75, borderBottom: `1px solid ${BORDER}` }}>
+        <Box data-tq-sidenav="" sx={{ display: "flex", alignItems: "center", gap: 1, "& > span": { flex: 1, minWidth: 0 }, flexShrink: 0, p: 1, borderBottom: `1px solid ${BORDER}` }}>
           <NavTip title={navOn ? "Return to your work" : "New, Reports, Connections, Hub and Settings"}>
             <Box component="button" type="button" data-tq-nav={navOn ? "back" : "new"}
               onClick={() => navOn && onReturn ? onReturn() : onGo ? onGo(newPage.go, newPage.key) : setNewOpen(true)}
-              sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%", height: 30, px: 1.25, border: 0,
+              sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%", height: 28, px: 1.25, border: 0,
                 borderRadius: "8px", cursor: "pointer", fontFamily: "inherit", fontSize: 12.5, fontWeight: 600,
                 color: INK, bgcolor: `color-mix(in srgb, ${INK} 5%, ${PANEL})`, "& svg": { fontSize: 16 },
                 "&:hover": { bgcolor: `color-mix(in srgb, ${INK} 10%, ${PANEL})` } }}>
               {navOn ? <><ArrowBackIcon />{bLabel("back")}</> : <><AddIcon />{newPage.label}<ChevronRightIcon sx={{ ml: "auto" }} /></>}
             </Box>
           </NavTip>
+          {!setupMode && (
+            <FilterButton cat={cat} pick={pickerChannels.length ? pick : ""} channels={pickerChannels} page={navOn}
+              srcByChannel={srcByChannel} srcQ={srcQ} setSrcQ={setSrcQ}
+              onChange={(nextCat, nextPick) => {
+                loadRequest.current += 1;
+                if (nextCat !== cat) setCat(nextCat);
+                if (nextPick !== pick) setPick(nextPick);
+              }} />
+          )}
         </Box>
         <Box sx={{ flexShrink: 0, bgcolor: "transparent",
-          px: 1.5, pt: 1.1, pb: 0.75, display: "flex", flexDirection: "column", gap: 0.75 }}>
+          px: 1.5, py: 0.625, display: "flex", flexDirection: "column", gap: 0.75 }}>
           {/* A HIT OPENS ON THE ASSISTANT CANVAS, whatever the mode, through the same pull a rail click takes (pull switches the
               stage to chat) - it opened the task-mode panel, titled "undefined in chat" (the owner, 2026-10-14: "searched task
               should show up on assistant canvas regardless not on the task view") */}
@@ -570,18 +576,6 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
               loadRequest.current += 1;
               if (cat) { pendingPick.current = next; setCat(""); } else setPick(next);
             }} />
-
-          {/* THE FILTER TAKES THE ROW. Work | Timeline sat here; with the Timeline gone (the owner, 2026-10-15) the filter
-              is the row's one control and says on its face what the rail is narrowed to. */}
-          <Box sx={{ display: setupMode ? "none" : "flex", alignItems: "center", minWidth: 0 }}>
-            <FilterButton cat={cat} pick={pickerChannels.length ? pick : ""} channels={pickerChannels} page={navOn}
-              srcByChannel={srcByChannel} srcQ={srcQ} setSrcQ={setSrcQ}
-              onChange={(nextCat, nextPick) => {
-                loadRequest.current += 1;
-                if (nextCat !== cat) setCat(nextCat);
-                if (nextPick !== pick) setPick(nextPick);
-              }} />
-          </Box>
 
           {/* ONE line, and it never wraps. It used to wrap whenever the clock ran long - "running the reports
               that were due", "· linkedin failed" - so Sync now dropped to a second line and the whole list

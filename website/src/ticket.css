@@ -208,6 +208,19 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-qc .tq-tk-bar { border-top: 0; padding: 28px 0 0; }
 .tq-qc .tq-tk-why { padding: 12px 0 0; margin: 0; }
 
+/* Draft options switch the text in the editor. Keep them visually distinct from approval actions. */
+[data-tq-picks="version"] [data-tq-picks-rows] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 6px;
+}
+[data-tq-picks="version"] [data-tq-picks-rows] .tq-pick.tq-pick {
+  height: 100%; min-height: 34px; font-size: 13px; border-radius: 8px;
+}
+[data-tq-picks="version"] [data-tq-picks-rows] .tq-pick.tq-pick[aria-pressed="false"]:enabled {
+  color: var(--tk-ink); box-shadow: inset 0 0 0 1px var(--tq-border, #ddd);
+}
+
 /* A CHOICE IS A 56px ROW (C): the card's ground under it, the one picked filled dark with its ✓, the others a step back */
 .tq-pick.tq-pick { min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 0; background: var(--qc-row); color: var(--tk-ink); font-size: 14px; font-weight: 500; line-height: 1.4;
   text-transform: none; justify-content: flex-start; text-align: left; gap: 10px; transition: background-color 120ms ease, color 120ms ease; }

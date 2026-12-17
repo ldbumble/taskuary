@@ -112,9 +112,10 @@ export const versionsOf = (review) => {
     return Array.isArray(v) && v.length > 1 ? v.map((x, i) => (x && typeof x === "object" ? { label: String(x.label || `Version ${i + 1}`), text: String(x.text ?? "") }
       : { label: `Version ${i + 1}`, text: String(x) })) : []; } catch { return []; }
 };
-export const versionPick = (versions, text, editable, onPick) => {
+export const versionPick = (versions, text, editable, onPick, outcome = "used") => {
   if (versions.length < 2) return [];
   const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim(), at = versions.findIndex((v) => same(v.text, text));
-  return [{ key: "version", type: "picks", label: "Versions", value: at, editable, onChange: (i) => onPick(versions[Number(i)].text),
+  return [{ key: "version", type: "picks", label: `${versions.length} draft options`,
+    hint: `Only the draft below will be ${outcome}.`, value: at, editable, onChange: (i) => onPick(versions[Number(i)].text),
     choices: versions.map((v, i) => ({ value: i, label: v.label })) }];
 };

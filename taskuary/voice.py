@@ -387,6 +387,17 @@ def _transcribe_aws(cfg, key, data, mime, name):
 
 
 _LOCAL = {}
+def _whisper_samples(data):
+    """Decode to Whisper's mono 16 kHz float input when PyAV rejects metadata_errors."""
+    import av
+    import numpy as np
+    resample = av.AudioResampler(format='flt', layout='mono', rate=16000)
+    with av.open(io.BytesIO(data), mode='r') as clip:
+        chunks = [part.to_ndarray().ravel() for frame in clip.decode(audio=0) for part in resample.resample(frame)]
+        chunks.extend(part.to_ndarray().ravel() for part in resample.resample(None))
+    return np.concatenate(chunks) if chunks else np.empty(0, dtype=np.float32)
+
+
 def _local(cfg, data, name, terms=()):
     """faster-whisper in-process, model cached after the first call (the first call downloads it)."""
     try: from faster_whisper import WhisperModel
@@ -401,7 +412,12 @@ def _local(cfg, data, name, terms=()):
     try:
         opts = {'language': cfg['language']} if cfg.get('language') else {}
         if terms: opts['initial_prompt'] = ', '.join(terms)
-        segs, _info = m.transcribe(path, vad_filter=True, **opts)
+        try:
+            segs, _info = m.transcribe(path, vad_filter=True, **opts)
+        except TypeError as exc:
+            # faster-whisper 1.2.1 passes a keyword removed in PyAV 19.
+            if "unexpected keyword argument 'metadata_errors'" not in str(exc): raise
+            segs, _info = m.transcribe(_whisper_samples(data), vad_filter=True, **opts)
         return ' '.join(s.text.strip() for s in segs), f'faster-whisper {size}'
     finally:
         try: os.unlink(path)

@@ -245,7 +245,7 @@ def test_a_reply_answers_the_message_its_agent_named_whatever_came_after_it(tmp_
         ping = r.s._one('SELECT MAX(MessageId) AS m FROM message')['m']
         if (r.s.get_message(ping) or {}).get('TaskId') != r.tid: r.s.arrive(ping, r.tid)          # ...her Teams line is on the task: the thread's newest
         assert ping != mail and (r.s.get_message(ping) or {}).get('TaskId') == r.tid
-        r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.', 'answers': mail}))
+        r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.', 'answers': mail, 'only': False}))
         rid = r.card()['id']
         row = r.s.get_review(rid)
         assert (row.get('AnswersMid') or row.get('MessageId')) == mail, (row.get('AnswersMid'), row.get('MessageId'))

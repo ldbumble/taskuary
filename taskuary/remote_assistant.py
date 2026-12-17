@@ -1,4 +1,4 @@
-"""The owner's private doorway into the assistant from a phone chat - WhatsApp or Telegram.
+"""The owner's private doorway into the assistant from a private WhatsApp, Telegram, Slack or Teams chat.
 
 This is deliberately not another bot and not another conversation. A message the owner types in the
 one chat they named runs the SAME walk the Assistant tab runs, on the same dock task (general.dock_task),
@@ -29,8 +29,10 @@ from .funnel_presentation import back_in as _back_in, is_own, move_of as move_ti
 from .kinds import ASSISTANT
 
 
-CHANNELS = ('whatsapp', 'telegram')
-LABELS = {'whatsapp': 'WhatsApp', 'telegram': 'Telegram'}
+from . import assistant_bots
+
+CHANNELS = ('whatsapp', 'telegram', *assistant_bots.KINDS)
+LABELS = {'whatsapp': 'WhatsApp', 'telegram': 'Telegram', 'slack_bot': 'Slack', 'teams_bot': 'Teams'}
 HANDOFF_KEY = 'assistant_handoff'      # {'channel','chat','connector_id','at'} while the walk is on the phone
 
 _TASK_LINK = re.compile(r'\[([^\]]+)\]\(#task=(\d+)\)')
@@ -104,6 +106,7 @@ def _config(connector) -> dict:
 
 def chat_of(connector) -> str:
     """The private guide chat. ``notify_chat`` is WhatsApp's backward-compatible old location."""
+    if (connector or {}).get('Type') in assistant_bots.KINDS: return assistant_bots.paired(connector)
     return configured_chat(_config(connector), (connector or {}).get('Type'))
 
 
@@ -136,6 +139,7 @@ def is_private(store, connector, chat: str) -> bool:
     """
     chat = str(chat or '').strip()
     if not chat: return False
+    if (connector or {}).get('Type') in assistant_bots.KINDS: return chat == chat_of(connector) and bool(assistant_bots.route(store, chat))
     if (connector or {}).get('Type') != 'whatsapp': return not chat.endswith('@g.us')
     from . import messengers
     me = messengers.wa_self_number(store, connector)
@@ -181,6 +185,7 @@ def listens(store, connector) -> str:
     """
     how = str(_config(connector).get('assistant_listen') or '').strip().lower()
     if how in LISTEN: return how
+    if (connector or {}).get('Type') in assistant_bots.KINDS: return 'always'
     return 'always' if store.get_setting('phone_assistant') == '1' else 'walk'
 
 
@@ -226,7 +231,7 @@ def doorway_state(store) -> list:
     for channel in CHANNELS:
         for c in store.connectors_by_type(channel, with_secret=True) or []:
             if not c: continue
-            out.append({'channel': channel, 'connectorId': c.get('ConnectorId'),
+            out.append({**assistant_bots.status(store, c), 'channel': channel, 'connectorId': c.get('ConnectorId'),
                         'name': c.get('Name') or channel, 'live': bool(c.get('Active')),
                         'chat': chat_of(c), 'listens': listens(store, c),
                         'options': candidates(store, c) if c.get('Active') else []})
@@ -373,7 +378,7 @@ def polls(store, connector) -> bool:
     """True when this connector must be polled for the doorway alone - it carries the Assistant chat,
     so its messages have to be read even when nothing about it is set to become work."""
     ch = (connector or {}).get('Type')
-    if ch not in CHANNELS or not chat_of(connector): return False
+    if ch in assistant_bots.KINDS or ch not in CHANNELS or not chat_of(connector): return False
     return _listening(store, connector, ch, chat_of(connector))
 
 
@@ -841,7 +846,7 @@ def _locked_respond(store, channel: str, chat: str, question: str, connector_id:
                     arrived=None, spoken=False, closed=None, images=None, late: str = ''):
     # the thumb goes up BEFORE the lock: it says "heard you", and it must not wait behind the turn
     # already answering (which is exactly when the owner most needs to know they were heard)
-    if message_id:
+    if message_id and channel not in assistant_bots.KINDS:
         from . import messengers
         try: messengers.react(store, channel, chat, message_id, connector_id=connector_id)
         except Exception as e: logger.debug(f'no receipt in {channel}: {e}')
@@ -1796,6 +1801,7 @@ def task_files(store, item: dict | None) -> list:
 
 def file_picks(rows: list, tid) -> list:
     """One pick per file, or one for all when there are several - each runs send_files, never the model."""
+    if (asking() or {}).get('channel') in assistant_bots.KINDS: return []
     rows = rows[:FILES_SENT]
     if not rows: return []
     label = f"📎 Send {rows[0]['name']}" if len(rows) == 1 else f'📎 Send the {len(rows)} files'
@@ -1834,6 +1840,7 @@ def send_files(store, act: dict, actor: str = 'owner') -> str:
         logger.warning(f'phone files: refused a send to a chat that is not the Assistant chat ({ch or "no chat"})'); return ''
     try: tid = int(act.get('tid'))
     except (TypeError, ValueError): return stuck(store, 'That pick names no task - nothing was sent.')
+    if ch in assistant_bots.KINDS: return stuck(store, 'Open the task on your desktop to get its files.')
     ref, cap = task_ref(tid), messengers.FILE_MAX[ch]
     said, failed, big = [], [], []
     for rel in [str(r) for r in act.get('paths') or []][:FILES_SENT]:
@@ -3251,6 +3258,7 @@ def remember_offered(store, channel: str, chat: str, text: str) -> list:
     words = [m.group(2) for m in _OFFERED.finditer(str(text or ''))]
     acts = getattr(_ACTS, 'rows', None) or {}
     if words:
+        if channel in assistant_bots.KINDS: store.set_setting('bot_buttons:' + chat, '{}', 'assistant')
         store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(words), 'assistant')
         store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps({w: acts[w] for w in words if w in acts}), 'assistant')
     _ACTS.rows = None
@@ -3309,6 +3317,7 @@ def resolve_index(store, channel: str, chat: str, text: str, poll: bool = False)
     i = int(t)
     # ...but on TELEGRAM a number picks only a line the message SHOWED numbered: the buttons carry their choices without numbers (F27),
     # and a bare "2" silently ran button 2 (A18, 2026-10-22). A line past the buttons' page is still printed with its number
+    if channel in assistant_bots.KINDS: return text, False
     if channel == 'telegram' and 1 <= i <= len(words) and words[i - 1] in _tg_buttons(store, chat): return text, False
     return (words[i - 1], True) if 1 <= i <= len(words) else (text, False)
 
@@ -3435,7 +3444,10 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
     if not asked and held_back(store, channel, chat, f'{len(str(text or ""))} chars', urgent): return
     from .redact import shown
     text = bubble(shown(text))                  # a phone is a screen: nothing goes there with a password in it (walk 19)
-    out = messengers.tg_send if channel == 'telegram' else messengers.wa_send
+    if channel in assistant_bots.KINDS: out = assistant_bots.sender(channel)
+    elif channel == 'telegram': out = messengers.tg_send
+    elif channel == 'whatsapp': out = messengers.wa_send
+    else: raise ValueError('Unknown assistant channel')
     talked(store, channel, chat)
     # A VOICE NOTE IS SAID BACK before it is acted on (A17, 2026-10-22): the owner could not tell what was transcribed - once, on the turn's
     # first message
@@ -3456,7 +3468,7 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
         logger.debug(f'could not keep the offered options for {channel}: {e}'); offered = []
     # ONE CHOICE IS STILL A POLL (the owner, 2026-09-25: "even if only next we should have poll to go next no?") - a card
     # that offered only Next printed "Reply with one of: 1 · Next" and nothing to tap
-    if channel in ('whatsapp', 'telegram') and offered:
+    if channel in CHANNELS and offered:
         # the POLL is the choices (the owner, 2026-09-25: "don't need this choices if you have pick"). A number typed
         # still answers - the list is remembered above - it is only not printed twice. Numbered lines that are the
         # CONTENT (an fyi batch's members, above the lead-in) stay.
@@ -3472,7 +3484,7 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
     # a poll and Telegram's buttons both stop at 12, and the rest were reachable only by a typed number. The list kept for
     # typed numbers stays whole; the tap shows the next eleven, and the last page comes round to the first.
     tapped = offered
-    if channel in ('whatsapp', 'telegram') and len(offered) > POLL_MAX:
+    if channel in CHANNELS and len(offered) > POLL_MAX:
         rest = [w for w in offered if w != MORE_CHOICES]
         at = page if 0 < page < len(rest) else 0
         nxt = at + POLL_MAX - 1 if at + POLL_MAX - 1 < len(rest) else 0
@@ -3500,9 +3512,9 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
         # the LAST bubble carries the choices as a poll: WhatsApp's one tappable thing (the owner, 2026-09-25)
         last = i == len(msgs) - 1 and tapped
         # ...and on Telegram, its own buttons under the same last bubble (messengers.tg_send)
-        kw = {'poll': [labels[w] for w in tapped]} if last and channel == 'whatsapp' else {'buttons': tapped} if last and channel == 'telegram' else {}
+        kw = {'poll': [labels[w] for w in tapped]} if last and channel == 'whatsapp' else {'buttons': tapped} if last and channel != 'whatsapp' else {}
         # the name only where the chat does not already say who is talking: a Telegram bot's own name heads every message (F27)
-        try: _deliver(channel, out, store, chat, ('Taskuary:\n' + msg) if i == 0 and channel != 'telegram' else msg, connector_id,
+        try: _deliver(channel, out, store, chat, ('Taskuary:\n' + msg) if i == 0 and channel == 'whatsapp' else msg, connector_id,
                       pauses=() if resend else RETRY_PAUSES, **kw)
         except Exception as e:
             _book(store, LOST_KEY, here, kept)                            # kept whole, to go again once the link takes it (flush_owed)

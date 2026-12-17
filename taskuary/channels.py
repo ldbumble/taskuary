@@ -292,6 +292,9 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
         elif c['Type'] in ('gmail', 'imap'):
             from .imapmail import test_imap
             detail = test_imap(store, store.get_connector(c['ConnectorId'], with_secret=True))
+        elif c['Type'] in ('slack_bot', 'teams_bot'):
+            from . import assistant_bots
+            detail = assistant_bots.test_connection(c)
         elif c['Type'] == 'telegram':
             from .messengers import tg_test
             detail = tg_test(store, store.get_connector(c['ConnectorId'], with_secret=True))

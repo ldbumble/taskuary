@@ -914,7 +914,7 @@ PRESSES = {'remind': lambda d: f"set a reminder for {clock_of(d.get('to'))} - pu
            'ai_switched': lambda d: f"handed this to {d.get('to') or 'another AI'}",     # the AI picked at the task's head (server._take_ai)
            'handed_to_agent': lambda d: f"handed it to {_kinds.worker(d.get('to')) or 'an agent'}",
            'priority': lambda d: f"changed its priority from {d.get('from')} to {d.get('to')}",
-           'handoff': lambda d: f"put up a card handing this to {d.get('to')} by {d.get('channel')}", 'reopened': lambda d: 'reopened it', 'reopen': lambda d: 'reopened it',
+           'handoff': lambda d: f"put up a card handing this to {d.get('to')} by {d.get('channel')}", 'reopened': lambda d: 'reopened it',
            'split_into_task': lambda d: f"split part of it off as its own task: {d.get('title') or ''}".rstrip(': '),
            'set_repo': lambda d: 'changed where its code lives', 'set_workstream': lambda d: 'changed its profile',
            'not_coding': lambda d: 'said it is not coding work', 'funnel_later': lambda d: 'put it for later',
@@ -975,7 +975,8 @@ def _on_page(d) -> str:
 def _held_what(d) -> str: return _cut(' '.join(str(d.get('about') or d.get('what') or '').split()), 120) or 'the held step'
 # ...and what it said back, kept with the line: its link, the command folded under it
 HELD_DONE = ('shell_act_done', 'browser_act_done', 'desktop_act_done')
-QUIET = {'chat', 'continue', 'continue-work', 'continue-session', 'create', 'judged', 'kind_by_typing', 'reopened_by_typing',
+# 'reopen' records why. Only the store's 'reopened' transition is a user-visible press.
+QUIET = {'reopen', 'chat', 'continue', 'continue-work', 'continue-session', 'create', 'judged', 'kind_by_typing', 'reopened_by_typing',
          'waitroom_image', 'stay_open', 'funnel_pin', 'worker_answer',       # the turn itself, or said by it (an answer is their bubble, or its card's line)
          'browser_act_not_pressed',      # nothing was pressed: the agent hears it from Taskuary (browsergate.not_pressed), or with their own words
          # ...their own typed line on its way to the agent, and where a task came from: the turn, and the task, say those already
@@ -1005,10 +1006,12 @@ def presses(store, tid: int, since: str = '') -> list:
     # ...A REOPEN HIS TYPED LINE MADE IS SAID BY THAT LINE (QUIET's reopened_by_typing, reopen): the store's own `reopened` row, written by the same
     # write, stood as "You reopened it" right above his line, a frame after the line was drawn (the Continue round, 2026-11-18)
     # ...by the row his typing wrote with it, the next of its kind, whatever another thread wrote between them in that second
-    pair = ('reopened', 'reopened_by_typing')
+    pair = ('reopened', 'reopened_by_typing', 'reopen')
     nxt = lambda i: next((b for b in rows if b['Id'] > i and b['Action'] in pair), None)
     prv = lambda i: next((b for b in reversed(rows) if b['Id'] < i and b['Action'] in pair), None)
-    typed = {a['Id'] for a in rows if a['Action'] == 'reopened' and any(b and b['Action'] == 'reopened_by_typing' for b in (nxt(a['Id']), prv(a['Id'])))}
+    typed = {a['Id'] for a in rows if a['Action'] == 'reopened'
+             and (prv(a['Id']) or {}).get('Action') != 'reopen'
+             and any(b and b['Action'] == 'reopened_by_typing' for b in (nxt(a['Id']), prv(a['Id'])))}
     out = [(r['Id'], r['CreatedAt'], PRESSES[r['Action']](_detail(r)),
             *((_held_result(_detail(r)),) if r['Action'] in HELD_DONE else ()))
            for r in rows if r['Action'] in PRESSES and r['Id'] not in typed and not _detail(r).get('review')]   # a card's own act: said by its card (proposals.execute)

@@ -12,7 +12,7 @@ export const SECTION_TITLE = { assistant: `${ASSISTANT_NAME} from your phone`, a
 // Agent channels are a developer's: with Developer mode off the section is not drawn at all - no heading, no "turn it on" teaser
 export const phoneSections = ({ devMode = false } = {}) => ["assistant", ...(devMode ? ["agents"] : [])];
 
-export const CHANNEL_NAME = { whatsapp: "WhatsApp", telegram: "Telegram", slack: "Slack", teams: "Teams" };
+export const CHANNEL_NAME = { slack_bot: "Slack", teams_bot: "Teams", whatsapp: "WhatsApp", telegram: "Telegram", slack: "Slack", teams: "Teams" };
 export const ASSISTANT_LINE = "Walk through your tasks, answer and approve from your phone. It only speaks when you write first.";
 // how a chat that is not set yet gets set - the chat is offered once Taskuary has SEEN it, so the first step is always the owner's message
 export const SETUP_STEPS = {
@@ -26,6 +26,8 @@ export const SETUP_STEPS = {
 export function doorwayStatus(r, handoff = null) {
   const name = CHANNEL_NAME[r?.channel] || r?.channel || "This channel";
   if (!r?.live) return { state: "off", line: `${name} is not switched on yet.` };
+  if (r.bot && !r.chat && r.listens === "off") return { state: "disabled", line: "Enable listening to pair your private chat." };
+  if (r.bot && !r.chat) return { state: "unset", line: "Send the bot a direct message from your account, then press Look again." };
   if (!r.chat) return { state: "unset", line: "Not set up - no chat is picked yet." };
   if (r.listens === "off") return { state: "disabled", line: "Listening is off. Your chat stays selected." };
   if ((handoff?.paused || handoff?.idle) && handoff.channel === r.channel && handoff.chat === r.chat) {

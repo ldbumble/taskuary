@@ -2085,6 +2085,7 @@ class SQLiteStore:
                          ('typesafe', 'TypeSafe Jev (decisions only)'),
                          ('mssql', 'Microsoft SQL Server'),
                          ('telegram', 'Telegram'), ('whatsapp', 'WhatsApp'),
+                         ('teams_bot', 'Teams assistant bot'), ('slack_bot', 'Slack assistant bot'),
                          ('linkedin', 'LinkedIn'),
                          ('treg', 'treg (agent tools)'), ('monid', 'Monid (agent tools)'),
                          ('reason_network', 'Reason Network'),

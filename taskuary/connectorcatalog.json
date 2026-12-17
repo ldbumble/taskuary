@@ -126,6 +126,23 @@
       ]
     },
     {
+      "type": "slack_bot",
+      "title": "Slack assistant bot",
+      "group": "Messaging",
+      "planned": false,
+      "secret_config": ["app_token"],
+      "desc": "Talk to your own Taskuary assistant in a private Slack DM.",
+      "match": ["slack bot", "slack assistant"]
+    },
+    {
+      "type": "teams_bot",
+      "title": "Teams assistant bot",
+      "group": "Messaging",
+      "planned": false,
+      "desc": "Talk to your own Taskuary assistant in a private Microsoft Teams chat.",
+      "match": ["teams bot", "teams assistant"]
+    },
+    {
       "type": "slack",
       "title": "Slack",
       "group": "Messaging",
@@ -3128,6 +3145,14 @@
         "docs": "https://docs.ashbyhq.com/ashby-mcp-server-beta"
       },
       "desc": "Ashby's own MCP server in your agent CLI — agents look up candidates, jobs and interview schedules (an admin turns it on in Ashby first). You sign in once with Sign in."
+    },
+    {
+      "type": "gohighlevel",
+      "title": "GoHighLevel",
+      "group": "Corporate systems",
+      "planned": false,
+      "desc": "Read GoHighLevel (GHL) pipelines, opportunities and contacts in reports and agent tasks. Try GET /opportunities/search?status=open or POST /contacts/search with a query. The card supplies the Location ID.",
+      "match": ["gohighlevel", "go high level", "highlevel", "ghl", "leadconnector"]
     },
     {
       "type": "pipedrive",

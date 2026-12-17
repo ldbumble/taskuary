@@ -117,8 +117,8 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
             if restricted or e.get('elsewhere') or not e.get('mid'): continue
             m = store.get_message(e['mid'])
             if not m or m.get('TaskId') != tid: continue
-            default = '' if e.get('own') or e.get('mine') else reply_audience(store, m)
-            e['audience'] = '\n'.join(filter(None, (visible_recipients(m), default)))
+            options = '' if e.get('own') or e.get('mine') else reply_audience(store, m)
+            e['audience'] = '\n'.join(filter(None, (visible_recipients(m), options)))
     return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 
@@ -396,7 +396,7 @@ def audited(store, et: str, eid, action: str, actor: str, detail) -> None:
     # the same write, right after it, is no press of his
     typed = lambda: [r['Action'] for r in store._rows("SELECT Action FROM audit WHERE EntityType='task' AND EntityId=? AND Action IN ('reopened','reopen','reopened_by_typing') "
                                                       "ORDER BY Id DESC LIMIT 2", (eid,))][1:] == ['reopened_by_typing']
-    if actor not in OWNER_ACTORS or action not in general.PRESSES or d.get('review') or action in ('reopened', 'reopen') and typed(): return
+    if actor not in OWNER_ACTORS or action not in general.PRESSES or d.get('review') or action == 'reopened' and typed(): return
     add(store, eid, 'press', what=general.PRESSES[action](d))
 
 

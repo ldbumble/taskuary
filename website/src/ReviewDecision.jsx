@@ -3,7 +3,6 @@
 // sending you to another tab to make it (2026-09-22). A proposal (a skill, a setting, an
 // action) renders through the same card: proposalPresentation() gives it its own title, its
 // destination and its own labels, and nothing is sent to a sender.
-import { usePermissionChoice } from "./PermissionChoice.jsx";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cardEdit, seedEdit, holdEdit, onHeld, keepEdits, unsaved, onSaveChange, saveFailed, savedEdit, flushEdit, SAVE_ERROR } from "./heldEdits.js";
 import { Alert, Box, Button, Typography, Menu, MenuItem } from "@mui/material";
@@ -200,7 +199,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // (the demo's own review is its own: its number may be a real one's)
   const rid = simulated ? `demo:${r.ReviewId}` : r.ReviewId, mark = useSyncExternalStore(hearMarks, () => (past ? null : markOf(rid)), () => (past ? null : markOf(rid))), look = cardLook(r, mark);
   const setMark = (m) => pressMark(rid, m);
-  const permission = usePermissionChoice(r?.ReviewId, proposalFrom(r)?.permission_offer);
   const [busyHere, setBusyHere] = useState(false);
   const setBusy = (b) => { setBusyHere(b); if (!b) endPress(rid); };
   const setSent = (s) => setMark(s ? { state: "sent" } : null);
@@ -350,7 +348,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         { verb, final_text: verb === "approve" && !delivery.frozen ? value : null, ...(r.Kind === "action" ? { shown: proposalFrom(r) } : delivery.frozen ? {} : { shown: drawnEnvelope(r) }),
           // only on the send: rejecting or "no reply needed" copies nobody on nothing
           cc: verb === "approve" && !proposal && !delivery.frozen ? ccNow : null, anyway, ...envelopeEdits(verb),
-          ...(always && verb === "approve" ? { always: true } : permission.payload(verb)),
+          ...(always && verb === "approve" ? { always: true } : {}),
           // ...a change card's boxes he changed, by their keys (workflows.edit_change): what he edited is what is saved
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
@@ -599,7 +597,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...the words, the card's own box
     // ...AND THE VERSIONS ITS AGENT GAVE OF IT ARE A PICK ON THIS ONE CARD (versionsOf; walk 22, 2026-11-25: "Yes - Thursday" and "No - keep Friday"
     // stood as one card holding only the last): the one picked fills the box, his to change, and Send sends the box
-    ...(!proposal ? versionPick(versionsOf(r), shut ? String(sp?.text || r.FinalText || r.DraftText || "") : value, !(off || delivery.frozen || shut), setText) : []),
+    ...(!proposal ? versionPick(versionsOf(r), shut ? String(sp?.text || r.FinalText || r.DraftText || "") : value, !(off || delivery.frozen || shut), setText, "sent") : []),
     // ...and once it went, or did not, THE SAME BOX WITH THE SAME WORDS, only read (the owner, 2026-12-03: "same layout, same height"; 2026-12-04:
     // "Keep the cards the same. Never change them." - a query he approved stood as its title and ✓ Done, the query gone): every kind's, what went
     ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: (proposal?.folded && !cmdOpen) || proposal?.bare, placeholder: "" }]
@@ -654,7 +652,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           disabled={off || delivery.frozen || shut} over={shut || past} />}</>}
       before={<>
         {!shut && !past && <DraftSaveWarning id={r.ReviewId} />}
-        {permission.field(busy, shut)}
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
@@ -796,7 +793,6 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const p = row?.post || {}, act = actionFor(p.type), st = stateOf(row, live), tk = textKey(act);
   // ...HIS WORDS AND PICKS ARE KEPT BY THE CARD'S REVIEW (heldEdits.js): drawn again elsewhere in the chat - set down under a later turn, a
   // tab come back to - the card reads them back, never the proposal's again; one moved past too (heldEdits.cardEdit)
-  const permission = usePermissionChoice(row?.ReviewId, proposalFrom(row)?.permission_offer || p.permission_offer);
   const kept = cardEdit(row);
   const [text, setTextNow] = useState(kept?.text ?? String(p[tk] || "")), [vals, setValsNow] = useState(() => ({ ...valuesOf(act, p), ...kept?.vals })), [copied, setCopied] = useState(false);
   const setText = (v) => { if (!past) holdEdit(row.ReviewId, { text: v }); setTextNow(v); };
@@ -828,7 +824,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const moved = changed(act, p, vals), edits = Object.keys(moved).length ? { fields: moved } : {};
   const decide = async (verb) => {
     setBusy(verb); setErr("");
-    const o = await press(api, row.ReviewId, { ...pressOf(verb, act, p, text, vals), ...permission.payload(verb) }, 2);
+    const o = await press(api, row.ReviewId, pressOf(verb, act, p, text, vals), 2);
     // A stored claim is the acknowledgement. Rendering it as an error grew the card, scrolled
     // the controls out of view and briefly brought back a second Post button.
     const line = landed(o) || runs(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
@@ -872,7 +868,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     ...fs.filter((f) => ["line", "money"].includes(f.type) && has(f)).sort((a, b) => !!b.heading - !!a.heading)
       .map((f) => ({ ...f, type: f.heading ? "heading" : "line", value: f.editable ? vals[f.key] : shownOf(f, shown), editable: edit && f.editable, onChange: set(f.key) })),
     // ...the versions its agent gave of the words, a pick over the box as on a letter (versionPick): his press sends the box - the one he picked
-    ...versionPick(versionsOf(row), text, edit && !gone, setText),
+    ...versionPick(versionsOf(row), text, edit && !gone, setText, post ? "posted" : "used"),
     ...(hasBox(act) ? [{ key: tk, type: "text", label: fs.find((f) => f.key === tk)?.label || "Words", box: true, value: boxWords(gone, text, shown, tk),
       editable: edit && !gone, onChange: setText, dim: !gone && !st.live, over: over ? `${n} of ${max} characters` : "" }] : []),
     ...(pic ? [{ key: "image", type: "picture", value: img.value, file: pic, alt: p.alt || pic.name }] : []),
@@ -938,7 +934,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
-        : <>{!past && !gone && st.live && <DraftSaveWarning id={row.ReviewId} />}{permission.field(busy, past || gone || !st.live)}</>} why={stepRow ? "" : cardWhy(row)}
+        : (!past && !gone && st.live && <DraftSaveWarning id={row.ReviewId} />)} why={stepRow ? "" : cardWhy(row)}
       // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
       // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>

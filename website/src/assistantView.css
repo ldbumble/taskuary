@@ -197,8 +197,8 @@
 /* The walk sits outside the scrolling list, above any temporary sync alerts. */
 .tq-rail-walk:empty { display: none; }
 .tq-rail-walk .tq-cl-next { background: transparent; padding: 0; }
-.tq-rail-walk .tq-cl-b { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.tq-rail-walk .tq-cl-next .tq-ab { min-height: 30px; padding-inline: 6px; border-radius: 8px; }
+.tq-rail-walk .tq-cl-b { width: 100%; display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 6px; }
+.tq-rail-walk .tq-cl-next .tq-ab { height: 26px; min-height: 26px; font-size: 12px; padding-inline: 6px; border-radius: 7px; }
 .tq-rail-walk .tq-ab[data-tq-next]:only-child { grid-column: 1 / -1; }
 .tq-head-actions { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
 .tq-chat-head .tq-head-actions .tq-arow { margin: 0; width: 100%; }

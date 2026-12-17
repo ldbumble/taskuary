@@ -38,6 +38,7 @@ DOC = {'digitalocean': {'account': {'email': 'alex@northwind.example', 'status':
        'docusign': {'folders': [{'folderId': 'f1', 'name': 'Inbox'}]}, 'basecamp_todos': {'id': 10, 'name': 'Alex Doyle'},
        'mailgun': {'items': [{'name': 'mg.northwind.example'}]}, 'sendgrid': {'scopes': ['mail.send']},
        'line': {'userId': 'U1', 'basicId': '@northwind', 'displayName': 'Northwind'}, 'substack': [],
+       'gohighlevel': {'pipelines': [{'id': 'pipe-1', 'name': 'Sales', 'stages': [{'id': 'stage-1', 'name': 'New lead'}]}]},
        'pipedrive': {'success': True, 'data': {'id': 1, 'name': 'Alex Doyle', 'email': 'alex@northwind.example', 'company_name': 'Northwind'}},
        'copper': {'id': 1, 'name': 'Northwind'},
        'toggl': {'id': 1, 'email': 'alex@northwind.example', 'fullname': 'Alex Doyle', 'default_workspace_id': 7},
@@ -214,6 +215,44 @@ class TheNewerShapes(unittest.TestCase):
     def setUp(self):
         from taskuary import net
         net._TOKENS.clear()
+
+    def test_gohighlevel_uses_the_cards_subaccount_for_pipeline_and_search_reads(self):
+        run = apireads.runner('gohighlevel')
+        cfg = {'api_key': 'key-1', 'location_id': 'loc1'}
+        with mock.patch.object(apireads.requests, 'get', return_value=resp(DOC['gohighlevel'])) as get:
+            self.assertEqual(run(cfg)[0], 'GoHighLevel: 1 items')
+            self.assertEqual(get.call_args.args[0], 'https://services.leadconnectorhq.com/opportunities/pipelines?locationId=loc1')
+            headers = get.call_args.kwargs['headers']
+            self.assertEqual((headers['Authorization'], headers['Version']), ('Bearer key-1', 'v3'))
+            self.assertNotIn('locationId', get.call_args.kwargs['params'])
+            run({**cfg, 'path': '/opportunities/search?status=open'})
+            self.assertEqual(get.call_args.kwargs['params'], {'locationId': 'loc1'})
+        with mock.patch.object(apireads.requests, 'post', return_value=resp({'contacts': []})) as post:
+            run({**cfg, 'path': '/contacts/search', 'body': {'query': 'Alex'}})
+            self.assertEqual(post.call_args.kwargs['json'], {'query': 'Alex', 'locationId': 'loc1', 'pageLimit': 20, 'page': 1})
+            run({**cfg, 'path': '/contacts/search', 'body': {'searchAfter': [123, 'abc'], 'pageLimit': 10}})
+            self.assertNotIn('page', post.call_args.kwargs['json'])
+            self.assertEqual(post.call_args.kwargs['json']['pageLimit'], 10)
+
+    def test_gohighlevel_report_uses_the_selected_cards_location_and_token_together(self):
+        store = MemoryStore()
+        cid = card(store, 'gohighlevel', location_id='loc1')
+        cfg = reports.resolve_cfg(store, {'type': 'gohighlevel_read', 'connector_id': cid,
+                                          'location_id': 'other', 'api_key': 'other', 'path': '/opportunities/search'})
+        self.assertEqual((cfg['location_id'], cfg['api_key'], cfg['path']), ('loc1', 'key-1', '/opportunities/search'))
+
+    def test_gohighlevel_rejects_writes_and_wrong_locations_before_sending(self):
+        run = apireads.runner('gohighlevel')
+        with mock.patch.object(apireads.requests, 'get') as get, mock.patch.object(apireads.requests, 'post') as post:
+            with self.assertRaisesRegex(RuntimeError, 'location id'): run({'api_key': 'key-1'})
+            for request in ({'path': '/contacts/', 'body': {'name': 'Alex'}},
+                            {'path': '/contacts/search', 'body': {'locationId': 'other'}},
+                            {'path': '/opportunities/search?locationId=other'},
+                            {'path': '/opportunities/pipelines', 'params': {'locationId': 'other'}}):
+                with self.subTest(request=request), self.assertRaises(apireads.NotARead):
+                    run({'api_key': 'key-1', 'location_id': 'loc1', **request})
+            get.assert_not_called()
+            post.assert_not_called()
 
     def test_copper_reads_by_search_at_its_allowlisted_paths_only(self):
         cfg = {'api_key': 'cp', 'user': 'alex@northwind.example', 'path': '/opportunities/search', 'body': {'page_size': 5}}

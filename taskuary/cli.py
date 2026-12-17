@@ -340,8 +340,10 @@ def main():
     ap.add_argument('--then', default='', help='with --reply or --draft: your own step after his press, if any')
     ap.add_argument('--answers', type=int, metavar='N', help='with --reply: the message number (#N) of the mail it replies to - the one that holds '
                                                          'the ask, or an earlier mail when that is the right next step')
-    ap.add_argument('--only', action='store_true', help="with --reply: to that mail's sender alone, nobody copied (something sensitive)")
-    ap.add_argument('--cc', action='append', default=None, metavar='ADDRESS', help='who else is copied (repeat for more): with --reply, instead of the thread; with --draft, on that email')
+    audience = ap.add_mutually_exclusive_group()
+    audience.add_argument('--only', action='store_true', default=None, help='reply to the reply target plus only explicit --cc addresses')
+    audience.add_argument('--reply-all', dest='only', action='store_false', default=None, help='reply to the visible group when everyone needs the answer')
+    ap.add_argument('--cc', action='append', default=None, metavar='ADDRESS', help='who else is copied (repeat for more): with --only, just these copies; with --reply-all, additional copies')
     ap.add_argument('--guessed', action='append', default=None, metavar='ADDRESS', help='with --draft: an address on it you guessed (none on record) - the card says so')
     ap.add_argument('--why', '--why-to', dest='why', default='', metavar='LINE', help='with --reply: your note to the owner, shown on the card over its words')
     ap.add_argument('--subject', default='', help="the subject line; with --remember, what the fact is about in a few words (\"meeting hours\") - "

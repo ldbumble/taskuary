@@ -493,10 +493,12 @@
       "options": [
         "both",
         "whatsapp",
-        "telegram"
+        "telegram",
+        "slack_bot",
+        "teams_bot"
       ],
-      "desc": "The \"Walk me through them in ...\" button in Taskuary's chat: WhatsApp, Telegram, or both.",
-      "help": "both (default) = a button for each chat that is connected and has a Taskuary chat named. whatsapp or telegram = only that one. A chat is offered only once its card under Connections names a Taskuary chat, so choosing Telegram before setting it up shows no button until you do."
+      "desc": "Offer a walkthrough in every connected chat or only on one service.",
+      "help": "The default (both) shows every paired assistant chat. Choose a service to show only its button. Set up private chats in Phone & chats."
     },
     "phone_morning_line": {
       "group": "Assistant on your phone",

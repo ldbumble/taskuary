@@ -1043,15 +1043,17 @@ def visible_recipients(msg: dict) -> str:
 
 
 def reply_audience(store, msg: dict) -> str:
-    """Show the proposed group before drafting, using exactly the card's addressing rules."""
+    """Show the actual options for this message before drafting, with no preferred audience."""
     if str(msg.get('Channel') or '').lower() != 'email' or msg.get('Direction') == 'out' or msg.get('Status') in ('context', 'history'):
         return ''
     try:
         env = reply_envelope(store, msg)
+        direct = reply_envelope(store, msg, 'reply_to') if env and len(env['to']) + len(env['cc']) > 1 else None
     except (ValueError, TypeError, AttributeError):
         return ''  # Incomplete mailbox metadata must not suppress the message itself.
-    if not env or len(env['to']) + len(env['cc']) < 2: return ''
-    return _audience_line('Default Reply all', env)
+    if not direct: return ''
+    return '\n'.join((_audience_line('Reply target (only=true, add selected cc if needed)', direct),
+                      _audience_line('Reply all (only=false)', env)))
 
 
 def reply_envelope(store, msg: dict, mode: str = 'reply_all'):

@@ -477,7 +477,7 @@ def agent_reply(store, *a, **k) -> dict:
     import contextlib
     with (store.one_poke() if hasattr(store, 'one_poke') else contextlib.nullcontext()): return _agent_reply(store, *a, **k)
 def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: int = None, files=None, follow_up: bool = False,
-                to: str = '', sid: str = None, answers: int | None = None, only: bool = False, cc=None, why: str = '', mailbox: str = '') -> dict:
+                to: str = '', sid: str = None, answers: int | None = None, only: bool | None = None, cc=None, why: str = '', mailbox: str = '') -> dict:
     """Put the agent's reply on the task as the pending draft - the same review the responder would
     write into (held, live or new; one per answer, PW-236), marked as the agent's. Nothing is sent:
     the owner approves it like every other reply. `files` are (name, bytes) pairs to attach; with no
@@ -560,7 +560,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         if box.lower() != str(own or '').lower():
             return {'ok': False, 'why': (f'this reply leaves from {own}' if own else 'only an email leaves from a mailbox')
                                         + f' - nothing was saved. An email from {box} is its own email: kind email with `to` and `from`.'}
-    # ...and who else hears it: `only` is the sender alone, so it copies nobody; an address the thread never had is said on the card
+    # Explicit copies are added to the selected audience.
     ccs = _addrs(cc)
     from .slots import is_address
     bad = [a for a in ccs or [] if not is_address(a)]
@@ -577,6 +577,17 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
                 'says': f"{OWN_ASK} Your words are kept as the task's result, shown in the chat. A letter for someone is a new email: saved again "
                         "with `to` (who it goes to), it is a card for his Send.",
                 'not_attached': [f'{n}: nobody is waiting on a reply, so there is nothing to attach it to' for n, *_ in files or []]}
+    # Resolve the actual message first. Ask the agent to choose before replacing any pending draft.
+    ans = answers or answers_for(store, task_id, mid, to)
+    m = store.get_message(ans or mid) or {}
+    email = str(m.get('Channel') or '').lower() == 'email'
+    selected = only is not None and email
+    if email and not selected:
+        from .outbound import reply_envelope
+        group = reply_envelope(store, m)
+        if len(group['to']) + len(group['cc']) > 1:
+            return {'ok': False, 'why': 'Not drafted: a reply to a group email names its audience - only=true (--only): the reply target '
+                    'and any cc; only=false (--reply-all): everyone on it. No draft was changed.'}
     sent = answered_by_work(store, task_id, mid)
     # ...and another letter to it, unasked, is raised as the follow-up it is, that fact on its card
     if sent and not (follow_up or owner_asked_since(store, task_id, sent.get('DecidedAt'))):
@@ -608,16 +619,14 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     from .store import his_words as typed
     # ...only where the agent wrote OTHER words (the owner, 2026-11-26): the same letter brought up again is no rewrite - his version stands
     # ...NOR THE SAME WORDS TO SOMEONE ELSE, OR WITH ANOTHER FILE (his_hand, repoints): the envelope this save names, read before any card is touched
-    ans = answers or answers_for(store, task_id, mid, to)
-    m = store.get_message(ans or mid) or {}
     named = None
-    if ans or only or ccs is not None:
+    if ans or selected or ccs is not None:
         from .outbound import reply_envelope
         # ...a `cc` ADDS to who the thread copies (the card-tool design, 2026-11-27: "reply, and copy Gail" dropped everyone already on it) -
         # `only` is the one way to narrow: the sender, and those it names
         if (named := reply_envelope(store, m, 'reply_to' if only else 'reply_all')) and ccs is not None:
             named = {**named, 'cc': [a for a in dict.fromkeys([*(named.get('cc') or []), *ccs]) if a not in named['to']]}
-    chose = bool(str(to or '').strip() or answers or only or ccs is not None)
+    chose = bool(str(to or '').strip() or answers or selected or ccs is not None)
     mine = next((r for r in (held, live) if r and his_hand(store, r) and (
         _words(r.get('DraftText')) != _words(text) or repoints(r, named if chose else None, files))), None)
     # ...and one of his it would leave as it is stands whole: its envelope, its files and whose it is are not written again
@@ -630,7 +639,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         from .continuity import clock
         why = f'{FOLLOW_UP}{clock(sent.get("DecidedAt"))} reply - {agent} wrote it in its session; approve to send'
     # ...and that it goes to whom it goes, when the agent chose: the card says it beside the To and Cc
-    if only or ccs is not None:
+    if selected or ccs is not None:
         why += f" - {'only to the sender' + (' and ' + ', '.join(ccs) if ccs else '') if only else 'recipients chosen by the agent'}"
         if new: why += f" (copies {', '.join(new)}, not on this thread before)"
     if held:
@@ -650,10 +659,10 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     # ...and to whom it goes, at once - its To and Cc - so the card says the person the agent wrote to, and a line from somebody else
     # later never moves it. An answer to the owner's OWN mail (a promise task's) goes to whom it went (outbound.reply_envelope)
     # a mail that holds the ask replaces the recipients an earlier save set - and so does the agent's own choice of who hears it
-    if not stands and (ans or not store.review_envelope(rid) or only or ccs is not None):
+    if not stands and (ans or not store.review_envelope(rid) or selected or ccs is not None):
         from .outbound import reply_envelope
         if (env := named or reply_envelope(store, m, 'reply_to' if only else 'reply_all')): store.set_review_envelope(rid, env)
-    if mine and not (str(to or '').strip() or answers or only or ccs is not None) and (his := store.review_envelope(mine['ReviewId'])):
+    if mine and not (str(to or '').strip() or answers or selected or ccs is not None) and (his := store.review_envelope(mine['ReviewId'])):
         store.set_review_envelope(rid, his)
     # ...and the move its press makes, and the From it leaves with, ride on its envelope - none where this save names none
     if not stands and (env := store.review_envelope(rid)) and (env.get('move') or move):

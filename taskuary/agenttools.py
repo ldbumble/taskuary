@@ -325,11 +325,11 @@ TOOLS = {
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': OFFERED},
                     'text': {'type': 'string', 'description': 'the whole message, exactly as it goes (an email goes as plain text)'},
-                    'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender; an email reply goes to Reply all on the message it answers"},
-                    'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
+                    'to': {'type': 'array', 'items': _STR, 'description': "reply: the message it answers; who hears it is `only` and `cc`"},
+                    'subject': _STR, 'cc': {'type': 'array', 'items': _STR, 'description': 'email reply: with only=true, its only copies; with only=false, added to Reply all'},
                     'bcc': {'type': 'array', 'items': _STR},
                     'answers': {'type': 'integer', 'description': 'reply: the message it answers'},
-                    'only': {'type': 'boolean', 'description': 'reply: to its sender alone'},
+                    'only': {'type': 'boolean', 'description': 'email reply to a group: true - the reply target and any `cc` only; false - everyone on it (Reply all). A group reply names one.'},
                     'from': {'type': 'string', 'description': 'email: a connected mailbox'},
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
@@ -2074,6 +2074,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         # ...SEVERAL IN `to` ARE KEPT IN ITS ORDER: the first is whom it answers, the rest copied by their address - never re-sorted to the newest sender
         if len(to) > 1:
             from .wrapup import addressee
+            # ...several named in `to` are the audience he will see on the card: the rest of the thread is not added
+            who.setdefault('only', True)
             to, who['cc'] = to[:1], [*(who.get('cc') or []), *(str((addressee(store, tid, x)[0] or {}).get('FromEmail') or x) for x in to[1:])]
         was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
         # ...its note written with it, inside its filing: the card is born whole (the page walk, 2026-12-06: the note came a beat after the card was

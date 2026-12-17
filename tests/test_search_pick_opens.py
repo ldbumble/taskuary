@@ -103,3 +103,21 @@ def test_search_pick_then_immediate_next_keeps_task_open_without_typing(s, statu
     assert s.get_task(tid)['Status'] == 'open'
     assert all(c in s.list_comments(tid, internal=True) for c in before)
     assert s._one("SELECT COUNT(*) n FROM audit WHERE EntityType='task' AND EntityId=? AND Action='reopen'", (tid,))['n'] == 1
+
+
+def test_search_reopen_has_one_line_and_one_agent_event_per_transition(s):
+    from taskuary import chatlog
+    tid = s.create_task({'Title': 'Invoice review', 'Kind': 'general'}, 'owner')
+    for n in (1, 2):
+        s.update_task(tid, {'Status': 'done'}, 'owner')
+        funnel.invalidate()
+        assert funnel.bring_back(s, f'task:{tid}')
+        assert len([p for p in general.presses(s, tid) if p[2] == 'reopened it']) == n
+        assert len(s._rows("SELECT Id FROM event WHERE TaskId=? AND Kind='press' AND json_extract(Body,'$.what')='reopened it'", (tid,))) == n
+        assert len(s._rows("SELECT Id FROM chatlog WHERE TaskId=? AND Kind='press' AND json_extract(Body,'$.text')='You reopened it.'", (tid,))) == n
+    # Recreate an already persisted duplicate like TQ-1381. Keep the audit intact.
+    reason = s._one("SELECT Id FROM audit WHERE EntityType='task' AND EntityId=? AND Action='reopen' ORDER BY Id LIMIT 1", (tid,))
+    chatlog.put(s, tid, 'press', f"p:{reason['Id']}", {'text': 'You reopened it.'})
+    lines = [x for x in chatlog.read(s, tid)['items'] if x.get('text') == 'You reopened it.']
+    assert len(lines) == 2
+    assert all(x['id'] != f"p:{reason['Id']}" for x in lines)

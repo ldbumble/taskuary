@@ -118,6 +118,10 @@ test("versions of one card's words are a pick on it by their labels: the box hol
   assert.deepEqual(versionsOf({ Versions: null }), []); assert.deepEqual(versionsOf({ Versions: "[\"one\"]" }), []);
   // ...drawn as visible choices, as every card with choices draws them (the owner, 2026-11-29) - never a "Your words ▾" menu
   let picked = null; const [f] = versionPick(vs, "Yes - Thursday.", true, (t) => { picked = t; });
+  assert.equal(f.label, "2 draft options");
+  assert.equal(versionPick(vs, "", true, () => {}, "sent")[0].hint, "Only the draft below will be sent.");
+  assert.equal(versionPick([...vs, vs[0]], "", true, () => {}, "posted")[0].label, "3 draft options");
+  assert.equal(versionPick(vs, "", true, () => {}, "posted")[0].hint, "Only the draft below will be posted.");
   assert.equal(f.type, "picks"); assert.equal(f.value, 0); assert.deepEqual(f.choices.map((c) => c.label), ["Yes", "Decline"]);
   f.onChange(1); assert.equal(picked, "No - Friday.");
   // ...his own words light none, and add no choice of their own

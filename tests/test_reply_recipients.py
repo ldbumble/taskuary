@@ -22,26 +22,41 @@ def thread():
     return s, tid, ids
 
 
-def test_left_alone_it_is_the_reply_all_it_always_was():
+def test_group_reply_requires_a_choice_before_creating_or_changing_a_card():
     s, tid, ids = thread()
-    out = wrapup.agent_reply(s, tid, 'Thanks Erin.', 'assistant')
+    assert server.AgentReplyBody(task_id=tid).only is None
+    for args in ({}, {'answers': ids[0], 'cc': [PAULA]}):
+        out = wrapup.agent_reply(s, tid, 'Thanks.', 'assistant', **args)
+        assert not out['ok'] and 'only=true' in out['why'] and 'only=false' in out['why']
+    assert not s._rows('SELECT 1 FROM review WHERE TaskId=?', (tid,))
+    rid = wrapup.agent_reply(s, tid, 'Private.', 'assistant', only=True)['review_id']
+    assert not wrapup.agent_reply(s, tid, 'Revised.', 'assistant')['ok']
+    assert s.review_envelope(rid)['cc'] == [] and s.get_review(rid)['DraftText'] == 'Private.'
+    changed = wrapup.agent_reply(s, tid, 'Shared.', 'assistant', only=False)
+    assert set(changed['recipients']['cc']) == {RAY, GAIL}
+
+
+def test_agent_explicitly_selects_reply_all():
+    s, tid, ids = thread()
+    out = wrapup.agent_reply(s, tid, 'Thanks Erin.', 'assistant', only=False)
     env = s.review_envelope(out['review_id'])
     assert env['mode'] == 'reply_all' and env['to'][0] == ERIN and set(env['to'] + env['cc']) >= {RAY, GAIL}
     assert out['recipients'] == {'to': env['to'], 'cc': env['cc']}
 
 
-def test_default_audience_reaches_new_and_continuing_turns_before_drafting():
+def test_audience_options_reach_new_and_continuing_turns_before_drafting():
     from taskuary import events, outbound
     s, tid, ids = thread()
     s._exec('UPDATE task SET TrustedThrough=? WHERE TaskId=?', (ids[-1], tid))
     msg = s.get_message(ids[-1])
     hint = outbound.reply_audience(s, msg)
+    assert 'only=true' in hint and 'only=false' in hint and 'Default' not in hint
     assert 'Reply all' in hint and all(a in hint for a in (RAY, GAIL, ERIN))
     assert 'alex@northwind.example' not in hint
     assert hint in general.prompt_parts(s, tid)[2]
     events.arrived(s, ids[-1], tid)
     assert hint in events.take(s, tid)[0]
-    assert 'Reply all' in agenttools.TOOLS['propose'][2]['properties']['to']['description']
+    assert 'Reply all' in agenttools.TOOLS['propose'][2]['properties']['only']['description']
 
 
 def test_reply_audience_never_includes_blind_copies_or_previous_outgoing_mail():
@@ -99,7 +114,7 @@ def test_something_sensitive_goes_to_that_one_person_only_and_answers_their_earl
 
 def test_it_picks_who_else_is_copied_and_says_who_was_not_on_the_thread():
     s, tid, ids = thread()
-    out = wrapup.agent_reply(s, tid, 'Hi Gail - yes, Friday at noon.', 'assistant', answers=ids[1], cc=[f'Erin Blake <{ERIN}>', PAULA],
+    out = wrapup.agent_reply(s, tid, 'Hi Gail - yes, Friday at noon.', 'assistant', answers=ids[1], only=False, cc=[f'Erin Blake <{ERIN}>', PAULA],
                              why='the caterer needs the time too')
     env, rv = s.review_envelope(out['review_id']), s.get_review(out['review_id'])
     assert env['to'][0] == GAIL and env['cc'] == [ERIN, PAULA]
@@ -110,7 +125,7 @@ def test_it_picks_who_else_is_copied_and_says_who_was_not_on_the_thread():
 # copied without a word. Who the thread copied stays on it; `only` is the one way to narrow, and with `cc` it is the sender and those alone
 def test_a_cc_adds_to_the_threads_own_copies_and_the_card_names_them_all():
     s, tid, ids = thread()
-    out = wrapup.agent_reply(s, tid, 'Hi Ray - payroll has it, and Paula will confirm.', 'assistant', answers=ids[0], cc=[PAULA])
+    out = wrapup.agent_reply(s, tid, 'Hi Ray - payroll has it, and Paula will confirm.', 'assistant', answers=ids[0], only=False, cc=[PAULA])
     env = s.review_envelope(out['review_id'])
     assert env['to'][0] == RAY and set(env['cc']) == {GAIL, ERIN, PAULA}, env
     assert out['recipients'] == {'to': env['to'], 'cc': env['cc']}

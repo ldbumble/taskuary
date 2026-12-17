@@ -6537,7 +6537,7 @@ class AgentFile(BaseModel): name: str; data: str = ''; attachment: int | None = 
 class AgentReplyBody(BaseModel):
     task_id: int; text: str = ''; agent: str = 'agent'; files: list[AgentFile] = []; follow_up: bool = False; to: str = ''; answers: int | None = None
     # ...who hears it, the agent's call (2026-11-06): the sender alone, or who else is copied - and its note to him (wrapup.agent_reply)
-    only: bool = False; cc: list[str] | None = None; why: str = ''; then: str | None = None; mailbox: str = ''
+    only: bool | None = None; cc: list[str] | None = None; why: str = ''; then: str | None = None; mailbox: str = ''
 
 def _raising(tid: int, then: str | None):
     "`taskuary --reply/--draft --then`: the card it writes keeps the agent's own step after his press (card.raising); a tool's own call says it there."
@@ -11834,9 +11834,11 @@ def doorway_forever():
     while True:
         if spawn.closing(): time.sleep(DOORWAY_TICK); continue      # quit is final: no poll, no read once it is asked
         try:
-            from . import agentchannels, remote_assistant
+            from . import agentchannels, assistant_bots, remote_assistant
             types = []
-            for c in store.list_connectors():
+            rows = store.list_connectors()
+            assistant_bots.reconcile(store, rows)
+            for c in rows:
                 if c.get('Active') and c.get('Type') not in types and (remote_assistant.polls(store, c)
                         or c.get('Type') in ('whatsapp', 'telegram') and agentchannels.polls(store, c)):
                     types.append(c['Type'])

@@ -520,7 +520,11 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     # ...read on one reader snapshot, and built after it, never under the writer's lock (store.pinned_read): `also`, what else must be read
     # in the same view (serve: what waits by the box)
     with store.pinned_read():
-        rows = store._rows('SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id', (int(tid),))
+        # Older logs filed both the reopen reason and the status transition as presses.
+        # Match the reason by audit ID so even two real reopens in one second stay distinct.
+        rows = store._rows("SELECT * FROM chatlog WHERE TaskId=? AND (Kind!='press' OR Key NOT IN "
+                           "(SELECT 'p:' || Id FROM audit WHERE EntityType='task' AND EntityId=? AND Action='reopen')) "
+                           "ORDER BY Id", (int(tid), int(tid)))
         side = also() if also else None
     kids, kept, out, turns = {}, {}, [], {}
     w = waits_from(rows)[0]

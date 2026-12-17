@@ -35,7 +35,7 @@ def thread(asks=(), aside=()):
 
 def test_the_reply_answers_the_mail_that_holds_the_ask():
     s, tid, ids = thread(asks=[0], aside=[1, 2])
-    out = wrapup.agent_reply(s, tid, 'Hi Ray - the export is repaired and re-run.', 'coding')
+    out = wrapup.agent_reply(s, tid, 'Hi Ray - the export is repaired and re-run.', 'coding', only=False)
     r = s.get_review(out['review_id']); env = s.review_envelope(out['review_id'])
     assert (r['MessageId'], r['AnswersMid']) == (ids[2], ids[0])
     assert 'ray@northwind.example' in json.dumps(env['to']) and 'gail@northwind.example' in json.dumps(env['cc'])
@@ -43,14 +43,14 @@ def test_the_reply_answers_the_mail_that_holds_the_ask():
 
 def test_a_thread_of_only_thanks_answers_the_newest_as_today():
     s, tid, ids = thread(aside=[1, 2])
-    out = wrapup.agent_reply(s, tid, 'Hi Ray - you are welcome.', 'coding')
+    out = wrapup.agent_reply(s, tid, 'Hi Ray - you are welcome.', 'coding', only=False)
     r = s.get_review(out['review_id'])
     assert (r['MessageId'], r['AnswersMid']) == (ids[2], None) and 'ray@northwind.example' in json.dumps(s.review_envelope(out['review_id']))
 
 
 def test_answers_names_the_mail_the_owner_means():
     s, tid, ids = thread(asks=[0], aside=[1, 2])
-    out = wrapup.agent_reply(s, tid, 'Hi Gail - noted.', 'coding', answers=ids[1])
+    out = wrapup.agent_reply(s, tid, 'Hi Gail - noted.', 'coding', answers=ids[1], only=True)
     assert s.get_review(out['review_id'])['AnswersMid'] == ids[1] and 'gail@northwind.example' in json.dumps(s.review_envelope(out['review_id'])['to'])
     bad = wrapup.agent_reply(s, tid, 'Hi - noted again.', 'coding', answers=999)
     assert bad['ok'] is False and bad['why'].startswith('there is no message m999 - nothing was saved')
@@ -112,7 +112,14 @@ def test_a_reply_to_everyone_on_the_thread_answers_the_one_it_names_first_and_co
             assert people[first][0] in json.dumps(env['to']) and {x for x, *_ in people} <= set(env['to'] + env['cc']), env
 
 
+        subset = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'reply', 'to': [people[0][0], people[1][0]],
+                                                           'text': 'Erin and Gail, please check the time.'}, doors))
+        env = s.review_envelope(subset['review'])
+        assert env['to'] == [people[0][0]] and env['cc'] == [people[1][0]]
+
+
 def test_the_cli_and_floor_know_answers():
+    assert floor._taskuary_cmd(['taskuary', '--reply', 'hi', '--reply-all']) == []
     assert floor._taskuary_cmd(['taskuary', '--reply', 'hi', '--answers', '11']) == []
     from taskuary import server
     assert server.AgentReplyBody(task_id=1, answers=11).answers == 11 and server.AgentReplyBody(task_id=1).answers is None
@@ -120,9 +127,9 @@ def test_the_cli_and_floor_know_answers():
 
 def test_a_second_save_pointed_at_another_persons_mail_is_their_own_card_and_the_first_keeps_its_person():
     s, tid, ids = thread(asks=[0], aside=[1, 2])
-    rid = wrapup.agent_reply(s, tid, 'Hi Ray - repaired.', 'coding')['review_id']
+    rid = wrapup.agent_reply(s, tid, 'Hi Ray - repaired.', 'coding', only=False)['review_id']
     assert 'gail@northwind.example' in json.dumps(s.review_envelope(rid)['cc'])
-    other = wrapup.agent_reply(s, tid, 'Hi Gail - noted.', 'coding', answers=ids[1])['review_id']
+    other = wrapup.agent_reply(s, tid, 'Hi Gail - noted.', 'coding', answers=ids[1], only=True)['review_id']
     assert other != rid and s.get_review(other)['AnswersMid'] == ids[1] and 'gail@northwind.example' in json.dumps(s.review_envelope(other)['to'])
     assert s.get_review(rid)['Status'] == 'pending' and 'ray@northwind.example' in json.dumps(s.review_envelope(rid)['to'])
 
@@ -147,9 +154,9 @@ def test_a_second_persons_chat_never_rebinds_the_first_persons_email_card():
 
 def test_a_plain_re_save_keeps_the_answers_mid_already_pinned():
     s, tid, ids = thread(aside=[1, 2])
-    rid = wrapup.agent_reply(s, tid, 'Hi Ray - first.', 'coding')['review_id']
+    rid = wrapup.agent_reply(s, tid, 'Hi Ray - first.', 'coding', only=False)['review_id']
     s.set_review_answers(rid, ids[0])
-    wrapup.agent_reply(s, tid, 'Hi Ray - second.', 'coding')
+    wrapup.agent_reply(s, tid, 'Hi Ray - second.', 'coding', only=False)
     assert s.get_review(rid)['AnswersMid'] == ids[0]
 
 

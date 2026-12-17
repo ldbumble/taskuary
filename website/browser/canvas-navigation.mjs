@@ -38,7 +38,9 @@ const entry = "[data-tq-sidenav] [data-tq-nav=new]";
 const back = "[data-tq-sidenav] [data-tq-nav=back]";
 await exercise(false, async (page, see, click) => {
   await see(entry);
-  assert.equal(await page.$$eval("[data-tq-sidenav] button", (buttons) => buttons.length), 1);
+  assert.equal(await page.$$eval("[data-tq-sidenav] [data-tq-nav]", (buttons) => buttons.length), 1);
+  await see("[data-tq-sidenav] [data-tq-filter]");
+  assert.equal(await page.$eval("[data-tq-filter]", (button) => button.innerText), "");
   await click("[data-tq-key]:nth-child(2)");
   const item = "[data-tq-canvas-item]";
   await see(item);
@@ -50,6 +52,7 @@ await exercise(false, async (page, see, click) => {
     return [x, y];
   });
   const position = await railPosition();
+  assert.equal(await page.$eval(".tq-rail-walk [data-tq-next]", (el) => el.offsetHeight), 26);
   // Collapse the scrolling sections while keeping the walk active.
   const collapse = await page.addStyleTag({ content: "[data-tq-run=reports], [data-tq-run=fyi] { display:none!important }" });
   assert.deepEqual(await railPosition(), position);

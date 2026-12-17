@@ -3232,7 +3232,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
           return <button key={d.channel} type="button" className="tq-chip tq-chip-chat" disabled={busy || resetting || !canAdvance}
             onClick={() => handOver(d, active ? "resume" : "desktop")}
             title={active ? "Send the saved card to your phone again" : "Start in your private chat. The desktop stays available."}>
-            <ChannelIcon channel={d.channel} sx={{ fontSize: 14 }} />
+            <ChannelIcon channel={d.channel.replace(/_bot$/, "")} sx={{ fontSize: 14 }} />
             {active ? `Resume on ${d.label}` : `Walk me through them in ${d.label}`}
           </button>;
         })}

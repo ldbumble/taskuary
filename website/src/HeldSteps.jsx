@@ -8,8 +8,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom";
 import { Box, Button, Typography } from "@mui/material";
 import api from "./api";
-import { usePermissionChoice } from "./PermissionChoice.jsx";
-import { heldCard, proposalFrom, READ_ALLOWED } from "./reviewProposal.js";
+import { heldCard, READ_ALLOWED } from "./reviewProposal.js";
 import { processBar } from "./BulkCard.jsx";
 import { commandBar, runPhase } from "./bulkCard.js";
 import { useVerbs } from "./actionRow.js";
@@ -33,11 +32,9 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
   // command he could not see; the owner, 2026-12-01: two cards, one title, each command folded under it - "same approval twice?")
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [whole, setWhole] = useState(false);
   const runs = c.steps.filter((s) => s.command).length ? c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n") : "", fold = folds(runs) && !whole;
-  const offer = n === 1 && proposalFrom(reviews[0])?.permission_offer;
-  const permission = usePermissionChoice(reviews[0]?.ReviewId, offer);
   const go = async (verb) => {
     setBusy(verb); setErr("");
-    const o = await pressSteps(api, c.waiting, verb, permission.payload(verb)), data = o.data;
+    const o = await pressSteps(api, c.waiting, verb), data = o.data;
     if (data?.failed) setErr(`Step ${c.steps.findIndex((s) => s.id === data.failed.review) + 1} failed: ${data.failed.error}${data.left?.length ? ` - ${data.left.length === 1 ? "the step after it was" : "the steps after it were"} not run` : ""}`);
     else if (data?.busy) setErr(data.busy);             // the agent is mid-turn in that folder: nothing ran (shellgate.mid_turn)
     else if (!data) setErr(failLine(o, "run"));        // no answer in time is "no answer yet", never "nothing was run" nor "still going" (press.js); one answered `working` is drawn from its steps' own rows
@@ -100,7 +97,6 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
       {/* ...a read outside the task's folders has no command to show (readgate.py) */}
       {/* ...WHAT IT RUNS, DRAWN WHOLE, the same waiting and once pressed (the owner, 2026-12-04): wrapped, never sideways (codeBox.js), folded past the
           one bound every card keeps (codeBox.FOLD), the whole a click away */}
-      {permission.field(going, !live)}
       {!!runs && <><Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
         sx={{ m: 0, p: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: "8px", fontSize: 12, lineHeight: 1.4, color: INK, ...(fold ? FOLDED : {}) }}>{runs}</Box>
         {folds(runs) && <FoldPress open={whole} set={setWhole} />}</>}

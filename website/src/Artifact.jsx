@@ -559,8 +559,14 @@ function Field({ f, onView, stub = false, title = false }) {
     : <Box data-tq-act-line-read={f.key} sx={{ display: "block", pb: 0.25, borderBottom: "1px solid transparent", ...(f.over ? { color: DIM } : {}) }}>{String(f.value ?? "") || <Box component="span" sx={{ color: FAINT }}>{f.placeholder || "(no subject)"}</Box>}</Box>;
   if (f.type === "change") return <Change f={f} />;
   if (f.type === "ask") return <Ask f={f} />;
-  if (f.type === "picks") return <Box data-tq-picks={f.key} sx={{ mb: 0.75 }}><Picks label={f.label} choices={f.choices} value={f.value} onPick={f.onChange}
-    disabled={!f.editable} attr="data-tq-pick-choice" /></Box>;
+  if (f.type === "picks") return <Box data-tq-picks={f.key} sx={{ mb: 1 }}>
+    {f.key === "version" && <Box sx={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: 1, mb: 0.75, fontSize: 12.5 }}>
+      <strong>{f.label}</strong>
+      <Box component="span" sx={{ color: DIM }}>{f.hint}</Box>
+    </Box>}
+    <Picks label={f.label} choices={f.choices} value={f.value} onPick={f.onChange}
+      disabled={!f.editable} attr="data-tq-pick-choice" />
+  </Box>;
   if (f.type === "facts") return <Facts f={f} />;
   // ...A VIEW ON THE CARD, DRAWN BY THE ONE VIEW COMPONENT (an invite's who-can-make-which-times grid, ReviewDecision): its node, as given
   if (f.type === "view") return <Box data-tq-card-view={f.key} sx={{ mb: 1 }}>{f.node}</Box>;

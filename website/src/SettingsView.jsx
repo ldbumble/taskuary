@@ -243,7 +243,7 @@ const PhoneDoorways = ({ onNavigate }) => {
     try {
       await api.post("/api/assistant/doorways/test", { channel, chat });
       setTestResult(chat);
-    } catch (e) { setWErr(e?.response?.data?.detail || "Could not send the test. Check the WhatsApp connection."); }
+    } catch (e) { setWErr(e?.response?.data?.detail || "Could not send the test. Check the chat connection."); }
     finally { setBusy(""); }
   };
   const walk = async (channel, back = false, mode = "desktop") => {
@@ -266,6 +266,12 @@ const PhoneDoorways = ({ onNavigate }) => {
                   <Typography variant="body2" sx={{ color: DIM }}>not switched on yet</Typography>
                   <Button size="small" variant="outlined" onClick={() => toCard(r.connectorId || r.channel)}>Open the {CHANNEL_NAME[r.channel] || r.channel} card</Button>
                 </Box>
+              ) : r.bot ? (
+                <>
+                  <Typography variant="body2" sx={{ color: DIM }}>{r.listens === "off" ? "Listening off" : r.socket}{r.chat ? " · Private chat paired" : ""}</Typography>
+                  <Button size="small" disabled={looking} onClick={lookAgain}>Look again</Button>
+                  <Button size="small" onClick={() => toCard(r.connectorId)}>Manage bot</Button>
+                </>
               ) : (
                 <>
                   {/* the one chat picker (ChatPicker.jsx) - Agent channels below draw the same one */}
@@ -279,7 +285,7 @@ const PhoneDoorways = ({ onNavigate }) => {
             </Box>
             {/* WHEN, asked of this channel. The answer differs by channel - your own phone is not
                 your bot - so a single switch under both rows was answering for both at once. */}
-            {r.live && r.chat && (
+            {r.live && (r.chat || r.bot) && (
               <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", mt: 1, ml: { sm: 12.5 }, flexWrap: "wrap" }}>
                 <Select size="small" value={r.listens || "walk"} disabled={busy === r.channel}
                   sx={{ bgcolor: "var(--tq-panel, #fff)", fontSize: 12.5, minWidth: 260 }}
@@ -290,7 +296,7 @@ const PhoneDoorways = ({ onNavigate }) => {
                   <MenuItem value="walk" sx={{ fontSize: 12 }}>After the first handoff (keeps listening)</MenuItem>
                 </Select>
                 <Typography variant="caption" sx={{ color: FAINT, flex: 1, minWidth: 200 }}>
-                  {r.listens === "off" ? "No Assistant replies. Your WhatsApp or Telegram connection stays linked."
+                  {r.listens === "off" ? "No Assistant replies. Your connection stays linked."
                     : r.listens === "during" ? "Replies stop when you end the walk. After a break, type /resume in your chat."
                     : r.listens === "always"
                     ? "Anything you type there runs the same walk the chat here runs — and may include private mail, tasks, reviews and agent output."
@@ -307,7 +313,7 @@ const PhoneDoorways = ({ onNavigate }) => {
                   <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
                     <Typography variant="body2" sx={{ color: st.state === "off" || st.state === "unset" ? DIM : "var(--tq-success, #47654a)", fontWeight: 600, fontSize: 12.5 }}>{st.line}</Typography>
                     {canHandOver(r, handoff) && <Button size="small" variant="outlined" disabled={busy === r.channel} data-tq-hand-walk={r.channel}
-                      startIcon={<ChannelIcon channel={r.channel} sx={{ fontSize: 14 }} />} onClick={() => walk(r.channel)}
+                      startIcon={<ChannelIcon channel={r.channel.replace(/_bot$/, "")} sx={{ fontSize: 14 }} />} onClick={() => walk(r.channel)}
                       title={`I say hello in ${CHANNEL_NAME[r.channel] || r.channel} and take you through what is waiting there; the desktop keeps working beside it`}>
                       Walk me through them in {CHANNEL_NAME[r.channel] || r.channel}</Button>}
                     {["idle", "paused"].includes(st.state) && <Button size="small" variant="outlined" disabled={!!busy} onClick={() => walk(r.channel, false, "resume")}>Resume on phone</Button>}
@@ -318,8 +324,8 @@ const PhoneDoorways = ({ onNavigate }) => {
                     <Box sx={{ mt: 1, maxWidth: 600, bgcolor: "var(--tq-panel, #fff)", border: `1px solid ${BORDER}`, borderRadius: 2, p: 1.5 }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>Try it on your phone</Typography>
                       <Typography variant="body2" sx={{ color: DIM, mt: .5 }}>
-                        {r.listens === "always" || ["idle", "paused", "walking"].includes(st.state) ? "Type /menu in your selected chat, then choose Just what needs me." : "Start or resume a walk here, then type /menu in your chat."}
-                        {" "}Use /next to pass a task, /back to revisit it and /pause to save your place. Keep this computer awake and online.
+                        {r.channel === "slack_bot" ? "Use /taskuary menu, /taskuary next, /taskuary back or /taskuary pause in the paired bot DM." : <>{r.listens === "always" || ["idle", "paused", "walking"].includes(st.state) ? "Type /menu in your selected chat, then choose Just what needs me." : "Start or resume a walk here, then type /menu in your chat."}
+                        {" "}Use /next to pass a task, /back to revisit it and /pause to save your place.</>} Keep this computer awake and online.
                       </Typography>
                       <Button size="small" disabled={!!busy} onClick={() => testChat(r)}>Send test message</Button>
                       {testResult === r.chat && <Typography role="status" variant="caption">Sent. Check your selected chat for the test message.</Typography>}
@@ -344,7 +350,7 @@ const PhoneDoorways = ({ onNavigate }) => {
       )}
       {rows && !rows.length && (
         <Box sx={{ py: 2, display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-          <Typography variant="body2" sx={{ color: DIM }}>No WhatsApp or Telegram connection yet — add one and it appears here.</Typography>
+          <Typography variant="body2" sx={{ color: DIM }}>No assistant connection yet — add one and it appears here.</Typography>
           <Button size="small" variant="outlined" onClick={() => toCard("whatsapp")}>Set up WhatsApp</Button>
           <Button size="small" variant="outlined" onClick={() => toCard("telegram")}>Set up Telegram</Button>
         </Box>
@@ -481,7 +487,7 @@ const PAGES = {
   docs: { title: "Docs", icon: MenuBookIcon, desc: "The documents the system writes from and writes to — how you sound, what triage is told, and what it has learned." },
   config: { title: "Configuration", icon: TuneIcon, desc: "Which AI does what, replies, agents and display - how Taskuary behaves." },
   policies: { title: "Mail rules", icon: AltRouteIcon, desc: "Rules the AI always follows — ignore a sender, escalate, auto-answer." },
-  phone: { title: "Phone & chats", icon: SmartphoneIcon, desc: "The chats that reach Taskuary from outside — your Taskuary chat on WhatsApp or Telegram, and in Developer mode the chats that talk to your coding agents." },
+  phone: { title: "Phone & chats", icon: SmartphoneIcon, desc: "The chats that reach Taskuary from outside — your private Taskuary chat on WhatsApp, Telegram, Teams or Slack, and in Developer mode the chats that talk to your coding agents." },
   audit: { title: "Activity log", icon: VerifiedIcon, desc: "Who did what, when — a record of every action, and a check that proves nobody edited it." },
   updates: { title: "Updates", icon: SystemUpdateAltIcon, desc: "Which build is running, which is the latest release, and one button that installs it and reopens — connections and settings untouched." },
 };

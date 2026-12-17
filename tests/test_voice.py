@@ -228,6 +228,22 @@ class BuiltinVoiceTests(unittest.TestCase):
             self.assertEqual(voice.transcribe(s, b'wav', 'audio/wav')['text'], 'local text')
         self.assertEqual(calls[0]['initial_prompt'], 'Taskuary, Spendly Card')
 
+    def test_local_whisper_retries_only_the_removed_pyav_keyword(self):
+        model, samples = mock.Mock(), object()
+        model.transcribe.side_effect = [
+            TypeError("open() got an unexpected keyword argument 'metadata_errors'"),
+            ([types.SimpleNamespace(text='Friday at ten')], None),
+            TypeError('unrelated failure'),
+        ]
+        with mock.patch.dict(sys.modules, {'faster_whisper': types.SimpleNamespace(WhisperModel=mock.Mock())}), \
+             mock.patch.dict(voice._LOCAL, {'small': model}), \
+             mock.patch.object(voice, '_whisper_samples', return_value=samples) as decode:
+            self.assertEqual(voice._local({'language': 'en'}, b'clip', 'clip.webm', ['Alex'])[0], 'Friday at ten')
+            model.transcribe.assert_called_with(samples, vad_filter=True, language='en', initial_prompt='Alex')
+            with self.assertRaisesRegex(TypeError, 'unrelated failure'):
+                voice._local({}, b'clip', 'clip.webm')
+            decode.assert_called_once_with(b'clip')
+
     def test_gemini_uploads_transcribes_with_vocabulary_and_deletes_the_clip(self):
         s = _voice_store('gemini_stt'); voice.save_vocabulary(s, ['Taskuary', 'Payworth'])
         replies = [R(200, {}, {'X-Goog-Upload-URL': 'https://upload.example/one'}),

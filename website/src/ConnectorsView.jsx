@@ -1063,6 +1063,22 @@ const MSSQL_AGENT = [
 /* ── data-connection cards that share one field-driven detail page (mssql keeps its
    bespoke driver picker). Each is the CONNECTION only - reports live on the Reports tab. */
 const DATA_META = {
+  slack_bot: { title: "Slack assistant bot", types: [],
+    fields: [["Workspace ID", "workspace_id", "T…"], ["Your member ID", "owner_id", "U… or W…"], ["App-level token", "app_token", "xapp-…"]],
+    secretLabel: "Bot token (xoxb-…)",
+    desc: "Message your Taskuary assistant in Slack. Only your member ID in this workspace can use it. Other messages are ignored.",
+    howto: ["Create a dedicated Slack app at api.slack.com/apps. Enable Socket Mode and generate an app-level token with connections:write.",
+      "Give the bot im:history, chat:write and commands. Create the /taskuary slash command. Subscribe to message.im under Event Subscriptions, enable Interactivity and allow direct messages on the App Home Messages tab. Install or reinstall the app.",
+      "Use the T… ID in your Slack workspace URL and Copy member ID from your own profile. Enter both tokens from this same app here.",
+      "Test, switch on and type Walk me through my tasks in the bot DM. After pairing, /taskuary menu opens the menu. Check Settings → Phone & chats for the connection. Keep Taskuary running." ] },
+  teams_bot: { title: "Teams assistant bot", types: [],
+    fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"], ["Your Entra user object ID", "owner_id"]],
+    secretLabel: "Application client secret value",
+    desc: "Talk to Taskuary in a personal Microsoft Teams chat. Only your Entra user in this tenant can use it. Requires Teams Socket Mode (preview).",
+    howto: ["Create a new bot in Teams Developer Portal using a single-tenant Entra app. Select Socket Mode for activity delivery.",
+      "Add that bot to a Teams app with Personal scope and install it for yourself. Your organization may require admin approval.",
+      "Copy the app registration’s tenant and client IDs and create a client secret. Use the secret value. Under Entra → Users, copy the Object ID of your own user account.",
+      "Test, switch on and message the bot privately. Check Settings → Phone & chats for the connection. Keep Taskuary running."] },
   database: { title: "Any database (connection string)", types: ["database"],
     fields: [["connection string", "conn_str",
       "postgresql://user:{password}@host:5432/db   ·   mysql+pymysql://…   ·   DRIVER={…};SERVER=…"]],
@@ -2480,7 +2496,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     const dm = DATA_META[t];
     return { key: `d${c.ConnectorId}`, id: c.ConnectorId, sys: dm.title, title: c.Name, channel: t,
       desc: connWord(c)
-        + ` · ${plural(reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length, "report")}`,
+        + (dm.types.length ? ` · ${plural(reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length, "report")}` : " · Private assistant"),
       haystack: `${dm.title} ${t} ${dm.desc} ${dm.types.join(" ")} ` + dm.howto.join(" "),
       go: () => setOpen({ kind: "connector", id: c.ConnectorId }), remove: removable(c) ? { conn: c, channel: "data", reload: load } : null };
   }));
@@ -2567,7 +2583,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     // mail and chat are different jobs: one group held nine cards and read as a wall
     { title: "Email", cards: [...channelCards(["outlook", "gmail", "imap"]),
       ...presetCards(["fastmail", "yahoo_mail", "proton_mail", "exchange"]), ...catalogCards("Email")] },
-    { title: "Messaging", cards: [...channelCards(["teams", "slack", "telegram", "whatsapp", "imessage", "discord",
+    { title: "Messaging", cards: [...dataCards(["slack_bot", "teams_bot"]), ...channelCards(["teams", "slack", "telegram", "whatsapp", "imessage", "discord",
         "mattermost", "rocketchat", "matrix", "google_chat", "zulip", "signal"]), ...catalogCards("Messaging")] },
     /* Publishing under your own name is neither a channel nor a data source: nothing arrives
        from here, and the only verb is "post". It gets its own shelf so the Messaging group

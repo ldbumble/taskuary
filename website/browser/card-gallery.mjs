@@ -192,6 +192,14 @@ const SHAPES = {
   post: async () => { const t = await task("LinkedIn post, connected", "Post about the expense tools on LinkedIn."); await files(t, "expense-tools.png");
     await agent(t, "propose", { kind: "post", network: "linkedin", text: POST, picture: "expense-tools.png", then: "tell Gail it is up" });
     await end(t, "The LinkedIn post is set up with its picture."); return { ...t, press: [[/^Post to LinkedIn$/, "posted"]] }; },
+  postversions: async () => {
+    const t = await task("Two drafts for LinkedIn", "Write two options for one post.");
+    await agent(t, "propose", { kind: "post", network: "linkedin", versions: [
+      { label: "Keep Reply all", text: "I check the recipient list before I write a reply." },
+      { label: "Default to the sender", text: "Sometimes a private answer makes more sense." }] });
+    await end(t, "Choose a draft to edit.");
+    return { ...t, press: [[(page) => page.click("[data-tq-picks] li:nth-child(2) button").then(() => "second draft"), "picked", 1000]] };
+  },
   postbrowser: async () => { const t = await task("X post, not connected", "Post about the expense tools on X."); await files(t, "expense-tools.png");
     await agent(t, "propose", { kind: "post", network: "x", text: "Three expense tools, compared for a 40-person team.", picture: "expense-tools.png" });
     await end(t, "The X post is set up."); return { ...t, press: [[/^Connect X/, "connect"]] }; },

@@ -1519,6 +1519,9 @@ def resolve_cfg(store, cfg: dict) -> dict:
     conn = CONNECTION_OF.get(cfg.get('type'))
     if conn:
         saved = conn(store, cfg.get('connector_id')) if cfg.get('connector_id') else conn(store)
+        # A HighLevel token belongs to one sub-account. Select another card to change locations.
+        if cfg.get('type') == 'gohighlevel_read' and saved.get('api_key'):
+            cfg = {k: v for k, v in cfg.items() if k not in ('location_id', 'api_key')}
         return {**saved, **{k: v for k, v in cfg.items() if v not in (None, '')}}
     return cfg
 

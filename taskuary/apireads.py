@@ -306,6 +306,19 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     if s.get('post_only') and not post: raise NotARead(f"{s['title']} reads by POST to {', '.join(s['post'])} - not {bare}")
     if post: body = {} if body is None else dict(body) if isinstance(body, dict) else body
     else: body = None
+    if t == 'gohighlevel':
+        location = _names('{location_id}', f)
+        query = parse_qsl(urlsplit(path).query, keep_blank_values=True)
+        if post:
+            if not isinstance(body, dict): raise NotARead('GoHighLevel contact search needs a JSON object')
+            body.setdefault('pageLimit', 20)
+            if 'searchAfter' not in body: body.setdefault('page', 1)
+            body.setdefault('locationId', location)
+        elif bare in ('/opportunities/pipelines', '/opportunities/search') and not any(k == 'locationId' for k, _ in query):
+            params.setdefault('locationId', location)
+        for name, value in [*query, *params.items(), *(body or {}).items()]:
+            if name in ('locationId', 'location_id') and value != location:
+                raise NotARead('Use the GoHighLevel card for that Location ID')
     if a == 'form': body[s['param']] = key
     if a == 'plaid':
         _need(cfg, 'client_id')

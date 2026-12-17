@@ -33,7 +33,7 @@ def test_the_agents_reply_is_queued_to_whom_the_promise_was_made():
     try:
         tid, sent, _ = _promise(s)
         assert wrapup.reply_target(s, tid) == sent
-        out = wrapup.agent_reply(s, tid, 'Hi Erin - the source IPs are 192.0.2.10 and 192.0.2.11.', 'coding')
+        out = wrapup.agent_reply(s, tid, 'Hi Erin - the source IPs are 192.0.2.10 and 192.0.2.11.', 'coding', only=False)
         assert out['ok'] and out.get('saved') != 'result', out
         rv = s.get_review(out['review_id'])
         assert (rv['TaskId'], rv['MessageId'], rv['Status']) == (tid, sent, 'pending')

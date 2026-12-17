@@ -77,14 +77,34 @@ def press_failed(r: dict) -> bool:
     """His press ran and did not go, as its agent is woken on it (verdicts.told): an act settled with its error, or a card still standing whose
     act failed or whose Send did not go, or may not have. A held step's (shellgate's FAILED / NOT_RUN) is told by its own road."""
     s = r.get('Status')
+    if s == 'pending' and execution(r) == 'unknown': return False
     return r.get('Kind') == 'action' and s == 'superseded' and bool(r.get('ActError')) or s == 'pending' and (
         bool(r.get('ActError')) or r.get('DeliveryState') in ('failed', 'unknown'))
 
 
+def execution(r: dict) -> str:
+    """A decision can be durable before the command's outcome is known."""
+    if r.get('Kind') != 'action': return ''
+    if r.get('Status') == 'pending' and r.get('ActError'):
+        from .general import ACT_CUT
+        if r['ActError'] == ACT_CUT: return 'unknown'
+    if r.get('Status') not in ('approved', 'edited'): return ''
+    receipt = cq._pressed(r)
+    result = receipt.get('result')
+    # Older live handoffs stored only the command description and an empty answer.
+    # Direct runs saved their output or a run ID. Leave permission-only reads alone.
+    if (receipt.get('action') == 'shell_act' and receipt.get('wait') and receipt.get('command')
+            and isinstance(result, dict) and set(result) == {'performed', 'said'} and result['said'] == ''):
+        return 'unknown'
+    phase = result.get('execution') if isinstance(result, dict) else None
+    return phase if phase in ('released', 'running', 'unknown') else ''
+
+
 def uncertain(r: dict) -> bool:
-    """A dispatched browser press with no receipt can already have affected the destination."""
+    """A dispatched action with no receipt can already have affected the destination."""
     from . import cardqueue
     if r.get('DeliveryState') == 'unknown' or r.get('Post') in (cardqueue.NOT_SEEN, cardqueue.UNCONFIRMED): return True
+    if execution(r): return True
     if r.get('Kind') != 'action' or not r.get('DeliveryAttemptedAt'): return False
     p = cardqueue._pressed(r)
     return p.get('action') == 'browser_act' and (p.get('result') or {}).get('unconfirmed') is True
@@ -153,6 +173,7 @@ def presses(store, r: dict) -> tuple:
     if r.get('Kind') == 'action':
         from .connectorcatalog import action_for
         from .proposals import is_post, press_of
+        if execution(r) == 'unknown': return ()
         p = _p(r)
         if not (lab := fix().get('label')): return (press_of(p),)
         return (*(('browser',) if is_post(p) else ()), f'connect:{lab}', *(('copy',) if p.get('action') == 'run_tool' and action_for(p.get('type')) else ()))
@@ -373,7 +394,11 @@ def did(store, c: dict, verb: str = None) -> str:
     # ...whether its agent was told is the card's line, not what became of it; and a send's own "Not sent: " is this sentence's to say, once
     letter, err = c['kind'] == SEND, (_error(r, told=False) if r else c['error']).rstrip('. ').removeprefix('Not sent: ')
     if st == 'handed': return _handed(store, r)
-    if st == 'failed': return f"The press failed - {err or 'it did not go'}{cq.connection_now(store, r)}. Nothing of {what} was done."
+    if phase := execution(r):
+        if phase == 'released': return f'Approved {what}. Waiting for the result.'
+        if phase == 'running': return f'Running {what}.'
+        return f'Result not confirmed for {what}. Check whether it took effect before trying again.'
+    if st == 'failed': return f"The press failed - {err or 'it did not go'}{cq.connection_now(store, r)}."
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'
     if st == 'withdrawn': return f'Taken back - {what} will not go.'
     if st == 'pressed': return f"Posting on {cq.tab(store, r) or 'the site'} in the browser…" if cq.posting(r) else f"{'Sending' if letter else 'Doing'} {what}…"
@@ -432,10 +457,11 @@ def view(store, r: dict, off=None) -> dict:
     past, not queued behind another); lit: a press of his drawn lit on it; aside: why it stands greyed. `off`: the task's rows that do not
     stand for his press (store.off_table), read once for many rows; doubt: a Send that may have gone (doubt); send: its delivery (delivery)."""
     c = of_review(store, r); st = c['state']
-    waits = st == 'pending' and r.get('Status') == 'pending' and r['ReviewId'] not in (       # ...the task's read only for a card that may wait
+    waits = st == 'pending' and r.get('Status') == 'pending' and not execution(r) and r['ReviewId'] not in (
         off if off is not None else store.off_table(r['TaskId']) if r.get('TaskId') and hasattr(store, 'off_table') else ())
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
+            **({'execution': phase} if (phase := execution(r)) else {}),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
             'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **unbacked(r), **({'run': run} if (run := run_of(r)) else {})}
 
@@ -512,6 +538,7 @@ def final(store, rows: list, on: bool = False, past=()) -> dict | None:
     for r in (x for x in rows if x):
         if r['ReviewId'] in past and r.get('Status') == 'pending': r = {**r, 'Status': 'superseded', 'DecideNote': SET_ASIDE}      # ...as every read says it (views)
         v = view(store, r, set())
+        if v.get('execution') in ('released', 'running'): return None
         # ...nor while its press is still at work on it (verdicts.decide): what came of it - its agent told - is part of it
         if v['state'] not in SETTLED or v['state'] == 'failed' and pressing(r['ReviewId']): return None
         if not on and (doubt(r) or v['state'] == 'failed' and r.get('ActRetry') == 1 and retryable(store, r)): return None
@@ -547,6 +574,8 @@ KEPT = ('row', 'was', 'card')            # ...what a settled card keeps beside i
 def kept_card(f: dict) -> dict | None: return (f or {}).get('card') or (p if isinstance(p := (f or {}).get('post'), dict) else None)
 def shown(f: dict) -> dict:
     "A kept card's view, as every view is sent."
+    if (f or {}).get('row') and not f.get('execution') and execution(f['row']) == 'unknown':
+        f = {**f, 'execution': 'unknown'}
     # The approval is settled before its background command exits. Preserve the
     # decision, but resolve the command from its run record, also for older chats.
     if ((f or {}).get('run') or {}).get('running') and (st := run_of(f.get('row'))):

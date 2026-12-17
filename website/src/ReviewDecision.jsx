@@ -535,6 +535,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...the words it stands with once settled: as they went (the receipt keeps his edit), else as they were drawn while it waited - never a JSON
   const kept = !shut ? "" : sp?.text || (proposal ? ((rc) => (rc?.action ? reviewText({ ...r, DraftText: JSON.stringify({ ...rc, result: undefined }) }) : value))(receiptOf(r)) : over ? String(r.FinalText || r.DraftText || "") : "");
   const after = sp ? { mark: "sent", label: sentMark(sp), line: `${sentSaid(sp)}${sp.at ? ` · ${fmtDateTime(sp.at)}` : ""}` }
+    : viewOf(r).execution ? outcomeOf(r)
     // ...a questions card his line in the chat answered: its one result mark, where every card has it - never a ✓ on each question
     : proposal && going && !done && !over && (mark?.accepted || viewOf(r).state === "pressed") ? { working: true, accepted: true, executing: true, label: "Running…" }
     : done && byLine(receiptOf(r)) ? ANSWERED
@@ -906,6 +907,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   // Approval ends on the server's acknowledgement. Execution can take minutes and has its own outcome.
   const handed = post && ["handing", "handed"].includes(st.post);
   const after = stepRow || unseen ? null
+    : viewOf(row).execution ? outcomeOf(row)
     : handed ? { mark: "approved", label: "✓ Approved", rest: "Agent is posting…" }
     : post && ["posting", "unconfirmed"].includes(st.post) ? { working: true, accepted: true, label: "Posting…" }
     : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : st.said}`,

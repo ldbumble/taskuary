@@ -238,9 +238,13 @@ def under_way(rid) -> bool:
 # press is written down when it starts and when it ends; one started and never ended is told at start-up, its card left for his press
 ACT_STARTED, ACT_ENDED = 'act_started', 'act_ended'
 def cut_acts(store) -> list:
-    "At start-up: every pressed act the last run did not see end, kept on its card as cut (general.ACT_CUT): [review ids]."
-    from . import general
+    "A restart cannot tell whether an interrupted write reached its destination."
+    from . import card, general
     out = []
+    for row in store._rows("""SELECT * FROM review WHERE Kind='action' AND Status='approved'
+                              AND FinalText LIKE '%"execution":%'"""):
+        if card.execution(row) in ('running', 'released') and store.review_execution(row, {'execution': 'unknown'}):
+            out.append(row['ReviewId'])
     for r in store._rows("SELECT ReviewId FROM review WHERE Kind='action' AND Status IN ('pending','held')"):
         last = store._one("SELECT Action, Actor FROM audit WHERE EntityType='review' AND EntityId=? AND Action IN (?,?) ORDER BY Id DESC LIMIT 1",
                           (r['ReviewId'], ACT_STARTED, ACT_ENDED))
@@ -1111,7 +1115,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     if verb in ('close_pr', 'merge_anyway') and rv.get('Kind') != 'action':
         return {'ok': False, 'status': 'pending', 'sent': None, 'send_error': 'only a pull request close-out can be closed or merged that way'}
     if rv.get('Kind') == 'action':
-        from . import proposals
+        from . import card, proposals
+        if verb in ('approve', 'edit', 'merge_anyway', 'close_pr') and card.execution(rv) == 'unknown':
+            return {'ok': False, 'status': rv['Status'], 'sent': None, 'send_error': card.CHECK_OUTCOME}
         # ...A HELD STEP ITS AGENT IS STILL WORKING BESIDE is not run beside it, and not failed (shellgate.mid_turn): his press is QUEUED, the card
         # working, and runs once that turn ends (after_turn) - it answered "press it again once its turn has ended", a press that left nothing
         # happening (locked rule 2). ...a read let in runs nothing in that folder, so it never waits on the turn (readgate)
@@ -1198,7 +1204,8 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                             **({'needs': e.needs} if getattr(e, 'needs', '') else {})}
                 if not store.decide_review(rid, VERB2STATUS['approve'], proposals.receipt(rv, final, out, fields), actor, note): return _delivery_busy(store, rid)
                 from . import ledger
-                try: ledger.went(store, rid, out)                       # ...on the record: what went live, and where (ledger.py)
+                try:
+                    if out.get('execution') != 'released': ledger.went(store, rid, out)
                 except Exception as e: logger.warning(f'review {rid}: the act ran, and was not written to the ledger - {e}')
                 proposals.settle(store, rv, 'approve' if verb == 'merge_anyway' else verb, actor)   # runs only the act: the task stays open
                 proposals.go_on(store, rv, out)                         # ...and a routine's run that stopped for this yes goes on, now that it is recorded

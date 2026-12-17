@@ -824,6 +824,7 @@ def _no_of(store, rids) -> str:
     "Why a call that waited behind the cards `rids` is not run - '' where each of them went, was taken back or still stands."
     from . import card
     for r in filter(None, map(store.get_review, sorted(rids))):
+        if card.execution(r): return f"the result of rv{r['ReviewId']} is unconfirmed. Check it before continuing"
         st = 'failed' if card.press_failed(r) else card.state_of(r)
         if st == 'failed': return f"the card before it (rv{r['ReviewId']}) was pressed and did not go"
         if st == 'set_aside' or st == 'done' and r.get('Status') not in ('approved', 'edited', 'sent'): return f"the card before it (rv{r['ReviewId']}) was dismissed by him"
@@ -928,7 +929,7 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     def waiting_on_run(r):
         return runs_on(r) and not any(e['kind'] == 'said' for e in said_())
 
-    settled = lambda: all((card.state_of(r) not in ('pending', 'pressed') or card.press_failed(r)) and r['ReviewId'] not in verdicts._RUNNING
+    settled = lambda: all((card.state_of(r) not in ('pending', 'pressed') or card.press_failed(r) or card.execution(r)) and r['ReviewId'] not in verdicts._RUNNING
                           and cardqueue.post_state(r) != 'handing' and not waiting_on_run(r)
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
@@ -1057,6 +1058,7 @@ class FailedPress(str):
 
 def _after_failure(r, ref):
     from . import agentmarket, card, proposals, systemtools
+    if card.execution(r): return 'Check the existing action before continuing. Do not repeat it or raise a duplicate approval.'
     if card.uncertain(r):
         return card.CHECK_OUTCOME
     if card.state_of(r) == 'pending': return f'{ref} stands with why it did not go, his to press again'

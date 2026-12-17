@@ -1028,21 +1028,42 @@ def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = 
     if not all(_reach(x) for x in (f, dest) if x):
         return {'rc': 1, 'err': answer(not_done=f'{dest or f} is outside the folders you work in, so nothing was run', next="run it from the task's own folder")}
     run = [*a[:i], 'fetch', *[t for t in a[i + 1:] if t not in _PULL_ONLY]] if a[i] == 'pull' else a
+    row = None
     if (out := gate.check(store, tid, sid, shlex.join(run), cwd, waits=waits, git=True)):
-        got, said = presswait.wait(out['wait'], WAIT) if out.get('wait') else (None, '')
+        approval = []
+        got, said = presswait.wait(out['wait'], WAIT, approval=approval) if out.get('wait') else (None, '')
         if got != presswait.APPROVED: return {'rc': 1, 'err': said or gate.reason(out)}
+        if approval:
+            rid = approval[0]
+            row = presswait.approved_row(store, tid, rid, out['wait'])
+            if not row or not store.review_execution(row, {'execution': 'running'}):
+                return {'rc': 1, 'err': 'No matching saved approval for this call. Git was not started.'}
+            row = store.get_review(rid)
+    def finish(rc, err='', stdout='', *, unknown=False):
+        if row:
+            from . import card, ledger
+            problem = None if unknown or not (rc or _FAILED_LINE.search(err)) else failed(err or stdout, rc, 'Git')[:300]
+            result = {'execution': 'unknown'} if unknown else {'exit': rc, 'said': problem or 'Git exited successfully.'}
+            if store.review_execution(row, result, problem):
+                store.audit('task', tid, 'shell_act_unconfirmed' if unknown else 'shell_act_failed' if problem else 'shell_act_done',
+                            'taskuary', 'system', {'review': rid, 'command': line[:300], 'said': result.get('said', ''), 'exit': rc})
+                if not unknown and not problem:
+                    ledger.went(store, rid, result)
+                    card.went(store, row)
+        return {'rc': rc, 'out': stdout, 'err': err}
     try: current = sign_in(store, tid, url)
-    except PermissionError as e: return {'rc': 1, 'err': str(e)}
-    if current != auth: return {'rc': 1, 'err': 'The Git connection changed during approval. Review the command again.'}
+    except PermissionError as e: return finish(1, str(e))
+    if current != auth: return finish(1, 'The Git connection changed during approval. Review the command again.')
     env, why = his_git(shlex.join(run), cwd, current | ({} if push else {'protocol.file.allow': 'never', 'fetch.recurseSubmodules': 'false'}))
-    if why: return {'rc': 1, 'err': answer(not_done=f'nothing was run: {why}', next=CLEAN.split('Next: ', 1)[-1])}
+    if why: return finish(1, answer(not_done=f'nothing was run: {why}', next=CLEAN.split('Next: ', 1)[-1]))
     if push and out: _approved_github(store, tid, url, env)
     try: r = spawn.run(run, cwd=cwd or None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired: return {'rc': 124, 'err': f'`{line[:200]}` ran past 10 minutes and was stopped'}
+    except subprocess.TimeoutExpired: return finish(124, 'Git timed out. Check the remote before retrying.', unknown=True)
+    except OSError as e: return finish(1, redact.secrets(str(e)))
     o, e = redact.secrets(text(r.stdout)), redact.secrets(text(r.stderr))
     store.audit('task', tid, f"walled_{'push' if push else 'git'}_{'failed' if r.returncode or _FAILED_LINE.search(e) else 'done'}", 'taskuary', 'system',
                 {'command': line[:300], 'said': (o + e)[-300:]})
-    return {'rc': r.returncode, 'out': o, 'err': e}
+    return finish(r.returncode, e, o)
 WAIT = 600                      # ...a call held at its card waits this long, as the launcher's own ask does (gate.host); then its press runs it
 
 
@@ -1305,11 +1326,11 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     # ...A STRANGER'S LINE IS NEVER RUN AS HIM (the stranger floor, gate._floor): his yes lets the one call that waits run where it stands, inside
     # its wall, and grants nothing after it; with no call waiting - its session over - nothing runs, as its permit door answered on a command line
     if gate.theirs(store, tid):
-        if not presswait.release(p.get('wait'), presswait.APPROVED):
+        if not presswait.release(p.get('wait'), presswait.APPROVED, review=p.get('review')):
             raise RuntimeError("the stranger's session that asked this is not waiting any more, so nothing was run - a stranger's step is never run "
                                "as you. Start the task again to have it asked afresh, or trust its sender first")
-        store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'by': 'its call'})
-        return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
+        store.audit('task', tid, 'shell_act_released', 'owner', 'human', {'review': p.get('review'), 'what': p.get('what')})
+        return {'execution': 'released'}
     try:
         # Older cards recorded only one mode. New cards carry a mode per destination.
         writable = p.get('write_folders', p.get('reads') if v == 'write' else [])
@@ -1326,9 +1347,12 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': why})
         presswait.release(p.get('wait'), presswait.RAN, ran + f"{gate.PRESS_FAILED} it was not run - {why}")
         raise RuntimeError(why)
-    if presswait.release(p.get('wait'), presswait.APPROVED):
+    if presswait.release(p.get('wait'), presswait.APPROVED, review=p.get('review')):
         gate.remember(store, tid, p.get('keys'))
-        store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
+        if cmd:
+            store.audit('task', tid, 'shell_act_released', 'owner', 'human', {'review': p.get('review'), 'what': p.get('what')})
+            return {'execution': 'released'}
+        store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'reads': p.get('reads') or []})
         return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
     if not cmd and p.get('reads'):
         said = f"The owner let you {v} {', '.join(p['reads'])} from now on."
@@ -1458,7 +1482,7 @@ def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | N
     spec = cat.clis().get(tool) or {}
     got = [c for c in cat.connected(store, failing=True) if c['Type'] == spec.get('type') and may_use(store, tid, c['ConnectorId'])]
     to = _to(tool, list(argv), _words(list(argv))[1]) if argv else ''
-    repo = (to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd)) if tool in HOST_READS else ''
+    repo = (to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd) if got else '') if tool in HOST_READS else ''
     if tool == 'gh' and store:
         from . import githubroute
         route = githubroute.resolve(store, repo)

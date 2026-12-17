@@ -6869,6 +6869,20 @@ class SQLiteStore:
     def his_words_back(self, rid):
         "His own ask for other words (Redraft, a rewrite he asked for) takes the ones he typed back: the draft written for it stands in the box."
         if his_words(rv := self.get_review(rid)): self.hold_review_edit(rid, {**his_edit(rv), 'text': None})
+    def review_execution(self, row, result, error=None) -> bool:
+        """Only the executor holding this exact approval receipt may advance it."""
+        receipt = json.loads(row['FinalText'])
+        if (receipt.get('result') or {}).get('execution') not in ('released', 'running'): return False
+        receipt['result'] = result
+        with self.lock:
+            cur = self.cx.execute("UPDATE review SET FinalText=?,Status=?,ActError=?,DecideNote=? "
+                                  "WHERE ReviewId=? AND Kind='action' AND Status='approved' AND FinalText=?",
+                                  (json.dumps(receipt), 'superseded' if error else 'approved', error,
+                                   'failed' if error else row.get('DecideNote'), row['ReviewId'], row['FinalText']))
+            self.cx.commit(); self._writes += 1
+        if cur.rowcount: self._review_changed(row['ReviewId'])
+        return bool(cur.rowcount)
+
     def review_result(self, rid, final, post=None) -> bool:
         "What came of an act already pressed (cardqueue.done): its FinalText, its status as it was - and, in that write, where its post stands now (`post`)."
         with self.lock:

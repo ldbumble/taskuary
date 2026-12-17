@@ -87,7 +87,7 @@ export const viewOf = (r) => {
 };
 // WHERE A REVIEW'S CARD STANDS, AS EVERY LIST OF THE PAGE ASKS IT (centralize, group A): off its view, never its raw Status - his to press or
 // his press under way (a draft parked while its agent works, store.hold_reviews, is neither); his yes went; put down unsent
-export const isOpen = (r) => ["pending", "pressed"].includes(viewOf(r).state) && r?.Status !== "held";
+export const isOpen = (r) => !viewOf(r).execution && ["pending", "pressed"].includes(viewOf(r).state) && r?.Status !== "held";
 export const isWent = (r) => ["approved", "handed"].includes(viewOf(r).mark);
 export const isUnsent = (r) => ["dismissed", "aside", "withdrawn", "failed"].includes(viewOf(r).mark);
 export const isPassed = (r) => viewOf(r).state === "set_aside";
@@ -107,6 +107,7 @@ export const triesAgain = (row) => isFailed(row) && row?.ActRetry === 1;
 // reads it) - each in the act's own words from its catalogue (wordsOf), keyed on the press it took
 export const actState = (row, live = true) => {
   const v = viewOf(row), w = wordsOf(actionFor(row?.post?.type), row?.post || {}), post = v.post || "";
+  if (v.execution) return { done: true, said: v.words, url: "" };
   // ...A POST HE PRESSED FOR THE BROWSER STANDS WHERE ITS STATE SAYS (card.view `post`), in the server's words - posting on its card (sitepost),
   // handing or handed to its agent, sent and not yet seen - never "Posted" before it went up, and never read off its words (the code judge, 2026-12-02)
   // ...and one whose Post ran that the site never showed: not confirmed, in its own words, its Check the way on (the owner, 2026-12-13)

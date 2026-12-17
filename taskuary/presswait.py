@@ -133,7 +133,30 @@ def _until_moved(at, was, gone=None, end=None, also=None) -> bool:
         if STOP.is_set() or (gone and gone()) or (end is not None and time.time() > end): return False
 
 
-def wait(token: str, timeout: float = None, gone=None) -> tuple:
+def approved_row(store, tid, rid, token):
+    """A fast caller can wake before decide_review commits. Never dispatch on release alone."""
+    import json
+    end = time.time() + 15
+    while True:
+        was = _mark((store, tid))
+        row = store.get_review(rid) or {}
+        if row.get('TaskId') != tid: return None
+        if row.get('Status') not in ('pending', 'held'):
+            receipt = json.loads(row.get('FinalText') or '{}')
+            return row if (row.get('Status') == 'approved' and receipt.get('wait') == token
+                           and receipt.get('result', {}).get('execution') == 'released') else None
+        if time.time() >= end or not _until_moved((store, tid), was, end=end): return None
+
+
+def _leave(token, w):
+    """Called under _LOCK, including when a timeout races release."""
+    w['n'] -= 1
+    if not w['n']:
+        w['live'] = False
+        if _W.get(str(token)) is w: _W.pop(str(token), None)
+
+
+def wait(token: str, timeout: float = None, gone=None, *, approval=None) -> tuple:
     """(answer, said): APPROVED or DISMISSED with his words, or (None, '') when the wait ended with no press (timeout, shutdown) - the card
     then stays, and his press runs the step later (perform). `gone()` true ends it the same way: the call's session or turn is over. Its
     card set aside (the chat moved past it) is DISMISSED with why - never his no, and never a wait nothing will end.
@@ -149,24 +172,31 @@ def wait(token: str, timeout: float = None, gone=None) -> tuple:
             end, marked = None if timeout is None else time.time() + timeout, not c
             while not w['ev'].is_set():
                 was, marked = _mark(at), marked or _marked(*c)
-                if (why := _passed(c)): heard[0] = True; return DISMISSED, why
-                if not _until_moved(at, was, gone, end, w['ev'].is_set): return None, ''
+                why = _passed(c)
+                if why or not _until_moved(at, was, gone, end, w['ev'].is_set):
+                    # Retire the last waiter under the same lock that accepts a press.
+                    # If the press won, consume its answer even when the session just ended.
+                    with _LOCK:
+                        if w['ev'].is_set(): break
+                        _leave(token, w)
+                        w = None
+                    if why: heard[0] = True; return DISMISSED, why
+                    return None, ''
             heard[0] = True
+            if approval is not None and w.get('review'):
+                approval.append(w['review'])
             return w['answer'], w['said']
     finally:
-        with _LOCK:
-            if (n := w['n'] - 1) > 0: w['n'] = n
-            else:
-                w['n'], w['live'] = 0, False
-                if _W.get(str(token)) is w: _W.pop(str(token), None)
+        if w is not None:
+            with _LOCK: _leave(token, w)
 
 
-def release(token, answer: str, said: str = '') -> bool:
+def release(token, answer: str, said: str = '', *, review=None) -> bool:
     "His press on the card: True when a call was waiting on it and now has his answer - else the card is deferred and its press runs the act."
     with _LOCK:
         w = _W.get(str(token or ''))
         if not w or not w['live'] or w['ev'].is_set(): return False        # ...nobody waits now: the card is deferred
-        w['answer'], w['said'] = answer, said
+        w['answer'], w['said'], w['review'] = answer, said, review
         w['ev'].set()
     with _MOVE: _MOVE.notify_all()                                  # ...the call waiting on it looks up now (_until_moved's `also`)
     return True

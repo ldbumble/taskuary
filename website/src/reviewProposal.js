@@ -533,11 +533,15 @@ const VERB = { shell_act: "ran", browser_act: "ran on the page", desktop_act: "r
 // ...and what it kept at the press: the proposal as he left it, with what it did (proposals.receipt) - null before
 export const receiptOf = (review) => { try { return JSON.parse(review?.FinalText || "") || null; } catch { return null; } };
 export const resultOf = (review) => {
+  const phase = review && viewOf(review).execution;
+  if (Object.hasOwn(EXECUTION, phase)) return { ...EXECUTION[phase], execution: phase, url: "", command: String(proposalFrom(review)?.command || "") };
   if (review?.Kind !== "action" || !["approved", "edited"].includes(review?.Status)) return null;
   let p = {};
   try { p = JSON.parse(review.FinalText || review.DraftText || "{}") || {}; } catch { p = {}; }
   // ...a link read off what it said keeps none of the quote or bracket around it (the Claude walk, 2026-11-19: "...ledger.git/'")
   const r = p.result || {}, url = r.url || (/https?:\/\/[^\s'"<>()\]]+/.exec(String(r.said || "")) || [""])[0].replace(/[.,)]+$/, "");
+  const execution = !review.view && r.execution;
+  if (Object.hasOwn(EXECUTION, execution)) return { ...EXECUTION[execution], execution, url: "", command: String(p.command || "") };
   // ...a yes the page refused (browsergate._perform's `refused`) is over, and did nothing: it never reads "ran on the page"
   if (r.refused) return { said: "Approved · not done", what: String(r.refused), url: "", command: String(p.command || "") };
   // ...a settings card by the switches it changed, each to what ("Poll minutes: 15 → 10")
@@ -545,6 +549,11 @@ export const resultOf = (review) => {
   // ...and what came of a step on the page where the server says it (pagestep.fact: his sign-in, kept for next time) - on the card, never a chat line
   const what = String(r.fact || p.about || p.what || set || r.performed || r.commented || r.closed || r.merged || (r.task || r.source ? r.said : "") || "").trim();
   return { said: `Approved · ${VERB[p.action] || "done"}`, what, url, command: String(p.command || ""), ...(r.run ? { run: String(r.run) } : {}) };
+};
+const EXECUTION = {
+  released: { said: "Approved", what: "Waiting for the command result." },
+  running: { said: "Running", what: "The command is in progress." },
+  unknown: { said: "Not confirmed", what: "This action may have taken effect. Check the destination before trying again." },
 };
 // WHAT A PRESS DID, ON EVERY CARD THAT TOOK ONE, FROM ONE FUNCTION (the card gallery, 2026-11-25: a settings card he approved read "✓ Approved"
 // and nothing of what changed; a tracker move "✓ Approved · Where NW-12 · jira move" - while a declared act's card read "✓ Commented"): its mark
@@ -557,6 +566,7 @@ export const outcomeOf = (review) => {
   // ...an act of the agent's that put a post up reads as the post it was (cardqueue.went_result: walk 5, its own Post click read "Ran on the page")
   if (v.post === "posted" && v.mark === "approved") return { mark: "approved", label: `✓ ${v.words.replace(/ - https?:\/\/\S+?(?=\.?$|\. )/, "").replace(/\.$/, "")}`, url: v.url, line: "" };
   const done = resultOf(review), p = done && proposalPresentation(review), title = p?.lead || p?.title || "";
+  if (done?.execution) return { mark: "handed", label: done.said, line: done.what, url: "" };
   const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
   // ...what it did where that is more than its title; else where, for a step held on a page or in a folder - a tool run's sentence names its place
   if (done) return { mark: "approved", label: `✓ ${upFirst(done.said.replace(/^Approved · (?!not done)/, ""))}`, url: done.url,
@@ -606,8 +616,12 @@ export const heldCard = (reviews) => {
   const whys = [...new Set(ps.map((p) => p.why || "it leaves this computer"))];
   // ...a step whose press FAILED is over and its agent's (shellgate.approve_steps, the owner 2026-11-10: "no idea what this is. it's broken"):
   // settled with its error kept, never waiting under a lit Approve
-  const steps = rs.map((r, i) => ({ id: r.ReviewId, text: lead(ps[i]), command: String(ps[i].command || ""),
-    state: stepState(r), result: resultOf(r), error: viewOf(r).error }));
+  const steps = rs.map((r, i) => {
+    const result = resultOf(r);
+    return { id: r.ReviewId, text: lead(ps[i]), command: String(ps[i].command || ""),
+      state: result?.execution || stepState(r), result, error: viewOf(r).error };
+  });
+  const outstanding = steps.find(s => s.state === "unknown") || steps.find(s => s.result?.execution);
   const waiting = steps.filter((s) => s.state === "waiting"), ran = steps.filter((s) => s.state === "ran");
   // ...the step a press failed on, in one sentence: the card's own "Step 2 failed:" leads it, never a second "The held step failed:" after it
   // ...the agent's retry after it is a card of its own (heldGroups), saying its own outcome (walk 21: one card read "Failed" over a post that went)
@@ -615,15 +629,17 @@ export const heldCard = (reviews) => {
   // ...the one line that says what went wrong (stepWhy.whyFailed), never a program's traceback (the walk, 2026-11-22: "It failed: Read tq3 in Temp
   // failed: Traceback (most recent call last):") - its agent hears the whole of it (verdicts.told)
   const why = bad ? whyFailed(bad.error.replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";
-  const pressed = waiting.length ? null : bad ? "failed" : ran.length ? "approved" : "dismissed";
+  const pressed = waiting.length ? null : bad ? "failed" : outstanding ? "handed" : ran.length ? "approved" : "dismissed";
   return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: `Held before it ran - ${whys.join("; ")}.`,
     folder: folderSaid(ps[0]), place: ps[0].where || ps[0].cwd || "", steps, waiting: waiting.map((s) => s.id), pressed,
     // ...a step's act running now, wherever it was pressed (card.state_of `pressed`)
     going: rs.some((r) => viewOf(r).state === "pressed"),
+    execution: outstanding?.state, stamp: outstanding?.result.said,
     // ...a read outside the task's folders runs nothing: its yes lets the task read there (readgate.ALLOWED, the owner 2026-11-16)
     // ...one his press started that runs on says nothing of its own here: the run's own card under it says running, or how it ended (HeldSteps CommandRun)
     said: pressed === "approved" ? (ps.every((p) => !p.command && p.reads?.length) ? READ_ALLOWED : runOn(steps) ? "" : n > 1 ? `${ran.length} of ${n} ran` : "it ran")
-      : pressed === "failed" ? `${n > 1 ? `${ran.length} of ${n} ran, step ${k} failed` : "it failed"} - the agent was told and goes on from there`
+      : pressed === "handed" ? outstanding.result.what
+      : pressed === "failed" ? (n > 1 ? `${ran.length} of ${n} ran, step ${k} failed` : "it failed")
       : pressed === "dismissed" ? "nothing was run" : ran.length ? `${ran.length} of ${n} ran` : "",
     url: ran.map((s) => s.result?.url).filter(Boolean).at(-1) || "",
     // ...what his press KEPT RUNNING for the task (serve.py: a server): its card reads it live - running, its link, its output, Stop

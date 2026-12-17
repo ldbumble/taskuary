@@ -13,15 +13,28 @@ const WHY = "GitHub refused it: the token may not comment on northwind/ledger";
 const step = (id, command, about, status = "pending", extra = {}) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: status,
   DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn: 4, command, about, why: "it leaves this computer", cwd: "C:\\work\\ledger" }), ...extra });
 
+test("approval, running and an interrupted press never get a Ran stamp or a second approval", () => {
+  for (const [execution, label] of [["released", "Approved"], ["running", "Running"], ["unknown", "Not confirmed"]]) {
+    const r = step(42, "git push origin main", "Push", execution === "unknown" ? "pending" : "approved",
+      { view: { execution, state: "done", mark: "approved", error: "" } });
+    const item = heldCard([r]);
+    assert.equal(item.stamp, label);
+    assert.equal(item.pressed, "handed");
+    assert.deepEqual(item.waiting, []);
+    assert.doesNotMatch(item.said, /it ran/i);
+    assert.equal(resultOf(r).said, label);
+  }
+});
+
 // THE OWNER, 2026-11-10: "no idea what this is. it's broken" - "1 of 2 ran - the rest wait" with Approve lit under "Step 2 failed: The held
 // step failed: <raw git output>". A step whose press failed is settled (shellgate.approve_steps): the card is its record, never pressable
-test("a held step that failed is over: the card says which and why once, and that the agent has it", () => {
+test("a failed step identifies the failure without assuming the agent was notified", () => {
   const ran = step(1, "git commit -am fix", "Commit the fix", "approved", { FinalText: JSON.stringify({ action: "shell_act", result: { said: "ok" } }) });
   const bad = step(2, "git push origin master", "Push it", "superseded", { ActError: "The held step failed: error: failed to push some refs" });
   const c = heldCard([ran, bad, step(3, "gh pr create", "Open the pull request", "superseded")]);
   assert.equal(c.pressed, "failed"); assert.deepEqual(c.waiting, [], "nothing to press");
   assert.deepEqual(c.steps.map((s) => s.state), ["ran", "failed", "dismissed"]);
-  assert.equal(c.said, "1 of 3 ran, step 2 failed - the agent was told and goes on from there");
+  assert.equal(c.said, "1 of 3 ran, step 2 failed");
   assert.equal(c.error, "Step 2 failed: error: failed to push some refs");
   assert.doesNotMatch(c.said, /the rest wait/);
 });

@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { Box, Button, Typography } from "@mui/material";
 import api from "./api";
 import { usePermissionChoice } from "./PermissionChoice.jsx";
-import { heldCard, proposalFrom } from "./reviewProposal.js";
+import { heldCard, proposalFrom, READ_ALLOWED } from "./reviewProposal.js";
 import { processBar } from "./BulkCard.jsx";
 import { commandBar, runPhase } from "./bulkCard.js";
 import { useVerbs } from "./actionRow.js";
@@ -24,7 +24,7 @@ import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
-const MARK = { ran: "✓", dismissed: "✗", failed: "✗", waiting: "" };
+const MARK = { ran: "✓", dismissed: "✗", failed: "Failed", waiting: "", released: "Approved", running: "Running", unknown: "Not confirmed" };
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
 export default function HeldSteps({ reviews, onChanged, toRow = false, past = false, movedRuns }) {
   useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
@@ -54,11 +54,12 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
     { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
   const continued = movedRuns?.has(c.run);
+  const approvedWord = c.run ? "Started" : c.said === READ_ALLOWED ? "Allowed" : "Ran";
   return (<><MovedPast on={past || continued}>
     {/* ...A TICKET (docs/card-design-d): its kind and where it runs on the stub, its title and what it runs on the right, its bar under both -
         pressed, Approve itself reads what came of it, the stub stamped */}
     <Ticket data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} word={n > 1 ? `${n} steps` : "Command"}
-      stamp={stampFor(pressed, pressed === "approved" ? "Ran" : pressed === "failed" ? "Not run" : "")} title={c.title}
+      stamp={pressed === "handed" ? { tone: "no", word: c.stamp } : stampFor(pressed, pressed === "approved" ? approvedWord : pressed === "failed" ? "Failed" : "")} title={c.title}
       facts={[{ label: "In", value: c.folder, title: c.place || c.folder }, c.why ? { label: "Why held", value: c.why.replace(/\.$/, "") } : null]}
       bar={<Box className="tq-tk-bar">
         {!live && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true">{((k) => <KeptPresses shown asWaited press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}</Box>}
@@ -72,15 +73,19 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" {...busyButton(busy === "reject", "Dismissing")} onClick={() => go("reject")} {...(running ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}>Dismiss</Button>
         </> : <>
           {/* ...what came of it where the other button stood, and Approve itself its result */}
-          <Typography data-tq-act-done="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={c.said || undefined}>{says ? "" : reviews[0]?.DecidedAt && !past ? fmtDateTime(reviews[0].DecidedAt) : c.said}
+          <Typography data-tq-act-done="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={c.said || undefined}>{says ? "" : pressed !== "handed" && reviews[0]?.DecidedAt && !past ? fmtDateTime(reviews[0].DecidedAt) : c.said}
             {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer" title={c.url}>{linkWords({ href: c.url, text: c.url })}</a></>}</Typography>
-          <Result a={{ mark: pressed, label: past ? viewOf(reviews[0]).aside || ASIDE_SAID : pressed === "approved" ? "✓ Ran" : pressed === "failed" ? "✗ Failed" : "✗ Dismissed" }} />
+          <Result a={{ mark: pressed, label: past ? viewOf(reviews[0]).aside || ASIDE_SAID : pressed === "handed" ? c.stamp : pressed === "approved" ? `✓ ${approvedWord}` : pressed === "failed" ? "✗ Failed" : "✗ Dismissed" }} />
         </>}</Box></Box>}
       // ...THE STEP THAT FAILED SAYS SO, WHOLE, UNDER THE BAR, after a reload too (heldCard's error)
       why={says ? <Typography role="alert" className="tq-tk-why" data-tq-review-failed="">{says}</Typography> : null}>
       {n > 1 && <Box component="ol" data-tq-held-list="" sx={{ m: 0, mb: 1, pl: 2.5, fontSize: 14, color: INK, lineHeight: 1.6 }}>
         {c.steps.map((s) => <li key={s.id} data-tq-held-step={s.state}><span style={{ color: s.state === "dismissed" ? FAINT : INK }}>{s.text}</span>
           {MARK[s.state] && <span style={{ color: s.state === "ran" ? "var(--tq-success, #47654a)" : s.state === "failed" ? ALERT_INK : FAINT, marginLeft: 6 }}>{MARK[s.state]}</span>}</li>)}</Box>}
+      {c.execution === "unknown" && <details><summary>How to check</summary>
+        Check the affected file or service for the change. For a Git push, compare the branch on the remote with the commit in this command.
+        This card will not run it again.
+      </details>}
       {/* ...a read outside the task's folders has no command to show (readgate.py) */}
       {/* ...WHAT IT RUNS, DRAWN WHOLE, the same waiting and once pressed (the owner, 2026-12-04): wrapped, never sideways (codeBox.js), folded past the
           one bound every card keeps (codeBox.FOLD), the whole a click away */}

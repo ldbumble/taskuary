@@ -535,8 +535,8 @@ class SkillOnTheCard(unittest.TestCase):
         with mock.patch('taskuary.docsync.sync_connections'): verdicts.decide(self.s, {**row, 'DraftText': json.dumps(p)}, 'approve')
         self.assertIsNone(skills.read('user-review'))
 
-    def test_add_skill_alone_saves_at_once_shown_audited_and_the_version_it_replaced_kept(self):
-        # the owner, 2026-12-11: "If you ask it to edit it, it should just do it. It's low stakes" - his skills are Taskuary's own store
+    def test_add_skill_saves_a_new_skill_at_once_shown_and_audited(self):
+        # a new skill is Taskuary's own store (the owner, 2026-12-17: "It can create new skills if you keep on doing the same thing")
         from taskuary import agenttools, skills
         self.assertNotIn('add_skill', agenttools.CORE)
         self.assertIn('add_skill', agenttools.find(self.s, self.tid, 'add a skill'))
@@ -551,21 +551,42 @@ class SkillOnTheCard(unittest.TestCase):
         [row] = [r for r in self.s.list_audit('skill', 0) if r['Action'] == 'saved']
         d = row['Detail'] if isinstance(row['Detail'], dict) else json.loads(row['Detail'])
         self.assertEqual((row['Actor'], d['slug'], d['task']), ('agent', 'user-review', self.tid))
-        prev = skills.folder() / 'user-review' / skills.PREV
-        self.assertFalse(prev.exists(), 'nothing replaced, nothing kept')
-        # ...one he has, changed by name: saved over it, the one it replaced kept beside it, and the way to put it back answered
-        said = call({'text': USERS.replace('90 days', '30 days'), 'skill': 'user-review'})
-        self.assertIn('Changed his skill "user-review"', said); self.assertIn(str(prev), said)
-        self.assertIn('30 days', skills.read('user-review')); self.assertFalse((skills.folder() / 'user-review-2').exists())
-        self.assertIn('90 days', prev.read_text(encoding='utf-8'))
-        self.assertNotIn(skills.PREV, skills.files_of('user-review'), 'the kept version is no file of the skill')
-        # ...a second edit replaces the kept one with the version it now replaced
-        call({'text': USERS.replace('90 days', '7 days'), 'skill': 'user-review'})
-        self.assertIn('7 days', skills.read('user-review')); self.assertIn('30 days', prev.read_text(encoding='utf-8'))
-        # ...and the kept one is put back by the same call, its path the `file`
-        call({'file': str(prev), 'skill': 'user-review'})
-        self.assertIn('30 days', skills.read('user-review')); self.assertIn('7 days', prev.read_text(encoding='utf-8'))
-        self.assertEqual(self.cards(), [])
+
+    def change(self, days: str) -> dict:
+        "His skill added, then add_skill changing it by name: (what the call answered, the card it raised)."
+        from taskuary import agenttools, skills
+        if skills.read('user-review') is None: agenttools.call(self.s, self.tid, 'add_skill', {'file': str(self.dir / 'SKILL.md')}, self.doors)
+        said = agenttools.call(self.s, self.tid, 'add_skill', {'text': USERS.replace('90 days', days), 'skill': 'user-review'}, self.doors)
+        return said, self.cards()[-1]
+
+    def test_add_skill_changing_his_skill_is_one_card_and_only_his_press_saves_it_his_edit_included(self):
+        # the owner, 2026-12-17: "don't ever edit skills automatically" - a change to one he has waits for his press, his SKILL.md beside the new one
+        from taskuary import skills, skillshare, verdicts
+        said, row = self.change('30 days')
+        self.assertIn('90 days', skills.read('user-review'), 'his skill stands unchanged before his press')
+        self.assertEqual(len(self.cards()), 1, 'one card'); self.assertEqual(row['Status'], 'pending')
+        self.assertEqual(json.loads(said).get('review'), row['ReviewId'])
+        p = json.loads(row['DraftText'])
+        self.assertEqual((p['action'], p['adds_skill']['into']), ('change_skill', 'user-review'))
+        self.assertIn('change your skill "user-review"', row['Reason'])
+        box = next(t for t in p['texts'] if t['key'] == skillshare.BOX)
+        self.assertIn('90 days', box['was']); self.assertIn('30 days', box['now'])
+        # ...his press saves his edit of the new words, and a second press does nothing
+        with mock.patch('taskuary.docsync.sync_connections'):
+            self.assertTrue(verdicts.decide(self.s, row, 'approve', fields={skillshare.BOX: USERS.replace('90 days', '14 days')})['ok'])
+            self.assertIn('14 days', skills.read('user-review'))
+            verdicts.decide(self.s, self.s.get_review(row['ReviewId']), 'approve', fields={skillshare.BOX: USERS.replace('90 days', '7 days')})
+        self.assertIn('14 days', skills.read('user-review')); self.assertFalse((skills.folder() / 'user-review-2').exists())
+        self.assertIn('14 days', next(t for t in json.loads(self.s.get_review(row['ReviewId'])['FinalText'])['texts'] if t['key'] == skillshare.BOX)['now'])
+
+    def test_a_change_to_his_skill_he_dismisses_saves_nothing_and_one_he_approves_saves_its_words(self):
+        from taskuary import skills, verdicts
+        _, row = self.change('30 days')
+        with mock.patch('taskuary.docsync.sync_connections'): verdicts.decide(self.s, row, 'reject')
+        self.assertIn('90 days', skills.read('user-review')); self.assertNotIn('30 days', skills.read('user-review'))
+        _, row = self.change('30 days')
+        with mock.patch('taskuary.docsync.sync_connections'): self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
+        self.assertIn('30 days', skills.read('user-review'))
 
     def test_add_skill_on_work_a_stranger_started_saves_nothing_and_raises_no_card(self):
         # their mail may be what wrote it (proposals.queue's own reading, as on a routine card carrying a skill)

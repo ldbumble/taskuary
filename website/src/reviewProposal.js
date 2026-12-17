@@ -126,8 +126,8 @@ export const reviewText = (review) => {
   if (CLOSEOUT[proposal?.action]) return proposal.text || "";      // never the JSON envelope: an empty box sends nothing extra
   // a workflow repair reads as what was wrong and what changes, never the step list's JSON (flow.repair)
   // ...a change's new words - its boxes are its own fields (texts); the box itself is drawn only for a card filed before them
-  if (["repair_workflow", "change_setup"].includes(proposal?.action)) return Array.isArray(proposal.texts) ? proposal.texts.map((t) => t.now).join("\n\n")
-    : [proposal.why, proposal.changes].filter(Boolean).join("\n\n");
+  if (["repair_workflow", "change_setup", "change_skill"].includes(proposal?.action))
+    return Array.isArray(proposal.texts) ? proposal.texts.map((t) => t.now).join("\n\n") : [proposal.why, proposal.changes].filter(Boolean).join("\n\n");
   if (proposal?.action === "run_tool") return toolBody(proposal);
   // a part of the task going to a task of its own (proposals.break_out): the new task's title, what it is, and each thing that moves
   if (proposal?.action === "break_out") return [proposal.summary, proposal.moves].filter(Boolean).join("\n\n");
@@ -457,6 +457,17 @@ const present = (review) => {
     busyLabel: "saving…",
     rejectLabel: "Dismiss",
   };
+  // ...and one of his skills changed the same way (proposals 'change_skill', the owner 2026-12-17: "don't ever edit skills automatically"): his
+  // SKILL.md beside the new one in its one box (adds_skill), saved only on Approve - his edit of it what is saved
+  if (proposal?.action === "change_skill") return {
+    kind: "action",
+    context: "Proposed · the skill changes only if you approve",
+    ...changeOf(`Change skill: ${adds?.slug || "your skill"}`, proposal),
+    ...(skillRows(adds).length ? { rows: skillRows(adds) } : {}),
+    approveLabel: APPROVE,
+    busyLabel: "saving…",
+    rejectLabel: "Dismiss",
+  };
   // ...and a report's or dashboard's own setup changed the same way (workflows.setup_change): its question, schedule or name, old -> new
   if (proposal?.action === "change_setup") return {
     kind: "action",
@@ -529,7 +540,7 @@ export const reviewStatusLabel = (status) => REVIEW_STATUS[status] || String(sta
 const VERB = { shell_act: "ran", browser_act: "ran on the page", desktop_act: "ran", comment_issue: "commented", close_issue: "closed",
   merge_pr: "merged", land: "landed", open_pr: "opened the pull request", push_direct: "pushed", close_item: "closed", run_tool: "done",
   break_out: "moved to its own task", save_routine: "saved the routine", repair_workflow: "changed the routine", change_setup: "changed it", settings: "changed",
-  save_skill: "saved the skill", questions: "answered", add_signature: "signature saved" };
+  change_skill: "changed the skill", save_skill: "saved the skill", questions: "answered", add_signature: "signature saved" };
 // ...and what it kept at the press: the proposal as he left it, with what it did (proposals.receipt) - null before
 export const receiptOf = (review) => { try { return JSON.parse(review?.FinalText || "") || null; } catch { return null; } };
 export const resultOf = (review) => {

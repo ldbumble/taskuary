@@ -698,7 +698,7 @@ const upFirst = (x) => (x ? String(x)[0].toUpperCase() + String(x).slice(1) : ""
 // ...WHAT A PROPOSAL IS, IN ONE WORD, ON ITS TICKET'S STUB (docs/card-design-d): its act, as the card's kind says it
 const ACT_WORD = { run_tool: "Step", add_signature: "Signature", page_step: "Your step", browser_act: "Browser", shell_act: "Command", desktop_act: "Desktop",
   comment_issue: "Comment", open_pr: "Pull request", break_out: "New task", save_routine: "Routine", repair_workflow: "Routine", change_setup: "Setup",
-  settings: "Setting", close_item: "Close", merge_pr: "Merge" };
+  change_skill: "Skill", settings: "Setting", close_item: "Close", merge_pr: "Merge" };
 // A REPLY THAT WENT, AS A RECORD IN ITS TURN (TaskPage sentHere): the same card, its words as they went and the press it took
 export function SentReview(p) {
   return <ReviewCard id={p.id || ""} kind="reply" state="sent" data-tq-sent-here={p.id || ""} label={sentTitle(p)}

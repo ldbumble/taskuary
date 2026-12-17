@@ -182,13 +182,14 @@ TOOLS = {
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
                           "description; with a `skill` (its name), that skill's SKILL.md whole. Read-only.",
                   _S({'skill': _STR}), ('GET', '/api/tasks/1')),
-    # ...AND ONE ADDED OR CHANGED AT ONCE (the owner, 2026-12-04: walled from the skills folder, the agent handed him a file to import - it had
-    # no road; 2026-12-11: "If you ask it to edit it, it should just do it. It's low stakes"): read as an import is (skillshare.pack), saved by
-    # the one save (proposals._keep_skill) into Taskuary's own store - unpressed, contract 9 - the SKILL.md it replaced kept (skills.PREV)
-    'add_skill': ('own', "Add a skill to the owner's skills in Taskuary, or change one he has: saved at once and shown in his chat; the SKILL.md "
-                         "it replaces is kept, and its path answered, to put back. `file`: a SKILL.md, a skill's folder or a .zip you may read; "
-                         "or `text`: the SKILL.md whole. `skill`: the name of his skill it changes - none adds a new one. A routine that uses "
-                         "it can carry it instead (propose kind routine, `skill` its path or `skill_text` the SKILL.md): its one card saves both.",
+    # ...AND ONE ADDED AT ONCE (the owner, 2026-12-04: walled from the skills folder, the agent handed him a file to import - it had no road):
+    # read as an import is (skillshare.pack), saved by the one save (proposals._keep_skill) into Taskuary's own store - unpressed, contract 9.
+    # ONE HE HAS IS CHANGED ONLY AT HIS PRESS (the owner, 2026-12-17: "don't ever edit skills automatically. It can create new skills if you keep
+    # on doing the same thing"): its card (proposals.SKILL_CHANGE) shows his SKILL.md beside the new one
+    'add_skill': ('own', "Add a skill to the owner's skills in Taskuary: a new one is saved at once and shown in his chat; a change to one he "
+                         "has is a card for his press, showing his SKILL.md beside the new one. `file`: a SKILL.md, a skill's folder or a .zip "
+                         "you may read; or `text`: the SKILL.md whole. `skill`: the name of his skill it changes - none adds a new one. A routine "
+                         "that uses it can carry it instead (propose kind routine, `skill` its path or `skill_text` the SKILL.md): its one card saves both.",
                   _S({'file': _STR, 'text': _STR, 'skill': {**_STR, 'description': 'his skill this changes; none: a new one'}}),
                   ('POST', '/api/agent/propose')),
     # ...and his routines, read as they are saved (the owner, 2026-11-26): what one does, when, with what - and the skill it uses, by name
@@ -2183,20 +2184,24 @@ def routine_act(store, a: dict, tid=None) -> dict:
 # A SKILL AN AGENT BRINGS IS READ AS AN IMPORT IS (skillshare.pack): from where it may read (the read gate's own judge - never Taskuary's data or
 # a sign-in place, and what This computer keeps out, kept out), a SKILL.md, a skill's folder whole or a .zip - or its SKILL.md given as words
 def add_skill(store, tid, a: dict) -> str:
-    """add_skill's call: the skill saved into his skills at once (Taskuary's own store), audited as the agent's on task `tid`, and shown in his
-    chat as the file it is (show_files) - never from work a stranger started (proposals.queue's own reading: their mail may be what wrote it)."""
-    from . import origin, skills
+    """add_skill's call: a new skill saved into his skills at once (Taskuary's own store), audited as the agent's on task `tid`, and shown in
+    his chat as the file it is (show_files); a change to one he has is its card, saved only by his press (proposals.SKILL_CHANGE) - never from
+    work a stranger started (proposals.queue's own reading: their mail may be what wrote it)."""
+    from . import origin, proposals, skills
     from .proposals import ADDS, _keep_skill
     if not str(a.get('file') or a.get('text') or '').strip(): raise ValueError(wrong('add_skill', 'neither `file` nor `text` was given - nothing was saved', a, 'file', 'text'))
     pk = skill_pack(store, tid, a.get('file') or '', a.get('text') or '', str(a.get('skill') or ''))
     if origin.of_task(store, tid)[0] == 'stranger':
         raise ValueError(refusal('a skill is not added from work a stranger started - nothing was saved', "go on with the task; the owner's Trust of its sender opens it"))
+    if pk.get('into'):          # ...his own skill, changed: its card, which the call waits at like any card it raises
+        if not (q := proposals.queue(store, int(tid), {'action': proposals.SKILL_CHANGE, ADDS: pk}, 'agent', refused=(miss := []))):
+            raise ValueError(refusal(miss[0] if miss else 'no card was raised - nothing was saved', 'fix what it says and call again'))
+        return _j({'review': q['reviewId'], 'says': f"A card to change his skill \"{pk['slug']}\" waits for his press - nothing is saved before it."})
     try: k = _keep_skill(store, {ADDS: pk}, 'agent', tid)
     except RuntimeError as e: raise ValueError(refusal(str(e), 'fix what it says and call again')) from e
-    path, prev = skills.path_of(k['slug']), skills.path_of(k['slug']).with_name(skills.PREV)
+    path = skills.path_of(k['slug'])
     shown = show_files(store, tid, [{'path': str(path), 'title': k['slug']}], roots=[path.parent.resolve()])
-    return answer(done=f"{'Changed his skill' if pk.get('into') else 'Added the skill'} \"{k['slug']}\" - saved at {path}. {shown}",
-                  next=f'to put the version it replaced back: add_skill with `skill` "{k["slug"]}" and `file` "{prev}"' if pk.get('into') and prev.is_file() else '')
+    return answer(done=f"Added the skill \"{k['slug']}\" - saved at {path}. {shown}")
 
 
 def skill_at(store, tid, raw):

@@ -57,8 +57,9 @@ MAX = 5                      # per transcript: a loop proposing 200 pushes is a 
 # "classic example of saying it can't do something" - a PR card refused because the switch was off, the agent left to say so in words).
 # ...and the same for a comment on, or the close of, the GitHub issue a task came from: "Reply to issue/PR authors" and "GitHub is the issue
 # tracker" decide what Taskuary drafts and files by itself - an agent's card for his press is his explicit say-so, never refused by them
-ADDS = 'adds_skill'                 # a card's skill to save at its press (skillshare.pack) - a routine's that uses it (add_skill alone saves at once)
-CARRIES = ('save_routine', 'change_routine', 'repair_workflow')
+ADDS = 'adds_skill'                 # a card's skill to save at its press (skillshare.pack) - a routine's that uses it, or a change to one of his
+SKILL_CHANGE = 'change_skill'       # ...a change to one of his skills, alone (add_skill: a new one alone saves at once)
+CARRIES = ('save_routine', 'change_routine', 'repair_workflow', SKILL_CHANGE)
 ACTIONS = {
     # 'land' and 'open_pr' open a draft pull request; a push is the agent's own `git push` (landing.PUSHED_BY_SHELL), never a card raised here
     'land': ('publish this work as a draft pull request', (), None),
@@ -132,6 +133,10 @@ ACTIONS = {
     # A FORM THAT NEEDS HIS SAVED SIGNATURE, WITH NONE SAVED (handsign.asked, the owner 2026-11-30): raised by the sign-form door, never an agent's
     # marker - its one move opens Settings at Your signature, and his save there is his press (handsign.saved); its agent then signs
     'add_signature': ('add your signature, which a form here needs', ('form',), None),
+    # A CHANGE TO ONE OF HIS SKILLS (the owner, 2026-12-17: "don't ever edit skills automatically. It can create new skills if you keep on doing
+    # the same thing"): raised by the add_skill door, never an agent's marker - its card shows his SKILL.md beside the new one (carried), and his
+    # press is the one save (_keep_skill), his edit of it what is saved
+    SKILL_CHANGE: ('change one of your skills', (ADDS,), None),
 }
 FAILED_NOTE = 'failed'      # a pressed act that failed: settled, its error kept (ActError) - its agent sets up what goes next
 HELD_ACTS = ('browser_act', 'shell_act', 'desktop_act', 'page_step')     # raised by a hook before the act ran - never an agent's marker
@@ -160,7 +165,7 @@ def _gate(a: str):
 # (agenttools.proposal_of). They were two, and had drifted (the spine audit, 2026-11-09): the tool's did not name the held steps, so an agent
 # could file a "held step" of its own - a command of its choosing, on the card the owner reads as one Taskuary stopped
 NOT_ASKED = ('repair_workflow', 'change_setup', 'use_desktop', 'start_task', 'switch_ai', 'rerun_report', 'use_repo', 'move_profile', 'questions',
-             'reason_message', 'outside_tool', 'add_signature', *HELD_ACTS)
+             'reason_message', 'outside_tool', 'add_signature', SKILL_CHANGE, *HELD_ACTS)
 MARKS = ('closeout', 'flow_run', 'permission_offer')
 
 # A POST IS DRAWN AS THE POST (the owner, 2026-11-05: "it's not showing the post and the image as a linkedin post and asking me if i want to
@@ -970,6 +975,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             if p['action'] == 'save_routine'
             else f"change the routine \"{p['title']}\"" if p['action'] == 'repair_workflow' and actor != 'workflow'
             else f"change the {p.get('kind') or 'report'} \"{p['title']}\"" if p['action'] == 'change_setup'
+            else f"change your skill \"{p[ADDS]['slug']}\"" if p['action'] == SKILL_CHANGE
             else f"start \"{p['title']}\" as its own task" if p['action'] == 'start_task'
             else f"run this task on {p.get('ai') or p['pick']}" if p['action'] == 'switch_ai'
             else f"run \"{p.get('title') or p['source_id']}\" now" if p['action'] == 'rerun_report'
@@ -977,7 +983,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             else f"move this task to {p.get('name') or p['profile']}" if p['action'] == 'move_profile'
             else f"send {p['to']} over Reason Network: \"{p['message']}\"" if p['action'] == 'reason_message'
             else call_words(f"mcp__{p['server']}__{p['tool']}", p.get('arguments')) if p['action'] == 'outside_tool' else why)
-    if p.get(ADDS): said += f" - with the skill \"{p[ADDS]['slug']}\" it uses, {'changed' if p[ADDS].get('into') else 'added to your skills'} by the same press"
+    if p.get(ADDS) and p['action'] != SKILL_CHANGE: said += f" - with the skill \"{p[ADDS]['slug']}\" it uses, {'changed' if p[ADDS].get('into') else 'added to your skills'} by the same press"
     # ...nor a held browser act: the agent did not propose it, it tried it, and the hook stopped it (browsergate.check)
     # ...a shell step by what it does, never its raw line: the card folds the command under "Show the command"
     # ...and the agent's own why is read as the plain line it is drawn as (walk 25: a pull request's card title showed its code marks raw)
@@ -1457,7 +1463,8 @@ def go_on(store, rv: dict, out: dict) -> None:
 
 def _keep_skill(store, p: dict, actor: str = 'owner', tid=None) -> dict:
     """The skill `p` carries, saved as shown (his edit of its words in their place) and audited - a RuntimeError saying what was not saved.
-    The one save of an agent's skill: a routine card's press (`actor` 'owner'), or add_skill's call at once (the agent's, on its task `tid`)."""
+    The one save of an agent's skill: a card's press (`actor` 'owner') - a routine's, or a change to one of his - or add_skill's call at once for
+    a new one (the agent's, on its task `tid`)."""
     from . import skillshare
     try: k = skillshare.keep(p[ADDS], p.get('skill_edit'))
     except (skillshare.Refused, ValueError, OSError) as e: raise RuntimeError(f'the skill {p[ADDS].get("slug")!r} was not saved: {e} - nothing was saved')
@@ -1607,6 +1614,9 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
     elif a == 'save_routine':
         from . import workflows
         out = workflows.save_script_routine(store, p, actor, then=lambda: _keep_skill(store, p))
+    elif a == SKILL_CHANGE:
+        k = _keep_skill(store, p, actor, tid)
+        out = {'skill': k['slug'], 'said': f"Your skill {k['slug']} is changed."}
     else:                                   # run_tool
         from .reports import REGISTRY, resolve_cfg
         from . import scopes

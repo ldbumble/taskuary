@@ -4,12 +4,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { heldCard, resultOf } from "../src/reviewProposal.js";
+import { githubAccessHelp, heldCard, resultOf } from "../src/reviewProposal.js";
 import { failureHead, failureWhy } from "../src/sendState.js";
 import { savedSendFailure } from "../src/cardView.js";
 
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const WHY = "GitHub refused it: the token may not comment on northwind/ledger";
+test("a denied check lookup inside a merge script asks for read access, not PR creation", () => {
+  const cmd = '$pr = gh pr view 31 -R team/project --json statusCheckRollup\ngh pr merge 31 -R team/project';
+  const error = "GraphQL: Resource not accessible by personal access token (repository.pullRequest.statusCheckRollup.nodes.0.commit.statusCheckRollup)";
+  assert.deepEqual(githubAccessHelp(cmd, error), { repo: "team/project", checks: true });
+  assert.equal(githubAccessHelp(cmd, "Required check failed"), null);
+});
 const step = (id, command, about, status = "pending", extra = {}) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: status,
   DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn: 4, command, about, why: "it leaves this computer", cwd: "C:\\work\\ledger" }), ...extra });
 

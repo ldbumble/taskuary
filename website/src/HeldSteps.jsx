@@ -81,8 +81,11 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
       why={says ? <Box role="alert" className="tq-tk-why" data-tq-review-failed="">
         {says}
         {c.accessHelp && <Box sx={{ mt: 1, color: INK, fontSize: 13, lineHeight: 1.6 }}>
-          To open a PR{c.accessHelp.repo && <> in <strong>{c.accessHelp.repo}</strong></>}, check the token’s repository access and
-          set <strong>{c.accessHelp.permission} → {c.accessHelp.access}</strong> under Repository permissions.
+          {c.accessHelp.checks ? <>GitHub refused to read the combined checks{c.accessHelp.repo && <> for <strong>{c.accessHelp.repo}</strong></>}.
+            {" "}Check <strong>Commit statuses → Read</strong> on the token for this repository. If GitHub still blocks this query,
+            verify the required checks on the PR before retrying.</> :
+            <>To open a PR{c.accessHelp.repo && <> in <strong>{c.accessHelp.repo}</strong></>}, check the token’s repository access and
+            set <strong>{c.accessHelp.permission} → {c.accessHelp.access}</strong> under Repository permissions.</>}
           {" "}<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">Open GitHub tokens</a>
           <div>If you replaced the token, save it in Taskuary → Connections → GitHub before retrying.</div>
         </Box>}

@@ -603,22 +603,24 @@ export default function FeedView({ onOpenTask, active = true, top = null, stage 
           {/* ...and the clock sits CENTRED over the rail (the owner, 2026-10-23: "'checked 12:58' is not centered"): two equal 1fr
               sides, each at least as wide as what it holds, around a middle as wide as its words that ellipses before a side gives way */}
           <Box data-tq-sync-row="" sx={{ display: setupMode ? "none" : "grid", alignItems: "center", columnGap: 0.75, minHeight: 20,
-            gridTemplateColumns: "minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr)" }}>
-            <Box sx={{ display: "flex", alignItems: "baseline", minWidth: 0 }}>
+            whiteSpace: "nowrap", gridTemplateColumns: (syncing || bgSync) && rows
+              ? "minmax(0, 1fr) max-content" : "minmax(0, 1fr) minmax(0, 1fr) minmax(max-content, 1fr)",
+            "& .MuiTypography-root, & .MuiButton-root": { fontSize: 10.5, lineHeight: "16px" } }}>
+            <Box sx={{ display: (syncing || bgSync) && rows ? "none" : "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
             {/* THE NARROWED SIDEBAR (the owner, 2026-09-29: "make the full time fit ... might have to hide the 8 in today while
                 refreshing ... when it's not refreshing it should not have a ..."): at rest, the day's one count and the whole
                 time - the other counts ride its tooltip; while a sync runs, no counts, and the line says what it is reading */}
             {rows && !(syncing || bgSync) && stats.slice(0, 1).map((s2) => (
               <Box key={s2.label} title={stats.map((x) => `${x.n} ${x.label}`).join(" · ")}
-                sx={{ display: "flex", alignItems: "baseline", gap: 0.4, flexShrink: 0 }}>
-                <Typography sx={{ fontWeight: 600, fontSize: 11.5, color: INK }}>{s2.n}</Typography>
-                <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5 }}>{s2.label}</Typography>
+                sx={{ display: "flex", alignItems: "center", gap: 0.4, minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 600, color: INK }}>{s2.n}</Typography>
+                <Typography variant="caption" noWrap sx={{ color: FAINT }}>{s2.label}</Typography>
               </Box>
             ))}
-            {!rows && <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5 }}>Loading item counts…</Typography>}
+            {!rows && <Typography variant="caption" noWrap sx={{ color: FAINT }}>Loading item counts…</Typography>}
             </Box>
             <Typography variant="caption" noWrap data-tq-sync-line="" title={syncErr || undefined}
-              sx={{ color: syncErr ? ALERT_INK : syncing || bgSync ? ACCENT : FAINT, fontSize: 10.5, minWidth: 0, textAlign: "center" }}>
+              sx={{ color: syncErr ? ALERT_INK : syncing || bgSync ? ACCENT : FAINT, minWidth: 0, textAlign: (syncing || bgSync) && rows ? "left" : "center" }}>
               {syncErr ? `✗ ${syncErr}` : syncUnknown ? "Sync status unavailable — rechecking"
                 : !(syncing || bgSync) && syncNums.brought ? syncLine({ brought: syncNums.brought })
                 : <NextIn atRef={nextAtRef} render={(nextIn) => syncFace({ busy: syncing || bgSync, every, lastAt: lastSync, nextIn, checked: true, started: syncStarted,
@@ -630,8 +632,8 @@ export default function FeedView({ onOpenTask, active = true, top = null, stage 
                 color: syncing || bgSync ? ACCENT : "inherit",
                 ...(!syncUnknown && (syncing && !bgSync || bgSync && (!syncPhase || syncPhase === "fetching"))
                   ? { animation: "tqSyncSpin .8s linear infinite" } : {}) }} />}
-              sx={{ width: 104, justifySelf: "end", justifyContent: "flex-end", minHeight: { xs: 30, md: 20 }, py: 0, pl: { xs: 1, md: 0.6 }, pr: 0, fontSize: 10.5,
-                lineHeight: 1.2, whiteSpace: "nowrap", color: DIM,
+              sx={{ minWidth: 104, justifySelf: "end", justifyContent: "flex-end", minHeight: { xs: 30, md: 20 }, py: 0, pl: { xs: 1, md: 0.6 }, pr: 0,
+                whiteSpace: "nowrap", color: DIM,
                 // paint containment keeps the spin's compositor layer inside the button: without it Chrome
                 // assumes the rotating icon may overlap everything painted after it, promotes the rail to
                 // layers and re-renders every row's text (LCD -> greyscale) as each sync starts and stops -

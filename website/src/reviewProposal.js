@@ -614,6 +614,7 @@ const runOn = (steps) => steps.some((s) => s.result?.run && !s.result?.url);
 export function githubAccessHelp(command, error) {
   if (!/resource not accessible by personal access token/i.test(error)) return null;
   const repo = command.match(/(?:^|\s)(?:--repo(?:=|\s+)|-R\s+)["']?([\w.-]+\/[\w.-]+)(?=["'\s]|$)/)?.[1];
+  if (/\bstatusCheckRollup\b/i.test(error)) return { repo, checks: true };
   const create = /\(createPullRequest\)/i.test(error) || /^gh\s+pr\s+create\b/i.test(command);
   if (!create) return null;
   return { repo, permission: "Pull requests", access: "Read and write" };

@@ -555,7 +555,7 @@ def test_a_skill_that_says_nothing_of_how_the_job_is_done_is_refused():
 
 
 # ── the skills a home starts with (skills.seed) ──────────────────────────────────────────────────────────────────────────────────────────
-STARTERS = ['charts', 'document', 'find-skills', 'research', 'slides', 'spreadsheet', 'website']
+STARTERS = ['charts', 'dashboard', 'document', 'find-skills', 'research', 'slides', 'spreadsheet', 'website']
 
 
 def test_a_fresh_home_starts_with_the_starter_skills_each_one_a_skill_like_his_own():
@@ -570,6 +570,24 @@ def test_a_fresh_home_starts_with_the_starter_skills_each_one_a_skill_like_his_o
         assert pb['name'] == slug and 'Use when' in pb['description'] and len(pb['description']) <= skills.LIST_DESC, (slug, pb['description'])
         assert len(b['text'].split()) < 450, f'{slug}: a starter skill is short'
         assert skills.line(b) in skills.brief() and not skills.line(b).endswith('…')
+
+
+def test_dashboard_starter_is_discoverable_and_its_view_renders_as_a_native_spec():
+    import json, re
+    from taskuary import agenttools, viewspec
+    _clean()
+    skills._save(skills.SEEDED, [name for name in STARTERS if name != 'dashboard'])
+    assert skills.seed() == ['dashboard']
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Build an interactive dashboard', 'Status': 'open'}, 'owner')
+    text = skills.read('dashboard')
+    assert text.strip() in agenttools.call(s, tid, 'find_tools', {'query': 'dashboard'}, {})
+    spec = viewspec.check(json.loads(re.search(r'```json(.*?)```', text, re.S)[1]))
+    assert spec['state']['site'] == 'North'
+    assert spec['elements']['site']['type'] == 'select'
+    assert spec['elements']['compare']['type'] == 'chart'
+    assert spec['elements']['detail']['type'] == 'table'
+    assert 'Shown' in agenttools.call(s, tid, 'show', spec, {})
 
 
 def test_existing_home_can_discover_the_routine_finder_through_agent_tools():

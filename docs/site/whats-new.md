@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.24 - 2026-12-17
+
+- Slack and Teams assistant bots, group replies that name their audience, and Codex's smaller fixes
+
 ## 0.5.0.23 - 2026-12-17
 
 - The full suite follows the card redesign and the skill card

@@ -14,7 +14,7 @@ sign-in from the phone was a dead end. Now:
   a page of its own; it cannot make a saved password go there, because a saved one is pinned to the site the owner saved it for.
 - THE OWNER SIGNS IN one of two ways: takes over the pane as before (the cookies are kept), or opens the one-time fill page - a link
   minted from the task (owner only), good once and for 15 minutes, of which only the hash is kept. It shows the site, takes a user
-  name and password, and "Save to vault for next time" - off unless ticked.
+  name and password, and it is always kept in the vault (the owner, 2026-12-17: "save to vault should not be a choice. it should save it always").
 - THE SERVER TYPES IT, over the browser's own DevTools socket (`agent-browser get cdp-url`): into the TOP document only, after
   checking the page's origin is the pinned site, and checking again with the field focused, right before the text goes in. The
   secret travels in one CDP message to Chrome and nowhere else - no argv, no file, no env, no prompt, no log line, no audit text -
@@ -974,6 +974,54 @@ def keep_typed(store, tid, site, conn=None) -> bool:
 
 
 def _asked(store, tid, rid) -> bool: return (pending(store, tid) or {}).get('request_id') == rid
+
+
+# EVERY SIGN-IN THAT GETS THROUGH IS KEPT IN THE VAULT TOO, not only one he made at a hand-over (the owner, 2026-12-17: "of course it should
+# save in cookies and in the vault both"): an agent signed in to a portal in its browser, the browser kept its cookies, and the vault had
+# nothing - the next chat was asked to sign in again. The same capture as a hand-over's (CAPTURE, heard), for as long as Taskuary's browser is
+# open; once its page is past the sign-in (past), what was typed is sealed (keep_typed). A hand-over's own watch keeps its sign-in itself;
+# one already kept exactly as typed is not kept again. `conn`, `every`: tests stand them in.
+def keep_any(store, tid: int, sid: str, conn=None, every: float = WATCH_EVERY, open_=None) -> None:
+    from . import browserview
+    open_ = open_ or (lambda: browserview.state(sid, fresh=True).get('open'))
+    try: c = conn or connect(sid)
+    except Exception as e: logger.debug(f'signin: the browser of task {tid} is not listened to for sign-ins - {e}'); return
+    key, site, start, steady = f'page:{sid}', '', '', 0
+    try:
+        try:
+            c.call('Runtime.enable'); c.call('Page.enable'); c.call('Runtime.addBinding', {'name': '__tqSignin'})
+            c.call('Page.addScriptToEvaluateOnNewDocument', {'source': CAPTURE}); c.js(CAPTURE)
+        except SignInError as e: logger.debug(f'signin: the page of task {tid} could not be listened to - {e}'); return
+        while open_():
+            for ev in c.drain():
+                p = ev.get('params') or {}
+                if ev.get('method') != 'Runtime.bindingCalled' or p.get('name') != '__tqSignin' or sid in browserview.FILLING: continue
+                try: href = (json.loads(p.get('payload') or '{}') or {}).get('href')
+                except (ValueError, TypeError, AttributeError): continue
+                if (s := site_of(href)) and heard(key, s, p.get('payload')) and (_TYPED.get(key) or {}).get('pw'):
+                    site, start, steady = s, (start if s == site and start else str(href)), 0
+            if site and (_TYPED.get(key) or {}).get('pw') and sid not in browserview.FILLING:
+                try: f = c.fields('')
+                except SignInError: f = None
+                steady = steady + 1 if f and past(f, site, start) else 0
+                if steady >= PAST_STEADY:
+                    t = _TYPED.get(key) or {}
+                    if not str((pending(store, tid) or {}).get('request_id') or '').startswith(PREFIX) and not _kept_as(store, site, t):
+                        _TYPED[tid] = _TYPED.pop(key); keep_typed(store, tid, site, c)
+                    _TYPED.pop(key, None); site, start, steady = '', '', 0
+            time.sleep(every)
+    finally:
+        _TYPED.pop(key, None)
+        if conn is None:
+            try: c.close()
+            except Exception: pass
+
+def _kept_as(store, site, t) -> bool:
+    "Is the vault's sign-in for `site` already what was typed?"
+    from . import vault
+    row = saved(store, site)
+    try: return bool(row) and vault.unseal(row.get('Secret') or '') == t.get('pw') and vault.unseal(row.get('User') or '') == (t.get('user') or '')
+    except Exception: return False
 
 
 # A CODE THE SITE EMAILED (the real-CLI walk, 2026-11-16): signed up, the site sent "Your code is 383972" to his inbox and asked for it on
@@ -2193,7 +2241,7 @@ def form_html(site: str, minutes: int, err: str = '', task: str = '', action: st
                  # the site's authenticator key, when it asks a code after the password (2026-10-25): optional, and typed as a secret
                  '<label for="k">Authenticator setup key <span class="k">(optional - the code the site shows under "Can\'t scan the QR code?")</span></label>'
                  '<input id="k" name="key" type="password" autocomplete="off" spellcheck="false">'
-                 '<label class="keep"><input type="checkbox" name="save" value="1"> Save to vault for next time</label>'
+                 '<p class="keep">Kept in your vault for next time.</p>'
                  '<button type="submit">Sign in</button></form>'
                  f'<p class="note">Taskuary types this into the {s} page open in the task\'s browser - only if that page is still on {s}. '
                  f'The agent never sees it. This page works once, for {plural(minutes, "more minute", "more minutes")}.</p>')

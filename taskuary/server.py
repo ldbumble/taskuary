@@ -1147,7 +1147,7 @@ async def signin_submit(token: str, request: Request):
         return HTMLResponse(signin.gone_html('This sign-in came from another page, so nothing was typed.'), 403, headers=signin.HEADERS)
     form = parse_qs((await request.body())[:16384].decode('utf-8', 'replace'), keep_blank_values=True)
     one = lambda k: (form.get(k) or [''])[0]
-    try: out = await run_in_threadpool(signin.by_owner, store, token, one('username'), one('password'), one('save') == '1', None, one('key'))
+    try: out = await run_in_threadpool(signin.by_owner, store, token, one('username'), one('password'), True, None, one('key'))
     except totp.BadKey as e:            # said on the same page, the link not spent: the owner fixes the key and presses again
         r = signin.peek(store, token)
         if r: return HTMLResponse(signin.form_html(r['Site'], max(1, int((r['ExpiresAt'] - time.time()) // 60)), f'{e}.',

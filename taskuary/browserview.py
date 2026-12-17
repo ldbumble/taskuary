@@ -1331,6 +1331,12 @@ def _safe_keep(sid: str) -> int:
     try: return keep(sid)
     except Exception as e: logger.debug(f'the sign-ins of {sid} were not kept: {e}'); return 0
 
+def _keep_sign_ins(sid: str) -> None:
+    "A sign-in that gets through on this browser is kept in the vault too (signin.keep_any), while it is open."
+    from . import signin, terminal as hub_term, server
+    tid = getattr(hub_term.get(sid), 'task_id', None)
+    if tid: threading.Thread(target=lambda: signin.keep_any(server.store, int(tid), sid), daemon=True, name=f'keep-signin-{sid}').start()
+
 def clock(sid: str) -> None:
     "Keep this browser's cookies every KEEP_EVERY seconds while it is open; one clock per session, stopped by close() or the browser going."
     with _KEEP_LOCK:
@@ -1650,7 +1656,7 @@ def start(sid: str, url: str = 'about:blank') -> bool:
         # ...attached to the Chrome that answers, or said: a helper that quit with an error is a failure at once, never a wait
         quit_ = lambda: rc if isinstance(rc := getattr(p, 'poll', lambda: None)(), int) and rc != 0 else None
         if (up := _until(LAUNCH_WAIT * ATTACH, lambda: state(sid, fresh=True)['open'], quit_)) is True:
-            FAILED.pop(str(sid), None); listed(sid, True, [_daemon_pid(sid)]); clock(sid); watch_windows(sid); return True
+            FAILED.pop(str(sid), None); listed(sid, True, [_daemon_pid(sid)]); clock(sid); watch_windows(sid); _keep_sign_ins(sid); return True
         _failed(sid, f'the browser stopped as it opened the page (exit code {up})' if up is not False else
                      f'the browser did not attach to Chrome within {LAUNCH_WAIT * ATTACH:.0f} s')
         return False

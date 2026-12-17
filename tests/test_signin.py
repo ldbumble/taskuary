@@ -319,9 +319,9 @@ class Asking(unittest.TestCase):
         self.assertIsNone(signin.pending(self.s, self.tid))
         with self.assertRaises(LookupError): signin.link(self.s, self.tid)
 
-    def test_save_is_off_unless_ticked(self):
-        self.assertIn('<input type="checkbox" name="save" value="1">', signin.form_html('bank.example', 15))
-        self.assertNotIn('checked', signin.form_html('bank.example', 15))
+    def test_save_is_ticked_and_a_sign_in_that_did_not_go_in_is_not_kept(self):
+        # the owner, 2026-12-17: "of course it should save in cookies and in the vault both"
+        self.assertNotIn('name="save"', signin.form_html('bank.example', 15))        # ...no choice: it is always kept
         with on_page('https://login.bank.example/'): signin.needs(self.s, self.tid, self.sid)
         typed = []
         tok = signin.link(self.s, self.tid)['url'].rsplit('/', 1)[1]
@@ -629,6 +629,22 @@ class TheOwnerSignsInOnThePage(Asking):
             self.assertTrue(signin.watch(self.s, self.tid, 'sess1', 'bank.example', p['request_id'], conn=page, every=0))
         self.assertEqual(sess.said, [], 'his step stands until his I\'m done (locked rule 5)'); self.assertTrue(signin.pending(self.s, self.tid))
         self.assertEqual(page.pages, [form('https://app.bank.example/home', False, False)])   # ...it read through to the page past it
+
+    def test_a_sign_in_that_gets_through_with_no_hand_over_is_kept_in_the_vault_too(self):
+        """The owner, 2026-12-17: an agent signed in to a portal in its browser, the cookies were kept and the vault had nothing - the next
+        chat was asked to sign in again. Any sign-in that gets past the page is sealed too, once; the same one again is not kept twice."""
+        def run():
+            page = WatchPage([form('https://login.bank.example/signin')] + [form('https://app.bank.example/home', False, False)] * signin.PAST_STEADY,
+                             sent=[{'u': USER, 'p': PW, 'href': 'https://login.bank.example/signin'}])
+            looks = iter([True] * (signin.PAST_STEADY + 3))
+            signin.keep_any(self.s, self.tid, 'sess1', conn=page, every=0, open_=lambda: next(looks, False))
+        self.assertIsNone(signin.pending(self.s, self.tid)); run()
+        row = signin.saved(self.s, 'bank.example')
+        self.assertEqual((row['Origin'], vault.unseal(row['Secret']), vault.unseal(row['User'])), ('https://login.bank.example', PW, USER))
+        n = sum('to the vault' in c['Body'] for c in self.s.list_comments(self.tid))
+        self.assertEqual(n, 1); run()
+        self.assertEqual(sum('to the vault' in c['Body'] for c in self.s.list_comments(self.tid)), 1)
+        self.assertNotIn(PW, self.everything_written())
 
     def test_a_sign_in_done_on_the_page_keeps_it_and_leaves_his_step_until_his_im_done(self):
         """The walk, 2026-12-02: the page moving past the sign-in closed his step and told the agent "the owner signed in on the page themselves"

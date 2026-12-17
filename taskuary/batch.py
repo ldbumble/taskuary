@@ -355,7 +355,7 @@ def seed(store, tid, repo: str = None, cwd: str = None, instruction: str = None)
     path = brief_file(store, tid)
     # the reviewer reads this prompt as the owner's intent: a stranger's titles and text ride in the labelled file, not here
     from . import origin
-    stranger = origin.of_task(store, tid)[0] == 'stranger' or outside(store, tid)
+    stranger = origin.stranger(store, tid) or outside(store, tid)
     if stranger:
         from pathlib import Path
         path = origin.stranger_file(store, tid, [Path(path).read_text(encoding='utf-8-sig')])

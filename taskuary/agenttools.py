@@ -1694,10 +1694,13 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if a.get('document') not in (None, ''):
             if not (doc := _DOC.match(str(a['document']))):
                 raise ValueError(refusal(f"there is no linked document {echo(a['document'])}", see=('read_message', "lists a message's linked documents with their ids")))
-            from . import linkdocs
+            from . import linkdocs, origin
             on = store.get_message(int(doc[1])) if doc[1] else None
             if on: mailsearch.wall(store, tid, on, f"read a document on m{on['MessageId']}")
-            d = next((x for x in (linkdocs.of_message(store, on['MessageId']) if on else linkdocs.of_task(store, tid)) if x['id'] == doc[2]), None)
+            # ...never one a line held for his Trust carries, by its message or by the bare id (origin.heard: a line it hears may link it too)
+            if on and unvouched(store, tid, {'id': on['MessageId']}): raise ValueError(UNVOUCHED)
+            ds = linkdocs.of_message(store, on['MessageId']) if on else linkdocs.of_task(store, tid, origin.heard(store, tid))
+            d = next((x for x in ds if x['id'] == doc[2]), None)
             if not d: raise ValueError(refusal(f"there is no linked document {echo(a['document'])}", see=('read_message', "lists a message's linked documents with their ids")))
             at = int(a.get('start') or 0)
             got = linkdocs.full(store, d, at, DOC_ROWS)
@@ -1720,6 +1723,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if not on or on.get('Channel') == 'assistant':
             raise ValueError(refusal(f"there is no attachment {echo(a['id'])}", see=('read_message', "lists a message's attachments with their ids")))
         mailsearch.wall(store, tid, on, f"read attachment {x['AttachmentId']}")      # a file is read as the mail it came on is
+        if unvouched(store, tid, {'id': on['MessageId']}): raise ValueError(UNVOUCHED)      # ...never opened nor copied while that mail is held
         p = Path(x['Path']) if x.get('Path') else None
         if not p or not p.is_file(): raise ValueError(not_kept(x.get('Name')))
         got = attachtext.read(x.get('Name'), p.read_bytes())
@@ -2284,7 +2288,7 @@ def task_files(store, tid: int) -> list:
     from pathlib import Path
     from . import outputs
     from .store import files_of
-    rows = outputs.task_files(store, int(tid))
+    rows = outputs.task_files(store, int(tid), agent=True)
     out = [f"{r['name']}: {r['path'] if r.get('attachment') or not r.get('path') else outputs.folder(int(tid)) / r['path']}"
            for r in rows if not r.get('chrome') and r.get('saved', True)]
     out += [f"{Path(p).name}: {p}" for p in files_of(store.get_task(int(tid)))]
@@ -2413,10 +2417,12 @@ def not_kept(name) -> str:
     return f"{name or 'that file'} was not kept by Taskuary, so it cannot be read or attached from here - it is on the original message in the owner's mailbox"
 
 
-def mail_file(store, tid: int, aid, kept: bool = True) -> tuple:
+class Held(ValueError): "A file that came on a line held for his Trust (unvouched), asked for by an agent."
+def mail_file(store, tid: int, aid, kept: bool = True, owner: bool = False) -> tuple:
     """(name, path) of attachment `aid` - a file that came on a message ON task `tid`, kept under Taskuary's own attachments folder (a Path
     column pointing anywhere else would make this a local file read). A ValueError says why not. `kept=False`: only whether it is this
-    task's - the Send carries the copy it took."""
+    task's - the Send carries the copy it took. Every agent's road to a mail's file is this one, and is refused one on a line held for his
+    Trust (Held); `owner`: his own press or pick, which reads what he can see."""
     from pathlib import Path
     from . import config
     try: x = store.get_attachment(int(aid)) or {}
@@ -2424,6 +2430,7 @@ def mail_file(store, tid: int, aid, kept: bool = True) -> tuple:
     m = store.get_message(x.get('MessageId')) if x.get('MessageId') else None
     if not m or str(m.get('TaskId') or '') != str(tid) or m.get('Channel') == 'assistant':
         raise ValueError(refusal(f'attachment {echo(aid)} is not an attachment on this task', see=('read_message', 'lists the ones it has, with their ids')))
+    if not owner and unvouched(store, tid, {'id': m['MessageId']}): raise Held(UNVOUCHED)
     if not kept: return x.get('Name') or 'attachment', None
     try:
         p = Path(str(x.get('Path') or '')).resolve()

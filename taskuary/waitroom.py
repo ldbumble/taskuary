@@ -185,9 +185,9 @@ HELD_STRANGER = ("Notes are waiting: someone you have not vouched for wrote on t
 
 
 def full_on_stranger(store, tid: int, t) -> bool:
-    """Whether the live session `t` runs full while the task is now a stranger's (origin.of_task, worst wins)."""
+    """Whether the live session `t` runs full while the task now runs as a stranger's (origin.stranger)."""
     from . import origin
-    try: return getattr(t, 'mode', 'full') != 'auto' and origin.of_task(store, tid)[0] == 'stranger'
+    try: return getattr(t, 'mode', 'full') != 'auto' and origin.stranger(store, tid)
     except Exception: return True
 
 

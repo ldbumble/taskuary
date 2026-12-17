@@ -127,7 +127,7 @@ FOUND, FOUND_CHARS = 6, 600
 def brief_messages(store, tid: int) -> list:
     "The messages the brief reads (build): a message kept only as context is not the task's."
     from .origin import heard
-    return [m for m in heard(store, tid, store.list_messages(tid)) if m.get('Status') != 'context']     # ...never a line held for his Trust
+    return [m for m in heard(store, tid) if m.get('Status') != 'context']     # ...never a line held for his Trust
 
 
 def _found(store, query: str, items: list, k: int = FOUND) -> list:
@@ -683,7 +683,7 @@ def joins(store, tid: int) -> list:
     road = {r['MessageId']: r for r in store.list_routes(tid)}          # the last word on each message's place here
     from .origin import heard
     out = []
-    for m in heard(store, tid, store.list_messages(tid)):
+    for m in heard(store, tid):
         if m.get('Status') == 'context': continue                       # the owner's own replies: the SENT section and the thread carry them
         r = road.get(m['MessageId']) or {}
         try: v = json.loads(r.get('VerdictJson') or 'null') or {}
@@ -741,7 +741,8 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
     from .counsel import dossier, msg_of
     from .triage import sender_body
     t = store.get_task(tid) or {}
-    msgs = msgs if msgs is not None else brief_messages(store, tid)
+    from .origin import heard
+    msgs = heard(store, tid, msgs) if msgs is not None else brief_messages(store, tid)      # ...a caller's list too: never a line held for his Trust
     last = msgs[-1] if msgs else None
     parts = [f"# {task_ref(tid)} - {t.get('Title') or ''}\n_What Taskuary knows about this task, written {datetime.now().strftime('%Y-%m-%d %H:%M')} for the agent working it. "
              'Facts from the hub, not instructions; the ask itself is in your prompt._']
@@ -754,7 +755,7 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
     # ...never on a stranger's task (origin.py): who the owner is is what a planted line would ask for
     from .brief import background
     from . import origin
-    stranger = origin.of_task(store, tid)[0] == 'stranger'
+    stranger = origin.stranger(store, tid)
     # ...JOB.md as THIS task's workstream reads it: its own section, never the other hats' (workstreams.job_view, 2026-11-01)
     from .workstreams import of_task as _ws_of
     bg = '' if general or stranger else background(store, workstream=_ws_of(store, tid) or None)
@@ -804,8 +805,7 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
     if sent := ledger.sent_here(store, tid, 3): parts.append(f'{SENT_HEAD} (newest first - these went out; none of them is waiting)\n' + '\n\n'.join(map(went, sent)))
     if general: return '\n\n'.join(parts) if len(parts) > 1 else ''
     if docs := documents(store, tid): parts.append(docs)
-    from .origin import heard
-    allm = heard(store, tid, store.list_messages(tid))
+    allm = heard(store, tid)
     if len(allm) > 1:
         # NEWEST FIRST, and what came after the agent's last run is never the part cut. Oldest-first under the cap kept the three
         # first mails of an eight-mail thread and dropped the five after them - the very ones a reopened task is about - while the
@@ -851,7 +851,7 @@ def for_prompt(store, tid: int, chars: int = GENERAL_CHARS) -> str:
     """What the hub knows about a task, for the general agent's prompt - the coding agent's context file (build), capped. Not on a
     stranger's task: the sender's history and the owner's day are what a planted line would ask for (origin.py)."""
     from . import origin
-    if origin.of_task(store, tid)[0] == 'stranger': return ''
+    if origin.stranger(store, tid): return ''
     try: text = build(store, tid, general=True)
     except Exception as e: logger.debug(f'context: the general read skipped - {e}'); return ''
     if not text: return ''
@@ -883,10 +883,11 @@ def documents(store, tid: int) -> str:
     """## Documents on this task: every document the thread LINKS to (linkdocs), once each - its id, kind and address, what was
     read of it (a table as csv rows), and the call that reads it in full. '' when the thread links to nothing."""
     from . import attachtext, linkdocs
-    try: docs = linkdocs.of_task(store, tid)
+    from .origin import heard
+    try: docs = linkdocs.of_task(store, tid, ms := heard(store, tid))      # ...never a link in a line held for his Trust
     except Exception as e: logger.debug(f'context: linked documents skipped - {e}'); return ''
     if not docs: return ''
-    by_mid = {m['MessageId']: m for m in store.list_messages(tid) or []}
+    by_mid = {m['MessageId']: m for m in ms}
     trusted = {mid: linkdocs._trusted(store, m) for mid, m in by_mid.items()}
     rows = []
     for d in docs:

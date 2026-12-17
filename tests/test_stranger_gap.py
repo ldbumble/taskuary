@@ -26,6 +26,7 @@ def pane(tid, mode='full', **kw):
 def w():
     s = MemoryStore(); tid = Factory(s).task(title='Fix the export', kind='coding')
     with mock.patch.dict(term.SESSIONS, {}, clear=True), mock.patch.object(origin, 'of_task', return_value=('stranger', 'a new sender')), \
+         mock.patch.object(origin, 'stranger', return_value=True), \
          mock.patch.object(term, 'type_into') as typed, mock.patch.object(term, 'tell') as told:
         yield SimpleNamespace(s=s, tid=tid, typed=typed, told=told, lines=lambda: sum(c['Body'] == NOW for c in s.list_comments(tid)))
 
@@ -43,8 +44,8 @@ def test_the_check_says_it_once_and_spares_auto_general_and_trusted(w):
     t.mode = 'auto'; assert term.stranger_now(w.s, w.tid) == ''
     t.mode = 'full'; t.send_prompt = lambda *a, **k: None; assert term.stranger_now(w.s, w.tid) == ''      # a general chat's floor is its own
     del t.send_prompt
-    with mock.patch.object(origin, 'of_task', return_value=('trusted', 'you know them')): assert term.stranger_now(w.s, w.tid) == ''
-    with mock.patch.object(origin, 'of_task', side_effect=RuntimeError('db')): assert term.stranger_now(w.s, w.tid) == NOW   # unknown is closed
+    with mock.patch.object(origin, 'stranger', return_value=False): assert term.stranger_now(w.s, w.tid) == ''
+    with mock.patch.object(origin, 'stranger', side_effect=RuntimeError('db')): assert term.stranger_now(w.s, w.tid) == NOW   # unknown is closed
 
 
 # ── each road ────────────────────────────────────────────────────────────────────────────────────────────────────

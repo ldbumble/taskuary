@@ -196,7 +196,7 @@ class DeliveryTests(unittest.TestCase):
         from taskuary import origin
         s = MemoryStore(); tid = task(s)
         t = FakeTerm(tid, idle=terminal.IDLE_WAITING + 5, tail=['Done - all tests pass.'])
-        with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True), mock.patch.object(origin, 'of_task', return_value=('stranger', 'a new sender')):
+        with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True), mock.patch.object(origin, 'stranger', return_value=True):
             out = waitroom.add(s, tid, 'NEW ITEMS JOINED THIS BATCH: (3) outside pull request', 'router')
             waitroom.deliver(s, tid)
             self.assertEqual((out['delivered'], out['state']), (0, 'held_stranger'))

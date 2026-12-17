@@ -67,7 +67,7 @@ class SkillToolTests(unittest.TestCase):
         self.assertEqual(listed.split('\nTriage read')[0], skills.menu(store=s))  # ...and triage's own menu, line for line
         seed = terminal.seed_text(s, tid)
         self.assertIn('- w9: Collect a vendor W-9. Use when a new vendor needs a W-9', seed); self.assertNotIn('bills under $500', seed)
-        with mock.patch.object(origin, 'of_task', return_value=('stranger', '')):
+        with mock.patch.object(origin, 'stranger', return_value=True):
             self.assertNotIn('- bill:', general._prompt(s, tid)[0]); self.assertNotIn('- bill:', terminal.seed_text(s, tid))
         skills.set_on('w9', False); self.assertNotIn('- w9:', general._prompt(s, tid)[0])
         s.set_setting('playbooks_enabled', '0', 't'); self.assertNotIn(skills.BRIEF_HEAD, general._prompt(s, tid)[0])
@@ -373,7 +373,7 @@ def test_the_general_agent_reads_what_the_owner_said_and_never_a_guess():
     system = general._prompt(s, tid)[0]
     assert 'WHAT TASKUARY HAS LEARNED ABOUT THE OWNER' in system and 'Payworth is vendor 4471' in system
     assert 'Vendor replies are short' not in system, 'learned, not confirmed: never read as his word'
-    with mock.patch('taskuary.origin.of_task', return_value=('stranger', 'unknown sender')):
+    with mock.patch('taskuary.origin.stranger', return_value=True):
         assert 'WHAT TASKUARY HAS LEARNED' not in general._prompt(s, tid)[0], "a stranger's task is never told who the owner is"
 
 

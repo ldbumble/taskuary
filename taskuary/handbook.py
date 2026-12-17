@@ -109,7 +109,7 @@ def from_stranger(store, task_id) -> bool:
     if task_id in (None, '', 0): return False
     try:
         from . import origin
-        return origin.of_task(store, int(task_id))[0] == 'stranger'
+        return origin.stranger(store, task_id)
     except Exception: return True
 
 def post(store, title: str, body: str = '', topic: str = '', kind: str = 'howto', author: str = 'agent',

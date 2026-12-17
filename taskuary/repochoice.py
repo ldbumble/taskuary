@@ -239,7 +239,7 @@ def use(store, tid: int, target: str, why: str = '', actor: str = 'agent', mine:
     why = ' '.join(str(why or '').split())[:200] or 'it is where this work lives'
     from . import origin
     # a stranger's words never choose which of the owner's checkouts an agent works in: the owner does, with Change
-    if origin.of_task(store, int(tid))[0] == 'stranger':
+    if origin.stranger(store, tid):
         raise PermissionError("a stranger's task stays in its own folder - the owner picks its code with Change where the code is")
     pinned = term.repo_tag(t)
     path, name = resolve(store, target, tid)

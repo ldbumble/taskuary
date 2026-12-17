@@ -613,7 +613,9 @@ def test_a_memory_line_learned_mid_conversation_leads_the_coding_sessions_next_t
     t.prompt('thanks'); assert idle(t, 4)
     assert general.UPDATED not in told[3], 'said once'
     # ...and never on a stranger's task: what the owner knows is not theirs to read back (general.prompt_parts keeps the same distance)
-    monkeypatch.setattr(origin, 'of_task', lambda *a, **k: ('stranger', ''))
+    # ...its turn's own read of the task's mode (acpcoding._begins), the session's other roads left as they are
+    mode = origin.stranger
+    monkeypatch.setattr(origin, 'stranger', lambda *a, **k: sys._getframe(1).f_code.co_name == '_begins' or mode(*a, **k))
     memory.remember(s, 'The ledger freezes on the third working day')
     t.prompt('one more'); assert idle(t, 5)
     assert general.UPDATED not in told[4] and 'third working day' not in told[4]

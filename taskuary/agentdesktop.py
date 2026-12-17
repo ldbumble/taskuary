@@ -103,7 +103,7 @@ def mark_from_triage(store, tid) -> bool:
         if not v['needs_desktop']: return False
         from . import origin
         try:
-            if origin.of_task(store, tid)[0] == 'stranger': return False
+            if origin.stranger(store, tid): return False
         except Exception as e: logger.debug(f'desktop: origin unread on task {tid}, not marked - {e}'); return False
         store.tag_task(tid, WANTS, actor='triage')
         store.add_comment(tid, 'triage', 'agent', 'Triage read this as work in a desktop app - the agent may use Agent Desktop on it, '
@@ -286,7 +286,7 @@ def check(store, tid: int, sid: str, cmd: str, brain=None) -> dict:
     if not todo: return {}
     if not installed(): return _deny(wall('Agent Desktop is not installed on this computer, so nothing was done',
                                           'Go on another way - the `browser` tool, a shell, a file - or say what needs his desktop.'))
-    try: stranger = origin.of_task(store, tid)[0] == 'stranger'
+    try: stranger = origin.stranger(store, tid)
     except Exception: stranger = True                                  # unreadable is not a vouch
     if stranger: return _deny(wall("this task carries a message from someone the owner has not vouched for, so it does not drive the owner's desktop",
                                    'Say what you would have done instead.'))

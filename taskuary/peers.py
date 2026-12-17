@@ -46,7 +46,7 @@ def _cwd_of(tid) -> str:
 
 def _stranger(store, tid) -> bool:
     from . import origin
-    try: return origin.of_task(store, int(tid))[0] == 'stranger'
+    try: return origin.stranger(store, tid)
     except Exception: return True              # fail closed: a task whose origin cannot be read counts as a stranger's
 
 

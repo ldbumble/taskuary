@@ -97,7 +97,7 @@ def test_the_thread_a_task_was_built_from_is_in_its_material():
     assert f'[m{other}]' not in user and 'Trainly' not in user
     with mock.patch.object(general, 'SOURCE_MAILS', 1): few = general._prompt(s, tid)[1]                  # one window: the oldest are the lines
     assert 'COMPACTED - 2 older messages' in few and f'- [m{g1}] ⟦Gail Moreno' in few and f'[m{ask}]' in few
-    with mock.patch('taskuary.origin.of_task', return_value=('stranger', '')), mock.patch('taskuary.origin.stranger_file', return_value='f.md') as wrote:
+    with mock.patch('taskuary.origin.stranger', return_value=True), mock.patch('taskuary.origin.stranger_file', return_value='f.md') as wrote:
         general._prompt(s, tid)
     assert '50,114.55' not in '\n'.join(wrote.call_args[0][2])
 

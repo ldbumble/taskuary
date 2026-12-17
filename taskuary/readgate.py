@@ -96,6 +96,9 @@ def own(store, tid, cwd: str = '', wrote: bool = True) -> list:
         # ...each message's folder spelled under its parent resolved once, never resolved a message (a 1,500-line task resolved 1,500 at every
         # open - the disk asked a row, slow on Windows; his live app, 2026-12-10): Taskuary makes them, plain folders, never links
         att = _n(config.home() / 'attachments')
+        # ...never the files of a line held for his Trust (origin.withheld): no agent reads them by any road until he trusts its sender
+        from .origin import withheld
+        held = withheld(store, tid); ms = [m for m in ms if m['MessageId'] not in held]
         rs += [m['Path'] for m in ms if m.get('Path')]
         mine = [att + os.sep + str(int(m)) for m in dict.fromkeys(m['MessageId'] for m in ms) if m is not None]
     else: mine = []

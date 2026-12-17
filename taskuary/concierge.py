@@ -3186,7 +3186,7 @@ def _issue(store, p: dict) -> str:
     turn = _TURN.get()
     if turn is None: turn = {}
     tid = (turn.get('item') or {}).get('tid')
-    try: stranger = bool(tid) and origin.of_task(store, int(tid))[0] == 'stranger'
+    try: stranger = origin.stranger(store, tid)
     except Exception: stranger = True                                    # unreadable is not a vouch
     if stranger: return ('Nothing was drafted: the item on the table carries words from someone the owner has not vouched for. Report a '
                          'problem, under the ? at the top, drafts one from the owner\'s own words.')

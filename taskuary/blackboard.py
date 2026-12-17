@@ -171,7 +171,7 @@ def without_strangers(store, rows: list, for_tid=None) -> list:
     def strange(t):
         if t == UNKNOWN: return True
         if t not in memo:
-            try: memo[t] = origin.of_task(store, t)[0] == 'stranger'
+            try: memo[t] = origin.stranger(store, t)
             except Exception: memo[t] = True
         return memo[t]
     def task_of(n):
@@ -316,7 +316,7 @@ def wall_text(store, cwd: str, limit: int = 8, for_tid=None) -> str:
 def _stranger(store, p) -> bool:
     "A peer on a stranger's task is named by its ref only: its title, summary and notes are the stranger's words, and this paragraph rides into full-permission prompts."
     from . import origin
-    return bool(p.get('tid')) and origin.of_task(store, p['tid'])[0] == 'stranger'
+    return origin.stranger(store, p.get('tid'))
 
 def briefing(store, cwd, exclude_tid=None) -> str:
     """The OTHER AGENTS paragraph of a new agent's prompt (PW-172/174): the facts - which peers are

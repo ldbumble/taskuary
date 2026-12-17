@@ -218,7 +218,7 @@ class UseRepoTests(unittest.TestCase):
         self.s.tag_task(self.tid, 'repo:northwind/ledger', actor='owner')
         with self.assertRaises(repochoice.Asks): repochoice.use(self.s, self.tid, self.portal, 'better')        # ...only his card moves it
         other = self.fx.task(kind='coding')
-        with mock.patch('taskuary.origin.of_task', return_value=('stranger', 'a new sender')), self.assertRaises(PermissionError):
+        with mock.patch('taskuary.origin.stranger', return_value=True), self.assertRaises(PermissionError):
             repochoice.use(self.s, other, self.ledger, 'theirs')
 
     def test_find_repos_lists_the_checkouts_under_the_allowed_folders(self):

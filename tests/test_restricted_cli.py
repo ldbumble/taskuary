@@ -37,6 +37,15 @@ class _Resp:
     def json(self): return self.out
     def raise_for_status(self): pass
 
+def _via_server(monkeypatch):
+    "The CLI's HTTP calls answered by the running server itself (the test client): what the session's token gets there is real."
+    from urllib.parse import urlsplit
+    def go(m):
+        def call(url, json=None, headers=None, params=None, timeout=None):
+            u = urlsplit(url); return getattr(c, m)(u.path + (f'?{u.query}' if u.query else ''), **({'json': json} if m == 'post' else {}), params=params, headers=headers or {})
+        return call
+    monkeypatch.setattr('requests.post', go('post')); monkeypatch.setattr('requests.get', go('get'))
+
 
 # ── which process is a session ──────────────────────────────────────────────────────────────────────────────────────
 def test_the_owner_s_own_shell_runs_every_subcommand(monkeypatch, capsys):
@@ -98,25 +107,19 @@ def test_link_is_refused_even_with_every_marker_dropped_but_one(monkeypatch):
     monkeypatch.setattr(cli, '_busy', lambda h, p: True); monkeypatch.setattr(cli, '_is_taskuary', lambda u: True)
     with pytest.raises(SystemExit): _run(monkeypatch, '--link')
 
-# ── an owner's session is as it was: full permissions, so a refusal there buys nothing ────────────────────────────────
-def test_an_owner_session_runs_the_owner_s_subcommands(monkeypatch, capsys):
+# ── a session on his own task runs every agent command, and none of his own (F6) ───────────────────────────────────────
+# Its process decided "his task or a stranger's" from a copy of that fact, which went stale (a teammate chat bound since, a notice that
+# joined); the server decides it on each request now, so what an owner's command would read in-process is no session's at all
+@pytest.mark.parametrize('argv', [('--prompts',), ('--evalset', 'build'), ('--demo',), ('--link',), (), ('--no-browser',)])
+def test_a_session_on_his_own_task_runs_none_of_the_owner_s_commands(monkeypatch, argv):
     o = _task(stranger=False); _session(monkeypatch, o, False)
-    monkeypatch.setattr('taskuary.promptmap.render', lambda s, message_id=None: 'THE PROMPTS')
-    _run(monkeypatch, '--prompts'); assert 'THE PROMPTS' in capsys.readouterr().out
-    ran = mock.Mock(); monkeypatch.setattr('taskuary.evalset.run', ran)
-    _run(monkeypatch, '--evalset', 'build'); assert ran.called
+    assert cli.session() == (True, None)
+    for f in ('promptmap.render', 'evalset.run', 'desktop.Server', 'launchkey.remote_link'):
+        monkeypatch.setattr(f'taskuary.{f}', mock.Mock(side_effect=AssertionError(f)))
     monkeypatch.setattr(cli, '_busy', lambda h, p: True); monkeypatch.setattr(cli, '_is_taskuary', lambda u: True)
-    # ...but for the address that signs in AS him (red team round 5: an agent on his own task printed it and held his token): --link is
-    # refused in any session, and Taskuary started from one opens the running app's plain address, asking the server for no key
-    # ...counted on this test's own thread: http.client is process-wide, and a thread an earlier test left opened a connection of its own
-    # to a local port in the middle of this one (macOS CI, 2026-12-04: asked == [('127.0.0.1:49245',)])
-    import threading
-    me, real = threading.current_thread(), launchkey.http.client.HTTPConnection
-    asked = []; monkeypatch.setattr(launchkey.http.client, 'HTTPConnection', lambda *a, **k: asked.append(a) if threading.current_thread() is me else real(*a, **k))
-    with pytest.raises(SystemExit) as e: _run(monkeypatch, '--link')
-    assert '--link refused' in str(e.value) and '?k=' not in capsys.readouterr().out
-    opened = []; monkeypatch.setattr(cli, '_open_private', opened.append)
-    _run(monkeypatch); assert opened == [cli.public_url(server.cfg['server']['host'], server.cfg['server']['port'])] and not asked
+    monkeypatch.setattr(cli, '_open_private', mock.Mock(side_effect=AssertionError('opened the app')))
+    with pytest.raises(SystemExit) as e: _run(monkeypatch, *argv)
+    assert 'agent session' in str(e.value) and "stranger's" not in str(e.value) and '--search' in str(e.value)
 
 def test_an_owner_session_that_dropped_its_token_is_treated_as_a_stranger_s(monkeypatch):
     "Fail closed: without the agent token nothing proves whose it is."
@@ -183,9 +186,10 @@ def test_a_stranger_s_reply_goes_with_its_own_token(monkeypatch):
     assert sent['url'].endswith('/api/agent/reply') and sent['headers'] == {'X-Taskuary-Token': guard.stranger_token(SRV(), t)}
 
 
-# ── the owner's sessions are as they were ───────────────────────────────────────────────────────────────────────────
-def test_an_owner_session_s_note_and_hub_post_are_written_as_before(monkeypatch, capsys):
-    o = _task(stranger=False); env = _session(monkeypatch, o, False)
+# ── a session on his own task: over HTTP with its own token too ─────────────────────────────────────────────────────
+def test_an_owner_session_s_note_and_hub_post_go_through_the_server(monkeypatch, capsys):
+    o = _task(stranger=False); env = _session(monkeypatch, o, False); _via_server(monkeypatch)
+    monkeypatch.setattr('taskuary.store.SQLiteStore', mock.Mock(side_effect=AssertionError('opened the database')))
     _run(monkeypatch, '--note', 'owner side note')
     assert 'posted to the wall' in capsys.readouterr().out
     n = [r for r in server.store.notes(None, 50) if r['Body'] == 'owner side note'][0]

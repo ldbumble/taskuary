@@ -157,7 +157,7 @@ class InsideTheWallTheCommandReadsNothingOfTheHome(unittest.TestCase):
 
     def test_a_session_is_the_agents_by_the_token_it_was_handed(self):
         from taskuary import cli
-        with mock.patch.dict(os.environ, {sandbox.WALLED_ENV: '1', 'TASKUARY_TASK': '7', guard.AGENT_ENV: 'its-token'}), \
+        with mock.patch.dict(os.environ, {sandbox.WALLED_ENV: '1', 'TASKUARY_TASK': '7', guard.AGENT_ENV: 'p1.7.' + '0' * 32}), \
              mock.patch.object(Path, 'read_text', side_effect=PermissionError('walled')):
             self.assertEqual(cli.session(), (True, None))
             os.environ.pop(guard.AGENT_ENV)

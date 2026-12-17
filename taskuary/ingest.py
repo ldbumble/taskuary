@@ -2652,7 +2652,7 @@ def triage_wants_browser(store, tid) -> bool:
         if not isinstance(v, dict) or not isinstance(v.get('needs_browser'), bool): continue
         if not v['needs_browser']: return False
         from . import origin
-        try: return origin.of_task(store, tid)[0] != 'stranger'
+        try: return not origin.stranger(store, tid)
         except Exception as e:
             logger.debug(f'ingest: origin unread on {task_ref(tid)}, no browser - {e}'); return False
     return False
@@ -2790,7 +2790,7 @@ def from_opener(store, tid, msg: dict) -> bool:
     return bool(first and me and _who(first) == me)
 
 
-def exchange_lines(store, msg: dict, budget: int = None, limit: int = 200, seen: set = None, ids: bool = False) -> list:
+def exchange_lines(store, msg: dict, budget: int = None, limit: int = 200, seen: set = None, ids: bool = False, skip=()) -> list:
     """The conversation as a person scrolling up would read it - theirs and OURS, oldest first,
     each marked with who said it, each message's own words once. The owner's own half was in the
     database all along and no classifier was ever shown it, which is why triage read every chat
@@ -2805,7 +2805,8 @@ def exchange_lines(store, msg: dict, budget: int = None, limit: int = 200, seen:
     budget, never the ones it dropped - so the caller can leave the same words out of the quoted
     chain under the message being judged instead of paying for them twice (triage.sender_body).
 
-    `ids` marks each line with its message id ([#123]) - for triage, which names the earlier lines its ask rests on (rests_on)."""
+    `ids` marks each line with its message id ([#123]) - for triage, which names the earlier lines its ask rests on (rests_on). `skip`: ids left
+    out - a task's lines no agent is handed until he trusts their senders (origin.withheld)."""
     from .triage import strip_boilerplate, sender_body, known_lines, EXCHANGE_BUDGET
     budget = EXCHANGE_BUDGET if budget is None else budget
     # one set of already-said lines, grown a body at a time - never rebuilt from the whole chain per
@@ -2815,7 +2816,7 @@ def exchange_lines(store, msg: dict, budget: int = None, limit: int = 200, seen:
         # ...never the line being judged, and never the ones AFTER it. Under deferred() a whole
         # poll is on the timeline as 'triaging' before any of it is judged, so without this the
         # reader would be shown the rest of the conversation as context for its own beginning.
-        if m.get('Status') == 'skipped' or (msg.get('_mid') and m['MessageId'] == msg['_mid']): continue
+        if m.get('Status') == 'skipped' or m['MessageId'] in skip or (msg.get('_mid') and m['MessageId'] == msg['_mid']): continue
         if msg.get('sent_at') and str(m.get('SentAt') or '') > str(msg['sent_at']): continue
         who = 'you' if is_ours(m) else (m.get('FromName') or m.get('FromEmail') or 'them')
         # what THEY typed leads the line; the chain under it follows only where this thread does not

@@ -2765,6 +2765,7 @@ def _task_read(task_id: int, whole: bool = False):
     # line, and the page drew a spinner over an empty frame while it did (the owner, 2026-11-01: "this still happens")
     msgs, verdicts = full, store.task_verdicts(task_id)
     o = dict(zip(('origin', 'why'), origin.of_task(store, task_id, msgs)))
+    held = o['origin'] == 'stranger' and origin.hold(store, task_id)
     dm = next((m for m in msgs if m.get('Danger')), {})
     # THE ONE MOVE ITS ROW FILLS (rulebook.recommended: its agent's own turn and the task's facts) - the same field the rail's item on the
     # table carries (_pile_payload), so the task page and the canvas light one button and neither asks the Advisor
@@ -2773,10 +2774,12 @@ def _task_read(task_id: int, whole: bool = False):
     return _revisioned({**d,'task': {**d['task'], 'Skill': _skill_brief(d['task'])}, 'recommended': rulebook.recommended_task(store, task_id, known),
             'origin': {**o,                                                                  # who's words are on it (origin.py)
                        # ...and the presses that trust them, in the same words as the held box's (senders.trust_offer)
-                       **({'trust': _trust_offer(task_id, msgs)} if o['origin'] == 'stranger' else {}),
+                       # ...but none on his own task where only a notice kept from its agent made it a stranger's (origin.quiet): it holds nothing and
+                       # names nobody to vouch for, so the offer fell back to his opener - trusted already, and their whole domain with them
+                       **({'trust': _trust_offer(task_id, msgs)} if held or o['origin'] == 'stranger' and not origin.quiet(store, task_id) else {}),
                        # ...and whether the task is HELD for them (origin.hold): then the chat says so with its one Trust, and Came from says
                        # nothing more (the owner, 2026-11-11: Trust only on the task; the audit, 2026-11-15: two sentences, three Trust buttons)
-                       **({'held': True} if o['origin'] == 'stranger' and origin.hold(store, task_id) else {}),
+                       **({'held': True} if held else {}),
                        # ...and what one of them tries to make an AI or the owner do, as triage or ranking read it (message.Danger) - and
                        # whom: 'owner' for a scam on them, 'agent' for text written to steer the AI (the owner, 2026-10-30)
                        'danger': dm.get('Danger'), 'danger_aim': (dm.get('DangerAim') or 'agent') if dm else None},
@@ -5659,13 +5662,21 @@ class HandoffBody(BaseModel):
 # ── the agent wall (blackboard.py): what the agents leave for each other ─────────────────
 class NoteBody(BaseModel):
     body: str; kind: str = 'note'; agent: str | None = None
-    cwd: str | None = None; task_id: int | None = None; files: str | None = None
+    cwd: str | None = None; task_id: int | None = None; files: str | None = None; sid: str | None = None
+
+def _as_stranger(request: Request):
+    """A session on a task that runs as a stranger's NOW (origin.stranger, asked on this request - a teammate chat bound since its start, his
+    power for it changed) reaches what a stranger's token does: a stranger's own token is refused at the door (guard.stranger_denied)."""
+    from . import origin
+    if guard.scope_of(cfg['server'], request.headers) == guard.AGENT and origin.stranger(store, guard.session_tid(cfg['server'], request.headers)):
+        raise HTTPException(403, f'agents cannot do this: {guard.STRANGER_WHY}.')
 
 @app.get('/api/board/notes')
 def board_notes(request: Request, cwd: str = '', limit: int = 60, all: bool = False):
     """Live handoffs by default; durable note history when ``all`` is requested - a stranger's task's notes in either for
     the owner's own screen only, since a session reads this into its own context (blackboard.without_strangers)."""
     owner = guard.scope_of(cfg['server'], request.headers) == guard.OWNER
+    _as_stranger(request)
     rows = (blackboard.history(store, cwd or None, limit, strangers=owner) if all
             else blackboard.live_wall(store, cwd, limit, strangers=owner))
     # `owner`: the name a note the owner wrote may carry - the wall used to hardcode one (2026-10-11)
@@ -5680,7 +5691,7 @@ def board_post(body: NoteBody, request: Request):
     tid = body.task_id if owner else guard.session_tid(cfg['server'], request.headers)
     try:
         return blackboard.post(store, body.body, body.kind, (body.agent or ACTOR) if owner else _session_actor(request, body.agent), body.cwd or '',
-                               tid, body.files or '', owner=owner)
+                               tid, body.files or '', sid=body.sid, owner=owner)
     except ValueError as e: raise HTTPException(422, str(e))
 
 @app.post('/api/board/notes/{note_id}/read')
@@ -6255,6 +6266,7 @@ def _hub_actor(request: Request, claimed: str | None = None) -> str:
 def _require_hub_write(request: Request):
     from . import guard, scopes
     if guard.scope_of(cfg['server'], request.headers) != guard.AGENT: return
+    _as_stranger(request)
     conn = store.get_connector_by_type('handbook')
     if not conn: return
     try: scopes.require(conn, 'hub_write')
@@ -7110,8 +7122,8 @@ def agent_sign_form(body: AgentSignBody, request: Request):
     if not store.get_task(tid): raise HTTPException(404, 'no such task')
     if body.attachment is not None:
         try: name, p = agenttools.mail_file(store, tid, body.attachment)
+        except agenttools.Held as e: raise HTTPException(403, str(e))
         except ValueError as e: raise HTTPException(404, str(e))
-        if agenttools.unvouched(store, tid, {'id': store.get_attachment(int(body.attachment))['MessageId']}): raise HTTPException(403, agenttools.UNVOUCHED)
         pdf = p.read_bytes()
     elif body.file:
         p = outputs.take(store, tid, body.file)

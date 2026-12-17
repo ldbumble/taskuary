@@ -64,6 +64,7 @@ def test_this_task_s_attachments_pass_and_another_task_s_do_not():
     for t, n in ((a, 'mine.pdf'), (b, 'theirs.pdf')):
         m = s.add_message({'TaskId': t, 'Channel': 'email', 'FromEmail': 'a@vendor.example'})
         s.add_attachment({'MessageId': m, 'Name': n, 'Path': str(home() / 'attachments' / n)})
+        s.update_task(t, {'TrustedThrough': m}, 'owner')        # ...lines he vouched for: a held one's files are no task's to read (origin.withheld)
     ok = lambda t, n: floor.check({'tool_input': {'file_path': str(home() / 'attachments' / n)}}, t, s)
     assert ok(a, 'mine.pdf') == {} and denied(ok(a, 'theirs.pdf'))
 

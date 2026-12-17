@@ -504,7 +504,7 @@ class ACPCoding(Session):
             # road): its opening brief read the memory once, and a fact told mid-conversation never reached it (the memory round, 2026-11-14)
             try:
                 from . import origin
-                kept, outsider = self.frozen is not None, origin.of_task(self.store, self.task_id)[0] == 'stranger'      # never on a stranger's task (general.prompt_parts)
+                kept, outsider = self.frozen is not None, origin.stranger(self.store, self.task_id)      # never on a stranger's task (general.prompt_parts)
                 news = general.freeze(self, '', [] if outsider else [general.learned_block(self.store, self.task_id), general.unlearned(self.store, self.frozen)], kept, by_line=True)[1]
                 if kept and news: text = f'{news}\n\n{text}'
             except Exception as e: logger.debug(f'task {self.task_id}: the turn was not told what the memory learned - {e}')
@@ -721,7 +721,7 @@ def wake(store, tid):
         if not idled(tid, store): return None
         old = IDLED.pop(tid)
         try:
-            if origin.of_task(store, tid)[0] == 'stranger': return None
+            if origin.stranger(store, tid): return None
         except Exception: return None
         t = term.open_session(store, old.agent, tid, None, old.opened_in, old.rows, old.cols, 'router', old.model, resume=old.ext_id, sid=old.sid)
         if term.is_acp(t): t.history = list(old.history) + t.history

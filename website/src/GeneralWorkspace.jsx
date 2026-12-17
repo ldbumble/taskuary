@@ -24,7 +24,7 @@ import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
 import HeldSteps, { CommandRun } from "./HeldSteps.jsx";
-import { commandPositions, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
+import { commandPositions, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -800,10 +800,11 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // ...the row it opened on, else held at the end its last row, else the row he was reading (chatStream.anchorOf): kept where it stood through a change of size
     const at = (r) => (r ? { el: r, off: r.getBoundingClientRect().top - v.getBoundingClientRect().top } : null);
     const hold = () => { mark = opened || (stick.current ? at(lastRow(el)) : anchorOf(v, el)); held = v.scrollTop; };
-    const gap = () => v.scrollHeight - v.scrollTop - v.clientHeight;
-    const place = () => { v.scrollTop = openAt(v, el, key); stick.current = gap() < AT_END; was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
+    // ...his wheel up lets go of the bottom at once (chatStream.wheelLetsGo)
+    const wheel = (e) => { mine(); if (wheelLetsGo(v, e)) stick.current = false; };
+    const place = () => { v.scrollTop = openAt(v, el, key); stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
       const r = openRow(el, key); opened = r ? at(r) : null; };
-    const on = () => { const by = v.scrollTop - held; stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: gap(), own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current);
+    const on = () => { const by = v.scrollTop - held; stick.current = heldAtEnd(stick.current, { view: v, was, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current);
       // ...rows drawn and the chat not placed round them yet (`fresh`): what he was reading is first put where his own scroll alone carries it
       // (`held`: where the view stood when the mark was last true - the chat's own scroll to keep it is none of his), and only then is the row
       // he reads now read off the page - read at once, the rows' new heights were taken for his scroll and never given back
@@ -815,8 +816,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const settle = () => {
       // ...and a chat laid out again at another width before his move (the page settling round it) opens again by the same rule, never at its end
       if (opened && v.clientWidth !== wide) place();
-      else if (stick.current && (followsNew(el, last.current) || v.clientWidth !== wide)) { opened = null; v.scrollTop = stuckAt(v, el, foot.current, wide); }
-      else { if (mark) mark.el = rowNow(el, mark.el); const d = anchorShift(v, mark); if (Math.abs(d) > 1) { v.scrollTop += d; held = v.scrollTop; } stick.current = stick.current && gap() < AT_END; }
+      // ...held at its bottom it follows (chatStream.followAt) and is held on only where that left it at the bottom: what is new and taller than
+      // the view is shown from its top, and he reads on from there by himself. What it opened on stays the row held while only rows above it change
+      else if (stick.current && !(opened && !followsNew(el, last.current) && v.clientWidth === wide)) { opened = null; v.scrollTop = followAt(v, el, true, { last: last.current, foot: foot.current, wide }); stick.current = atChatBottom(v); }
+      else { if (mark) mark.el = rowNow(el, mark.el); const d = anchorShift(v, mark); if (Math.abs(d) > 1) { v.scrollTop += d; held = v.scrollTop; } stick.current = (stick.current && atChatBottom(v)) || foldHolds(v, folding === "shut"); }
       foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold();
     };
     // ...and the rows that brings near the view are drawn in the same beat, what he reads held through that too
@@ -833,11 +836,11 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // to the foot of what opened, the row he pressed a screen above
     const fold = (e) => { const b = e.target?.closest?.("[data-tq-arrived-expand], [data-tq-opens-under]"); if (!b) return;
       const at = b.getAttribute("aria-expanded") === "true" ? b : b.closest("[data-tq-item], .tq-aui-arrived") || b;
-      mine(); stick.current = false; folding = true; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
+      mine(); stick.current = false; folding = b.getAttribute("aria-expanded") === "true" ? "shut" : "open"; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
     const scrolled = () => { if (folding) was = v.scrollTop; else on(); if (!opened && last.current) leaveAt(key, v.scrollTop); near(true); };   // ...his spot, or where new rows carried it - never the open's own
     el.addEventListener("click", fold, true);
     v.addEventListener("scroll", scrolled, { passive: true }); ro.observe(el); ro.observe(v);
-    const off = [[v, "wheel", mine], [v, "touchmove", mine], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
+    const off = [[v, "wheel", wheel], [v, "touchmove", mine], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
     place(); hold(); near();
     return () => { v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
@@ -847,7 +850,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...to its end, or where that would carry the top of what came since he stood there out of the view, to that top (chatStream.endAt)
   // ...AND THE CARD HIS PRESS BROUGHT FORWARD, INTO THE VIEW (chatStream.comeForward): the next in line, as the one he pressed settles
   const seen = useRef(new Set()), pressAt = useRef(-Infinity);
-  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && followsNew(inner.current, last.current) && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); foot.current = footOf(v, foot.current); } };
+  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && followsNew(inner.current, last.current) && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); stick.current = atChatBottom(v); foot.current = footOf(v, foot.current); } };
     const reveal = () => { const v = viewport.current, c = comeForward(inner.current, seen.current);
       if (v && c && performance.now() - pressAt.current < PRESSED_FOR) v.scrollTop = revealAt(v, c); };
     pin(); queueMicrotask(() => { pin(); reveal(); }); });

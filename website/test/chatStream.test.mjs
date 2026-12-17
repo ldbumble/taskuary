@@ -439,6 +439,51 @@ test("a card is drawn where its row says it was raised, waiting or settled - not
   assert.deepEqual(withCards(steps, [{ ...card, status: "approved" }]).map((s) => s.id), ["s:show", "card:r:1", "s:m1"], "settled: the same place");
 });
 
+// A TASK'S CHAT FOLLOWS ONLY WHILE HE IS AT ITS BOTTOM, AND NEVER PULLS HIM DOWN ONCE HE SCROLLED UP: the chat's own rule (heldAtEnd, wheelLetsGo,
+// followAt, foldHolds), played as the page plays it - his scroll told a beat after it happens, the agent's words streaming in between
+const chatView = (high, top) => ({ scrollHeight: high, clientHeight: 600, clientWidth: 700, scrollTop: top, getBoundingClientRect: () => ({ top: 0 }) });
+const streaming = { querySelector: () => ({}), querySelectorAll: () => [] }, still = { querySelector: () => null, querySelectorAll: () => [] };
+test("scrolled up 30 px, a line streamed in leaves him where he reads; at the bottom it is followed", async () => {
+  const { heldAtEnd, followAt, atChatBottom } = await import("../src/chatStream.js");
+  const view = chatView(2000, 1400);
+  assert.ok(atChatBottom(view)); assert.ok(atChatBottom({ ...view, scrollTop: 1399.4 }), "a fraction of a pixel short is the bottom");
+  let held = heldAtEnd(false, { view, was: 1400, own: false });
+  view.scrollHeight = 2040;                                                            // ...a line streamed in
+  assert.equal(followAt(view, streaming, held, { foot: 2000, wide: 700 }), 1440, "at the bottom: followed to the new end");
+  view.scrollTop = 1440; held = heldAtEnd(held, { view, was: 1400, own: false }); assert.ok(held);
+  view.scrollTop = 1410; held = heldAtEnd(held, { view, was: 1440, own: true });       // ...he scrolls up 30 px to read the line above
+  assert.equal(held, false, "30 px up is not the bottom");
+  view.scrollHeight = 2080;
+  assert.equal(followAt(view, streaming, held, { foot: 2040, wide: 700 }), null, "the next line does not move him");
+  view.scrollTop = 1480; held = heldAtEnd(held, { view, was: 1410, own: true });       // ...and back at the bottom it follows again
+  view.scrollHeight = 2120;
+  assert.equal(followAt(view, streaming, held, { foot: 2080, wide: 700 }), 1520);
+});
+test("one notch of his wheel up while the agent streams stops the following at once, before the scroll is told", async () => {
+  const { heldAtEnd, followAt, wheelLetsGo } = await import("../src/chatStream.js");
+  const view = chatView(2000, 1400);
+  let held = heldAtEnd(false, { view, was: 1400, own: false });
+  if (wheelLetsGo(view, { deltaY: -100 })) held = false;                               // ...the wheel event: the scroll it makes comes a frame later
+  view.scrollTop = 1300; view.scrollHeight = 2040;                                     // ...and in that frame a word is streamed
+  assert.equal(followAt(view, streaming, held, { foot: 2000, wide: 700 }), null, "he is not put back at the end");
+  held = heldAtEnd(held, { view, was: 1400, own: true }); assert.equal(held, false);
+  assert.ok(!wheelLetsGo(view, { deltaY: 100 }), "a wheel down lets go of nothing");
+  assert.ok(!wheelLetsGo(chatView(400, 0), { deltaY: -100 }), "nor a wheel up on a chat with nowhere to go: it is still at its bottom");
+});
+test("what grows a chat with nothing new - a picture sized late, the turn's last paint, the box under it - keeps him at the bottom only if he was", async () => {
+  const { followAt, foldHolds } = await import("../src/chatStream.js");
+  const last = {}, root = { ...still, querySelectorAll: () => [last] }, view = chatView(2000, 1400);
+  view.scrollHeight = 2300;                                                            // ...a picture in the last row got its size
+  assert.equal(followAt(view, root, true, { last, foot: 2000, wide: 700 }), 1700, "at the bottom he stays at the bottom");
+  assert.equal(followAt(view, root, false, { last, foot: 2000, wide: 700 }), null, "reading above, he is not moved");
+  view.clientHeight = 560;                                                             // ...the box under the chat grew a line
+  assert.equal(followAt(view, root, true, { last, foot: 2000, wide: 700 }), 1740);
+  assert.equal(followAt(view, root, false, { last, foot: 2000, wide: 700 }), null);
+  // ...a line he shuts that leaves him at the bottom is held there again; one he opens never, wherever it leaves him
+  const at = chatView(1500, 900);
+  assert.ok(foldHolds(at, true)); assert.ok(!foldHolds(at, false)); assert.ok(!foldHolds(chatView(1500, 400), true));
+});
+
 // THE CHAT FOLLOWS WHAT IS DRAWN AT ITS FOOT (2026-12-03): held at the end of a chat at rest, a card drawn under a short reply was left half under
 // the fold - the chat kept the reply's top. Held there, whatever comes at the foot is seen whole; taller than the view, from its top; scrolled
 // up to read (not held) the chat is never moved by it
@@ -453,10 +498,12 @@ test("held at the foot, what is drawn under it is seen whole, a thing taller tha
   assert.equal(endAt(view, root, from), 700, "the card whole, its foot at the view's foot");
   view.scrollHeight = 1900;                                     // a view 900 tall drawn there instead
   assert.equal(endAt(view, root, from), 992, "its top at the view's top, never carried off it");
-  view.scrollTop = 1300 - 600 - 30; view.scrollHeight = 1300;   // within ~40 px of the foot: held, and the foot is his
-  assert.ok(heldAtEnd(false, { top: view.scrollTop, was: view.scrollTop, gap: 30, own: true }));
+  view.scrollTop = 1300 - 600; view.scrollHeight = 1300;        // at the foot itself: held, and the foot is his
+  assert.ok(heldAtEnd(false, { view, was: view.scrollTop, own: true }));
   assert.equal(footOf(view, 1), 1300);
-  assert.ok(!heldAtEnd(false, { top: 300, was: 300, gap: 400, own: true }), "scrolled up to read: not held, not moved");
+  view.scrollTop = 300;
+  assert.ok(!heldAtEnd(false, { view, was: 300, own: true }), "scrolled up to read: not held, not moved");
+  assert.equal(footOf(view, 1), 1, "and the foot is not his there");
   const working = { ...root, querySelector: () => ({}) };
   view.scrollHeight = 2500;
   assert.equal(endAt(view, working, 1300), 1900, "a turn at work is followed to its last word");

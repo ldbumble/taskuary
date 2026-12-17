@@ -382,10 +382,15 @@ export const waitingShown = (items, k = WAIT_SHOWN) => (items.length <= k ? item
    takes it again. A scroll event that finds the end far away is NOT him: the chat grew between the pin and the event - forty "Show all"
    buttons measured in after the first draw, a picture getting its size - and reading that as "he moved away" left a long chat opened ~900px
    short of its end, never to follow again. */
-export const AT_END = 40;
-// scrollTop is fractional even though the two heights are rounded.
+/* A TASK'S CHAT FOLLOWS ONLY WHILE HE IS AT ITS BOTTOM, AND NEVER PULLS HIM DOWN ONCE HE SCROLLED UP. At the bottom is the bottom itself (within a
+   pixel: scrollTop is fractional), not near it - 30 px up to read the line above, he was carried back down by the next word streamed. His wheel
+   up lets go at once (`wheelLetsGo`), before the scroll it makes is told: a word streamed in that beat put him back at the end, and the scroll
+   event then read "at the end". Coming back to the bottom takes it again. */
 export const atChatBottom = (view) => view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
-export const heldAtEnd = (held, { top, was, gap, own }) => gap < AT_END || (held && !(own && top < was - 1));
+export const heldAtEnd = (held, { view, was, own }) => atChatBottom(view) || (held && !(own && view.scrollTop < was - 1));
+export const wheelLetsGo = (view, e) => e.deltaY < 0 && view.scrollTop > 0;
+// ...a line he shuts himself that leaves him at the bottom is held there again; one he opens never is (GeneralWorkspace `folding`)
+export const foldHolds = (view, shut) => !!shut && atChatBottom(view);
 // ...AND AWAY FROM ITS END, WHAT HE WAS READING STAYS WHERE IT WAS (walk 12, recorded: the browser pane opened and shut beside the chat, every line
 // re-wrapped to the new width, the chat grew from 997 to 1502 px and back, and what he read jumped ~500 px each time). The row at the top of the
 // view - the deepest one still taller than the view gives way to its child - is marked with its offset, and after a change of size the view is
@@ -458,8 +463,13 @@ export const endAt = (view, root, from = Infinity) => {
 // scrolled up"): the same words wrap taller, and held where the new began, the view stood on lines above what he was reading. A change of
 // the view's width (`was`: its width before) keeps a chat held at its end at its end
 export const stuckAt = (view, root, foot, was) => endAt(view, root, was != null && view.clientWidth !== was ? Infinity : foot);
-// ...where what is new starts: the chat's height whenever he stands within AT_END of its end
-export const footOf = (view, was) => (view.scrollHeight - view.scrollTop - view.clientHeight < AT_END ? view.scrollHeight : was);
+// ...where what is new starts: the chat's height whenever he stands at its bottom
+export const footOf = (view, was) => (atChatBottom(view) ? view.scrollHeight : was);
+/* ...WHERE A CHAT THAT CHANGED SIZE STANDS (-> the scrollTop, or null: it is not moved): held at its bottom it goes where what is new is seen
+   (stuckAt), and where nothing is new - a word streamed into its last row, a picture that got its size, the turn's last paint, the box under it
+   grown a line - it stays at its bottom. Not held, it is never moved. `last`: its last row at the last look; `wide`: the view's width then */
+export const followAt = (view, root, held, { last, foot, wide } = {}) => (!held ? null
+  : followsNew(root, last) || (wide != null && view.clientWidth !== wide) ? stuckAt(view, root, foot, wide) : Math.max(0, view.scrollHeight - view.clientHeight));
 /* ...AND A CARD THAT COMES FORWARD IS BROUGHT INTO THE VIEW (the owner's live routine, 2026-11-29: "it did not move to the next card?? ... it
    deadended again???" - three posts raised one after another, his Post on LinkedIn brought the X card forward under it, and the chat, holding the
    reply's top, left it under the fold: nothing to press in sight). A card that waits for his press and was not drawn before, drawn just after

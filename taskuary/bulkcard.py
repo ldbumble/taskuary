@@ -146,15 +146,23 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                 try: told(store, key, st, actor, held)
                 except Exception as e: logger.warning(f'batch {key}: its agent was not told - {e}')
     if wait: go()
-    else: threading.Thread(target=go, daemon=True, name=f'batch-{key}').start()
+    else:
+        try: threading.Thread(target=go, daemon=True, name=f'batch-{key}').start()
+        except RuntimeError as exc:
+            # No worker will reach go's finally. Release only this press and update the live card too.
+            with _CLAIM:
+                if tid and cardrow.run_set(store, tid, first, cardrow.STOPPED, mine):
+                    _push(store, {**st, 'state': cardrow.STOPPED})
+            raise ValueError('It did not start - try again') from exc
     return st
 
 
-def cancel(store, key: str) -> dict:
+def cancel(store, key: str, run_id: str | None = None) -> dict:
     "Stop the rest: the row at work finishes, nothing after it starts; what was not run still waits on the card."
     rs = rows(store, key)
     if rs and rs[0].get('TaskId') and (now := cardrow.run(store, rs[0]['TaskId'], rs[0]['ReviewId'])).get('state') == cardrow.RUNNING:
-        cardrow.run_set(store, rs[0]['TaskId'], rs[0]['ReviewId'], cardrow.CANCELLING, now['id'])
+        # A delayed second Stop belongs to the press he saw. Older clients only sent the batch key.
+        cardrow.run_set(store, rs[0]['TaskId'], rs[0]['ReviewId'], cardrow.CANCELLING, now['id'] if run_id is None else run_id)
     st = state(store, key, rs); _push(store, st)
     return st
 

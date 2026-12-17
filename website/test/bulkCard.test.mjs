@@ -87,7 +87,7 @@ const build = async () => {
   const stub = { "react": "export const { useState, useRef, useCallback, useMemo, useEffect } = globalThis.__R; export default globalThis.__R;",
     "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;",
     "@mui/material": "const C = (n) => n; export const Box = C('Box'), LinearProgress = C('LinearProgress'), Typography = C('Typography');",
-    "./api": "export default globalThis.__api;", "./live.js": "export const onLive = (k, fn) => { globalThis.__live = fn; return () => {}; };", "./theme.jsx": "export const DIM = '', FAINT = '';",
+    "./api": "export default { post: (...args) => globalThis.__api.post(...args), get: (...args) => globalThis.__api.get(...args) };", "./live.js": "export const onLive = (k, fn) => { globalThis.__live = fn; return () => {}; };", "./theme.jsx": "export const DIM = '', FAINT = '';",
     "./ReviewDecision.jsx": "export default 'ReviewDecision'; export const ActReview = 'ActReview'; export const useNewestViews = () => 0;", "./Artifact.jsx": "export const ReviewCard = 'ReviewCard', CardLine = 'CardLine', CardWhy = 'CardWhy', InBulk = { Provider: 'InBulk' }, workWord = () => 'Sending…';",
     "./PassedCard.jsx": "export const MovedPast = ({ children }) => children;" };
   const out = await esb({ entryPoints: [fileURLToPath(new URL("../src/BulkCard.jsx", import.meta.url))], bundle: true, write: false, format: "esm",
@@ -96,6 +96,55 @@ const build = async () => {
       b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stub[a.path], loader: "js" })); } }] });
   return (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)).default;
 };
+
+test("a late Stop response cannot disable Stop on the retry", async () => {
+  globalThis.__R = R; R.reset();
+  const run = { key: "b1", id: "A", state: "running", total: 2 }, calls = [];
+  let reply;
+  globalThis.__api = { post: url => {
+    calls.push(url);
+    return new Promise(resolve => { reply = id => resolve({ data: { ...run, id, state: "cancelling" } }); });
+  } };
+  const BulkCard = await build(), rows = [mail(1, "a@example.org"), mail(2, "b@example.org")];
+  const page = run => R.render(BulkCard, { rows, run, tid: 7 });
+  const stop = () => R.root().props.children.props.press.find(p => p.id === "stop");
+  page(run);
+  const first = stop().run();
+  globalThis.__live({ batch: { ...run, state: "stopped" } });
+  const retry = { ...run, id: "B" };
+  globalThis.__live({ batch: retry });
+  page(retry);
+  reply("A"); await first; page(retry);
+  assert.equal(stop().disabled, false);
+  const second = stop().run();
+  reply("B"); await second; page(retry);
+  assert.match(calls[1], /run_id=B$/);
+  assert.equal(stop().disabled, true);
+  R.reset();
+});
+
+test("an unconfirmed Stop warns only on that run and allows a retry", async () => {
+  globalThis.__R = R; R.reset();
+  const run = { key: "b1", id: "A", state: "running", total: 2 }, calls = [];
+  let changed = 0;
+  globalThis.__api = { post: async url => {
+    calls.push(url);
+    if (calls.length === 1) throw Error("offline");
+    return { data: { ...run, state: "cancelling" } };
+  } };
+  const BulkCard = await build(), rows = [mail(1, "a@example.org"), mail(2, "b@example.org")];
+  const page = id => R.render(BulkCard, { rows, run: { ...run, id }, tid: 7, onChanged: () => changed++ });
+  const stop = () => R.root().props.children.props.press.find(p => p.id === "stop");
+  page("A"); await stop().run(); page("A");
+  assert.match(R.text(), /Stop was not confirmed/);
+  assert.equal(changed, 1);
+  page("B"); assert.doesNotMatch(R.text(), /Stop was not confirmed/);
+  page("A"); await stop().run(); page("A");
+  assert.deepEqual(calls, Array(2).fill("/api/reviews/batch/b1/cancel?run_id=A"));
+  assert.doesNotMatch(R.text(), /Stop was not confirmed/);
+  assert.equal(stop().disabled, true);
+  R.reset();
+});
 
 test("the bar follows each pushed count with no read of its own and no timer, while the page redraws around it", async (t) => {
   try { t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] }); } catch { t.mock.timers.enable(["setInterval", "setTimeout"]); }
@@ -122,6 +171,17 @@ test("what is served wins once it has gone further than the last push, and a pus
   assert.equal(newest(at(2), at(4)).done, 4, "a read that began before the push never draws the bar back");
   assert.equal(newest(at(5, "finished"), at(4)).state, "finished");
   assert.equal(newest(at(2, "stopped"), at(2)).state, "running", "his second press: the run it started is newer than the read that says stopped");
+});
+
+test("a refresh advances the same run even when no more rows landed", () => {
+  const active = { key: "b1", id: "run1", state: "running", total: 2, done: 0 };
+  const stopping = { ...active, state: "cancelling" }, stopped = { ...active, state: "stopped" };
+  const last = { ...active, done: 2 }, finished = { ...last, state: "finished" };
+  for (const [before, after] of [[active, stopping], [active, stopped], [stopping, stopped], [last, finished]]) {
+    assert.equal(newest(after, before), after);
+    assert.equal(newest(before, after), after);
+  }
+  assert.equal(running(newest(stopped, active)), false);
 });
 
 test("a retry's run at work is never drawn over by the read of the run before it, which had counted further", () => {

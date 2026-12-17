@@ -186,7 +186,29 @@ def test_a_stop_that_waited_on_a_write_up_never_ends_the_agent_of_a_task_opened_
     assert concierge.close_task(s, tid, 'owner') and _settled(15) and closed == ['his-new-turn']
 
 
-def test_a_stop_that_raises_is_owed_and_tried_again_and_said_only_once_it_is_true(desk, monkeypatch):
+def test_done_keeps_a_failed_stop_worker_retryable(desk, monkeypatch):
+    s, *_ = desk
+    key, tid = _open_keys(s, 4)[1]
+    stopped = []
+    monkeypatch.setattr(serve, 'of_task', lambda t: ['synthetic'] if t == tid else [])
+    monkeypatch.setattr(serve, 'stop_task', lambda t: stopped.append(t) or 1)
+    start = threading.Thread.start
+    def fail_close(worker):
+        if worker.name == f'close-behind-{tid}': raise RuntimeError('synthetic thread failure')
+        return start(worker)
+    monkeypatch.setattr(threading.Thread, 'start', fail_close)
+    _press('open', key=key)
+    out = _press('leave', key=key, how='done')
+    assert out['item']['key'] != key and s.get_task(tid)['Status'] == 'done'
+    assert not concierge.close_task(s, tid) and not stopped
+    assert _press('next', from_key=out['item']['key'])['item']
+    assert s._one('SELECT Sid FROM owed_stop WHERE TaskId=?', (tid,))
+    assert concierge.stops_owed(s) == 1 and stopped == [tid]
+    assert concierge.stops_owed(s) == 0 and stopped == [tid]
+
+
+@pytest.mark.parametrize('failed_start', [False, True])
+def test_a_stop_that_raises_is_owed_and_tried_again_and_said_only_once_it_is_true(desk, monkeypatch, failed_start):
     """The agent's process would not go at the close: nothing says "Stopped the agent", the stop is a row of the store, the clock's next
     look tries it again - and then it is said, once."""
     s, *_ = desk
@@ -194,20 +216,28 @@ def test_a_stop_that_raises_is_owed_and_tried_again_and_said_only_once_it_is_tru
     tries = []
     def close():
         tries.append(1)
-        if len(tries) == 1: raise OSError('its process would not go')
+        if not failed_start and len(tries) == 1: raise OSError('its process would not go')
     agent = SimpleNamespace(sid='will-not-go', task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=close)
     monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent); monkeypatch.setattr(terminal, 'UNCLOSED', {}, raising=False)
     said = lambda: [c for c in s.list_comments(tid) if 'Stopped the agent' in (c.get('Body') or '')]
     owed = lambda: [r['Sid'] for r in s._rows('SELECT Sid FROM owed_stop WHERE TaskId=?', (tid,))]
-    assert concierge.close_task(s, tid, 'owner') and _settled(15) and tries == [1]
+    if failed_start:
+        start = threading.Thread.start
+        def fail_launch(worker):
+            if worker.name == f'close-{agent.sid}': raise RuntimeError('synthetic thread failure')
+            return start(worker)
+        monkeypatch.setattr(threading.Thread, 'start', fail_launch)
+    before = [] if failed_start else [1]
+    assert concierge.close_task(s, tid, 'owner') and _settled(15) and tries == before
+    assert agent.sid not in terminal.LEAVING and terminal.UNCLOSED[agent.sid] is agent
     assert not said(), 'nothing says the agent was stopped while it runs'
     assert owed() == [agent.sid] and agent.sid not in terminal.SESSIONS, 'the stop is owed, in the store; nothing finds the agent working'
     from taskuary import blackboard, handraise
     for mod, f in ((general, 'idle_sweep'), (handraise, 'tick'), (blackboard, 'freed')): monkeypatch.setattr(mod, f, lambda *a, **k: 0)   # the clock's other looks
     waitroom.tick(s)
-    assert tries == [1, 1] and len(said()) == 1 and not owed(), 'the next look stopped it, and then it was said'
+    assert tries == before + [1] and len(said()) == 1 and not owed(), 'the next look stopped it, and then it was said'
     waitroom.tick(s)
-    assert tries == [1, 1] and len(said()) == 1, 'once'
+    assert tries == before + [1] and len(said()) == 1, 'once'
 
 
 def test_a_start_finishes_the_stop_a_quit_left_owed_and_ends_nothing_of_a_task_opened_again(desk, monkeypatch):

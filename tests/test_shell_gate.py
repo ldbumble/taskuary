@@ -1032,7 +1032,8 @@ class ReadingOutside(unittest.TestCase):
         from taskuary import gate, config, readgate
         # ...his own task: one a stranger wrote on keeps its floor, where only the files its mail brought are its own (tests/test_stranger_acp_floor.py)
         self.s._exec("UPDATE task SET Source='manual', OriginBase='owner' WHERE TaskId=?", (self.tid,))
-        mine = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g1', 'Channel': 'email', 'Subject': 'plan', 'Status': 'routed'})
+        mine = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g1', 'Channel': 'email', 'Subject': 'plan', 'Status': 'routed',
+                                   'FromEmail': 'alex@northwind.example', 'Direction': 'out'})      # ...his own mail: a held one is no agent's (F6)
         other = self.s.add_message({'ExternalId': 'g2', 'Channel': 'email', 'Subject': 'not ours', 'Status': 'routed'})
         there = (config.home() / 'attachments' / str(mine)).exists()      # ...the test home is shared: another test may have made it
         grep = lambda d: {'toolCallId': 'g', 'kind': 'search', '_meta': {'claudeCode': {'toolName': 'Grep'}}, 'rawInput': {'pattern': 'sign-off', 'path': d}}

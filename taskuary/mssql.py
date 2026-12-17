@@ -81,7 +81,7 @@ def run_query(cfg: dict, limit: int = None) -> list:
     except ImportError: raise
     except Exception as e: raise walled(e, cfg) from e
     try:
-        rows = odbc_rows(cx.cursor().execute(q), limit)       # a write's batch returns no rows - said as its count, then committed
+        rows = odbc_rows(cx.cursor().execute(q), limit, write=bool(cfg.get('_write')))
         cx.commit() if cfg.get('_write') else cx.rollback()
         return rows
     finally: cx.close()

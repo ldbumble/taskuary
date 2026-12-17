@@ -57,6 +57,8 @@ def run_set(store, tid, rid, state: str, mine=None) -> str:
         if not (r := row(store, tid, rid)): return ''
         b = json.loads(r['Body'] or '{}'); old = b.get('run') or {}
         if mine is not None and (old.get('id') != mine or old.get('boot') != BOOT[0]): return ''
+        # Stop may have read running just before this same worker finished.
+        if mine is not None and state == CANCELLING and old.get('state') != RUNNING: return ''
         b['run'] = {'state': state, 'boot': BOOT[0], 'id': mine or uuid.uuid4().hex[:8]}
         store._exec('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps(b, default=str), r['Id']))      # ...a write every read of the task's cards sees (store._writes)
     return b['run']['id']

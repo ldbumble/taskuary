@@ -3002,7 +3002,12 @@ def close(sid, behind: bool = False, then=None):
                 except Exception as e: logger.warning(f'session {sid} did not close cleanly: {e}')
                 finally: LEAVING.pop(sid, None); left.set()
                 if then: then()
-            threading.Thread(target=go, daemon=True, name=f'close-{sid}').start()
+            try: threading.Thread(target=go, daemon=True, name=f'close-{sid}').start()
+            except RuntimeError as exc:
+                # Keep the detached session for the same retry as a failed close.
+                UNCLOSED[sid] = t
+                LEAVING.pop(sid, None); left.set()
+                logger.warning(f'session {sid} close worker did not start: {exc}')
     return bool(t)
 
 

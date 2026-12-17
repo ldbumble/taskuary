@@ -320,6 +320,21 @@ def test_a_card_he_pressed_is_told_as_his_press_and_one_the_agent_settled_never_
     assert not any('by his press' in l for l in told('agent')), "the agent's own settling was told as his press"
 
 
+def test_a_settled_failed_action_keeps_its_actor_in_the_turn_and_on_reread():
+    s = store(); tid = task(s)
+    for by in ('owner', 'agent'):
+        post = json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'})
+        rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': post})
+        s.review_act_failed(rid, 'Site refused the post', by)
+        s.decide_review(rid, 'superseded', post, by, proposals.FAILED_NOTE)
+        assert card.view(s, s.get_review(rid))['state'] == 'failed'
+        turn, upto = events.take(s, tid)
+        events.commit(s, tid, upto)
+        for words in (turn, events.stands(s, [rid])):
+            assert 'Site refused the post' in words
+            assert ('by his press' in words) == (by == 'owner')
+
+
 def test_an_unchanged_card_read_again_writes_no_event_and_stays_heard():
     """Codex's review, 2026-12-16: a field kept on the card's event wrote one more event for an unchanged approved card after an upgrade, and
     card_heard went false. Whose press it was is read at render; an unchanged card read again writes nothing and stays heard."""

@@ -4237,7 +4237,11 @@ def _stop_behind(store, tid: int, actor: str):
             if waits and getattr(was, 'alive', False) and _closed(store, tid): terminal.close(sid)
         except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
         finally: stop_owed(store, tid, mine=True)
-    threading.Thread(target=rest, daemon=True, name=f'close-behind-{tid}').start()
+    try: threading.Thread(target=rest, daemon=True, name=f'close-behind-{tid}').start()
+    except RuntimeError as exc:
+        # No worker owns the persisted stop. Leave it for the clock.
+        with _STOP_LOCK: _STOPPING.discard(tid)
+        logger.warning(f'concierge: stop worker for {task_ref(tid)} did not start - {exc}')
 
 
 _closed = lambda store, tid: (store.get_task(tid) or {}).get('Status') in ('done', 'dropped')
@@ -4256,6 +4260,11 @@ def stop_owed(store, tid: int, mine: bool = False) -> bool:
         if not (o := store._one('SELECT Sid, Actor FROM owed_stop WHERE TaskId=?', (int(tid),))): return True
         sid, closed = o['Sid'], _closed(store, tid)
         if sid in terminal.LEAVING or (mine and sid in terminal.UNCLOSED): return False        # ...its close is still at it, or raised a moment ago: the clock's to try again
+        if not mine and closed and sid and sid in terminal.SESSIONS:
+            # A failed worker start may have left the original session awaiting its write-up.
+            from . import writeup
+            if writeup.running(tid): return False
+            terminal.close(sid)
         if sid in terminal.UNCLOSED: terminal.close(sid)
         if sid and sid not in terminal.SESSIONS: store.add_comment(tid, o['Actor'] or 'owner', 'human', 'Stopped the agent - the task was closed from the chat.')
         if closed: serve.stop_task(tid)

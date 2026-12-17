@@ -5992,9 +5992,9 @@ def batch_state(key: str):
     return {**bulkcard.state(store, key), 'views': card.view_set(store, bulkcard.rows(store, key))}
 
 @app.post('/api/reviews/batch/{key}/cancel')
-def batch_cancel(key: str):
+def batch_cancel(key: str, run_id: str | None = None):
     from . import bulkcard
-    return bulkcard.cancel(store, key)
+    return bulkcard.cancel(store, key, run_id)
 
 @app.post('/api/reviews/batch/{key}/dismiss')
 def batch_dismiss(key: str):

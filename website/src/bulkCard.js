@@ -62,7 +62,14 @@ export const tabsOf = (rows, run, step = null) => {
 // what is served OF THAT SAME RUN (`id`: one press's) has gone further. A push of another run is the newer press's: a retry starts with the rows
 // that failed counted again, so by the counts alone the read of the run before it - "5 of 5 · finished" - stood over the one at work
 const far = (run) => (run?.done || 0) + (run?.failed || 0) + (run?.left || 0);
-export const newest = (served, pushed) => (!pushed || (served && served.id === pushed.id && far(served) > far(pushed)) ? served : pushed);
+// Stop and completion can advance the same press without another row landing.
+const phase = (run) => ({ running: 1, cancelling: 2, stopped: 3, finished: 3 }[run.state] || 0);
+export const newest = (served, pushed) => {
+  if (!pushed) return served;
+  if (!served || served.id !== pushed.id) return pushed;
+  const delta = far(served) - far(pushed);
+  return delta > 0 || (delta === 0 && served.id && phase(served) > phase(pushed)) ? served : pushed;
+};
 // the bar: what of this run is over, of its total
 export const progress = (run) => (run?.total ? Math.round((100 * far(run)) / run.total) : 0);
 

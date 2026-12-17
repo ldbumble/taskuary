@@ -33,9 +33,50 @@ def test_write_receipt_distinguishes_unknown_from_zero(count, headline):
     from taskuary.reports import rows_out
     cursor = mock.Mock(description=None, rowcount=count)
     cursor.nextset.return_value = False
-    title, body = rows_out(db.odbc_rows(cursor, 10), 10)
+    title, body = rows_out(db.odbc_rows(cursor, 10, write=True), 10)
     assert title == headline
     assert json.loads(body) == {'rows_affected': None if count < 0 else count}
+
+def test_read_column_named_rows_affected_is_not_a_write_receipt():
+    import json
+    cx = mock.Mock()
+    cursor = cx.cursor.return_value.execute.return_value
+    cursor.description = [('rows_affected',)]
+    cursor.fetchmany.return_value = [(7,)]
+    cursor.nextset.return_value = False
+    with mock.patch.object(mssql, 'conn_str', return_value='fixture'), mock.patch.object(mssql, '_connect', return_value=cx):
+        title, body = mssql.run_report({'query': 'SELECT 7 AS rows_affected'})
+    cx.rollback.assert_called_once_with()
+    cx.commit.assert_not_called()
+    assert title == '1 row'
+    assert json.loads(body) == {'rows_affected': 7}
+
+def test_read_without_a_result_set_does_not_claim_changes():
+    cx = mock.Mock()
+    cursor = cx.cursor.return_value.execute.return_value
+    cursor.description, cursor.rowcount = None, 1
+    cursor.nextset.return_value = False
+    with mock.patch.object(mssql, 'conn_str', return_value='fixture'), mock.patch.object(mssql, '_connect', return_value=cx):
+        result = mssql.run_report({'query': 'DECLARE @x int; SELECT @x = 7'})
+    cx.rollback.assert_called_once_with()
+    cx.commit.assert_not_called()
+    assert result == ('0 rows', '')
+
+def test_write_receipt_does_not_report_the_last_count_as_the_batch_total():
+    import json
+    cx = mock.Mock()
+    cursor = cx.cursor.return_value.execute.return_value
+    cursor.description, cursor.rowcount = None, 3
+    def nextset():
+        if cursor.rowcount == 0: return False
+        cursor.rowcount = 0
+        return True
+    cursor.nextset.side_effect = nextset
+    with mock.patch.object(mssql, 'conn_str', return_value='fixture'), mock.patch.object(mssql, '_connect', return_value=cx):
+        title, body = mssql.run_report({'query': 'UPDATE t SET a=1; UPDATE t SET a=2 WHERE 1=0', '_write': True})
+    cx.commit.assert_called_once_with()
+    assert title == 'Row count unavailable'
+    assert json.loads(body) == {'rows_affected': None}
 
 def test_every_result_set_of_a_batch_answers():
     class Cur:

@@ -160,7 +160,7 @@ def _card(e) -> str:
     s, by, note, st = e.get('status'), e.get('by') or '', _flat(e.get('note')), e.get('state') or ''
     # ...WHOSE PRESS IT WAS, read off the decision the event already holds - never a field of its own, so a card unchanged since an upgrade
     # writes no new event (Codex's review, 2026-12-16)
-    his = by in OWNER_ACTORS and (e.get('mark') == 'approved' or st == 'pending' and bool(e.get('error')))
+    his = by in OWNER_ACTORS and (e.get('mark') == 'approved' or st in ('pending', 'failed') and bool(e.get('error')))
     head = f"Card rv{e.get('rid')}" + (f" ({e['what']})" if e.get('what') else '')
     said = str(e.get('said') or s or 'changed')
     if e.get('back'): said += ' (up for his press again)'

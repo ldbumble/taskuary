@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+
+const source = readFileSync(new URL("../browser/probes/fit.js", import.meta.url), "utf8");
+
+test("the arrival quote and body each need their own expansion control", () => {
+  const { window } = new JSDOM(`<main><div>
+    <span class="tq-aui-arrived-reply">Earlier</span><button data-tq-arrived-expand>Show all</button>
+    <span class="tq-aui-arrived-words">New</span><button>Open attachment</button>
+  </div></main>`);
+  const { document } = window;
+  for (const el of document.querySelectorAll("span")) {
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 160, height: 54 });
+    Object.defineProperties(el, { clientHeight: { value: 54 }, scrollHeight: { value: 180 } });
+  }
+  for (const b of document.querySelectorAll("button")) b.innerText = b.textContent;
+  const fit = new Function("document", "getComputedStyle", `return (${source}\n)`)(
+    document, () => ({ webkitLineClamp: "3" }));
+  const flagged = () => fit({ root: "main" }).map(x => x.el);
+  const toggle = document.querySelector("[data-tq-arrived-expand]");
+  assert.deepEqual(flagged(), ["span.tq-aui-arrived-words"]);
+  document.querySelector(".tq-aui-arrived-words").after(toggle);
+  assert.deepEqual(flagged(), ["span.tq-aui-arrived-reply"]);
+  document.querySelector(".tq-aui-arrived-reply").after(toggle.cloneNode(true));
+  assert.deepEqual(flagged(), []);
+  window.close();
+});

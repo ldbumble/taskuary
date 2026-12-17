@@ -188,7 +188,9 @@ class TheOffer(unittest.TestCase):
         s.set_setting('general_agent_hands', 'look', 'owner')
         self.assertFalse(general.browser_offered(s, tid, 'cli:claude'))                     # the owner said look only
         s2, theirs, _, _ = world(stranger=True)
-        self.assertFalse(general.browser_offered(s2, theirs, 'cli:claude'))                 # a stranger's words get no browser...
+        self.assertTrue(general.browser_offered(s2, theirs, 'cli:claude'))                  # his own task a stranger only wrote on stays his (F6)...
+        s2._exec("UPDATE task SET OriginBase='stranger', Source='email' WHERE TaskId=?", (theirs,))
+        self.assertFalse(general.browser_offered(s2, theirs, 'cli:claude'))                 # ...a stranger's own task gets no browser
 
 
 class TheTurn(unittest.TestCase):

@@ -395,6 +395,10 @@ def ahead(key: str, start) -> bool:
         if key in _AHEAD or ((lv := _SPARES.get(key)) is not None and lv.alive()): return False
         _AHEAD[key] = done = threading.Event(); _STARTS[key] = start
     def go():
+        from . import sandbox
+        # ...AFTER THE WALL IS ON (his live app, 2026-12-17: the start ahead at launch ran while the wall still went on his folders and failed,
+        # a traceback in his log, where waiting the few seconds it took was the whole fix)
+        while sandbox.building() and not spawn.closing(): time.sleep(0.5)
         t0 = time.time()
         try:
             if _keep(key, start(), done): logger.info(f'clipool: {key} started ahead in {time.time() - t0:.1f}s - the next start takes it ready')

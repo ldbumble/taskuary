@@ -28,7 +28,9 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   // ...HOW FAR IT IS IS PUSHED AS EACH ITEM LANDS (bulkcard._push: the count rides the wake-up): the bar draws from it - no poll, no read of its
   // own, and the rows come with the task's one read as every write to it does. The socket back (hello): only what is served is known
   useEffect(() => onLive("task-changed", (ev) => { if (ev?.type === "hello") setRun(null); else if (ev?.batch?.key === key) setRun(ev.batch); }), [key]);
-  const run = newest(served, pushed), live = running(run);
+  const [stopReply, setStopReply] = useState(null);
+  const current = newest(served, pushed);
+  const run = stopReply?.id && stopReply.id === current?.id ? newest(current, stopReply) : current, live = running(run);
   const raw = rows.map((r) => [r, rowState(r, run)]), past = given || (!live && raw.some(([, s]) => s.aside) && !raw.some(([, s]) => s.waiting));
   const states = raw.map(([r, s]) => [r, s.aside ? { waiting: true } : s]), waiting = states.filter(([, s]) => s.waiting), n = waiting.filter(([r]) => !skip.has(r.ReviewId)).length;
   const go = async () => {
@@ -41,7 +43,13 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
     catch (e) { setErr([MOVED_ERROR, SAVE_ERROR].includes(e?.message) ? e.message : e?.response?.data?.detail || "It did not start - try again"); }
     finally { setBusy(false); onChanged?.(); }
   };
-  const stop = () => api.post(`/api/reviews/batch/${key}/cancel`).then(({ data }) => setRun(data)).catch(() => {});
+  const [stopFailed, setStopFailed] = useState(null);
+  const stop = async () => {
+    setStopFailed(null);
+    try { const { data } = await api.post(`/api/reviews/batch/${key}/cancel?run_id=${encodeURIComponent(run.id)}`); setStopReply(data); }
+    catch { setStopFailed(run.id); onChanged?.(); }
+  };
+  const alertText = live && run.state === "running" && stopFailed === run.id ? "Stop was not confirmed. The batch may continue. Try again." : err;
   // ...HIS NO ON THE WHOLE CARD (bulkcard.dismiss): every row that waits dismissed by a single card's own Dismiss road - nothing runs or is sent
   const dismiss = async () => { setBusy(true); setErr("");
     try { const { data } = await api.post(`/api/reviews/batch/${key}/dismiss`); setRun(data); }
@@ -70,7 +78,7 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
         : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } },
           { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
       settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : states.every(([, s]) => s.failed) ? "failed" : true)}
-      tail={<>{!!err && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>{err}</Typography>}
+      tail={<>{!!alertText && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>{alertText}</Typography>}
         {!live && skip.size > 0 && <Typography variant="caption" sx={{ color: FAINT, ml: "auto" }}>{skip.size} left out</Typography>}</>} />
   </MovedPast>);
 }

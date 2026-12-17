@@ -1474,3 +1474,23 @@ def test_the_wall_opens_the_folders_node_and_his_clis_run_from_in_his_profile(tm
     monkeypatch.setattr(agents.pathcache, 'which', lambda c, *a, **k: {'codex': str(nodedir / 'codex.cmd'), 'claude': str(tmp_path / 'elsewhere' / 'claude.exe')}.get(c))
     assert sandbox.runtimes() == [os.path.realpath(str(nodedir))]
     assert (os.path.realpath(str(nodedir)), False) in sandbox.back()
+
+
+def test_a_start_ahead_waits_for_the_wall_going_on_his_folders():
+    """His live app, 2026-12-17: at launch the start ahead ran while the wall still went on his folders, and failed ("the wall is still
+    going on your folders (2 of 3 done)"). It waits for the wall, then starts."""
+    import threading, time
+    from taskuary import clipool, sandbox
+    seen, ready = [], threading.Event()
+    def start():
+        seen.append(sandbox.building()); ready.set()
+        class Kept:
+            def alive(self): return False
+            def close(self): pass
+        return Kept()
+    sandbox.BUILD.update(left=1, of=3)
+    try:
+        assert clipool.ahead('acp:wall-wait', start)
+        time.sleep(1.0); assert not seen, 'nothing starts while the wall goes on'
+    finally: sandbox.BUILD.update(left=0, of=0)
+    assert ready.wait(5) and seen == [''], 'it starts once the wall is on'

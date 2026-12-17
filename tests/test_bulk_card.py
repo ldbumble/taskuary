@@ -222,6 +222,39 @@ def test_forty_issues_closed_with_some_refused_counts_each_and_says_why():
     assert '38 done, 2 failed' in said and 'Failed:' in said
 
 
+def test_delayed_cancel_leaves_a_newer_press_running():
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+        url = f'/api/reviews/batch/{key}'
+        mark(s, key, 'running')
+        first = bulkcard.state(s, key)['id']
+        assert c.post(url + '/cancel', params={'run_id': first}).json()['state'] == 'cancelling'
+        mark(s, key, 'stopped')
+        mark(s, key, 'running')
+        second = bulkcard.state(s, key)['id']
+        assert second != first
+        assert c.post(url + '/cancel', params={'run_id': first}).json()['state'] == 'running'
+        fresh = c.get(url).json()
+        assert (fresh['id'], fresh['state']) == (second, 'running')
+        assert c.post(url + '/cancel', params={'run_id': second}).json()['state'] == 'cancelling'
+
+
+def test_cancel_cannot_revive_a_run_that_finished_between_read_and_write():
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+    mark(s, key, 'running')
+    write = cardrow.run_set
+    def finish_first(store, task, rid, state, mine):
+        assert write(store, task, rid, cardrow.FINISHED, mine)
+        return write(store, task, rid, state, mine)
+    with mock.patch.object(cardrow, 'run_set', side_effect=finish_first):
+        assert bulkcard.cancel(s, key)['state'] == 'finished'
+    assert bulkcard.cancel(s, key)['state'] == 'finished'
+    assert not bulkcard.at_work(s, tid)
+
+
 def test_cancel_stops_the_rest_and_what_was_not_run_still_waits_on_the_card():
     s, tid = world()
     with mock.patch.object(server, 'store', s):
@@ -368,6 +401,24 @@ def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
     assert r.status_code == 409 and 'hold off' in r.json()['detail'], r.json()
     assert sent == [] and bulkcard.state(s, out['batch'])['state'] == 'idle'
     assert sum(proposals.passed(r) for r in bulkcard.rows(s, out['batch'])) == 5, 'it stays greyed where it stood'
+
+
+def test_failed_bulk_start_leaves_the_card_ready_for_another_press():
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+        with mock.patch.object(bulkcard, 'threading') as threads, mock.patch.object(s, '_poke', wraps=s._poke) as poke:
+            threads.Thread.return_value.start.side_effect = RuntimeError('cannot start worker')
+            for _ in range(2):
+                reply = c.post(f'/api/reviews/batch/{key}/run', json={'skip': []})
+                assert reply.status_code == 409 and 'try again' in reply.json()['detail']
+                assert not bulkcard.at_work(s, tid) and bulkcard.state(s, key)['state'] == 'stopped'
+                assert [r['Status'] for r in bulkcard.rows(s, key)] == ['pending', 'pending']
+                assert [p.kwargs['batch']['state'] for p in poke.call_args_list if p.kwargs.get('batch')][-1] == 'stopped'
+    with mock.patch.object(outbound, 'send_out', return_value={'channel': 'email'}) as send, \
+         mock.patch.object(outbound, 'send_block', return_value=''):
+        st, told = press(s, key)
+    assert st['done'] == send.call_count == 2 and len(told) == 1
 
 
 def test_two_presses_at_once_are_one_run_and_its_agent_hears_it_once():

@@ -11,20 +11,20 @@ from taskuary.store import MemoryStore
 
 
 def _at(table, key, rid, when, s):
-    s.cx.execute(f'UPDATE {table} SET CreatedAt=? WHERE {key}=?', (when, rid)); s.cx.commit()
+    s._exec(f'UPDATE {table} SET CreatedAt=? WHERE {key}=?', (when, rid))      # ...under the store's lock: its own worker writes beside the test
 
 
 def reopened():
     """Finished yesterday - the assistant answered, the reply went - then two people wrote again this morning."""
     s = MemoryStore()
     tid = s.create_task({'Title': 'Check status of the ledger connector request', 'Kind': 'general', 'Status': 'open'}, 'router')
-    s.cx.execute('UPDATE task SET Checklist=? WHERE TaskId=?', (json.dumps([{'id': 'a', 'text': 'Say where the request stands', 'done': True},
+    s._exec('UPDATE task SET Checklist=? WHERE TaskId=?', (json.dumps([{'id': 'a', 'text': 'Say where the request stands', 'done': True},
                  {'id': 'b', 'text': 'Scope what building the connector would take', 'done': False}]), tid))
     _at('comment', 'CommentId', s.add_comment(tid, 'assistant', 'assistant_agent', 'There is no ready-made connector; the reply is drafted.'),
         '2026-10-13 15:04:15', s)
     s.save_session(tid, 'cli:claude', '', 'native-1', 'ctx-1')
     s._exec('UPDATE task SET TrustedThrough=? WHERE TaskId=?', (10 ** 9, tid))      # a thread he trusts: an untrusted sender's task starts no agent (origin.hold)
-    s.cx.execute("UPDATE session_resume SET UpdatedAt='2026-10-13 15:04:16' WHERE TaskId=?", (tid,)); s.cx.commit()
+    s._exec("UPDATE session_resume SET UpdatedAt='2026-10-13 15:04:16' WHERE TaskId=?", (tid,))
     old = s.add_message({'ExternalId': 'm0', 'Channel': 'email', 'Subject': 'Connector status?', 'FromName': 'Gail Moreno',
                          'FromEmail': 'gail@northwind.example', 'BodyText': 'Any news on the connector?', 'TaskId': tid, 'SentAt': '2026-10-13 14:00:00'})
     _at('message', 'MessageId', old, '2026-10-13 14:30:00', s)
@@ -74,7 +74,7 @@ class SinceTheSessionTests(unittest.TestCase):
 
     def test_with_nothing_new_the_card_only_says_it_is_saved(self):
         s, tid = reopened()
-        s.cx.execute("UPDATE message SET CreatedAt='2026-10-13 10:00:00'"); s.cx.commit()
+        s._exec("UPDATE message SET CreatedAt='2026-10-13 10:00:00'")
         self.assertEqual(continuity.since_line(s, tid, 'the assistant'), "the assistant's conversation from Oct 13 is saved; it can pick up where it left off")
         self.assertEqual(continuity.news_block(s, tid), '')
 

@@ -474,6 +474,7 @@ def test_the_copy_is_made_at_launch_ahead_of_the_first_start_and_never_twice_at_
     def slow(src, dst):
         made.append(dst); going.set(); go_on.wait(5); return real(src, dst)
     monkeypatch.setattr(sandboxsetup, '_tree', slow)
+    monkeypatch.setattr(sandboxsetup, '_start_ahead', lambda: None)       # ...the copy alone: a real start ahead outlived this test on CI
     sandboxsetup.ahead()
     assert going.wait(5)                                                   # ...the launch's copy is being made, off the launch's own path
     got = []
@@ -483,6 +484,8 @@ def test_the_copy_is_made_at_launch_ahead_of_the_first_start_and_never_twice_at_
     assert got == [[]] and len(made) == len(set(made))                     # ...and makes none of its own: each part was copied once
     assert all((h / 'claude' / 'skills' / f's{i}' / 'SKILL.md').read_text() == f'skill {i}' for i in range(40))
     assert all((h / d).is_dir() for d in ('claude', 'codex', 'agent-browser', 'gh', 'tmp'))
+    for x in threading.enumerate():
+        if x.name == 'wall-settings': x.join(5)                            # ...and its thread ends with it, never in the next test's home
 
 
 def test_before_the_wall_is_set_up_the_launch_copies_nothing(his, monkeypatch):

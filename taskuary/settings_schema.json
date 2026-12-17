@@ -102,8 +102,15 @@
       "group": "Agents",
       "label": "Use skills",
       "type": "switch",
-      "desc": "New mail is matched to your skills, and agents may suggest new ones.",
-      "help": "On: a message that fits a skill that is switched on becomes a task worked from it, and a finished job that will come back is suggested as a new skill for your approval. Off: none is matched or suggested; the skills stay under Reports → Skills, where each can also be switched off by itself."
+      "desc": "Match new mail to skills and make them available to agents.",
+      "help": "Switch this off to stop matching, use and automatic skill learning. Your saved skills stay in Skills."
+    },
+    "skill_learning": {
+      "group": "Agents",
+      "label": "Learn reusable skills",
+      "type": "switch",
+      "desc": "After work finishes, agents can save procedures and improve agent-maintained skills.",
+      "help": "Uses an additional AI call after eligible turns. Human edits stop automatic changes to that skill. See changes and undo them in the task. Switching this off still allows explicit skill requests."
     },
     "email_signature": {
       "group": "Replies",

@@ -337,10 +337,12 @@ wording untouched; the old folder (`~/.taskuary/playbooks`) is still there as a 
 
 - **New skill** builds one with AI from a past email or your own words - the draft appears in
   the conversation with its **Approve** - or opens the editor to write it by hand.
-- The work keeps them: once a task is over, what you corrected on it rewrites the skill it used,
-  and a kind of job that will come again gets a new skill - no card, no task reopened. A quiet
-  line at the foot of that task's chat says so, with **See the change** (or **See it**) and
-  **Undo**, which puts the old words back or removes the new skill.
+- **Agent maintained** marks procedures that Taskuary can improve automatically. The row shows the latest change and time.
+  After a turn with no pending action, a background AI call can save a new procedure or revise a section of an agent-maintained skill.
+  In the task, **See the change** compares versions and **Undo** restores the earlier one or removes a new skill.
+- A skill you write, import or edit stays protected. An agent's proposed edit appears on a review card.
+  Existing skills without a maintenance record also require your approval.
+- In **Settings → Agents**, turn off **Learn reusable skills** to skip the extra AI call. You can still ask an agent to save a skill.
 - **Export** on a skill's row saves its folder as one zip - the file to send someone. It drops into
   Claude Code's or another agent's skills folder as it is.
 - **Import** takes a zip, a folder or a single `SKILL.md`. You see the whole text first, and one

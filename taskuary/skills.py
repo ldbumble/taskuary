@@ -20,7 +20,7 @@ Three readers, none of which re-reads the mail to second-guess triage:
   A stranger's task carries none, as it carries nothing else of the owner's.
 - Memory never edits skills. A saved routine reads its linked skill at run time.
 """
-import json, os, re, shutil, time
+import hashlib, json, os, re, shutil, threading, time
 from pathlib import Path
 from loguru import logger
 
@@ -152,12 +152,42 @@ def filed_as(slug: str, text: str) -> str:
 PREV = 'SKILL.prev.md'
 
 
-def write(slug: str, text: str) -> str:
+# Maintenance belongs to this installation. Imported frontmatter cannot grant edit rights.
+WRITE_LOCK = threading.RLock()
+MAINTENANCE = '.maintenance.json'
+
+
+def revision(text: str, modified: int) -> str:
+    return f"{modified}:{hashlib.sha256(text.encode('utf-8')).hexdigest()}"
+
+
+def maintenance(slug: str, text: str, modified: int, records=None) -> dict:
+    records = _json(MAINTENANCE, {}) if records is None else records
+    entry = records.get(slug) if isinstance(records, dict) else None
+    if isinstance(entry, dict) and entry.get('revision') == revision(text, modified):
+        return entry
+    return {}
+
+
+def write(slug: str, text: str, *, agent_change: str = '') -> str:
+    with WRITE_LOCK:
+        return _write(slug, text, agent_change)
+
+
+def _write(slug: str, text: str, agent_change: str) -> str:
     """File it and return its name - taken from the text when none is given (the 'new' door)."""
     check(text); slug = filed_as(slug, text)
     d = folder() / slug; d.mkdir(parents=True, exist_ok=True)
     if (d / FILE).is_file() and (was := (d / FILE).read_text(encoding='utf-8')) != named(text, slug): (d / PREV).write_text(was, encoding='utf-8')
-    (d / FILE).write_text(named(text, slug), encoding='utf-8')
+    records = _json(MAINTENANCE, {})
+    body = named(text, slug)
+    (d / FILE).write_text(body, encoding='utf-8')
+    if agent_change:
+        records[slug] = {'revision': revision(body, (d / FILE).stat().st_mtime_ns), 'change': agent_change}
+        _save(MAINTENANCE, records)
+    elif slug in records:
+        del records[slug]
+        _save(MAINTENANCE, records)
     if slug in deleted_at(): _forget(slug); set_on(slug, True)       # a new one under a deleted one's name starts fresh, and on
     return slug
 
@@ -372,6 +402,7 @@ def list_all() -> list:
 
 def _listed(d: Path, tree: dict) -> list:
     out, shut, gone, came, whose, files = [], off(), deleted_at(), origins(), profiles(), {}
+    records = _json(MAINTENANCE, {})
     for f in tree:
         slug, _, rest = f.partition('/')
         if rest and rest != FILE: files.setdefault(slug, []).append(rest)
@@ -380,8 +411,10 @@ def _listed(d: Path, tree: dict) -> list:
         try: text = (d / slug / FILE).read_text(encoding='utf-8')
         except (OSError, ValueError): continue
         pb = parse(text, slug)
+        entry = maintenance(slug, text, tree[f'{slug}/{FILE}'][0], records)
         out.append({'slug': slug, 'title': pb['title'], 'description': pb['description'], 'uses': uses_of(pb),
                     'about_code': about_code(pb), 'updated': tree[f'{slug}/{FILE}'][2], 'text': text, 'enabled': slug not in shut,
+                    'maintained_by': 'agent' if entry else 'human', 'last_change': entry.get('change', ''),
                     'origin': came.get(slug) or '', 'profile': whose.get(slug) or '', 'files': sorted(files.get(slug, []))})
     return out
 
@@ -441,7 +474,8 @@ def offered(store=None, books: list = None, profile: str = None) -> list:
 def line(b: dict) -> str:
     "One skill as it is listed anywhere: its name, its description cut short, and whose words they are when not his."
     d = ' '.join(b['description'].split())
-    return f"- {b['slug']}: {d if len(d) <= LIST_DESC else d[:LIST_DESC - 1] + '…'}" + (' (imported, not written by the owner)' if b.get('origin') == 'imported' else '')
+    owner = ' (agent maintained)' if b.get('maintained_by') == 'agent' else ''
+    return f"- {b['slug']}: {d if len(d) <= LIST_DESC else d[:LIST_DESC - 1] + '…'}" + (' (imported, not written by the owner)' if b.get('origin') == 'imported' else owner)
 
 
 def menu(books: list = None, store=None, msg: dict = None) -> str:

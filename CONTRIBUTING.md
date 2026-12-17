@@ -1,24 +1,39 @@
 # Contributing to Taskuary
 
-Thanks for helping build Taskuary, your AI work partner. Small, focused PRs
-are the fastest path to merge — a new report connector is ~15 lines and the single best
-first contribution.
+## Pick a first change
+
+- **Docs** — Follow the [guided demo](https://taskuary.com/demo/?demo=guided) and compare it with [Start here](docs/site/start-here.md). If a step is confusing, record the screen and expected action using fictional data, then edit the Markdown. Run `npm ci` in `website/` once, then `npm run build:docs` there. Include generated changes under `site/docs/` and any change to `site/sitemap.xml`.
+- **Python** — Trace an existing report through [the GraphQL tests](tests/test_reports_graphql.py). Reproduce an uncovered response shape with a mock before changing the executor.
+- **UI** — Reproduce a problem in the sample workspace and add a regression in [website/test](website/test). Run the relevant Node test and check the changed screen at narrow and desktop widths.
+
+Check [open issues](https://github.com/ldbumble/taskuary/issues) for existing work. For a new connector or a large change, describe the use case and scope first. Small fixes can go straight to a PR. Use [Discussions](https://github.com/ldbumble/taskuary/discussions) for setup questions.
 
 ## Dev setup
 
+Fork the repository and clone your fork. From the repository root, use Python 3.10+.
+
 ```bash
-git clone https://github.com/ldbumble/taskuary && cd taskuary
-pip install -e ".[dev,mssql,desktop]"     # dev = pytest; extras optional
-python -m pytest -q                        # the whole suite runs offline, no credentials needed
-taskuary --debug                           # run the server with debug logging
+python -m venv .venv
 ```
 
-UI work needs Node 22.12+ (build-time only — users never need node):
+Activate with `source .venv/bin/activate` on macOS or Linux, or `.\.venv\Scripts\Activate.ps1` in PowerShell.
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pytest -q tests/test_reports_graphql.py tests/test_docs_manifest.py
+taskuary --demo
+```
+
+The demo uses fictional data. Stop with Ctrl+C before running other commands. Add optional extras only for the integration you are working on.
+
+For UI work, use Node 22.12+ and start in the repository root.
 
 ```bash
 cd website && npm ci
+npm test
 npm run build        # builds into taskuary/web/ (COMMIT the built assets)
-node render_check.mjs http://127.0.0.1:7787   # headless smoke: every tab, zero console errors
+# Run taskuary --demo in a second terminal and use the URL it prints.
+node render_check.mjs http://127.0.0.1:7787
 ```
 
 The headless checks use the first Chrome or Edge browser that `website/browser.mjs` finds
@@ -45,31 +60,11 @@ regenerate the README screenshots against a demo dataset:
 | `website/src/` | React 18 + MUI 6 UI (Vite) |
 | `tests/` | offline unit tests — no network, no credentials |
 
-## The 15-line contribution: a report connector
+## Propose a report connector
 
-Every type still in `PLANNED` at the top of `taskuary/reports.py` (`graphql`, `netsuite`,
-`sap`, `workday`, `adp`, `epic`, `cerner`, `pointclickcare`, …) is one function away. For
-example, in `taskuary/reports.py`:
+Check [the registry](taskuary/reports.py) and [declarative API reads](taskuary/apireads.json) before proposing a new source. GraphQL already ships. Follow `run_graphql` from its `REGISTRY` entry to its `FIELDS` in [ReportsView.jsx](website/src/ReportsView.jsx). The [offline tests](tests/test_reports_graphql.py) show how to exercise success and errors without credentials.
 
-```python
-def run_graphql(cfg):
-    """{"url", "query", "headers", "path": "a.b"} - POST a GraphQL query, dot-path into the data."""
-    import requests
-    from . import webguard
-    webguard.check_url(cfg['url'])        # the URL can come from an agent - see run_rest
-    r = requests.post(cfg['url'], json={'query': cfg['query']}, headers=cfg.get('headers') or {},
-                      timeout=30, allow_redirects=False)
-    r.raise_for_status()
-    data = r.json().get('data') or {}
-    for k in (cfg.get('path') or '').split('.'):
-        if k: data = data[int(k)] if isinstance(data, list) else data.get(k)
-    return (f'{len(data)} items' if isinstance(data, list) else 'ok'), json.dumps(data, indent=1)[:BODY_CHARS]
-```
-
-Then: add it to `REGISTRY`, remove it from `PLANNED`, add its fields to `FIELDS` in
-`website/src/ReportsView.jsx`, keep any heavy import inside the function (optional
-dependency), and add one offline test (see `test_report_schedule_and_run`). Done — the
-Reports wizard, scheduling, AI summaries, and the Timeline all work automatically.
+For a new source, include an invented input and expected summary, describe required permissions, and follow the existing URL and credential handling. Test empty results and failure responses. Keep optional imports local to the connector.
 
 ## Ground rules
 
@@ -90,14 +85,8 @@ Reports wizard, scheduling, AI summaries, and the Timeline all work automaticall
   commit the output.
 - **UI changes**: run `render_check.mjs` and include a screenshot in the PR.
 - **Update the README** when behavior users can see changes.
-- CI runs the suite on Ubuntu/Windows/macOS × Python 3.10/3.12 on every push and
-  pull request (the web build and Docker image smoke too; the exe is
-  push-to-master only). Green CI is required to merge. A **first pull request
-  from a fork** sits on *Waiting for approval* until a maintainer clicks
-  **Approve and run workflows** — that is GitHub's default for outside
-  collaborators, not a missing `pull_request` trigger.
+- PRs run selected Python checks and web checks. The full suite also runs on a schedule. Run focused tests locally and record the commands in your PR. See [CI](.github/workflows/ci.yml) for the current matrix. First-time fork runs may wait for maintainer approval.
 
-## Reporting bugs & proposing features
+## Reporting bugs and proposing features
 
-Use the issue templates. For bugs, `taskuary --debug` and the log at
-`~/.taskuary/taskuary.log` usually contain the answer — paste the relevant lines.
+Use the [issue forms](https://github.com/ldbumble/taskuary/issues/new/choose) with fictional examples. Remove tokens, addresses, private messages and local paths from screenshots and logs. Report suspected vulnerabilities [privately](SECURITY.md).

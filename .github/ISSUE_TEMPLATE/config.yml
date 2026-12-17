@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/ldbumble/taskuary/security/advisories/new
+    about: Use a private advisory for suspected security or data exposure problems.
+  - name: Ask a setup or usage question
+    url: https://github.com/ldbumble/taskuary/discussions
+    about: Get help choosing an installation method, connector or AI provider.
+  - name: Start with the demo
+    url: https://taskuary.com/docs/
+    about: Try fictional tasks and see how to connect your first real inbox.

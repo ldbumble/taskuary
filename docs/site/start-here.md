@@ -4,7 +4,7 @@ Taskuary sorts work across your inboxes. A message can join an existing task, st
 
 ## What Taskuary is
 
-Try three stops in the same work list.
+The [guided demo](https://taskuary.com/demo/?demo=guided) simulates one request, including the result of sending a reply. Choose **Explore the full demo** or [open the sample inbox directly](https://taskuary.com/demo/) to try these three examples.
 
 1. **Year-end audit** brings three emails together. Look for the extra document and the deadline that arrived after the first request.
 2. **Reconcile the August GL export** shows the work an agent can handle. It found four transfers that explain a difference of 4,180.
@@ -29,11 +29,11 @@ The first run creates `%USERPROFILE%\.taskuary\` and opens the interface.
 Python 3.10 or newer:
 
 ```bash
-pip install taskuary
-taskuary
+python -m pip install taskuary
+taskuary --demo
 ```
 
-The browser opens by itself. For the same interface in a native desktop window:
+The browser opens by itself. Stop the demo with Ctrl+C, then run `taskuary` to open your own workspace. For the same interface in a native desktop window:
 
 ```bash
 pip install "taskuary[desktop]"

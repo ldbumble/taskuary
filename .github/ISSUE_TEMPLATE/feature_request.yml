@@ -6,7 +6,7 @@ body:
     id: problem
     attributes:
       label: The job you're trying to automate
-      description: Describe the workflow, not the button — what lands on you today that Taskuary should handle?
+      description: Describe the workflow, what you do today and where you get stuck. Use fictional examples and omit private messages or account details.
     validations:
       required: true
   - type: textarea

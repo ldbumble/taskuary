@@ -4,9 +4,10 @@ The landing page. Static — `index.html`, the interactive Three.js Studio hero 
 the icon, and a social card. No build step, no framework, nothing to install.
 
 The interactive demo is built to `site/demo/` with `npm --prefix website run build:demo`
-and is served at `https://taskuary.com/demo/`. Each visit starts with a guided request:
-watch it become a task, review the proposed answer, and see the simulated result.
-The full sample app is optional through the Explore control or `/demo/?demo=explore`.
+and is served at `https://taskuary.com/demo/`. The default opens the full sample inbox.
+Use [the guided request](https://taskuary.com/demo/?demo=guided) to walk through a simulated approval. Both use fictional data. Check the routing with `node --test test/demoNumbers.test.mjs` from `website/`.
+
+Run `npm --prefix website run build:docs` to regenerate the docs and sitemap after changing the page manifest.
 The landing page's optional Studio starts collapsed.
 
 ## Deploy (Cloudflare Workers)

@@ -1,24 +1,51 @@
 name: Bug report
-description: Something broke
+description: Report unexpected behavior in the demo or an installed workspace.
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use invented examples and remove private messages, names, addresses, file paths, tokens and account details from all attachments.
+        [Report security concerns privately](https://github.com/ldbumble/taskuary/security/advisories/new).
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did you reproduce it?
+      options:
+        - Guided browser demo
+        - Full browser demo
+        - Local demo (--demo)
+        - Windows installer or standalone executable
+        - Python package
+        - Source checkout
+        - Docker
+        - Other or unsure
+    validations:
+      required: true
   - type: textarea
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, and what you got. Paste or drag screenshots and images directly into this box.
+      description: Give the shortest steps that reproduce the problem. Include the screen or command.
+      placeholder: |
+        Steps to reproduce
+        1.
+        2.
+        Expected result
+        Actual result
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
       label: Log lines
-      description: Run `taskuary --debug` and paste the relevant lines from the console or `~/.taskuary/taskuary.log`.
+      description: Optional. Share only the relevant redacted error lines. Never upload your full log or database.
       render: text
   - type: input
     id: env
     attributes:
       label: Environment
-      placeholder: "Windows 11 · Python 3.10 · Taskuary 0.2.0 (version shows in the header)"
+      description: Include OS, browser and Taskuary version or commit if known. For the hosted demo include the page path.
+      placeholder: "Windows 11 · Brave · /demo/"
     validations:
       required: true

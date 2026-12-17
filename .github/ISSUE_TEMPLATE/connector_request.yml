@@ -1,6 +1,6 @@
 name: Connector request
 description: A system you want Taskuary to ingest from or report on
-labels: [connector, good first issue]
+labels: [connector]
 body:
   - type: input
     id: system
@@ -14,7 +14,7 @@ body:
     attributes:
       label: Kind
       options:
-        - Scheduled report source (data → Timeline, ~15 lines — see CONTRIBUTING.md)
+        - Scheduled report source
         - Inbound channel (messages → triage → tasks)
         - AI provider
     validations:
@@ -23,4 +23,4 @@ body:
     id: shape
     attributes:
       label: What a typical pull looks like
-      description: The query/API call you'd run and what the output should say on the Timeline.
+      description: Link public API docs and describe the desired result using fictional data. Omit tokens, private URLs, customer records and real queries.

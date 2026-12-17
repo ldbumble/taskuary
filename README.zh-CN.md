@@ -3,7 +3,7 @@
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.0.19&asof=0.5.0.19-live)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
-[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ldbumble/taskuary?style=social)](https://github.com/ldbumble/taskuary)
 
 **消息散落在六个应用里。哪些事真的需要你亲自处理？**
@@ -12,7 +12,9 @@ Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息�
 
 [![三个应用里的消息汇成一项任务，智能体制作每周供应商支出仪表盘。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4)
 
-**[在线体验](https://taskuary.com/demo/)** · [▶ 观看有声视频 · 18 秒](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4) · [下载 Windows 安装包](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) · [在本机运行](#在本机运行) · [英文文档](https://taskuary.com/docs/) · [English](README.md)
+**[引导体验](https://taskuary.com/demo/?demo=guided)** · [▶ 观看有声视频 · 18 秒](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4) · [下载 Windows 安装包](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) · [在本机运行](#在本机运行) · [英文文档](https://taskuary.com/docs/) · [English](https://github.com/ldbumble/taskuary/blob/master/README.md)
+
+演示使用虚构消息和预设的智能体会话，发送操作为模拟。无需关联账号或提供 AI 密钥。[直接打开示例收件箱](https://taskuary.com/demo/)。
 
 [⭐ 如果 Taskuary 能帮你理清每天的工作，欢迎在 GitHub 上给项目加星。](https://github.com/ldbumble/taskuary)
 
@@ -77,11 +79,11 @@ taskuary --demo
 
 运行 `taskuary` 连接自己的收件箱。可以使用 **Claude Code、Codex、Gemini**、其他 API 服务或本地模型。Windows 和 macOS 支持运行智能体，Linux 支持收件箱和报表。AI 服务商可能收费。
 
-连接工作账号前，请了解[哪些数据会发给 AI 服务商](docs/PRIVACY.md)以及[审批和授权机制](https://taskuary.com/docs/security)。已保存的授权可以在 **Settings → Agent permissions** 中撤销。
+连接工作账号前，请了解[哪些数据会发给 AI 服务商](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md)以及[审批和授权机制](https://taskuary.com/docs/security)。已保存的授权可以在 **Settings → Agent permissions** 中撤销。
 
 ## 参与开发
 
-[开发指南](CONTRIBUTING.md) · [适合新手的任务](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [发行记录](https://github.com/ldbumble/taskuary/releases) · [行为准则](CODE_OF_CONDUCT.md) · [报告安全问题](SECURITY.md)
+[开发指南](https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md) · [适合新手的任务](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [发行记录](https://github.com/ldbumble/taskuary/releases) · [行为准则](https://github.com/ldbumble/taskuary/blob/master/CODE_OF_CONDUCT.md) · [报告安全问题](https://github.com/ldbumble/taskuary/blob/master/SECURITY.md)
 
 当前为早期版本 **v0.5.0.19**，1.0 前可能有不兼容的变更。
 

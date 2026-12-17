@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Start here — Taskuary documentation</title>
 <meta name="description" content="What Taskuary is, how to install it, and what the first hour looks like.">
+<link rel="canonical" href="https://taskuary.com/docs/">
 <link rel="icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -118,7 +119,7 @@
 <p>Taskuary sorts work across your inboxes. A message can join an existing task, start an agent, wait for your decision or go straight to FYI.</p>
 <p><strong><a href="https://taskuary.com/demo/">Open the demo</a></strong> or install Taskuary below and run <code>taskuary --demo</code>. The demo uses fictional data and prepared sessions. No AI key or live inbox is needed.</p>
 <h2 id="what-taskuary-is">What Taskuary is<a class="anchor" href="#what-taskuary-is" aria-label="Link to this section">#</a></h2>
-<p>Try three stops in the same work list.</p>
+<p>The <a href="https://taskuary.com/demo/?demo=guided">guided demo</a> simulates one request, including the result of sending a reply. Choose <strong>Explore the full demo</strong> or <a href="https://taskuary.com/demo/">open the sample inbox directly</a> to try these three examples.</p>
 <ol>
 <li><strong>Year-end audit</strong> brings three emails together. Look for the extra document and the deadline that arrived after the first request.</li>
 <li><strong>Reconcile the August GL export</strong> shows the work an agent can handle. It found four transfers that explain a difference of 4,180.</li>
@@ -133,10 +134,10 @@ yes, to set up the wall every agent runs in; say no and the app asks again at th
 <p>The first run creates <code>%USERPROFILE%\.taskuary\</code> and opens the interface.</p>
 <h2 id="install-with-python">Install with Python<a class="anchor" href="#install-with-python" aria-label="Link to this section">#</a></h2>
 <p>Python 3.10 or newer:</p>
-<pre><code class="language-bash">pip install taskuary
-taskuary
+<pre><code class="language-bash">python -m pip install taskuary
+taskuary --demo
 </code></pre>
-<p>The browser opens by itself. For the same interface in a native desktop window:</p>
+<p>The browser opens by itself. Stop the demo with Ctrl+C, then run <code>taskuary</code> to open your own workspace. For the same interface in a native desktop window:</p>
 <pre><code class="language-bash">pip install &quot;taskuary[desktop]&quot;
 taskuary-desktop
 </code></pre>

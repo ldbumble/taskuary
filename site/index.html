@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Taskuary — Your proactive, local work partner</title>
+<title>Taskuary — Local AI work partner for email, chats and tickets</title>
+<link rel="canonical" href="https://taskuary.com/">
 <meta name="description" content="Taskuary connects to the tools you already use, sorts incoming work, and can start tasks you choose to automate. Review the agent's work and approve replies in one workspace. Runs on your computer.">
 <link rel="icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta property="og:title" content="Taskuary — Your proactive work partner. Not another chat box.">
+<meta property="og:title" content="Taskuary — Local AI work partner for email, chats and tickets">
 <meta property="og:description" content="Taskuary connects to the tools you already use, sorts incoming work, and can start tasks you choose to automate. Review the agent's work and approve replies in one workspace. Runs on your computer.">
 <meta property="og:image" content="https://taskuary.com/og.png">
 <meta property="og:url" content="https://taskuary.com/">
@@ -212,7 +213,7 @@
 
 <nav>
   <div class="wrap">
-    <a class="brand" href="/"><img src="/icon.png" alt=""> Taskuary <span class="tag" id="vertag">v0.4</span></a>
+    <a class="brand" href="/"><img src="/icon.png" alt=""> Taskuary <span class="tag" id="vertag">Beta</span></a>
     <div class="links">
       <a class="hide" href="#how">How it works</a>
       <a class="hide" href="#features">Why Taskuary</a>
@@ -234,7 +235,8 @@
         Download today</a>
       <a class="starchip" href="https://github.com/ldbumble/taskuary"
          title="Star Taskuary on GitHub - it is how other people find it"><span class="star">★</span> Star on GitHub <span class="n" id="starnav"></span></a>
-      <div class="fine">Windows · or <a href="#download">pip install taskuary</a> on macOS and Linux · <a href="/demo/">try it in your browser</a></div>
+      <div class="fine">Windows · or <a href="#download">pip install taskuary</a> on macOS and Linux</div>
+      <div class="fine"><a href="/demo/?demo=guided">Try a guided request</a> or <a href="/demo/">explore the sample inbox</a>. Fictional data and simulated actions. No account needed.</div>
     </div>
     <div class="pillars">
       <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>Runs on your computer</b><span>Your data stays there.</span></div></div>
@@ -286,7 +288,7 @@
       </div>
       <div class="card">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-        <h3>Local. Fully yours.</h3><p>Most AI tools live on someone else's cloud server. Taskuary runs on your own computer and keeps your mail, chats, client records and credentials there. Only what a task needs goes to the AI you choose; with a local model, nothing leaves. <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a></p>
+        <h3>Runs on your computer</h3><p>Taskuary stores your workspace locally. A hosted model receives context for the work it does. You can choose a local model, and connected services still exchange data when you use them. <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a></p>
       </div>
     </div>
     <div class="logos">
@@ -382,12 +384,12 @@
       <h2>Frequently asked questions</h2>
     </div>
     <div class="faq">
-      <details><summary>How is Taskuary different from Hermes Agent, Grok and other assistants?</summary><p>Most assistants start when you type to them. Taskuary starts with the work coming in: your mail, chats and systems sorted onto one rail, an agent per task, and every write held as a card you press. It runs on your computer. <a href="/docs/faq#how-is-taskuary-different-from-hermes-agent-grok-and-other-assistants">See the comparison</a> with Hermes Agent, OpenClaw, Grok, ChatGPT, Claude, Microsoft 365 Copilot, Gemini and Lindy.</p></details>
+      <details><summary>How is Taskuary different from Hermes Agent, Grok and other assistants?</summary><p>Most assistants start when you type to them. Taskuary starts with the work coming in: your mail, chats and systems sorted onto one rail, an agent per task, and review cards for drafts and proposed changes. It runs on your computer. <a href="/docs/faq#how-is-taskuary-different-from-hermes-agent-grok-and-other-assistants">See the comparison</a> with Hermes Agent, OpenClaw, Grok, ChatGPT, Claude, Microsoft 365 Copilot, Gemini and Lindy.</p></details>
       <details><summary>Do I need to write a prompt for every task?</summary><p>Taskuary can sort new items as they arrive. Enable auto-start for eligible tasks from trusted senders, or start an agent yourself when you review the task.</p></details>
       <details><summary>What do I approve?</summary><p>Draft replies and proposed changes wait on review cards. You can also configure scheduled reports and routines. <a href="/docs/faq#what-do-i-approve">Read how approvals work</a>.</p></details>
       <details><summary>Can I use Taskuary on my phone?</summary><p>Install Taskuary on your computer first. While it’s running, you can talk to your Assistant from your phone through WhatsApp or Telegram. <a href="/docs/faq#can-i-install-taskuary-on-my-phone">See how phone access works</a>.</p></details>
       <details><summary>Do I have to connect WhatsApp?</summary><p>You can start with email alone. The optional WhatsApp connection uses Baileys, and WhatsApp can restrict a linked account. <a href="/docs/faq#is-the-whatsapp-connection-official-could-my-account-be-restricted">Read about the account risk</a>.</p></details>
-      <details><summary>Is it safe for health and financial data?</summary><p>It is built for it. Taskuary runs on your computer and keeps your data there, off third-party clouds. Only what a task needs goes to the AI you choose: your organisation's HIPAA AI, or a local model, where nothing leaves at all.</p></details>
+      <details><summary>What should I check before connecting sensitive data?</summary><p>Start with the fictional demo. Review <a href="/docs/security">permissions</a>, your AI provider and the services you connect with your organisation before using real records.</p></details>
       <details><summary>Is this just another vibe-coded wrapper?</summary><p>No. Taskuary was engineered over months of real-world beta testing by developers with decades of experience — simple on the surface, deep underneath.</p></details>
     </div>
     <p><a href="/docs/faq">Read the full FAQ</a> for setup, phone access, WhatsApp account risk, and how Taskuary compares with Hermes Agent, Grok and other assistants.</p>
@@ -443,7 +445,7 @@ docker compose up -d</div>
     <div class="oss">
       <div class="card">
         <h3>Where it is</h3>
-        <p>Early — <span class="mono" id="verwhere">v0.4</span> and moving fast. The core works; expect rough edges before 1.0.</p>
+        <p>Early — <span class="mono" id="verwhere">Beta</span> and moving fast. The core works; expect rough edges before 1.0.</p>
         <ul>
           <li>One program on your computer, your data in one folder</li>
           <li>15,000+ tests, run on Windows every push and on macOS every release</li>
@@ -469,7 +471,9 @@ docker compose up -d</div>
     <a href="/docs/">Documentation</a>
     <a href="https://github.com/ldbumble/taskuary">GitHub</a>
     <a href="https://github.com/ldbumble/taskuary/releases">Releases</a>
-    <a href="https://github.com/ldbumble/taskuary/issues/new/choose">Support</a>
+    <a href="https://github.com/ldbumble/taskuary/discussions">Ask a question</a>
+    <a href="https://github.com/ldbumble/taskuary/issues/new/choose">Report a bug</a>
+    <a href="https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md">Contribute</a>
     <a href="https://github.com/ldbumble/taskuary/blob/master/LICENSE">MIT License</a>
     <a href="https://github.com/ldbumble/taskuary/blob/master/SECURITY.md">Security</a>
     <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a>

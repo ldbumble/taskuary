@@ -150,8 +150,8 @@ jobs:
         if: startsWith(github.event.head_commit.message, 'Release ') || github.event_name == 'pull_request'
         shell: bash
         run: |
-          git diff --exit-code -- site/docs
-          added=$(git ls-files --others --exclude-standard -- site/docs)
+          git diff --exit-code -- site/docs site/sitemap.xml
+          added=$(git ls-files --others --exclude-standard -- site/docs site/sitemap.xml)
           if [ -n "$added" ]; then
             echo "Build produced uncommitted docs pages:"
             echo "$added"

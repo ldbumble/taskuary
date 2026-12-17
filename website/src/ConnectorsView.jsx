@@ -3,6 +3,7 @@
 // setup WIZARD (stepper) plus Sources/management. All connectors live here - channel
 // connectors (Outlook, Teams, Slack, GitHub), cloud AI APIs (Anthropic, OpenAI, Azure
 // OpenAI - wired into intent triage), AI CLI agents, and scheduled report connections.
+import ConnectionTabs from "./ConnectionTabs.jsx";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { sectionOr } from "./browseSection.js";
 import BuiltinVoice from "./BuiltinVoice.jsx";
@@ -41,7 +42,7 @@ import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
-import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, WAY_NAMES, WAYS, waysOf, wayState } from "./connectorCatalog.js";
+import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
 import { githubInboundValue } from "./githubInbound.js";
@@ -2451,10 +2452,10 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   // ...and A SYSTEM WITH TWO WAYS IN offers both, at the top of its one card (connectorCatalog.oneCardPerSystem; the owner, 2026-11-10: "it's mcp
   // vs api for cards. there should be 2 options"): its own connector and its vendor's MCP server, each with its own setup and state, either or both
   const ways = waysOf(conn, byType);
-  const choice = ways && <SystemWays ways={ways} at={ways.MCP === conn ? "MCP" : "API"} onWay={(w) => setOpen({ kind: "connector", id: ways[w].ConnectorId })} />;
-  const tabs = conn && allOf(conn.Type).length > 1
-    && <SystemTabs conns={allOf(conn.Type)} at={conn} onTab={(c) => setOpen({ kind: "connector", id: c.ConnectorId })} />;
-  const detail = page && <AgentsDoor.Provider value={() => setOpen({ kind: "agents" })}><Box ref={setScope} data-tq-connector-scope="">{choice}{tabs}{page}</Box></AgentsDoor.Provider>;
+  const detail = page && <AgentsDoor.Provider value={() => setOpen({ kind: "agents" })}><Box ref={setScope} data-tq-connector-scope="">
+    <ConnectionTabs conn={conn} ways={ways} connectors={connectors} sources={sources}
+      onSelect={(id) => setOpen({ kind: "connector", id })}>{page}</ConnectionTabs>
+  </Box></AgentsDoor.Provider>;
   if (!browse) {
     if (detail) return detail;
     if (open?.kind === "connector") return null;
@@ -3615,24 +3616,6 @@ const toolDesc = (c) => (c.Active ? "added · your agents can use it" : NOT_SET_
 // A SYSTEM'S TWO WAYS IN, TWO EQUAL CHOICES (the owner, 2026-11-10: "it's mcp vs api for cards. there should be 2 options.. yes"): the page's
 // tabs, each saying what that way gives and whether it is set up; the chosen way's own page is drawn under them. A system with one way has no
 // choice (connectorCatalog.waysOf is null), and its card on the grid reads connected when either way is (oneCardPerSystem)
-// ...and A SYSTEM CONNECTED MORE THAN ONCE, one tab per connection (connectorCatalog.oneCardPerType): each tab its connection's name and state,
-// the chosen one's own page under them - the same row for every kind of card
-const SystemTabs = ({ conns, at, onTab }) => {
-  const name = (c) => `${c.Name || c.Type} `.trimEnd() + (conns.filter((x) => x.Name === c.Name).length > 1 ? ` #${c.ConnectorId}` : "");
-  return (
-    <Box data-tq-conn-tabs={conns.length}>
-      <Typography sx={{ fontSize: 12, color: FAINT, mb: 0.5 }}>{conns.length} connections of this kind</Typography>
-      <UnderTabs tabs={conns.map(name)} value={name(at)} onChange={(t) => { const c = conns.find((x) => name(x) === t); if (c && c !== at) onTab(c); }}
-        under={Object.fromEntries(conns.map((c) => [name(c), <b data-tq-conn-tab-state={c.ConnectorId}>{c.State?.line || NOT_SET_UP}</b>]))} />
-    </Box>
-  );
-};
-const SystemWays = ({ ways, at, onWay }) => (
-  <Box data-tq-ways={at}>
-    <UnderTabs tabs={WAY_NAMES} value={at} onChange={(w) => w !== at && onWay(w)}
-      under={Object.fromEntries(WAY_NAMES.map((w) => [w, <>{WAYS[w]} <b data-tq-way-state={w}>{wayState(w, ways[w])}</b></>]))} />
-  </Box>
-);
 function AgentToolDetail({ conn, reload, onBack, onCreated }) {
   const [st, setSt] = useState(null);
   const [busy, setBusy] = useState(false);

@@ -215,6 +215,7 @@ class TheServer(unittest.TestCase):
         on = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'r2', 'ConversationId': 'conv-r', 'Channel': 'email', 'FromName': 'Gail Moreno',
                                  'FromEmail': 'gail@northwind.example', 'Subject': 'Renewal terms', 'BodyText': 'Terms attached.',
                                  'SentAt': '2026-10-21 08:00:00', 'Status': 'routed'})
+        self.s.update_task(self.tid, {'TrustedThrough': on}, 'owner')        # ...a line he vouched for: a held one's file goes on no card (origin.withheld)
         aid = self.s.add_attachment({'MessageId': on, 'ExternalId': 'r2:1', 'Name': 'terms.pdf', 'ContentType': 'application/pdf', 'Size': 22,
                                      'Path': str(d / 'terms.pdf')})
         far = self.s.add_attachment({'MessageId': self.mid, 'ExternalId': 'r1:1', 'Name': 'other.pdf', 'ContentType': 'application/pdf', 'Size': 21,

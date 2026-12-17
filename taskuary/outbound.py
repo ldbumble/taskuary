@@ -1021,20 +1021,37 @@ def send_targets(store) -> list:
     ]} for ch, tos in seen.items()]
 
 
+def _audience_line(label, groups):
+    from .terminal import fence
+    parts = []
+    for role in ('to', 'cc'):
+        raw = groups.get(role)
+        if not isinstance(raw, list): continue
+        addresses = [' '.join(a.split())[:120] for a in raw if isinstance(a, str) and '@' in a]
+        if not addresses: continue
+        extra = f' (+{len(addresses)-10} more)' if len(addresses) > 10 else ''
+        parts.append(role + ' ' + fence(', '.join(addresses[:10])) + extra)
+    return label + ' — ' + ' · '.join(parts) if parts else ''
+
+
+def visible_recipients(msg: dict) -> str:
+    """Historical To/Cc on this message, never a suggestion to add someone to a reply."""
+    if str(msg.get('Channel') or '').lower() != 'email': return ''
+    try: rec = json.loads(msg.get('RecipientsJson') or '{}')
+    except (ValueError, TypeError): return ''
+    return _audience_line('On this email', rec) if isinstance(rec, dict) else ''
+
+
 def reply_audience(store, msg: dict) -> str:
     """Show the proposed group before drafting, using exactly the card's addressing rules."""
     if str(msg.get('Channel') or '').lower() != 'email' or msg.get('Direction') == 'out' or msg.get('Status') in ('context', 'history'):
         return ''
-    from .terminal import fence
     try:
         env = reply_envelope(store, msg)
     except (ValueError, TypeError, AttributeError):
         return ''  # Incomplete mailbox metadata must not suppress the message itself.
     if not env or len(env['to']) + len(env['cc']) < 2: return ''
-    def group(label, addresses):
-        words = ', '.join(' '.join(a.split())[:120] for a in addresses[:10])
-        return label + ' ' + fence(words) + (f' (+{len(addresses)-10} more)' if len(addresses) > 10 else '')
-    return 'Default Reply all — ' + ' · '.join(group(k, env[k]) for k in ('to', 'cc') if env[k])
+    return _audience_line('Default Reply all', env)
 
 
 def reply_envelope(store, msg: dict, mode: str = 'reply_all'):

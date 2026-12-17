@@ -105,6 +105,20 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
     upto = top(store, tid) if upto is None else upto
     skip = set(skip) | (set(IN_BRIEF) if fresh else set())
     rows = [e for e in pending(store, tid, upto) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
+    # A message can arrive before Trust or before the connector fills in the recipients.
+    # Resolve only messages this turn can hear, including events saved before this change.
+    emails = [e for e in rows if e['kind'] == 'message' and str(e.get('channel')).lower() == 'email']
+    if emails:
+        from .origin import stranger
+        from .outbound import visible_recipients, reply_audience
+        restricted = stranger(store, tid)
+        for e in emails:
+            e.pop('audience', None)
+            if restricted or e.get('elsewhere') or not e.get('mid'): continue
+            m = store.get_message(e['mid'])
+            if not m or m.get('TaskId') != tid: continue
+            default = '' if e.get('own') or e.get('mine') else reply_audience(store, m)
+            e['audience'] = '\n'.join(filter(None, (visible_recipients(m), default)))
     return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 
@@ -238,10 +252,7 @@ def arrived(store, mid: int, tid: int = None) -> None:
     body = dict(mid=mid, who=asked(m) or m.get('FromName') or '', addr='' if asked(m) else m.get('FromEmail') or '', channel=m.get('Channel') or '', own=own, mine=mine,
                 subject=str(m.get('Subject') or '').strip() if str(m.get('Channel') or 'email').lower() == 'email' else '',
                 text=words, files=files[:8], **({'excerpt': True} if words != r['words'] else {}), **({'parent': r['reply']} if r.get('reply') else {}))
-    if tid and not ours(tid):
-        from .outbound import reply_audience
-        if not own and not mine and (audience := reply_audience(store, m)): body['audience'] = audience
-        add(store, tid, 'message', f'message:{mid}', **body)
+    if tid and not ours(tid): add(store, tid, 'message', f'message:{mid}', **body)
     if own and m.get('ConversationId'):
         from .store import task_ref
         for r in store._rows("SELECT DISTINCT t.TaskId FROM message t JOIN task k ON k.TaskId=t.TaskId WHERE t.ConversationId=? AND t.TaskId<>IFNULL(?,0) "

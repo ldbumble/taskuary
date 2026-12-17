@@ -2080,8 +2080,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     from .triage import both_ends
     from .outbox import asked
     said_subject = None
-    from .outbound import reply_audience
-    latest_email = next((m for m in reversed(mails) if m.get('Channel') == 'email' and not m.get('_earlier')), None)
+    from .outbound import reply_audience, visible_recipients
     def wrote(m):
         files = store.list_attachments(m['MessageId'])
         # ...each BY THE ID ITS TOOLS TAKE (the stress run, 2026-11-10): "ATTACHMENTS: contract-draft.pdf" named a file read_attachment and
@@ -2091,7 +2090,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
         long = reads and len(str(m.get('BodyText') or '')) > budget
         # ...SOMEONE ELSE'S WORDS BETWEEN THE MARKS, as the system prompt says they are (walk 10, 2026-11-23: the sender's mail was not)
         body = both_ends(str(m.get('BodyText') or ''), budget)
-        audience = reply_audience(store, m) if m is latest_email and not stranger else ''
+        audience = '' if stranger else '\n'.join(filter(None, (visible_recipients(m), reply_audience(store, m))))
         return ''.join(f'{r}\n' for r in [audience, reply_line(replied(store, m))] if r) + (body if from_owner(store, m, own) else fence(body)) \
             + (f"\n[cut to fit - read_message m{m['MessageId']} reads it whole]" if long else '') + file_line
     from .terminal import fence, named

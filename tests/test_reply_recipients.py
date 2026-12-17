@@ -54,6 +54,36 @@ def test_reply_audience_never_includes_blind_copies_or_previous_outgoing_mail():
     assert not outbound.reply_audience(s, dict(msg, Channel='whatsapp'))
 
 
+def test_historical_copies_are_local_to_each_message_and_do_not_change_the_draft():
+    from taskuary import events
+    s, tid, ids = thread()
+    s._exec('UPDATE task SET TrustedThrough=? WHERE TaskId=?', (ids[-1], tid))
+    for mid, cc in zip(ids, ([PAULA], [], [PAULA])):
+        s._exec('UPDATE message SET RecipientsJson=? WHERE MessageId=?',
+                (json.dumps({'to': ['alex@northwind.example'], 'cc': cc, 'bcc': ['hidden@example.org']}), mid))
+    system, _, source = general.prompt_parts(s, tid)
+    assert 'Ask people on this draft directly' not in system      # ...the facts are on each message; nothing tells the agent how (CLAUDE.md)
+    assert 'hidden@example.org' not in source
+    lines = [line for line in source.splitlines() if line.startswith('On this email')]
+    assert [PAULA in line for line in lines] == [True, False, True]
+    events.arrived(s, ids[-1], tid)
+    event = events.take(s, tid)[0]
+    assert lines[-1] in event and 'hidden@example.org' not in event
+    out = wrapup.agent_reply(s, tid, 'Friday works.', 'assistant', answers=ids[1])
+    assert out['recipients'] == {'to': [GAIL], 'cc': []}
+
+
+def test_visible_recipients_keep_outgoing_history_separate_from_reply_targets():
+    from taskuary import outbound
+    msg = {'Channel': 'email', 'Direction': 'out', 'Status': 'history',
+           'RecipientsJson': json.dumps({'to': [RAY], 'cc': [GAIL], 'bcc': [PAULA]})}
+    line = outbound.visible_recipients(msg)
+    assert RAY in line and GAIL in line and PAULA not in line
+    assert not outbound.reply_audience(None, msg)
+    for bad in ('null', '[]', '{', '{"to": "bad"}'):
+        assert not outbound.visible_recipients(dict(msg, RecipientsJson=bad))
+
+
 def test_something_sensitive_goes_to_that_one_person_only_and_answers_their_earlier_mail():
     s, tid, ids = thread()
     out = wrapup.agent_reply(s, tid, 'Hi Ray - I found the short check and payroll is correcting it this week.', 'assistant',

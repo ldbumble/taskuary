@@ -206,7 +206,12 @@ def saved(store, site) -> dict | None:
                       (str(site or '').lower(),))
 
 
-def pinned(row, origin) -> bool: return bool(row) and bool(row.get('Origin')) and row['Origin'] == str(origin or '').lower()
+def pinned(row, origin) -> bool:
+    """Is `origin` where this saved sign-in is typed: its own origin - or, for one he saved by the site's bare name, any https page of that site
+    (the owner, 2026-12-17: he saved a portal by its name, its login page is on a name under it, and the agent was asked to sign in again)."""
+    o, p = str(origin or '').lower(), (row or {}).get('Origin')
+    if not p: return False
+    return p == o or (p == f"https://{row.get('Site')}" and o.startswith('https://') and on_site(o, row.get('Site')))
 
 
 # ONE VAULT FOR EVERY LOGIN (the owner, 2026-11-23: "if the agent made a login it should save it in the agent vault same as login I give it"):

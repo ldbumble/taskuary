@@ -277,6 +277,23 @@ class Asking(unittest.TestCase):
         signin.save(self.s, 'news.example', 'alexd', PW)
         self.assertEqual(signin.step_words(self.sid, 'news.example', signin.saved(self.s, 'news.example'), conn=Shape(two_forms)), 'Sign in to news.example to continue')
 
+    def test_a_sign_in_he_saved_by_the_sites_name_is_typed_on_its_login_page_under_it(self):
+        """The owner, 2026-12-17: he saved a portal's sign-in under its name, told the agent it was in the vault, and was asked to sign in
+        again - the login page is on a name under the site, and the saved sign-in was kept for the bare name's address alone."""
+        class Shape:
+            def fields(self, want=''): return {'top': True, 'password': True, 'user': True, 'fresh': True}
+            def close(self): pass
+        signin.save(self.s, 'portal.example', 'alexd', PW, origin=signin.origin_from('portal.example'))
+        typed = []
+        with on_page('https://login.portal.example/sign-in'), mock.patch.object(signin, 'connect', return_value=Shape()):
+            out = signin.needs(self.s, self.tid, self.sid, 'portal.example', fill=lambda *a, **k: typed.append(k.get('origin')), watch=None)
+            out['typed'].wait(5)
+        self.assertTrue(out['auto']); self.assertEqual(typed, ['https://login.portal.example'])
+        self.assertIsNone(signin.usable(self.s, 'portal.example', 'http://login.portal.example'), 'never on plain http')
+        self.assertIsNone(signin.usable(self.s, 'portal.example', 'https://portal.example.evil.example'), 'never on a lookalike')
+        signin.save(self.s, 'https://app.portal.example/login', 'alexd', PW)        # ...one kept from an address stays on that address
+        self.assertIsNone(signin.usable(self.s, 'portal.example', 'https://login.portal.example'))
+
     def test_a_password_a_sign_up_only_sent_is_never_typed_as_a_sign_in(self):
         """Walk 13: a sign-up the site never took left the password it was sent kept, unconfirmed; the agent then handed over "Create the account"
         on the same page, and the app typed that password as the saved sign-in - for an account that did not exist - the band reading "Taskuary

@@ -1047,7 +1047,7 @@ def signin_add(body: SigninAddBody, request: Request):
     site = signin.site_from(body.site)
     if not site: raise HTTPException(400, 'that is not a site a sign-in can be kept for - type its address, like portal.example.com')
     try: signin.save(store, site, body.user.strip(), body.password, ACTOR, key=body.key.strip() or None, extra=body.fields or None,
-                     origin=signin.origin_from(body.site))        # ...typed only on the address he named (signin.origin_of)
+                     origin=signin.origin_from(body.site))        # ...the address he named; a bare name, any https page of it (pinned)
     except ValueError as e: raise HTTPException(400, str(e))
     return {'ok': True, 'site': site}
 

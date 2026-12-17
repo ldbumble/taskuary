@@ -71,6 +71,7 @@ import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { openIn, remotePicture, wordsOnly } from "./mailLinks.js";
 import ChatThread from "./ChatThread.jsx";
 import { MailChain, NoteText } from "./MailText.jsx";
+import { sameRows, useNewest } from "./newest.js";
 import { ChannelIcon, asUtc, tsMs, useAgents, codingAgent, RunTrace, DiffFiles, timeAgo, fmtDateTime, cleanText, LinkedText, Empty, TaskuaryMark, assignedAgent } from "./ui.jsx";
 import { Md, looksMd } from "./md.jsx";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -647,6 +648,9 @@ function GoalSteps({ task, onOpenTask, onChanged }) {
 // its Came from the item's source, its chat the prompt that asked and the run that answered, its box the item's start, its row the item's moves
 // (taskMoves). Nothing is read for it here: the record is the item's, and opening it starts nothing
 let reposHeld = null;            // { at, list }: the GitHub repositories a task's page offers, read once a minute at most
+// a card's row with its view, one thing while the list's row is (drawCard)
+const ROWS = new WeakMap(), BulkRows = /* @__PURE__ */ React.memo(BulkReview, sameRows);      // ...and a set, drawn again only when a row of it changed
+const rowWith = (c) => { const was = ROWS.get(c.row); return was?.view === c.view ? was : ROWS.set(c.row, { ...c.row, view: c.view }).get(c.row); };
 export default function TaskPage({ taskId: asked, made = null, listRow = null, onListChanged, onSelect, onClose, onFinish, walkLeave = null, onReminded, onLeave, onStay, onOpenTask,
   onChanged, autostart, onAutostarted, active = true, openAct, onActOpened, canvas = false,
   onNext = null, nextBusy = false, expanded = false, onExpand = null, backArrow = false, title = "", rail = null, saidDay = null, saidHand = null, litMove = "" }) {
@@ -2327,7 +2331,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // owner, 2026-12-03: "All cards never change size from when they're rendered ever regardless of what you press, move on etc.")
   // ...each in the turn that raised it (`rid`: the chat's log places it - chatlog.advance). A to-do no agent has touched has no turns: its
   // cards that wait stay over its box (chatBody)
-  const inTurns = !solo && !["done", "dropped"].includes(t?.Status), decided = () => { loadDetail(selected); loadTasks(); onChanged?.(); };
+  // ...A CARD IS HANDED THE SAME THINGS WHILE THEY SAY THE SAME (his live app, 2026-12-17: Next onto a long chat held the page 2-3 s): its row and
+  // what its press calls were made anew at each draw of this page, so every card of the chat was drawn again each time - five times an open
+  const inTurns = !solo && !["done", "dropped"].includes(t?.Status), decided = useNewest(() => { loadDetail(selected); loadTasks(); onChanged?.(); }), sentNow = useNewest(sent);
   const letterOf = Object.fromEntries((detail?.checklist || []).filter((i) => i.out).map((i) => [i.rid, i]));
   const sentBox = sentStands(sentHere, inTurns);
   const asks = proposals.filter((p) => !isCardReview(p));
@@ -2337,16 +2343,16 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     return c.type === "held" ? <HeldSteps reviews={c.reviews} {...(c.past ? { past: true } : live)} {...(c.waits ? { toRow: inRow && !pendingReview && liveAsks === 1 } : {})} />
       : c.type === "letter" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} {...(c.past ? { past: true } : live)} />
       // ...the reply that waits carries the close it may make, where it went, and why it was drafted (the row's move)
-      : c.type === "reply" ? <ReviewDecision review={r} closeout={closeoutRv} went={sentHere?.id === r.ReviewId ? sentHere : null} toRow={inRow} onSent={sent}
+      : c.type === "reply" ? <ReviewDecision review={r} closeout={closeoutRv} went={sentHere?.id === r.ReviewId ? sentHere : null} toRow={inRow} onSent={sentNow}
           why={rec?.state === "draft_ready" ? rec.why || "" : ""} {...live} />
       : <ReviewDecision review={r} {...(c.past ? { past: true } : c.went ? { went: sentHere?.id === r.ReviewId ? sentHere : null } : live)}
           {...(c.ask ? { toRow: inRow && !pendingReview && proposals.length === 1 } : {})} />; };
   // ...A CARD OF THE CHAT IS DRAWN FROM ITS OWN ROWS (one transcript, pass 1): the list carries each card's reviews as they stand (`rows`), and
   // cardNodes reads them alone - never the task's reviews, a second read that lagged the chat's by a beat
-  const drawCard = (c) => { const rs = [...(c.row ? [{ ...c.row, view: c.view }] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
+  const drawCard = (c) => { const rs = [...(c.row ? [rowWith(c)] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
     // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
     const set = rs.filter((r) => r.Batch);
-    if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} run={c.run} tid={t?.TaskId} onChanged={decided} /> }] : [];
+    if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkRows rows={set} run={c.run} tid={t?.TaskId} onChanged={decided} /> }] : [];
     // ...A CARD THE SERVER SERVES AS WAITING IS DRAWN WITH ITS PRESS (its row's State, the one copy: `status`) - the page asks nothing again
     const waits = c.status === "pending", reply = (waits && rs.find((r) => r.Kind !== "action" && r.Kind !== "slot")) || null;
     const asks = waits ? rs.filter((p) => p.Kind === "action" && !(reply && closeoutOf(p)) && !isCardReview(p)) : [];

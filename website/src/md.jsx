@@ -239,7 +239,7 @@ const remarkLinked = (opts) => (tree) => {
 };
 const COMPONENTS = { a: A, img: Img, td: Td, th: Th, pre: Pre, code: Code, table: MdTable };
 // ...`rest`: what the box says of itself (data-tq-words: the agent's own words in its turn, as the screen's rules read them)
-export const Md = ({ text: said, onTask = null, outside = false, ...rest }) => {
+export const Md = /* @__PURE__ */ React.memo(({ text: said, onTask = null, outside = false, ...rest }) => {
   const at = React.useContext(LocalFiles), within = React.useContext(Outside), skills = React.useContext(SkillNames);
   // ...his skills, paths on his computer and a file of the task, in an agent's words - never in someone else's (Outside)
   const own = !outside && !within;
@@ -253,4 +253,4 @@ export const Md = ({ text: said, onTask = null, outside = false, ...rest }) => {
     </ReactMarkdown>
   </Box></OnTask.Provider></Outside.Provider>
   );
-};
+});

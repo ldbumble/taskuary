@@ -52,13 +52,30 @@ export const stream = (tid, pushed) => {
   return next !== cur;
 };
 
+// A ROW AN ANSWER SAYS AGAIN AS IT STOOD IS THE ROW HELD (his live app, 2026-12-17: Next onto a long chat held the page 2-3 s - each read of an
+// open brought every row as a new thing, and the chat drew all of them again though none had changed): the same object where it says the same,
+// so only a row that moved is drawn. The same for what its turns asked and what the chat stands on (`asked`, `chat`), value by value
+const SAID = new WeakMap(), say = (x) => { if (!x || typeof x !== "object") return JSON.stringify(x) ?? ""; let s = SAID.get(x); if (s == null) SAID.set(x, s = JSON.stringify(x)); return s; };
+const stood = (was, now) => (was !== undefined && say(was) === say(now) ? was : now);
+const each = (was, now) => { if (!was || !now || typeof was !== "object" || typeof now !== "object") return now;
+  const ks = Object.keys(now), out = Object.fromEntries(ks.map((k) => [k, stood(was[k], now[k])]));
+  return ks.length === Object.keys(was).length && ks.every((k) => out[k] === was[k]) ? was : out; };
+// ...put into the answer itself: it is the page's one copy from here, whoever holds it
+const keep = (cur, d) => {
+  if (!cur) return d;
+  const by = new Map((cur.items || []).map((x) => [x.id, x])), items = d.items.map((x) => stood(by.get(x.id), x));
+  d.items = items.length === cur.items?.length && items.every((x, i) => x === cur.items[i]) ? cur.items : items;
+  if ("asked" in d) d.asked = each(cur.asked, d.asked);
+  if ("chat" in d) d.chat = each(cur.chat, d.chat);
+  return d;
+};
 // AN ANSWER OF THE TASK'S CHAT, WHOLE: the one copy where it is the newest the server has said. `asked`: when it was asked (askedAt)
 // ...a chat that has drawn never draws empty: an answer with nothing in it says nothing newer of rows he has read
 export const put = (tid, d, asked = Date.now()) => {
   const id = idOf(tid), cur = HELD.get(id);
   if (!id || !Array.isArray(d?.items) || !d.n || (cur && !newer(d.n, cur.n)) || d.n[1] < (FLOOR.get(id) || 0) || (!d.items.length && cur?.items?.length)) return false;
   ASKED.set(id, Math.max(asked, ASKED.get(id) || 0));
-  set(id, caughtUp(id, d));
+  set(id, caughtUp(id, keep(cur, d)));
   return true;
 };
 // ...AND WHAT A POLL ANSWERED (server _chat_read): the name alone (`same`), only what moved from the list it named (`since`:

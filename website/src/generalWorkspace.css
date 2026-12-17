@@ -206,6 +206,8 @@
 /* ...A ROW FAR OFF SCREEN IS NOT LAID OUT (the owner, 2026-12-15: "opening a task must be just a read and a draw"): it stands at the height it last
    had (GeneralWorkspace.keepRows, --tq-row-kept) until it comes near the view. The last rows - the foot, its working line drawn outside its row - always are */
 .tq-conv > [data-tq-item]:nth-last-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto var(--tq-row-kept, 120px); overflow-clip-margin: 24px; }
+/* ...and a row of a long chat not drawn yet (lateRows.js) is that room alone, until it is drawn - before it can be in sight */
+.tq-conv > [data-tq-late] { display: block; height: var(--tq-row-kept, 120px); }
 .tq-aui-viewport:has(> .tq-conv) { overflow-anchor: none; }      /* the chat pins its own end (GeneralWorkspace): the browser's anchoring moved it back as a turn's steps folded */
 .tq-conv-pending-more { font-size: 11.5px; color: var(--tq-muted, #8b877e); }
 .tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(78%, 560px); padding: 3px 4px 3px 12px; border: 1px solid var(--tq-border, #e4e0d9); border-radius: 14px; background: var(--tq-inset, #f4f1ea); font-size: 13px; line-height: 1.5; color: var(--tq-text, #292824); }

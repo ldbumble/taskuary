@@ -30,14 +30,14 @@ const page = () => (P_ ||= (async () => {
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { flushSync } from "react-dom"; import { createRoot } from "react-dom/client";
-      import { Conversation, ConvTurn, DotsSlot, PressedLine } from "./src/GeneralWorkspace.jsx";
+      import { CardsCtx, Conversation, ConvTurn, DotsSlot, PressedLine } from "./src/GeneralWorkspace.jsx";
       // ...drawn as the chat draws it: the transcript in its scroller, the host of the dots in the footer under it
       export const draw = (node, host = true) => { const chat = document.createElement("div"), conv = document.createElement("div"), foot = document.createElement("div");
         chat.append(conv, foot); document.body.append(chat); let slot = null;
         if (host) { slot = document.createElement("div"); slot.setAttribute("data-tq-dots-host", ""); foot.append(slot); }
         const r = createRoot(conv); flushSync(() => r.render(<DotsSlot.Provider value={slot}>{node}</DotsSlot.Provider>));
         const got = { conv: conv.cloneNode(true), foot: foot.cloneNode(true) }; r.unmount(); chat.remove(); return got; };
-      export const turn = (t, more = {}) => <ConvTurn t={t} name="Agent" cards={new Map(Object.entries(more.cards || {}).map(([k, v]) => [+k, [<div key={k} data-tq-card-stub="">{v}</div>]]))} newest={more.newest ?? true} />;
+      export const turn = (t, more = {}) => <CardsCtx.Provider value={new Map([[t.id, new Map(Object.entries(more.cards || {}).map(([k, v]) => [+k, [<div key={k} data-tq-card-stub="">{v}</div>]]))]])}><ConvTurn t={t} name="Agent" newest={more.newest ?? true} /></CardsCtx.Provider>;
       export const chat = (items) => <Conversation items={items} name="Agent" tid={7} drawCard={(c) => [{ key: String(c.id), node: <div data-tq-card-stub="">the reply card</div> }]} />;
       export const pressed = (line) => <PressedLine line={line} />;` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },

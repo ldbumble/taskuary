@@ -100,7 +100,10 @@ const give = (wrap, t, { data, cells }) => {
 // painted - a row the browser skips, far off screen, is not laid out and not measured), each time a box's width changes (the chat narrowed,
 // the browser pane opened beside it); every table it tells of at once, fit together - or given what it came to before
 const watched = new Map();
-let ro = null;
+// ...THE WATCHER STANDS BEFORE ANY CHAT'S OWN (made as the page loads, never at the first table): observers are told in the order they were made,
+// so every table is fit before a chat reads where its rows came to (GeneralWorkspace) - made at the first table of a chat whose rows are drawn
+// after it opened (lateRows.js), the chat read a table not fit yet, and what he was reading moved by the difference a frame later
+const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((es) => fitThese(es.map((e) => e.target).filter((w) => watched.get(w)?.last !== w.clientWidth)));
 const fitThese = (wraps, fresh = false) => {
   const due = [], seen = wraps.map((wrap) => [wrap, watched.get(wrap), wrap.querySelector("table"), wrap.clientWidth]).filter(([, x, t]) => x && t);
   for (const [wrap, x, t, w] of seen) { const key = keyOf(wrap, t, w), plan = !fresh && kept.get(key);
@@ -111,8 +114,7 @@ const fitThese = (wraps, fresh = false) => {
     kept.delete(k); kept.set(k, planOf(f)); if (kept.size > KEEP) kept.delete(kept.keys().next().value); }
 };
 const watch = (wrap, nums) => {
-  if (typeof ResizeObserver === "undefined") { fitAll([[wrap, nums]]); return () => {}; }
-  ro ||= new ResizeObserver((es) => fitThese(es.map((e) => e.target).filter((w) => watched.get(w)?.last !== w.clientWidth)));
+  if (!ro) { fitAll([[wrap, nums]]); return () => {}; }
   watched.set(wrap, { nums, last: null, key: "" }); ro.observe(wrap);
   return () => { watched.delete(wrap); ro.unobserve(wrap); };
 };

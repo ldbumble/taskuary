@@ -10,6 +10,7 @@ import { Box, Button, Typography } from "@mui/material";
 import api from "./api";
 import { heldCard, READ_ALLOWED } from "./reviewProposal.js";
 import { processBar } from "./BulkCard.jsx";
+import { sameRows } from "./newest.js";
 import { commandBar, runPhase } from "./bulkCard.js";
 import { useVerbs } from "./actionRow.js";
 import { label as btn } from "./buttons.js";
@@ -25,7 +26,8 @@ import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
 const MARK = { ran: "✓", dismissed: "✗", failed: "Failed", waiting: "", released: "Approved", running: "Running", unknown: "Not confirmed" };
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
-export default function HeldSteps({ reviews, onChanged, toRow = false, past = false, movedRuns }) {
+// ...drawn again only when a step of it changed, or a newer word on a card landed: its steps are grouped anew at each draw of its page
+export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChanged, toRow = false, past = false, movedRuns }) {
   useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
   // ...WHAT IT RUNS IS ALWAYS ON THE CARD (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
@@ -104,7 +106,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
 </MovedPast>
     {!!c.run && !continued && <CommandRun tid={c.tid} run={c.run} at={c.runAt} />}</>
   );
-}
+}, sameRows);
 
 // A COMMAND HIS PRESS STARTED THAT RUNS ON (serve.py: a long job - serve.watch - or a server) IS A CARD OF ITS OWN under the card he pressed, in
 // its task (the owner, 2026-12-09: "a new card not on the approval card of course showing what's happening") - the bulk card with its bar

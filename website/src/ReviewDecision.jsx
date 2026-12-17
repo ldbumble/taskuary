@@ -161,12 +161,13 @@ export function SharedDashboard({ report, title }) {
 export const reads = (o) => !(o?.settled && liveUp());
 // ...every card is drawn again when any read of the page brings a newer word on a card (cardView.noteRead): never by the read it came with alone
 export const useNewestViews = () => useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
-export default function ReviewDecision({ past = false, ...props }) {
+// ...drawn again only when what it is handed changed, or a newer word on a card landed (memo: a chat of thirty cards drew every one at each draw of its page)
+export default /* @__PURE__ */ React.memo(function ReviewDecision({ past = false, ...props }) {
   useNewestViews();
   const r = past ? asLive(props.review) : props.review, act = cardOf(r), aside = past ? viewOf(props.review).aside : "";
   return act ? <ActReview row={act} tid={r?.TaskId} onChanged={props.onChanged} past={past} aside={aside} />
     : <MovedPast on={past}><Decision {...props} review={r} past={past} aside={aside} toRow={!past && props.toRow} /></MovedPast>;
-}
+});
 function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, toRow = false, simulated = false, onDrop = null, why = "", went = null, past = false, aside = "" }) {
   const inBulk = React.useContext(InBulk);     // ...a row of a bulk card draws no foot of its own: its Attach stays with its files
   // ...a card moved past shows the words he left on it, as a live one does (heldEdits.cardEdit) - only its buttons are greyed
@@ -782,7 +783,8 @@ export function FillLink({ tid }) {
 // its final Post held for him (the owner, 2026-11-22: "card first, sign-in at the press"). `past`: the chat moved past it, greyed (MovedPast)
 // `step`: {review, what} - the step of that browser road held for him now (chatlog.advance): THIS card's next press, drawn here (walk 22,
 // 2026-11-25: the final Post was held and nothing anywhere could be pressed)
-export function ActReview({ row: was, tid, live = true, onChanged, past = false, step = null, aside = past ? viewOf(was).aside : "" }) {
+// ...drawn again only when what it is handed changed, or a newer word on a card landed (useNewestViews)
+export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: was, tid, live = true, onChanged, past = false, step = null, aside = past ? viewOf(was).aside : "" }) {
   useNewestViews();
   const given = past ? asLive(was) : was, page = React.useContext(PageCtx);
   // ...A PRESS ANSWERED IS THE CARD'S STATE AT ONCE (the card round, 2026-11-18): the status the server answered with stands over a row that still
@@ -941,4 +943,4 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
         {keptConnect && <Typography data-tq-not-connected="" sx={{ fontSize: 12, color: FAINT, mt: 0.75, ...(st.live && !gone ? {} : { visibility: "hidden" }) }} {...(st.live && !gone ? {} : { "aria-hidden": "true" })}>{keptConnect}</Typography>}
         <FileDialog file={viewing} onClose={() => setViewing(null)} /></>} />
   </MovedPast>);
-}
+});

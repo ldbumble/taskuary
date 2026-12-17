@@ -14,8 +14,8 @@ const page = async () => {
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
       import ReviewDecision, { AskedCard } from "./src/ReviewDecision.jsx"; import HeldSteps from "./src/HeldSteps.jsx"; import BulkReview from "./src/BulkCard.jsx";
-      import { ReviewCard } from "./src/Artifact.jsx"; import { ConvTurn } from "./src/GeneralWorkspace.jsx";
-      export const turn = (t, cards) => renderToStaticMarkup(<ConvTurn t={t} name="Agent" cards={new Map(Object.entries(cards).map(([k, v]) => [+k, [<div key={k} data-tq-card-stub="">{v}</div>]]))} />);
+      import { ReviewCard } from "./src/Artifact.jsx"; import { CardsCtx, ConvTurn } from "./src/GeneralWorkspace.jsx";
+      export const turn = (t, cards) => renderToStaticMarkup(<CardsCtx.Provider value={new Map([[t.id, new Map(Object.entries(cards).map(([k, v]) => [+k, [<div key={k} data-tq-card-stub="">{v}</div>]]))]])}><ConvTurn t={t} name="Agent" /></CardsCtx.Provider>);
       export const card = (r, past = false) => renderToStaticMarkup(<ReviewDecision review={r} onChanged={() => {}} past={past} />);
       export const asked = (qs, onAnswer) => renderToStaticMarkup(<AskedCard qs={qs} onAnswer={onAnswer} />);
       export const held = (rs) => renderToStaticMarkup(<HeldSteps reviews={rs} />);

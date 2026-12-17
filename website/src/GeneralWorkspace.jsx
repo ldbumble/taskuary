@@ -57,6 +57,8 @@ import { BORDER, DIM, FAINT, INK, PANEL, PANEL2, mono } from "./theme.jsx";
 import "./generalWorkspace.css";
 import "./agentStepRows.css";
 import { ModelSelect, TaskuaryMark } from "./ui.jsx";
+import { useNewest } from "./newest.js";
+import { drawn, lateNear, lateRows, nextLate, rowNow, whenIdle } from "./lateRows.js";
 import { label as btn, hint as btnHint } from "./buttons.js";
 import { placeName } from "./words.js";
 import ConnectAi from "./ConnectAi.jsx";
@@ -157,9 +159,10 @@ const keepRows = (el, tid) => {
   rowRo ||= new ResizeObserver((es) => es.map(({ target: r, borderBoxSize: [b] = [] }) => [r, rowOf.get(r), b?.blockSize])
     .filter(([r, k, h]) => k && h > 0 && rowHigh.get(k) !== h && r.checkVisibility?.({ contentVisibilityAuto: true }) !== false)
     .forEach(([r, k, h]) => { rowHigh.set(k, h); r.style.setProperty("--tq-row-kept", `${h}px`); }));
+  // ...a row not drawn yet (lateRows.js) stands at the height kept for it and is never read: its room is no height of its own
   for (const r of el.children) { const id = r.getAttribute("data-tq-item"); if (!id) continue;
     const k = `${tid}:${id}`; if (rowOf.get(r) === k) continue;
-    rowOf.set(r, k); const h = rowHigh.get(k); if (h) r.style.setProperty("--tq-row-kept", `${h}px`); rowRo.observe(r); }
+    rowOf.set(r, k); const h = rowHigh.get(k); if (h) r.style.setProperty("--tq-row-kept", `${h}px`); if (!r.hasAttribute("data-tq-late")) rowRo.observe(r); }
 };
 export const ArrivedWords = ({ words, head = null, className = "tq-aui-arrived-words", ...rest }) => {
   const el = useRef(null), [open, setOpen] = useState(false), [cut, setCut] = useState(false);
@@ -198,6 +201,8 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null }) => mail.ma
     {!!x.kept && !!x.trust && !!tid && <KeptTrust tid={tid} label={x.trust} onChanged={onChanged} />}
   </div>;
 });
+// ...what came in as a row of the chat, drawn again only when it changed (Conversation)
+const ArrivalRow = /* @__PURE__ */ React.memo(({ x, prev, tid, onChanged }) => <div className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev} tid={tid} onChanged={onChanged} /></div>);
 // ...AND A THREAD'S OLDER MESSAGES RIDE ON IT AS A MAIL'S CHAIN DOES (the owner, 2026-12-02: a thread that joins arrives like every other input,
 // chatlog._chain): one toggle under its words opens them where it stands, each drawn as every arrival is
 const Earlier = ({ mail }) => {
@@ -231,6 +236,9 @@ const StepFiles = ({ p }) => {
   return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}{folders.map((f) => <FolderFiles key={f.id} folder={f} />)}</>;
 };
 const WorkCtx = React.createContext(null);
+// ...and that a task's page stands round the chat at all, said apart: what a row asks of it is only that, and the page's own pieces (WorkCtx: its
+// reviews, its trailing block) are made anew at each of its draws - read off them, every row was drawn again with the page
+const InTask = React.createContext(false);
 // a turn still running is ONE LINE, "Working on this…", its steps folded under it (the closeout-in-chat spec, 2026-11-04)
 // ...and a fold the owner opened stays open: the server's live message is `live-<sid>-<trace revision>` - a new id at every step - and the pane
 // itself mounts again when the owner comes back to the task. Kept by the turn, never by the message's id or the DOM
@@ -277,19 +285,21 @@ const Fold = ({ k, label, quiet = false, children }) => {
 const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(parts);
   return n ? <Fold k={k} quiet={quiet} label={foldLine(parts)}>{parts.map((p, i) => draw(p, i, "everything"))}</Fold>
     : <>{parts.filter((p) => p.type !== "said").map((p, i) => draw(p, i, "everything"))}</>; };
-// ...a card the agent raised, where it raised it: the nodes Conversation drew for it (CardsCtx, by the card's id)
-const CardsCtx = React.createContext(null);
-const CardPart = ({ p }) => { const got = React.useContext(CardsCtx)?.get(p.card.id); return got?.length ? <div data-tq-turn-cards="">{got}</div> : null; };
+// ...a card the agent raised, where it raised it: the nodes Conversation drew for it (CardsCtx, by its turn's id and the card's)
+// ...READ HERE, NEVER HANDED DOWN THROUGH ITS TURN (his live app, 2026-12-17: Next onto a long chat held the page 2-3 s - a card is drawn anew
+// at each draw of its page, so handed to its turn every turn of the chat, its words and its steps, was drawn again with it, six times an open)
+export const CardsCtx = React.createContext(null);
+const CardPart = ({ p, turn }) => { const got = React.useContext(CardsCtx)?.get(turn)?.get(p.card.id); return got?.length ? <div data-tq-turn-cards="">{got}</div> : null; };
 const TurnWorkView = ({ data, now, k }) => {
-  const at = React.useContext(WorkCtx);
+  const at = React.useContext(InTask);
   const outs = React.useContext(OutputsCtx), key = foldKey(k), level = levelOf(data?.level, React.useContext(LevelCtx)), chat = React.useContext(ChatCtx);
   const parts = calmParts(data?.parts || (data?.steps ? [{ type: "work", id: "p0", steps: data.steps }] : []), now, chat);
   // ...where nothing sums a turn up (the dock), its trail as ever: one line a step, its edits among them
-  if (!at) return <>{runsOf(parts).map((r) => (r.parts[0].type === "card" ? <CardPart key={r.id} p={r.parts[0]} />
+  if (!at) return <>{runsOf(parts).map((r) => (r.parts[0].type === "card" ? <CardPart key={r.id} p={r.parts[0]} turn={k} />
     : <AgentSteps key={r.id} data={{ steps: r.parts.flatMap((p) => (p.type === "work" ? p.steps : p.type === "said" ? [{ id: p.id, kind: "said", summary: p.text }]
       : p.type === "edit" ? [{ id: p.id, kind: "edit", summary: p.summary, status: "done" }] : [])) }} />))}</>;
   const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={p.text} data-tq-words="" /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
-    : p.type === "card" ? <CardPart key={p.id} p={p} />
+    : p.type === "card" ? <CardPart key={p.id} p={p} turn={k} />
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
     : p.type === "view" ? (viewAt(outs?.views, k, p) ? <ViewSpec key={p.id} spec={p.spec} was={outs?.views?.get(p.spec.id)?.was} taskId={outs?.tid} /> : null)
@@ -454,7 +464,9 @@ const useWaitClock = (on) => {
 // ...THE WORKING DOTS HANG UNDER THE TRANSCRIPT, never in a turn (Transient.jsx): the newest turn at work draws them there
 export { DotsSlot, WorkCtx, LevelCtx, ChatCtx };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
-export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, asked = null, onAnswer = null, later = false, newest = false, skip = NONE }) => {
+// ...A ROW IS DRAWN AGAIN ONLY WHEN IT CHANGED (memo, on every row of the chat): what it is handed is the list's own row and facts of it
+// ...`slot`: where its dots go, handed to it - read by each turn, the host standing a beat after the rows drew every turn of the chat again
+const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, ask = null, asked = null, onAnswer = null, later = false, newest = false, skip = NONE, slot = null }) => {
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards): every one the server served, no second opinion
   const marks = t.cards || [], mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
@@ -474,13 +486,12 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   // ...naming what no row in sight says: its rows stand open at a level that lists them, inside the newest fold he opened, and on the dock's
   // trail (no WorkCtx) always. What it is writing is its own row, streamed into it - never said again on this line
   const lastFold = runsOf(drawn).findLast((r) => r.fold), level = levelOf(t.level, React.useContext(LevelCtx));
-  const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(WorkCtx), open = folded || !work || level !== "summary";
+  const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(InTask), open = folded || !work || level !== "summary";
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   // ...read on every render, live or not: read only while live, a turn that ended dropped two hooks and React warned of their order
   const waitOn = React.useContext(WaitOnCtx), slow = React.useContext(SlowCtx);
   const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, slow, thinking: t.thinking || "", open, now }) : "";
-  const slot = React.useContext(DotsSlot);
   if (quiet) return null;
   const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
@@ -493,7 +504,7 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div className="tq-aui-agent-body">
-      <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
+      <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
       {t.state === "failed" && !!t.fail && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-turn-failed="">⚠ {t.fail}
@@ -514,7 +525,9 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
           answered on it or in the box, and kept there with his answer (chatlog.asked_in) */}
       {!!asked?.length && <div data-tq-turn-asked=""><AskedCard qs={asked} onAnswer={asked.some((q) => q.open) ? onAnswer : null} /></div>}
     </div></div>;
-};
+});
+// ...a turn drawn by itself reads where its dots go (DotsSlot); in a chat its list hands that to its newest turn alone (Conversation)
+export const ConvTurn = (p) => <Turn {...p} slot={React.useContext(DotsSlot)} />;
 const RetryCtx = React.createContext(null);
 const AgainCtx = React.createContext(null);
 // the press, what it is doing, and why it did not go - on the button he pressed
@@ -527,7 +540,7 @@ const SlowCtx = React.createContext("");
 // ...AN ASK NOBODY TYPED (madeTask: the prompt a report, a dashboard or an Advisor look ran on) heads as what asked for it, marked automated, its
 // whole prompt the line - its first lines, the rest one press away, as any long one (the owner, 2026-11-24)
 // `before`: his next line in a row comes under it (the row says so itself: a sibling rule restyled every row of a long chat at each key, 2026-12-15)
-const ConvLine = ({ x, more, before = false }) => {
+const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
   return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}>
     {!more && <div className="tq-aui-user-head">{x.auto ? <><BoltIcon aria-hidden sx={{ fontSize: 13, verticalAlign: "-2px", mr: 0.4 }} />{x.auto}</>
@@ -540,7 +553,7 @@ const ConvLine = ({ x, more, before = false }) => {
     {/* ...a send that failed: ONE plain line under his words, with the way past it - never glued into them */}
     {!!x.err && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-line-failed="">{x.err}{retry && <> · <button type="button" className="tq-aui-arrived-more-btn"
       data-tq-try-again="" onClick={() => retry(x)}>{btn("try_again")}</button></>}</div>}</div>;
-};
+});
 /* HIS LINE AND THE TURN IT BEGINS, AT HIS PRESS, where no chat holds them yet - an item's own box (ItemSections ItemAsk), its task still being
    made (the owner's rule, ~10x: after he sends a line the working indicator shows under it at once, no gap through a slow start). The chat's own
    rows, so the task that takes over draws the same two in the same place. `line`: { id, text, files, at, came } */
@@ -552,8 +565,12 @@ export const PressedLine = ({ line, name = "Agent" }) => { const [slot, host] = 
 /* A CARD THE CHAT MOVED PAST IS THE CARD IT WAS, ITS BUTTONS GREYED (the owner, 2026-11-18: "don't need reason. just keep it with buttons but
    the buttons grayed out once you moved on"): rewritten by a later turn, set aside as he wrote again, or taken back by its agent - drawn in its
    own place from the words it had then (`was`), never moved, never gone, and no line saying why */
-const wasCard = (c, rv) => <ReviewDecision key={c.id} past review={c.what !== "action" ? { ...(rv || { ReviewId: c.review, Kind: c.what }), DraftText: c.was.text }
-  : rv || { ReviewId: c.review, Kind: "action", DraftText: JSON.stringify({ what: c.was.text }) }} />;
+// ...the one thing while the list's card is (WAS): made anew at each draw, the card was drawn again at each
+const WAS = new WeakMap();
+const wasOf = (c, rv) => WAS.get(c) || WAS.set(c, c.what !== "action" ? { ...(rv || { ReviewId: c.review, Kind: c.what }), DraftText: c.was.text }
+  : rv || { ReviewId: c.review, Kind: "action", DraftText: JSON.stringify({ what: c.was.text }) }).get(c);
+const POSTS = new WeakMap(), postOf = (c) => { const was = POSTS.get(c.post); return was?.view === c.view ? was : POSTS.set(c.post, { ...c.post, view: c.view }).get(c.post); };
+const wasCard = (c, rv) => <ReviewDecision key={c.id} past review={wasOf(c, rv)} />;
 /* A SKILL THE WORK TAUGHT (skill_learn.py; the owner, 2026-12-03: "Can have [a] skill update [note] on bottom if user wants to see it"): one quiet
    line at the chat's foot, never a card - the change a press away, drawn by the review card's own `change` field (its old words against its new,
    all of it new for a new skill), and Undo: the old words back, or the new skill removed. Its result is said on the line itself */
@@ -574,16 +591,22 @@ function SkillLine({ x, tid, onChanged, more }) {
 }
 /* `items`: the server's list, with this page's own lines the server has not answered for yet (`mine`) already merged in by their names.
    `drawCard`: the nodes of one card of the list ([{key, rid, node}]), drawn from its own rows alone (`row`, `rows`, `post`: one transcript, pass 1);
-   `next`: the reply that waits, at the card it is. */
-export function Conversation({ items, drawCard = null, next = null, landing = null, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null }) {
+   `next`: the reply that waits, at the card it is.
+   `late`: the rows of a long chat not drawn yet (lateRows.js), each its room alone - only where what stands round it draws them as they near the view */
+export function Conversation({ items, drawCard = null, next = null, landing = null, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, late = null }) {
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
   // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)
   // ...every review the list places, in whatever state: a card is drawn where the list has it and nowhere else
-  const listed = items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []));
-  const stands = standing(items), commands = commandPositions(items);
   // ...and what a card it draws carries - a post's picture, an email's attachment - is that card's alone, never a file of a turn again (carried)
-  const owned = carried(listed.flatMap((c) => [...(c.row ? [c.row] : []), ...(c.rows || []), ...(c.post ? [c.post] : [])]));
+  // ...ALL OF IT READ ONCE A LIST, never once a draw: what a row is handed stays the same thing while the list does, so the row is not drawn again
+  const { stands, commands, owned: files, runs, heads, first, last } = useMemo(() => { const runs = runFold(items), turn = (x) => x.kind === "turn";
+    const listed = items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []));
+    return { stands: standing(items), commands: commandPositions(items), runs, heads: turnHeads(items, runs?.at), first: items.findIndex(turn), last: items.findLastIndex(turn),
+      owned: carried(listed.flatMap((c) => [...(c.row ? [c.row] : []), ...(c.rows || []), ...(c.post ? [c.post] : [])])) }; }, [items]);
+  // ...the same set while it names the same files: every turn is handed it
+  const slot = React.useContext(DotsSlot), kept = useRef(files); if (kept.current !== files && (kept.current.size !== files.size || [...files].some((f) => !kept.current.has(f)))) kept.current = files;
+  const owned = kept.current;
   // ...A CARD IS DRAWN FROM ITS OWN ROW IN THE LIST (one transcript, pass 1): its reviews (`row`, and a card of many's others: `rows`) and a post's card (`post`) ride on it, so the
   // chat never waits on a second read of the task to draw, grey or settle it - nor picks among what two reads made of one review
   const one = (c) => {
@@ -600,34 +623,34 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     if (grey && !got.length && !c.post) return c.was ? [wasCard(c, c.row)] : [];
     // ...and a set carries the step held on one of its tabs to that tab (`steps`: BulkCard), as a card of one carries its own
     const mine = (n) => ({ ...(n.node?.type === HeldSteps ? { movedRuns: commands.moved } : {}), ...(grey ? { past: true } : {}), ...(n.steps && c.step ? { step: c.step } : {}) });
-    return c.post ? [<ActReview key={`post:${c.review}`} row={{ ...c.post, view: c.view }} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />]
+    return c.post ? [<ActReview key={`post:${c.review}`} row={postOf(c)} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />]
       : got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>);
   };
   // ...AND WHAT ITS WORDS SAY OF HIM THAT NOTHING ON FILE BACKS, QUIETLY, BEFORE HE PRESSES (`unbacked`, card.sources_of; the replays, 2026-12-09)
   const draw = (cs) => (cs || []).flatMap((c) => { const got = one(c);
     return got.length ? [...(c.unbacked?.length ? [<div key={`unbacked:${c.id}`} className="tq-aui-unbacked" data-tq-unbacked="">Nothing on file backs: {c.unbacked.map((u) => `“${u}”`).join(", ")}</div>] : []),
       ...got] : got; });
-  // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn)
-  const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));
-  const runs = runFold(items), heads = turnHeads(items, runs?.at);
+  // A TURN'S CARDS, each drawn where the log placed it among its steps (CardPart, by its turn's id and its own)
+  const cards = new Map(items.filter((x) => x.kind === "turn" && x.cards?.length).map((x) => [x.id, new Map(x.cards.map((c) => [c.id, draw([c])]))]));
   const rows = items.map((x, i) => {
+    if (late?.has(String(x.id)) && i >= (runs?.at || 0)) return <div key={x.id} className="tq-aui-message" data-tq-item={x.id} data-tq-late="" />;
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
-    if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
-      cards={cardsOf(x)} skip={owned} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
+    if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
+      onAnswer={asked?.[x.id] ? onAnswer : null} skip={owned} later={first < i} newest={last <= i} />;
     const ran = commands.after.get(x.id), before = x.kind === "line" && items[i + 1]?.kind === "line" && i + 1 !== runs?.at;
     if (x.kind === "line") return <React.Fragment key={x.id}><ConvLine x={x} more={prev?.kind === "line"} before={before && !ran?.length} />
       {ran?.map((st, j) => <div key={st.run} className={`tq-aui-message tq-aui-agent${before && j === ran.length - 1 ? " tq-aui-before-more" : ""}`}>
         <div className="tq-aui-agent-body"><CommandRun tid={tid} run={st.run} at={st} /></div>
       </div>)}</React.Fragment>;
-    if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} /></div>;
+    if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} />;
     if (x.skill) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
     if (x.kind === "card") { const got = draw([x]); return got.length ? <div key={x.id} className="tq-aui-message tq-aui-agent" data-tq-item={x.id} data-tq-row-cards=""><div className="tq-aui-agent-body">{got}</div></div> : null; }
     return <div key={x.id} className={`tq-aui-message tq-aui-press${prev && (prev.kind === "press" || prev.kind === "note") ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-chat-press="">
       <div className="tq-aui-press-line">{pressLine(x.text, x.at ? when(String(x.at)) : "")}</div></div>;
   });
-  return <>{runs ? <><div data-tq-earlier-runs={runs.n}><Fold k={`runs:${tid}:${items[runs.at].id}`} label={`Earlier runs (${runs.n})`}>{rows.slice(0, runs.at)}</Fold></div>
-    {rows.slice(runs.at)}</> : rows}
+  return <><CardsCtx.Provider value={cards}>{runs ? <><div data-tq-earlier-runs={runs.n}><Fold k={`runs:${tid}:${items[runs.at].id}`} label={`Earlier runs (${runs.n})`}>{rows.slice(0, runs.at)}</Fold></div>
+    {rows.slice(runs.at)}</> : rows}</CardsCtx.Provider>
     {/* ...EVERY CARD IS A ROW THE LOG PLACED (chatlog.advance - one road): under everything only the page's own block, never a card of the
         line - and never under a card that waits (cardWaits, locked rule 10) */}
     {!!next && !cardWaits(items) && <Box data-tq-next-steps="" className="tq-aui-summary" sx={{ mt: 1, mx: { xs: 1, sm: 2 } }}>{next}</Box>}</>;
@@ -683,6 +706,26 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
   const stick = useRef(true), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
+  // A LONG CHAT DRAWS WHAT HE CAN SEE AS IT OPENS, THE REST IN THE MOMENTS AFTER (lateRows.js): which rows wait is read once, as its rows are
+  // first drawn; each is drawn the moment it comes near the view - as the chat is placed, at his scroll and at a change of size, each before a
+  // paint and where the page is laid out already (read after every draw, the page was laid out again at each) - and the rest a few at a time
+  // while the page has nothing else to do
+  const [late, setLate] = useState(null), itemsNow = useRef(merged.items), lateNow = useRef(late); itemsNow.current = merged.items; lateNow.current = late;
+  if (!!list && !late) setLate(lateRows(merged.items, runFold(merged.items)?.at || 0));
+  // ...`now`: at his scroll or a change of size the draw is done before this frame is painted, never a frame after it
+  // ...`fresh`: rows were drawn and the chat has not been placed round them yet (until the next frame's own work): his scroll in that beat
+  // first puts what he was reading where it belongs (the placing effect below), instead of reading a new row off a page half settled
+  const fresh = useRef(false), draw = useCallback((f) => { fresh.current = true; requestAnimationFrame(() => { fresh.current = false; }); flushSync(f); }, []);
+  const near = useCallback((now = false) => { const ids = lateNear(viewport.current, inner.current), go = () => setLate((l) => drawn(l, ids));
+    if (ids.length) { if (now) draw(go); else go(); } }, [draw]);
+  // ...a row at a time for as long as the moment lasts (whenIdle's `left`), each drawn whole before the next: never a beat he could feel
+  useEffect(() => { if (!late?.size) return undefined; let off = null, live = true;
+    // ...as many at once as draw in about a frame, by how long the last ones took: one at a time, the chat round them was drawn again for each
+    let n = 2;
+    const some = (left) => { do { const t = performance.now(); draw(() => setLate((l) => drawn(l, nextLate(l, itemsNow.current, n))));
+      n = Math.max(1, Math.min(12, Math.round(n * 12 / Math.max(1, performance.now() - t)))); } while (live && lateNow.current?.size && left() > 0);
+      off = live && lateNow.current?.size ? whenIdle(some) : null; };
+    off = whenIdle(some); return () => { live = false; off?.(); }; }, [!!late?.size]);   // eslint-disable-line react-hooks/exhaustive-deps
   const nextAt = React.useContext(WorkCtx);
   // ...the box is assistant-ui's composer (its text, its Enter, its files): the runtime under it answers nothing - a line goes by sendLine
   const runtime = useLocalRuntime(useMemo(() => ({ async *run() { /* the server's list is the conversation */ } }), []));
@@ -716,7 +759,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with the files its failure put back in the box (onAttachBack)
-  const retry = useCallback((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), true); }, [sendLine]);
+  // ...one function for the chat's life (useNewest): every line of his reads it, and made anew with the send it was each line drawn again
+  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), true); });
   // ...TRY AGAIN IS A PRESS, never his words (the owner, 2026-11-22): the agent hears he pressed it; the button says what became of it
   const [againAt, setAgainAt] = useState(null);
   const againGo = useCallback(() => { if (againAt?.going) return; setAgainAt({ going: true });
@@ -748,25 +792,32 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const v = viewport.current, el = inner.current, key = task.TaskId;
     if (!v || !el) return undefined;
     // ...HIS scroll, not the chat's own growth (chatStream.heldAtEnd): a wheel, a finger, a key, or a press still down (the scrollbar's drag)
-    let was = v.scrollTop, used = -Infinity, mark = null, opened = null;
+    let was = v.scrollTop, used = -Infinity, mark = null, opened = null, held = v.scrollTop;
     const mine = () => { used = performance.now(); opened = null; }, down = () => { used = Infinity; opened = null; };
     // ...the row it opened on, else held at the end its last row, else the row he was reading (chatStream.anchorOf): kept where it stood through a change of size
     const at = (r) => (r ? { el: r, off: r.getBoundingClientRect().top - v.getBoundingClientRect().top } : null);
-    const hold = () => { mark = opened || (stick.current ? at(lastRow(el)) : anchorOf(v, el)); };
+    const hold = () => { mark = opened || (stick.current ? at(lastRow(el)) : anchorOf(v, el)); held = v.scrollTop; };
     const gap = () => v.scrollHeight - v.scrollTop - v.clientHeight;
     const place = () => { v.scrollTop = openAt(v, el, key); stick.current = gap() < AT_END; was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
       const r = openRow(el, key); opened = r ? at(r) : null; };
-    const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: gap(), own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
+    const on = () => { const by = v.scrollTop - held; stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: gap(), own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current);
+      // ...rows drawn and the chat not placed round them yet (`fresh`): what he was reading is first put where his own scroll alone carries it
+      // (`held`: where the view stood when the mark was last true - the chat's own scroll to keep it is none of his), and only then is the row
+      // he reads now read off the page - read at once, the rows' new heights were taken for his scroll and never given back
+      if (fresh.current && mark && !stick.current) { mark.el = rowNow(el, mark.el); mark.off -= by; const d = anchorShift(v, mark); if (Math.abs(d) > 1) v.scrollTop += d; }
+      hold(); };
     // ...NOTHING HOLDS A HEIGHT THE CHAT NO LONGER HAS (the owner, 2026-12-09: "extra space" - a fold at the end kept its old height for a beat, an
     // empty band between the last step and the working row): what it is now is what is drawn
     let wide = v.clientWidth;
-    const ro = new ResizeObserver(() => {
+    const settle = () => {
       // ...and a chat laid out again at another width before his move (the page settling round it) opens again by the same rule, never at its end
       if (opened && v.clientWidth !== wide) place();
       else if (stick.current && (followsNew(el, last.current) || v.clientWidth !== wide)) { opened = null; v.scrollTop = stuckAt(v, el, foot.current, wide); }
-      else { const d = anchorShift(v, mark); if (Math.abs(d) > 1) v.scrollTop += d; stick.current = stick.current && gap() < AT_END; }
+      else { if (mark) mark.el = rowNow(el, mark.el); const d = anchorShift(v, mark); if (Math.abs(d) > 1) { v.scrollTop += d; held = v.scrollTop; } stick.current = stick.current && gap() < AT_END; }
       foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold();
-    });
+    };
+    // ...and the rows that brings near the view are drawn in the same beat, what he reads held through that too
+    const ro = new ResizeObserver(() => { settle(); near(true); });
     // ...and when the VIEW itself gets shorter - the box under it grew a line as he typed - as when the chat gets longer (the recorded walks,
     // 2026-11-11: 14 px behind its end for a beat each time)
     // ...AND A LINE HE OPENS OR SHUTS HIMSELF ("Show all" / "Show less", ArrivedWords) is his move, never the chat's own growth or fold: the end lets
@@ -780,12 +831,12 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const fold = (e) => { const b = e.target?.closest?.("[data-tq-arrived-expand], [data-tq-opens-under]"); if (!b) return;
       const at = b.getAttribute("aria-expanded") === "true" ? b : b.closest("[data-tq-item], .tq-aui-arrived") || b;
       mine(); stick.current = false; folding = true; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
-    const scrolled = () => { if (folding) was = v.scrollTop; else on(); if (!opened && last.current) leaveAt(key, v.scrollTop); };   // ...his spot, or where new rows carried it - never the open's own
+    const scrolled = () => { if (folding) was = v.scrollTop; else on(); if (!opened && last.current) leaveAt(key, v.scrollTop); near(true); };   // ...his spot, or where new rows carried it - never the open's own
     el.addEventListener("click", fold, true);
     v.addEventListener("scroll", scrolled, { passive: true }); ro.observe(el); ro.observe(v);
     const off = [[v, "wheel", mine], [v, "touchmove", mine], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
-    place(); hold();
+    place(); hold(); near();
     return () => { v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
@@ -862,7 +913,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
               <div className="tq-aui-welcome-title">Work on this with your assistant</div>
               <div className="tq-aui-welcome-copy">Research, plan, write, analyze, or coordinate. This conversation stays on the task.</div></div></div>}
             <RetryCtx.Provider value={retry}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><DotsSlot.Provider value={dotsAt}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
-              landing={landNode} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></RetryCtx.Provider>
+              landing={landNode} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} late={late} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></RetryCtx.Provider>
             {/* WHAT THE SOURCE WAITS ON THE OWNER FOR, while it works too (`cards`): a CLI's screen while it asks */}
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}
@@ -941,6 +992,14 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   );
 }
 
+// WHAT THE CHAT'S ROWS READ OF THE PAGE ROUND THEM IS ONE VALUE WHILE IT SAYS THE SAME (his live app, 2026-12-17: Next onto a long chat held the
+// page 2-3 s): made anew at each draw of the page, every row that reads it - each turn, each line of its words - was drawn again with the page
+const Same = ({ of: C, value, children }) => { const was = useRef(value), ks = Object.keys(value);
+  if (ks.length !== Object.keys(was.current).length || ks.some((k) => value[k] !== was.current[k])) was.current = value;
+  return <C.Provider value={was.current}>{children}</C.Provider>; };
+// ...and where each view it showed stands now (chatStream.viewHomes), read once a list
+const HOMES = new WeakMap(), NO_ROWS = [];
+const homesOf = (items = NO_ROWS) => HOMES.get(items) || HOMES.set(items, viewHomes(items.filter((x) => x.kind === "turn"))).get(items);
 export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   prompt, onPromptUsed, noAiSaid = false, noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
   checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null,  onChanged, seed = null, trustOnRow = false,
@@ -1123,10 +1182,10 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const thread = (
     <SkillNames.Provider value={skills}><LevelCtx.Provider value={level}><ChatCtx.Provider value={chat}><AgentNameCtx.Provider value={made ? "Taskuary" : AGENT_TURN}>
     <WorkCtx.Provider value={{ reviews, checklist: steps, acts: data?.browserActs || [], next,
-      refresh }}>
-    <PageCtx.Provider value={{ gone: !!(waitsOnPage(asking) && asking?.gone), on: pageOn, refresh }}>
-    <OutputsCtx.Provider value={{ tid: task.TaskId, listed: data?.outputs, versions: data?.turnOutputs, views: viewHomes(turnsNow) }}><TaskLinks tid={task.TaskId}>
-    <LocalFiles.Provider value={{ tid: task.TaskId }}>
+      refresh }}><InTask.Provider value>
+    <Same of={PageCtx} value={{ gone: !!(waitsOnPage(asking) && asking?.gone), on: pageOn, refresh }}>
+    <Same of={OutputsCtx} value={{ tid: task.TaskId, listed: data?.outputs, versions: data?.turnOutputs, views: homesOf(conv.list?.items) }}><TaskLinks tid={task.TaskId}>
+    <Same of={LocalFiles} value={{ tid: task.TaskId }}>
       <AssistantThread key={task.TaskId} task={task} list={conv.list} reloadList={conv.load}
         onAsked={dropAsk} onStop={stopRun} selectionRef={selectionRef}
         attachmentsRef={attachmentsRef} onClearAttachments={clearAttachments} onAttachBack={attachBack}
@@ -1148,10 +1207,10 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         empty={coding && conv.list ? (cli ? "The agent is starting - its turns show here as it works." : "No session has run on this task yet - write below to start one.") : ""}
         noAi={!coding && chat && !made && !data?.providers?.length && !noAiSaid && !data?.demo
           ? <div className="tq-aui-noai" data-tq-no-ai="">No AI is connected yet - what you type waits for one. <ConnectAi size="small" variant="text" /></div> : null} />
-    </LocalFiles.Provider>
-    </TaskLinks></OutputsCtx.Provider>
-    </PageCtx.Provider>
-    </WorkCtx.Provider>
+    </Same>
+    </TaskLinks></Same>
+    </Same>
+    </InTask.Provider></WorkCtx.Provider>
     </AgentNameCtx.Provider></ChatCtx.Provider></LevelCtx.Provider></SkillNames.Provider>
   );
   /* CHIP-SIZED, AND THEY GIVE WAY (the owner, 2026-11-03, Agent beside Close out: "this ui looks weird when split? make the model choice

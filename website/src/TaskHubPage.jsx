@@ -299,8 +299,8 @@ export const ViewSwitch = ({ view, onView, dev }) => (
 );
 
 // QUIT, ON THE TOP LINE (the owner, 2026-10-25: "Quit is an explicit option ... in the browser version's top line"). In the browser
-// nothing else stops the server; the desktop window draws it too (2026-11-05), beside the tray's Quit. No box asks: the hover says what
-// stops with it, read when the pointer arrives (GET /api/quit), and the press is the decision.
+// nothing else stops the server; the desktop window draws it too (2026-11-05), beside the tray's Quit. What stops with it is read when
+// its menu opens (GET /api/quit).
 // `read`: what stops with it, asked when the pointer (or the phone's Help menu) arrives; `err`: a Quit that did not stop it says why
 function useQuit(onStopped) {
   const [running, setRunning] = useState("");
@@ -316,18 +316,29 @@ function useQuit(onStopped) {
   // window closes with it (desktop.gone_with) - the tray's Quit is still there
   return { can: !DEMO, running, busy, err, read, quit };
 }
+// ...A SECOND PRESS QUITS (the owner, 2026-12-17: "when you hit power button it should have little dropdown to hit it again to really
+// quit"): the power button opens one item saying what stops with it, and that item is the quit - a stray click quits nothing
 function QuitButton({ onStopped }) {
-  const q = useQuit(onStopped);
+  const q = useQuit(onStopped), [el, setEl] = useState(null);
   if (!q.can) return null;
-  return (
-    <Tooltip title={q.err || quitTitle(q.running)}>
-      <span onMouseEnter={q.read} onFocus={q.read}>
-        <IconButton size="small" onClick={q.quit} disabled={q.busy} aria-label="Quit Taskuary" data-tq-quit="">
+  return (<>
+    <Tooltip title={q.err || "Quit Taskuary"}>
+      <span>
+        <IconButton size="small" onClick={(e) => { setEl(e.currentTarget); q.read(); }} disabled={q.busy} aria-label="Quit Taskuary" aria-haspopup="menu"
+          aria-expanded={!!el} data-tq-quit-open="">
           {q.busy ? <CircularProgress size={14} /> : <PowerSettingsNewIcon sx={{ fontSize: 17, color: DIM }} />}
         </IconButton>
       </span>
     </Tooltip>
-  );
+    <Menu anchorEl={el} open={!!el} onClose={() => setEl(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+      transformOrigin={{ vertical: "top", horizontal: "right" }} slotProps={{ paper: { sx: { maxWidth: 300 } } }}>
+      <MenuItem onClick={() => { setEl(null); q.quit(); }} disabled={q.busy} data-tq-quit="" sx={{ minHeight: 40 }}>
+        <ListItemIcon sx={{ minWidth: 30 }}><PowerSettingsNewIcon sx={{ fontSize: 18 }} /></ListItemIcon>
+        <ListItemText primary="Quit Taskuary" secondary={q.err || quitTitle(q.running)} primaryTypographyProps={{ fontSize: 13.5 }}
+          secondaryTypographyProps={{ fontSize: 11.5, whiteSpace: "normal" }} />
+      </MenuItem>
+    </Menu>
+  </>);
 }
 
 // HELP, AND ON A PHONE REFRESH AND QUIT INSIDE IT (the owner, 2026-10-27: the top bar is one row there - the title had the room it took).

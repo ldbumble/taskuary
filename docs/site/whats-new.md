@@ -2,6 +2,21 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.20 - 2026-12-16
+
+- His own task runs as his wherever a road asks how it runs
+- An agent's taskuary command reads nothing of the store: the server decides its task's mode on each request
+- A line held for his Trust reaches no brief, from the thread or from a caller's list
+- Nothing of a line held for his Trust reaches the agent by another road
+- A notice kept from the agent offers no Trust of the trusted opener
+- A held line's file and linked document are not read by their ids
+- A held line's file rides on no card of the agent's and is not among its files
+- Clarify Taskuary demo and setup, improve package discovery and contributor onboarding
+- A line held on another task is held from every task's agent
+- WhatsApp walks the rail from the phone: a menu of views, /commands, its own task entry, listening modes and quiet hours
+- Bring activity, an interactive calendar and an open task table to the day view and turn saved briefs into dashboards
+- Build interactive heatmaps, period comparisons and task timelines into Taskuary at a glance
+
 ## 0.5.0.19 - 2026-12-16
 
 - A command run on another computer waits for his press, the computer and the command shown

@@ -24,6 +24,18 @@ def _mail(store, external, subject, sender='person@example.com', hours=1, status
 
 
 class EveningGatherTests(unittest.TestCase):
+    def test_the_snapshot_counts_the_run_even_when_the_saved_evidence_is_truncated(self):
+        s = MemoryStore()
+        src = next(row for row in s.list_sources() if row.get('Address') == 'End of day checkup')
+        ev = evening.collect(s)
+        ev.update(done=['a', 'b'], runs=['first'], open=['next'],
+                  accomplished=['TASKUARY TASKS STILL OPEN (999, most urgent first):'] * 80)
+        with mock.patch.object(evening, 'collect', return_value=ev):
+            out = reports.run_report_source(s, src, llm=lambda *a, **kw: 'Done today: Tests passed.')
+        doc = s.get_message(out['message_id'])
+        self.assertEqual(json.loads(doc['MailMetaJson'])['brief_snapshot'],
+                         {'kind': 'evening', 'hours': 8, 'closed': 2, 'runs': 1, 'open': 1})
+
     def test_it_keeps_sent_invites_and_open_work_but_excludes_noise_and_old_mail(self):
         s = MemoryStore()
         s.set_setting('owner_email', 'owner@example.com', 'test')

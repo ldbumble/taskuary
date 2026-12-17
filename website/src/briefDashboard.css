@@ -1,0 +1,69 @@
+.tq-brief {
+  --edge: var(--tq-border, #e1dcd5);
+  --dim: var(--tq-secondary, #565550);
+  container-type: inline-size;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.52;
+  color: var(--tq-text, #262521);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.tq-brief > header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 10px;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  min-height: 94px;
+  background: linear-gradient(112deg,#28354c 8%,#554f70 55%,#c98572 100%);
+  color: white;
+}
+.tq-brief[data-tq-brief="morning"] > header {
+  background: linear-gradient(112deg,#214951 8%,#356b76 56%,#b6ccba);
+}
+.tq-brief-horizon { position: absolute; right: 0; bottom: 0; height: 100%; color: #30374f; z-index: -1; }
+.tq-brief[data-tq-brief="morning"] .tq-brief-horizon { color: #20535b; }
+.tq-brief > header > div { max-width: 70%; }
+.tq-brief > header h2 { margin: 0; font-size: clamp(20px,4cqi,26px); line-height: 1.22; font-weight: 600; letter-spacing: -.03em; color: inherit; }
+.tq-brief-period { font-size: 12px; line-height: 1.35; margin-bottom: 5px; }
+.tq-brief-alert { margin: 10px 0; padding: 8px 12px; border-inline-start: 3px solid #c98639; background: #c9863918; }
+.tq-brief-stats, .tq-brief-leads { display: grid; grid-auto-columns: minmax(0,1fr); grid-auto-flow: column; margin: 14px 0 0; }
+.tq-brief-stats > div { padding-inline: 16px; border-inline-start: 1px solid var(--edge); }
+.tq-brief-stats > div:first-child { border: 0; padding-inline-start: 5px; }
+.tq-brief-stats dt { font-size: 12px; color: var(--dim); }
+.tq-brief-stats dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tq-brief-leads { gap: 10px; }
+.tq-brief-leads > div { padding: 12px 15px; background: #52937713; border-radius: 9px; }
+.tq-brief-leads > div:nth-child(even) { background: #708ac516; }
+.tq-brief-leads strong { display: block; margin-bottom: 4px; }
+.tq-brief-overview { display: flex; align-items: center; gap: 12px; margin: 13px 1px 9px; font-size: 12px; color: var(--dim); }
+.tq-brief-overview > div { display: flex; flex: 1; gap: 2px; border-radius: 4px; overflow: hidden; height: 6px; }
+.tq-brief-overview i, .tq-brief-groups details { --stripe: #568873; }
+.tq-brief-overview i:nth-child(4n+2), .tq-brief-groups details:nth-child(4n+2) { --stripe: #647fa8; }
+.tq-brief-overview i:nth-child(4n+3), .tq-brief-groups details:nth-child(4n+3) { --stripe: #b78346; }
+.tq-brief-overview i:nth-child(4n+4), .tq-brief-groups details:nth-child(4n+4) { --stripe: #9174a8; }
+.tq-brief-overview i { background: var(--stripe); }
+.tq-brief-groups details { margin-top: 8px; border: 1px solid var(--edge); border-radius: 9px; }
+.tq-brief-groups summary { display: flex; align-items: center; gap: 9px; cursor: pointer; padding: 10px 13px; font-weight: 600; font-size: 14px; }
+.tq-brief-groups summary::before { content: ""; background: var(--stripe); border-radius: 4px; width: 5px; height: 16px; flex-shrink: 0; }
+.tq-brief-groups summary::after { content: ""; margin-inline-start: auto; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.tq-brief-groups details[open] summary::after { transform: rotate(45deg); }
+.tq-brief-groups summary b { font-size: 12px; border-radius: 10px; padding-inline: 7px; background: color-mix(in srgb,var(--stripe) 15%,transparent); }
+.tq-brief-groups summary:hover, .tq-brief-groups li:hover { background: color-mix(in srgb,var(--stripe) 6%,transparent); }
+.tq-brief-groups ol { padding: 0; margin: 0; }
+.tq-brief-groups li { padding: 10px 13px; display: grid; gap: 9px; grid-template-columns: 22px minmax(0,1fr); border-top: 1px solid var(--edge); white-space: pre-wrap; }
+.tq-brief-index { font-size: 11px; padding-top: 2px; font-variant-numeric: tabular-nums; color: var(--dim); }
+.tq-brief-subject { display: flex; gap: 3px 10px; align-items: baseline; flex-wrap: wrap; }
+.tq-brief-subject span { font-size: 12px; color: var(--dim); }
+.tq-brief-subject small { color: var(--dim); border: 1px solid var(--edge); border-radius: 6px; padding-inline: 5px; }
+.tq-brief-detail { color: var(--dim); margin-top: 2px; }
+.tq-brief > footer { color: var(--dim); padding: 10px 3px 1px; }
+@container (max-width: 510px) {
+  .tq-brief-horizon { max-width: 50%; }
+  .tq-brief-leads { grid-auto-flow: row; }
+  .tq-brief > header { padding: 14px; }
+  .tq-brief-stats > div { padding-inline: 6px; }
+}

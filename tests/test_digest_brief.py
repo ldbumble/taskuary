@@ -161,6 +161,8 @@ class BriefVoiceTests(unittest.TestCase):
         judged.assert_not_called()
         self.assertEqual([t['Title'] for t in s.list_tasks()], ['Review the export PR'], 'no task made from the brief')
         self.assertIsNone(s.get_message(out['message_id'])['TaskId'])
+        snapshot = json.loads(s.get_message(out['message_id'])['MailMetaJson'])['brief_snapshot']
+        self.assertEqual(snapshot, {'kind': 'morning', 'inbound': 0, 'open': 1})
         self.assertIn('Two meetings today', since.digest(s)['text'], 'the opening screen still shows it')
         # ...and it is no ROW either: not a task, not a report under Reports - the assistant canvas is its only place
         from taskuary import funnel

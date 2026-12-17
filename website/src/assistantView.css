@@ -236,17 +236,11 @@
 .tq-welcome-sum { margin: 6px 0 4px; text-align: left; }
 .tq-welcome-away { margin: -4px 0 10px; color: var(--tq-text, #4a453e); }       /* the gap in a sentence, under the greeting (B5) */
 .tq-linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--tq-link, #55697a); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-/* THE DAY'S OPENER, mock-up A (the owner, 2026-10-08): a greeting with the date beside it, then ONE paper card - the day's
-   meetings as plain lines on the left, a row per band on the right. No tinted box: the hairlines carry it. */
 .tq-welcome-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
 .tq-welcome-head > b { font-size: 20px; font-weight: 600; color: var(--tq-text, #262521); line-height: 1.3; }
 /* ...the date and the panes' names in the app's own type and case, never monospace capitals (the screen walk, 2026-12-02: "YOUR DAY · CALENDAR") */
 .tq-welcome .tq-welcome-head > span { font: 500 12px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); white-space: nowrap; }
 .tq-day-box { display: flex; flex-direction: column; gap: 8px; text-align: left; }
-/* TWO CARDS IN ONE ROW, then today's activity (the owner, 2026-10-31: "more compact please. not everything has that much screen ... make them
-   cards"): a grid row stands both at the taller one's height, and that height is their content's - the day's list asks for a few lines
-   (assistantCards EV_SHOWN) and scrolls the rest, so ten meetings or none the row is the same shape. A 13" laptop first. */
-.tq-day { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; text-align: left; }
 .tq-day-pane { min-width: 0; background: var(--tq-panel, #fffdfb); border: 1px solid var(--tq-border, #e6e0d6); border-radius: 10px; padding: 9px 14px 10px; }
 .tq-day-pane { display: flex; flex-direction: column; }
 .tq-activity { gap: 9px; }
@@ -274,69 +268,47 @@
   .tq-totals { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .tq-totals > div:nth-child(odd) { padding: 0; border: 0; }
 }
-.tq-day.solo { grid-template-columns: minmax(0, 1fr); }
-@container (max-width: 640px) { .tq-day { grid-template-columns: minmax(0, 1fr); } }
 .tq-welcome .tq-day-h { display: block; margin: 0 0 3px; font: 600 12px/18px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); }
-.tq-day-agenda { min-width: 0; }
-/* the list's pitch is assistantCards' EV_ROW / EV_NOW: it asks for that much room, and the rest scrolls inside */
-.tq-day-evs { position: relative; flex: 1 1 auto; }
-/* ...and only a day longer than the card shows scrolls (the owner, 2026-11-23: one meeting drew a scroll bar - its room is the lines' sum,
-   and a scaled screen rounds it a pixel short): a day that fits never draws a bar, whatever the rounding */
-.tq-day-evs > .in { position: absolute; inset: 0; overflow: hidden; }
-.tq-day-evs.scrolls > .in { overflow-y: auto; scrollbar-width: thin; }
-.tq-day-agenda .ev { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: baseline; height: 22px; }
-.tq-welcome .tq-day-agenda .t { font: 500 11.5px/22px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-text, #262521); white-space: nowrap; }
-.tq-welcome .tq-day-agenda .s { font-size: 13px; line-height: 22px; color: var(--tq-secondary, #6e685f); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tq-day-agenda .ev.cal-note { display: block; height: auto; }
-.tq-welcome .tq-day-agenda .cal-note .s { display: block; line-height: 1.4; white-space: normal; }
-.tq-day-agenda .cal-go { align-self: flex-start; margin-top: 4px; font-size: 12.5px; }
-.tq-welcome .tq-day-wait .note { font-size: 12.5px; line-height: 1.4; color: var(--tq-secondary, #6e685f); }
-.tq-day-agenda .s b { font-weight: 600; color: var(--tq-text, #262521); }
-/* an unreadable calendar says why on its own line, under the headline */
-.tq-day-agenda .cal-note .why { display: block; margin-top: 4px; }
-.tq-day-agenda .ev.past .t, .tq-day-agenda .ev.past .s, .tq-day-agenda .ev.past .s b { color: var(--tq-muted, #a09b92); font-weight: 400; }
-.tq-day-agenda .ev.past .s { text-decoration: line-through; text-decoration-color: #d8d1c5; }
-.tq-welcome .tq-day-agenda .ev.live .t { color: var(--tq-danger, #8a3646); font-weight: 600; }
-.tq-day-agenda .ev.now { height: 10px; align-items: center; }
-.tq-welcome .tq-day-agenda .ev.now .t { font-weight: 600; font-size: 9.5px; line-height: 10px; text-transform: uppercase; color: var(--tq-danger, #8a3646); }
-.tq-day-agenda .ev.now i { height: 1px; background: #8a3646; align-self: center; }
-.tq-welcome .tq-day-agenda .ev.allday .t { color: var(--tq-secondary, #6e685f); }
-.tq-day-row { display: grid; grid-template-columns: 8px 104px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 30px; padding: 0 4px;
-  border: 0; border-bottom: 1px solid var(--tq-border, #f0ebe3); border-radius: 0; background: none; text-align: left; font: inherit; color: var(--tq-text, #262521); cursor: pointer; transition: background .15s; }
-.tq-day-row:last-child { border-bottom: 0; }
-.tq-day-row:hover { background: var(--tq-panel, #fbf9f6); }
-.tq-day-row:focus-visible { outline: 2px solid var(--tq-success, #7d9a7c); outline-offset: 2px; }
-.tq-day-row .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tq-tint-brass, #b8afa1); }
-.tq-day-row .lbl { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-welcome .tq-day-row .who { font-size: 12.5px; color: var(--tq-secondary, #4d4a43); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-day-row .n { font: 600 16px/1 'IBM Plex Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: right; min-width: 24px; }
-.tq-day-row.lvl-task .dot { background: #5f7a5f; }
-/* the open tasks by name, under the Tasks row: one line each - its title, then where it stands - a link that opens it */
-.tq-day-named { display: flex; flex-direction: column; padding: 2px 4px 6px 22px; border-bottom: 1px solid var(--tq-border, #f0ebe3); }
-.tq-day-task { display: block; width: 100%; min-height: 24px; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: 12.5px; line-height: 24px;
-  color: var(--tq-text, #262521); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-day-task:hover .t, .tq-day-task.more:hover { text-decoration: underline; }
-.tq-day-task:focus-visible { outline: 2px solid var(--tq-success, #7d9a7c); outline-offset: 2px; }
-.tq-day-task .st, .tq-day-task.more { color: var(--tq-secondary, #6e685f); }
-.tq-day-row:has(+ .tq-day-named), .tq-day-named:last-child { border-bottom: 0; }
-.tq-day-row.lvl-reports .dot, .tq-day-row.lvl-ideas .dot { background: #827356; }
-.tq-day-row.lvl-fyi .dot { background: #7b7366; }
-.tq-day-row.lvl-later .dot, .tq-day-row.lvl-watching .dot { background: transparent; border: 1px dashed #7b7366; }
-/* the label and the count wear the band's colour, the rail's own section pill (the owner, 2026-10-22: "the count should be the same
-   colour as tasks/reports/fyi") */
-.tq-day-row.lvl-task .n { color: var(--tq-success, #5f7a5f); }
-.tq-day-row.lvl-reports .n, .tq-day-row.lvl-ideas .n { color: var(--tq-warning, #827356); }
-.tq-day-row.lvl-fyi .n, .tq-day-row.lvl-later .n, .tq-day-row.lvl-watching .n { color: var(--tq-warning, #7b7366); }
-/* ...and the label IS the rail's section pill - same fill, same words - so a band reads as the one on the rail */
-.tq-day-row .lbl { justify-self: start; max-width: 100%; color: #fff; background: var(--tq-tint-brass, #b8afa1); border-radius: 99px; padding: 2px 10px;
-  font: 600 11.5px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .01em; }
-.tq-day-row.lvl-task .lbl { background: #5f7a5f; }
-.tq-day-row.lvl-reports .lbl, .tq-day-row.lvl-ideas .lbl { background: #827356; }
-.tq-day-row.lvl-fyi .lbl { background: #7b7366; }
-.tq-day-row.lvl-later .lbl, .tq-day-row.lvl-watching .lbl { color: var(--tq-warning, #7b7366); background: transparent; border: 1px dashed #7b7366; }
-.tq-day-row .dot { display: none; }
-.tq-day-row { grid-template-columns: 96px minmax(0, 1fr) auto; }
-@container (max-width: 640px) { .tq-day-row { grid-template-columns: 84px minmax(0, 1fr) auto; } }
+/* Keep the day's task order and state words aligned with the rail. */
+.tq-day-wait { container-type: inline-size; }
+.tq-day-wait button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; padding: 0; }
+.tq-day-wait button:focus-visible { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; border-radius: 4px; }
+.tq-open-head, .tq-open-title { display: flex; align-items: center; gap: 8px; }
+.tq-open-head { flex-wrap: wrap; min-height: 26px; margin-bottom: 6px; }
+.tq-open-head .tq-open-title { font-size: 14px; font-weight: 600; color: var(--tq-text, #262521); }
+.tq-open-title b, .tq-open-head .tq-urgent { padding: 1px 8px; border-radius: 10px; font-size: 12px; line-height: 18px;
+  font-variant-numeric: tabular-nums; background: color-mix(in srgb, currentColor 7%, transparent); }
+.tq-open-head .tq-urgent { color: var(--tq-danger, #8a3646); font-weight: 500; }
+.tq-open-head .tq-urgent[aria-pressed=true] { background: #923947; color: white; }
+.tq-open-head button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tq-open-head small { margin-left: auto; font-size: 12px; }
+.tq-open table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; }
+.tq-open th { font-weight: 500; font-size: 11.5px; text-align: left; padding: 4px 0; }
+.tq-open :is(th,td):nth-child(2) { width: 22%; }
+.tq-open :is(th,td):last-child { width: 26%; }
+.tq-open tbody tr { position: relative; border-top: 1px solid var(--tq-border, #e6e0d6); }
+.tq-open tbody tr:is(:hover,:focus-within), .tq-open-band:hover { background: color-mix(in srgb, var(--tq-link, #55697a) 7%, transparent); }
+.tq-open td { padding: 5px 0; white-space: nowrap; }
+.tq-open td:nth-child(2), .tq-open .t, .tq-open .st, .tq-open-band span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tq-open td:not(:last-child) { padding-right: 12px; }
+.tq-open .tq-day-task { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; text-align: left; color: var(--tq-text, #262521); }
+.tq-open .tq-day-task:not(.more)::after { content: ""; position: absolute; inset: 0; }
+.tq-open .t { font-weight: 500; }
+.tq-open .st { display: block; width: fit-content; box-sizing: border-box; max-width: 100%; padding: 2px 8px; border-radius: 5px;
+  font-size: 12px; color: var(--tq-link, #55697a); background: color-mix(in srgb, currentColor 9%, transparent); }
+.tq-open .st[data-lane="working"] { color: var(--tq-success, #54745c); }
+.tq-open .st:is([data-lane="stopped"],[data-lane="broken"]), .tq-open [data-urgent] .st { color: var(--tq-danger, #8a3646); }
+.tq-open [data-urgent] .st::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin: 0 6px 2px 0; }
+.tq-open .more { font-size: 12px; color: var(--tq-link, #55697a); justify-content: center; }
+.tq-open .more:hover { text-decoration: underline; }
+.tq-day-wait .tq-open-band { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 7px 0; text-align: left; align-items: baseline; }
+.tq-day-wait .tq-open-band:not(:first-child) { border-top: 1px solid var(--tq-border, #e6e0d6); }
+@container (max-width: 520px) {
+  .tq-open :is(th,td):nth-child(2) { display: none; }
+  .tq-open :is(th,td):last-child { width: 38%; }
+  .tq-open .t, .tq-open .st { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+  .tq-open .tq-day-task { min-height: 34px; }
+}
 /* the day's opener: a card per band, paper and a hairline; the band is the label's DOT, never a tinted card */
 /* ONE ROW, however many bands: auto-fit at 170px held four across 822px, so a fifth band (an agent still working at launch, when
    it had a band of its own) dropped FYI alone under the rest, and the row snapped back to four when that band left (the owner, 2026-10-07). A narrow
@@ -971,12 +943,9 @@
 @media (pointer: coarse) { .tq-chip, .tq-ab { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
   .tq-chat-body { scroll-behavior: auto; }
-  .tq-walk-progress i, .tq-day-card, .tq-day-row, .tq-chip { transition: none; }
+  .tq-walk-progress i, .tq-day-card, .tq-chip { transition: none; }
 }
 /* the calendar side when it has no meetings to list: one quiet line and the way to connect one (DayOpener `cal`) */
-.tq-welcome .tq-day-agenda .ev.cal-note { grid-template-columns: minmax(0, 1fr); }
-.tq-welcome .tq-day-agenda .ev.cal-note .s { white-space: normal; }
-.tq-day-agenda .cal-go { align-self: flex-start; }
 /* the thing a link named, shown for a moment where it landed (appLinks.focusPlace) - an outline that fades, nothing moves */
 .tq-flash { animation: tq-flash 1.8s ease-out; border-radius: 6px; }
 @keyframes tq-flash { 0%, 35% { box-shadow: 0 0 0 3px rgba(85, 105, 122, 0.38); } 100% { box-shadow: 0 0 0 3px rgba(85, 105, 122, 0); } }

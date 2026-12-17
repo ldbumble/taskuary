@@ -26,6 +26,8 @@ import { snapshotOf } from "./dashboard/slice.js";
 import { Md, looksMd } from "./md.jsx";
 import { jsonRows, nameAndRest } from "./reportRows.js";
 import DigestText from "./DigestText.jsx";
+import BriefDashboard from "./BriefDashboard.jsx";
+import { briefSnapshot } from "./reportBrief.js";
 import ViewSpec from "./ViewSpec.jsx";
 import { citeHref, ideaSource, ideaView, madeTask, reportView, routineSource } from "./madeTask.js";
 import TodayMeetingsStrip from "./TodayMeetingsStrip.jsx";
@@ -33,7 +35,8 @@ import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { ROLES, ASSISTANT } from "./theme.jsx";
 import { laneMeta } from "./funnelPile.js";
 import { age, ago, plural } from "./timeWords.js";
-import { SECTION, WORD, ideaWord } from "./lanes.js";
+import DayAgenda from "./DayAgenda.jsx";
+import { SECTION, WORD, ideaWord, isUrgent } from "./lanes.js";
 import { kindLabel, AGENT_SHOWN } from "./kinds.js";
 import { askReply, OWN_REPLY, openOwnReply, ownReply } from "./replyDraft.js";
 import { agentRuns } from "./taskFilter.js";
@@ -482,7 +485,7 @@ export function FullText({ mid, revision }) {
   const bare = !none && !morning && !text.trim() ? { remote: remotePicture(raw) } : null;
   return (
     <div className={rows ? "tq-card-full fit" : "tq-card-full"}>
-      {chained ? <WholeMail doc={doc} note={text} /> : morning ? <DigestText text={text} sourceId={digestOf(doc)} /> : rows ? <RowsTable rows={rows} /> : looksMd(text) ? <Md text={text} /> : text.trim() ? <LinkedText text={text} links={doc.Links} /> : bare ? null : "(empty)"}
+      {chained ? <WholeMail doc={doc} note={text} /> : morning ? <DigestText text={text} sourceId={digestOf(doc)} {...briefSnapshot(doc.MailMetaJson, true)} /> : rows ? <RowsTable rows={rows} /> : looksMd(text) ? <Md text={text} /> : text.trim() ? <LinkedText text={text} links={doc.Links} /> : bare ? null : "(empty)"}
       {/* ...and the pictures pasted into it, drawn - the screenshot is often the whole ask */}
       {!none && !morning && <Attachments messageId={mid} canFetch={String(doc.Channel || "") === "email" && mentionsPicture(doc.BodyText)} dense bare={bare} />}
       {read !== raw && <button type="button" className="tq-card-more" onClick={() => setWhole((v) => !v)}>{whole ? "Just what they wrote" : "Show the whole email"}</button>}
@@ -502,7 +505,9 @@ function ReportTurn({ mid, revision, name }) {
   const v = useMemo(() => reportView(text, name), [text, name]);
   if (!doc) return <div className="tq-card-excerpt">…</div>;
   if (doc.error) return <div className="tq-card-err">{doc.error}</div>;
-  return <>{isMorning(doc) ? <Artifact style={{ padding: 16 }}><DigestText text={text} sourceId={digestOf(doc)} /></Artifact> : <ViewSpec spec={v.spec} />}
+  const evening = v.brief && (/^End of day checkup\b/i.test(name) || v.brief.rollups.some(([k]) => /^Done today$/i.test(k)));
+  return <>{isMorning(doc) ? <Artifact fill style={{ padding: 12 }}><DigestText text={text} sourceId={digestOf(doc)} {...briefSnapshot(doc.MailMetaJson, true)} /></Artifact>
+    : evening ? <Artifact fill style={{ padding: 12 }}><BriefDashboard {...v.brief} {...briefSnapshot(doc.MailMetaJson, false)} /></Artifact> : <ViewSpec spec={v.spec} />}
     <Attachments messageId={mid} dense skip={v.owns} /></>;
 }
 
@@ -1153,14 +1158,6 @@ export function DayCards({ groups, onSection }) {
     </div>
   );
 }
-// THE DAY'S OPENER (the owner picked mock-up A, 2026-10-08): one paper card - the day's meetings as plain lines on the left,
-// what waits on the right as a row per band (its gist, its count). It replaces the grey meetings box over a row of tiles.
-// No meetings: the waiting side alone; nothing waiting: the meetings alone; neither: nothing.
-const atLocal = (s) => new Date(String(s).replace(" ", "T")).getTime();
-// a meeting line's pitch and the now line's (assistantView.css .tq-day-evs): the list asks for room for this many lines, no more -
-// a longer day scrolls in its card instead of growing the page
-const EV_ROW = 22, EV_NOW = 10, EV_SHOWN = 5;
-const firstNames = (who = []) => who.slice(0, 2).map((w) => String(w).split(/[ @]/)[0]).join(", ") + (who.length > 2 ? ` +${who.length - 2}` : "");
 // what is ON YOU across the opener's groups: a section's `you` (summarize), or all its rows where the section is on you (lanes.json) -
 // whether the opener's Walk has anything to walk (AssistantView welcome); the card's headline is the rail's Tasks count (DayOpener)
 export const onYouCount = (groups = []) => groups.reduce((n, g) => n + (g.you ?? (SECTION[g.key]?.on_you ? g.n ?? g.rows.length : 0)), 0);
@@ -1170,6 +1167,43 @@ export const onYouCount = (groups = []) => groups.reduce((n, g) => n + (g.you ??
 // a rail press does; the rest "+N more", which walks the section
 const NAMED = 3;
 export const namedTasks = (g) => (g?.key === "task" ? { rows: g.rows.slice(0, NAMED), more: Math.max(0, (g.n ?? g.rows.length) - Math.min(NAMED, g.rows.length)) } : null);
+function OpenTasks({ group, onOpen, onSection }) {
+  const [urgentOnly, setUrgentOnly] = useState(false);
+  const urgent = group.urgent || 0, total = group.n ?? group.rows.length;
+  const filtered = urgentOnly && urgent > 0 && urgent < total;
+  const { rows, more } = namedTasks(filtered ? { ...group, rows: group.rows.filter(i => !i.settling && isUrgent(i)), n: urgent } : group);
+  const working = group.rows.filter(i => i.lane === "working").length;
+  return <section className="tq-open" aria-label="Open tasks">
+    <div className="tq-open-head">
+      <button type="button" className="tq-open-title" onClick={() => onSection?.(group.key)} title="Walk through open tasks">
+        Open tasks <b>{total}</b>
+      </button>
+      {urgent > 0 && (urgent < total
+        ? <button type="button" className="tq-urgent" aria-pressed={filtered} onClick={() => setUrgentOnly(!filtered)}
+            title={filtered ? "Show all open tasks" : "Show urgent tasks only"}>{urgent} urgent</button>
+        : <span className="tq-urgent">{urgent} urgent</span>)}
+      {working > 0 && <small>{plural(working, "agent")} working</small>}
+    </div>
+    <table data-tq-day-named="" aria-label={filtered ? "Urgent tasks" : "Open tasks"}>
+      <thead><tr><th scope="col">Task</th><th scope="col">From</th><th scope="col">Status</th></tr></thead>
+      <tbody>{rows.map(i => {
+        const state = stateOf(i, laneMeta(i.lane).word), who = whoOf(i), urgentRow = !i.settling && isUrgent(i);
+        return <tr key={i.key} data-urgent={urgentRow || undefined}>
+          <td><button className="tq-day-task" type="button" onClick={() => onOpen?.(i.key)}
+            title={[refOf(i), i.title, who, state].filter(Boolean).join(" · ")}
+            aria-label={[urgentRow && "Urgent", i.title, refOf(i), who, state].filter(Boolean).join(", ")}>
+            <SourceMark item={i} size={15} /><span className="t">{i.title || refOf(i) || who}</span>
+          </button></td>
+          <td title={who}>{who}</td>
+          <td><span className="st" data-lane={i.lane} title={state}>{state}</span></td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {more > 0 && <button type="button" className="tq-day-task more" onClick={() => onSection?.(group.key)}>
+      {filtered ? "Walk through all tasks" : `+${more} more`}</button>}
+  </section>;
+}
+
 export function DayOpener({ groups = [], onSection, onOpen, top = null, loading = false }) {
   const today = useCalendarToday();
   const [, tick] = useState(0);
@@ -1179,42 +1213,8 @@ export function DayOpener({ groups = [], onSection, onOpen, top = null, loading 
     }, 60000);
     return () => clearInterval(id);
   }, []);
-  const all = today?.events || [], evs = all.filter((e) => !e.all_day), allDay = all.filter((e) => e.all_day);
-  const date = new Date(), hour = date.getHours();
-  const now = date.getTime(), next = evs.findIndex((e) => atLocal(e.start) > now);
-  // the now line sits between what is behind you and what is ahead - not above a day that has not started
-  const nowAt = next === -1 ? (evs.length ? evs.length : -1) : next > 0 ? next : -1;
-  // A LONG DAY SCROLLS INSIDE ITS CARD (the owner, 2026-10-31: "make sure it matches if left side has 10 meetings or none it still looks
-  // normal"): the list opens on now - one meeting behind it in view - and the card stays the height of the open work beside it
-  const evsRef = useRef(null);
-  React.useLayoutEffect(() => {
-    const el = evsRef.current, at = el?.querySelector(".ev.now") || el?.querySelector(".ev:not(.past)");
-    if (el && at) el.scrollTop = Math.max(0, at.offsetTop - EV_ROW);
-  }, [all.length, nowAt]);
-  // ONE HEADLINE (U6): "Waiting · 30" counted reports and FYI the rows below called nothing to decide - the count is what is
-  // on you. Which sections are reading is lanes.json's `to_read`; a section's `you` is its rows that are on you (summarize - waiting
-  // on THEM, or an agent working, is under Tasks but not on you, as the greeting has always said)
-  // ...and the reading is not here at all (the owner, 2026-10-31: "don't need to read vs tasks, just what's open"): reports and FYI
-  // are the rail's, and the second card is what is open
-  const isRead = (g) => !!SECTION[g.key]?.to_read, act = groups.filter((g) => !isRead(g));
-  // ONE NUMBER, THE RAIL'S (the owner, 2026-10-27: "they should match count of tasks"): the opener said "12 on you" and its Tasks row 12
-  // beside the rail's TASKS 13 - an agent at work or a wait on them is a task on the rail and was left out here. The headline and each
-  // band count every row the rail draws under it (summarize's `n`, the rail's own count), so the opener and the rail say one number
-  const tasks = act.reduce((n, g) => n + (SECTION[g.key]?.on_you ? g.n ?? g.rows.length : 0), 0);
-  const working = act.flatMap((g) => g.rows).filter((i) => i.lane === "working").length;
-  const bandN = (g) => g.n ?? g.rows.length;
-  const row = (g) => { const named = namedTasks(g); return (
-    <React.Fragment key={g.key}>
-      <button type="button" className={`tq-day-row lvl-${g.key}`} onClick={() => onSection?.(g.key)} title={`Walk me through ${g.word}`}>
-        <i className="dot" /><b className="lbl">{g.word}</b><span className="who">{g.urgent ? `${g.urgent} urgent · ` : ""}{named ? "" : gistOf(g)}</span><b className="n">{loading ? "…" : bandN(g)}</b>
-      </button>
-      {named && !loading && !!named.rows.length && <div className="tq-day-named" data-tq-day-named="">
-        {named.rows.map((i) => <button key={i.key} type="button" className="tq-day-task" onClick={() => onOpen?.(i.key)} title={`Open ${refOf(i) || "it"}`}>
-          <span className="t">{i.title}</span><span className="st"> - {stateOf(i, laneMeta(i.lane).word)}</span></button>)}
-        {!!named.more && <button type="button" className="tq-day-task more" onClick={() => onSection?.(g.key)}>+{named.more} more</button>}
-      </div>}
-    </React.Fragment>
-  ); };
+  const all = today?.events || [], date = new Date(), hour = date.getHours();
+  const act = groups.filter(g => !SECTION[g.key]?.to_read);
   // THE WHOLE CARD FROM THE FIRST DAY (the owner, 2026-10-15: "on first startup it should show the full card - say calendar missing if
   // not available"): the calendar side says what it is - none connected, unreadable, or a day with no meetings - instead of vanishing.
   // `sources` is what calendar.today could reach; an answer from before it was sent says nothing, so the side stays as it was.
@@ -1222,60 +1222,21 @@ export function DayOpener({ groups = [], onSection, onOpen, top = null, loading 
     : !all.length && today.errors?.length ? "error" : !all.length && Array.isArray(today.sources) ? "empty" : null;
   const agenda = !!all.length || !!cal, waits = !!groups.length || loading;
   if (!agenda && !waits && !top) return null;
-  const line = (e, i) => {
-    const end = e.end ? atLocal(e.end) : atLocal(e.start) + 30 * 60000, past = end < now, live = !past && atLocal(e.start) <= now;
-    return (
-      <div key={`${e.start}-${i}`} className={`ev${past ? " past" : ""}${live ? " live" : ""}`} title={e.about || undefined}>
-        <span className="t">{fmtTime12(e.start)}</span>
-        <span className="s"><b>{e.subject}</b>{!!e.who?.length && <span> · {firstNames(e.who)}</span>}</span>
-      </div>
-    );
-  };
-  // TWO CARDS, SIZED BY WHAT IS IN THEM (the owner, 2026-10-31: "more compact ... make them cards"): one grid row, so the two stand
-  // the same height - the open work's, or the day's up to EV_SHOWN lines, whichever is taller - and never a tall empty box
-  const nLines = allDay.length + evs.length, room = Math.min(nLines, EV_SHOWN) * EV_ROW + (nowAt >= 0 ? EV_NOW : 0);
   return (
     <div className="tq-day-box">
       <div className="tq-welcome-head"><b>{hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}</b>
         <span>{fmtDate(date, "en-US", { weekday: "short", day: "numeric", month: "short" })} · {fmtTime(date, "en-US", { hour: "numeric", minute: "2-digit" })}</span></div>
-    {(agenda || waits) && <div className={`tq-day${agenda && waits ? "" : " solo"}`}>
-      {!!cal && (
-        <div className="tq-day-pane tq-day-agenda" data-tq-cal={cal}>
-          <div className="tq-day-h">Your day · {cal === "empty" ? "no meetings" : "calendar"}</div>
-          <div className="ev cal-note"><span className="s">{cal === "none" ? "No calendar connected - connect Microsoft 365 or Gmail and allow its calendar, and your day is read from there."
-            : cal === "error" ? <>Your calendar could not be read.<span className="why">{String(today.errors[0])}</span></> : "Nothing on your calendar today."}</span></div>
-          {cal !== "empty" && <button type="button" className="tq-linkish cal-go" onClick={() => openAppLink(place("mail").href)}>
-            {cal === "none" ? "Connect a calendar" : "Open the calendar's card"}</button>}
-        </div>
-      )}
-      {!!all.length && (
-        <div className="tq-day-pane tq-day-agenda">
-          <div className="tq-day-h">Your day · {plural(evs.length, "meeting")}</div>
-          {/* the list takes no height of its own past `room`: the card is as tall as its row, and the rest of the day scrolls */}
-          <div className={`tq-day-evs${nLines > EV_SHOWN ? " scrolls" : ""}`} style={{ minHeight: room }}><div ref={evsRef} className="in" data-tq-day-evs="">
-            {allDay.map((e) => <div key={e.subject} className="ev allday"><span className="t">all day</span><span className="s"><b>{e.subject}</b></span></div>)}
-            {evs.map((e, i) => (
-              <React.Fragment key={`${e.start}-${i}`}>
-                {i === nowAt && <div className="ev now"><span className="t">now</span><i /></div>}
-                {line(e, i)}
-              </React.Fragment>
-            ))}
-            {nowAt === evs.length && <div className="ev now"><span className="t">now</span><i /></div>}
-          </div></div>
-        </div>
-      )}
-      {waits && (
-        <div className="tq-day-pane tq-day-wait">
-          {/* ...said ONCE (the owner, 2026-10-28): "13 TASKS" stood over a Tasks row saying 13 - the row names its band and counts it; the
-              heading names the card (what is open, the owner's word of 2026-10-31), never a band: "TASKS" over the Tasks row read twice (2026-11-12) */}
-          <div className="tq-day-h">{loading ? "Counting…" : tasks ? "What's open" : "Nothing on you"}
-            {!loading && working > 0 && <span> · {plural(working, "agent")} working</span>}</div>
-          {!groups.length && <div className="note">Your mail is still being read - what needs you shows up here.</div>}
-          {act.map(row)}
-        </div>
-      )}
-    </div>}
-    {top}
+      {top}
+      {agenda && <DayAgenda today={today} cal={cal} now={date.getTime()} />}
+      {waits && <div className="tq-day-pane tq-day-wait">
+        {loading ? <div className="tq-day-h" role="status">Counting…</div>
+          : !act.length ? <div className="tq-day-h">Nothing on you</div>
+          : act.map(g => g.key === "task"
+            ? <OpenTasks key={g.key} group={g} onOpen={onOpen} onSection={onSection} />
+            : <button type="button" className="tq-open-band" key={g.key} onClick={() => onSection?.(g.key)}>
+                <b>{g.word}</b><span>{g.urgent ? `${g.urgent} urgent · ` : ""}{gistOf(g)}</span><b>{g.n ?? g.rows.length}</b>
+              </button>)}
+      </div>}
     </div>
   );
 }

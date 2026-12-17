@@ -2,7 +2,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { briefItem, briefOf } from "../src/reportBrief.js";
+import { briefItem, briefOf, briefSnapshot } from "../src/reportBrief.js";
+
+test("a status mark alone can start a row, including reversed source and status marks", () => {
+  const b = briefOf("Done today: Sent the file.\nTomorrow: Confirm.\nWhat I accomplished today\n✅ ✉️ You — Export — sent it\nFocus for tomorrow\n🔍 ✉️ Erin — Budget — confirm the total");
+  assert.deepEqual(b.groups.map(g => g.items[0].status), [["done"], ["next"]]);
+  assert.equal(b.groups[1].items[0].who, "Erin");
+  assert.equal(b.groups[1].items[0].what, "Budget");
+  assert.equal(b.groups[1].items[0].gist, "confirm the total");
+});
+
+test("metrics use saved counts only, preserve zero, and label capped evidence", () => {
+  const snapshot = (data, morning = false) => briefSnapshot(JSON.stringify({ brief_snapshot: data }), morning);
+  assert.deepEqual(briefSnapshot("TASKUARY AGENT RUNS IN THE WINDOW (7):"), {});
+  assert.deepEqual(snapshot({kind:"evening", closed: 1}), {});
+  assert.deepEqual(snapshot({kind:"morning", inbound:"3", open:1}, true), {});
+  assert.deepEqual(snapshot({kind:"morning", inbound:500, open:1}, true).metrics, [["Inbound items","500+"], ["Open at run","1"]]);
+  assert.deepEqual(snapshot({kind:"evening", hours:8, closed:0, runs:80, open:40}), {
+    period: "Last 8 hours at report time", metrics: [["Tasks closed", "0"], ["Agent runs", "80+"], ["Open at run", "40+"]] });
+});
 
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
 const EOD = `Done today: settled the AP cutover date and approved the agency invoices; 1 meeting invite handled.

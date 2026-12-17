@@ -30,7 +30,8 @@ export function briefOf(text) {
   let group = null, pending = null;
   for (const raw of lines) {
     const l = raw.trim(); if (!l) continue;
-    const b = BULLET.exec(l);
+    // Older runs sometimes use the status icon itself as the list marker.
+    const b = BULLET.exec(l) || (/[✅🔍📅]/u.test(MARKS.exec(l)?.[0] || "") && [l, l]);
     if (b) { if (!group) { group = { title: pending ? plain(pending) : "", items: [] }; out.groups.push(group); pending = null; } group.items.push(briefItem(b[1])); continue; }
     if (pending) out[out.groups.length ? "closing" : "notes"].push(plain(pending));
     if (UNREAD.test(l)) { out.notes.push(l); pending = null; continue; }
@@ -40,4 +41,18 @@ export function briefOf(text) {
   }
   if (pending) out[out.groups.length ? "closing" : "notes"].push(plain(pending));
   return out.rollups.length && out.groups.length && out.notes.length + out.closing.length <= LOOSE ? out : null;
+}
+
+// Only the report executor's numeric metadata is a measurement. An old report,
+// truncated evidence or a heading quoted in an email must never manufacture a count.
+export function briefSnapshot(metadata, morning) {
+  let data;
+  try { data = JSON.parse(metadata)?.brief_snapshot; } catch { return {}; }
+  if (!data || data.kind !== (morning ? "morning" : "evening")) return {};
+  const counts = morning ? [["Inbound items", data.inbound, 500], ["Open at run", data.open]]
+    : [["Tasks closed", data.closed, 80], ["Agent runs", data.runs, 80], ["Open at run", data.open, 40]];
+  if (!counts.every(([, n, cap]) => Number.isSafeInteger(n) && n >= 0 && (!cap || n <= cap))) return {};
+  const period = !morning && Number.isInteger(data.hours) && data.hours > 0 && data.hours <= 48
+    ? `Last ${data.hours} ${data.hours === 1 ? "hour" : "hours"} at report time` : "";
+  return { period, metrics: counts.map(([label, n, cap]) => [label, n === cap ? n + "+" : String(n)]) };
 }

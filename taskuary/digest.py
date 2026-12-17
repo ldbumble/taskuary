@@ -378,7 +378,7 @@ def _window(store, days: int) -> datetime:
     return max(min([start, *got]), now - timedelta(days=welcome.AWAY_MAX_DAYS))
 
 
-def gather(store, days: int = DAYS) -> str:
+def gather(store, days: int = DAYS, snapshot=None) -> str:
     """The raw material, compact enough to hand the model whole: what the Timeline assistant reads
     (assistant.py), plus what only a morning brief needs. Block headers are what PROMPT names."""
     from . import assistant as A
@@ -481,6 +481,8 @@ def gather(store, days: int = DAYS) -> str:
     counts = {}
     for m in feed: counts[m.get('Category') or 'filed'] = counts.get(m.get('Category') or 'filed', 0) + 1
     live = [t for t in store.list_tasks() if t.get('Status') in ('open', 'in_progress', 'waiting')]
+    if snapshot is not None:
+        snapshot.update(kind='morning', inbound=len(feed), open=len(live))
     kinds = {}
     for t in live: kinds[t.get('Kind') or 'general'] = kinds.get(t.get('Kind') or 'general', 0) + 1
     _block(out, 'THE WINDOW IN NUMBERS (one line, for a glance):',

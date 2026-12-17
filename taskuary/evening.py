@@ -384,7 +384,7 @@ def _text(ev: dict, read=(), unread=()) -> str:
     return '\n'.join(out)
 
 
-def brief(store, hours: int = HOURS, unread: list = None) -> tuple:
+def brief(store, hours: int = HOURS, unread: list = None, snapshot=None) -> tuple:
     """(head, evidence) for one run. Skipped, loudly, when the only connections there are cannot be read and Taskuary
     holds no work; NothingToReport, quietly, when nothing is connected at all and Taskuary holds no work in the window
     or open - an empty home is not a fault (the owner, 2026-10-21). A connection that cannot be
@@ -400,6 +400,9 @@ def brief(store, hours: int = HOURS, unread: list = None) -> tuple:
         # nothing connected and nothing done is not a failure to tell anyone about (the owner, 2026-10-21): a quiet skip
         raise NothingToReport(f"Nothing to report on: nothing is connected and Taskuary has no work in the last {ev['hours']} hours or still open")
     if unread is not None: unread += [(x['label'], x['why']) for x in bad]
+    if snapshot is not None:
+        # Preserve the bounded evidence counts before the saved text is shortened.
+        snapshot.update(kind='evening', hours=hours, closed=len(ev['done']), runs=len(ev['runs']), open=len(ev['open']))
     read = list(dict.fromkeys(x['label'] for x in good))
     head = f"the last {ev['hours']} hours of {_and([*read, 'your Taskuary work'])}" + ''.join(f" · {x['label']}: FAILED" for x in bad)
     return head, _text(ev, read, [(x['label'], x['why']) for x in bad])

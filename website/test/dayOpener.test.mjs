@@ -14,7 +14,7 @@ const page = async () => {
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
       import { DayOpener } from "./src/assistantCards.jsx"; import { summarize } from "./src/walkSummary.js";
-      export const draw = (items) => renderToStaticMarkup(<DayOpener groups={summarize(items).groups} />);` },
+      export const draw = (items) => renderToStaticMarkup(<DayOpener top={<div data-tq-activity="">Today so far</div>} groups={summarize(items).groups} />);` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS],
       define: { "process.env.NODE_ENV": '"production"', "import.meta.env.BASE_URL": '"/"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
@@ -29,9 +29,17 @@ const task = (n, title, state) => ({ key: `processing:t${n}`, kind: "todo", lane
 test("the open tasks are named under the Tasks row - title and where it stands, three at most, then +N more", async () => {
   const m = await page();
   const one = m.draw([task(1, "Send Erin the August statement", "waiting for your input")]);
-  assert.match(one, /data-tq-day-named=""><button[^>]*class="tq-day-task"[^>]*><span class="t">Send Erin the August statement<\/span><span class="st"> - waiting for your input<\/span>/);
+  assert.ok(one.indexOf("Today so far") < one.indexOf("Open tasks"));
+  assert.match(one, /<table [^>]*data-tq-day-named/);
+  assert.deepEqual([...one.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map(x => x[1]), ["Task", "From", "Status"]);
+  assert.match(one, /<button[^>]*class="tq-day-task"[^>]*aria-label="[^"]*TQ-0001[^"]*"/);
+  assert.match(one, /<span class="t">Send Erin the August statement<\/span>/);
+  assert.match(one, /<td title="You">You<\/td>/);
+  assert.match(one, /<span class="st"[^>]*>waiting for your input<\/span>/);
   assert.doesNotMatch(one, /\+\d+ more/);
-  const five = m.draw([1, 2, 3, 4, 5].map((n) => task(n, `Task number ${n}`, "waiting for their input")));
+  const five = m.draw([1, 2, 3, 4, 5].map((n) => ({ ...task(n, `Task number ${n}`, "waiting for their input"), order_band: n === 1 ? 1 : 2 })));
+  assert.match(five, /aria-pressed="false"[^>]*>1 urgent/);
+  assert.equal((five.match(/data-urgent="true"/g) || []).length, 1);
   assert.deepEqual([...five.matchAll(/<span class="t">([^<]+)<\/span>/g)].map((x) => x[1]), ["Task number 1", "Task number 2", "Task number 3"]);
   assert.match(five, /class="tq-day-task more"[^>]*>\+2 more</);
 });

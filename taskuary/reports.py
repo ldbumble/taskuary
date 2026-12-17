@@ -775,7 +775,7 @@ def run_digest(cfg):
     try: sentjudge.judge(cfg['store'])
     except Exception as e: logger.warning(f'digest: the sent-words judge was skipped - {e}')
     head = 'yesterday and today so far, distilled' if days == 1 else f'the last {days} days, distilled'
-    return head, gather(cfg['store'], days)
+    return head, gather(cfg['store'], days, snapshot=cfg.get('_brief_snapshot'))
 
 
 def run_evening_inbox(cfg):
@@ -786,7 +786,7 @@ def run_evening_inbox(cfg):
     from .evening import brief
     hours = max(1, min(int(cfg.get('hours') or 8), 48))
     # over whatever is connected, not email alone - and a connection that cannot be read goes on `_unread` (render_report)
-    return brief(cfg['store'], hours, cfg.get('_unread'))
+    return brief(cfg['store'], hours, cfg.get('_unread'), snapshot=cfg.get('_brief_snapshot'))
 
 
 def run_taskuary(cfg):
@@ -1792,7 +1792,7 @@ def headline_from(summary: str, fallback: str) -> str:
 UNCHANGED = 'Nothing new since the last run: its sources returned the same rows, so the AI summary was not asked for again.'
 
 
-def render_report(store, cfg: dict, llm=None, notes: list = None, files: list = None, mark: str = None):
+def render_report(store, cfg: dict, llm=None, notes: list = None, files: list = None, mark: str = None, snapshot=None):
     """Run the executor(s), then (optionally) the AI pass: cfg['ai_prompt'] + a configured
     AI connector turn raw rows into the summary that lands on the timeline. The report may
     name its own brain and model (report_llm); `llm` is the default it falls back to.
@@ -1818,6 +1818,8 @@ def render_report(store, cfg: dict, llm=None, notes: list = None, files: list = 
         try:
             gate(store, cfg)
             mine = {**({'_unread': notes} if notes is not None else {}), **({'_files': files} if files is not None and t in FETCHES_FILES else {})}
+            if t in ('digest', 'evening_inbox'):
+                mine['_brief_snapshot'] = snapshot
             cfg = resolve_cfg(store, {**cfg, **mine} if mine else cfg)
             head, summary = run(cfg)
         except Skipped: raise
@@ -2282,9 +2284,11 @@ def _run_report_source(store, src: dict, cfg: dict, llm=None, trigger: str = 'sc
         return {'message_id': out.get('message_id'), 'subject': subject, 'files': 0, **out, **err}
     notes = []          # the sources this run had to go without, (label, why) - render_report fills it
     fetched = []        # files a source fetched as it read (an invoice PDF), to go on the report's message
+    snapshot = {}
     try:
         if failed_model: raise RuntimeError(failed_model)
-        head, summary = render_report(store, cfg, llm, notes=notes, files=fetched, mark=f"report_read_mark:{src['SourceId']}" if trigger == 'schedule' else None)
+        head, summary = render_report(store, cfg, llm, notes=notes, files=fetched, snapshot=snapshot,
+                                      mark=f"report_read_mark:{src['SourceId']}" if trigger == 'schedule' else None)
         subject, body = f'{title} — {head}', summary
     except NothingToReport as e:
         return {'message_id': None, 'subject': f'{title} — nothing to report on', 'files': 0, 'said': 0, 'failed': False, 'summary': str(e)}
@@ -2324,10 +2328,12 @@ def _run_report_source(store, src: dict, cfg: dict, llm=None, trigger: str = 'sc
     same = trigger == 'schedule' and d['triage'] and (text.startswith(UNCHANGED) or store.get_setting(tkey) == seen)
     if same: logger.info(f'report {title}: the same words as its last run - not triaged again')
     elif trigger == 'schedule' and d['triage'] and not is_digest: store.set_setting(tkey, seen, 'report')
+    meta = {'built_from': built_from(cfg)}
+    if snapshot: meta['brief_snapshot'] = snapshot
     out = {} if is_digest or same or not d['triage'] else ingest_message(store, msg={'external_id': f'report:{src["SourceId"]}:{stamp}', 'channel': 'report',
                                      'subject': subject, 'body': text, 'from_name': title,
                                      'conversation_id': f'report:{src["SourceId"]}', 'sent_at': stamp,
-                                     'source_link': cfg.get('link'), 'source_name': title, 'mail_meta': {'built_from': built_from(cfg)},
+                                     'source_link': cfg.get('link'), 'source_name': title, 'mail_meta': meta,
                                      'watch_for': work_brief(cfg) or None}, llm=llm,
                          # no brain to triage with is a plain row under Reports, never "triage failed" on every run
                          file_only=llm is None)
@@ -2337,7 +2343,7 @@ def _run_report_source(store, src: dict, cfg: dict, llm=None, trigger: str = 'sc
                                  'ConversationId': f'report:{src["SourceId"]}', 'Channel': 'report',
                                  'SourceName': title, 'Subject': subject, 'FromName': title, 'SentAt': stamp,
                                  'BodyText': text, 'SourceLink': cfg.get('link'), 'Status': 'feed',
-                                 'MailMetaJson': json.dumps({'built_from': built_from(cfg)})})
+                                 'MailMetaJson': json.dumps(meta)})
         # ...and why it was not triaged, on its route row like every other arrival's (ingest.day_count)
         store.add_route(mid, None, 'feed', None, 'the morning digest - never triaged' if is_digest else
                         'the same words as its last run - not triaged again' if same else "its triage line did not send it to triage", [], 'report')

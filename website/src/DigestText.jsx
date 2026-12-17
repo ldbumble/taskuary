@@ -6,6 +6,7 @@ import { label as btnLabel } from "./buttons.js";
 import { openAppLink } from "./appLinks.js";
 import { placeHref } from "./words.js";
 import ConnectAi from "./ConnectAi.jsx";
+import BriefDashboard from "./BriefDashboard.jsx";
 
 // A failed digest names its way on: the connection that would fix it, and the digest written again. `sourceId` is
 // the Morning digest report when the caller knows it; else it is looked up by name, the way the cards spot one.
@@ -91,7 +92,7 @@ const Sections = ({ sections }) => <Box sx={{ display: "grid", gap: 1.25 }}>
   </Box>)}
 </Box>;
 
-export default function DigestText({ text, sourceId = null }) {
+export default function DigestText({ text, sourceId = null, metrics }) {
   const digest = parseDigest(text);
   return <Box sx={{ textAlign: "left" }}>
     {digest.error && <Alert severity="error" variant="outlined" sx={{ mb: 1.25, alignItems: "flex-start",
@@ -105,10 +106,11 @@ export default function DigestText({ text, sourceId = null }) {
       </Box>
       <DigestWayOn sourceId={sourceId} noAi={/^No active AI connector/.test(digest.error)} />
     </Alert>}
-    {digest.meta && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-muted, #817b72)", mb: 1 }}>
+    {digest.error && digest.meta && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-muted, #817b72)", mb: 1 }}>
       {digest.meta}
     </Typography>}
-    {!digest.error && <Sections sections={digest.sections} />}
+    {!digest.error && <BriefDashboard morning groups={digest.sections} period={digest.meta} metrics={metrics}
+      renderItem={(item) => <Linked>{item}</Linked>} />}
     {digest.error && digest.sections.length > 0 && <Box component="details" sx={{ mt: 0.75,
       "& summary": { cursor: "pointer", color: "var(--tq-secondary, #65766a)", fontSize: 12, fontWeight: 600, py: 0.5 },
       "&[open] summary": { mb: 0.75 } }}>

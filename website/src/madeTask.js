@@ -76,7 +76,7 @@ const briefView = (b, name) => view(name, [...b.notes.map((t) => ({ type: "note"
 // picture, where the chart is drawn live from the rows (ONE THING, ONE PLACE: taskOutputs.carried), never drawn again under it
 export function reportView(text, name = "") {
   const rows = jsonRows(text), brief = !rows && briefOf(text), chart = !!rows && !!reportShape(rows).chart;
-  return { spec: rows ? rowsView(rows, name) : brief ? briefView(brief, name) : view("", [words(String(text || "").trim())]),
+  return { brief, spec: rows ? rowsView(rows, name) : brief ? briefView(brief, name) : view("", [words(String(text || "").trim())]),
     owns: (a) => chart && a?.content_type === "image/svg+xml" };
 }
 

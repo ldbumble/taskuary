@@ -176,7 +176,13 @@ def learn(store, job):
         if not before.endswith('<!-- end verified sequence -->\n') or before.count(SECTION) != 1: return
         body = before.partition(SECTION)[0].rstrip()
         old = before.partition(SECTION)[2]
-        if len(selected) < sum(line[:1].isdigit() for line in old.splitlines()): return
+        # A shared destination such as /export does not identify the workflow.
+        # Retain the entire prior route in order, allowing additional steps.
+        previous = [line for line in old.splitlines() if line[:1].isdigit()]
+        if not previous or previous[0] != '1. ' + _render(selected[0]): return
+        remaining = iter(selected[1:])
+        for line in previous[1:]:
+            if not any(line.endswith(f" → `{step['to']}`") for step in remaining): return
     steps = '\n'.join(f'{i}. {_render(e)}' for i, e in enumerate(selected, 1))
     text = body + '\n' + SECTION + steps + '\n<!-- end verified sequence -->\n'
     if text == before: return

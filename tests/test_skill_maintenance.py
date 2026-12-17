@@ -258,3 +258,20 @@ def test_shorter_or_disconnected_path_cannot_replace_complete_route(job):
         learn.record(s, other, {'from': menu, 'click': 'link', 'name': 'Reports', 'to': reports})
         assert not finish(s, other, Mock(return_value=PICK))
         assert skills.read(SLUG) == before
+
+
+def test_distinct_workflows_sharing_an_export_page_never_overwrite(job):
+    s, tid = job
+    host = 'members.example.org'
+    def export(tid, section):
+        home, menu, dest = (host + x for x in ('/home', '/' + section, '/export'))
+        learn.record(s, tid, {'open': home})
+        learn.record(s, tid, {'from': home, 'click': 'link', 'name': section, 'to': menu})
+        learn.record(s, tid, {'from': menu, 'click': 'button', 'name': 'Export', 'to': dest})
+        return finish(s, tid, Mock(return_value='{"steps":[0,1,2]}'))
+
+    assert export(tid, 'payroll')
+    original = skills.list_all()[0]['text']
+    assert 'payroll' in original
+    assert not export(task(s), 'claims')
+    assert skills.list_all()[0]['text'] == original

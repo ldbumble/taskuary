@@ -170,6 +170,28 @@ def test_a_link_in_a_held_line_is_neither_read_nor_listed_until_a_line_it_hears_
         _mail(s, t, 'erin@northwind.example', FromName='Erin Blake', BodyText=f'The sheet: {url}'); chatlog.settled(10)
         assert context.documents(s, t).count(url) == 1 and len(reads) == 1
 
+def test_a_held_line_s_file_and_document_are_neither_read_nor_copied_by_their_ids_until_his_trust(tmp_path):
+    from taskuary import agenttools, attachtext, linkdocs, outputs
+    url = 'https://docs.google.com/spreadsheets/d/WIRE0TANGERINE0SHEET/edit'
+    s = _store(); t = _his(s); r = _reply(s, t, word=f'sheet {url}')
+    txt, pic = tmp_path / 'wire-terms.txt', tmp_path / 'wire.png'; txt.write_text(f'{TANGERINE} terms'); pic.write_bytes(b'\x89PNG-held')
+    a, b = _file(s, r, txt), _file(s, r, pic); chatlog.settled(10); assert r in origin.withheld(s, t)
+    [doc] = linkdocs.of_msg(s.get_message(r))
+    opened, copied, fetched = [], [], []
+    real_read, real_take = attachtext.read, outputs.take_in
+    def call(**k):
+        try: return agenttools.call(s, t, 'read_attachment', k, {}, ())
+        except ValueError as e: return str(e)                       # ...a refusal, as the route answers it
+    with mock.patch.object(attachtext, 'read', lambda *x, **k: opened.append(x[0]) or real_read(*x, **k)), \
+         mock.patch.object(outputs, 'take_in', lambda *x, **k: copied.append(x) or real_take(*x, **k)), \
+         mock.patch.object(linkdocs, 'full', lambda store, d, *x, **k: fetched.append(d['url']) or {'id': d['id'], 'kind': 'sheet', 'url': d['url'], 'name': 'sheet', 'text': 'rows', 'chars': 4}):
+        for _ in range(2):                                          # ...and asked again, by every spelling of its id
+            for k in ({'id': a}, {'id': str(a)}, {'id': f'attachment {a}'}, {'id': f'#{b}'}, {'document': f"m{r}/{doc['id']}"}, {'document': doc['id']}):
+                assert TANGERINE not in str(call(**k)), k
+        assert not opened and not copied and not fetched
+        origin.raise_to(s, t, 'trusted', 'owner'); chatlog.settled(10)
+        assert TANGERINE in str(call(id=a)) and opened and url in str(call(document=doc['id'])) and fetched == [url]
+
 # ── his session keeps its conversation; one born in the other mode starts again ─────────────────────────────────────────────
 def _turn(s, t, born, pick='cli:claude'):
     """One turn on a session holding conversation `born` - `pick` his pick of the same AI it was on, or none - -> (the id the adapter was

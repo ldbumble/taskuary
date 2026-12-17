@@ -1694,10 +1694,13 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if a.get('document') not in (None, ''):
             if not (doc := _DOC.match(str(a['document']))):
                 raise ValueError(refusal(f"there is no linked document {echo(a['document'])}", see=('read_message', "lists a message's linked documents with their ids")))
-            from . import linkdocs
+            from . import linkdocs, origin
             on = store.get_message(int(doc[1])) if doc[1] else None
             if on: mailsearch.wall(store, tid, on, f"read a document on m{on['MessageId']}")
-            d = next((x for x in (linkdocs.of_message(store, on['MessageId']) if on else linkdocs.of_task(store, tid)) if x['id'] == doc[2]), None)
+            # ...never one a line held for his Trust carries, by its message or by the bare id (origin.heard: a line it hears may link it too)
+            if on and unvouched(store, tid, {'id': on['MessageId']}): raise ValueError(UNVOUCHED)
+            ds = linkdocs.of_message(store, on['MessageId']) if on else linkdocs.of_task(store, tid, origin.heard(store, tid))
+            d = next((x for x in ds if x['id'] == doc[2]), None)
             if not d: raise ValueError(refusal(f"there is no linked document {echo(a['document'])}", see=('read_message', "lists a message's linked documents with their ids")))
             at = int(a.get('start') or 0)
             got = linkdocs.full(store, d, at, DOC_ROWS)
@@ -1720,6 +1723,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if not on or on.get('Channel') == 'assistant':
             raise ValueError(refusal(f"there is no attachment {echo(a['id'])}", see=('read_message', "lists a message's attachments with their ids")))
         mailsearch.wall(store, tid, on, f"read attachment {x['AttachmentId']}")      # a file is read as the mail it came on is
+        if unvouched(store, tid, {'id': on['MessageId']}): raise ValueError(UNVOUCHED)      # ...never opened nor copied while that mail is held
         p = Path(x['Path']) if x.get('Path') else None
         if not p or not p.is_file(): raise ValueError(not_kept(x.get('Name')))
         got = attachtext.read(x.get('Name'), p.read_bytes())

@@ -691,6 +691,11 @@ def _srcs(store): return [s for s in store.list_sources(active_only=False) if s.
 
 def repo_card(store, repo: str, host: str = '') -> dict | None:
     "The code-host card whose own source row watches `repo` (and reaches `host`, when given) - never the default card's trust; None if none."
+    if repo and host in ('', 'github.com'):
+        from . import githubroute
+        route = githubroute.resolve(store, repo)
+        if route.reason: return None
+        if route.selected: return store.get_connector(route.selected)
     src = next((s for s in _srcs(store) if repo and str(s.get('Address') or '').lower() == str(repo).lower()), None)
     card = store.get_connector(src['ConnectorId']) if src else None
     return card if card and (not host or host in (card_host(card), 'ssh.' + card_host(card))) else None
@@ -1011,7 +1016,13 @@ def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = 
     a = ['git', *[str(t) for t in argv[1:]]]
     if (i := gate.verb_at(a)) >= len(a) or a[i] not in gate.NET: return {'own': True}
     push, (f, url, dest) = a[i] == 'push', _where(a, cwd)
-    if not push and not sign_in(store, tid, url): return {'own': True}
+    if push and host_repo(url)[0] == 'github.com':
+        from . import githubroute
+        try: githubroute.write_target(store, host_repo(url)[1])
+        except PermissionError as e: return {'rc': 1, 'err': str(e)}
+    try: auth = sign_in(store, tid, url)
+    except PermissionError as e: return {'rc': 1, 'err': str(e)}
+    if not push and not auth: return {'own': True}
     line = shlex.join(a)
     if not _plain(a): return {'rc': 1, 'err': answer(not_done=f'`{line[:200]}` was not run as the owner: a flag in it runs a program of its own', next='run it without that flag')}
     if not all(_reach(x) for x in (f, dest) if x):
@@ -1020,7 +1031,10 @@ def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = 
     if (out := gate.check(store, tid, sid, shlex.join(run), cwd, waits=waits, git=True)):
         got, said = presswait.wait(out['wait'], WAIT) if out.get('wait') else (None, '')
         if got != presswait.APPROVED: return {'rc': 1, 'err': said or gate.reason(out)}
-    env, why = his_git(shlex.join(run), cwd, sign_in(store, tid, url) | ({} if push else {'protocol.file.allow': 'never', 'fetch.recurseSubmodules': 'false'}))
+    try: current = sign_in(store, tid, url)
+    except PermissionError as e: return {'rc': 1, 'err': str(e)}
+    if current != auth: return {'rc': 1, 'err': 'The Git connection changed during approval. Review the command again.'}
+    env, why = his_git(shlex.join(run), cwd, current | ({} if push else {'protocol.file.allow': 'never', 'fetch.recurseSubmodules': 'false'}))
     if why: return {'rc': 1, 'err': answer(not_done=f'nothing was run: {why}', next=CLEAN.split('Next: ', 1)[-1])}
     if push and out: _approved_github(store, tid, url, env)
     try: r = spawn.run(run, cwd=cwd or None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
@@ -1048,6 +1062,13 @@ def sign_in(store, tid, url: str, card: dict = None) -> dict:
     import base64
     host, repo = host_repo(url)
     if not str(url).lower().startswith('https://') or not host: return {}
+    if host == 'github.com' and not card:
+        from . import githubroute
+        route = githubroute.resolve(store, repo)
+        if route.reason: raise PermissionError(route.reason)
+        if route.selected:
+            card = next((c for c in hosts(store, tid) if c['ConnectorId'] == route.selected), None)
+            if not card: raise PermissionError(f'The GitHub connection for {repo} is unavailable to this task.')
     own = (repo_card(store, repo, host) or {}).get('ConnectorId')
     got = [card] if card else sorted((c for c in hosts(store, tid) if card_host(c) == host), key=lambda c: c['ConnectorId'] != own)
     c = next((x for x in (store.get_connector(c['ConnectorId'], with_secret=True) for c in got) if x and x.get('Secret')), None)
@@ -1061,6 +1082,8 @@ def _approved_github(store, tid, url, env):
     import requests
     if not env or not re.fullmatch(r'https://github\.com/[\w-]+/[\w.-]+/?', url, re.ASCII): return
     host, repo = host_repo(url)
+    from . import githubroute
+    if githubroute.resolve(store, repo).explicit: return   # never replace a selected token with the local gh login
     card = repo_card(store, repo, host)
     if not card or card['ConnectorId'] not in {c['ConnectorId'] for c in hosts(store, tid)}: return
     try: login = json.loads(card.get('ConfigJson') or '{}').get('login')
@@ -1210,7 +1233,28 @@ def as_him(store, tid: int, cmd: str, cwd: str, argv=None) -> tuple:
     from .general import workdir
     try: env = host_env(store, tid, cmd, cwd)[0]
     except PermissionError as e: return None, str(e)
-    if env is not None or not sandbox.on(): return env, ''
+    if env is not None: return env, ''
+    # Quoted git -C paths and .git URLs also need repository-specific credentials.
+    from .gate import verb_at
+    calls = [list(map(str, c)) for c in sp.walk(shell_text(cmd)) if c and _name(str(c[0])) == 'git']
+    from . import githubroute
+    if calls and githubroute.multiple(store):
+        auth = {}
+        for a in calls:
+            if a[verb_at(a):][:1] != ['push']: continue
+            if not _plain(a): return None, 'Use a separate plain git push so Taskuary can identify the GitHub connection.'
+            _, url, _ = _where(a, cwd)
+            host, repo = host_repo(url)
+            if host != 'github.com': continue
+            try:
+                githubroute.write_target(store, repo)
+                selected = sign_in(store, tid, url)
+            except PermissionError as e: return None, str(e)
+            if not selected or auth and auth != selected:
+                return None, 'Use a separate HTTPS push for each GitHub connection.'
+            auth = selected
+        if auth: return his_git(cmd, cwd, auth, (workdir(store, tid), cwd))
+    if not sandbox.on(): return None, ''
     if cwd and _GITHUB_PUSH.fullmatch(cmd):
         a = shlex.split(cmd)
         # Codex records the shell and its script separately. Only the same script qualifies.
@@ -1220,14 +1264,18 @@ def as_him(store, tid: int, cmd: str, cwd: str, argv=None) -> tuple:
         if (not argv or argv == a or wrapped) and _plain(a):
             target, url, _ = _where(a, cwd)
             if os.path.isdir(target) and re.fullmatch(r'https://github\.com/[\w-]+/[\w.-]+/?', url, re.ASCII):
-                return his_git(cmd, cwd, sign_in(store, tid, url))
+                try: return his_git(cmd, cwd, sign_in(store, tid, url))
+                except PermissionError as e: return None, str(e)
     return his_git(cmd, cwd, _auth(store, tid), (workdir(store, tid), cwd))
 
 
 def _auth(store, tid) -> dict:
     "The sign-in of each code host he connected that task `tid` may use, each for its own host (sign_in) - {} where none is."
     out = {}
-    for c in hosts(store, tid): out |= sign_in(store, tid, f'https://{card_host(c)}/_/_', c)
+    cards = hosts(store, tid)
+    for c in cards:
+        if sum(card_host(x) == card_host(c) for x in cards) > 1: continue
+        out |= sign_in(store, tid, f'https://{card_host(c)}/_/_', c)
     return out
 
 
@@ -1410,7 +1458,16 @@ def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | N
     spec = cat.clis().get(tool) or {}
     got = [c for c in cat.connected(store, failing=True) if c['Type'] == spec.get('type') and may_use(store, tid, c['ConnectorId'])]
     to = _to(tool, list(argv), _words(list(argv))[1]) if argv else ''
-    own = repo_card(store, to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd)) if got and tool in HOST_READS else None
+    repo = (to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd)) if tool in HOST_READS else ''
+    if tool == 'gh' and store:
+        from . import githubroute
+        route = githubroute.resolve(store, repo)
+        if route.reason: raise PermissionError(route.reason)
+        if route.selected and not any(c['ConnectorId'] == route.selected for c in got):
+            raise PermissionError(f'The GitHub connection for {repo} is unavailable to this task.')
+        if argv and _host_key(tool, argv, _words(list(argv))[1]):
+            githubroute.write_target(store, '' if to == '?' else repo)
+    own = repo_card(store, repo, 'github.com' if tool == 'gh' else '') if got and repo else None
     c = next((c for c in got if own and c['ConnectorId'] == own['ConnectorId']), got[0] if got else None)
     return store.get_connector(c['ConnectorId'], with_secret=True) if c else None
 
@@ -1444,9 +1501,14 @@ def host_env(store, tid, cmd: str, cwd: str = '') -> tuple:
     "(env, the card's key) a line of a card's CLI runs in as him - his git's own let go as his_git does, the card's sign-in its only one - else (None, '')."
     from . import config, connectorcatalog as cat
     clis = cat.clis()
-    argv = next((a for c in sp.walk(shell_text(str(cmd or ''))) if c and (a := launched(c, lambda t: _name(t) in clis)) and _name(a[0]) in clis), None)
+    calls = [a for c in sp.walk(shell_text(str(cmd or ''))) if c and (a := launched(c, lambda t: _name(t) in clis)) and _name(a[0]) in clis]
+    argv = calls[0] if calls else None
     if not argv or (spec := clis[tool := _name(argv[0])]).get('sql') and _statements(spec, [str(t) for t in argv[1:]]) is None: return None, ''
     if not (c := host_card(store, tid, tool, cwd, argv)) or not ((key := (f := cat.fields(c)).get('password') or '') or spec.get('sql')): return None, ''
+    if tool == 'gh':
+        for other in calls[1:]:
+            if _name(other[0]) == tool and (host_card(store, tid, tool, cwd, other) or {}).get('ConnectorId') != c['ConnectorId']:
+                raise PermissionError('Run commands for different GitHub connections separately.')
     env, why = his_git(cmd, cwd)
     if why: raise PermissionError(why)
     (own := config.home() / 'cli' / tool).mkdir(parents=True, exist_ok=True)       # ...his own config's aliases and extensions never run here

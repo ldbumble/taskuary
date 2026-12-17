@@ -44,8 +44,10 @@ def cfg(store, repo: str = None) -> dict:
     conn = store.github_for(repo) or {}
     out = {**DEFAULTS, **clean(_json(conn.get('ConfigJson')).get('closeout'))}
     if repo:
-        src = next((s for s in store.list_sources(active_only=False)
-                    if s.get('Channel') == 'github' and str(s.get('Address') or '').lower() == repo.lower()), None)
+        rows = [s for s in store.list_sources(active_only=False)
+                if s.get('Channel') == 'github' and str(s.get('Address') or '').lower() == repo.lower()]
+        src = next((s for s in rows if s.get('ConnectorId') == conn.get('ConnectorId')), None)
+        if not src and len(rows) == 1 and not rows[0].get('ConnectorId'): src = rows[0]
         if src: out.update(clean(_json(src.get('ConfigJson')).get('closeout')))
     return out
 
@@ -131,9 +133,11 @@ def check(store) -> list:
     reports its user's admin role."""
     from . import github
     from .ci import _conn
-    rows = []
+    rows, seen = [], set()
     for s in store.list_sources(active_only=True):
         if s.get('Channel') != 'github': continue
+        if s['Address'].lower() in seen: continue
+        seen.add(s['Address'].lower())
         repo, c = s['Address'], cfg(store, s['Address'])
         # ...each repository with the token of the card that reaches it (store.github_for): two accounts are two tokens
         try: tok = _conn(store, repo)['Secret']; info = github.repo_info(tok, repo)

@@ -1,4 +1,4 @@
-import React, { useId, useRef } from "react";
+import React, { useId, useRef, useState } from "react";
 import { NOT_SET_UP, WAY_NAMES, WAYS, wayState } from "./connectorCatalog.js";
 import "./connectionTabs.css";
 
@@ -28,12 +28,42 @@ function TabRow({ label, items, selected, panel, choose }) {
 
 const displayName = (c) => c.Name?.trim() || c.Type;
 
-export default function ConnectionTabs({ conn, ways, connectors, sources, onSelect, children }) {
+function RepoChoice({ repo, route, options, onRoute }) {
+  const [draft, setDraft] = useState(route?.preferred || 0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const current = options.find(c => c.ConnectorId === route?.selected);
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try { await onRoute(repo, draft, route.preferred); }
+    catch (e) { setError(e.response?.data?.detail || "Could not save. Reload Connections and check the selection."); }
+    finally { setBusy(false); }
+  };
+  return <div className="ct-route">
+    <div><strong>{repo}</strong>
+      <div role="status">{current ? "Using " + displayName(current) : "Choose a connection before writing"}</div>
+    </div>
+    {route && onRoute && <>
+      <select aria-label={"Connection for " + repo} disabled={busy} value={draft} onChange={e => setDraft(Number(e.target.value))}>
+        <option value={0}>No preference</option>
+        {route.preferred !== 0 && !options.some(c => c.ConnectorId === route.preferred) &&
+          <option disabled value={route.preferred}>Unavailable</option>}
+        {options.map(c => <option key={c.ConnectorId} value={c.ConnectorId} disabled={!c.Active || !c.HasSecret}>
+          {displayName(c)} #{c.ConnectorId}
+        </option>)}
+      </select>
+      <button type="button" disabled={busy || draft === route.preferred} onClick={save}>{busy ? "Saving…" : "Save choice"}</button>
+    </>}
+    {error && <span role="alert">{error}</span>}
+  </div>;
+}
+
+export default function ConnectionTabs({ conn, ways, connectors, sources, onSelect, onRoute, children }) {
   const uid = useId(), previous = useRef(new Map());
   if (!conn) return children;
   const accounts = connectors.filter(c => c.Type === conn.Type);
   const multiple = accounts.length > 1;
-  if (!ways && !multiple) return children;
   const method = ways?.MCP === conn ? "MCP" : "API";
   const target = (way) => {
     const fallback = ways[way];
@@ -44,20 +74,21 @@ export default function ConnectionTabs({ conn, ways, connectors, sources, onSele
     const state = wayState(way, target(way));
     return { id: way, name: way, state, connected: state !== NOT_SET_UP };
   });
-  const repos = new Map(), owners = new Map();
+  const repos = new Map(), owners = new Map(), routes = new Map();
   if (conn.Type === "github") {
-    const active = new Set(accounts.filter(c => c.Active).map(c => c.ConnectorId));
     for (const s of sources) {
-      if (!s.Active || s.Channel !== "github" || !s.Address) continue;
+      if (s.Channel !== "github" || !s.Address || !s.ConnectorId) continue;
       const id = s.ConnectorId, key = s.Address.toLowerCase();
       if (!repos.has(id)) repos.set(id, []);
       repos.get(id).push(s.Address);
-      if (!active.has(id)) continue;
+      if (s.GitHubRoute) routes.set(key, s.GitHubRoute);
       if (!owners.has(key)) owners.set(key, new Set());
       owners.get(key).add(id);
     }
   }
-  const shared = conn.Active ? (repos.get(conn.ConnectorId) || []).filter(repo => owners.get(repo.toLowerCase())?.size > 1) : [];
+  const shared = (repos.get(conn.ConnectorId) || []).filter(repo => owners.get(repo.toLowerCase())?.size > 1 ||
+    routes.get(repo.toLowerCase())?.preferred);
+  if (!ways && !multiple && !shared.length) return children;
   const items = accounts.map(c => {
     const id = c.ConnectorId, name = displayName(c);
     const duplicate = accounts.some(x => x !== c && displayName(x) === name);
@@ -79,11 +110,15 @@ export default function ConnectionTabs({ conn, ways, connectors, sources, onSele
         <div className="ct-label">{ways ? method + " connections" : "Connections"} <span>{items.length}</span></div>
         <TabRow label={ways ? method + " connections" : "Connections"} items={items} selected={conn.ConnectorId}
           panel={accountPanel} choose={onSelect} />
-        {shared.length > 0 && <div className="ct-overlap" role="status">
-          <strong>{shared.length === 1 ? shared[0] + " is" : shared.length + " repositories are"} active on multiple connections.</strong>{" "}
-          Choosing a tab changes which settings you edit. It doesn't select the token for GitHub actions.
-          {shared.length > 1 && <details><summary>Show repositories</summary>{shared.join(" · ")}</details>}
-        </div>}
+      </div>}
+      {shared.length > 0 && <div className="ct-switch ct-overlap">
+        <strong>Connection for GitHub actions</strong>
+        <div>Choose the account for pushes, pull requests and comments. Seeing a public repo here does not prove write access.</div>
+        {shared.map(repo => {
+          const key = repo.toLowerCase(), route = routes.get(key);
+          return <RepoChoice key={key + ":" + route?.preferred} repo={repo} route={route} onRoute={onRoute}
+            options={accounts.filter(c => owners.get(key).has(c.ConnectorId))} />;
+        })}
       </div>}
       <div {...(multiple && { role: "tabpanel", id: accountPanel, "aria-labelledby": accountPanel + "-" + conn.ConnectorId })}>
         {children}

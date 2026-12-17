@@ -26,7 +26,10 @@ TOKEN_URL = re.compile(r'https://[^@/]*@')     # never let a PAT reach a log lin
 
 
 def _conn(store, repo=None):
-    c = store.github_for(repo, with_secret=True)       # the card that reaches this repo (store.github_for)
+    from . import githubroute
+    try: cid = githubroute.write_target(store, repo) if repo else None
+    except PermissionError as e: raise RuntimeError(str(e)) from e
+    c = store.get_connector(cid, with_secret=True) if cid else store.github_for(repo, with_secret=True)
     if not (c and c.get('Secret')):
         from . import words
         raise RuntimeError(f"no GitHub PAT saved ({words.card('GitHub')})")

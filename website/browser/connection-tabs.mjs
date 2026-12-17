@@ -9,7 +9,7 @@ const bundle = await build({
     import { createRoot } from "react-dom/client";
     import ConnectionTabs from "./src/ConnectionTabs.jsx";
     const connectors = ["GitHub", "Taskuary-Github", "GitHub tools", "Office", "Office"].map((Name,i) => ({
-      ConnectorId:i+1, Type:["github","github","tools","mail","mail"][i], Name, Active:i!==2,
+      ConnectorId:i+1, Type:["github","github","tools","mail","mail"][i], Name, Active:i!==2, HasSecret:true,
       State:i===2 ? null : {state:"connected",line:"Connected"}
     }));
     const sources = ["example/FanApp","example/TopE","personal/taskuary","Personal/Taskuary"].map((Address,i) => ({
@@ -17,10 +17,17 @@ const bundle = await build({
     }));
     function Example() {
       const [id, select] = React.useState(2);
+      const [preferred, setPreferred] = React.useState(0);
       window.select = select;
       const conn = connectors[id-1];
       const ways = id>3 ? null : { API: id===3 ? connectors[0] : conn, MCP:connectors[2] };
-      return <ConnectionTabs conn={conn} connectors={connectors} ways={ways} sources={sources} onSelect={select}>
+      return <ConnectionTabs conn={conn} connectors={connectors} ways={ways} onSelect={select}
+        sources={sources.map(s => ({...s, GitHubRoute:{ preferred:s.Address.toLowerCase()==="personal/taskuary" ? preferred : 0,
+          selected:preferred }}))}
+        onRoute={(repo,cid,old) => {
+          if (repo !== "personal/taskuary" || old !== preferred) throw Error();
+          setPreferred(cid);
+        }}>
         <h2>{conn.Name}</h2><output>{id}</output>
       </ConnectionTabs>;
     }
@@ -44,7 +51,10 @@ try {
   };
   await check(2);
   assert.equal(await page.$eval('[aria-selected=true] .ct-detail', el => el.textContent), "personal/taskuary");
-  assert.match(await page.$eval(".ct-overlap", el => el.textContent), /personal\/taskuary is active on multiple connections/);
+  assert.match(await page.$eval(".ct-overlap", el => el.textContent), /Choose a connection before writing/);
+  await page.select(".ct-route select", "2");
+  await page.click(".ct-route button");
+  await page.waitForFunction(() => document.querySelector(".ct-route").textContent.includes("Using Taskuary-Github"));
   for (const width of [1060, 360]) {
     await page.setViewport({width,height:430});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -58,6 +68,7 @@ try {
   await check(2);
   await page.click('[data-tq-tab="GitHub"]');
   await check(1);
+  assert.equal(await page.$eval(".ct-route select", el => el.value), "2");
   await page.keyboard.press("End");
   await check(2);
   await page.evaluate(() => window.select(4));

@@ -6050,6 +6050,21 @@ def closeout_act(rid: int, act: str):
     if rv.get('TaskId'): store.add_comment(rv['TaskId'], ACTOR, 'human', f"{said} - {p['repo']}#{p['number']}. Press {buttons.label('approve', 'action')} again once the checks pass.")
     return {'ok': True, 'said': said}
 
+class GithubRouteBody(BaseModel):
+    repo: str
+    connector_id: int
+    previous: int
+
+
+@app.post('/api/github/route')
+def github_route(body: GithubRouteBody, request: Request):
+    _owner_only(request, 'Only the owner can choose a GitHub connection.')
+    from . import githubroute
+    try: githubroute.choose(store, body.repo, body.connector_id, body.previous)
+    except ValueError as exc: raise HTTPException(409, str(exc))
+    return {'ok': True}
+
+
 @app.get('/api/github/closeout-check')
 def closeout_check():
     """For the GitHub card: per followed repository, each close-out act the settings turn on and whether the token may."""
@@ -8528,7 +8543,9 @@ def sources():
     # default_repo rides along so the Board's repo picker preselects it; a report carries its route in
     # the server's own words, so the page never re-derives the rules (reports.route_words)
     from .reports import route_words, schedule_words
+    from . import githubroute
     rows = store.list_sources(active_only=False)
+    githubroute.annotate(store, rows)
     for r in rows:
         if r.get('Channel') != 'report': continue
         # ...and its clock in the server's one phrase (reports.schedule_words): the page draws it, never says it again

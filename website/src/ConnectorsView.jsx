@@ -2454,6 +2454,10 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const ways = waysOf(conn, byType);
   const detail = page && <AgentsDoor.Provider value={() => setOpen({ kind: "agents" })}><Box ref={setScope} data-tq-connector-scope="">
     <ConnectionTabs conn={conn} ways={ways} connectors={connectors} sources={sources}
+      onRoute={async (repo, connector_id, previous) => {
+        await api.post("/api/github/route", { repo, connector_id, previous });
+        await load();
+      }}
       onSelect={(id) => setOpen({ kind: "connector", id })}>{page}</ConnectionTabs>
   </Box></AgentsDoor.Provider>;
   if (!browse) {

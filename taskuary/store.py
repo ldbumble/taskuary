@@ -7721,10 +7721,11 @@ class SQLiteStore:
     def github_for(self, repo=None, with_secret=False):
         """The GitHub card that reaches `repo` - the one its source row belongs to - else the default card. Two
         accounts (a personal one and an org's) are two cards, and the first card's token cannot see the second's repos."""
-        src = next((s for s in self.list_sources(active_only=False) if s.get('Channel') == 'github' and s.get('ConnectorId')
-                    and str(s.get('Address') or '').lower() == str(repo or '').lower()), None) if repo else None
-        c = self.get_connector(src['ConnectorId'], with_secret) if src else None
-        return c if c and c.get('Type') == 'github' else self.get_connector_by_type('github', with_secret)
+        from . import githubroute
+        route = githubroute.resolve(self, repo)
+        if route.reason: return None
+        if route.selected: return self.get_connector(route.selected, with_secret)
+        return self.get_connector_by_type('github', with_secret)
 
     def owner(self) -> dict:
         """Who this hub belongs to, from one setting. Falls back to whatever SOUL.md says so an

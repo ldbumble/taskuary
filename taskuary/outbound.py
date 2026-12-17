@@ -1336,10 +1336,8 @@ def reply_to_message(store, msg: dict, body: str, to: list = None, cc: list = No
         repo, _, num = ref[3:].rpartition('#')
         if not (ref.startswith('gh:') and repo and num.isdigit()):
             raise RuntimeError('this github item carries no issue/PR reference to comment on')
-        connector_id = _source_connector_id(store, 'github', repo)
-        c = store.get_connector(connector_id, with_secret=True) if connector_id else \
-            store.get_connector_by_type('github', with_secret=True)
-        if not (c and c.get('Secret')): raise RuntimeError('no GitHub PAT saved')
+        from .ci import _conn
+        c = _conn(store, repo)
         from .github import comment_issue
         url = comment_issue(c['Secret'], repo, int(num), body)
         return {'channel': 'github', 'to': [f'{repo}#{num}'], 'url': url}

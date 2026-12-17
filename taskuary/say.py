@@ -18,7 +18,12 @@ def reason(said) -> str:
     "The one line where WSL, git, gh or PowerShell says why - '' when it printed nothing."
     lines = [l.strip() for l in str(said or '').splitlines() if l.strip()]
     told = [l for l in lines if not _LISTED.match(l) and not _FRAME.match(l)] or lines
-    return next((l for l in told if _SAYS_WHY.match(l)), told[0] if told else '')[:240]
+    why = next((l for l in told if _SAYS_WHY.match(l)), told[0] if told else '')
+    # Keep the failure prefix for pipelines, but use the rejected ref instead of the remote URL.
+    if rejected := next((l for l in lines if re.match(r'^!\s+\[(?:remote )?rejected\]', l)), ''):
+        why = 'error: failed to push some refs — ' + rejected
+        if len(why) > 240: return why[:115] + ' ... ' + why[-120:]
+    return why[:240]
 
 
 # WHY A STEP WAITS FOR HIS PRESS, in his words - by the gate's own reason code, never the judge's account of itself

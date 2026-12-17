@@ -458,7 +458,7 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
     for f in (env.get('attachments') or []) if rv.get('DeliveryState') not in ('sending', 'unknown') else []:
         if not f.get('attachment'): continue
         from .agenttools import mail_file
-        try: mail_file(store, rv.get('TaskId'), f['attachment'], kept=False)
+        try: mail_file(store, rv.get('TaskId'), f['attachment'], kept=False, owner=True)
         except ValueError as e:
             return {'ok': False, 'status': 'pending', 'sent': None, 'send_error': f"Nothing was sent: {f.get('name')} - {e}. Take it off and Send again."}
     snapshot ={'envelope': env, 'message': msg, 'body': final, 'status': VERB2STATUS[verb], 'drafted': _drafted(rv),

@@ -2417,10 +2417,12 @@ def not_kept(name) -> str:
     return f"{name or 'that file'} was not kept by Taskuary, so it cannot be read or attached from here - it is on the original message in the owner's mailbox"
 
 
-def mail_file(store, tid: int, aid, kept: bool = True) -> tuple:
+class Held(ValueError): "A file that came on a line held for his Trust (unvouched), asked for by an agent."
+def mail_file(store, tid: int, aid, kept: bool = True, owner: bool = False) -> tuple:
     """(name, path) of attachment `aid` - a file that came on a message ON task `tid`, kept under Taskuary's own attachments folder (a Path
     column pointing anywhere else would make this a local file read). A ValueError says why not. `kept=False`: only whether it is this
-    task's - the Send carries the copy it took."""
+    task's - the Send carries the copy it took. Every agent's road to a mail's file is this one, and is refused one on a line held for his
+    Trust (Held); `owner`: his own press or pick, which reads what he can see."""
     from pathlib import Path
     from . import config
     try: x = store.get_attachment(int(aid)) or {}
@@ -2428,6 +2430,7 @@ def mail_file(store, tid: int, aid, kept: bool = True) -> tuple:
     m = store.get_message(x.get('MessageId')) if x.get('MessageId') else None
     if not m or str(m.get('TaskId') or '') != str(tid) or m.get('Channel') == 'assistant':
         raise ValueError(refusal(f'attachment {echo(aid)} is not an attachment on this task', see=('read_message', 'lists the ones it has, with their ids')))
+    if not owner and unvouched(store, tid, {'id': m['MessageId']}): raise Held(UNVOUCHED)
     if not kept: return x.get('Name') or 'attachment', None
     try:
         p = Path(str(x.get('Path') or '')).resolve()

@@ -260,6 +260,31 @@ def test_a_quiet_notice_offers_no_trust_of_his_opener_and_a_real_hold_names_who_
         o = server._task_detail(t)['origin']
     assert o.get('held') and o['trust']['person'] == 'Trust Kai' and 'northwind' not in str(o['trust']['org'])
 
+def test_a_held_line_s_file_rides_on_no_reply_or_draft_of_his_agent_until_his_trust(monkeypatch):
+    from taskuary import agenttools, config, floor, readgate, verdicts
+    s = _store(); t = _his(s); r = _reply(s, t)
+    f = config.home() / 'attachments' / f'f6-{r}' / 'wire-terms.pdf'; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(f'%PDF {TANGERINE}'.encode())
+    aid = _file(s, r, f); chatlog.settled(10); assert r in origin.withheld(s, t)
+    read, saved, real_read, real_attach = [], [], pathlib.Path.read_bytes, verdicts.attach
+    monkeypatch.setattr(pathlib.Path, 'read_bytes', lambda p: (read.append(p) if p.name == f.name else None) or real_read(p))
+    monkeypatch.setattr(verdicts, 'attach', lambda *a, **k: saved.append(a) or real_attach(*a, **k))
+    p1 = {'X-Taskuary-Token': guard.task_proof(server.cfg['server'], t)}
+    files = [{'name': 'terms.pdf', 'attachment': aid}]
+    def reply(): return c.post('/api/agent/reply', json={'task_id': t, 'text': 'Kai - the signed terms.', 'to': 'kai@vendor.example', 'files': files}, headers=p1)
+    def draft(): return c.post('/api/agent/draft', json={'task_id': t, 'text': 'Paula - the terms.', 'to': 'paula@northwind.example', 'subject': 'Terms',
+                                                         'files': files}, headers=p1)
+    def attached():
+        try: return str(agenttools.attached(s, t, [f'attachment {aid}']))
+        except ValueError as e: return str(e)
+    with mock.patch.object(server, 'store', s):
+        for _ in range(2):                                          # ...and asked again
+            assert reply().status_code >= 400 and draft().status_code >= 400 and f.name not in attached()
+        assert not read and not saved and not s.pending_review(t)
+        mine = lambda: str(f).lower().replace('\\', '/') in {x.lower().replace('\\', '/') for x in readgate.own(s, t, 'C:/repo') + floor._own(t, s)}
+        assert not mine(), "nor is it among the files its shell and its card's attach may read"
+        origin.raise_to(s, t, 'trusted', 'owner'); chatlog.settled(10)
+        got = reply(); assert got.status_code == 200 and len(saved) == 1 and f.name in attached() and mine(), got.text
+
 # ── the CLI: a session's acts go to the server with its own token ────────────────────────────────────────────────────────
 def _session(monkeypatch, t, stranger=False, cwd='C:/repo'):
     for k in ('TASKUARY_TASK', 'TASKUARY_SID', 'TASKUARY_AGENT', 'TASKUARY_CWD', 'TASKUARY_URL', 'TASKUARY_API'): monkeypatch.delenv(k, raising=False)

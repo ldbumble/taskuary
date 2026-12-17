@@ -7122,8 +7122,8 @@ def agent_sign_form(body: AgentSignBody, request: Request):
     if not store.get_task(tid): raise HTTPException(404, 'no such task')
     if body.attachment is not None:
         try: name, p = agenttools.mail_file(store, tid, body.attachment)
+        except agenttools.Held as e: raise HTTPException(403, str(e))
         except ValueError as e: raise HTTPException(404, str(e))
-        if agenttools.unvouched(store, tid, {'id': store.get_attachment(int(body.attachment))['MessageId']}): raise HTTPException(403, agenttools.UNVOUCHED)
         pdf = p.read_bytes()
     elif body.file:
         p = outputs.take(store, tid, body.file)

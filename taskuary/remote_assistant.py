@@ -1689,7 +1689,7 @@ def _sendable(store, tid: int, rel: str):
     the lock an agent's attach goes through), else one inside the task's outputs folder (outputs.resolve) - else None."""
     from . import agenttools, outputs
     if rel.startswith('attachment:'):
-        try: return agenttools.mail_file(store, tid, rel.split(':', 1)[1])[1]
+        try: return agenttools.mail_file(store, tid, rel.split(':', 1)[1], owner=True)[1]
         except ValueError: return None
     return outputs.resolve(tid, rel)
 

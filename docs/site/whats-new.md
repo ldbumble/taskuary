@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.23 - 2026-12-17
+
+- The full suite follows the card redesign and the skill card
+- HIPAA AI connects on a model its access code may use, and says plainly when the gateway allows none
+
 ## 0.5.0.22 - 2026-12-17
 
 - A late reply to an earlier Stop never writes over the latest Stop's answer on a bulk card

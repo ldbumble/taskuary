@@ -609,6 +609,15 @@ export const folderSaid = (p) => {
   return !name || /[\\/]scratch([\\/]|$)/i.test(`/${at.replace(/["']/g, "")}`) ? "the agent's own folder" : name;
 };
 const runOn = (steps) => steps.some((s) => s.result?.run && !s.result?.url);
+
+// An old receipt identifies the operation but cannot tell us which saved token ran.
+export function githubAccessHelp(command, error) {
+  if (!/resource not accessible by personal access token/i.test(error)) return null;
+  const repo = command.match(/(?:^|\s)(?:--repo(?:=|\s+)|-R\s+)["']?([\w.-]+\/[\w.-]+)(?=["'\s]|$)/)?.[1];
+  const create = /\(createPullRequest\)/i.test(error) || /^gh\s+pr\s+create\b/i.test(command);
+  if (!create) return null;
+  return { repo, permission: "Pull requests", access: "Read and write" };
+}
 const runOf = (r) => { try { return String(JSON.parse(r.FinalText || "{}")?.result?.run || ""); } catch { return ""; } };
 export const heldCard = (reviews) => {
   const rs = [...(reviews || [])].sort((a, b) => a.ReviewId - b.ReviewId), ps = rs.map((r) => proposalFrom(r) || {});
@@ -635,6 +644,7 @@ export const heldCard = (reviews) => {
     // ...a step's act running now, wherever it was pressed (card.state_of `pressed`)
     going: rs.some((r) => viewOf(r).state === "pressed"),
     execution: outstanding?.state, stamp: outstanding?.result.said,
+    accessHelp: bad && githubAccessHelp(bad.command, bad.error),
     // ...a read outside the task's folders runs nothing: its yes lets the task read there (readgate.ALLOWED, the owner 2026-11-16)
     // ...one his press started that runs on says nothing of its own here: the run's own card under it says running, or how it ended (HeldSteps CommandRun)
     said: pressed === "approved" ? (ps.every((p) => !p.command && p.reads?.length) ? READ_ALLOWED : runOn(steps) ? "" : n > 1 ? `${ran.length} of ${n} ran` : "it ran")

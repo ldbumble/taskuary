@@ -1245,14 +1245,14 @@ _GITHUB_PUSH = re.compile(
     r"(?:origin|https://github\.com/[\w-]+/[\w.-]+/?) [\w./-]+(?::[\w./-]+)?", re.ASCII)
 
 
-def as_him(store, tid: int, cmd: str, cwd: str, argv=None) -> tuple:
+def as_him(store, tid: int, cmd: str, cwd: str, argv=None, *, connection=None) -> tuple:
     """(env, '') a line his press runs here, as him, runs in - else (None, why it does not): the ONE check, read as its card is raised (check: a
     line it refuses is never shown, locked rule 1) and again at his press (perform). A line of a connected card's CLI with that card's sign-in,
     as its unpressed reads run (host_env); any other, for a walled agent, with every code host's sign-in he connected and nothing of the agent's
     run on the way - no repo under its folder, or one it names, that runs a program of its own (his_git)."""
     from . import sandbox
     from .general import workdir
-    try: env = host_env(store, tid, cmd, cwd)[0]
+    try: env = host_env(store, tid, cmd, cwd, connection=connection)[0]
     except PermissionError as e: return None, str(e)
     if env is not None: return env, ''
     # Quoted git -C paths and .git URLs also need repository-specific credentials.
@@ -1341,7 +1341,9 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     # walled too: its network git is the launcher's, each call judged where it runs (git_run), and his yes remembered here is what lets its push
     # go. Read first by the one check its raise read (as_him): what the agent planted since is refused at his press, nothing run
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "   # ...a walled call hears this as its answer
-    env, why = as_him(store, tid, cmd, cwd, argv=p.get("argv")) if cmd else (None, '')
+    connection = {}
+    env, why = as_him(store, tid, cmd, cwd, argv=p.get("argv"), connection=connection) if cmd else (None, '')
+    p = {**p, 'github_connection': connection}
     if why:
         why = f'{why} - {CLEAN}'
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': why})
@@ -1376,7 +1378,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     # settles the card and is what its agent hears (ran_out) - the call that waits at the card till then (agenttools.wait_for: serve.runs_on;
     # the owner, 2026-12-10: its agent, answered at his press with the log's name, tailed it and drew its steps under the card still running), or one wake
     if kept and kept.get('running'):
-        serve.watch(store, kept['run'], {'p': {k: p.get(k) for k in ('what', 'about', 'command', 'cwd', 'wait', 'review')}})
+        serve.watch(store, kept['run'], {'p': {k: p.get(k) for k in ('what', 'about', 'command', 'cwd', 'wait', 'review', 'github_connection')}})
         store.audit('task', tid, 'shell_act_started', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': kept['run'], 'log': kept['log']})
         return {'performed': p.get('what') or cmd[:200], 'run': kept['run']}
     return _ended(store, tid, p, rc, said, kept, False)
@@ -1451,10 +1453,14 @@ def _ended(store, tid, p: dict, rc, said, kept, walled: bool, on: tuple = None) 
     # "Approved · it ran" with the refused push's address under it): a tool's own failure line - git's `error:` / `fatal:`, its "! [rejected]" -
     # in what it printed is a failure, read off that grammar
     if rc != 0 or _FAILED_LINE.search(str(said or '')):
+        connection = p.get('github_connection') or {}
+        problem = failed(said, rc, p.get('what'))
+        if connection and re.search(r'resource not accessible by personal access token', problem, re.I):
+            problem = f"GitHub connection {connection['name']} (#{connection['id']}). {problem}"
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': str(said or '')[-1500:],
-                                                                         'came': came, 'review': p.get('review')})
-        if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {failed(said, rc, p.get('what'))} ({came})")
-        raise RuntimeError(failed(said, rc, p.get('what')))
+                                                                         'came': came, 'review': p.get('review'), **({'github_connection': connection} if connection else {})})
+        if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {problem} ({came})")
+        raise RuntimeError(problem)
     # ...AND ITS ANSWER IS WHAT THE RUN CAME TO, NEVER ITS CARD'S TITLE (the dev walk, 2026-12-10: a clone's card answered {performed: 'Run this
     # command as you', said: ''}, a script that published nothing "done"): its exit code, its folder and the end of what it printed (came_of)
     said = came
@@ -1521,7 +1527,7 @@ def _fill(t: str, f: dict) -> str:
     return '\n'.join(out)
 
 
-def host_env(store, tid, cmd: str, cwd: str = '') -> tuple:
+def host_env(store, tid, cmd: str, cwd: str = '', *, connection=None) -> tuple:
     "(env, the card's key) a line of a card's CLI runs in as him - his git's own let go as his_git does, the card's sign-in its only one - else (None, '')."
     from . import config, connectorcatalog as cat
     clis = cat.clis()
@@ -1537,6 +1543,9 @@ def host_env(store, tid, cmd: str, cwd: str = '') -> tuple:
     if why: raise PermissionError(why)
     (own := config.home() / 'cli' / tool).mkdir(parents=True, exist_ok=True)       # ...his own config's aliases and extensions never run here
     for n, t in (spec.get('files') or {}).items(): (own / n).write_text(_fill(t, f), encoding='utf-8')       # ...where it connects - its key never
+    if tool == 'gh' and connection is not None and key:
+        # Capture the actual selection while injecting the credential. Never store the token.
+        connection.update(id=c['ConnectorId'], name=' '.join(str(c.get('Name') or 'GitHub').split())[:60])
     return {**env, **({spec['token']: key} if key else {}), **({spec['config']: str(own)} if spec.get('config') else {}), 'GH_PROMPT_DISABLED': '1',
             'NO_COLOR': '1', **({spec['host']: card_host(c)} if spec.get('host') else {}),
             **{k: v for k, t in (spec.get('env') or {}).items() if (v := _fill(t, f))}}, key

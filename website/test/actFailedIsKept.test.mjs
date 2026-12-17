@@ -13,6 +13,15 @@ const WHY = "GitHub refused it: the token may not comment on northwind/ledger";
 const step = (id, command, about, status = "pending", extra = {}) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: status,
   DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn: 4, command, about, why: "it leaves this computer", cwd: "C:\\work\\ledger" }), ...extra });
 
+test("a denied PR explains the token permission, including on saved cards", () => {
+  const error = "GraphQL: Resource not accessible by personal access token (createPullRequest)";
+  const failed = (error) => heldCard([step(21, "gh pr create --repo team/project", "Open PR", "superseded",
+    { view: { state: "failed", mark: "failed", error } })]);
+  assert.deepEqual(failed(error).accessHelp, { repo: "team/project", permission: "Pull requests", access: "Read and write" });
+  assert.match(failed("GitHub connection Personal (#2). " + error).error, /Personal/);
+  assert.equal(failed("A pull request already exists").accessHelp, null);
+});
+
 test("approval, running and an interrupted press never get a Ran stamp or a second approval", () => {
   for (const [execution, label] of [["released", "Approved"], ["running", "Running"], ["unknown", "Not confirmed"]]) {
     const r = step(42, "git push origin main", "Push", execution === "unknown" ? "pending" : "approved",

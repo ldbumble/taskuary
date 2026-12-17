@@ -243,7 +243,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const changedWords = Object.fromEntries((proposal?.texts || []).filter((t) => words2[t.key] != null && words2[t.key] !== t.now).map((t) => [t.key, words2[t.key]]));
   // ...WHAT GOES IS THE BOX, WHOLE (rule 11; the owner, 2026-12-11: "email signs like posts"): his saved signature is a fact its agent is given, so
   // nothing is put on or taken off here - a box holding only his signature holds words, and they go as shown
-  const value = delivery.frozen ? delivery.body : boxText({ text, draft: reviewText(r) });
+  // A pressed action freezes editing, but its DraftText is a JSON proposal.
+  // Keep the same displayed field until its receipt arrives.
+  const value = delivery.frozen && !proposal ? delivery.body : boxText({ text, draft: reviewText(r) });
   const ccNow = delivery.frozen ? deliveryCc(filedDelivery) : cc ?? deliveryCc(r);
   const bccNow = delivery.frozen ? deliveryBcc(filedDelivery) : bcc ?? deliveryBcc(r);
   // the subject the card shows: the owner's, else the envelope's (an agent's email), else "Re:" the mail it answers
@@ -593,14 +595,14 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ...(post ? [...(post.title ? [{ key: "post-title", type: "heading", value: post.title }] : []), ...post.lines.map((l, i) => ({ key: `post-line-${i}`, type: "read", value: l })),
       ...(post.body ? [{ key: "post-body", type: "text", value: post.body }] : []),
       ...(pic ? [{ key: "post-picture", type: "picture", value: post.picture, file: pic }] : [])] : []),
-    ...(proposal?.folded && !shut ? [{ key: "fold", type: "fold", label: `${cmdOpen ? "Hide" : "Show"} the ${proposal.foldWord || "command"}`, open: cmdOpen, onToggle: () => setCmdOpen((o) => !o) }] : []),
+    ...(proposal?.folded ? [{ key: "fold", type: "fold", label: `${cmdOpen ? "Hide" : "Show"} the ${proposal.foldWord || "command"}`, open: cmdOpen, onToggle: () => setCmdOpen((o) => !o) }] : []),
     // ...the words, the card's own box
     // ...AND THE VERSIONS ITS AGENT GAVE OF IT ARE A PICK ON THIS ONE CARD (versionsOf; walk 22, 2026-11-25: "Yes - Thursday" and "No - keep Friday"
     // stood as one card holding only the last): the one picked fills the box, his to change, and Send sends the box
     ...(!proposal ? versionPick(versionsOf(r), shut ? String(sp?.text || r.FinalText || r.DraftText || "") : value, !(off || delivery.frozen || shut), setText) : []),
     // ...and once it went, or did not, THE SAME BOX WITH THE SAME WORDS, only read (the owner, 2026-12-03: "same layout, same height"; 2026-12-04:
     // "Keep the cards the same. Never change them." - a query he approved stood as its title and ✓ Done, the query gone): every kind's, what went
-    ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: proposal?.bare, placeholder: "" }]
+    ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: (proposal?.folded && !cmdOpen) || proposal?.bare, placeholder: "" }]
       : [{ ...box, editable: !(off || delivery.frozen || proposal?.readOnly), onChange: (v) => setText(v), hidden: (proposal?.folded && !cmdOpen) || proposal?.bare,
         placeholder: proposal?.kind === "closeout" ? proposal.placeholder : isCal ? "A note with your answer - or leave it empty" : r.DraftText ? "" : proposal ? "Proposal details unavailable" : "No draft yet — write the reply here" }]))(
       { key: "draft", type: "text", box: true, label: "Reply draft", value, ...(proposal?.was != null ? { type: "change", label: "The skill will say", was: proposal.was } : {}), marks: blanks, code: codeBody(proposalFrom(r)) })),
@@ -652,7 +654,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           disabled={off || delivery.frozen || shut} over={shut || past} />}</>}
       before={<>
         {!shut && !past && <DraftSaveWarning id={r.ReviewId} />}
-        {!shut && permission.field(busy)}
+        {permission.field(busy, shut)}
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
@@ -936,7 +938,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
-        : !past && !gone && st.live ? <><DraftSaveWarning id={row.ReviewId} />{permission.field(busy)}</> : null} why={stepRow ? "" : cardWhy(row)}
+        : <>{!past && !gone && st.live && <DraftSaveWarning id={row.ReviewId} />}{permission.field(busy, past || gone || !st.live)}</>} why={stepRow ? "" : cardWhy(row)}
       // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
       // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>

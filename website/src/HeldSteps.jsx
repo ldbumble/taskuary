@@ -78,7 +78,15 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           <Result a={{ mark: pressed, label: past ? viewOf(reviews[0]).aside || ASIDE_SAID : pressed === "handed" ? c.stamp : pressed === "approved" ? `✓ ${approvedWord}` : pressed === "failed" ? "✗ Failed" : "✗ Dismissed" }} />
         </>}</Box></Box>}
       // ...THE STEP THAT FAILED SAYS SO, WHOLE, UNDER THE BAR, after a reload too (heldCard's error)
-      why={says ? <Typography role="alert" className="tq-tk-why" data-tq-review-failed="">{says}</Typography> : null}>
+      why={says ? <Box role="alert" className="tq-tk-why" data-tq-review-failed="">
+        {says}
+        {c.accessHelp && <Box sx={{ mt: 1, color: INK, fontSize: 13, lineHeight: 1.6 }}>
+          To open a PR{c.accessHelp.repo && <> in <strong>{c.accessHelp.repo}</strong></>}, check the token’s repository access and
+          set <strong>{c.accessHelp.permission} → {c.accessHelp.access}</strong> under Repository permissions.
+          {" "}<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">Open GitHub tokens</a>
+          <div>If you replaced the token, save it in Taskuary → Connections → GitHub before retrying.</div>
+        </Box>}
+      </Box> : null}>
       {n > 1 && <Box component="ol" data-tq-held-list="" sx={{ m: 0, mb: 1, pl: 2.5, fontSize: 14, color: INK, lineHeight: 1.6 }}>
         {c.steps.map((s) => <li key={s.id} data-tq-held-step={s.state}><span style={{ color: s.state === "dismissed" ? FAINT : INK }}>{s.text}</span>
           {MARK[s.state] && <span style={{ color: s.state === "ran" ? "var(--tq-success, #47654a)" : s.state === "failed" ? ALERT_INK : FAINT, marginLeft: 6 }}>{MARK[s.state]}</span>}</li>)}</Box>}
@@ -89,7 +97,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
       {/* ...a read outside the task's folders has no command to show (readgate.py) */}
       {/* ...WHAT IT RUNS, DRAWN WHOLE, the same waiting and once pressed (the owner, 2026-12-04): wrapped, never sideways (codeBox.js), folded past the
           one bound every card keeps (codeBox.FOLD), the whole a click away */}
-      {live && permission.field(going)}
+      {permission.field(going, !live)}
       {!!runs && <><Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
         sx={{ m: 0, p: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: "8px", fontSize: 12, lineHeight: 1.4, color: INK, ...(fold ? FOLDED : {}) }}>{runs}</Box>
         {folds(runs) && <FoldPress open={whole} set={setWhole} />}</>}

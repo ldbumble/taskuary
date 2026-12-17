@@ -68,6 +68,20 @@ const CHARTS = { title: "Invoices this quarter", root: "g", elements: { g: { typ
 // EACH SHAPE: a task, what its agent calls, and its turn's end. `press`: what is pressed on it after it is shot - a step each, shot again
 const one = (title, ask, names, text, press) => async () => { const t = await task(title, ask); await agent(t, "show", { files: await files(t, ...names) }); await end(t, text); return { ...t, press }; };
 const SHAPES = {
+  sql: async () => {
+    const t = await task("Review a long SQL change", "Prepare a sample update.");
+    const w = await fx("world", { connect: ["mssql"], lands: ["mssql"], delay: 1.5 });
+    await agent(t, "propose", { kind: "act", action: "run_tool", type: "mssql", connector_id: w.connectors.mssql,
+      query: ["SET XACT_ABORT ON;", ...Array.from({length: 28}, (_, i) => "-- Check sample row " + i),
+        "UPDATE Example SET Reviewed = 1 WHERE Id = 1;"].join("\n"), max_rows: 5, why: "you asked to review the update" });
+    await end(t, "The sample is ready for review.");
+    return { ...t, press: [[/^Approve$/, "approved", 5000]] };
+  },
+  sqlopen: async () => {
+    const t = await SHAPES.sql();
+    t.press.unshift([/^Show all$/, "expanded", 600]);
+    return t;
+  },
   view: async () => { const t = await task("Payworth seats, worked out", "What would Payworth cost us by seats?"); await agent(t, "show", VIEW); await end(t, "Move the slider - the cost follows it."); return t; },
   // ...a call Taskuary refused keeps its row, "not run", where it stood - over the view and the card that came after it (the design judge, 2026-12-07)
   notrun: async () => { const t = await task("Who is late, and a chaser", "Show me the plans and ask Gail about the Payworth invoice.");

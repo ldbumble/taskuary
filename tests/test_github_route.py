@@ -40,6 +40,22 @@ def test_no_first_match_or_ambient_login(cards):
     assert 'Choose a connection' in shellgate.as_him(s, None, PUSH, '')[1]
 
 
+def test_pr_denial_identifies_actual_connector_without_token(cards, tmp_path):
+    s, _, second = cards
+    githubroute.choose(s, REPO, second, 0)
+    connection = {}
+    cmd = ' '.join(PR)
+    with patch.object(shellgate, 'his_git', return_value=({}, '')):
+        env, why = shellgate.as_him(s, None, cmd, str(tmp_path), connection=connection)
+    assert not why and env['GH_TOKEN'] == 'fake-Personal'
+    assert connection == {'id': second, 'name': 'Personal'}
+    denial = 'GraphQL: Resource not accessible by personal access token (createPullRequest)'
+    with pytest.raises(RuntimeError) as exc:
+        shellgate._ended(s, 1, {'command': cmd, 'github_connection': connection}, 1, denial, None, False)
+    assert f'GitHub connection Personal (#{second})' in str(exc.value)
+    assert 'createPullRequest' in str(exc.value) and 'fake-' not in str(exc.value)
+
+
 def test_owner_choice_routes_api_git_cli_and_trust(cards, tmp_path):
     s, first, second = cards
     githubroute.choose(s, REPO.upper(), second, 0)

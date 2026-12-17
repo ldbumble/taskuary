@@ -25,14 +25,19 @@ import { openAppLink } from "./appLinks.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
-export default function Artifact({ as = "div", label = null, press = null, fill = false, className = "", sx, frameRef = null, children, ...rest }) {
-  return (
+export default function Artifact({ as = "div", label = null, press = null, fill = false, className = "", sx, frameRef = null, children, feedback, ...rest }) {
+  const frame = (
     <Box ref={frameRef} component={as} className={`tq-turn-frame${fill ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}>
       {label != null && <Box data-tq-artifact-label="" className="tq-card-title" sx={{ overflowWrap: "anywhere" }}>{label}</Box>}
       {children}
       {press}
-    </Box>
-  );
+    </Box>);
+  // Keep the same wrapper across the press. The chat can lay out one item
+  // while the alert grows below it without shrinking the review frame.
+  return feedback === undefined ? frame : <div className="tq-review-group">
+    {frame}
+    {feedback && <Box className="tq-card-feedback">{feedback}</Box>}
+  </div>;
 }
 
 // ANYTHING FOR HIS REVIEW IS THIS ONE CARD (the owner, 2026-11-24: "anything that needs review is ONE generic white raised artifact with editable
@@ -186,7 +191,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const common = { "data-tq-review-card": id, "data-tq-review-kind": kind, ...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind }), "data-tq-act-state": state };
   const one = q && shown.filter((f) => f.type === "ask").length === 1;
   if (q) return (
-    <Artifact className={`tq-qc${shown.filter((f) => f.type === "ask").length > 1 ? " tq-qc-many" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest}>
+    <Artifact feedback={why2} className={`tq-qc${shown.filter((f) => f.type === "ask").length > 1 ? " tq-qc-many" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest}>
       <Box className="tq-qc-head" data-tq-card-head="" sx={{ pb: 2.5 }}>
         {/* ...its chip says where it stands - "Your call" while it waits, then what came of it: the card's one result mark */}
         <span className="tq-qc-chip" data-tq-qc-chip="" data-result={stamp?.tone || ""} {...(after && !after.working ? { role: "status", "data-tq-pressed": after.mark || "approved" } : {})}>
@@ -205,12 +210,12 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       {over && !keptPress.length ? null : over ? <Box className="tq-tk-bar">
         <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={keptPress} /></Box>
         {/* ...its presses gone (card-design-2: no button stands after it), the bar holds when it was answered, as D's question stub said it */}
-        <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-row"><When a={after?.mark === "aside" ? { ...after, line: "" } : after} at={at} /></Box></Box> : bar}{why2}{under}
+        <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-row"><When a={after?.mark === "aside" ? { ...after, line: "" } : after} at={at} /></Box></Box> : bar}{under}
     </Artifact>);
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03): nothing in a card scrolls - the chat does, and the head sticks in it
     // ...A TICKET WITH NO FACT TO HOLD ON ITS STUB (a bulk card, a setting) TAKES THE BAND FORM: its kind over its content, never an empty column
-    <Artifact className={`tq-tk${band || bulk || (!stubF.length && !(facts || []).length && !files) ? " tq-tk-band" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest} style={{ ...rest.style, "--tq-head-w": headWidth(fields) }}>
+    <Artifact feedback={why2} className={`tq-tk${band || bulk || (!stubF.length && !(facts || []).length && !files) ? " tq-tk-band" : ""}${copy ? " tq-copy-host" : ""}`} {...common} {...rest} style={{ ...rest.style, "--tq-head-w": headWidth(fields) }}>
       <Box className="tq-tk-cols">
         <Box className="tq-tk-stub" data-tq-stub="" data-tone={TONE[kind] || "mail"} data-result={stamp?.tone || ""}>
           {/* ...a long kind keeps a second line for its stamp from the first frame: the kind whole, the card one height */}
@@ -244,7 +249,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
           </Box>
         </Box>
       </Box>
-      {bar}{why2}
+      {bar}
       {under && <Box className="tq-tk-under">{under}</Box>}
     </Artifact>
   );
@@ -281,7 +286,7 @@ export const Result = ({ a }) => { const tone = a.working ? "working" : a.mark =
 // ...THE SAME TICKET FOR A CARD THAT DRAWS ITS OWN INSIDE (a held step, a pressed card kept in its turn, a landing, a file): its kind and stamp,
 // its facts (label over value), its title and content, its bar - the classes ReviewCard draws with (ticket.css)
 export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = null, bar = null, why = null, band = false, className = "", children, ...rest }) => (
-  <Artifact className={`tq-tk${band || !facts.filter(Boolean).length ? " tq-tk-band" : ""}${className ? ` ${className}` : ""}`} {...rest}>
+  <Artifact feedback={why} className={`tq-tk${band || !facts.filter(Boolean).length ? " tq-tk-band" : ""}${className ? ` ${className}` : ""}`} {...rest}>
     <Box className="tq-tk-cols">
       <Box className="tq-tk-stub" data-tq-stub="" data-tone={tone} data-result={stamp?.tone || ""}>
         <Box className="tq-tk-kind"><b data-tq-kind="">{word}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
@@ -293,7 +298,7 @@ export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = 
         <Box data-tq-card-body="" style={{ display: "contents" }}>{children}</Box>
       </Box>
     </Box>
-    {bar}{why}
+    {bar}
   </Artifact>);
 // ...a settled card's stamp, by the mark its press took ("approved", "dismissed", "failed", "aside") - its own word where it has one
 export const stampFor = (mark, word = "") => !mark ? null : mark === "failed" ? { tone: "fail", word: word || "Not done" } : NO.has(mark) || mark === "moved"
@@ -407,9 +412,10 @@ const Choice = ({ f }) => f.editable
   : <span data-tq-act-choice={f.key}>{(f.choices || []).find((c) => String(c.value) === String(f.value))?.label || String(f.value ?? "")}</span>;
 
 // ...THE PRESS THAT OPENS A FOLDED FIELD WHOLE, AND FOLDS IT AGAIN (codeBox.FOLD) - one for every kind of field
-export function FoldPress({ open, set, log = false }) {
+export function FoldPress({ open, set, log = false, label }) {
   return <Box component="button" type="button" data-tq-fold-press="" aria-expanded={open}
     {...(log ? { "data-tq-run-log": "", "data-tq-opens-under": "" } : {})}
+    {...(label ? { "data-tq-show-command": "" } : {})}
     onClick={(event) => { event.stopPropagation(); set(!open); }}
     sx={{ ...FOCUS_RING, display: "flex", alignItems: "center", gap: 0.75, width: "fit-content", minHeight: 26,
       mt: log ? 0 : 0.75, px: 0.75, py: 0, border: 0, borderRadius: 1, background: "transparent", fontFamily: "inherit",
@@ -417,7 +423,7 @@ export function FoldPress({ open, set, log = false }) {
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
       <path d={open ? "M2 8l4-4 4 4" : "M2 4l4 4 4-4"} />
     </svg>
-    {log ? (open ? "Live tail" : "Whole log") : (open ? "Show less" : "Show all")}
+    {label || (log ? (open ? "Live tail" : "Whole log") : (open ? "Show less" : "Show all"))}
   </Box>;
 }
 // ...NEW WORDS FOR OLD (the owner, 2026-11-24: "to edit text it should show the edited text?"; 2026-12-11, of the word diff it was: "It's hard to show
@@ -575,8 +581,7 @@ function Field({ f, onView, stub = false, title = false }) {
     <Box component="img" loading="lazy" decoding="async" data-tq-act-image={f.value} src={attUrl(f.file)} alt={f.alt || f.file?.name || ""} onClick={onView ? () => onView(f.file) : undefined}
       sx={{ ...CARD_MEDIA, cursor: onView ? "zoom-in" : "default" }} />
     {f.note && <Typography data-tq-act-image-manual="" sx={{ pt: 0.5, fontSize: 11.5, color: FAINT }}>{f.note}</Typography>}</>;
-  if (f.type === "fold") return <Typography {...pressable(f.onToggle)} data-tq-show-command="" aria-expanded={!!f.open} sx={{ ...FOCUS_RING, display: "inline-block", fontSize: 11.5,
-    color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, mb: f.open ? 0.5 : 0, "&:hover": { textDecoration: "underline" } }}>{f.label}</Typography>;
+  if (f.type === "fold") return <FoldPress open={!!f.open} set={f.onToggle} label={f.label} />;
   if (f.type === "heading") return <Typography data-tq-act-heading={f.key} component="div" sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.5, color: INK, mb: 0.5, overflowWrap: "anywhere" }}>
     {f.editable ? <OneLine f={f} data-tq-act-line={f.key} placeholder={f.label} sx={{ width: "100%" }} /> : f.value}</Typography>;
   if (f.type === "line") return <Row f={f}>{f.editable

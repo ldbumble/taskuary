@@ -49,7 +49,6 @@
     "hand_sound": "chime",
     "hand_desktop": "1",
     "phone_assistant": "0",
-    "phone_quiet_hours": "off",
     "phone_urgent_unasked": "0",
     "vision_enabled": "1",
     "report_images_enabled": "1",

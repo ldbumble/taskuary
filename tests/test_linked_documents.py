@@ -10,7 +10,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import agenttools, attachtext, channels, concierge, context, ingest, linkdocs, server, sharepoint, sheets
+from taskuary import agenttools, attachtext, channels, concierge, context, ingest, linkdocs, senders, server, sharepoint, sheets
 from taskuary.store import MemoryStore
 
 SHEET_ID = 'Bills2026AbCdEfGhIjKlMnOp_q'
@@ -231,6 +231,7 @@ def test_the_bills_sheet_reaches_triage_as_rows_then_the_agent_reads_every_row(w
     assert 'INV-1001,2026-08-02,Trainly,75.00,open' in files[0]
     assert 'rows 1-60 of 75 in tab "Open" (tabs: Paid, Open); 15 more' in files[0]       # the gid picked the tab; the rest is named
     tid = next(t['TaskId'] for t in s.list_tasks())
+    senders.vouch(s, s.list_messages(tid))        # ...a sender he trusts: a stranger's links reach no agent (origin.heard)
     # the agent's context: the document, its rows, the call for the rest, and the rule that a payment is the owner's yes
     text = context.build(s, tid)
     sec = text[text.index('## Documents on this task'):]

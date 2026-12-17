@@ -63,7 +63,8 @@ test("while the task is held for its sender the chat says it - Came from has no 
   assert.equal(strangerLine(held), null);
   assert.ok(strangerLine({ origin: { ...held.origin, held: false } }).trust, "a stranger's task nothing holds keeps its line and its presses");
   const fs = readFileSync(new URL("../../taskuary/server.py", import.meta.url), "utf8");
-  assert.match(fs, /\*\*\(\{'held': True\} if o\['origin'\] == 'stranger' and origin\.hold\(store, task_id\) else \{\}\)/, "the one function that says a task is held");
+  assert.match(fs, /held = o\['origin'\] == 'stranger' and origin\.hold\(store, task_id\)/, "the one function that says a task is held");
+  assert.match(fs, /\*\*\(\{'held': True\} if held else \{\}\)/, "...and the page reads that one answer");
 });
 
 // WALK 25 (2026-11-26): a "Trust them" chip stood beside a stranger's calendar invite - which holds nothing and is answered by Accept or

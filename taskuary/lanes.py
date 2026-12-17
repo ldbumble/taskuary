@@ -29,6 +29,13 @@ OWNER_LANES = tuple(k for k, l in LANE.items() if l.get('section') == 'task')
 KIND = VOCAB['item_kinds']
 MAIL_KINDS = tuple(k for k, v in KIND.items() if v.get('mail'))
 AGENT_KINDS = tuple(k for k, v in KIND.items() if v.get('agent'))
+AGENT_CARD_LANES = {'blocked', 'stopped', 'queued', 'working', 'saved'}
+
+
+def agent_card(row):
+    return row.get('lane') in AGENT_CARD_LANES or row.get('kind') in AGENT_KINDS
+
+
 IDEA = VOCAB['idea_kinds']
 # EVERY STATE'S WORD, once - a lane's, a kind's that overrides it, or a closed row's (lanes.json `states`): "agent finished" or "ready
 # to send" is read here, never retyped where a sentence needs it (the cleanup round, 2026-10-18)

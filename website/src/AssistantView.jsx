@@ -1578,7 +1578,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     setMsgs((m) => mergeDurableTurns(m, st.messages || [], { append: !mid && !turnFlight.current && moves === tableMoves.current }).messages);
     // WHERE THE WALK IS, from the same answer: a hand-off started or ended somewhere else (a second tab, the phone's own
     // "stop") - kept as state only; it locks nothing here (2026-10-23)
-    setState((s) => (s && (s.handoff?.at || null) !== (st.handoff?.at || null) ? { ...s, handoff: st.handoff || null } : s));
+    setState((s) => (s && JSON.stringify(s.handoff) !== JSON.stringify(st.handoff) ? { ...s, handoff: st.handoff || null } : s));
     // ...AND WHICH AIs THERE ARE (the first-run walk, 2026-11-15: Claude was connected in setup, and the rail went on saying "No AI is
     // connected ... Connect an AI" - the list read once, when the page opened, before there was one)
     setState((s) => (s && picksOf(s.providers) !== picksOf(st.providers) ? { ...s, providers: st.providers || [] } : s));
@@ -3058,14 +3058,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const toggleSpeak = () => { const v = !speakOnState; setSpeak(v); try { localStorage.setItem("taskuary_speak", v ? "1" : "0"); } catch { /* private mode */ } if (!v) window.speechSynthesis?.cancel(); };
   // a card's link to its message ("<name>'s message ↗", an idea's Based on): that message's own card, on the table (openMsgCard)
   const timeline = (mid) => openMsgRef.current?.(mid);
-  // The walk, taken to a chat you already have connected (WhatsApp, Telegram). This is not a way to
-  // CONNECT one - a chat with no Assistant card offers nothing here (the owner, 2026-09-07: "point is
-  // to talk to assistant through it not connect it"). While it is there the tab locks itself: two
-  // screens answering the same item is how the same mail gets replied to twice.
-  const handOver = async (d) => {
+  const handOver = async (d, mode = "desktop") => {
     if (busy || resetting) return;
     setBusy(true); setErr("");
-    try { await api.post("/api/concierge/handoff", { channel: d.channel }); await loadState(); }
+    try { await api.post("/api/concierge/handoff", { channel: d.channel, mode }); await loadState(); }
     catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
   // a row pulled off the rail - the pipe's or the Timeline's - goes on the table exactly as the pipe's
@@ -3221,15 +3217,21 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
             (the owner, 2026-10-08: "it should be run report/workflow which will take you to reports/workflows") */}
         <button type="button" className="tq-chip" disabled={resetting} onClick={() => onNavigate?.("Reports")}
           title="Your reports and routines - run one now, or see what each found">Run a report or routine</button>
-        {/* the same walk, on your phone - offered only for a chat that is already connected and
-            names an Assistant chat, because this talks to the assistant, it does not set one up */}
-        {(state?.doorways || []).map((d) => (
-          <button key={d.channel} type="button" className="tq-chip tq-chip-chat" disabled={busy || resetting || !canAdvance}
-            onClick={() => handOver(d)} title={`I say hello in ${d.name} and take you through the same items there; this tab keeps working beside it`}>
+        {/* Only offer chats the owner has already configured. Pairing lives in Phone & chats. */}
+        {(state?.doorways || []).map((d) => {
+          const active = state.handoff?.channel === d.channel && state.handoff.chat === d.chat;
+          return <button key={d.channel} type="button" className="tq-chip tq-chip-chat" disabled={busy || resetting || !canAdvance}
+            onClick={() => handOver(d, active ? "resume" : "desktop")}
+            title={active ? "Send the saved card to your phone again" : "Start in your private chat. The desktop stays available."}>
             <ChannelIcon channel={d.channel} sx={{ fontSize: 14 }} />
-            Walk me through them in {d.label}
+            {active ? `Resume on ${d.label}` : `Walk me through them in ${d.label}`}
+          </button>;
+        })}
+        {state?.handoff?.channel && (
+          <button type="button" className="tq-chip" onClick={() => openAppLink("settings=phone")}>
+            {state.handoff.paused ? "Paused" : state.handoff.idle ? "Idle" : "Walking"} · Phone controls
           </button>
-        ))}
+        )}
       </div>
     </div></div>
   );

@@ -2,6 +2,30 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { flushEdit, heldEdit, holdEdit, keepEdits, onHeld, onSaveChange, savedEdit, saveFailed, unsaved } from "../src/heldEdits.js";
 import { press } from "../src/press.js";
+import { savedBatch, MOVED_ERROR } from "../src/heldEdits.js";
+
+test("bulk approval rechecks a saved row after the last row finishes saving", async (t) => {
+  const fast = 8105, slow = 8106, sent = [];
+  let release, stored;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  t.after(() => keepEdits(null));
+  keepEdits(async (id, edit) => {
+    if (id === slow) await blocked;
+    else stored = edit.text;
+  });
+  const approve = async () => { await savedBatch([fast, slow]); sent.push(stored); };
+  holdEdit(fast, { text: "A" });
+  await flushEdit(fast);
+  holdEdit(slow, { text: "Other" });
+  const first = approve();
+  holdEdit(fast, { text: "B" });
+  await flushEdit(fast);
+  release();
+  await assert.rejects(first, { message: MOVED_ERROR });
+  assert.deepEqual(sent, []);
+  await approve();
+  assert.deepEqual(sent, ["B"]);
+});
 
 test("typing updates copies of this review without notifying the rest of a long thread", (t) => {
   const seen = [];
@@ -73,5 +97,26 @@ test("an edit landing while an approval waits on the save sends nothing until he
   assert.match(o.why, /changed while it was saving/);
   assert.deepEqual(sent, []);
   assert.equal((await press(api, id, { verb: "approve", final_text: heldEdit(id).text })).kind !== "error", true);
+  assert.deepEqual(sent, ["B"]);
+});
+
+test("an action approval without explicit text needs a fresh press if a field changes during save", async (t) => {
+  const id = 8104, sent = [];
+  let release, stored;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  t.after(() => keepEdits(null));
+  keepEdits(async (_, edit) => { await blocked; stored = edit; });
+  const api = { post: async () => { sent.push(stored.fields.title); return { data: { ok: true } }; } };
+  const approve = () => press(api, id, { verb: "approve", final_text: null });
+  holdEdit(id, { text: "Body", fields: { title: "A" } });
+  const first = approve();
+  await Promise.resolve();
+  holdEdit(id, { fields: { title: "B" } });
+  release();
+  const result = await first;
+  assert.deepEqual(sent, []);
+  assert.match(result.why, /changed while it was saving/);
+  assert.equal(stored.fields.title, "B");
+  assert.equal((await approve()).kind, "ok");
   assert.deepEqual(sent, ["B"]);
 });

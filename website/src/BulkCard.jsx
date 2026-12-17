@@ -9,7 +9,7 @@ import { CardLine, InBulk, ReviewCard, workWord } from "./Artifact.jsx";
 import { DIM, FAINT } from "./theme.jsx";
 import api from "./api";
 import { onLive } from "./live.js";
-import { savedEdit } from "./heldEdits.js";
+import { savedBatch, MOVED_ERROR, SAVE_ERROR } from "./heldEdits.js";
 import { cardWhy } from "./reviewProposal.js";
 
 // WHAT ONE CALL RAISED TOGETHER IS ONE CARD (the owner, 2026-11-26; taskuary/cardqueue.py sets): DIFFERENT acts - the same post for X, for Reddit,
@@ -34,11 +34,11 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   const go = async () => {
     setBusy(true); setErr("");
     // ...each row goes as he left it: what he typed into one is on the server before the run reads it (heldEdits.js)
-    try { await Promise.all(waiting.map(([r]) => savedEdit(r.ReviewId)));
+    try { await savedBatch(waiting.map(([r]) => r.ReviewId));
       // ...and each row as this card drew it, held to it as one card's press is (bulkcard.unlike_drawn): a row changed since waits as changed
       const { data } = await api.post(`/api/reviews/batch/${key}/run`, { skip: [...skip].filter((id) => waiting.some(([r]) => r.ReviewId === id)),
         shown: Object.fromEntries(waiting.map(([r]) => [r.ReviewId, drawnRow(r)])) }); setRun(data); }
-    catch (e) { setErr(e?.response?.data?.detail || "It did not start - try again"); }
+    catch (e) { setErr([MOVED_ERROR, SAVE_ERROR].includes(e?.message) ? e.message : e?.response?.data?.detail || "It did not start - try again"); }
     finally { setBusy(false); onChanged?.(); }
   };
   const stop = () => api.post(`/api/reviews/batch/${key}/cancel`).then(({ data }) => setRun(data)).catch(() => {});

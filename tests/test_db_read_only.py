@@ -27,6 +27,16 @@ def test_a_batch_of_reads_reads(q):
     session, is a read; anything that acts in any of them is still refused (above)."""
     assert db.read_only(q) == q
 
+@pytest.mark.parametrize('count, headline', [(-1, 'Row count unavailable'), (0, '0 rows changed'), (3, '3 rows changed')])
+def test_write_receipt_distinguishes_unknown_from_zero(count, headline):
+    import json
+    from taskuary.reports import rows_out
+    cursor = mock.Mock(description=None, rowcount=count)
+    cursor.nextset.return_value = False
+    title, body = rows_out(db.odbc_rows(cursor, 10), 10)
+    assert title == headline
+    assert json.loads(body) == {'rows_affected': None if count < 0 else count}
+
 def test_every_result_set_of_a_batch_answers():
     class Cur:
         def __init__(self): self.sets = [(None, 3, []), ([('a',)], -1, [(1,), (2,)]), ([('b',)], -1, [(9,)])]; self._go()

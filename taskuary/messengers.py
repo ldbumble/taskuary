@@ -627,7 +627,8 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
             and s.get('Address') and s['Address'] != WA_ALL]
     want = {s['Address'] for s in srcs}
     notify_chat = str(cfg.get('notify_chat') or '').strip()
-    assistant_chat = str(cfg.get('assistant_chat') or '').strip()
+    from . import remote_assistant
+    assistant_chat = remote_assistant.configured_chat(cfg, 'whatsapp')
     # Control chats do not have to be inbound sources. Notification replies and Assistant questions are different opt-ins, and a chat
     # bound to an agent another, but all of them must reach the bridge's pre-decryption gate - the same list a launch hands the bridge
     from . import agentchannels

@@ -5,6 +5,19 @@ import assert from "node:assert/strict";
 import { PHONE_GROUP, SETUP_STEPS, bindingRow, canHandOver, doorwayStatus, phoneSections } from "../src/phoneChats.js";
 import { SETTINGS_PAGES, canvasRequestFromHash, hashFor } from "../src/canvasLinks.js";
 
+test("a paused handoff can resume and Off overrides an old handoff", () => {
+  const row = { channel: "whatsapp", live: true, chat: "self", listens: "during" };
+  const handoff = { channel: "whatsapp", chat: "self", paused: true, lastActive: 1793548800 };
+  assert.equal(doorwayStatus(row, handoff).state, "paused");
+  assert.match(doorwayStatus(row, handoff).line, /Last active/);
+  const idle = doorwayStatus(row, { ...handoff, paused: false, idle: true });
+  assert.equal(idle.state, "idle");
+  assert.match(idle.line, /idle/);
+  assert.equal(canHandOver(row), true);
+  assert.equal(doorwayStatus({ ...row, listens: "off" }, handoff).state, "disabled");
+  assert.equal(canHandOver({ ...row, listens: "off" }), false);
+});
+
 test("each Assistant chat says where it stands, in words", () => {
   const wa = { channel: "whatsapp", live: true, chat: "15550001111@s.whatsapp.net", listens: "walk" };
   assert.equal(doorwayStatus({ channel: "telegram", live: false }).state, "off");

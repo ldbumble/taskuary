@@ -104,9 +104,13 @@ def _config(connector) -> dict:
 
 def chat_of(connector) -> str:
     """The private guide chat. ``notify_chat`` is WhatsApp's backward-compatible old location."""
-    cfg = _config(connector)
-    return str(cfg.get('assistant_chat')
-               or (cfg.get('notify_chat') if (connector or {}).get('Type') == 'whatsapp' else '') or '').strip()
+    return configured_chat(_config(connector), (connector or {}).get('Type'))
+
+
+def configured_chat(cfg, channel):
+    # An explicit disconnect must not silently reconnect the legacy notification chat.
+    legacy = cfg.get('notify_chat') if channel == 'whatsapp' else ''
+    return str(cfg.get('assistant_chat', legacy) or '').strip()
 
 
 def is_private(store, connector, chat: str) -> bool:
@@ -160,11 +164,12 @@ def own_thread(store, connector, row, configured: str = '') -> bool:
     return int(people) <= 1
 
 
-LISTEN = ('always', 'walk')      # any time you message it | once a walk is handed over, and after it comes back (A5)
+# 'walk' preserves existing hand-back behavior. 'during' ends when the walk is handed back.
+LISTEN = ('always', 'walk', 'during', 'off')
 
 
 def listens(store, connector) -> str:
-    """When this channel may listen: 'always', or 'walk' - only while a walk is handed to it.
+    """Per-channel reply policy, including the original 'walk' behavior for existing installations.
 
     PER CHANNEL, because the answer differs by channel: WhatsApp is the owner's own phone and they
     may want it always; a Telegram bot they may want only during a hand-over (the owner, 2026-09-17:
@@ -186,6 +191,10 @@ def set_listens(store, channel: str, how: str) -> dict:
     c = next((x for x in (store.connectors_by_type(channel, with_secret=True) or []) if x and x.get('Active')), None)
     if not c: raise ValueError(f'no {channel} connection is switched on')
     store.merge_connector_config(c['ConnectorId'], {'assistant_listen': how})
+    if how == 'off':
+        clear_phone(store, channel, chat_of(c))
+    elif how == 'during' and handed_back(store, channel, chat_of(c)):
+        clear_phone(store, channel, chat_of(c))
     return {'channel': channel, 'listens': how}
 
 
@@ -236,7 +245,8 @@ def use_chat(store, channel: str, chat: str) -> dict:
     chat = str(chat or '').strip()
     if chat and not any(o['to'] == chat for o in candidates(store, c)):
         raise ValueError(f'{chat} is not a chat you are alone in - {ASSISTANT} can only live in one of those')
-    cfg = _config(c)
+    if chat_of(c) and chat_of(c) != chat:
+        clear_phone(store, channel, chat_of(c))
     store.merge_connector_config(c['ConnectorId'], {'assistant_chat': chat})
     return {'channel': channel, 'chat': chat}
 
@@ -282,7 +292,7 @@ def greet_unchosen(store, connector, chat: str) -> bool:
 def doorway(store, channel: str):
     """The active connector of that channel whose card names an Assistant chat, if there is one."""
     return next((c for c in store.connectors_by_type(channel, with_secret=True)
-                 if c and c.get('Active') and chat_of(c) and is_private(store, c, chat_of(c))), None)
+                 if c and c.get('Active') and listens(store, c) != 'off' and chat_of(c) and is_private(store, c, chat_of(c))), None)
 
 
 def doorways(store) -> list:
@@ -317,16 +327,46 @@ def handoff(store) -> dict | None:
     return h if connector_for_chat(store, h['channel'], h.get('chat')) else None
 
 
+def clear_phone(store, channel, chat):
+    if not chat: return
+    if (h := handoff(store)) and h['channel'] == channel and h['chat'] == chat:
+        store.set_setting(HANDOFF_KEY, '', 'owner')
+    if handed_back(store, channel, chat):
+        store.set_setting(HANDED_KEY, '', 'owner')
+    forget_offered(store, channel, chat)
+    for k in (NOTE_KEY, AGENT_KEY, EDIT_KEY, 'phone_create', 'phone_paused'):
+        store.set_setting(f'{k}:{channel}:{chat}', '', 'owner')
+    hung_up(store, channel, chat)
+    from . import railwalk
+    with railwalk.seated(f'{channel}:{chat}'):
+        railwalk.reset(store)
+
+
+def walk_status(store):
+    h = handoff(store)
+    if not h or not h.get('at'): return h
+    seat = f"{h['channel']}:{h['chat']}"
+    return {**h, 'lastActive': _sessions(store).get(seat),
+            'paused': bool(store.get_setting('phone_paused:' + seat)),
+            'idle': not in_session(store, h['channel'], h['chat'])}
+
+
+def _listening(store, c, channel, chat):
+    rule = listens(store, c)
+    if rule == 'off': return False
+    if rule == 'always': return True
+    h = handoff(store)
+    here = h and h['channel'] == channel and h.get('chat') == str(chat).strip()
+    if rule == 'during': return bool(here)
+    return bool(here or handed_back(store, channel, chat))
+
+
 def enabled(store, channel: str, chat: str, connector=None) -> bool:
     """Whether a message in this chat is the owner talking to the assistant. The setting is the standing
     permission; a live handoff to this chat is the owner asking for it right now."""
     c = connector_for_chat(store, channel, chat, connector)
     if c is None or not is_private(store, c, chat): return False
-    h = handoff(store)
-    # this channel's own standing permission, not one switch for every channel at once - and the chat a walk was handed back from (A5)
-    return (listens(store, c) == 'always'
-            or bool(h and h['channel'] == channel and h.get('chat') == str(chat).strip())
-            or bool(handed_back(store, channel, chat)))
+    return _listening(store, c, channel, chat)
 
 
 def polls(store, connector) -> bool:
@@ -334,11 +374,10 @@ def polls(store, connector) -> bool:
     so its messages have to be read even when nothing about it is set to become work."""
     ch = (connector or {}).get('Type')
     if ch not in CHANNELS or not chat_of(connector): return False
-    h = handoff(store)
-    return listens(store, connector) == 'always' or bool(h and h['channel'] == ch) or bool(handed_back(store, ch, chat_of(connector)))
+    return _listening(store, connector, ch, chat_of(connector))
 
 
-def start_handoff(store, channel: str, actor: str = 'owner') -> dict:
+def start_handoff(store, channel: str, actor: str = 'owner', mode: str = 'desktop') -> dict:
     """Send the walk to the phone: the opening turn goes to the chat. The owner pressed for exactly that, so the press opens the
     conversation there (owner_spoke) - and the desktop keeps working, following the walk (no lock, 2026-10-23)."""
     from . import concierge, general
@@ -346,17 +385,28 @@ def start_handoff(store, channel: str, actor: str = 'owner') -> dict:
     c = doorway(store, channel)
     if not c: raise ValueError(f'no {LABELS[channel]} card names a {ASSISTANT} chat to walk you through it in')
     chat, cid = chat_of(c), c['ConnectorId']
+    if mode not in ('desktop', 'resume', 'restart'): raise ValueError('Unknown walkthrough mode')
     live = {'channel': channel, 'chat': chat, 'connector_id': cid, 'at': _now()}
     task, _ = general.dock_task(store, actor)
     # the hello goes first: a bridge that is not running or a bot that will not send must never leave
     # a hand-off recorded for a walk that never arrived anywhere
-    owner_spoke(store, channel, chat)
+    seat = f'{channel}:{chat}'
+    from . import railwalk, chatformat
     with concierge.delivering(concierge.PHONE):
-        out = concierge.resume(store, actor, to=f'{channel}:{chat}')      # the desk's row first, when there still is one
-        # the hello, then the card in a bubble of its own - its choices ride the card, not the greeting (F21)
-        from . import chatformat
-        text = OPENED + chatformat.BREAK + carry_out(store, out, None, actor)
-    send(store, channel, chat, text, cid)
+        if mode == 'desktop':
+            out = concierge.resume(store, actor, to=seat)
+        with railwalk.seated(seat):
+            if mode == 'resume':
+                key = railwalk.on(store)
+                out = railwalk.open(store, key, actor=actor) if key else railwalk.start(store, actor=actor, view=railwalk.view(store))
+            elif mode == 'restart':
+                out = railwalk.start(store, actor=actor)
+            text = OPENED + chatformat.BREAK + carry_out(store, out, None, actor)
+    send(store, channel, chat, text, cid, asked=True)
+    for k in (NOTE_KEY, AGENT_KEY, EDIT_KEY, 'phone_create'):
+        if store.get_setting(f'{k}:{seat}'): store.set_setting(f'{k}:{seat}', '', actor)
+    store.set_setting('phone_paused:' + seat, '', actor)
+    owner_spoke(store, channel, chat)
     store.set_setting(HANDOFF_KEY, json.dumps(live), actor)
     store.set_setting(HANDED_KEY, '', actor)                  # a new hand-over: whatever was handed back before is this walk now
     store.audit('task', task['TaskId'], 'assistant_handoff_start', actor, detail={'channel': channel, 'chat': chat})
@@ -372,15 +422,20 @@ def end_handoff(store, actor: str = 'owner', note: str = CLOSED) -> dict:
     h = handoff(store)
     store.set_setting(HANDOFF_KEY, '', actor)
     if not h: return {'ended': False}
+    for k in ('phone_create', 'phone_paused'):
+        store.set_setting(f"{k}:{h['channel']}:{h['chat']}", '', actor)
     # ...and that chat keeps listening: the next message there picks the walk up again (A5)
     store.set_setting(HANDED_KEY, json.dumps({'channel': h['channel'], 'chat': h['chat'], 'at': _now(), 'told': False}), actor)
     task, _ = general.dock_task(store, actor)
     store.audit('task', task['TaskId'], 'assistant_handoff_end', actor, detail={'channel': h['channel']})
     concierge.record(store, task['TaskId'], 'assistant',
-                     f"Back at the desk - {LABELS[h['channel']]} has been told we are done there.")
-    try: send(store, h['channel'], h['chat'], farewell(store, h['channel'], note), h.get('connector_id'))
+                     f"Back at the desk. The walkthrough on {LABELS[h['channel']]} has ended.")
+    c = connector_for_chat(store, h['channel'], h['chat'])
+    strict = c and listens(store, c) in ('during', 'off')
+    try: send(store, h['channel'], h['chat'], 'Walk ended. Start again from the desktop.' if strict else farewell(store, h['channel'], note), h.get('connector_id'))
     except Exception as e: logger.warning(f"could not close the {h['channel']} walk: {e}")
-    hung_up(store, h['channel'], h['chat'])
+    if strict: clear_phone(store, h['channel'], h['chat'])
+    else: hung_up(store, h['channel'], h['chat'])
     return {'ended': True, **h}
 
 
@@ -452,8 +507,12 @@ def urgent_rings(store) -> bool: return str(store.get_setting(URGENT_KEY) or '')
 def held_back(store, channel: str, chat: str, what: str, urgent: bool = False) -> bool:
     """True, with a debug line, when `what` must not go to this chat now: no conversation the owner started there is live -
     and `what` is not an urgent item the owner let through (urgent_rings)."""
+    c = connector_for_chat(store, channel, chat)
+    if c and listens(store, c) == 'off': return True
     if in_session(store, channel, chat): return False
-    if urgent and urgent_rings(store):
+    if c and listens(store, c) == 'during': return True
+    from . import phone_walk
+    if urgent and urgent_rings(store) and not phone_walk.quiet_hours(store):
         logger.info(f'{channel}: {what} goes unasked - it is urgent, and urgent items may text you (Settings)'); return False
     logger.debug(f'{channel}: held back {what} - the owner is not talking to Taskuary there')
     return True
@@ -493,7 +552,7 @@ def push_alerts(store, force: bool = False) -> int:
     try: keep_promises(store, force=force)
     except Exception as e: logger.warning(f'could not follow up in the chat: {e}')
     h = handoff(store)
-    if not h: return 0
+    if not h or store.get_setting(f"phone_paused:{h['channel']}:{h['chat']}"): return 0
     # a hand-off the owner walked away from is no session: only an urgent by-the-way may go, and only when they allowed it
     live = in_session(store, h['channel'], h['chat'])
     if not live and held_back(store, h['channel'], h['chat'], 'a by-the-way', urgent=True): return 0
@@ -649,11 +708,18 @@ def keep_promises(store, force: bool = False) -> int:
         if items is None: items = funnel.pile(store).get('items') or []
         it, t = _task_item(store, tid, items), store.get_task(tid) or {}
         ref = f'TQ-{tid:04d}'
-        if it:
-            from . import railwalk
-            # ...put up on THAT chat's table, never the desk's (railwalk.seat)
-            with concierge.delivering(concierge.PHONE), railwalk.seated(f"{p['channel']}:{chat}"): nxt = concierge.surface(store, it['key'], actor='owner')
-            text = turn_text(nxt, lead=f'{ref} is back:', store=store)
+        from . import railwalk
+        seat = f"{p['channel']}:{chat}"
+        # A follow-up is a receipt, not permission to move a filtered walk or replace a pending input.
+        with railwalk.seated(seat):
+            preserve = railwalk.view(store) != 'all' or any(
+                store.get_setting(f'{key}:{seat}') for key in ('phone_create', 'phone_paused', NOTE_KEY, EDIT_KEY, AGENT_KEY))
+        if preserve:
+            text = f'The agent on {ref} has an update. Ask about {ref} when you are ready.'
+        elif it:
+            with concierge.delivering(concierge.PHONE), railwalk.seated(seat):
+                nxt = concierge.surface(store, it['key'], actor='owner')
+                text = turn_text(nxt, lead=f'{ref} is back:', store=store)
         else:
             rs = run_state(store, {'kind': 'agentdone', 'tid': tid}) if t.get('Status') not in ('done', 'dropped') else {}
             failed = rs.get('key') == 'failed'
@@ -838,7 +904,7 @@ def asking() -> dict | None:
 # owner, 2026-10-02: "it should just read from the rail no?"). The bands, their order and their names are the rail's:
 # funnel.level_of, which mirrors lanes.js levelOf, and the order is lanes.json's `sections`.
 from .lanes import LEVEL_ORDER, is_urgent
-AGENT_CARD_LANES = {'blocked', 'stopped', 'queued', 'working', 'saved'}     # the lanes whose card is an agent's
+from .lanes import AGENT_CARD_LANES     # the lanes whose card is an agent's
 _TASKISH = ('todo', 'message', 'asked', 'task')                            # a task's own card - an agent may have run on it
 ROWS_PER_GROUP = 5
 
@@ -948,6 +1014,7 @@ def menu_lines(store) -> list:
         logger.debug(f'the phone menu has no pile: {e}'); items = []
     shown = {w for w, _a in opener_lines(items)}
     rest = [r for r in SCRIPT_LINES[1:2] + doorway_browse.section_rows(items) + SCRIPT_LINES[2:] if r[0] not in shown]
+    if asking(): rest.append(('Walkthrough menu', {'t': 'phone_nav', 'nav': 'menu'}))
     return rest + [(WALK, {'t': 'walk', 'opened': True})]
 
 
@@ -1058,7 +1125,9 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
         _ASKING.chat['again'] = True
     if closed is not None: _ASKING.chat['closed'] = closed_note(closed)       # it waited out a closed Taskuary (A10)
     if late: _ASKING.chat['late'] = late                                        # ...or a restart in the middle of its answer (H4)
+    from . import phone_walk, railwalk
     try:
+        paused_key = f'phone_paused:{channel}:{chat}'
         task, _ = general.dock_task(store, f'owner-{channel}')
         tid = task['TaskId']
         spend_morning(store)                  # already talking: the day's opener would land mid-conversation
@@ -1071,7 +1140,9 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             # the item on the table is the walk's own, persisted and validated here - a phone has no
             # client state to send, and the key is all say() needs to build the item afresh
             item = concierge.restore_current(store, tid)
-            question, picked = resolve_index(store, channel, chat, question, poll=poll)   # "2" is the words we numbered
+            creating = f'phone_create:{channel}:{chat}'
+            pending_task = store.get_setting(creating)
+            question, picked = (question, False) if pending_task and not poll else resolve_index(store, channel, chat, question, poll=poll)   # "2" is the words we numbered
             # A PICK IS THE BUTTON: what the desktop's click would run, run here in code - the model reads only
             # words (the owner, 2026-09-25: the phone matches the desktop exactly). A list answers ONE reply:
             # whatever comes next, the old numbers are gone, so a stale "2" can never fire.
@@ -1080,7 +1151,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             except ValueError: offered = []
             # A NUMBER TELEGRAM NEVER SHOWED is not acted on silently (A18): it says what the choices are, under them. An agent asking on
             # the table may want a number for an answer - there it is words, as typed
-            if channel == 'telegram' and not picked and bare_number(question) and offered and (item or {}).get('kind') != 'agent':
+            if not pending_task and channel == 'telegram' and not picked and bare_number(question) and offered and (item or {}).get('kind') != 'agent':
                 send(store, channel, chat, f'"{question.strip()}" is not one of the choices here - the buttons have no numbers on Telegram. '
                                            f'Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.', connector_id, choices=offered)
                 return
@@ -1093,12 +1164,27 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             _ACTS.rows = None
             # HELP AND STOP ARE BUILT IN (A16, 2026-10-22): "/help" and "/stop" went to the model and came back "Ok." - the two words a
             # stranger to the chat reaches for first answer here, with no model, on both channels
+            if pending_task:
+                if images:
+                    send(store, channel, chat, 'The picture was not added. Type the to-do as text or use /cancel.', connector_id, choices=offered)
+                    return
+                store.set_setting(creating, '', 'assistant')
+                if not picked and not poll and slash_word(question) not in ('stop', 'cancel'):
+                    forget_offered(store, channel, chat)
+                    send(store, channel, chat, phone_walk.draft_task(store, question), connector_id)
+                    return
+                if not picked and slash_word(question) == 'cancel':
+                    forget_offered(store, channel, chat)
+                    send(store, channel, chat, phone_walk.dashboard(store), connector_id)
+                    return
             builtin = command(question) if not picked else ''
             if builtin:
                 if builtin == 'stop':
-                    for k in (NOTE_KEY, AGENT_KEY, EDIT_KEY): store.set_setting(f'{k}:{channel}:{chat}', '', 'assistant')
+                    store.set_setting(paused_key, '', 'assistant')
+                    for k in (NOTE_KEY, AGENT_KEY, EDIT_KEY, 'phone_create'): store.set_setting(f'{k}:{channel}:{chat}', '', 'assistant')
                 forget_offered(store, channel, chat)
                 if builtin == 'stop' and (h := handoff(store)) and h['channel'] == channel and h.get('chat') == chat:
+                    railwalk.reset(store)
                     end_handoff(store, 'owner', HANDED_BACK)            # the walk was handed here: it goes back, and this chat is told
                     return
                 send(store, channel, chat, (help_text if builtin == 'help' else stop_walk)(store, tid), connector_id)
@@ -1129,6 +1215,29 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 forget_offered(store, channel, chat)
                 send(store, channel, chat, _continue(store, pending, question, images), connector_id)
                 return
+            # The line after an explicit edit or agent instruction belongs to that field.
+            # Only explicit slash commands and button picks navigate before interpretation.
+            if not images:
+                nav = ''
+                if act and act.get('t') in ('phone_view', 'phone_nav'):
+                    nav = act.get('view') or act.get('nav')
+                elif not picked and not poll:
+                    nav = _NAVIGATION.get(slash_word(question), '')
+                if nav == 'more' and not item: nav = 'menu'
+                if nav == 'more':
+                    send(store, channel, chat, more_text(store, item, page_chars(channel)) or 'Nothing more on this one.',
+                         connector_id, choices=offered)
+                    return
+                if nav:
+                    forget_offered(store, channel, chat)
+                    send(store, channel, chat, phone_walk.navigate(store, nav, item), connector_id)
+                    if nav == 'pause' and (item or {}).get('key'):
+                        store.set_setting(paused_key, '1', 'assistant')
+                    elif nav not in ('menu', 'refresh', 'create'):
+                        store.set_setting(paused_key, '', 'assistant')
+                    return
+                if act and act.get('t') in ('walk', 'section', 'next', 'open') and store.get_setting(paused_key):
+                    store.set_setting(paused_key, '', 'assistant')
             if act and act.get('t') == 'page':
                 # the same list, the next page - kept whole again (the pick spent it above) so a typed number still answers
                 store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(offered), 'assistant')
@@ -1199,7 +1308,20 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
         logger.warning(f'the {channel} assistant could not answer: {e}')
         try: send(store, channel, chat, stuck(store, f"I couldn't answer that - {plain(e)}. Say it again, or go on to the next one."), connector_id)
         except Exception as send_error: logger.warning(f'the {channel} assistant could not send its error: {send_error}')
-    finally: _ASKING.chat = None
+    finally:
+        _ASKING.chat = None
+
+
+_NAVIGATION = {word: word for word in ('menu', 'refresh', 'pause', 'resume', 'back', 'next', 'more')}
+_NAVIGATION.update({'start over': 'all', 'restart': 'all'})
+
+
+def slash_word(text: str) -> str:
+    """Telegram may qualify a command with its bot name. Keep ordinary text intact."""
+    raw = str(text or '').strip().lower()
+    if not raw.startswith('/'): return ''
+    return re.sub(r'@[a-z0-9_]+$', '', raw[1:])
+
 
 
 _COMMANDS = {'help': 'help', 'start': 'help', '?': 'help', 'stop': 'stop'}
@@ -1209,7 +1331,7 @@ def command(text: str) -> str:
     """'help' or 'stop' when the whole line is one of the chat's built-in words - "help", "/help", Telegram's "/start" (its own first
     word, and "/help@TheBot" in a menu) - else ''. Only the bare word: "stop the agent on TQ-0003" is a request, the model's to read."""
     t = ' '.join(str(text or '').split()).lower().rstrip('.!')
-    if t.startswith('/'): t = t[1:].split('@', 1)[0]
+    if t.startswith('/'): t = slash_word(t)
     elif t == 'start': return ''                                  # typed "start" is no command; Telegram's own is "/start"
     return _COMMANDS.get(t, '')
 
@@ -1220,7 +1342,9 @@ def help_text(store, tid=None) -> str:
     lines = ['What you can do here:',
              '· Tap a choice under a card - it is the same button as on the desktop.',
              '· Type what you want: "remind me Friday", "bring up TQ-0012", "reply that I am out until Monday".',
-             '· "next" moves on, "stop" ends the walk, "help" shows this again.']
+             '· "/next" moves on, "/stop" or "stop" ends the walk, "/help" shows this again.']
+    if asking():
+        lines.append('· Use /menu to choose a view, /back to revisit a card, /pause to save your place and /resume to continue.')
     try: brain = bool(general.provider_options(store))
     except Exception: brain = True
     if not brain: lines.append(f"Typed requests need an AI - connect one under {concierge.places.name('ai')} on the desktop. The choices work without one.")
@@ -1777,6 +1901,9 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             nxt = railwalk.section(store, sec, actor)
             if not nxt.get('item'): return f"Nothing in {funnel.SECTION_WORDS.get(sec, sec)} right now."
             return carry_out(store, nxt, nxt.get('item'), actor)
+        if t in ('phone_view', 'phone_nav'):
+            from . import phone_walk
+            return phone_walk.navigate(store, act.get('view') or act.get('nav'), item)
         if t == 'menu': return turn_text({'say': 'Everything else, from here:', 'item': None}, store=store, extra=menu_lines(store))
         if t == 'browse':
             text, rows = doorway_browse.browse(store, act.get('area') or '', act.get('section'), act.get('open'), act.get('page') or 0)
@@ -1796,7 +1923,7 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             # nothing to tap was a dead end (the 2026-10-22 re-walk). A section being walked stays walked
             here = asking() or {}
             if here.get('chat'):                                     # no Continue note waits, and no Redraft instruction
-                for k in (NOTE_KEY, AGENT_KEY, EDIT_KEY): store.set_setting(f"{k}:{here['channel']}:{here['chat']}", '', 'assistant')
+                for k in (NOTE_KEY, AGENT_KEY, EDIT_KEY, 'phone_create'): store.set_setting(f"{k}:{here['channel']}:{here['chat']}", '', 'assistant')
             if not act.get('key'): return 'Left it - nothing moved.'
             back = concierge.surface(store, act['key'], actor=actor)
             return carry_out(store, back, back.get('item'), actor) if back.get('item') else stuck(store, 'Left it - nothing moved.')
@@ -3037,6 +3164,8 @@ def turn_text(out: dict, lead: str = '', store=None, extra: list = None, full: b
     # never get stuck"). The way on is a pick whenever the pipe still holds something.
     # THE WALK RAN OUT, ON THE PHONE: hand it back from here (the owner, 2026-10-02: "hand back choice at the end of the walk
     # though asking question of assistant will always work") - a pick, the desktop's Take it back; typed words still talk
+    if out.get('over') and store is not None and asking():
+        extra = list(extra or []) + [('Menu', {'t': 'phone_nav', 'nav': 'menu'})]
     if out.get('over') and store is not None and handoff(store): extra = list(extra or []) + [(HAND_BACK, {'t': 'handback'})]
     # ...and the way to start again, first: the end offered only its Opens, and outside a hand-off nothing began a new walk - which shows
     # every open task again from the top (A1, 2026-10-22; next-is-seen-in-this-walk). The summary is the line above it: straight to card 1
@@ -3050,6 +3179,8 @@ def turn_text(out: dict, lead: str = '', store=None, extra: list = None, full: b
     # ...and THE CARD THAT WAITS leads with its own buttons, pressed as the desk presses them (card_picks) - not under a question being asked
     if item and not out.get('proposal') and not agent_answers(item) and (cp := card_picks(store, item)):
         _offer(cp); words = [w for w, _a in cp] + words
+    if asking() and (item or {}).get('kind') == 'report' and 'Next' in words:
+        head = f'{head}\nNext marks this report as read.'
     words = list(dict.fromkeys(words))         # one Next, never "2 · Next" and "4 · Next" (F14)
     opts = ('Reply with one of:\n' + '\n'.join(f'{i} · {w}' for i, w in enumerate(words, 1))) if words else ''
     shown = move_block(store, item, draft) if story else decision_block(store, item) if store is not None else ''
@@ -3068,9 +3199,12 @@ def position(store, item: dict | None) -> str:
     try: items = [i for i in funnel.pile(store).get('items') or [] if not i.get('settling')]
     except Exception as e:
         logger.debug(f'the phone could not place the card: {e}'); return ''
+    from . import railwalk
+    scoped = railwalk.view(store) != 'all'
+    if scoped: items = railwalk.line(items, store)
     me = next((i for i in items if key == i.get('key') or key in (i.get('aliases') or ())), None)
     if not me: return ''
-    rows = [i for i in items if group_of(i) == group_of(me)]
+    rows = items if scoped else [i for i in items if group_of(i) == group_of(me)]
     if group_of(me) == 'later': rows = sorted(rows, key=lambda i: str(i.get('back_at') or i.get('defer_until') or '9999'))
     return f'{rows.index(me) + 1} of {len(rows)}' if len(rows) > 1 else ''
 

@@ -96,7 +96,7 @@ def _rows_sqlalchemy(cs, query, n, write=False):
         with eng.connect() as cx, cx.begin() as tx:
             if not write and eng.dialect.name in READ_ONLY_TX: cx.execute(sqlalchemy.text('SET TRANSACTION READ ONLY'))   # the server's own word too
             res = cx.execute(sqlalchemy.text(query))
-            rows = [dict(r._mapping) for r in res.fetchmany(n)] if res.returns_rows else [{'rows_affected': max(res.rowcount, 0)}]
+            rows = [dict(r._mapping) for r in res.fetchmany(n)] if res.returns_rows else _affected(res.rowcount)
             tx.commit() if write else tx.rollback()      # read is read (mssql.run_query)
             return rows
     finally:
@@ -107,6 +107,11 @@ def _rows_sqlalchemy(cs, query, n, write=False):
 # Previous SQL was not a query." - the fetch raised before the commit, so the approved change was rolled back and the card said it failed).
 # The batch's first result set is read; one with none says how many rows it changed, and the write is committed.
 # ...and a batch of several reads answers each: its rows marked with the result set they came from, from the second set on
+def _affected(count):
+    # A driver can withhold the count even when the statement succeeded.
+    return [{'rows_affected': count if count is not None and count >= 0 else None}]
+
+
 def odbc_rows(cur, n: int) -> list:
     "Rows of every result set a pyodbc cursor has, past any row counts, `n` in all; a batch with none -> [{'rows_affected': n}]."
     changed, sets = getattr(cur, 'rowcount', -1), []
@@ -114,7 +119,7 @@ def odbc_rows(cur, n: int) -> list:
         if cur.description is not None: cols = [c[0] for c in cur.description]; sets.append([dict(zip(cols, r)) for r in cur.fetchmany(n)])
         elif cur.rowcount >= 0: changed = cur.rowcount
         if not cur.nextset(): break
-    if not sets: return [{'rows_affected': max(changed, 0)}]
+    if not sets: return _affected(changed)
     if len(sets) == 1: return sets[0]
     return [{'result': i, **r} for i, rows in enumerate(sets, 1) for r in rows][:n]
 

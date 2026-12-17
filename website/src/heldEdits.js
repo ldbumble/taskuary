@@ -62,9 +62,18 @@ export const SAVE_ERROR = "Draft not saved. Retry saving before continuing.";
 export const MOVED_ERROR = "The draft changed while it was saving - press again to send it.";
 // A press carries the words shown when it was pressed: an edit landing while it waited for the save is a new draft, pressed anew.
 export const savedEdit = async (id, text) => {
+  // holdEdit replaces the whole edit, including fields a press may leave for the server to read.
+  const pressed = heldEdit(id);
   if (unsaved(id) && !(await flushEdit(id))) throw new Error(SAVE_ERROR);
+  if (heldEdit(id) !== pressed) throw new Error(MOVED_ERROR);
   const now = heldEdit(id)?.text;
   if (text != null && now != null && now !== text) throw new Error(MOVED_ERROR);
+};
+// A row can change after its own save finishes while another row is still saving.
+export const savedBatch = async (ids) => {
+  const pressed = ids.map(heldEdit);
+  await Promise.all(ids.map((id) => savedEdit(id)));
+  if (ids.some((id, i) => heldEdit(id) !== pressed[i])) throw new Error(MOVED_ERROR);
 };
 export const flushEdit = (id) => {
   const job = pending.get(id);

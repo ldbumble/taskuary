@@ -1244,10 +1244,11 @@ def _hat(store, sid: str) -> str:
     tid = getattr(hub_term.get(sid), 'task_id', None)
     return workstreams.of_task(store, int(tid)) if tid and store is not None else ''
 
-def _restorable_cookie(cookie: dict, now: float) -> bool:
-    """A session cookie lives with its browser. Older state files sometimes lack expiry metadata."""
-    if not isinstance(cookie, dict) or cookie.get('session'): return False
+def _restorable_cookie(cookie: dict, now: float, session: bool = False) -> bool:
+    """An unexpired cookie - and a session cookie only where `session`. Older state files sometimes lack expiry metadata."""
+    if not isinstance(cookie, dict): return False
     expiry = cookie.get('expires')
+    if cookie.get('session') or expiry == -1: return session
     return expiry is None or (isinstance(expiry, (int, float)) and expiry > now)
 
 
@@ -1271,7 +1272,7 @@ def seed(sid: str, store=None) -> int:
         with _KEEP_LOCK:
             saved = json.loads(own.read_text(encoding='utf-8'))
             cookies = saved.get('cookies') or []
-            kept_cookies = [c for c in cookies if _restorable_cookie(c, now)]
+            kept_cookies = [c for c in cookies if _restorable_cookie(c, now, session=True)]      # ...its own sign-in, session or not
             if len(kept_cookies) != len(cookies):
                 saved['cookies'] = kept_cookies
                 tmp = own.with_suffix('.json.tmp')
@@ -1280,10 +1281,13 @@ def seed(sid: str, store=None) -> int:
         return 0
     jar = {}
     key = lambda c: (c.get('name'), c.get('domain'), c.get('path'))
-    for p in sorted(_kept_state(), key=lambda p: p.stat().st_mtime):          # the newest kept wins
-        if not ours(kept.get(p.stem[len(RESTORE_KEY) + 1:])): continue
+    # ...A SIGN-IN THAT LIVES IN A SESSION COOKIE COMES TOO, from the newest browser of its profile alone (the owner, 2026-12-17: an agent signed
+    # in to a portal, his question in another chat was asked to sign in again - the portal's login is a session cookie, and every closed
+    # browser's were dropped). Only the newest one's: every closed browser's together was a pile of half-finished logins on one site
+    states = [p for p in sorted(_kept_state(), key=lambda p: p.stat().st_mtime) if ours(kept.get(p.stem[len(RESTORE_KEY) + 1:]))]
+    for p in states:                                                          # the newest kept wins
         try: jar.update({key(c): c for c in (json.loads(p.read_text(encoding='utf-8')) or {}).get('cookies') or []
-                         if _restorable_cookie(c, now)})
+                         if _restorable_cookie(c, now, session=p == states[-1])})
         except (OSError, ValueError, AttributeError): continue
     for other in [x for x in _listed() if x != str(sid)]:
         if ours(_hat(store, other)) and state(other, fresh=True).get('open'): jar.update({key(c): c for c in _live_cookies(other)})

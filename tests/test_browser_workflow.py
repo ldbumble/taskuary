@@ -307,16 +307,28 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
                                  dict(cookie, name='temporary', expires=-1),
                                  dict(cookie, name='expired', expires=time.time() - 60)],
                      'origins': [{'origin': 'https://portal.example'}]}
-            browserview._own_state(f'old{i}').write_text(json.dumps(state))
-        self.assertEqual(browserview.seed('new'), 1)
-        self.assertEqual(json.loads(browserview._own_state('new').read_text())['cookies'], [device])
+            browserview._own_state(f'old{i}').write_text(json.dumps(state)); os.utime(browserview._own_state(f'old{i}'), (1000 + i, 1000 + i))
+        # ...the lasting cookies of every one, and the session sign-in of the newest alone - never the eleven older half-logins
+        self.assertEqual(browserview.seed('new'), 3)
+        got = json.loads(browserview._own_state('new').read_text())['cookies']
+        self.assertEqual(sorted(c['name'] for c in got), ['device', 'login11', 'temporary'])
         own = browserview._own_state('old0')
         with mock.patch.object(browserview, 'chrome_up', return_value=True):
             browserview.seed('old0')
         self.assertEqual(len(json.loads(own.read_text())['cookies']), 4)
         with mock.patch.object(browserview, 'chrome_up', return_value=False):
             browserview.seed('old0')
-        self.assertEqual(json.loads(own.read_text()), {'cookies': [device], 'origins': state['origins']})
+        # ...and its own state, reopened, keeps its own sign-in; only what expired goes
+        self.assertEqual(sorted(c['name'] for c in json.loads(own.read_text())['cookies']), ['device', 'login0', 'temporary'])
+
+    def test_a_sign_in_kept_in_a_session_cookie_carries_to_the_next_chats_browser(self):
+        # the owner, 2026-12-17: an agent signed in to a portal; a question in another chat was asked to sign in again
+        import json
+        (self.dir / 'sessions').mkdir(exist_ok=True)
+        login = {'name': 'portal_auth', 'value': 'v', 'domain': 'portal.example', 'path': '/', 'session': True, 'expires': -1}
+        browserview._own_state('first').write_text(json.dumps({'cookies': [login], 'origins': []}))
+        self.assertEqual(browserview.seed('second'), 1)
+        self.assertEqual(json.loads(browserview._own_state('second').read_text())['cookies'], [login])
 
     def test_a_new_browser_starts_signed_in_where_another_task_is_signed_in_now(self):
         """The browser audit, 2026-11-15: cookies were kept only when a browser closed, so a second task opened while the first task's

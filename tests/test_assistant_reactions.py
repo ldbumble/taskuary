@@ -538,7 +538,9 @@ class ResponseTests(unittest.TestCase):
         self.assertEqual(s.get_task(tid)['Status'], 'done')
         # this module walks the PHONE's road, whose receipt is plain past tense (F13)
         self.assertEqual(out['receipt'], f'TQ-{tid:04d} closed.')
-        self.assertTrue(any(b == f'TQ-{tid:04d} closed.' for b in receipts(s)), receipts(s)[-2:])
+        # ...and the chat wears it as the badge on the proposal pressed, no line under it (concierge._stamp_pressed; the owner, 2026-10-22)
+        self.assertFalse(any(b == f'TQ-{tid:04d} closed.' for b in receipts(s)), receipts(s)[-2:])
+        self.assertTrue(any('"kind": "proposal"' in b and '"pressed": "Mark done"' in b for b in receipts(s)), receipts(s)[-2:])
 
     def test_stopping_the_agent_is_not_closing_the_task(self):
         s, tid, mid, item = self._asked()

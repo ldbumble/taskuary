@@ -94,7 +94,10 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(dispatch.call_count, 1)                                     # the shared handler, once
         from taskuary import general
         dock, _ = general.dock_task(s, 'owner')
-        self.assertTrue(any(f"Done - {buttons.label('coding_agent')}" in (r.get('Body') or '') for r in general.chat_rows(s, dock['TaskId'])))
+        bodies = [r.get('Body') or '' for r in general.chat_rows(s, dock['TaskId'])]
+        # ...worn once, as the badge on the proposal pressed - never a "Done - <button>" line (concierge._stamp_pressed; the owner, 2026-10-22)
+        self.assertFalse(any('Done - ' in b for b in bodies), bodies[-2:])
+        self.assertEqual(sum(f'"pressed": "{buttons.label("coding_agent")}"' in b for b in bodies), 1, bodies[-2:])
 
     def test_a_proposal_whose_context_moved_is_refused_at_the_click(self):
         s, tid, mid, item = asked()
@@ -260,17 +263,19 @@ class ExecutionTests(unittest.TestCase):
         from taskuary import general
         dock, _ = general.dock_task(s, 'owner')
         bodies = lambda: [r.get('Body') or '' for r in general.chat_rows(s, dock['TaskId'])]
-        bare = run(s, p).json()                           # no card of the item in this chat: its line is said
-        self.assertTrue(any('Done -' in b and f'TQ-{tid:04d}' in b for b in bodies()), bodies()[-3:])
+        bare = run(s, p).json()                           # no card of the item in this chat: the proposal pressed wears it, no line
+        self.assertFalse(any('Done -' in b for b in bodies()), bodies()[-3:])
+        self.assertTrue(any('"kind": "proposal"' in b and '"pressed": "Mark done"' in b for b in bodies()), bodies()[-3:])
         self.assertTrue(bare['receipt'].startswith('Done -') and f'TQ-{tid:04d}' in bare['receipt'])
-        # ...and with the item's card drawn, the press is its badge and no line (the owner, 2026-10-22: "we don't need that text ever")
+        # ...and with the item's card drawn above it, the press is still a badge and no line (the owner, 2026-10-22: "we don't need that
+        # text ever") - worn by the newest card of it, the proposal pressed (concierge._item_line)
         other = s.create_task({'Title': 'Order the badge printer ribbon', 'Status': 'open'}, 'owner')
         concierge.record(s, dock['TaskId'], 'assistant', 'Next up.', {'kind': 'task', 'key': f'task:{other}', 'tid': other, 'title': 'Order the badge printer ribbon'})
         p = say(s, 'close it', key=f'task:{other}', model='Closing.\nCALL: {"kind": "close", "params": {}}')['proposal']
         n = len(bodies())
         self.assertEqual(run(s, p).json()['status'], 'done')
         self.assertEqual(len(bodies()), n)
-        self.assertTrue(any('"pressed": "Mark done"' in b and f'task:{other}' in b for b in bodies()))
+        self.assertTrue(any('"pressed": "Mark done"' in b and p['id'] in b for b in bodies()), bodies()[-2:])
 
 
     def test_a_press_on_the_tables_own_row_marks_its_card_and_one_elsewhere_does_not(self):

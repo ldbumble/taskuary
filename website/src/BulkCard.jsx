@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import ReviewDecision, { ActReview, useNewestViews } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
@@ -44,10 +44,16 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
     finally { setBusy(false); onChanged?.(); }
   };
   const [stopFailed, setStopFailed] = useState(null);
+  const lastStop = useRef(null);
   const stop = async () => {
+    lastStop.current = run.id;
     setStopFailed(null);
-    try { const { data } = await api.post(`/api/reviews/batch/${key}/cancel?run_id=${encodeURIComponent(run.id)}`); setStopReply(data); }
-    catch { setStopFailed(run.id); onChanged?.(); }
+    try {
+      const { data } = await api.post(`/api/reviews/batch/${key}/cancel?run_id=${encodeURIComponent(run.id)}`);
+      if (lastStop.current === run.id) setStopReply(data);
+    } catch {
+      if (lastStop.current === run.id) { setStopFailed(run.id); onChanged?.(); }
+    }
   };
   const alertText = live && run.state === "running" && stopFailed === run.id ? "Stop was not confirmed. The batch may continue. Try again." : err;
   // ...HIS NO ON THE WHOLE CARD (bulkcard.dismiss): every row that waits dismissed by a single card's own Dismiss road - nothing runs or is sent

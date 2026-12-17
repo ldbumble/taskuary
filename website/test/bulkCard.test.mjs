@@ -97,7 +97,7 @@ const build = async () => {
   return (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)).default;
 };
 
-test("a late Stop response cannot disable Stop on the retry", async () => {
+for (const reverse of [false, true]) test(reverse ? "a late Stop cannot erase the retry's confirmed Stop" : "a late Stop response cannot disable Stop on the retry", async () => {
   globalThis.__R = R; R.reset();
   const run = { key: "b1", id: "A", state: "running", total: 2 }, calls = [];
   let reply;
@@ -110,16 +110,21 @@ test("a late Stop response cannot disable Stop on the retry", async () => {
   const stop = () => R.root().props.children.props.press.find(p => p.id === "stop");
   page(run);
   const first = stop().run();
+  const replyA = reply;
   globalThis.__live({ batch: { ...run, state: "stopped" } });
   const retry = { ...run, id: "B" };
   globalThis.__live({ batch: retry });
   page(retry);
-  reply("A"); await first; page(retry);
+  if (!reverse) { replyA("A"); await first; page(retry); }
   assert.equal(stop().disabled, false);
   const second = stop().run();
   reply("B"); await second; page(retry);
   assert.match(calls[1], /run_id=B$/);
   assert.equal(stop().disabled, true);
+  if (reverse) {
+    replyA("A"); await first; page(retry);
+    assert.equal(stop().disabled, true);
+  }
   R.reset();
 });
 

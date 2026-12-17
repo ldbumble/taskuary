@@ -1,5 +1,5 @@
 import React, { useId, useState } from "react";
-import CircularProgress from "@mui/material/CircularProgress";
+import { CircularProgress } from "@mui/material";
 import Popper from "@mui/material/Popper";
 import CalendarToday from "@mui/icons-material/CalendarTodayRounded";
 import ChevronLeft from "@mui/icons-material/ChevronLeftRounded";

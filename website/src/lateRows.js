@@ -8,10 +8,15 @@ export const SOON = 6;        // the rows at a chat's foot drawn as it opens (th
 export const SLICE = 24;      // ...and how long the rest are drawn for at a time, in ms: under what he can feel, a row's own draw on top
 const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []);
 // ...what he may be shown or asked at the open, wherever it stands: a card that waits on his press or carries his step, a turn at work
-const now = (x) => x.state === "working" || x.state === "starting" || cardsIn(x).some((c) => c.status === "pending" || c.step);
+// ...read of the row as it is NOW, at every draw (`standsNow`): a row that waited to be drawn and has since raised a card or gone to work is drawn
+// at once, where the agent needs him - never left as its room until its turn in the idle draws comes
+export const standsNow = (x) => x.state === "working" || x.state === "starting" || cardsIn(x).some((c) => c.status === "pending" || c.step);
 // -> the ids of the rows that wait to be drawn (a Set of strings). `from`: where the chat's own rows start (chatStream.runFold: the rows
 // before it are inside a fold, drawn when he opens it)
-export const lateRows = (items, from = 0, soon = SOON) => new Set((items || []).slice(from, Math.max(from, (items || []).length - soon)).filter((x) => !now(x)).map((x) => String(x.id)));
+// ...nor is the row the chat opens on ever late (chatStream.openRow: its newest row that is not a card's own row) - under a long tail of settled
+// cards it stands above the foot, and as a room the chat opened on a card instead of the reply
+export const lateRows = (items, from = 0, soon = SOON) => { const all = items || [], reply = all.findLastIndex((x) => x.kind !== "card");
+  return new Set(all.slice(from, Math.max(from, all.length - soon)).filter((x) => !standsNow(x) && x !== all[reply]).map((x) => String(x.id))); };
 // ...the next of them to draw, from the foot up; rows the list no longer holds are let go with them
 export const nextLate = (late, items, n = 1) => { const out = [], here = new Set((items || []).map((x) => String(x.id)));
   for (let i = (items || []).length - 1; i >= 0 && out.length < n; i -= 1) if (late.has(String(items[i].id))) out.push(String(items[i].id));

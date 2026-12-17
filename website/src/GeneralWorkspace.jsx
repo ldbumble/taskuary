@@ -58,7 +58,7 @@ import "./generalWorkspace.css";
 import "./agentStepRows.css";
 import { ModelSelect, TaskuaryMark } from "./ui.jsx";
 import { useNewest } from "./newest.js";
-import { drawn, lateNear, lateRows, nextLate, rowNow, whenIdle } from "./lateRows.js";
+import { drawn, lateNear, lateRows, nextLate, rowNow, standsNow, whenIdle } from "./lateRows.js";
 import { label as btn, hint as btnHint } from "./buttons.js";
 import { placeName } from "./words.js";
 import ConnectAi from "./ConnectAi.jsx";
@@ -633,7 +633,10 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
   // A TURN'S CARDS, each drawn where the log placed it among its steps (CardPart, by its turn's id and its own)
   const cards = new Map(items.filter((x) => x.kind === "turn" && x.cards?.length).map((x) => [x.id, new Map(x.cards.map((c) => [c.id, draw([c])]))]));
   const rows = items.map((x, i) => {
-    if (late?.has(String(x.id)) && i >= (runs?.at || 0)) return <div key={x.id} className="tq-aui-message" data-tq-item={x.id} data-tq-late="" />;
+    // ...a room only while the row may still wait, as the list says it NOW (a card raised on it, its turn at work, his question on it: drawn at
+    // once), and a card's own row is marked as one from its room on (data-tq-row-cards: chatStream.openRow never opens a chat on it)
+    if (late?.has(String(x.id)) && i >= (runs?.at || 0) && !standsNow(x) && x.id !== askAt) return <div key={x.id} className="tq-aui-message" data-tq-item={x.id} data-tq-late=""
+      data-tq-row-cards={x.kind === "card" ? "" : undefined} />;
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
     if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}

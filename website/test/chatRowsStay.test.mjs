@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chatOf, forget, put } from "../src/chatStore.js";
-import { withMine } from "../src/chatStream.js";
+import { openRow, withMine } from "../src/chatStream.js";
 import { SOON, drawn, lateRows, nextLate, rowNow } from "../src/lateRows.js";
 
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
@@ -119,6 +119,39 @@ test("a long chat draws its foot, the card that waits and the turn at work as it
       left = next; }
     assert.equal(rooms().length, 0); assert.equal(c.draws.size, 39, "every row is drawn in the end");
     assert.deepEqual([...before].filter(([id, k]) => c.draws.get(id) !== k), []);
+  } finally { chat.close(); }
+});
+
+// A ROW THAT WAITED TO BE DRAWN AND NOW NEEDS HIM IS DRAWN AT ONCE: the set of rows that wait is read once, as the chat opens; an answer that comes
+// while they are still being drawn can say one of them raised a card or went to work - with no idle draw run in between
+test("a row still waiting to be drawn is drawn the moment the list says it raised a card, went to work or asks him", async () => {
+  const { open } = await page(), chat = open(), { items } = counted(18), late = lateRows(items);
+  const row = (id) => chat.conv.querySelector(`[data-tq-item="${id}"]`);
+  try {
+    chat.draw(items, { late });
+    assert.ok(row("t:1").hasAttribute("data-tq-late") && row("t:3").hasAttribute("data-tq-late"));
+    const changed = items.map((x, i) => (i === 1 ? { ...x, state: "working", cards: [{ id: 999, after: "s1", status: "pending" }] } : x));
+    chat.draw(changed, { late });                                                      // ...the same set: nothing idle has run
+    assert.ok(!row("t:1").hasAttribute("data-tq-late"), "the row is drawn");
+    assert.equal(chat.conv.querySelectorAll("[data-tq-card-stub]").length, 1, "and its card with it");
+    assert.ok(row("t:5").hasAttribute("data-tq-late"), "the rows that still may wait do");
+    chat.draw(changed, { late, askAt: "t:3", ask: null });
+    assert.ok(!row("t:3").hasAttribute("data-tq-late"), "the turn his question stands on is drawn");
+  } finally { chat.close(); }
+});
+
+// THE CHAT OPENS ON THE SAME ROW WHETHER ITS ROWS ARE DRAWN YET OR NOT: its newest reply, never one of the cards settled under it
+test("a chat that ends in a long run of settled cards opens on its last reply, before and after its rows are drawn", async () => {
+  const { open } = await page(), chat = open(), { items } = counted(18);
+  const many = items.concat(Array.from({ length: 9 }, (_, i) => ({ kind: "card", id: `c${i}`, status: "approved", review: i + 300 })));
+  try {
+    const late = lateRows(many);
+    assert.ok(!late.has("t:17"), "the reply it opens on is drawn as it opens");
+    chat.draw(many, { late });
+    assert.ok(chat.conv.querySelector('[data-tq-item="c1"]').hasAttribute("data-tq-late"), "cards above the foot still wait");
+    const first = openRow(chat.conv)?.getAttribute("data-tq-item");
+    chat.draw(many, { late: null });
+    assert.equal(first, "t:17"); assert.equal(openRow(chat.conv)?.getAttribute("data-tq-item"), "t:17");
   } finally { chat.close(); }
 });
 

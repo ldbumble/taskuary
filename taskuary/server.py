@@ -3382,6 +3382,7 @@ def assistant_browser(task_id: int):
     if not general.handles(task): raise HTTPException(422, 'a browser belongs to an assistant conversation')
     if not browserview.installed() and not browserview.can_set_up():
         raise HTTPException(422, f"agent-browser is not installed - {words.name('ai_apps')} lists it")
+    if browserview.disabled(task): store.tag_task(task_id, browserview.NO_BROWSER, on=False, actor=ACTOR)
     store.tag_task(task_id, browserview.WANTS, actor=ACTOR)
     session = general.session_for(task_id)
     if session:
@@ -13371,7 +13372,7 @@ def ai_models(connector_id: int):
     """Model ids the connector's own key can call, read from the provider (10 min cache, llm.connector_models). Failure is a 200
     with `error`: the picker falls back to its typed box, so a provider without a list endpoint costs nothing."""
     from . import llm
-    out = llm.connector_models(store, connector_id)
+    out = llm.connector_models(store, connector_id, for_picker=True)
     if out is None: raise HTTPException(404, 'no such AI connector')
     return out
 

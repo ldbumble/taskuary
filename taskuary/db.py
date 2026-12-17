@@ -123,10 +123,15 @@ def _affected(count, write):
 
 def odbc_rows(cur, n: int, *, write=False) -> list:
     "Rows of every result set, n in all. Only a write without result sets gets a change receipt."
-    counts, sets = [], []
+    counts, sets, remaining = [], [], n
     while True:
-        if cur.description is not None: cols = [c[0] for c in cur.description]; sets.append([dict(zip(cols, r)) for r in cur.fetchmany(n)])
+        if cur.description is not None:
+            cols = [c[0] for c in cur.description]
+            rows = cur.fetchmany(remaining) if remaining > 0 else []
+            sets.append([dict(zip(cols, r)) for r in rows])
+            remaining -= len(rows)
         else: counts.append(getattr(cur, 'rowcount', None))
+        # Advance even at the limit so a later statement's error still reaches the caller.
         if not cur.nextset(): break
     # Separate statement or trigger counts do not establish a single batch total.
     if not sets: return _affected(counts[0] if len(counts) == 1 else None, write)

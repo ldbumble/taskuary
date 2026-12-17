@@ -9,5 +9,6 @@ export const CODE_WRAP = { whiteSpace: "pre-wrap", overflowWrap: "anywhere", wor
 // FOLD.shown lines, its whole a click away (Artifact FoldPress); opened, it stands whole and grows as he types - never a scroller inside a card
 export const FOLD = { rows: 24, shown: 3, cols: 90 };
 export const foldRows = (text) => String(text ?? "").split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / FOLD.cols)), 0);
+export const foldsCode = (text) => foldRows(text) > FOLD.shown;
 export const folds = (text) => foldRows(text) > FOLD.rows;
 export const FOLDED = { display: "-webkit-box", WebkitLineClamp: FOLD.shown, WebkitBoxOrient: "vertical", overflow: "hidden" };

@@ -118,7 +118,7 @@ import { revealRing } from "./railReveal.js";
 import { pressable } from "./pressable.js";
 import { coalesce } from "./coalesce.js";
 import { takeAsk } from "./askAssistant.js";
-import { AT_END, leaveAt, openAt } from "./chatStream.js";
+import { atChatBottom, leaveAt, openAt } from "./chatStream.js";
 import "./assistantView.css";
 
 // Which walk-through this tab was in. Per-browser and deliberately thin - one task id - because the
@@ -200,7 +200,7 @@ export const keyForRow = (r) => r.ReviewStatus === "pending" && r.ReviewId ? `re
 const DAY_H = "taskuary_day_height_live";
 const dayHeights = () => { try { return JSON.parse(window.localStorage.getItem(DAY_H) || "{}") || {}; } catch { return {}; } };
 function DayHold({ loading, children }) {
-  const ref = useRef(null), today = useCalendarToday(), settled = !loading && !!today;
+  const ref = useRef(null), today = useCalendarToday(), settled = !loading && !!today && !today.pending;
   useLayoutEffect(() => {
     const el = ref.current, w = () => String(Math.round(el.clientWidth / 10) * 10);
     if (!el) return undefined;
@@ -1927,7 +1927,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // STUCK: the thread was put at its end and nobody has scrolled it since. The thread growing then keeps it there however much it
   // grows - a reload drew the chat, then the task view, 285px at once, and the observer's "within 240px of the end" let go of it, so
   // the answer the reload was for sat under the fold (the 2026-10-19 UI walk)
-  const stuck = useRef(false);
+  const stuck = useRef(true);
   const anchor = useRef(null);          // where the card on the table last stood for him, once the pin let go (the observer below)
   // ...unless a line was said AFTER the view (the owner, 2026-10-28: a phone's answer sat under the chat box): a one-line answer under
   // a tall view is less than toEnd's 48px, and putting the view's top up put the answer below the fold
@@ -1977,7 +1977,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const m = msgs[msgs.length - 1];
     if (pin.current && m && (m.proposal || (!m.card && m.role !== "receipt" && m.role !== "browse"))) pin.current = false;
     if (keepTable()) return;
-    holdBottom.current = false; const el = bodyRef.current; if (el && el.querySelector(".tq-msg:not(.tq-welcome-msg)")) toEnd(el);
+    holdBottom.current = false; const el = bodyRef.current; if (el && stuck.current && el.querySelector(".tq-msg:not(.tq-welcome-msg)")) toEnd(el);
   }, [msgs.length, busy]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...and again whenever the thread GROWS - a card that loaded its draft, a report that unfolded - so the
   // bottom of the conversation is always what you see, unless you have scrolled up to read, or a card is pinned
@@ -2008,15 +2008,15 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const ro = new ResizeObserver(() => {
       if (keepTable()) { remember(); return; }
       if (hold()) return;
-      if (!holdBottom.current && (stuck.current || el.scrollHeight - el.scrollTop - el.clientHeight < 240) && el.querySelector(".tq-msg:not(.tq-welcome-msg)")) toEnd(el);
+      if (!holdBottom.current && stuck.current && el.querySelector(".tq-msg:not(.tq-welcome-msg)")) toEnd(el);
       remember();
     });
     ro.observe(inner);
     // the owner's own scroll is theirs: the pin lets go, and so does the end - until they scroll back down to it - and where he scrolled to
     // is where the card is held from then on
     let byHim = 0;
-    const own = () => { pin.current = false; stuck.current = false; byHim = Date.now(); };
-    const atEnd = () => { if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) stuck.current = true; if (Date.now() - byHim < 1000) remember(); };
+    const own = (event) => { pin.current = false; stuck.current = atChatBottom(el) && !(event?.deltaY < 0); byHim = Date.now(); };
+    const atEnd = () => { stuck.current = atChatBottom(el); if (Date.now() - byHim < 1000) remember(); };
     el.addEventListener("wheel", own, { passive: true }); el.addEventListener("touchmove", own, { passive: true });
     el.addEventListener("scroll", atEnd, { passive: true });
     // ...and so is the owner's KEYBOARD (the 2026-10-19 UI walk): a card filled in by Tab and Enter snapped back to its top on Save -
@@ -3671,8 +3671,25 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const winH = phone ? Math.round(vh * 0.85) : Math.min(room || vh, Math.round(vh * 0.5));
   const popH = Math.max(140, winH - boxH);
   // ...opened as every chat (chatStream.openAt: where he left it, else its newest reply), followed only while he stands at its foot
-  const popHeld = useRef(true), popGap = (el) => el.scrollHeight - el.scrollTop - el.clientHeight;
-  useLayoutEffect(() => { const el = popBodyRef.current; if (el && popOpen) { el.scrollTop = openAt(el, el, "assistant"); popHeld.current = popGap(el) < AT_END; } }, [popOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const popHeld = useRef(true);
+  useLayoutEffect(() => {
+    const el = popBodyRef.current;
+    if (!el || !popOpen) return;
+    el.scrollTop = openAt(el, el, "assistant");
+    popHeld.current = atChatBottom(el);
+    const ro = new ResizeObserver(() => {
+      if (popHeld.current && !atChatBottom(el)) el.scrollTop = el.scrollHeight;
+    });
+    const watch = () => {
+      ro.disconnect();
+      ro.observe(el);
+      for (const child of el.children) ro.observe(child);
+    };
+    watch();
+    const changes = new MutationObserver(watch);
+    changes.observe(el, { childList: true });
+    return () => { ro.disconnect(); changes.disconnect(); };
+  }, [popOpen]);
   useLayoutEffect(() => { const el = popBodyRef.current; if (el && popOpen && popHeld.current) el.scrollTop = el.scrollHeight; }, [isMini, winLines.length, popPending, words, popH]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...and on a desk the window STANDS ON THE BOX in the bar, edge to edge (the owner, 2026-10-28: "the chat should come out of the bottom
   // bar"): its right edge on the box's, its foot on the box's top - measured, since the two sit in different parents
@@ -3939,7 +3956,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
                   : <Tooltip title="Minimize - keeps this conversation"><IconButton size="small" aria-label="Minimize the chat" data-tq-box-mini="" onClick={minimize}><CloseFullscreenIcon sx={{ fontSize: 15, color: DIM }} /></IconButton></Tooltip>}
                 {/* ...its ×: the one way, with Esc, the window shuts to the pill - what is typed stays for the next time it opens */}
                 <Tooltip title="Close (Esc)"><IconButton size="small" aria-label="Close the chat" data-tq-box-close="" onClick={(e) => { e.stopPropagation(); shutBox(); }}><CloseIcon sx={{ fontSize: 16, color: DIM }} /></IconButton></Tooltip></div>
-              <div className="tq-chat-pop-body" ref={popBodyRef} onScroll={(e) => { const el = e.currentTarget; popHeld.current = popGap(el) < AT_END; leaveAt("assistant", el.scrollTop); }}>
+              <div className="tq-chat-pop-body" ref={popBodyRef} onScroll={(e) => { const el = e.currentTarget; popHeld.current = atChatBottom(el); leaveAt("assistant", el.scrollTop); }}>
                 {!winLines.length && !popPending && !popErr && <p className="tq-chat-pop-empty">{browsing ? "Ask about this page, or anything on your list." : currentItem?.ref ? `Ask about ${currentItem.ref}, or anything on your list.` : "Ask about anything on your list."}</p>}
                 {winLines.map(([m, i]) => <Line key={m.id} m={m} lastBrief={m.id === lastBriefId} live={false} last={!old && i === lastSaidIdx} moves={!old && i === movesIdx} tableChips={tableChips} barHolds={barHolds} pageOver={pageOver}
                   actions={actions} fresh={tableItem} canvas={canvasState} />)}

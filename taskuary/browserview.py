@@ -378,6 +378,15 @@ async def _relay(ws, sid: str, url: str):
                         if sid not in FILLING and (t := _TAB.fullmatch(m.strip())): await asyncio.to_thread(switch_tab, sid, t.group(1))
                         continue
                     # ...an ack is not input: the page's ack of the frame it drew just before the fill still goes, or the stream stalls on it
+                    # The helper stream accepts key presses but silently ignores input_text.
+                    # Await insertion before forwarding key-up. Never replay a paste on reconnect.
+                    if 'input_text' in m:
+                        try: item = json.loads(m)
+                        except ValueError: continue
+                        if isinstance(item, dict) and item.get('type') == 'input_text':
+                            if not await asyncio.to_thread(_paste, sid, item):
+                                await ws.send_text('{"type":"paste_unconfirmed"}')
+                            continue
                     if up and (sid not in FILLING or _ACK.search(m)): await up.send(m)
             # ...the window follower rides beside the view and never ends it: it returns at once where another view follows the session,
             # or where its Chrome does not answer - and taken as one of the view's own ends, that closed the stream as it opened (CI, 2026-11-19)
@@ -444,6 +453,21 @@ def to_cdp(m: dict) -> tuple | None:
     if isinstance(m, dict) and m.get('type') == 'input_text': return ('Input.insertText', {'text': str(m.get('text') or '')}) if m.get('text') else None
     if not isinstance(m, dict) or m.get('type') not in INPUT: return None
     return INPUT[m['type']], {**{k: v for k, v in m.items() if k not in ('type', 'eventType')}, 'type': m.get('eventType')}
+
+
+def _paste(sid: str, item: dict) -> bool:
+    """Insert once on the active tab. Never log clipboard data or fall back to another tab."""
+    from . import signin
+    try:
+        tab = active_tab(sid)
+        if not tab or sid in FILLING or not (command := to_cdp(item)): return False
+        c = signin.Cdp(devtools_url(sid), tab, exact=True)
+        try:
+            if sid in FILLING or shown_tab(sid) != tab: return False
+            c.call(*command, timeout=3)
+            return True
+        finally: c.close()
+    except Exception: return False
 
 
 def went_to(r: dict, tab: str) -> str:
@@ -1207,6 +1231,13 @@ def last_page(tid) -> str:
 # there this week. --restore is agent-browser's own auto-save/restore of cookies and storage.
 RESTORE_KEY = 'taskuary'
 WANTS = 'needs:browser'
+NO_BROWSER = 'browser:off'
+OFF_MESSAGE = 'Browser access is off for this task.'
+
+
+def disabled(task: dict | None) -> bool:
+    return NO_BROWSER in str((task or {}).get('Tags') or '').replace(',', ' ').split()
+
 
 
 def _kept_state() -> list:
@@ -1378,7 +1409,7 @@ def forget_site(site: str) -> int:
 def wanted(task: dict | None) -> bool:
     """Did the owner say this task needs a browser? (the tag the New task dialog writes)"""
     import re as _re
-    return bool(_re.search(rf'(^|[\s,]){_re.escape(WANTS)}([\s,]|$)', str((task or {}).get('Tags') or '')))
+    return not disabled(task) and bool(_re.search(rf'(^|[\s,]){_re.escape(WANTS)}([\s,]|$)', str((task or {}).get('Tags') or '')))
 
 
 def _page(url) -> bool: u = str(url or '').strip(); return bool(u) and not u.lower().startswith('about:')

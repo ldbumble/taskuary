@@ -1408,7 +1408,11 @@ def refresh_models(store, cid: int) -> dict | None:
     return out
 
 
-def connector_models(store, cid: int) -> dict | None:
+def is_claude_model(model: str) -> bool:
+    return _model_id(model).startswith('claude')
+
+
+def connector_models(store, cid: int, *, for_picker: bool = False) -> dict | None:
     """{'models': [...]} this connector's own key can call, AS LAST ASKED (refresh_models) - a read, never a call to the provider: a task open
     and the Assistant's chat each listed a card's models over the network (and refreshed a ChatGPT sign-in to do it) inside the owner's click
     (2026-12-08). Not asked yet: {'models': [], 'error': ...}, the typed box. None for no such AI connector. The one list the AI cards, the
@@ -1422,6 +1426,10 @@ def connector_models(store, cid: int) -> dict | None:
     # ...THE CARD'S OWN MODELS LEAD (walk 32: the chooser showed the gateway's claude and deepseek first, and the card's own strong model under
     # "More (5)"): the ones its boxes name - its model, strong and quick tiers, as setup filled them or he chose - then the rest, as listed
     ms = hit[1]['models']
+    # The gateway catalogue can advertise Claude outside the HIPAA AI plan.
+    # Keep the raw list for diagnostics and existing explicit configurations.
+    if for_picker and c['Type'] == 'hipaa_ai':
+        ms = [m for m in ms if not is_claude_model(m)]
     own = [m for m in dict.fromkeys(str(conf.get(k) or '').strip() for k in ('model', 'deployment', 'light_model')) if m in ms]
     return {**hit[1], 'models': [*own, *(m for m in ms if m not in own)]}
 

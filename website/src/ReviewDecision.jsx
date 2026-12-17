@@ -604,7 +604,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: (proposal?.folded && !cmdOpen) || proposal?.bare, placeholder: "" }]
       : [{ ...box, editable: !(off || delivery.frozen || proposal?.readOnly), onChange: (v) => setText(v), hidden: (proposal?.folded && !cmdOpen) || proposal?.bare,
         placeholder: proposal?.kind === "closeout" ? proposal.placeholder : isCal ? "A note with your answer - or leave it empty" : r.DraftText ? "" : proposal ? "Proposal details unavailable" : "No draft yet — write the reply here" }]))(
-      { key: "draft", type: "text", box: true, label: "Reply draft", value, ...(proposal?.was != null ? { type: "change", label: "The skill will say", was: proposal.was } : {}), marks: blanks, code: codeBody(proposalFrom(r)) })),
+      { key: "draft", type: "text", box: true, label: "Reply draft", value, ...(proposal?.was != null ? { type: "change", label: "The skill will say", was: proposal.was } : {}), marks: blanks, code: codeBody(proposalFrom(r)), language: proposalFrom(r)?.language || proposalFrom(r)?.type })),
     // ...and A SYSTEM CALL'S OWN REQUEST, a click away, waiting and settled (reviewProposal.toolRequest): its fields stand above in words
     ...(proposal?.request ? [{ key: "request-fold", type: "fold", label: `${cmdOpen ? "Hide" : "Show"} the request`, open: cmdOpen, onToggle: () => setCmdOpen((o) => !o) },
       ...(cmdOpen ? [{ key: "request", type: "read", label: "Request", value: proposal.request }] : [])] : []),
@@ -871,7 +871,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
       .map((f) => ({ ...f, type: f.heading ? "heading" : "line", value: f.editable ? vals[f.key] : shownOf(f, shown), editable: edit && f.editable, onChange: set(f.key) })),
     // ...the versions its agent gave of the words, a pick over the box as on a letter (versionPick): his press sends the box - the one he picked
     ...versionPick(versionsOf(row), text, edit && !gone, setText, post ? "posted" : "used"),
-    ...(hasBox(act) ? [{ key: tk, type: "text", label: fs.find((f) => f.key === tk)?.label || "Words", box: true, value: boxWords(gone, text, shown, tk),
+    ...(hasBox(act) ? [{ key: tk, type: "text", code: codeBody(p) || ["query", "script", "command"].includes(tk), language: p.language || p.type, label: fs.find((f) => f.key === tk)?.label || "Words", box: true, value: boxWords(gone, text, shown, tk),
       editable: edit && !gone, onChange: setText, dim: !gone && !st.live, over: over ? `${n} of ${max} characters` : "" }] : []),
     ...(pic ? [{ key: "image", type: "picture", value: img.value, file: pic, alt: p.alt || pic.name }] : []),
   ];

@@ -323,6 +323,19 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(sent, [{'type': 'url', 'url': 'https://login.example/device'}, {'type': 'url', 'url': 'https://login.example/device/confirm'}])
         self.assertEqual(bv.LAST['r9']['url'], 'https://login.example/device/confirm')
 
+    def test_paste_never_follows_a_tab_switch_or_interrupts_sign_in(self):
+        item = {'type': 'input_text', 'text': 'sample'}
+        with mock.patch.object(bv, 'active_tab', return_value='A'), mock.patch.object(bv, 'devtools_url', return_value='local'), \
+             mock.patch('taskuary.signin.Cdp') as connect, mock.patch.object(bv, 'shown_tab', return_value='B') as shown:
+            self.assertFalse(bv._paste('sid', item))
+            connect.return_value.call.assert_not_called()
+            shown.return_value = 'A'
+            with mock.patch.object(bv, 'FILLING', {'sid'}):
+                self.assertFalse(bv._paste('sid', item))
+            self.assertTrue(bv._paste('sid', item))
+            connect.assert_called_with('local', 'A', exact=True)
+            connect.return_value.call.assert_called_once_with('Input.insertText', {'text': 'sample'}, timeout=3)
+
     def test_his_tab_is_the_open_tab_a_step_waits_on_him_in(self):
         from taskuary import browsergate
         ts = [{'id': 'A2', 'url': 'https://www.linkedin.example/feed'}, {'id': 'H1', 'url': 'https://x.example/login'}]

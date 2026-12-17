@@ -101,6 +101,52 @@ async function visible(color) {
   )
 }
 const gone = () => page.waitForFunction(() => !document.querySelector('canvas'), { timeout: 1500 })
+// python website/browser/browser_stress.py paste
+async function paste() {
+  group = 0
+  i = 1
+  kind = 'form'
+  const s = await step('start')
+  await page.evaluate(() => {
+    const source = document.createElement('textarea')
+    source.id = 'copy-source'
+    source.style.position = 'fixed'
+    document.body.append(source)
+  })
+  for (const mode of ['steady', 'recover']) {
+    if (mode === 'recover') await step('drop')
+    await show(s, true)
+    await visible(s.color)
+    await wait(350)
+    for (i = 0; i < 12; i++) {
+      await step('paste_form')
+      await page.evaluate((text) => {
+        const source = document.querySelector('#copy-source')
+        source.value = text
+        source.select()
+      }, 'sample' + i + '@example.test' + (i % 2 ? '\r\n' : ''))
+      await page.keyboard.down('Control')
+      await page.keyboard.press('c')
+      await page.keyboard.up('Control')
+      await page.click('canvas', { offset: { x: 100, y: 65 } })
+      await page.keyboard.down('Control')
+      await page.keyboard.press('v')
+      await page.keyboard.up('Control')
+      await wait(200)
+      let result = await step('paste_check')
+      if (!result.ok) {
+        await wait(500)
+        result = await step('paste_check')
+        if (!result.ok) throw Error('Paste failed ' + mode + ' #' + i + ' ' + result.state)
+      }
+    }
+    console.log(mode, '12 exact pastes, no submits')
+    await show()
+    await gone()
+  }
+  await step('close')
+}
+
 async function faults() {
   group = 0
   i = 2001
@@ -260,7 +306,8 @@ async function lifecycle() {
   await rec.stop({ sheet: 0 })
 }
 try {
-  if (count === 'lifecycle') await lifecycle()
+  if (count === 'paste') await paste()
+  else if (count === 'lifecycle') await lifecycle()
   else if (count === 'faults') await faults()
   else
     for (i = 1 + Number(offset); i <= Number(offset) + Number(count); i++) {
@@ -339,6 +386,6 @@ console.log('runs', results.length, 'failed', results.filter((x) => x.error).len
 if (
   errors.length ||
   results.some((x) => x.error) ||
-  (!['faults', 'lifecycle'].includes(count) && results.length !== +count)
+  (!['faults', 'lifecycle', 'paste'].includes(count) && results.length !== +count)
 )
   process.exitCode = 1

@@ -87,12 +87,8 @@ export const keyMessage = (type, e) => {
   else if (type === "keydown" && e.key === "Enter") m.text = "\r";
   return m;
 };
-// The owner's clipboard, put in as a paste is (`input_text`: DevTools' Input.insertText, browserview.to_cdp): the page's own input event, once. Typed
-// a key at a time - keyDowns with no keyUp - a password box took it and a sign-in's user box that reads its keys did not (the owner, 2026-12-07:
-// "paste into password worked but not username"). A line break is an Enter.
-const ENTER = { type: "input_keyboard", key: "Enter", code: "Enter", modifiers: 0, windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
-export const pasteMessages = (text) => String(text || "").replace(/\r\n?/g, "\n").slice(0, 4000).split("\n").flatMap((line, i) => [
-  ...(i ? [{ ...ENTER, eventType: "keyDown", text: "\r" }, { ...ENTER, eventType: "keyUp" }] : []), ...(line ? [{ type: "input_text", text: line }] : [])]);
+// Insert clipboard text in one edit. A copied newline must never press Enter on a sign-in form.
+export const pasteMessages = (text) => text ? [{ type: "input_text", text: String(text).replace(/\r\n?/g, "\n") }] : [];
 
 // Parse one relay message; frames become {type, seq, src, w, h} ready to draw, the rest pass through.
 export const parseMessage = (raw) => {

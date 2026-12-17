@@ -675,7 +675,10 @@ def browser_offered(store, tid: int, pick: str) -> bool:
     task - a stranger's words do not get a browser to drive."""
     from . import origin
     if not str(pick or '').startswith('cli:') or not full_hands(store): return False
-    try: return not is_dock(store.get_task(tid)) and not origin.stranger(store, tid)
+    from . import browserview
+    try:
+        task = store.get_task(tid)
+        return not browserview.disabled(task) and not is_dock(task) and not origin.stranger(store, tid)
     except Exception as e:
         logger.debug(f'general: browser not offered on task {tid} - {e}'); return False
 

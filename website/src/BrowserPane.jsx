@@ -136,13 +136,18 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
         socket.close();
         if (!recover) connect(true);
       };
-      const send = (m) => socket.readyState === 1 && socket.send(JSON.stringify(m));
+      const send = (m) => {
+        if (socket.readyState !== 1) return false;
+        socket.send(JSON.stringify(m));
+        return true;
+      };
       sendRef.current = send;
       ws.onmessage = (e) => {
         if (closed || ws !== socket) return;
         const m = parseMessage(e.data);
         if (!m) return;
         if (m.type === "stale" && !document.hidden) { missing(); return; }
+        if (m.type === "paste_unconfirmed") say("Paste unconfirmed. Check the field before retrying.", true, 6000);
         if (m.type === "waiting") setWaitingPage(m.waiting);
         if (m.type === "frame") {
           clearTimeout(first); tries = 0; setNoFrame(false);
@@ -269,7 +274,11 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
   // HIS PASTE ALWAYS ARRIVES (the owner, 2026-12-07: "can't paste into the browser either a password???"): the keys go to a box of words of
   // their own over the page (`keys`), so Ctrl+V or a right-click Paste is the browser's own paste event, its text in hand - never a read of
   // the clipboard, which the desktop app refuses (a canvas gets no paste event, and that read was the only road)
-  const typeIn = (text) => { for (const m of pasteMessages(text)) forward(m); };
+  const typeIn = (text) => {
+    if (!live || filling) return say("Wait for the page, then paste again.", true);
+    if (!text) return say("No clipboard text to paste.", true);
+    if (!pasteMessages(text).every(forward)) say("Disconnected. Paste again when live.", true);
+  };
   const onPaste = (e) => { e.preventDefault(); if (drivingRef.current) typeIn(e.clipboardData?.getData("text/plain")); };
 
   // ANOTHER TAB IS SHOWN BY SWITCHING THE BROWSER TO IT - the picture is the active tab's, and the agent's next command works that tab too:

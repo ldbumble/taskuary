@@ -630,8 +630,10 @@ def browsing(store, tid) -> bool:
     if store is None or not str(tid or '').isdigit(): return False
     from . import browserview, general, workerstate as ws
     try:
+        task = store.get_task(int(tid))
+        if browserview.disabled(task): return False
         sess = ws._live(int(tid))
-        return (browserview.wanted(store.get_task(int(tid))) or general.browser_offered(store, int(tid), str(getattr(sess, 'pick', '') or ''))
+        return (browserview.wanted(task) or general.browser_offered(store, int(tid), str(getattr(sess, 'pick', '') or ''))
                 or bool(getattr(sess, 'sid', None) and browserview.state(sess.sid).get('open')))
     except Exception as e: logger.debug(f'tools: whether task {tid} has a browser was not read - {e}'); return False
 # ...AND THE TASK'S OWN CONNECTION COMES WITH IT, UP FRONT (the replay, 2026-12-09: asked what one connection shows this week, each road's first
@@ -1991,6 +1993,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return f'{out}\n({a[TOOK]}.)' if a.get(TOOK) else out
     if name == 'hand_over':
         from . import browserview
+        if browserview.disabled(store.get_task(tid)): raise ValueError(browserview.OFF_MESSAGE)
         was = set(_waiting(store, tid))
         out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''))
         return raised_says(store, out, [r for r in _waiting(store, tid) if r not in was])

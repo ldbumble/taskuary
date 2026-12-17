@@ -1,5 +1,15 @@
 import { clock, tsMs } from "./dates.js";
 
+// A cold calendar cache reports pending with empty sources, even for connected accounts.
+export function agendaState(day) {
+  if (day?.off) return null;
+  if (!day || day.pending) return "loading";
+  if (day.events?.length) return "ready";
+  if (day.errors?.length) return "error";
+  if (!Array.isArray(day.sources)) return "loading";
+  return day.sources.length ? "empty" : "none";
+}
+
 const HOUR = 3600000;
 export function duration(ms) {
   const minutes = Math.round(ms / 60000);

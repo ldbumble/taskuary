@@ -1,4 +1,5 @@
 import React, { useId, useState } from "react";
+import CircularProgress from "@mui/material/CircularProgress";
 import Popper from "@mui/material/Popper";
 import CalendarToday from "@mui/icons-material/CalendarTodayRounded";
 import ChevronLeft from "@mui/icons-material/ChevronLeftRounded";
@@ -46,7 +47,10 @@ export default function DayAgenda({ today, cal, now }) {
   const [choice, choose] = useState(null);
   const [tip, show] = useState(null);
   const id = useId();
-  if (!today?.events?.length) return <EmptyDay cal={today?.errors?.length ? "error" : cal} today={today} />;
+  if (cal === "loading") return <section className="tq-day-pane tq-agenda" data-tq-cal="loading" aria-label="Your day" aria-busy="true">
+    <CircularProgress size={20} color="inherit" aria-label="Loading calendar" sx={{ m: "auto" }} />
+  </section>;
+  if (!today?.events?.length) return <EmptyDay cal={cal} today={today} />;
   const { entries, meetings, current, scheduled, ticks, nowAt, lanes } = dayTimeline(today, now);
   const item = entries.find((m) => m.key === choice?.key) || current;
   const index = entries.indexOf(item);

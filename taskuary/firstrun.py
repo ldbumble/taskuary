@@ -475,7 +475,7 @@ def hipaa_off_claude(store) -> list:
     "Once: every claude-* model the app set for a HIPAA AI card cleared, so it runs the card's defaults; [(where, was)]."
     if store.get_setting(HIPAA_CLAUDE_DONE): return []
     from . import brainroute
-    claude = lambda m: str(m or '').strip().lower().split('/')[-1].startswith('claude')
+    from .llm import is_claude_model as claude
     cards, out = {r['ConnectorId'] for r in store.list_connectors() if r['Type'] == 'hipaa_ai'}, []
     for cid in cards:
         conf = _boxes(store, cid)[1]

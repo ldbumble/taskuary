@@ -383,6 +383,8 @@ export const waitingShown = (items, k = WAIT_SHOWN) => (items.length <= k ? item
    buttons measured in after the first draw, a picture getting its size - and reading that as "he moved away" left a long chat opened ~900px
    short of its end, never to follow again. */
 export const AT_END = 40;
+// scrollTop is fractional even though the two heights are rounded.
+export const atChatBottom = (view) => view.scrollHeight - view.clientHeight - view.scrollTop <= 1;
 export const heldAtEnd = (held, { top, was, gap, own }) => gap < AT_END || (held && !(own && top < was - 1));
 // ...AND AWAY FROM ITS END, WHAT HE WAS READING STAYS WHERE IT WAS (walk 12, recorded: the browser pane opened and shut beside the chat, every line
 // re-wrapped to the new width, the chat grew from 997 to 1502 px and back, and what he read jumped ~500 px each time). The row at the top of the

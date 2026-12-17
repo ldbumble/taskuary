@@ -12,12 +12,12 @@ let held = null, flight = null;
 const subs = new Set();
 
 const saved = () => {
-  try { const v = JSON.parse(window.localStorage.getItem(KEY) || "null"); return v?.date === today() ? v : null; }
+  try { const v = JSON.parse(window.localStorage.getItem(KEY) || "null"); return v?.date === today() && !v.pending && (v.off || v.events?.length || v.sources?.length) ? v : null; }
   catch { return null; }
 };
 const keep = (data) => {
   held = data;
-  try { window.localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* private window: memory only */ }
+  try { if (!data.pending) window.localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* private window: memory only */ }
   subs.forEach((f) => f(data));
 };
 
@@ -25,12 +25,33 @@ export const cachedToday = () => (held?.date === today() ? held : (held = saved(
 
 // `fresh`: an answer that landed this many ms ago is still today's - each view that draws the day (the strip, the opener, the rail)
 // asked again as it mounted, a beat after the last had its answer: two or three GETs at every start (the overnight setup walk, 2026-10-26)
-let landed = 0;
+let landed = 0, retry = null, delay = 1000;
+function retryPending() {
+  if (retry || !subs.size) return;
+  retry = setTimeout(() => {
+    retry = null;
+    if (subs.size && !document.hidden) refreshToday();
+  }, delay);
+  delay = Math.min(15000, delay * 2);
+}
 export function refreshToday(fresh = 0) {
-  if (fresh && cachedToday() && Date.now() - landed < fresh) return Promise.resolve();
+  if (fresh && cachedToday() && !held.pending && Date.now() - landed < fresh) return Promise.resolve();
   if (!flight) flight = api.get("/api/calendar/today")
-    .then(({ data }) => { landed = Date.now(); keep({ ...data, date: data?.date || today() }); })
-    .catch(() => { if (!cachedToday()) keep({ date: today(), events: [] }); })
+    .then(({ data }) => {
+      if (data?.pending) {
+        keep({ date: data.date || today(), events: [], pending: true });
+        retryPending();
+        return;
+      }
+      landed = Date.now();
+      clearTimeout(retry);
+      retry = null;
+      delay = 1000;
+      keep({ ...data, date: data?.date || today() });
+    })
+    .catch(() => {
+      if (!cachedToday() || held.pending) keep({ date: today(), events: [], errors: ["Calendar request failed."] });
+    })
     .finally(() => { flight = null; });
   return flight;
 }
@@ -40,7 +61,10 @@ export function useCalendarToday() {
   useEffect(() => {
     subs.add(setData);
     refreshToday(10000);
-    return () => { subs.delete(setData); };
+    return () => {
+      subs.delete(setData);
+      if (!subs.size) { clearTimeout(retry); retry = null; delay = 1000; }
+    };
   }, []);
   return data;
 }

@@ -2169,6 +2169,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # ...AND EACH CARD AS IT IS (card.view - the one view every surface draws): where it stands is the log's, what it is the card's - a settled
     # one's as it settled (card.settle: its row carries it, an earlier version's is its review's kept one), only one still open worked out now
     from . import bulkcard, cardqueue
+    from .proposals import is_post
     from .card import _kept, bare, kept_card, post, shown, view, view_of, view_set
     ks, tabs = _kept(store, tid), None
     for c in (c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])):
@@ -2197,6 +2198,8 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         # ...its own review's view is the card's (`view`), never said twice
         c['row'], c['rows'] = (r := rs.get(c['review'])) and {k: x for k, x in r.items() if k != 'view'}, [x for i, x in sorted(rs.items()) if i != c['review']]
         if not batch and (pc := kept_card(ks[c['review']]) if c['review'] in ks else c['row'] and post(store, c['row'])): c['post'] = pc
+        if c['waits'] and not hold_ and ((c.get('row') or {}).get('Tab') or is_post((c.get('post') or {}).get('post'))):
+            if previews := cardqueue.post_previews(store, tid, c['review']): c['postPreviews'] = previews
         # ...and what its row says already is not said again beside it: where it stands (`status`, never also `state`), when it was decided
         if c['row']: c.pop('decided', None); c.pop('state', None)
         c['component'] = component(c)

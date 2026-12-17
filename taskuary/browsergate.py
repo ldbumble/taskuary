@@ -1118,6 +1118,7 @@ def check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> dic
 def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> dict:
     """The answer for one browser command, asked where it runs (gate): {} lets it run; a refusal holds it and puts the act on the task."""
     from . import browserview, signin
+    if tid and store and browserview.disabled(store.get_task(tid)): return _deny(browserview.OFF_MESSAGE)
     # ...A TAB HOLDING A STEP IS THAT STEP'S (walk 8, 2026-11-20: the agent opened each next vendor in the tab its held sign-up stood on, and
     # three cards went off the chat): its next site opens in a new tab - the one road for every held step, a click's and a sign-up's
     # ...AND A TAB HANDED TO HIM IS HIS (owner_tabs): never moved, reloaded or closed under him - nor the browser it is in

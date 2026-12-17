@@ -243,3 +243,13 @@
 .tq-tok { border-radius: 4px; background: rgba(111, 138, 110, .2); box-shadow: 0 0 0 1px rgba(111, 138, 110, .2); }
 .tq-tok[data-tq-token=person] { background: rgba(90, 111, 134, .2); box-shadow: 0 0 0 1px rgba(90, 111, 134, .2); }
 .tq-tok[data-tq-token=task], .tq-tok[data-tq-token=file], .tq-tok[data-tq-token=note], .tq-tok[data-tq-token=skill], .tq-tok[data-tq-token=routine] { background: rgba(150, 125, 70, .2); box-shadow: 0 0 0 1px rgba(150, 125, 70, .2); }
+
+.tq-post-links { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; }
+.tq-post-links button { border-radius: 8px; border: 1px solid var(--tk-line); background: var(--tq-frame-bg); color: inherit; font: inherit; font-weight: 600; padding: 6px 16px; cursor: pointer; }
+.tq-post-links button:hover { border-color: currentColor; }
+.tq-post-group { width: var(--tq-turn-item); max-width: 100%; }
+.tq-post-links { position: sticky; top: calc(-1 * var(--tq-vp-top, 0px)); z-index: 4; padding: 6px 0; background: var(--tq-frame-bg); }
+.tq-tk-set [data-tq-card-head], .tq-post-group [data-tq-card-head], .tq-post-group [data-tq-line-head] { position: relative; top: auto; }
+.tq-post-preview { padding: 20px; border: 1px solid var(--tk-line); border-radius: 12px; overflow-wrap: anywhere; }
+.tq-post-preview p { white-space: pre-wrap; }
+.tq-post-links button[aria-pressed="true"] { background: var(--tk-press, #23513b); color: white; }

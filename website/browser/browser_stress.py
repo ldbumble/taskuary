@@ -161,6 +161,24 @@ def step(key: str, body: dict):
     if act == "freeze":
         freeze.add(sid)
         return {}
+    if act in ("paste_form", "paste_check"):
+        c = signin.connect(sid)
+        try:
+            if act == "paste_form":
+                field = ("email", "password", "textarea")[i % 3]
+                element = "<textarea></textarea>" if field == "textarea" else f"<input type={field}>"
+                c.js(f"""document.querySelector('main').innerHTML = '<form>{element}<button>Next</button></form>';
+                    document.querySelector('form').onsubmit = e => {{ e.preventDefault(); window.sent++ }};
+                    document.querySelector('form').firstChild.style.cssText = 'width:250px;height:80px';
+                    window.sent = window.edits = 0; document.oninput = () => window.edits++""")
+                return {}
+            # Only compare against synthetic fixture text. Never return the field contents.
+            expected = f"sample{i}@example.test" + ("\n" if i % 3 == 2 and i % 2 else "")
+            return {"state": c.js("JSON.stringify([document.activeElement.type,document.activeElement.value?.length,window.sent,window.edits])"),
+                    "ok": c.js(f"""document.activeElement.value === {json.dumps(expected)}
+                && window.sent === 0 && window.edits === {2 if expected.endswith(chr(10)) else 1}""")}
+        finally:
+            c.close()
     if act == "focus":
         c = signin.connect(sid)
         try:

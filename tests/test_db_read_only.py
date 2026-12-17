@@ -86,6 +86,22 @@ def test_every_result_set_of_a_batch_answers():
         def nextset(self): return bool(self.sets) and (self._go() or True)
     assert db.odbc_rows(Cur(), 10) == [{'result': 1, 'a': 1}, {'result': 1, 'a': 2}, {'result': 2, 'b': 9}]
 
+def test_batch_shares_fetch_limit_and_still_checks_later_results():
+    class Cur:
+        description = [('a',)]
+        index = 0
+        def __init__(self): self.requests = []
+        def fetchmany(self, n):
+            self.requests.append(n)
+            return [(self.index,)] * min(n, 2)
+        def nextset(self):
+            self.index += 1
+            return self.index < 4
+    cur = Cur()
+    assert db.odbc_rows(cur, 3) == [{'result': 1, 'a': 0}, {'result': 1, 'a': 0}, {'result': 2, 'a': 1}]
+    assert cur.requests == [3, 1]
+    assert cur.index == 4
+
 def test_both_roads_check_before_connecting_and_a_write_card_is_untouched():
     with mock.patch.object(mssql, '_connect') as c, pytest.raises(ValueError): mssql.run_query({'query': 'DROP TABLE t'})
     c.assert_not_called()

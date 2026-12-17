@@ -14,6 +14,16 @@ class R:
 
 
 class ModelListTests(unittest.TestCase):
+    def test_hipaa_picker_excludes_claude_even_when_configured_or_provider_prefixed(self):
+        store = mock.Mock()
+        store.get_connector.return_value = {'Type': 'hipaa_ai', 'ConfigJson': '{"model":"claude-sonnet-5-5"}'}
+        models = ['claude-sonnet-5-5', 'vertex_ai/Claude-Opus-5-5@2026', 'hipaa-ai', 'hipaa-ai-hard', 'gemini-pro']
+        with mock.patch.dict(llm._models_cache, {42: (0, {'models': models})}):
+            self.assertEqual(llm.connector_models(store, 42, for_picker=True)['models'], models[2:])
+            self.assertEqual(llm.connector_models(store, 42)['models'], models)
+            store.get_connector.return_value = {'Type': 'anthropic'}
+            self.assertEqual(llm.connector_models(store, 42, for_picker=True)['models'], models)
+
     def test_azure_deployments_without_the_ones_that_cannot_answer(self):
         got = ['gpt-5.2-chat', 'gpt-4o', 'text-embedding-3-small', 'gpt-5.4', 'gpt-4.1']
         with mock.patch.object(llm.requests, 'get', return_value=R(got)):

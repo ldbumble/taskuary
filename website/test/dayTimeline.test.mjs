@@ -1,7 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tsMs, setTz } from "../src/dates.js";
-import { dayTimeline, duration, relativeMeeting } from "../src/dayTimeline.js";
+import { agendaState, dayTimeline, duration, relativeMeeting } from "../src/dayTimeline.js";
+
+test("pending calendars never advertise a missing connection", () => {
+  const waiting = { events: [], sources: [], pending: true };
+  assert.equal(agendaState(null), "loading");
+  assert.equal(agendaState(waiting), "loading");
+  assert.equal(agendaState({ events: [] }), "loading");
+  assert.equal(agendaState({ ...waiting, off: true }), null);
+  assert.equal(agendaState({ events: [], sources: [], errors: ["failed"] }), "error");
+  assert.equal(agendaState({ events: [], sources: [] }), "none");
+  assert.equal(agendaState({ events: [], sources: ["work"] }), "empty");
+  assert.equal(agendaState({ events: [{ subject: "Meeting" }], sources: ["work"] }), "ready");
+});
 
 const date = "2026-12-16";
 const at = (time) => date + " " + time;

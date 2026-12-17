@@ -70,6 +70,7 @@ def _not_done(why: str) -> tuple:
 def browse(store, tid: int, a: dict, sid: str = None) -> str:
     "One `browser` call (agenttools): its act run on this task's browser session, answered as done / not done / next."
     from . import browserview, workerstate as ws
+    if browserview.disabled(store.get_task(tid)): raise ValueError(browserview.OFF_MESSAGE)
     sid = str(sid or getattr(ws._live(int(tid)), 'sid', None) or '')
     if not sid: raise ValueError('no turn of this task is running, so it has no browser - nothing was done')
     act, up = str(a.get('act') or '').strip().lower(), browserview.state(sid, fresh=True).get('open')

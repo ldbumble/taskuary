@@ -35,6 +35,7 @@ import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { ROLES, ASSISTANT } from "./theme.jsx";
 import { laneMeta } from "./funnelPile.js";
 import { age, ago, plural } from "./timeWords.js";
+import { agendaState } from "./dayTimeline.js";
 import DayAgenda from "./DayAgenda.jsx";
 import { SECTION, WORD, ideaWord, isUrgent } from "./lanes.js";
 import { kindLabel, AGENT_SHOWN } from "./kinds.js";
@@ -1213,21 +1214,16 @@ export function DayOpener({ groups = [], onSection, onOpen, top = null, loading 
     }, 60000);
     return () => clearInterval(id);
   }, []);
-  const all = today?.events || [], date = new Date(), hour = date.getHours();
+  const date = new Date(), hour = date.getHours();
   const act = groups.filter(g => !SECTION[g.key]?.to_read);
-  // THE WHOLE CARD FROM THE FIRST DAY (the owner, 2026-10-15: "on first startup it should show the full card - say calendar missing if
-  // not available"): the calendar side says what it is - none connected, unreadable, or a day with no meetings - instead of vanishing.
-  // `sources` is what calendar.today could reach; an answer from before it was sent says nothing, so the side stays as it was.
-  const cal = !today || today.off ? null : Array.isArray(today.sources) && !today.sources.length ? "none"
-    : !all.length && today.errors?.length ? "error" : !all.length && Array.isArray(today.sources) ? "empty" : null;
-  const agenda = !!all.length || !!cal, waits = !!groups.length || loading;
-  if (!agenda && !waits && !top) return null;
+  const cal = agendaState(today), waits = !!groups.length || loading;
+  if (!cal && !waits && !top) return null;
   return (
     <div className="tq-day-box">
       <div className="tq-welcome-head"><b>{hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}</b>
         <span>{fmtDate(date, "en-US", { weekday: "short", day: "numeric", month: "short" })} · {fmtTime(date, "en-US", { hour: "numeric", minute: "2-digit" })}</span></div>
       {top}
-      {agenda && <DayAgenda today={today} cal={cal} now={date.getTime()} />}
+      {cal && <DayAgenda today={today} cal={cal} now={date.getTime()} />}
       {waits && <div className="tq-day-pane tq-day-wait">
         {loading ? <div className="tq-day-h" role="status">Counting…</div>
           : !act.length ? <div className="tq-day-h">Nothing on you</div>

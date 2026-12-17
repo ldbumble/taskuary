@@ -22,7 +22,8 @@ import { fmtDateTime } from "./dates.js";
 import { BOX_ATTACH } from "./questionsCard.js";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
-import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
+import { prettyCode } from "./prettyCode.js";
+import { CODE_WRAP, FOLDED, folds, foldsCode } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
 export default function Artifact({ as = "div", label = null, press = null, fill = false, className = "", sx, frameRef = null, children, feedback, ...rest }) {
@@ -322,6 +323,16 @@ export function CardLine({ tabs: rows, children }) {
   // ...THE FRAME IS AS TALL AS ITS TALLEST TAB (the owner, 2026-12-03: "All cards never change size from when they're rendered ever regardless
   // of what you press, move on etc."): the panes lie side by side in one row, so the row is the tallest of them by layout - never the tab shown
   // (it crept 484 -> 507 px over fourteen frames at every press), never a height remembered (it clipped what settled, and differed on a reload)
+  const strip = useRef(null);
+  useLayout(() => {
+    const root = strip.current;
+    root?.parentElement?.querySelectorAll('[role="tabpanel"][aria-hidden="true"] video').forEach((video) => video.pause());
+    const tab = root?.querySelector('[role="tab"][aria-selected="true"]');
+    if (!tab) return;
+    const rail = tab.parentElement, a = rail.getBoundingClientRect(), b = tab.getBoundingClientRect();
+    if (b.left < a.left || b.right > a.right) rail.scrollLeft += b.left - a.left;
+    if (rail.contains(document.activeElement)) tab.focus({ preventScroll: true });
+  }, [at]);
   const go = (i) => { if (tabs[i]) setShown(shownTab(tabs, tabs[i].key)); };
   // ...and once his press settles the tab shown, on to the next that waits (cardLine.moveOn) - his own look at another tab meanwhile wins
   const was = useRef(tabs), moving = useRef(null), marks = tabs.map((t) => `${t.key}:${t.done ? 1 : 0}`).join(",");
@@ -340,16 +351,18 @@ export function CardLine({ tabs: rows, children }) {
   return (
     // ...ONE TICKET A TAB (docs/card-design-d): the tab row over them, each tab's body the ticket it is, edge to edge in the one frame
     <Artifact data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} className="tq-tk-set">
-      <Box data-tq-line-head="" sx={{ display: "flex", alignItems: "center", gap: 0.5, px: "18px", py: 1.25, minWidth: 0, borderBottom: "1px solid var(--tk-line)" }}>
-        <Box role="tablist" aria-label="Cards in line" onKeyDown={keys} sx={{ display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
-          {tabs.map((t, i) => <React.Fragment key={t.key}>{i > 0 && <Box component="span" aria-hidden sx={{ color: FAINT, fontSize: 12, px: 0.25 }}>·</Box>}
-            <Box component="button" type="button" role="tab" aria-selected={i === at} tabIndex={i === at ? 0 : -1} data-tq-line-tab={t.key}
-              data-tq-tab-state={t.failed ? "failed" : t.no ? "not-done" : t.done ? "done" : "waiting"} onClick={() => go(i)}
-              title={t.failed ? `${t.name} - it failed` : t.no ? `${t.name} - not done` : t.name}
-              sx={{ ...FOCUS_RING, font: "inherit", fontSize: 12.5, lineHeight: 1.6, cursor: "pointer", bgcolor: "transparent", border: 0, px: 0.5, py: 0.125, minWidth: 0,
-                maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", borderBottom: "2px solid", borderRadius: 0,
-                borderColor: i === at ? ACCENT : "transparent", fontWeight: i === at ? 700 : 500, color: i === at ? INK : t.done ? FAINT : DIM,
-                transition: "color 160ms ease, border-color 160ms ease", "&:hover": { color: INK } }}>{t.failed ? `! ${t.name}` : t.no ? `✗ ${t.name}` : t.done ? `✓ ${t.name}` : t.name}</Box></React.Fragment>)}
+      <Box ref={strip} data-tq-line-head="" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.75, px: 1.5, py: 1, minWidth: 0, borderBottom: "1px solid var(--tk-line)" }}>
+        <Box role="tablist" aria-label="Cards in line" onKeyDown={keys}
+          sx={{ display: "flex", maxWidth: "100%", overflowX: "auto", gap: .5, bgcolor: "var(--tq-inset, #f6f4f1)", p: .5, borderRadius: 2 }}>
+          {tabs.map((t, i) => <Box key={t.key} component="button" type="button" role="tab" aria-selected={i === at}
+            tabIndex={i === at ? 0 : -1} data-tq-line-tab={t.key}
+            data-tq-tab-state={t.failed ? "failed" : t.no ? "not-done" : t.done ? "done" : "waiting"} onClick={() => go(i)}
+            title={t.failed ? t.name + " - it failed" : t.no ? t.name + " - not done" : t.name}
+            sx={{ ...FOCUS_RING, font: "inherit", cursor: "pointer", border: 0, borderRadius: 1.5, px: 1.5, py: .75,
+              flexShrink: 0, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              fontWeight: 600, bgcolor: i === at ? "var(--tk-press)" : "transparent", color: i === at ? "#fff" : INK,
+              "&:hover": { boxShadow: "inset 0 0 0 1px " + BORDER } }}>
+            {t.failed ? "! " : t.no ? "✗ " : t.done ? "✓ " : ""}{t.name}</Box>)}
         </Box>
         <Box sx={{ ml: "auto", pl: 1, flexShrink: 0, display: "flex", alignItems: "center", gap: 0.75 }}>{arrow(-1)}
           <Typography aria-live="polite" data-tq-card-queue="" component="span" sx={{ fontSize: 11.5, color: DIM, fontVariantNumeric: "tabular-nums" }}>{`${at + 1} of ${tabs.length}`}</Typography>
@@ -532,6 +545,43 @@ const Facts = ({ f }) => { const [whole, setWhole] = useState(false), long = f.r
   </Box>; };
 
 // A CARD'S PICTURE OR VIDEO TAKES THE CARD'S WIDTH (the owner, 2026-12-12: "Images on post wide still don't take up the full width"; card-design-2):
+function ReviewVideo({ f }) {
+  const player = useRef(null);
+  const [size, setSize] = useState(null);
+  const src = attUrl(f.file);
+  const [limit, setLimit] = useState(null);
+  useLayout(() => {
+    const chat = player.current?.closest(".tq-aui-viewport");
+    if (!chat || typeof ResizeObserver === "undefined") return;
+    // Leave space for the sticky author, network controls and Full screen.
+    const resize = () => setLimit(Math.max(180, chat.clientHeight - (player.current?.closest("[data-tq-card-line]") ? 132 : 108)));
+    const observer = new ResizeObserver(resize);
+    observer.observe(chat);
+    resize();
+    return () => observer.disconnect();
+  }, []);
+  const expand = async () => {
+    const v = player.current;
+    try {
+      if (v.requestFullscreen) await v.requestFullscreen();
+      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+      else window.open(src, "_blank", "noopener");
+    } catch { window.open(src, "_blank", "noopener"); }
+  };
+  return <Box sx={{ mt: 1, mb: .5 }}>
+    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", color: DIM, fontSize: 12, mb: .5 }}>
+      <span>{size ? size.w + " × " + size.h + (size.h > size.w ? " · Portrait" : size.w > size.h ? " · Landscape" : " · Square") : "Video"}</span>
+      <Button size="small" data-tq-video-expand="" onClick={expand} startIcon={<OpenInNewIcon />}>Full screen</Button>
+    </Box>
+    <Box component="video" ref={player} controls playsInline preload="metadata" data-tq-act-video={f.value}
+      src={src} aria-label={f.alt || f.file?.name || "The post's video"}
+      onLoadedMetadata={({ currentTarget: v }) => setSize({ w: v.videoWidth, h: v.videoHeight })}
+      sx={{ display: "block", width: "100%", height: "auto", objectFit: "contain", mx: "auto", borderRadius: 2,
+        maxWidth: size && limit ? "min(100%, " + (limit * size.w / size.h) + "px)" : "100%",
+        maxHeight: limit || "64dvh", "&:fullscreen": { maxWidth: "none", maxHeight: "none", width: "100%", height: "100%", borderRadius: 0 } }} />
+  </Box>;
+}
+
 // the content's whole width, in a box of the shape a post's picture is shown in (1.91:1) from its first frame, so the card never grows as it loads;
 // never taller than 420 px - a tall picture stands whole in that box, centred on the inset tint, never cropped or stretched
 export const CARD_MEDIA = { display: "block", width: "100%", height: "auto", aspectRatio: "1.91 / 1", maxHeight: 420, objectFit: "contain", mt: 1, mb: 0.5,
@@ -550,6 +600,33 @@ function StubField({ f }) {
     {f.note && <span className="tq-tk-note">{f.note}</span>}
     {f.type === "read" && folds(f.value) && <FoldPress open={open} set={setOpen} />}</Box>;
 }
+export function CodePreview({ f, held = false }) {
+  const [open, setOpen] = useState(false), [source, setSource] = useState(false);
+  // Keep a short, single SELECT readable in full without turning it into a folded preview.
+  const pretty = useMemo(() => /^\s*select\b[^;\r\n]{0,100};?$/i.test(f.value)
+    ? f.value : prettyCode(f.value, f.language), [f.value, f.language]);
+  const long = foldsCode(pretty) || foldsCode(f.value), folded = long && !open;
+  const original = source && !folded;
+  const changed = pretty !== f.value;
+  return <Box data-tq-code-preview="" sx={{ minWidth: 0 }}>
+    {original && f.editable ?
+      <DraftField value={f.value} onChange={f.onChange} code whole marks={[]} autoFocus
+        inputProps={{ "aria-label": "Original code", "data-tq-code": "", style: { ...CODE_WRAP, fontFamily: "monospace" } }} />
+      : <Box component="pre" data-tq-held-commands={held ? "" : undefined} data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE_WRAP}
+        {...(folded ? { "data-tq-folded": "" } : {})}
+        sx={{ m: 0, px: 1.5, py: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1.5, fontSize: 13, lineHeight: 1.55, color: INK,
+          fontFamily: "Consolas, ui-monospace, monospace", tabSize: 4 }}>
+        <span style={folded ? FOLDED : undefined}>{original ? f.value : pretty}</span>
+      </Box>}
+    <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, flexWrap: "wrap" }}>
+      {long && <FoldPress open={open} set={(next) => { setOpen(next); setSource(false); }} />}
+      {!folded && (changed || f.editable || source) && <Button size="small" data-tq-opens-under="" onClick={() => setSource(!source)}>
+        {source ? "Preview" : f.editable ? "Edit source" : "View original"}
+      </Button>}
+    </Box>
+  </Box>;
+}
+
 function Field({ f, onView, stub = false, title = false }) {
   const [open, setOpen] = useState(false);
   if (stub) return <StubField f={f} />;
@@ -580,9 +657,7 @@ function Field({ f, onView, stub = false, title = false }) {
     sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere", whiteSpace: "pre-wrap", ...(shut ? FOLDED : {}) }}>{f.value}</Typography>
     {f.note && <Typography variant="caption" sx={{ color: FAINT }}>{f.note}</Typography>}</Row>{folds(f.value) && <FoldPress open={open} set={setOpen} />}</>;
   // ...A POST'S VIDEO PLAYS WHERE ITS PICTURE WOULD STAND (the owner, 2026-11-26): the same field, a player in the same box
-  if (f.type === "picture" && (f.file?.preview === "video" || /\.(mp4|m4v|webm|mov)$/i.test(String(f.value || "")))) return <Box component="video" controls preload="none"
-    data-tq-act-video={f.value} src={attUrl(f.file)} aria-label={f.alt || f.file?.name || "The post's video"}
-    sx={{ ...CARD_MEDIA, background: "var(--tq-media-bg, #000)" }} />;
+  if (f.type === "picture" && (f.file?.preview === "video" || /\.(mp4|m4v|webm|mov)$/i.test(String(f.value || "")))) return <ReviewVideo key={f.value} f={f} />;
   if (f.type === "picture") return <>
     <Box component="img" loading="lazy" decoding="async" data-tq-act-image={f.value} src={attUrl(f.file)} alt={f.alt || f.file?.name || ""} onClick={onView ? () => onView(f.file) : undefined}
       sx={{ ...CARD_MEDIA, cursor: onView ? "zoom-in" : "default" }} />
@@ -598,6 +673,7 @@ function Field({ f, onView, stub = false, title = false }) {
     // ...and once its card settled, in the secondary ink as every word that went is (docs/CARD-DESIGN.md rule 7)
     : <Box data-tq-act-line-read={f.key} sx={{ ...INLINE, flex: 1, minWidth: 0, borderBottom: "1px solid transparent", fontSize: 13, fontWeight: 600, color: f.over ? DIM : INK, py: 0.25,
         overflowWrap: "anywhere" }}>{String(f.value ?? "") || <Box component="span" sx={{ fontWeight: 400, color: FAINT }}>{f.placeholder || (f.optional ? "none" : "\u200b")}</Box>}</Box>}</Row>;   // ...an empty one keeps its line, saying it was empty: blank, the row lost its height at the press (the card gallery's size check)
+  if (f.code && !f.hidden && !f.marks?.length) return <CodePreview f={f} />;
   // ...the words: his to change in the one box every card writes in (DraftField: it grows, it marks a blank, a spinner while the AI writes) -
   // read-only once it went. LONG (codeBox.FOLD; a settled draft's `clamp`: past three lines) it is folded to its first lines, the rest a press away
   const long = f.clamp ? String(f.value || "").split("\n").length > 3 || String(f.value || "").length > 260 : folds(f.value), fold = long && !open && !f.marks?.length && !f.hidden;

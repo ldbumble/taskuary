@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.25 - 2026-12-17
+
+- Update at his press, never waiting for agents
+- The power button opens one Quit item; that second press quits
+- Opening a task: read every row's height before writing any, and squash a mail body once
+
 ## 0.5.0.24 - 2026-12-17
 
 - Slack and Teams assistant bots, group replies that name their audience, and Codex's smaller fixes

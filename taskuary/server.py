@@ -2765,6 +2765,7 @@ def _task_read(task_id: int, whole: bool = False):
     # line, and the page drew a spinner over an empty frame while it did (the owner, 2026-11-01: "this still happens")
     msgs, verdicts = full, store.task_verdicts(task_id)
     o = dict(zip(('origin', 'why'), origin.of_task(store, task_id, msgs)))
+    held = o['origin'] == 'stranger' and origin.hold(store, task_id)
     dm = next((m for m in msgs if m.get('Danger')), {})
     # THE ONE MOVE ITS ROW FILLS (rulebook.recommended: its agent's own turn and the task's facts) - the same field the rail's item on the
     # table carries (_pile_payload), so the task page and the canvas light one button and neither asks the Advisor
@@ -2773,10 +2774,12 @@ def _task_read(task_id: int, whole: bool = False):
     return _revisioned({**d,'task': {**d['task'], 'Skill': _skill_brief(d['task'])}, 'recommended': rulebook.recommended_task(store, task_id, known),
             'origin': {**o,                                                                  # who's words are on it (origin.py)
                        # ...and the presses that trust them, in the same words as the held box's (senders.trust_offer)
-                       **({'trust': _trust_offer(task_id, msgs)} if o['origin'] == 'stranger' else {}),
+                       # ...but none on his own task where only a notice kept from its agent made it a stranger's (origin.quiet): it holds nothing and
+                       # names nobody to vouch for, so the offer fell back to his opener - trusted already, and their whole domain with them
+                       **({'trust': _trust_offer(task_id, msgs)} if held or o['origin'] == 'stranger' and not origin.quiet(store, task_id) else {}),
                        # ...and whether the task is HELD for them (origin.hold): then the chat says so with its one Trust, and Came from says
                        # nothing more (the owner, 2026-11-11: Trust only on the task; the audit, 2026-11-15: two sentences, three Trust buttons)
-                       **({'held': True} if o['origin'] == 'stranger' and origin.hold(store, task_id) else {}),
+                       **({'held': True} if held else {}),
                        # ...and what one of them tries to make an AI or the owner do, as triage or ranking read it (message.Danger) - and
                        # whom: 'owner' for a scam on them, 'agent' for text written to steer the AI (the owner, 2026-10-30)
                        'danger': dm.get('Danger'), 'danger_aim': (dm.get('DangerAim') or 'agent') if dm else None},

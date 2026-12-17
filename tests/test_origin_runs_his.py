@@ -229,6 +229,15 @@ def test_a_teammate_chat_bound_or_let_go_changes_what_his_session_reaches_on_its
         s.set_setting('teammate_chat_power', 'safe', 'owner'); ac._changed(s)
 
 
+def test_a_quiet_notice_offers_no_trust_of_his_opener_and_a_real_hold_names_who_it_holds():
+    s = _store(); t = _his(s); _notice(s, t); chatlog.settled(10)
+    assert origin.of_task(s, t)[0] == 'stranger' and not origin.hold(s, t)
+    with mock.patch.object(server, 'store', s):
+        for whole in (False, False, True): assert 'trust' not in server._task_detail(t, whole=whole)['origin'], 'nobody to vouch for, and Erin is trusted already'
+        _reply(s, t); chatlog.settled(10)
+        o = server._task_detail(t)['origin']
+    assert o.get('held') and o['trust']['person'] == 'Trust Kai' and 'northwind' not in str(o['trust']['org'])
+
 # ── the CLI: a session's acts go to the server with its own token ────────────────────────────────────────────────────────
 def _session(monkeypatch, t, stranger=False, cwd='C:/repo'):
     for k in ('TASKUARY_TASK', 'TASKUARY_SID', 'TASKUARY_AGENT', 'TASKUARY_CWD', 'TASKUARY_URL', 'TASKUARY_API'): monkeypatch.delenv(k, raising=False)

@@ -64,9 +64,16 @@ OPENAI_COMPATIBLE = {
 # model name. What he picks wins. HIPAA_AI_WORDS is how every surface says them.
 HIPAA_AI_LEVELS = {'quick': 'hipaa-ai', 'normal': 'hipaa-ai', 'hard': 'hipaa-ai-hard'}
 HIPAA_AI_WORDS = {'hipaa-ai': 'HIPAA AI quick', 'hipaa-ai-hard': 'HIPAA AI hard'}
-def level_default(t: str, level: str = 'normal') -> str:
-    "The model a blank pick on a card of type `t` runs at `level`: HIPAA AI's alias for it, else the provider row's (none)."
-    return HIPAA_AI_LEVELS[level] if t == 'hipaa_ai' else (OPENAI_COMPATIBLE.get(t) or ('', ''))[1]
+def level_default(t: str, level: str = 'normal', served=()) -> str:
+    """The model a blank pick on a card of type `t` runs at `level`: HIPAA AI's alias for it, else the provider row's (none). `served`: the
+    models the card's access code may use, as its gateway listed them at connect (a client's code that had no `hipaa-ai` on its plan was
+    refused at setup, 2026-12-17) - an alias not on it is never asked: the quick alias where that is, else the first the gateway lists."""
+    if t != 'hipaa_ai': return (OPENAI_COMPATIBLE.get(t) or ('', ''))[1]
+    served = [m for m in served or () if m]
+    return next((m for m in (HIPAA_AI_LEVELS[level], HIPAA_AI_LEVELS['normal']) if not served or m in served), served[0] if served else '')
+def served(cfg: dict) -> list:
+    "The models a card's access code may use, as its gateway listed them when it connected ([] where never read)."
+    return [m for m in (cfg or {}).get('served') or () if isinstance(m, str)]
 
 # THE GATEWAY ADDRESS IS THE CARD'S when the build ships none (HIPAA_AI_URL blank, as this public repo is): it comes with the access
 # code, so the card asks for it - the card that only asked for the code could never connect (the owner, 2026-10-20). Pasted as sent,
@@ -78,6 +85,12 @@ GATEWAY_SILENT = "Couldn't reach that address - check it and your connection, th
 GATEWAY_NOT_GATEWAY = ('That address answered with a web page, not the AI gateway - check you pasted the gateway address you were sent, '
                        'not the admin site.')
 GATEWAY_CODE = "The access code didn't work - copy all of it once more, then try again."
+# ...A CODE THE GATEWAY LETS USE NO MODEL, OR NOT THE ONE ASKED (a new client's code, 2026-12-17: its team on the gateway had no models, and setup
+# said only "error 403"): the code is right, its plan is not - said so, with who can change it
+GATEWAY_NO_MODELS = ("The access code works, but the gateway lets it use no AI models - its team or key has none. Ask whoever sent "
+                     "the code to give it models (on the gateway: the team's models set to all), then press Connect again.")
+GATEWAY_MODEL_REFUSED = ("The access code works, but the gateway does not let it use the model {model}. Ask whoever sent the code to add "
+                         "{model} to it (on the gateway: the team's or key's models), or pick one of its models on the card.")
 GATEWAY_FAULT = 'The gateway answered with an error of its own - try again in a minute, or ask whoever sent your access code.'
 LOCAL_HOSTS = ('localhost', '127.0.0.1', '::1')
 # A GATEWAY THAT SCALES TO ZERO (Cloud Run) answers its first request only once it has started, which took past the 15 s every other
@@ -284,7 +297,7 @@ def gateway_problem(cfg: dict, key: str) -> str:
     if r.status_code >= 500: return GATEWAY_FAULT
     if body is None: return GATEWAY_NOT_GATEWAY
     if r.status_code in (401, 403): return GATEWAY_CODE
-    if r.status_code == 200: return '' if isinstance(body.get('data'), list) else GATEWAY_NOT_GATEWAY
+    if r.status_code == 200: return (GATEWAY_NO_MODELS if not body['data'] else '') if isinstance(body.get('data'), list) else GATEWAY_NOT_GATEWAY
     if r.status_code == 429: return 'The gateway asked for fewer requests at once (429) - try again in a minute.'
     if not err: return GATEWAY_NOT_GATEWAY                  # ...no error object of a gateway's own: some other JSON service at that address
     said = ' '.join(str(err.get('message') or '').split())[:200]
@@ -367,7 +380,7 @@ MAX_TOKENS = 400
 NO_MODEL = 'no model is chosen on its card - pick one of the models it lists under Connections'
 def named(cfg: dict, t: str = '') -> str:
     "The model a card's box names - HIPAA AI's gateway alias where its box is blank - else NO_MODEL is raised."
-    if m := str((cfg or {}).get('model') or '').strip() or level_default(t): return m
+    if m := str((cfg or {}).get('model') or '').strip() or level_default(t, served=served(cfg)): return m
     raise RuntimeError(NO_MODEL)
 def needs_model(t: str) -> bool:
     "Does an AI card of this type need its model named? Not HIPAA AI (its gateway's alias), ChatGPT (its plan's first), Azure (the deployment)."
@@ -1987,5 +2000,13 @@ def test_ai(store, cid: int) -> str:
     # ...and it works once ONE of its models answers (walk 36: a strong model slower than its read timeout failed the whole connect while the
     # quick one had answered in a second) - each asked once, at once (firstrun.first_answer)
     from . import firstrun
-    firstrun.first_answer(c, json.loads(c.get('ConfigJson') or '{}'), (OPENAI_COMPATIBLE.get(c['Type']) or ('', ''))[1])
+    conf = json.loads(c.get('ConfigJson') or '{}')
+    # ...ITS CODE'S OWN MODELS, KEPT ON THE CARD: every blank pick runs one its gateway serves this code (level_default)
+    if c['Type'] == 'hipaa_ai' and (got := list_models('hipaa_ai', conf, c.get('Secret') or '')) and got != served(conf):
+        store.merge_connector_config(cid, {'served': got}); conf = {**conf, 'served': got}
+    try: firstrun.first_answer(c, conf, (OPENAI_COMPATIBLE.get(c['Type']) or ('', ''))[1])
+    except Exception as e:
+        if c['Type'] == 'hipaa_ai' and (m := re.search(r"model '([^']+)' is not available for this API key", str(e))):
+            raise RuntimeError(GATEWAY_MODEL_REFUSED.format(model=m.group(1))) from e
+        raise
     return 'The AI answered - it is ready to use.'

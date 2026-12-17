@@ -234,7 +234,7 @@ class OneRoadTests(unittest.TestCase):
 
 class _Gateway:
     """A gateway on this computer that answers /v1/models and /v1/chat/completions - or turns every code away (`status`)."""
-    def __init__(self, allow, status=200):
+    def __init__(self, allow, status=200, served=('hipaa-ai',)):
         import http.server, threading
         me = self
         class H(http.server.BaseHTTPRequestHandler):
@@ -242,9 +242,13 @@ class _Gateway:
                 code = me.status if self.path.startswith('/v1/') else 404
                 self.send_response(code); self.send_header('Content-Type', 'application/json'); self.end_headers()
                 self.wfile.write(json.dumps(body if code == 200 else {'error': 'no'}).encode())
-            def do_GET(self): self._send({'data': [{'id': 'hipaa-ai'}]})
+            def do_GET(self): self._send({'data': [{'id': m} for m in served]})
             def do_POST(self):
-                self.rfile.read(int(self.headers.get('Content-Length') or 0)); self._send({'choices': [{'message': {'content': 'ok'}}]})
+                asked = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}').get('model')
+                if asked not in served:      # ...as the gateway answers a model the code's plan has not got
+                    self.send_response(403); self.send_header('Content-Type', 'application/json'); self.end_headers()
+                    return self.wfile.write(json.dumps({'error': {'message': f"The requested model '{asked}' is not available for this API key"}}).encode())
+                self._send({'choices': [{'message': {'content': 'ok'}}]})
             def log_message(self, *a): pass
         self.status, self.srv = status, http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
         self.url = f'http://127.0.0.1:{allow(self.srv.server_address[1])}'
@@ -322,6 +326,30 @@ class GatewayAddressTests(unittest.TestCase):
             self.assertEqual((out['ok'], out['why']), (False, llm.GATEWAY_CODE))
             self.assertNotRegex(out['why'], r'\d{3}')
         with _Gateway(self.allow, 500) as g: self.assertEqual(llm.gateway_problem({'base_url': g.url}, self.CODE), llm.GATEWAY_FAULT)
+
+    def test_a_code_without_the_quick_alias_connects_on_a_model_its_gateway_serves_it(self):
+        "A client's code had no `hipaa-ai` on its plan: setup was refused with 403. Every blank pick now runs a model the code may use."
+        from taskuary import brainroute
+        from taskuary import firstrun
+        with _Gateway(self.allow, served=('org-one', 'org-two')) as g, mock.patch.object(firstrun, '_prove', return_value=''):
+            out = self.choose(g.url)
+            self.assertTrue(out['ok'], out.get('why'))
+            cfg = json.loads(self.s.get_connector(self.cid)['ConfigJson'])
+            self.assertEqual(llm.served(cfg), ['org-one', 'org-two'])
+            self.assertEqual(llm.named(cfg, 'hipaa_ai'), 'org-one')
+            self.assertEqual(brainroute._default(self.s, f'connector:{self.cid}', 'hard'), 'org-one')
+        self.assertEqual(llm.level_default('hipaa_ai', 'hard', ['hipaa-ai', 'hipaa-ai-hard']), 'hipaa-ai-hard')   # ...a code with the aliases keeps them
+        self.assertEqual(llm.level_default('hipaa_ai', 'hard'), 'hipaa-ai-hard')
+
+    def test_a_code_the_gateway_lets_use_no_model_or_not_the_one_asked_says_so_and_who_can_change_it(self):
+        from taskuary import firstrun
+        "The client's code on a team with no models: setup said only `error 403`. Now it says the code works and what to change on the gateway."
+        with _Gateway(self.allow, served=()) as g: self.assertEqual(llm.gateway_problem({'base_url': g.url}, self.CODE), llm.GATEWAY_NO_MODELS)
+        real = lambda c, conf, m: firstrun.asked(c, conf, m)[0]      # ...the gateway's own answer, not this file's stand-in
+        with _Gateway(self.allow, served=('org-quick',)) as g, mock.patch.object(firstrun, 'answers', side_effect=real):
+            self.s.save_connector({'ConnectorId': self.cid, 'Secret': self.CODE, 'ConfigJson': json.dumps({'base_url': g.url, 'model': 'org-deep'})}, 'owner')
+            with self.assertRaises(RuntimeError) as e: llm.test_ai(self.s, self.cid)
+        self.assertEqual(str(e.exception), llm.GATEWAY_MODEL_REFUSED.format(model='org-deep'))
 
     def test_the_saved_address_is_what_test_and_the_model_list_use(self):
         with _Gateway(self.allow) as g:

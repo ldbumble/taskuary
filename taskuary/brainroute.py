@@ -18,7 +18,7 @@ concierge.pick read their card through), so a fixed install behaves as it always
 All router state lives in the store - settings and the `brainroute` log - never in module globals: the
 poller and the server are separate processes (dirty triggers are cross-process).
 """
-import re, threading, weakref
+import json, re, threading, weakref
 from datetime import datetime, timedelta
 from typing import NamedTuple
 from loguru import logger
@@ -222,7 +222,12 @@ def _default(store, pick: str, level: str) -> str:
     from . import llm
     cid = str(pick or '')[10:] if str(pick or '').startswith('connector:') else ''
     c = connector(store, int(cid)) if cid.isdigit() else None
-    return llm.level_default(c['Type'], level) if c and c.get('Type') == 'hipaa_ai' else ''
+    return llm.level_default(c['Type'], level, llm.served(_cfg(c))) if c and c.get('Type') == 'hipaa_ai' else ''
+
+
+def _cfg(c) -> dict:
+    try: return json.loads((c or {}).get('ConfigJson') or '{}') or {}
+    except (ValueError, TypeError): return {}
 
 
 # ONE MODEL, STILL THREE STEPS (the owner, 2026-11-06: "if it's api or something that only has one model use effort instead if they
@@ -874,7 +879,7 @@ def _card_model(store, pick: str) -> str:
     cid = pick[10:] if pick.startswith('connector:') else ''
     c = connector(store, int(cid)) if cid.isdigit() else None
     t = (c or {}).get('Type') or ''
-    return (spell(_own(store, pick, 'model')) or _own(store, pick, 'deployment') or spell(llm.level_default(t))
+    return (spell(_own(store, pick, 'model')) or _own(store, pick, 'deployment') or spell(llm.level_default(t, served=llm.served(_cfg(c))))
             or 'no model chosen - pick one it lists on its card under Connections')
 
 

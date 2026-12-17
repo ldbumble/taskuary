@@ -12289,6 +12289,8 @@ def catch_up_on_startup():
         # the Morning digest needs no call of its own anymore: it is a seeded REPORT, run by
         # the pass above like every other one. Consolidate what the verdicts taught next,
         # on the same once-a-day rhythm.
+        from . import skill_learn
+        skill_learn.resume(store)
         try: learning.reflect_if_due(store)
         except Exception as e: logger.warning(f'reflection failed: {e}')
         # ...and the workstreams kept current, once a week: each section from its last two weeks, a quiet one put by, and the hat a new

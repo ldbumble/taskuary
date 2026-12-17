@@ -515,7 +515,7 @@ SETTING_ALLOW = {
     'funnel_max': 'how much the pipe holds at once',
     'calendar_enabled': 'read your calendar',
     'playbooks_enabled': 'let agents follow skills, and the work keep them',
-    'skill_learning': 'learn and update agent-maintained skills after work',
+    'skill_learning': 'learn reusable skills when a task is marked done',
     'agent_issues_enabled': 'treat GitHub issues as the tracker (off = GitHub items are rows on the work rail, not tasks)',
     'email_signature': 'the signature under every email you send',        # ...an agent's word on how he signs (server.agent_remember)
 }
@@ -1462,12 +1462,12 @@ def go_on(store, rv: dict, out: dict) -> None:
         store.after_write(lambda: workflows._spawn(lambda: flow.resume(store, p['flow_run'], out if a == 'run_tool' else None)))
 
 
-def _keep_skill(store, p: dict, actor: str = 'owner', tid=None) -> dict:
+def _keep_skill(store, p: dict, actor: str = 'owner', tid=None, *, agent_change='') -> dict:
     """The skill `p` carries, saved as shown (his edit of its words in their place) and audited - a RuntimeError saying what was not saved.
     The one save of an agent's skill: a card's press (`actor` 'owner') - a routine's, or a change to one of his - or add_skill's call at once for
     a new one (the agent's, on its task `tid`)."""
     from . import skillshare
-    try: k = skillshare.keep(p[ADDS], p.get('skill_edit'))
+    try: k = skillshare.keep(p[ADDS], p.get('skill_edit'), agent_change=agent_change if actor == 'agent' else '')
     except (skillshare.Refused, ValueError, OSError) as e: raise RuntimeError(f'the skill {p[ADDS].get("slug")!r} was not saved: {e} - nothing was saved')
     store.audit('skill', 0, 'saved', actor, actor_type='agent' if actor == 'agent' else 'human',
                 detail={'slug': k['slug'], 'from': 'agent', **({'task': int(tid)} if tid else {})})

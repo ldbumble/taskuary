@@ -115,7 +115,7 @@ def read_in(files: list, name: str = '', into: str = '') -> dict:
             '_rest': rest}
 
 
-def save(files: list, shown: str, name: str = '', into: str = '', text: str = None, origin: str = 'imported') -> dict:
+def save(files: list, shown: str, name: str = '', into: str = '', text: str = None, origin: str = 'imported', *, agent_change='') -> dict:
     """His press: what read_in showed him, saved - and only that (`shown` is its hash: a pick that reads differently now is refused, never
     saved unseen). `text`: his edit of its SKILL.md on the card, saved in its place under the same name. {'slug'}."""
     got = read_in(files, name, into)
@@ -125,7 +125,7 @@ def save(files: list, shown: str, name: str = '', into: str = '', text: str = No
         try: skills.check(edit)
         except ValueError as e: raise Refused(str(e))
         body = edit
-    slug = skills.write(got['slug'], body)
+    slug = skills.write(got['slug'], body, agent_change=agent_change)
     d = skills.path_of(slug).parent
     for rel, data in got['_rest'].items():
         p = d.joinpath(*PurePosixPath(rel).parts)
@@ -165,10 +165,10 @@ def box(p: dict, edit: str = None) -> dict:
     return {'key': BOX, 'label': said, 'was': str(p.get('was') or ''), 'now': str(edit if edit is not None else p.get('text') or '')}
 
 
-def keep(p: dict, edit: str = None) -> dict:
+def keep(p: dict, edit: str = None, *, agent_change='') -> dict:
     """His press on a card carrying skill pack `p`: saved as shown, his edit of its words in their place. An agent's skill brought in on his
     press is his, as one he wrote (origin none). One this card already saved (a press tried again) is that one, not a second. {'slug', 'title'}."""
     text = skills.named(str(edit), p['slug']) if edit is not None and str(edit).strip() else p.get('text')
     if not p.get('into') and skills.read(p['slug']) == text: return {'slug': p['slug'], 'title': p.get('title') or p['slug']}
-    out = save(files_of(p), p.get('shown') or '', '', p.get('into') or '', edit, origin='')
+    out = save(files_of(p), p.get('shown') or '', '', p.get('into') or '', edit, origin='', agent_change=agent_change)
     return {**out, 'title': p.get('title') or out['slug']}

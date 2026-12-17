@@ -338,7 +338,9 @@ wording untouched; the old folder (`~/.taskuary/playbooks`) is still there as a 
 - **New skill** builds one with AI from a past email or your own words - the draft appears in
   the conversation with its **Approve** - or opens the editor to write it by hand.
 - **Agent maintained** marks procedures that Taskuary can improve automatically. The row shows the latest change and time.
-  After a turn with no pending action, a background AI call can save a new procedure or revise a section of an agent-maintained skill.
+  When a task is marked done, a single background AI pass can select successful steps to save or update.
+  It sees recorded actions, such as visited routes and control positions. Email, page text, field values and the agent's reply stay out.
+  Positions are hints because a site can change its layout. Ordinary turns do not trigger learning.
   In the task, **See the change** compares versions and **Undo** restores the earlier one or removes a new skill.
 - A skill you write, import or edit stays protected. An agent's proposed edit appears on a review card.
   Existing skills without a maintenance record also require your approval.

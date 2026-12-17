@@ -32,11 +32,6 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     ran_on(store, tid, sid, wire or road)
     verdicts.after_turn(store, tid)              # ...his presses queued behind the turn run now (verdicts._queue)
-    if not handed and not cards and reply and reply != none_said:
-        try:
-            from . import skill_learn
-            skill_learn.after_turn(store, tid, reply)
-        except Exception as e: logger.debug(f'Skill learning unavailable on task {tid} ({type(e).__name__})')
     return {'end': 'needs_him' if handed or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
 
 

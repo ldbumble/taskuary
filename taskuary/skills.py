@@ -20,7 +20,8 @@ Three readers, none of which re-reads the mail to second-guess triage:
   A stranger's task carries none, as it carries nothing else of the owner's.
 - Memory never edits skills. A saved routine reads its linked skill at run time.
 """
-import hashlib, json, os, re, shutil, threading, time
+import hashlib, json, os, re, shutil, threading, time, tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from loguru import logger
 
@@ -153,7 +154,40 @@ PREV = 'SKILL.prev.md'
 
 
 # Maintenance belongs to this installation. Imported frontmatter cannot grant edit rights.
-WRITE_LOCK = threading.RLock()
+_lock = threading.RLock()
+_writing = threading.local()
+
+
+@contextmanager
+def writer():
+    from . import instance
+    with _lock:
+        if getattr(_writing, 'active', False):
+            yield
+            return
+        folder().mkdir(parents=True, exist_ok=True)
+        with (folder() / '.maintenance.lock').open('a+b') as f:
+            if not instance._lock(f): raise OSError('Another skill save is in progress')
+            _writing.active = True
+            try: yield
+            finally:
+                _writing.active = False
+                instance._unlock(f)
+
+
+def _replace(path, text):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode='w', encoding='utf-8') as f:
+        tmp = Path(f.name)
+        try: f.write(text)
+        except BaseException:
+            f.close()
+            tmp.unlink(missing_ok=True)
+            raise
+    try: os.replace(tmp, path)
+    finally: tmp.unlink(missing_ok=True)
+
+
+
 MAINTENANCE = '.maintenance.json'
 
 
@@ -170,7 +204,7 @@ def maintenance(slug: str, text: str, modified: int, records=None) -> dict:
 
 
 def write(slug: str, text: str, *, agent_change: str = '') -> str:
-    with WRITE_LOCK:
+    with writer():
         return _write(slug, text, agent_change)
 
 
@@ -181,13 +215,15 @@ def _write(slug: str, text: str, agent_change: str) -> str:
     if (d / FILE).is_file() and (was := (d / FILE).read_text(encoding='utf-8')) != named(text, slug): (d / PREV).write_text(was, encoding='utf-8')
     records = _json(MAINTENANCE, {})
     body = named(text, slug)
-    (d / FILE).write_text(body, encoding='utf-8')
+    _replace((d / FILE).resolve(), body)
     if agent_change:
         records[slug] = {'revision': revision(body, (d / FILE).stat().st_mtime_ns), 'change': agent_change}
-        _save(MAINTENANCE, records)
     elif slug in records:
         del records[slug]
-        _save(MAINTENANCE, records)
+    else:
+        records = None
+    if records is not None:
+        _replace(folder() / MAINTENANCE, json.dumps(records, sort_keys=True))
     if slug in deleted_at(): _forget(slug); set_on(slug, True)       # a new one under a deleted one's name starts fresh, and on
     return slug
 
@@ -474,8 +510,7 @@ def offered(store=None, books: list = None, profile: str = None) -> list:
 def line(b: dict) -> str:
     "One skill as it is listed anywhere: its name, its description cut short, and whose words they are when not his."
     d = ' '.join(b['description'].split())
-    owner = ' (agent maintained)' if b.get('maintained_by') == 'agent' else ''
-    return f"- {b['slug']}: {d if len(d) <= LIST_DESC else d[:LIST_DESC - 1] + '…'}" + (' (imported, not written by the owner)' if b.get('origin') == 'imported' else owner)
+    return f"- {b['slug']}: {d if len(d) <= LIST_DESC else d[:LIST_DESC - 1] + '…'}" + (' (imported, not written by the owner)' if b.get('origin') == 'imported' else '')
 
 
 def menu(books: list = None, store=None, msg: dict = None) -> str:

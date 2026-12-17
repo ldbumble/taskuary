@@ -1352,7 +1352,11 @@ def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     # ...AND WHAT IT PUT UP IS KEPT ON THE TAB THAT HOLDS ITS WORDS, whichever card that is (went); one that failed put nothing up - the agent reads
     # its card's state in its tools' answers, never a line of Taskuary's here (the code judge, 2026-12-02)
     if store and tid and rc == 0 and not out and any(a['verb'] in ('click', 'press') for a in acts(cmd)): went(store, tid, sid, _PAGES.get(str(sid)) or {})
-    if store and tid and rc == 0 and not out: confirmed(store, tid, sid)
+    if store and tid and rc == 0 and not out:
+        confirmed(store, tid, sid)
+        if seen.get('url'):
+            from . import skill_learn
+            skill_learn.browser_step(store, tid, cmd, _PAGES.get(str(sid)) or {}, seen['url'])
     return '\n'.join(x for x in (out, did(sid, cmd, seen, rc, box)) if x)
 
 

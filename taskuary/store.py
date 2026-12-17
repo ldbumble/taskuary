@@ -765,6 +765,7 @@ CREATE TABLE IF NOT EXISTS route (RouteId INTEGER PRIMARY KEY, MessageId INTEGER
   RawOutput TEXT, ParseError TEXT, VerdictJson TEXT);
 CREATE TABLE IF NOT EXISTS comment (CommentId INTEGER PRIMARY KEY, TaskId INTEGER, Actor TEXT,
   ActorType TEXT, Body TEXT, CreatedAt TEXT, LineId TEXT, Files TEXT);
+CREATE TABLE IF NOT EXISTS skill_work (TaskId INTEGER PRIMARY KEY, Actions TEXT NOT NULL, CloseId INTEGER, Claimed INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS audit (Id INTEGER PRIMARY KEY, EntityType TEXT, EntityId INTEGER,
   Action TEXT, Actor TEXT, ActorType TEXT, RunId INTEGER, Detail TEXT, PrevHash TEXT, RowHash TEXT, CreatedAt TEXT);
 CREATE TABLE IF NOT EXISTS agent (AgentId INTEGER PRIMARY KEY, Name TEXT UNIQUE, Kind TEXT,
@@ -2970,7 +2971,10 @@ class SQLiteStore:
                 facts['who'] = was_row['Assignee'][7:].lower(); facts['due'] = was_row.get('DueAt')
                 try: facts['late_days'] = max(0, (datetime.now().date() - datetime.strptime(str(was_row.get('DueAt') or '')[:10], '%Y-%m-%d').date()).days)
                 except ValueError: pass
-            outcomes.record(self, 'task.closed', 'task', task_id, actor, facts=facts)
+            close_id = outcomes.record(self, 'task.closed', 'task', task_id, actor, facts=facts)
+            if close_id and fields['Status'] == 'done':
+                from . import skill_learn
+                skill_learn.closed(self, task_id, close_id)
         self._bump_snapshots()
         # Timeline rows carry task/review state too, so a task transition changes both views.
         self._poke('feed-changed', 'task-changed', task_id=task_id)

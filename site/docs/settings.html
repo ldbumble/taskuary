@@ -324,8 +324,8 @@ agent</strong> group is not shown and every job goes to a general agent - see
 <p>Switch this off to stop matching, use and automatic skill learning. Your saved skills stay in Skills.</p>
 <h3 id="learn-reusable-skills">Learn reusable skills<a class="anchor" href="#learn-reusable-skills" aria-label="Link to this section">#</a></h3>
 <p><code>skill_learning</code> · type: switch</p>
-<p>After work finishes, agents can save procedures and improve agent-maintained skills.</p>
-<p>Uses an additional AI call after eligible turns. Human edits stop automatic changes to that skill. See changes and undo them in the task. Switching this off still allows explicit skill requests.</p>
+<p>When a task is marked done, learn from successful actions and improve agent-maintained skills.</p>
+<p>Uses one background AI pass per eligible completed task. Human edits stop automatic changes to that skill. See changes and undo them in the task. Switching this off still allows explicit skill requests.</p>
 <h3 id="auto-start-the-assistant-on-general-tasks">Auto-start the assistant on general tasks<a class="anchor" href="#auto-start-the-assistant-on-general-tasks" aria-label="Link to this section">#</a></h3>
 <p><code>general_auto_enabled</code> · type: switch · default: on</p>
 <p>Every new general task (research, a question to think through, a job with no keyboard) opens its own assistant session with the ask already put. Off: the task waits for you to open it.</p>

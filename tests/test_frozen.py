@@ -269,6 +269,15 @@ def test_a_captured_sql_write_is_not_run_and_a_read_is(captured, tmp_path):
     assert [(x['kind'], x['body']) for x in capture.CAUGHT] == [('sql', 'DELETE FROM invoice')]
 
 
+@pytest.mark.parametrize('source', ['db', 'mssql'])
+def test_captured_sql_card_says_the_write_never_ran(captured, source):
+    from taskuary import db, mssql, proposals
+    report = {'db': db, 'mssql': mssql}[source].run_report
+    result = report({'query': 'UPDATE fixture SET amount = 1', '_write': True})
+    assert [row['kind'] for row in capture.CAUGHT] == ['sql']
+    assert proposals._ran(result, write=True) == {'headline': 'SQL write captured, not run', 'output': ''}
+
+
 def test_a_post_through_the_browser_is_caught_and_reads_as_up(captured, monkeypatch):
     from taskuary import sitepost, cardqueue
     went = []

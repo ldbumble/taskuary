@@ -107,6 +107,10 @@ def _rows_sqlalchemy(cs, query, n, write=False):
 # Previous SQL was not a query." - the fetch raised before the commit, so the approved change was rolled back and the card said it failed).
 # The batch's first result set is read; one with none says how many rows it changed, and the write is committed.
 # ...and a batch of several reads answers each: its rows marked with the result set they came from, from the second set on
+class CapturedWrite(dict):
+    """The rehearsal stub keeps its query shape but has no driver count."""
+
+
 class AffectedRows(dict):
     """A driver receipt. A query can return a column with the same name."""
 

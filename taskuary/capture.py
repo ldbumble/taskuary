@@ -538,7 +538,7 @@ def _sql():
             if not cfg.get('_write'): return _f(cfg, *a, **k)
             if gate('sql', str(cfg.get('host') or cfg.get('server') or ''), 'WRITE', '', cfg.get('query'), 'a statement that writes', database=sql_db(cfg))[0] is None:
                 return _f(cfg, *a, **k)
-            return [{'rows_affected': 0}]
+            return [db.CapturedWrite(rows_affected=0)]
         _put(mod, 'run_query', run_query)
     try: import paramiko
     except ImportError: return

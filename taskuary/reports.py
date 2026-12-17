@@ -67,7 +67,9 @@ def rows_out(rows, limit, unit='rows', mine=True, how='set "max rows" on this so
     made the AI describe 20 rows of a TOP 500 query as 'all of them' - fetch one extra row
     and the headline can tell the truth instead."""
     # ...a write's one row is its count (db.odbc_rows): "1 row" over an approved INSERT read as one row back, whatever it changed
-    from .db import AffectedRows
+    from .db import AffectedRows, CapturedWrite
+    if len(rows) == 1 and isinstance(rows[0], CapturedWrite):
+        return 'SQL write captured, not run', ''
     if len(rows) == 1 and isinstance(rows[0], AffectedRows):
         n = rows[0]['rows_affected']
         if n is None: return 'Row count unavailable', json.dumps(rows[0])

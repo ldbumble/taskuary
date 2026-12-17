@@ -45,14 +45,18 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   };
   const [stopFailed, setStopFailed] = useState(null);
   const lastStop = useRef(null);
+  const [stopping, setStopping] = useState(null);
   const stop = async () => {
     lastStop.current = run.id;
+    setStopping(run.id);
     setStopFailed(null);
     try {
       const { data } = await api.post(`/api/reviews/batch/${key}/cancel?run_id=${encodeURIComponent(run.id)}`);
       if (lastStop.current === run.id) setStopReply(data);
     } catch {
       if (lastStop.current === run.id) { setStopFailed(run.id); onChanged?.(); }
+    } finally {
+      if (lastStop.current === run.id) setStopping(null);
     }
   };
   const alertText = live && run.state === "running" && stopFailed === run.id ? "Stop was not confirmed. The batch may continue. Try again." : err;
@@ -80,7 +84,7 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
       // ...WHILE IT RUNS ITS PRESS READS WHAT IT IS DOING IN ITS PLACE (the owner, 2026-12-12: the pressed button turns "Sending…"), and Stop the
       // rest stands quiet where Dismiss stood - nothing comes in over the row, nothing leaves it but Stop once it ends
       press={live ? [{ id: "run", label: workWord(pressOf(rows, rows.length)), tone: "p", spin: true, disabled: true, attrs: { "data-tq-bulk-press": "" } },
-          { id: "stop", label: "Stop the rest", tone: "q", keep: true, disabled: run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
+          { id: "stop", label: "Stop the rest", tone: "q", keep: true, disabled: stopping === run.id || run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
         : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } },
           { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
       settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : states.every(([, s]) => s.failed) ? "failed" : true)}

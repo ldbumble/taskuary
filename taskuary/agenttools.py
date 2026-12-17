@@ -1058,7 +1058,6 @@ class FailedPress(str):
 
 def _after_failure(r, ref):
     from . import agentmarket, card, proposals, systemtools
-    if card.execution(r): return 'Check the existing action before continuing. Do not repeat it or raise a duplicate approval.'
     if card.uncertain(r):
         return card.CHECK_OUTCOME
     if card.state_of(r) == 'pending': return f'{ref} stands with why it did not go, his to press again'

@@ -128,6 +128,25 @@ for (const reverse of [false, true]) test(reverse ? "a late Stop cannot erase th
   R.reset();
 });
 
+test("a pending Stop takes one press and unlocks on failure", async () => {
+  globalThis.__R = R; R.reset();
+  const run = { key: "b1", id: "A", state: "running", total: 2 };
+  let fail, calls = 0;
+  globalThis.__api = { post: () => { calls++; return new Promise((_, reject) => { fail = reject; }); } };
+  const BulkCard = await build(), rows = [mail(1, "a@example.org"), mail(2, "b@example.org")];
+  const page = () => R.render(BulkCard, { rows, run, tid: 7 });
+  const stop = () => R.root().props.children.props.press.find(p => p.id === "stop");
+  page();
+  const first = stop().run();
+  page();
+  if (!stop().disabled) stop().run();
+  assert.equal(calls, 1);
+  fail(Error("offline")); await first; page();
+  assert.equal(stop().disabled, false);
+  assert.match(R.text(), /Stop was not confirmed/);
+  R.reset();
+});
+
 test("an unconfirmed Stop warns only on that run and allows a retry", async () => {
   globalThis.__R = R; R.reset();
   const run = { key: "b1", id: "A", state: "running", total: 2 }, calls = [];

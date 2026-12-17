@@ -67,7 +67,7 @@ class HeldStepsOneCard(unittest.TestCase):
         said = 'U site/a.js\nU site/b.js\nerror: Merging is not possible because you have unmerged files.\nhint: Fix them up\nfatal: Exiting.'
         self.assertEqual(sg.failed(said, 128), 'The held step failed: error: Merging is not possible because you have unmerged files.')
         self.assertEqual(sg.failed('To example.com:org/app.git\n ! [rejected] master -> master (fetch first)\nerror: failed to push some refs', 1),
-                         'The held step failed: error: failed to push some refs')
+                         'The held step failed: error: failed to push some refs — ! [rejected] master -> master (fetch first)')   # ...git's own why (say.reason)
         self.assertEqual(sg.failed('', 3), 'The held step failed: exit 3')
 
     def ended(self):

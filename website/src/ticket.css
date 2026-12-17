@@ -101,6 +101,9 @@ html[data-theme="dark"] {
 /* ...the box's own room lies outside the column, as at its sides: its last line the column's 22px off the bar, never MUI's 16.5px more
    (the owner, 2026-12-14: "extra space on bottom") - its edge, shown on hover, reaches into that room and no further */
 .tq-tk-main [data-tq-draft-box] .MuiInputBase-root { margin: 0 -14px -16.5px; }
+/* Only the last editor can borrow space from the footer. Keep the full
+   outline above the toggle, including inside a bulk review row. */
+.tq-tk-main [data-tq-draft-box]:has(> [data-tq-fold-press]) .MuiInputBase-root { margin-bottom: 0; }
 .tq-tk-main [data-tq-draft-box] .MuiInputBase-root:not(:hover):not(.Mui-focused) .MuiOutlinedInput-notchedOutline { border-color: transparent; }
 .tq-tk-main [data-tq-draft-box] .MuiOutlinedInput-notchedOutline { border-color: var(--tk-line); }
 /* ...its last row shown stands its column's own room off the bar, never a row's gap more (a pull request's Branch line stood 8px lower than a title's) */

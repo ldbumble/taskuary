@@ -173,8 +173,7 @@ export function CommandRun({ tid, run, at }) {
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, height: 24, fontSize: 12 }}>
       {live && st.url && <a href={safeHref(st.url)} target="_blank" rel="noreferrer" data-tq-run-link="">{st.url.replace(/^https?:\/\//, "")}</a>}
       <Box sx={{ flex: 1 }} />
-      {!!log && <Button size="small" data-tq-run-log="" data-tq-opens-under="" aria-expanded={expanded}
-        onClick={() => { follow.current = true; setFull(null); expand(!expanded); }} sx={{ minWidth: 0, py: 0 }}>{expanded ? "Live tail" : "Whole log"}</Button>}
+      {!!log && <FoldPress log open={expanded} set={(next) => { follow.current = true; setFull(null); expand(next); }} />}
     </Box>
   </ReviewCard>;
 }

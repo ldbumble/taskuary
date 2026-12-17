@@ -407,8 +407,19 @@ const Choice = ({ f }) => f.editable
   : <span data-tq-act-choice={f.key}>{(f.choices || []).find((c) => String(c.value) === String(f.value))?.label || String(f.value ?? "")}</span>;
 
 // ...THE PRESS THAT OPENS A FOLDED FIELD WHOLE, AND FOLDS IT AGAIN (codeBox.FOLD) - one for every kind of field
-export const FoldPress = ({ open, set }) => <Typography {...pressable(() => set((o) => !o))} data-tq-fold-press="" aria-expanded={open} sx={{ ...FOCUS_RING, display: "inline-block",
-  fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>{open ? "Show less" : "Show all"}</Typography>;
+export function FoldPress({ open, set, log = false }) {
+  return <Box component="button" type="button" data-tq-fold-press="" aria-expanded={open}
+    {...(log ? { "data-tq-run-log": "", "data-tq-opens-under": "" } : {})}
+    onClick={(event) => { event.stopPropagation(); set(!open); }}
+    sx={{ ...FOCUS_RING, display: "flex", alignItems: "center", gap: 0.75, width: "fit-content", minHeight: 26,
+      mt: log ? 0 : 0.75, px: 0.75, py: 0, border: 0, borderRadius: 1, background: "transparent", fontFamily: "inherit",
+      fontSize: 12, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { bgcolor: "var(--tq-inset, #f6f4f1)" } }}>
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <path d={open ? "M2 8l4-4 4 4" : "M2 4l4 4 4-4"} />
+    </svg>
+    {log ? (open ? "Live tail" : "Whole log") : (open ? "Show less" : "Show all")}
+  </Box>;
+}
 // ...NEW WORDS FOR OLD (the owner, 2026-11-24: "to edit text it should show the edited text?"; 2026-12-11, of the word diff it was: "It's hard to show
 // exactly what changed. You made it like a diff, but that's only for code..."): a routine's instructions, a report's question, a skill page - the
 // new text whole in the one box he types in, each sentence it changes or adds quietly tinted (textDiff.sentenceChange); under it one plain line of
@@ -579,7 +590,7 @@ function Field({ f, onView, stub = false, title = false }) {
   // ...the words: his to change in the one box every card writes in (DraftField: it grows, it marks a blank, a spinner while the AI writes) -
   // read-only once it went. LONG (codeBox.FOLD; a settled draft's `clamp`: past three lines) it is folded to its first lines, the rest a press away
   const long = f.clamp ? String(f.value || "").split("\n").length > 3 || String(f.value || "").length > 260 : folds(f.value), fold = long && !open && !f.marks?.length && !f.hidden;
-  const press = long && <FoldPress open={open} set={setOpen} />;
+  const press = long && !f.marks?.length && !f.hidden && <FoldPress open={open} set={setOpen} />;
   // ...A COMMAND, A QUERY, A SCRIPT (f.code) read-only: drawn whole and wrapped (codeBox.js)
   if (f.code && !f.editable && !f.box) return <>
     <Box component="pre" data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}

@@ -1941,8 +1941,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     # (agentdesktop.py; its hook refuses there too)
     if not stranger and _ad.on(store) and _ad.wanted(store.get_task(tid)): parts.append(_ad.brief())
     from . import blackboard as bb
-    # the overlap model would read a stranger's title and summary, and its sentence would land in this prompt
-    aware = bb.briefing(store, cwd, exclude_tid=tid, assess_for=None if stranger else tid) if cwd else ''
+    aware = bb.briefing(store, cwd, exclude_tid=tid) if cwd else ''
     if aware: parts.append(aware)
     # ...and what those agents SAID, which is the half no amount of reading git can reconstruct.
     # It rides even when nobody else is running: the last session's "ready to push, tests green"

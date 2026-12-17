@@ -382,6 +382,11 @@ def cost(store, r: dict, said: dict = None) -> tuple:
     if r.get('Cost') is not None: return round(float(r['Cost']), 6), 'reported'
     how = billing_of(store, r.get('Pick') or '', said)
     if how != 'metered': return None, how
+    return list_cost(r)
+
+
+def list_cost(r: dict) -> tuple:
+    """Token value at list prices. For a plan this is a comparison only, never a charge."""
     p, i, c, o = price_of(r.get('Ran') or r.get('Model')), r.get('TokensIn'), r.get('Cached') or 0, r.get('TokensOut')
     if not p or (i is None and o is None): return None, 'unknown'
     hit = min(c, i or 0)

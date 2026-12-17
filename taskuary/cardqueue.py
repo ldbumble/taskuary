@@ -452,8 +452,10 @@ def what(store, u: dict, addr: bool = False) -> str:
         return cut(act_words(r.get('Reason')), 90) or 'the next step'
     try: own = json.loads(r.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): own = {}
-    if isinstance(own, dict) and own.get('kind') == 'calendar': return 'the calendar answer'
     to = to_whom(store, r, addr)
+    # ...A NEW MEETING IS THE INVITE IT SENDS (the walk, 2026-12-16: "the calendar answer" for a meeting he asked to set up; the agent then mailed
+    # the same people to ask if the time worked) - an accept, a decline or a new time is the answer to theirs
+    if isinstance(own, dict) and own.get('kind') == 'calendar': return 'the invite' + (f' to {to}' if to else '') if own.get('act') == 'schedule' else 'the calendar answer'
     return f"the {'email' if r.get('Kind') == 'slot' else 'reply'}" + (f' to {to}' if to else '')
 
 

@@ -15,7 +15,7 @@ in-process: no key, no server, audio never leaves the box (pip install taskuary[
 The same function transcribes a clip from the browser's microphone: "put voice into prompts" is
 the prompt box plus a mic, and the text goes wherever the box goes.
 """
-import base64, io, json, os, re, sys, tempfile, time, uuid, wave
+import base64, hashlib, io, json, os, re, sys, tempfile, time, uuid, wave
 import requests
 from loguru import logger
 from . import words
@@ -165,19 +165,19 @@ _GW_MODEL = {}
 CONNECT = 4         # net.CONNECT: a dead IPv6 route on Windows is given up on in seconds, not after the read half's minutes
 
 
-# THE MODEL THAT HEARS IS THE CARD'S OWN, AT LOW EFFORT (the owner, 2026-11-25: a dictation on another computer took 149.5 s). It went to the
-# first "flash" the gateway listed, thinking as it liked: up to 1,535 reasoning tokens to write down 66 words, and 6-18 s a clip where its twin
-# at low effort answers in 2-4. The card's own model is the one its setup proved answers; it hears when the gateway's /model/info says so
 def _gateway_model(cfg, base, key):
-    """The card's voice_model; else its own model, where the gateway's /model/info says it takes audio or keeps no such list; else the first
-    model that list says hears. Nothing is read off a model's name: blank is the gateway's own alias, which the gateway maps."""
+    """Explicit voice choice, then the gateway's voice alias. Older gateways keep their audio-capable chat model."""
     from . import llm
     if cfg.get('voice_model'): return cfg['voice_model']
     own = llm.split_effort(str(cfg.get('model') or '').strip())[0] or llm.OPENAI_COMPATIBLE['hipaa_ai'][1]
-    if (base, own) not in _GW_MODEL:
+    # Each access code can see different aliases. Recheck after a grant or a gateway rollout.
+    scope = (base, own, hashlib.sha256(key.encode()).digest())
+    expires, model = _GW_MODEL.get(scope, (0, None))
+    if time.monotonic() >= expires:
         hear = llm.audio_models('hipaa_ai', cfg, key)
-        _GW_MODEL[base, own] = None if not hear or own in hear else hear[0]
-    return _GW_MODEL[base, own] or own
+        model = 'hipaa-voice' if 'hipaa-voice' in hear else own if not hear or own in hear else hear[0]
+        _GW_MODEL[scope] = (time.monotonic() + 300, model)
+    return model
 
 
 # ...AND ONE CALL STUCK BEHIND THE MODEL IS ASKED AGAIN BESIDE IT: that 149.5 s was 148.2 s inside Vertex with no retry or fallback, while a

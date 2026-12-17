@@ -231,7 +231,7 @@ def _prop(kind, v, at, props, names=()):
     if kind == 'tiles': return [_tile(x, f'{at}[{i}]', names) for i, x in enumerate(_list(v, at, wide))]
     if kind == 'checks':
         os = [_obj(_renamed(x, 'text', ('label', 'title', 'name')), f'{at}[{i}]', ('text',), ('done',)) for i, x in enumerate(_list(v, at))]
-        return [{'text': _text(o['text'], CAPS['short'], f'{at}[{i}].text'), 'done': o.get('done') is True} for i, o in enumerate(os)]
+        return [{'text': _text(o['text'], CAPS['long'], f'{at}[{i}].text'), 'done': o.get('done') is True} for i, o in enumerate(os)]
     if kind == 'points':
         os = [_obj(x, f'{at}[{i}]', ('label', 'value'), ('highlight',)) for i, x in enumerate(_list(v, at))]
         val = lambda x, a: _expr(x, a, names) if isinstance(x, dict) else _num(x, a)

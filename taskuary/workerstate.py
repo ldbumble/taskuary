@@ -235,13 +235,25 @@ def words_of(text) -> str:
     return ' '.join(re.sub(r'[*_`]', '', str(text or '')).split()).casefold()
 
 
+def task_requests(store, tid: int) -> list:
+    # Questions survive a background session change. Page and screen requests belong to one session.
+    sid = current_sid(store, tid)
+    pending = open_requests([e for e in store.worker_events(tid) or []
+                             if e['Kind'] not in REQUESTS or str(e['Sid']) == sid or in_words(e)])
+    # Older versions only dismissed the newest session on close. A reopened task must
+    # not hold new mail behind a question from before that close.
+    if pending and (closed := store._one("SELECT CreatedAt FROM audit WHERE EntityType='task' AND EntityId=? "
+                                        "AND Action IN ('close_from_assistant','closed_by_road') ORDER BY Id DESC LIMIT 1", (tid,))):
+        pending = [e for e in pending if not in_words(e) or e['CreatedAt'] >= closed['CreatedAt']]
+    return pending
+
+
 def let_go(store, tid: int, why: str) -> list:
     """THE AGENT'S QUESTION TO HIM STANDS UNTIL HE ANSWERS IT (a press, his line, his answer outside - line_answers), THE TASK CLOSES, OR THE AGENT
     TAKES IT BACK (the owner, 2026-11-24) - never because a later turn did not ask it again. Each question in words still open on the task's
     run is answered by `why` (concierge.close_task; ask_owner's `withdraw`). [the texts let go]."""
-    sid = current_sid(store, int(tid))
-    out = [e for e in open_requests(events(store, int(tid), sid) if sid else []) if in_words(e)]
-    for e in out: record(store, int(tid), sid, 'answered', request_id=e['RequestId'], text=why, source='taskuary')
+    out = [e for e in task_requests(store, int(tid)) if in_words(e)]
+    for e in out: record(store, int(tid), e['Sid'], 'answered', request_id=e['RequestId'], text=why, source='taskuary')
     return [e['Text'] for e in out]
 
 

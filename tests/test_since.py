@@ -122,3 +122,49 @@ class WhatChangedTests(unittest.TestCase):
                                       'subject': 'Export check — Errors:', 'message_id': mid,
                                       'summary': 'Errors:\n- The ledger export failed twice: read timed out after 600s.\n- More detail'})
         self.assertEqual(since.cards(s)[0]['text'], 'Export check: The ledger export failed twice: read timed out after 600s.')
+
+
+def test_home_uses_today_and_dashboard_prices_without_reading_the_digest():
+    from unittest.mock import patch
+    s = MemoryStore()
+    for day, cost in [('06', 9), ('07', 0.25), ('07', None)]:
+        s.add_brain_route({'At': f'2026-10-{day} 08:15:00', 'Job': 'triage', 'Model': 'unknown-test',
+                           'Pick': 'connector:8', 'Cost': cost})
+    with patch.object(since, 'digest', side_effect=AssertionError('no snapshot')):
+        d = since.live(s, NOW)
+        assert sum(d['spend'].values()) == .25 and d['unknown'] == 1
+        assert not d['estimated'] and d['closed'] == 0
+        s.add_brain_route({'At': '2026-10-07 08:40:00', 'Job': 'general', 'Cost': .75})
+        assert sum(since.live(s, NOW)['spend'].values()) == 1
+
+
+def test_today_separates_plan_value_from_metered_api_and_reported_cost():
+    from unittest.mock import patch
+    s = MemoryStore()
+    def add(pick, job='general', **fields):
+        s.add_brain_route(dict(At='2026-10-07 08:00:00', Pick=pick, Job=job, Ran='fixture',
+                               TokensIn=1_000_000, Cached=400_000, TokensOut=100_000, **fields))
+    def cid(name):
+        return s.get_connector_by_type(name)['ConnectorId']
+    add('cli:codex')
+    add('cli:claude', 'coding')
+    add(f"connector:{cid('chatgpt')}", 'advisor')
+    add(f"cli:card-{cid('anthropic')}", 'triage')
+    add(f"connector:{cid('ollama')}")
+    add('cli:codex', Cost=0.25)
+    add('cli:claude', Cost=0)
+    with patch('taskuary.aiusage.price_of', return_value=[3, 15, 0.3]):
+        d = since.live(s, NOW)
+    assert d['spend'] == {'Tasks': 0.25, 'Triage': 3.42}
+    assert d['plan_equivalent'] == {'Tasks': 6.84, 'Advisor': 3.42}
+    assert d['estimated'] and d['unknown'] == d['plan_unknown'] == 0
+
+
+def test_today_counts_missing_usage_and_prices_separately():
+    s = MemoryStore()
+    for pick in ['cli:codex', 'connector:7']:
+        for extra in [dict(Ran='claude-sonnet-4-5'), dict(Ran='unknown-test', TokensIn=123)]:
+            s.add_brain_route(dict(At='2026-10-07 08:00:00', Job='general', Pick=pick, **extra))
+    d = since.live(s, NOW)
+    assert d['plan_unknown'] == d['unknown'] == 2
+    assert d['plan_equivalent'] == d['spend'] == {}

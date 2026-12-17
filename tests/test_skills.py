@@ -555,7 +555,7 @@ def test_a_skill_that_says_nothing_of_how_the_job_is_done_is_refused():
 
 
 # ── the skills a home starts with (skills.seed) ──────────────────────────────────────────────────────────────────────────────────────────
-STARTERS = ['charts', 'document', 'research', 'slides', 'spreadsheet', 'website']
+STARTERS = ['charts', 'document', 'find-skills', 'research', 'slides', 'spreadsheet', 'website']
 
 
 def test_a_fresh_home_starts_with_the_starter_skills_each_one_a_skill_like_his_own():
@@ -570,6 +570,17 @@ def test_a_fresh_home_starts_with_the_starter_skills_each_one_a_skill_like_his_o
         assert pb['name'] == slug and 'Use when' in pb['description'] and len(pb['description']) <= skills.LIST_DESC, (slug, pb['description'])
         assert len(b['text'].split()) < 450, f'{slug}: a starter skill is short'
         assert skills.line(b) in skills.brief() and not skills.line(b).endswith('…')
+
+
+def test_existing_home_can_discover_the_routine_finder_through_agent_tools():
+    from taskuary import agenttools
+    _clean()
+    skills._save(skills.SEEDED, [slug for slug in STARTERS if slug != 'find-skills'])
+    assert skills.seed() == ['find-skills']
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Set up a daily routine', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    found = agenttools.call(s, tid, 'find_tools', {'query': 'find-skills'}, {})
+    assert skills.read('find-skills').strip() in found
 
 
 def test_seeding_is_once_a_skill_of_his_under_that_name_is_untouched_and_one_he_deleted_stays_gone():

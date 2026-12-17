@@ -25,7 +25,7 @@ export default function MorningDigest() {
     <Box data-tq-morning-digest="" sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", py: 1 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
         <Switch size="small" checked={!!src.Active} onChange={(e) => save({ Active: e.target.checked ? 1 : 0 })} inputProps={{ "aria-label": "Morning digest" }} />
-        <Typography sx={{ fontSize: 13.5 }}>Morning digest on the main screen</Typography>
+        <Typography sx={{ fontSize: 13.5 }}>Schedule a morning digest</Typography>
       </Box>
       <TextField type="time" size="small" label="Written at" value={cfg.daily_at || "08:00"} disabled={!src.Active} data-tq-digest-time=""
         onChange={(e) => e.target.value && save({ ConfigJson: JSON.stringify({ ...cfg, daily_at: e.target.value }) })} sx={{ width: 140 }}

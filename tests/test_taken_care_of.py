@@ -142,11 +142,12 @@ class Thinking(unittest.TestCase):
         self.assertIn('3 are waiting', p['detail'])
         self.assertIn('500', p['error'], 'the raw cause is kept for whoever needs it, off the line she reads')
 
-    def test_it_does_not_age_out_while_anything_is_held(self):
+    def test_old_outage_leaves_the_bell_but_diagnostics_still_see_held_mail(self):
         self.failed(2)
         self.s.set_setting('triage_last_error_at', ago(hours=27), 't')
         self.s.set_setting(problems.THINKING, json.dumps({'at': ago(hours=27)}), 't')
-        self.assertIn('triage', {p['key'] for p in problems.collect(self.s)})
+        self.assertNotIn('triage', {p['key'] for p in problems.collect(self.s)})
+        self.assertIn('triage', {p['key'] for p in problems.collect(self.s, all_of_them=True)})
 
     def test_one_good_answer_does_not_clear_it_while_others_are_stuck(self):
         self.failed(3)

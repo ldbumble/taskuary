@@ -18,7 +18,7 @@ const bundle = await build({
     import HeldSteps from "./src/HeldSteps.jsx";
     import {ThemeProvider} from "@mui/material/styles";
     import {createAppTheme} from "./src/theme.jsx";
-    import {ReviewCard} from "./src/Artifact.jsx";
+    import Artifact, {ReviewCard} from "./src/Artifact.jsx";
     const command = "print " + "sample ".repeat(44);
     const text = ["Here are the details. ".repeat(42), "", "~~~", command, "~~~", "", "| Location | What the team sees |", "|---|---|",
       ...Array.from({length: 12}, (_,i) => "| **Site " + i + "** | The welcome letter contains a link and a long " + "identifier".repeat(6) + " |"),
@@ -34,6 +34,11 @@ const bundle = await build({
         action:"shell_act",sid:"a",command,what:"Review the report",why:"The agent needs access",cwd:"/work",
         permission_offer:{label:"Push to example/project (all branches)",signature:"sample"}})}]} />
       <LocalFiles.Provider value={{tid:1}}><Md text={text} data-tq-words=""/><AgentSteps data={{steps:[{id:1,kind:"run",summary:"Ran "+command,code:command,status:"done",detail:command}]}}/></LocalFiles.Provider>
+      <LocalFiles.Provider value={{tid:1}}>
+        <Artifact fill className="tq-dash tq-view" data-report="">
+          <Md text={"# Weekly report\\n\\n| Team | Result |\\n|---|---|\\n| Support | Complete |"} />
+        </Artifact>
+      </LocalFiles.Provider>
       <div className="tq-dash-canvas tq-turn-frame tq-turn-wide" data-tq-dash-canvas="">Dashboard</div>
     </div><div className="tq-aui-message tq-aui-user"><div className="tq-aui-user-bubble">{command.repeat(3)}</div></div></ThemeProvider>);
     window.draw();
@@ -69,8 +74,11 @@ try {
           code: rect("[data-tq-words] pre").width, bubble: rect(".tq-aui-user-bubble").width,
           detail: rect(".tq-aui-step pre").right - rect(".tq-aui-step").left,
           table: rect(".tq-words-table").width, dashboard: rect(".tq-dash-canvas").width,
-          body: rect(".tq-aui-agent-body").width - 6, rows: document.querySelectorAll(".tq-words-table tbody tr").length };
+          reportTable: rect("[data-report] .tq-words-table").width, reportBody: rect("[data-report] h1").width,
+          body: rect(".tq-aui-agent-body").width - 6, rows: document.querySelector(".tq-words-table").querySelectorAll("tbody tr").length };
       }));
+      const { reportTable, reportBody } = readings.at(-1);
+      assert.equal(reportTable, reportBody, "A nested table fills the report's content area");
     }
     const send = ".tq-tk [data-tq-press=send]";
     const button = () => page.$eval(send, el => {

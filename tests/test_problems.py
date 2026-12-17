@@ -17,6 +17,27 @@ def _since(s, c, **ago):
 
 
 class Problems(unittest.TestCase):
+    def test_bell_expires_by_episode_and_recovery_has_its_own_day(self):
+        from unittest.mock import patch
+        s = MemoryStore()
+        c = _on(s, 'whatsapp')
+        key = f"connector:{c['ConnectorId']}"
+        s.touch_connector(c['ConnectorId'], 'offline')
+        _since(s, c, hours=23)
+        first = next(p for p in problems.collect(s) if p['key'] == key)
+        s.touch_connector(c['ConnectorId'], 'retry failed')
+        with patch.object(problems, 'datetime', wraps=datetime) as clock:
+            clock.now.return_value = datetime.fromtimestamp(first['expires'] - 1)
+            self.assertIn(key, {p['key'] for p in problems.collect(s)})
+            clock.now.return_value = datetime.fromtimestamp(first['expires'])
+            self.assertNotIn(key, {p['key'] for p in problems.collect(s)})
+            s.touch_connector(c['ConnectorId'])
+            problems.collect(s)
+            back = next(p for p in problems.news(s) if p['key'] == 'back:' + key)
+            clock.now.return_value = datetime.fromtimestamp(back['expires'])
+            self.assertEqual(problems.news(s), [])
+
+
     def test_a_failing_connector_shows_with_its_card_and_clears_on_a_clean_poll(self):
         s = MemoryStore()
         wa = next(c for c in s.list_connectors() if c['Type'] == 'whatsapp')
@@ -35,7 +56,7 @@ class Problems(unittest.TestCase):
         self.assertEqual(back['title'], f"{wa['Name']} is working again")
         self.assertIn('bridge is not running', back['detail'])
         self.assertEqual((back['where'], back['connector']), ('Connections', str(wa['ConnectorId'])))
-        problems.collect(s); self.assertIn(f'back:{key}', {n['key'] for n in problems.news(s)})   # no clock takes it down
+        problems.collect(s); self.assertIn(f'back:{key}', {n['key'] for n in problems.news(s)})
         problems.dismiss(s, f'back:{key}')                            # Got it
         self.assertEqual(problems.news(s), [])
 
@@ -85,14 +106,15 @@ class Problems(unittest.TestCase):
         s.set_connector_config(wa['ConnectorId'], {'bridge_url': 'http://wa-box.example:8977'})
         self.assertEqual([p for p in problems.collect(s) if p.get('restart')], [])
 
-    def test_a_failure_says_when_and_stays_while_it_lasts(self):
-        """No clock takes a failure down (2026-10-26): a connector whose poller stopped is still broken a day later."""
+    def test_old_failure_still_has_a_timestamp_in_diagnostics(self):
+        """A stopped poller stays broken after the bell notification expires."""
         s = MemoryStore()
         c = _on(s, 'whatsapp')
         s.touch_connector(c['ConnectorId'], 'Unsupported parameter')
         key = f"connector:{c['ConnectorId']}"
         _since(s, c, hours=26)
-        got = {p['key']: p for p in problems.collect(s)}
+        self.assertNotIn(key, {p['key'] for p in problems.collect(s)})
+        got = {p['key']: p for p in problems.collect(s, all_of_them=True)}
         self.assertTrue(got[key]['since'])                           # when it FAILED, not when it last worked
         s._exec('UPDATE connector SET LastErrorAt=NULL WHERE ConnectorId=?', (c['ConnectorId'],))   # from before the stamp
         self.assertNotIn(key, {p['key'] for p in problems.collect(s, all_of_them=True)})

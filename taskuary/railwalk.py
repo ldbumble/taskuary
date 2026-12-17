@@ -191,8 +191,7 @@ def kind_of(row: dict | None) -> str:
     Advisor ideas and FYI - and an agent's finished task, though it sits in Tasks (2026-11-02) - `stays` under Watching too, `none` for a
     For later row or a closed task opened by name."""
     if not row: return 'none'
-    # ...and a closed task he brought back from search (funnel.bring_back): on the rail until his read, as any item brought back
-    if row.get('kind') in ('agentdone', 'fyis') or row.get('brought'): return 'reads'
+    if row.get('kind') in ('agentdone', 'fyis'): return 'reads'
     level = lanes.level_of(row)
     # ...a CLOSED TASK opened by name is `none` whatever lane its card speaks through (a closed task's card reads as its last message, FYI):
     # taken for an FYI, Next read it - and once he had typed it open again, its agent at work, Next took it off the rail (the owner, live)
@@ -553,8 +552,7 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
     Reads nothing (rule 4) - but a task opened clears its "+N" (Q1): what landed on it has now been seen; it stays where it is.
     `at`: the row whose place it takes - Put it on my list keeps the new task on the table, and Next and Back go on from the report's
     place (3.5, W49). `record=False`: the row put on screen with no line in the chat - the caller words it (concierge.set_current).
-    `back`: a search hit - an item off the rail is BROUGHT BACK onto it unread (funnel.bring_back), whatever its kind, and stays there
-    through other opens and Nexts on other rows until his own read of it (the owner, 2026-12-01)."""
+    `back`: a search pick reopens a closed task. Other results come back unread."""
     with _LOCK:
         if (hit := _again(press)): return hit
         # THE CLICK ANSWERS OFF THE RAIL ALREADY KNOWN, as a close does (leave): the row he clicked is on the rail his page drew, and the
@@ -567,6 +565,11 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
         # not have - a task he has just started, a name, a link - is read alone (_lookup) and placed by its arrival (place_of), never the
         # whole rail built for it: the open of a task just started waited out a whole build, 5-8 s on a big home (2026-12-09)
         if row is not None and record and _moved(store, row): rows = _rows(store); row = find(rows, key)
+        # ...A CLOSED TASK PICKED IN SEARCH IS REOPENED (the owner, 2026-12-16): its row on the rail (an unread agent result) is a closed card
+        # whose Next would dismiss it, so the task is read afresh as the open task it becomes
+        if back and row and row.get('tid') and (store.get_task(row['tid']) or {}).get('Status') in ('done', 'dropped'):
+            rows = [r for r in rows if r is not row]
+            key, row = f"task:{row['tid']}", None
         # ...AND A SEARCH PICK IS THAT CLICK (the owner, 2026-12-11: "when you search and load task from search it takes a long time"): what it
         # brings back (funnel.bring_back) is read alone and placed as any row the rail does not have - it built the whole rail twice, to look
         # for the row and again after bringing it back, ~1 s on a big home where the same click answered in ~0.15. The page reads the rail behind

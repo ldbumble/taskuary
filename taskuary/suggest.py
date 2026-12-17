@@ -40,6 +40,7 @@ TWO STEPS, NEVER A BLANK LIST:
     for its failing. It is a third party: refused while HIPAA AI is his engine.
 """
 import json, re, threading, time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as Late
 from loguru import logger
 
@@ -53,10 +54,16 @@ RANKED_CAP = 64                       # pauses whose order is kept: the same wor
 _LOCK = threading.Lock()
 
 
+# The gateway builds these generic priors once. No typed data or labels are sent for ranking.
+LOCAL = 'gemini-decision-2'
+SCORES = json.loads(Path(__file__).with_name('suggest_scores.json').read_text(encoding='utf-8'))['scores']
+
+
 def card(store):
     "The decision-model card his suggestions come by - one switched on with a key, the one he picked - else None: Off."
     from . import decide
     v = str(store.get_setting(BY) or '')
+    if v == LOCAL: return {'Type': LOCAL} if hipaa(store) else None
     return next((c for c in decide.cards(store, keyed=True) if v == f"connector:{c['ConnectorId']}"), None)
 
 
@@ -541,13 +548,22 @@ def rank_card(store) -> tuple:
 
 def knob_notes(store) -> dict:
     """What Settings draws for the one row on this install now: {BY: {Options, OptionLabels, Note?, Link?}} - Off and each decision-model
-    card switched on with a key, by its name; with none, the row says so and links to Connections; under HIPAA AI, that it orders nothing."""
+    card switched on with a key, by its name; with none, the row says so and links to Connections; under HIPAA AI, the local ranking option."""
     from . import decide
-    have = decide.cards(store, keyed=True)
-    out = {'Options': [OFF, *[f"connector:{c['ConnectorId']}" for c in have]],
-           'OptionLabels': {OFF: 'Off', **{f"connector:{c['ConnectorId']}": decide.label(c) for c in have}}}
-    if not have: out |= {'Note': NO_CARD, 'Link': 'connections'}
-    elif hipaa(store): out |= {'Note': JEV_HIPAA + '.'}
+    labels = {OFF: 'Off'}
+    out = {'OptionLabels': labels}
+    if hipaa(store):
+        labels[LOCAL] = 'HIPAA AI (Gemini Decision 2, local)'
+        out['Note'] = 'HIPAA AI can rank suggestions on this device. No text is sent to Gemini.'
+        # An existing external selection keeps its local-only fallback while HIPAA AI is on.
+        # Never offer another external service or change the stored choice.
+        if (current := card(store)) and current['Type'] != LOCAL:
+            labels[f"connector:{current['ConnectorId']}"] = 'Local matching only'
+    else:
+        labels.update({f"connector:{c['ConnectorId']}": decide.label(c) for c in decide.cards(store, keyed=True)})
+        if len(labels) == 1: out |= {'Note': NO_CARD, 'Link': 'connections'}
+    out['Options'] = list(labels)
+    if store.get_setting(BY) not in labels: out['Value'] = OFF
     return {BY: out}
 
 
@@ -609,7 +625,8 @@ def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: 
         res = {'chips': out, 'ranker': rk, 'ms': round((time.perf_counter() - t0) * 1000, 1), **({'why': '; '.join(why)} if why else {})}
         (logger.debug if rank else logger.trace)(f"suggest {where} {'rank' if rank else 'match'}: {len(out)} chips by {rk} in {res['ms']} ms{' - ' + res['why'] if why else ''}")
         return res
-    if not card(store): why.append('off'); return done([])
+    selected = card(store)
+    if not selected: why.append('off'); return done([])
     if not rank: return done(candidates(store, text, caret, task_id, picked, skip, settled=False))
     # ...at his pause: the objects of the systems his line names, where the cache is old - beside the decision model's call, never a keystroke's
     loading = refresh(store, ctx := named(store, text, picked, skip))
@@ -624,6 +641,19 @@ def chips(store, text: str, where: str = 'box', task_id=None, caret=None, rank: 
             tables = [c for c in things if c.get('word') == 'table' and c['id'].partition(':')[0] == _sys_of(p)]
             if tables: return done(tables)
         break
+    if selected['Type'] == LOCAL:
+        # Only break ties between equally good local matches. Explicit @ and / lists
+        # and the order within each category stay exactly as the user knows them.
+        action = next((str(p.get('id')).split(':')[0] for p, span in reversed(_pairs(picked, skip))
+                       if p.get('kind') == 'action' and span and span[1] <= end), '')
+        if not action and things:
+            before = ' ' + text[:things[0]['span'][0]].rstrip().casefold()
+            action = next((c['id'].split(':')[0] for c in pools(store, task_id)['action']
+                           if before.endswith(' ' + c['label'].casefold())), '')
+        if (scores := SCORES.get(action)) and not any(c['match'].startswith(('@', '/')) for c in things):
+            rk = LOCAL
+            things.sort(key=lambda c: (c['score'], scores[c['kind']]), reverse=True)
+        return done(things)
     things, rk, w = order(store, text, task_id, things, ask, ctx)
     if w: why.append(w)
     return done(things)

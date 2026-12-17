@@ -303,8 +303,9 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         sec = [r for r in nev if _in(p, r) or (_reaches(pat, r) if pat != p else _in(r, p) and not isinstance(raw, Listed))]
         if any(_in(p, r) and (not sec or any(_in(r, n) for n in sec)) for r in mine) or (not sec and (fetched(p, cwd, sids) or p in made)): continue
         if sec:
-            why = pp.wall_of([pp.act('own_skills' if _in(p, _n(skills_folder())) else 'secret', f'{verb} {raw}')])[0]
-            return [], why if any(_in(p, r) for r in sec) else Holds(why, _cut(str(raw)), verb, _under(p, mine + granted(store, tid), sec))
+            k = 'own_skills' if _in(p, _n(skills_folder())) else 'secret'
+            why = pp.wall_of([pp.act(k, f'{verb} {raw}')])[0]
+            return [], Within(why, _cut(str(raw)), pp.way_on(k)) if any(_in(p, r) for r in sec) else Holds(why, _cut(str(raw)), verb, _under(p, mine + granted(store, tid), sec))
         if any(_in(p, r) for r in ok) or (not write and (_proc_free(p) or isinstance(raw, Listed) and any(_in(p, r) for r in _listable()))): continue
         p = resolved(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
         folder = p if os.path.isdir(p) else os.path.dirname(p)
@@ -327,6 +328,11 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
 # A FOLDER THAT ONLY HOLDS A NEVER-PLACE IS WALLED WHOLE, AND SAYS WHAT IN IT IS OPEN (the real loop, 2026-12-09: a search over the folder above
 # the task's checkouts was refused in the words of a read of the sign-ins themselves - "go on with the task from what it holds" - so the agent gave
 # up on code it could have searched one folder down). The rule's why as ever, and the way on that is true of THIS path: the task's folders in it
+class Within(str):
+    """judge's `never` for a path inside a never-place: the rule's why, and its way on NAMING THE PATH that tripped it (the walk, 2026-12-16: a
+    read of several files was refused as "where sign-ins and keys are kept" with no path, and the agent could not tell which one)."""
+    def __new__(cls, why, path, way):
+        o = super().__new__(cls, why); o.instead = f'The path refused: {path}. {way}'; return o
 class Holds(str):
     "judge's `never` for a path that holds a never-place: the rule's why, with its own way on (`instead` - gate.instead says it on every road)."
     def __new__(cls, why, path, verb, opens):

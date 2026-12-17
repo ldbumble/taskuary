@@ -1441,3 +1441,36 @@ def test_a_kept_connector_with_npx_beside_the_cli_but_no_node_waits_on_install_n
          mock.patch.object(agents.acpadapter, 'kept', return_value=str(tmp_path / 'kept' / 'codex-acp.cmd')):
         with pytest.raises(agents.AdapterMissing, match='Node.js') as got: agents.acp_launch({'cmd': 'codex'})
     assert got.value.fix['label'] == 'Install the connector', 'its press installs Node first (cliinstall), never "Update Codex"'
+
+
+def test_the_kept_connector_runs_on_node_itself_never_through_its_cmd_and_node_leads_its_path(tmp_path):
+    """A client's live app on 0.5.0.18: Taskuary's kept codex-acp.cmd ran "node" by name inside the wall, and the agents' user found none -
+    "'"node"' is not recognized" on every start, where the same Node ran for him. The connector is node.exe and its script, as found here,
+    and that Node's folder is first on the PATH the CLI's own .cmd is started with."""
+    nodedir = tmp_path / 'Programs' / 'CodexCLI' / 'node'; nodedir.mkdir(parents=True)
+    node = nodedir / 'node.exe'; node.write_bytes(b'')
+    kept = tmp_path / 'kept' / 'node_modules'; js = kept / '@agentclientprotocol' / 'codex-acp' / 'dist' / 'index.js'
+    js.parent.mkdir(parents=True); js.write_text('')
+    (kept / '.bin').mkdir(); shim = kept / '.bin' / 'codex-acp.cmd'
+    shim.write_text('@ECHO off\r\nSET dp0=%~dp0\r\nIF EXIST "%dp0%\\node.exe" (SET "_prog=%dp0%\\node.exe") ELSE (SET "_prog=node")\r\n'
+                    '"%_prog%"  "%dp0%\\..\\@agentclientprotocol\\codex-acp\\dist\\index.js" %*\r\n')
+    with mock.patch.object(agents, 'node_exe', lambda near='': str(node)), \
+         mock.patch.object(agents.acpadapter, 'kept', lambda ad: str(shim)), \
+         mock.patch.object(agents.acpadapter, 'runs_pinned', lambda ad, own: False), \
+         mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: [str(nodedir / f'{c}.cmd')]), \
+         mock.patch.object(agents.pathcache, 'which', return_value=str(nodedir / 'node.exe')):
+        l = agents.acp_launch({'cmd': 'codex'})
+    assert [os.path.normcase(c) for c in l['cmd']] == [os.path.normcase(str(node)), os.path.normcase(os.path.normpath(str(js)))]
+    assert l['env']['PATH'].split(os.pathsep)[0] == os.path.realpath(str(nodedir))
+
+
+def test_the_wall_opens_the_folders_node_and_his_clis_run_from_in_his_profile(tmp_path, monkeypatch):
+    "The same client: Node and Codex in a per-user install folder - read+execute for the agents' user; never one outside his profile."
+    from taskuary import sandbox
+    home = tmp_path / 'home'; nodedir = home / 'AppData' / 'Local' / 'Programs' / 'CodexCLI' / 'node'; nodedir.mkdir(parents=True)
+    monkeypatch.setattr(sandbox.Path, 'home', lambda: home)
+    monkeypatch.setattr(sandbox, 'denied', lambda: [str(home / '.taskuary')])
+    monkeypatch.setattr(agents, 'node_exe', lambda near='': str(nodedir / 'node.exe'))
+    monkeypatch.setattr(agents.pathcache, 'which', lambda c, *a, **k: {'codex': str(nodedir / 'codex.cmd'), 'claude': str(tmp_path / 'elsewhere' / 'claude.exe')}.get(c))
+    assert sandbox.runtimes() == [os.path.realpath(str(nodedir))]
+    assert (os.path.realpath(str(nodedir)), False) in sandbox.back()

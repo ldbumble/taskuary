@@ -59,6 +59,15 @@ class ModelsByJobTests(unittest.TestCase):
 
     def _conf(self, s, cid): return json.loads(s.get_connector(cid)['ConfigJson'] or '{}')
 
+    def test_hipaa_enables_local_suggestions_but_respects_explicit_off(self):
+        from taskuary import firstrun, suggest
+        s, cid = self._card()
+        firstrun.models_by_job(s, {}, cid)
+        self.assertEqual(s.get_setting(suggest.BY), suggest.LOCAL)
+        s.set_setting(suggest.BY, suggest.OFF, 'owner')
+        firstrun.models_by_job(s, {}, cid)
+        self.assertEqual(s.get_setting(suggest.BY), suggest.OFF)
+
     def test_nothing_picks_a_model_off_its_name(self):
         from taskuary import firstrun
         s, cid = self._card()

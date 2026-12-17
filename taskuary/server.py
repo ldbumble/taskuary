@@ -1439,9 +1439,9 @@ def processing_item_detail(item_id: str, kind: str = None, id: int = None, view_
 def _queued_info(q):
     """The card's hover text for a held-back dispatch: what it waits for, and why."""
     if not q: return None
-    from . import general, sandboxsetup
+    from . import blackboard, general, sandboxsetup
     b = q.get('BehindTaskId')
-    return {'behind': task_ref(b) if b else None, 'value': q.get('Value'), 'why': q.get('Why'),
+    return {'wait': blackboard.dispatch_wait(store, q), 'behind': task_ref(b) if b else None, 'value': q.get('Value'), 'why': q.get('Why'),
             'behindTitle': (store.get_task(b) or {}).get('Title') if b else None,
             'reason': q.get('Reason'), 'since': q.get('CreatedAt'),
             # the retry budget (PW-085..087): waiting | retrying | failed, how many tries, the last error and the next one
@@ -11351,10 +11351,10 @@ def owed_not(oid: int):
     except LookupError as e: raise HTTPException(404, str(e))
 
 @app.get('/api/since')
-def since_summary():
+def since_summary(live: bool = False):
     """The opening screen's two lines: what happened since last night, and what was learned this week (since.py - no model)."""
     from . import since
-    return since.summary(store)
+    return since.live(store) if live else since.summary(store)
 
 @app.get('/api/learned/changes')
 def learned_changes(days: int = 30):
@@ -13149,6 +13149,8 @@ def settings():
     # ...and what holds for a knob on this install now (suggest.knob_notes: the decision-model cards Suggestions by offers, or none)
     from . import suggest
     notes = suggest.knob_notes(store)
+    if notes[suggest.BY]['Options'] == [suggest.OFF]:
+        rows = [r for r in rows if r['Name'] != suggest.BY]
     return {'data': [{**r, 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}
 
 @app.patch('/api/settings')

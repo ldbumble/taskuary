@@ -253,7 +253,9 @@ def update(name: str, runner=None) -> dict:
             last = f'{now} still does not start: {why}'
             logger.warning(f'{name}: {r["how"]} update left a CLI that does not start - {why}'); continue
         said = _connector(name, runner, verb='update')
-        _set('done', name, (out.strip()[-300:] or f'{name} is up to date') + (f'. {said}' if said else ''), now, verb='update')
+        # ...the CLI's own updater says what it did; npm is said in one line, never its own tail (a client's live app: "npm warn cleanup ... EPERM ... codex.exe" under Update Codex - a
+        # running agent holds the old codex.exe, npm cannot delete it and says so as a warning while the update itself went through)
+        _set('done', name, ((out.strip()[-300:] if r['how'] == 'self' else '') or f'{name} is up to date') + (f'. {said}' if said else ''), now, verb='update')
         logger.info(f'updated {name}')
         return state()
     _set('failed', name, f'could not update {name}: {last}', verb='update')

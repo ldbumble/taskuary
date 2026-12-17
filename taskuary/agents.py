@@ -1612,12 +1612,17 @@ def acp_launch(profile: dict) -> dict:
     if not own and not profile.get('acp_cmd') and not (own := acpadapter.kept(ad)): acpadapter.keep_soon(ad); own = acpadapter.kept_soon(ad)
     # ...and NO NPX is no road at all (a run with hands is ACP or nothing): its start waits on the connector's install (adapter_missing)
     if not profile.get('acp_cmd') and (gone := adapter_missing(profile)): raise gone      # ...asked of a kept copy too: it runs on Node
-    try: cmd = list(profile.get('acp_cmd') or ([own] if own else _resolve_cmd('npx') + ['-y', ad['pkg']]))
-    except FileNotFoundError as e: raise acp_mod.ACPStartError(f"{ad['pkg']} cannot launch: {e}") from e
     cli = (_resolve_cmd(name) or [name])[-1]
+    nd = node_exe(pathcache.which(name) or cli)
+    # ...THE CONNECTOR RUN BY NODE ITSELF, never through its .cmd (a client's live app on 0.5.0.18: the kept copy's codex-acp.cmd ran "node" by
+    # name inside the wall and the agents' user found none - "'"node"' is not recognized", every start): node.exe and its script, as found here
+    if own and own.lower().endswith('.cmd') and nd and len(direct := _shim_target(own)) == 2: own = direct
+    try: cmd = list(profile.get('acp_cmd') or ((own if isinstance(own, list) else [own]) if own else _resolve_cmd('npx') + ['-y', ad['pkg']]))
+    except FileNotFoundError as e: raise acp_mod.ACPStartError(f"{ad['pkg']} cannot launch: {e}") from e
     env = {k: v.replace('{cli}', cli) for k, v in ad['env'].items()}
-    # ...AND NODE ON ITS PATH (node_exe): the connector's launcher and a CLI's .cmd both run "node" by name
-    if not pathcache.which('node') and (nd := node_exe(pathcache.which(name) or cli)): env['PATH'] = os.path.dirname(nd) + os.pathsep + _fresh_path()
+    # ...AND THAT NODE FIRST ON ITS PATH, always (node_exe): the CLI the connector starts is a .cmd that runs "node" by name too, and the PATH
+    # that found it here is not what the agents' user resolves it with
+    if nd: env['PATH'] = os.path.dirname(os.path.realpath(nd)) + os.pathsep + _fresh_path()
     args = _own_settings(profile, name, list(profile.get('args') or clis_mod.preset_args(name) or []))
     meta, dirs, system = None, [], ''
     if family == 'claude':

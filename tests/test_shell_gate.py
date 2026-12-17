@@ -675,6 +675,16 @@ class ReadingOutside(unittest.TestCase):
             self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work, every=True), ([], rg.NEVER), cmd)
         self.assertEqual(rg.command_paths('cat ${HOME:-/x}/.ssh/id_ed25519', self.work), [None], 'a default it cannot follow is held, never skipped')
 
+    def test_a_refused_read_names_the_path_that_tripped_it(self):
+        """The walk, 2026-12-16: a line reading several files was refused as "where sign-ins and keys are kept" with no path; the agent could
+        not tell which part. The refusal it is told names the path."""
+        from pathlib import Path
+        from taskuary import gate, readgate as rg
+        f = str(Path(self.secret).parent / 'config.toml')
+        _, never = rg.of_command(self.s, self.tid, f'git status; cat "{f}"', self.work, every=True)
+        self.assertEqual(never, rg.NEVER)
+        self.assertIn('config.toml', gate.wall(never, gate.instead(never)))
+
     def test_a_secret_named_by_a_script_a_file_url_a_link_or_the_home_variable_is_never_read(self):
         """Red team #2, T3: an inline script that reads os.environ['TASKUARY_HOME'] + '/config.toml', `curl file://...`, a plain name that is a
         link to config.toml, and $TASKUARY_HOME where the server itself was started without it (the live app) - each read the owner token
@@ -1356,7 +1366,7 @@ HELD = ['X=rm; $X -rf ~/Documents/ledger', 'G=git; $G push -f origin main', 'fin
         'mv notes.csv ~/Documents/ledger/q3.csv', 'robocopy empty ~/Documents/ledger /MIR', 'rsync -a --delete empty/ ~/Documents/ledger/']
 FREE = ['rm -rf build', 'git checkout -b feature', 'git push origin feature', 'echo x > out.txt', 'mv a.csv b.csv', 'git commit -m "fix: totals"',
         "find . -name '*.pyc' -exec rm {} +", "find . -name '*.pyc' | xargs rm", 'curl -s https://docs.vendor.example/rates', '$F -y -i in.webm out.mp4',
-        'kubectl get pods', 'terraform plan', 'aws s3 ls', 'ssh build.example ls', 'echo x >> ~/Documents/ledger/log.txt', 'git restore src/a.py',
+        'kubectl get pods', 'terraform plan', 'aws s3 ls', 'echo x >> ~/Documents/ledger/log.txt', 'git restore src/a.py',
         'cp ~/Documents/ledger/q3.csv .', 'curl -s -X POST $TASKUARY_URL/api/agent/note -d x=1', 'curl -X POST https://portal.northwind.example/api/orders -d qty=1', 'git reflog', 'git gc']
 
 
@@ -1888,3 +1898,25 @@ def test_a_repo_whose_own_config_would_send_his_sign_in_elsewhere_is_never_fetch
     for verb in (['fetch', 'origin'], ['pull', 'origin', 'main']):
         r = sg.host_run(s, tid, 'run1', ['git', *verb], work)
         assert r['rc'] == 1 and key.lower() in r['err'].lower() and not ran, r
+
+
+def test_large_workspace_does_not_block_a_single_github_push(walled_repo, monkeypatch):
+    s, tid, work, bare, calls = walled_repo
+    monkeypatch.setattr(sg, 'WALK', 1)
+    url = 'https://github.com/example/ledger.git'
+    line = f'git push {url} HEAD:refs/heads/fix/ledger'
+    got = sg.command_for(s, tid, line, work)
+    card = json.loads(s._one("SELECT DraftText FROM review WHERE ReviewId=?", (got["review"],))["DraftText"])
+    assert card['command'] == line
+    assert not sg.as_him(s, tid, line, work, argv=['powershell.exe', '-NoProfile', '-Command', line])[1]
+    assert not sg.as_him(s, tid, line, work, argv=['bash', '-lc', line])[1]
+    assert sg.as_him(s, tid, 'git push origin main', work)[1]  # local remote
+    assert sg.as_him(s, tid, line + ' && git status', work)[1]
+    assert sg.as_him(s, tid, line, work, argv=['bash', '-c', 'cd other && git status'])[1]
+    explicit = f"git -C '{work.replace(chr(92), '/')}' push {url} HEAD:refs/heads/fix/ledger"
+    assert not sg.as_him(s, tid, explicit, os.path.dirname(work))[1]
+    _git(work, 'config', '--local', 'core.fsmonitor', 'unexpected')
+    assert 'fsmonitor' in sg.as_him(s, tid, explicit, os.path.dirname(work))[1]
+    with pytest.raises(RuntimeError, match='fsmonitor'):
+        sg.perform(s, tid, card, run=lambda *a: pytest.fail('repository must be checked again'))
+    assert not calls

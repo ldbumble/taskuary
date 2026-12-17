@@ -318,12 +318,11 @@ def _stranger(store, p) -> bool:
     from . import origin
     return bool(p.get('tid')) and origin.of_task(store, p['tid'])[0] == 'stranger'
 
-def briefing(store, cwd, exclude_tid=None, assess_for: int = None) -> str:
+def briefing(store, cwd, exclude_tid=None) -> str:
     """The OTHER AGENTS paragraph of a new agent's prompt (PW-172/174): the facts - which peers are
     in this checkout, who they are, what each is doing, which files it has touched so far, what its
-    live session has said - then the model's read of similarity when there is one, said as a read
-    and never as a lock, or the plain statement that none was made. Overlap never parks the task
-    (PW-171); it tells the agent what to coordinate on."""
+    live session has said. No model reads overlap: the agent reads these facts itself (the walk,
+    2026-12-16: a model call held every coding start). Overlap never parks the task (PW-171)."""
     ps = peers(store, cwd, exclude_tid)
     if not ps: return ''
     said = {}
@@ -342,37 +341,7 @@ def briefing(store, cwd, exclude_tid=None, assess_for: int = None) -> str:
            'progress, leave them exactly as they are). Coordinate on the wall (`taskuary --note`) before changing a shared file - and '
            'BEFORE YOU TOUCH A FILE ANOTHER AGENT HAS MODIFIED, tell it with the note_peers tool (`to`: its TQ ref, or "repo" for all of '
            'them here): which file, and what you are about to change. Their notes reach you the same way, at your next turn.')
-    if assess_for:
-        hit, why = likely_overlap(store, assess_for, ps)
-        if hit: out += f" SIMILAR WORK (the model's read, not a lock): {hit['ref']} - {why or 'likely the same files'}. Coordinate before you touch what it is on."
-        elif why: out += ' The model read no overlap with the tasks above - still coordinate on any shared file.'
-        else: out += ' Overlap was NOT assessed (no model, or it failed): treat every file listed above as possibly shared.'
     return out
-
-
-OVERLAP_SYSTEM = shipped.prompt('blackboard-overlap')
-
-
-def likely_overlap(store, tid: int, ps: list) -> tuple:
-    """(peer, why) when the new task would probably collide with a running one; (None, 'assessed: no
-    overlap') when the model looked and saw none; (None, '') when nothing assessed. ADVISORY (PW-171):
-    it rides into the briefing and never parks the task."""
-    from .llm import build_llm
-    t = store.get_task(tid) or {}
-    try:
-        llm = build_llm(store, job='rank')
-        if not llm: return None, ''
-        running = '\n'.join(f"- {p['ref']} \"{'a task of a stranger' if _stranger(store, p) else p['title']}\" - files so far: "
-                            + (', '.join(p['files'][:15]) or 'none yet') for p in ps)
-        out = llm(OVERLAP_SYSTEM, f"New task: \"{t.get('Title') or ''}\" - {str(t.get('Summary') or '')[:1500]}\n\n"
-                                  f'Running in the same checkout:\n{running}', max_tokens=200)
-        j = json_of(out)
-        if j.get('overlap'):
-            return next((p for p in ps if p['ref'] == str(j.get('with') or '')), ps[0]), str(j.get('why') or '')
-        return None, 'assessed: no overlap'      # an answer, as distinct from no assessment (PW-174)
-    except Exception as e:
-        logger.debug(f'overlap check failed for task {tid}: {e}')
-    return None, ''
 
 
 _DRAINING = threading.Lock()
@@ -404,6 +373,15 @@ def _at_work(tid) -> bool:
 # holds its slot here, so the drain and every other start read the house as full while it comes up
 _STARTING, START_WAIT = set(), 30.0
 def starting_count() -> int: return len([t for t in list(_STARTING) if not _at_work(t)])
+
+def dispatch_wait(store, q):
+    """A queue entry survives while the worker starts. Only report capacity when it blocks the start."""
+    if q.get('TaskId') in _STARTING: return 'starting'
+    if q.get('Value') is not None: return 'ranked'
+    if q.get('State') in ('retrying', 'failed') or q.get('Turn'): return 'queued'
+    from .ingest import has_room
+    return 'queued' if has_room(store) else 'capacity'
+
 
 def subagent_count() -> int:
     "Subagents the live sessions left running at their last Stop (hooks.py keeps them on the session) - light load, ingest.agent_load."
@@ -543,7 +521,7 @@ def _started(store, q, said) -> None:
     if q.get('Turn'): return                                  # ...a turn owed is its own road's to clear and say (general.run_owed)
     store.clear_dispatch(q['TaskId'])
     store.add_comment(q['TaskId'], 'router', 'agent', 'Started - ' + ('it was waiting behind ' + task_ref(b) + ' for likely overlap, which no longer holds work back.'
-                                                                      if b else 'an agent slot freed up and it was next in line.'))
+                                                                      if b else 'the agent picked up the queued task.'))
 
 _SAID = threading.Lock()
 
@@ -556,7 +534,7 @@ def _start_queued(store, q, t, done, said):
         if turn:
             # ...told or woken, its row is through (run_owed); still owed (its agent took another turn meanwhile), the row stays as it is
             if general.run_owed(store, tid) in ('told', 'woke') and q.get('Reason'):
-                store.add_comment(tid, 'router', 'agent', 'Started - an agent slot freed up and it was next in line.')
+                store.add_comment(tid, 'router', 'agent', 'Started - the agent picked up the queued turn.')
             return
         elif general.handles(t):
             from .ingest import _start_general

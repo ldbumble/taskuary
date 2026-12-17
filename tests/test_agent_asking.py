@@ -116,3 +116,22 @@ class AgentFinishedTests(unittest.TestCase):
         s = MemoryStore(); t = self._done(s, 'Marked done.', 'owner')
         self.assertIsNone(finish_evidence(s, t))
 
+
+
+def test_closing_after_a_background_run_retires_the_previous_question():
+    from taskuary import taskstate, chatlog
+    s = MemoryStore()
+    t = s.create_task({'Title': 'Integration status', 'Kind': 'general', 'Status': 'open'}, 'o')
+    ws.record(s, t, 'first', 'input_needed', request_id='r1', text='Status?', source='api')
+    ws.record(s, t, 'next', 'working', text=ws.WAKE)
+    assert taskstate.open_question(s, t)
+    assert ws.let_go(s, t, 'the task was closed') == ['Status?']
+    assert not taskstate.open_question(s, t)
+    # Older closes only dismissed the newest session's questions.
+    ws.record(s, t, 'old', 'input_needed', request_id='r2', text='Old?', source='api')
+    s._exec("UPDATE worker_event SET CreatedAt='2025-01-01 00:00:00' WHERE TaskId=?", (t,))
+    s.audit('task', t, 'close_from_assistant', 'owner')
+    assert not taskstate.open_question(s, t)
+    assert chatlog.card_from(s, t) is None
+    ws.record(s, t, 'new', 'input_needed', request_id='r3', text='New?', source='api')
+    assert taskstate.open_question(s, t)['text'] == 'New?'

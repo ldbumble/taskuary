@@ -98,3 +98,17 @@ class SurfaceTests(unittest.TestCase):
         c = TestClient(server.app)
         r = c.post('/api/cli/update', json={'name': 'rm -rf /'})
         self.assertEqual(r.status_code, 422)
+
+
+class NpmTail(unittest.TestCase):
+    def test_an_npm_update_says_one_line_never_npms_warnings(self):
+        "A client's live app: Update Codex showed npm's own EPERM cleanup warnings - a running agent held the old codex.exe."
+        noise = "npm warn cleanup [ 'C:\\\\...\\\\codex.exe', [Error: EPERM: operation not permitted, unlink] ] npm warn cleanup ]"
+        with mock.patch.object(cliinstall, 'update_plan', return_value=[{'how': 'npm', 'pkg': '@openai/codex'}]), \
+                mock.patch.object(cliinstall, 'npm_install', return_value=['npm', 'i', '-g', '@openai/codex']), \
+                mock.patch.object(cliinstall, '_run', return_value=(0, noise)), \
+                mock.patch.object(cliinstall, 'find', return_value='/usr/local/bin/codex'), \
+                mock.patch.object(cliinstall, 'broken', return_value=''), \
+                mock.patch.object(cliinstall, '_connector', return_value=''):
+            out = cliinstall.update('codex')
+        self.assertEqual((out['phase'], out['detail']), ('done', 'codex is up to date'))

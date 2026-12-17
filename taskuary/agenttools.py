@@ -20,9 +20,13 @@ from loguru import logger
 from .proposals import NETWORKS
 # propose's `kind`: what his press does (_review), said in ONE registry, proposekinds.json, that the page's step line reads too: kind ->
 # (what his press does, the fields the guide tells of it). The tool's description and the guide are written from it (said_kinds, kinds_guide)
-KINDS = {k: (v['said'], v.get('guide', '')) for k, v in json.loads((Path(__file__).parent / 'proposekinds.json').read_text(encoding='utf-8'))['kinds'].items()}
-def said_kinds() -> str: return ', '.join(w for w, _ in KINDS.values())
-def kinds_guide() -> str: return "THE REST OF `propose`'S KINDS:\n" + ''.join(f'- {k}: {g}\n' for k, (_, g) in KINDS.items() if g)
+_PK = json.loads((Path(__file__).parent / 'proposekinds.json').read_text(encoding='utf-8'))['kinds']
+KINDS = {k: (v['said'], v.get('guide', '')) for k, v in _PK.items()}
+# ...AND WHAT THE AGENT IS OFFERED leaves out the internal ones (`system`: a connector's own write tool raises that card - the walk, 2026-12-16:
+# an agent called propose kind=system and was refused); KINDS still accepts them, for the internal road (Codex's review)
+OFFERED = [k for k, v in _PK.items() if not v.get('internal')]
+def said_kinds() -> str: return ', '.join(KINDS[k][0] for k in OFFERED)
+def kinds_guide() -> str: return "THE REST OF `propose`'S KINDS:\n" + ''.join(f'- {k}: {KINDS[k][1]}\n' for k in OFFERED if KINDS[k][1])
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
 BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
@@ -129,7 +133,7 @@ TOOLS = {
                             "what comes back. Read-only. `queries`: several searches at once - they run together, one answer for all.",
                    _S({'query': _STR, 'queries': {'type': 'array', 'items': _STR}}, ()), ('GET', '/api/search')),
     'run_system': ('reach', "Read one of the owner's systems (list_systems): {type, connector_id, ...its fields}; its rows come back. A "
-                           "write - a send, post, save, pay or order - is not run here: it is raised as the card propose kind system raises.",
+                           "write - a send, post, save, pay or order - is not run here: it is raised as a card for his press.",
                    {'type': 'object', 'properties': {'type': _STR, 'connector_id': _INT}, 'required': ['type'],
                     'additionalProperties': True}, ('POST', '/api/tools/run')),
     # ...and a VIEW in its own chat (viewspec.py, after Vercel's json-render): changes nothing outside the chat, so its door is the task's own read
@@ -318,7 +322,7 @@ TOOLS = {
                            f"press. `kind` is what his press does: {said_kinds()}. Each call is a new card unless it `replaces` an unsent one. "
                            "A routine with `every_minutes` repeats its `text` (monitoring) from his press on.",
                 {'type': 'object', 'properties': {
-                    'kind': {'type': 'string', 'enum': list(KINDS)},
+                    'kind': {'type': 'string', 'enum': OFFERED},
                     'text': {'type': 'string', 'description': 'the whole message, exactly as it goes (an email goes as plain text)'},
                     'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
@@ -331,7 +335,7 @@ TOOLS = {
                                  'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
                     'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
                     'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
-                    'routine': {**_STR, 'description': 'routine: its title'},
+                    'routine': {**_STR, 'description': 'routine: its title. Before creating one, use the find-skills skill if available.'},
                     'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name and description frontmatter), saved with the routine at his press'},
                     'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
@@ -1554,7 +1558,7 @@ def example(name: str, given: dict = None, bad=()) -> dict:
     odd = {v for k, v in was.items() if k in bad and k not in ps and isinstance(v, str) and v.strip() and len(v) <= 200}
     if len(odd) == 1 and len(keys) == 1 and (ps.get(keys[0]) or {}).get('type') == 'string' and keys[0] not in given: given = {**given, keys[0]: odd.pop()}
     kept = {k: v if len(json.dumps(v, default=str)) <= 200 else f'<your {k}>' if isinstance(v, str) else _sample(k, ps.get(k) or {})
-            for k, v in given.items() if (k in ps or s.get('additionalProperties')) and not _off(k, v, p := ps.get(k) or {})
+            for k, v in given.items() if (k in ps or s.get('additionalProperties')) and (not _off(k, v, p := ps.get(k) or {}) or name == 'propose' and k == 'kind' and isinstance(v, str) and v in KINDS)
             and (p.get('type') != 'integer' or _NUM.fullmatch(str(v)))}
     return {**kept, **{k: UNLISTED[k]() if k in UNLISTED and k not in ps else _sample(k, ps.get(k) or {})
                        for k in dict.fromkeys(keys) if (k in ps or s.get('additionalProperties')) and k not in kept}}
@@ -2048,7 +2052,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     # no card drew, and he saw it only after his press): a saved session's `why_to` is read as that note
     if str(a.get('why_to') or '').strip(): a = {**{x: v for x, v in a.items() if x != 'why_to'}, 'why': ' - '.join(x for x in (str(a.get('why') or '').strip(), str(a['why_to']).strip()) if x)}
     if k == 'act': a, k = old_act(a); fit('propose', {**a, 'kind': k})       # ...its kind's needed fields, as a call by its kind has them checked
-    if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(KINDS)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
+    if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(OFFERED)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
     # ...THE MAIL A REPLY ANSWERS JOINS ITS TASK, AND THE REPLY GOES ON ITS THREAD (the HIPAA walk, 2026-12-06: on his own ask "tell Gail yes"
     # the reply to Gail's mail went as a fresh email "Re: ..." with no thread, and her mail stood "to go" on the rail): a mail no task holds,
     # that this task may read, is placed on it as the owner's other items are (server._bring) - then it is the reply road's like any other
@@ -2230,7 +2234,7 @@ def _takes(k):
     own, need = TOOLS['propose'][2]['properties'], BY_KIND['propose'].get(k, ())
     more = [x for x in USES.get(k, ()) if x not in own and x not in need] if k != 'routine' else []
     return ' '.join(filter(None, [k, ', '.join(need), f"({', '.join(more)})" if more else '']))
-TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join(_takes(k) for k in KINDS if k in BY_KIND['propose'] or k in USES)
+TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join(_takes(k) for k in OFFERED if k in BY_KIND['propose'] or k in USES)
 
 
 

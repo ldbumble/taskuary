@@ -74,11 +74,22 @@ test("the Assistant's answer on its way: what stays is in the flow, what comes a
   }
 });
 
+test("Opening a task announces navigation, then a reply can use the same overlay", async () => {
+  const { draw, assistant } = await page();
+  const loading = await draw(assistant({ on: true, busy: true, loadingTask: true }));
+  const status = loading.querySelector("[data-tq-dots-host] [role=status]");
+  assert.equal(status.textContent.trim(), "Loading task…");
+  assert.equal(status.getAttribute("aria-label"), "Loading task");
+  assert.equal(status.querySelector("[data-tq-pending-reply]"), null);
+  const replying = await draw(assistant({ on: true, busy: true }));
+  assert.equal(replying.querySelector("[role=status]").textContent.trim(), "Preparing a reply");
+});
+
 test("New's sent line: his bubble in the flow, its Working… over it, taking no room", async () => {
   const { draw, sent } = await page();
   const got = await draw(sent("Reply to Erin about the plans"));
   assert.equal(got.querySelector("[data-tq-chat-line='new']")?.textContent, "Reply to Erin about the plans");
   assert.deepEqual(inFlow(got).map((e) => e.outerHTML.slice(0, 80)), [], "nothing transient in the flow");
   assert.equal(inHost(got), 1, "its Working… in the host");
-  assert.ok(got.querySelector("[data-tq-dots-host] [data-tq-working-bar]"), "its shimmer bar, never a generic word");
+  assert.equal(got.querySelector("[data-tq-dots-host] [role=status] [data-tq-pending-reply]")?.textContent.trim(), "Preparing a reply");
 });

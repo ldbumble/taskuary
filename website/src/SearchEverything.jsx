@@ -238,7 +238,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
     if (mid && onOpenMessage?.(Number(mid), h, PICK)) { /* opened, brought back */ }
     // a setting or a connection: the page that holds it, by its link - the road every in-app link takes, which brings it to view
     else if (h.href) { searchPicked(); openAppLink(h.href); }
-    // ...a closed task opens as it is, in its chat - typing to it reopens it (the owner, 2026-11-06)
+    // A task pick reopens a closed task as part of the walk move.
     // ...and one found by a line of its agent chat, scrolled to that line (search.py _chat)
     else if (h.type === "task") { onOpenTask?.(h.tid, h, PICK); if (lineOf(h)) focusPlace(null, () => document.querySelector(lineOf(h))); }
     else if (h.type === "source") onPickSource?.(h.pick);

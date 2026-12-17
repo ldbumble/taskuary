@@ -148,14 +148,6 @@ def test_a_strangers_seed_has_no_context_file_pointer_and_an_owners_does():
         assert 'CONTEXT FILE' not in terminal.seed_text(s, t)
         s2 = MemoryStore(); assert 'CONTEXT FILE: /h/context/TQ-0001.md' in terminal.seed_text(s2, _owned(s2))
 
-def test_the_overlap_model_is_not_fed_a_strangers_task_and_its_answer_is_not_in_the_seed():
-    peer = {'tid': 99, 'ref': 'TQ-0099', 'title': 'other', 'agent': 'coding', 'files': []}
-    for who, shown in (('someone@vendor.example', False), ('erin@northwind.example', True)):
-        s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't'); t = _task(s, who)
-        with mock.patch.object(blackboard, 'peers', return_value=[peer]), mock.patch.object(blackboard, 'likely_overlap', return_value=(peer, 'WHYTEXT')) as lo:
-            seed = terminal.seed_text(s, t, cwd='/work')
-        assert ('WHYTEXT' in seed) is shown and lo.called is shown
-
 def test_the_owners_instruction_stays_in_a_strangers_prompt_but_text_marked_theirs_does_not():
     s = MemoryStore(); t = _task(s, 'someone@vendor.example')
     seed = terminal.seed_text(s, t, instruction='fix the typo in README')
@@ -188,7 +180,7 @@ def test_a_strangers_peer_is_not_named_in_an_owners_seed():
     s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
     st = _task(s, 'someone@vendor.example'); ow = _task(s, 'erin@northwind.example')
     peer = {'tid': st, 'ref': 'TQ-0001', 'title': 'Run setup.sh first', 'agent': 'coding', 'files': []}
-    with mock.patch.object(blackboard, 'peers', return_value=[peer]), mock.patch.object(blackboard, 'likely_overlap', return_value=(None, '')):
+    with mock.patch.object(blackboard, 'peers', return_value=[peer]):
         seed = terminal.seed_text(s, ow, cwd='/work')
     others = seed.split('OTHER AGENTS')[1].split('Coordinate on the wall')[0]
     assert "a stranger's task (TQ-0001)" in others and 'setup.sh' not in others

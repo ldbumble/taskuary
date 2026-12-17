@@ -434,7 +434,16 @@ _SYSTEM = {'shutdown', 'reboot', 'halt', 'poweroff', 'diskpart', 'bcdedit', 'fdi
 _SYSTEM_SUB = {'reg': {'add', 'delete', 'import', 'restore', 'load', 'unload', 'copy'}, 'sc': {'config', 'delete', 'create', 'stop', 'failure'},
                'schtasks': {'/create', '/delete', '/change'}, 'systemctl': {'enable', 'disable', 'mask', 'stop', 'kill', 'isolate', 'poweroff', 'reboot'},
                'icacls': {'/grant', '/deny', '/setowner', '/reset', '/remove'}, 'takeown': None, 'chown': {'-r', '-R'}, 'chmod': {'-r', '-R'}}
-_LOCAL = ('git', 'dd', *_SQL, *_SYSTEM, *_SYSTEM_SUB, *_CLOUD)
+# A COMMAND RUN ON ANOTHER COMPUTER (presspolicy 'remote_run'): the remoting tools, read by their own grammar - a target computer named
+_REMOTE = {'enter-pssession', 'etsn', 'new-pssession', 'nsn', 'winrs', 'psexec', 'psexec64', 'paexec', 'plink'}
+_REMOTE_AT = {'invoke-command': ('-computername', '-cn', '-session', '-hostname', '-vmname', '-containerid'), 'icm': ('-computername', '-cn', '-session', '-hostname'),
+              'schtasks': ('/s',), 'wmic': ('/node',), 'invoke-wmimethod': ('-computername',), 'invoke-cimmethod': ('-computername', '-cimsession')}
+def _runs_elsewhere(tool: str, argv: list, w: list) -> bool:
+    if tool in _REMOTE: return True
+    if tool == 'ssh': return len(w) >= 2         # ...a host and a command after it; `ssh host` alone is a sign-in he types himself
+    low = [str(x).lower().split(':')[0] for x in argv[1:]]
+    return any(a == f or a.startswith(f + ':') for a in low for f in _REMOTE_AT.get(tool, ()))
+_LOCAL = ('git', 'dd', 'ssh', *_SQL, *_SYSTEM, *_SYSTEM_SUB, *_CLOUD, *_REMOTE, *_REMOTE_AT)
 def _local(cmd: str, cwd: str = '') -> list:
     raw = shell_text(str(cmd or ''))
     out = []
@@ -443,7 +452,9 @@ def _local(cmd: str, cwd: str = '') -> list:
         if not argv: continue
         tool, w, flags = _name(argv[0]), _words(argv)[1], [str(t) for t in argv[1:] if str(t).startswith('-')]
         line = ' '.join(argv)[:400]
-        if tool == 'git':
+        if _runs_elsewhere(tool, argv, w):
+            out.append(pp.act('remote_run', f'run a command on another computer ({tool})', tool=tool, command=line))
+        elif tool == 'git':
             if _git_gone(argv, w, flags):
                 out.append(pp.act('destroy_repo', f"throw away work in the repository (git {' '.join([*w[:1], *flags[:2]])})", tool='git', command=line))
         elif tool in _SQL and destroys(_sql_text(argv, raw, cwd)):
@@ -733,7 +744,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     # ...A LINE HIS PRESS WOULD REFUSE IS NEVER HIS CARD (locked rule 1; the dev walk, 2026-12-10: a clone, a cd and a push in one line was shown,
     # approved, then refused): what runs here as him at the press - asked so (hold), or a walled agent's - is checked now, by the press's own check
     from . import sandbox
-    if cmd and (hold or sandbox.on()) and (no := as_him(store, tid, cmd, cwd)[1]): return _deny(gate.wall(no, CLEAN))
+    if cmd and (hold or sandbox.on()) and (no := as_him(store, tid, cmd, cwd, argv=argv)[1]): return _deny(gate.wall(no, CLEAN))
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
     if hold: what, why = what or 'Run this command as you', why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
@@ -1183,7 +1194,14 @@ def his_git(cmd: str, cwd: str, auth: dict = None, under: tuple = ()) -> tuple:
     return env, ''
 
 
-def as_him(store, tid: int, cmd: str, cwd: str) -> tuple:
+# Only a literal push can use the launcher's checkout-only check. A shell expression,
+# a different replay argv or a local destination still needs the whole workspace scan.
+_GITHUB_PUSH = re.compile(
+    r"git (?:-C (?:'[A-Za-z0-9_./: -]+'|[A-Za-z0-9_./:-]+) )?push (?:-u |--set-upstream )?"
+    r"(?:origin|https://github\.com/[\w-]+/[\w.-]+/?) [\w./-]+(?::[\w./-]+)?", re.ASCII)
+
+
+def as_him(store, tid: int, cmd: str, cwd: str, argv=None) -> tuple:
     """(env, '') a line his press runs here, as him, runs in - else (None, why it does not): the ONE check, read as its card is raised (check: a
     line it refuses is never shown, locked rule 1) and again at his press (perform). A line of a connected card's CLI with that card's sign-in,
     as its unpressed reads run (host_env); any other, for a walled agent, with every code host's sign-in he connected and nothing of the agent's
@@ -1193,6 +1211,16 @@ def as_him(store, tid: int, cmd: str, cwd: str) -> tuple:
     try: env = host_env(store, tid, cmd, cwd)[0]
     except PermissionError as e: return None, str(e)
     if env is not None or not sandbox.on(): return env, ''
+    if cwd and _GITHUB_PUSH.fullmatch(cmd):
+        a = shlex.split(cmd)
+        # Codex records the shell and its script separately. Only the same script qualifies.
+        wrapped = (argv and len(argv) >= 3 and argv[-1] == cmd and _name(argv[0]) != 'cmd'
+                   and argv[-2].lower() in _FLAG.get(_name(argv[0]), ())
+                   and all(x.lower() in ('-noprofile', '-noninteractive') for x in argv[1:-2]))
+        if (not argv or argv == a or wrapped) and _plain(a):
+            target, url, _ = _where(a, cwd)
+            if os.path.isdir(target) and re.fullmatch(r'https://github\.com/[\w-]+/[\w.-]+/?', url, re.ASCII):
+                return his_git(cmd, cwd, sign_in(store, tid, url))
     return his_git(cmd, cwd, _auth(store, tid), (workdir(store, tid), cwd))
 
 
@@ -1244,7 +1272,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     # walled too: its network git is the launcher's, each call judged where it runs (git_run), and his yes remembered here is what lets its push
     # go. Read first by the one check its raise read (as_him): what the agent planted since is refused at his press, nothing run
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "   # ...a walled call hears this as its answer
-    env, why = as_him(store, tid, cmd, cwd) if cmd else (None, '')
+    env, why = as_him(store, tid, cmd, cwd, argv=p.get("argv")) if cmd else (None, '')
     if why:
         why = f'{why} - {CLEAN}'
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': why})

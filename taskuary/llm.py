@@ -1255,7 +1255,7 @@ _NOT_A_BRAIN = re.compile(r'embed|whisper|tts|transcri|dall-e|image|moderation|r
 
 
 def list_models(t, cfg: dict, key: str) -> list:
-    return [m for m in _list_models(t, cfg, key) if not _NOT_A_BRAIN.search(m)]
+    return [m for m in _list_models(t, cfg, key) if m != 'hipaa-voice' and not _NOT_A_BRAIN.search(m)]
 
 
 def info_models(t, cfg: dict, key: str, has) -> list:

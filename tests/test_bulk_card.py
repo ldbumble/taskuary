@@ -1033,3 +1033,15 @@ def test_bulk_blind_copy_must_match_snapshot():
     row = {'Kind': 'draft', 'Deliver': json.dumps({'bcc': ['copy@cedar.example']}), 'DraftText': 'hello'}
     assert bulkcard.unlike_drawn(None, row, {'card': {'bcc': None}, 'text': 'hello'})
     assert not bulkcard.unlike_drawn(None, row, {'card': {'bcc': ['copy@cedar.example']}, 'text': 'hello'})
+
+
+def test_a_meeting_he_asked_to_set_up_is_named_the_invite_and_an_answer_stays_an_answer():
+    """The walk, 2026-12-16: a new meeting's card was named "the calendar answer"; the agent then mailed the same people to ask if the time
+    worked. A schedule card is the invite it sends; an accept, a decline or a new time stays the answer to theirs."""
+    s, tid = world()
+    env = lambda act: json.dumps({'kind': 'calendar', 'act': act, 'to': ['erin@northwind.example']})
+    def named(act):
+        rid = s.add_review({'TaskId': tid, 'Kind': 'reply', 'Status': 'pending', 'Deliver': env(act)})
+        return cardqueue.what(s, {'rids': [rid], 'rows': [s.get_review(rid)]})
+    assert named('schedule').startswith('the invite to ') and 'calendar answer' not in named('schedule')
+    assert [named(a) for a in ('accept', 'decline', 'propose')] == ['the calendar answer'] * 3

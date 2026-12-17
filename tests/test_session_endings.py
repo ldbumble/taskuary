@@ -40,10 +40,25 @@ class SessionSavedTests(unittest.TestCase):
 
 
 class RealReasonTests(unittest.TestCase):
+    def test_ranked_dispatch_is_not_evidence_of_a_full_queue(self):
+        s = MemoryStore(); tid = handed(s, Status='open')
+        s.enqueue_dispatch(tid, None, 'coding', 'ranked', value=0)
+        q = s.get_dispatch(tid)
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.ingest.has_room', return_value=True):
+            self.assertEqual(server._queued_info(q)['wait'], 'ranked')
+            self.assertNotIn('slot', funnel.not_started_why(s, tid))
+            with mock.patch('taskuary.blackboard._STARTING', {tid}):
+                self.assertEqual(server._queued_info(q)['wait'], 'starting')
+                self.assertIn('starting', funnel.not_started_why(s, tid))
+
+
     def test_waiting_to_start_names_the_queue(self):
         s = MemoryStore(); tid = handed(s, Status='open')
         s.enqueue_dispatch(tid, None, 'coding', 'all slots busy')
-        self.assertIn('Waiting its turn. Every agent slot is busy', funnel.not_started_why(s, tid))
+        with mock.patch('taskuary.ingest.has_room', return_value=True):
+            self.assertNotIn('slot', funnel.not_started_why(s, tid))
+        with mock.patch('taskuary.ingest.has_room', return_value=False):
+            self.assertIn('Waiting its turn. Every agent slot is busy', funnel.not_started_why(s, tid))
         s.dispatch_failed(tid, 'coding is not installed', permanent=True)
         self.assertIn("Couldn't start: coding is not installed.", funnel.not_started_why(s, tid))
 

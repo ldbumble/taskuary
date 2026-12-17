@@ -84,6 +84,16 @@ class TheCheck(unittest.TestCase):
         # ...and past a paragraph's own length it is refused with the place and the limit, as a paragraph is
         self.assertRaisesRegex(ValueError, r'rows\[0\]\[0\] is 2001 characters - keep it to 2000', viewspec.check, one('table', {'columns': ['v'], 'rows': [['x' * (viewspec.CAPS['long'] + 1)]]}))
 
+    def test_checklist_sentences_reach_chat_with_their_done_state(self):
+        sentence = ('Review the revised estimate. ' * 8)[:225]
+        items = [sentence, {'text': sentence, 'done': True}]
+        answer = viewspec.shown(one('checklist', {'items': items}))
+        view = json.loads(answer.split(viewspec.MARK)[1])
+        self.assertEqual(view['elements']['a']['props']['items'],
+                         [{'text': sentence, 'done': False}, {'text': sentence, 'done': True}])
+        with self.assertRaisesRegex(ValueError, r'items\[0\].text is 2001 characters'):
+            viewspec.check(one('checklist', {'items': ['x' * (viewspec.CAPS['long'] + 1)]}))
+
     def test_the_answer_carries_the_checked_spec_after_its_mark_on_one_line(self):
         out = viewspec.shown(SPEC)
         head, spec = out.split(viewspec.MARK)

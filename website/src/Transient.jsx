@@ -7,6 +7,15 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import "./generalWorkspace.css";
 
+export function PendingReply({ loadingTask = false }) {
+  return <span className="tq-pending-reply" data-tq-pending-reply={loadingTask ? undefined : ""}>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+      <path d="M8 0C9.1 5.6 10.4 6.9 16 8C10.4 9.1 9.1 10.4 8 16C6.9 10.4 5.6 9.1 0 8C5.6 6.9 6.9 5.6 8 0Z" />
+    </svg>
+    {loadingTask ? "Loading task…" : "Preparing a reply"}
+  </span>;
+}
+
 export const DotsSlot = React.createContext(null);
 // ...`under`: the host stands under what it serves (a line pressed in an item's own box, New's sent line), the sign hanging below it
 export const useDotsHost = (under = false) => { const [slot, setSlot] = useState(null);

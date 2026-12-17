@@ -57,74 +57,22 @@ class TheComputerStaysAwakeOnlyWhileWorkRuns(unittest.TestCase):
         self.assertEqual(calls, [awake.ES_CONTINUOUS | awake.ES_SYSTEM_REQUIRED, awake.ES_CONTINUOUS])
 
 
-class AnUpdateWaitsForRunningWork(unittest.TestCase):
-    def setUp(self): update.QUEUED.update(at=None, error=None)
-
-    def test_with_nothing_running_it_goes_at_once(self):
-        go = mock.Mock(return_value={'restarting': True})
-        self.assertEqual(update.when_idle(lambda: '', go), {'restarting': True}); go.assert_called_once()
-
-    def test_with_an_agent_running_it_waits_says_so_and_goes_when_the_last_one_stops(self):
-        live, went = ['1 running agent'], threading.Event()
-        out = update.when_idle(lambda: live[0], went.set, poll=0.01)
-        self.assertEqual(out, {'waiting': True, 'waits': 'Update waits for 1 running agent', 'restarting': False})
-        self.assertIsNotNone(update.QUEUED['at']); self.assertFalse(went.wait(0.05))
-        # a second press while it waits is told the same, and queues nothing more
-        again = mock.Mock()
-        self.assertTrue(update.when_idle(lambda: live[0], again, poll=0.01)['waiting'])
-        live[0] = ''
-        self.assertTrue(went.wait(2)); again.assert_not_called()
-        until(lambda: update.QUEUED['at'] is None, 2)
-        self.assertIsNone(update.QUEUED['at'])
-
-    def test_a_waiting_update_that_fails_says_why_on_the_card(self):
-        live = ['1 routine run']
-        update.when_idle(lambda: live[0], mock.Mock(side_effect=RuntimeError('the download stopped short')), poll=0.01)
-        live[0] = ''
-        until(lambda: update.QUEUED['at'] is None, 2)
-        self.assertEqual(update.QUEUED['error'], 'the download stopped short')
-
-    def test_over_the_api_the_press_waits_and_the_check_says_for_what(self):
+class HisPressIsTheUpdate(unittest.TestCase):
+    """The owner, 2026-12-17: an update on a client's machine read "waits for 2 running agents" for agents that only waited at his
+    cards - those never finish by themselves. "Just stop them and let it update if someone clicks update": the swap stops them the
+    way Quit does, and their tasks and cards stay."""
+    def test_a_press_with_agents_live_and_waiting_at_cards_updates_at_once(self):
         from fastapi.testclient import TestClient
         from taskuary import server
-        c = TestClient(server.app)
-        with mock.patch.object(update, 'ready', return_value={'newer': True, 'url': 'u'}), \
-             mock.patch('taskuary.awake.update_waits_for', return_value='1 running agent'), \
-             mock.patch.object(update, 'when_idle', wraps=lambda running, go: {'waiting': True, 'waits': update.waits_line(running()), 'restarting': False}), \
-             mock.patch.object(update, 'apply') as apply, mock.patch.object(update, 'exit_soon') as bye:
-            r = c.post('/api/update', json={})
-            self.assertEqual(r.json(), {'waiting': True, 'waits': 'Update waits for 1 running agent', 'restarting': False})
-            apply.assert_not_called(); bye.assert_not_called()
-            with mock.patch.object(update, 'check', return_value={'current': '1', 'latest': '2', 'newer': True}):
-                self.assertEqual(c.get('/api/update').json()['waits'], 'Update waits for 1 running agent')
-
-
-class AnUpdateWaitsOnlyForWorkInFlight(unittest.TestCase):
-    """An agent parked at its prompt is waiting on the owner and never finishes by itself - an update held for one waited an hour and
-    a half without saying which task it was (TQ-1237). It waits for agents mid-turn, and names them."""
-    def sessions(self, tid, *parked):
-        from taskuary import terminal
-        ss = {f's{i}': mock.Mock(task_id=tid, alive=True, waiting=mock.Mock(return_value=p)) for i, p in enumerate(parked)}
-        return mock.patch.dict(terminal.SESSIONS, ss, clear=True)
-
-    def test_a_working_agent_holds_the_update_and_is_named(self):
         s, tid, _ = working_store()
-        with self.sessions(tid, False):
-            self.assertEqual(awake.update_waits_for(s), f'1 running agent ({task_ref(tid)})')
-
-    def test_an_agent_parked_at_its_prompt_does_not_hold_it(self):
-        s, tid, _ = working_store()
-        with self.sessions(tid, True):
-            self.assertEqual(awake.update_waits_for(s), '')
-            self.assertEqual(awake.running(s), '1 running agent')      # ...though it is still live: Quit says it stops it, sleep stays held
-
-    def test_one_session_still_working_keeps_the_task_in_flight(self):
-        s, tid, _ = working_store()
-        with self.sessions(tid, True, False): self.assertEqual(awake.holding(s), ([tid], []))
-
-    def test_a_workflow_run_holds_it_too(self):
-        with mock.patch.dict('taskuary.terminal.SESSIONS', {}, clear=True), mock.patch.object(workflows, '_STARTING', {7}):
-            self.assertEqual(awake.update_waits_for(MemoryStore()), f'1 routine run ({task_ref(7)})')
+        with mock.patch.object(server, 'store', s), mock.patch.object(update, 'ready', return_value={'newer': True, 'url': 'u'}), \
+             mock.patch.dict('taskuary.terminal.SESSIONS', {f's{i}': mock.Mock(task_id=tid, alive=True, waiting=mock.Mock(return_value=False))
+                                                             for i in (1, 2)}, clear=True), \
+             mock.patch.object(update, 'apply', return_value={'restarting': True, 'how': 'setup'}) as apply, \
+             mock.patch.object(update, 'exit_soon') as bye:
+            r = TestClient(server.app).post('/api/update', json={})
+        self.assertEqual(r.json(), {'restarting': True, 'how': 'setup'})
+        apply.assert_called_once(); bye.assert_called_once()
 
 
 class TheAssistantLightsUpdateNeverPressesIt(unittest.TestCase):
@@ -135,7 +83,6 @@ class TheAssistantLightsUpdateNeverPressesIt(unittest.TestCase):
         said = update.status_line()
         self.assertIn('v0.3.9.35 is out (this is v0.3.9.34)', said); self.assertIn('Update to v0.3.9.35 button is lit', said)
         self.assertIn('Nothing installs unless the owner presses it', said)
-        self.assertIn('Update waits for 1 running agent once pressed', update.status_line('1 running agent'))
         self.assertNotIn('lit', update.status_line(lit=False))                    # a phone has no button to light
         update._cache.update({'result': {'current': '0.3.9.35', 'latest': '0.3.9.35', 'newer': False}})
         self.assertIn('is the latest release', update.status_line())
@@ -253,15 +200,6 @@ class QuitIsFinal(unittest.TestCase):
                  mock.patch.object(server.store, 'list_connectors') as conns:
                 with self.assertRaises(Out): getattr(server, loop)()
                 for m in (full, quick, reports, up, conns): m.assert_not_called()
-
-    def test_a_waiting_update_is_dropped_by_quit_never_run_in_its_shutdown(self):
-        from taskuary import spawn
-        update.QUEUED.update(at=None, error=None)
-        live, go = ['1 running agent'], mock.Mock()
-        update.when_idle(lambda: live[0], go, poll=0.01)
-        spawn.CLOSING.set(); live[0] = ''            # Quit: final, and the agents it stopped no longer hold the update
-        until(lambda: update.QUEUED['at'] is None, 2)
-        self.assertIsNone(update.QUEUED['at']); go.assert_not_called()
 
     def test_an_updates_exit_is_final_at_once_and_stops_every_child_the_bridge_too(self):
         from taskuary import spawn, unpack, wabridge

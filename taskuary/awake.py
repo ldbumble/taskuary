@@ -1,8 +1,8 @@
-"""Live work, counted once: what keeps the computer awake, and what an update waits for.
+"""Live work, counted once: what keeps the computer awake, and what Quit says it stops.
 
 An agent session or a workflow run is LIVE while it works. Two things read that here (the owner, 2026-10-25): the computer is held
-awake while any is live and let go the moment none is (Windows SetThreadExecutionState), and an update waits until none is,
-saying what it waits for ("Update waits for 1 running agent"). One count, so the two can never disagree about what is running.
+awake while any is live and let go the moment none is (Windows SetThreadExecutionState),
+and Quit says what it stops. One count, so the two can never disagree about what is running.
 """
 import sys, threading
 from loguru import logger
@@ -30,35 +30,6 @@ def running(store) -> str:
     """What is live, in words - '' when nothing is, or when it cannot be read (a count never holds an update back for good)."""
     try: return said(*live(store))
     except Exception as e: logger.warning(f'awake: could not count live work - {e}'); return ''
-
-
-# AN UPDATE WAITS ONLY FOR WORK IN FLIGHT (TQ-1237, 2026-10-29): an agent parked at its prompt is waiting on the owner, so it never
-# "finishes" by itself - an update held for one waited an hour and a half, and the card never said which task it was. The swap closes
-# a parked session the way Quit does (its task stays open), so the update waits for agents mid-turn and workflow runs, and names them.
-def _parked(t) -> bool:
-    try: return t.waiting() is True
-    except Exception: return False
-
-def holding(store) -> tuple:
-    """(agent task ids mid-turn, workflow run task ids) - what an update must not cut off. A task with any session still working, or a
-    headless run, is mid-turn; one whose every live session is parked is not."""
-    from . import terminal, welcome, workflows
-    ss = [t for t in list(terminal.SESSIONS.values()) if getattr(t, 'alive', False)]
-    parked = {t.task_id for t in ss if _parked(t)} - {t.task_id for t in ss if not _parked(t)}
-    try: parked -= {r.get('TaskId') for r in store.running_runs()}
-    except Exception: pass
-    agents = sorted(t['TaskId'] for t in welcome.live(store) if t['TaskId'] not in parked)
-    with workflows._LOCK: flows = sorted(set(workflows._STARTING) - set(agents) - parked)
-    return agents, flows
-
-def update_waits_for(store) -> str:
-    """'1 running agent (TQ-0012)' - what an update waits for, named so the owner can find it; '' when nothing in flight."""
-    from .store import task_ref
-    try:
-        agents, flows = holding(store)
-        s = said(len(agents), len(flows))
-        return s and f"{s} ({', '.join(task_ref(i) for i in agents + flows)})"
-    except Exception as e: logger.warning(f'awake: could not count work in flight - {e}'); return ''
 
 
 def _set(flags: int) -> bool:

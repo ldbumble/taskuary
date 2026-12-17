@@ -1280,10 +1280,8 @@ def version():
 # ── update in place (update.py): Settings → Updates ─────────────────────────────────────
 @app.get('/api/update')
 def update_check(force: int = 0):
-    from . import awake, update
-    # ...with what an Update now would wait for, and whether one already waits (update.when_idle)
-    return {**update.check(force=bool(force)), 'waits': update.waits_line(awake.update_waits_for(store)),
-            'queued': update.QUEUED['at'] is not None, 'queued_error': update.QUEUED['error']}
+    from . import update
+    return update.check(force=bool(force))
 
 def _update_now(info: dict) -> dict:
     from . import update
@@ -1300,12 +1298,12 @@ def _update_now(info: dict) -> dict:
 @app.post('/api/update')
 def update_apply():
     """Fetch the latest release and swap it in. The answer goes out first; the process ends a
-    moment later so the new build can start. With an agent or a workflow run live it WAITS for
-    them, and says so (update.when_idle). Owner-only: guard.py refuses an agent token."""
-    from . import awake, update
+    moment later so the new build can start - at his press, whatever agent or routine run is live: the swap stops them the way Quit
+    does, their tasks stay open (update.py, HIS PRESS IS THE UPDATE). Owner-only: guard.py refuses an agent token."""
+    from . import update
     try: info = update.ready()
     except Exception as e: raise HTTPException(422, str(e))
-    try: return update.when_idle(lambda: awake.update_waits_for(store), lambda: _update_now(info))
+    try: return _update_now(info)
     except Exception as e: raise HTTPException(422, str(e))
 
 

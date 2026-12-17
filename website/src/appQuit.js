@@ -18,9 +18,6 @@ export const stoppedLines = (stopped = [], down = true) => !down
     : "Nothing is lost - start Taskuary again and it catches up on everything that came in.",
 ];
 
-// Update now with work running: it waits, and the card says what for ("Update waits for 1 running agent") until the last one stops
-export const updateWaiting = (data) => !!(data && (data.waiting || data.queued));
-export const waitingNote = (data) => (updateWaiting(data) ? `${data.waits || "Update waits for running work"} - it starts by itself when that is done.` : "");
 // WHICH INSTALL THIS IS, AND SO HOW IT UPDATES (update.how). A road with no words here - the demo answers "demo" - says nothing: it read "This is ."
 const HOW = {
   setup: "the installed desktop app — the new installer is downloaded and runs quietly after this window closes; it reopens by itself. Windows asks for your OK only if Taskuary was installed for all users",

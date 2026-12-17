@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { howLine, inDesktop, quitTitle, stoppedLines, updateWaiting, waitingNote } from "../src/appQuit.js";
+import { howLine, inDesktop, quitTitle, stoppedLines } from "../src/appQuit.js";
 
 const src = (f) => fs.readFileSync(path.join(import.meta.dirname, "..", "src", f), "utf8");
 
@@ -21,11 +21,4 @@ test("the page left behind says it has stopped, and what stopped with it", () =>
   assert.match(stoppedLines(["TQ-0012", "TQ-0014"])[1], /^The work on TQ-0012, TQ-0014 stopped with it/);
 });
 
-test("an update that waits says what for", () => {
-  assert.equal(updateWaiting({ waiting: true }), true);
-  assert.equal(updateWaiting({ queued: true }), true);
-  assert.equal(updateWaiting({ restarting: true }), false);
-  assert.equal(waitingNote({ waiting: true, waits: "Update waits for 1 running agent" }), "Update waits for 1 running agent - it starts by itself when that is done.");
-  assert.equal(waitingNote({ restarting: true }), "");
-});
 

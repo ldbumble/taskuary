@@ -424,20 +424,12 @@ def apply(progress=None, info: dict = None) -> dict:
     return _apply_pip(progress)
 
 
-# AN UPDATE WAITS FOR RUNNING WORK (the owner, 2026-10-25): the swap ends this process, and with it every agent and workflow run it
-# holds. So Update now with work live is kept, said ("Update waits for 1 running agent"), and done the moment the last one stops -
-# never by itself otherwise: only the owner's press queues it, and quitting forgets it.
-# What it waits for is work IN FLIGHT (awake.update_waits_for): an agent parked at its prompt is waiting on the owner and would hold
-# the update for good, so the swap closes it the way Quit does and its task stays open (TQ-1237).
-IDLE_POLL = 5.0
-QUEUED = {'at': None, 'error': None}
-_QLOCK = threading.Lock()
+# HIS PRESS IS THE UPDATE (the owner, 2026-12-17: "Just stop them and let it update if someone clicks update"): the swap ends this
+# process and with it every agent and routine run, the way Quit does - its task stays open, a card waiting for his press stays
+# where it is across the restart (locked rule 7). It never waits for agents: one waiting at a card never finishes by itself.
 
 
-def waits_line(running: str) -> str: return f'Update waits for {running}' if running else ''
-
-
-def status_line(running: str = '', lit: bool = True) -> str:
+def status_line(lit: bool = True) -> str:
     """For the Assistant, beside Settings → Updates (concierge app.find): what is known now about a newer release, from the last check -
     the header's own, never a fresh call in a chat turn - and that the page's button is lit for the owner, never pressed by the chat."""
     r = _cache['result'] or {}
@@ -445,32 +437,7 @@ def status_line(running: str = '', lit: bool = True) -> str:
         s = (f"v{r['latest']} is out (this is v{r['current']}) - " + (f"the page's Update to v{r['latest']} button is lit for the owner to press"
              if lit else f"Update to v{r['latest']} on that screen, at their desk, installs it") if r.get('newer') else f"v{r['current']} is the latest release - nothing to install")
     else: s = f"this is v{__version__}; whether a newer release is out shows on the page as it opens"
-    if running and r.get('newer'): s += f'. {waits_line(running)} once pressed'
     return s + '. Nothing installs unless the owner presses it.'
-
-
-def when_idle(running, go, poll: float = IDLE_POLL) -> dict:
-    """Run `go()` once `running()` says '' - now, or on a thread that looks every `poll` seconds. One wait at a time: a second press
-    while it waits is told the same thing. `go` returns apply()'s answer; its failure is kept for the card (QUEUED['error'])."""
-    busy = running()
-    if not busy: return go()
-    with _QLOCK:
-        if QUEUED['at'] is None:
-            QUEUED.update(at=time.time(), error=None)
-            def wait():
-                from . import spawn
-                try:
-                    while running() and not spawn.closing(): time.sleep(poll)
-                    # ...QUIT FORGETS IT: Quit stops the agents it waited for, and an update that fired in that shutdown downloaded and
-                    # ran its installer under a Taskuary started again meanwhile - the install that broke (2026-12-04)
-                    if spawn.closing(): logger.info('update: Taskuary is quitting - the waiting update is dropped; press Update again'); return
-                    go()
-                except Exception as e:
-                    logger.warning(f'update: the waiting update did not go - {e}'); QUEUED['error'] = str(e)
-                finally: QUEUED['at'] = None
-            threading.Thread(target=wait, name='taskuary-update-wait', daemon=True).start()
-            logger.info(f'update: {waits_line(busy)}')
-    return {'waiting': True, 'waits': waits_line(busy), 'restarting': False}
 
 
 STOP_WAIT = 20.0                # what the children get to stop in before we go regardless: the helper is waiting on us

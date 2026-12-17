@@ -1342,7 +1342,7 @@ def help_text(store, tid=None) -> str:
     lines = ['What you can do here:',
              '· Tap a choice under a card - it is the same button as on the desktop.',
              '· Type what you want: "remind me Friday", "bring up TQ-0012", "reply that I am out until Monday".',
-             '· "/next" moves on, "/stop" ends the walk, "/help" shows this again.']
+             '· "/next" moves on, "/stop" or "stop" ends the walk, "/help" shows this again.']
     if asking():
         lines.append('· Use /menu to choose a view, /back to revisit a card, /pause to save your place and /resume to continue.')
     try: brain = bool(general.provider_options(store))

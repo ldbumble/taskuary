@@ -159,7 +159,10 @@ export const agentStatus = ({ name = "", word = "not started", said = "", made =
 
 // THE ASK IS THE MESSAGE'S OWN WORDS when triage left no summary of its own (the task-view cleanup, owner-approved 2026-10-25): said
 // once, under the title, and From does not open the same words again as the message under it. Spacing and line breaks aside.
-const squash = (s) => String(s || "").replace(/\s+/g, " ").trim();
+// ...kept for the last few strings: a task's whole mail bodies were squashed again for every test of every line, on every draw
+const squashed = new Map();
+const squash = (s) => { s = String(s || ""); if (s.length < 200) return s.replace(/\s+/g, " ").trim();
+  let v = squashed.get(s); if (v === undefined) { if (squashed.size > 64) squashed.clear(); squashed.set(s, v = s.replace(/\s+/g, " ").trim()); } return v; };
 export const sameWords = (a, b) => !!squash(a) && squash(a) === squash(b);
 // ...and AN ASK THAT IS THE MESSAGE'S OWN WORDS - all of them, or a stretch of them - is read once, in What came in (the product audit, 2026-11-08)
 export const askInBody = (ask, body) => !!squash(ask) && squash(ask).length >= 20 && squash(body).includes(squash(ask));

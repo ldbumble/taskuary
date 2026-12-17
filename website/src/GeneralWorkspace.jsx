@@ -152,8 +152,11 @@ const rowHigh = new Map(), rowOf = new WeakMap();
 let rowRo = null;
 const keepRows = (el, tid) => {
   if (!el || typeof ResizeObserver === "undefined") return;
-  rowRo ||= new ResizeObserver((es) => es.forEach(({ target: r, borderBoxSize: [b] = [] }) => { const k = rowOf.get(r);
-    if (k && b?.blockSize > 0 && r.checkVisibility?.({ contentVisibilityAuto: true }) !== false) { rowHigh.set(k, b.blockSize); r.style.setProperty("--tq-row-kept", `${b.blockSize}px`); } }));
+  // ...every row READ before any is written, and only a height that changed written: a write between two checkVisibility reads made the
+  // next read lay the page out again - once per row, 469 ms on one Next onto a long chat (his live app, 2026-12-17)
+  rowRo ||= new ResizeObserver((es) => es.map(({ target: r, borderBoxSize: [b] = [] }) => [r, rowOf.get(r), b?.blockSize])
+    .filter(([r, k, h]) => k && h > 0 && rowHigh.get(k) !== h && r.checkVisibility?.({ contentVisibilityAuto: true }) !== false)
+    .forEach(([r, k, h]) => { rowHigh.set(k, h); r.style.setProperty("--tq-row-kept", `${h}px`); }));
   for (const r of el.children) { const id = r.getAttribute("data-tq-item"); if (!id) continue;
     const k = `${tid}:${id}`; if (rowOf.get(r) === k) continue;
     rowOf.set(r, k); const h = rowHigh.get(k); if (h) r.style.setProperty("--tq-row-kept", `${h}px`); rowRo.observe(r); }

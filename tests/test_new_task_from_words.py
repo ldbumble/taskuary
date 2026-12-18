@@ -64,6 +64,41 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
         with mock.patch('taskuary.capabilities.has_ai', return_value=ai):
             return self.c.post('/api/start', json={'text': text, **kw})
 
+    def test_new_debate_runs_on_the_first_turn_and_hands_the_result_to_the_builder(self):
+        from taskuary import browserview, llm, brainroute
+        options = [{'pick': 'cli:claude', 'models': ['left', 'right'], 'label': 'Claude Code'}]
+        def opened(store, tid, **kw):
+            session = general.GeneralSession(store, tid)
+            session.pick, session.provider, session.model = kw['pick'], 'Claude Code', kw['model']
+            return session
+        general.start_session.side_effect = opened
+        calls = []
+        def model(store, pick, chosen, *args, **kwargs):
+            def answer(system, user, **kw):
+                calls.append((chosen, str(user)))
+                return ['Proposal', 'Objection', 'Revision', 'Verdict', 'Built'][len(calls)-1]
+            return answer
+        def route(store, job, task=None, want_pick='cli:claude', want_model='left', gear='main', **kw):
+            return brainroute.Route(job, 'standard', want_pick, want_model, gear, [], 'fixed', '')
+        class Now:
+            def __init__(self, target, **kw): self.target = target
+            def start(self): self.target()
+        with mock.patch.object(general, 'brain_options', return_value=options), \
+             mock.patch.object(browserview, 'installed', return_value=False), \
+             mock.patch.object(browserview, 'can_set_up', return_value=False), \
+             mock.patch.object(llm, '_build_llm', side_effect=model), \
+             mock.patch.object(brainroute, 'choose', side_effect=route), \
+             mock.patch.object(brainroute, 'off', return_value=''), \
+             mock.patch('taskuary.concierge.threading', mock.Mock(Thread=Now)):
+            args = dict(pick='cli:claude', model='left')
+            invalid = self.start('Build a timer', **args, reviewer=args)
+            self.assertEqual(invalid.status_code, 422)
+            general.start_session.assert_not_called()
+            result = self.start('Build a timer', **args, reviewer=dict(pick='cli:claude', model='right'))
+            self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual([m for m, _ in calls], ['left', 'right', 'left', 'right', 'left'])
+        self.assertIn('Verdict', calls[-1][1])
+
     def test_a_weekly_summary_with_a_csv_is_a_task_with_his_words_and_his_file_its_agent_at_work(self):
         ask = 'Send me the vendor spend summary from this every Monday morning'
         r = self.start(ask, images=[str(self.up)])

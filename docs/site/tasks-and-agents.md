@@ -116,6 +116,14 @@ and topic history, the learned profile, and reports from related closed tasks.
 **Mark done** is stronger than all of them: it closes the task *and* ends any live session,
 because a finished task should not leave an orphan process running.
 
+### Debate & build
+
+In **New**, choose **Debate & build**, then select a **Builder** and a **Challenger**. The option appears when at least two distinct models are listed from connected Claude Code or Codex CLIs. You can select two Claude models or mix providers. **Solo** remains the default.
+
+The builder proposes a plan. The challenger looks for a concrete problem and a way to test it. The builder revises or defends the plan, and the challenger checks the response. Expand each **Design debate** round in the task to see the exchange. Both roles receive your typed brief. Attachments, picked items and tools stay out of these four additional planning calls. Normal model usage applies.
+
+The builder then works on the task under the usual approval rules. A debate covers the plan. It does not certify the finished work or count as your approval. An unavailable or restricted selection stops the debate. Later messages in the task follow normal routing.
+
 ## A general task is one chat
 
 A general or reply task's Agent section is one regular chat, oldest at the top, the box always at the

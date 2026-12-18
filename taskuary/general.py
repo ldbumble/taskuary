@@ -2787,7 +2787,7 @@ class GeneralSession(Session):
     def send_prompt(self, text: str, attachments=None, connector_id=None, model=None, echo=True,
                     pick=None, trace=None, cancel=None, as_owner=True,
                     delivery_instructions: str = None, kept: bool = False, brief: bool = False, waiting: int = None, line_id: str = None, mails=(),
-                    since: float = None) -> str:
+                    since: float = None, debate=None) -> str:
         """`as_owner=False` is an instruction to the assistant that the OWNER did not say - used to
         make it open a conversation (the walk, a setup). It is not written to the history and
         not echoed, because putting words in the owner's mouth in their own transcript is a lie the
@@ -3088,6 +3088,11 @@ class GeneralSession(Session):
             # classifying one message. The dock is the Assistant's own chat and keeps the quick
             # gear it shares with triage (aidefaults). See the 2026-09-16 spec.
             build_args['gear'] = 'light' if is_dock(self.store.get_task(self.task_id)) else 'main'
+            if debate:
+                from . import independent_review
+                if self.pick != debate.builder[0]: raise ValueError('Builder changed. Debate stopped before sharing the brief.')
+                user += independent_review.discuss(self.store, self.task_id, debate, cancel)
+                build_args.update(pick=debate.builder[0], model=debate.builder[1], pinned=True, fallback_user=user)
             # ...ONE AGENT, its gear the router's (brainroute): the task's level - his correction, else triage's - picks his AI for it
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')

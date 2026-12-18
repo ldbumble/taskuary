@@ -4695,7 +4695,7 @@ def no_brain() -> str:
 
 
 def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', title: str = None, dock_tid: int = None, repo: str = None,
-                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None) -> dict:
+                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None) -> dict:
     """THE ONE START FROM THE OWNER'S WORDS (F1, the walks 2026-11-18): New's box (server /api/start), the Assistant's hand-off (the confirmed
     `task.create_from_text`), a phone's - each hands his words and files here, and the task is made and its agent started only then (PW-124).
     What the work is - a code fix, a routine, a report, research - is the agent's to do with its tools; nothing here picks a form. A start
@@ -4733,7 +4733,8 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
                 # ...never a second line in the owner's name: their words are the task's own message already, and the chat drew them twice (the
                 # click-through, 2026-11-12). From a door they ARE his ask: his turn (kept - filed already), his files with it (send_prompt's one
                 # road for a task's files) - headed "Taskuary's words", the agent read his own ask as the app's (walk 9)
-                if door: session.send_prompt(brief, kept=True)
+                if debate: session.send_prompt(brief, kept=True, debate=debate)
+                elif door: session.send_prompt(brief, kept=True)
                 else: session.send_prompt(brief, brief=True)
             # ...a first turn that failed is filed on its task in plain words (send_prompt: say_failure) - nothing is left to raise into a thread
             except Exception as e: logger.info(f"task {made['taskId']}: its first turn failed - {e}")

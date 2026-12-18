@@ -146,7 +146,10 @@ def _run(store, tid, record, harvested: dict = None, harvest_done=None, job: str
     finally:
         if harvest_done: harvest_done.set()
     try:
-        if close and not failed: stage(tid, 'closing'); _close(store, tid, actor, failed)
+        if close and not failed:
+            stage(tid, 'closing')
+            failed = _close(store, tid, actor)
+            if failed: store.add_comment(tid, actor, 'human', failed)
         elif failed: store.add_comment(tid, actor, 'human', f'{FAILED}: {failed}' + (f' - {KEPT}.' if close else ''))
     finally:
         store.set_setting(PREFIX + str(int(tid)), '', actor)
@@ -156,16 +159,22 @@ def _run(store, tid, record, harvested: dict = None, harvest_done=None, job: str
         except Exception: pass
 
 
-def _close(store, tid, actor, failed):
-    """The close every surface takes (the task.complete operation), and the failure said on the closed task."""
+def _close(store, tid, actor):
+    """Use task.complete and check the saved status even if confirmation failed after the write."""
     from . import operations, server
     from fastapi import BackgroundTasks
     task = store.get_task(tid) or {}
-    if task.get('Status') not in ('done', 'dropped'):
+    if task.get('Status') in ('done', 'dropped'): return ''
+    try:
         # the press's own road (taskOps.runOperation): propose, then the execute route - its table check and its receipt included
         op = operations.propose(store, 'task.complete', tid, {}, actor)
-        server.execute_operation(op['id'], server.OperationConfirm(version=op['version']), BackgroundTasks())
-    if failed: store.add_comment(tid, actor, 'human', f'{FAILED}: {failed}')
+        out = server.execute_operation(op['id'], server.OperationConfirm(version=op['version']), BackgroundTasks())
+        why = out.get('error') if isinstance(out, dict) else None
+    except Exception as exc:
+        logger.warning(f'close after write-up of task {tid} failed: {exc}')
+        why = None
+    if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): return ''
+    return 'The session was written up but the task did not close. ' + (why or 'Review the task and press Mark done again.')
 
 
 def resume(store) -> int:

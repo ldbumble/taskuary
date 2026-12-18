@@ -4,11 +4,11 @@
 
 **[Try the demo](https://taskuary.com/demo/?demo=guided)** · [Download Taskuary](#run-locally)
 
-[![Three messages from Teams, Gmail and WhatsApp come together as one task. An agent builds a weekly vendor spending dashboard.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4 "Watch with sound (18 seconds)")
+[![Taskuary traces a $4,180 gap to four transfers and drafts a reply for review. Play the 18-second demo with sound.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4 "Watch with sound (18 seconds)")
 
 ## How it works
 
-In the video, Taskuary groups three messages from Teams, Gmail and WhatsApp into one task. An agent uses the details from all three to build a weekly spending dashboard.
+Marcus asks why the August numbers are off by $4,180. In this animated demo, Taskuary compares the bank feed with the accounting export and finds four transfers the export left out. You check the draft and choose whether to send it.
 
 In the [sample inbox](https://taskuary.com/demo/), you can review a draft and simulate sending it. The demo uses fictional data and needs no sign-in or AI key.
 

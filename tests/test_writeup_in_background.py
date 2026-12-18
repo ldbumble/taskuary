@@ -145,6 +145,20 @@ def test_failed_resume_does_not_hide_an_open_task_or_lose_its_record(world):
     assert any(writeup.KEPT in c['Body'] for c in s.list_comments(tid))
 
 
+def test_failed_close_after_successful_writeup_is_visible(world):
+    make, _ = world
+    s, tid = make()
+    with mock.patch.object(wrapup, 'wrap'), mock.patch.object(
+            server, 'execute_operation', return_value={'status': 'error', 'error': 'Close refused'}) as execute:
+        writeup.start(s, tid, close=True)
+        assert writeup.wait_for(tid, 10)
+    execute.assert_called_once()
+    assert s.get_task(tid)['Status'] == 'in_progress'
+    assert server._writeup_state(tid)['stage'] == 'failed'
+    assert 'Close refused' in server._writeup_state(tid)['error']
+    assert len([c for c in s.list_comments(tid) if 'Close refused' in c['Body']]) == 1
+
+
 def test_a_restart_mid_job_finishes_from_the_saved_harvest(world):
     make, order = world
     s, tid = make(); c = TestClient(server.app)

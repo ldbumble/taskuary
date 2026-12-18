@@ -1279,6 +1279,7 @@ def run_owed(store, tid: int) -> str:
     from . import ingest
     with _OWED_LOCK:
         q = store.get_dispatch(tid) or {}
+        if q.get('State') == 'failed': return ''  # freed() bypasses drain's check. Only Retry reopens a failed handoff.
         if not q.get('Turn') or q['Turn'] == SETUP_TURN: return ''        # ...a row an older build queued (`replan`) is owed the same way
         if (how := ingest.queued_turn(store, tid, q.get('Brief') or '')) not in ('queued', 'failed'): store.clear_dispatch(tid)      # ...failed: its row says so, Start lit
         return how

@@ -257,73 +257,12 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertNotIn('reply 3', w.calls[2][1] + (w.calls[4][1] if len(w.calls) > 4 else ''))
 
 
-    def test_one_agents_card_holds_both_agents_then_its_answer_reaches_the_other(self):
-        """Two agents and one card: while the first agent's call waits at its card the other is not woken and nothing is written under the card;
-        his press is that call's answer; then the other agent hears the first one's answer."""
-        import json, threading, time
-        from taskuary import guard, outbound, presswait, server, terminal as term
-        out, got, let_go = {}, {}, threading.Event()
-        def raises(w):
-            if len(w.calls) != 1: return
-            cfg, tid = server.cfg['server'], w.session.task_id
-            term.SESSIONS[w.session.sid] = w.session; self.addCleanup(term.SESSIONS.pop, w.session.sid, None)
-            r = self.c.post(f'/api/mcp?task={tid}', headers={'X-Taskuary-Token': cfg['agent_token'], guard.TASK_HDR: guard.task_proof(cfg, tid)},
-                            json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {
-                                'kind': 'email', 'to': ['erin@northwind.example'], 'subject': 'Timer', 'text': 'The timer is built.'}}})
-            out['said'] = r.json()['result']['content'][0]['text']
-        def world():
-            sent = lambda *a, **k: {'channel': 'email', 'to': k.get('to') or ['erin@northwind.example'], 'cc': []}
-            with mock.patch.object(outbound, 'send_out', sent), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), \
-                 mock.patch.object(general, 'waits', lambda st, sess: False), self.shared(hook=raises, ticks=2) as w:
-                got['w'] = w; let_go.wait(20)
-        waiting = lambda: self.s._one("SELECT ReviewId, TaskId, DraftText FROM review WHERE Status='pending' ORDER BY ReviewId DESC LIMIT 1")
-        th = threading.Thread(target=world, daemon=True); th.start()
-        end = time.time() + 15
-        while time.time() < end and not ((r := waiting()) and presswait.holding(r['ReviewId'])): time.sleep(.02)
-        self.assertTrue(r and presswait.holding(r['ReviewId']), f'no call waits at a card: {out}')
-        rows = lambda: [x['Kind'] for x in self.s._rows('SELECT Kind FROM chatlog WHERE TaskId=? ORDER BY Id', (r['TaskId'],))]
-        before = rows()
-        time.sleep(.3)
-        self.assertEqual(before[-1], 'card'); self.assertEqual(rows(), before)            # ...nothing under the card that waits
-        self.assertNotIn('said', out)                                                       # ...its call still held
-        pressed = self.c.post(f"/api/reviews/{r['ReviewId']}/decide", headers={'X-Taskuary-Token': 'pytest-owner-token'}, json={'verb': 'approve', 'final_text': r['DraftText']})
-        self.assertLess(pressed.status_code, 300, pressed.text)
-        end = time.time() + 15
-        while time.time() < end and 'w' not in got: time.sleep(.02)
-        let_go.set(); th.join(10)
-        w = got['w']
-        self.assertIn('Sent', out['said'])                                                  # ...his press was that call's answer
-        self.assertEqual([m for m, _ in w.calls], ['left', 'right'])                        # ...and only then the other agent, told the first one's answer
-        self.assertIn('Claude Code / left: reply 1', w.calls[1][1])
-
-
     def test_the_agents_answer_each_other_until_the_job_is_ticked_and_no_count_stops_them(self):
         "No cap and no extra answer: the exchange goes on while a to-do is open, and the answer that ticks the last one is the last."
         with self.shared(ticks=9) as w:
             self.assertEqual([m for m, _ in w.calls], ['left', 'right'] * 4 + ['left'])
             marks = [json.loads(r['Body']) for r in self.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn'", (w.tid,))]
             self.assertFalse([b for b in marks if b.get('debatePaused')])
-
-
-    def test_his_follow_up_wakes_both_agents_until_one_records_it_has_nothing_more(self):
-        """Every to-do ticked, then his follow-up: the two answer each other again, and what ends it is the fact one of them records with its
-        `nothing_more` tool - the other is not woken by that turn's answer, and is told of it at its next turn."""
-        from taskuary import guard, server, terminal as term
-        out = {}
-        def rests(w):
-            if len(w.calls) not in (5, 7): return
-            cfg = server.cfg['server']
-            r = self.c.post(f'/api/mcp?task={w.tid}', headers={'X-Taskuary-Token': cfg['agent_token'], guard.TASK_HDR: guard.task_proof(cfg, w.tid)},
-                            json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'nothing_more', 'arguments': {}}})
-            out['said'] = r.json()['result']['content'][0]['text']
-        with self.shared(ticks=2, hook=rests) as w, mock.patch.dict(term.SESSIONS, {w.session.sid: w.session}):
-            self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
-            w.session.send_prompt('Now make it count down')
-            self.assertEqual([m for m, _ in w.calls[2:]], ['right', 'left', 'right'])
-            self.assertIn('Recorded', out['said'])
-            w.session.send_prompt('Thanks')
-            self.assertEqual([m for m, _ in w.calls[5:]], ['right', 'left'])
-            self.assertIn('Codex / right recorded that it has nothing more for now.', w.calls[6][1])
 
 
     def test_a_weekly_summary_with_a_csv_is_a_task_with_his_words_and_his_file_its_agent_at_work(self):

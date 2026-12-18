@@ -224,7 +224,8 @@ product: fix the code, never the test.
    never starts one by itself (the owner, 2026-12-09, of a turn read "stopped, did not say it finished" and of
    Taskuary waking it: "we should never ever have that ... that's bad design. That should never happen." -
    "yes remove all of it"). What wakes the agent is a real event only: his line, new mail on its task, a
-   check-back or a background job it set itself, and his press on a card no call waits on (a restart, the
+   check-back or a background job it set itself, the other agent's answer on a task he started with two agents - until one of them
+   records it has nothing more (the owner, 2026-12-17: "yes on these") - and his press on a card no call waits on (a restart, the
    agent gone, a turn that ended) - that press executes and wakes the agent once, with what came of it, went
    or failed. A card no call of an agent raised wakes nobody. The step its agent named after the press
    (`after_press` in its tools; a saved session's `then`) is kept on the card and decides no wake. His Dismiss

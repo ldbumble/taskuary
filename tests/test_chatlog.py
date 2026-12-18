@@ -221,11 +221,11 @@ def _screen(s, tid) -> list:
 
 
 @pytest.mark.timeout(60)
-def test_while_a_codex_question_waits_what_it_shows_is_not_done_and_its_work_is_drawn_as_it_comes():
+def test_while_a_codex_question_waits_what_it_shows_is_not_done_and_nothing_is_drawn_under_it():
     """The owner's live app, 2026-12-02 (Codex CLI): a page shown; a question card; then the model, its ask_owner answered at once, went on -
     commands, words, a table shown - with no press. Read after each beat, the chat only grows at its foot: the page stands where it was shown,
-    its show while the question waits is not done (the question is in front of him, and the agent is told so), and the question - its turn's
-    holding nothing (locked rule 4) - stands where it was raised, what came after it drawn as it came (2026-12-14: kept for later, it stood over his answer)."""
+    its show while the question waits is not done (the question is in front of him, and the agent is told so), and the question is a card
+    like every other (locked rule 4; the owner, 2026-12-18: questions hold like a card): nothing of the agent's is drawn under it while it waits."""
     from taskuary import agenttools
     from taskuary.agenttools import FILES_MARK
     s, tid = world()
@@ -249,7 +249,7 @@ def test_while_a_codex_question_waits_what_it_shows_is_not_done_and_its_work_is_
     table = {'type': 'table', 'title': 'Clip', 'columns': ['Frame', 'Seconds'], 'rows': [{'Frame': 'intro', 'Seconds': 4}]}
     said = agenttools.call(s, tid, 'show', table, {}); grows()
     assert said.startswith(agenttools.NOT_DONE) and 'waits for his press' in said, said
-    assert seen.index(f'r:{rid}') < seen.index('s:codex1:c-m1'), f'its words drawn as they came, under the question that holds nothing: {seen}'
+    assert seen[-1] == f'r:{rid}' and 's:codex1:c-m1' not in seen, f'drawn under the question that waits: {seen}'
     chatlog.update(s, tid, 't:1', state='done'); grows()
 
 def _in_turn(s, tid) -> list:
@@ -2405,26 +2405,3 @@ def _drawn_order(s, tid) -> list:
         for st in x['steps']: out += [st['id'], *[c['id'] for c in cs if c.get('after') == st['id']]]
         out += [c['id'] for c in cs if c.get('after') is not None and c['after'] not in ids]
     return out
-
-
-def test_what_the_agent_says_after_its_question_is_drawn_as_it_comes_never_later_over_his_answer():
-    """The owner's live app, 2026-12-14 (Codex CLI): the agent asked a question, then wrote its closing words - kept under the waiting card, they
-    were drawn once his typed answer settled it, standing over his line ("text showed above it ... never ever show text backwards"). A question
-    ends its turn and holds nothing (locked rule 4): its card stands where it was raised, what the agent says after it is drawn as it comes - never
-    kept for later - and once he answers nothing on screen moves."""
-    from taskuary import general
-    s, tid = world()
-    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
-    chatlog.step(s, tid, 'codex1', 'c-read', {'k': 'tool', 'name': 'mcp__taskuary__mssql', 'text': 'select 1'}, state='completed')
-    chatlog.step(s, tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='in_progress')
-    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'questions', 'questions': [{'question': 'Run it as a DBA?'}]})})
-    chatlog.step(s, tid, 'codex1', 'c-ask', {'k': 'tool', 'name': 'mcp__taskuary__ask_owner'}, state='completed')
-    assert _drawn_order(s, tid)[-1] == f'r:{rid}', 'what waits on him is on his screen, where it was raised'
-    time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
-    chatlog.step(s, tid, 'codex1', 'c-m1', {'k': 'said', 'text': 'The login on the card cannot alter the table.'}, state='completed')
-    assert _drawn_order(s, tid)[-2:] == [f'r:{rid}', 's:codex1:c-m1'], 'its words after the question drawn as they come - never kept for later'
-    chatlog.update(s, tid, 't:1', state='done')
-    seen = _drawn_order(s, tid)
-    time.sleep(1.1); general.wait_line(s, tid, 'it is an admin, it can change things?', line_id='l-2'); s.decide_review(rid, 'approved', None, 'owner')
-    after = _drawn_order(s, tid)
-    assert after[:len(seen)] == seen, f'what stood moved once he answered: was {seen}, now {after}'

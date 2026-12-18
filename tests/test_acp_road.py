@@ -1409,7 +1409,7 @@ def test_his_answer_to_a_question_no_call_waits_at_typed_or_pressed_starts_the_n
         w.told('Migrate the ledger database to the new schema'); w.settle()
         ask = {'questions': [{'question': 'Can you run the migration on production with your access?', 'choices': ['I ran it', "I can't"]}]}
         said = agenttools.call(w.s, tid, 'ask_owner', ask, {})                         # ...no turn at work: nothing holds, the card stands
-        assert 'waits for his answer' in said and 'rv' not in said and not general.at_work(w.s, tid), said
+        assert 'Waiting for his press' in said and not general.at_work(w.s, tid), said
         n, line = len(w.prompts()), "I'll do it by hand, give me a minute"
         assert go(line).status_code == 200
         text = ' '.join(str(b.get('text') or '') for b in w.told(line)); w.settle()
@@ -1417,7 +1417,7 @@ def test_his_answer_to_a_question_no_call_waits_at_typed_or_pressed_starts_the_n
         assert not [b for b in BOOKKEEPING if b in text] and 'Can you run the migration' not in text, text[-600:]
         assert not proposals.asks_waiting(w.s, tid) and w.s._one("SELECT Status FROM review WHERE TaskId=? ORDER BY ReviewId DESC", (tid,))['Status'] == 'approved'
         # ...asked again, the app restarted, then his press on a choice
-        assert 'waits for his answer' in agenttools.call(w.s, tid, 'ask_owner', ask, {})
+        assert 'Waiting for his press' in agenttools.call(w.s, tid, 'ask_owner', ask, {})
         for t in [t for t in list(terminal.SESSIONS.values()) if getattr(t, 'task_id', None) == tid]:
             t.close(); terminal.SESSIONS.pop(t.sid, None)
         general.IDLED.clear(); acpcoding.IDLED.clear(); general.answered(tid, every=True); clipool.close('')

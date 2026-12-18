@@ -331,7 +331,7 @@ def _tool(w, name, **args):
 def test_several_questions_are_one_card_and_one_press_tells_its_agent_every_answer_once(w):
     from taskuary import events
     said, err = _tool(w, 'ask_owner', question='Before I build the site', questions=ASKED)
-    assert not err and 'waits for his answer' in said, said
+    assert not err and 'Waiting for his press' in said, said
     [rv] = proposals.asks_waiting(w.s, w.tid); rid = rv['ReviewId']
     assert [q['question'] for q in proposals.asks_of(json.loads(rv['DraftText']))] == [q['question'] for q in ASKED]
     drawn = w.cards()
@@ -412,7 +412,7 @@ def test_the_agents_one_question_is_the_one_questions_card_drawn_in_his_chat_the
     question was a worker's event drawn by a component of its own while several were a card (the design review, 2026-12-01: four roads, three
     components). One question or six is the one questions card, drawn at once, its suggested answer first among his picks."""
     said, err = _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
-    assert not err and 'waits for his answer' in said, said
+    assert not err and 'Waiting for his press' in said, said
     [rv] = proposals.asks_waiting(w.s, w.tid)
     assert proposals.asks_of(json.loads(rv['DraftText'])) == [{'question': IDEA, 'choices': ['Skip today']}]
     assert w.cards()[rv['ReviewId']]['status'] == 'pending' and not ws.left_asking(w.s, w.tid), 'a card, never a worker event beside it'

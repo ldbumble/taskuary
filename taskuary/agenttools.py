@@ -1090,7 +1090,8 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
         return shaped(not_done='the wait at its card ended before what came of it could be given to this call', next=lists, review=rid)
     # ...a card he never answered is no call that went, and why it was set aside is its record's - his line itself where his line did it, from
     # the transcript (the owner, 2026-12-07: his words rode only on an event that had not come yet, and the agent said again it waited on him)
-    line = his_line(store, rows[0]['TaskId']) if any(proposals.greyed_by_input(r) for r in rows) else ''
+    asks = {r['ReviewId']: events._asked(store, r).get('ask') for r in rows}
+    line = his_line(store, rows[0]['TaskId']) if any(proposals.greyed_by_input(r) for r in rows) else next((a['line'] for a in asks.values() if a and a.get('line')), '')
     def one(r) -> dict:
         st, n = 'failed' if card.press_failed(r) else card.result_state(r), f"rv{r['ReviewId']}"
         what = events.stands(store, [r['ReviewId']]) or f'{n} {(card.settled_as(r) or st).replace("_", " ")}'
@@ -1099,7 +1100,6 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
         if st in ('handed', 'pressed'):
             stage = 'approved, awaiting execution' if st == 'handed' else 'execution in progress'
             return {'not_done': f'{n} {stage}. {what}', 'next': lists}
-        if st == 'pending' and card.asked(r): return {'not_done': 'the question is on his screen and waits for his answer', 'next': lists}
         if st == 'pending':
             has = carries(store, r['ReviewId']).get('card_attachments') if r.get('Kind') != 'action' else None
             return {'not_done': f'{n} waits for his press - nothing of it went' + (f", carrying {', '.join(has)}" if has else '') + (f' ({what})' if what.startswith('Card ') else ''), 'next': lists}
@@ -1112,7 +1112,7 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
             return {'not_done': what, 'next': 'propose raises a new card where something of it still applies'}
         # ...HIS ANSWER TO ITS QUESTION IS SAID IN HIS WORDS (the owner, 2026-12-11: the card's bookkeeping around it - its id, the question echoed
         # as its answer - read as "carry on"): what he picked or wrote on the card, or his line in the chat, which the wait heard (`more`)
-        if (a := events._asked(store, r).get('ask')) is not None: return {'done': events._ask(a) if a else 'He answered in his line.'}
+        if (a := asks[r['ReviewId']]) is not None: return {'done': events._ask(a) if a else 'He answered in his line.'}
         return {'done': what}
     # ...AND WHAT TASKUARY CHANGED OF WHAT IT WAS GIVEN, beside each card's own (card.facts: a field left off, a default filled, a video made MP4)
     def told(r, d):

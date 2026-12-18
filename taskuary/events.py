@@ -209,7 +209,8 @@ def _ask(a: dict) -> str:
     the owner, 2026-12-18: questions hold like a card), or his next line where no call waits any more: what he picked or wrote on the card,
     each question by its words - never the card's id or its state."""
     rows = [f'"{_flat(q)}": {x or "(left empty)"}' for q, x in a['asked']]
-    said = f"{a['who']} answered your question {rows[0]}" if len(rows) == 1 else f"{a['who']} answered your questions:\n" + '\n'.join(rows)
+    if a.get('line'): said = f"{a['who']} answered in his line:\n{a['line']}" + ('\nOn the card he picked:\n' + '\n'.join(rows) if rows else '')
+    else: said = f"{a['who']} answered your question {rows[0]}" if len(rows) == 1 else f"{a['who']} answered your questions:\n" + '\n'.join(rows)
     return said + (f"\nWith his answer he attached: {', '.join(map(str, a['files']))}" if a.get('files') else '')
 
 
@@ -373,20 +374,20 @@ def _state(store, r: dict) -> dict | None:
 
 def _asked(store, r: dict) -> dict:
     """{ask: what he answered on the agent's questions card `r` (_ask) - where his typed line answered it, only what he picked on the card (his line
-    is told as itself)} - False where nothing of it is told: it waits (its own call raised it and was answered so), or his line answered it all;
+    is told as itself)} - False where nothing of it is told: his line answered it all, no call waiting;
     {} for any other card, or a question he turned down or that was set aside."""
     from . import card
     from .cardqueue import _pressed
     if not card.asked(r): return {}
-    if r.get('Status') == 'pending': return {'ask': False}
     if r.get('Status') not in ('approved', 'edited'): return {}
     got = _pressed(r).get('result') or {}
     rows = [a for a in got.get('answers') or [] if isinstance(a, dict) and (a.get('picked') or not got.get('by_line'))]
-    if not rows: return {'ask': False}                       # ...his line answered it all: told as that line
+    line = str((got.get('line') or {}).get('text') or '') if isinstance(got.get('line'), dict) else ''       # ...a call waited at it: its answer
+    if not rows and not line: return {'ask': False}          # ...his line answered it all: told as that line
     name = ' '.join(str(store.owner().get('owner') or '').split())
     who = name.split()[0] if name and name.casefold() != 'the owner' else 'The owner'
     return {'ask': {'who': who, 'asked': [(a.get('question'), str(a.get('answer') or '').strip()) for a in rows],
-                    'files': got.get('files') or []}}
+                    'files': got.get('files') or [], **({'line': line} if line else {})}}
 
 
 def _picked(r: dict, final: str) -> str:

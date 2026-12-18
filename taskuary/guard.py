@@ -69,6 +69,7 @@ DENIED = (
     # a vendor's push (pushin.py) proves itself by its signature; a session that posted one would be writing its own next prompt
     (r'POST', r'^/api/inbound/', "a vendor's push is the vendor's - an agent never puts a message in the inbox"),
     (r'GET', r'^/api/send-targets$', 'the address book of everywhere this install can send'),
+    (r'GET', r'^/api/reviews/systems/\d+$', 'which systems he approved for a task, and every command run under his yes - his to read, under his card'),
     (r'POST|DELETE', r'^/api/shares(/\d+)?$', 'sharing a result puts it in front of someone else - a draft, a link, an upload (sharing.py)'),
     # a sign-in is typed by the server and only on the owner's say-so: no session mints a fill page, reads which sites are kept, removes
     # one, or opens a fill page it was never shown (signin.py) - reading the list alone would tell a session where the owner banks

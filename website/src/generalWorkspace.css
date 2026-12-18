@@ -155,6 +155,12 @@
 /* ...the agent's name over its answer, as any chat names who speaks (the owner, 2026-11-05: "where is the taskuary name"); the owner's bubble needs none */
 .tq-aui-chat .tq-aui-user > .tq-aui-role, .tq-aui-chat .tq-aui-brief > .tq-aui-role { display: none; }
 .tq-aui-chat .tq-aui-agent > .tq-aui-role { padding-top: 0; margin-bottom: 4px; }
+/* ...and on a task two agents share, WHO answered is a pill in that head's place (the owner, 2026-12-18: "i can't see easily that a new agent
+   joined the chat. Use pills"): the agent's label and model, each of the two in its own steady tint - Agent 1 slate, Agent 2 brass */
+.tq-aui-pill { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; margin-right: 6px; padding: 0 8px;
+  border: 1px solid var(--tq-border, #e1dcd5); border-radius: 999px; background: var(--tq-tint-neutral, #efece6); color: var(--tq-secondary, #4d4a43); font-size: 11px; line-height: 1.6; }
+.tq-aui-pill[data-tq-agent-pill="1"] { border-color: var(--tq-edge-slate, #cbd4dc); background: var(--tq-tint-slate, #e4e9ee); color: var(--tq-link, #41525f); }
+.tq-aui-pill[data-tq-agent-pill="2"] { border-color: var(--tq-edge-brass, #d8ccb4); background: var(--tq-tint-brass, #ece5d6); color: var(--tq-warning, #5f5440); }
 /* ...and a running turn's spin stands right under that head, where the turn it waits under has said nothing yet: the empty body's padding and the
    turn's 18px foot were a band between them, and the spin dropped by it as the thread took the turn over (the owner, 2026-11-10: "remove this space
    between agent and working on this"). 7px puts it where the turn drawn from the press (PendingTurn) has it */

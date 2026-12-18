@@ -27,7 +27,9 @@ export function doorwayStatus(r, handoff = null) {
   const name = CHANNEL_NAME[r?.channel] || r?.channel || "This channel";
   if (!r?.live) return { state: "off", line: `${name} is not switched on yet.` };
   if (r.bot && !r.chat && r.listens === "off") return { state: "disabled", line: "Enable listening to pair your private chat." };
-  if (r.bot && !r.chat) return { state: "unset", line: "Send the bot a direct message from your account, then press Look again." };
+  // ...a bot is paired by his press (the owner, 2026-12-18): a private message to it is offered here, and nobody's is heard until he presses one
+  if (r.bot && !r.chat) return { state: "unset", line: r.options?.length ? "Press Use this chat beside your own message to the bot."
+    : "Send the bot a direct message from your account, then press Look again." };
   if (!r.chat) return { state: "unset", line: "Not set up - no chat is picked yet." };
   if (r.listens === "off") return { state: "disabled", line: "Listening is off. Your chat stays selected." };
   if ((handoff?.paused || handoff?.idle) && handoff.channel === r.channel && handoff.chat === r.chat) {

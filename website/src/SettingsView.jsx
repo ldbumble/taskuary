@@ -269,7 +269,15 @@ const PhoneDoorways = ({ onNavigate }) => {
               ) : r.bot ? (
                 <>
                   <Typography variant="body2" sx={{ color: DIM }}>{r.listens === "off" ? "Listening off" : r.socket}{r.chat ? " · Private chat paired" : ""}</Typography>
-                  <Button size="small" disabled={looking} onClick={lookAgain}>Look again</Button>
+                  {/* PAIRED BY HIS PRESS, as a Telegram chat is picked (the owner, 2026-12-18): each private message the bot has had, his to choose */}
+                  {!r.chat && (r.options || []).map((o) => (
+                    <Box key={o.to} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                      <Typography variant="body2" sx={{ color: INK }}>{o.name}</Typography>
+                      <Button size="small" variant="outlined" disabled={busy === r.channel} data-tq-use-chat={o.to} onClick={() => choose(r.channel, o.to)}
+                        title={`Only this person's private chat with the bot reaches Taskuary from then on - check it is yours`}>Use this chat</Button>
+                    </Box>))}
+                  {r.chat ? <Button size="small" disabled={busy === r.channel} onClick={() => choose(r.channel, "")} sx={{ fontSize: 11.5 }}>disconnect</Button>
+                    : <Button size="small" disabled={looking} onClick={lookAgain}>Look again</Button>}
                   <Button size="small" onClick={() => toCard(r.connectorId)}>Manage bot</Button>
                 </>
               ) : (

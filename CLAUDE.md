@@ -210,7 +210,7 @@ product: fix the code, never the test.
    its card, with the way past it. His no is told to the agent as his own. His one press on a letter that says it
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** An action card the agent raised holds it at that call until he settles it - pressed, dismissed or
-   passed by (its question holds nothing: rule 4) (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
+   passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
    that's clear then move on"); what came of it is that call's answer, and nobody is woken. It is a
    permission prompt, the harness's own (the owner, 2026-12-09: "it should use whatever the existing harness
    uses and just add this to it. No extra machinery if it's not needed.."): a call that arrives while a card
@@ -241,17 +241,17 @@ product: fix the code, never the test.
    press is answered to its call at once, alone; a settled card never comes back.
 4. **Question.** The agent's question stands alone until he answers (the owner, 2026-11-30: "Card should not wait
    while you have question. It should be question card no?"): one question or six is one question card (the owner,
-   2026-12-01: "just cards should show where the agent needs the user"), and it ENDS the agent's turn (the owner,
-   2026-12-11: a question ends the turn like the plain CLI; his answer starts the next one in his words): its call is
-   answered at once - the question is on his screen, his answer comes as his next message - no call is held at it, and
-   the card waits on him, so no card is raised under it, and none it raised still waits beside it. His answer, pressed on
-   the card or typed in his box, starts the agent's next turn as his own line - his pick by its question's words, or his
-   line as he typed it, which marks the card answered - never the card's id, its state or the question echoed as an
-   answer. His line that moves the chat on sets aside a card that waited for good (the owner, 2026-11-30: "never have
-   action card open after we moved on..") - greyed where it stands, his edits kept, no press of it runs - and nothing
-   brings it back; what still applies is the agent's new card. A restart keeps the question waiting, and his later answer
-   still starts the turn. His answer reaches the agent once. Action cards (writes, sends, pays, sign-ins) still hold their
-   call (rule 3): those are permissions; only the question ends the turn.
+   2026-12-01: "just cards should show where the agent needs the user"), and it HOLDS its call exactly as an action card
+   does (rule 3; the owner, 2026-12-18: "Question holds like a card" - his live app: an agent asked, was answered at once,
+   went on, and its closing words stood under the question that waited): nothing runs, nothing is drawn under it, no other
+   turn starts, no card is raised under it, and none it raised still waits beside it. His answer, pressed on the card or
+   typed in his box while it waits, is that call's answer and the agent carries on in the same turn - his pick by its
+   question's words, or his line as he typed it, which marks the card answered - never the card's id, its state or the
+   question echoed as an answer (the owner, 2026-12-11). Where no call waits any more (a restart, the agent gone, the turn
+   ended) his answer starts the agent's next turn once, as his own line. His line that moves the chat on sets aside a card
+   that waited for good (the owner, 2026-11-30: "never have action card open after we moved on..") - greyed where it
+   stands, his edits kept, no press of it runs - and nothing brings it back; what still applies is the agent's new card. A
+   restart keeps the question waiting, and his later answer still starts the turn. His answer reaches the agent once.
 5. **Hand-off on a page.** A step handed to him shows that step; his "I'm done" wakes the agent
    once. The agent may open and read a connected service's site, and hand him its sign-in where
    reading needs it; posting or sending there goes only through its card. A service Taskuary reads

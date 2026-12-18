@@ -37,7 +37,7 @@ def test_his_answers_come_back_as_answered_with_what_he_answered():
     s.decide_review(r['ReviewId'], 'approved', proposals.receipt(r, None, {'answers': [{'question': 'Which loaf leads the post?', 'answer': 'Rye'}]}), 'owner')
     got = json.loads(agenttools.came(s, [r['ReviewId']], events.render(events.pending(s, tid), fresh=True)))
     assert set(got) == {'done', 'review'} and got['review'] == r['ReviewId'], got
-    assert 'Approved' not in got['done'] and 'Which loaf leads the post? - Rye' in got['done'] and 'Sourdough' not in got['done'], got
+    assert 'Approved' not in got['done'] and '"Which loaf leads the post?": Rye' in got['done'] and 'Sourdough' not in got['done'], got
 
 
 # ONE SHAPE, AND NOTHING BESIDE IT (the owner's ruling, 2026-12-09: "It says things but doesn't do them. It says duplicate things."): a card

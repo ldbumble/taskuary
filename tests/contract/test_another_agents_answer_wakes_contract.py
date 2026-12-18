@@ -3,7 +3,7 @@ the way his line or new mail does - until one of them records it has nothing mor
 import contextlib, json, unittest
 from unittest import mock
 
-from taskuary import general, ingest
+from taskuary import events, general, ingest
 from taskuary.store import MemoryStore
 
 
@@ -25,7 +25,7 @@ class AnotherAgentsAnswerWakesTests(unittest.TestCase):
     @contextlib.contextmanager
     def shared(self, native=True, hook=None, ticks=4):
         """Two agents on one task, each brain a stand-in that answers 'reply N': `calls` (model, what it was told), `resumes` (model, the id
-        it resumed). `hook`: called with the world inside each answer, before it is given. `ticks`: the answer that ticks the task's to-do."""
+        it resumed). `hook`: called with the world inside each answer, before it is given. `ticks`: the answer whose agent records that it agrees (`agree`)."""
         from types import SimpleNamespace
         from taskuary import agents, browserview, llm, brainroute, continuity
         w = SimpleNamespace(calls=[], resumes=[], off={}, options=[
@@ -39,7 +39,7 @@ class AnotherAgentsAnswerWakesTests(unittest.TestCase):
             w.resumes.append((chosen, args[2] if len(args) > 2 else kwargs.get('resume')))
             def answer(system, user, **kw):
                 w.calls.append((chosen, str(user)))
-                if len(w.calls) == ticks: store.tick_checklist_item(t := w.session.task_id, store.task_checklist(t)[0]['id'], True, 'assistant')
+                if len(w.calls) == ticks: events.rested(store, w.session.task_id, f'{w.session.provider} / {w.session.model}')
                 if hook: hook(w)
                 return f'reply {len(w.calls)}'
             if native: answer.session_id = chosen + '-session'
@@ -102,16 +102,16 @@ class AnotherAgentsAnswerWakesTests(unittest.TestCase):
         self.assertIn('Claude Code / left: reply 1', w.calls[1][1])
 
 
-    def test_his_follow_up_wakes_both_agents_until_one_records_it_has_nothing_more(self):
-        """Every to-do ticked, then his follow-up: the two answer each other again, and what ends it is the fact one of them records with its
-        `nothing_more` tool - the other is not woken by that turn's answer, and is told of it at its next turn."""
+    def test_his_follow_up_wakes_both_agents_until_one_records_it_agrees(self):
+        """One agreed, then his follow-up: the two answer each other again, and what ends it is the fact one of them records with its `agree`
+        tool (the owner, 2026-12-18: "they stop when the agent says i agree") - the other is not woken by that turn's answer, and is told of it."""
         from taskuary import guard, server, terminal as term
         out = {}
         def rests(w):
             if len(w.calls) not in (5, 7): return
             cfg = server.cfg['server']
             r = self.c.post(f'/api/mcp?task={w.tid}', headers={'X-Taskuary-Token': cfg['agent_token'], guard.TASK_HDR: guard.task_proof(cfg, w.tid)},
-                            json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'nothing_more', 'arguments': {}}})
+                            json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'agree', 'arguments': {}}})
             out['said'] = r.json()['result']['content'][0]['text']
         with self.shared(ticks=2, hook=rests) as w, mock.patch.dict(term.SESSIONS, {w.session.sid: w.session}):
             self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
@@ -120,4 +120,4 @@ class AnotherAgentsAnswerWakesTests(unittest.TestCase):
             self.assertIn('Recorded', out['said'])
             w.session.send_prompt('Thanks')
             self.assertEqual([m for m, _ in w.calls[5:]], ['right', 'left'])
-            self.assertIn('Codex / right recorded that it has nothing more for now.', w.calls[6][1])
+            self.assertIn('Codex / right agrees.', w.calls[6][1])

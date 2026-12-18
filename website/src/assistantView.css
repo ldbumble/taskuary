@@ -197,7 +197,7 @@
 /* The walk sits outside the scrolling list, above any temporary sync alerts. */
 .tq-rail-walk:empty { display: none; }
 .tq-rail-walk .tq-cl-next { background: transparent; padding: 0; }
-.tq-rail-walk .tq-cl-b { width: 100%; display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 6px; }
+.tq-rail-walk .tq-cl-next .tq-cl-b { width: 100%; display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 6px; }
 .tq-rail-walk .tq-cl-next .tq-ab { height: 26px; min-height: 26px; font-size: 12px; padding-inline: 6px; border-radius: 7px; }
 .tq-rail-walk .tq-ab[data-tq-next]:only-child { grid-column: 1 / -1; }
 /* ...and the rest of the row beside them on the rail (the owner, 2026-12-17: no button in the chat's head): one line, as wide as the rail */

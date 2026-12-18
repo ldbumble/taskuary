@@ -39,13 +39,15 @@ def asked(s, tid, folder, cmd):
     return got['review']
 
 
-READS = ['git status', 'git log --oneline -5', 'git diff HEAD~1', 'Get-ChildItem', 'hostname', 'python report.py --month 11', 'dir',
+READS = ['git status', 'git log --oneline -5', 'git diff HEAD~1', 'Get-ChildItem', 'hostname', 'dir',
          'Get-Process | Sort-Object CPU | Select-Object -First 5', 'sqlcmd -S db.northwind.example -Q "SELECT name FROM sys.tables"']
 WRITES = ['git commit -m wip', 'git checkout main', 'Set-Content notes.txt hello', 'echo hello > notes.txt', 'npm install left-pad',
           'python -m pip install requests', 'Restart-Service spooler', 'New-Item draft.txt',
           'sqlcmd -S db.northwind.example -Q "UPDATE ledger SET paid=1 WHERE id=7"']
 SECRETS = ['Get-Content id_rsa', 'Get-Content .env', 'Get-ChildItem Env:', 'Get-Clipboard', 'printenv', 'cat deploy/server.pem',
            'Select-String -Path C:/Users/alex/.aws/credentials -Pattern key', 'gh auth token']
+SCRIPTS = ['python report.py --month 11', 'node sync.js', './deploy.sh', 'powershell -File nightly.ps1', 'bash tools/check.sh', 'npm run build',
+           'python -c "import shutil; shutil.rmtree(\'out\')"', 'sudo python3 report.py', FAR + './deploy.sh', FAR + 'python3 report.py']
 
 
 def test_one_press_on_a_system_and_every_read_there_runs_with_no_card(tmp_path, ordinary):
@@ -64,6 +66,18 @@ def test_a_write_a_change_or_an_install_there_is_still_its_own_card_every_time(t
         asked(s, tid, tmp_path, cmd)
         assert shellgate.command_for(s, tid, cmd, str(tmp_path)).get('review'), f'{cmd}: asked again the second time'
     assert ordinary.call_count == 1
+
+
+def test_a_script_is_its_own_card_every_time_for_its_writes_are_not_on_its_line(tmp_path, ordinary):
+    "One approval does not cover everything: what a script, a language's own code or a runner's task writes cannot be read from the line."
+    s, tid = world('coding')
+    approve(s, tid, tmp_path, 'Get-Date'); approve(s, tid, tmp_path, FAR + 'uptime')
+    for cmd in SCRIPTS:
+        assert not access.prepare(s, tid, cmd, str(tmp_path)), f'{cmd}: rode on the system\'s yes'
+        asked(s, tid, tmp_path, cmd)
+    for cmd in ('cat report.py', 'git log -- tools/check.sh', 'Get-Content nightly.ps1'):       # ...reading a script is a read
+        assert shellgate.command_for(s, tid, cmd, str(tmp_path)).get('done') == '1 of 1 done', cmd
+    assert ordinary.call_count == 5
 
 
 def test_a_secret_is_always_a_card(tmp_path, ordinary):

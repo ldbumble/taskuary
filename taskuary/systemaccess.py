@@ -40,13 +40,13 @@ def effects(store, tid, cmd, cwd, shell=''):
     """EVERYTHING A LINE DOES, AS THE RULEBOOK'S ACTS - what waits and what runs alike - or None for a line no yes lets run. Read by the roads
     that already read a line, each once: the gate's sequence (gate.judged: what it reads outside, its steps by the shell's grammar), every
     path it reads (readgate), a word no one can read until it runs, what it writes or changes by its program's own grammar - in its own
-    folders too (shellgate.changes) - and a secret it reads (floor.secret)."""
+    folders too (shellgate.changes) - a program whose own steps the line does not show (shellgate.runs), and a secret it reads (floor.secret)."""
     from . import floor, gate, readgate, shellgate
     no, held, outside, acts = gate.judged(store, tid, cmd, cwd)
     if no: return
     un = []
     ps = readgate.command_paths(cmd, cwd, readgate.env_for(store, tid, cwd), unread=un)
-    out = [*held, *outside, *acts, *readgate.judge(store, tid, ps, cwd, unread=un, every=True)[0], *shellgate.changes(cmd, cwd)]
+    out = [*held, *outside, *acts, *readgate.judge(store, tid, ps, cwd, unread=un, every=True)[0], *shellgate.changes(cmd, cwd), *shellgate.runs(cmd)]
     if un or None in ps: out.append(policy.act('unknown', 'reach a path that cannot be read until it runs'))
     if why := floor.secret(cmd, cwd, shell): out.append(policy.act('secret', why))
     return out

@@ -27,6 +27,7 @@ test("a system already approved on this task is not asked for again", () => {
 test("the card says what his yes covers: reading - never a write, never a secret", () => {
   assert.match(GRANT_SAID, /read there as you for the rest of this task/);
   assert.match(GRANT_SAID, /writes, changes, deletes, sends, pays, installs or deploys still asks every time/);
+  assert.match(GRANT_SAID, /so does a script/);
   assert.match(GRANT_SAID, /keys, sign-in files, environment and clipboard/);
   assert.doesNotMatch(GRANT_SAID, /haven.t seen/);
 });

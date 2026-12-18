@@ -27,6 +27,7 @@ _KEYS = ('file_path', 'notebook_path', 'path', 'pattern', 'dir', 'directory')
 # ...one reading of a line for every gate (shellparse): where a command ends, its words, what the shell fills in
 from . import shellparse as sp
 from .shellparse import VAR as _VAR, RUNS as _RUNS, UNREAD, words
+LANGS = ('python', 'py', 'node', 'ruby', 'perl', 'deno')      # ...the programs whose argument is code of their own, in a file or on the line
 _WILD = re.compile(r'[*?\[]')
 # a variable read by name in a script's text: Python's os.environ[...] / .get / getenv, Node's process.env, Ruby's ENV[...], Perl's $ENV{...}
 _ENV_REF = re.compile(r'''(?:os\.environ(?:\.get)?|os\.getenv|process\.env|Deno\.env\.get|\bENV|\$ENV)\s*[\[({.]?\s*["']?([A-Za-z_]\w*)["']?\s*[\])}]?''')
@@ -598,7 +599,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
         if tool == 'join-path': w = [w[0], os.sep.join(x for x in w[1:] if not x.startswith('-'))]     # ...the one path it builds
         # ...a `$(...)` that is a word of its own, never one inside a string's text (`"rows: $((Import-Csv $p).Count)"`)
         sub = bool(re.search(r'(?:^|\s)' + '"' * (seg.count('"') % 2) + r'\$\s*$', seg))
-        code = re.sub(r'[\d.]+$', '', tool) in ('python', 'py', 'node', 'ruby', 'perl', 'deno') and any(x in ('-c', '-e') for x in w[1:3])
+        code = re.sub(r'[\d.]+$', '', tool) in LANGS and any(x in ('-c', '-e') for x in w[1:3])
         # ...an inline script's text is read word by word for the paths in it: its words are mostly data, so one is a path only where one is
         # there (below) - `open('~/.ssh/id_rsa')` in it is read as ever
         # ...and a variable it reads by name (`os.environ['TASKUARY_HOME'] + '/config.toml'`, process.env.HOME) is that variable's path, joined to

@@ -539,6 +539,28 @@ def changes(cmd: str, cwd: str = '') -> list:
         elif (m := re.fullmatch(r'([a-z]+)-[a-z][\w.]*', tool)) and m[1] not in PS_READS and tool != 'invoke-command':
             out.append(pp.act('write_local', f'change something ({tool})', tool=tool, command=line))
     return out
+# A PROGRAM WHOSE OWN STEPS ARE NOT ON THE LINE (the owner, 2026-12-18: "one approval should not cover everything"): a script, a language's own
+# code, a task a runner reads out of its file. What it writes cannot be read from the line that starts it, so no yes to a system stands for it
+_TASKS = frozenset({'make', 'gmake', 'just', 'task', 'npx', 'bunx', 'pnpx', 'tox', 'nox'})
+_TASK_VERBS = frozenset({'run', 'run-script', 'test', 'start', 'exec', 'x', 'dlx'})
+def runs(cmd: str) -> list:
+    "The steps of a line that run code the line does not show - [] for a line whose every step is its program's own words."
+    from . import floor, readgate
+    lang = lambda n: re.sub(r'[\d.]+$', '', n) in readgate.LANGS
+    named = lambda t: bool(floor._is_script(t) or re.search(r'[\\/]', t))       # ...a program named by its file, never by a command's name
+    out = []
+    for c in sp.walk(shell_text(str(cmd or ''))):
+        argv = launched([str(t) for t in _unalias(c)], lambda t: named(t) or lang(n := _name(t)) or n in sp.SHELLS or n in _TASKS or n in _PACKAGERS)
+        tool, w = _words(argv)
+        if not tool: continue
+        said = argv[0]
+        low, flags = [x.lower() for x in w], {a.lower() for a in argv[1:] if a.startswith(('-', '/'))}
+        what = ('a script' if named(said) else
+                'its own code' if lang(tool) and not ('-m' in flags and set(low) & _PACKAGERS) else
+                'a script' if tool in sp.SHELLS and w and not flags & {f for fs in _FLAG.values() for f in fs} else
+                'a task' if tool in _TASKS or tool in _PACKAGERS and low[:1] and low[0] in _TASK_VERBS else '')
+        if what: out.append(pp.act('unknown', f'run {what} whose own steps are not on its line ({tool})', tool=tool, command=' '.join(argv)[:400]))
+    return out
 def _local(cmd: str, cwd: str = '') -> list:
     raw = shell_text(str(cmd or ''))
     out = []

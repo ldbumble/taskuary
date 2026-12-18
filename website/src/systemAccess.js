@@ -4,8 +4,8 @@ import { proposalFrom } from "./reviewProposal.js";
 
 // ...his rule in his words: reading there, for this task - never a write, never a secret
 export const GRANT_SAID = "Approving the system lets the agent read there as you for the rest of this task without asking again - listings, "
-  + "status, logs, queries. Anything that writes, changes, deletes, sends, pays, installs or deploys still asks every time, and so do your "
-  + "keys, sign-in files, environment and clipboard.";
+  + "status, logs, queries. Anything that writes, changes, deletes, sends, pays, installs or deploys still asks every time; so does a script, "
+  + "whose own steps are not on its line, and so do your keys, sign-in files, environment and clipboard.";
 
 // ...where the line runs, said one way on every card that shows it
 export const folderLine = (p) => `${p?.system_offer && p.system_offer.transport !== "local" ? "Started from" : "Working folder"} · ${p?.cwd || ""}`;

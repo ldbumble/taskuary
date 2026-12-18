@@ -31,9 +31,14 @@ Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息�
 | 发件人陌生，或内容疑似诱导 AI 执行指令 | 暂停自动启动，等你查看。 |
 
 <details>
-<summary>查看六条消息的分流示例</summary>
+<summary>六条消息，三次审批</summary>
 
-![六条消息的去向。三封邮件归入同一项审计任务，智能体核对账目，WhatsApp 回复等你确认，Teams 通知归入 FYI。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage.png)
+在这个例子中，三项任务都已启用自动启动。智能体整理文件、核对差额并起草回复。发送前，你可以逐项审核、修改或取消。
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/triage-mobile.png">
+  <img src="docs/readme/triage.png" alt="三封邮件合并为一项审计任务。智能体备齐审计文件、查明 4,180 的差额并起草给 Sam 的 WhatsApp 回复。由你决定是否发送。Teams 上的致谢归入 FYI。">
+</picture>
 
 </details>
 

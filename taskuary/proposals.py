@@ -274,7 +274,7 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     store.review_result(int(rid), json.dumps(p), cardqueue.HANDING if rv.get('Post') == cardqueue.POSTING else None)
     told = general.to_agent(store, tid, said, actor, start=True, heard=mark, pressed=True)        # ...his press handed it over: it starts
     if not told:                                          # ...no agent took it: nothing runs - said on its card
-        store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)
+        store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then ask it to check the site before preparing a new card', NO_AGENT)
     return told
 NO_AGENT = 'handed to no agent'
 

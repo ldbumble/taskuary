@@ -24,8 +24,8 @@ import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
 import HeldSteps, { CommandRun } from "./HeldSteps.jsx";
-import { commandPositions, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
-import { stepLabel } from "./agentSteps.js";
+import { commandPositions, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
+import { activityLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
 import { Hunk } from "./DiffView.jsx";
@@ -278,12 +278,15 @@ const Fold = ({ k, label, quiet = false, children }) => {
   const set = (o) => { if (o === OPEN_FOLDS.has(k)) return; if (o) OPEN_FOLDS.add(k); else OPEN_FOLDS.delete(k); FOLD_HEARD.forEach((f) => f()); };
   return <details className="tq-aui-working-fold" data-tq-steps-fold={quiet ? "summary" : ""} open={open} onToggle={(e) => set(e.currentTarget.open)}>
     {/* ...its count a real button, named and pressable by keyboard (the UX walk, 2026-11-18: a click on "6 steps" found no button) */}
-    <summary onClick={(e) => { e.preventDefault(); set(!OPEN_FOLDS.has(k)); }}><button type="button" className="tq-aui-fold-btn" aria-expanded={open}>{label}</button></summary>{children}</details>;
+    <summary onClick={(e) => { e.preventDefault(); set(!OPEN_FOLDS.has(k)); }}><button type="button" className="tq-aui-fold-btn" aria-expanded={open}>
+      <span className="tq-activity-count">{label.count ?? label}</span>
+      {label.action && <span className="tq-activity-action" title={label.action}>{label.action}</span>}
+    </button></summary>{children}</details>;
 };
 // ONE RULE FOR EVERY FOLD OF A TURN'S WORK: it is drawn round steps of work. One with none in it - only Taskuary's own notes, as a turn the app
 // started holds before its first step - read "Along the way ▸" over nothing he could see (the overnight walk, 2026-11-11): its notes stand open
 const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(parts);
-  return n ? <Fold k={k} quiet={quiet} label={foldLine(parts)}>{parts.map((p, i) => draw(p, i, "everything"))}</Fold>
+  return n ? <Fold k={k} quiet={quiet} label={activityHeading(parts)}>{parts.map((p, i) => draw(p, i, "everything"))}</Fold>
     : <>{parts.filter((p) => p.type !== "said").map((p, i) => draw(p, i, "everything"))}</>; };
 // ...a card the agent raised, where it raised it: the nodes Conversation drew for it (CardsCtx, by its turn's id and the card's)
 // ...READ HERE, NEVER HANDED DOWN THROUGH ITS TURN (his live app, 2026-12-17: Next onto a long chat held the page 2-3 s - a card is drawn anew
@@ -491,7 +494,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, ask = 
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   // ...read on every render, live or not: read only while live, a turn that ended dropped two hooks and React warned of their order
   const waitOn = React.useContext(WaitOnCtx), slow = React.useContext(SlowCtx);
-  const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, slow, thinking: t.thinking || "", open, now }) : "";
+  const doing = live ? workingLine(parts, activityLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, slow, thinking: t.thinking || "", open, now }) : "";
   if (quiet) return null;
   const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting

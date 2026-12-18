@@ -223,7 +223,14 @@
 /* the working line beside a turn's dots (GeneralWorkspace ConvTurn): the newest step's words, one quiet line, only its words change */
 .tq-aui-working-line { margin-left: 8px; min-width: 0; max-width: 60ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; color: var(--tq-muted, #8b877e); }
 /* the fold's count is a button inside its summary (GeneralWorkspace Fold): drawn as the quiet line it was */
-.tq-aui-fold-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tq-aui-fold-btn {
+  display: flex; align-items: center; gap: 9px; min-width: 0; padding: 2px 0; border: 0;
+  background: none; color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.tq-activity-count { flex: none; padding: 2px 7px; border-radius: 6px; font-weight: 600; font-size: 11.5px;
+  background: var(--tq-inset, #f1efe9); color: var(--tq-link, #506677); white-space: nowrap; }
+.tq-activity-action { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tq-aui-working-fold[open] > .tq-aui-steps { border-left: 2px solid var(--tq-border, #dedbd5); padding-left: 8px; margin-left: 6px; }
 .tq-aui-fold-btn:focus-visible { outline: 2px solid var(--tq-secondary, #6e685f); outline-offset: 2px; border-radius: 3px; }
 /* ...and the turn's body adds no band of its own above and below what it holds */
 .tq-aui-chat .tq-aui-agent-body { padding: 2px 3px; }

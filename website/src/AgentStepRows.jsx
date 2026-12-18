@@ -20,7 +20,7 @@ import SyncIcon from "@mui/icons-material/SyncRounded";
 import ToolIcon from "@mui/icons-material/BuildOutlined";
 import ThoughtIcon from "@mui/icons-material/LightbulbOutlined";
 import { Md } from "./md.jsx";
-import { stepLabel, withOutputs } from "./agentSteps.js";
+import { activityLabel, stepLabel, withOutputs } from "./agentSteps.js";
 import api from "./api.js";
 import { skillHref } from "./skillLinks.js";
 import { openAppLink } from "./appLinks.js";
@@ -43,7 +43,7 @@ import { whyFailed } from "./stepWhy.js";
 // ...a command shown as itself (agentSteps `code`) sits in a code span inside its words: "Ran `git log --oneline -10`"
 // ...and HIS SKILL'S NAME on its row opens it (skillLinks.skillTurn `slug`): Reports -> Skills, that one - never a toggle of the row it sits in
 const Label = ({ step }) => {
-  const t = stepLabel(step), at = step.code ? t.indexOf(step.code) : -1, a = step.slug ? t.indexOf("'") : -1, b = t.lastIndexOf("'");
+  const t = activityLabel(step), at = step.code && !step.titled ? t.indexOf(step.code) : -1, a = step.slug ? t.indexOf("'") : -1, b = t.lastIndexOf("'");
   if (a >= 0 && b > a) return <span>{t.slice(0, a + 1)}<a href={skillHref(step.slug)} data-tq-skill-link={step.slug} className="tq-aui-step-link"
     onClick={(e) => { e.preventDefault(); e.stopPropagation(); openAppLink(skillHref(step.slug)); }}>{t.slice(a + 1, b)}</a>{t.slice(b)}</span>;
   const l = step.link, c = l ? t.lastIndexOf(l.words) : -1;
@@ -101,7 +101,9 @@ export const StepRow = ({ step }) => {
   // ...A COMMAND AT WORK IS THE ROW IT WILL BE WHEN DONE (the owner, 2026-11-23: "on everything mode it flashes black for the commands then closes
   // quickly"): its newest output (agentSteps.tailOf) waits behind the row's own disclosure, as the whole of it does once it ends - one <details>
   // all its life, so nothing opens or shuts by itself and a row he opened stays open as it finishes
-  const body = step.tail ? [step.raw, `→ ${step.tail}`].filter(Boolean).join("\n") : detail;
+  const output = step.tail ? [step.raw, `→ ${step.tail}`].filter(Boolean).join("\n") : detail;
+  const title = stepLabel(step);
+  const body = title !== activityLabel(step) && !output?.includes(title) ? [title, output].filter(Boolean).join("\n") : output;
   return body
     ? <details className={cls} ref={box} onToggle={(e) => e.currentTarget.open && whenSeen(e.currentTarget, fetch)} {...(step.more ? { "data-tq-step-more": "" } : {})}><summary>{head}</summary>
       {failed && <div className="tq-aui-step-why" data-tq-step-why="">{step.why || whyFailed(detail, step.own)}{step.status === "recovered" ? " It tried again another way, and that worked." : ""}</div>}

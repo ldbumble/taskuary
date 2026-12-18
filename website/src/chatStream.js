@@ -5,7 +5,7 @@
 //   as sessionrecord reads it, an ACP session's updates as conversation.acp_steps does), read into trace events (eventsOf).
 // Trace events are the one currency: turnParts reads them into a turn's parts - its words, its work (agentSteps.stepsOf, one line a step),
 // each edit its own row with its diff ("Edited budget.py (+12 −3)"), its plan a checklist. Whatever drew them, a turn is those parts.
-import { baseName, describeCall, isWork, present, stepsOf } from "./agentSteps.js";
+import { activityLabel, baseName, describeCall, isWork, present, stepsOf } from "./agentSteps.js";
 import { editHunks, stat } from "./diffView.js";
 import { isSignin } from "./browserSplit.js";
 import { liveTerminal } from "./taskLayout.js";
@@ -317,6 +317,21 @@ const calls = (r) => r.n || 1;
 // ...ONE COUNTING UNIT (the judge's walk, 2026-11-19: "1 step - ..., and 2 more" - the head counted rows, the tail counted calls): every
 // number is of calls - a row folding three calls is three steps - and "and N more" is the steps the named words did not cover
 const callsOf = (r) => (r.type === "edit" ? 1 : calls(r));
+
+// The fold is one line. Prefer live work and unresolved results, then a
+// named skill or the latest action. Opening it keeps the original order.
+export function activityHeading(parts) {
+  const rows = workRows(parts);
+  if (!rows.length) return { count: foldLine(parts), action: "" };
+  const count = plural(rows.reduce((n, r) => n + callsOf(r), 0), "step");
+  const row = rows.findLast(r => r.status === "running" || r.running)
+    || rows.findLast(r => ["held", "error", "refused", "notdone"].includes(r.status))
+    || rows.find(r => r.kind === LEADS) || rows.at(-1);
+  const state = { held: "Awaiting approval", error: "Failed", refused: "Not run", notdone: "Incomplete", none: "No results", recovered: "Retried successfully" }[row.status];
+  const action = row.status === "refused" ? "" : activityLabel(row);
+  return { count, action: [state, action].filter(Boolean).join(" · ") };
+}
+
 export const foldLine = (parts) => {
   const rows = workRows(parts), n = rows.reduce((t, r) => t + callsOf(r), 0);
   if (!n) { const k = (parts || []).filter((p) => p.type === "said" && String(p.text || "").trim()).length; return k ? plural(k, "note") : ""; }

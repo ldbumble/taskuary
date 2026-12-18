@@ -2,6 +2,16 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.27 - 2026-12-17
+
+- Show six messages through triage, agent work and approval on desktop and mobile
+- Let New pair two chosen models for two read-only review rounds before one agent builds
+- Let two selected agents take ordinary turns in one task chat
+- README: absolute links for the triage picture, so PyPI shows it too
+- One agent that cannot run no longer fails the other's turn on a shared task
+- Each agent's turn on a shared task reads whose task it is afresh
+- A shared task's chat said afresh names which agent said what
+
 ## 0.5.0.26 - 2026-12-17
 
 - Keep attachment extraction going after malformed entries (#285)

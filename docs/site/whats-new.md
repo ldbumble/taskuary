@@ -2,6 +2,22 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.26 - 2026-12-17
+
+- Keep attachment extraction going after malformed entries (#285)
+- Open a long chat without holding the page: draw its foot first, and no row twice
+- Draw a late row at once when it needs him, and open on the last reply under settled cards
+- Give task agents a discoverable dashboard skill with a working interactive show example
+- Dashboard skill: drop the mention of a navigation skill that is not shipped
+- Recover browser paste and opt-out checks, model picker, calendar, post and code previews on current master
+- Import the day's loading spinner by name so the opener draws under the test bundle
+- Show a query or command as its own source, whole; the formatted reading is a view a press away
+- Take the queued post previews out: a kept card is drawn at its turn, never before
+- Keep a tabbed card's head pinned at the chat's top
+- Load the code formatters at his press, not with the app
+- Stand a post's video in the picture's fixed box; grey its Full screen once the card settled
+- A task's chat follows only at its bottom, and never pulls him down once he scrolled up
+
 ## 0.5.0.25 - 2026-12-17
 
 - Update at his press, never waiting for agents

@@ -2,6 +2,33 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.31 - 2026-12-18
+
+- What wakes an agent is an input in its chat: a check-back come due and a fold stand before the turn they begin; Try again is a press like every other
+- Every turn's head names the agent that ran it, on a task with one agent too
+- Next and Back never hold the page: a rule check presses them on a long task and bounds the longest stall
+- The Slack and Teams bots are paired by a press, shown only once used, and not offered on a HIPAA AI install
+- Both agents of a shared task have agree in hand from the start: behind find_tools it was never found, and two agents said done to each other 27 times
+- Back stays on the bar at its size, greyed on the day before a walk; Next never widens
+- His press that began a turn is that turn's input; a check-back and a fold carry their own mark
+- The rail's walk slot never widens into Back's column: Back greyed beside it at its own size
+- The sign-in vault keeps every account of a site, and a sign-in types the right one
+- A mail from a sender he trusts is trusted, what it forwards included - unless triage flagged it or never read it
+- Approve a system for one task: reading there runs with no card; every write and every secret is still its own card
+- A database read says whether its rows are all there
+- The rail's row for a task reads by its Goal, and the open task's line says its last real activity
+- A post no agent could take no longer points at a Try again the card does not have
+- README: one plain line on what it does, the demo and download first, how it works under the video
+- A site's routes are learnt once its task is done - only from real time on a big site of his, and never rewritten unless the site changed
+- A system's yes never covers a script: its writes are not on its line
+- Which systems he approved for a task is his to read, never an agent token's
+- On a task of two agents, request_review answers that the other agent is the review
+- Approve-a-system labels come from buttons.json; the row-click test reads the row's click as it is now (the activity line may jump)
+- Sign in as one saved account is the owner's press only: the guard decides the vault's new route
+- A held line is parsed once on the grant road too, and one function writes review rows
+- Put back the run card's poll interval: the approve-system change deleted it, so a running command's card threw on its first poll
+- Codex's afternoon work: the new README film, a close that fails after its write-up says so, a failed hand-off waits for Retry
+
 ## 0.5.0.30 - 2026-12-18
 
 - Every turn row records the agent that ran it, as the row is written

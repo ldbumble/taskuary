@@ -1185,9 +1185,11 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...NOR, WHERE A SERVICE WITH A CARD IS NOT CONNECTED, BEFORE HIS PRESS ON ITS CARD HANDED THE ACT OVER (browsergate.card_first). A connected
     # one's sign-in, where reading his own page needs it, is his step like any other (the owner, 2026-11-25: "if it can read my posts, then it
     # should read it") - only its act is its card's (browsergate.card_site) - unless Taskuary reads that service itself (browsergate.read_card:
-    # the owner, 2026-12-02), where a sign-in page's own address, query and all (page_url), says which service it signs in to
+    # the owner, 2026-12-02), where a sign-in page's own address, query and all (page_url), says which service it signs in to - and so does the
+    # site the hand-off names, whatever page is in front (the owner's report, 2026-12-18: "Sign in to GitHub", named from a fresh browser's
+    # blank page with GitHub connected, was put to him)
     from .browsergate import card_first
-    if (fact := card_first(store, tid, signin_url(sid)[1])):
+    if (fact := next((f for u in (site, signin_url(sid)[1]) if u and (f := card_first(store, tid, u))), '')):
         return {'ok': False, 'why': f'nothing was handed to him - {fact}'}
     # ...A SITE NAMED IS A SIGN-IN ONLY ON A PAGE THAT ASKS ONE (walk 10: "Enter your date of birth" on signup.live.com, named with its site,
     # took the saved sign-in's road and answered "Taskuary is signing in" while the step went to him): a page read with no box a sign-in

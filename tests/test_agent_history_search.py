@@ -438,6 +438,23 @@ class TheMailboxReadTests(unittest.TestCase):
             with mock.patch.object(browsergate, 'page_error', return_value=f'TASKUARY: {page} answered with an error (HTTP 404)'):
                 self.assertIn('`gh`', browserview.hand_over(s, tid, 'Sign in to GitHub', '', 'run1')['why'])
 
+    def test_a_sign_in_named_for_a_connected_code_host_from_another_page_puts_nothing_to_him(self):
+        """The owner's report, 2026-12-18, as its shape: a merge through the GitHub card failed, and its agent handed him "Sign in to GitHub" by
+        the site's name while its fresh browser stood on another page - he was asked to sign in again with GitHub connected. The site a hand-off
+        names is the service it signs in to: refused with the fact, whatever page is in front."""
+        from taskuary import browsergate, browserview
+        s, tid, _ = outlook_world()
+        cid = s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1}, 't')
+        s.save_source({'Channel': 'github', 'Address': 'northwind/portal', 'ConnectorId': cid, 'Active': 1}, 't')
+        s.save_connector({'ConnectorId': cid, 'Secret': 'ghp_' + 'StandIn' * 4}, 't')
+        with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'about:blank'}), \
+             mock.patch.object(browserview, 'front_tab'), mock.patch.object(browsergate, 'page_error', return_value=''), \
+             mock.patch.object(browserview, 'your_turn', side_effect=AssertionError('put to him')), \
+             mock.patch('taskuary.signin.needs', side_effect=AssertionError('put to him')):
+            for site in ('github.com', 'https://github.com/login'):
+                got = browserview.hand_over(s, tid, 'Sign in to GitHub to merge the pull request', site, 'run1')
+                self.assertFalse(got['ok']); self.assertIn('nothing was handed to him', got['why']); self.assertIn('`gh`', got['why'])
+
 
 if __name__ == '__main__':
     unittest.main()

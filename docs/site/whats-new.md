@@ -2,6 +2,22 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.28 - 2026-12-18
+
+- Two agents on one task hear each other as events, and stop when the job is ticked
+- Keep usage of a turn that errored, keep his words out of the injection log, release the turn lock on every early exit, scrub nested secrets in frozen copies
+- The Assistant's button row draws on the rail beside Next and Back, never in the chat's head
+- An agent's turn on the connector the warm-up left has no time limit
+- Keep Walk and Next in the same fixed rail slot beside Back
+- Two agents on one task answer each other until one records it has nothing more
+- Only the walk's own buttons go to the rail: the task's buttons stay where they were (undoes the whole-row move, keeps Codex's Walk slot)
+- Mail that arrives while a turn's input is being handed over waits for the next turn, in the chat and the event cursor alike
+- Hardening from Codex: usage kept across a refused reply, a close and its owed stop saved together, a start whose worker cannot launch is a failure, a restored fact is heard again, a closed pull request saved only on its own task
+- Read FYI mail with sender, recipients, full Outlook text and mailbox-scoped conversation history
+- Show one concise action per chat fold and keep full tool paths in step details
+- Locked rule 3: the other agent's answer on a two-agent task wakes an agent until one records it has nothing more (the owner's written OK, 2026-12-17); its two tests become contract tests
+- Walk me through my tasks stays under the day card as well as the rail's Next slot; Solo and Debate say what each does on hover
+
 ## 0.5.0.27 - 2026-12-17
 
 - Show six messages through triage, agent work and approval on desktop and mobile

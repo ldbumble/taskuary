@@ -570,6 +570,11 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('fail')): continue
         out.append(x)
     moved_past(store, out, tid)
+    # ...AND HIS PRESS THAT BEGAN A TURN IS THAT TURN'S INPUT (the owner, 2026-12-18: "anything that triggers agent should show on canvas ... on
+    # the right side like input prompt" - Try again, Trust): the press a turn began right under - `woke`, drawn where every input stands. Never
+    # one a turn at work went on under (`cont`), nor his Stop; a press on a card is said by its card and is no row here
+    for a, b in zip(out, out[1:]):
+        if a['kind'] == 'press' and b['kind'] == 'turn' and b.get('cont') is None and not (a.get('stop') or a.get('skill')): a['woke'] = True
     from .origin import QUIET_LINE, quiet
     if any(x['kind'] == 'arrival' for x in out) and (q := quiet(store, tid)):
         for x in out:
@@ -755,7 +760,7 @@ def woke(store, tid: int, said: str) -> None:
     from .events import _ns
     for b in general.woke_rows(said):
         now = time.time()
-        put(store, tid, 'arrival', f'w:{_ns()}', {'who': b['head'], 'head': b['head'], 'channel': '', 'own': False, 'at': stamp(now), 'files': 0,
+        put(store, tid, 'arrival', f'w:{_ns()}', {'who': b['head'], 'head': b['head'], 'channel': b['kind'], 'own': False, 'at': stamp(now), 'files': 0,
                                                  'words': b['words'][:3000]}, src='wake', at=now)
 
 

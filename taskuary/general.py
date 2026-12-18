@@ -33,10 +33,10 @@ FOLD_HEAD = 'FOLDED IN '
 # under the name their own opening gives them (a marker Taskuary wrote). `AND_THEN`: between the events one owed turn carries (_owe)
 AND_THEN = '\n\n---\n\n'
 def woke_rows(said: str) -> list:
-    "[{head, words}] for the words `said` an event hands its agent's turn, one for each event in them."
+    "[{head, kind, words}] for the words `said` an event hands its agent's turn, one for each event in them."
     from .checkback import TURN
-    names = ((TURN.partition('{what}')[0], 'Check-back'), (FOLD_HEAD, 'Folded in'))
-    one = lambda x: next(({'head': h, 'words': x[len(m):].strip()} for m, h in names if x.startswith(m)), {'head': 'Taskuary', 'words': x})
+    names = ((TURN.partition('{what}')[0], 'Check-back', 'checkback'), (FOLD_HEAD, 'Folded in', 'fold'))
+    one = lambda x: next(({'head': h, 'kind': k, 'words': x[len(m):].strip()} for m, h, k in names if x.startswith(m)), {'head': 'Taskuary', 'kind': 'taskuary', 'words': x})
     return [one(x) for x in (p.strip() for p in str(said or '').split(AND_THEN)) if x]
 # TASKUARY'S INSTRUCTIONS ARE NOT THE OWNER'S WORDS (the owner, 2026-10-30): an agent that starts by itself is handed its brief - "THIS
 # TASK IS A REPLY OWED...", "A QUICK LOOK CAME FIRST..." - as the conversation's first user turn, and the pane drew it under YOU as though

@@ -78,6 +78,8 @@ import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import BoltIcon from "@mui/icons-material/Bolt";
+import AccessTimeIcon from "@mui/icons-material/AccessTime";
+import MergeTypeIcon from "@mui/icons-material/MergeType";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { ReviewCard } from "./Artifact.jsx";
 import { GrowBox } from "./growBox.jsx";
@@ -112,7 +114,9 @@ const ChatCtx = React.createContext(false);
 const CHANNEL_WORD = { email: "Email", whatsapp: "WhatsApp message", teams: "Teams message", slack: "Slack message", telegram: "Telegram message", sms: "Text" };
 const ChannelMark = ({ channel }) => {
   const c = String(channel || "").toLowerCase();
+  // ...and what woke the agent by its kind (chatlog.woke: a check-back come due, a fold; his press that began a turn)
   const Icon = c === "whatsapp" ? WhatsAppIcon : c === "telegram" ? TelegramIcon : c === "email" || !c ? MailOutlineIcon
+    : c === "checkback" ? AccessTimeIcon : c === "fold" ? MergeTypeIcon : c === "press" ? PersonOutlineIcon
     : ["report", "dashboard", "routine"].includes(c) ? AssessmentOutlinedIcon : ChatBubbleOutlineIcon;
   return <Icon aria-hidden sx={{ fontSize: 14, verticalAlign: "-2px", mr: 0.5 }} />;
 };
@@ -223,6 +227,9 @@ const Unborn = ({ children, ...p }) => {
   return <div ref={at} {...p} data-tq-turn-unborn="" style={{ display: "contents" }}>{children}</div>;
 };
 // a press's event line: its words without the closing stop, then the time - "You changed its workstream · 3:12 PM"
+// ...one object a row, so a draw of the page round it draws it once (ArrivalRow's memo)
+const WOKE = new WeakMap();
+const wokeBy = (x) => WOKE.get(x) || WOKE.set(x, { id: x.id, at: x.at, who: "You", head: pressLine(x.text, ""), channel: "press", own: false, files: 0, words: "" }).get(x);
 export const pressLine = (words, stamp) => [String(words || "").trim().replace(/\.$/, ""), stamp].filter(Boolean).join(" · ");
 // WHAT `show` HANDED HIM, DRAWN AT THE STEP THAT SHOWED IT (the owner's live app, 2026-12-02: a page shown, then a question card drawn above it,
 // then a video between them - each placed by its turn at the turn's foot, under whatever came after): a file of the task's folder as the file
@@ -650,6 +657,8 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
         <div className="tq-aui-agent-body"><CommandRun tid={tid} run={st.run} at={st} /></div>
       </div>)}</React.Fragment>;
     if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} />;
+    // ...and his press that began a turn (`woke`, chatlog.read) is that turn's input, where every input stands
+    if (x.woke) return <ArrivalRow key={x.id} x={wokeBy(x)} prev={null} tid={tid} onChanged={onChanged} />;
     if (x.skill) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
     if (x.kind === "card") { const got = draw([x]); return got.length ? <div key={x.id} className="tq-aui-message tq-aui-agent" data-tq-item={x.id} data-tq-row-cards=""><div className="tq-aui-agent-body">{got}</div></div> : null; }
     return <div key={x.id} className={`tq-aui-message tq-aui-press${prev && (prev.kind === "press" || prev.kind === "note") ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-chat-press="">

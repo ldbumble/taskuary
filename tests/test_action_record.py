@@ -474,3 +474,19 @@ def test_try_again_is_a_press_its_agent_hears_never_his_own_line():
     assert 'The owner pressed Try again on the turn that stopped part-way.' in next_turn(s, tid)
     with mock.patch.object(server, 'store', s), mock.patch.object(general, 'to_agent', return_value=''):
         assert server.try_again(tid)['ok'] is False
+
+
+def test_his_press_that_began_a_turn_is_that_turns_input_and_one_that_began_none_stays_a_quiet_line():
+    """The owner, 2026-12-18: "anything that triggers agent should show on canvas ... on the right side like input prompt". Try again and
+    Trust begin a turn: the press right over the turn it began is served as its input (`woke`); one no turn began under is the line it was."""
+    from taskuary import chatlog, turnend
+    for action in ('try_again', 'origin_raised'):
+        s = MemoryStore(); tid = s.create_task({'Title': 'Look up the copper price', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        s.audit('task', tid, 'use_repo', 'owner')
+        press = lambda: [(x['text'], bool(x.get('woke'))) for x in chatlog.read(s, tid)['items'] if x['kind'] == 'press']
+        s.audit('task', tid, action, 'owner')
+        assert [w for _, w in press()] == [False, False], 'no turn began: a line of what he did'
+        turnend.start(s, tid, handed=True)
+        items = chatlog.read(s, tid)['items']
+        assert [(x['kind'], bool(x.get('woke'))) for x in items] == [('press', False), ('press', True), ('turn', False)], (action, items)
+        assert items[1]['text'] == f'You {general.PRESSES[action]({})}.'

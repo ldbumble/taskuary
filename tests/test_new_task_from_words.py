@@ -228,7 +228,7 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             at = next((i for i, x in enumerate(items) if str(x['id']).startswith('w:')), None)
             self.assertIsNotNone(at, [(x['kind'], x['id']) for x in items])
             woke = items[at]
-            self.assertEqual((woke['kind'], woke['head'], woke['words'], woke['own']), ('arrival', 'Check-back', "whether Erin's export landed.", False))
+            self.assertEqual((woke['kind'], woke['head'], woke['channel'], woke['words'], woke['own']), ('arrival', 'Check-back', 'checkback', "whether Erin's export landed.", False))
             said = lambda x: x['kind'] == 'turn' and 'reply 2' in json.dumps(x)
             self.assertFalse([x['id'] for x in items[:at] if said(x)], 'the turn it began is under it')
             after = [x for x in items[at + 1:] if said(x)]

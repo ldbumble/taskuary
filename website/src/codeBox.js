@@ -11,3 +11,10 @@ export const FOLD = { rows: 24, shown: 3, cols: 90 };
 export const foldRows = (text) => String(text ?? "").split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / FOLD.cols)), 0);
 export const folds = (text) => foldRows(text) > FOLD.rows;
 export const FOLDED = { display: "-webkit-box", WebkitLineClamp: FOLD.shown, WebkitBoxOrient: "vertical", overflow: "hidden" };
+// ...AND WHAT A FORMATTER COULD LAY OUT IS SAID WITHOUT LOADING ONE (prettyCode.js comes at his press): by the language its card names, or by
+// source that opens as a script or as JSON does - structure, read the same way the formatter picks its road
+export const SQL_DIALECTS = { mssql: "transactsql", sqlserver: "transactsql", postgres: "postgresql", postgresql: "postgresql", mysql: "mysql", sqlite: "sqlite", sql: "sql" };
+export const isScript = (raw, lang) => ["js", "javascript", "json", "typescript", "ts"].includes(lang) || /^\s*(?:function\s+\w+\s*\(|(?:const|let|var)\s+\w+\s*=)/.test(raw);
+export const isJson = (raw) => /^\s*[\[{]/.test(raw);
+export const canPretty = (source, language = "") => { const raw = String(source ?? ""), lang = String(language).toLowerCase();
+  return !!raw.trim() && raw.length <= 100000 && (Object.hasOwn(SQL_DIALECTS, lang) || isScript(raw, lang) || isJson(raw)); };

@@ -1,12 +1,11 @@
 import { format } from "sql-formatter";
 import beautifier from "js-beautify/js/lib/beautify.js";
-
-const dialects = { mssql: "transactsql", sqlserver: "transactsql", postgres: "postgresql", postgresql: "postgresql", mysql: "mysql", sqlite: "sqlite", sql: "sql" };
+import { SQL_DIALECTS as dialects, canPretty, isJson, isScript } from "./codeBox.js";
 
 // Display only. Never round-trip the preview through the editor, clipboard or approval payload.
 export function prettyCode(source, language = "") {
   const raw = String(source ?? "");
-  if (!raw.trim() || raw.length > 100000) return raw;
+  if (!canPretty(raw, language)) return raw;
   const lang = String(language).toLowerCase();
   try {
     let result;
@@ -20,9 +19,9 @@ export function prettyCode(source, language = "") {
       // Never rewrite quoted data or comments, including whitespace in either.
       const protectedParts = /'(?:''|[^'])*'|"(?:""|[^"])*"|\[(?:\]\]|[^\]])*\]|--[^\r\n]*|\/\*[\s\S]*?\*\//g;
       if (JSON.stringify(raw.match(protectedParts)) !== JSON.stringify(result.match(protectedParts))) return raw;
-    } else if (["js", "javascript", "json", "typescript", "ts"].includes(lang) || /^\s*(?:function\s+\w+\s*\(|(?:const|let|var)\s+\w+\s*=)/.test(raw)) {
+    } else if (isScript(raw, lang)) {
       result = beautifier.js_beautify(raw, { indent_size: 2, wrap_line_length: 88, end_with_newline: false });
-    } else if (/^\s*[\[{]/.test(raw)) {
+    } else if (isJson(raw)) {
       JSON.parse(raw);
       result = beautifier.js_beautify(raw, { indent_size: 2, wrap_line_length: 88 });
     }

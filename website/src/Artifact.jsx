@@ -22,8 +22,7 @@ import { fmtDateTime } from "./dates.js";
 import { BOX_ATTACH } from "./questionsCard.js";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
-import { prettyCode } from "./prettyCode.js";
-import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
+import { CODE_WRAP, FOLDED, canPretty, folds } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
 export default function Artifact({ as = "div", label = null, press = null, fill = false, className = "", sx, frameRef = null, children, feedback, ...rest }) {
@@ -604,11 +603,20 @@ function StubField({ f }) {
 // it always was, whole up to the one bound every card keeps (codeBox.FOLD). The formatted reading (prettyCode: its white space only) is a view he
 // asks for, read-only, of the source as it stands with his edits - never the card's first face, and never what a press sends
 export function CodePreview({ f, children }) {
-  const [pretty, setPretty] = useState(false), laid = useMemo(() => prettyCode(f.value, f.language), [f.value, f.language]);
-  if (laid === String(f.value ?? "")) return children;
-  return <>{pretty ? <Box component="pre" data-tq-act-text="" data-tq-code="" data-tq-code-pretty="" tabIndex={0} style={CODE_WRAP}
-      sx={{ m: 0, px: 1.5, py: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1.5, fontSize: 13, lineHeight: 1.55, color: f.over ? DIM : INK, tabSize: 4 }}>{laid}</Box> : children}
-    <Button size="small" data-tq-opens-under="" data-tq-code-format="" aria-pressed={pretty} disabled={f.over === true} onClick={() => setPretty(!pretty)}>{pretty ? "Original" : "Formatted"}</Button></>;
+  const [laid, setLaid] = useState(null), [pretty, setPretty] = useState(false), src = String(f.value ?? "");
+  if (!canPretty(src, f.language)) return children;
+  // ...THE FORMATTERS COME AT HIS PRESS (prettyCode.js, a chunk of its own: a third of a megabyte no task needs to open), and lay out the source
+  // as it stands at that press; a press that finds nothing to lay out, or could not fetch them, says so on the button
+  const mine = laid?.of === src ? laid : null, shown = pretty && !!mine?.as && mine.as !== src;
+  const press = async () => {
+    if (shown) return setPretty(false);
+    try { const { prettyCode } = await import("./prettyCode.js"); setLaid({ of: src, as: prettyCode(src, f.language) }); setPretty(true); }
+    catch { setLaid({ of: src, failed: true }); }
+  };
+  return <>{shown ? <Box component="pre" data-tq-act-text="" data-tq-code="" data-tq-code-pretty="" tabIndex={0} style={CODE_WRAP}
+      sx={{ m: 0, px: 1.5, py: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1.5, fontSize: 13, lineHeight: 1.55, color: f.over ? DIM : INK, tabSize: 4 }}>{mine.as}</Box> : children}
+    <Button size="small" data-tq-opens-under="" data-tq-code-format="" aria-pressed={shown} disabled={f.over === true || mine?.as === src} onClick={press}>
+      {shown ? "Original" : mine?.failed ? "Formatter did not load - try again" : mine?.as === src ? "No other layout" : "Formatted"}</Button></>;
 }
 
 function Field({ f, onView, stub = false, title = false, plain = false }) {

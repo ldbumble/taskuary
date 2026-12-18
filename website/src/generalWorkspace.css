@@ -17,7 +17,7 @@
 .tq-aui-agent-body * { max-width: 100%; min-width: 0; box-sizing: border-box; }
 /* Cap each output once, including plain Markdown, tools and folds without a card frame.
    Leave the dashboard and its wrappers free to use the whole chat. */
-.tq-aui-agent-body > :not(.tq-dash-canvas, :has(.tq-dash-canvas.tq-turn-wide)) { max-width: var(--tq-turn-item); }
+.tq-aui-agent-body > :not(.tq-dash-canvas, .tq-turn-dash, :has(.tq-dash-canvas.tq-turn-wide, .tq-turn-dash)) { max-width: var(--tq-turn-item); }
 .tq-aui-agent-body p, .tq-aui-agent-body li { max-width: min(100%, 110ch); }
 /* WHAT A TURN SETS DOWN stands in the one raised frame, --tq-turn-item wide (appTheme.css .tq-turn-frame); a sheet wider than it scrolls inside
    its card (the owner, 2026-12-05: "all artifacts besides dashboards should take up that amount of space") */

@@ -13,6 +13,9 @@ import Artifact, { Items } from "./Artifact.jsx";
 import ExportMenu from "./ExportMenu.jsx";
 
 const isPic = (f) => /^image\//.test(f?.content_type || "") && !/svg/.test(f?.content_type || "");
+// ...A PAGE HE WORKS IN - a dashboard an agent built as a page - takes the chat's width and most of its height (locked rule 14: a dashboard alone
+// is wider than a card; publishedPages.css), and its name's row says its press opens it large
+export const isPage = (f) => f?.preview === "page" && /html/.test(f?.content_type || "");
 
 // ...what the file is, drawn: the picture itself or its preview - the one body a single file and a group's picked row both show. A group's
 // row with no preview of its own (a deck, a workbook on an install with no openpyxl) shows what its "open" did before files were grouped -
@@ -35,10 +38,11 @@ function Group({ files }) {
   return (
     <div className="tq-published" data-tq-turn-files="">
       {one
-        ? <Artifact className="tq-published-page" data-tq-turn-file={f.path} style={mediaFit(f)?.box}>
+        ? <Artifact fill={isPage(f)} className={`tq-published-page${isPage(f) ? " tq-turn-dash" : ""}`} data-tq-turn-file={f.path} style={mediaFit(f)?.box}>
             <div className="tq-published-row">
-              <button type="button" className="tq-published-name" onClick={() => setViewing(f)} title="Open it here">
-                <b title={f.title || f.name}>{f.title || f.name}</b><span>{[fileKind(f), sizeWords(f.size)].filter(Boolean).join(" · ")}</span></button>
+              <button type="button" className="tq-published-name" onClick={() => setViewing(f)} title={isPage(f) ? "Open it large" : "Open it here"}>
+                <b title={f.title || f.name}>{f.title || f.name}</b><span>{[fileKind(f), sizeWords(f.size)].filter(Boolean).join(" · ")}
+                  {isPage(f) && <> · <span data-tq-open-large=""><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M7 1h4v4M11 1 7 5M5 11H1V7M1 11l4-4" /></svg>Open large</span></>}</span></button>
               {isText(f) && <CopyFile f={f} />}
               <ExportMenu file={f} save={save} data-tq-download="" />
             </div>

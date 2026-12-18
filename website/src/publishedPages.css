@@ -42,6 +42,12 @@
    and what is taller scrolls inside it. A sound is its player's own fixed row; a video holds a 16:9 frame (PublishedPages MediaPlayer).
    A PICTURE WHOSE PIXELS ARE KNOWN DRAWS AT ITS OWN SHAPE (the owner, 2026-11-18): its room is its real size, reserved before it loads (taskOutputs.pictureFit) */
 .tq-published[data-tq-turn-files] .tq-published-page > :not(.tq-published-row):not(.tq-published-list):not(.tq-published-media):not([data-tq-natural]) { box-sizing: border-box; height: min(60vh, 360px); max-height: none; overflow: auto; }
+/* ...A PAGE HE WORKS IN HOLDS MOST OF THE SCREEN (a real agent's dashboard, 2026-12-18: 2,000px of filters and charts scrolled in that 360px body):
+   one fixed height still, held from its wait's first frame, the page scrolling inside it. The class said over to outweigh the fixed body's rule above */
+.tq-published[data-tq-turn-files] .tq-published-page.tq-turn-dash.tq-turn-dash.tq-turn-dash > :not(.tq-published-row):not(.tq-published-list) { height: min(80vh, 900px); }
+/* ...and its name's row says the larger view its press opens */
+.tq-published-name [data-tq-open-large] { white-space: nowrap; }
+.tq-published-name [data-tq-open-large] svg { vertical-align: -1px; margin-right: 4px; }
 /* ...A TABLE OR A PAGE OF WORDS IS AS TALL AS IT IS (round 36: a 4-row CSV in the fixed body, 221px of it blank), never past that body: its wait
    holds its lines' room (taskOutputs.linesFit), and a long one scrolls inside, as it always did */
 .tq-published[data-tq-turn-files] .tq-published-page > [data-tq-fit], .tq-published[data-tq-turn-files] .tq-published-page > [data-tq-fit-wait] { box-sizing: border-box; max-height: min(60vh, 360px); overflow: auto; }

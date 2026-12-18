@@ -63,6 +63,9 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 /* ...but a dashboard, which is looked at: the chat's whole width (the owner, 2026-11-23: "Dashboards should take up most of the screen") */
 .tq-turn-frame.tq-turn-wide { width: 100%; }
 .tq-turn-frame.tq-turn-wide.tq-dash-canvas { max-width: 100%; }
+/* ...and a dashboard an agent built in the chat is one too (a real agent's dashboard, 2026-12-18: an HTML page 2,000px tall stood in a 541px card):
+   its native view (ViewSpec, a grid of elements) and its page (TurnFiles) take the chat's width, as locked rule 14 lets a dashboard */
+.tq-turn-frame.tq-turn-wide.tq-turn-dash { max-width: 100%; }
 .tq-turn-frame { box-sizing: border-box; margin: 8px 0; background: var(--tq-frame-bg);
   border: 1px solid var(--tq-border, #e4e0d9); border-radius: 12px; box-shadow: var(--tq-frame-shadow); overflow: clip;   /* ...clip, never hidden: a card's head sticks to the chat's top (Artifact), which a scroll box of the frame's own would stop */ color: var(--tq-text, #262521); }
 /* A CARD'S HEAD STAYS IN VIEW WHILE ANY OF THE CARD IS (the owner, 2026-12-03; walk 30: Post at the foot of a long pane, its tab row above the view,

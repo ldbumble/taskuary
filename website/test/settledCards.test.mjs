@@ -172,6 +172,21 @@ test("a query of several statements, or a command of several lines, waits exactl
   }
 });
 
+// A POST'S VIDEO NEVER RESIZES ITS CARD (the owner, 2026-12-03: "All cards never change size from when they're rendered ever"): the player took its
+// height from the video once that loaded, so the card grew a beat after it was drawn. It stands in the one box a post's picture stands in, from
+// its first frame; and its Full screen is a press as any other - greyed once the card is settled.
+test("a post's video stands in the picture's fixed box, and its Full screen is greyed once the card settled", async () => {
+  const { card } = await P, POST = { action: "run_tool", type: "linkedin_post", connector_id: 3, text: "The depot tour, in a minute.", image: "tour.mp4", visibility: "CONNECTIONS", publish: "now" };
+  const waits = card(act(POST)), done = card(act(POST, { Status: "approved", FinalText: JSON.stringify({ ...POST, result: { url: "https://www.linkedin.com/feed/update/x" } }) }));
+  const full = (html) => buttons(html).filter((b) => /data-tq-video-expand/.test(b));
+  for (const html of [waits, done]) {
+    const cls = /<video[^>]*class="([^"]*)"/.exec(html)?.[1].split(" ") || [], css = [...html.matchAll(/\.([\w-]+)\{([^}]*)\}/g)].filter((m) => cls.includes(m[1])).map((m) => m[2]).join(";");
+    assert.match(css, /aspect-ratio:\s*1\.91\s*\/\s*1/, "the box has its shape before the video has loaded"); assert.match(css, /max-height:\s*420px/);
+    assert.equal(full(html).length, 1, "Full screen stays on the card");
+  }
+  assert.doesNotMatch(full(waits)[0], /disabled=""/); assert.match(full(done)[0], /disabled=""/, "settled: greyed with every other button");
+});
+
 test("an email sent or dismissed keeps its to, subject and words", async () => {
   const { card } = await P, WORDS = "Thanks Erin - the plans are attached.";
   const waits = card(reply());

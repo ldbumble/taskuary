@@ -544,21 +544,15 @@ const Facts = ({ f }) => { const [whole, setWhole] = useState(false), long = f.r
   </Box>; };
 
 // A CARD'S PICTURE OR VIDEO TAKES THE CARD'S WIDTH (the owner, 2026-12-12: "Images on post wide still don't take up the full width"; card-design-2):
+// the content's whole width, in a box of the shape a post's picture is shown in (1.91:1) from its first frame, so the card never grows as it loads;
+// never taller than 420 px - a tall picture stands whole in that box, centred on the inset tint, never cropped or stretched
+export const CARD_MEDIA = { display: "block", width: "100%", height: "auto", aspectRatio: "1.91 / 1", maxHeight: 420, objectFit: "contain", mt: 1, mb: 0.5,
+  borderRadius: "8px", bgcolor: "var(--tq-inset, #eef2f5)" };
+// ...A POST'S VIDEO STANDS IN THAT SAME BOX FROM ITS FIRST FRAME (the owner, 2026-12-03: a card never changes size): sized by its own
+// picture once that loaded, the card grew under his pointer. Whatever its shape it plays whole in the box, and Full screen shows it at its own
+// size - a press like any other, greyed once its card settled
 function ReviewVideo({ f }) {
-  const player = useRef(null);
-  const [size, setSize] = useState(null);
-  const src = attUrl(f.file);
-  const [limit, setLimit] = useState(null);
-  useLayout(() => {
-    const chat = player.current?.closest(".tq-aui-viewport");
-    if (!chat || typeof ResizeObserver === "undefined") return;
-    // Leave space for the sticky author, network controls and Full screen.
-    const resize = () => setLimit(Math.max(180, chat.clientHeight - (player.current?.closest("[data-tq-card-line]") ? 132 : 108)));
-    const observer = new ResizeObserver(resize);
-    observer.observe(chat);
-    resize();
-    return () => observer.disconnect();
-  }, []);
+  const player = useRef(null), [size, setSize] = useState(null), src = attUrl(f.file);
   const expand = async () => {
     const v = player.current;
     try {
@@ -570,21 +564,14 @@ function ReviewVideo({ f }) {
   return <Box sx={{ mt: 1, mb: .5 }}>
     <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", color: DIM, fontSize: 12, mb: .5 }}>
       <span>{size ? size.w + " × " + size.h + (size.h > size.w ? " · Portrait" : size.w > size.h ? " · Landscape" : " · Square") : "Video"}</span>
-      <Button size="small" data-tq-video-expand="" onClick={expand} startIcon={<OpenInNewIcon />}>Full screen</Button>
+      <Button size="small" data-tq-video-expand="" disabled={f.over === true} onClick={expand} startIcon={<OpenInNewIcon />}>Full screen</Button>
     </Box>
     <Box component="video" ref={player} controls playsInline preload="metadata" data-tq-act-video={f.value}
       src={src} aria-label={f.alt || f.file?.name || "The post's video"}
       onLoadedMetadata={({ currentTarget: v }) => setSize({ w: v.videoWidth, h: v.videoHeight })}
-      sx={{ display: "block", width: "100%", height: "auto", objectFit: "contain", mx: "auto", borderRadius: 2,
-        maxWidth: size && limit ? "min(100%, " + (limit * size.w / size.h) + "px)" : "100%",
-        maxHeight: limit || "64dvh", "&:fullscreen": { maxWidth: "none", maxHeight: "none", width: "100%", height: "100%", borderRadius: 0 } }} />
+      sx={{ ...CARD_MEDIA, mt: 0, mb: 0, background: "var(--tq-media-bg, #000)", "&:fullscreen": { aspectRatio: "auto", maxHeight: "none", height: "100%", borderRadius: 0 } }} />
   </Box>;
 }
-
-// the content's whole width, in a box of the shape a post's picture is shown in (1.91:1) from its first frame, so the card never grows as it loads;
-// never taller than 420 px - a tall picture stands whole in that box, centred on the inset tint, never cropped or stretched
-export const CARD_MEDIA = { display: "block", width: "100%", height: "auto", aspectRatio: "1.91 / 1", maxHeight: 420, objectFit: "contain", mt: 1, mb: 0.5,
-  borderRadius: "8px", bgcolor: "var(--tq-inset, #eef2f5)" };
 function StubField({ f }) {
   const [open, setOpen] = useState(false);
   if (f.type === "to") return <ToRow stacked to={f.value} disabled={!f.editable} needs={!!f.needs} who={f.who || ""} onSave={f.onSave} trail={f.trail} />;

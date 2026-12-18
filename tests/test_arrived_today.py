@@ -37,3 +37,19 @@ def test_a_report_run_that_found_nothing_is_not_an_arrival():
     assert processing_unread.arrived(s, now, q) == [], 'nothing found is nothing arrived'
     with run('2 rows', '{"invoice": "INV-1001"}\n{"invoice": "INV-1002"}'): reports.run_report_source(s, s.get_source(sid), None)
     assert len(processing_unread.arrived(s, now, q)) == 1, 'a run with something in it reached the Timeline and is an arrival'
+
+
+def test_a_tasks_row_carries_its_goal_as_the_title_to_draw():
+    "A task's row reads by its Goal - what it is for - not the subject of the mail that opened it, on one line."
+    from taskuary import funnel
+    s, now = MemoryStore(), datetime.now()
+    def opened(title, **kw):
+        t = s.create_task({'Title': title, 'Status': 'open', 'OriginBase': 'owner', **kw}, 'owner')
+        s.add_message({'TaskId': t, 'ExternalId': f'e{t}', 'Channel': 'email', 'Subject': title, 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                       'SentAt': (now - timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S'), 'BodyText': 'Could you?', 'Status': 'routed'})
+        return t
+    with_goal = opened('RE: Badge access', Goal='Get Erin a  badge\nby Friday')
+    s.reconcile_processing_membership(fixed_now=now.strftime('%Y-%m-%d %H:%M:%S')); funnel.invalidate()
+    cards = {c['tid']: c for c in processing_unread.build(s, live_state=[], include_read=True)['items'] if c.get('tid')}
+    assert cards[with_goal]['task_goal'] == 'Get Erin a badge by Friday', cards[with_goal]
+    assert cards[with_goal]['title'] != cards[with_goal]['task_goal'], 'the mail\'s own subject is still the row\'s title for every other reader'

@@ -604,6 +604,8 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
             card['summary'] = next((r for r in summaries if r['Key'] == card['key']), summaries[-1])['Summary']
     card['actionable'] = bool(unread and not card['deferred'] and not card['watching'] and not card.get('settling') and not funnel._not_yet(card))
     card['arrived_at'] = arrived_at(store, card, task, view, allowed)
+    if tid and card.get('tid') == tid and task.get('Goal') and card.get('lane') != 'fyi':
+        card['task_goal'] = ' '.join(task['Goal'].split())[:240]
     card.update(news_since_seen(view, read, allowed))
     return card
 

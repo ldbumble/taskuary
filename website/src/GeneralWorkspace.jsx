@@ -1,3 +1,4 @@
+import { taskActivity, showActivity } from "./taskActivity.js";
 import ReviewExchange from "./ReviewExchange.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -714,6 +715,24 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // paint and where the page is laid out already (read after every draw, the page was laid out again at each) - and the rest a few at a time
   // while the page has nothing else to do
   const [late, setLate] = useState(null), itemsNow = useRef(merged.items), lateNow = useRef(late); itemsNow.current = merged.items; lateNow.current = late;
+  const activity = useMemo(() => taskActivity(task, merged.items), [task, merged.items]);
+  const previewLine = activity?.text, target = activity?.id, review = activity?.review;
+  React.useLayoutEffect(() => {
+    if (!list || !task.TaskId) return;
+    const jump = target ? () => {
+      stick.current = false;
+      setLate((l) => drawn(l, [String(target)]));
+      requestAnimationFrame(() => {
+        const row = [...(inner.current?.children || [])].find((el) => el.dataset.tqItem === String(target));
+        const node = (review && row?.querySelector(`[data-tq-review-card="${review}"]`)) || row;
+        if (!node) return;
+        node.scrollIntoView({ block: "center" });
+        node.animate?.([{ backgroundColor: "var(--tk-ok-bg)" }, { backgroundColor: "transparent" }], 1600);
+      });
+    } : null;
+    showActivity(task.TaskId, { goal: task.Goal, text: previewLine, jump });
+    return () => showActivity(task.TaskId, null);
+  }, [!!list, task.TaskId, task.Goal, previewLine, target, review]);
   if (!!list && !late) setLate(lateRows(merged.items, runFold(merged.items)?.at || 0));
   // ...`now`: at his scroll or a change of size the draw is done before this frame is painted, never a frame after it
   // ...`fresh`: rows were drawn and the chat has not been placed round them yet (until the next frame's own work): his scroll in that beat

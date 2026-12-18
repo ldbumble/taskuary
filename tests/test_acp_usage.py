@@ -40,6 +40,31 @@ def test_the_adapters_own_count_lands_on_the_route_row():
     assert row['Ms'] is not None
 
 
+def test_a_cut_short_turn_keeps_its_reported_usage_once():
+    s = MemoryStore(); tid = _task(s)
+    prof = {'cmd': FAKE[0], 'args': [], 'acp': FAKE[1:], 'acp_ok': True, 'cwd': HERE}
+    with pytest.raises(acp.CutShort):
+        _metered_turn(s, tid, prof, {'FAKE_ACP_USAGE': '1', 'FAKE_ACP_STOP': 'cancelled'})
+    for _ in range(2):
+        row = s.brain_routes(tid, limit=1)[0]
+        assert (row['Calls'], row['TokensIn'], row['Cached'], row['TokensOut']) == (1, 3412, 3000, 250)
+
+
+def test_an_adapter_error_after_a_counted_response_keeps_usage(tmp_path):
+    s = MemoryStore(); tid = _task(s)
+    prof = {'cmd': FAKE[0], 'args': [], 'acp': FAKE[1:], 'acp_ok': True, 'cwd': HERE}
+    script = tmp_path / 'turn.json'
+    script.write_text(json.dumps([{'when': 'venue', 'first': 'Synthetic adapter failure'}]))
+    prompt = acp.ACPClient.prompt
+    def adapter_prompt(client, *args, **kwargs):
+        client.unnamed_own = True
+        return prompt(client, *args, **kwargs)
+    with mock.patch.object(acp.ACPClient, 'prompt', adapter_prompt), pytest.raises(acp.ACPAgentError, match='Synthetic adapter failure'):
+        _metered_turn(s, tid, prof, {'FAKE_ACP_USAGE': '1', 'FAKE_ACP_SCRIPT': str(script)})
+    row = s.brain_routes(tid, limit=1)[0]
+    assert (row['Calls'], row['TokensIn'], row['Cached'], row['TokensOut']) == (1, 3412, 3000, 250)
+
+
 def test_the_shape_of_both_adapters_prompt_response():
     claude = {'stopReason': 'end_turn', 'usage': {'inputTokens': 5, 'cachedReadTokens': 100, 'cachedWriteTokens': 20, 'outputTokens': 7, 'totalTokens': 132},
               '_meta': {'quota': {'model_usage': [{'model': 'claude-haiku-5', 'token_count': {'outputTokens': 1}},

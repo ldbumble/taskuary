@@ -74,6 +74,12 @@ def test_the_frozen_lifespan_starts_no_poller_agent_or_program(monkeypatch, test
     assert not [n for n in started if not any(o in n for o in OWN)], f'threads started on a frozen copy: {started}'
 
 
+def test_scrub_keeps_secret_containers_but_blanks_their_contents():
+    from tools.frozen_copy import scrub
+    config = {'tokens': ['one', {'value': 'two'}], 'credentials': {'value': 'three'}, 'host': 'example.invalid'}
+    assert scrub(config) == {'tokens': ['', {'value': ''}], 'credentials': {'value': ''}, 'host': 'example.invalid'}
+
+
 def test_a_frozen_copy_takes_every_secret_out_and_names_its_own_files(tmp_path):
     "tools/frozen_copy.py: the source read-only and left as it was; the copy's paths its own, its secrets gone - invented data throughout."
     import json, sqlite3

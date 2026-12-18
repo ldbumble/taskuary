@@ -4737,7 +4737,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
                 if door: session.send_prompt(brief, kept=True)
                 else: session.send_prompt(brief, brief=True)
             # ...a first turn that failed is filed on its task in plain words (send_prompt: say_failure) - nothing is left to raise into a thread
-            except Exception as e: logger.info(f"task {made['taskId']}: its first turn failed - {e}")
+            except Exception as e: logger.info(f"task {made['taskId']}: its first turn failed - {str(e) or type(e).__name__}")
             finally: turnend.unstart(store, made['taskId'])
         threading.Thread(target=first_turn, daemon=True).start()
         made['started'] = True

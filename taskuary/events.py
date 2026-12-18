@@ -320,6 +320,9 @@ def card(store, r: dict) -> None:
     came_back = bool(olds) and (olds[-1].get('state') != 'pending' or bool(olds[-1].get('error')))
     body['back'] = came_back and body['state'] == 'pending' and not body['error']
     if olds and _card(olds[-1]) == _card(body): return
+    # Older settled failures omitted the pressed edit. Enrich rereads without replaying an unchanged failure.
+    if olds and body['state'] == 'failed' and body['final'] and not olds[-1].get('final'):
+        if _card(olds[-1]) == _card({**body, 'final': '', 'picked': ''}): return
     # ...ITS OWN CALL'S, where a turn at work wrote it - NEVER WHAT AN INPUT GREYED (walk 25, 2026-11-26: his press marks the task at work before
     # his line is heard, so the greying that line did was filed as the turn's own and never said - it answered "waiting for your Send" over a
     # greyed card): that is the input's doing, told to the turn the input begins
@@ -348,7 +351,7 @@ def _state(store, r: dict) -> dict | None:
     # ...EXACTLY WHAT WENT, ALWAYS (the walk, 2026-12-07: he picked one of two versions of a reply, the held call heard only "Sent the reply to
     # Marcus", and its agent told him "whichever you chose on the card"): the words his press sent - or that he pressed Send on and that did
     # not go - on every card with words, changed by him or not; a version he picked, by its label
-    pressed = v['mark'] == 'approved' or v['state'] == 'pending' and v['error']
+    pressed = v['mark'] == 'approved' or v['state'] in ('pending', 'failed') and v['error']
     final = went(r) if pressed else ''
     answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
     # ...one his own line set aside says no why: his line is told as its own, once (locked rule 4), never again inside the card's

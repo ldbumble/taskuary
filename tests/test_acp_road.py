@@ -772,6 +772,24 @@ def _kept() -> list: return [c.p.pid for c in clipool._SPARES.values() if c.aliv
 MINE = threading.current_thread().name
 
 
+def test_an_agent_s_turn_on_the_connector_the_warm_up_left_has_no_time_limit_as_on_one_it_starts_itself(tmp_path, monkeypatch):
+    """The first Claude task after a launch read "It stopped without saying why" two minutes into its reading (his app, 2026-12-17): it had
+    taken the connector the warm-up left, which kept the warm-up's 120 s for every answer, where an agent's start asks for no limit
+    (the owner, 2026-11-04: "we can't have timeout as it's an active agent")."""
+    launch, base, log, starts, open_for = _pooled(tmp_path, monkeypatch)
+    opened = lambda: agents._acp_open('claude', launch, str(tmp_path), {**base, 'TQ_TASK': '1'}, None, None, lambda *a: None, base=base)
+    own = opened()                                                     # ...none kept: its own process
+    try: assert own.timeout is None
+    finally: own.close()
+    for c in until(lambda: list(clipool._SPARES.values()), 10): c.close()     # ...the one it started behind itself is not this test's
+    clipool._SPARES.clear()
+    agents._acp_ready(launch['cmd'], base, 120)                        # ...as the launch does (prime_adapters)
+    first, = until(_kept, 10)
+    kept = opened()
+    try: assert kept.p.pid == first and kept.timeout is None
+    finally: kept.close()
+
+
 def test_a_task_s_start_takes_the_connector_kept_ready_and_starts_none_of_its_own_and_the_next_is_started_behind_it(tmp_path, monkeypatch):
     """Every start paid its adapter's whole start - a process as the agents' user, the wall looked at, the adapter's initialize - before its
     session began. One is kept started and initialised: a start takes it and only opens its session, and each task's own part rides with it."""

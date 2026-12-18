@@ -16,7 +16,7 @@ import json, logging, threading, time
 
 logger = logging.getLogger(__name__)
 
-KINDS = ('message', 'said', 'agent', 'card', 'press', 'note', 'stopped')
+KINDS = ('message', 'said', 'agent', 'rest', 'card', 'press', 'note', 'stopped')
 IN_BRIEF = ('message', 'said', 'agent')        # ...what a fresh conversation's brief already carries in full (general.prompt_parts)
 HEAD = 'NEW ON THIS TASK, OLDEST FIRST:'
 
@@ -218,6 +218,7 @@ def _one(e) -> str:
     if k == 'message': return _message(e)
     if k == 'said': return f"The owner wrote in this chat:\n{e.get('text') or ''}" + _files(e.get('files'))
     if k == 'agent': return f"{e.get('who')} wrote in this chat:\n{__import__('taskuary.terminal', fromlist=['fence']).fence(e.get('text') or '')}"
+    if k == 'rest': return f"{e.get('who')} recorded that it has nothing more for now."
     if k == 'card': return _card(e)
     if k == 'press': return f"The owner {e.get('what') or 'pressed a button'}."
     if k == 'stopped':
@@ -287,6 +288,14 @@ def said(store, tid: int, lines) -> None:
 def answered(store, tid: int, who: str, text: str) -> None:
     "An agent of a shared task answered in its chat (general._file): one event, the other agent's to hear - the one that said it has it."
     if text.strip() and (i := add(store, tid, 'agent', who=who, text=text.strip())): commit(store, tid, ids=[i])
+
+
+def rested(store, tid: int, who: str) -> None:
+    "An agent of a shared task recorded it has nothing more for the other (its nothing_more tool): the fact that ends their exchange."
+    if (i := add(store, tid, 'rest', who=who)): commit(store, tid, ids=[i])
+def resting(store, tid: int, since: int) -> bool:
+    "Did an agent record that (rested) after event `since` - in the turn that began there?"
+    return bool(store._one("SELECT 1 AS x FROM event WHERE TaskId=? AND Kind='rest' AND Id>?", (int(tid), int(since or 0))))
 
 
 @_safe

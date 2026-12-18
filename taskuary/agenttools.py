@@ -161,6 +161,9 @@ TOOLS = {
     'set_level': ('own', "Sets this task's level: the AI set for that level under AI routing runs this task from its next turn on. His own "
                          "setting of the level is kept.",
                   _S({'level': {'type': 'string', 'enum': ['quick', 'standard', 'hard']}}, ('level',)), ('GET', '/api/tasks/1')),
+    # ...and, where two agents share a task, the one fact that ends their exchange (the owner, 2026-12-17: "you stop when the job is done")
+    'nothing_more': ('own', "Records that you have nothing more for the other agent on this task for now: it is not woken by this turn's answer.",
+                     _S({}), ('GET', '/api/tasks/1')),
     # ...and the list itself (the owner, 2026-11-09: "no new table - triage's to-do list IS the issue list")
     'todos': ('own', "Change this task's to-do list: `add` to-dos (their words), `reword` {id: new words}, `merge` [{ids: [one"
                      " thing said twice], text?}] folds duplicates into the first. Returns the list with ids. Only its"
@@ -1931,6 +1934,12 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if (now := store.judge_task(int(tid), {'difficulty': want}, 'agent').get('Difficulty')) != want:
             return answer(not_done=f'the level stays {now} - the owner set it himself', next='go on at this level')
         return answer(done=f'This task is {want} work from its next turn on.')
+    if name == 'nothing_more':
+        from . import events, general
+        if not (store.get_task(int(tid)) or {}).get('AgentPair'): return answer(not_done='this task has one agent, so there is nobody to wake', next='go on')
+        s = general.session_for(int(tid))
+        events.rested(store, int(tid), f'{s.provider} / {s.model}' if s else 'The other agent')
+        return answer(done='Recorded: the other agent is not woken by this turn\'s answer.', next='end your turn; a new input on the task wakes you both again')
     if name == 'check_back':
         r = doors['check_back'](tid, str(a.get('when') or ''), str(a.get('what') or ''))
         return answer(done=f"{'This check-back was already set' if r.get('already') else 'The check-back is set'} for {r.get('when') or r.get('at')} ({r.get('at')}): {r.get('what')}",

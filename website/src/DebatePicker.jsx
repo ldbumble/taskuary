@@ -29,7 +29,7 @@ export default function DebatePicker({ choices, pair, change, busy, primary }) {
         </label>)}
       </Box>
       {debateBody(choices, pair)
-        ? "Both agents share this task, its chat, files and tools. They answer each other until every to-do is ticked. Approvals and questions pause the conversation."
+        ? "Both agents share this task, its chat, files and tools. They answer each other until the last to-do is ticked or one of them has nothing more. Approvals and questions pause the conversation."
         : <span role="alert">Choose two different available models.</span>}
     </Box>}
   </Box>;

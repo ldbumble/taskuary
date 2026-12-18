@@ -22,6 +22,8 @@ import { ACCENT, ACCENT2, BORDER, DIM, FAINT, INK, PANEL, ROLES, mono } from "./
 import { ChannelIcon, MicButton, useAgents, usePeopleSearch } from "./ui.jsx";
 import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
+import DebatePicker from "./DebatePicker.jsx";
+import { debateChoices, debateBody } from "./debate.js";
 import { NO_REPO, REPEATS, hasWords, planTask, withDesktop } from "./newTask.js";
 import { AttachImage, ImageTray, usePromptImages } from "./promptImages.jsx";
 import { emailRecipientOptions, normalizeEmails, recipientId, recipientLabel, recipientOptions, sendPrefill, validEmail } from "./recipientOptions.js";
@@ -227,7 +229,12 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   // picks another, and its agent starts on exactly that AI and model. A list not read yet never holds the Send: Auto is always a start
   const { agentsRead, codingReady, devMode, generalBrains, generalRuns } = useAgents();
   const [ai, setAi] = useState({ pick: "", model: "" }), aiRef = useRef(ai);
-  aiRef.current = ai;
+  const [pair, setPair] = useState(null);
+  const choices = debateChoices(generalBrains);
+  const debating = kind === "chat" && !!pair;
+  const selectedPair = debating && debateBody(choices, pair);
+  aiRef.current = debating ? selectedPair : ai;
+  useEffect(() => { if (!open || kind !== "chat") setPair(null); }, [open, kind]);
   const aiAsk = { generalBrains, current: ai.pick, model: ai.model, auto: generalRuns || {} };
   // "terminal" = a CLI on a keyboard, "general" = a general agent with no repository. Held here rather
   // than inferred from the words: a question landing in a terminal by ACCIDENT is exactly what
@@ -349,11 +356,12 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
         // concierge.handoff_task), its task opens with its agent at work. They went through the Assistant's model, which picked a form - "send
         // me this every Monday" with a CSV landed on an empty SQL report, his words and file gone. What the work is is the agent's to do
         // ...and the things he picked in the box, for its agent to hear what each one is (suggest.facts) - read at the press, before the box empties
+        if (!aiRef.current) { setErr("Choose two different available models."); setBusy(false); return; }
         const things = boxPicks.list;
         setSentLine(about); setText("");          // ...his words move from the box to his line; a start that fails puts them back
         const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(things.length ? { picked: things } : {}) })
           .catch((e) => { setText(about); throw e; }).finally(() => setSentLine(""));
-        setText(""); pics.clear(); setOk(`${data.ref} — ${data.joined ? "already that work: its agent was told." : "an agent is on it."}`);
+        setPair(null); setText(""); pics.clear(); setOk(`${data.ref} — ${data.joined ? "already that work: its agent was told." : "an agent is on it."}`);
         onDone?.(); openIt(data.taskId);
       } else if (kind === "skill") {
         // the one road to a skill is the shelf's New skill: this press is its Set up with AI, made there once with these words
@@ -483,8 +491,9 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
               its chat. With no AI connected it says so, with the way to connect one */}
           <PromptBox words={words} pics={pics} busy={busy} onSend={submit} label={aboutLabel} title={verb} autoFocus where="new" picks={kind === "chat" ? boxPicks : null}
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
-            sendOff={noAi} extra={!noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
+            sendOff={noAi || (debating && !selectedPair)} extra={!debating && !noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
+          {kind === "chat" && !noAi && <DebatePicker choices={choices} pair={pair} change={setPair} busy={busy} primary={ai} />}
           {!!sentLine && <SentLine text={sentLine} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}

@@ -64,6 +64,182 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
         with mock.patch('taskuary.capabilities.has_ai', return_value=ai):
             return self.c.post('/api/start', json={'text': text, **kw})
 
+    def test_two_agents_receive_each_others_work_on_one_task(self):
+        self.run_debate()
+
+    def test_partner_sign_in_failure_does_not_disable_first_agent(self):
+        self.run_debate(RuntimeError('not logged in, run codex login'))
+
+    def test_interrupted_partner_session_belongs_to_partner(self):
+        from taskuary import clipool
+        self.run_debate(clipool.PartWay('interrupted', session_id='review-only-id'))
+
+    def test_both_sessions_resume_only_their_own_conversation(self):
+        self.run_debate(native=True)
+
+    def test_debate_stops_for_a_card(self):
+        with mock.patch('taskuary.debate.card.front', return_value={'state': 'pending'}):
+            self.run_debate(count=1)
+
+    def test_completed_checklist_gets_one_final_response(self):
+        self.run_debate(complete=True, count=2)
+
+    def test_stop_between_replies_does_not_start_another_agent(self):
+        self.run_debate(stop=True, count=1)
+
+    def run_debate(self, failure=None, native=False, complete=False, count=6, stop=False):
+        from taskuary import agents, browserview, llm, brainroute, continuity, server
+        sessions = []
+        options = [{'pick': 'cli:claude', 'type': 'cli', 'model': 'left', 'models': ['left', 'right'], 'label': 'Claude Code'}]
+        if failure:
+            options.append({'pick': 'cli:codex', 'type': 'cli', 'model': 'right', 'models': ['right'], 'label': 'Codex'})
+        def opened(store, tid, connector_id=None, model=None, actor='owner', pick=None):
+            session = general.GeneralSession(store, tid)
+            session.pick, session.provider, session.model = pick, 'Claude Code', model
+            sessions.append(session)
+            return session
+        general.start_session.side_effect = opened
+        calls, resumes = [], []
+        answers = iter(['Plan', 'Check', 'Implementation', 'Defect', 'Correction', 'Verified'])
+        def model(store, pick, chosen, *args, **kwargs):
+            resumes.append(args[2] if len(args) > 2 else kwargs.get('resume'))
+            def answer(system, user, **kw):
+                if complete and not calls:
+                    tid = sessions[0].task_id
+                    store.tick_checklist_item(tid, store.task_checklist(tid)[0]['id'], True, 'assistant')
+                calls.append((chosen, str(user)))
+                if failure and len(calls) == 2: raise failure
+                if failure and len(calls) == 1: return 'First plan'
+                return next(answers)
+            if native: answer.session_id = chosen + '-session'
+            return answer
+        def route(store, job, task=None, want_pick='cli:claude', want_model='left', gear='main', **kw):
+            return brainroute.Route(job, 'standard', want_pick, want_model, gear, [], 'fixed', '')
+        class Now:
+            def __init__(self, target, **kw): self.target = target
+            def start(self): self.target()
+        for patcher in (mock.patch.object(agents, 'heal_brains'), mock.patch.object(continuity, 'can_resume', return_value=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        recorder = mock.patch.object(agents, 'record_cli_test')
+        if stop:
+            def pause(*args):
+                self.assertTrue(sessions[0].stop())
+                return None
+            front = mock.patch('taskuary.debate.card.front', side_effect=pause)
+            front.start()
+            self.addCleanup(front.stop)
+        record = recorder.start()
+        self.addCleanup(recorder.stop)
+        with mock.patch.object(general, 'provider_options', return_value=options), \
+             mock.patch.object(general, 'brain_options', return_value=options), \
+             mock.patch.object(browserview, 'installed', return_value=False), \
+             mock.patch.object(browserview, 'can_set_up', return_value=False), \
+             mock.patch.object(llm, '_build_llm', side_effect=model), \
+             mock.patch.object(brainroute, 'choose', side_effect=route), \
+             mock.patch.object(brainroute, 'off', return_value=''), \
+             mock.patch('taskuary.concierge.threading', mock.Mock(Thread=Now)):
+            args = dict(pick='cli:claude', model='left')
+            invalid = self.start('Build a timer', **args, partner=args)
+            self.assertEqual(invalid.status_code, 422)
+            general.start_session.assert_not_called()
+            result = self.start('Build a timer', **args, partner=dict(pick='cli:codex' if failure else 'cli:claude', model='right'))
+            self.assertEqual(result.status_code, 200, result.text)
+            tid = result.json()['taskId']
+            self.assertTrue(self.s.get_task(tid)['AgentPair'])
+            if failure:
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(sessions[0].pick, 'cli:codex')
+                if sessions[0].cli_sid:
+                    self.assertEqual(self.s.saved_session(tid)['Pick'], 'cli:codex')
+                if 'login' in str(failure):
+                    self.assertEqual(record.call_args.args[1], 'codex')
+                return
+            self.assertEqual([m for m, _ in calls], (['left', 'right'] * 3)[:count])
+            if native:
+                self.assertEqual(resumes, [None, None, 'left-session', 'right-session', 'left-session', 'right-session'])
+            for (_, prompt), message in zip(calls[1:], ['Plan', 'Check', 'Implementation', 'Defect', 'Correction']):
+                self.assertIn(message, prompt)
+                if not native: self.assertIn('Build a timer', prompt)
+            import json
+            rows = self.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
+            turns = [json.loads(r['Body']) for r in rows]
+            turns = [r for r in turns if r.get('answer')]
+            self.assertEqual([r.get('speaker') for r in turns], (['Claude Code / left', 'Claude Code / right'] * 3)[:count])
+            self.assertEqual(bool(turns[-1].get('debatePaused')), count == 6)
+
+    @contextlib.contextmanager
+    def shared(self, native=True, hook=None):
+        """Two agents on one task, each brain a stand-in that answers 'reply N': `calls` (model, what it was told), `resumes` (model, the id
+        it resumed). `hook`: called with the world inside each answer, before it is given."""
+        from types import SimpleNamespace
+        from taskuary import agents, browserview, llm, brainroute, continuity
+        w = SimpleNamespace(calls=[], resumes=[], off={}, options=[
+            {'pick': 'cli:claude', 'type': 'cli', 'model': 'left', 'models': ['left'], 'label': 'Claude Code'},
+            {'pick': 'cli:codex', 'type': 'cli', 'model': 'right', 'models': ['right'], 'label': 'Codex'}])
+        def opened(store, tid, connector_id=None, model=None, actor='owner', pick=None):
+            w.session = general.GeneralSession(store, tid, connector_id, model, pick)
+            return w.session
+        general.start_session.side_effect = opened
+        def model(store, pick, chosen, *args, **kwargs):
+            w.resumes.append((chosen, args[2] if len(args) > 2 else kwargs.get('resume')))
+            def answer(system, user, **kw):
+                w.calls.append((chosen, str(user)))
+                if hook: hook(w)
+                return f'reply {len(w.calls)}'
+            if native: answer.session_id = chosen + '-session'
+            return answer
+        def route(store, job, task=None, want_pick='cli:claude', want_model='left', gear='main', **kw):
+            return brainroute.Route(job, 'standard', want_pick, want_model, gear, [], 'fixed', '')
+        class Now:
+            def __init__(self, target, **kw): self.target = target
+            def start(self): self.target()
+        with mock.patch.object(agents, 'heal_brains'), mock.patch.object(agents, 'record_cli_test'), \
+             mock.patch.object(continuity, 'can_resume', return_value=True), \
+             mock.patch.object(general, 'provider_options', side_effect=lambda *a, **k: w.options), \
+             mock.patch.object(general, 'brain_options', side_effect=lambda *a, **k: w.options), \
+             mock.patch.object(browserview, 'installed', return_value=False), mock.patch.object(browserview, 'can_set_up', return_value=False), \
+             mock.patch.object(llm, '_build_llm', side_effect=model), mock.patch.object(brainroute, 'choose', side_effect=route), \
+             mock.patch.object(brainroute, 'off', side_effect=lambda store, pick, *a, **k: w.off.get(pick, '')), \
+             mock.patch('taskuary.concierge.threading', mock.Mock(Thread=Now)):
+            r = self.start('Build a timer', pick='cli:claude', model='left', partner=dict(pick='cli:codex', model='right'))
+            self.assertEqual(r.status_code, 200, r.text)
+            w.tid = r.json()['taskId']
+            yield w
+
+    def test_an_agent_that_cannot_run_keeps_his_line_from_nobody(self):
+        "One agent signed out mid-exchange: its failure is said under its name, and his next line is the other agent's to answer."
+        import time
+        def signed_out(w):
+            if w.calls[-1][0] == 'right': w.off['cli:codex'] = 'failed its last test'; raise RuntimeError('not logged in, run codex login')
+        with self.shared(hook=signed_out) as w:
+            self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
+            time.sleep(0.3)                             # ...the failed turn's session ends a tenth of a second on (_end_soon)
+            general.start_session(self.s, w.tid).send_prompt('Carry on without it')
+            self.assertEqual([m for m, _ in w.calls[2:]], ['left'])          # ...and no turn is started on the one signed out, only to fail again
+            self.assertIn('Carry on without it', w.calls[2][1])
+            self.assertFalse([c['Body'] for c in self.s.list_comments(w.tid) if 'Choose two' in str(c.get('Body'))])
+
+
+    def test_each_agents_turn_reads_whose_task_it_is_afresh(self):
+        "A stranger's line that joins while the first agent works: the second agent's turn reads the task as it is now, not as the exchange began."
+        from taskuary import origin
+        whose = ['owner']
+        def joins(w): whose[0] = 'stranger'
+        with mock.patch.object(origin, '_of_task', side_effect=lambda *a, **k: (whose[0], '')), \
+             mock.patch.object(origin, 'teammate_bound', return_value='a teammate chat is bound to it'), self.shared(hook=joins) as w:
+            self.assertEqual([m for m, _ in w.calls], ['left'])
+
+
+    def test_a_conversation_said_afresh_names_who_said_what(self):
+        "An agent whose conversation is said afresh reads each answer under the name the chat draws it under, never the other's words as its own."
+        with self.shared(native=False) as w:
+            told = w.calls[2][1]
+            self.assertIn('Claude Code / left: reply 1', told)
+            self.assertIn('Codex / right: reply 2', told)
+            self.assertNotIn('ASSISTANT: reply', told)
+
+
     def test_a_weekly_summary_with_a_csv_is_a_task_with_his_words_and_his_file_its_agent_at_work(self):
         ask = 'Send me the vendor spend summary from this every Monday morning'
         r = self.start(ask, images=[str(self.up)])

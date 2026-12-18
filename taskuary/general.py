@@ -2126,9 +2126,14 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     turns, said = [], [{**c, 'Body': brief_now(store, tid, c.get('Body'))} if is_brief(c) else c for c in chat_rows(store, tid, run=True)]
     from . import continuity       # ...a brief's news of mail SOURCE MATERIAL holds says it there once (continuity.unquoted)
     line = lambda c: continuity.unquoted(prompt_line(c)) if sources and is_brief(c) else prompt_line(c)
+    # ...each agent of a shared task under the name the chat draws it under: said afresh, neither reads the other's words as its own
+    who = {}
+    if task.get('AgentPair'):
+        from .debate import speakers
+        who = speakers(store, tid)
     for c in said[-TURNS:]:
-        role = 'ASSISTANT' if c.get('ActorType') == ASSISTANT_TYPE else 'USER'
-        turns.append(f"{role}: {_cut(c.get('Body') if role == 'ASSISTANT' else line(c), TURN_CHARS)}")
+        role = who.get(c.get('CommentId'), 'ASSISTANT') if c.get('ActorType') == ASSISTANT_TYPE else 'USER'
+        turns.append(f"{role}: {_cut(line(c) if role == 'USER' else c.get('Body'), TURN_CHARS)}")
     # ...a SECOND agent (new_run) has a conversation of its own, and is told where the earlier one got to: its last answer, not its chat
     # ...and a routine's run of its own (anew) is told nothing of the runs before it: its brief and this run's material are the job
     before = None if fresh_run else next((c for c in reversed(_split(store, tid)[0]) if c.get('ActorType') == ASSISTANT_TYPE), None)
@@ -2448,6 +2453,7 @@ class GeneralSession(Session):
     def __init__(self, store, task_id: int, connector_id=None, model=None, pick=None, sid=None):
         self.sid = sid or uuid.uuid4().hex[:12]         # `sid`: an idled-out session's own, brought back as the same run (idle_out)
         self.store, self.task_id = store, task_id
+        self.pair = json.loads((store.get_task(task_id) or {}).get('AgentPair') or '[]')
         saved, model, why = store.saved_session(task_id) or {}, his_model(store, task_id, model), ''
         # nobody steered it: the one answer the task's header shows too (opening) - its saved conversation's AI, a browser's hands, the
         # level's AI in AI routing, else the General agent card. The task's ROLE is not a candidate - it names the instructions, never the brain
@@ -2536,7 +2542,7 @@ class GeneralSession(Session):
         try:
             hub_agents.record_cli_test(self.store, self.pick[4:], False)
             hub_agents.heal_brains(self.store, probe=False)
-            if hub_agents.owners_pick(self.store, self.pick): return
+            if getattr(self, 'pair', None) or hub_agents.owners_pick(self.store, self.pick): return
             chosen = _selected(self.store)
             if chosen[0] and chosen[0] != self.pick:
                 self.pick, self.provider, self.model = chosen
@@ -2784,10 +2790,21 @@ class GeneralSession(Session):
                 self._input += ch; self._out(ch)
 
     @_one_reading
-    def send_prompt(self, text: str, attachments=None, connector_id=None, model=None, echo=True,
+    def send_prompt(self, text, *args, **kw):
+        if not getattr(self, 'pair', None):
+            return self._send_prompt(text, *args, **kw)
+        from . import debate
+        exchange = {'number': 1, 'sessions': {}}
+        try:
+            return debate.exchange(self, exchange, text, *args, **kw)
+        finally:
+            if getattr(self, '_debate_cancel', None) is exchange.get('cancel'):
+                self._debate_cancel = None
+
+    def _send_prompt(self, text: str, attachments=None, connector_id=None, model=None, echo=True,
                     pick=None, trace=None, cancel=None, as_owner=True,
                     delivery_instructions: str = None, kept: bool = False, brief: bool = False, waiting: int = None, line_id: str = None, mails=(),
-                    since: float = None) -> str:
+                    since: float = None, exchange=None) -> str:
         """`as_owner=False` is an instruction to the assistant that the OWNER did not say - used to
         make it open a conversation (the walk, a setup). It is not written to the history and
         not echoed, because putting words in the owner's mouth in their own transcript is a lie the
@@ -2873,11 +2890,16 @@ class GeneralSession(Session):
         t0 = self.last                       # the turn's own time, kept with its record (sessionrecord.record sums them)
         self._cancel = cancel if cancel is not None else threading.Event()
         cancel = self._cancel
+        if exchange:
+            self._debate_cancel = exchange['cancel'] = cancel
         if turnend.stopped_start(self.store, self.task_id): cancel.set()      # ...his Stop, pressed while it was starting (turnend.stop)
         try:
-            if connector_id is not None or model or pick:
+            if exchange:
+                from . import debate
+                debate.select(self, exchange, pick, model)
+            elif connector_id is not None or model or pick:
                 self.select_provider(connector_id, model, pick)
-            elif self.cli_sid:
+            if self.cli_sid:
                 from . import continuity
                 saved = self.store.saved_session(self.task_id) or {}
                 if saved.get('ContextKey') != continuity.context_key(self.store, self.pick, self.model):
@@ -2898,7 +2920,7 @@ class GeneralSession(Session):
             # lost under "Started the selected agent" and a `working` record for an agent that never could start (2026-10-22 walk)
             if as_owner and not kept:
                 for w in lines: self.store.add_comment(self.task_id, BRIEF_ACTOR if brief else "owner", USER_TYPE, w)   # `kept`: the door, or the take, wrote them
-            self._steer()
+            if not exchange: self._steer()
             if not self.pick:
                 self.trace = []; self.trace_revision += 1
                 # ...in plain words: the AI CLI agents page's own name read "CLI agent" on the failed card (the 2026-10-21 audit, R2)
@@ -2912,6 +2934,8 @@ class GeneralSession(Session):
             # ...and a run under way is not a session saved: a mark left on the task spoke over this run's own ending (2026-11-04)
             from . import terminal
             self.store.tag_task(self.task_id, terminal.SAVED, False, 'assistant')
+            if exchange:
+                debate.stamp(self, exchange)
             self._turn_trace(t0)                 # ...again, now its provider is picked: the start names it
             # ...ON DISK FROM ITS START: kept only from its first step, a turn the restart cut while its CLI was still coming up left his line
             # heard with nothing under it and nothing running (the recorded restart, 2026-11-11) - a turn cut at any point says it was cut.
@@ -2926,6 +2950,8 @@ class GeneralSession(Session):
             # already holds, never its system prompt (rule 10, the recorded flood 2026-11-11): changed there, everything after it - the whole
             # conversation - was read again at full price. A conversation said afresh has nothing kept: there it is among the late lines
             turn_said = str(delivery_instructions or '').strip()
+            if exchange:
+                turn_said = '\n'.join(filter(None, [turn_said, f"Shared task chat. This turn: {exchange['speaker']}. Other agent: {exchange['next'][1]}."]))
             if not as_owner and text: user = f'{user}\n\n{text}'      # the instruction, carried but not attributed
             browser_tools, browser_env, browser_offer = False, None, False
             run = self.road()           # ...an AI card's agent runs on its harness CLI, as that CLI does (harness.py)
@@ -3089,6 +3115,8 @@ class GeneralSession(Session):
             # gear it shares with triage (aidefaults). See the 2026-09-16 spec.
             build_args['gear'] = 'light' if is_dock(self.store.get_task(self.task_id)) else 'main'
             # ...ONE AGENT, its gear the router's (brainroute): the task's level - his correction, else triage's - picks his AI for it
+            if exchange:
+                build_args.update(model=self.model, pinned=True)
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
             kept_conv = bool(self.cli_sid)
@@ -3172,7 +3200,7 @@ class GeneralSession(Session):
             # ...A TURN STOPPED WHILE ITS BRAIN WAS ANSWERING IS STOPPED: a CLI is killed under it, an AI card's one call cannot be - its answer
             # came back after the x or Remind me and was filed as the turn (the audit, 2026-11-10). Stopped, as the CLI's is
             if cancel.is_set(): raise Stopped('stopped')
-            return self._file(reply, paths, t0, browser_tools, browser_offer)
+            return self._file(reply, paths, t0, browser_tools, browser_offer, **({'exchange': exchange} if exchange else {}))
         except Exception as e:
             stopped = cancel.is_set() or getattr(self, 'closing', False)
             from .clipool import PartWay, TimedOut
@@ -3260,6 +3288,7 @@ class GeneralSession(Session):
             raise
         finally:
             self.busy, self.last, self.spoke = False, time.time(), True
+            if exchange: exchange['at'] = self.last
             self._cancel = None
             from . import clipool, terminal
             self.cli_up = clipool.is_live(f'general:{self.task_id}')       # watched while it sits idle (cli_gone)
@@ -3287,7 +3316,7 @@ class GeneralSession(Session):
         self.ending = True
         threading.Timer(0.1, self.close, kwargs=kw).start()
 
-    def _file(self, reply: str, paths: list, t0: float, browser_tools: bool = False, browser_offer: bool = False) -> str:
+    def _file(self, reply: str, paths: list, t0: float, browser_tools: bool = False, browser_offer: bool = False, exchange=None) -> str:
         """File one turn's answer - its words, as it said them - and its end as every road's (turnend.file)."""
         let_go_retry(self.store, self.task_id)     # ...the AI answered: the start that waited on his setup is no longer owed (queue_retry)
         # ...AND THE ANSWER IS FILED WHATEVER ONE OF ITS ACTS DOES (the agent audit, 2026-11-22): each act runs under `act`, and one that fails is
@@ -3320,6 +3349,8 @@ class GeneralSession(Session):
                     self.store.tag_task(self.task_id, browserview.WANTS, actor='assistant'); self.browser_wanted = True
             except Exception as e: logger.debug(f'could not keep the page of task {self.task_id}: {e}')
         got = turnend.file(self.store, self.task_id, self.sid, 'api', reply, self.trace, none_said=none_said, answer=True, t0=t0, wire=self.wire())
+        if exchange and got['end'] == 'done' and got['filed']:
+            exchange['reply'] = reply.strip()
         reply = got['reply']
         self.store.audit('task', self.task_id, 'assistant_reply', 'assistant', 'agent',
                          {'provider': self.provider, 'model': self.ran(), 'chars': len(reply), 'took': round(time.time() - t0), 'warm': bool(getattr(self, 'warm_', False))})
@@ -3381,7 +3412,7 @@ class GeneralSession(Session):
         was never written, so it looked as though the assistant had ignored the question (the
         owner, 2026-08-31). Walking away is not stopping: the run finishes on its own thread and
         the reply is filed on the task, where the chat picks it up when you come back."""
-        c = self._cancel
+        c = self._cancel or getattr(self, '_debate_cancel', None)
         if c is None: return False
         c.set()
         return True

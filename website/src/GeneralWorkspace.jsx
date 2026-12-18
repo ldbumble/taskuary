@@ -502,7 +502,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, ask = 
   if (dots && unborn({ drawn, marks, ask, asked, t })) return <Unborn data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>{dots}</Unborn>;
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
-    {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
+    {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}{t.debatePaused && " · Debate paused after six replies"}</div>}
     <div className="tq-aui-agent-body">
       <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
@@ -639,7 +639,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
       data-tq-row-cards={x.kind === "card" ? "" : undefined} />;
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
-    if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
+    if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={x.speaker || name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
       onAnswer={asked?.[x.id] ? onAnswer : null} skip={owned} later={first < i} newest={last <= i} />;
     const ran = commands.after.get(x.id), before = x.kind === "line" && items[i + 1]?.kind === "line" && i + 1 !== runs?.at;
     if (x.kind === "line") return <React.Fragment key={x.id}><ConvLine x={x} more={prev?.kind === "line"} before={before && !ran?.length} />

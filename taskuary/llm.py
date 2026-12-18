@@ -762,7 +762,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
 
 def build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=None,
               cli_tools: bool = False, extra_env: dict = None, research: bool = False, fallback_user=None,
-              gear: str = 'light', keep: str = None, task_id=None, job: str = None, hold_sid: str = None):
+              gear: str = 'light', keep: str = None, task_id=None, job: str = None, hold_sid: str = None, pinned=False):
     """The brain, or the demo's script. Everything in the app asks for its brain here, which is
     the one place a demo can be told to answer without a key, a CLI, or a request that leaves
     the machine (demo.py).
@@ -771,6 +771,10 @@ def build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=None
     site in taskuary/ names one (tests/test_brainroute.py); a caller that does not is triage, as it always was."""
     from . import demo, brainroute, origin, aiusage
     r = brainroute.choose(store, job or 'triage', task=task_id, want_pick=pick, want_model=model, gear=gear)
+    if pinned:
+        if not pick or not model or r.pick != pick or r.tier == 'held' or r.off:
+            raise ValueError('The selected agent is unavailable or restricted for this task.')
+        r = r._replace(model=model, chain=[], escalate='')
     # the demo answers from a script: no key, no CLI, no request leaving the machine - and its route is logged, so its reason shows
     if demo.enabled(): return aiusage.metered(store, brainroute.Lazy(store, r, task_id, pick='demo'), demo.brain())
     rid = brainroute.Lazy(store, r, task_id)          # written on the brain's first call, or by a build that ends here refused (outcome)

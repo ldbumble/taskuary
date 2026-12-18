@@ -77,8 +77,9 @@ OWNER_REFS = ('assistant:setup', 'assistant:handoff', 'assistant:agent')
 _READING: contextvars.ContextVar = contextvars.ContextVar('origin_reading', default=None)
 
 @contextlib.contextmanager
-def one_reading():
-    tok = _READING.set({}) if _READING.get() is None else None
+def one_reading(anew: bool = False):
+    "`anew`: a reading of its own inside another - the next agent's turn of a shared task (debate.exchange)."
+    tok = _READING.set({}) if anew or _READING.get() is None else None
     try: yield
     finally:
         if tok is not None: _READING.reset(tok)

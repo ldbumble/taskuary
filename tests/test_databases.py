@@ -126,3 +126,57 @@ class TheThreeAddedOn2026_11_08(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+def test_probe_and_duplicate_column_evidence():
+    from taskuary import db
+    assert db.column_names(['a', 'a', 'a_2']) == ['a', 'a_3', 'a_2']
+    class Cursor:
+        description = [('a',), ('a',), ('a_2',)]
+        def fetchmany(self, n):
+            return [(1, 2, 3)] if len(self.description) == 3 else [('original',)]
+        def nextset(self):
+            if len(self.description) == 1: return False
+            self.description = [('result',)]
+            return True
+    rows = db.odbc_rows(Cursor(), 3)
+    assert rows == [{'result_2': 1, 'a': 1, 'a_3': 2, 'a_2': 3}, {'result_2': 2, 'result': 'original'}]
+    assert db.read_report(rows, 2, True).metadata == {'result_index': 'result_2', 'delivered': 2, 'completeness': 'complete'}
+    assert db.read_report(rows, 1, True).metadata['completeness'] == 'truncated'
+    assert db.read_report([], 2, True).metadata['delivered'] == 0
+
+
+def test_final_answer_cuts_whole_rows(monkeypatch):
+    from taskuary import agenttools
+    monkeypatch.setattr(agenttools, 'CAP', 380)
+    out = agenttools._database_answer({'query_result': {'elapsed_ms': 1, 'completeness': 'complete'},
+        'rows': [{'a': 'x' * 100}, {'a': 'y' * 1000}]}, True)
+    assert '"delivered": 1' in out and 'truncated' in out and 'yyyy' not in out
+
+def test_connected_read_receipts_without_a_press():
+    import json
+    from unittest.mock import patch
+    from taskuary import db, reports, server
+    from test_systemtools import _connected, _mcp
+    from test_bulk_card import world
+    s, tid = world()
+    with patch.object(server, 'store', s), patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg)):
+        for name in ['mssql', 'database']:
+            cid = _connected(s, name)
+            for records, completeness in [([], 'complete'), ([{'v': 1}], 'complete'), ([{'v': 1}, {'v': 2}], 'truncated'),
+                                          ([{'v': 'x' * 30000}], 'truncated'), (None, 'unknown')]:
+                result = db.read_report(records, 1, True) if records is not None else ('No proof', '')
+                with patch.dict(reports.REGISTRY, {name: lambda _: result}):
+                    said, err = _mcp(tid, name, {'connector_id': cid, 'query': 'SELECT 1'})
+                assert not err, said
+                body = json.loads(said[said.index('{'):said.rindex('}')+1])
+                meta = body['query_result']
+                assert meta['elapsed_ms'] >= 0 and meta['completeness'] == completeness
+                assert meta['delivered'] == len(body['rows'])
+                assert not s._one("SELECT 1 FROM review WHERE TaskId=?", (tid,))
+
+def test_sqlalchemy_duplicate_columns_by_ordinal():
+    import pytest
+    pytest.importorskip('sqlalchemy')
+    from taskuary import db
+    rows = db._rows_sqlalchemy('sqlite:///:memory:', 'SELECT 1 AS a, 2 AS a, 3 AS a_2', 3)
+    assert rows == [{'a': 1, 'a_3': 2, 'a_2': 3}]

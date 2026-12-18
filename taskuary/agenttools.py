@@ -1664,6 +1664,34 @@ def _searched(one, q: str) -> tuple:
     except Exception as e: return '', one_line(getattr(e, 'detail', None) or e)
 
 
+def _database_answer(r, typed):
+    # Fit whole rows to the actual tool budget, including JSON formatting.
+    from .redact import scrub
+    meta = dict(r['query_result'])
+    rows = r.get('rows', [])
+    if 'rows' not in r and r.get('output') and meta.get('delivered') is not None:
+        # SQL JSON lines may also contain nested JSON columns.
+        rows = [json.loads(line) for line in r['output'].splitlines()]
+        r = {**r, 'rows': rows}
+    def encode(n):
+        if n < len(rows): meta['completeness'] = 'truncated'
+        meta['delivered'] = n
+        data = {'query_result': meta, 'count': n, 'rows': rows[:n]}
+        if typed: data["answered"] = came_back(r) if n == len(rows) else f"{n} rows delivered (truncated)"
+        else: data.update(ok=True, headline=r['headline'])
+        if 'rows' not in r and r.get('output'): data['output'] = r['output']
+        return scrub(_j(data))
+    lo, hi = 0, len(rows)
+    if len(encode(hi)) <= CAP: lo = hi
+    else:
+        meta['completeness'] = 'truncated'
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if len(encode(mid)) <= CAP: lo = mid
+            else: hi = mid - 1
+    return _out(encode(lo), fence_it=True)
+
+
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
     # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
@@ -1691,6 +1719,7 @@ def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     if not (isinstance(r, dict) and 'headline' in r): return _out(_j(r), fence_it=True)
     # ...AND A SYSTEM'S OWN TOOL ANSWERS ITS DATA, ONE SHAPE (the owner, 2026-12-09): what came back in a line, then the rows, or what it
     # holds read as the JSON it is - never prose round it
+    if r.get('query_result'): return _database_answer(r, typed)
     if typed:
         try: data = {'data': json.loads(r['output'])} if 'rows' not in r and str(r.get('output') or '').strip()[:1] in ('{', '[') else {}
         except ValueError: data = {}

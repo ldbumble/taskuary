@@ -10120,7 +10120,15 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # The token decides who spoke. A tool payload cannot claim to be the owner or
         # another agent, even though the executor accepts an author for internal calls.
         if author: tool_cfg['author'] = actor
-        head, out = pair(system_ran(t, resolve_cfg(store, tool_cfg)))
+        from . import databases
+        import time as clock
+        started = clock.monotonic()
+        report = system_ran(t, resolve_cfg(store, tool_cfg))
+        head, out = pair(report)
+        meta = {}
+        if t in ('database', 'mssql', *databases.ENGINES) and not tool_cfg['_write']:
+            meta = {'completeness': 'unknown', 'delivered': None, **getattr(report, 'metadata', {}),
+                    'elapsed_ms': round(1000 * (clock.monotonic() - started), 2)}
     except Exception as e:
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"
         from .agenttools import failed
@@ -10131,7 +10139,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
     # ...whole: cut here at 20,000 with nothing said, the agent's own cap (agenttools._out) then said "of 20,000" for an answer of 50,000
-    return {'ok': True, 'headline': head, 'output': out or ''}
+    return {'ok': True, 'headline': head, 'output': out or '', **({'query_result': meta} if meta else {})}
 
 def proposals_words(t: str, conn: dict, body: dict) -> str:
     "An agent's connector call in the words its card would say it (proposals.tool_words) - the `then` of the card that stands in its way."

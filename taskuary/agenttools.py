@@ -1939,8 +1939,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'agree':
         from . import events, general
         if not (store.get_task(int(tid)) or {}).get('AgentPair'): return answer(not_done='this task has one agent, so there is nobody to wake', next='go on')
-        s = general.session_for(int(tid))
-        events.rested(store, int(tid), f'{s.provider} / {s.model}' if s else 'The other agent')
+        # ...under the name its turn's rows record (turnend.who_), and said in the chat once, where he reads it: who agreed
+        from . import sessionrecord, turnend
+        who = turnend.who_(store, int(tid)).get('speaker') or 'The other agent'
+        events.rested(store, int(tid), who)
+        store.add_comment(int(tid), sessionrecord.NOTE_ACTOR, general.ASSISTANT_TYPE, who.replace(' / ', ' \u00b7 ') + ' agrees.')
         return answer(done='Recorded: the other agent is not woken by this turn\'s answer.', next='end your turn; a new input on the task wakes you both again')
     if name == 'check_back':
         r = doors['check_back'](tid, str(a.get('when') or ''), str(a.get('what') or ''))

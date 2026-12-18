@@ -110,6 +110,27 @@ LIVE_SQL = "State IN ('starting','working')"
 ROADS = ('api', 'acp', 'live', 'cli', 'hook', 'run')       # the wire a turn ran on: an API loop, ACP, a kept CLI process, a one-shot CLI, a pane, a routine
 
 
+# WHO RAN IT, ONE FACT (the owner, 2026-12-18: "i can't see easily that a new agent joined the chat"): the agent that has a task's turn is
+# said once, by its road, as it takes the turn and again once its AI is picked (floor) - and every turn row records it as the row is written
+# (who_: a row begun, one a turn goes on in, one whose agent now has the prompt). Nothing names a turn's agent afterwards, and no reader
+# works it out from the turn before
+_FLOOR = weakref.WeakKeyDictionary()       # store -> {task id: {speaker, seat on a shared task}}
+def floor(store, tid: int, who: dict = None) -> None:
+    "The agent that has task `tid`'s turn from here: `who` {speaker: its AI's label and model, seat: which of a shared task's two} - none: its turn is over."
+    d = _FLOOR.setdefault(store, {})
+    if who: d[int(tid)] = dict(who)
+    else: d.pop(int(tid), None)
+def who_(store, tid: int, live: bool = True) -> dict:
+    """The agent that runs task `tid`'s turn now, as a turn row written now records it: the floor its road said, else its live session's own
+    word - and for a row of a turn on its way (`live`) on a task two agents share, with no session up yet, the one its saved conversation says
+    has the floor (debate.kept). {} with nothing running it: a row written as it ended, by no agent at work, names nobody."""
+    if (w := (_FLOOR.get(store) or {}).get(int(tid))): return w
+    try:
+        from . import debate, general
+        return dict(s.speaker()) if (s := general._live_of(int(tid))) is not None else debate.kept(store, tid) if live else {}
+    except Exception as e: return logger.debug(f'task {tid}: who runs its turn was not read - {e}') or {}
+
+
 def begin(store, tid: int, key: str, body: dict, *, state: str = 'starting', src: str = 'heard', at: float = None) -> int:
     "Turn `key` begins on task `tid` - or, `state` over already, is written as it ended (an answer nothing began, a routine's finished run). -> its row."
     from . import chatlog
@@ -129,7 +150,7 @@ def _moved_(store, tid: int, key: str, was: str, state) -> None:
         from .events import _ns
         now = time.time(); d[int(tid)] = (k := f't:{_ns()}', False, *e[2:])
         store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
-                         (int(tid), k, 'turn', now, 'heard', json.dumps({'started': now, 'ended': None, 'text': '', 'ahead': True, 'why': {}}), 'starting'))
+                         (int(tid), k, 'turn', now, 'heard', json.dumps({**who_(store, tid), 'started': now, 'ended': None, 'text': '', 'ahead': True, 'why': {}}), 'starting'))
 def starting(store, tid: int, handed: bool = True) -> bool:
     """Is a start in flight on task `tid`: its turn's row reads starting, a start of this process behind it - or it waits behind the turn at work.
     Not `handed`: one a conversation coming up holds, whatever input is on its way to it besides."""
@@ -219,7 +240,8 @@ def go_on_(store, tid: int, last, key: str, *, src: str = None, sid: str = None,
     over. With no turn before it, or one that is over, the new row is at work. Under the store's lock; the caller commits. -> the new row's Id."""
     b = json.loads(last['Body'] or '{}') if last else {}
     live = bool(last) and last['State'] in LIVE
-    new = {**({'cont': last['Key']} if last else {}), 'started': time.time(), **(body or {}),
+    # ...under the agent that runs it now (who_) - a turn at work carried down keeps its own where nothing says
+    new = {**({'cont': last['Key']} if last else {}), 'started': time.time(), **({k: b[k] for k in ('speaker', 'seat') if live and k in b}), **who_(store, tid), **(body or {}),
            **{k: v for k, v in (('sid', sid or b.get('sid')), ('road', b.get('road')),
                                 ('began', live and (b.get('began') or b.get('started')))) if v}}
     behind = live and (e := (_BEHIND.get(store) or {}).get(int(tid))) and e[0] == last['Key'] and _BEHIND[store].pop(int(tid))
@@ -232,7 +254,7 @@ def go_on_(store, tid: int, last, key: str, *, src: str = None, sid: str = None,
 def working_(store, t: dict, sid: str = '', road: str = '') -> bool:
     "Turn row `t`, starting, is at work: its agent has the prompt - `sid` its session, `road` its wire. Under the store's lock; the caller commits."
     if t.get('State') != 'starting': return False
-    b = {**json.loads(t.get('Body') or '{}'), **{k: v for k, v in (('sid', sid), ('road', road)) if v}}
+    b = {**json.loads(t.get('Body') or '{}'), **who_(store, t['TaskId']), **{k: v for k, v in (('sid', sid), ('road', road)) if v}}
     store.cx.execute("UPDATE chatlog SET State='working', Body=?, Rev=Rev+1 WHERE Id=? AND State='starting'", (json.dumps(b, default=str), t['Id']))
     if t.get('Key'): _moved_(store, t['TaskId'], t['Key'], 'starting', 'working')
     return True

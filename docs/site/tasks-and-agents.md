@@ -120,9 +120,9 @@ because a finished task should not leave an orphan process running.
 
 In **New**, choose **Debate** and select two connected models. You can use two models on one connection or mix providers. Both agents have the usual task context, files, tools and browser access. Choose a pair that can both see the task. Normal model usage applies.
 
-Give them one goal, for example “Build a timer together. Review each other’s changes and test that resetting it works.” The agents take turns in the same chat. Each reply goes to the other agent under its own name. Your messages stay on the right. The usual approval rules apply to both agents.
+Give them one goal, for example “Build a timer together. Review each other’s changes and test that resetting it works.” The agents take turns in the same chat. Each reply goes to the other agent under its own name, and each answer wears a pill naming the agent and model that wrote it, one tint per agent. Your messages stay on the right. The usual approval rules apply to both agents.
 
-An approval, a question for you, Stop or a failed turn pauses the exchange. The agents answer each other until one of them ticks the task's last open to-do, or records that it has nothing more for the other. Your next line starts them again, both of them.
+An approval, a question for you, Stop or a failed turn pauses the exchange. The agents answer each other, each reviewing the other's work, until one of them records that it agrees; the chat says which. Your next line starts them again, both of them, beginning with the agent that answered last.
 
 ## A general task is one chat
 

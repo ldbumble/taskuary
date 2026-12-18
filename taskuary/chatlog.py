@@ -85,7 +85,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
         else:
             moved = True
             body = dict(body or {})
-            if kind == 'turn': _ends(body)
+            if kind == 'turn': body = {**turnend.who_(store, tid, state in turnend.LIVE), **body}; _ends(body)      # ...a turn's row says who runs it, as it is written
             # ...A CARD'S PLACE IS WRITTEN ONCE, AS ITS ROW IS PUT (one transcript, pass 3): the step of its turn it came after (`after`, None
             # before them all), never worked out again at a read
             if kind in ('card', 'fail') and (p := _parent(store, tid, parent)) is not None and 'after' not in body: body['after'] = _last_step(store, p)

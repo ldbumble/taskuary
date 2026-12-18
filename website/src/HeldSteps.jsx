@@ -115,7 +115,8 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
   );
 }, sameRows);
 
-// Keep the process and its controls inside the original ticket.
+// Keep the process and its controls inside the original ticket; read again every beat while it runs.
+const EVERY = 2000;
 const useRun = (tid, run, at) => {
   const [st, setSt] = useState(at && at.run === run ? at : null), [read, setRead] = useState(() => Date.now()), [now, setNow] = useState(() => Date.now());
   const [offline, setOffline] = useState(false);

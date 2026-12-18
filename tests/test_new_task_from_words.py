@@ -104,9 +104,9 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
         def model(store, pick, chosen, *args, **kwargs):
             resumes.append(args[2] if len(args) > 2 else kwargs.get('resume'))
             def answer(system, user, **kw):
-                if len(calls) == (0 if complete else 5):        # ...the job is done where its agent ticks the last to-do: nothing else ends the answers
-                    tid = sessions[0].task_id
-                    store.tick_checklist_item(tid, store.task_checklist(tid)[0]['id'], True, 'assistant')
+                if len(calls) == (0 if complete else 5):        # ...the exchange ends where an agent records that it agrees: nothing else ends the answers
+                    from taskuary import events
+                    events.rested(store, sessions[0].task_id, 'Claude Code / left')
                 calls.append((chosen, str(user)))
                 if failure and len(calls) == 2: raise failure
                 if failure and len(calls) == 1: return 'First plan'
@@ -170,7 +170,7 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
     @contextlib.contextmanager
     def shared(self, native=True, hook=None, ticks=4):
         """Two agents on one task, each brain a stand-in that answers 'reply N': `calls` (model, what it was told), `resumes` (model, the id
-        it resumed). `hook`: called with the world inside each answer, before it is given. `ticks`: the answer that ticks the task's to-do."""
+        it resumed). `hook`: called with the world inside each answer, before it is given. `ticks`: the answer whose agent records that it agrees."""
         from types import SimpleNamespace
         from taskuary import agents, browserview, llm, brainroute, continuity
         w = SimpleNamespace(calls=[], resumes=[], off={}, options=[
@@ -184,7 +184,7 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             w.resumes.append((chosen, args[2] if len(args) > 2 else kwargs.get('resume')))
             def answer(system, user, **kw):
                 w.calls.append((chosen, str(user)))
-                if len(w.calls) == ticks: store.tick_checklist_item(t := w.session.task_id, store.task_checklist(t)[0]['id'], True, 'assistant')
+                if len(w.calls) == ticks: __import__('taskuary.events', fromlist=['x']).rested(store, w.session.task_id, f'{w.session.provider} / {w.session.model}')
                 if hook: hook(w)
                 return f'reply {len(w.calls)}'
             if native: answer.session_id = chosen + '-session'
@@ -243,10 +243,10 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
     def test_each_agent_hears_his_line_and_the_others_answer_in_its_own_conversation(self):
         """His next line, after a restart: the agent whose turn it is not is picked back up in its own conversation - never started afresh, never
         in the other's - and is told his line and the other's answer once, as events, and nothing it said itself."""
-        tick = lambda done: self.s.tick_checklist_item(w.tid, self.s.task_checklist(w.tid)[0]['id'], done, 'owner')
-        with self.shared(ticks=2, hook=lambda w: len(w.calls) == 4 and tick(True)) as w:
+        from taskuary import events
+        with self.shared(ticks=2, hook=lambda w: len(w.calls) == 4 and events.rested(self.s, w.tid, 'Claude Code / left')) as w:
             self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
-            tick(False); w.resumes.clear()
+            w.resumes.clear()
             general.GeneralSession(self.s, w.tid).send_prompt('Add a pause button')
             self.assertEqual(w.resumes, [('right', 'right-session'), ('left', 'left-session')])
             told = w.calls[3][1]
@@ -257,10 +257,17 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertNotIn('reply 3', w.calls[2][1] + (w.calls[4][1] if len(w.calls) > 4 else ''))
 
 
-    def test_the_agents_answer_each_other_until_the_job_is_ticked_and_no_count_stops_them(self):
-        "No cap and no extra answer: the exchange goes on while a to-do is open, and the answer that ticks the last one is the last."
-        with self.shared(ticks=9) as w:
+    def test_the_agents_answer_each_other_until_one_agrees_whatever_its_to_dos_say_each_asked_to_review_the_other(self):
+        """The owner, 2026-12-18 ("of course they go"; "they stop when the agent says i agree"): no cap, and no to-do ends it - the first answer
+        ticks the task's last to-do and the two go on, each woken by the other's answer with the ask to review it adversarially, until one
+        records that it agrees: that answer is the last."""
+        from taskuary import debate
+        done = lambda w: len(w.calls) == 1 and self.s.tick_checklist_item(w.tid, self.s.task_checklist(w.tid)[0]['id'], True, 'assistant')
+        with self.shared(ticks=9, hook=lambda w: hasattr(w, 'tid') and done(w)) as w:
             self.assertEqual([m for m, _ in w.calls], ['left', 'right'] * 4 + ['left'])
+            for (_, told), n in zip(w.calls[1:], range(1, 9)):
+                self.assertIn(f'reply {n}', told); self.assertIn(debate.HAND_OFF, told)
+            self.assertNotIn(debate.HAND_OFF, w.calls[0][1])
             marks = [json.loads(r['Body']) for r in self.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn'", (w.tid,))]
             self.assertFalse([b for b in marks if b.get('debatePaused')])
 

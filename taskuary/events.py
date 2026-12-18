@@ -220,7 +220,7 @@ def _one(e) -> str:
     if k == 'message': return _message(e)
     if k == 'said': return f"The owner wrote in this chat:\n{e.get('text') or ''}" + _files(e.get('files'))
     if k == 'agent': return f"{e.get('who')} wrote in this chat:\n{__import__('taskuary.terminal', fromlist=['fence']).fence(e.get('text') or '')}"
-    if k == 'rest': return f"{e.get('who')} recorded that it has nothing more for now."
+    if k == 'rest': return f"{e.get('who')} agrees."
     if k == 'card': return _card(e)
     if k == 'press': return f"The owner {e.get('what') or 'pressed a button'}."
     if k == 'stopped':
@@ -293,7 +293,7 @@ def answered(store, tid: int, who: str, text: str) -> None:
 
 
 def rested(store, tid: int, who: str) -> None:
-    "An agent of a shared task recorded it has nothing more for the other (its nothing_more tool): the fact that ends their exchange."
+    "An agent of a shared task recorded that it agrees with the other's work (its `agree` tool): the fact that ends their exchange."
     if (i := add(store, tid, 'rest', who=who)): commit(store, tid, ids=[i])
 def resting(store, tid: int, since: int) -> bool:
     "Did an agent record that (rested) after event `since` - in the turn that began there?"

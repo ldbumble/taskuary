@@ -75,6 +75,7 @@ DENIED = (
     # one, or opens a fill page it was never shown (signin.py) - reading the list alone would tell a session where the owner banks
     (r'GET|POST|DELETE', r'^/api/signins(/|$)', "the owner's saved sign-ins (signin.py)"),
     (r'POST', r'^/api/tasks/\d+/signin/link$', "a fill page types a password into the browser - only ever the owner's press"),
+    (r'POST', r'^/api/tasks/\d+/signin/use$', "Sign in as one saved account on a sign-in card - his pick types that password, only ever the owner's press"),
     (r'GET|POST', r'^/signin/', "the fill page is the owner's"),
     # ...and anything that would let it widen its own reach
     (r'POST|PUT|PATCH', r'^/api/settings', 'the settings decide what agents may do'),

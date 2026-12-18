@@ -875,7 +875,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     # same command in the same millisecond, and the card read "2 steps" and ran it twice): the look and the filing are one step
     from . import presswait, systemaccess
     offer_plan = systemaccess.plan(store, tid, dict(command=cmd, shell=shell, cwd=cwd, argv=argv, reads=folders),
-                                   create=True, extra=[*todo, *(steps or [])]) if cmd and not folders else None
+                                   create=True, extra=todo, known=None if steps is None else [*(reads or []), *steps]) if cmd and not folders else None
     existing = systemaccess.active(store, tid, offer_plan)
     origin_call = call_id or systemaccess.CALL.get()
     with _FILING:

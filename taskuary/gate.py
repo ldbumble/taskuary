@@ -369,7 +369,7 @@ def rules(tc: dict, ctx: dict) -> tuple:
         # ...A LINE THAT ONLY READS A SYSTEM HE APPROVED FOR THIS TASK IS RUN BY TASKUARY, AS HIM (systemaccess): the CLI's own call is never let
         # through after that (it would run a second time, in the wall) - it is answered as a held call his press did is (granted_did)
         if pp.system_eligible([*acts, *out_]) and t['shell'] == ('PowerShell' if os.name == 'nt' else 'Bash'):
-            try: ran = systemaccess.automatic(store, int(tid), {'kind': 'command', 'cwd': cwd, 'text': t['command']}, call_id)
+            try: ran = systemaccess.automatic(store, int(tid), {'kind': 'command', 'cwd': cwd, 'text': t['command']}, call_id, known=[*out_, *acts])
             except Exception as e:
                 logger.warning(f"gate: task {tid} - a command under his yes for a system could not be confirmed - {e!r}")
                 return REFUSED, wall('whether it ran could not be confirmed', "Read the task's activity before running it again.")

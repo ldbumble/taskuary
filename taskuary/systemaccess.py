@@ -36,17 +36,20 @@ def target(cmd, shell=''):
     return far[0] if len(set(far)) == 1 and all(far[0]) else None
 
 
-def effects(store, tid, cmd, cwd, shell=''):
+def effects(store, tid, cmd, cwd, shell='', known=None):
     """EVERYTHING A LINE DOES, AS THE RULEBOOK'S ACTS - what waits and what runs alike - or None for a line no yes lets run. Read by the roads
     that already read a line, each once: the gate's sequence (gate.judged: what it reads outside, its steps by the shell's grammar), every
     path it reads (readgate), a word no one can read until it runs, what it writes or changes by its program's own grammar - in its own
     folders too (shellgate.changes) - a program whose own steps the line does not show (shellgate.runs), and a secret it reads (floor.secret)."""
     from . import floor, gate, readgate, shellgate
-    no, held, outside, acts = gate.judged(store, tid, cmd, cwd)
-    if no: return
+    # ...`known`: the line's steps as the gate's sequence already read them for this call (gate.judged) - never read twice
+    if known is None:
+        no, *read = gate.judged(store, tid, cmd, cwd)
+        if no: return
+        known = [a for part in read for a in part]
     un = []
     ps = readgate.command_paths(cmd, cwd, readgate.env_for(store, tid, cwd), unread=un)
-    out = [*held, *outside, *acts, *readgate.judge(store, tid, ps, cwd, unread=un, every=True)[0], *shellgate.changes(cmd, cwd), *shellgate.runs(cmd)]
+    out = [*known, *readgate.judge(store, tid, ps, cwd, unread=un, every=True)[0], *shellgate.changes(cmd, cwd), *shellgate.runs(cmd)]
     if un or None in ps: out.append(policy.act('unknown', 'reach a path that cannot be read until it runs'))
     if why := floor.secret(cmd, cwd, shell): out.append(policy.act('secret', why))
     return out
@@ -73,7 +76,7 @@ def lifetime(store, tid, create=False):
         return lifetime(store, tid)
 
 
-def plan(store, tid, p, create=False, extra=()):
+def plan(store, tid, p, create=False, extra=(), known=None):
     """What his yes to a system would stand for, for the command card `p` - None where the line is no reading of one system he can be asked
     about: it does more than read (presspolicy.system_eligible over effects), or names no one computer and account."""
     from . import gate, shellgate, workstreams
@@ -81,7 +84,7 @@ def plan(store, tid, p, create=False, extra=()):
     if not cmd or len(cmd) > 16000 or p.get('argv') or p.get('reads') or not cwd or gate.theirs(store, tid): return
     if not os.path.isabs(cwd) or not os.path.isdir(cwd) or cwd.startswith(('\\\\', '//')): return
     shell = p.get('shell') or 'Bash'
-    does = effects(store, tid, cmd, cwd, shell)
+    does = effects(store, tid, cmd, cwd, shell, known)
     if does is None or not policy.system_eligible([*does, *extra]): return
     resolved = target(cmd, shell)
     if not resolved: return
@@ -194,19 +197,19 @@ def recheck(store, tid, p):
             raise ValueError('Not run - access ended')
 
 
-def prepare(store, tid, line, cwd):
+def prepare(store, tid, line, cwd, known=None):
     from . import general, shellgate
     cwd = os.path.normpath(os.path.join(general.workdir(store, tid), cwd or ''))
     if not os.path.isdir(cwd) or not isinstance(line, str) or not line.strip(): return
     p = dict(command=line.strip(), cwd=cwd, action='shell_act', sid='propose',
              shell='PowerShell' if os.name == 'nt' else 'Bash')
-    offer = plan(store, tid, p)
+    offer = plan(store, tid, p, known=known)
     if not offer or not (grant := active(store, tid, offer)): return
     if shellgate.as_him(store, tid, p['command'], cwd)[1]: return
     return {**p, 'system_offer': offer, 'access_id': grant['id']}, grant
 
 
-def automatic(store, tid, args, call_id=None):
+def automatic(store, tid, args, call_id=None, known=None):
     """Preflight the entire call. None routes it to the ordinary approval path."""
     from . import bulkcard, commandrun, gate
     life = lifetime(store, tid)
@@ -250,7 +253,7 @@ def automatic(store, tid, args, call_id=None):
         raise ValueError('Earlier execution has an unknown outcome. Check the system before retrying.')
     plans = []
     for line, cwd in work:
-        if not (pair := prepare(store, tid, line, cwd)): return
+        if not (pair := prepare(store, tid, line, cwd, known if len(work) == 1 else None)): return
         plans.append(pair)
     key, attempt = bulkcard.new_key(), fresh()
     with store.one_write():

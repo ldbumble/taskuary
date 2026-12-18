@@ -295,27 +295,6 @@ def _drawn_waiting(store, tid: int) -> list:
     try: return [r['Key'] for r in store._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND Key LIKE 'r:%' AND Key NOT LIKE 'r:%:%'", (int(tid),))
                  if r['Key'][2:].isdigit()]
     except Exception: return []                       # ...a store with no chat log (MemoryStore): nothing is drawn yet
-def post_previews(store, tid: int, rid: int) -> list:
-    """Copy only for consecutive social drafts behind this card. Approval stays on the head."""
-    from .proposals import POSTS
-    q = state(store, tid)
-    drafts = []
-    for unit in q['units']:
-        if not drafts and rid not in unit['rids']: continue
-        if drafts and not set(unit['rids']) <= q['queued']: break
-        posts = []
-        for row in unit['rows']:
-            p = _p(row)
-            name = POSTS.get(p.get('type')) if isinstance(p.get('type'), str) else None
-            if not name or row['Status'] != 'pending' or p.get('action') != 'run_tool': break
-            posts.append(dict(id=row['ReviewId'], name=name, title=str(p.get('title') or ''), text=str(p.get('text') or '')))
-        if not posts or len(posts) != len(unit['rows']): break
-        if not drafts and len(posts) > 1:
-            posts = [dict(id=rid, name=' / '.join(p['name'] for p in posts))]
-        drafts.extend(posts)
-    return drafts if len(drafts) > 1 else []
-
-
 def queued(store, tid: int) -> set: return state(store, tid)['queued']
 
 

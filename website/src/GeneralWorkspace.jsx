@@ -589,27 +589,6 @@ function SkillLine({ x, tid, onChanged, more }) {
       fields={[{ key: "skill", type: "change", label: "SKILL.md", value: String(x.now || ""), was: x.was == null ? "" : String(x.was) }]} />}
   </div>;
 }
-// Browser posts wait their turn. Preview copy without mounting another approval or unmounting the editor.
-function PostPreviews({ drafts, children }) {
-  const [pick, choose] = React.useState(null);
-  const active = drafts.find(d => d.id === pick) || drafts[0];
-  return <div className="tq-post-group">
-    <nav className="tq-post-links" aria-label="Post drafts on this task">
-      {drafts.map(d => <button type="button" key={d.id} data-tq-post-links={d.id}
-        aria-pressed={active === d} onClick={e => {
-          e.currentTarget.closest(".tq-post-group").querySelectorAll("video").forEach(v => v.pause());
-          choose(d.id);
-        }}>{d.name}</button>)}
-    </nav>
-    <div hidden={active !== drafts[0]}>{children}</div>
-    {active !== drafts[0] && <section className="tq-post-preview" aria-live="polite">
-      <small>Preview only · Review {drafts[0].name} first to reach this draft</small>
-      {active.title && <h3>{active.title}</h3>}
-      <p>{active.text}</p>
-    </section>}
-  </div>;
-}
-
 /* `items`: the server's list, with this page's own lines the server has not answered for yet (`mine`) already merged in by their names.
    `drawCard`: the nodes of one card of the list ([{key, rid, node}]), drawn from its own rows alone (`row`, `rows`, `post`: one transcript, pass 1);
    `next`: the reply that waits, at the card it is.
@@ -648,10 +627,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
       : got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>);
   };
   // ...AND WHAT ITS WORDS SAY OF HIM THAT NOTHING ON FILE BACKS, QUIETLY, BEFORE HE PRESSES (`unbacked`, card.sources_of; the replays, 2026-12-09)
-  const draw = (cs) => (cs || []).flatMap((c) => {
-    const nodes = one(c);
-    const got = nodes.length && c.postPreviews && !isPastCard(c)
-      ? [<PostPreviews key={c.id} drafts={c.postPreviews}>{nodes}</PostPreviews>] : nodes;
+  const draw = (cs) => (cs || []).flatMap((c) => { const got = one(c);
     return got.length ? [...(c.unbacked?.length ? [<div key={`unbacked:${c.id}`} className="tq-aui-unbacked" data-tq-unbacked="">Nothing on file backs: {c.unbacked.map((u) => `“${u}”`).join(", ")}</div>] : []),
       ...got] : got; });
   // A TURN'S CARDS, each drawn where the log placed it among its steps (CardPart, by its turn's id and its own)

@@ -14,12 +14,12 @@ Identify the source, reporting window, timezone, row grain and refresh time. Che
 ## Compose one view
 
 - Lead with the finding. Pair two to four headline numbers with a target, trend or comparable period. Indicate whether a rise helps.
-- Follow with a time series and a ranked breakdown where supported. Give exceptions a short actionable table. Label series directly.
+- Follow with a time series and a ranked breakdown where supported. Give exceptions a short actionable table.
 - Give each control an observable result and a clear scope. Verify two numbers against the source.
 
 ## Show it, and revise it in place
 
-Pass the view to `show` as arguments, with an `id`. Controls set `state`; a `$expr` in a stat, a table cell or a chart point reads it, so filters and toggles are native. The `show` guide lists every element. In this fictional example a site selector drives two numbers and a chart:
+Pass the view to `show` as arguments, with an `id`. Controls set `state`; a `$expr` in a stat, a table cell or a chart point reads it, so filters and toggles are native. A chart of several series is a `plot`: a Vega-Lite spec whose own selections highlight and filter, so its legend can hide a series. The `show` guide lists every element. A fictional example:
 
 ```json
 {"id":"capacity","title":"Available hours","root":"view","state":{"site":"North"},"elements":{

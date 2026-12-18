@@ -13,7 +13,7 @@ test("one activity, with the full call count, preserves the original for details
   assert.equal(activityLabel(read), "Read design.md");
   assert.equal(read.summary, "Read " + file);
   assert.equal(activityLabel({ ...search, summary: "Find C:/My Documents/General *operation-approval*" }), "Searched files for “operation-approval”");
-  assert.equal(activityLabel({ ...read, summary: "Read /home/user/My notes.md" }), "Read My notes.md");
+  assert.equal(activityLabel({ ...read, summary: "Read /srv/notes/My notes.md" }), "Read My notes.md");
 });
 
 test("live action, failure and refusal are distinguishable from successful steps", () => {

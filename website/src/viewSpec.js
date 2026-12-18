@@ -163,7 +163,18 @@ export function plotSpec(v) {
 export const nodesOf = (links) => [...new Set(links.flatMap((l) => [l.source, l.target]))];
 // A PICTURE'S BOX FROM ITS FIRST FRAME (the owner, 2026-12-03: nothing drawn changes size): known from the spec before its code comes - the
 // room held while Vega or the Sankey loads is the room it is drawn in, never its own height once drawn
-export const plotBox = (spec) => (spec?.height > 0 ? spec.height + 40 : 200);
+// ...AND A COMPOSITION'S IS ITS PARTS' (a real agent's dashboard, 2026-12-18: four charts stacked in one plot with three filters stood in the
+// 200px of one chart, scrolled inside it): views stacked add up with their spacing, side by side they are the tallest, and each control the plot
+// binds is a row under it (plotBinds), each part's title a line over it - read off the spec's own structure, as one chart's height is; a little
+// room over is a blank line, a little under a second scrollbar
+const PLOT_H = 200, PLOT_AXES = 40, PLOT_BIND = 22, PLOT_TITLE = 20;
+export const plotBinds = (spec) => (Array.isArray(spec?.params) ? spec.params.filter((p) => p?.bind && typeof p.bind === "object").length * PLOT_BIND : 0);
+export const plotBox = (spec) => {
+  const parts = [spec?.vconcat, spec?.hconcat, spec?.concat].find((x) => Array.isArray(x) && x.length);
+  if (!parts) return (spec?.height > 0 ? spec.height + PLOT_AXES : PLOT_H) + plotBinds(spec);
+  const hs = parts.map((p) => plotBox(p) + (p?.title ? PLOT_TITLE : 0)), rows = spec.vconcat ? hs.length : spec.hconcat ? 1 : Math.ceil(hs.length / (spec.columns > 0 ? spec.columns : hs.length));
+  return (spec.vconcat ? hs.reduce((a, b) => a + b, 0) : rows * Math.max(...hs)) + (spec.spacing >= 0 ? spec.spacing : 20) * (rows - 1) + plotBinds(spec);
+};
 export const flowBox = (rows) => Math.max(140, Math.min(480, nodesOf(rows || []).length * 26));
 function loops(links) {
   const next = {}; for (const l of links) (next[l.source] ||= []).push(l.target);
@@ -340,3 +351,9 @@ export function viewOf(e, result) {
   const spec = normalise(raw);
   return spec ? { type: "view", spec, raw } : null;
 }
+
+// A plot is as wide as its card wherever one width can fill it - a fixed width the agent guessed (560) left the card half empty;
+// a stack of views: each one as wide as the card, less its axis gutter
+export const plotFills = (s) => !['hconcat', 'vconcat', 'concat', 'facet', 'repeat'].some((k) => k in s) && !s.encoding?.column;
+export const plotStacked = (s, w) => (Array.isArray(s.vconcat) && w > 0
+  ? { ...s, vconcat: s.vconcat.map((c) => (plotFills(c) ? { ...c, width: Math.max(120, w - 90) } : c)) } : s);

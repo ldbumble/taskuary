@@ -186,6 +186,25 @@ def test_a_stop_that_waited_on_a_write_up_never_ends_the_agent_of_a_task_opened_
     assert concierge.close_task(s, tid, 'owner') and _settled(15) and closed == ['his-new-turn']
 
 
+def test_done_retains_the_stop_when_writeup_times_out(monkeypatch):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    stopped = []
+    agent = SimpleNamespace(sid='still-writing', task_id=tid, alive=True, store=s, started=time.time(),
+                            on_purpose=False, close=lambda: stopped.append(tid))
+    monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent)
+    monkeypatch.setattr(writeup, 'running', lambda t: int(t) == tid)
+    monkeypatch.setattr(writeup, 'wait_for', lambda t: False)
+    assert concierge.close_task(s, tid)
+    assert _settled(15) and s.get_task(tid)['Status'] == 'done' and not stopped
+    assert not concierge.close_task(s, tid)
+    assert concierge.stops_owed(s) == 0 and agent.sid in terminal.SESSIONS
+    monkeypatch.setattr(writeup, 'running', lambda t: False)
+    assert concierge.stops_owed(s) == 1 and concierge.stops_owed(s) == 0
+    assert stopped == [tid] and agent.sid not in terminal.SESSIONS
+
+
 def test_done_keeps_a_failed_stop_worker_retryable(desk, monkeypatch):
     s, *_ = desk
     key, tid = _open_keys(s, 4)[1]
@@ -238,6 +257,57 @@ def test_a_stop_that_raises_is_owed_and_tried_again_and_said_only_once_it_is_tru
     assert tries == before + [1] and len(said()) == 1 and not owed(), 'the next look stopped it, and then it was said'
     waitroom.tick(s)
     assert tries == before + [1] and len(said()) == 1, 'once'
+
+
+@pytest.mark.parametrize('route', ['transaction', 'patch', 'direct'])
+def test_failed_stop_insert_allows_retry_after_rollback(monkeypatch, route):
+    import sqlite3
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    stopped = []
+    monkeypatch.setattr(terminal, 'session_for', lambda *a: None)
+    monkeypatch.setattr(serve, 'of_task', lambda t: ['synthetic'])
+    monkeypatch.setattr(serve, 'stop_task', lambda t: stopped.append(t) or 1)
+    monkeypatch.setattr(concierge, '_STOPPING', set())
+    start = threading.Thread.start
+    monkeypatch.setattr(threading.Thread, 'start', lambda w: w.run() if w.name == f'close-behind-{tid}' else start(w))
+    s._exec("CREATE TEMP TRIGGER fail_insert BEFORE INSERT ON owed_stop BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
+    if route == 'direct':
+        def close():
+            assert concierge.close_task(s, tid)
+    elif route == 'patch':
+        from taskuary import server
+        monkeypatch.setattr(server, 'store', s)
+        def close():
+            server.update_task(tid, server.TaskBody(Status='done'))
+    else:
+        def close():
+            with s.one_write():
+                assert concierge.close_task(s, tid)
+    with pytest.raises(sqlite3.IntegrityError, match='synthetic failure'):
+        close()
+    assert s.get_task(tid)['Status'] == 'open' and not stopped
+    s._exec('DROP TRIGGER fail_insert')
+    close()
+    assert s.get_task(tid)['Status'] == 'done' and stopped == [tid]
+    assert not concierge.close_task(s, tid) and concierge.stops_owed(s) == 0 and stopped == [tid]
+
+
+def test_retry_after_failed_stop_delete_records_one_comment(monkeypatch):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    monkeypatch.setattr(serve, 'stop_task', lambda t: 0)
+    s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, 'previous-session', 'owner'))
+    s._exec("CREATE TEMP TRIGGER fail_delete BEFORE DELETE ON owed_stop BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
+    def notes():
+        return [c for c in s.list_comments(tid) if 'Stopped the agent' in c['Body']]
+    assert concierge.stops_owed(s) == 0 and s._one('SELECT 1 FROM owed_stop')
+    assert not notes()
+    s._exec('DROP TRIGGER fail_delete')
+    assert concierge.stops_owed(s) == 1 and len(notes()) == 1
+    assert concierge.stops_owed(s) == 0 and len(notes()) == 1
 
 
 def test_a_start_finishes_the_stop_a_quit_left_owed_and_ends_nothing_of_a_task_opened_again(desk, monkeypatch):

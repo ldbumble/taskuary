@@ -19,21 +19,101 @@ def bot(request):
     kind = request.param
     cid = store.get_connector_by_type(kind)['ConnectorId']
     if kind == 'slack_bot':
-        cfg = dict(workspace_id='T1', owner_id='U1', app_token='xapp-secret')
+        cfg = dict(workspace_id='T1', app_token='xapp-secret')
         event = dict(type='events_api', envelope_id='env', payload=dict(team_id='T1', event_id='ev1',
                      event=dict(type='message', user='U1', channel='D1', channel_type='im', text='/menu')))
     else:
-        cfg = dict(tenant_id=guid(1), client_id=guid(2), owner_id=guid(3))
+        cfg = dict(tenant_id=guid(1), client_id=guid(2))
         event = dict(protocolVersion=1, type='activity', envelopeId='env', botKey=guid(2), payload={
             'channelId': 'msteams', 'type': 'message', 'id': 'e1', 'text': '/menu',
-            'conversation': {'conversationType': 'personal', 'id': 'a:dm'}, 'from': {'aadObjectId': guid(3)},
+            'conversation': {'conversationType': 'personal', 'id': 'a:dm'}, 'from': {'aadObjectId': guid(3), 'name': 'Alex Doyle'},
             'channelData': {'tenant': {'id': guid(1)}}, 'serviceUrl': 'https://smba.trafficmanager.net/amer/'})
     store.save_connector(dict(ConnectorId=cid, Active=1, Secret='xoxb-secret', ConfigJson=json.dumps(cfg)), 'owner')
     return store, store.get_connector(cid, with_secret=True), event
 
 
-def test_private_inbound_only(bot):
+ME = {'slack_bot': 'U1', 'teams_bot': guid(3)}       # ...who the fixture's message is from: Alex Doyle
+def other(event, kind, who):
+    "The fixture's message, from another person of the same workspace or tenant, in their own private chat with the bot."
+    p = event['payload']
+    if kind == 'slack_bot': return dict(event, payload=dict(p, event_id='ev-' + who, event=dict(p['event'], user=who, channel='D' + who)))
+    return dict(event, payload=dict(p, id='e-' + who, **{'from': {'aadObjectId': who, 'name': 'Ray Colton'}}, conversation=dict(p['conversation'], id='a:' + who)))
+
+
+def pressed(bot):
+    "His message to the bot, then his press on it under Phone & chats (Use this chat) -> (store, the card as it is now, the message)."
     s, c, event = bot
+    with patch.object(bots, '_post'): assert bots.receive(s, c, event)
+    ra.use_chat(s, c['Type'], ME[c['Type']])
+    return s, s.get_connector(c['ConnectorId'], with_secret=True), event
+
+
+def test_a_first_message_pairs_nothing_until_his_press(bot):
+    """A: the Telegram road. The card asks for no user ID; a private message to the bot is only offered under Phone & chats, and his press on it
+    pairs that person's chat - a colleague's message is offered beside his, and is never heard, before the press or after."""
+    s, c, event = bot
+    kind, cid, mate = c['Type'], c['ConnectorId'], 'U2' if c['Type'] == 'slack_bot' else guid(4)
+    row = lambda: next(r for r in ra.doorway_state(s) if r['channel'] == kind)
+    assert row()['options'] == [] and not row()['chat']
+    with patch.object(ra, 'intercept') as heard, patch.object(bots, '_post') as post:
+        assert bots.receive(s, c, event) and bots.receive(s, c, other(event, kind, mate))
+        assert bots.receive(s, c, event)
+        heard.assert_not_called()                                   # ...nothing either of them wrote is read
+        assert [k.args[2] for k in post.call_args_list] == [ra.choose_here()] * 2          # ...each told once where a chat is chosen
+    assert not ra.doorways(s) and not ra.chat_of(s.get_connector(cid, with_secret=True))
+    assert [o['to'] for o in row()['options']] == [ME[kind], mate] and all(o['mine'] for o in row()['options'])
+    with pytest.raises(ValueError): ra.use_chat(s, kind, 'U9' if kind == 'slack_bot' else guid(9))        # ...a chat that never wrote is no pick
+    chat = ra.use_chat(s, kind, ME[kind])['chat']
+    live = s.get_connector(cid, with_secret=True)
+    assert chat == ra.chat_of(live) == bots.identity(live) and ra.doorway(s, kind)['ConnectorId'] == cid
+    assert bots.route(s, chat)['id'] == ('D1' if kind == 'slack_bot' else 'a:dm') and row()['options'] == []
+    with patch.object(ra, 'intercept', return_value=True) as heard, patch.object(bots, '_post') as post:
+        assert not bots.receive(s, c, other(event, kind, mate))     # ...his colleague, after the press: not heard, not kept, not answered
+        heard.assert_not_called(); post.assert_not_called()
+        assert bots.receive(s, c, event)
+        heard.assert_called_once()
+    assert row()['options'] == []
+    ra.use_chat(s, kind, '')                                        # ...his disconnect: nobody's chat again
+    with patch.object(ra, 'intercept') as heard, patch.object(bots, '_post'):
+        assert bots.receive(s, c, event)
+        heard.assert_not_called()
+    assert not ra.doorways(s) and [o['to'] for o in row()['options']] == [ME[kind]]
+
+
+def test_a_tap_or_a_command_pairs_nothing(bot):
+    s, c, event = bot
+    if c['Type'] == 'slack_bot':
+        tries = [dict(type='slash_commands', payload=dict(command='/taskuary', team_id='T1', user_id='U1', channel_id='D1', trigger_id='t1', text='menu')),
+                 dict(type='interactive', payload=dict(type='block_actions', team={'id': 'T1'}, user={'id': 'U1'}, channel={'id': 'D1'},
+                      actions=[dict(action_id='taskuary_pick', value='x', action_ts='2')]))]
+    else: tries = [dict(event, payload=dict(event['payload'], id='e2', text='', value={'taskuary_pick': 'x'}))]
+    with patch.object(ra, 'intercept') as heard, patch.object(bots, '_post') as post:
+        for e in tries: assert not bots.receive(s, c, e)
+        heard.assert_not_called(); post.assert_not_called()
+    assert not bots.seen(s, c)
+
+
+def test_no_bot_row_until_it_is_connected_and_none_on_hipaa_ai():
+    "E and D: an unused bot is no row under Phone & chats; where HIPAA AI is his engine the bots are not offered, listed or run at all."
+    s = MemoryStore()
+    assert not [r for r in ra.doorway_state(s) if r['channel'] in bots.KINDS]
+    assert ra.walk_options(s)[ra.WALK_KEY]['Options'] == ['both', 'whatsapp', 'telegram']
+    cid = s.get_connector_by_type('slack_bot')['ConnectorId']
+    s.save_connector(dict(ConnectorId=cid, Active=1, Secret='xoxb-secret', ConfigJson=json.dumps(dict(workspace_id='T1', app_token='xapp-secret'))), 'owner')
+    assert [r['channel'] for r in ra.doorway_state(s) if r['channel'] in bots.KINDS] == ['slack_bot']
+    assert ra.walk_options(s)[ra.WALK_KEY]['Options'] == ['both', 'whatsapp', 'telegram', 'slack_bot']
+    assert {c['Type'] for c in bots.cards(s, s.list_connectors())} >= set(bots.KINDS)
+    s.save_connector(dict(ConnectorId=s.get_connector_by_type('hipaa_ai')['ConnectorId'], Active=1, Secret='code'), 'owner')
+    assert not bots.allowed(s)
+    assert not [r for r in ra.doorway_state(s) if r['channel'] in bots.KINDS]
+    assert not {c['Type'] for c in bots.cards(s, s.list_connectors())} & set(bots.KINDS)
+    with patch.object(bots, '_Listener') as listener:
+        bots.reconcile(s, s.list_connectors())
+        listener.assert_not_called()
+
+
+def test_private_inbound_only(bot):
+    s, c, event = pressed(bot)
     p = event['payload']
     if c['Type'] == 'slack_bot':
         bad = [(p, 'team_id', 'T2')] + [(p['event'], k, v) for k, v in
@@ -43,16 +123,20 @@ def test_private_inbound_only(bot):
         bad = [(p['from'], 'aadObjectId', guid(4)), (p['channelData']['tenant'], 'id', guid(5)),
                (event, 'botKey', guid(6)), (p['conversation'], 'conversationType', 'groupChat'),
                (p, 'serviceUrl', 'https://smba.trafficmanager.net.example.org/'), (p, 'channelId', 'other')]
-    with patch.object(ra, 'intercept') as heard:
+    with patch.object(ra, 'intercept') as heard, patch.object(bots, '_post') as post:
         for obj, key, value in bad:
             with patch.dict(obj, {key: value}): bots._dispatch(s, c, event)
+        heard.assert_not_called(); post.assert_not_called()
+    ra.use_chat(s, c['Type'], '')
+    with patch.object(ra, 'intercept') as heard, patch.object(bots, '_post'):           # ...and with none paired, none of them is so much as offered
+        for obj, key, value in bad[1 if c['Type'] == 'teams_bot' else 2:] + bad[:1 if c['Type'] == 'slack_bot' else 0]:
+            with patch.dict(obj, {key: value}): bots._dispatch(s, c, event)
         heard.assert_not_called()
-        assert not bots.route(s, bots.identity(c))
-        assert not ra.doorways(s)
+    assert not bots.seen(s, c) and not ra.doorways(s)
 
 
 def test_real_shared_walk_and_single_use_buttons(bot):
-    s, c, event = bot
+    s, c, event = pressed(bot)
     kind, cid, chat = c['Type'], c['ConnectorId'], bots.identity(c)
     with patch.object(ra, 'intercept', return_value=True):
         assert bots.receive(s, c, event)
@@ -87,22 +171,20 @@ def test_pairing_cannot_follow_changed_account_or_override_listening(bot):
     s, c, event = bot
     kind, cid = c['Type'], c['ConnectorId']
     ra.set_listens(s, kind, 'during')
-    with patch.object(ra, 'intercept') as heard, patch.object(ra, 'hello_chat', return_value=True) as hello:
-        assert bots.receive(s, c, event)            # ...his first DM pairs and is told how a walk gets here, not met with silence
-        heard.assert_not_called()
-        hello.assert_called_once_with(s, kind, bots.identity(c))
-        assert not bots.receive(s, c, event)        # ...only once
-        hello.assert_called_once()
+    s, c, event = pressed(bot)
+    with patch.object(ra, 'intercept') as heard, patch.object(bots, '_post'):
+        assert not bots.receive(s, c, event)        # ...paired, it still listens only during a walk
         chat = ra.chat_of(ra.doorway(s, kind))
         assert chat
         s.merge_connector_config(cid, {'owner_id': 'U2' if kind == 'slack_bot' else guid(4)})
-        assert not bots.receive(s, c, event)
+        assert bots.receive(s, c, event)            # ...the pairing does not follow the change: his message is only offered again
+        heard.assert_not_called()
         assert not ra.doorways(s)
         with pytest.raises(RuntimeError): bots.sender(kind)(s, chat, 'private', cid)
 
 
 def test_socket_frames_ack_and_dispatch_once(bot):
-    s, c, event = bot
+    s, c, event = pressed(bot)
     slack = c['Type'] == 'slack_bot'
     from websockets.sync.server import serve
     stop = threading.Event()
@@ -174,7 +256,7 @@ def test_reconcile_starts_only_active_listener_and_stops_on_disable(bot):
 
 
 def test_a_file_is_answered_and_a_recreated_apps_new_dm_is_his_route(bot):
-    s, c, event = bot
+    s, c, event = pressed(bot)
     kind, chat = c['Type'], bots.identity(c)
     with patch.object(ra, 'intercept', return_value=True): assert bots.receive(s, c, event)
     p = event['payload']

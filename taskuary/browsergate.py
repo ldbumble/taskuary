@@ -1346,15 +1346,19 @@ def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     """WHAT THE COMMAND DID AND WHAT THE SITE DID, as its own last lines - one road for a CLI's agent-browser (gate) and an AI card's browser
     (every road): after an act or an open, the site's trouble where its page is no working page (outcome); what a box typed into holds (readback);
     after every call, what it did (did)."""
-    seen = {}
+    seen, route = {}, ''
     # ...what the site did, after an act that can move the page: typing moves none, and its own read-back says what it did (one read, not three)
     out = outcome(sid, store, seen) if any(not typing(a) for a in acts(cmd)) or opens(cmd) else ''
     box = readback(sid, cmd) if rc == 0 and not out else ('', False)
     # ...AND WHAT IT PUT UP IS KEPT ON THE TAB THAT HOLDS ITS WORDS, whichever card that is (went); one that failed put nothing up - the agent reads
     # its card's state in its tools' answers, never a line of Taskuary's here (the code judge, 2026-12-02)
     if store and tid and rc == 0 and not out and any(a['verb'] in ('click', 'press') for a in acts(cmd)): went(store, tid, sid, _PAGES.get(str(sid)) or {})
-    if store and tid and rc == 0 and not out: confirmed(store, tid, sid)
-    return '\n'.join(x for x in (out, did(sid, cmd, seen, rc, box)) if x)
+    if store and tid and rc == 0 and not out:
+        confirmed(store, tid, sid)
+        if seen.get('url'):
+            from . import skill_learn
+            route = skill_learn.browser_step(store, tid, cmd, _PAGES.get(str(sid)) or {}, seen['url'])
+    return '\n'.join(x for x in (out, f'Saved navigation skill: {route}' if route else '', did(sid, cmd, seen, rc, box)) if x)
 
 
 def did_of(output) -> str:

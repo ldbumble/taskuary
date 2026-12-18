@@ -1424,7 +1424,23 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said = lambda r: card.view(self.s, self.s.get_review(r['ReviewId']))['words']
         self.assertIn(said(rvs[0]), got['to LinkedIn']); self.assertIn(said(rvs[1]), got['to X']); self.assertIn("'state': 'pending'", got['to Reddit'])
 
-    def test_a_post_through_the_browser_is_its_own_card_queued_behind_the_set_and_the_agent_is_told_where_each_went(self):
+    def test_network_tabs_include_posts_the_browser_can_handle_on_the_card(self):
+        from taskuary import cardqueue
+        self.connect('linkedin')
+        copy = 'Fresh rye on Saturday.'
+        with mock.patch('taskuary.sitepost.can', side_effect=[True, False, False, False]) as available:
+            said, err = tool(self.tid, 'propose', kind='post', text=copy, networks=[
+                {'network': 'linkedin'}, {'network': 'reddit', 'subreddit': 'bread', 'title': 'Rye'}, {'network': 'x'}])
+        self.assertFalse(err, said)
+        self.assertEqual([json.loads(r['DraftText'])['text'] for r in self.cards()], [copy] * 3)
+        [tabs] = cardqueue.sets(self.s, self.tid).values()
+        self.assertEqual([t['name'] for t in tabs], ['LinkedIn', 'Reddit', 'X'])
+        self.assertFalse(cardqueue.queued(self.s, self.tid))
+        self.assertEqual([r['Status'] for r in self.cards()], ['pending'] * 3)
+        available.assert_called_once_with()
+
+    @pytest.mark.no_browser
+    def test_a_post_needing_an_agent_is_its_own_card_queued_behind_the_set_and_the_agent_is_told_where_each_went(self):
         """The owner's written OK, 2026-12-04: "logic is more general. If it needs agent to be triggered after you hit post then it has to be
         separate" - "If you can post from the card through the connection card you can combine them. If through browser it should do it one at a
         time as separate cards". One call for Reddit (not connected), LinkedIn and X: LinkedIn and X are one card with a tab each; Reddit is its
@@ -1864,7 +1880,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertNotIn('other', self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties'])
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it', 'Change something first'],
                                                             'other': 'Change something first'}])
-        self.assertFalse(err, said); self.assertIn(agenttools.ASKED, said)           # ...the question ends the turn (the owner, 2026-12-11)
+        self.assertFalse(err, said); self.assertIn('Waiting for his press', said)      # ...no turn at work here: nothing to hold, the card stands
         [rv] = proposals.asks_waiting(self.s, self.tid)
         p = json.loads(rv['DraftText'])
         self.assertEqual(proposals.asks_of(p), [{'question': 'Build it as planned?', 'choices': ['Yes, build it']}])
@@ -1898,7 +1914,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
     def test_many_questions_are_answered_as_one_card_never_by_its_number(self):
         # walk 31, C: "I sent a 6-question card (`rv17`)" - the agent repeated the id its answer handed it
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which pages?', 'choices': ['Home', 'Menu']}, {'question': 'Which tone?', 'choices': ['Warm', 'Plain']}])
-        self.assertFalse(err, said); self.assertIn(agenttools.ASKED, said); self.assertNotIn('rv', said)
+        self.assertFalse(err, said); self.assertIn('Waiting for his press', said)
 
     def test_guide_find_tools_and_routines_take_the_obvious_name(self):
         self.assertFalse(tool(self.tid, 'guide', name='browser')[1])

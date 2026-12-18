@@ -304,12 +304,8 @@ export const Ticket = ({ word, tone = "mail", stamp = null, facts = [], title = 
 export const stampFor = (mark, word = "") => !mark ? null : mark === "failed" ? { tone: "fail", word: word || "Not done" } : NO.has(mark) || mark === "moved"
   ? { tone: "no", word: mark === "aside" || mark === "moved" ? "Set aside" : mark === "handed" ? "Handed over" : "Dismissed" } : { tone: "ok", word: word || "Done" };
 
-// A SET RAISED IN ONE CALL IS ONE CARD WITH A TAB EACH (BulkCard.jsx, taskuary/cardqueue.py sets; the owner, 2026-11-26: the same post for X, for
-// Reddit and for LinkedIn): ONE frame - in its head the tab names, the one shown marked and a settled one ticked, and an arrow each side of the
-// count; under them each item as the card it is (`children`, one per tab, in its order), lying flat in that frame, side by side, the shown one
-// slid into view. One he said no to is crossed (`no`), one whose press failed marked "!" (`failed`), never ticked. A press on an item is that
-// item's alone; once it settles, the card moves on to the next that waits (cardLine.moveOn), the settled one a click away saying what came of it;
-// he moves with the arrows or a tab's name too. The height follows the item shown, so nothing under it jumps
+// Every tabbed batch shares one header. Panels stay mounted side by side
+// so switching between them preserves edits and keeps the frame stable.
 const SLIDE = 280, GAP = 24;
 const useLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 // ...a tab's card says its press settled the moment the press answers (cardLine.withSettled) - read by the line it stands in, never by a lone card
@@ -342,30 +338,17 @@ export function CardLine({ tabs: rows, children }) {
   }, [marks]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => clearTimeout(moving.current), []);
   const keys = (e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); go(lineStep(tabs, at, d)); } };
-  // ...an arrow each side of the count: the card before, the card after - a look, never a press on the card shown
-  const arrow = (d, name = d < 0 ? "Previous card" : "Next card") => <Box component="button" type="button" aria-label={name} title={name} data-tq-line-step={d} onClick={() => go(lineStep(tabs, at, d))}
-    sx={{ ...FOCUS_RING, font: "inherit", fontSize: 16, lineHeight: 1, width: 24, height: 24, flexShrink: 0, display: "grid", placeItems: "center", p: 0, cursor: "pointer",
-      bgcolor: "transparent", color: INK, border: `1px solid ${BORDER}`, borderRadius: "50%", "&:hover": { bgcolor: "var(--tq-inset, #eef2f5)" } }}>{d < 0 ? "‹" : "›"}</Box>;
   const ease = { transition: `transform ${SLIDE}ms cubic-bezier(.2,.7,.2,1)`, "@media (prefers-reduced-motion: reduce)": { transition: "none" } };
   return (
     // ...ONE TICKET A TAB (docs/card-design-d): the tab row over them, each tab's body the ticket it is, edge to edge in the one frame
     <Artifact data-tq-card-line={tabs.length} data-tq-line-at={tabs[at]?.key || ""} className="tq-tk-set">
-      <Box ref={strip} data-tq-line-head="" sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.75, px: 1.5, py: 1, minWidth: 0, borderBottom: "1px solid var(--tk-line)" }}>
-        <Box role="tablist" aria-label="Cards in line" onKeyDown={keys}
-          sx={{ display: "flex", maxWidth: "100%", overflowX: "auto", gap: .5, bgcolor: "var(--tq-inset, #f6f4f1)", p: .5, borderRadius: 2 }}>
-          {tabs.map((t, i) => <Box key={t.key} component="button" type="button" role="tab" aria-selected={i === at}
-            tabIndex={i === at ? 0 : -1} data-tq-line-tab={t.key}
-            data-tq-tab-state={t.failed ? "failed" : t.no ? "not-done" : t.done ? "done" : "waiting"} onClick={() => go(i)}
-            title={t.failed ? t.name + " - it failed" : t.no ? t.name + " - not done" : t.name}
-            sx={{ ...FOCUS_RING, font: "inherit", cursor: "pointer", border: 0, borderRadius: 1.5, px: 1.5, py: .75,
-              flexShrink: 0, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-              fontWeight: 600, bgcolor: i === at ? "var(--tk-press)" : "transparent", color: i === at ? "#fff" : INK,
-              "&:hover": { boxShadow: "inset 0 0 0 1px " + BORDER } }}>
-            {t.failed ? "! " : t.no ? "✗ " : t.done ? "✓ " : ""}{t.name}</Box>)}
-        </Box>
-        <Box sx={{ ml: "auto", pl: 1, flexShrink: 0, display: "flex", alignItems: "center", gap: 0.75 }}>{arrow(-1)}
-          <Typography aria-live="polite" data-tq-card-queue="" component="span" sx={{ fontSize: 11.5, color: DIM, fontVariantNumeric: "tabular-nums" }}>{`${at + 1} of ${tabs.length}`}</Typography>
-          {arrow(1)}</Box>
+      <Box ref={strip} data-tq-line-head="" role="tablist" aria-label="Review cards" onKeyDown={keys}>
+        {tabs.map((t, i) => <Box key={t.key} component="button" type="button" role="tab" aria-selected={i === at}
+          tabIndex={i === at ? 0 : -1} data-tq-line-tab={t.key}
+          data-tq-tab-state={t.failed ? "failed" : t.no ? "not-done" : t.done ? "done" : "waiting"} onClick={() => go(i)}
+          title={t.failed ? t.name + " - it failed" : t.no ? t.name + " - not done" : t.name}
+          sx={FOCUS_RING}>
+          {t.failed ? "! " : t.no ? "✗ " : t.done ? "✓ " : ""}{t.name === "X" ? "X (Twitter)" : t.name}</Box>)}
       </Box>
       {/* ...each item lies flat in the one frame: no edge, no padding of its own (appTheme.css: a card inside a card). ITS CLIP NEVER SCROLLS
           (walk 28 K3): `hidden` still scrolls for a focus or a scrollIntoView, and a short tab shown in a line with a taller one stood cut off at its
@@ -543,14 +526,11 @@ const Facts = ({ f }) => { const [whole, setWhole] = useState(false), long = f.r
     {long && <FoldPress open={whole} set={setWhole} />}
   </Box>; };
 
-// A CARD'S PICTURE OR VIDEO TAKES THE CARD'S WIDTH (the owner, 2026-12-12: "Images on post wide still don't take up the full width"; card-design-2):
-// the content's whole width, in a box of the shape a post's picture is shown in (1.91:1) from its first frame, so the card never grows as it loads;
-// never taller than 420 px - a tall picture stands whole in that box, centred on the inset tint, never cropped or stretched
-export const CARD_MEDIA = { display: "block", width: "100%", height: "auto", aspectRatio: "1.91 / 1", maxHeight: 420, objectFit: "contain", mt: 1, mb: 0.5,
+// Reserve the feed portrait size before loading. The chat supplies the usable
+// height, so a short pane can still show the whole frame and playback controls.
+export const CARD_MEDIA = { display: "block", width: "100%", height: "auto", aspectRatio: "4 / 5",
+  maxHeight: "var(--tq-post-height, 75dvh)", objectFit: "contain", mt: 1, mb: 0.5,
   borderRadius: "8px", bgcolor: "var(--tq-inset, #eef2f5)" };
-// ...A POST'S VIDEO STANDS IN THAT SAME BOX FROM ITS FIRST FRAME (the owner, 2026-12-03: a card never changes size): sized by its own
-// picture once that loaded, the card grew under his pointer. Whatever its shape it plays whole in the box, and Full screen shows it at its own
-// size - a press like any other, greyed once its card settled
 function ReviewVideo({ f }) {
   const player = useRef(null), [size, setSize] = useState(null), src = attUrl(f.file);
   const expand = async () => {

@@ -111,5 +111,5 @@ test("To, Cc and Bcc list one address a line", async () => {
 
 test("a card's picture is the card's whole width, one shape from its first frame", async () => {
   const { CARD_MEDIA } = await page();
-  assert.equal(CARD_MEDIA.width, "100%"); assert.equal(CARD_MEDIA.aspectRatio, "1.91 / 1"); assert.equal(CARD_MEDIA.objectFit, "contain");
+  assert.equal(CARD_MEDIA.width, "100%"); assert.equal(CARD_MEDIA.aspectRatio, "4 / 5"); assert.equal(CARD_MEDIA.objectFit, "contain");
 });

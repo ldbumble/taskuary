@@ -145,3 +145,28 @@ test("a long text file folds to its first lines in a box of their height, the pr
     assert.match(P2.wait(p), /data-tq-natural="" data-tq-text-wait=""/, `${p.name} waits in its folded lines' room, not the fixed body`);
   assert.doesNotMatch(P2.wait({ name: "a.csv", preview: "table", url: "/x/a.csv" }), /data-tq-text-wait/);
 });
+
+// A DASHBOARD TAKES THE CHAT'S WIDTH, AND A PAGE MOST OF ITS HEIGHT (a real agent's dashboard, 2026-12-18: a page 2,000px tall stood in a 541 x 360
+// window, scrolled inside it, and nothing said its name opens it large). Locked rule 14 lets a dashboard alone be wider than a card: a view
+// that is a grid of elements and a page an agent built are drawn wide; one table, a picture, a workbook keep the card's width
+test("a dashboard - a grid view, or a page - is drawn at the chat's width, the page tall and saying it opens large", async () => {
+  const D = await bundle(`import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
+    import TurnFiles from "./src/TurnFiles.jsx"; import ViewSpec from "./src/ViewSpec.jsx"; import { normalise } from "./src/viewSpec.js";
+    export const files = (fs) => renderToStaticMarkup(<TurnFiles files={fs} />); export const view = (s) => renderToStaticMarkup(<ViewSpec spec={normalise(s)} />);`);
+  const frame = (html) => html.match(/class="([^"]*tq-turn-frame[^"]*)"/)[1].split(" ");
+  const table = { type: "table", props: { columns: ["Vendor", "Spend"], rows: [["Payworth", 1200], ["Trainly", 300]] } };
+  const wide = frame(D.view({ title: "Vendor spend", root: "g", elements: { g: { type: "grid", props: { cols: 1 }, children: ["t"] }, t: table } }));
+  assert.ok(wide.includes("tq-turn-wide") && wide.includes("tq-turn-dash"), wide.join(" "));
+  assert.ok(!frame(D.view({ root: "t", elements: { t: table } })).includes("tq-turn-wide"), "one table is a card");
+  const page = D.files([{ id: "output:spend.html", path: "spend.html", name: "spend.html", kind: "output", preview: "page", content_type: "text/html", size: 20480, url: "/api/task-outputs/7/spend.html" }]);
+  assert.ok(frame(page).includes("tq-turn-wide") && frame(page).includes("tq-turn-dash"), frame(page).join(" "));
+  assert.match(page, /<button[^>]*class="tq-published-name"[^>]*>.*data-tq-open-large="".*Open large.*<\/button>/s, "its own name's press, said");
+  for (const f of [wb(1), { ...wb(1), name: "chart.svg", path: "chart.svg", preview: "page", content_type: "image/svg+xml" }])
+    assert.ok(!frame(D.files([f])).includes("tq-turn-wide"), `${f.name} keeps the card's width`);
+  // ...and the stylesheets hold what those classes say: the frame's cap lifted, the page's body taller than a file's 360px
+  const { readFileSync } = await import("node:fs"), css = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css("appTheme.css"), /\.tq-turn-frame\.tq-turn-wide\.tq-turn-dash\s*\{\s*max-width:\s*100%/);
+  assert.match(css("generalWorkspace.css"), /\.tq-aui-agent-body > :not\([^{]*\.tq-turn-dash[^{]*\{\s*max-width: var\(--tq-turn-item\)/);
+  const tall = /\.tq-published-page\.tq-turn-dash[^{]*\{\s*height:\s*min\((\d+)vh, (\d+)px\)/.exec(css("publishedPages.css"));
+  assert.ok(tall && +tall[1] >= 70 && +tall[2] >= 800, "a page's body holds most of the screen");
+});

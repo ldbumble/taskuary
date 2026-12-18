@@ -460,12 +460,33 @@ class AFileOnACardIsAPress(Acts):
 
 
 def test_try_again_is_a_press_its_agent_hears_never_his_own_line():
-    "The owner, 2026-11-22 (\"yes fix\"): Try again sent \"Try again.\" as his own typed line. It is a press: Taskuary's words, said so."
+    """The owner, 2026-11-22 ("yes fix"): Try again sent "Try again." as his own typed line. It is a press - and, as every press of his is,
+    a line of the chat where he made it (the owner, 2026-12-18: "anything that triggers agent should show on canvas"): told to its agent in
+    words of Taskuary's alone, the turn began again with nothing on his screen to say why."""
     from taskuary import server
     s = MemoryStore(); tid = s.create_task({'Title': 'Look up the copper price', 'Kind': 'general', 'Status': 'open'}, 'owner')
     with mock.patch.object(server, 'store', s), mock.patch.object(general, 'to_agent', return_value='woke') as to:
         assert server.try_again(tid) == {'ok': True, 'how': 'woke'}
     said, kw = to.call_args.args[2], to.call_args.kwargs
-    assert said.startswith(general.AGAIN_PRESS) and kw.get('frm', 'taskuary') == 'taskuary'
+    assert said == '' and kw.get('pressed') and kw.get('frm', 'taskuary') == 'taskuary', 'his press, heard as its event - no line of his'
+    assert [m['content'][0]['text'] for m in general.press_lines(s, tid)] == ['You pressed Try again on the turn that stopped part-way.']
+    assert [r['Kind'] for r in s._rows("SELECT Kind FROM chatlog WHERE TaskId=? AND Key LIKE 'p:%'", (tid,))] == ['press'], 'drawn where he pressed it'
+    assert 'The owner pressed Try again on the turn that stopped part-way.' in next_turn(s, tid)
     with mock.patch.object(server, 'store', s), mock.patch.object(general, 'to_agent', return_value=''):
         assert server.try_again(tid)['ok'] is False
+
+
+def test_his_press_that_began_a_turn_is_that_turns_input_and_one_that_began_none_stays_a_quiet_line():
+    """The owner, 2026-12-18: "anything that triggers agent should show on canvas ... on the right side like input prompt". Try again and
+    Trust begin a turn: the press right over the turn it began is served as its input (`woke`); one no turn began under is the line it was."""
+    from taskuary import chatlog, turnend
+    for action in ('try_again', 'origin_raised'):
+        s = MemoryStore(); tid = s.create_task({'Title': 'Look up the copper price', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        s.audit('task', tid, 'use_repo', 'owner')
+        press = lambda: [(x['text'], bool(x.get('woke'))) for x in chatlog.read(s, tid)['items'] if x['kind'] == 'press']
+        s.audit('task', tid, action, 'owner')
+        assert [w for _, w in press()] == [False, False], 'no turn began: a line of what he did'
+        turnend.start(s, tid, handed=True)
+        items = chatlog.read(s, tid)['items']
+        assert [(x['kind'], bool(x.get('woke'))) for x in items] == [('press', False), ('press', True), ('turn', False)], (action, items)
+        assert items[1]['text'] == f'You {general.PRESSES[action]({})}.'

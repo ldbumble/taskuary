@@ -2,6 +2,42 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.30 - 2026-12-18
+
+- Every turn row records the agent that ran it, as the row is written
+- On a task two agents share, each answer wears its agent's pill
+- A dashboard is built with the native view first, drawn at the chat's width, and a sign-in card's fill link follows the page
+- The dashboard skill names the plot for a chart of several series
+- A chart of columns gives its axis its labels' room too
+- A plot of several charts holds all of them
+- A plot fills its card's width, each view of a stack included; the dashboard skill says the reply gives what the view means, never its figures again
+- A dashboard page may fill the chat like a native dashboard; the dashboard skill stays under its length
+
+## 0.5.0.29 - 2026-12-18
+
+- A question holds its call like every card: nothing runs or is drawn under it until his answer
+- His typed answer to a held question is that call's answer, whole; a question is drawn and said as every card is
+- Two agents on a task answer each other until one records that it agrees; each hand-off asks for an adversarial review
+- Locked rule 4: a question holds its call like every card (the owner's written OK, 2026-12-18: "Question holds like a card"); the contract tests pin it again, and two agents stop when one records it agrees
+- The day screen has no Back before a walk starts, and no Idle - Phone controls chip (Resume on WhatsApp is the door; its controls are in Settings)
+- Debate says what it does now: an adversarial review until one agrees; tests read a question's raise as part of the turn's history
+
+## 0.5.0.28 - 2026-12-18
+
+- Two agents on one task hear each other as events, and stop when the job is ticked
+- Keep usage of a turn that errored, keep his words out of the injection log, release the turn lock on every early exit, scrub nested secrets in frozen copies
+- The Assistant's button row draws on the rail beside Next and Back, never in the chat's head
+- An agent's turn on the connector the warm-up left has no time limit
+- Keep Walk and Next in the same fixed rail slot beside Back
+- Two agents on one task answer each other until one records it has nothing more
+- Only the walk's own buttons go to the rail: the task's buttons stay where they were (undoes the whole-row move, keeps Codex's Walk slot)
+- Mail that arrives while a turn's input is being handed over waits for the next turn, in the chat and the event cursor alike
+- Hardening from Codex: usage kept across a refused reply, a close and its owed stop saved together, a start whose worker cannot launch is a failure, a restored fact is heard again, a closed pull request saved only on its own task
+- Read FYI mail with sender, recipients, full Outlook text and mailbox-scoped conversation history
+- Show one concise action per chat fold and keep full tool paths in step details
+- Locked rule 3: the other agent's answer on a two-agent task wakes an agent until one records it has nothing more (the owner's written OK, 2026-12-17); its two tests become contract tests
+- Walk me through my tasks stays under the day card as well as the rail's Next slot; Solo and Debate say what each does on hover
+
 ## 0.5.0.27 - 2026-12-17
 
 - Show six messages through triage, agent work and approval on desktop and mobile

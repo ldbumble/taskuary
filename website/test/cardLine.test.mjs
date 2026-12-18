@@ -1,5 +1,5 @@
 // A SET RAISED IN ONE CALL IS ONE CARD WITH A TAB EACH (the owner, 2026-11-26: the same post for three networks - never two unrelated cards):
-// one frame, its tabs and "1 of 3" in its head, each tab the one review card it is, drawn by the same component; a press on the shown one
+// one frame, its tabs in its head, each tab the one review card it is, drawn by the same component; a press on the shown one
 // settles it and NEVER changes the tab shown. Invented posts.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -56,16 +56,16 @@ test("a tab he said no to is crossed, never ticked like one that went", async ()
   // ...(its own card, by its own key: the page keeps the tab shown per card - cardLine.shownTab)
   const { line } = await P, tabs = tabsOf([0, 1], 2).map((t, i) => ({ ...t, key: `7${t.key}`, ...(i === 1 ? { no: true } : {}) }));
   const html = line(tabs, NETS.map(post));
-  assert.deepEqual([...html.matchAll(/data-tq-line-tab="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]), ["✓ X", "✗ LinkedIn", "Reddit"]);
+  assert.deepEqual([...html.matchAll(/data-tq-line-tab="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]), ["✓ X (Twitter)", "✗ LinkedIn", "Reddit"]);
   assert.deepEqual([...html.matchAll(/data-tq-tab-state="([^"]*)"/g)].map((m) => m[1]), ["done", "not-done", "waiting"]);
 });
 
-test("three cards waiting in line are one card: a tab each, the shown one marked, 1 of 3, each tab the one review card", async () => {
+test("three cards waiting in line are one card: a tab each, the shown one marked, each tab the one review card", async () => {
   const { line } = await P, html = line(tabsOf(), NETS.map(post));
   assert.equal((html.match(/role="tab"/g) || []).length, 3);
-  assert.deepEqual([...html.matchAll(/data-tq-line-tab="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]), ["X", "LinkedIn", "Reddit"]);
+  assert.deepEqual([...html.matchAll(/data-tq-line-tab="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]), ["X (Twitter)", "LinkedIn", "Reddit"]);
   assert.match(html, /aria-selected="true"[^>]*data-tq-line-tab="41"/);
-  assert.match(html, /data-tq-card-queue="">1 of 3</);
+  assert.doesNotMatch(html, /data-tq-card-queue|data-tq-line-step/);
   assert.equal((html.match(/data-tq-review-card=/g) || []).length, 3, "each tab draws the one card component");
   assert.equal((html.match(/data-tq-review-kind="post"/g) || []).length, 3);
   assert.equal((html.match(/<div[^>]*role="tabpanel"[^>]*inert=""[^>]*>/g) || []).length, 2, "only the shown card can be pressed or reached");
@@ -98,21 +98,15 @@ test("the tab he is on is kept for the card as long as the page is open, through
   assert.equal(shownTab(tabs.map((t, i) => ({ ...t, done: i === 2, front: i === 0 }))), "k43", "drawn anew after his press: still Reddit");
 });
 
-test("the card draws an arrow each side of the count, each a button with its name", async () => {
-  const { line } = await P, html = line(tabsOf(), NETS.map(post));
-  assert.deepEqual([...html.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*data-tq-line-step="(-?1)"/g)].map((m) => [m[1], m[2]]), [["Previous card", "-1"], ["Next card", "1"]]);
-  assert.ok(html.indexOf('data-tq-line-step="-1"') < html.indexOf("data-tq-card-queue") && html.indexOf("data-tq-card-queue") < html.indexOf('data-tq-line-step="1"'));
-  assert.equal((html.match(/role="tablist"[^>]*>(.*?)data-tq-line-step/s)?.[1].match(/role="tab"/g) || []).length, 3, "the tab names stay, each a press");
-});
-
-// The owner, 2026-11-26: "did you move the tabs switcher on to the actual card as it looks really weird now" - the tab names and the count are
-// the card's own head, inside its one frame, never a row floating over it in the chat
-test("the tabs and the count are in the card's own frame, and each item lies in that one frame", async () => {
+test("the tabs alone form the full header above the panels", async () => {
   const { line } = await P, html = line(tabsOf().map((t) => ({ ...t, key: `9${t.key}` })), NETS.map(post));
   assert.match(html, /^(<style[^>]*>.*?<\/style>)*<div class="[^"]*tq-turn-frame[^"]*"[^>]*data-tq-card-line="3"/s, "the card is the one frame");
   const head = html.indexOf("data-tq-line-head"), frame = html.indexOf("tq-turn-frame");
   assert.ok(frame >= 0 && frame < head && head < html.indexOf('role="tabpanel"'), "its head, with the tabs, comes inside the frame and over the items");
-  assert.ok(html.indexOf('role="tablist"') > head && html.indexOf("data-tq-card-queue") > head);
+  const strip = html.slice(head, html.indexOf("data-tq-line-clip"));
+  assert.match(strip, /^data-tq-line-head="" role="tablist"/);
+  assert.equal((strip.match(/<button/g) || []).length, 3);
+  assert.equal((strip.match(/role="tab"/g) || []).length, 3);
 });
 
 // The owner's written OK, 2026-11-29: "How else would a bulk card work if it does not move to next tab?? ... if succeed it moves to next card"
@@ -133,7 +127,7 @@ test("once his press settles the tab shown the card moves to the next that waits
 test("a tab whose press failed is marked so in the row, never ticked or crossed", async () => {
   const { line } = await P, tabs = tabsOf([0], 1).map((t, i) => ({ ...t, key: `8${t.key}`, ...(i === 0 ? { failed: true, no: true } : {}) }));
   const html = line(tabs, NETS.map(post));
-  assert.deepEqual([...html.matchAll(/data-tq-line-tab="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]), ["! X", "LinkedIn", "Reddit"]);
+  assert.deepEqual([...html.matchAll(/data-tq-line-tab="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]), ["! X (Twitter)", "LinkedIn", "Reddit"]);
   assert.match(html, /data-tq-tab-state="failed"/);
 });
 

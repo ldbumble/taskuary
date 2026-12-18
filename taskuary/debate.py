@@ -1,6 +1,6 @@
 """Two ordinary agents share a task. Only one holds the task turn at a time."""
 import json
-from . import brainroute, card, chatlog, clipool, continuity, demo, events, origin, terminal, turnend
+from . import brainroute, card, clipool, continuity, demo, events, origin, terminal
 
 
 def pair(pick, model, other, other_model, options):
@@ -14,21 +14,42 @@ def pair(pick, model, other, other_model, options):
     return agents
 
 
+def due(store, pair, now, turn=None, pick=None, model=None) -> list:
+    """Which of a shared task's two agents runs the turn that begins: the one the answer before it woke (`turn` next), else the one asked
+    for (`pick`, `model`) or that has the floor (`now`) - and never one that cannot take a call while the other can."""
+    a, b = pair
+    if (target := (turn or {}).get('next')): return target
+    requested = [pick or now[0], model or now[1]]
+    target = requested if requested in pair else a
+    # An agent that cannot take a call now never keeps a new input from the other. Its own
+    # turn says why it cannot run, under its own name (llm.build_llm, its CLI's own words).
+    other = b if target == a else a
+    return other if not pick and brainroute.off(store, target[0]) and not brainroute.off(store, other[0]) else target
+
+
+def named(store, pair, target, label: str = '') -> dict:
+    "How a turn row records the agent `target` of a shared task (turnend.who_): its AI's label and model, and which of the two it is."
+    from .general import provider_options
+    label = label or next((o.get('label') or o['pick'] for o in provider_options(store) if o['pick'] == target[0]), target[0])
+    return {'speaker': f'{label} / {target[1]}', 'seat': pair.index(list(target)) + 1}
+def shared(store, tid) -> bool:
+    "Was task `tid` started with two agents (its stored pair)?"
+    try: return bool(json.loads((store.get_task(int(tid)) or {}).get('AgentPair') or '[]'))
+    except (TypeError, ValueError): return False
+def kept(store, tid) -> dict:
+    "Who takes a shared task's next turn by its stored facts alone - the conversation saved for it (select) - {} for a task with one agent."
+    if not (pair := json.loads((store.get_task(int(tid)) or {}).get('AgentPair') or '[]')): return {}
+    saved = store.saved_session(int(tid)) or {}
+    return named(store, pair, due(store, pair, [saved.get('Pick'), saved.get('Model')]))
+
+
 def select(session, turn, pick, model):
     """Under the normal turn lock. Never reuse a live CLI or a resume ID across participants."""
     from .general import brain_options
     store, tid = session.store, session.task_id
     a, b = session.pair
     options = brain_options(store)
-    target = turn.get('next')
-    if not target:
-        requested = [pick or session.pick, model or session.model]
-        target = requested if requested in session.pair else a
-        # An agent that cannot take a call now never keeps a new input from the other. Its own
-        # turn says why it cannot run, under its own name (llm.build_llm, its CLI's own words).
-        other = b if target == a else a
-        if not pick and brainroute.off(store, target[0]) and not brainroute.off(store, other[0]):
-            target = other
+    target = due(store, session.pair, [session.pick, session.model], turn, pick, model)
     if pick and pick != target[0]:
         raise ValueError('This AI is outside the selected pair.')
     if origin.stranger(store, tid):
@@ -55,47 +76,37 @@ def select(session, turn, pick, model):
 
 
 def speakers(store, tid) -> dict:
-    "{comment id: the agent that said it} for the answers of a shared task, as its chat names them (stamp)."
+    "{comment id: the agent that said it} for the answers of a shared task, as its turn rows record them (turnend.who_)."
     bodies = (json.loads(r['Body'] or '{}') for r in store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn'", (int(tid),)))
     return {int(b['answer'].rpartition('-')[2]): b['speaker'] for b in bodies if b.get('speaker') and str(b.get('answer') or '').startswith('comment-')}
 
 
-def stamp(session, turn):
-    store, tid = session.store, session.task_id
-    with store.lock:
-        row, _ = turnend.opened_(store, tid)
-        if row:
-            turn['key'] = row['Key']
-            chatlog.update(store, tid, row['Key'], speaker=turn['speaker'])
-
-
+# WHAT ONE AGENT ASKS OF THE OTHER, after each answer the other is woken by - the owner's own words for that turn's input (2026-12-18: "tell
+# the other agent job is to be adversarial ... that is part of the turn"): said here, once, on every hand-off, and in no system prompt
+HAND_OFF = "Review my work adversarially: find what is wrong or missing and fix it as necessary. I'll review yours after."
 def exchange(session, turn, text, *args, **kw):
-    """An agent's answer is an event of the task (events.answered), and the other agent's turn hears it, as a turn hears mail - until the job
-    is done, by a fact an agent recorded: the turn ticked the last open to-do, or said it has nothing more (its nothing_more tool).
-    Owner input already waiting takes precedence."""
+    """An agent's answer is an event of the task (events.answered), and the other agent's turn hears it, as a turn hears mail - for as long as
+    it takes (the owner, 2026-12-18: "they stop when the agent says i agree"): until one of them records that it agrees (its `agree` tool) -
+    the one stop besides a card that waits on him and his Stop. Owner input already waiting takes precedence."""
     from .general import waiting_lines
     from . import browserview
     store, tid = session.store, session.task_id
-    owed = lambda: any(not i.get('done') for i in store.task_checklist(tid))
-    was = owed()
     answer = session._send_prompt(text, *args, exchange=turn, **kw)
-    while turn.get('reply') and turn.get('key'):
+    while turn.get('reply'):
         if (turn['cancel'].is_set() or not session.alive or getattr(session, 'ending', False) or session.busy
                 or session.last != turn['at'] or session.waiting_turns or waiting_lines(store, tid)
                 or terminal.CLOSING.is_set() or card.front(store, tid) or browserview.handing(store, tid)
                 or brainroute.off(store, turn['next'][0])       # ...its failure said why once: no turn is started only to fail again
                 or (store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress')
-                or was and not owed()                              # ...the job is done: this turn ticked its last open to-do
-                or events.resting(store, tid, session.upto)):     # ...or its agent recorded it has nothing more
+                or events.resting(store, tid, session.upto)):     # ...its agent recorded that it agrees
             break
-        since, cancel = turn['at'], turn['cancel']
+        since, cancel, asks = turn['at'], turn['cancel'], f"{turn['speaker']}: {HAND_OFF}"
         if cancel.is_set(): break
         turn = {'next': turn['next']}
         token = origin.OWNER_SPEAKS.set(False)
         try:
-            was = owed()
             with origin.one_reading(anew=True):      # ...each turn reads whose task it is afresh, as every turn does
-                answer = session._send_prompt('', as_owner=False, echo=False, since=since,
+                answer = session._send_prompt(asks, as_owner=False, echo=False, since=since,
                                               cancel=cancel, exchange=turn) or answer
         finally:
             origin.OWNER_SPEAKS.reset(token)

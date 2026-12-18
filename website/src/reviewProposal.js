@@ -313,7 +313,7 @@ const present = (review) => {
     title: "Your step on the agent's page",
     context: "",
     // ...a sign-in the fill page can type says that way too, on this card alone (`fill`: ReviewDecision's FillLink)
-    lead: upFirst(String(proposal.what || "A step on the page only you can do")), fill: !!proposal.fill,
+    lead: upFirst(String(proposal.what || "A step on the page only you can do")), fill: !!proposal.fill, accounts: Array.isArray(proposal.accounts) ? proposal.accounts.map(String) : [],
     // ...said as the page stands, on the card (ReviewDecision.PageLine): never "open beside this card" over no page
     page: true,
     destinationLabel: "On",
@@ -642,16 +642,16 @@ export const heldCard = (reviews) => {
   const steps = rs.map((r, i) => {
     const result = resultOf(r);
     return { id: r.ReviewId, text: lead(ps[i]), command: String(ps[i].command || ""),
-      state: result?.execution || stepState(r), result, error: viewOf(r).error };
+      state: result?.execution === "finished" ? "ran" : result?.execution || stepState(r), result, error: viewOf(r).error };
   });
-  const outstanding = steps.find(s => s.state === "unknown") || steps.find(s => s.result?.execution);
+  const outstanding = steps.find(s => s.state === "unknown") || steps.find(s => ["running","released","queued"].includes(s.state));
   const waiting = steps.filter((s) => s.state === "waiting"), ran = steps.filter((s) => s.state === "ran");
   // ...the step a press failed on, in one sentence: the card's own "Step 2 failed:" leads it, never a second "The held step failed:" after it
   // ...the agent's retry after it is a card of its own (heldGroups), saying its own outcome (walk 21: one card read "Failed" over a post that went)
   const bad = steps.find((s) => s.state === "failed") || waiting.find((s) => s.error), k = steps.indexOf(bad) + 1;
   // ...the one line that says what went wrong (stepWhy.whyFailed), never a program's traceback (the walk, 2026-11-22: "It failed: Read tq3 in Temp
   // failed: Traceback (most recent call last):") - its agent hears the whole of it (verdicts.told)
-  const why = bad ? whyFailed(bad.error.replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";
+  const why = bad ? whyFailed((bad.error || bad.result?.said || "").replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";
   const pressed = waiting.length ? null : bad ? "failed" : outstanding ? "handed" : ran.length ? "approved" : "dismissed";
   // ...and "held before it ran" is said only while that is how it stands (the owner's report, 2026-12-18: a merge his press ran, refused by
   // GitHub, read "Held before it ran" over its failure) - a card that ran and failed says that, with the error and its way past, alone

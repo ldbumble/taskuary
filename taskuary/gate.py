@@ -49,6 +49,16 @@ PRESS_DID, PRESS_FAILED = 'Not run by you - ', 'It failed:'
 def press_did(step: str, said: str, failed: bool = False) -> str:
     "The answer to a held call `step` (its command, or 'That step') his press did: what came of it, `failed` where the act failed."
     return f"{PRESS_DID}{step} was the owner's card, and Taskuary did it at his press. {PRESS_FAILED if failed else 'What came of it:'}\n{said}"
+def granted_did(step: str, cwd: str, got: dict) -> str:
+    """The answer to a call Taskuary ran as him under his yes for a system on this task (systemaccess.automatic's `got`): the same marker, so its
+    step reads done or failed as it went, and what each command came to by the one sentence a pressed command's end is said in (shellgate.came_of) -
+    whole as its run kept it, and where the rest is when any of it is left out."""
+    from . import serve
+    from .shellgate import came_of
+    came = [r.get('said') if r.get('execution') in ('skipped', 'queued') else came_of(cwd, r.get('exit'), r.get('said'), serve.OUT, r.get('left') or 0, r.get('log') or '')
+            for r in got.get('results') or []]
+    return (f"{PRESS_DID}{step} only reads a system the owner approved for this task, so Taskuary ran it as him without asking. "
+            f"{'What came of it:' if got.get('ok') else PRESS_FAILED}\n" + '\n'.join(map(str, came)))
 def press_state(text) -> str | None:
     "A step answered with press_did: 'failed' or 'completed' as its act went - None for any other answer."
     if (i := str(text or '').find(PRESS_DID)) < 0: return None
@@ -58,7 +68,7 @@ def press_state(text) -> str | None:
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
 def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', about: str = '', argv: list = None,
           paths: list = None, run: bool = False, brain=None, write: bool = False, replaces: bool = False, waits: bool = False, steps: tuple = None,
-          git: bool = False) -> dict:
+          git: bool = False, call_id: str = '') -> dict:
     """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason. Every road calls this:
       - before a shell line runs (a hook, ACP, the API agent): what it does by the shell's grammar - a step out of this computer, a delete
         outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line);
@@ -71,7 +81,7 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
     no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces, git)
     if no: return deny(no)
-    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits, steps=acts)
+    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits, steps=acts, call_id=call_id)
 
 
 def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False, git: bool = False) -> tuple:
@@ -352,8 +362,20 @@ def rules(tc: dict, ctx: dict) -> tuple:
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
                              "put his card on", 'Run it from a task, where it is his one card.')
     # ...DECIDED ONCE, where its card is filed (shellgate.check: the rulebook, then his standing answers - trusted, approved)
+    from . import systemaccess
+    external_id = tc.get('toolCallId')
+    call_id = systemaccess.digest([str(ctx.get('sid') or ''), str(external_id)]) if external_id else ''
+    if external_id and not t['argv'] and cwd and t['command'] and not reads and (acts or out_):
+        # ...A LINE THAT ONLY READS A SYSTEM HE APPROVED FOR THIS TASK IS RUN BY TASKUARY, AS HIM (systemaccess): the CLI's own call is never let
+        # through after that (it would run a second time, in the wall) - it is answered as a held call his press did is (granted_did)
+        if pp.system_eligible([*acts, *out_]) and t['shell'] == ('PowerShell' if os.name == 'nt' else 'Bash'):
+            try: ran = systemaccess.automatic(store, int(tid), {'kind': 'command', 'cwd': cwd, 'text': t['command']}, call_id, known=[*out_, *acts])
+            except Exception as e:
+                logger.warning(f"gate: task {tid} - a command under his yes for a system could not be confirmed - {e!r}")
+                return REFUSED, wall('whether it ran could not be confirmed', "Read the task's activity before running it again.")
+            if ran: return REFUSED, granted_did(step_of(t['command']), cwd, ran)
     out = check(store, int(tid), str(ctx.get('sid') or ''), t['command'], cwd, t['shell'], about=str(raw.get('description') or ''), argv=t['argv'],
-                paths=paths, write=w, replaces=over, steps=steps,
+                paths=paths, write=w, replaces=over, steps=steps, call_id=call_id,
                 # ...one its sandbox refused is run by Taskuary at his press (serve.run - a server kept up), never let back into the sandbox's
                 # own run: the call waits at the card it raised, and hears what came of it (answerer: _settled)
                 waits=bool(ctx.get('waits')) and not out_)
@@ -472,6 +494,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         if answer != ALLOWED and held is not None: held[iid] = why if answer == HELD else f'Taskuary refused it: {why}'
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
         step = step_of(t['command'])
+        if answer == REFUSED and press_state(why): return _no(params, iid, None, told, ctx, why, own=True)
         if answer == REFUSED and why: out = _no(params, iid, None, told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}", own=True)
         elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')

@@ -320,6 +320,19 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.assertEqual(self.asked, ['Sign in to Reddit'])
         self.assertEqual((self.view()['state'], page.clicked, self.woken), ('done', 1, ['']), 'posted after his sign-in, its agent told once that it went')
 
+    def test_no_browser_and_no_agent_does_not_offer_a_missing_retry(self):
+        from taskuary import card, general, sitepost
+        with mock.patch.object(sitepost, 'can', return_value=False), mock.patch.object(general, 'to_agent', return_value='') as tell:
+            proposals.via_browser(self.s, self.rid, 'Edited words')
+            self.assertTrue(proposals.via_browser(self.s, self.rid, 'Repeated press')['already'])
+        tell.assert_called_once()
+        row = self.s.get_review(self.rid)
+        self.assertEqual(self.view()['state'], 'failed')
+        self.assertEqual(json.loads(row['FinalText'])['text'], 'Edited words')
+        self.assertFalse(card.post(self.s, row)['ActRetry'])
+        self.assertIn('no agent could take it', row['ActError'])
+        self.assertNotIn('Try again', row['ActError'])
+
     def test_a_composer_with_no_form_is_sent_by_the_control_its_words_turned_on(self):
         """The code judge, 2026-12-02: X's composer has no <form>, and its post fell through to the agent typed and unsent. On a page with no
         form the send is the one control the words turned on - read before the words and after, never by its label."""
@@ -336,6 +349,43 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         v = card.view(self.s, self.s.get_review(self.rid))
         self.assertEqual((page.clicked, v['state'], v['words']), (1, 'handed', card.POSTED_CHECKING))
         self.assertEqual(len(self.woken), 1); self.assertIn('does not show the post', self.woken[0])
+
+    def test_failed_browser_worker_start_hands_off_the_approved_edit_once(self):
+        from taskuary import general, sitepost, cardqueue
+        def press():
+            return proposals.via_browser(self.s, self.rid, 'Edited words', 'owner', {})
+        with mock.patch.object(sitepost, 'can', return_value=True), mock.patch.object(sitepost, 'threading') as threads, \
+             mock.patch.object(general, 'to_agent') as agent:
+            threads.Thread.return_value.start.side_effect = RuntimeError('cannot start thread')
+            agent.side_effect = lambda *a, heard, **k: heard('told') or 'told'
+            self.assertEqual(press()['told'], 'told')
+            self.assertEqual(self.s.get_review(self.rid)['Post'], cardqueue.HANDED)
+            self.assertEqual(self.view()['state'], 'handed')
+            self.assertTrue(press()['already'])
+            self.assertEqual(sitepost.sweep(self.s), [])
+            agent.assert_called_once()
+            self.assertIn('Edited words', agent.call_args.args[2])
+            threads.Thread.return_value.start.assert_called_once()
+
+    def test_failed_worker_after_sign_in_hands_off_once_and_closes_the_step(self):
+        from taskuary import general, signin, sitepost, workerstate as ws
+        sid, request = f'post{self.tid}', 'signin:reddit.example'
+        post = {**self.P, 'text': 'Edited words', 'result': {'sid': sid, 'signin': True}}
+        self.s.decide_review(self.rid, 'edited', json.dumps(post), 'owner', post='posting')
+        ws.record(self.s, self.tid, sid, 'input_needed', request_id=request, text='Sign in', source='api')
+        step = {'action': 'page_step', 'request': request, 'card': self.rid}
+        self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(step)})
+        with mock.patch.object(sitepost, 'threading') as threads, mock.patch.object(general, 'to_agent') as agent:
+            threads.Thread.return_value.start.side_effect = RuntimeError('cannot start thread')
+            agent.side_effect = lambda *a, heard, **k: heard('told') or 'told'
+            self.assertTrue(signin._continue(self.s, self.tid, request, 'reddit.example', 'owner'))
+            self.assertFalse(ws.open_requests(ws.events(self.s, self.tid)))
+            self.assertEqual(self.view()['state'], 'handed')
+            self.assertFalse(sitepost.resume(self.s, self.tid, request))
+            self.assertEqual(sitepost.sweep(self.s), [])
+            threads.Thread.return_value.start.assert_called_once()
+            agent.assert_called_once()
+            self.assertIn('Edited words', agent.call_args.args[2])
 
     def test_a_restart_in_the_middle_of_a_post_moves_it_on_to_its_agent(self):
         """Locked rule 7 (the code judge, 2026-12-02): a restart while Taskuary put the post up left its card "posting" for good - a dead end. As

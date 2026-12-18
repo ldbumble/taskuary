@@ -63,6 +63,11 @@ export function SkillRow({ b, onOpen, onToggle, reload }) {
           {b.origin === "imported" && <Box component="span" data-tq-skill-imported="" sx={{ ml: 1, fontWeight: 500, fontSize: 11.5, color: FAINT }}>imported</Box>}
         </Typography>
         <Typography variant="caption" sx={{ color: DIM, display: "block" }} noWrap>{b.description || "—"}</Typography>
+        <Typography component="div" variant="caption" data-tq-maintainer={b.maintained_by || "human"} sx={{ color: FAINT, mt: 0.25 }}>
+          {b.maintained_by === "agent" ? "Agent maintained" : "Changes require your approval"}
+          {!!b.updated && <> · Updated <time dateTime={new Date(b.updated * 1000).toISOString()}>{new Date(b.updated * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time></>}
+          {b.last_change && <Box component="div" sx={{ color: DIM, overflowWrap: "anywhere" }}>{b.last_change}</Box>}
+        </Typography>
         {!!b.uses?.length && <Typography variant="caption" sx={{ ...mono, color: FAINT, display: "block" }} noWrap>uses {b.uses.join(" · ")}</Typography>}
         {!!b.used_by?.length && <Typography variant="caption" data-tq-skill-used-by="" sx={{ color: FAINT, display: "block" }} noWrap>used by {b.used_by.join(", ")}</Typography>}
       </Box>

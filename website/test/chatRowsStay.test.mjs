@@ -57,6 +57,39 @@ const counted = (n) => { const draws = new Map(), seen = (id) => draws.set(id, (
     : { kind: "line", id: `l:${i}`, at: "2026-12-07 09:00:00", text: `And Gail's, number ${i}?`, get came() { seen(this.id); return undefined; } }));
   return { items, draws, total: () => [...draws.values()].reduce((a, b) => a + b, 0) }; };
 
+// THE OWNER'S LIVE TASK, 2026-12-18: its agent woke for the check-back it had set, and the chat showed its answer under "Agent" with nothing to
+// say why it came - "anything that triggers agent should show on canvas as a rule ... on the right side like input prompt". What woke it is
+// an arrival's row (chatlog.woke), drawn by the component every input that came in is, before the turn; the turn's head is its agent's pill
+test("what woke the agent stands before its turn as an input, and the turn's head names its agent", async () => {
+  const { open } = await page(), chat = open();
+  const items = [
+    { kind: "line", id: "l:1", at: "2026-12-14 09:00:00", text: "Tell me when Erin's export lands." },
+    { kind: "turn", id: "t:1", started: 1797238800, at: "2026-12-14 09:00:05", state: "done", text: "", cards: [], speaker: "Claude Code / fable", steps: [{ id: "s1", k: "said", text: "I will look again on Friday." }] },
+    { kind: "arrival", id: "w:9", at: "2026-12-18 10:03:00", who: "Check-back", head: "Check-back", channel: "checkback", own: false, files: 0, words: "whether Erin's export landed." },
+    { kind: "turn", id: "t:2", started: 1797588180, at: "2026-12-18 10:03:00", state: "failed", fail: "The AI stopped answering.", text: "", cards: [], speaker: "Claude Code / fable", steps: [{ id: "s2", k: "said", text: "It landed this morning." }] },
+    { kind: "press", id: "p:4", at: "2026-12-18 10:05:00", text: "You changed where its code lives." },
+    { kind: "press", id: "p:5", at: "2026-12-18 10:06:00", text: "You pressed Try again on the turn that stopped part-way.", woke: true },
+    { kind: "turn", id: "t:3", started: 1797588360, at: "2026-12-18 10:06:00", state: "done", text: "", cards: [], speaker: "Claude Code / fable", steps: [{ id: "s3", k: "said", text: "Here it is again." }] }];
+  try {
+    chat.draw(items);
+    const rows = [...chat.conv.querySelectorAll("[data-tq-item]")], woke = rows[2], turn = rows[3];
+    assert.deepEqual(rows.map((r) => r.getAttribute("data-tq-item")), ["l:1", "t:1", "w:9", "t:2", "p:4", "p:5", "t:3"], "in the order it happened: the input, then the turn it began");
+    assert.match(woke.className, /tq-aui-brief/, "on the side every input that came in stands on");
+    assert.equal(woke.querySelector("[data-tq-chat-arrived]").getAttribute("data-tq-chat-arrived"), "", "never as a note of his own outside the app");
+    assert.match(woke.querySelector(".tq-aui-arrived-head").textContent, /^Check-back · /, "it says what came due, and when");
+    assert.match(woke.textContent, /whether Erin's export landed\./, "and what the agent was handed");
+    assert.ok(woke.querySelector('.tq-aui-arrived-head [data-testid="AccessTimeIcon"]'), "under its own mark, by its kind - never a letter's");
+    assert.match(rows[4].className, /tq-aui-press/, "a press that began no turn is the quiet line it was");
+    assert.match(rows[5].className, /tq-aui-brief/, "and his press that began one is that turn's input, on the same side");
+    assert.match(rows[5].querySelector(".tq-aui-arrived-head").textContent, /^You pressed Try again on the turn that stopped part-way · /);
+    const pill = turn.querySelector(".tq-aui-role [data-tq-agent-pill]");
+    assert.ok(pill, "the turn it began has its own head, under the input");
+    assert.equal(pill.getAttribute("data-tq-agent-pill"), "0", "one agent: the quiet tint");
+    assert.equal(pill.textContent, "Claude Code \u00b7 fable");
+    assert.doesNotMatch(turn.querySelector(".tq-aui-role").textContent, /^Agent/, "never the bare label");
+  } finally { chat.close(); }
+});
+
 test("a draw of the page round a chat draws no row of the chat again", async () => {
   const { open } = await page(), c = counted(12), chat = open();
   try {

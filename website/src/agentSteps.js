@@ -503,6 +503,32 @@ export const present = (s) => { const t = String(s || ""), m = /^([A-Z][a-z]+)\b
 export const stepLabel = (s) => (s?.status === "running" ? s.doing || present(s.summary) : s?.summary || "");
 
 // ── THE AGENT'S OWN WORDS FOR A CALL (the owner, 2026-11-23: adopt the open-source model) ───────────────────────────────────────────
+
+// Keep the provider's full title in the disclosure. Shorten only a file action
+// with a path as its target, never URLs, messages or command arguments.
+export function activityLabel(step) {
+  const text = stepLabel(step);
+  const running = step.status === "running";
+  if (step.status === "refused") return text;
+  if (step.code && !step.titled) {
+    const tool = /^(git (?:status|log|diff|fetch|push)|npm test|pytest|rg)\b/i.exec(step.code)?.[1];
+    if (["held", "notdone"].includes(step.status)) return tool || "Command";
+    return (running ? "Running " : "Ran ") + (tool || "a command");
+  }
+  const match = /^(read|reading|find|finding|search|searching|edit|editing|edited|write|writing|wrote|open|opening|opened|list|listing|listed)\s+["']?((?:[A-Za-z]:[\\/]|\\\\|\/|~\/).+?)["']?$/i.exec(text);
+  if (!match) return text;
+  const [, action, path] = match;
+  const name = baseName(path);
+  const verb = action.toLowerCase();
+  if (/^(find|finding|search|searching)$/.test(verb)) {
+    const pattern = (name.match(/\s(\*.*)$/)?.[1] || name).replace(/^\*+|\*+$/g, "");
+    const target = pattern && pattern !== "." ? " for “" + pattern + "”" : "";
+    return (running ? "Searching files" : "Searched files") + target;
+  }
+  if (/^(read|reading)$/.test(verb)) return (running ? "Reading " : "Read ") + name;
+  return action + " " + name;
+}
+
 // An ACP agent names each call itself - its `title`, upgraded as the call goes ("Read File", then "Read budget.py"), its `kind`, its files
 // (conversation.acp_steps) - and the row is that, as Zed, Toad and agent-shell draw it: the title (its back-ticks off), an icon by its kind, the
 // files it names that the title does not. Our own words only for Taskuary's own tools (the product's copy), a helper's work, and a road that

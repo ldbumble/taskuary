@@ -181,7 +181,7 @@ test("a post's video stands in the picture's fixed box, and its Full screen is g
   const full = (html) => buttons(html).filter((b) => /data-tq-video-expand/.test(b));
   for (const html of [waits, done]) {
     const cls = /<video[^>]*class="([^"]*)"/.exec(html)?.[1].split(" ") || [], css = [...html.matchAll(/\.([\w-]+)\{([^}]*)\}/g)].filter((m) => cls.includes(m[1])).map((m) => m[2]).join(";");
-    assert.match(css, /aspect-ratio:\s*1\.91\s*\/\s*1/, "the box has its shape before the video has loaded"); assert.match(css, /max-height:\s*420px/);
+    assert.match(css, /aspect-ratio:\s*4\s*\/\s*5/, "the box has its shape before the video has loaded"); assert.match(css, /max-height:\s*var\(--tq-post-height,\s*75dvh\)/);
     assert.equal(full(html).length, 1, "Full screen stays on the card");
   }
   assert.doesNotMatch(full(waits)[0], /disabled=""/); assert.match(full(done)[0], /disabled=""/, "settled: greyed with every other button");

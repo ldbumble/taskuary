@@ -17,7 +17,7 @@
 .tq-aui-agent-body * { max-width: 100%; min-width: 0; box-sizing: border-box; }
 /* Cap each output once, including plain Markdown, tools and folds without a card frame.
    Leave the dashboard and its wrappers free to use the whole chat. */
-.tq-aui-agent-body > :not(.tq-dash-canvas, :has(.tq-dash-canvas.tq-turn-wide)) { max-width: var(--tq-turn-item); }
+.tq-aui-agent-body > :not(.tq-dash-canvas, .tq-turn-dash, :has(.tq-dash-canvas.tq-turn-wide, .tq-turn-dash)) { max-width: var(--tq-turn-item); }
 .tq-aui-agent-body p, .tq-aui-agent-body li { max-width: min(100%, 110ch); }
 /* WHAT A TURN SETS DOWN stands in the one raised frame, --tq-turn-item wide (appTheme.css .tq-turn-frame); a sheet wider than it scrolls inside
    its card (the owner, 2026-12-05: "all artifacts besides dashboards should take up that amount of space") */
@@ -155,6 +155,13 @@
 /* ...the agent's name over its answer, as any chat names who speaks (the owner, 2026-11-05: "where is the taskuary name"); the owner's bubble needs none */
 .tq-aui-chat .tq-aui-user > .tq-aui-role, .tq-aui-chat .tq-aui-brief > .tq-aui-role { display: none; }
 .tq-aui-chat .tq-aui-agent > .tq-aui-role { padding-top: 0; margin-bottom: 4px; }
+/* ...and WHO answered is a pill in that head's place (the owner, 2026-12-18: "i can't see easily that a new agent joined the chat. Use pills";
+   "the pill should say here ... the agent name"): the agent's label and model - one agent in the quiet tint, each of two that share a task in
+   its own steady one - Agent 1 slate, Agent 2 brass */
+.tq-aui-pill { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; margin-right: 6px; padding: 0 8px;
+  border: 1px solid var(--tq-border, #e1dcd5); border-radius: 999px; background: var(--tq-tint-neutral, #efece6); color: var(--tq-secondary, #4d4a43); font-size: 11px; line-height: 1.6; }
+.tq-aui-pill[data-tq-agent-pill="1"] { border-color: var(--tq-edge-slate, #cbd4dc); background: var(--tq-tint-slate, #e4e9ee); color: var(--tq-link, #41525f); }
+.tq-aui-pill[data-tq-agent-pill="2"] { border-color: var(--tq-edge-brass, #d8ccb4); background: var(--tq-tint-brass, #ece5d6); color: var(--tq-warning, #5f5440); }
 /* ...and a running turn's spin stands right under that head, where the turn it waits under has said nothing yet: the empty body's padding and the
    turn's 18px foot were a band between them, and the spin dropped by it as the thread took the turn over (the owner, 2026-11-10: "remove this space
    between agent and working on this"). 7px puts it where the turn drawn from the press (PendingTurn) has it */
@@ -223,7 +230,14 @@
 /* the working line beside a turn's dots (GeneralWorkspace ConvTurn): the newest step's words, one quiet line, only its words change */
 .tq-aui-working-line { margin-left: 8px; min-width: 0; max-width: 60ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; color: var(--tq-muted, #8b877e); }
 /* the fold's count is a button inside its summary (GeneralWorkspace Fold): drawn as the quiet line it was */
-.tq-aui-fold-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tq-aui-fold-btn {
+  display: flex; align-items: center; gap: 9px; min-width: 0; padding: 2px 0; border: 0;
+  background: none; color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.tq-activity-count { flex: none; padding: 2px 7px; border-radius: 6px; font-weight: 600; font-size: 11.5px;
+  background: var(--tq-inset, #f1efe9); color: var(--tq-link, #506677); white-space: nowrap; }
+.tq-activity-action { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tq-aui-working-fold[open] > .tq-aui-steps { border-left: 2px solid var(--tq-border, #dedbd5); padding-left: 8px; margin-left: 6px; }
 .tq-aui-fold-btn:focus-visible { outline: 2px solid var(--tq-secondary, #6e685f); outline-offset: 2px; border-radius: 3px; }
 /* ...and the turn's body adds no band of its own above and below what it holds */
 .tq-aui-chat .tq-aui-agent-body { padding: 2px 3px; }

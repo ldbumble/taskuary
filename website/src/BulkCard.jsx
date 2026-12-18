@@ -1,3 +1,5 @@
+import { AccessHistory, disclosure, SystemScope } from "./SystemAccess.jsx";
+import { folderLine } from "./systemAccess.js";
 import { useEffect, useRef, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import ReviewDecision, { ActReview, useNewestViews } from "./ReviewDecision.jsx";
@@ -33,12 +35,14 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   const run = stopReply?.id && stopReply.id === current?.id ? newest(current, stopReply) : current, live = running(run);
   const raw = rows.map((r) => [r, rowState(r, run)]), past = given || (!live && raw.some(([, s]) => s.aside) && !raw.some(([, s]) => s.waiting));
   const states = raw.map(([r, s]) => [r, s.aside ? { waiting: true } : s]), waiting = states.filter(([, s]) => s.waiting), n = waiting.filter(([r]) => !skip.has(r.ReviewId)).length;
-  const go = async () => {
+  const scope = disclosure(rows, waiting.map(([r]) => r.ReviewId).filter(id => !skip.has(id)));
+  const commands = rows.every(r => drawnRow(r).card?.action === "shell_act");
+  const go = async (reusable = false) => {
     setBusy(true); setErr("");
     // ...each row goes as he left it: what he typed into one is on the server before the run reads it (heldEdits.js)
     try { await savedBatch(waiting.map(([r]) => r.ReviewId));
       // ...and each row as this card drew it, held to it as one card's press is (bulkcard.unlike_drawn): a row changed since waits as changed
-      const { data } = await api.post(`/api/reviews/batch/${key}/run`, { skip: [...skip].filter((id) => waiting.some(([r]) => r.ReviewId === id)),
+      const { data } = await api.post(`/api/reviews/batch/${key}/run`, { approve_system: reusable === true, skip: [...skip].filter((id) => waiting.some(([r]) => r.ReviewId === id)),
         shown: Object.fromEntries(waiting.map(([r]) => [r.ReviewId, drawnRow(r)])) }); setRun(data); }
     catch (e) { setErr([MOVED_ERROR, SAVE_ERROR].includes(e?.message) ? e.message : e?.response?.data?.detail || "It did not start - try again"); }
     finally { setBusy(false); onChanged?.(); }
@@ -73,19 +77,22 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
     mark: s.done ? "✓" : s.failed ? "!" : "–", struck: skip.has(r.ReviewId), ...(s.waiting ? { checked: !skip.has(r.ReviewId), locked: live, onCheck: () => flip(setSkip, r.ReviewId) } : {}),
       open: shownRow(r, i), onOpen: () => flip(setOpen, shownRow(r, i) ? -r.ReviewId : r.ReviewId),
       // ...while the run is at work an open row is looked at, never pressed: the run does it
-      body: <div {...(live ? { inert: "" } : {})}><InBulk.Provider value>{own(r)}</InBulk.Provider></div> }; });
+      body: commands ? <CommandDetail row={r} /> : <div {...(live ? { inert: "" } : {})}><InBulk.Provider value>{own(r)}</InBulk.Provider></div> }; });
   const tabs = tabsOf(rows, run, step);
-  if (tabs) return <MovedPast on={past}><CardLine tabs={tabs}>{rows.map((r) => <div key={r.ReviewId}>{own(r)}</div>)}</CardLine></MovedPast>;
+  if (tabs && !commands) return <MovedPast on={past}><CardLine tabs={tabs}>{rows.map((r) => <div key={r.ReviewId}>{own(r)}</div>)}</CardLine></MovedPast>;
   // ...and the call's why, said once on its face where every row shares it (agenttools._many: the call's own fields ride on every item)
   const why = rows.every((r) => cardWhy(r) === cardWhy(rows[0])) ? cardWhy(rows[0]) : "";
   return (<MovedPast on={past}>
     <ReviewCard id={key} kind="bulk" state={live ? "going" : waiting.length ? "waiting" : "done"} data-tq-bulk-card={key} label={`${countOf(rows)} - review a few, then do them all`}
-      why={why} before={processBar(bulkBar(run, { total: rows.length, waiting: waiting.length, past }))} items={items}
+      why={why} before={<>{processBar(bulkBar(run, { total: rows.length, waiting: waiting.length, past }))}
+        {!live && n > 0 && <SystemScope scope={scope} bulk />}
+        {commands && <AccessHistory rows={rows} />}</>} items={items}
       // ...WHILE IT RUNS ITS PRESS READS WHAT IT IS DOING IN ITS PLACE (the owner, 2026-12-12: the pressed button turns "Sending…"), and Stop the
       // rest stands quiet where Dismiss stood - nothing comes in over the row, nothing leaves it but Stop once it ends
       press={live ? [{ id: "run", label: workWord(pressOf(rows, rows.length)), tone: "p", spin: true, disabled: true, attrs: { "data-tq-bulk-press": "" } },
-          { id: "stop", label: "Stop the rest", tone: "q", keep: true, disabled: stopping === run.id || run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
-        : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } },
+          { id: "stop", label: commands ? (run.state === "cancelling" ? "Stopping..." : "Stop run") : "Stop the rest", tone: "q", keep: true, disabled: stopping === run.id || run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
+        : [{ id: "run", label: scope.label || (scope.once && n ? "Approve once" : pressOf(rows, waiting.length ? n : rows.length)), tone: "p", disabled: busy || !n, run: () => go(!!scope.label), attrs: { "data-tq-bulk-press": "" } },
+          ...(scope.label ? [{ id: "once", label: "Run once", tone: "s", disabled: busy || !n, run: () => go(false) }] : []),
           { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
       settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : states.every(([, s]) => s.failed) ? "failed" : true)}
       tail={<>{!!alertText && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>{alertText}</Typography>}
@@ -103,3 +110,22 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
 export const processBar = (bar) => <Box {...(bar.shown ? { "data-tq-bulk-progress": "" } : { "data-tq-bulk-room": "" })} sx={{ mb: 1 }}>
   <LinearProgress variant={bar.value == null ? "indeterminate" : "determinate"} value={bar.value ?? 0} sx={{ height: 6, borderRadius: 3, ...(bar.shown ? {} : { opacity: 0.6 }) }} />
   <Typography variant="caption" sx={{ color: DIM }}>{bar.said}</Typography></Box>;
+
+function CommandDetail({ row }) {
+  const p = drawnRow(row).card;
+  let result;
+  try { result = JSON.parse(row.FinalText || "{}").result; } catch { /* A dismissed row has no receipt. */ }
+  const run = row.view?.run;
+  const output = run?.tail || result?.said || row.ActError;
+  const code = result?.exit ?? run?.exit, secs = result?.secs ?? run?.secs;
+  const box = { margin: "5px 0", padding: 8, background: "var(--tq-inset, #f6f4f1)", borderRadius: 6,
+    whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 240, overflow: "auto", fontSize: 12 };
+  return <div style={{ minWidth: 0, fontSize: 13, overflowWrap: "anywhere" }}>
+    {p.system_offer && <strong>{p.system_offer.system} · {p.system_offer.account} · {p.system_offer.transport}</strong>}
+    <div>{folderLine(p)}</div>
+    <pre style={box}>{p.command}</pre>
+    <div>{result?.execution || (row.Went === "ok" ? "Succeeded" : row.Went || "Waiting")}
+      {code != null && " · exit " + code}{secs != null && " · " + secs + " s"}</div>
+    {output && <pre style={box}>{output}</pre>}
+  </div>;
+}

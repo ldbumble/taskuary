@@ -501,7 +501,13 @@ def drain(store):
             # ...and every other start runs on its own thread too: the drain waits only until it is at work (or done), then fills the next slot
             tid, done, said = q['TaskId'], threading.Event(), [False]
             _STARTING.add(tid)
-            threading.Thread(target=_start_queued, args=(store, q, t, done, said), daemon=True, name=f'queued-start-{tid}').start()
+            try:
+                threading.Thread(target=_start_queued, args=(store, q, t, done, said), daemon=True, name=f'queued-start-{tid}').start()
+            except Exception as e:
+                # The worker never reached its own cleanup.
+                _STARTING.discard(tid)
+                record_failure(store, tid, e, q.get('Agent') or '')
+                continue
             end = time.time() + START_WAIT          # ...a start that hangs holds its own slot (_STARTING), never the queue behind it
             while not done.wait(0.05) and not (work := _at_work(tid)) and time.time() < end: pass
             if not done.is_set() and work: _started(store, q, said)

@@ -96,7 +96,10 @@ def _rows_sqlalchemy(cs, query, n, write=False):
         with eng.connect() as cx, cx.begin() as tx:
             if not write and eng.dialect.name in READ_ONLY_TX: cx.execute(sqlalchemy.text('SET TRANSACTION READ ONLY'))   # the server's own word too
             res = cx.execute(sqlalchemy.text(query))
-            rows = [dict(r._mapping) for r in res.fetchmany(n)] if res.returns_rows else _affected(res.rowcount, write)
+            if res.returns_rows:
+                cols = column_names(list(res.keys()))
+                rows = [dict(zip(cols, r)) for r in res.fetchmany(n)]
+            else: rows = _affected(res.rowcount, write)
             tx.commit() if write else tx.rollback()      # read is read (mssql.run_query)
             return rows
     finally:
@@ -121,12 +124,49 @@ def _affected(count, write):
     return [AffectedRows(rows_affected=count if count is not None and count >= 0 else None)]
 
 
+def column_names(labels):
+    reserved, used, result = set(labels), set(), []
+    for label in labels:
+        name, suffix = label, 2
+        if name in used:
+            while f'{label}_{suffix}' in reserved or f'{label}_{suffix}' in used: suffix += 1
+            name = f'{label}_{suffix}'
+        used.add(name)
+        result.append(name)
+    return result
+
+
+class ResultRows(list):
+    index_field = None
+
+
+class ReadReport(tuple):
+    """Still unpacks as (headline, body) for scheduled reports."""
+
+
+def read_report(rows, limit, mine, write=False):
+    import json
+    from .reports import rows_out
+    pair = rows_out(rows, limit, mine=mine)
+    if write: return pair
+    result = ReadReport(pair)
+    lines = pair[1].splitlines()
+    count = min(limit, len(rows))
+    if lines and lines[-1] != json.dumps(rows[len(lines)-1], default=str):
+        lines.pop()
+        result = ReadReport((pair[0], '\n'.join(lines)))
+    result.metadata = {'delivered': len(lines), 'completeness': 'truncated' if len(lines) < count or len(rows) > limit else 'complete'}
+    if field := getattr(rows, 'index_field', None): result.metadata['result_index'] = field
+    return result
+
+
 def odbc_rows(cur, n: int, *, write=False) -> list:
     "Rows of every result set, n in all. Only a write without result sets gets a change receipt."
-    counts, sets, remaining = [], [], n
+    counts, sets, remaining, names = [], [], n, set()
     while True:
         if cur.description is not None:
-            cols = [c[0] for c in cur.description]
+            cols = column_names([c[0] for c in cur.description])
+            names.update(cols)
             rows = cur.fetchmany(remaining) if remaining > 0 else []
             sets.append([dict(zip(cols, r)) for r in rows])
             remaining -= len(rows)
@@ -136,7 +176,10 @@ def odbc_rows(cur, n: int, *, write=False) -> list:
     # Separate statement or trigger counts do not establish a single batch total.
     if not sets: return _affected(counts[0] if len(counts) == 1 else None, write)
     if len(sets) == 1: return sets[0]
-    return [{'result': i, **r} for i, rows in enumerate(sets, 1) for r in rows][:n]
+    field = column_names([*names, 'result'])[-1]
+    result = ResultRows({field: i, **r} for i, rows in enumerate(sets, 1) for r in rows)
+    result.index_field = field
+    return result
 
 
 def pyodbc_():
@@ -181,6 +224,6 @@ def test(cfg: dict) -> dict:
 def run_report(cfg: dict):
     """Report executor: (headline, body). One row past the limit is fetched so the
     headline can admit when the result was cut (see reports.rows_out)."""
-    from .reports import row_limit, rows_out
+    from .reports import row_limit
     lim, mine = row_limit(cfg)
-    return rows_out(run_query(cfg, lim + 1), lim, mine=mine)
+    return read_report(run_query(cfg, lim + 1), lim, mine, cfg.get('_write'))

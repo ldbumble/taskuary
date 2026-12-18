@@ -32,353 +32,319 @@
   .mono{font-family:var(--mono)}
   .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--sage-ink);font-weight:600}
 
-  /* nav */
-  nav{position:sticky;top:0;z-index:10;background:rgba(246,244,241,.86);backdrop-filter:saturate(1.2) blur(10px);border-bottom:1px solid var(--bd)}
-  nav .wrap{display:flex;align-items:center;gap:22px;height:58px}
-  .brand{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:700;font-size:17px;letter-spacing:-.01em}
-  .brand img{width:26px;height:26px;border-radius:7px}
-  .brand:hover{text-decoration:none}
-  .tag{color:var(--faint);font-size:12.5px;margin-left:2px;font-family:var(--mono)}
-  nav .links{margin-left:auto;display:flex;align-items:center;gap:20px;font-size:14px;font-weight:500}
-  nav .links a{color:var(--dim)}
-  nav .links a:hover{color:var(--ink);text-decoration:none}
-  .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:9px;font-weight:600;font-size:14.5px;border:1px solid transparent;cursor:pointer;white-space:nowrap;transition:transform .08s ease,background .15s}
-  .btn:hover{text-decoration:none;transform:translateY(-1px)}
-  .btn.primary{background:var(--accent);color:#fff;box-shadow:0 1px 2px rgba(30,50,38,.12)}
-  .btn.primary:hover{background:var(--accent-ink)}
-  .btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--bd)}
-  .btn.ghost:hover{background:#fff}
-  .btn.sm{padding:7px 12px;font-size:13.5px}
-  .btn svg{width:16px;height:16px;flex:none}
-
-  /* THE ONE ASK. Gold is GitHub's own star colour, so the glyph reads as the thing you press
-     over there rather than as decoration (the owner, 2026-09-17: "the star should be gold like
-     in github (its yellow) but want it more prominent"). It is asked twice: under the download, and in
-     the community block at the end - never in the nav (2026-10-11: "star it should not be on top"). */
-  .star{color:var(--gold);line-height:1;font-size:1.05em}
-  .btn.primary .star{color:#f3c74a}
-  .starchip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;
-            border:1px solid var(--bd);background:var(--panel);font-weight:600;font-size:13.5px;color:var(--ink)}
-  .starchip:hover{text-decoration:none;border-color:var(--gold);background:#fff}
-  .starchip .n{font-family:var(--mono);color:var(--faint)}
-
-  header{padding:0}
-  .intro{padding-top:64px;text-align:center}
-  .intro h1{font-size:clamp(40px,6vw,66px);margin:14px 0 16px}
-  .intro .sub{max-width:720px;margin:0 auto;font-size:clamp(16px,1.5vw,19px)}
-  .get{display:flex;flex-direction:column;align-items:center;gap:12px;margin:30px 0 0}
-  .get .fine{margin-top:2px}
-  .shot{margin-top:44px}
-  .shot img{display:block;width:100%;height:auto;border:1px solid var(--bd);border-radius:14px;background:var(--panel);box-shadow:0 18px 50px -24px rgba(38,37,33,.35)}
-  .after{padding-top:8px}
-  h1{line-height:1.02;letter-spacing:-.03em;font-weight:700}
-  h1 .accent{color:var(--accent)}
-  .sub{color:var(--dim);line-height:1.5}
-  .sub b{color:var(--ink);font-weight:600}
-  .btn.big{padding:14px 26px;font-size:16.5px;border-radius:11px}
-  .fine{color:var(--faint);font-size:13px}
-  .fine a{color:var(--faint);text-decoration:underline;text-decoration-color:var(--bd)}
-
-  /* THE FOUR PROMISES, under the hero: one line each, an icon, nothing to read twice */
-  .pillars{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:34px auto 0;max-width:1040px;text-align:left}
-  .pillars > div{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;min-width:0}
-  .pillars .ic{flex:none;width:36px;height:36px;border-radius:10px;background:var(--panel2);display:flex;align-items:center;justify-content:center;color:var(--accent)}
-  .pillars .ic svg{width:19px;height:19px}
-  .pillars b{display:block;font-size:14.5px;letter-spacing:-.01em}
-  .pillars span{display:block;color:var(--faint);font-size:13px;line-height:1.35}
-
-  /* flow strip */
-  .flow{margin:40px auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--bd);border-radius:12px;background:var(--panel);overflow:hidden}
-  .flow > div{padding:22px 24px;border-left:1px solid var(--bd);position:relative}
-  .flow > div:first-child{border-left:0}
-  .flow .n{font-family:var(--mono);color:var(--sage-ink);font-size:12px;font-weight:600;letter-spacing:.1em}
-  .flow h3{margin:6px 0 6px;font-size:18px;letter-spacing:-.01em}
-  .flow p{margin:0;color:var(--dim);font-size:14.5px}
-  .flow .arrow{position:absolute;right:-13px;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:50%;background:var(--panel);border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:13px;z-index:1}
-
-  /* sections */
-  section{padding:84px 0 0}
-  .head{max-width:720px}
-  h2{font-size:clamp(28px,3.4vw,38px);letter-spacing:-.025em;line-height:1.1;margin:8px 0 12px}
-  .lead{color:var(--dim);font-size:17px;margin:0}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}
-  .card{background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:22px 22px 20px;min-width:0}  /* a long code line must scroll inside the card, not widen the page */
-  .grid > *,.dl > *,.oss > *,.flow > *{min-width:0}
-  .card .ic{width:34px;height:34px;border-radius:9px;background:var(--panel2);display:flex;align-items:center;justify-content:center;color:var(--accent);margin-bottom:14px}
-  .card .ic svg{width:18px;height:18px}
-  .card h3{margin:0 0 6px;font-size:16.5px;letter-spacing:-.01em}
-  .card p{margin:0;color:var(--dim);font-size:14.5px}
-  .card.you{border-color:var(--alert-bd);background:linear-gradient(180deg,var(--alert-tint),var(--panel) 70%)}
-  .card.you .ic{color:var(--alert);background:#fff}
-
-  /* connectors */
-  .logos{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
-  .logos span{font-family:var(--mono);font-size:12.5px;color:var(--dim);background:var(--panel);border:1px solid var(--bd);border-radius:999px;padding:6px 11px}
-
-  /* download */
-  .dl{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}  /* three equal cards - the wider first one read as a mistake */
-  .dl .card{display:flex;flex-direction:column}
-  .dl .card .os{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
-  .dl .card h3{font-size:20px;margin:8px 0 4px}
-  .dl .card p{flex:1}
-  .dl .card .btn{align-self:flex-start;margin-top:16px}
-  .code{font-family:var(--mono);font-size:13px;background:var(--panel2);border-radius:8px;padding:10px 64px 10px 12px;color:var(--ink);margin-top:16px;overflow-x:auto;white-space:pre;position:relative}
-  .code .cp{position:absolute;top:6px;right:6px;font:600 11px/1 var(--sans, system-ui);letter-spacing:.02em;padding:5px 9px;border-radius:6px;border:1px solid var(--bd);background:var(--panel);color:var(--accent);cursor:pointer}
-  .code .cp:hover{background:#fff}
-  .dl .ver{font-family:var(--mono);font-size:11.5px;color:var(--faint);margin-top:8px}
+  /* A narrow table of contents stays beside the page on wide screens. */
+  :root{--rule:#bbb8ae;--blue:#435d72;--space:clamp(24px,4vw,58px)}
+  body{background:radial-gradient(ellipse at 70% 0%,#fcfaf5 0,transparent 1000px),var(--bg)}
+  .opening,main,footer{width:min(1050px,calc(100% - 260px));margin-left:max(214px,calc(50% - 456px))}
+  .first-screen{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+  .opening{margin-block:auto;padding-top:36px}
+  nav{position:fixed;top:55px;left:max(26px,calc(50% - 670px));z-index:2}
+  .brand,.links a,footer a{color:var(--ink)}
+  .brand{display:inline-flex;gap:9px;align-items:center;font-size:24px;letter-spacing:-1px;font-weight:700}
+  .brand:hover,.btn:hover,.links a:hover{text-decoration:none}
+  .brand img{width:32px;height:32px}
+  .links{display:grid;gap:16px;margin-top:40px;justify-items:start}
+  .links a{font-size:15px;color:var(--dim)}
+  .links a:hover,.links a[aria-current]{color:var(--accent-ink);text-decoration:underline;text-underline-offset:5px}
+  :focus-visible{outline:3px solid #5888b0;outline-offset:4px}
+  h1,h2,h3,p{margin:0}
+  h1,h2{font-weight:500;letter-spacing:-.052em;line-height:1.08}
+  h1{text-wrap:balance;font-size:clamp(42px,4.34vw,62px)}
+  h1 span{display:block;color:var(--accent)}
+  h2{font-size:clamp(32px,3.1vw,44px);text-wrap:balance}
+  h3{font-size:20px;font-weight:600;letter-spacing:-.025em}
+  p{color:var(--dim)}
+  .intro{border:1px solid var(--rule);border-radius:5px;display:grid;grid-template-columns:1fr 1fr;gap:3.5%;padding:28px;align-items:stretch}
+  .copy{align-self:center;padding:36px 0 36px clamp(4px,1.8vw,26px)}
+  .sub{font-size:clamp(17px,1.42vw,20px);line-height:1.55;margin:24px 0 30px;max-width:39ch}
+  .stars{display:flex;gap:11px;align-items:center;flex-wrap:wrap}
+  .btn,button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:500 15px/1.2 var(--sans);border:1px solid var(--rule);border-radius:30px;padding:14px 19px;color:var(--ink);background:transparent;cursor:pointer;transition:background .16s}
+  .btn:hover,button:hover{background:#e9e6dd}
+  .btn svg{width:18px;height:18px}
+  .primary,.primary:hover{background:var(--accent);border-color:transparent;color:white}
+  .primary:hover{background:var(--accent-ink)}
+  .get{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:362px}
+  .get .btn{border-radius:10px;padding:16px 6px;font-size:16px}
+  .get svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+  .github{display:inline-flex;align-items:center;gap:7px;margin-top:12px;min-height:34px;color:var(--dim);font-size:14px}
+  .github .star{font-size:16px}
+  .github .star-count:not(:empty){border-left:1px solid var(--rule);padding-left:8px;line-height:1}
+  @media(max-width:400px){
+    .get{gap:8px}
+    .get .btn{font-size:14px;gap:6px;padding-block:14px}
+  }
+  .fine{font-size:14px;margin-top:16px;color:var(--faint)}
+  .fine a,.demo-link,.lead a,.faq a,.note a{text-decoration:underline;text-underline-offset:3px;color:var(--accent-ink)}
+  .star{color:var(--gold);font-size:18px}
+  .stage{background:#dae3e6;position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:562px;padding:46px 7% 74px;border-radius:3px;overflow:hidden}
+  .pattern{position:absolute;inset:0;width:100%;height:100%;z-index:-1;color:#6b879a;opacity:.29}
+  .example{width:100%;max-width:382px;position:relative;font-size:15px}
+  .incoming,.draft{background:var(--panel);border:1px solid #24374221;border-radius:15px;box-shadow:0 3px 5px #3345570a,0 14px 26px -8px #344c6133}
+  .incoming{display:flex;align-items:center;gap:13px;margin:0 18px 0 0;padding:18px 19px}
+  .incoming b{font-size:14px;font-weight:600}
+  .incoming small{color:var(--faint);font-size:13px}
+  .avatar{border-radius:50%;width:38px;height:38px;flex-shrink:0;background:#e7ddce;color:#79533c;display:grid;place-items:center;font-size:14px;font-weight:600}
+  .draft{margin-left:18px;padding:19px 21px 16px}
+  .path{height:45px;display:flex;align-items:center;justify-content:center}
+  .path:before{content:"";height:100%;border-left:2px dashed var(--accent)}
+  .path:after{content:"";position:absolute;transform:translateY(13px) rotate(45deg);width:8px;height:8px;border:solid var(--accent);border-width:0 2px 2px 0}
+  .agent{display:flex;align-items:center;gap:8px;color:var(--accent-ink);font-size:16px;font-weight:600;margin-bottom:16px}
+  .agent img{width:23px;height:23px}
+  .draft p{line-height:1.45;color:var(--ink)}
+  .slots{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+  .slots button{font-size:13px;padding:8px 11px;border:1px solid var(--bd);border-radius:6px}
+  .slots [aria-pressed="true"]{color:var(--sage-ink);background:#e6eee4;border-color:#9db29b}
+  .slots [aria-pressed="true"]:before{content:"✓"}
+  .reply{margin-top:16px;padding:13px 0 5px;border-top:1px solid var(--bd)}
+  .reply strong{display:block;margin-bottom:5px;font-size:13px;color:var(--faint);font-weight:500}
+  .approve{display:flex;align-items:center;gap:14px;justify-content:space-between;margin-top:13px}
+  .approve small{color:var(--faint);font-size:12px}
+  .approve button{padding:9px 18px;font-size:14px;border-radius:8px}
+  .approve button.sent{background:var(--sage-ink)}
+  .chooser{position:absolute;bottom:18px;display:flex;align-items:center;gap:6px;padding:3px;background:#f8faf9ed;border:1px solid #24374226;border-radius:28px}
+  .chooser button{border:none;padding:0;width:35px;height:35px;color:var(--blue);font-size:20px}
+  .chooser span{min-width:137px;text-align:center;font-weight:500;color:var(--blue);font-size:14px}
+  .integrations{padding:40px 0 50px;text-align:center}
+  .integrations .eyebrow{color:var(--faint)}
+  .logos{display:flex;align-items:center;justify-content:space-evenly;gap:clamp(10px,1.3vw,20px);flex-wrap:wrap;margin-top:22px}
+  .logos span{display:flex;align-items:center;gap:7px;color:#5c6265;font-size:19px;font-weight:600;letter-spacing:-.04em}
+  .logos svg{filter:grayscale(1);opacity:.75}
+  .logos span:hover svg{filter:none;opacity:1}
+  section{padding:var(--space) 0;border-top:1px solid var(--rule)}
+  .eyebrow{margin-bottom:12px}
+  .flow{display:grid;grid-template-columns:repeat(3,1fr);gap:4%;margin-top:38px}
+  .flow .n,.os{color:var(--accent);font:500 12px/1.5 var(--mono);letter-spacing:.07em}
+  .flow h3,.dl h3{margin:10px 0 6px}
+  .showcase{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:6%;margin-top:52px}
+  .showcase img{display:block;width:100%;height:auto;border:1px solid var(--bd);border-radius:8px}
+  .showcase p,.lead{margin:13px 0 18px;font-size:17px;max-width:65ch}
+  .showcase .fine{font-size:14px}
+  .faq{margin-top:28px}
+  details{border-top:1px solid var(--bd)}
+  summary{cursor:pointer;list-style:none;font-size:18px;font-weight:500;display:flex;align-items:center;gap:15px;padding:20px 0}
+  summary::-webkit-details-marker{display:none}
+  summary:after{content:"+";margin-left:auto;color:var(--accent);font:400 23px/1 var(--mono)}
+  details[open] summary:after{content:"−"}
+  details p{padding:0 0 25px;max-width:75ch}
+  .dl{margin-top:28px}
+  .dl .card{border-top:1px solid var(--bd);padding:25px 0;display:grid;grid-template-columns:1fr 1.2fr;gap:7px 36px}
+  .dl .os,.dl h3,.dl p{grid-column:1}
+  .dl h3{margin:0}
+  .dl .btn,.code{grid-column:2;grid-row:1 / 4;align-self:center;justify-self:start}
+  .dl .note,.dl .ver{grid-column:2;color:var(--faint);font-size:14px}
+  .code{width:100%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding:18px 68px 18px 18px;background:var(--panel2);border-radius:8px;font:13px/1.7 var(--mono);position:relative}
+  .code .cp{position:absolute;right:10px;top:10px;padding:6px 10px;font-size:13px;background:var(--panel)}
   .code .c{color:var(--faint)}
-  .note{color:var(--faint);font-size:13px;margin-top:14px}
-
-  /* open source */
-  .oss{margin-top:34px;display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
-  .oss .card ul{margin:10px 0 0;padding-left:18px;color:var(--dim);font-size:14.5px}
-  .oss .card li{margin:4px 0}
-  .stars{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
-  .oss .more{display:flex;gap:8px;margin-top:12px;font-size:13.5px;color:var(--dim)}
-
-  /* IN ACTION: three examples drawn as small mocks of the app - what came in, what the agent worked out, the card that waits
-     on his press. The press is played once when the example scrolls into view; with no script, or reduced motion, it simply stands. */
-  .exs{display:grid;gap:16px;margin-top:34px}
-  .ex{background:var(--panel);border:1px solid var(--bd);border-radius:12px;overflow:hidden;min-width:0}
-  .ex-bar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:11px 18px;border-bottom:1px solid var(--bd);background:var(--bg)}
-  .ex-bar .n{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--sage-ink);font-weight:600}
-  .ex-bar h3{margin:0;font-size:16px;letter-spacing:-.01em}
-  .ex-bar .via{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--faint)}
-  .ex-panes{display:grid;grid-template-columns:1fr 1.15fr 1.1fr}
-  .ex-pane{padding:16px 18px 18px;border-left:1px solid var(--bd);min-width:0}
-  .ex-pane:first-child{border-left:0}
-  .ex-pane.you{background:linear-gradient(180deg,var(--alert-tint),var(--panel) 80%)}
-  .ex-h{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:10px}
-  .ex-row{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px;color:var(--dim);line-height:1.4}
-  .ex-row b{display:block;color:var(--ink);font-weight:600}
-  .ex-row.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
-  .ex-row.off{opacity:.55}
-  .ex-facts{display:grid;gap:8px;font-size:13.5px;color:var(--dim);line-height:1.45}
-  .ex-facts b{color:var(--ink);font-weight:600}
-  .ex-slot{display:inline-block;font-family:var(--mono);font-size:12px;border:1px solid var(--bd);border-radius:6px;padding:3px 8px;margin:6px 6px 0 0;background:#fff;color:var(--ink);transition:background .3s,color .3s,border-color .3s}
-  .ex-slot.pick{background:var(--accent);border-color:var(--accent);color:#fff}
-  .ex-card{background:var(--panel);border:1px solid var(--alert-bd);border-radius:10px;padding:12px 14px 14px;font-size:13px;color:var(--dim);line-height:1.45;transition:opacity .45s ease,transform .45s ease}
-  .ex-card .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--alert);font-weight:600}
-  .ex-card .hd{color:var(--ink);font-weight:600;margin:4px 0 2px}
-  .ex-card .msg{background:var(--bg);border-radius:7px;padding:8px 10px;margin:8px 0 12px;color:var(--ink)}
-  .ex-card .fine{font-size:12px;margin:-4px 0 12px}
-  .ex-btn{display:inline-block;background:var(--accent);color:#fff;font-weight:600;font-size:13px;padding:6px 14px;border-radius:8px;transition:background .35s}
-  .ex-btn.done{background:var(--sage)}
-  .ex.wait .ex-card{opacity:0;transform:translateY(6px)}
-
-  footer{margin-top:96px;border-top:1px solid var(--bd);padding:26px 0 40px;color:var(--faint);font-size:13.5px}
-  footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center}
-  footer a{color:var(--dim)}
-  footer .right{margin-left:auto}
-
-  @media (max-width:860px){
-    nav .links a.hide{display:none}
-    .intro{padding-top:40px}
-    .intro h1{font-size:40px}
-    .flow{grid-template-columns:1fr}
-    .flow > div{border-left:0;border-top:1px solid var(--bd)}
-    .flow > div:first-child{border-top:0}
-    .flow .arrow{display:none}
-    .grid,.dl,.oss{grid-template-columns:1fr}
-    .ex-panes{grid-template-columns:1fr}
-    .ex-pane{border-left:0;border-top:1px solid var(--bd)}
-    .ex-pane:first-child{border-top:0}
-    .pillars{grid-template-columns:1fr 1fr}
-    section{padding-top:64px}
+  #opensource{display:flex;justify-content:space-between;align-items:center;gap:30px;flex-wrap:wrap}
+  #opensource .lead{margin-bottom:0}
+  footer{border-top:1px solid var(--rule);padding:26px 0 46px}
+  footer .wrap{display:flex;gap:12px 20px;flex-wrap:wrap;font-size:14px;color:var(--faint);padding:0}
+  footer .right{flex-basis:100%;font-size:12px}
+  @media(max-width:1160px){
+    nav{position:static;display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+    .opening,main,nav,footer{width:min(94%,1020px);margin-inline:auto}
+    .opening{padding:0}
+    .links{display:flex;align-items:center;margin:0;gap:24px}
+    .intro{padding:20px}
+    h1{font-size:5.25vw}
+    .stage{padding-inline:5%}
   }
-  @media (max-width:520px){
-    nav .wrap{gap:10px;padding:0 14px}
-    nav .links{gap:8px;min-width:0}
-    nav .links a:not(.btn){display:none}
-    nav .btn.sm{padding:7px 10px}
-    .pillars{grid-template-columns:1fr}
+  @media(max-width:880px){
+    .links .hide{display:none}
+    .intro{display:block;padding:0}
+    .copy{padding:36px max(6%,24px)}
+    h1{font-size:clamp(37px,6.8vw,56px);text-wrap:balance}
+    .sub{max-width:50ch;margin:18px 0 24px}
+    .stage{min-height:535px;margin:12px;padding-top:32px}
+    .flow,.showcase{grid-template-columns:1fr;gap:26px}
+    .showcase{margin-top:32px}
+    .logos{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 6px;justify-items:center}
+    .logos span{font-size:16px}
+    .integrations{padding:32px 0}
+    .dl .card{display:block}
+    .dl .card>*+*{margin-top:10px}
+    .dl .btn{margin:14px 0 0}
   }
-  /* FAQ: one long row per question, its answer opened by the plus (native <details>, no script) */
-  .faq{margin-top:30px;display:flex;flex-direction:column;gap:10px}
-  .faq details{background:var(--panel);border:1px solid var(--bd);border-radius:12px}
-  .faq details[open]{border-color:var(--accent)}
-  .faq summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:16px;padding:18px 22px;font-weight:600;font-size:16.5px;letter-spacing:-.01em}
-  .faq summary::-webkit-details-marker{display:none}
-  .faq summary::after{content:"+";margin-left:auto;flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;color:var(--accent);font:500 18px/1 var(--mono);transition:transform .2s ease}
-  .faq details[open] summary::after{transform:rotate(45deg)}
-  .faq summary:hover::after{border-color:var(--accent)}
-  .faq details p{margin:0;padding:0 64px 20px 22px;color:var(--dim);font-size:15px}
+  @media(max-width:560px){
+    .opening,main,nav,footer{width:calc(100% - 32px)}
+    nav{padding:18px 0}
+    .brand{font-size:20px;gap:6px}
+    .brand img{width:26px;height:26px}
+    .links{gap:14px}
+    .links a{font-size:14px}
+    .intro{border:0}
+    .copy{padding:22px 0 25px}
+    h1{font-size:clamp(34px,10.6vw,48px);max-width:14ch}
+    .stage{margin:0;min-height:520px;padding:30px 14px 77px}
+    .draft{margin-left:6px;padding:16px}
+    .incoming{margin-right:6px;gap:10px;padding:14px}
+    .path{height:35px}
+    .path:after{transform:translateY(9px) rotate(45deg)}
+    .logos{grid-template-columns:repeat(2,1fr)}
+    .logos span{width:104px}
+    .showcase p,.lead{font-size:16px}
+    summary{font-size:16px}
+    section{padding:34px 0}
+  }
+  @media(max-width:375px){
+    .stage{min-height:580px}
+  }
+  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
 </head>
-<body>
-
-
-
-<header id="top">
-
-<nav>
-  <div class="wrap">
-    <a class="brand" href="/"><img src="/icon.png" alt=""> Taskuary <span class="tag" id="vertag">Beta</span></a>
-    <div class="links">
-      <a class="hide" href="#how">How it works</a>
-      <a class="hide" href="#features">Why Taskuary</a>
-      <a href="/docs/">Docs</a>
-      <a class="hide" href="https://github.com/ldbumble/taskuary">GitHub</a>
-      <a class="btn primary sm" href="#download">Download</a>
-    </div>
+<body id="top">
+<header class="first-screen">
+<nav aria-label="Main">
+  <a class="brand" href="#top"><img src="/icon.png" alt="">Taskuary</a>
+  <div class="links">
+    <a class="hide" href="#how">How it works</a>
+    <a class="hide" href="#features">Why Taskuary</a>
+    <a class="hide" href="#faq">FAQ</a>
+    <a href="/docs/">Docs</a>
   </div>
 </nav>
-  <!-- One headline, one download, the star beneath it, then the product itself. The nav is only
-       the top things (the owner, 2026-10-11: "this is looking busy ... star should not be on top"). -->
-  <div class="wrap intro">
-    <h1>Your proactive work partner.<br><span class="accent">Not another chat box.</span></h1>
-    <p class="sub"><b>Connect the tools you already use and see what needs your attention.</b>
-      Taskuary sorts incoming mail, chats and tickets, can start work you choose to automate, and puts drafts and proposed actions in front of you for review.</p>
-    <div class="get">
-      <a class="btn primary big" href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-        Download today</a>
-      <a class="starchip" href="https://github.com/ldbumble/taskuary"
-         title="Star Taskuary on GitHub - it is how other people find it"><span class="star">★</span> Star on GitHub <span class="n" id="starnav"></span></a>
-      <div class="fine">Windows · or <a href="#download">pip install taskuary</a> on macOS and Linux</div>
-      <div class="fine"><a href="/demo/?demo=guided">Try a guided request</a> or <a href="/demo/">explore the sample inbox</a>. Fictional data and simulated actions. No account needed.</div>
+<div class="opening">
+  <div class="intro">
+    <div class="copy">
+      <h1>Your proactive work partner. <span>Not another chat box.</span></h1>
+      <p class="sub">Taskuary sorts incoming mail, chats and tickets and puts drafts and proposed actions in front of you for review.</p>
+      <div class="get">
+        <a class="btn primary" href="#download">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          Download
+        </a>
+        <a class="btn" href="/demo/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg>
+          Try the demo
+        </a>
+      </div>
+      <a class="github" href="https://github.com/ldbumble/taskuary"><span class="star" aria-hidden="true">★</span> Star on GitHub <span class="star-count"></span></a>
     </div>
-    <div class="pillars">
-      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>Runs on your computer</b><span>Your data stays there.</span></div></div>
-      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/></svg></div><div><b>Built for sensitive work</b><span>A HIPAA AI option for healthcare, legal and finance.</span></div></div>
-      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5z"/></svg></div><div><b>Zero prompt engineering</b><span>It starts working before you ask.</span></div></div>
-      <div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div><b>Minutes to set up</b><span>Engineered with real depth, never vibe-coded.</span></div></div>
+    <div class="stage" id="examples" role="region" aria-label="Taskuary in action">
+      <svg class="pattern" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <g id="bend" fill="none" stroke="currentColor" stroke-width="1.25">
+            <path d="M0 9A9 9 0 0 0 9 0 M0 15A15 15 0 0 0 15 0 M0 21A21 21 0 0 0 21 0 M0 27A27 27 0 0 0 27 0 M0 33A33 33 0 0 0 33 0"/>
+          </g>
+          <pattern id="routes" width="168" height="168" patternUnits="userSpaceOnUse">
+            <path d="M0 0H168V168H0Z M42 0V168M84 0V168M126 0V168M0 42H168M0 84H168M0 126H168" fill="none" stroke="currentColor" stroke-width=".7"/>
+            <use href="#bend" transform="translate(0 0) rotate(0 21 21)"/>
+            <use href="#bend" transform="translate(42 0) rotate(90 21 21)"/>
+            <use href="#bend" transform="translate(84 0) rotate(180 21 21)"/>
+            <use href="#bend" transform="translate(126 0) rotate(270 21 21)"/>
+            <use href="#bend" transform="translate(0 42) rotate(90 21 21)"/>
+            <use href="#bend" transform="translate(42 42) rotate(0 21 21)"/>
+            <use href="#bend" transform="translate(84 42) rotate(270 21 21)"/>
+            <use href="#bend" transform="translate(126 42) rotate(0 21 21)"/>
+            <use href="#bend" transform="translate(0 84) rotate(270 21 21)"/>
+            <use href="#bend" transform="translate(42 84) rotate(180 21 21)"/>
+            <use href="#bend" transform="translate(84 84) rotate(0 21 21)"/>
+            <use href="#bend" transform="translate(126 84) rotate(90 21 21)"/>
+            <use href="#bend" transform="translate(0 126) rotate(180 21 21)"/>
+            <use href="#bend" transform="translate(42 126) rotate(270 21 21)"/>
+            <use href="#bend" transform="translate(84 126) rotate(90 21 21)"/>
+            <use href="#bend" transform="translate(126 126) rotate(180 21 21)"/>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#routes)"/>
+      </svg>
+      <article class="example" aria-label="Daily inflow">
+        <div class="incoming">
+          <span class="avatar" aria-hidden="true">PV</span>
+          <div><b>Paula Vance</b> <small>· email</small><br>Can we move Thursday’s call?</div>
+        </div>
+        <div class="path"></div>
+        <div class="draft">
+          <div class="agent"><img src="/icon.png" alt="">Taskuary</div>
+          <p>Your calendar is free.</p>
+          <div class="slots" role="group" aria-label="Choose a new time">
+            <button type="button" aria-pressed="true" data-time="Thursday at 2:00 PM">Thu 2:00 PM</button>
+            <button type="button" aria-pressed="false" data-time="Friday at 10:30 AM">Fri 10:30 AM</button>
+          </div>
+          <div class="reply"><strong>Calendar invite · Paula Vance</strong><p aria-live="polite">Thursday at 2:00 PM works. Here’s the new invite.</p></div>
+          <div class="approve"><small>Simulated action</small><button type="button" class="primary" data-done="Sent ✓" aria-label="Send in this example">Send</button></div>
+        </div>
+      </article>
+      <article class="example" aria-label="Confidential intake" hidden>
+        <div class="incoming">
+          <span class="avatar" aria-hidden="true">IN</span>
+          <div><b>referrals@clinic.example</b> <small>· email</small><br>Referral #4821.pdf</div>
+        </div>
+        <div class="path"></div>
+        <div class="draft">
+          <div class="agent"><img src="/icon.png" alt="">Taskuary</div>
+          <p>Matched an active patient record in your EMR.</p>
+          <div class="reply"><strong>Reply · Re: Referral #4821</strong><p aria-live="polite">Thank you for the referral. The patient is on file, and intake is booked for Tuesday at 10:00 AM.</p></div>
+          <div class="approve"><small>Simulated action</small><button type="button" class="primary" data-done="Sent ✓" aria-label="Send in this example">Send</button></div>
+        </div>
+      </article>
+      <article class="example" aria-label="Cross-system prep" hidden>
+        <div class="incoming">
+          <span class="avatar" aria-hidden="true">QB</span>
+          <div><b>QuickBooks</b> <small>· 14 open bills</small><br>Vendor’s statement, by mail</div>
+        </div>
+        <div class="path"></div>
+        <div class="draft">
+          <div class="agent"><img src="/icon.png" alt="">Taskuary</div>
+          <p>14 open bills checked against the vendor’s statement. One is missing.</p>
+          <div class="reply"><strong>Bill for Payworth · QuickBooks</strong><p aria-live="polite">$4,180 · Bill no. 1182</p></div>
+          <div class="approve"><small>Simulated action</small><button type="button" class="primary" data-done="Entered ✓" aria-label="Enter the bill in this example">Enter the bill</button></div>
+        </div>
+      </article>
+      <div class="chooser">
+        <button type="button" aria-label="Previous example">←</button>
+        <span aria-live="polite">Daily inflow</span>
+        <button type="button" aria-label="Next example">→</button>
+      </div>
     </div>
   </div>
-  <div class="wrap shot">
-    <img src="/hero.webp" width="1120" height="709" fetchpriority="high"
-         alt="Taskuary at work: every task, message and agent as a figure on one floor - agents at their desks, people waiting on you, and the assistant at the centre.">
+  <div class="integrations">
+    <div class="eyebrow">Connect the tools you already use</div>
+    <div class="logos">
+      <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><rect x="6" y="4" width="16" height="16" rx="2" fill="#0F6CBD"></rect><path fill="#fff" d="M9 8.5h10v7a1 1 0 0 1-1 1h-8v-8zm1.2 1.2v5.6h7.6v-5.6l-3.8 2.6-3.8-2.6z"></path><rect x="2" y="7" width="10" height="10" rx="1.5" fill="#28A8EA"></rect><ellipse cx="7" cy="12" rx="2.6" ry="3.1" fill="none" stroke="#fff" stroke-width="1.6"></ellipse></svg>Outlook</span>
+      <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><rect x="2" y="5" width="20" height="14" rx="1.5" fill="#fff" stroke="#e0dcd4"></rect><path fill="#EA4335" d="M2 6.5v1.6l10 6.6 10-6.6V6.5L12 13z"></path><path fill="#4285F4" d="M2 8.1V19h4.2v-8.1z"></path><path fill="#34A853" d="M17.8 10.9V19H22V8.1z"></path><path fill="#FBBC04" d="M2 6.5 6.2 9.3V5.7z"></path><path fill="#C5221F" d="M22 6.5 17.8 9.3V5.7z"></path></svg>Gmail</span>
+      <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><rect x="7.2" y="2" width="3.5" height="20" rx="1.75" fill="#36C5F0"></rect><rect x="13.3" y="2" width="3.5" height="20" rx="1.75" fill="#2EB67D"></rect><rect x="2" y="7.2" width="20" height="3.5" rx="1.75" fill="#ECB22E"></rect><rect x="2" y="13.3" width="20" height="3.5" rx="1.75" fill="#E01E5A"></rect></svg>Slack</span>
+      <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><rect x="2" y="6" width="13" height="13" rx="2" fill="#5059C9"></rect><path fill="#fff" d="M5.2 9.5h6.6v1.6H9.6v5.4H7.4v-5.4H5.2z"></path><circle cx="18.5" cy="8" r="2.4" fill="#7B83EB"></circle><path fill="#7B83EB" d="M15.5 11.5h5.2a1.3 1.3 0 0 1 1.3 1.3v3.4a3 3 0 0 1-3 3h-.3a4.6 4.6 0 0 0 .2-1.4v-6.3z"></path></svg>Teams</span>
+      <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><circle cx="12" cy="12" r="11" fill="#25D366"></circle><path fill="#fff" d="M12 4.6a7.3 7.3 0 0 0-6.3 11l-1.1 4 4.1-1.1A7.3 7.3 0 1 0 12 4.6zm0 1.5a5.8 5.8 0 1 1-3 10.8l-.3-.2-2.4.6.6-2.3-.2-.3A5.8 5.8 0 0 1 12 6.1zm-2.4 2.8c-.2 0-.5.1-.8.4-.3.3-.8.8-.8 1.8s.8 2.1.9 2.3c.1.1 1.6 2.5 3.8 3.4 1.9.8 2.3.6 2.7.6.4-.1 1.3-.6 1.5-1.1.2-.6.2-1 .1-1.1l-.5-.3-1.5-.7c-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1-.7-.3-1.4-.8-2-1.3-.5-.5-1-1.2-1.2-1.7-.1-.2 0-.3.1-.4l.4-.4.3-.5c.1-.2 0-.3 0-.5l-.7-1.6c-.1-.3-.3-.3-.5-.3h-.4z"></path></svg>WhatsApp</span>
+      <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><circle cx="12" cy="12" r="10" style="fill:var(--tq-text, #24292f)"></circle><path style="fill:var(--tq-panel, #fff)" d="M12 5.8a6.2 6.2 0 0 0-1.96 12.08c.31.06.42-.13.42-.3v-1.1c-1.72.37-2.09-.73-2.09-.73-.28-.72-.69-.91-.69-.91-.56-.38.04-.37.04-.37.62.04.95.64.95.64.55.95 1.45.68 1.8.52.06-.4.22-.68.39-.83-1.37-.16-2.82-.69-2.82-3.06 0-.68.24-1.23.64-1.66-.07-.16-.28-.79.06-1.64 0 0 .52-.17 1.7.63a5.9 5.9 0 0 1 3.1 0c1.18-.8 1.7-.63 1.7-.63.34.85.13 1.48.06 1.64.4.43.64.98.64 1.66 0 2.38-1.45 2.9-2.83 3.05.22.19.42.57.42 1.15v1.7c0 .17.11.36.43.3A6.2 6.2 0 0 0 12 5.8z"></path></svg>GitHub</span>
+      <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><path fill="#2684FF" d="M12 1.8l8.6 8.6a1.2 1.2 0 0 1 0 1.7L12 20.7l-3.1-3.1L14.4 12 8.9 6.5z"></path><path fill="#0052CC" d="M12 8.9l3.1 3.1L12 15.1 8.9 12z"></path><path fill="#2684FF" opacity=".7" d="M8.9 6.5L5.8 3.4 2 7.2l3.1 3.1zm0 11L5.8 20.6 2 16.8l3.1-3.1z"></path></svg>Jira</span>
+      <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="3" fill="#fff" stroke="#37352F" stroke-width="1.4"></rect><path fill="#37352F" d="M8.2 7.4v9.2h1.85v-5.75l4.05 5.75h1.7V7.4h-1.85v5.55L9.95 7.4z"></path></svg>Notion</span>
+    </div>
   </div>
-  <div class="wrap after" id="how">
+</div>
+</header>
+<main>
+  <section id="how">
+    <div class="eyebrow">How it works</div>
+    <h2>Built around the work already coming in</h2>
     <div class="flow">
-      <div><div class="n">01 · INFLOW</div><h3>Start with one connection</h3><p>Connect an inbox like Outlook or Gmail. Taskuary sorts the messages that need action and files the rest as FYI when appropriate.</p><span class="arrow">→</span></div>
-      <div><div class="n">02 · TASKUARY</div><h3>Work can start as it arrives</h3><p>With auto-start enabled, eligible tasks from trusted senders can start without a prompt. Taskuary can also surface work for you to act on.</p><span class="arrow">→</span></div>
+      <div><div class="n">01 · INFLOW</div><h3>Start with one connection</h3><p>Connect an inbox like Outlook or Gmail. Taskuary sorts the messages that need action and files the rest as FYI when appropriate.</p></div>
+      <div><div class="n">02 · TASKUARY</div><h3>Work can start as it arrives</h3><p>With auto-start enabled, eligible tasks from trusted senders can start without a prompt. Taskuary can also surface work for you to act on.</p></div>
       <div><div class="n">03 · YOU</div><h3>Review the work in context</h3><p>Open a task to see the original conversation, what the agent did, and any draft or proposed action waiting for your approval.</p></div>
     </div>
-  </div>
-</header>
-
-<section id="features">
-  <div class="wrap">
-    <div class="head">
-      <div class="eyebrow">why taskuary</div>
-      <h2>Built around the work already coming in</h2>
-      <p class="lead">Your work list sits beside the Assistant. Open any task to pick up the conversation, check the agent's progress, or make the next decision.</p>
-    </div>
-    <div class="grid">
-      <div class="card you">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
-        <h3>Approve replies and proposed changes</h3><p>Review the draft or proposed change on its card. You can edit a reply before sending it, or dismiss a proposal.</p>
-      </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg></div>
-        <h3>All your tools</h3><p>Every inflow, one workspace. Connects to the tools you already use — Outlook, Gmail, Slack, Teams, WhatsApp, SMS, calendars, spreadsheets, CRMs and local files — without changing how your team works.</p>
-      </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg></div>
-        <h3>Let incoming work start the task</h3><p>A vendor asking for an invoice can become a task with a draft reply. A receipt you only need to read can stay FYI.</p>
-      </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-4"/></svg></div>
-        <h3>Not vibe-coded</h3><p>Months of testing, decades of craft. This isn't a weekend prototype: Taskuary was engineered over months of rigorous beta testing by programmers with decades of experience, built for reliability.</p>
-      </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></div>
-        <h3>Built for healthcare, legal and finance</h3><p>For work where privacy is non-negotiable: run it on your organisation's HIPAA AI, or on a local model. Or use Claude Code, Codex or Gemini on your own plan.</p>
-      </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-        <h3>Runs on your computer</h3><p>Taskuary stores your workspace locally. A hosted model receives context for the work it does. You can choose a local model, and connected services still exchange data when you use them. <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a></p>
+    <div class="showcase">
+      <a href="/demo/"><img src="/hero.webp" alt="Explore Taskuary’s sample workspace" loading="lazy" width="1120" height="709"></a>
+      <div>
+        <h2>Taskuary in action</h2>
+        <p>Your work list sits beside the Assistant. Open any task to pick up the conversation, check the agent's progress, or make the next decision.</p>
+        <a class="demo-link" href="/demo/">Explore the sample inbox ↗</a> · <a class="demo-link" href="/demo/?demo=guided">Try a guided request</a>
+        <div class="fine">Fictional data and simulated actions. No account needed.</div>
       </div>
     </div>
-    <div class="logos">
-      <span>Outlook</span><span>IMAP · Gmail</span><span>Teams</span><span>Slack</span><span>Telegram</span><span>WhatsApp</span><span>GitHub</span><span>GitLab</span><span>Jira</span><span>Azure DevOps</span><span>Linear</span><span>Trello</span><span>Notion</span><span>Sentry</span><span>PagerDuty</span><span>SQL Server</span><span>Postgres · MySQL</span><span>Sage Intacct</span><span>AWS</span><span>Azure</span><span>Claude Code</span><span>Codex</span><span>Gemini</span><span>Ollama</span>
+  </section>
+  <section id="features">
+    <div class="eyebrow">Why Taskuary</div>
+    <h2>Runs on your computer</h2>
+    <p class="lead">Taskuary stores your workspace locally. A hosted model receives context for the work it does. You can choose a local model, and connected services still exchange data when you use them. <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a></p>
+    <div class="faq">
+      <details><summary>Approve replies and proposed changes</summary><p>Review the draft or proposed change on its card. You can edit a reply before sending it, or dismiss a proposal.</p></details>
+      <details><summary>All your tools</summary><p>Every inflow, one workspace. Connects to the tools you already use — Outlook, Gmail, Slack, Teams, WhatsApp, SMS, calendars, spreadsheets, CRMs and local files — without changing how your team works.</p></details>
+      <details><summary>Let incoming work start the task</summary><p>A vendor asking for an invoice can become a task with a draft reply. A receipt you only need to read can stay FYI.</p></details>
+      <details><summary>Built for healthcare, legal and finance</summary><p>For work where privacy is non-negotiable: run it on your organisation's HIPAA AI, or on a local model. Or use Claude Code, Codex or Gemini on your own plan.</p></details>
     </div>
-  </div>
-</section>
-
-<section id="examples">
-  <div class="wrap">
-    <div class="head">
-      <div class="eyebrow">in action</div>
-      <h2>Taskuary in action</h2>
-      <p class="lead">See how Taskuary turns everyday inflow across your tools into finished, ready-to-approve work.</p>
-    </div>
-    <div class="exs">
-      <div class="ex">
-        <div class="ex-bar"><span class="n">Example 1</span><h3>Daily inflow</h3><span class="via">email + calendar</span></div>
-        <div class="ex-panes">
-          <div class="ex-pane"><div class="ex-h">1 · Inflow</div>
-            <div class="ex-row off"><b>Newsletter</b>FYI, nothing to do</div>
-            <div class="ex-row on"><b>Paula Vance · email</b>Can we move Thursday's call?</div>
-            <div class="ex-row"><b>Erin Blake · Teams</b>Q4 deck link</div>
-          </div>
-          <div class="ex-pane"><div class="ex-h">2 · What Taskuary worked out</div>
-            <div class="ex-facts">
-              <div><b>Request:</b> move the Thursday 11:00 AM call.</div>
-              <div><b>Your calendar is free:</b><br><span class="ex-slot" data-pick>Thu 2:00 PM</span><span class="ex-slot">Fri 10:30 AM</span></div>
-            </div>
-          </div>
-          <div class="ex-pane you"><div class="ex-h">3 · Ready for your press</div>
-            <div class="ex-card"><div class="k">Calendar invite</div>
-              <div class="hd">Call with Paula Vance · Thu 2:00 PM</div>To: paula@client.example
-              <div class="msg">Thursday at 2:00 PM works. Here's the new invite.</div>
-              <span class="ex-btn" data-done="Sent ✓">Send</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="ex">
-        <div class="ex-bar"><span class="n">Example 2</span><h3>Confidential intake</h3><span class="via">on your organisation's HIPAA AI</span></div>
-        <div class="ex-panes">
-          <div class="ex-pane"><div class="ex-h">1 · Inflow</div>
-            <div class="ex-row on"><b>referrals@clinic.example · email</b>Referral #4821.pdf</div>
-            <div class="ex-row"><b>Your EMR</b>connected, read only</div>
-          </div>
-          <div class="ex-pane"><div class="ex-h">2 · What Taskuary worked out</div>
-            <div class="ex-facts">
-              <div><b>Read:</b> Referral #4821.pdf, summed up in the task.</div>
-              <div><b>Match:</b> an active patient record in your EMR.</div>
-              <div><b>Your data:</b> stays on your computer. Only this referral went to the AI you chose.</div>
-            </div>
-          </div>
-          <div class="ex-pane you"><div class="ex-h">3 · Ready for your press</div>
-            <div class="ex-card"><div class="k">Reply</div>
-              <div class="hd">Re: Referral #4821</div>To: referrals@clinic.example
-              <div class="msg">Thank you for the referral. The patient is on file, and intake is booked for Tuesday at 10:00 AM.</div>
-              <span class="ex-btn" data-done="Sent ✓">Send</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="ex">
-        <div class="ex-bar"><span class="n">Example 3</span><h3>Cross-system prep</h3><span class="via">QuickBooks + CRM + calendar</span></div>
-        <div class="ex-panes">
-          <div class="ex-pane"><div class="ex-h">1 · Connected systems</div>
-            <div class="ex-row on"><b>QuickBooks</b>14 open bills</div>
-            <div class="ex-row on"><b>CRM</b>call notes</div>
-            <div class="ex-row on"><b>Calendar</b>2:00 PM review</div>
-          </div>
-          <div class="ex-pane"><div class="ex-h">2 · What Taskuary worked out</div>
-            <div class="ex-facts">
-              <div><b>QuickBooks:</b> 14 open bills checked against the vendor's statement. One is missing: Payworth #1182.</div>
-              <div><b>CRM:</b> last call's notes summed up.</div>
-              <div><b>Brief for 2:00 PM:</b> Q3 P&amp;L down 4%, driven by a delayed vendor rebate.</div>
-            </div>
-          </div>
-          <div class="ex-pane you"><div class="ex-h">3 · Ready for your press</div>
-            <div class="ex-card"><div class="k">QuickBooks</div>
-              <div class="hd">Bill for Payworth · $4,180 on QuickBooks</div>From the vendor's statement, by mail
-              <div class="msg">Vendor: Payworth<br>Amount: $4,180 · Bill no. 1182</div>
-              <div class="fine">Nothing is entered in QuickBooks until you press it.</div>
-              <span class="ex-btn" data-done="Entered ✓">Enter the bill</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
+  </section>
 <section id="faq">
-  <div class="wrap">
+  <div class="content">
     <div class="head">
       <div class="eyebrow">faq</div>
       <h2>Frequently asked questions</h2>
@@ -397,11 +363,11 @@
 </section>
 
 <section id="download">
-  <div class="wrap">
+  <div class="content">
     <div class="head">
       <div class="eyebrow">download</div>
       <h2>Ready to put Taskuary to work?</h2>
-      <p class="lead">Download Taskuary for your computer today: one app, three ways to install, everything in one folder on your computer. New to it? <a href="/docs/">Start here</a>.</p>
+      <p class="lead">One app, three ways to install. New to it? <a href="/docs/">Start here</a>.</p>
     </div>
     <div class="dl">
       <div class="card">
@@ -435,36 +401,19 @@ docker compose up -d</div>
   </div>
 </section>
 
+
 <section id="opensource">
-  <div class="wrap">
-    <div class="head">
-      <div class="eyebrow">open source</div>
-      <h2>Built in the open.</h2>
-      <p class="lead">MIT licensed, and doing its author's own work every day.</p>
-    </div>
-    <div class="oss">
-      <div class="card">
-        <h3>Where it is</h3>
-        <p>Early — <span class="mono" id="verwhere">Beta</span> and moving fast. The core works; expect rough edges before 1.0.</p>
-        <ul>
-          <li>One program on your computer, your data in one folder</li>
-          <li>15,000+ tests, run on Windows every push and on macOS every release</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>Get involved</h3>
-        <p>Star the project on GitHub to follow our engineering updates. Open an issue if something is off.</p>
-        <div class="stars">
-          <a class="btn primary sm" href="https://github.com/ldbumble/taskuary"><span class="star">★</span> Star on GitHub <span class="n" id="starcard"></span></a>
-          <a class="btn ghost sm" href="/demo/">Try the demo</a>
-          <a class="btn ghost sm" href="/docs/">Docs</a>
-        </div>
-        <div class="more"><a href="https://github.com/ldbumble/taskuary/issues/new/choose">Report an issue</a><span>·</span><a href="https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md">Contributing guide</a></div>
-      </div>
-    </div>
+  <div>
+    <h2>Built in the open.</h2>
+    <p class="lead">MIT licensed, and doing its author's own work every day.</p>
+    <div class="fine"><span class="mono" id="verwhere">Beta</span> · <a href="https://github.com/ldbumble/taskuary/issues/new/choose">Report an issue</a><span>·</span><a href="https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md">Contributing guide</a></div>
+  </div>
+  <div class="stars">
+    <a class="btn" href="https://github.com/ldbumble/taskuary"><span class="star">★</span> Star on GitHub<span class="star-count"></span></a>
+    <a class="btn primary" href="/demo/">Try the demo</a>
   </div>
 </section>
-
+</main>
 <footer>
   <div class="wrap">
     <span>© 2026 Taskuary</span>
@@ -495,24 +444,40 @@ docker compose up -d</div>
       btn.textContent = 'copied'; setTimeout(function(){ btn.textContent = 'copy'; }, 1400);
     });
   }
-  // each example plays its press once as it scrolls into view: the slot is picked, the card arrives, the button says what came of it.
-  // Once, never a loop; with reduced motion or no observer the examples simply stand as drawn.
+  // The examples stay local. Picking a time changes the draft, never the visitor's calendar.
   (function(){
-    if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var io = new IntersectionObserver(function(es){
-      es.forEach(function(e){
-        if (!e.isIntersecting) return;
-        var ex = e.target, slot = ex.querySelector('[data-pick]'), btn = ex.querySelector('.ex-btn');
-        io.unobserve(ex);
-        setTimeout(function(){ if (slot) slot.classList.add('pick'); }, 700);
-        setTimeout(function(){ ex.classList.remove('wait'); }, 1300);
-        setTimeout(function(){ btn.classList.add('done'); btn.textContent = btn.getAttribute('data-done'); }, 3000);
+    const pages = [...document.querySelectorAll('.example')];
+    const chooser = document.querySelector('.chooser');
+    let current = 0;
+    chooser.querySelectorAll('button').forEach((button, i) => {
+      button.addEventListener('click', () => {
+        current = (current + (i ? 1 : -1) + pages.length) % pages.length;
+        pages.forEach((page, n) => { page.hidden = n !== current; });
+        chooser.querySelector('span').textContent = pages[current].getAttribute('aria-label');
       });
-    }, { rootMargin: '0px 0px -25% 0px' });   /* a margin, not a ratio: an example taller than a phone's screen never reaches 60% */
-    document.querySelectorAll('.ex').forEach(function(ex){ ex.classList.add('wait'); io.observe(ex); });
+    });
+    pages.forEach(page => {
+      const confirm = page.querySelector('[data-done]');
+      const original = confirm.textContent;
+      function reset(){
+        confirm.classList.remove('sent');
+        confirm.textContent = original;
+        confirm.setAttribute('aria-label', original + ' in this example');
+      }
+      confirm.addEventListener('click', () => {
+        if (confirm.classList.contains('sent')) return reset();
+        confirm.classList.add('sent');
+        confirm.textContent = confirm.dataset.done;
+        confirm.setAttribute('aria-label', confirm.dataset.done + '. Reset example');
+      });
+      const slots = page.querySelectorAll('[data-time]');
+      slots.forEach(slot => slot.addEventListener('click', () => {
+        slots.forEach(item => item.setAttribute('aria-pressed', String(item === slot)));
+        page.querySelector('.reply p').textContent = slot.dataset.time + ' works. Here’s the new invite.';
+        reset();
+      }));
+    });
   })();
-  // the version, read from GitHub at page load - a number typed into this file was stale the
-  // day after every release; the fallbacks stay in the markup for when the API is unreachable
   (function(){
     fetch('https://api.github.com/repos/ldbumble/taskuary/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
       .then(function(r){ return r.ok ? r.json() : null; })
@@ -535,7 +500,7 @@ docker compose up -d</div>
         var n = repo && repo.stargazers_count;
         if (!n) return;
         var short = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
-        ['starnav', 'starcard'].forEach(function(id){ var e = document.getElementById(id); if (e) e.textContent = short; });
+        document.querySelectorAll('.star-count').forEach(el => { el.textContent = short; });
       })
       .catch(function(){});
   })();

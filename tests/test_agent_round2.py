@@ -177,8 +177,11 @@ class SkillToolTests(unittest.TestCase):
             ws.record(s, tid, 'run1', 'working', source='hook')
             chatlog.put(s, tid, 'turn', 't:1', {'started': 1e9}, state='working')
             from taskuary import proposals
-            said = agenttools.call(s, tid, 'ask_owner', {'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}, {})
-            self.assertIn(agenttools.ASKED, said)                                   # ...answered at once: the question ends the turn
+            import threading
+            from tests.waiting import until
+            ask = threading.Thread(target=agenttools.call, args=(s, tid, 'ask_owner', {'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}, {}), daemon=True)
+            ask.start(); self.addCleanup(lambda: (setattr(sess, 'alive', False), ask.join(10)))      # ...its call waits at its card, as every card's does
+            self.assertTrue(until(lambda: proposals.asks_waiting(s, tid), 10), 'the question is his card the moment it is asked')
             [rv] = proposals.asks_waiting(s, tid)
             self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'What should change in the plan?', 'choices': ['The wage spread', 'The access']}])
             hooks._events(sess, {'hook_event_name': 'Stop', 'last_assistant_message': 'I need one thing from you first.'})       # ...Claude's own Stop

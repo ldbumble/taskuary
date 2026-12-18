@@ -5,7 +5,7 @@
 //   as sessionrecord reads it, an ACP session's updates as conversation.acp_steps does), read into trace events (eventsOf).
 // Trace events are the one currency: turnParts reads them into a turn's parts - its words, its work (agentSteps.stepsOf, one line a step),
 // each edit its own row with its diff ("Edited budget.py (+12 −3)"), its plan a checklist. Whatever drew them, a turn is those parts.
-import { baseName, describeCall, isWork, present, stepsOf } from "./agentSteps.js";
+import { activityLabel, baseName, describeCall, isWork, present, stepsOf } from "./agentSteps.js";
 import { editHunks, stat } from "./diffView.js";
 import { isSignin } from "./browserSplit.js";
 import { liveTerminal } from "./taskLayout.js";
@@ -285,23 +285,41 @@ export const runFold = (items) => {
 // (runFold) - nothing above it is its head. A ROW RIGHT AFTER A TURN THAT DID NOT FAIL IS UNDER ITS HEAD TOO - the work going on (a second turn
 // of its session, its answer filed after) - and BY ITS PLACE ALONE, NEVER BY WHETHER IT IS AT WORK (the owner, 2026-12-09: "Make up your
 // mind... you can't have both" - a turn drew its own head while it worked, and lost it to the head above the moment his line closed its row)
+// ON A TASK TWO AGENTS SHARE (`shared`) A HEAD IS ONE AGENT'S: a row is under the head above only where the same agent ran both, by what each
+// row records of itself (`speaker`, turnend.who_) - never by the turn before it (the owner's live app, 2026-12-18: one agent's answer to his line,
+// in a row that said nobody, stood under the other's name)
+// ...and where one agent works the task a head is one agent's too, now that it wears its name (agentPills): a turn another AI or model ran - his
+// pick changed between them - draws its own; a row that names nobody goes on under the head above, as it did
 const LIVE_ROW = (x) => x?.state === "working" || x?.state === "starting";
 const blank = (x) => !LIVE_ROW(x) && !x?.steps?.length && !String(x?.text || x?.answer || "").trim() && !x?.cards?.length && !x?.fail;
-export const turnHeads = (items, at = null) => {
-  const out = [], of = new Map();
+export const turnHeads = (items, at = null, shared = false) => {
+  const out = [], of = new Map(), named = new Map();     // named: head -> the agent its rows name (one agent's task)
   (items || []).forEach((x, i) => {
     if (i === at) of.clear();
     if (x?.kind !== "turn") return;
-    const prev = i !== at && items[i - 1];
-    const up = x.speaker ? i : x.cont != null && of.has(x.cont) ? of.get(x.cont) : prev?.kind === "turn" && prev.state !== "failed" ? out[i - 1].head : i;
+    const prev = i !== at && items[i - 1], a = x.speaker || "";
+    const same = (j) => { const b = shared ? items[j].speaker || "" : named.get(out[j].head) || ""; return shared ? a === b : !a || !b || a === b; };
+    const up = x.cont != null && of.has(x.cont) && same(of.get(x.cont)) ? of.get(x.cont) : prev?.kind === "turn" && prev.state !== "failed" && same(i - 1) ? out[i - 1].head : i;
     // ...a head over nothing is drawn by no row (ConvTurn's `quiet`): the first row of the turn that has something carries it
     const head = up !== i && blank(items[up]) ? i : up;
     if (head !== up) for (const [k, v] of of) if (v === up) of.set(k, head);
     of.set(x.id, head);
+    if (a && !named.get(head)) named.set(head, a);
     out[i] = { head, ran: 0, live: false };
     out[head].ran += Number(x.ran) || 0; if (LIVE_ROW(x)) out[head].live = x;
   });
   return out;
+};
+// WHO ANSWERED, AS A PILL (the owner, 2026-12-18: "i can't see easily that a new agent joined the chat. Use pills" - and, of a task with one agent
+// whose head said only "Agent": "the pill should say here ... the agent name"): each turn's head names the agent its row records - its AI's
+// label and model, the task header's words. On a task two agents share each wears its own steady tint (`seat`: Agent 1 or 2, as its row says);
+// a row written before rows said their seat takes the one its agent has on a row that does, else the first free one in the order they answered
+// (Agent 1 takes the first turn). A task with one agent wears the one quiet tint (seat 0). A row that names nobody has none.
+// -> Map(turn row id -> {seat, text}), the same thing while the list is
+export const agentPills = (items, shared = false) => {
+  const turns = (items || []).filter((x) => x?.kind === "turn" && x.speaker), of = new Map(turns.filter((x) => shared && x.seat).map((x) => [x.speaker, x.seat]));
+  if (shared) for (const x of turns) if (!of.has(x.speaker)) of.set(x.speaker, [1, 2].find((n) => ![...of.values()].includes(n)) || 0);
+  return new Map(turns.map((x) => [x.id, { seat: shared ? x.seat || of.get(x.speaker) : 0, text: String(x.speaker).split(" / ").join(" \u00b7 ") }]));
 };
 // ...a helper's own steps among them (walk 5: "4 steps" stood five minutes while the helper under one of them did all the work)
 const withKids = (ss) => ss.filter(isWork).flatMap((s) => [s, ...withKids(s.kids || [])]);
@@ -317,6 +335,21 @@ const calls = (r) => r.n || 1;
 // ...ONE COUNTING UNIT (the judge's walk, 2026-11-19: "1 step - ..., and 2 more" - the head counted rows, the tail counted calls): every
 // number is of calls - a row folding three calls is three steps - and "and N more" is the steps the named words did not cover
 const callsOf = (r) => (r.type === "edit" ? 1 : calls(r));
+
+// The fold is one line. Prefer live work and unresolved results, then a
+// named skill or the latest action. Opening it keeps the original order.
+export function activityHeading(parts) {
+  const rows = workRows(parts);
+  if (!rows.length) return { count: foldLine(parts), action: "" };
+  const count = plural(rows.reduce((n, r) => n + callsOf(r), 0), "step");
+  const row = rows.findLast(r => r.status === "running" || r.running)
+    || rows.findLast(r => ["held", "error", "refused", "notdone"].includes(r.status))
+    || rows.find(r => r.kind === LEADS) || rows.at(-1);
+  const state = { held: "Awaiting approval", error: "Failed", refused: "Not run", notdone: "Incomplete", none: "No results", recovered: "Retried successfully" }[row.status];
+  const action = row.status === "refused" ? "" : activityLabel(row);
+  return { count, action: [state, action].filter(Boolean).join(" · ") };
+}
+
 export const foldLine = (parts) => {
   const rows = workRows(parts), n = rows.reduce((t, r) => t + callsOf(r), 0);
   if (!n) { const k = (parts || []).filter((p) => p.type === "said" && String(p.text || "").trim()).length; return k ? plural(k, "note") : ""; }
@@ -336,26 +369,6 @@ export const foldLine = (parts) => {
   return `${plural(n, "step")}${said.length ? ` - ${said.map(([w]) => w).join(", ")}${more > 0 && words.length > said.length ? `, and ${more} more` : ""}` : ""}`;
 };
 // A DRAFT WHERE IT STOOD, no longer the one to press (GeneralWorkspace wasCard): the list's card in one of these states, carrying what it said
-// A running command survives a follow-up. Its approval stays put, and the one live
-// output follows the last owner line before exit, including after a reload.
-export function commandPositions(items) {
-  const moved = new Set(), after = new Map(), lines = [];
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i];
-    if (item.kind === "line" && !item.auto && !item.err) lines.push(item);
-    for (const card of item.kind === "card" ? [item] : item.cards || []) {
-      const st = [card.view, ...(card.rows || []).map(r => r.view)].findLast(v => v?.run?.run)?.run;
-      if (!st || moved.has(st.run) || (!st.running && !st.ended)) continue;
-      const end = st.running ? Infinity : Date.parse(st.ended);
-      const line = lines.find(l => st.running || +new Date(l.at) < end);
-      if (!line) continue;
-      moved.add(st.run);
-      after.set(line.id, [st, ...(after.get(line.id) || [])]);
-    }
-  }
-  return { moved, after };
-}
-
 export const isPastCard = (c) => ["superseded", "passed", "withdrawn", "rejected"].includes(c?.status) && !!c.was;
 // ...AND AN EARLIER VERSION NEVER TAKES ITS REVIEW'S OWN CARD (recorded 2026-11-15: a reply the agent rewrote and he then sent - the rewrite
 // is the same review - left no "Sent" card at all: the earlier draft's record, drawn first, had claimed every card of that review): the

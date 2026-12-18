@@ -2453,6 +2453,7 @@ def _poll_one(store, c, file_only, backfill_hours, llm) -> int:
                             'invite': inv, **({'cal': cal_} if cal_ else {}),
                             **_header_marks(m),
                             'mail_meta': {'folder': folder, 'focus': m.get('inferenceClassification'),
+                                          'preview_only': not bool((m.get('body') or {}).get('content')),
                                           **({'reply_to': rt} if (rt := _addrs(m.get('replyTo'))) else {}),
                                           'flag': (m.get('flag') or {}).get('flagStatus'),
                                           'invite': inv, **({'cal': cal_} if cal_ else {}), **att_marks(atts), **_mail_ids(m),

@@ -130,7 +130,8 @@ def catalogue(cfg, read):
 def run_report(cfg: dict):
     """Report executor: (headline, summary) for the timeline. One row past the limit is
     fetched so the headline can admit when the result was cut (see reports.rows_out)."""
-    from .reports import row_limit, rows_out
+    from .reports import row_limit
+    from .db import read_report
     lim, mine = row_limit(cfg)
     if cfg.get('dsn'):  # back-compat: sqlalchemy-style dsn from old configs - a server's, on the one road a connection string runs (db.py)
         from . import db
@@ -138,4 +139,4 @@ def run_report(cfg: dict):
         rows = db.run_query({**cfg, 'conn_str': cfg['dsn']}, lim + 1)
     else:
         rows = run_query(cfg, lim + 1)
-    return rows_out(rows, lim, mine=mine)
+    return read_report(rows, lim, mine, cfg.get('_write'))

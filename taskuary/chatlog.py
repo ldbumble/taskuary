@@ -85,7 +85,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
         else:
             moved = True
             body = dict(body or {})
-            if kind == 'turn': _ends(body)
+            if kind == 'turn': body = {**turnend.who_(store, tid, state in turnend.LIVE), **body}; _ends(body)      # ...a turn's row says who runs it, as it is written
             # ...A CARD'S PLACE IS WRITTEN ONCE, AS ITS ROW IS PUT (one transcript, pass 3): the step of its turn it came after (`after`, None
             # before them all), never worked out again at a read
             if kind in ('card', 'fail') and (p := _parent(store, tid, parent)) is not None and 'after' not in body: body['after'] = _last_step(store, p)
@@ -530,12 +530,9 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     w = waits_from(rows)[0]
     wb = next((json.loads(r['Body'] or '{}') for r in rows if r['Id'] == w), {})
     by, wp = wb.get('after'), next((r['Parent'] for r in rows if r['Id'] == w), None)    # ...the call it was raised by stands above it: never kept
-    # ...A QUESTION ENDS ITS TURN (locked rule 4), so what that turn says after it is its words before the card, drawn as they come - never kept
-    # under it to land over his answer once he typed it (the owner, 2026-12-14: "text showed above it ... never ever show text backwards")
-    asked = _asks(next((r for r in rows if r['Key'] == (wb.get('call') or wb.get('after')) and r['Parent'] == wp), None))
     for r in rows:
         if r['Parent'] is None: continue
-        (kept if r['Id'] > w and r['Kind'] == 'step' and r['Key'] != by and not (asked and r['Parent'] == wp) else kids).setdefault(r['Parent'], []).append(r)
+        (kept if r['Id'] > w and r['Kind'] == 'step' and r['Key'] != by else kids).setdefault(r['Parent'], []).append(r)
     for r in rows:
         if r['Parent'] is not None or not _drawn(r): continue
         if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
@@ -573,6 +570,11 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('fail')): continue
         out.append(x)
     moved_past(store, out, tid)
+    # ...AND HIS PRESS THAT BEGAN A TURN IS THAT TURN'S INPUT (the owner, 2026-12-18: "anything that triggers agent should show on canvas ... on
+    # the right side like input prompt" - Try again, Trust): the press a turn began right under - `woke`, drawn where every input stands. Never
+    # one a turn at work went on under (`cont`), nor his Stop; a press on a card is said by its card and is no row here
+    for a, b in zip(out, out[1:]):
+        if a['kind'] == 'press' and b['kind'] == 'turn' and b.get('cont') is None and not (a.get('stop') or a.get('skill')): a['woke'] = True
     from .origin import QUIET_LINE, quiet
     if any(x['kind'] == 'arrival' for x in out) and (q := quiet(store, tid)):
         for x in out:
@@ -591,12 +593,6 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
 # Codex's closing words stood under the four-network card while its tabs waited): what it writes once a card of the task is drawn waiting - its
 # words, its work, its answer, a turn begun - is KEPT in the log and drawn in its order once every waiting card is settled, under the card,
 # where the chat then grows. Read here and pushed here (pushed), so every road and every page has it the same
-def _asks(r) -> bool:
-    "Whether a log row is the ask_owner call that raised a question card."
-    if not r: return False
-    try: n = str(json.loads(r.get('Body') or '{}').get('name') or '')
-    except ValueError: return False
-    return n.rsplit('__', 1)[-1] == 'ask_owner'
 
 
 def waits_from(rows: list) -> tuple:
@@ -709,6 +705,9 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         elif k == 'press' and (m := presses.get(r)):
             put(store, tid, 'press' if m.get('press') else 'note', f'p:{r}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
                 **({'perm': m['perm']} if m.get('perm') else {})}, src=f'audit:{r}', at=at)
+        # ...A ROW PUT UP FOR THE TURN BEFORE ITS AGENT WAS THERE (ahead: a wake's start, his line's) NAMES ITS AGENT AS THE TURN TAKES IT OVER
+        # (turnend.who_), as a row begun here does: a fresh session woken by a check-back answered under a head that named nobody
+        elif k == 'turn' and ahead and o and (who := turnend.who_(store, tid)): update(store, tid, o['Key'], **who)
         # ...a turn heard once more (a press and his line taken in the same beat - CI, 2026-11-22) is the turn already in the log: it began when
         # it was first heard, and that stays its start
         elif k == 'turn' and not ahead and not _row(store, tid, f't:{r}'):
@@ -748,6 +747,21 @@ def _live(store, tid: int):
         r = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND " + turnend.LIVE_SQL + " "
                              "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     return dict(r) if r else None
+
+
+@_safe
+def woke(store, tid: int, said: str) -> None:
+    """TASKUARY'S OWN WORDS THAT WAKE THE AGENT ARE AN INPUT OF THE TURN THEY BEGIN (the owner, 2026-12-18: "anything that triggers agent should
+    show on canvas as a rule"): appended where they are handed over, before that turn's row, as a message that came in is - the words the turn
+    is told (general.woke_rows), drawn by the row every arrival is. Nothing for a wake with no words of its own: his press and a mail stand
+    in the chat already."""
+    from . import general
+    from .conversation import stamp
+    from .events import _ns
+    for b in general.woke_rows(said):
+        now = time.time()
+        put(store, tid, 'arrival', f'w:{_ns()}', {'who': b['head'], 'head': b['head'], 'channel': b['kind'], 'own': False, 'at': stamp(now), 'files': 0,
+                                                 'words': b['words'][:3000]}, src='wake', at=now)
 
 
 @_safe

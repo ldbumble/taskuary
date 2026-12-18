@@ -270,6 +270,40 @@ class OneConversationNotTwentyTests(unittest.TestCase):
         self._run(['thanks'], brain)
         self.assertIn('- You batch expense approvals on Monday mornings', seen[3]['user'].split(general.UNLEARNED)[1])
         self.assertNotIn('Marcus', seen[3]['user'], 'the one it was already told is taken back is not said again')
+        # The same words can become true again, and be withdrawn again, in the kept conversation.
+        fact = 'You batch expense approvals on Monday mornings'
+        memory.remember(self.s, fact)
+        self._run(['continue', 'thanks'], brain)
+        self.assertIn('- ' + fact, seen[4]['user'])
+        self.assertNotIn(general.UNLEARNED, seen[4]['user'])
+        self.assertNotIn(fact, seen[5]['user'])
+        memory.mark(self.s, fact, 'forget')
+        self._run(['continue'], brain)
+        self.assertIn(general.UNLEARNED + '\n- ' + fact, seen[6]['user'])
+
+    def test_restored_memory_waits_until_selected_again(self):
+        from taskuary import memory
+        fact = 'Route copper invoices to Alex'
+        brain, seen = self._brain()
+        def select(title):
+            self.s.update_task(self.tid, {'Title': title, 'Summary': ''}, 'o')
+        with mock.patch('taskuary.textsim.rank', return_value=None):
+            select('Copper invoices')
+            row = memory.remember(self.s, fact, about='alex@example.test')
+            self._run(['draft'], brain)
+            self.assertIn(fact, seen[0]['system'])
+            memory.mark(self.s, row['key'], 'forget')
+            self._run(['continue'], brain)
+            self.assertIn(general.UNLEARNED + '\n- ' + fact, seen[1]['user'])
+            select('Office supplies')
+            memory.remember(self.s, fact, about='alex@example.test')
+            self._run(['continue'], brain)
+            self.assertNotIn(fact, seen[2]['user'])
+            select('Copper invoices')
+            self._run(['continue', 'thanks'], brain)
+            self.assertIn(fact, seen[3]['user'])
+            self.assertNotIn(general.UNLEARNED, seen[3]['user'])
+            self.assertNotIn(fact, seen[4]['user'])
 
     def test_a_line_the_selection_left_out_is_never_told_as_taken_back(self):
         """The walk, 2026-12-16: every kept conversation was told the people on its task and his signature were "no longer true" - lines that

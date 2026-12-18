@@ -161,9 +161,9 @@ TOOLS = {
     'set_level': ('own', "Sets this task's level: the AI set for that level under AI routing runs this task from its next turn on. His own "
                          "setting of the level is kept.",
                   _S({'level': {'type': 'string', 'enum': ['quick', 'standard', 'hard']}}, ('level',)), ('GET', '/api/tasks/1')),
-    # ...and, where two agents share a task, the one fact that ends their exchange (the owner, 2026-12-17: "you stop when the job is done")
-    'nothing_more': ('own', "Records that you have nothing more for the other agent on this task for now: it is not woken by this turn's answer.",
-                     _S({}), ('GET', '/api/tasks/1')),
+    # ...and, where two agents share a task, the one fact that ends their exchange (the owner, 2026-12-18: "they stop when the agent says i agree")
+    'agree': ('own', "Records that you agree with the other agent's work as it stands and have nothing to change: the other agent is not woken by this turn's answer.",
+              _S({}), ('GET', '/api/tasks/1')),
     # ...and the list itself (the owner, 2026-11-09: "no new table - triage's to-do list IS the issue list")
     'todos': ('own', "Change this task's to-do list: `add` to-dos (their words), `reword` {id: new words}, `merge` [{ids: [one"
                      " thing said twice], text?}] folds duplicates into the first. Returns the list with ids. Only its"
@@ -175,8 +175,7 @@ TOOLS = {
     # only the owner can answer, and the company's skills - each said by its own description, never in every prompt
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
-    'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest. "
-                         "His answer comes as his next message.",
+    'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest.",
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string'}, 'choices': {
                       'type': 'array', 'items': {'type': 'string'}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
@@ -277,7 +276,8 @@ TOOLS = {
                     'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
     'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code, an \"I'm not a robot\" check, a payment, a "
                          "fact only he knows. Taskuary signs in itself where it keeps what is needed, else hands him ONE card on that page.",
-                  _S({'what': {**_STR, 'description': 'the step, as the page shows it'}, 'site': {**_STR, 'description': 'its domain, for a sign-in'}},
+                  _S({'what': {**_STR, 'description': 'the step, as the page shows it'}, 'site': {**_STR, 'description': 'its domain, for a sign-in'},
+                      'account': {**_STR, 'description': 'the saved account to sign in with, by its user name, where the site keeps several'}},
                      ('what',)), ('POST', '/api/agent/hand-over')),
     # THE FORM A MAIL BRINGS (the owner, 2026-11-04: a permission slip to sign for their kid - "the agent should sign it and say 'do you
     # want me to send it out'"): signed with the picture the owner saved, which the agent never sees (handsign)
@@ -336,7 +336,7 @@ TOOLS = {
                     'from': {'type': 'string', 'description': 'email: a connected mailbox'},
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
-                                 'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
+                                 'description': 'One post across destinations. Share text and media at the top level. Each {network} gets a tab and separate approval. Override text, media, subreddit or title only to adapt the same story. Propose unrelated posts in separate calls.'},
                     'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
                     'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
                     'routine': {**_STR, 'description': 'routine: its title. Before creating one, use the find-skills skill if available.'},
@@ -655,7 +655,11 @@ def listing(skip=(), tid=None, store=None) -> list:
     names the rest and, from `store`, what is connected now (roster).
     A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
     from . import systemtools
-    have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ())} - {'run_system'} if 'find_tools' not in skip else set(TOOLS)
+    # ...and on a task he started with two agents, the one stop of their exchange is in hand from the start (TQ-1633: it was behind find_tools,
+    # never found, and the two said "done" to each other 27 times)
+    from .debate import shared
+    have = ({*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ()), *(('agree',) if store is not None and shared(store, tid) else ())}
+            - {'run_system'} if 'find_tools' not in skip else set(TOOLS))
     # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a find_tools that changed mid-session was sent beside the old one on a
     # tools/list_changed, and Gemini refused every first turn, "Duplicate function declaration"
     q = lambda e: {**e['inputSchema'], 'properties': {**e['inputSchema']['properties'], 'query': {**e['inputSchema']['properties']['query'], 'description': roster(store, tid, skip)}}}
@@ -750,6 +754,11 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...and a name that is no tool is answered so at once (no_tool), never behind a card
         with in_line(store, tid, None if takes_back or n not in TOOLS else turn(store, tid), me, files=kind != 'read', kept=takes_back or kind == 'propose' or n == 'tick' or n not in TOOLS) as no:
             if no: return no.card if kind == 'propose' or carded(n, a) else no              # ...a card call answers one object, as when it raises one
+            # ...A COMMAND THAT ONLY READS A SYSTEM HE APPROVED FOR THIS TASK RUNS WITH NO CARD (systemaccess) - its place in the line taken first,
+            # as the CLI's own shell call takes it (gate.answerer): while a card of its task waits, it waits (locked rule 3)
+            if n == 'propose' and isinstance(a, dict) and a.get('kind') == 'command' and n not in skip:
+                from . import systemaccess
+                if result := systemaccess.automatic(store, tid, a): return _out(_j(result), fence_it=True)
             return _in_line(store, tid, n, a, doors, skip, holder(store, tid, n))
 def _in_line(store, tid, n, a, doors, skip, holds) -> str:
     "call's own work, its place in its task's line taken (in_line): `holds`, its turn at work - it waits at a card it raises."
@@ -905,11 +914,9 @@ class Turn:
     def alive(self) -> bool:
         from . import general
         return bool(getattr(self.s, 'alive', False)) and (self.mark == general.UNTOLD or general.turn_of(self.s) == self.mark)
-ASKED = 'The question is on his screen. His answer comes as his next message.'
 def holder(store, tid, name: str):
-    """The turn of task `tid`'s live session at work (turn), whose call of `name` holds if it raises a card - None for a read, a question (it
-    ends the turn, as the plain CLI's does: the owner, 2026-12-11), or no turn at work."""
-    return None if TOOLS.get(name, ('',))[0] == 'read' or name == 'ask_owner' else turn(store, tid)
+    "The turn of task `tid`'s live session at work (turn), whose call of `name` holds if it raises a card - None for a read, or no turn at work."
+    return None if TOOLS.get(name, ('',))[0] == 'read' else turn(store, tid)
 def wait_for(store, tid, rids, gone=None) -> str | None:
     """THE ONE WAIT AT A CARD, FOR EVERY ROAD THAT RAISED ONE (an agent's tool here, a hook's or an ACP permission's held click or outside tool):
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
@@ -1093,7 +1100,8 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
         return shaped(not_done='the wait at its card ended before what came of it could be given to this call', next=lists, review=rid)
     # ...a card he never answered is no call that went, and why it was set aside is its record's - his line itself where his line did it, from
     # the transcript (the owner, 2026-12-07: his words rode only on an event that had not come yet, and the agent said again it waited on him)
-    line = his_line(store, rows[0]['TaskId']) if any(proposals.greyed_by_input(r) for r in rows) else ''
+    asks = {r['ReviewId']: events._asked(store, r).get('ask') for r in rows}
+    line = his_line(store, rows[0]['TaskId']) if any(proposals.greyed_by_input(r) for r in rows) else next((a['line'] for a in asks.values() if a and a.get('line')), '')
     def one(r) -> dict:
         st, n = 'failed' if card.press_failed(r) else card.result_state(r), f"rv{r['ReviewId']}"
         what = events.stands(store, [r['ReviewId']]) or f'{n} {(card.settled_as(r) or st).replace("_", " ")}'
@@ -1112,6 +1120,9 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
             return {'not_done': what, 'next': _after_failure(r, n)}
         if st in ('withdrawn', 'declined'):
             return {'not_done': what, 'next': 'propose raises a new card where something of it still applies'}
+        # ...HIS ANSWER TO ITS QUESTION IS SAID IN HIS WORDS (the owner, 2026-12-11: the card's bookkeeping around it - its id, the question echoed
+        # as its answer - read as "carry on"): what he picked or wrote on the card, or his line in the chat, which the wait heard (`more`)
+        if (a := asks[r['ReviewId']]) is not None: return {'done': events._ask(a) if a else 'He answered in his line.'}
         return {'done': what}
     # ...AND WHAT TASKUARY CHANGED OF WHAT IT WAS GIVEN, beside each card's own (card.facts: a field left off, a default filled, a video made MP4)
     def told(r, d):
@@ -1120,7 +1131,8 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
         return {**d, k: f"{d[k]} Taskuary changed: {'; '.join(fs)}"}
     each = [told(r, one(r)) for r in rows]
     # ...what the wait heard that is no card of this call's, after them: each event is one block under its time (events.render)
-    more = ' '.join(x for x in str(said or '').split('\n\n') if x.strip() and not re.match(r'\[\d\d:\d\d\] Card rv\d+\b', x.strip()) and not (line and line in x))
+    more = ' '.join(x for x in str(said or '').split('\n\n') if x.strip() and not re.match(r'\[\d\d:\d\d\] Card rv\d+\b', x.strip()) and not (line and line in x)
+                    and not any(d in x for e in each if (d := e.get('done'))))
     if not rows: return shaped(done=more or 'settled', review=rid)
     if len(each) == 1: got = dict(each[0])
     else:
@@ -1307,7 +1319,8 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if words_of(name) and args.get('versions') not in (None, '', []) and args.get('items') is not None:
         raise ValueError(refusal("`items` is one act to many people and `versions` one card's words to pick from - nothing was raised",
                                  'give the versions alone, or each person their own item'))
-    if name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post': args = _networks(args)
+    networks = name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post'
+    if networks: args = _networks(args)
     apart = name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and args.get('items') is None and not args.get('versions')         and (split := _apart(store, args)) is not args and len(split['items'])
     if apart: args = split
     # ...WHAT STANDS BESIDE `items` IS SHARED BY EVERY ITEM - never one more of them (walk 23, 2026-11-25: one version beside `items`, the other
@@ -1339,7 +1352,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
             if raises and isinstance((args or {}).get('items'), list):
                 from . import chatlog
                 # ...and its rows land together (store.one_write): no read meets one of five, or a row before it carries its card (its Batch)
-                with chatlog.filing(store, tid), store.one_write(): out = _many(store, tid, name, args, doors)
+                with chatlog.filing(store, tid), store.one_write(): out = _many(store, tid, name, args, doors, networks=networks)
             else: out = _versioned(store, tid, name, args, doors, skip)
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
@@ -1408,7 +1421,14 @@ def _take_back(store, tid: int, doors: dict, old, stand: list) -> None:
     from . import verdicts
     hit = [r['rid'] for r in verdicts.unsent(store, tid) if r['rid'] not in stand and _names(old, r)]
     if len(hit) == 1: doors['withdraw'](tid, 'a new proposal takes its place', str(hit[0]))
-def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
+def _many(store, tid: int, name: str, args: dict, doors: dict, *, networks=False) -> str:
+    from . import systemaccess
+    token = systemaccess.FILING.set(True)
+    try: return _file_many(store, tid, name, args, doors, networks=networks)
+    finally: systemaccess.FILING.reset(token)
+
+
+def _file_many(store, tid: int, name: str, args: dict, doors: dict, *, networks=False) -> str:
     from . import bulkcard, cardrow
     base, items = {k: v for k, v in args.items() if k not in ('items', 'replaces')}, [x for x in args['items'] if isinstance(x, dict)]
     if not items: raise ValueError('`items` holds no objects - give each item its own fields')
@@ -1425,7 +1445,18 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     def act(a):
         try: return proposals.post_of(a) if str(a.get('kind') or '').strip().lower() == 'post' else a
         except ValueError: return {}
-    order = sorted(range(len(items)), key=lambda i: cardqueue.needs_agent(store, act({**base, **items[i]})))
+    # Explicit networks can finish on individual tabs through sitepost.start even
+    # without an API connection. Ordinary items still queue agent handoffs separately.
+    browser_available = None  # Keep sorting and grouping consistent for this proposal.
+    def separate(p):
+        nonlocal browser_available
+        if not cardqueue.needs_agent(store, p): return False
+        if not networks or not proposals.is_post(p): return True
+        from . import sitepost
+        if not sitepost.compose(p): return True
+        if browser_available is None: browser_available = sitepost.can()
+        return not browser_available
+    order = sorted(range(len(items)), key=lambda i: separate(act({**base, **items[i]})))
     for i, it in [(i, items[i]) for i in order]:
         # ...each named as the agent gave it: a post's network by its name ("x: ..."), never "item 2" of a list it never wrote
         tag = str(it["network"]) if base.get('kind') == 'post' and it.get('network') else f'item {i + 1}'
@@ -1478,7 +1509,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     # its rows share a Batch. Many of the SAME act is the list card, one press doing them all; DIFFERENT acts - posts for different networks,
     # each with its own picture - are that one card with a tab each, each pressed by itself (cardrow.tabs, the one answer)
     # ...only the acts that finish on the card share it; each the agent carries on after his press stands alone, in the order filed
-    alone = [r for r in mine if cardqueue.needs_agent(store, cardqueue._p(store.get_review(r) or {}))]
+    alone = [r for r in mine if separate(cardqueue._p(store.get_review(r) or {}))]
     mine = [r for r in mine if r not in alone]
     # ...LIST OR TABS IS THE CALL'S CHOICE, WRITTEN ONCE WITH ITS ROWS (cardrow.tabs): a post that names a network for each entry (`networks`, _networks)
     # is a tab each; anything else given as `items` is the list - never read again off what the rows hold (a list of two kinds of act stood as tabs)
@@ -1638,6 +1669,34 @@ def _searched(one, q: str) -> tuple:
     except Exception as e: return '', one_line(getattr(e, 'detail', None) or e)
 
 
+def _database_answer(r, typed):
+    # Fit whole rows to the actual tool budget, including JSON formatting.
+    from .redact import scrub
+    meta = dict(r['query_result'])
+    rows = r.get('rows', [])
+    if 'rows' not in r and r.get('output') and meta.get('delivered') is not None:
+        # SQL JSON lines may also contain nested JSON columns.
+        rows = [json.loads(line) for line in r['output'].splitlines()]
+        r = {**r, 'rows': rows}
+    def encode(n):
+        if n < len(rows): meta['completeness'] = 'truncated'
+        meta['delivered'] = n
+        data = {'query_result': meta, 'count': n, 'rows': rows[:n]}
+        if typed: data["answered"] = came_back(r) if n == len(rows) else f"{n} rows delivered (truncated)"
+        else: data.update(ok=True, headline=r['headline'])
+        if 'rows' not in r and r.get('output'): data['output'] = r['output']
+        return scrub(_j(data))
+    lo, hi = 0, len(rows)
+    if len(encode(hi)) <= CAP: lo = hi
+    else:
+        meta['completeness'] = 'truncated'
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if len(encode(mid)) <= CAP: lo = mid
+            else: hi = mid - 1
+    return _out(encode(lo), fence_it=True)
+
+
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
     # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
@@ -1665,6 +1724,7 @@ def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     if not (isinstance(r, dict) and 'headline' in r): return _out(_j(r), fence_it=True)
     # ...AND A SYSTEM'S OWN TOOL ANSWERS ITS DATA, ONE SHAPE (the owner, 2026-12-09): what came back in a line, then the rows, or what it
     # holds read as the JSON it is - never prose round it
+    if r.get('query_result'): return _database_answer(r, typed)
     if typed:
         try: data = {'data': json.loads(r['output'])} if 'rows' not in r and str(r.get('output') or '').strip()[:1] in ('{', '[') else {}
         except ValueError: data = {}
@@ -1934,11 +1994,14 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if (now := store.judge_task(int(tid), {'difficulty': want}, 'agent').get('Difficulty')) != want:
             return answer(not_done=f'the level stays {now} - the owner set it himself', next='go on at this level')
         return answer(done=f'This task is {want} work from its next turn on.')
-    if name == 'nothing_more':
+    if name == 'agree':
         from . import events, general
         if not (store.get_task(int(tid)) or {}).get('AgentPair'): return answer(not_done='this task has one agent, so there is nobody to wake', next='go on')
-        s = general.session_for(int(tid))
-        events.rested(store, int(tid), f'{s.provider} / {s.model}' if s else 'The other agent')
+        # ...under the name its turn's rows record (turnend.who_), and said in the chat once, where he reads it: who agreed
+        from . import sessionrecord, turnend
+        who = turnend.who_(store, int(tid)).get('speaker') or 'The other agent'
+        events.rested(store, int(tid), who)
+        store.add_comment(int(tid), sessionrecord.NOTE_ACTOR, general.ASSISTANT_TYPE, who.replace(' / ', ' \u00b7 ') + ' agrees.')
         return answer(done='Recorded: the other agent is not woken by this turn\'s answer.', next='end your turn; a new input on the task wakes you both again')
     if name == 'check_back':
         r = doors['check_back'](tid, str(a.get('when') or ''), str(a.get('what') or ''))
@@ -1956,14 +2019,14 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                      if store.decide_review(r['ReviewId'], 'superseded', None, 'agent', note='the agent took its questions back')]
             return f"Withdrawn: {'; '.join(gone)}" if gone else 'No question of yours stands on the task - nothing to withdraw.'
         # ONE QUESTION OR SIX IS ONE CARD (proposals 'questions'; the owner, 2026-12-01: "just cards should show where the agent needs the user"),
-        # ...each with its suggested answer first among his picks (proposals.asks_of). IT ENDS THE TURN, as the plain CLI's does (the owner,
-        # 2026-12-11): the call is answered at once, no call waits at it, and his answer - pressed or typed - is his next line (events._ask)
+        # ...each with its suggested answer first among his picks (proposals.asks_of). HELD AS EVERY CARD IS (held; the owner, 2026-12-18:
+        # questions hold like a card): his answer - pressed on it, or typed in his box - is this call's answer, in his words (events._ask)
         qs = [q for q in (a.get('questions') if isinstance(a.get('questions'), list) else [{'question': a.get('question'), 'choices': a.get('choices')}]) if isinstance(q, dict)]
         p, why = proposals.asks_card(a.get('question') if isinstance(a.get('questions'), list) else '', qs)
         if not p: raise ValueError(wrong(name, why, a, 'questions'))
         if not (got := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))):
             raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
-        return ASKED
+        return raised_says(store, {'ok': True, 'review': got['reviewId']})
     if name == 'skills':
         from . import skills
         return _out(skills.lookup(store, store.get_task(tid), str(a.get('skill') or '')))
@@ -1975,6 +2038,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(workflows.lookup(store, str(a.get('routine') or '')))
     if name == 'remember': return doors['remember'](tid, str(a.get('note') or ''), str(a.get('subject') or ''), str(a.get('about') or ''), bool(a.get('signature')))['says']
     if name == 'request_review':
+        # ...ON A TASK OF TWO AGENTS THE REVIEW IS THE OTHER AGENT'S (a real two-agent run, 2026-12-18: each asked four times for a third model's
+        # review of work the other was about to review): answered with that fact, by the task's own stored pair, and no model is called
+        if (store.get_task(int(tid)) or {}).get('AgentPair'):
+            return answer(not_done="This task's other agent reviews each of your answers; no third review is started.", next='go on')
         out = doors[name](tid, str(a.get('question') or ''), str(a.get('context') or ''), a.get('files') or [])
         if not out.get('ok'): raise ValueError(out['says'])
         return _j(out)
@@ -2004,7 +2071,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import browserview
         if browserview.disabled(store.get_task(tid)): raise ValueError(browserview.OFF_MESSAGE)
         was = set(_waiting(store, tid))
-        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''))
+        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''), account=str(a.get('account') or ''))
         return raised_says(store, out, [r for r in _waiting(store, tid) if r not in was])
     if name == 'sign_form':
         out = doors['sign'](tid, a)

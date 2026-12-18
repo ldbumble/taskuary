@@ -1,0 +1,23 @@
+.tq-item-msg[data-mail-open] { padding: 12px 0; }
+.tq-item-msg[data-mail-open] .tq-item-msg-h.press { align-items: center; }
+.tq-item-msg[data-mail-open] .tq-item-msg-h.press b { flex: 1; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 16px; line-height: 1.4; }
+.fyi-mail { min-width: 0; color: var(--tq-text, #262521); text-align: left; overflow-wrap: anywhere; white-space: normal; }
+.fyi-envelope { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: start; gap: 10px; margin: 12px 0; font-size: 12px; line-height: 1.55; color: var(--tq-secondary, #625f59); }
+.fyi-envelope strong { font-weight: 600; font-size: 14px; color: var(--tq-text, #262521); }
+.fyi-avatar { background: var(--tq-inset, #eae6df); font-size: 15px; font-weight: 600; border-radius: 50%; width: 34px; line-height: 34px; text-align: center; }
+.fyi-mail-body { font-size: 14px; line-height: 1.6; max-width: 82ch; white-space: pre-wrap; }
+.fyi-mail-actions { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 8px 0; }
+.fyi-mail-actions a, .fyi-mail-actions button { font-size: 12px; color: var(--tq-link, #405e70); text-decoration: none; }
+.fyi-mail-actions button { font-family: inherit; font-weight: 600; background: none; padding: 4px 0; cursor: pointer; border: none; }
+.fyi-mail-actions :is(button,a):hover { text-decoration: underline; }
+.fyi-mail-thread { font-size: 12px; margin: 12px 0; }
+.fyi-mail-thread details { border-top: 1px solid var(--tq-border, #dedbd5); margin-top: 6px; }
+.fyi-mail-thread summary { cursor: pointer; padding: 7px 0 2px; font-weight: 600; }
+.fyi-mail-thread summary span { display: block; font-weight: 400; }
+.fyi-mail-thread time { margin-left: 10px; font-weight: 400; }
+.fyi-mail-thread .fyi-mail { border-left: 2px solid var(--tq-border, #dedbd5); padding: 0 14px; }
+.fyi-mail { container-type: inline-size; }
+@container (max-width: 480px) {
+  .fyi-envelope { grid-template-columns: 34px minmax(0, 1fr); gap: 3px 10px; }
+  .fyi-envelope time { grid-column: 2; }
+}

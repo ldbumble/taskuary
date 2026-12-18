@@ -63,27 +63,32 @@ export default function SavedSignins() {
   // A REFUSED PRESS IS SAID ON ITS OWN ROW (2026-10-26): a refused Remove replaced the whole list with its error until a reload, and a
   // refused Remove authenticator key said nothing - its box, where keyErr is drawn, is not open on a row that has a key
   const [rowErr, setRowErr] = useState({ site: "", text: "" });
-  const load = () => api.get("/api/signins").then(({ data }) => { setRows(data?.data || []); setErr(""); })
+  // ...A ROW IS AN ACCOUNT - a site and a user name (2026-12-18: a site keeps several): `id` is what the page knows a row by, `at` its routes
+  const at = (r, tail = "") => `/api/signins/${encodeURIComponent(r.site)}${tail}?user=${encodeURIComponent(r.user || "")}`;
+  const load = () => api.get("/api/signins").then(({ data }) => { setRows((data?.data || []).map((r) => ({ ...r, id: `${r.site} ${r.user || ""}` }))); setErr(""); })
     .catch((e) => setErr(e?.response?.data?.detail || "The saved sign-ins could not be read - Taskuary did not answer."));
   useEffect(() => { load(); }, []);
   const [shown, setShown] = useState({});
-  const reveal = async (site) => {
+  const reveal = async (r) => {
+    const site = r.id;
     if (shown[site]) return setShown({ ...shown, [site]: "" });
     setRowErr({ site: "", text: "" });
-    try { const { data } = await api.get(`/api/signins/${encodeURIComponent(site)}/password`); setShown({ ...shown, [site]: data.password }); }
+    try { const { data } = await api.get(at(r, "/password")); setShown({ ...shown, [site]: data.password }); }
     catch (e) { setRowErr({ site, text: e?.response?.data?.detail || "The password could not be shown - try again." }); }
   };
-  const remove = async (site) => {
+  const remove = async (r) => {
+    const site = r.id;
     setBusy(site); setWhat("remove"); setRowErr({ site: "", text: "" });
     // ...ONE PRESS, AND AN UNDO LINE (the owner, 2026-11-15: no question - commit ad38e36bc took one back - but a way to take it back, as a
     // removed task has): the server keeps the sealed sign-in for the line's minutes (recentlydeleted.remove_signin), and removeNow says so
-    try { await removeNow(() => api.delete(`/api/signins/${encodeURIComponent(site)}`), "signin", site); await load(); }
+    try { await removeNow(() => api.delete(at(r)), "signin", r.site); await load(); }
     catch (e) { setRowErr({ site, text: e?.response?.data?.detail || "That sign-in was not removed - try again." }); }
     finally { setBusy(""); }
   };
-  const saveKey = async (site, value) => {
+  const saveKey = async (r, value) => {
+    const site = r.id;
     setBusy(site); setWhat("key"); setKeyErr(""); setRowErr({ site: "", text: "" });
-    try { await api.post(`/api/signins/${encodeURIComponent(site)}/code`, { key: value }); setKeyFor(""); setKey(""); await load(); }
+    try { await api.post(at(r, "/code"), { key: value }); setKeyFor(""); setKey(""); await load(); }
     // a mistyped key is said under its box, and the box keeps what was typed to fix it - a refused removal, with no box, on its row
     catch (e) {
       if (value) setKeyErr(e?.response?.data?.detail || "The authenticator key was not saved - try again.");
@@ -105,7 +110,7 @@ export default function SavedSignins() {
       <AddSignin onSaved={load} />
       {undo}
       {rows.map((r) => (
-        <Box key={r.site} sx={{ py: 1, borderBottom: `1px solid ${BORDER}` }}>
+        <Box key={r.id} sx={{ py: 1, borderBottom: `1px solid ${BORDER}` }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography noWrap sx={{ fontSize: 13, color: INK }} title={r.site}>{r.site}{r.user ? ` · ${r.user}` : ""}</Typography>
@@ -113,30 +118,30 @@ export default function SavedSignins() {
                 {r.ref ? `made by the agent on ${r.ref}` : r.by === "agent" ? "made by an agent" : "saved"} {ago(r.saved * 1000)} · {r.confirmed
                   ? (r.used ? `last used ${ago(r.used * 1000)}` : "not used yet") : "not signed in with yet"}
                 {r.code ? " · authenticator code" : ""}</Typography>
-              {shown[r.site] && <Typography data-tq-signin-password="" sx={{ fontSize: 12.5, color: INK, fontFamily: "monospace", userSelect: "all" }}>
-                {shown[r.site]}</Typography>}
+              {shown[r.id] && <Typography data-tq-signin-password="" sx={{ fontSize: 12.5, color: INK, fontFamily: "monospace", userSelect: "all" }}>
+                {shown[r.id]}</Typography>}
             </Box>
-            <Button size="small" disabled={busy === r.site} sx={{ color: DIM, textTransform: "none" }} onClick={() => reveal(r.site)}
-              title="Shows the saved password here until you hide it">{shown[r.site] ? "Hide password" : "Show password"}</Button>
-            <Button size="small" disabled={busy === r.site} sx={{ color: DIM, textTransform: "none" }}
-              onClick={() => r.code ? saveKey(r.site, "") : (setKeyFor(keyFor === r.site ? "" : r.site), setKey(""), setKeyErr(""))}
+            <Button size="small" disabled={busy === r.id} sx={{ color: DIM, textTransform: "none" }} onClick={() => reveal(r)}
+              title="Shows the saved password here until you hide it">{shown[r.id] ? "Hide password" : "Show password"}</Button>
+            <Button size="small" disabled={busy === r.id} sx={{ color: DIM, textTransform: "none" }}
+              onClick={() => r.code ? saveKey(r, "") : (setKeyFor(keyFor === r.id ? "" : r.id), setKey(""), setKeyErr(""))}
               title={r.code ? "Forgets the authenticator key - the site's code is then yours to type"
                 : "Keep the site's authenticator key, so Taskuary types its code after the password"}>
               {r.code ? "Remove authenticator key" : "Add authenticator key"}</Button>
-            <Button size="small" variant="outlined" disabled={busy === r.site} onClick={() => remove(r.site)} sx={{ color: DIM, borderColor: BORDER }}
-              title="Forgets the saved password and signs the browser out of this site - Undo puts the saved sign-in back">{busy === r.site && what === "remove" ? "Removing…" : "Remove"}</Button>
+            <Button size="small" variant="outlined" disabled={busy === r.id} onClick={() => remove(r)} sx={{ color: DIM, borderColor: BORDER }}
+              title="Forgets the saved password and signs the browser out of this site - Undo puts the saved sign-in back">{busy === r.id && what === "remove" ? "Removing…" : "Remove"}</Button>
           </Box>
-          {rowErr.site === r.site && rowErr.text && (
+          {rowErr.site === r.id && rowErr.text && (
             <Typography variant="body2" role="alert" data-tq-signin-err="" sx={{ color: "var(--tq-danger, #a33b3b)", mt: 0.5, fontSize: 12.5 }}>{rowErr.text}</Typography>
           )}
-          {keyFor === r.site && !r.code && (
+          {keyFor === r.id && !r.code && (
             <Box component="form" data-tq-signin-key="" sx={{ display: "flex", gap: 1, alignItems: "flex-start", mt: 1 }}
-              onSubmit={(e) => { e.preventDefault(); if (key.trim()) saveKey(r.site, key.trim()); }}>
+              onSubmit={(e) => { e.preventDefault(); if (key.trim()) saveKey(r, key.trim()); }}>
               <TextField size="small" type="password" autoComplete="off" autoFocus value={key} onChange={(e) => setKey(e.target.value)}
                 placeholder="Setup key - the code under &quot;Can't scan the QR code?&quot;" error={!!keyErr} helperText={keyErr || " "}
                 inputProps={{ "aria-label": `Authenticator key for ${r.site}`, spellCheck: false }} sx={{ flex: 1 }} />
-              <Button size="small" variant="outlined" type="submit" disabled={!key.trim() || busy === r.site}
-                sx={{ color: INK, borderColor: BORDER }}>{busy === r.site ? "Saving…" : "Save"}</Button>
+              <Button size="small" variant="outlined" type="submit" disabled={!key.trim() || busy === r.id}
+                sx={{ color: INK, borderColor: BORDER }}>{busy === r.id ? "Saving…" : "Save"}</Button>
             </Box>
           )}
         </Box>

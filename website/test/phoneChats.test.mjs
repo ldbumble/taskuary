@@ -31,6 +31,14 @@ test("each Assistant chat says where it stands, in words", () => {
   assert.ok(SETUP_STEPS.whatsapp.length && SETUP_STEPS.telegram.length);
 });
 
+test("a bot is paired by his press: until then its walk is offered nowhere, and the row says his next move", () => {
+  const bot = { channel: "slack_bot", bot: true, live: true, chat: "", listens: "always", socket: "Connected", options: [{ to: "U1", name: "U1", mine: true }] };
+  assert.equal(doorwayStatus(bot).state, "unset");
+  assert.equal(canHandOver(bot), false);
+  assert.notEqual(doorwayStatus(bot).line, doorwayStatus({ ...bot, options: [] }).line, "a message to press, or one to send first");
+  assert.equal(canHandOver({ ...bot, chat: "0123abcd", options: [] }), true);
+});
+
 test("the walk is offered only where it can go, and not twice", () => {
   const tg = { channel: "telegram", live: true, chat: "4242", listens: "always" };
   assert.equal(canHandOver(tg), true);

@@ -86,9 +86,11 @@ def _raise(store, tid: int) -> tuple:
         if rid in have or r['Id'] in made: continue
         site, signin = ws.ask_of(rid)['site'], ws.ask_of(rid)['ask'] == 'signin'
         # ...and a sign-in the fill page can type carries its way there (`fill`): the card is the one place the step is said, link and all
-        from .signin import fills
+        # ...and, where the site keeps several accounts, their names (`accounts`): his pick among them is a press on the card (signin.use)
+        from .signin import fills, offered
         proposals.queue(store, int(tid), {'action': ACT, 'request': rid, 'ev': r['Id'], 'sid': str(r.get('Sid') or ''), 'what': ws.step_of(r.get('Text'))[:300],
-                                          **({'site': site} if site else {}), **({'fill': True} if signin and fills(r.get('Text')) else {})}, 'taskuary')
+                                          **({'site': site} if site else {}), **({'fill': True} if signin and fills(store, str(r.get('Sid') or ''), site) else {}),
+                                          **({'accounts': names} if signin and (names := offered(store, str(r.get('Sid') or ''), site)) else {})}, 'taskuary')
     return open_, _cards(store, tid)
 
 

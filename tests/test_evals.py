@@ -796,7 +796,8 @@ def painted(late: float = 0.1) -> dict:
               f(20 + late, [old, line, bub, turn(430), view, tbl, card('going')], [k('going')]), f(21, [old, line, bub, turn(430), view, tbl, card('sent')], [k('sent')])]
     return {'frames': frames, 'marks': [['line', 1005, 1, '', 0, ''], ['press', 1020, 1, '7', 0, 'approve']], 'opens': [{'task': 1, 'ms': 180, 'reads': ['/api/tasks/1/open']}],
             'home': {'rows': 9, 'current': 0, 'stop': 0, 'task': ''}, 'links': [{'href': '#task=4', 'from': '', 'opened': True, 'got': '#task=4'}, {'href': '#report=2', 'from': '#task=1', 'opened': True, 'got': '#report=2'}],
-            'themes': {'light': {'theme': 'light', 'frames': 2, 'page': 0.95, 'contrast': 12.0, 'errors': []}, 'dark': {'theme': 'dark', 'frames': 2, 'page': 0.02, 'contrast': 11.0, 'errors': []}}}
+            'themes': {'light': {'theme': 'light', 'frames': 2, 'page': 0.95, 'contrast': 12.0, 'errors': []}, 'dark': {'theme': 'dark', 'frames': 2, 'page': 0.02, 'contrast': 11.0, 'errors': []}},
+            'moves': {'task': '1', 'rows': 220, 'drawn': 86, 'presses': [{'press': k, 'blocked': ms} for k in ('next', 'back') for ms in (90, 110, 100)]}}
 
 
 def judged(p: dict) -> dict: return {c['id']: c for c in sr.judge(sr.Screen(**p))}

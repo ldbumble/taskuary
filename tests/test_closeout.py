@@ -179,6 +179,59 @@ class MergeCloseOutTests(unittest.TestCase):
         self.assertEqual((s.get_review(rv['ReviewId'])['Status'], s.get_task(tid)['Status']), ('rejected', 'waiting'))
         self.assertFalse(ci.pr_of(s, tid)['merged'])
 
+    def test_second_close_is_answered_while_github_is_still_busy(self):
+        import threading
+        s = armed(MemoryStore()); tid = with_pr(s); finish(s, tid)
+        rv = card.pending(s, tid, 'closeout')
+        started, answered = threading.Event(), threading.Event()
+        first, during = [], []
+        def slow_close(*args):
+            started.set()
+            during.append(answered.wait(3))
+        with mock.patch.object(github, 'pr', return_value=OPEN), mock.patch.object(github, 'close_pr', slow_close):
+            worker = threading.Thread(target=lambda: first.append(verdicts.decide(s, rv, 'close_pr')))
+            worker.start()
+            try:
+                self.assertTrue(started.wait(3))
+                second = verdicts.decide(s, s.get_review(rv['ReviewId']), 'close_pr')
+            finally:
+                answered.set()
+                worker.join()
+        self.assertEqual(during, [True])
+        self.assertFalse(second['ok'])
+        self.assertIn('already being done', second['send_error'])
+        self.assertTrue(first[0]['ok'])
+        self.assertEqual(s.get_review(rv['ReviewId'])['Status'], 'rejected')
+        self.assertEqual(ci.pr_of(s, tid)['state'], 'closed')
+
+    def test_interrupted_close_blocks_both_answers_even_from_a_stale_card(self):
+        s = armed(MemoryStore()); tid = with_pr(s); finish(s, tid)
+        stale = card.pending(s, tid, 'closeout')
+        rid = stale['ReviewId']
+        s.audit('review', rid, verdicts.ACT_STARTED, 'owner')
+        self.assertEqual(verdicts.cut_acts(s), [rid])
+        self.assertEqual(verdicts.cut_acts(s), [])
+        recovered = s.get_review(rid)
+        self.assertTrue(card.uncertain(recovered))
+        self.assertFalse(card.view(s, recovered)['presses'])
+        with mock.patch.object(github, 'pr', return_value=OPEN) as read, \
+             mock.patch.object(github, 'close_pr') as close, mock.patch.object(github, 'merge_pr') as merge:
+            for verb in ('close_pr', 'approve'):
+                self.assertEqual(verdicts.decide(s, stale, verb)['send_error'], card.CHECK_OUTCOME)
+            read.assert_not_called()
+            close.assert_not_called()
+            merge.assert_not_called()
+        self.assertTrue(card.uncertain(s.get_review(rid)))
+
+    def test_close_does_not_mark_a_replacement_pull_request_closed(self):
+        s = armed(MemoryStore()); tid = with_pr(s); finish(s, tid)
+        rv = card.pending(s, tid, 'closeout')
+        replacement = {**ci.pr_of(s, tid), 'number': 8, 'url': OPEN['url'][:-1] + '8'}
+        with mock.patch.object(github, 'pr', return_value=OPEN), mock.patch.object(
+                github, 'close_pr', side_effect=lambda *args: ci._save_pr(s, tid, replacement)):
+            self.assertTrue(verdicts.decide(s, rv, 'close_pr')['ok'])
+        self.assertEqual(ci.pr_of(s, tid), replacement)
+
     def test_close_pr_on_a_reply_is_refused(self):
         s = MemoryStore(); tid = s.create_task({'Title': 't', 'Status': 'waiting'}, 't')
         rid = s.add_review({'TaskId': tid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi'})

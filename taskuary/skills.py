@@ -18,9 +18,11 @@ Three readers, none of which re-reads the mail to second-guess triage:
   skill:<name>; the tag routes it, like repo: does.
 - every agent's context carries brief() - the same names and descriptions - and it reads one whole through its `skills` tool (lookup).
   A stranger's task carries none, as it carries nothing else of the owner's.
+- Browser work can append a verified sequence to a generated site skill at task close. Editing it by hand ends automatic maintenance.
 - Memory never edits skills. A saved routine reads its linked skill at run time.
 """
-import json, os, re, shutil, time
+import hashlib, json, os, re, shutil, threading, time, tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from loguru import logger
 
@@ -152,12 +154,77 @@ def filed_as(slug: str, text: str) -> str:
 PREV = 'SKILL.prev.md'
 
 
-def write(slug: str, text: str) -> str:
+# Maintenance belongs to this installation. Imported frontmatter cannot grant edit rights.
+_lock = threading.RLock()
+_writing = threading.local()
+
+
+@contextmanager
+def writer():
+    from . import instance
+    with _lock:
+        if getattr(_writing, 'active', False):
+            yield
+            return
+        folder().mkdir(parents=True, exist_ok=True)
+        with (folder() / '.maintenance.lock').open('a+b') as f:
+            if not instance._lock(f): raise OSError('Another skill save is in progress')
+            _writing.active = True
+            try: yield
+            finally:
+                _writing.active = False
+                instance._unlock(f)
+
+
+def _replace(path, text):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode='w', encoding='utf-8') as f:
+        tmp = Path(f.name)
+        try: f.write(text)
+        except BaseException:
+            f.close()
+            tmp.unlink(missing_ok=True)
+            raise
+    try: os.replace(tmp, path)
+    finally: tmp.unlink(missing_ok=True)
+
+
+
+MAINTENANCE = '.maintenance.json'
+
+
+def revision(text: str, modified: int) -> str:
+    return f"{modified}:{hashlib.sha256(text.encode('utf-8')).hexdigest()}"
+
+
+def maintenance(slug: str, text: str, modified: int, records=None) -> dict:
+    records = _json(MAINTENANCE, {}) if records is None else records
+    entry = records.get(slug) if isinstance(records, dict) else None
+    if isinstance(entry, dict) and entry.get('revision') == revision(text, modified):
+        return entry
+    return {}
+
+
+def write(slug: str, text: str, *, agent_change: str = '') -> str:
+    with writer():
+        return _write(slug, text, agent_change)
+
+
+def _write(slug: str, text: str, agent_change: str) -> str:
     """File it and return its name - taken from the text when none is given (the 'new' door)."""
     check(text); slug = filed_as(slug, text)
     d = folder() / slug; d.mkdir(parents=True, exist_ok=True)
     if (d / FILE).is_file() and (was := (d / FILE).read_text(encoding='utf-8')) != named(text, slug): (d / PREV).write_text(was, encoding='utf-8')
-    (d / FILE).write_text(named(text, slug), encoding='utf-8')
+    records = _json(MAINTENANCE, {})
+    body = named(text, slug)
+    _replace((d / FILE).resolve(), body)
+    if agent_change:
+        records[slug] = {'revision': revision(body, (d / FILE).stat().st_mtime_ns), 'change': agent_change}
+    elif slug in records:
+        del records[slug]
+    else:
+        records = None
+    if records is not None:
+        _replace(folder() / MAINTENANCE, json.dumps(records, sort_keys=True))
     if slug in deleted_at(): _forget(slug); set_on(slug, True)       # a new one under a deleted one's name starts fresh, and on
     return slug
 
@@ -220,18 +287,33 @@ def migrate(home: Path) -> list:
 # document, a spreadsheet, slides, charts, research - shipped beside the code and filed into his library like any skill of his, his to edit,
 # switch off or delete. A context for the agent that picks one, as every skill is - never a permission
 STARTERS, SEEDED = Path(__file__).parent / 'starter_skills', '_seeded.json'
+# ...AND ONE HE NEVER CHANGED FOLLOWS THE SHIPPED ONE (a real agent's dashboard, 2026-12-18: the starter was rewritten, and only a new home would
+# ever have read it): SEEDED keeps each name with the mark of the text filed, so a later start tells his words from ours. SHIPPED are the marks
+# of every text shipped before SEEDED kept one - a home from then holds only the names
+SHIPPED = frozenset('844fa4d33fa5af6c c7576419a4fa9205 cd7a7638f0e6b646 31846466a2995fde b71d83f5395c30c8 3de5d4555dc648eb cfbd4f5a2965fbf2 '
+                    'd57d4864c98c0505 52123c067f627dca 8de65183a91d84ef'.split())
+def _mark(p: Path) -> str: return hashlib.sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest()[:16]
 
 
 def seed() -> list:
-    """Each starter skill filed into this home's library ONCE - the names it filed. A name already offered here (SEEDED) is never offered
-    again, so one he deleted stays gone and one he rewrote stays his; a folder of that name already there - his own, an imported one - is
-    never touched. A home from before them gets each it has no skill named for, at its next start."""
-    d, had, went = folder(), set(_json(SEEDED, [])), []
-    names = sorted(p.parent.name for p in STARTERS.glob(f'*/{FILE}'))
-    for s in names:
-        if s in had or (d / s).exists(): continue
-        (d / s).mkdir(parents=True); shutil.copyfile(STARTERS / s / FILE, d / s / FILE); went.append(s)
-    if set(names) - had: _save(SEEDED, sorted(had | set(names)))
+    """Each starter skill filed into this home's library ONCE - the names it filed or brought up to date. A name already offered here (SEEDED)
+    is never offered again, so one he deleted stays gone and one he rewrote stays his; a folder of that name already there - his own, an
+    imported one - is never touched. A home from before them gets each it has no skill named for, at its next start; and one still exactly as
+    it was filed is replaced by the shipped one once that changes."""
+    d, kept, went = folder(), _json(SEEDED, {}), []
+    had = kept if isinstance(kept, dict) else {s: '' for s in kept}
+    now = dict(had)
+    for p in sorted(STARTERS.glob(f'*/{FILE}')):
+        s, new = p.parent.name, _mark(p)
+        mine = d / s / FILE
+        if s not in had:
+            now[s] = ''                                  # ...one of his own under that name is his, whatever ours comes to say
+            if (d / s).exists(): continue
+            (d / s).mkdir(parents=True)
+        elif had[s] == new or not mine.is_file() or (was := _mark(mine)) not in ({had[s]} | SHIPPED): continue
+        elif was == new: now[s] = new; continue
+        shutil.copyfile(p, mine); now[s] = new; went.append(s)
+    if now != kept: _save(SEEDED, now)
     if went: logger.info(f"skills: {len(went)} starter skill(s) filed - {', '.join(went)}")
     return went
 
@@ -372,6 +454,7 @@ def list_all() -> list:
 
 def _listed(d: Path, tree: dict) -> list:
     out, shut, gone, came, whose, files = [], off(), deleted_at(), origins(), profiles(), {}
+    records = _json(MAINTENANCE, {})
     for f in tree:
         slug, _, rest = f.partition('/')
         if rest and rest != FILE: files.setdefault(slug, []).append(rest)
@@ -380,8 +463,10 @@ def _listed(d: Path, tree: dict) -> list:
         try: text = (d / slug / FILE).read_text(encoding='utf-8')
         except (OSError, ValueError): continue
         pb = parse(text, slug)
+        entry = maintenance(slug, text, tree[f'{slug}/{FILE}'][0], records)
         out.append({'slug': slug, 'title': pb['title'], 'description': pb['description'], 'uses': uses_of(pb),
                     'about_code': about_code(pb), 'updated': tree[f'{slug}/{FILE}'][2], 'text': text, 'enabled': slug not in shut,
+                    'maintained_by': 'agent' if entry else 'human', 'last_change': entry.get('change', ''),
                     'origin': came.get(slug) or '', 'profile': whose.get(slug) or '', 'files': sorted(files.get(slug, []))})
     return out
 

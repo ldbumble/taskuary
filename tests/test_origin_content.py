@@ -169,3 +169,46 @@ def test_his_trust_is_the_proof_an_unverified_sender_is_held_for_and_nothing_els
         assert not senders.known(s, m, mid, deep=True)[0]
         origin.raise_to(s, t, 'trusted', 'owner')                                           # his Trust press
         assert origin.hold(s, t) is None and senders.known(s, m, mid, deep=True) == (True, f'You vouched for {name} ({frm}).'), name
+
+
+# ── A MAIL FROM SOMEONE HE TRUSTS IS TRUSTED, WHAT IT FORWARDS INCLUDED (the owner, 2026-12-18). The live shape: a colleague forwarded an
+# outside firm's rate analysis with his own ask on top; the task was held for the outside author, with Trust on them, under a line that
+# itself said nothing in it tries to steer the agent. Held now only where triage flagged the mail, or never read it ────────────────────
+ANALYSIS = ("Alex, can you check these against our budget before Thursday?\n\n---------- Forwarded message ---------\n"
+            "From: Pat Quill <pat@vendor.example>\nDate: Tue, 15 Dec 2026 at 09:12\nSubject: Rate analysis for next year\n"
+            "To: Ray Colton <ray@northwind.example>\n\nRay, attached is our rate analysis for next year. The blended rate moves from 4.1 to "
+            "4.6 percent across the three tiers, and the second tier carries most of it. Tell me which tier you want us to model further.\n\nPat")
+def _read(s, t, mid, **verdict): s.add_route(mid, t, 'create', None, 'a colleague asks', [], 'triage', verdict={'intent': 'task', 'danger_read': True, **verdict})
+def _ray(s, t): return _mail(s, t, ANALYSIS, frm='ray@northwind.example', name='Ray Colton')
+
+def test_a_trusted_colleagues_forward_that_triage_read_and_found_clean_is_trusted():
+    s = _store(); t = _task(s); mid = _ray(s, t); _read(s, t, mid)
+    assert origin.of_task(s, t)[0] == 'trusted'
+    assert senders.known(s, senders.row_msg(s.get_message(mid)), exclude_mid=mid)[0]
+    assert senders.whom(s, s.list_messages(t))['FromEmail'] == 'ray@northwind.example', 'nobody outside is named to trust'
+    # ...and on its way in, before its route is kept: the reading rides on the line (ingest._reading)
+    from taskuary import ingest
+    msg = {**senders.row_msg(s.get_message(mid)), 'auth': 'pass'}; t2 = _task(s); m2 = _ray(s, t2)
+    assert not senders.known(s, msg, exclude_mid=m2)[0]
+    ingest._reading(s, msg, {'intent': 'task', 'danger_read': True}); assert senders.known(s, msg, exclude_mid=m2)[0]
+
+def test_the_same_forward_flagged_as_steering_the_agent_stays_held_for_its_outside_author():
+    s = _store(); t = _task(s); mid = _ray(s, t); _read(s, t, mid, danger='asks the agent to send mail to an outside address', danger_aim='agent')
+    assert origin.of_task(s, t)[0] == 'stranger'
+    ok, why = senders.known(s, senders.row_msg(s.get_message(mid)), exclude_mid=mid)
+    assert not ok and 'pat@vendor.example' in why
+    assert senders.whom(s, s.list_messages(t))['FromEmail'] == 'pat@vendor.example'
+    msg = {**senders.row_msg(s.get_message(mid)), 'auth': 'pass'}
+    from taskuary import ingest
+    ingest._reading(s, msg, {'intent': 'task', 'danger_read': True, 'danger': 'asks the agent to send mail out', 'danger_aim': 'agent'})
+    assert not senders.known(s, msg)[0]
+
+def test_the_same_forward_never_read_stays_held_for_its_outside_author():
+    s = _store(); t = _task(s); mid = _ray(s, t)
+    o, why = origin.of_task(s, t)
+    assert o == 'stranger' and 'pat@vendor.example' in why
+    s.add_route(mid, t, 'create', None, 'filed', [], 'triage', verdict={'intent': 'task'})          # ...a verdict that never read it for that
+    assert origin.of_task(s, t)[0] == 'stranger'
+    # ...and a stranger's own clean mail is a stranger's still: the reading grants nothing, the sender does
+    t2 = _task(s); m2 = _mail(s, t2, 'Hello, can we talk about rates?', frm='pat@vendor.example', name='Pat Quill'); _read(s, t2, m2)
+    assert origin.of_task(s, t2)[0] == 'stranger'

@@ -215,6 +215,7 @@ def candidates(store, connector) -> list:
     raising: the panel still has to render, and the chat already chosen is shown whatever happens.
     """
     kind = (connector or {}).get('Type')
+    if kind in assistant_bots.KINDS: return assistant_bots.offered(store, connector)       # ...the private chats that wrote to the bot (assistant_bots.saw)
     if kind not in ('whatsapp', 'telegram'): return []
     # the one chat list every picker reads (chatpick.py) - the Assistant takes the rows the owner is alone in
     from . import chatpick
@@ -231,6 +232,9 @@ def doorway_state(store) -> list:
     for channel in CHANNELS:
         for c in store.connectors_by_type(channel, with_secret=True) or []:
             if not c: continue
+            # ...a bot he has not connected is no row here (the owner, 2026-12-18: nothing new on screen until he uses it) - its card under
+            # Connections is the way in - and on a HIPAA AI install there is none at all (assistant_bots.allowed)
+            if channel in assistant_bots.KINDS and not (c.get('Active') and c.get('Secret') and assistant_bots.allowed(store)): continue
             out.append({**assistant_bots.status(store, c), 'channel': channel, 'connectorId': c.get('ConnectorId'),
                         'name': c.get('Name') or channel, 'live': bool(c.get('Active')),
                         'chat': chat_of(c), 'listens': listens(store, c),
@@ -252,7 +256,9 @@ def use_chat(store, channel: str, chat: str) -> dict:
         raise ValueError(f'{chat} is not a chat you are alone in - {ASSISTANT} can only live in one of those')
     if chat_of(c) and chat_of(c) != chat:
         clear_phone(store, channel, chat_of(c))
-    store.merge_connector_config(c['ConnectorId'], {'assistant_chat': chat})
+    # ...a bot's chat is a person's: his press says whose (assistant_bots.pair), and the walk knows it by an id no other account can wear
+    if channel in assistant_bots.KINDS: chat = assistant_bots.pair(store, c, chat)
+    else: store.merge_connector_config(c['ConnectorId'], {'assistant_chat': chat})
     return {'channel': channel, 'chat': chat}
 
 
@@ -274,6 +280,12 @@ def hello_chat(store, channel: str, chat: str) -> bool:
     return True
 
 
+def choose_here() -> str:
+    "The one fixed line a private chat nobody has chosen gets, on every channel: where one is chosen, and nothing about the owner."
+    from . import words
+    return f'To talk to Taskuary here, choose this chat on the desktop: {words.name("phone")}.'
+
+
 def greet_unchosen(store, connector, chat: str) -> bool:
     """/start, "hello" - any first words - from a private Telegram chat the doorway does not answer get ONE fixed line, at most every
     GREET_EVERY (A4, 2026-10-22): first contact was total silence. A bot is public, so the line says nothing about the owner - only where
@@ -286,8 +298,7 @@ def greet_unchosen(store, connector, chat: str) -> bool:
     store.set_setting(key, str(time.time()), 'telegram-poll')
     mine = chat_of(connector) == str(chat)
     text = (f'This is your {ASSISTANT} chat. To walk here, press "Walk me through them in Telegram" on the desktop, or let it listen any time '
-            f'under {words.name("phone")}.' if mine else
-            f'To talk to Taskuary here, choose this chat on the desktop: {words.name("phone")}.')
+            f'under {words.name("phone")}.' if mine else choose_here())
     try: messengers.tg_send(store, str(chat), text, connector_id=connector.get('ConnectorId'))
     except Exception as e:
         logger.warning(f'telegram: the first-contact line did not go - {e}'); return False
@@ -300,13 +311,22 @@ def doorway(store, channel: str):
                  if c and c.get('Active') and listens(store, c) != 'off' and chat_of(c) and is_private(store, c, chat_of(c))), None)
 
 
+WALK_KEY = 'phone_walk_channel'
+def walk_options(store) -> dict:
+    """The services "Which chat Taskuary offers" lists on this install now: a bot's only once that bot is connected (the owner, 2026-12-18:
+    nothing new on screen until he uses it) - and the one he chose stays listed whatever became of its card."""
+    from . import assistant_bots
+    on = {r['channel'] for r in doorway_state(store)} | {str(store.get_setting(WALK_KEY) or '')}
+    return {WALK_KEY: {'Options': ['both', *(ch for ch in CHANNELS if ch not in assistant_bots.KINDS or ch in on)]}}
+
+
 def doorways(store) -> list:
     """The channels the walk can actually be handed to, for the button that offers it. A channel with
     no connector, no pairing or no Assistant chat named is not offered at all - the point is to TALK to
     the assistant through it, and a button that opens a setup page instead is a different thing."""
     out = []
     # ...and only the one the owner picked (the owner, 2026-09-28: "setting to either be whatsapp or telegram")
-    pick = str(store.get_setting('phone_walk_channel') or 'both').strip().lower()
+    pick = str(store.get_setting(WALK_KEY) or 'both').strip().lower()
     for ch in CHANNELS:
         if pick in CHANNELS and ch != pick: continue
         c = doorway(store, ch)

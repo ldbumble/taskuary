@@ -10,7 +10,9 @@ export default function DebatePicker({ choices, pair, change, busy, primary }) {
   if (!second && !pair) return null;
   return <Box data-tq-debate="" sx={{ mt: 1, fontSize: 12, color: DIM }}>
     <Box role="group" aria-label="Work mode" sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
-      {["Solo", "Debate"].map((text, i) => <Button key={text} type="button" disabled={busy}
+      {["Solo", "Debate"].map((text, i) => <Button key={text} type="button" disabled={busy} title={i
+          ? "Two agents on one task: each reviews the other's work adversarially and fixes what is wrong, as long as it takes, until one agrees. Both can raise cards; you press as usual."
+          : "One agent works the task, as usual."}
         aria-pressed={!!pair === !!i} onClick={() => change(i ? pair || { first, partner: second } : null)}
         sx={{ color: INK, textTransform: "none", fontSize: 12, minHeight: 26, py: 0, px: 1.5, borderRadius: 1.5,
           '&[aria-pressed="true"]': { color: "var(--tq-panel, white)", bgcolor: INK } }}>{text}</Button>)}
@@ -29,7 +31,7 @@ export default function DebatePicker({ choices, pair, change, busy, primary }) {
         </label>)}
       </Box>
       {debateBody(choices, pair)
-        ? "Both agents share this task, its chat, files and tools. They answer each other until the last to-do is ticked or one of them has nothing more. Approvals and questions pause the conversation."
+        ? "Both agents share this task, its chat, files and tools. Each reviews the other's work adversarially, as long as it takes, until one of them agrees. Approvals and questions pause the conversation."
         : <span role="alert">Choose two different available models.</span>}
     </Box>}
   </Box>;

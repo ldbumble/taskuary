@@ -1764,3 +1764,97 @@ def test_a_sign_up_whose_password_boxes_no_longer_match_is_not_sent():
     with mock.patch.object(signin, '_guard', return_value={}), mock.patch.object(signin, 'SETTLE', 0):
         p = Redrawn(); got = signin.send_new('s1', 'vendor.example', p)
     assert not got['ok'] and 'no longer held the same password' in got['why'] and p.sent is None, got
+
+
+# ── SEVERAL ACCOUNTS A SITE (the owner, 2026-12-17: every sign-in is always saved; "then agent can look up logins and choose the right one").
+# The vault kept one sign-in a site, so a second account's wrote over the first. Each account - a site and a user name - is its own row;
+# a sign-in types the one account, else the one its agent names, else the one he presses on the card ───────────────────────────────────
+BILLING, PW2 = 'billing@northwind.example', 'battery-staple-4?'
+class SignInPage:
+    def fields(self, want=''): return {'top': True, 'href': 'https://login.bank.example/', 'password': True, 'user': True, 'named': True}
+    def close(self): pass
+
+
+class SeveralAccounts(unittest.TestCase):
+    def setUp(self):
+        self.s = MemoryStore(); self.tid = Factory(self.s).task('Pay the toll'); self.sid = 'sess1'; signin._TRIED.clear()
+        signin.save(self.s, 'https://login.bank.example', USER, PW); signin.save(self.s, 'https://login.bank.example', BILLING, PW2)
+        self.typed = []
+        for p in (on_page('https://login.bank.example/'), mock.patch.object(signin, 'connect', return_value=SignInPage())): p.start(); self.addCleanup(p.stop)
+    def fill(self, sid, site, user, pw, **k): self.typed.append((user, pw))
+
+    def test_a_second_account_is_its_own_row_and_a_save_changes_only_its_own(self):
+        self.assertEqual(sorted(r['user'] for r in signin.listing(self.s)), [USER, BILLING])
+        self.assertEqual((signin.reveal(self.s, 'bank.example', USER), signin.reveal(self.s, 'bank.example', BILLING)), (PW, PW2))
+        signin.save(self.s, 'https://login.bank.example', USER.upper(), 'a-new-one-7!')               # ...the same account, any case: that row only
+        self.assertEqual(len(signin.accounts(self.s, 'bank.example')), 2)
+        self.assertEqual((signin.reveal(self.s, 'bank.example', USER), signin.reveal(self.s, 'bank.example', BILLING)), ('a-new-one-7!', PW2))
+        signin.set_key(self.s, 'bank.example', 'JBSWY3DPEHPK3PXP', user=BILLING)
+        self.assertEqual({r['user']: r['code'] for r in signin.listing(self.s)}, {USER.upper(): False, BILLING: True})
+        with mock.patch.object(browserview, 'forget_site', return_value=0), mock.patch.object(signin, '_forget_live'):
+            out = signin.remove(self.s, 'bank.example', user=USER)
+            self.assertEqual([r['user'] for r in signin.listing(self.s)], [BILLING], 'his other account of the site stays')
+            from taskuary import recentlydeleted
+            recentlydeleted.restore(self.s, {}, out['deleted'])                                     # ...and Undo puts it back beside the other
+        self.assertEqual(sorted(r['user'] for r in signin.listing(self.s)), sorted([USER.upper(), BILLING]))
+
+    def test_among_several_the_one_its_agent_names_is_typed_and_a_name_it_keeps_none_under_raises_nothing(self):
+        out = signin.needs(self.s, self.tid, self.sid, 'bank.example', fill=self.fill, watch=None, account=BILLING)
+        self.assertTrue(out['auto']); out['typed'].wait(5)
+        self.assertEqual(self.typed, [(BILLING, PW2)])
+        self.assertIsNone(signin.pending(self.s, self.tid), 'nothing asked of him')
+        t2 = Factory(self.s).task('Read the statement')
+        out = signin.needs(self.s, t2, 'sess2', 'bank.example', fill=self.fill, watch=None, account='ray@northwind.example')
+        self.assertEqual((out['auto'], out['unknown'], sorted(out['accounts'])), (False, 'ray@northwind.example', sorted([USER, BILLING])))
+        self.assertIsNone(signin.pending(self.s, t2)); self.assertEqual(len(self.typed), 1)
+        self.assertNotIn(PW, json.dumps(out)); self.assertNotIn(PW2, json.dumps(out))
+
+    def test_with_none_named_nothing_is_typed_and_his_press_on_the_card_types_the_one_he_picked(self):
+        from taskuary import pagestep
+        out = signin.needs(self.s, self.tid, self.sid, 'bank.example', fill=self.fill, watch=None)
+        self.assertEqual((out['auto'], sorted(out['accounts'])), (False, sorted([USER, BILLING])))
+        self.assertTrue(stays(lambda: self.typed == [], .2), 'no account is guessed')
+        self.assertEqual(signin.pending(self.s, self.tid)['site'], 'bank.example')
+        pagestep.sync(self.s, self.tid)
+        card = json.loads(pagestep._cards(self.s, self.tid)[0]['DraftText'])
+        self.assertEqual(sorted(card['accounts']), sorted([USER, BILLING])); self.assertNotIn(PW, json.dumps(card))
+        with self.assertRaises(LookupError): signin.use(self.s, self.tid, 'ray@northwind.example', fill=self.fill)
+        signin.use(self.s, self.tid, USER, fill=self.fill)
+        self.assertTrue(until(lambda: self.typed == [(USER, PW)] and not signin.pending(self.s, self.tid), 5), self.typed)
+        used = {r['user']: bool(r['used']) for r in signin.listing(self.s)}
+        self.assertEqual(used, {USER: True, BILLING: False})
+
+    def test_the_tool_is_answered_with_the_names_it_keeps_and_takes_the_one_named(self):
+        with mock.patch.object(signin, 'shows_signin', return_value=True):
+            got = browserview.hand_over(self.s, self.tid, 'sign in', 'bank.example', self.sid, watch=None, account='ray@northwind.example')
+            self.assertFalse(got['ok']); self.assertIn(USER, got['why']); self.assertIn(BILLING, got['why'])
+            self.assertIsNone(signin.pending(self.s, self.tid))
+            with mock.patch.object(signin, 'type_in', self.fill):
+                got = browserview.hand_over(self.s, self.tid, 'sign in', 'bank.example', self.sid, watch=None, account=BILLING)
+            self.assertTrue(got['ok'] and got.get('auto'), got); self.assertEqual(self.typed, [(BILLING, PW2)])
+        from taskuary import agenttools
+        self.assertIn('account', agenttools.TOOLS['hand_over'][2]['properties'])
+
+    def test_the_one_account_of_a_site_goes_in_by_itself_as_before(self):
+        signin.save(self.s, 'https://app.portal.example', 'alexd', PW)
+        with on_page('https://app.portal.example/login'):
+            out = signin.needs(self.s, self.tid, self.sid, 'portal.example', fill=self.fill, watch=None)
+            self.assertTrue(out['auto']); out['typed'].wait(5)
+        self.assertEqual(self.typed, [('alexd', PW)])
+
+
+def test_a_vault_from_before_accounts_keeps_every_row_as_its_users_account():
+    "A home whose vault was keyed by site alone: each row stays, typed as before, and a second account of its site is kept beside it."
+    s = MemoryStore()
+    s.cx.execute('CREATE TABLE signin_vault (Site TEXT PRIMARY KEY, User TEXT, Secret TEXT, SavedAt REAL, SavedBy TEXT, LastUsed REAL, Totp TEXT, Extra TEXT, Task INTEGER, Origin TEXT)')
+    s.cx.execute('INSERT INTO signin_vault (Site, User, Secret, SavedAt, SavedBy, Origin) VALUES (?,?,?,?,?,?)',
+                 ('bank.example', vault.seal(USER), vault.seal(PW), 1000.0, 'owner', 'https://login.bank.example'))
+    s.cx.execute('INSERT INTO signin_vault (Site, User, Secret, SavedAt, SavedBy, Origin) VALUES (?,?,?,?,?,?)', ('portal.example', '', vault.seal(PW2), 1001.0, 'owner', 'https://portal.example'))
+    s.cx.commit()
+    assert [(r['site'], r['user']) for r in signin.listing(s)] == [('bank.example', USER), ('portal.example', '')]
+    assert signin.reveal(s, 'bank.example') == PW and signin.usable(s, 'bank.example', 'https://login.bank.example')['Acct'] == signin.acct(USER)
+    signin.save(s, 'https://login.bank.example', BILLING, PW2)
+    assert sorted(r['user'] for r in signin.listing(s) if r['site'] == 'bank.example') == sorted([USER, BILLING])
+    assert signin.reveal(s, 'bank.example', USER) == PW
+    signin.save(s, 'https://portal.example', '', 'changed-5!')               # ...a new password with no name on it is the one account's
+    assert len(signin.accounts(s, 'portal.example')) == 1 and signin.reveal(s, 'portal.example') == 'changed-5!'

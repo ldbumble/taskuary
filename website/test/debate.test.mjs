@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { turnHeads } from "../src/chatStream.js";
+import { turnHeads, agentPills } from "../src/chatStream.js";
 import { debateChoices, debateBody } from "../src/debate.js";
 
 test("Debate sends two concrete models and never falls through to Auto", () => {
@@ -28,5 +28,34 @@ test("Debate sends two concrete models and never falls through to Auto", () => {
 test("consecutive agents keep their own names above their replies", () => {
   const turns = ["Claude", "Codex", "Claude"].map((speaker, id) =>
     ({ id, speaker, kind: "turn", state: "done", text: "Result" }));
-  assert.deepEqual(turnHeads(turns).map(t => t.head), [0, 1, 2]);
+  assert.deepEqual(turnHeads(turns, null, true).map(t => t.head), [0, 1, 2]);
+});
+
+test("a head is its row's own agent: nothing is read off the turn before", () => {
+  // the live shape: his line replaced a started turn, and the turn that answered it went on in a `cont` row
+  const t = (id, speaker, seat, more = {}) => ({ id, kind: "turn", state: "done", text: "Result", ...(speaker ? { speaker, seat } : {}), ...more });
+  const line = { id: "l", kind: "line", text: "And the totals?" };
+  const items = [t("a", "Codex / right", 2), t("b", "Claude Code / left", 1, { cont: "a" }), line, t("b+3", "Claude Code / left", 1, { cont: "b" }), t("c", "", 0, { cont: "b+3" })];
+  assert.deepEqual(turnHeads(items, null, true).flatMap((h, i) => (h ? [h.head] : [])), [0, 1, 1, 4], "one agent's rows share its head; a row that names nobody is under nobody's");
+  const pills = agentPills(items, true);
+  assert.deepEqual(["a", "b", "b+3"].map((id) => pills.get(id)), [{ seat: 2, text: "Codex \u00b7 right" }, { seat: 1, text: "Claude Code \u00b7 left" }, { seat: 1, text: "Claude Code \u00b7 left" }]);
+  assert.equal(pills.has("c"), false, "and wears no pill");
+});
+
+// THE OWNER'S LIVE TASK, 2026-12-18: its agent came back by itself and the head over its answer said "Agent" - "the pill should say here ... the
+// agent name". A task with one agent wears the same pill, in the one quiet tint; a row that names nobody keeps the head above
+test("a task with one agent names it on every head, in the one quiet tint", () => {
+  const t = (id, speaker) => ({ id, kind: "turn", state: "done", text: "Result", ...(speaker ? { speaker } : {}) });
+  const items = [t("a", "Claude Code / fable"), t("b", "Claude Code / fable"), t("c", ""), t("d", "Claude Code / opus")];
+  assert.deepEqual(turnHeads(items).map((h) => h.head), [0, 0, 0, 3], "one head while one agent works; another model's turn draws its own");
+  const pills = agentPills(items);
+  assert.deepEqual(["a", "d"].map((id) => pills.get(id)), [{ seat: 0, text: "Claude Code \u00b7 fable" }, { seat: 0, text: "Claude Code \u00b7 opus" }]);
+  assert.equal(pills.has("c"), false, "a row that names nobody wears none");
+});
+
+test("rows written before rows said their seat keep each agent one steady tint", () => {
+  const items = ["Claude Code / left", "Codex / right", "Claude Code / left"].map((speaker, id) => ({ id, speaker, kind: "turn", state: "done", text: "Result" }));
+  assert.deepEqual([...agentPills(items, true).values()].map((p) => p.seat), [1, 2, 1]);
+  const now = [...items, { id: 9, kind: "turn", state: "done", text: "Result", speaker: "Codex / right", seat: 1 }];
+  assert.deepEqual([...agentPills(now, true).values()].map((p) => p.seat), [2, 1, 2, 1], "the seat a row records wins");
 });

@@ -769,6 +769,8 @@ class AssistantMessageBody(AssistantSessionBody):
     line_id: str | None = None       # the page's own name for this line (general.wait_line): echoed on the kept line and on its turn
     picked: list[dict] = []          # the things he picked in the box ({kind, id, label}): facts under his words (suggest.facts)
 class DecideBody(BaseModel):
+    approve_system: bool = False
+    shown_steps: dict = {}
     verb: str; final_text: str | None = None; note: str | None = None
     cc: list[str] | None = None      # loop somebody in on this answer (email only)
     reply_text: str | None = None    # on a close-out: the task's pending reply, sent once the merge/close succeeded
@@ -980,6 +982,18 @@ def signin_link(task_id: int, request: Request, open: int = 0):
     return {'opened': True, 'site': out['site'], 'minutes': out['minutes']}
 
 
+class SigninUseBody(BaseModel): account: str
+
+
+# HIS PICK AMONG A SITE'S SAVED ACCOUNTS, on the sign-in's card (signin.use): typed into the page that waits, by the road a saved sign-in takes
+@app.post('/api/tasks/{task_id}/signin/use')
+def signin_use(task_id: int, body: SigninUseBody, request: Request):
+    from . import signin
+    _owner_only(request, "signing in is the owner's")
+    try: return signin.use(store, task_id, body.account)
+    except LookupError as e: raise HTTPException(404, str(e))
+
+
 @app.get('/api/signins')
 def signins(request: Request):
     from . import signin
@@ -1016,11 +1030,12 @@ def set_signup_as(body: SignupAsBody, request: Request):
     return {'data': now}
 
 
+# ...`user`: which account of the site, where it keeps several (the row's own user name, as /api/signins lists it) - on each route below
 @app.delete('/api/signins/{site}')
-def signin_remove(site: str, request: Request):
+def signin_remove(site: str, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    out = signin.remove(store, site, ACTOR)
+    out = signin.remove(store, site, ACTOR, user=user)
     if not out: raise HTTPException(404, 'nothing is saved for that site')
     return {'ok': True, **out}                           # ...`deleted`: what the page's Undo line names (/api/deleted/{did}/restore)
 
@@ -1055,19 +1070,19 @@ def signin_add(body: SigninAddBody, request: Request):
 # A SAVED PASSWORD SHOWN TO HIM ON HIS PRESS (the owner, 2026-11-23: an inbox an agent made was his to open, and its password was nowhere he
 # could read it): the owner's token alone - the guard denies /api/signins to every session
 @app.get('/api/signins/{site}/password')
-def signin_password(site: str, request: Request):
+def signin_password(site: str, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    if (pw := signin.reveal(store, site)) is None: raise HTTPException(404, 'nothing is saved for that site')
+    if (pw := signin.reveal(store, site, user)) is None: raise HTTPException(404, 'nothing is saved for that site')
     return {'site': site.lower(), 'password': pw}
 
 
 # A SAVED SIGN-IN'S AUTHENTICATOR KEY (2026-10-25): kept, or (empty) dropped. Write-only: no route ever reads a key back
 @app.post('/api/signins/{site}/code')
-def signin_code(site: str, body: SigninKeyBody, request: Request):
+def signin_code(site: str, body: SigninKeyBody, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    try: ok = signin.set_key(store, site, body.key.strip(), ACTOR)
+    try: ok = signin.set_key(store, site, body.key.strip(), ACTOR, user=user)
     except ValueError as e: raise HTTPException(400, str(e))
     if not ok: raise HTTPException(404, 'nothing is saved for that site')
     return {'ok': True, 'code': bool(body.key.strip())}
@@ -3338,7 +3353,7 @@ def try_again(task_id: int):
     """TRY AGAIN IS A PRESS (the owner, 2026-11-22: "yes fix" - it sent "Try again." as his own line): the agent is told he pressed it, on the one
     road a press takes (to_agent), and the button says what became of it. -> {ok, how} - never ok where nothing was started or told."""
     from . import general
-    how = general.to_agent(store, task_id, general.AGAIN_PRESS, ACTOR, start=True)
+    how = general.again(store, task_id, ACTOR)
     return {'ok': bool(how), 'how': how} if how else {'ok': False, 'why': 'The agent could not be started - check that an AI is connected in Settings.'}
 
 class ViewAnswerBody(BaseModel):
@@ -4591,14 +4606,66 @@ def _readable(m: dict, verdict=False) -> dict:
 
 
 @app.get('/api/messages/{mid}')
-def get_message(mid: int):
+def get_message(mid: int, fyi: bool = False):
     """One message, whole body - the timeline row only carries a 4000-char preview."""
     m = store.get_message(mid)
     if not m: raise HTTPException(404, 'message not found')
     # ...and triage's reading of it, for an item no task holds - an FYI, a report: "What this says", "What matters to you" (ItemSections)
     # ...and the earlier mails quoted under it, each its own (triage.chain): a forward carries the only copy of what it forwards
+    doc = _mail_document(m)
+    if fyi and m.get('Channel') == 'email':
+        doc['Thread'] = _mail_thread_headers(m)
+    return doc
+
+
+def _mail_document(m):
     from .triage import chain
-    return (_readable(m) or {}) | {'reading': store.message_thread(mid), 'Chain': chain(m.get('BodyText') or '', m.get('OwnText'))}
+    doc = (_readable(m) or {}) | {'reading': store.message_thread(m['MessageId']),
+                                 'Chain': chain(m.get('BodyText') or '', m.get('OwnText'))}
+    if str(m.get('ExternalId') or '').startswith('graph:'):
+        try: meta = json.loads(m.get('MailMetaJson') or '{}')
+        except (ValueError, TypeError): meta = {}
+        # Legacy rows predate the preview flag. Graph caps previews at 255 and our sync at 20k.
+        n = len(m.get('BodyText') or '')
+        doc['MayHaveMore'] = n == 20000 or (isinstance(meta, dict) and meta.get('preview_only', n == 255))
+    return doc
+
+
+def _mail_thread_headers(m):
+    # Never join unrelated notices by subject. Keep bodies lazy and scope to the original mailbox.
+    if not m.get('ConversationId') or not m.get('SourceName'): return []
+    return store._rows("""SELECT MessageId, FromName, FromEmail, Direction, Subject, SentAt FROM message
+                          WHERE Channel='email' AND SourceName=? AND ConversationId=? AND MessageId<>?
+                          ORDER BY SentAt DESC, MessageId DESC""",
+                       (m['SourceName'], m['ConversationId'], m['MessageId']))
+
+
+@app.get('/api/messages/{mid}/full-email')
+def full_email(mid: int, request: Request):
+    """One explicit owner read. Never overwrite the triaged copy or route it again."""
+    _owner_only(request, 'Only the owner can retrieve the original email.')
+    from urllib.parse import quote
+    from . import chains, channels, outbound
+    m = store.get_message(mid)
+    if not m: raise HTTPException(404, 'Message not found.')
+    mailbox = m.get('SourceName')
+    ext = str(m.get('ExternalId') or '')
+    if m.get('Channel') != 'email' or not mailbox or not ext.startswith('graph:') or ext[6:] in ('', '.', '..'):
+        raise HTTPException(422, 'This message has no Outlook original.')
+    cid = outbound._source_connector_id(store, 'email', mailbox)
+    if not cid: raise HTTPException(422, 'Reconnect the original mailbox to read this email.')
+    try:
+        token = outbound._graph_token(store, connector_id=cid)
+        [msg] = chains.fetch_graph(token, quote(mailbox, safe='@'), [quote(ext[6:], safe='')])
+        if msg.get('id') != ext[6:] or (m.get('ConversationId') and msg.get('conversationId') != m['ConversationId']):
+            raise ValueError('Different message')
+        body = msg.get('body') or {}
+        text = body.get('content') if body.get('contentType') == 'text' else channels._clean(body.get('content'))
+        if not text: raise ValueError('No body')
+    except Exception:
+        raise HTTPException(502, 'Could not retrieve the full email from Outlook.') from None
+    doc = _mail_document({**m, 'BodyText': text, 'OwnText': channels._own(msg) or None})
+    return {**doc, 'MayHaveMore': False, 'Links': channels.mail_links(body.get('content'))}
 
 # SVG/HTML as a navigable document on this origin runs script as Taskuary. PNG/JPEG
 # stay `inline` so the panel <img> can draw them; SVG still displays in <img> with
@@ -5951,6 +6018,19 @@ def press_review(st, rid: int, body: DecideBody):
     if (changed := unlike_shown(rv, body.shown, body.verb, st)): return changed
     # ...ONE PRESS ROAD FOR EVERY CARD (walk 8, 2026-11-20): a turn's held steps are one card whose press runs each step through this same door,
     # in order, stopping at the first that fails - never a road of its own (it was /api/reviews/steps)
+    if body.approve_system:
+        if body.verb != 'approve' or body.always or not body.shown or body.fields or body.final_text or demo.enabled():
+            raise HTTPException(409, 'Show the current system and command before approving')
+        from . import systemaccess
+        selected = {rid: body.shown}
+        for step in body.steps or []:
+            if step == rid: continue
+            drawn = body.shown_steps.get(str(step))
+            if not drawn or unlike_shown(st.get_review(step), drawn, 'approve', st):
+                raise HTTPException(409, 'One of the steps changed')
+            selected[step] = drawn
+        with systemaccess.choice(selected):
+            return press_review(st, rid, body.model_copy(update={'approve_system': False}))
     if body.steps:
         from . import shellgate
         if body.verb not in ('approve', 'reject'): raise HTTPException(422, 'held steps are approved or dismissed')
@@ -5988,13 +6068,36 @@ def press_review(st, rid: int, body: DecideBody):
 
 # A BULK CARD (bulkcard.py): one press does every act on it, by each act's own road, in the background - its progress read here, drawn as a bar.
 # The owner's alone: no agent door (guard.AGENT_WRITES) lists it
-class BatchRunBody(BaseModel): skip: list[int] = []; shown: dict = {}      # shown: {row id: what the card drew of it} (bulkcard.unlike_drawn)
+class BatchRunBody(BaseModel):
+    approve_system: bool = False
+    skip: list[int] = []
+    shown: dict = {}      # shown: {row id: what the card drew of it} (bulkcard.unlike_drawn)
 
 @app.post('/api/reviews/batch/{key}/run')
 def batch_run(key: str, body: BatchRunBody):
     from . import bulkcard
-    try: return bulkcard.run(store, key, body.skip, ACTOR, drawn=body.shown)
+    if body.approve_system and (not body.shown or demo.enabled()): raise HTTPException(409, 'Show the selected commands first')
+    try: return bulkcard.run(store, key, body.skip, ACTOR, drawn=body.shown, approve_system=body.approve_system)
     except ValueError as e: raise HTTPException(409, str(e))
+
+@app.get('/api/reviews/systems/{tid}')
+def system_activity(tid: int):
+    from . import systemaccess
+    return systemaccess.history(store, tid)
+
+
+@app.post('/api/reviews/systems/{tid}/{decision}/end')
+def end_system_access(tid: int, decision: str):
+    from . import systemaccess
+    return {'ended': systemaccess.end(store, tid, decision)}
+
+
+@app.post('/api/reviews/activity/{key}/{attempt}/stop')
+def stop_activity(key: str, attempt: str):
+    from . import commandrun
+    commandrun.stop(store, key, attempt)
+    return {'ok': True}
+
 
 @app.get('/api/reviews/batch/{key}')
 def batch_state(key: str):
@@ -6656,7 +6759,7 @@ def agent_withdraw_draft(body: AgentWithdrawBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     return verdicts.withdraw(store, body.task_id, body.why, body.agent, body.which, keep=body.keep)
 
-class AgentHandOverBody(BaseModel): task_id: int; what: str; site: str = ''
+class AgentHandOverBody(BaseModel): task_id: int; what: str; site: str = ''; account: str = ''
 
 @app.post('/api/agent/hand-over')
 def agent_hand_over(body: AgentHandOverBody, request: Request):
@@ -6665,7 +6768,7 @@ def agent_hand_over(body: AgentHandOverBody, request: Request):
     from . import browserview
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
-    return browserview.hand_over(store, body.task_id, body.what, body.site)
+    return browserview.hand_over(store, body.task_id, body.what, body.site, account=body.account)
 
 class AgentCheckBackBody(BaseModel): task_id: int; when: str; what: str; agent: str = 'agent'
 
@@ -7246,7 +7349,14 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
         def shut(*a, **k): raise HTTPException(403, guard.STRANGER_WHY)
         doors = {**{k: v if k in guard.STRANGER_DOORS else shut for k, v in doors.items()}, 'own_roots': agenttools.own_roots}   # ...its show, this task's files alone
     told = []
-    def one(m): return agenttools.rpc(m, run, skip, task, told, store) if isinstance(m, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
+    def one(m):
+        if not isinstance(m, dict): return {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
+        from . import systemaccess
+        meta = (m.get('params') or {}).get('_meta') or {}
+        source = meta.get(agenttools.CALL_ID) if isinstance(meta, dict) else None
+        token = systemaccess.CALL.set(systemaccess.digest(source) if source else '')
+        try: return agenttools.rpc(m, run, skip, task, told, store)
+        finally: systemaccess.CALL.reset(token)
     if via:
         from . import remotemcp
         if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER:
@@ -8771,7 +8881,7 @@ def connectors(request: Request):
     ScopeDefault rides along so the card can show what an unset Authority actually means -
     which is per type (winrm starts at admin, a tracker at read), not one global floor.
     Agents still list cards (they have to pick a tool) but ConfigJson drops credential keys."""
-    from . import connectorcatalog, scopes
+    from . import assistant_bots, connectorcatalog, scopes
     # State: is it connected - connected / not_signed_in / signed_out / failing / off, its plain line and its fix (connectorcatalog.state),
     # the one answer every spot on the page reads. SignedOut rides on it: a stored token is not a sign-in - Microsoft can let it lapse
     # LastErrorPlain: the card's red line in words - LastError stays raw for connectorcatalog.lapsed and the Advisor's facts
@@ -8780,7 +8890,7 @@ def connectors(request: Request):
     from .llm import AI_TYPES
     srcs = store.list_sources()
     rows = [c | {'ScopeDefault': scopes.default_scope(c['Type']), 'State': (st := connectorcatalog.state(c, srcs)), 'SignedOut': st['state'] == 'signed_out',
-                 'LastErrorPlain': card_error(c), 'IsAI': c['Type'] in AI_TYPES} for c in store.list_connectors()]
+                 'LastErrorPlain': card_error(c), 'IsAI': c['Type'] in AI_TYPES} for c in assistant_bots.cards(store, store.list_connectors())]
     # FellBack: the card's calls are answered by another model than the one asked for (brainroute.fell_line) - the bell's own line
     from .brainroute import fell_line
     rows = [c | {'FellBack': fell_line(store, f"connector:{c['ConnectorId']}")} if c['IsAI'] else c for c in rows]
@@ -10023,7 +10133,15 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # The token decides who spoke. A tool payload cannot claim to be the owner or
         # another agent, even though the executor accepts an author for internal calls.
         if author: tool_cfg['author'] = actor
-        head, out = pair(system_ran(t, resolve_cfg(store, tool_cfg)))
+        from . import databases
+        import time as clock
+        started = clock.monotonic()
+        report = system_ran(t, resolve_cfg(store, tool_cfg))
+        head, out = pair(report)
+        meta = {}
+        if t in ('database', 'mssql', *databases.ENGINES) and not tool_cfg['_write']:
+            meta = {'completeness': 'unknown', 'delivered': None, **getattr(report, 'metadata', {}),
+                    'elapsed_ms': round(1000 * (clock.monotonic() - started), 2)}
     except Exception as e:
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"
         from .agenttools import failed
@@ -10034,7 +10152,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
     # ...whole: cut here at 20,000 with nothing said, the agent's own cap (agenttools._out) then said "of 20,000" for an answer of 50,000
-    return {'ok': True, 'headline': head, 'output': out or ''}
+    return {'ok': True, 'headline': head, 'output': out or '', **({'query_result': meta} if meta else {})}
 
 def proposals_words(t: str, conn: dict, body: dict) -> str:
     "An agent's connector call in the words its card would say it (proposals.tool_words) - the `then` of the card that stands in its way."
@@ -12268,6 +12386,8 @@ def catch_up_on_startup():
     service - it is a window you open. So opening it reaches back past the watermark - but only
     as far as the app was actually closed, with `startup_sync_days` (default 3) as the ceiling.
     0 turns the startup MAIL poll off; the reports owed at app start still run."""
+    from . import skill_learn
+    skill_learn.resume(store)
     try: days = int(store.get_setting('startup_sync_days') or 0)
     except ValueError: days = 0
     if days <= 0:
@@ -13192,7 +13312,8 @@ def settings():
     shipped = lambda k: '\n'.join(default_folders()) if k == FOLDERS_KEY else DEFAULT_SETTINGS.get(k)
     # ...and what holds for a knob on this install now (suggest.knob_notes: the decision-model cards Suggestions by offers, or none)
     from . import suggest
-    notes = suggest.knob_notes(store)
+    from . import remote_assistant
+    notes = suggest.knob_notes(store) | remote_assistant.walk_options(store)
     if notes[suggest.BY]['Options'] == [suggest.OFF]:
         rows = [r for r in rows if r['Name'] != suggest.BY]
     return {'data': [{**r, 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}

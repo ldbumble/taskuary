@@ -47,8 +47,13 @@ try {
     const scope = document.querySelector("[data-tq-line-pane]:not([inert])") || [...document.querySelectorAll("[data-tq-task-page] [data-tq-review-card]")].pop();
     const b = [...(scope?.querySelectorAll("button") || [])].find((x) => new RegExp(src).test(x.innerText.trim()) && !x.disabled);
     if (!b) return `no button (${[...(scope?.querySelectorAll("button") || [])].map((x) => x.innerText.trim()).join(" | ")})`; b.click(); return b.innerText.trim(); }, re.source);
-  const step = (d) => page.evaluate((n) => { const b = document.querySelector(`[data-tq-line-step="${n}"]`); b?.click(); return !!b; }, d);
-  const at = () => page.evaluate(() => `${document.querySelector('[data-tq-line-tab][aria-selected="true"]')?.innerText || "-"} (${document.querySelector("[data-tq-card-queue]")?.innerText || "-"})`);
+  const step = async (d) => {
+    const tab = await page.$('[data-tq-line-tab][aria-selected="true"]');
+    if (!tab) return false;
+    await tab.press(d > 0 ? "ArrowRight" : "ArrowLeft");
+    return true;
+  };
+  const at = () => page.evaluate(() => document.querySelector('[data-tq-line-tab][aria-selected="true"]')?.innerText || "-");
   const sum = async (what) => {
     const look = await page.evaluate(() => window.__look || []);
     const under = look.filter((x) => x[4] > 0).length, tops = [...new Set(look.map((x) => x[3]))], cards = [...new Set(look.map((x) => x[5]))], rows = look.map((x) => x[6]);

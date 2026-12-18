@@ -491,4 +491,4 @@ def test_a_sign_in_found_again_makes_the_start_queued_on_it_due_and_no_agent_is_
             brainroute.off(s, 'cli:codex')
             for t in [t for t in threading.enumerate() if t.name == 'cli-recheck-codex']: t.join(5)
         assert json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True and s.get_dispatch(tid)['NextAt'] <= now() and not to.called
-    assert general.AGAIN_PRESS not in general.SETUP_FACT and 'pressed' not in general.SETUP_FACT
+    assert 'pressed' not in general.SETUP_FACT

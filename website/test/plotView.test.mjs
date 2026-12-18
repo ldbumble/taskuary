@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { normalise, plotSpec } from "../src/viewSpec.js";
+import { normalise, plotSpec, plotFills, plotStacked } from "../src/viewSpec.js";
 
 const STAY = { data: { values: [
     { month: "2026-01-01", charged: 6200, paid: -4100, balance: 2100 }, { month: "2026-02-01", charged: 5900, paid: -6300, balance: 1700 },
@@ -92,4 +92,11 @@ test("drawn in a page, the plot's SVG and the flow's bands mount - their code fe
     for (const r of roots) r.unmount();
     await new Promise((r) => setTimeout(r, 50));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a plot fills its card: the agent's own fixed width is not kept, and each view of a stack takes the card's width", () => {
+  assert.ok(plotFills({ width: 560, mark: "line" }), "a single view with a guessed width still fills");
+  assert.ok(!plotFills({ hconcat: [] }) && !plotFills({ mark: "bar", encoding: { column: { field: "x" } } }));
+  const s = plotStacked({ vconcat: [{ width: 560, mark: "line" }, { mark: "bar" }, { hconcat: [] }] }, 900);
+  assert.deepEqual(s.vconcat.map((c) => c.width), [810, 810, undefined]);
 });

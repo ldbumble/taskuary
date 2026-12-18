@@ -1,5 +1,8 @@
 """THE ONE RULEBOOK OF WHAT WAITS FOR THE OWNER'S PRESS (the owner, 2026-11-30: "yes to all your recommendations, build it").
 
+The owner, 2026-12-18: his yes to a system on a task covers READING there as the same account for the rest of that task (systemaccess). Every
+write, change, delete, send, payment, install and deploy there is its own card each time; a secret always is; a stranger's task gets none of it.
+
 His words, the whole of it: "i don't want to have to hit approve on every time agent wants to do something. create a new branch i don't care
 about. ONly destruction like deleting something or paying something online or running something dangerous" - and what speaks for him or ships
 (a connector's send, a post, a push to the default branch, a merge, a release) stays his one card (locked rule 9). And on 2026-12-01: "only
@@ -201,6 +204,11 @@ def way_on(kind: str) -> str: return rule(kind).way_on
 def act(kind: str, what: str, **more) -> dict:
     "One step of a call in the shape every road shares: its kind, what it does in his words, and why the rule says so."
     return {'kind': kind if kind in KINDS else 'unknown', 'what': what, 'why': why(kind), **more}
+
+
+def system_eligible(acts) -> bool:
+    "Is a call with these steps a READING of a system - nothing in it but a read, and the run itself (out of its sandbox, or on that computer)?"
+    return all(a.get('kind') in ('read', 'outside_sandbox', 'remote_run') for a in acts)
 
 
 def decide(acts) -> tuple:

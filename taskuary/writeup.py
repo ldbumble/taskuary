@@ -91,6 +91,11 @@ def _save(store, tid, record: dict, harvest: dict | None = None):
     return record
 
 
+def _failed_start(tid, job, done, exc):
+    done.set()
+    _set(tid, job, running=False, stage='failed', error=str(exc) or type(exc).__name__)
+
+
 def start(store, tid: int, *, close: bool, actor: str = 'owner', no_reply: bool = False, sid: str = None) -> dict:
     """Start the write-up of this task's session; return at once. A second press while one runs joins it."""
     from . import wrapup
@@ -101,13 +106,21 @@ def start(store, tid: int, *, close: bool, actor: str = 'owner', no_reply: bool 
             return {'wrap': 'started', 'taskId': tid, 'already': True, 'job': (_STATE.get(tid) or {}).get('job')}
         done = _JOBS[tid] = threading.Event()
     job = _begin(tid, 'reading', close)
-    record = _save(store, tid, {'close': bool(close), 'actor': actor, 'no_reply': bool(no_reply), 'sid': sid})
     harvested = threading.Event()
     def run():
         try: _run(store, tid, record, harvest_done=harvested, job=job)
         finally:
             harvested.set(); done.set()
-    threading.Thread(target=run, name=f'writeup-{tid}', daemon=True).start()
+    record = None
+    try:
+        record = _save(store, tid, {'close': bool(close), 'actor': actor, 'no_reply': bool(no_reply), 'sid': sid})
+        threading.Thread(target=run, name=f'writeup-{tid}', daemon=True).start()
+    except Exception as exc:
+        # No worker owns this job. Clear its restart record before allowing a retry.
+        if record is not None:
+            with contextlib.suppress(Exception): store.set_setting(PREFIX + str(tid), '', actor)
+        _failed_start(tid, job, done, exc)
+        raise
     harvested.wait(30)                  # the press returns once the session is harvested and saved - seconds before any AI answers
     return {'wrap': 'started', 'taskId': tid, 'job': job}
 
@@ -133,7 +146,10 @@ def _run(store, tid, record, harvested: dict = None, harvest_done=None, job: str
     finally:
         if harvest_done: harvest_done.set()
     try:
-        if close and not failed: stage(tid, 'closing'); _close(store, tid, actor, failed)
+        if close and not failed:
+            stage(tid, 'closing')
+            failed = _close(store, tid, actor)
+            if failed: store.add_comment(tid, actor, 'human', failed)
         elif failed: store.add_comment(tid, actor, 'human', f'{FAILED}: {failed}' + (f' - {KEPT}.' if close else ''))
     finally:
         store.set_setting(PREFIX + str(int(tid)), '', actor)
@@ -143,16 +159,22 @@ def _run(store, tid, record, harvested: dict = None, harvest_done=None, job: str
         except Exception: pass
 
 
-def _close(store, tid, actor, failed):
-    """The close every surface takes (the task.complete operation), and the failure said on the closed task."""
+def _close(store, tid, actor):
+    """Use task.complete and check the saved status even if confirmation failed after the write."""
     from . import operations, server
     from fastapi import BackgroundTasks
     task = store.get_task(tid) or {}
-    if task.get('Status') not in ('done', 'dropped'):
+    if task.get('Status') in ('done', 'dropped'): return ''
+    try:
         # the press's own road (taskOps.runOperation): propose, then the execute route - its table check and its receipt included
         op = operations.propose(store, 'task.complete', tid, {}, actor)
-        server.execute_operation(op['id'], server.OperationConfirm(version=op['version']), BackgroundTasks())
-    if failed: store.add_comment(tid, actor, 'human', f'{FAILED}: {failed}')
+        out = server.execute_operation(op['id'], server.OperationConfirm(version=op['version']), BackgroundTasks())
+        why = out.get('error') if isinstance(out, dict) else None
+    except Exception as exc:
+        logger.warning(f'close after write-up of task {tid} failed: {exc}')
+        why = None
+    if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): return ''
+    return 'The session was written up but the task did not close. ' + (why or 'Review the task and press Mark done again.')
 
 
 def resume(store) -> int:
@@ -181,7 +203,14 @@ def resume(store) -> int:
                     store.set_setting(PREFIX + str(tid), '', actor)
                     _set(tid, job, running=False, stage='failed', error=why)
             finally: done.set()
-        threading.Thread(target=run, name=f'writeup-resume-{tid}', daemon=True).start(); n += 1
+        try:
+            threading.Thread(target=run, name=f'writeup-resume-{tid}', daemon=True).start()
+        except Exception as exc:
+            # Keep the interrupted job's record for the next restart.
+            _failed_start(tid, job, done, exc)
+            logger.warning(f'write-up of task {tid} could not resume: {exc}')
+            continue
+        n += 1
     return n
 
 

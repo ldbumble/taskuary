@@ -46,6 +46,7 @@ import { RepoPicker } from "./RepoPicker.jsx";
 import { AgentAsk } from "./RunForm.jsx";
 import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { openIn, remotePicture } from "./mailLinks.js";
+import FyiMail from "./FyiMail.jsx";
 import { WholeMail, wholeOf } from "./MailText.jsx";
 import { useCliSetup, SetupButton, CliPane, canSetup } from "./cliSetup.jsx";
 import OwnerForm from "./OwnerForm.jsx";
@@ -461,16 +462,18 @@ function RowsTable({ rows }) {
 }
 
 // ...a report on the table is the Agent tab's turn instead (ReportTurn)
-export function FullText({ mid, revision }) {
+export function FullText({ mid, revision, fyi = false, nested = false }) {
   // a card with no mail behind it asks for nothing. A task whose only message a skip rule hid has no
   // mid, and fetching /api/messages/null painted FastAPI's own validation sentence ("path.mid: Input
   // should be a valid integer") into the card (the owner, 2026-09-15).
   const none = mid == null || mid === "";
-  const got = useFetched(none ? null : `/api/messages/${mid}`, revision);
+  const got = useFetched(none ? null : `/api/messages/${mid}${fyi && !nested ? "?fyi=true" : ""}`, revision);
   const doc = none ? { error: "" } : got;
   const [whole, setWhole] = useState(false);
   if (!doc) return <div className="tq-card-full">…</div>;
   if (doc.error) return <div className="tq-card-err">{doc.error}</div>;
+  if (fyi && doc.Channel === "email") return <FyiMail key={mid} doc={doc}
+    render={id => <FullText mid={id} fyi nested />} />;
   // what they WROTE (ReadText: no chain, signature, legal footer or banner); the whole email on request
   const raw = cleanText(doc.BodyText || "");
   const read = doc.ReadText != null ? cleanText(doc.ReadText) : raw;
@@ -1082,7 +1085,7 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
   // don't see send reply on fyi's")
   if (table != null && card.kind === "fyi") return (
     <FyiSections card={card} table={table} items={thread} err={err}
-      msgs={<>{thread.map((it) => <FyiMessage key={it.key || it.mid} item={it}>{it.mid && <FullText mid={it.mid} revision={it === card ? card.presentation_revision : undefined} />}</FyiMessage>)}</>}
+      msgs={<>{thread.map((it) => <FyiMessage key={it.key || it.mid} item={it}>{it.mid && <FullText fyi mid={it.mid} revision={it === card ? card.presentation_revision : undefined} />}</FyiMessage>)}</>}
       foot={<Foot openTask={onOpenTask} close={card} onDone={onDone}
         covers={cardCovers({ agentish: own || mineAlone, coding: suggestedKind === "coding", mineAlone, replyHere: true })}
         where={<Where card={card} onOpenTask={onOpenTask} onTimeline={onTimeline} />} />} />
@@ -1273,19 +1276,20 @@ export const MovedLine = ({ moved, onRef, className = "tq-item-msg-g" }) => !mov
 export function FyiMessage({ item, onHead = null, open: held = null, moved = null, onRef = null, children }) {
   const [mine, setMine] = useState(false);
   const open = held ?? mine, gist = gistFor(item), head = fyiHead(item);
+  const mail = open && item.mid && (item.channel || "email") === "email";
   return (
-    <div className="tq-item-msg" data-tq-fyi-msg={item.key || ""} data-tq-open={open ? "" : undefined}>
+    <div className="tq-item-msg" data-mail-open={mail ? "" : undefined} data-tq-fyi-msg={item.key || ""} data-tq-open={open ? "" : undefined}>
       <button type="button" className="tq-item-msg-h press" onClick={onHead || (() => setMine((o) => !o))} aria-expanded={open} title={open ? "Fold it" : "Read it here"}>
-        <SourceMark item={item} size={13} /><b>{whoName(item.who)}</b>
-        <span className="ch">{channelWord(item.channel || "email")}</span>
+        <SourceMark item={item} size={13} /><b data-tq-subject={mail ? "" : undefined}>{mail ? head.title || "(No subject)" : whoName(item.who)}</b>
+        {!mail && <span className="ch">{channelWord(item.channel || "email")}</span>}
         {!open && item.title && <span className="t" title={shownSubject(item) ? `Subject: ${shownSubject(item)}` : undefined}>{item.title}</span>}
-        {(item.since || item.when) && <span className="at">{fmtDateTime(item.since || item.when)}</span>}
+        {!mail && (item.since || item.when) && <span className="at">{fmtDateTime(item.since || item.when)}</span>}
         <span className="chev" aria-hidden="true">{open ? "▾" : "▸"}</span>
       </button>
       <DangerNote danger={item.danger} aim={item.danger_aim} />
       <MovedLine moved={moved} onRef={onRef} />
       {!open && gist && <div className="tq-item-msg-g">{gist}</div>}
-      {open && head.title && <div className="tq-item-msg-t" data-tq-subject="">{head.title}</div>}
+      {open && !mail && head.title && <div className="tq-item-msg-t" data-tq-subject="">{head.title}</div>}
       {open && head.within && <div className="tq-item-msg-g" data-tq-within="">{head.within}</div>}
       {open && children}
     </div>
@@ -1380,7 +1384,7 @@ export function FyisCard({ card, onDone, onTimeline, onAgent, table = null, move
     <FyiSections card={card} table={table} items={items} foot={foot} next={{ label: btn("next", "batch"), title: btnHint("next", "batch") }}
       msgs={items.map((i) => (<React.Fragment key={i.key}>
         <FyiMessage item={i} open={open === i.key} onHead={() => setOpen((o) => (o === i.key ? null : i.key))} moved={movedTo[i.key]} onRef={onOpenRef}>
-          {i.mid ? <FullText mid={i.mid} revision={i.presentation_revision || card.presentation_revision} /> : gistFor(i) && <div className="tq-card-full">{gistFor(i)}</div>}
+          {i.mid ? <FullText fyi mid={i.mid} revision={i.presentation_revision || card.presentation_revision} /> : gistFor(i) && <div className="tq-card-full">{gistFor(i)}</div>}
           {/* ...a line made a task belongs to the task now: its moves are the task's, its link the way there (the owner, 2026-11-03) */}
           {open === i.key && !movedTo[i.key] && actsOf(i)}
         </FyiMessage>
@@ -1409,7 +1413,7 @@ export function FyisCard({ card, onDone, onTimeline, onAgent, table = null, move
           </button>
           <MovedLine moved={movedTo[i.key]} onRef={onOpenRef} className="tq-fyi-gist" />
           {open !== i.key && !folded && gistFor(i) && <div className="tq-fyi-gist">{gistFor(i)}</div>}
-          {open === i.key && i.mid && <FullText mid={i.mid} revision={i.presentation_revision || card.presentation_revision} />}
+          {open === i.key && i.mid && <FullText fyi mid={i.mid} revision={i.presentation_revision || card.presentation_revision} />}
           {/* ...and acting on it belongs to the ONE you opened, through the same proposal road the words
               take (PW-151) - never on the handful, never marking its siblings; and an entry already filed under a
               task is never offered to be made one (the owner, 2026-10-01) */}

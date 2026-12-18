@@ -765,6 +765,13 @@ CREATE TABLE IF NOT EXISTS route (RouteId INTEGER PRIMARY KEY, MessageId INTEGER
   RawOutput TEXT, ParseError TEXT, VerdictJson TEXT);
 CREATE TABLE IF NOT EXISTS comment (CommentId INTEGER PRIMARY KEY, TaskId INTEGER, Actor TEXT,
   ActorType TEXT, Body TEXT, CreatedAt TEXT, LineId TEXT, Files TEXT);
+CREATE TABLE IF NOT EXISTS system_life(TaskId INTEGER PRIMARY KEY, Life TEXT UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS system_current(Life TEXT, Scope TEXT, Decision TEXT, ReviewId INTEGER, PRIMARY KEY(Life,Scope));
+CREATE TRIGGER IF NOT EXISTS system_close AFTER UPDATE OF Status ON task WHEN NEW.Status IN ('done','dropped')
+BEGIN DELETE FROM system_life WHERE TaskId=NEW.TaskId; END;
+CREATE TRIGGER IF NOT EXISTS system_delete AFTER DELETE ON task
+BEGIN DELETE FROM system_life WHERE TaskId=OLD.TaskId; END;
+CREATE TABLE IF NOT EXISTS skill_work (TaskId INTEGER PRIMARY KEY, Actions TEXT NOT NULL, CloseId INTEGER, Claimed INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS audit (Id INTEGER PRIMARY KEY, EntityType TEXT, EntityId INTEGER,
   Action TEXT, Actor TEXT, ActorType TEXT, RunId INTEGER, Detail TEXT, PrevHash TEXT, RowHash TEXT, CreatedAt TEXT);
 CREATE TABLE IF NOT EXISTS agent (AgentId INTEGER PRIMARY KEY, Name TEXT UNIQUE, Kind TEXT,
@@ -1638,6 +1645,9 @@ class SQLiteStore:
             self._files_out()
             if 'Host' not in {r[1] for r in self.cx.execute('PRAGMA table_info(shown)')}: self.cx.execute('ALTER TABLE shown ADD COLUMN Host TEXT')
             rvcols ={r[1] for r in self.cx.execute('PRAGMA table_info(review)')}
+            for field in ('GrantId', 'GrantReview', 'SystemLife', 'OriginCall', 'CallPosition', 'PlanHash', 'AttemptId', 'ProcessKey', 'RunState', 'AccessError'):
+                if field not in rvcols: self.cx.execute(f'ALTER TABLE review ADD COLUMN {field} TEXT')
+            self.cx.execute('CREATE UNIQUE INDEX IF NOT EXISTS system_call ON review(SystemLife,OriginCall,CallPosition)')
             if 'DraftError' not in rvcols:
                 self.cx.execute('ALTER TABLE review ADD COLUMN DraftError TEXT')
             # ...and why the writer would not draft it at all (responder.NotDrafted - its own NEEDS): work for an agent, not a failure
@@ -2976,7 +2986,10 @@ class SQLiteStore:
                 facts['who'] = was_row['Assignee'][7:].lower(); facts['due'] = was_row.get('DueAt')
                 try: facts['late_days'] = max(0, (datetime.now().date() - datetime.strptime(str(was_row.get('DueAt') or '')[:10], '%Y-%m-%d').date()).days)
                 except ValueError: pass
-            outcomes.record(self, 'task.closed', 'task', task_id, actor, facts=facts)
+            close_id = outcomes.record(self, 'task.closed', 'task', task_id, actor, facts=facts)
+            if close_id and fields['Status'] == 'done':
+                from . import skill_learn
+                skill_learn.closed(self, task_id, close_id)
         self._bump_snapshots()
         # Timeline rows carry task/review state too, so a task transition changes both views.
         self._poke('feed-changed', 'task-changed', task_id=task_id)
@@ -6260,6 +6273,8 @@ class SQLiteStore:
             if r['RowHash'] != chain_hash(r['PrevHash'] or GENESIS, payload): altered.append(r['Id'])
             elif r['PrevHash'] != prev: forked.append(r['Id'])
             prev = r['RowHash'] or chain_hash(prev, payload)
+        if altered or forked:
+            self._exec('DELETE FROM system_life')
         return {'rows': len(self._rows('SELECT Id FROM audit')), 'ok': not (altered or forked),
                 'altered_ids': altered, 'forked_ids': forked,
                 # kept so anything reading the old shape still sees every id that failed
@@ -6379,7 +6394,17 @@ class SQLiteStore:
             self._poke(*kinds, review_id=review.get('ReviewId'),
                        message_id=review.get('MessageId'), task_id=review.get('TaskId'))
     def _review_changed(self, rid): self._poke_review(self.get_review(rid))
-    def add_review(self, fields):
+    def add_automatic(self, tid, batch, attempt, pos, call, fingerprint, p, grant):
+        """Agent activity, never a pending card. Caller holds one_write for the full batch."""
+        fields = dict(TaskId=tid, Batch=batch, AttemptId=attempt, OriginCall=call, CallPosition=pos,
+                      PlanHash=fingerprint, SystemLife=grant['life'], GrantId=grant['id'], GrantReview=grant['review'],
+                      DraftText=json.dumps(p), FinalText=json.dumps({**p, 'result': {'execution': 'queued'}}),
+                      Kind='action', Status='approved', Origin='system_access', DecidedBy='agent',
+                      DecidedAt=_now(), RunState='running' if not pos else None)
+        return self.add_review(fields, activity=True)
+
+    def add_review(self, fields, activity=False):
+        # `activity`: a command run under his yes for a system (add_automatic) - a row of what was done, never a card: no chat row, nobody held
         # A review that NEEDS a task says so, by naming it. Three callers file one that nothing
         # else owns - a setting proposed in chat, a Zoho invoice, an outbound report - and once
         # the task page is gone those have no page to be answered on, so they ask for a task here.
@@ -6397,7 +6422,8 @@ class SQLiteStore:
         # agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row written by that
         # call - it waits at it from now on
         with self.one_write():
-            rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
+            rid = self._insert('review', fields, tuple(fields) if activity else REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
+            if activity: return rid
             if (tid := fields.get('TaskId')):
                 if (held := bool(presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or ''))): turnend.raising(self, tid)
                 chatlog.raise_card(self, tid, rid, held=held)
@@ -6883,7 +6909,9 @@ class SQLiteStore:
     def review_execution(self, row, result, error=None) -> bool:
         """Only the executor holding this exact approval receipt may advance it."""
         receipt = json.loads(row['FinalText'])
-        if (receipt.get('result') or {}).get('execution') not in ('released', 'running'): return False
+        old = receipt.get('result') or {}
+        if old.get('execution') not in ('released', 'running', 'queued') and not (
+                old.get('execution') == 'unknown' and old.get('run') and old['run'] == result.get('run')): return False
         receipt['result'] = result
         with self.lock:
             cur = self.cx.execute("UPDATE review SET FinalText=?,Status=?,ActError=?,DecideNote=? "

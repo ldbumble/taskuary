@@ -657,7 +657,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
           : proposal?.kind === "questions" ? null : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
-            {proposal.page ? <PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} /> : proposal.leadWhy}</Typography>
+            {proposal.page ? <><PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} />
+              {proposal.accounts?.length > 1 && <AccountPick accounts={proposal.accounts} tid={r.TaskId} still={past || r.Status !== "pending"} />}</> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
         {meta.kind === "zoho_invoice" && <InvoiceLine meta={meta} />}
@@ -776,6 +777,24 @@ export function FillLink({ tid }) {
     {err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}> - {err}</span>}</>;
 }
 
+// HIS PICK AMONG A SITE'S SAVED ACCOUNTS, ON THE SIGN-IN'S OWN CARD (pagestep `accounts`; the owner, 2026-12-17: every sign-in is kept, each
+// account its own - where its agent named none, which one goes in is his): a press on a name and Taskuary types that account into the page
+// (signin.use), the card settling as any sign-in's does. The same words in the same room pressed, working and settled: only its look changes
+export function AccountPick({ accounts, tid, still = false }) {
+  const [going, setGoing] = useState(""), [err, setErr] = useState("");
+  const go = async (e, a) => {
+    e?.preventDefault?.(); if (going) return;
+    setGoing(a); setErr("");
+    try { await api.post(`/api/tasks/${tid}/signin/use`, { account: a }); }
+    catch (x) { setGoing(""); setErr(x?.response?.data?.detail || x?.message || "That sign-in was not typed - try again"); }
+  };
+  return <span data-tq-signin-accounts="" style={{ display: "block" }}>{accounts.map((a, i) => <React.Fragment key={a}>{i ? " · " : ""}
+    {still ? <span>Sign in as {a}</span> : <a href="#" onClick={(e) => go(e, a)} data-tq-signin-as={a} aria-busy={going === a || undefined} aria-disabled={!!going || undefined}
+      style={{ color: "var(--tq-link, #41525f)", textDecoration: "underline", textUnderlineOffset: 2, opacity: going && going !== a ? 0.5 : 1 }}
+      title="Taskuary types this saved sign-in into the page - the agent never sees it">Sign in as {a}</a>}</React.Fragment>)}
+    {going && !still && <span role="status"> - signing in…</span>}{err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}> - {err}</span>}</span>;
+}
+
 // AN ACT A CONNECTOR DECLARES (the owner, 2026-11-05: "each connector should have settings what the action view looks like no?"): a post with its
 // picture and who sees it, a tracker comment, a new GitHub issue - its fields read off the catalogue (actionCard.js), each line and its words his
 // to change while it waits, its press named by the act ("Post to LinkedIn", "Create issue"). The press is the one decide road every proposal
@@ -796,7 +815,11 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   // ...HIS WORDS AND PICKS ARE KEPT BY THE CARD'S REVIEW (heldEdits.js): drawn again elsewhere in the chat - set down under a later turn, a
   // tab come back to - the card reads them back, never the proposal's again; one moved past too (heldEdits.cardEdit)
   const kept = cardEdit(row);
-  const [text, setTextNow] = useState(kept?.text ?? String(p[tk] || "")), [vals, setValsNow] = useState(() => ({ ...valuesOf(act, p), ...kept?.vals })), [copied, setCopied] = useState(false);
+  // Only edits belong in local state. A replacement under the same review ID
+  // must refresh the untouched copy and fields along with its attachment.
+  const [editedText, setTextNow] = useState(null), [editedVals, setValsNow] = useState(null), [copied, setCopied] = useState(false);
+  const text = editedText ?? kept?.text ?? String(p[tk] || "");
+  const vals = { ...valuesOf(act, p), ...(editedVals ?? kept?.vals) };
   const setText = (v) => { if (!past) holdEdit(row.ReviewId, { text: v }); setTextNow(v); };
   // ...his picks and lines are kept as the press sends them too (`fields`: only what he moved), so a press from another screen sends them
   const setVals = (f) => { const n = f(vals), m = changed(act, p, n); if (!past) holdEdit(row.ReviewId, { vals: n, fields: Object.keys(m).length ? m : null }); setValsNow(n); };

@@ -431,6 +431,19 @@ class OneRoadTests(unittest.TestCase):
         self.assertEqual(s.get_dispatch(tid)['Turn'], general.TURN_OWED)
         return s, tid
 
+    def test_failed_owed_turn_waits_for_retry_even_when_a_slot_frees(self):
+        s = store(); tid = worked_task(s)
+        general._owe(s, tid, brief='Review the revised draft')
+        s.dispatch_failed(tid, 'handoff failed', permanent=True)
+        with mock.patch.object(general, 'to_agent', return_value='woke') as handoff:
+            for _ in range(2): general.run_owed(s, tid)
+            handoff.assert_not_called()
+            self.assertEqual(s.get_dispatch(tid)['State'], 'failed')
+            self.assertTrue(s.dispatch_retry(tid))
+            for _ in range(2): general.run_owed(s, tid)
+            handoff.assert_called_once()
+            self.assertIsNone(s.get_dispatch(tid))
+
     def test_a_turn_owed_behind_its_own_agent_is_not_a_start_waiting_for_room(self):
         "The review's I3: after a mail and a restart the header read 'waiting to start', his move, with no card. A full house's row still does."
         from taskuary import taskstate

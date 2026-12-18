@@ -261,6 +261,12 @@ def danger(store, msg: dict, mid=None, verdict: dict = None) -> str:
     return ''
 
 
+def _reading(store, msg: dict, intent) -> None:
+    "Triage's reading of this line for words that steer an AI, put on it before its route keeps it: the start asks (danger, senders.read_clean)."
+    if (d := danger(store, {}, None, intent)): msg['_danger'] = d
+    if isinstance(intent, dict) and intent.get('danger_read') is True: msg['_danger_read'] = True
+
+
 # WHAT HOLDS EVERY START OF A KIND, the home's own facts and not the task's or its sender's: the day's ceiling, the owner's switch, no AI.
 # One function: the start asks it (auto_start_ok), and the box that says why a start was held asks it again (funnel.idle_state) - a held
 # line whose cause has cleared said "No AI is set up" after one was connected, "switched off" after it was switched on
@@ -312,7 +318,7 @@ def _start_workflow(store, msg: dict, intent: dict, actor: str, note: str = '') 
     steps = flow.steps_of(workflows.cfg_of(src))
     agent = not flow.is_flow(workflows.cfg_of(src)) or any(s.get('kind') == 'agent' for s in steps)
     if agent:
-        if (d := danger(store, {}, None, intent)): msg['_danger'] = d
+        _reading(store, msg, intent)
         ok, why = auto_start_ok(store, msg, msg.get('_mid'), 'general')
         if not ok:
             msg['_workflow_held'] = f"Matches the workflow \"{workflows.definition(store, src)['title']}\", which hands it to an agent - {why}"
@@ -1283,7 +1289,7 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         # (draft_task_fields). Nothing downstream second-guesses it - auto_start_ok only asks who may start.
         f = draft_task_fields(msg, urgent=pol['action'] == 'escalate' or bool(intent.get('urgent')), kind=intent.get('kind'),
                               important=intent.get('priority') == 'important')
-        if (d := danger(store, {}, None, intent)): msg['_danger'] = d         # read before the route keeps it: the start below asks
+        _reading(store, msg, intent)
         if intent['intent'] == 'reply_only': f['kind'] = 'reply'
         # ONE ARRIVAL RULE (the owner's GO, 2026-11-19): anything placed in Tasks starts its agent as it arrives - "on your list, no agent works
         # it" left a colleague's question and a vendor's invoice under "on you" with nothing lit. What only he can press, the agent sets up as
@@ -2401,7 +2407,8 @@ def reach_why(store, tid, msg: dict, mid, follow: dict | None, kind: str, own: b
     # ...nor a line that reads as steering an AI (the owner, 2026-10-28): it waits for the owner's press
     if not own and (d := danger(store, msg, mid, follow)): return f'it reads as an attempt to steer an AI ({d})'
     if lack or (own and live) or vouched: return lack
-    msg = {**msg, 'task_id': tid}             # ...his Trust on this task covers its sender's next line here (senders.known)
+    # ...his Trust on this task covers its sender's next line here, and this line's own reading rides with it (senders.known, read_clean)
+    msg = {**msg, 'task_id': tid, **({'_danger_read': True} if (follow or {}).get('danger_read') is True else {})}
     ok, why = senders.known(store, msg, exclude_mid=mid, deep=True) if live else auto_start_ok(store, msg, mid, kind, own=own)
     return '' if ok else str(why)
 
@@ -2739,7 +2746,7 @@ def thread_moved(store, tid, msg: dict, mid, follow: dict | None, actor: str, ow
     store.audit('task', tid, 'thread_moved', actor, 'agent', {'message_id': mid, 'own': own})
     chatlog.came_in(store, tid)                # ...the message stands in the chat, its turn starting under it
     # ...a chat's turn reads the events past its cursor, this message among them; a coding session is typed its words by the waiting room
-    return bool(general.event_in(store, tid, '' if general.handles(t) else replan_turn(msg, follow, own)))
+    return bool(general.event_in(store, tid, '' if general.handles(t) else replan_turn(msg, follow, own), drawn=True))
 
 
 # A FOLD IS NEW INPUT, ONE TURN FOR ALL OF IT (the owner, 2026-11-09): folding TQ-A into TQ-B moved A's mail and appended its ask, and B's

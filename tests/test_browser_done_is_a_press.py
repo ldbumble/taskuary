@@ -224,7 +224,7 @@ class DoneIsAPress(unittest.TestCase):
         def turned_away(store, tid, sid, site, rid, fill, ask=None, origin=''): time.sleep(.3); ask()       # ...the site kept its form up
         self.addCleanup(signin._TRIED.pop, (self.tid, SITE), None)
         got, self.sess.waiting = {}, lambda: False
-        with mock.patch.object(signin, 'saved', return_value={'Secret': 'x', 'Origin': signin.origin_of(PAY)}), mock.patch.object(signin, '_auto', turned_away), \
+        with mock.patch.object(signin, 'accounts', return_value=[{'Secret': 'x', 'Origin': signin.origin_of(PAY), 'Acct': ''}]), mock.patch.object(signin, '_auto', turned_away), \
                 mock.patch.object(signin, 'shows_signin', return_value=True), mock.patch.object(browserview, 'active_tab', return_value='T1'):
             t = threading.Thread(target=lambda: got.update(json.loads(agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in', 'site': SITE}, {}))), daemon=True)
             t.start()
@@ -405,11 +405,11 @@ class DoneIsAPress(unittest.TestCase):
         self.assertFalse(t.is_alive()); self.assertTrue(got.get('done') and 'not_done' not in got, got)
         self.assertIn("I'm done", got['done']); self.assertEqual(self.told, [], 'his I am done is the call answer, never a wake')
         # ...a sign-in Taskuary can do itself is done with no card; one it cannot is his card
-        with mock.patch.object(signin, 'saved', return_value={'Secret': 'x', 'Origin': signin.origin_of(PAY)}), mock.patch.object(signin, '_auto'), \
+        with mock.patch.object(signin, 'accounts', return_value=[{'Secret': 'x', 'Origin': signin.origin_of(PAY), 'Acct': ''}]), mock.patch.object(signin, '_auto'), \
                 mock.patch.object(signin, 'shows_signin', return_value=True):
             got = browserview.hand_over(self.s, self.tid, 'sign in', 'vendor.example', 'run1', watch=None)
         self.assertTrue(got['ok'] and got.get('auto')); self.assertEqual(self.open(), [], 'the saved sign-in goes in: nothing asked of him')
-        with mock.patch.object(signin, 'saved', return_value=None), mock.patch.object(signin, 'shows_signin', return_value=True):
+        with mock.patch.object(signin, 'accounts', return_value=[]), mock.patch.object(signin, 'shows_signin', return_value=True):
             got = browserview.hand_over(self.s, self.tid, 'sign in', 'vendor.example', 'run1', watch=None)
         self.assertTrue(got['ok'] and not got.get('auto')); self.assertEqual([ws.ask_of(r)['ask'] for r in self.open()], ['signin'])
 
@@ -559,7 +559,7 @@ class DoneIsAPress(unittest.TestCase):
         self.addCleanup(signin._TRIED.clear)
         for ended in (False, True):
             signin._TRIED.clear()
-            with mock.patch.object(signin, 'saved', return_value={'User': 'u', 'Secret': 's', 'Origin': signin.origin_of(PAY)}), mock.patch.object(vault, 'unseal', return_value='pw'), \
+            with mock.patch.object(signin, 'accounts', return_value=[{'User': 'u', 'Secret': 's', 'Origin': signin.origin_of(PAY), 'Acct': ''}]), mock.patch.object(vault, 'unseal', return_value='pw'), \
                     mock.patch.object(signin, 'shows_signin', return_value=True), mock.patch.object(signin, 'asks_code', return_value=False), \
                     mock.patch.object(signin, 'type_in', return_value={}), mock.patch.object(signin, '_continue'), \
                     mock.patch.object(signin, '_chat', return_value=True), mock.patch.object(signin, 'typing'), mock.patch.object(signin, '_used'), \
@@ -573,7 +573,7 @@ class DoneIsAPress(unittest.TestCase):
         answered "Taskuary is signing in ... with what it keeps" - while the step went to him as a card ten seconds later."""
         from taskuary import signin
         typed = []
-        with mock.patch.object(signin, 'saved', return_value={'Secret': 'x'}), mock.patch.object(signin, '_auto', side_effect=lambda *a: typed.append(a)), \
+        with mock.patch.object(signin, 'accounts', return_value=[{'Secret': 'x', 'Acct': ''}]), mock.patch.object(signin, '_auto', side_effect=lambda *a: typed.append(a)), \
                 mock.patch.object(signin, 'shows_signin', return_value=False), mock.patch.object(signin, 'on_signin_page', return_value=False):
             got = browserview.hand_over(self.s, self.tid, 'Enter your date of birth, then press Next', 'signup.vendor.example', 'run1', watch=None)
         self.assertTrue(got['ok'] and not got.get('auto'), got)
@@ -596,7 +596,7 @@ class DoneIsAPress(unittest.TestCase):
         for page in (Page(post), Gone()):
             for r in self.open(): ws.answer(self.s, self.tid, r, '', press=True)
             typed = []
-            with mock.patch.object(signin, 'saved', return_value={'User': 'u', 'Secret': 's'}), mock.patch.object(signin, 'connect', return_value=page), \
+            with mock.patch.object(signin, 'accounts', return_value=[{'User': 'u', 'Secret': 's', 'Acct': ''}]), mock.patch.object(signin, 'connect', return_value=page), \
                     mock.patch.object(signin, '_auto', side_effect=lambda *a: typed.append(a)), mock.patch.object(signin, 'type_in', side_effect=lambda *a, **k: typed.append(a)), \
                     mock.patch.object(bg, 'page_error', return_value=''):
                 got = browserview.hand_over(self.s, self.tid, 'Press submit to post the story', 'news.example', 'run1', watch=None)
@@ -645,7 +645,7 @@ class DoneIsAPress(unittest.TestCase):
         on = [mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://www.linkedin.com/uas/login'}), mock.patch.object(bg, 'page_error', return_value=''),
               mock.patch.object(signin, 'on_signin_page', return_value=True), mock.patch.object(signin, 'set_aside', return_value=False),
               mock.patch.object(bg, 'held', return_value=[]), mock.patch.object(signin, 'shows_signin', return_value=True),
-              mock.patch.object(signin, 'saved', return_value=None), mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model reads the step'))]
+              mock.patch.object(signin, 'accounts', return_value=[]), mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model reads the step'))]
         for m in on: m.start(); self.addCleanup(m.stop)
         with mock.patch.object(outbound, 'connect_fix', return_value=None):
             self.assertFalse(browserview.left_on_signin(self.s, self.tid, 'run1'), 'connected: nothing is put to him')
@@ -789,7 +789,7 @@ class ThePageOfAStepIsThere(unittest.TestCase):
     def test_a_sign_in_card_whose_page_went_says_so_too(self):
         from taskuary import signin
         ws.answer(self.s, self.tid, self.rid, '', press=True)
-        with mock.patch.object(signin, 'saved', return_value=None), mock.patch.object(signin, 'on_signin_page', return_value=True):
+        with mock.patch.object(signin, 'accounts', return_value=[]), mock.patch.object(signin, 'on_signin_page', return_value=True):
             signin.needs(self.s, self.tid, 'run1', 'camp.example', what='Sign in as a Returning Camper', watch=None)
         self.assertEqual(self.asking()['ask'], 'signin'); self.assertNotIn('gone', self.asking())
         self.restart()

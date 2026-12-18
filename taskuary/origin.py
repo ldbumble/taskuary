@@ -62,7 +62,8 @@ def of_message(store, row: dict, memo: dict = None, seen: dict = None) -> tuple:
     if (w := own_system(store, row)): return 'trusted', w
     # the whole person, so a chat sender is judged as one (senders._chat_known); their own line is never the owner's talk.
     # MailMetaJson carries the mail's sender-verification verdict (mailauth), so a forged From is never trusted on read - and the
-    # body and attachments ride too: a colleague's forward of an outsider's words is the outsider's (senders.outsider, H1)
+    # body and attachments ride too: a colleague's forward of an outsider's words is the outsider's where triage flagged it or never
+    # read it (senders.outsider, H1)
     ok, why = senders.known(store, senders.row_msg(row), exclude_mid=row.get('MessageId'), memo=memo)
     return ('trusted' if ok else 'stranger'), why
 

@@ -980,6 +980,18 @@ def signin_link(task_id: int, request: Request, open: int = 0):
     return {'opened': True, 'site': out['site'], 'minutes': out['minutes']}
 
 
+class SigninUseBody(BaseModel): account: str
+
+
+# HIS PICK AMONG A SITE'S SAVED ACCOUNTS, on the sign-in's card (signin.use): typed into the page that waits, by the road a saved sign-in takes
+@app.post('/api/tasks/{task_id}/signin/use')
+def signin_use(task_id: int, body: SigninUseBody, request: Request):
+    from . import signin
+    _owner_only(request, "signing in is the owner's")
+    try: return signin.use(store, task_id, body.account)
+    except LookupError as e: raise HTTPException(404, str(e))
+
+
 @app.get('/api/signins')
 def signins(request: Request):
     from . import signin
@@ -1016,11 +1028,12 @@ def set_signup_as(body: SignupAsBody, request: Request):
     return {'data': now}
 
 
+# ...`user`: which account of the site, where it keeps several (the row's own user name, as /api/signins lists it) - on each route below
 @app.delete('/api/signins/{site}')
-def signin_remove(site: str, request: Request):
+def signin_remove(site: str, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    out = signin.remove(store, site, ACTOR)
+    out = signin.remove(store, site, ACTOR, user=user)
     if not out: raise HTTPException(404, 'nothing is saved for that site')
     return {'ok': True, **out}                           # ...`deleted`: what the page's Undo line names (/api/deleted/{did}/restore)
 
@@ -1055,19 +1068,19 @@ def signin_add(body: SigninAddBody, request: Request):
 # A SAVED PASSWORD SHOWN TO HIM ON HIS PRESS (the owner, 2026-11-23: an inbox an agent made was his to open, and its password was nowhere he
 # could read it): the owner's token alone - the guard denies /api/signins to every session
 @app.get('/api/signins/{site}/password')
-def signin_password(site: str, request: Request):
+def signin_password(site: str, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    if (pw := signin.reveal(store, site)) is None: raise HTTPException(404, 'nothing is saved for that site')
+    if (pw := signin.reveal(store, site, user)) is None: raise HTTPException(404, 'nothing is saved for that site')
     return {'site': site.lower(), 'password': pw}
 
 
 # A SAVED SIGN-IN'S AUTHENTICATOR KEY (2026-10-25): kept, or (empty) dropped. Write-only: no route ever reads a key back
 @app.post('/api/signins/{site}/code')
-def signin_code(site: str, body: SigninKeyBody, request: Request):
+def signin_code(site: str, body: SigninKeyBody, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    try: ok = signin.set_key(store, site, body.key.strip(), ACTOR)
+    try: ok = signin.set_key(store, site, body.key.strip(), ACTOR, user=user)
     except ValueError as e: raise HTTPException(400, str(e))
     if not ok: raise HTTPException(404, 'nothing is saved for that site')
     return {'ok': True, 'code': bool(body.key.strip())}
@@ -6708,7 +6721,7 @@ def agent_withdraw_draft(body: AgentWithdrawBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     return verdicts.withdraw(store, body.task_id, body.why, body.agent, body.which, keep=body.keep)
 
-class AgentHandOverBody(BaseModel): task_id: int; what: str; site: str = ''
+class AgentHandOverBody(BaseModel): task_id: int; what: str; site: str = ''; account: str = ''
 
 @app.post('/api/agent/hand-over')
 def agent_hand_over(body: AgentHandOverBody, request: Request):
@@ -6717,7 +6730,7 @@ def agent_hand_over(body: AgentHandOverBody, request: Request):
     from . import browserview
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
-    return browserview.hand_over(store, body.task_id, body.what, body.site)
+    return browserview.hand_over(store, body.task_id, body.what, body.site, account=body.account)
 
 class AgentCheckBackBody(BaseModel): task_id: int; when: str; what: str; agent: str = 'agent'
 
@@ -8823,7 +8836,7 @@ def connectors(request: Request):
     ScopeDefault rides along so the card can show what an unset Authority actually means -
     which is per type (winrm starts at admin, a tracker at read), not one global floor.
     Agents still list cards (they have to pick a tool) but ConfigJson drops credential keys."""
-    from . import connectorcatalog, scopes
+    from . import assistant_bots, connectorcatalog, scopes
     # State: is it connected - connected / not_signed_in / signed_out / failing / off, its plain line and its fix (connectorcatalog.state),
     # the one answer every spot on the page reads. SignedOut rides on it: a stored token is not a sign-in - Microsoft can let it lapse
     # LastErrorPlain: the card's red line in words - LastError stays raw for connectorcatalog.lapsed and the Advisor's facts
@@ -8832,7 +8845,7 @@ def connectors(request: Request):
     from .llm import AI_TYPES
     srcs = store.list_sources()
     rows = [c | {'ScopeDefault': scopes.default_scope(c['Type']), 'State': (st := connectorcatalog.state(c, srcs)), 'SignedOut': st['state'] == 'signed_out',
-                 'LastErrorPlain': card_error(c), 'IsAI': c['Type'] in AI_TYPES} for c in store.list_connectors()]
+                 'LastErrorPlain': card_error(c), 'IsAI': c['Type'] in AI_TYPES} for c in assistant_bots.cards(store, store.list_connectors())]
     # FellBack: the card's calls are answered by another model than the one asked for (brainroute.fell_line) - the bell's own line
     from .brainroute import fell_line
     rows = [c | {'FellBack': fell_line(store, f"connector:{c['ConnectorId']}")} if c['IsAI'] else c for c in rows]
@@ -13244,7 +13257,8 @@ def settings():
     shipped = lambda k: '\n'.join(default_folders()) if k == FOLDERS_KEY else DEFAULT_SETTINGS.get(k)
     # ...and what holds for a knob on this install now (suggest.knob_notes: the decision-model cards Suggestions by offers, or none)
     from . import suggest
-    notes = suggest.knob_notes(store)
+    from . import remote_assistant
+    notes = suggest.knob_notes(store) | remote_assistant.walk_options(store)
     if notes[suggest.BY]['Options'] == [suggest.OFF]:
         rows = [r for r in rows if r['Name'] != suggest.BY]
     return {'data': [{**r, 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}

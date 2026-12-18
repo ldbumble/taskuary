@@ -313,7 +313,7 @@ const present = (review) => {
     title: "Your step on the agent's page",
     context: "",
     // ...a sign-in the fill page can type says that way too, on this card alone (`fill`: ReviewDecision's FillLink)
-    lead: upFirst(String(proposal.what || "A step on the page only you can do")), fill: !!proposal.fill,
+    lead: upFirst(String(proposal.what || "A step on the page only you can do")), fill: !!proposal.fill, accounts: Array.isArray(proposal.accounts) ? proposal.accounts.map(String) : [],
     // ...said as the page stands, on the card (ReviewDecision.PageLine): never "open beside this card" over no page
     page: true,
     destinationLabel: "On",

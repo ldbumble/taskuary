@@ -21,6 +21,8 @@ ANSWERS_IN_PAGE = 0.3       # s from his own press or Enter, timed in the page, 
 ANSWERS_OUTSIDE = 1.0       # s where his act was made outside the page (the scripted owner over the API) and timed on the runner's clock
 OPENS_IN = 1000             # ms from his click on a rail row to the task's chat drawn
 OPEN_READS = 1              # reads of the chat that open may make
+BLOCKED = 200               # ms the page may stand still - one long task of its main thread - after his Next or Back (the owner, 2026-12-17: locked)
+LONG_CHAT = 200             # rows of the task Next and Back are pressed on: the bound is held where a chat is long, never on a short one
 JUMP = 40                   # px a chat may not scroll back by itself
 AGREE_IN = 0.5              # s the rail row and the task's header may say different things
 CONTRAST = 3.0              # a card's words against the card, in each theme
@@ -51,9 +53,9 @@ def boxes(f, *kinds, hid=False) -> list:
 
 class Screen:
     "What one run of the page left behind - the same from a walk's record and from a scene of CI's demo world."
-    def __init__(self, frames=(), did=(), marks=(), opens=(), shots=(), home=None, links=None, themes=None, t0=None):
+    def __init__(self, frames=(), did=(), marks=(), opens=(), shots=(), home=None, links=None, themes=None, t0=None, moves=None):
         self.frames = sorted((f for f in frames or [] if f.get('task') is not None), key=lambda f: f['t'])
-        self.did, self.opens, self.shots, self.home, self.links, self.themes = list(did or []), list(opens or []), list(shots or []), home, links, themes
+        self.did, self.opens, self.shots, self.home, self.links, self.themes, self.moves = list(did or []), list(opens or []), list(shots or []), home, links, themes, moves
         self.restarts = [d['at'] for d in self.did if d['do'] == 'restart']
         self.t0 = float(t0 or (self.frames[0]['t'] if self.frames else 0))
         # ...his acts: what the runner did for him on its own clock, and what his hands did in the page (the sampler's marks - a press is the
@@ -270,6 +272,21 @@ def opens_fast(S):
     return not slow and not twice, why, not opened
 
 
+def moves_never_freeze(S):
+    """His Next and Back on a long task: each press's longest single stretch the page could not answer (`blocked`, the browser's own long tasks),
+    the median of each button's presses held to BLOCKED - one slow press of a busy runner is no freeze, three of five are."""
+    d = S.moves
+    if not isinstance(d, dict) or 'presses' not in d: return True, 'Next and Back were not pressed on a long task', True
+    if (d.get('rows') or 0) < LONG_CHAT: return False, f"the task Next and Back were pressed on holds {d.get('rows') or 0} rows, under the {LONG_CHAT} the bound is held at", False
+    if not d.get('drawn'): return False, 'the long task was never drawn: Next and Back were pressed on an empty page', False
+    by = {k: sorted(p['blocked'] for p in d['presses'] if p.get('press') == k) for k in ('next', 'back')}
+    if not all(by.values()): return False, f"{' and '.join(k.title() for k, v in by.items() if not v)} was never pressed", False
+    mid = {k: v[len(v) // 2] for k, v in by.items()}
+    slow = [k for k, v in mid.items() if v > BLOCKED]
+    said = ', '.join(f"{k.title()} {mid[k]} ms (of {len(by[k])} presses, {by[k][-1]} ms at most)" for k in mid)
+    return not slow, f"on a task of {d['rows']} rows the page stood still, at its longest, after {said}" + (f" - over {BLOCKED} ms" if slow else ''), False
+
+
 def nothing_selected(S):
     d = S.home
     if not isinstance(d, dict) or d.get('error') or 'rows' not in d: return True, (d or {}).get('error') or 'the app\'s first load was not looked at', True
@@ -356,6 +373,7 @@ RULES = [
     _row('truth.no_flicker', 2, f'No blank beat, no scroll jump over {JUMP} px, and the rail row and the header never disagree past {AGREE_IN} s', no_flicker),
     _row('truth.sticky_head_pinned', 1, "A tall card's head stays pinned at the chat's top", sticky_head),
     _row('truth.opens_under_1s', 1, f'Opening a task from its rail row draws its chat in under {OPENS_IN} ms, with one read of the chat', opens_fast, 'opens-fast'),
+    _row('truth.next_back_never_freeze', 2, f'His Next and Back never hold the page over {BLOCKED} ms, on a task of {LONG_CHAT} rows or more', moves_never_freeze),
     _row('truth.nothing_selected_at_start', 1, 'Nothing is selected on the rail or the home at startup', nothing_selected, 'startup'),
     _row('truth.sides', 2, 'His lines are right-side bubbles; what comes back stands on the left', sides, 'sides'),
     _row('cards.width', 2, f"Every card, artifact and table is the card's width ({CARD_SHARE:.0%} of the chat, at least {CARD_FLOOR} px, never wider than the chat); only a dashboard is wider", card_width, 'width'),
@@ -379,14 +397,14 @@ def judge(S: Screen, only=()) -> list:
 
 # ── CI: THE DEMO WORLD'S SCENES, JUDGED (python -m evals rules <file>) ──────────────────────────────────────────────────────────────
 def rules_cli(path: str, only=(), out: str = '') -> int:
-    """The file rule-checks.mjs wrote - {runs: [{width, frames, marks, opens, shots, home, links, themes, played, errors}]} - through the table, one
+    """The file rule-checks.mjs wrote - {runs: [{width, frames, marks, opens, shots, home, links, themes, moves, played, errors}]} - through the table, one
     line per row per width. Exit 1 when a row fails, when a scene did not play, or when a row was judged at no width at all: the demo world
     is made to show every one of them, so a row nothing was said about is a hole in the net, never a pass."""
     data = json.loads(open(path, encoding='utf-8').read())
     results, failed, judged = [], 0, set()
     for run in data.get('runs') or []:
         w, played = run.get('width'), run.get('played') or {}
-        S = Screen(run.get('frames'), (), run.get('marks'), run.get('opens'), run.get('shots'), run.get('home'), run.get('links'), run.get('themes'))
+        S = Screen(run.get('frames'), (), run.get('marks'), run.get('opens'), run.get('shots'), run.get('home'), run.get('links'), run.get('themes'), moves=run.get('moves'))
         got = judge(S, only)
         for scene, why in (run.get('errors') or {}).items(): got.append({'id': f'scene.{scene}', 'pass': False, 'why': f'the scene did not play: {why}'})
         # ...what the demo world must have shown for the rows to mean something: its live turns and their card, a link of each kind

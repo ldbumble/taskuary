@@ -255,7 +255,7 @@ def _person(msg: dict, addr: str = '') -> str:
 
 def known(store, msg: dict, exclude_mid=None, deep: bool = False, memo: dict = None) -> tuple:
     """(may this message start a worker unattended, why): its sender (_known), then whose words and attachments ride in a mail
-    (outsider) - a colleague's forward of an outsider's text is the outsider's."""
+    (outsider) - a colleague's forward of an outsider's text is the outsider's where triage flagged it, or never read it."""
     ok, why = _known(store, msg, exclude_mid, deep, memo)
     if not ok or str(msg.get('channel') or '') != 'email' or not (o := outsider(store, msg, memo, deep, exclude_mid)): return ok, why
     return False, o['said']
@@ -508,6 +508,24 @@ def _item_known(store, msg: dict, ch: str, on: bool, memo: dict = None) -> tuple
 # that is mostly a quoted or forwarded block whose author is not someone the owner deals with - or whose author cannot be read - is
 # that author's; so is one carrying attachments under an outsider's header, or a mail attached whole by an outsider. A fake header
 # planted in the text can only make a mail stricter: the outermost block is the forwarder's own client's.
+# ...BUT A MAIL FROM SOMEONE HE TRUSTS IS TRUSTED, WHAT IT FORWARDS INCLUDED (the owner, 2026-12-18: a colleague forwarded an outside firm's
+# analysis with his own ask on top, and the task was held for the outside author under a line saying nothing in it tries to steer the agent):
+# where triage read the mail on its way in and found nothing aimed at the agent (read_clean), nobody rides in it. One it flagged, or one it
+# never read, is its outside author's as before.
+def read_clean(store, msg: dict, mid=None, memo: dict = None) -> bool:
+    """Did triage read this mail for words that steer an AI, and find none? Its reading on the way in (ingest: `_danger`, `_danger_read`), else
+    what is stored of it (message.Danger aimed at the agent; its route's verdict `danger_read`). Never read is not clean."""
+    if msg.get('_danger'): return False
+    if msg.get('_danger_read') is True: return True
+    if not mid: return False
+    if memo is not None and ('clean', mid) in memo: return memo[('clean', mid)]
+    r = store._one("SELECT m.Danger, m.DangerAim, EXISTS(SELECT 1 FROM route r WHERE r.MessageId=m.MessageId AND "
+                   "CASE WHEN json_valid(r.VerdictJson) THEN json_extract(r.VerdictJson, '$.danger_read') END = 1) seen "
+                   "FROM message m WHERE m.MessageId=?", (int(mid),)) or {}
+    ok = bool(r.get('seen')) and not steers(r)
+    if memo is not None: memo[('clean', mid)] = ok
+    return ok
+
 _HDR = re.compile(r'^[\s>]*(from|sent|date|to|cc|subject):[ \t]*(.*)$', re.I)
 _WROTE = re.compile(r'^[\s>]*on\s[^\n]{4,200}(?:\n[\s>]*[^\n]{0,120})?\bwrote:[ \t]*$', re.I | re.M)
 _ADDR = re.compile(r'[\w.+%-]+@[\w-]+(?:\.[\w-]+)+')
@@ -562,7 +580,7 @@ def outsider(store, msg: dict, memo: dict = None, deep: bool = False, mid=None) 
     mostly = len(chain) * 2 > len(body.strip())
     n_att = meta['atts'] if isinstance(meta.get('atts'), int) else \
         sum(not a.get('Inline') for a in store.list_attachments(mid)) if mid and chain else 0
-    if not (mostly or n_att or meta.get('attached')): return None
+    if not (mostly or n_att or meta.get('attached')) or read_clean(store, msg, mid, memo): return None
     src = msg.get('source_name') or msg.get('SourceName')
     sender = _person({'from_name': msg.get('from_name') or msg.get('FromName')}, str(msg.get('from_email') or msg.get('FromEmail') or ''))
     # ...a quoted header has no server to verify it: it is the word of the sender whose own From was judged first (known), so its address is

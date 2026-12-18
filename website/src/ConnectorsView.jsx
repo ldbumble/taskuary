@@ -1063,22 +1063,24 @@ const MSSQL_AGENT = [
 /* ── data-connection cards that share one field-driven detail page (mssql keeps its
    bespoke driver picker). Each is the CONNECTION only - reports live on the Reports tab. */
 const DATA_META = {
+  // ...PAIRED BY HIS PRESS (the owner, 2026-12-18): no user ID is typed here - his first private message to the bot is offered under Settings →
+  // Phone & chats as "Use this chat". `tag`: one word on the card's face (Teams Socket Mode is Microsoft's preview)
   slack_bot: { title: "Slack assistant bot", types: [],
-    fields: [["Workspace ID", "workspace_id", "T…"], ["Your member ID", "owner_id", "U… or W…"], ["App-level token", "app_token", "xapp-…"]],
+    fields: [["Workspace ID", "workspace_id", "T…"], ["App-level token", "app_token", "xapp-…"]],
     secretLabel: "Bot token (xoxb-…)",
-    desc: "Message your Taskuary assistant in Slack. Only your member ID in this workspace can use it. Other messages are ignored.",
+    desc: "Message your Taskuary assistant in Slack. Only the private chat you choose under Settings → Phone & chats can use it. Other messages are ignored. Its replies pass through Slack.",
     howto: ["Create a dedicated Slack app at api.slack.com/apps. Enable Socket Mode and generate an app-level token with connections:write.",
       "Give the bot im:history, chat:write and commands. Create the /taskuary slash command. Subscribe to message.im under Event Subscriptions, enable Interactivity and allow direct messages on the App Home Messages tab. Install or reinstall the app.",
-      "Use the T… ID in your Slack workspace URL and Copy member ID from your own profile. Enter both tokens from this same app here.",
-      "Test, switch on and type Walk me through my tasks in the bot DM. After pairing, /taskuary menu opens the menu. Check Settings → Phone & chats for the connection. Keep Taskuary running." ] },
-  teams_bot: { title: "Teams assistant bot", types: [],
-    fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"], ["Your Entra user object ID", "owner_id"]],
+      "Use the T… ID in your Slack workspace URL. Enter both tokens from this same app here.",
+      "Test, switch on and send the bot a private message. Under Settings → Phone & chats, press Use this chat beside your message. After that, /taskuary menu opens the menu. Keep Taskuary running." ] },
+  teams_bot: { title: "Teams assistant bot", types: [], tag: "preview",
+    fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"]],
     secretLabel: "Application client secret value",
-    desc: "Talk to Taskuary in a personal Microsoft Teams chat. Only your Entra user in this tenant can use it. Requires Teams Socket Mode (preview).",
+    desc: "Talk to Taskuary in a personal Microsoft Teams chat. Only the private chat you choose under Settings → Phone & chats can use it. Requires Teams Socket Mode (preview). Its replies pass through Microsoft.",
     howto: ["Create a new bot in Teams Developer Portal using a single-tenant Entra app. Select Socket Mode for activity delivery.",
       "Add that bot to a Teams app with Personal scope and install it for yourself. Your organization may require admin approval.",
-      "Copy the app registration’s tenant and client IDs and create a client secret. Use the secret value. Under Entra → Users, copy the Object ID of your own user account.",
-      "Test, switch on and message the bot privately. Check Settings → Phone & chats for the connection. Keep Taskuary running."] },
+      "Copy the app registration’s tenant and client IDs and create a client secret. Use the secret value.",
+      "Test, switch on and message the bot privately. Under Settings → Phone & chats, press Use this chat beside your message. Keep Taskuary running."] },
   database: { title: "Any database (connection string)", types: ["database"],
     fields: [["connection string", "conn_str",
       "postgresql://user:{password}@host:5432/db   ·   mysql+pymysql://…   ·   DRIVER={…};SERVER=…"]],
@@ -2496,7 +2498,8 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     const dm = DATA_META[t];
     return { key: `d${c.ConnectorId}`, id: c.ConnectorId, sys: dm.title, title: c.Name, channel: t,
       desc: connWord(c)
-        + (dm.types.length ? ` · ${plural(reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length, "report")}` : " · Private assistant"),
+        + (dm.types.length ? ` · ${plural(reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length, "report")}` : " · Private assistant")
+        + (dm.tag ? ` · ${dm.tag}` : ""),
       haystack: `${dm.title} ${t} ${dm.desc} ${dm.types.join(" ")} ` + dm.howto.join(" "),
       go: () => setOpen({ kind: "connector", id: c.ConnectorId }), remove: removable(c) ? { conn: c, channel: "data", reload: load } : null };
   }));

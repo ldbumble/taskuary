@@ -82,9 +82,11 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
         {c.accessHelp && <Box sx={{ mt: 1, color: INK, fontSize: 13, lineHeight: 1.6 }}>
           {c.accessHelp.checks ? <>GitHub refused to read the combined checks{c.accessHelp.repo && <> for <strong>{c.accessHelp.repo}</strong></>}.
             {" "}Check <strong>Commit statuses → Read</strong> on the token for this repository. If GitHub still blocks this query,
-            verify the required checks on the PR before retrying.</> :
+            verify the required checks on the PR before retrying.</> : c.accessHelp.permission ?
             <>To open a PR{c.accessHelp.repo && <> in <strong>{c.accessHelp.repo}</strong></>}, check the token’s repository access and
-            set <strong>{c.accessHelp.permission} → {c.accessHelp.access}</strong> under Repository permissions.</>}
+            set <strong>{c.accessHelp.permission} → {c.accessHelp.access}</strong> under Repository permissions.</> :
+            <>It ran, and GitHub refused the connected token{c.accessHelp.repo && <> on <strong>{c.accessHelp.repo}</strong></>}. Check the
+            token’s repository access and the Repository permissions this step needs.</>}
           {" "}<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">Open GitHub tokens</a>
           <div>If you replaced the token, save it in Taskuary → Connections → GitHub before retrying.</div>
         </Box>}

@@ -30,6 +30,20 @@ test("a denied PR explains the token permission, including on saved cards", () =
   assert.equal(failed("A pull request already exists").accessHelp, null);
 });
 
+// THE OWNER'S REPORT, 2026-12-18, as its shape: his press ran the agent's `gh pr merge`, GitHub refused the connected token, and the card read
+// "Held before it ran" over the failure with GitHub's words and no way past. A card that ran and failed says that, and how to get past it
+test("a merge his press ran and GitHub refused never reads held before it ran, and carries its way past", () => {
+  const error = "GitHub connection Personal (#2). Merge the pull request failed: GraphQL: Resource not accessible by personal access token (mergePullRequest)";
+  const c = heldCard([step(31, "gh pr merge 12 --squash --repo northwind/portal", "Merge the pull request", "superseded",
+    { view: { state: "failed", mark: "failed", error } })]);
+  assert.equal(c.pressed, "failed");
+  assert.doesNotMatch(`${c.why} ${c.said} ${c.error}`, /held before/i);
+  assert.match(c.error, /mergePullRequest/); assert.match(c.error, /Personal/);
+  assert.deepEqual(c.accessHelp, { repo: "northwind/portal" });
+  // ...while it waits, why it waits is still said
+  assert.match(heldCard([step(32, "gh pr merge 12 --repo northwind/portal", "Merge the pull request")]).why, /^Held before it ran/);
+});
+
 test("approval, running and an interrupted press never get a Ran stamp or a second approval", () => {
   for (const [execution, label] of [["released", "Approved"], ["running", "Running"], ["unknown", "Not confirmed"]]) {
     const r = step(42, "git push origin main", "Push", execution === "unknown" ? "pending" : "approved",

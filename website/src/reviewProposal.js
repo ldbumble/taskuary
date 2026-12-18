@@ -622,14 +622,15 @@ export const folderSaid = (p) => {
 const runOn = (steps) => steps.some((s) => s.result?.run && !s.result?.url);
 
 // An old receipt identifies the operation but cannot tell us which saved token ran.
+// ...EVERY ACT GITHUB REFUSED THE CARD'S TOKEN FOR HAS ITS WAY PAST (locked rule 2; the owner's report, 2026-12-18: a merge refused for the
+// token's access stood with GitHub's words alone) - the permission named where the act says it, else the token's access to check
 export function githubAccessHelp(command, error) {
   if (!/resource not accessible by personal access token/i.test(error)) return null;
   const repos = new Set(Array.from(command.matchAll(/(?:^|\s)(?:--repo(?:=|\s+)|-R\s+)["']?([\w.-]+\/[\w.-]+)(?=["'\s]|$)/g), m => m[1]));
   const repo = repos.size === 1 ? repos.values().next().value : undefined;
   if (/\bstatusCheckRollup\b/i.test(error)) return { repo, checks: true };
   const create = /\(createPullRequest\)/i.test(error) || /^gh\s+pr\s+create\b/i.test(command);
-  if (!create) return null;
-  return { repo, permission: "Pull requests", access: "Read and write" };
+  return create ? { repo, permission: "Pull requests", access: "Read and write" } : { repo };
 }
 const runOf = (r) => { try { return String(JSON.parse(r.FinalText || "{}")?.result?.run || ""); } catch { return ""; } };
 export const heldCard = (reviews) => {
@@ -652,7 +653,9 @@ export const heldCard = (reviews) => {
   // failed: Traceback (most recent call last):") - its agent hears the whole of it (verdicts.told)
   const why = bad ? whyFailed(bad.error.replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";
   const pressed = waiting.length ? null : bad ? "failed" : outstanding ? "handed" : ran.length ? "approved" : "dismissed";
-  return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: `Held before it ran - ${whys.join("; ")}.`,
+  // ...and "held before it ran" is said only while that is how it stands (the owner's report, 2026-12-18: a merge his press ran, refused by
+  // GitHub, read "Held before it ran" over its failure) - a card that ran and failed says that, with the error and its way past, alone
+  return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: pressed === "failed" ? "" : `Held before it ran - ${whys.join("; ")}.`,
     folder: folderSaid(ps[0]), place: ps[0].where || ps[0].cwd || "", steps, waiting: waiting.map((s) => s.id), pressed,
     // ...a step's act running now, wherever it was pressed (card.state_of `pressed`)
     going: rs.some((r) => viewOf(r).state === "pressed"),

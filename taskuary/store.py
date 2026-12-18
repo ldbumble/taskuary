@@ -1761,6 +1761,8 @@ class SQLiteStore:
             # only the assistant's own urgent - any other write of Priority clears it (update_task)
             for col in ('AskedWatchAt', 'AskedNudgedAt', 'DueAt', 'DueSaid', 'DueRaised'):
                 if col not in tcols: self.cx.execute(f'ALTER TABLE task ADD COLUMN {col} TEXT')
+            # Only New sets this at creation. Ordinary task updates cannot opt in another reader.
+            if 'AgentPair' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN AgentPair TEXT')
             # a GOAL is a task with a done-when sentence and a date; its boxes may point at child tasks, which carry the
             # parent (spec 2026-10-12, goals as tasks). Derived everywhere from DoneWhen - no kind, no second object.
             if 'DoneWhen' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN DoneWhen TEXT')
@@ -2843,7 +2845,7 @@ class SQLiteStore:
             pass
 
     # tasks
-    def create_task(self, fields, actor, numbered=True):
+    def create_task(self, fields, actor, numbered=True, *, debate=None):
         # TaskId is a rowid, and SQLite hands a DELETED one straight back to the next insert.
         # TQ-0034 was three different tasks in one morning: a refund thread at 08:19 (with a
         # live agent on it), deleted at 10:11, the id reused twice more by lunchtime - and the
@@ -2858,7 +2860,8 @@ class SQLiteStore:
         fields = {**_shown_title(fields), 'Priority': level(fields.get('Priority')), **({'Files': files_json(fields['Files'])} if 'Files' in fields else {})}
         with self.idlock:
             tid = self._insert('task', {**fields, 'Goal': _goal(fields), 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
-                                TASK_COLS + ('TaskId', 'Goal'), {'CreatedBy': actor, 'CreatedAt': _now()})
+                                TASK_COLS + ('TaskId', 'Goal'), {'CreatedBy': actor, 'CreatedAt': _now(),
+                                **({'AgentPair': debate} if debate else {})})
         # ...his ask on the record (ledger.his_line): the files New attached to it, the addresses he gave in it
         if fields.get('Files') or (fields.get('OriginBase') == 'owner' and '@' in str(fields.get('Summary') or '')):
             from . import ledger

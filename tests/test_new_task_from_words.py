@@ -64,6 +64,110 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
         with mock.patch('taskuary.capabilities.has_ai', return_value=ai):
             return self.c.post('/api/start', json={'text': text, **kw})
 
+    def test_two_agents_receive_each_others_work_on_one_task(self):
+        self.run_debate()
+
+    def test_partner_sign_in_failure_does_not_disable_first_agent(self):
+        self.run_debate(RuntimeError('not logged in, run codex login'))
+
+    def test_interrupted_partner_session_belongs_to_partner(self):
+        from taskuary import clipool
+        self.run_debate(clipool.PartWay('interrupted', session_id='review-only-id'))
+
+    def test_both_sessions_resume_only_their_own_conversation(self):
+        self.run_debate(native=True)
+
+    def test_debate_stops_for_a_card(self):
+        with mock.patch('taskuary.debate.card.front', return_value={'state': 'pending'}):
+            self.run_debate(count=1)
+
+    def test_completed_checklist_gets_one_final_response(self):
+        self.run_debate(complete=True, count=2)
+
+    def test_stop_between_replies_does_not_start_another_agent(self):
+        self.run_debate(stop=True, count=1)
+
+    def run_debate(self, failure=None, native=False, complete=False, count=6, stop=False):
+        from taskuary import agents, browserview, llm, brainroute, continuity, server
+        sessions = []
+        options = [{'pick': 'cli:claude', 'type': 'cli', 'model': 'left', 'models': ['left', 'right'], 'label': 'Claude Code'}]
+        if failure:
+            options.append({'pick': 'cli:codex', 'type': 'cli', 'model': 'right', 'models': ['right'], 'label': 'Codex'})
+        def opened(store, tid, connector_id=None, model=None, actor='owner', pick=None):
+            session = general.GeneralSession(store, tid)
+            session.pick, session.provider, session.model = pick, 'Claude Code', model
+            sessions.append(session)
+            return session
+        general.start_session.side_effect = opened
+        calls, resumes = [], []
+        answers = iter(['Plan', 'Check', 'Implementation', 'Defect', 'Correction', 'Verified'])
+        def model(store, pick, chosen, *args, **kwargs):
+            resumes.append(args[2] if len(args) > 2 else kwargs.get('resume'))
+            def answer(system, user, **kw):
+                if complete and not calls:
+                    tid = sessions[0].task_id
+                    store.tick_checklist_item(tid, store.task_checklist(tid)[0]['id'], True, 'assistant')
+                calls.append((chosen, str(user)))
+                if failure and len(calls) == 2: raise failure
+                if failure and len(calls) == 1: return 'First plan'
+                return next(answers)
+            if native: answer.session_id = chosen + '-session'
+            return answer
+        def route(store, job, task=None, want_pick='cli:claude', want_model='left', gear='main', **kw):
+            return brainroute.Route(job, 'standard', want_pick, want_model, gear, [], 'fixed', '')
+        class Now:
+            def __init__(self, target, **kw): self.target = target
+            def start(self): self.target()
+        for patcher in (mock.patch.object(agents, 'heal_brains'), mock.patch.object(continuity, 'can_resume', return_value=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        recorder = mock.patch.object(agents, 'record_cli_test')
+        if stop:
+            def pause(*args):
+                self.assertTrue(sessions[0].stop())
+                return None
+            front = mock.patch('taskuary.debate.card.front', side_effect=pause)
+            front.start()
+            self.addCleanup(front.stop)
+        record = recorder.start()
+        self.addCleanup(recorder.stop)
+        with mock.patch.object(general, 'provider_options', return_value=options), \
+             mock.patch.object(general, 'brain_options', return_value=options), \
+             mock.patch.object(browserview, 'installed', return_value=False), \
+             mock.patch.object(browserview, 'can_set_up', return_value=False), \
+             mock.patch.object(llm, '_build_llm', side_effect=model), \
+             mock.patch.object(brainroute, 'choose', side_effect=route), \
+             mock.patch.object(brainroute, 'off', return_value=''), \
+             mock.patch('taskuary.concierge.threading', mock.Mock(Thread=Now)):
+            args = dict(pick='cli:claude', model='left')
+            invalid = self.start('Build a timer', **args, partner=args)
+            self.assertEqual(invalid.status_code, 422)
+            general.start_session.assert_not_called()
+            result = self.start('Build a timer', **args, partner=dict(pick='cli:codex' if failure else 'cli:claude', model='right'))
+            self.assertEqual(result.status_code, 200, result.text)
+            tid = result.json()['taskId']
+            self.assertTrue(self.s.get_task(tid)['AgentPair'])
+            if failure:
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(sessions[0].pick, 'cli:codex')
+                if sessions[0].cli_sid:
+                    self.assertEqual(self.s.saved_session(tid)['Pick'], 'cli:codex')
+                if 'login' in str(failure):
+                    self.assertEqual(record.call_args.args[1], 'codex')
+                return
+            self.assertEqual([m for m, _ in calls], (['left', 'right'] * 3)[:count])
+            if native:
+                self.assertEqual(resumes, [None, None, 'left-session', 'right-session', 'left-session', 'right-session'])
+            for (_, prompt), message in zip(calls[1:], ['Plan', 'Check', 'Implementation', 'Defect', 'Correction']):
+                self.assertIn(message, prompt)
+                if not native: self.assertIn('Build a timer', prompt)
+            import json
+            rows = self.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
+            turns = [json.loads(r['Body']) for r in rows]
+            turns = [r for r in turns if r.get('answer')]
+            self.assertEqual([r.get('speaker') for r in turns], (['Claude Code / left', 'Claude Code / right'] * 3)[:count])
+            self.assertEqual(bool(turns[-1].get('debatePaused')), count == 6)
+
     def test_a_weekly_summary_with_a_csv_is_a_task_with_his_words_and_his_file_its_agent_at_work(self):
         ask = 'Send me the vendor spend summary from this every Monday morning'
         r = self.start(ask, images=[str(self.up)])

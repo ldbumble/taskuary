@@ -116,6 +116,14 @@ and topic history, the learned profile, and reports from related closed tasks.
 **Mark done** is stronger than all of them: it closes the task *and* ends any live session,
 because a finished task should not leave an orphan process running.
 
+### Debate
+
+In **New**, choose **Debate** and select two connected models. You can use two models on one connection or mix providers. Both agents have the usual task context, files, tools and browser access. Choose a pair that can both see the task. Normal model usage applies.
+
+Give them one goal, for example “Build a timer together. Review each other’s changes and test that resetting it works.” The agents take turns in the same chat. Each reply goes to the other agent under its own name. Your messages stay on the right. The usual approval rules apply to both agents.
+
+An approval, a question for you, Stop or a failed turn pauses the exchange. When all checklist items are done, the other agent gets a final response. At six replies the exchange pauses without closing the task. Send a follow-up to keep going.
+
 ## A general task is one chat
 
 A general or reply task's Agent section is one regular chat, oldest at the top, the box always at the

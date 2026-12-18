@@ -1388,7 +1388,8 @@ def test_a_refusal_of_the_wall_that_raised_a_folder_card_answers_the_agent_with_
 
 
 # ── a question no call waits at: his answer is his next line, in his words (the owner, 2026-12-11; held where its call waits, 2026-12-18) ──
-BOOKKEEPING = ('done:', 'Done:', 'Card rv', 'Answered:', 'He answered')
+# ...a card's own raise may stand in the turn's history with its time (one writer: events.stands); what his answer is never wrapped in:
+BOOKKEEPING = ('done:', 'Done:', 'Answered:', 'He answered')
 
 
 @pytest.mark.timeout(180)
@@ -1414,7 +1415,7 @@ def test_his_answer_to_a_question_no_call_waits_at_typed_or_pressed_starts_the_n
         assert go(line).status_code == 200
         text = ' '.join(str(b.get('text') or '') for b in w.told(line)); w.settle()
         assert len(w.prompts()) == n + 1, 'his line is one new turn'
-        assert not [b for b in BOOKKEEPING if b in text] and 'Can you run the migration' not in text, text[-600:]
+        assert not [b for b in BOOKKEEPING if b in text] and line in text, text[-600:]
         assert not proposals.asks_waiting(w.s, tid) and w.s._one("SELECT Status FROM review WHERE TaskId=? ORDER BY ReviewId DESC", (tid,))['Status'] == 'approved'
         # ...asked again, the app restarted, then his press on a choice
         assert 'Waiting for his press' in agenttools.call(w.s, tid, 'ask_owner', ask, {})

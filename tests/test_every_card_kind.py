@@ -345,7 +345,7 @@ def test_several_questions_are_one_card_and_one_press_tells_its_agent_every_answ
     after = w.cards()[rid]; kept = json.loads(w.s.get_review(rid)['FinalText'])['result']['answers']
     assert after['status'] == 'approved' and [a['answer'] for a in kept] == answers
     told = events.render(events.pending(w.s, w.tid), fresh=True)
-    assert '"Who is the site for?": Locals and visitors to the harbour' in told and '"What tone?": (left empty)' in told and 'Card rv' not in told, told
+    assert '"Who is the site for?": Locals and visitors to the harbour' in told and '"What tone?": (left empty)' in told and 'Answered:' not in told, told
     c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['other', 'other', 'other']}})
     assert len(w.woken) == 1 and [a['answer'] for a in json.loads(w.s.get_review(rid)['FinalText'])['result']['answers']] == answers, 'a second press changed nothing'
     assert not proposals.asks_waiting(w.s, w.tid), 'answered, the question no longer stands'
@@ -377,7 +377,7 @@ def test_his_line_in_the_box_answers_the_questions_card_and_never_greys_it(w):
     assert [a['answer'] for a in json.loads(r['FinalText'])['result']['answers']] == ['Locals and visitors', 'One page', 'Warm']
     assert not w.woken and not proposals.asks_waiting(w.s, w.tid)
     told = events.render(events.pending(w.s, w.tid), fresh=True)
-    assert told.count('Locals and visitors') == 1 and 'Card rv' not in told, told            # ...his line alone, once
+    assert told.count('Locals and visitors') == 1 and 'Answered:' not in told, told            # ...his line alone, once
     out = c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['x', 'y', 'z']}}).json()
     assert not out.get('ok') and not w.woken, 'a press after his line changes nothing'
 

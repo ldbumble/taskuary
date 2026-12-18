@@ -125,9 +125,9 @@ export default function ActionRow({ inline = false, walkHost = null, advised: gi
   const sig = `${parts}|${avail}|${phone}|${JSON.stringify(m)}`, extra = over.at === sig ? over.n : 0;
   // ...and a desk bar too narrow for even its narrowest layout with the worded Nav draws the phone's short one (actionRow.navShort)
   const short = phone || navShort(row, m, avail);
-  const fit = fitRow(walkHost ? { ...row, next: null, back: null } : row, short && !phone ? shortParts(m) : m, avail, phone, extra);
+  const fit = fitRow(row, short && !phone ? shortParts(m) : m, avail, phone, extra);
   // ...and there an FYI batch's "All read, next" says "All read", its arrow left off (the owner, 2026-11-03): at 900-960 it ran ~20px past the bar's end
-  const navCompact = short && !walkHost;
+  const navCompact = short;
   const nextWord = next && navCompact && !phone ? shortNext(next.label) : next?.label;
   useLayoutEffect(() => { if (box && fit.level < fit.last && box.scrollWidth > box.clientWidth + 1) setOver({ at: sig, n: extra + 1 }); });
   if (!inline && hosted) return null;                  // a phone's task view carries its own row
@@ -147,12 +147,12 @@ export default function ActionRow({ inline = false, walkHost = null, advised: gi
               onClick={(e) => act(back.id, e, e.currentTarget, back.of)}>{navCompact ? "" : back.label}</button>}
             {next && <button type="button" className={`tq-ab ${next.tone} next`} data-tq-next="" data-tq-bare={nextWord !== next.label ? "" : undefined} {...(String(next.id).endsWith(":back") ? { "data-tq-back": "" } : {})} title={next.title || undefined} disabled={next.disabled} aria-disabled={next.disabled || undefined}
               onClick={(e) => act(next.id, e, e.currentTarget, next.of)}>{nextWord}</button>}</div></div>;
-  return <>
-    {walkHost && createPortal(navigation, walkHost)}
-    {(!walkHost || fit.groups.length > 0) && <div className={inline ? "tq-arow inline" : "tq-arow"} role="toolbar" aria-label={ref ? `What to do with ${ref}` : "What to do with this one"} data-tq-row=""
+  // ...and NO BUTTON IN THE CHAT'S HEAD (the owner, 2026-12-17: "walk me through my tasks should be on the rail. No buttons ever there"):
+  // where the rail has its place for them, the whole row draws there - Next and Back as before, every other press beside them
+  const bar = <div className={inline ? "tq-arow inline" : "tq-arow"} role="toolbar" aria-label={ref ? `What to do with ${ref}` : "What to do with this one"} data-tq-row=""
       aria-busy={hold || undefined}>
       <div className={fit.tight ? "tq-arow-verbs tight" : "tq-arow-verbs"} ref={setBox} data-tq-fold={fit.level}>
-        {!walkHost && navigation}
+        {navigation}
         {fit.groups.map((g) => <Cluster key={g.type} g={g} btn={btn} act={act} />)}
       </div>
       {why && <div className="tq-arow-why" role="status" data-tq-row-why="">{why}</div>}
@@ -170,8 +170,8 @@ export default function ActionRow({ inline = false, walkHost = null, advised: gi
           </div>
         </div>
       </div>
-    </div>}
-  </>;
+    </div>;
+  return walkHost ? createPortal(bar, walkHost) : bar;
 }
 
 // the parts' widths off the hidden copy, and the gaps off the row's own styles - rounded up, so a fit is never a fraction short

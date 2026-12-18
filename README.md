@@ -33,9 +33,14 @@ You can let agents investigate routine requests while keeping code changes for m
 | It’s a newsletter, a thank-you or a routine update | It can go to **FYI** without opening a task. |
 | The sender is unknown or the message looks like an attempt to steer the AI | Automatic work is held for your review. |
 
-**See how six messages get sorted**
+**Six messages, three approvals**
 
-![Six messages from the demo become one audit task, an investigation, a draft for review and an FYI.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage.png)
+With auto-start enabled for these requests, agents gather the files, investigate the gap and draft a reply. You review each proposed send and can edit or dismiss it before anything goes out.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/triage-mobile.png">
+  <img src="docs/readme/triage.png" alt="Three emails become one audit task. Agents prepare the audit files, explain a 4,180 gap and draft a WhatsApp reply to Sam. You decide which to send. A Teams thank-you goes to FYI.">
+</picture>
 
 ## What do you come back to?
 

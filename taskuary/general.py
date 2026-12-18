@@ -3279,7 +3279,8 @@ class GeneralSession(Session):
                     say_failure(self.store, self.task_id, kept, why, bool(down), drawn=not (waits or again)); e.filed = True       # ...said: a door behind it says nothing more
                 except Exception as skipped: logger.warning(f'task {self.task_id}: the failed turn was not filed - {skipped}')
             turnend.cut(self.store, self.task_id, self.sid, 'api', said, failed=not stopped, wire=self.wire())
-            logger.warning(f'assistant turn failed on task {self.task_id}: {cause}' + (f' (the harness said: {e})' if cause is not e else ''))
+            # ...an exception with no words (queue.Empty) is named by its type: this line read "failed on task N: " and nothing more
+            logger.warning(f'assistant turn failed on task {self.task_id}: {str(cause) or type(cause).__name__}' + (f' (the harness said: {e})' if cause is not e else ''))
             # ITS CLI DIED PART-WAY THROUGH (clipool.MID_TURN): the turn was not sent again, as it may have done some of the work.
             # The session ends here, its conversation saved - so the task reads stopped and its row offers Continue, which picks the
             # saved conversation back up; a session left open over a dead process offered Stop and save on nothing (2026-10-21)

@@ -291,6 +291,19 @@ export const aimed = (item, e = null, now = Date.now()) => {
 };
 export const pressInFlight = (list) => (list || []).some((v) => v.busy || /…$/.test(String(v.label || "")));
 
+// Walk starts the queue in the same rail slot where Next advances it.
+// Keep the registered ids and handlers, including the day card's queued start.
+export function railNavigation(verbs) {
+  const walk = v => v.id === "welcome:walk" || (v.id.startsWith("chat:") && v.id.endsWith(":walk"));
+  if (!verbs.list.some(walk)) return verbs;
+  const list = verbs.list.filter(v => !walk(v));
+  if (!list.some(v => v.group === "next")) {
+    const start = verbs.list.find(v => walk(v) && v.id !== "welcome:walk") || verbs.list.find(walk);
+    list.push({ ...start, group: "next", startsWalk: true });
+  }
+  return { ...verbs, list };
+}
+
 export function rowOf({ list, ref, end: last = false }, pick = null) {
   const by = (g) => list.filter((v) => v.group === g && !v.card);
   // the card's own idea of its move (its filled tone) only says which greyed button the row explains - it never fills one

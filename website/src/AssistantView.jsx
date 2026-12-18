@@ -1160,6 +1160,12 @@ export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = 
     </div></Transient>}</>;
 }
 
+// The day card can remain in the transcript after the first item opens.
+export function WelcomeWalk({ rail, children, disabled, title, onClick }) {
+  useVerbs("welcome", [{ id: "welcome:walk", group: "decide", label: children, tone: "p", disabled, title, run: onClick }], rail);
+  return rail ? null : <button type="button" className="tq-chip primary" disabled={disabled} onClick={onClick} title={title}>{children}</button>;
+}
+
 export default function AssistantView({ onOpenTask, onNavigate, active = true, request = null, onSetupVisible }) {
   const [state, setState] = useState(null);           // /api/concierge: the dock task, its turns, the AI choices
   // A set-up walk-through, running HERE. The conversation binds to that task's own session - which
@@ -3218,9 +3224,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       <div className="tq-modes">
         {/* pressable while the day counts or the walk is busy: the press is held (walkQueued) and runs once it can */}
         {/* ...the day fills in above this row as it lands and moves it under the pointer: the press still lands (secondClick.js) */}
-        <button type="button" className="tq-chip primary" disabled={walkQueued || starting || resetting || (!counting && !canAdvance && !onYou)}
+        <WelcomeWalk rail={!!walkHost && chatApart} disabled={walkQueued || starting || resetting || (!counting && !canAdvance && !onYou)}
           onClick={() => (counting || walkOff ? setWalkQueued(true) : start(null))}
-          title={btnHint("walk")}>{starting || walkQueued ? "Getting your first one..." : btn("walk")}</button>
+          title={btnHint("walk")}>{starting || walkQueued ? "Getting your first one..." : btn("walk")}</WelcomeWalk>
         {/* NO "Set up Taskuary" HERE: setup is the Setup button on the top bar, never a choice in the chat (the owner, 2026-10-19) */}
         {/* RUN, not set up: setting things up is the top bar's Setup; this door goes where the reports and workflows ARE
             (the owner, 2026-10-08: "it should be run report/workflow which will take you to reports/workflows") */}

@@ -5,7 +5,7 @@ import { busyButton } from "./busyButton.js";
 // ONE filled button at most - the task's own recommended move - and a greyed decision says why it is greyed.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Menu, MenuItem, useMediaQuery } from "@mui/material";
-import { NAV, ROW_HOLD_MS, ROW_STUCK_MS, TYPES, fitRow, navShort, press, shortParts, putSpineVerbs, rowOf, lightOnCard, sameRow, heldOff, heldRow, splitRow, laidOf, useHosted, useRowVerbs } from "./actionRow.js";
+import { NAV, ROW_HOLD_MS, ROW_STUCK_MS, TYPES, fitRow, navShort, press, shortParts, putSpineVerbs, railNavigation, rowOf, lightOnCard, sameRow, heldOff, heldRow, splitRow, laidOf, useHosted, useRowVerbs } from "./actionRow.js";
 import { label } from "./buttons.js";
 import { PressLabel } from "./pressResult.js";
 const shortNext = (w) => (w === label("next", "batch") ? label("next", "batch_short") : w);   // a squeezed desk bar's word for a batch's Next
@@ -74,7 +74,7 @@ export default function ActionRow({ inline = false, walkHost = null, advised: gi
   // ...LESS THE STAGE MOVES where the task lays its panes: those ride on their pane (actionRow.splitRow) - and on the desk's bar, every move but
   // Back and Next: the rest ride the item's own row (the owner, 2026-11-10: "on bottom the only buttons should be nav")
   const hosted = useHosted();
-  const { row, by: held } = splitRow(rowOf(verbs, pick), laidOf(verbs.list) || verbs.lay || null, !inline && !hosted);
+  const { row, by: held } = splitRow(rowOf(walkHost ? railNavigation(verbs) : verbs, pick), laidOf(verbs.list) || verbs.lay || null, !inline && !hosted);
   // ...and the pane's spine presses as the bar does (CI, 0.3.10.5: Send to agent on a folded Agent spine pressed while the row held did
   // nothing - its button still named the card that drew it before the task page's card was registered again, and press found no verb there)
   const spineBy = verbs === now ? held : Object.fromEntries(Object.entries(held).map(([k, vs]) => [k, vs.map((v) => ({ ...v, of: liveOf(v.id)?.of ?? v.of }))]));
@@ -145,7 +145,7 @@ export default function ActionRow({ inline = false, walkHost = null, advised: gi
             {back && <button type="button" className={`tq-ab ${back.tone} next`} data-tq-back="" data-tq-walk-back="" data-tq-short={navCompact ? "" : undefined}
               aria-label={back.label} title={back.title || back.label} disabled={back.disabled} aria-disabled={back.disabled || undefined}
               onClick={(e) => act(back.id, e, e.currentTarget, back.of)}>{navCompact ? "" : back.label}</button>}
-            {next && <button type="button" className={`tq-ab ${next.tone} next`} data-tq-next="" data-tq-bare={nextWord !== next.label ? "" : undefined} {...(String(next.id).endsWith(":back") ? { "data-tq-back": "" } : {})} title={next.title || undefined} disabled={next.disabled} aria-disabled={next.disabled || undefined}
+            {next && <button type="button" className={`tq-ab ${next.tone} next`} data-tq-next="" data-tq-bare={next.startsWalk || nextWord !== next.label ? "" : undefined} {...(String(next.id).endsWith(":back") ? { "data-tq-back": "" } : {})} title={next.title || undefined} disabled={next.disabled} aria-disabled={next.disabled || undefined}
               onClick={(e) => act(next.id, e, e.currentTarget, next.of)}>{nextWord}</button>}</div></div>;
   // ...and NO BUTTON IN THE CHAT'S HEAD (the owner, 2026-12-17: "walk me through my tasks should be on the rail. No buttons ever there"):
   // where the rail has its place for them, the whole row draws there - Next and Back as before, every other press beside them

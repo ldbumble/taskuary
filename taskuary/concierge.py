@@ -4373,7 +4373,7 @@ def his_words(kind: str, params: dict) -> dict:
 
 
 def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: str = SETUP_KIND,
-               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None) -> dict:
+               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None) -> dict:
     """'Set up a report that...': a task with the owner's words in it, opened for the agent that can
     walk them through it. `kind` is 'general' for a walk-through and 'coding' for a hand-off the owner
     asked for (concierge's `coding_agent` verb), which is the only path that starts an agent in a checkout.
@@ -4402,7 +4402,8 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
                              # setting. Its Assistant session owns that browser; a coding handoff
                              # keeps the ordinary task controls instead.
                              # the checkout the owner confirmed on the card is the override (terminal.repo_tag)
-                             'Tags': browserview.WANTS if kind == SETUP_KIND and not agent_job else (f'repo:{repo}' if repo else '')}, actor)
+                             'Tags': browserview.WANTS if kind == SETUP_KIND and not agent_job else (f'repo:{repo}' if repo else '')}, actor,
+                            **({'debate': json.dumps(debate)} if debate else {}))
     # ...and a file he attached is the task's own, in its folder, named there (outputs.take_in_ask - New's own road too)
     from . import outputs
     files = outputs.take_in_ask(store, tid, actor)
@@ -4720,7 +4721,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # ...TITLED BY WHAT IT IS: the job as written (his words at New; the model's at the Assistant), never his sentence around it - 'Start a
     # new task "find a dentist ..."' was the title of the dentist task (walk 9, 44)
     made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, general.his_line(job)['text']), kind=kind, agent_job=kind == 'general',
-                      repo=repo, said=said, door=door or 'the Assistant chat', files=files)
+                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, **({'debate': debate} if debate else {}))
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as
@@ -4733,8 +4734,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
                 # ...never a second line in the owner's name: their words are the task's own message already, and the chat drew them twice (the
                 # click-through, 2026-11-12). From a door they ARE his ask: his turn (kept - filed already), his files with it (send_prompt's one
                 # road for a task's files) - headed "Taskuary's words", the agent read his own ask as the app's (walk 9)
-                if debate: session.send_prompt(brief, kept=True, debate=debate)
-                elif door: session.send_prompt(brief, kept=True)
+                if door: session.send_prompt(brief, kept=True)
                 else: session.send_prompt(brief, brief=True)
             # ...a first turn that failed is filed on its task in plain words (send_prompt: say_failure) - nothing is left to raise into a thread
             except Exception as e: logger.info(f"task {made['taskId']}: its first turn failed - {e}")

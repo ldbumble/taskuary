@@ -1579,13 +1579,13 @@ def create_task(body: TaskBody):
     return {'taskId': tid, 'ref': task_ref(tid)}
 
 
-class DebateReviewer(BaseModel):
+class Partner(BaseModel):
     pick: str
     model: str
 
 
 class StartBody(BaseModel):
-    reviewer: DebateReviewer | None = None
+    partner: Partner | None = None
     text: str = ''
     images: list[str] = []           # ...the files on his box: saved uploads only (prompt_images)
     pick: str = ''                   # ...and the AI he chose on its chooser (SwitchAi), '' for Auto: `cli:<key>` / `connector:<id>`
@@ -1604,11 +1604,10 @@ def start_from_words(body: StartBody):
     # ...ON THE AI HE PICKED (the owner, 2026-11-24: "in New I asked for a certain model ... the agent did not start with it"): the task
     # header's chooser, checked the same way (_ready_ai), the session opened on it. His words are the agent's, never read here for a model
     debate = {}
-    if body.reviewer:
-        from . import independent_review
+    if body.partner:
+        from .debate import pair
         try:
-            debate['debate'] = independent_review.pair(words, body.pick, body.model, body.reviewer.pick,
-                                                       body.reviewer.model, general.brain_options(store))
+            debate['debate'] = pair(body.pick, body.model, body.partner.pick, body.partner.model, general.brain_options(store))
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
     if body.pick: _ready_ai(body.pick)
     try: made = concierge.handoff_task(store, general.with_picked(words, _picked(body)), 'general', ACTOR, said=words, files=prompt_images(body.images), door='New',

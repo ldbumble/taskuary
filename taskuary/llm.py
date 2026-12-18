@@ -773,7 +773,7 @@ def build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=None
     r = brainroute.choose(store, job or 'triage', task=task_id, want_pick=pick, want_model=model, gear=gear)
     if pinned:
         if not pick or not model or r.pick != pick or r.tier == 'held' or r.off:
-            raise ValueError('The selected builder is unavailable or restricted for this task.')
+            raise ValueError('The selected agent is unavailable or restricted for this task.')
         r = r._replace(model=model, chain=[], escalate='')
     # the demo answers from a script: no key, no CLI, no request leaving the machine - and its route is logged, so its reason shows
     if demo.enabled(): return aiusage.metered(store, brainroute.Lazy(store, r, task_id, pick='demo'), demo.brain())

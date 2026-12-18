@@ -10,15 +10,15 @@ export default function DebatePicker({ choices, pair, change, busy, primary }) {
   if (!second && !pair) return null;
   return <Box data-tq-debate="" sx={{ mt: 1, fontSize: 12, color: DIM }}>
     <Box role="group" aria-label="Work mode" sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
-      {["Solo", "Debate & build"].map((text, i) => <Button key={text} type="button" disabled={busy}
-        aria-pressed={!!pair === !!i} onClick={() => change(i ? pair || { builder: first, reviewer: second } : null)}
+      {["Solo", "Debate"].map((text, i) => <Button key={text} type="button" disabled={busy}
+        aria-pressed={!!pair === !!i} onClick={() => change(i ? pair || { first, partner: second } : null)}
         sx={{ color: INK, textTransform: "none", fontSize: 12, minHeight: 26, py: 0, px: 1.5, borderRadius: 1.5,
           '&[aria-pressed="true"]': { color: "var(--tq-panel, white)", bgcolor: INK } }}>{text}</Button>)}
     </Box>
     {pair && <Box sx={{ mt: 1, border: "1px solid " + BORDER, borderRadius: 2, p: 1.5 }}>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 1.5, mb: 1 }}>
-        {["builder", "reviewer"].map(role => <label key={role} style={{ minWidth: 0 }}>
-          <b>{role === "builder" ? "Builder" : "Challenger"}</b>
+        {["first", "partner"].map(role => <label key={role} style={{ minWidth: 0 }}>
+          <b>{role === "first" ? "Agent 1" : "Agent 2"}</b>
           <select disabled={busy} value={choices.findIndex(c => same(c, pair[role]))}
             style={{ display: "block", width: "100%", font: "inherit", fontSize: 13, color: INK, background: "var(--tq-panel, white)",
               marginTop: 4, border: "1px solid " + BORDER, padding: 7, borderRadius: 7 }}
@@ -29,7 +29,7 @@ export default function DebatePicker({ choices, pair, change, busy, primary }) {
         </label>)}
       </Box>
       {debateBody(choices, pair)
-        ? "Two rounds on your typed brief add four AI calls. Only the builder uses tools and attachments."
+        ? "Both agents share this task, its chat, files and tools. Up to six replies per exchange. Approvals and questions pause the conversation."
         : <span role="alert">Choose two different available models.</span>}
     </Box>}
   </Box>;

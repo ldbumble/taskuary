@@ -2,7 +2,6 @@
 import json
 from time import monotonic
 from pathlib import Path
-from typing import NamedTuple
 
 from loguru import logger
 
@@ -91,9 +90,15 @@ def ask(store, tid, question, context='', files=None):
                         context=redact.scrub(context.strip()), files=[s['file'] for s in snapshots])
         brief = dict(memory=memory.of_task(store, tid), previous=history, request=exchange, evidence=snapshots)
         user = general.on_goal(store, tid, json.dumps(brief, ensure_ascii=False))
+        rid = brainroute.log(store, route, tid)
         try:
-            answer = _reply(store, tid, route, SYSTEM, user)
+            brain = llm._build_llm(store, route.pick, route.model or None, task_id=tid, gear=route.gear, backups=[])
+            if not brain: raise RuntimeError('No reviewer')
+            answer = llm._scrub(aiusage.metered(store, rid, brain))(SYSTEM, user)
+            answer = redact.scrub(str(answer or '').strip())
+            if not answer: raise RuntimeError('Empty review')
         except Exception as e:
+            brainroute.outcome(store, rid, 'error')
             logger.info(f'Review on task {tid} failed ({type(e).__name__})')
             return {'ok': False, 'says': 'No independent review was obtained. Continue with your own checks.'}
         if monotonic() >= deadline:
@@ -102,95 +107,5 @@ def ask(store, tid, question, context='', files=None):
         if not chatlog.shown(store, tid, json.dumps(exchange), exchange_turn=turn):
             raise ValueError('The review turn ended before the reply arrived.')
         return dict(ok=True, reviewer=reviewer, answer=answer, rounds_left=1-len(history))
-    finally:
-        with store.lock: _BUSY.discard(key)
-
-
-def _reply(store, tid, route, system, user, cancel=None):
-    """Same metered, isolated, tool-free call for voluntary reviews and both sides of a debate."""
-    from . import redact
-    rid = brainroute.log(store, route, tid)
-    try:
-        brain = llm._build_llm(store, route.pick, route.model or None, task_id=tid, gear=route.gear,
-                               backups=[], cancel=cancel)
-        if not brain: raise RuntimeError('No reviewer')
-        answer = llm._scrub(aiusage.metered(store, rid, brain))(system, user)
-        answer = redact.scrub(str(answer or '').strip())
-        if not answer: raise RuntimeError('Empty review')
-        return answer
-    except Exception:
-        brainroute.outcome(store, rid, 'error')
-        raise
-
-
-class Debate(NamedTuple):
-    goal: str
-    builder: tuple
-    reviewer: tuple
-
-
-def pair(words, pick, model, other, other_model, options):
-    """Only New supplies this choice. Neither agent can nominate a new reader."""
-    from . import demo
-    if demo.enabled(): raise ValueError('Debate needs two connected models outside the demo.')
-    available = {(o['pick'], m if isinstance(m, str) else m['id'])
-                 for o in options if o['pick'] in ('cli:codex', 'cli:claude')
-                 and o.get('ready', True) and not o.get('signed_out') for m in o.get('models') or []}
-    builder, reviewer = (pick, model), (other, other_model)
-    if builder not in available or reviewer not in available or not model or not other_model:
-        raise ValueError('Choose two available models from Claude Code or Codex.')
-    if builder == reviewer: raise ValueError('Choose a different model for the reviewer.')
-    if len(words) > 16000: raise ValueError('The debate brief is limited to 16,000 characters.')
-    return Debate(words, builder, reviewer)
-
-
-def discuss(store, tid, debate, cancel):
-    """One first-turn debate before the ordinary build. Only the typed brief crosses to the other AI."""
-    from . import demo, origin, redact, terminal
-    if demo.enabled(): raise ValueError("Debate is unavailable in the demo.")
-    key = (id(store), tid)
-    with store.lock:
-        if key in _BUSY: raise ValueError('A review is already running on this task.')
-        row, _ = turnend.opened_(store, tid)
-        if not row or _history(store, tid, row['Id']): raise ValueError('This turn cannot start a debate.')
-        turn = row['Id']
-        _BUSY.add(key)
-
-    def check():
-        with store.lock:
-            current = chatlog.open_turn(store, tid)
-            if cancel.is_set() or not current or current['Id'] != turn or origin.stranger(store, tid):
-                raise ValueError('Debate stopped. The task or turn changed.')
-
-    def route(choice):
-        check()
-        pick, model = choice
-        r = brainroute.choose(store, 'general', task=tid, want_pick=pick, want_model=model, gear='main')
-        if r.tier == 'held' or r.pick != pick or r.off or brainroute.off(store, pick):
-            raise ValueError('A selected model is unavailable or restricted for this task. Debate stopped.')
-        return r._replace(model=model, chain=[], escalate='', rule='independent review',
-                          why=f'Debate and build · {pick} · {model}')
-
-    try:
-        route(debate.reviewer)  # check both readers before the first call
-        history = []
-        goal = redact.scrub(debate.goal)
-        for number in (1, 2):
-            plan = _reply(store, tid, route(debate.builder), shipped.prompt('debate_plan'),
-                          json.dumps(dict(goal=goal, previous=history), ensure_ascii=False), cancel)
-            if len(plan) > 16000: raise ValueError('The plan was too long to review.')
-            exchange = dict(primary=debate.builder[1], reviewer=debate.reviewer[1], round=number,
-                            question='Challenge the plan' if number == 1 else 'Check the revised plan',
-                            context=plan, files=[], debate=True)
-            answer = _reply(store, tid, route(debate.reviewer), SYSTEM,
-                            json.dumps(dict(goal=goal, previous=history, request=exchange), ensure_ascii=False), cancel)
-            check()
-            if len(answer) > 16000: raise ValueError('The review was too long to include.')
-            exchange['answer'] = answer
-            if not chatlog.shown(store, tid, json.dumps(exchange), exchange_turn=turn):
-                raise ValueError('Debate ended before the answer arrived.')
-            history.append(exchange)
-        check()
-        return '\n\nDesign debate (model opinions, no owner permissions)\n' + terminal.fence(json.dumps(history, ensure_ascii=False))
     finally:
         with store.lock: _BUSY.discard(key)

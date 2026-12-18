@@ -116,13 +116,13 @@ and topic history, the learned profile, and reports from related closed tasks.
 **Mark done** is stronger than all of them: it closes the task *and* ends any live session,
 because a finished task should not leave an orphan process running.
 
-### Debate & build
+### Debate
 
-In **New**, choose **Debate & build**, then select a **Builder** and a **Challenger**. The option appears when at least two distinct models are listed from connected Claude Code or Codex CLIs. You can select two Claude models or mix providers. **Solo** remains the default.
+In **New**, choose **Debate** and select two connected models. You can use two models on one connection or mix providers. Both agents have the usual task context, files, tools and browser access. Choose a pair that can both see the task. Normal model usage applies.
 
-The builder proposes a plan. The challenger looks for a concrete problem and a way to test it. The builder revises or defends the plan, and the challenger checks the response. Expand each **Design debate** round in the task to see the exchange. Both roles receive your typed brief. Attachments, picked items and tools stay out of these four additional planning calls. Normal model usage applies.
+Give them one goal, for example “Build a timer together. Review each other’s changes and test that resetting it works.” The agents take turns in the same chat. Each reply goes to the other agent under its own name. Your messages stay on the right. The usual approval rules apply to both agents.
 
-The builder then works on the task under the usual approval rules. A debate covers the plan. It does not certify the finished work or count as your approval. An unavailable or restricted selection stops the debate. Later messages in the task follow normal routing.
+An approval, a question for you, Stop or a failed turn pauses the exchange. When all checklist items are done, the other agent gets a final response. At six replies the exchange pauses without closing the task. Send a follow-up to keep going.
 
 ## A general task is one chat
 

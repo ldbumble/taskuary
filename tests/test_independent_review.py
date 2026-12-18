@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from taskuary import agenttools, aiusage, brainroute, independent_review as review, llm, turnend
+from taskuary import agenttools, aiusage, brainroute, independent_review as review, turnend
 from taskuary.store import MemoryStore
 
 
@@ -89,58 +89,3 @@ def test_review_route(task):
         assert (r.pick, r.model) == ('cli:claude', '')
     with patch.object(brainroute, 'choose', return_value=route._replace(off='cli:other')):
         assert review._route(store, store.get_task(tid))[0].pick == 'cli:codex'
-
-
-def debate_config(same=False):
-    options = [{'pick': 'cli:claude', 'models': [{'id': 'model-a'}, {'id': 'model-b'}]},
-               {'pick': 'cli:codex', 'models': ['model-c']}]
-    return review.pair('Build a timer', 'cli:claude' if same else 'cli:codex',
-                       'model-a' if same else 'model-c', 'cli:claude', 'model-b', options)
-
-
-@pytest.mark.parametrize('same', [False, True])
-def test_debate_before_build(task, same):
-    from threading import Event
-    store, tid = task
-    config = debate_config(same)
-    calls = []
-    def make(s, pick, model, **opts):
-        assert opts['backups'] == [] and not opts.get('cli_tools') and not opts.get('research')
-        def respond(system, user):
-            calls.append((pick, model, user))
-            return ['plan one', 'missing reset', 'plan with reset', 'resolved'][len(calls)-1]
-        return respond
-    def route(store, job, task, want_pick, want_model, gear):
-        return brainroute.Route(job, 'standard', want_pick, want_model, gear, [], 'fixed', '')
-    with patch.object(brainroute, 'choose', side_effect=route), patch.object(brainroute, 'off', return_value=''), \
-            patch.object(llm, '_build_llm', side_effect=make):
-        result = review.discuss(store, tid, config, Event())
-        assert [row[:2] for row in calls] == [config.builder, config.reviewer] * 2
-        assert 'missing reset' in calls[2][2] and 'plan with reset' in calls[3][2]
-        assert 'resolved' in result and 'plan one' in result
-        with store.lock:
-            history = review._history(store, tid, turnend._open_(store, tid)[0]['Id'])
-        assert [x['round'] for x in history] == [1, 2]
-        assert all(x['debate'] for x in history)
-
-
-def test_debate_cancel_and_restricted_route(task):
-    from threading import Event
-    store, tid = task
-    config = debate_config()
-    held = brainroute.Route('general', 'held', '', '', 'main', [], 'blocked', '')
-    with patch.object(brainroute, 'choose', return_value=held), patch.object(llm, '_build_llm') as build:
-        with pytest.raises(ValueError, match='restricted'):
-            review.discuss(store, tid, config, Event())
-        cancel = Event()
-        cancel.set()
-        with pytest.raises(ValueError, match='stopped'):
-            review.discuss(store, tid, config, cancel)
-        build.assert_not_called()
-
-
-def test_reject_unknown_signed_out_and_duplicate_models():
-    opts = [{'pick': 'cli:claude', 'models': ['a', 'b']}, {'pick': 'cli:codex', 'models': ['c'], 'signed_out': True}]
-    for pick, model in [('cli:claude', 'a'), ('cli:claude', 'unknown'), ('cli:codex', 'c')]:
-        with pytest.raises(ValueError):
-            review.pair('test', 'cli:claude', 'a', pick, model, opts)

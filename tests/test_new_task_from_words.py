@@ -264,6 +264,15 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertEqual(told.count('reply 3'), 1); self.assertIn('reply 4', told); self.assertIn('Carry on', told)
             self.assertNotIn('reply 2', told, 'its own words, read back as news')
 
+    def test_both_agents_of_a_shared_task_have_agree_in_hand_from_the_start_and_one_agent_does_not(self):
+        """TQ-1633 (2026-12-18): `agree` sat behind find_tools, neither agent ever found it, and the two told each other "Closed." 27 times.
+        On a task he started with two agents it is listed up front, as the core is; a task with one agent does not list it."""
+        from taskuary import agenttools
+        with self.shared() as w:
+            self.assertIn('agree', [e['name'] for e in agenttools.listing(tid=w.tid, store=self.s)])
+        with self.shared(solo=True) as w:
+            self.assertNotIn('agree', [e['name'] for e in agenttools.listing(tid=w.tid, store=self.s)])
+
     def test_a_task_with_one_agent_gets_no_hand_off_no_agree_and_no_seat(self):
         """Design invariant 6: one agent on a task is the plain road - its answer wakes nobody, it is never asked to review anyone, `agree`
         records nothing, and its turn rows name its AI with no seat (the chat tints no pill)."""

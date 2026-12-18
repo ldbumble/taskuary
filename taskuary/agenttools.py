@@ -654,7 +654,11 @@ def listing(skip=(), tid=None, store=None) -> list:
     names the rest and, from `store`, what is connected now (roster).
     A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
     from . import systemtools
-    have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ())} - {'run_system'} if 'find_tools' not in skip else set(TOOLS)
+    # ...and on a task he started with two agents, the one stop of their exchange is in hand from the start (TQ-1633: it was behind find_tools,
+    # never found, and the two said "done" to each other 27 times)
+    from .debate import shared
+    have = ({*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ()), *(('agree',) if store is not None and shared(store, tid) else ())}
+            - {'run_system'} if 'find_tools' not in skip else set(TOOLS))
     # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a find_tools that changed mid-session was sent beside the old one on a
     # tools/list_changed, and Gemini refused every first turn, "Duplicate function declaration"
     q = lambda e: {**e['inputSchema'], 'properties': {**e['inputSchema']['properties'], 'query': {**e['inputSchema']['properties']['query'], 'description': roster(store, tid, skip)}}}

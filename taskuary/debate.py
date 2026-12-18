@@ -32,6 +32,10 @@ def named(store, pair, target, label: str = '') -> dict:
     from .general import provider_options
     label = label or next((o.get('label') or o['pick'] for o in provider_options(store) if o['pick'] == target[0]), target[0])
     return {'speaker': f'{label} / {target[1]}', 'seat': pair.index(list(target)) + 1}
+def shared(store, tid) -> bool:
+    "Was task `tid` started with two agents (its stored pair)?"
+    try: return bool(json.loads((store.get_task(int(tid)) or {}).get('AgentPair') or '[]'))
+    except (TypeError, ValueError): return False
 def kept(store, tid) -> dict:
     "Who takes a shared task's next turn by its stored facts alone - the conversation saved for it (select) - {} for a task with one agent."
     if not (pair := json.loads((store.get_task(int(tid)) or {}).get('AgentPair') or '[]')): return {}

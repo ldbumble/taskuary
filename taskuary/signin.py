@@ -577,14 +577,20 @@ def step_words(sid: str, name: str, saved_row=None, conn=None) -> str:
         finally:
             if conn is None: c.close()
     except Exception: f = {}
-    if f.get('top') and code_step(f) and not f.get('password'): return f'Type the code {name} asks for{CONTINUE}'
-    if f.get('top') and f.get('fresh') and not saved_row: return f'Make an account on {name} (or sign in, if you have one){CONTINUE}'
-    return f'Sign in to {name}{CONTINUE}'
+    return {'code': f'Type the code {name} asks for{CONTINUE}', 'account': f'Make an account on {name} (or sign in, if you have one){CONTINUE}',
+            'signin': f'Sign in to {name}{CONTINUE}'}[_step(f, saved_row)]
+def _step(f: dict, saved_row=None) -> str:
+    "The step a page of shape `f` (FIELDS) shows: its 'code', an 'account' to make where none is saved for it, else a 'signin'."
+    if f.get('top') and code_step(f) and not f.get('password'): return 'code'
+    return 'account' if f.get('top') and f.get('fresh') and not saved_row else 'signin'
 
 
-def fills(text) -> bool:
-    "Does the sign-in ask `text` ask what the fill page types - a user and a password (step_words' sign-in) - never a code or a step in the agent's words?"
-    t = str(text or ''); return t.startswith('Sign in to ') and t.endswith(CONTINUE)
+# ...AND THE FILL PAGE IS OFFERED BY THAT SHAPE TOO, never by the ask's words (a real agent, 2026-12-18: it handed a plain user-and-password page
+# over naming the step itself - "Your turn in the browser on ..." - and the card had no way to the fill page, which read the sentence)
+def fills(store, sid: str, site: str) -> bool:
+    "Does the page session `sid` shows take what the fill page types - a user and a password? A password box on a sign-in step, never a code's or an account's."
+    f = fields_of(sid) or {}
+    return bool(f.get('password')) and _step(f, usable(store, site)) == 'signin'
 
 
 HANDED_ON = 6

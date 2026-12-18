@@ -590,6 +590,34 @@ def test_dashboard_starter_is_discoverable_and_its_view_renders_as_a_native_spec
     assert 'Shown' in agenttools.call(s, tid, 'show', spec, {})
 
 
+def test_a_starter_he_never_changed_follows_the_shipped_one_and_one_he_rewrote_stays_his():
+    """A real agent's dashboard, 2026-12-18: the dashboard starter was rewritten to build the native view first, and a home seeded before it
+    kept the old words for good - seeding was once. One still exactly as shipped is brought up to date at the next start, from a home that
+    kept only the names too; one he changed by a word is his."""
+    import subprocess
+    _clean()
+    assert skills.seed() == STARTERS
+    mine, shipped = skills.folder() / 'dashboard' / skills.FILE, (skills.STARTERS / 'dashboard' / skills.FILE).read_bytes()
+    old = b'---\nname: dashboard\ndescription: "Use when building a dashboard."\n---\n\n# As it was first shipped\n'
+    mine.write_bytes(old); was = skills._mark(mine)
+    # ...a home that kept only the names: what it holds is told by the texts shipped before
+    skills._save(skills.SEEDED, STARTERS)
+    with mock.patch.object(skills, 'SHIPPED', skills.SHIPPED | {was}):
+        assert skills.seed() == ['dashboard'] and mine.read_bytes() == shipped and skills.seed() == []
+    # ...and one that kept what it filed
+    mine.write_bytes(old); skills._save(skills.SEEDED, {**skills._json(skills.SEEDED, {}), 'dashboard': was})
+    assert skills.seed() == ['dashboard'] and mine.read_bytes() == shipped and skills.seed() == []
+    for his in (old, shipped):
+        mine.write_bytes(his + b'\nAlways in our colours.\n'); skills._save(skills.SEEDED, STARTERS)
+        assert skills.seed() == [] and b'our colours' in mine.read_bytes(), 'his words stay'
+    # ...every text shipped before the marks were kept is among them (read from this checkout's history, where it has one)
+    for name in STARTERS:
+        f = f'taskuary/starter_skills/{name}/{skills.FILE}'
+        for c in subprocess.run(['git', 'log', '--format=%h', '4ea03f627', '--', f], cwd=skills.STARTERS, capture_output=True, text=True).stdout.split():
+            mine.write_bytes(subprocess.run(['git', 'show', f'{c}:{f}'], cwd=skills.STARTERS, capture_output=True).stdout)
+            assert skills._mark(mine) in skills.SHIPPED, (name, c)
+
+
 def test_existing_home_can_discover_the_routine_finder_through_agent_tools():
     from taskuary import agenttools
     _clean()

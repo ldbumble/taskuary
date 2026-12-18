@@ -235,6 +235,19 @@ test("drawn, the tile reads the slider's value; a bad expression is a line in th
   assert.match(inv, />1001</); assert.doesNotMatch(inv, /1,001/); assert.match(inv, />15,000</); assert.match(inv, />95</);
 });
 
+// A PLOT OF SEVERAL CHARTS HOLDS ALL OF THEM (a real agent's dashboard, 2026-12-18: totals, two charts and ranked bars stacked in one plot, with
+// three filters, stood in the 200px of one chart and scrolled inside it): its box is its parts', read off the spec before anything is drawn
+test("a plot's box is one chart's height, or its stacked parts' with their spacing and a row for each control it binds", async () => {
+  const { plotBox } = await import("../src/viewSpec.js");
+  assert.deepEqual([plotBox({ mark: "bar" }), plotBox({ mark: "bar", height: 300 })], [200, 340], "one chart, as it was");
+  const pick = (name) => ({ name, value: "All", bind: { input: "select", options: ["All", "Payroll"] } });
+  const stacked = { params: [pick("category"), pick("status")], spacing: 26, vconcat: [{ height: 52, mark: "text" }, { height: 245, mark: "line", title: "By vendor" }, { height: 125, mark: "bar" }] };
+  assert.equal(plotBox(stacked), (52 + 40) + (245 + 40 + 20) + (125 + 40) + 2 * 26 + 2 * 22);
+  assert.equal(plotBox({ hconcat: [{ height: 120, mark: "bar" }, { height: 260, mark: "line" }] }), 300, "side by side: the tallest");
+  assert.equal(plotBox({ columns: 2, concat: [{ mark: "bar" }, { mark: "bar" }, { mark: "bar" }] }), 2 * 200 + 20, "wrapped: its rows");
+  assert.equal(plotBox({ mark: "line", height: 200, params: [{ name: "brush", select: "interval", bind: "scales" }] }), 240, "a selection on the chart itself is no row");
+});
+
 // NOTHING A VIEW DRAWS IN THE CHAT SCROLLS DOWN INSIDE ITSELF (the owner, 2026-12-07: "weird scroll bars"; the real-data audit, 2026-12-08: his
 // tables, lists and a team held at the window's height, each over a second scrollbar in the chat's): a table, a list, a checklist, ranked bars,
 // a team stand whole and the chat scrolls - only a table wider than its card scrolls, sideways, in its own box

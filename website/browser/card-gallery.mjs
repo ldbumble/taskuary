@@ -227,7 +227,7 @@ const SHAPES = {
     await agent(t, "propose", { kind: "post", why: "Expanded LinkedIn thought piece. The picture shows the three tools side by side.", picture: "expense-tools.png",
       networks: [{ network: "linkedin", text: POST }, { network: "x", text: "Three expense tools, compared for a 40-person team." },
         { network: "reddit", subreddit: "smallbusiness", title: "Which expense tool for a 40-person team?", text: "We are choosing between three. What mattered most to you?" }] });
-    await end(t, "The three posts are set up, a tab each."); return { ...t, press: [[/^Post to LinkedIn$/, "posted", 4000], ["tab:X", "x-tab", 1500]] }; },
+    await end(t, "The three posts are set up, a tab each."); return { ...t, press: [[/^Post to LinkedIn$/, "posted", 4000], ["tab:X (Twitter)", "x-tab", 1500]] }; },
   postline: async () => { const t = await task("Social posts, one by one", "Write posts about the idea for LinkedIn, X and Reddit."); await files(t, "expense-tools.png");
     await agent(t, "propose", { kind: "post", network: "linkedin", text: POST, picture: "expense-tools.png", why: "Expanded LinkedIn thought piece." });
     await agent(t, "propose", { kind: "post", network: "x", text: "Three expense tools, compared for a 40-person team.", why: "The short one." });

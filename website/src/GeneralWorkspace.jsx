@@ -826,7 +826,14 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold();
     };
     // ...and the rows that brings near the view are drawn in the same beat, what he reads held through that too
-    const ro = new ResizeObserver(() => { settle(); near(true); });
+    // Leave room for the network tabs, author and video controls. Measure only
+    // the viewport, never the media itself or the growing conversation.
+    const fitMedia = () => v.style.setProperty("--tq-post-height", Math.max(120, v.clientHeight - 132) + "px");
+    fitMedia();
+    const ro = new ResizeObserver((entries) => {
+      if (entries.some(({ target }) => target === v)) fitMedia();
+      settle(); near(true);
+    });
     // ...and when the VIEW itself gets shorter - the box under it grew a line as he typed - as when the chat gets longer (the recorded walks,
     // 2026-11-11: 14 px behind its end for a beat each time)
     // ...AND A LINE HE OPENS OR SHUTS HIMSELF ("Show all" / "Show less", ArrivedWords) is his move, never the chat's own growth or fold: the end lets

@@ -20,7 +20,7 @@ Three readers, none of which re-reads the mail to second-guess triage:
   A stranger's task carries none, as it carries nothing else of the owner's.
 - Memory never edits skills. A saved routine reads its linked skill at run time.
 """
-import json, os, re, shutil, time
+import hashlib, json, os, re, shutil, time
 from pathlib import Path
 from loguru import logger
 
@@ -220,18 +220,33 @@ def migrate(home: Path) -> list:
 # document, a spreadsheet, slides, charts, research - shipped beside the code and filed into his library like any skill of his, his to edit,
 # switch off or delete. A context for the agent that picks one, as every skill is - never a permission
 STARTERS, SEEDED = Path(__file__).parent / 'starter_skills', '_seeded.json'
+# ...AND ONE HE NEVER CHANGED FOLLOWS THE SHIPPED ONE (a real agent's dashboard, 2026-12-18: the starter was rewritten, and only a new home would
+# ever have read it): SEEDED keeps each name with the mark of the text filed, so a later start tells his words from ours. SHIPPED are the marks
+# of every text shipped before SEEDED kept one - a home from then holds only the names
+SHIPPED = frozenset('844fa4d33fa5af6c c7576419a4fa9205 cd7a7638f0e6b646 31846466a2995fde b71d83f5395c30c8 3de5d4555dc648eb cfbd4f5a2965fbf2 '
+                    'd57d4864c98c0505 52123c067f627dca 8de65183a91d84ef'.split())
+def _mark(p: Path) -> str: return hashlib.sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest()[:16]
 
 
 def seed() -> list:
-    """Each starter skill filed into this home's library ONCE - the names it filed. A name already offered here (SEEDED) is never offered
-    again, so one he deleted stays gone and one he rewrote stays his; a folder of that name already there - his own, an imported one - is
-    never touched. A home from before them gets each it has no skill named for, at its next start."""
-    d, had, went = folder(), set(_json(SEEDED, [])), []
-    names = sorted(p.parent.name for p in STARTERS.glob(f'*/{FILE}'))
-    for s in names:
-        if s in had or (d / s).exists(): continue
-        (d / s).mkdir(parents=True); shutil.copyfile(STARTERS / s / FILE, d / s / FILE); went.append(s)
-    if set(names) - had: _save(SEEDED, sorted(had | set(names)))
+    """Each starter skill filed into this home's library ONCE - the names it filed or brought up to date. A name already offered here (SEEDED)
+    is never offered again, so one he deleted stays gone and one he rewrote stays his; a folder of that name already there - his own, an
+    imported one - is never touched. A home from before them gets each it has no skill named for, at its next start; and one still exactly as
+    it was filed is replaced by the shipped one once that changes."""
+    d, kept, went = folder(), _json(SEEDED, {}), []
+    had = kept if isinstance(kept, dict) else {s: '' for s in kept}
+    now = dict(had)
+    for p in sorted(STARTERS.glob(f'*/{FILE}')):
+        s, new = p.parent.name, _mark(p)
+        mine = d / s / FILE
+        if s not in had:
+            now[s] = ''                                  # ...one of his own under that name is his, whatever ours comes to say
+            if (d / s).exists(): continue
+            (d / s).mkdir(parents=True)
+        elif had[s] == new or not mine.is_file() or (was := _mark(mine)) not in ({had[s]} | SHIPPED): continue
+        elif was == new: now[s] = new; continue
+        shutil.copyfile(p, mine); now[s] = new; went.append(s)
+    if now != kept: _save(SEEDED, now)
     if went: logger.info(f"skills: {len(went)} starter skill(s) filed - {', '.join(went)}")
     return went
 

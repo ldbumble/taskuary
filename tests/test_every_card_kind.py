@@ -282,18 +282,24 @@ def test_his_no_to_a_step_of_a_card_he_handed_over_ends_that_card_as_dismissed(w
 def test_a_sign_in_is_one_card_that_carries_its_way_to_the_fill_page(w):
     """The card gallery, 2026-11-25: a sign-in step said its words twice - a chat line with "fill it in securely" over its card. One step, one
     card: the card says it and carries the fill page's way (`fill`), on its own or as the next press of the post it is on; a code the site asks
-    is typed on the page, so its card carries none."""
-    ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example', text='Sign in to X to continue', source='api')
-    got = w.cards(); c = pagestep.card_of(w.s, w.tid, 'signin:x.example')
-    assert json.loads(c['DraftText'])['fill'] is True and got[c['ReviewId']]['status'] == 'pending'
-    ws.record(w.s, w.tid, 'run1', 'answered', request_id='signin:x.example', text='Signed in', source='owner'); w.cards()
-    x = w.act({'action': 'run_tool', 'type': 'x_post', 'text': 'We close the month in four days.'})
-    assert proposals.via_browser(w.s, x, '')['ok']
-    ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example~2', text='Sign in to X to continue', source='api')
-    assert w.cards()[x]['step']['fill'] is True, 'on the post it is the next press of: the same way there'
-    ws.record(w.s, w.tid, 'run1', 'answered', request_id='signin:x.example~2', text='Signed in', source='owner'); w.cards()
-    ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example~3', text='x.example took the saved sign-in and asks for a code - type it on the page to continue', source='api')
-    assert 'fill' not in w.cards()[x]['step'], 'a code is typed on the page'
+    is typed on the page, so its card carries none.
+    A real agent, 2026-12-18: it handed the sign-in page over naming the step in its own words, and the card had no way to the fill page - the
+    ask's sentence was what decided it. The page's shape does: a password box carries the way there, whatever the step is called."""
+    from taskuary import signin
+    page = {'top': True, 'password': True, 'user': True}
+    with mock.patch.object(signin, 'fields_of', side_effect=lambda sid, conn=None: dict(page)):
+        ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example', text=f'{ws.NAMED_STEP} on X: Log in with your account', source='api')
+        got = w.cards(); c = pagestep.card_of(w.s, w.tid, 'signin:x.example')
+        assert json.loads(c['DraftText'])['fill'] is True and got[c['ReviewId']]['status'] == 'pending'
+        ws.record(w.s, w.tid, 'run1', 'answered', request_id='signin:x.example', text='Signed in', source='owner'); w.cards()
+        x = w.act({'action': 'run_tool', 'type': 'x_post', 'text': 'We close the month in four days.'})
+        assert proposals.via_browser(w.s, x, '')['ok']
+        ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example~2', text='Sign in to X to continue', source='api')
+        assert w.cards()[x]['step']['fill'] is True, 'on the post it is the next press of: the same way there'
+        ws.record(w.s, w.tid, 'run1', 'answered', request_id='signin:x.example~2', text='Signed in', source='owner'); w.cards()
+        page.clear(); page.update(top=True, otp=True)
+        ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='signin:x.example~3', text='Sign in to X to continue', source='api')
+        assert 'fill' not in w.cards()[x]['step'], 'a code is typed on the page'
 
 
 def test_a_step_handed_to_him_on_a_page_is_a_card_drawn_where_it_was_handed_and_his_done_settles_it(w):

@@ -335,7 +335,7 @@ TOOLS = {
                     'from': {'type': 'string', 'description': 'email: a connected mailbox'},
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
-                                 'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
+                                 'description': 'One post across destinations. Share text and media at the top level. Each {network} gets a tab and separate approval. Override text, media, subreddit or title only to adapt the same story. Propose unrelated posts in separate calls.'},
                     'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
                     'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
                     'routine': {**_STR, 'description': 'routine: its title. Before creating one, use the find-skills skill if available.'},
@@ -1309,7 +1309,8 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if words_of(name) and args.get('versions') not in (None, '', []) and args.get('items') is not None:
         raise ValueError(refusal("`items` is one act to many people and `versions` one card's words to pick from - nothing was raised",
                                  'give the versions alone, or each person their own item'))
-    if name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post': args = _networks(args)
+    networks = name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post'
+    if networks: args = _networks(args)
     apart = name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and args.get('items') is None and not args.get('versions')         and (split := _apart(store, args)) is not args and len(split['items'])
     if apart: args = split
     # ...WHAT STANDS BESIDE `items` IS SHARED BY EVERY ITEM - never one more of them (walk 23, 2026-11-25: one version beside `items`, the other
@@ -1341,7 +1342,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
             if raises and isinstance((args or {}).get('items'), list):
                 from . import chatlog
                 # ...and its rows land together (store.one_write): no read meets one of five, or a row before it carries its card (its Batch)
-                with chatlog.filing(store, tid), store.one_write(): out = _many(store, tid, name, args, doors)
+                with chatlog.filing(store, tid), store.one_write(): out = _many(store, tid, name, args, doors, networks=networks)
             else: out = _versioned(store, tid, name, args, doors, skip)
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
@@ -1410,7 +1411,7 @@ def _take_back(store, tid: int, doors: dict, old, stand: list) -> None:
     from . import verdicts
     hit = [r['rid'] for r in verdicts.unsent(store, tid) if r['rid'] not in stand and _names(old, r)]
     if len(hit) == 1: doors['withdraw'](tid, 'a new proposal takes its place', str(hit[0]))
-def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
+def _many(store, tid: int, name: str, args: dict, doors: dict, *, networks=False) -> str:
     from . import bulkcard, cardrow
     base, items = {k: v for k, v in args.items() if k not in ('items', 'replaces')}, [x for x in args['items'] if isinstance(x, dict)]
     if not items: raise ValueError('`items` holds no objects - give each item its own fields')
@@ -1427,7 +1428,18 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     def act(a):
         try: return proposals.post_of(a) if str(a.get('kind') or '').strip().lower() == 'post' else a
         except ValueError: return {}
-    order = sorted(range(len(items)), key=lambda i: cardqueue.needs_agent(store, act({**base, **items[i]})))
+    # Explicit networks can finish on individual tabs through sitepost.start even
+    # without an API connection. Ordinary items still queue agent handoffs separately.
+    browser_available = None  # Keep sorting and grouping consistent for this proposal.
+    def separate(p):
+        nonlocal browser_available
+        if not cardqueue.needs_agent(store, p): return False
+        if not networks or not proposals.is_post(p): return True
+        from . import sitepost
+        if not sitepost.compose(p): return True
+        if browser_available is None: browser_available = sitepost.can()
+        return not browser_available
+    order = sorted(range(len(items)), key=lambda i: separate(act({**base, **items[i]})))
     for i, it in [(i, items[i]) for i in order]:
         # ...each named as the agent gave it: a post's network by its name ("x: ..."), never "item 2" of a list it never wrote
         tag = str(it["network"]) if base.get('kind') == 'post' and it.get('network') else f'item {i + 1}'
@@ -1480,7 +1492,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     # its rows share a Batch. Many of the SAME act is the list card, one press doing them all; DIFFERENT acts - posts for different networks,
     # each with its own picture - are that one card with a tab each, each pressed by itself (cardrow.tabs, the one answer)
     # ...only the acts that finish on the card share it; each the agent carries on after his press stands alone, in the order filed
-    alone = [r for r in mine if cardqueue.needs_agent(store, cardqueue._p(store.get_review(r) or {}))]
+    alone = [r for r in mine if separate(cardqueue._p(store.get_review(r) or {}))]
     mine = [r for r in mine if r not in alone]
     # ...LIST OR TABS IS THE CALL'S CHOICE, WRITTEN ONCE WITH ITS ROWS (cardrow.tabs): a post that names a network for each entry (`networks`, _networks)
     # is a tab each; anything else given as `items` is the list - never read again off what the rows hold (a list of two kinds of act stood as tabs)

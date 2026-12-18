@@ -231,7 +231,8 @@ export function Stacked({ c, st: all, slots, onDrill, stale, top = null, tall = 
         <button type="button" key={s} aria-pressed={!off.has(s)} onClick={() => flip(s)} title={off.has(s) ? DASH.show_series : DASH.hide_series}>
           <i style={{ background: color(s) }} />{label(s)}</button>))}</div>}
       {!st.keys.length || !st.series.length ? <div className="tq-dash-none">{DASH.no_rows}</div> : (<div className="tq-dash-plot">
-        <div className="tq-dash-yax" aria-hidden="true">{[1, 0.5, 0].map((q) => <span key={q} style={{ top: `${(1 - q) * 100}%` }}>{f(max * q)}</span>)}</div>
+        {/* ...its axis as wide as its longest tick (lineMargins): in a fixed gutter "$50,000.00" broke over two lines */}
+        <div className="tq-dash-yax" aria-hidden="true" style={{ width: lineMargins([1, 0.5, 0].map((q) => f(max * q))).L - 4 }}>{[1, 0.5, 0].map((q) => <span key={q} style={{ top: `${(1 - q) * 100}%` }}>{f(max * q)}</span>)}</div>
         <div className="tq-dash-plotbody">
         <div className={`tq-dash-cols${hi ? " hi" : ""}`}>
           {st.keys.map((k) => (
@@ -295,15 +296,18 @@ export function Pie({ c, groups, onDrill, stale }) {
 // ── a value over time: line or area, one series, a crosshair that finds the day ────────────────────────────
 export const runLength = (s) => s.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - s[i][0], p[1] - s[i][1]), 0);
 function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+// ...ITS MARGINS ARE ITS OWN LABELS' ROOM (a real agent's dashboard, 2026-12-18: at a fixed 34px "$50,000.00" read "0,000.00" and the last value was
+// cut at the card's edge): the widest tick on the left, the last value's label on the right, at the labels' 11px figures - a third of the chart at most
+export const lineMargins = (ticks, end = "", w = 0) => { const cap = w > 0 ? Math.floor(w / 3) : Infinity, px = (s, k) => Math.ceil(String(s ?? "").length * k); return { L: Math.min(cap, Math.max(34, 8 + Math.max(0, ...ticks.map((s) => px(s, 6.4))))), R: Math.min(cap, Math.max(34, 12 + px(end, 6.9))) }; };
 export function Line({ c, points, onDrill, stale }) {
   const [ref, w] = useWidth(), [hover, setHover] = useState(null), f = c.fmt || fmt, id = useGradient();
-  const H = Number(c.h) || 170, L = 34, R = 34, T = 10, B = 22, iw = Math.max(10, w - L - R), ih = H - T - B;
-  const vals = points.map((p) => p.value).filter((v) => v !== null), top = niceMax(Math.max(0, ...vals));
+  const vals = points.map((p) => p.value).filter((v) => v !== null), top = niceMax(Math.max(0, ...vals)), lastI = points.map((p) => p.value !== null).lastIndexOf(true);
+  const { L, R } = lineMargins([0, 0.5, 1].map((k) => f(top * k)), lastI < 0 ? "" : f(points[lastI].value), w);
+  const H = Number(c.h) || 170, T = 10, B = 22, iw = Math.max(10, w - L - R), ih = H - T - B;
   const x = (i) => L + (points.length < 2 ? iw / 2 : (i / (points.length - 1)) * iw), y = (v) => T + ih - (v / top) * ih;
   const segs = []; let cur = [];
   points.forEach((p, i) => { if (p.value === null) { if (cur.length) segs.push(cur); cur = []; } else cur.push([x(i), y(p.value)]); });
   if (cur.length) segs.push(cur);
-  const lastI = points.map((p) => p.value !== null).lastIndexOf(true);
   const pick = (e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.round(((e.clientX - r.left - L) / iw) * (points.length - 1)); return Math.max(0, Math.min(points.length - 1, i)); };
   const h = hover !== null ? points[hover] : null;
   const table = <TwinTable head={["day", c.agg && c.agg !== "count" ? `${c.agg} ${cleanCol(c.y)}` : "count"]} rows={points.map((p) => [shortDay(p.key), p.value ?? "–"])} />;

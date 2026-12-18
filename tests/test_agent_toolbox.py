@@ -1424,7 +1424,23 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said = lambda r: card.view(self.s, self.s.get_review(r['ReviewId']))['words']
         self.assertIn(said(rvs[0]), got['to LinkedIn']); self.assertIn(said(rvs[1]), got['to X']); self.assertIn("'state': 'pending'", got['to Reddit'])
 
-    def test_a_post_through_the_browser_is_its_own_card_queued_behind_the_set_and_the_agent_is_told_where_each_went(self):
+    def test_network_tabs_include_posts_the_browser_can_handle_on_the_card(self):
+        from taskuary import cardqueue
+        self.connect('linkedin')
+        copy = 'Fresh rye on Saturday.'
+        with mock.patch('taskuary.sitepost.can', side_effect=[True, False, False, False]) as available:
+            said, err = tool(self.tid, 'propose', kind='post', text=copy, networks=[
+                {'network': 'linkedin'}, {'network': 'reddit', 'subreddit': 'bread', 'title': 'Rye'}, {'network': 'x'}])
+        self.assertFalse(err, said)
+        self.assertEqual([json.loads(r['DraftText'])['text'] for r in self.cards()], [copy] * 3)
+        [tabs] = cardqueue.sets(self.s, self.tid).values()
+        self.assertEqual([t['name'] for t in tabs], ['LinkedIn', 'Reddit', 'X'])
+        self.assertFalse(cardqueue.queued(self.s, self.tid))
+        self.assertEqual([r['Status'] for r in self.cards()], ['pending'] * 3)
+        available.assert_called_once_with()
+
+    @pytest.mark.no_browser
+    def test_a_post_needing_an_agent_is_its_own_card_queued_behind_the_set_and_the_agent_is_told_where_each_went(self):
         """The owner's written OK, 2026-12-04: "logic is more general. If it needs agent to be triggered after you hit post then it has to be
         separate" - "If you can post from the card through the connection card you can combine them. If through browser it should do it one at a
         time as separate cards". One call for Reddit (not connected), LinkedIn and X: LinkedIn and X are one card with a tab each; Reddit is its

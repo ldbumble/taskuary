@@ -369,7 +369,9 @@ export default function ViewSpec({ spec, taskId, was = null, booked = null }) {
         if (e?.response?.status === 409) setPicks((p) => ({ ...p, [el]: d.replace(/^answered already:\s*/, "") })); else throw e; }
     } : null }), [state, picks, was, booked, answering, taskId, spec?.id]);
   if (!spec) return null;
-  return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" className="tq-dash tq-view" data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
+  // ...A DASHBOARD - a grid of elements - takes the chat's whole width (locked rule 14; appTheme.css .tq-turn-dash); one element is a card's width
+  const dash = spec.elements[spec.root]?.type === "grid";
+  return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" fill={dash} className={`tq-dash tq-view${dash ? " tq-turn-dash" : ""}`} data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
     {/* ...A TICKET'S BAND OVER IT (docs/card-design-d): its kind in small caps, its title in the display face - its blocks the card's whole width */}
     {spec.title && <header className="tq-tk-headband" data-tq-stub=""><b data-tq-kind="">{viewLabel(spec.elements[spec.root])}</b><h3 className="tq-view-title">{spec.title}</h3></header>}
     <Node els={spec.elements} id={spec.root} />

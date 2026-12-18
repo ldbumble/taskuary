@@ -4240,14 +4240,19 @@ def _stop_behind(store, tid: int, actor: str):
     waits = bool(sid) and not writeup.in_job() and writeup.running(tid)
     if sid and not waits: terminal.close(sid, behind=True)
     def rest():
+        ready = not waits
         try:
             if left := not waits and terminal.LEAVING.get(sid): left.wait(600)
-            if waits: writeup.wait_for(tid)
+            if waits and not (ready := writeup.wait_for(tid)): return
             # ...THE SESSION LIVE AT THE PRESS, never whichever the task has by now, and only while the task is still closed: Done, his line
             # opening it again, a new turn, the write-up ending - the new agent was closed on an open task (review 2, 2026-12-10)
             if waits and getattr(was, 'alive', False) and _closed(store, tid): terminal.close(sid)
         except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
-        finally: stop_owed(store, tid, mine=True)
+        finally:
+            if ready: stop_owed(store, tid, mine=True)
+            else:
+                # The clock will recheck the write-up before finishing the saved stop.
+                with _STOP_LOCK: _STOPPING.discard(tid)
     try: threading.Thread(target=rest, daemon=True, name=f'close-behind-{tid}').start()
     except RuntimeError as exc:
         # No worker owns the persisted stop. Leave it for the clock.

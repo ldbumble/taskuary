@@ -91,6 +91,11 @@ def _save(store, tid, record: dict, harvest: dict | None = None):
     return record
 
 
+def _failed_start(tid, job, done, exc):
+    done.set()
+    _set(tid, job, running=False, stage='failed', error=str(exc) or type(exc).__name__)
+
+
 def start(store, tid: int, *, close: bool, actor: str = 'owner', no_reply: bool = False, sid: str = None) -> dict:
     """Start the write-up of this task's session; return at once. A second press while one runs joins it."""
     from . import wrapup
@@ -101,13 +106,21 @@ def start(store, tid: int, *, close: bool, actor: str = 'owner', no_reply: bool 
             return {'wrap': 'started', 'taskId': tid, 'already': True, 'job': (_STATE.get(tid) or {}).get('job')}
         done = _JOBS[tid] = threading.Event()
     job = _begin(tid, 'reading', close)
-    record = _save(store, tid, {'close': bool(close), 'actor': actor, 'no_reply': bool(no_reply), 'sid': sid})
     harvested = threading.Event()
     def run():
         try: _run(store, tid, record, harvest_done=harvested, job=job)
         finally:
             harvested.set(); done.set()
-    threading.Thread(target=run, name=f'writeup-{tid}', daemon=True).start()
+    record = None
+    try:
+        record = _save(store, tid, {'close': bool(close), 'actor': actor, 'no_reply': bool(no_reply), 'sid': sid})
+        threading.Thread(target=run, name=f'writeup-{tid}', daemon=True).start()
+    except Exception as exc:
+        # No worker owns this job. Clear its restart record before allowing a retry.
+        if record is not None:
+            with contextlib.suppress(Exception): store.set_setting(PREFIX + str(tid), '', actor)
+        _failed_start(tid, job, done, exc)
+        raise
     harvested.wait(30)                  # the press returns once the session is harvested and saved - seconds before any AI answers
     return {'wrap': 'started', 'taskId': tid, 'job': job}
 
@@ -181,7 +194,14 @@ def resume(store) -> int:
                     store.set_setting(PREFIX + str(tid), '', actor)
                     _set(tid, job, running=False, stage='failed', error=why)
             finally: done.set()
-        threading.Thread(target=run, name=f'writeup-resume-{tid}', daemon=True).start(); n += 1
+        try:
+            threading.Thread(target=run, name=f'writeup-resume-{tid}', daemon=True).start()
+        except Exception as exc:
+            # Keep the interrupted job's record for the next restart.
+            _failed_start(tid, job, done, exc)
+            logger.warning(f'write-up of task {tid} could not resume: {exc}')
+            continue
+        n += 1
     return n
 
 

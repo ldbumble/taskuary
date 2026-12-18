@@ -186,6 +186,25 @@ def test_a_stop_that_waited_on_a_write_up_never_ends_the_agent_of_a_task_opened_
     assert concierge.close_task(s, tid, 'owner') and _settled(15) and closed == ['his-new-turn']
 
 
+def test_done_retains_the_stop_when_writeup_times_out(monkeypatch):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    stopped = []
+    agent = SimpleNamespace(sid='still-writing', task_id=tid, alive=True, store=s, started=time.time(),
+                            on_purpose=False, close=lambda: stopped.append(tid))
+    monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent)
+    monkeypatch.setattr(writeup, 'running', lambda t: int(t) == tid)
+    monkeypatch.setattr(writeup, 'wait_for', lambda t: False)
+    assert concierge.close_task(s, tid)
+    assert _settled(15) and s.get_task(tid)['Status'] == 'done' and not stopped
+    assert not concierge.close_task(s, tid)
+    assert concierge.stops_owed(s) == 0 and agent.sid in terminal.SESSIONS
+    monkeypatch.setattr(writeup, 'running', lambda t: False)
+    assert concierge.stops_owed(s) == 1 and concierge.stops_owed(s) == 0
+    assert stopped == [tid] and agent.sid not in terminal.SESSIONS
+
+
 def test_done_keeps_a_failed_stop_worker_retryable(desk, monkeypatch):
     s, *_ = desk
     key, tid = _open_keys(s, 4)[1]

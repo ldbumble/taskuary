@@ -796,7 +796,11 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   // ...HIS WORDS AND PICKS ARE KEPT BY THE CARD'S REVIEW (heldEdits.js): drawn again elsewhere in the chat - set down under a later turn, a
   // tab come back to - the card reads them back, never the proposal's again; one moved past too (heldEdits.cardEdit)
   const kept = cardEdit(row);
-  const [text, setTextNow] = useState(kept?.text ?? String(p[tk] || "")), [vals, setValsNow] = useState(() => ({ ...valuesOf(act, p), ...kept?.vals })), [copied, setCopied] = useState(false);
+  // Only edits belong in local state. A replacement under the same review ID
+  // must refresh the untouched copy and fields along with its attachment.
+  const [editedText, setTextNow] = useState(null), [editedVals, setValsNow] = useState(null), [copied, setCopied] = useState(false);
+  const text = editedText ?? kept?.text ?? String(p[tk] || "");
+  const vals = { ...valuesOf(act, p), ...(editedVals ?? kept?.vals) };
   const setText = (v) => { if (!past) holdEdit(row.ReviewId, { text: v }); setTextNow(v); };
   // ...his picks and lines are kept as the press sends them too (`fields`: only what he moved), so a press from another screen sends them
   const setVals = (f) => { const n = f(vals), m = changed(act, p, n); if (!past) holdEdit(row.ReviewId, { vals: n, fields: Object.keys(m).length ? m : null }); setValsNow(n); };

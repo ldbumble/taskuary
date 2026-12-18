@@ -100,8 +100,8 @@ test("a press on a post card's picture opens it in the card's viewer", async () 
   // one shape from its first frame - the card does not grow as it loads - and a cap on its height, the picture whole inside it
   const { sx } = img.props;
   assert.equal(sx.width, "100%", "the card's whole content width");
-  assert.equal(sx.aspectRatio, "1.91 / 1", "one shape from its first frame: the card does not grow as it loads");
-  assert.ok(sx.maxHeight > 0 && sx.maxHeight <= 480, "never taller than a screen's share");
+  assert.equal(sx.aspectRatio, "4 / 5", "one shape from its first frame: the card does not grow as it loads");
+  assert.equal(sx.maxHeight, "var(--tq-post-height, 75dvh)", "fit the chat viewport");
   assert.equal(sx.objectFit, "contain", "never cropped or stretched");
 });
 

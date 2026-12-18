@@ -129,6 +129,22 @@ def test_a_write_up_that_fails_keeps_the_task_open_and_says_why_on_it(world):
     wrapup.forget(tid)
 
 
+def test_failed_resume_does_not_hide_an_open_task_or_lose_its_record(world):
+    make, _ = world
+    s, tid = make()
+    writeup._save(s, tid, {'close': True, 'actor': 'owner'})
+    key = writeup.PREFIX + str(tid)
+    saved = s.get_setting(key)
+    with mock.patch.object(threading.Thread, 'start', side_effect=RuntimeError('unavailable')):
+        assert writeup.resume(s) == 0
+    assert not writeup.closing(tid) and writeup.wait_for(tid, 0)
+    assert writeup.state(tid)['stage'] == 'failed'
+    assert s.get_task(tid)['Status'] == 'in_progress' and s.get_setting(key) == saved
+    assert writeup.resume(s) == 1 and writeup.wait_for(tid, 10)
+    assert not s.get_setting(key) and s.get_task(tid)['Status'] == 'in_progress'
+    assert any(writeup.KEPT in c['Body'] for c in s.list_comments(tid))
+
+
 def test_a_restart_mid_job_finishes_from_the_saved_harvest(world):
     make, order = world
     s, tid = make(); c = TestClient(server.app)
@@ -342,6 +358,23 @@ def test_mark_done_on_a_session_with_nothing_to_wrap_up_closes_it(world):
 # THE WALK GOES ON PAST A CLOSE ON ITS WAY (the owner, 2026-11-08: "tasks are still coming back after mark done ... the walk does not work"):
 # Mark done on a live agent writes it up first and closes after; the walk's 'left', read meanwhile, found the task still on the line and
 # re-presented it - the page went back to the task just closed
+@pytest.mark.parametrize('failure', ['save', 'launch'])
+def test_failed_writeup_start_leaves_mark_done_retryable(world, failure):
+    make, order = world
+    s, tid = make()
+    target = writeup if failure == 'save' else threading.Thread
+    with mock.patch.object(target, '_save' if failure == 'save' else 'start', side_effect=RuntimeError('unavailable')):
+        with pytest.raises(RuntimeError, match='unavailable'):
+            writeup.start(s, tid, close=True, no_reply=True)
+    assert not writeup.closing(tid) and writeup.wait_for(tid, 0)
+    assert writeup.state(tid)['stage'] == 'failed'
+    assert not s.get_setting(writeup.PREFIX + str(tid))
+    assert s.get_task(tid)['Status'] == 'in_progress' and not order
+    retry = writeup.start(s, tid, close=True, no_reply=True)
+    assert not retry.get('already') and writeup.wait_for(tid, 10)
+    assert order.count('harvest') == 1 and s.get_task(tid)['Status'] == 'done'
+
+
 def test_a_close_on_its_way_counts_as_closed_for_the_walk(world):
     make, _ = world
     s, tid = make()

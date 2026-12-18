@@ -233,8 +233,24 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 
 /* A SET RAISED IN ONE CALL (Artifact CardLine): its tab row over the tickets, each tab's body a ticket edge to edge */
 .tq-turn-frame.tq-tk-set { padding: 0; width: var(--tq-turn-item); border-color: var(--tk-line); box-shadow: none; color: var(--tk-ink); }
-.tq-tk-set [data-tq-line-tab] { font-size: 13px !important; }
-.tq-tk-set [data-tq-line-tab][aria-selected="true"] { border-color: var(--tk-press) !important; }
+.tq-tk-set > [data-tq-line-head] {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(84px, 1fr);
+  width: 100%; box-sizing: border-box; margin: 0; padding: 0; overflow-x: auto;
+}
+.tq-tk-set [data-tq-line-tab] {
+  box-sizing: border-box; min-width: 0; min-height: 44px; margin: 0; padding: 8px 6px;
+  border: 0; border-radius: 0; border-bottom: 1px solid var(--tk-line);
+  background: var(--tk-mail); color: var(--tk-kind); cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tq-tk-set [data-tq-line-tab] + [data-tq-line-tab] { border-left: 1px solid var(--tk-line); }
+.tq-tk-set [data-tq-line-tab]:hover { background: var(--tk-ok-bg); }
+.tq-tk-set [data-tq-line-tab][aria-selected="true"] {
+  background: var(--tq-frame-bg); color: var(--tk-ink); border-bottom-color: transparent;
+  box-shadow: inset 0 3px var(--tk-press);
+}
+.tq-tk-set [data-tq-line-tab]:focus-visible { outline-offset: -4px; }
 
 /* A VIEW AND A FILE ARE TICKETS IN THEIR BAND FORM (docs/card-design-d: the stub stacked over the content): their kind in small caps and their
    name in the display face on the tinted band, a dashed edge under it - the view's blocks and the file's preview the card's whole width */

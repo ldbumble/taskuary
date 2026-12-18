@@ -122,7 +122,12 @@ def start(store, rid: int) -> bool:
     r = store.get_review(int(rid)) or {}
     if not ((page := compose(p := cq._pressed(r))) and can()): return False
     _note(store, rid, cq.POSTING, sid=session(r['TaskId']))
-    threading.Thread(target=run, args=(store, int(rid)), daemon=True, name=f'sitepost-{rid}').start()
+    return _launch(store, int(rid))
+
+
+def _launch(store, rid: int) -> bool:
+    try: threading.Thread(target=run, args=(store, int(rid)), daemon=True, name=f'sitepost-{rid}').start()
+    except RuntimeError: return False
     return True
 
 
@@ -137,7 +142,8 @@ def resume(store, tid: int, rid: str) -> bool:
     p = _note(store, r['ReviewId'], signin=None)
     ws.record(store, int(tid), p['result'].get('sid') or session(tid), 'answered', request_id=rid, text=signin.DONE, source='api')
     pagestep.sync(store, int(tid))
-    threading.Thread(target=run, args=(store, int(r['ReviewId'])), daemon=True, name=f'sitepost-{r["ReviewId"]}').start()
+    if not _launch(store, int(r['ReviewId'])):
+        _left(store, r['ReviewId'], 'the browser worker could not start after sign-in, so nothing was pressed')
     return True
 
 

@@ -305,6 +305,27 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertFalse([b for b in marks if b.get('debatePaused')])
 
 
+    def test_his_follow_up_wakes_both_agents_until_one_records_it_has_nothing_more(self):
+        """Every to-do ticked, then his follow-up: the two answer each other again, and what ends it is the fact one of them records with its
+        `nothing_more` tool - the other is not woken by that turn's answer, and is told of it at its next turn."""
+        from taskuary import guard, server, terminal as term
+        out = {}
+        def rests(w):
+            if len(w.calls) not in (5, 7): return
+            cfg = server.cfg['server']
+            r = self.c.post(f'/api/mcp?task={w.tid}', headers={'X-Taskuary-Token': cfg['agent_token'], guard.TASK_HDR: guard.task_proof(cfg, w.tid)},
+                            json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'nothing_more', 'arguments': {}}})
+            out['said'] = r.json()['result']['content'][0]['text']
+        with self.shared(ticks=2, hook=rests) as w, mock.patch.dict(term.SESSIONS, {w.session.sid: w.session}):
+            self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
+            w.session.send_prompt('Now make it count down')
+            self.assertEqual([m for m, _ in w.calls[2:]], ['right', 'left', 'right'])
+            self.assertIn('Recorded', out['said'])
+            w.session.send_prompt('Thanks')
+            self.assertEqual([m for m, _ in w.calls[5:]], ['right', 'left'])
+            self.assertIn('Codex / right recorded that it has nothing more for now.', w.calls[6][1])
+
+
     def test_a_weekly_summary_with_a_csv_is_a_task_with_his_words_and_his_file_its_agent_at_work(self):
         ask = 'Send me the vendor spend summary from this every Monday morning'
         r = self.start(ask, images=[str(self.up)])

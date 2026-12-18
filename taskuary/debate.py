@@ -70,11 +70,14 @@ def stamp(session, turn):
 
 
 def exchange(session, turn, text, *args, **kw):
-    """An agent's answer is an event of the task (events.answered), and while a to-do of it is open the other agent's turn hears it, as a
-    turn hears mail. Owner input already waiting takes precedence."""
+    """An agent's answer is an event of the task (events.answered), and the other agent's turn hears it, as a turn hears mail - until the job
+    is done, by a fact an agent recorded: the turn ticked the last open to-do, or said it has nothing more (its nothing_more tool).
+    Owner input already waiting takes precedence."""
     from .general import waiting_lines
     from . import browserview
     store, tid = session.store, session.task_id
+    owed = lambda: any(not i.get('done') for i in store.task_checklist(tid))
+    was = owed()
     answer = session._send_prompt(text, *args, exchange=turn, **kw)
     while turn.get('reply') and turn.get('key'):
         if (turn['cancel'].is_set() or not session.alive or getattr(session, 'ending', False) or session.busy
@@ -82,13 +85,15 @@ def exchange(session, turn, text, *args, **kw):
                 or terminal.CLOSING.is_set() or card.front(store, tid) or browserview.handing(store, tid)
                 or brainroute.off(store, turn['next'][0])       # ...its failure said why once: no turn is started only to fail again
                 or (store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress')
-                or all(i.get('done') for i in store.task_checklist(tid))):       # ...the job is done: every to-do ticked, by the agents' own ticks
+                or was and not owed()                              # ...the job is done: this turn ticked its last open to-do
+                or events.resting(store, tid, session.upto)):     # ...or its agent recorded it has nothing more
             break
         since, cancel = turn['at'], turn['cancel']
         if cancel.is_set(): break
         turn = {'next': turn['next']}
         token = origin.OWNER_SPEAKS.set(False)
         try:
+            was = owed()
             with origin.one_reading(anew=True):      # ...each turn reads whose task it is afresh, as every turn does
                 answer = session._send_prompt('', as_owner=False, echo=False, since=since,
                                               cancel=cancel, exchange=turn) or answer

@@ -1761,7 +1761,7 @@ def _acp_spare(cmd, env: dict, timeout):
     if sandbox.on():
         try: sandbox.stands()
         except BaseException: clipool._keep(key, c); raise
-    if timeout: c.timeout = timeout
+    c.timeout = timeout           # ...its start's own, as on a connector that start makes itself: none for an agent's turn, whatever the warm-up waited
     return c
 
 

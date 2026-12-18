@@ -4591,14 +4591,66 @@ def _readable(m: dict, verdict=False) -> dict:
 
 
 @app.get('/api/messages/{mid}')
-def get_message(mid: int):
+def get_message(mid: int, fyi: bool = False):
     """One message, whole body - the timeline row only carries a 4000-char preview."""
     m = store.get_message(mid)
     if not m: raise HTTPException(404, 'message not found')
     # ...and triage's reading of it, for an item no task holds - an FYI, a report: "What this says", "What matters to you" (ItemSections)
     # ...and the earlier mails quoted under it, each its own (triage.chain): a forward carries the only copy of what it forwards
+    doc = _mail_document(m)
+    if fyi and m.get('Channel') == 'email':
+        doc['Thread'] = _mail_thread_headers(m)
+    return doc
+
+
+def _mail_document(m):
     from .triage import chain
-    return (_readable(m) or {}) | {'reading': store.message_thread(mid), 'Chain': chain(m.get('BodyText') or '', m.get('OwnText'))}
+    doc = (_readable(m) or {}) | {'reading': store.message_thread(m['MessageId']),
+                                 'Chain': chain(m.get('BodyText') or '', m.get('OwnText'))}
+    if str(m.get('ExternalId') or '').startswith('graph:'):
+        try: meta = json.loads(m.get('MailMetaJson') or '{}')
+        except (ValueError, TypeError): meta = {}
+        # Legacy rows predate the preview flag. Graph caps previews at 255 and our sync at 20k.
+        n = len(m.get('BodyText') or '')
+        doc['MayHaveMore'] = n == 20000 or (isinstance(meta, dict) and meta.get('preview_only', n == 255))
+    return doc
+
+
+def _mail_thread_headers(m):
+    # Never join unrelated notices by subject. Keep bodies lazy and scope to the original mailbox.
+    if not m.get('ConversationId') or not m.get('SourceName'): return []
+    return store._rows("""SELECT MessageId, FromName, FromEmail, Direction, Subject, SentAt FROM message
+                          WHERE Channel='email' AND SourceName=? AND ConversationId=? AND MessageId<>?
+                          ORDER BY SentAt DESC, MessageId DESC""",
+                       (m['SourceName'], m['ConversationId'], m['MessageId']))
+
+
+@app.get('/api/messages/{mid}/full-email')
+def full_email(mid: int, request: Request):
+    """One explicit owner read. Never overwrite the triaged copy or route it again."""
+    _owner_only(request, 'Only the owner can retrieve the original email.')
+    from urllib.parse import quote
+    from . import chains, channels, outbound
+    m = store.get_message(mid)
+    if not m: raise HTTPException(404, 'Message not found.')
+    mailbox = m.get('SourceName')
+    ext = str(m.get('ExternalId') or '')
+    if m.get('Channel') != 'email' or not mailbox or not ext.startswith('graph:') or ext[6:] in ('', '.', '..'):
+        raise HTTPException(422, 'This message has no Outlook original.')
+    cid = outbound._source_connector_id(store, 'email', mailbox)
+    if not cid: raise HTTPException(422, 'Reconnect the original mailbox to read this email.')
+    try:
+        token = outbound._graph_token(store, connector_id=cid)
+        [msg] = chains.fetch_graph(token, quote(mailbox, safe='@'), [quote(ext[6:], safe='')])
+        if msg.get('id') != ext[6:] or (m.get('ConversationId') and msg.get('conversationId') != m['ConversationId']):
+            raise ValueError('Different message')
+        body = msg.get('body') or {}
+        text = body.get('content') if body.get('contentType') == 'text' else channels._clean(body.get('content'))
+        if not text: raise ValueError('No body')
+    except Exception:
+        raise HTTPException(502, 'Could not retrieve the full email from Outlook.') from None
+    doc = _mail_document({**m, 'BodyText': text, 'OwnText': channels._own(msg) or None})
+    return {**doc, 'MayHaveMore': False, 'Links': channels.mail_links(body.get('content'))}
 
 # SVG/HTML as a navigable document on this origin runs script as Taskuary. PNG/JPEG
 # stay `inline` so the panel <img> can draw them; SVG still displays in <img> with

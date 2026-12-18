@@ -158,6 +158,43 @@ const beside = async () => {
     const [f, m] = await page.evaluate(() => [(window.__tqFrames || []).splice(0), (window.__tqMarks || []).splice(0)]).catch(() => [[], []]);
     run.frames.push(...f); run.marks.push(...m); runs.push(run);
   }
+  await moves(api);
+};
+
+// NEXT AND BACK ON A LONG TASK (his live app, 2026-12-15: Next onto a long chat held the page for seconds - the whole chat sized and measured in
+// one go; after the fix, 2026-12-18, the longest the page stood still was a tenth of a second on a task of 210 messages). In the fixture's
+// world too: a task of LONG rows (/api/fixture/long-chat - his lines, three people's mail, the agent's words and commands, tables and cards)
+// beside two short ones, opened from its rail row, then Next and Back pressed as his mouse presses them, ROUNDS times: each press's longest
+// stretch the page could not answer (the browser's own long tasks, from the press until the page stands quiet). One run, judged by the same
+// table - the runner's own frames are not his screen's, and none are kept.
+const LONG = 220, ROUNDS = 5;
+const moves = async (api) => {
+  const run = { width: WIDTHS[0][0], scene: "moves", frames: [], marks: [], opens: [], shots: [], played: {}, errors: {} };
+  const AT = () => (document.querySelector("[data-tq-task-page]")?.getAttribute("data-tq-task-page") || document.querySelector("[data-tq-canvas-item]")?.getAttribute("data-tq-canvas-item") || "");
+  try {
+    const mk = (start, line) => api("/api/fixture/chat-step", { start, line });
+    await mk("Book the offsite bus", "Book the bus for the March offsite.");
+    const long = (await api("/api/fixture/long-chat", { rows: LONG, title: "Posts for the quarter" })).taskId;
+    await mk("Order the name badges", "Order forty name badges for the offsite.");
+    await cam(1).catch(() => {}); await page.setViewport({ width: WIDTHS[0][0], height: WIDTHS[0][1], deviceScaleFactor: 1 });
+    await home(); await cam(1);
+    await page.click(`[data-tq-tid="${long}"]`); await page.waitForSelector(CHAT(long), { timeout: 30000 }); await quiet(1500);
+    await page.evaluate(() => { window.__tqLong = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__tqLong.push([e.startTime, e.duration]))).observe({ type: "longtask" }); });
+    const presses = [];
+    const press = async (name, sel) => {
+      await page.waitForSelector(sel, { visible: true, timeout: 8000 });
+      const from = await page.evaluate(AT), t0 = await page.evaluate(() => performance.now());
+      await page.click(sel);
+      await page.waitForFunction(`(${AT})() !== ${JSON.stringify(from)}`, { timeout: 15000 }); await quiet(800);
+      presses.push({ press: name, from, to: await page.evaluate(AT), blocked: await page.evaluate((t0) => Math.round(Math.max(0, ...window.__tqLong.filter(([s]) => s >= t0).map(([, d]) => d))), t0) });
+    };
+    for (let i = 0; i < ROUNDS; i++) { await press("next", ".tq-rail-walk [data-tq-next]"); await press("back", ".tq-rail-walk [data-tq-walk-back]"); }
+    // ...`rows`: what the task holds, as it was made; `drawn`: the rows on the page at the end (the steps of one turn are one row, and a long
+    // chat draws its newest stretch)
+    run.moves = { task: String(long), presses, rows: LONG, drawn: await page.evaluate((t) => document.querySelectorAll(`[data-tq-task-page="${t}"] .tq-aui-viewport [data-tq-item]`).length, long) };
+  } catch (e) { run.errors.moves = String(e.message || e).split("\n")[0]; }
+  await page.evaluate(() => { (window.__tqFrames || []).splice(0); (window.__tqMarks || []).splice(0); }).catch(() => {});
+  runs.push(run);
 };
 
 let code = 1;

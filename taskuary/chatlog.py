@@ -700,6 +700,9 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         elif k == 'press' and (m := presses.get(r)):
             put(store, tid, 'press' if m.get('press') else 'note', f'p:{r}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
                 **({'perm': m['perm']} if m.get('perm') else {})}, src=f'audit:{r}', at=at)
+        # ...A ROW PUT UP FOR THE TURN BEFORE ITS AGENT WAS THERE (ahead: a wake's start, his line's) NAMES ITS AGENT AS THE TURN TAKES IT OVER
+        # (turnend.who_), as a row begun here does: a fresh session woken by a check-back answered under a head that named nobody
+        elif k == 'turn' and ahead and o and (who := turnend.who_(store, tid)): update(store, tid, o['Key'], **who)
         # ...a turn heard once more (a press and his line taken in the same beat - CI, 2026-11-22) is the turn already in the log: it began when
         # it was first heard, and that stays its start
         elif k == 'turn' and not ahead and not _row(store, tid, f't:{r}'):
@@ -739,6 +742,21 @@ def _live(store, tid: int):
         r = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND " + turnend.LIVE_SQL + " "
                              "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     return dict(r) if r else None
+
+
+@_safe
+def woke(store, tid: int, said: str) -> None:
+    """TASKUARY'S OWN WORDS THAT WAKE THE AGENT ARE AN INPUT OF THE TURN THEY BEGIN (the owner, 2026-12-18: "anything that triggers agent should
+    show on canvas as a rule"): appended where they are handed over, before that turn's row, as a message that came in is - the words the turn
+    is told (general.woke_rows), drawn by the row every arrival is. Nothing for a wake with no words of its own: his press and a mail stand
+    in the chat already."""
+    from . import general
+    from .conversation import stamp
+    from .events import _ns
+    for b in general.woke_rows(said):
+        now = time.time()
+        put(store, tid, 'arrival', f'w:{_ns()}', {'who': b['head'], 'head': b['head'], 'channel': '', 'own': False, 'at': stamp(now), 'files': 0,
+                                                 'words': b['words'][:3000]}, src='wake', at=now)
 
 
 @_safe

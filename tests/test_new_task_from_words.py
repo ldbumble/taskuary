@@ -214,6 +214,27 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
         rows = [(r['State'], json.loads(r['Body'])) for r in self.s._rows("SELECT State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))]
         return [b for st, b in rows if st in ('starting', 'working') or b.get('sid') or b.get('text') or b.get('answer')]
 
+    def test_a_check_back_that_wakes_the_agent_is_an_input_in_the_chat_before_the_turn_it_began(self):
+        """The owner, 2026-12-18 ("anything that triggers agent should show on canvas as a rule"; his live task: its agent came back for the
+        check-back it had set, and the chat showed "Started a fresh session" and then its answer under "Agent" - nothing said why it woke).
+        The live shape: the session that set it is gone, the check comes due, a fresh one is started on it. What it is handed is an input row
+        of the chat, before the turn it begins, and that turn's row names the agent that ran it."""
+        from taskuary import chatlog, checkback, terminal
+        with self.shared(solo=True) as w:
+            terminal.SESSIONS.pop(w.session.sid, None)            # ...the session that set it is gone by the time it is due
+            self.assertEqual(checkback.fire(self.s, w.tid, "whether Erin's export landed"), 'woke')
+            self.assertEqual(len(w.calls), 2); self.assertIn("the check-back you set on this task is due - whether Erin's export landed", w.calls[1][1])
+            items = chatlog.read(self.s, w.tid)['items']
+            at = next((i for i, x in enumerate(items) if str(x['id']).startswith('w:')), None)
+            self.assertIsNotNone(at, [(x['kind'], x['id']) for x in items])
+            woke = items[at]
+            self.assertEqual((woke['kind'], woke['head'], woke['words'], woke['own']), ('arrival', 'Check-back', "whether Erin's export landed.", False))
+            said = lambda x: x['kind'] == 'turn' and 'reply 2' in json.dumps(x)
+            self.assertFalse([x['id'] for x in items[:at] if said(x)], 'the turn it began is under it')
+            after = [x for x in items[at + 1:] if said(x)]
+            self.assertEqual([x.get('speaker') for x in after], ['Claude Code / left'], "and its head names the agent that ran it")
+            self.assertFalse([x['id'] for x in items[at + 1:] if x['kind'] in ('line', 'arrival', 'press')], 'nothing else stands between them')
+
     def test_one_agents_agree_ends_the_exchange_and_the_chat_says_who_agreed(self):
         """Design invariant 2 (the owner, 2026-12-18: "they stop when the agent says i agree"): the agent that calls `agree` in its turn wakes
         nobody with that turn's answer, and the chat says who agreed - by the tool's own record, no reading of anyone's words."""

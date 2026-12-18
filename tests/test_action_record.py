@@ -460,12 +460,17 @@ class AFileOnACardIsAPress(Acts):
 
 
 def test_try_again_is_a_press_its_agent_hears_never_his_own_line():
-    "The owner, 2026-11-22 (\"yes fix\"): Try again sent \"Try again.\" as his own typed line. It is a press: Taskuary's words, said so."
+    """The owner, 2026-11-22 ("yes fix"): Try again sent "Try again." as his own typed line. It is a press - and, as every press of his is,
+    a line of the chat where he made it (the owner, 2026-12-18: "anything that triggers agent should show on canvas"): told to its agent in
+    words of Taskuary's alone, the turn began again with nothing on his screen to say why."""
     from taskuary import server
     s = MemoryStore(); tid = s.create_task({'Title': 'Look up the copper price', 'Kind': 'general', 'Status': 'open'}, 'owner')
     with mock.patch.object(server, 'store', s), mock.patch.object(general, 'to_agent', return_value='woke') as to:
         assert server.try_again(tid) == {'ok': True, 'how': 'woke'}
     said, kw = to.call_args.args[2], to.call_args.kwargs
-    assert said.startswith(general.AGAIN_PRESS) and kw.get('frm', 'taskuary') == 'taskuary'
+    assert said == '' and kw.get('pressed') and kw.get('frm', 'taskuary') == 'taskuary', 'his press, heard as its event - no line of his'
+    assert [m['content'][0]['text'] for m in general.press_lines(s, tid)] == ['You pressed Try again on the turn that stopped part-way.']
+    assert [r['Kind'] for r in s._rows("SELECT Kind FROM chatlog WHERE TaskId=? AND Key LIKE 'p:%'", (tid,))] == ['press'], 'drawn where he pressed it'
+    assert 'The owner pressed Try again on the turn that stopped part-way.' in next_turn(s, tid)
     with mock.patch.object(server, 'store', s), mock.patch.object(general, 'to_agent', return_value=''):
         assert server.try_again(tid)['ok'] is False

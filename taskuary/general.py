@@ -27,6 +27,17 @@ ASSISTANT_TYPE = 'assistant_agent'
 RUN_TYPE = 'assistant_run'
 # A FOLD'S TURN opens with this, then "TQ-12: <title>" (ingest.fold_turn) - shown_history draws it as the input it is
 FOLD_HEAD = 'FOLDED IN '
+# WHAT WOKE THE AGENT IS AN INPUT ON HIS SCREEN (the owner, 2026-12-18: "anything that triggers agent should show on canvas as a rule" - a
+# check-back came due, and the chat showed the answer with nothing to say why it came): Taskuary's own words that begin a turn - a check-back
+# the agent set itself, a fold - are drawn before that turn on the side every input stands on (chatlog.woke), THE WORDS ITS TURN IS HANDED,
+# under the name their own opening gives them (a marker Taskuary wrote). `AND_THEN`: between the events one owed turn carries (_owe)
+AND_THEN = '\n\n---\n\n'
+def woke_rows(said: str) -> list:
+    "[{head, words}] for the words `said` an event hands its agent's turn, one for each event in them."
+    from .checkback import TURN
+    names = ((TURN.partition('{what}')[0], 'Check-back'), (FOLD_HEAD, 'Folded in'))
+    one = lambda x: next(({'head': h, 'words': x[len(m):].strip()} for m, h in names if x.startswith(m)), {'head': 'Taskuary', 'words': x})
+    return [one(x) for x in (p.strip() for p in str(said or '').split(AND_THEN)) if x]
 # TASKUARY'S INSTRUCTIONS ARE NOT THE OWNER'S WORDS (the owner, 2026-10-30): an agent that starts by itself is handed its brief - "THIS
 # TASK IS A REPLY OWED...", "A QUICK LOOK CAME FIRST..." - as the conversation's first user turn, and the pane drew it under YOU as though
 # the owner had typed it. It is still that turn (the next turn continues the conversation it opened), but filed by Taskuary, and the
@@ -194,7 +205,6 @@ def failed_line(body: str) -> tuple:
 # (queue_retry), tried again once what it waits on is there (setup_ready; blackboard.drain -> retry_turn) - never dropped, never told as a press.
 SETUP_TURN, WALL = 'setup', 'wall'
 SETUP_FACT = 'What this start waited on is set up now. This is the start the owner asked for.'
-AGAIN_PRESS = 'The owner pressed Try again under your last turn, which stopped part-way.'
 RETRY_WAITS, NO_CLOCK = (60, 120, 300, 600, 600, 600), '9999-12-31 23:59:59'      # ...NO_CLOCK: its waits are over, only setup_ready makes it due
 DOWN = ('The AI is over its limit', 'The AI stopped before it answered', "The AI didn't answer", "The AI couldn't be reached")
 def provider_down(e) -> str:
@@ -224,8 +234,10 @@ def waits_for_setup(e) -> str:
     from . import harness, sandboxsetup
     return sandboxsetup.held(e) or next((str(x) for x in _chain(e) if isinstance(x, harness.NotReady)), '')
 def again(store, tid: int, actor: str = 'owner') -> str:
-    "HIS PRESS THAT TRIES A STOPPED TURN AGAIN (Try again under it): told to its agent on the one road a press takes (to_agent). -> how it went, '' where nothing started."
-    return to_agent(store, tid, AGAIN_PRESS, actor, start=True)
+    """HIS PRESS THAT TRIES A STOPPED TURN AGAIN (Try again under it), written down as every press of his is (PRESSES `try_again`): a line of the
+    chat where he made it, and what its agent hears as its event - on the one road a press takes (to_agent). -> how it went, '' where nothing started."""
+    store.audit('task', int(tid), 'try_again', actor)
+    return to_agent(store, tid, '', actor, start=True, pressed=True)
 def queue_retry(store, tid: int, e, why: str, agent: str = 'assistant', turn: str = None) -> str:
     """A START HE ASKED FOR THAT WAITS ON HIS SETUP (waits_for_setup) - a coding session's, or a chat's `turn` (SETUP_TURN) - kept in the start
     queue with what it waits on (WaitsOn: an AI card's id, a CLI of his by name, WALL): tried again on the clock and at once when that is
@@ -959,6 +971,8 @@ PRESSES = {'remind': lambda d: f"set a reminder for {clock_of(d.get('to'))} - pu
            'check_back_cancelled': lambda d: f"took off the check-back{' - ' + _cut(' '.join(str(d['what']).split()), 160) if d.get('what') else ''}",
            'merged_from_task': lambda d: f"merged {_ref(d.get('from_task'))} into this task", 'merged_into_task': lambda d: f"merged this task into {_ref(d.get('into'))}",
            'split_from_task': lambda d: f"made this task from part of {_ref(d.get('from_task'))}",
+           # ...and Try again under a turn that stopped (again): his press, a line where he made it as every press is
+           'try_again': lambda d: 'pressed Try again on the turn that stopped part-way',
            'dispatch_retry': lambda d: 'pressed Retry on its start', 'dispatch_cancel': lambda d: 'cancelled its queued start',
            # ...a file he put on a reply card (verdicts._attach), by the name it has in the task's folder - where the agent's attach finds it
            'reply_file_attached': lambda d: f"attached {d.get('name') or 'a file'} to the reply",
@@ -1163,6 +1177,10 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     # itself there, by its card's event: `said` '' wakes the agent on what happened alone
     # ...its own words on an event to a chat (a check-back come due, a fold) are that turn's brief, drawn in the chat as the line it was handed
     brief = said if event and t and handles(t) else ''
+    # ...AND AN INPUT ON HIS SCREEN WHERE THEY ARE HANDED OVER, before the turn they begin (chatlog.woke) - a message's own arrival stands
+    # there already (`drawn`: ingest.thread_moved)
+    from . import chatlog
+    woke = said if event and not line.get('drawn') else ''
     if said and not brief: events.note(store, tid, said)
     # ...AND ON A CLOSED TASK THEY START NOTHING: only his own line opens it again (above), and its next turn hears them. A turn owed for a mail
     # that came in while the agent worked ran when Mark done cut that turn, and a new agent took a whole turn on the task just closed
@@ -1188,6 +1206,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
                 from . import blackboard
                 blackboard.freed(store, tid)
             return 'queued'
+        chatlog.woke(store, tid, woke)
         _next_turn(store, tid, sess, brief, line.get('wait'), pressed=pressed, **({'brief': True} if brief else {}))
         if heard: heard('told')
         return 'told'
@@ -1200,6 +1219,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         skip = ('said',) if (pressed or event) and not said else events.IN_BRIEF
         told, upto = events.take(store, tid, skip=skip)
         if not told: return ''
+        chatlog.woke(store, tid, woke)
         turnend.start(store, tid, handed=True)             # ...at work from the hand-over until the waiting room has it
         try: waitroom.add(store, tid, told, 'router'); events.commit(store, tid, upto)
         finally: turnend.unstart(store, tid, handed=True)
@@ -1211,6 +1231,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         from . import blackboard, ingest
         if not ingest.has_room(store): return _owe(store, tid, ingest.busy_words(store), brief)
         fail = lambda e: blackboard.record_failure(store, tid, e, 'assistant', label='The assistant')
+        chatlog.woke(store, tid, woke)
         if follow_up(store, tid, actor, brief, heard and (lambda: heard('woke')), cut=True, his=pressed, failed=fail, brief=bool(brief), wait=bool(line.get('wait'))): return 'woke'
     elif wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
@@ -1246,7 +1267,7 @@ def _owe(store, tid: int, why: str = '', brief: str = '') -> str:
     if q and not q.get('Turn'): return 'queued'          # ...a START still queued opens on the task with everything on it: its row stays a start
     if why and not q: store.add_comment(tid, 'router', 'agent', f'Waiting its turn: {why}, and it starts by itself when there is room.')
     was = (q.get('Brief') or '') if q.get('Turn') == TURN_OWED else ''
-    store.enqueue_dispatch(tid, None, '', why or None, brief='\n\n---\n\n'.join(x for x in (was, '' if brief in was else brief) if x) or None, turn=TURN_OWED)
+    store.enqueue_dispatch(tid, None, '', why or None, brief=AND_THEN.join(x for x in (was, '' if brief in was else brief) if x) or None, turn=TURN_OWED)
     return 'queued'
 def waits_room(q) -> bool:
     "Is queue row `q` a start that waits for room, said on its task - not a turn owed behind its own agent's turn, which is no start at all?"

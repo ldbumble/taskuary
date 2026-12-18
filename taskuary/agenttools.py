@@ -2033,6 +2033,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(workflows.lookup(store, str(a.get('routine') or '')))
     if name == 'remember': return doors['remember'](tid, str(a.get('note') or ''), str(a.get('subject') or ''), str(a.get('about') or ''), bool(a.get('signature')))['says']
     if name == 'request_review':
+        # ...ON A TASK OF TWO AGENTS THE REVIEW IS THE OTHER AGENT'S (a real two-agent run, 2026-12-18: each asked four times for a third model's
+        # review of work the other was about to review): answered with that fact, by the task's own stored pair, and no model is called
+        if (store.get_task(int(tid)) or {}).get('AgentPair'):
+            return answer(not_done="This task's other agent reviews each of your answers; no third review is started.", next='go on')
         out = doors[name](tid, str(a.get('question') or ''), str(a.get('context') or ''), a.get('files') or [])
         if not out.get('ok'): raise ValueError(out['says'])
         return _j(out)

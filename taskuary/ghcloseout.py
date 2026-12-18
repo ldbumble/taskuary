@@ -52,24 +52,38 @@ def cfg(store, repo: str = None) -> dict:
     return out
 
 
+READS = (1.5, 3, 5)      # seconds between the reads of a pull request whose state GitHub is still working out (assess)
+
+
 class Refused(RuntimeError):
     """A close-out GitHub's state says cannot run now - with what the card may offer instead."""
     def __init__(self, reason: str, offers=()):
         super().__init__(reason); self.offers = list(offers)
 
 
-def assess(store, repo: str, number: int, pr: dict = None) -> dict:
+def assess(store, repo: str, number: int, pr: dict = None, reads: tuple = READS[:1]) -> dict:
     """ONE READING OF THE PULL REQUEST, for drawing the card and for guarding the merge alike (the owner, 2026-09-28: "the
     close out should use api to get the state of the pr and have the correct buttons"):
     {state, ok, reason, note, offers, method, pr} - `ok` is whether Close out may merge now; `offers` are the card's
-    other buttons (update, rerun, anyway); `note` rides with an allowed merge (red checks the repo does not require)."""
+    other buttons (update, rerun, anyway); `note` rides with an allowed merge (red checks the repo does not require). `reads`: the waits
+    before each read again of a state GitHub is still working out - one short one to draw a card, all of READS at the press that merges."""
     import time
     from . import github
     from .ci import _conn
     tok, c = _conn(store, repo)['Secret'], cfg(store, repo)
-    p = pr or github.pr(tok, repo, number)
-    if p.get('mergeable_state') == 'unknown' and not p.get('merged') and p.get('state') == 'open':
-        time.sleep(1.5); p = github.pr(tok, repo, number)          # GitHub computes it on the first read; ask once more
+    p, ran = pr or github.pr(tok, repo, number), None
+    # ...A STATE GITHUB IS STILL WORKING OUT IS READ AGAIN, NEVER TAKEN AS ITS VERDICT (the owner's report, 2026-12-18: a mergeable pull request
+    # with its checks passed was refused on a `blocked` read while GitHub had not yet caught up): `unknown` while it computes, `blocked` or
+    # `unstable` while a check still runs - read again, then it stands as GitHub last said it
+    for wait in (*reads, None):
+        st, ran = p.get('mergeable_state') or 'unknown', None
+        if p.get('merged') or p.get('state') != 'open' or st not in ('unknown', 'blocked', 'unstable'): break
+        if st != 'unknown':
+            try: ran = github.checks(tok, repo, p['sha'])
+            except Exception: break
+            if ran.get('failed') or not ran.get('pending'): break
+        if wait is None: break
+        time.sleep(wait); p = github.pr(tok, repo, number)
     info = github.repo_info(tok, repo)
     admin = bool(info['permissions'].get('admin'))
     method = c['method'] if c['method'] in info['methods'] else (info['methods'] or ['squash'])[0]
@@ -88,9 +102,9 @@ def assess(store, repo: str, number: int, pr: dict = None) -> dict:
     unsaid = (f"your reply cannot be posted as the comment - the token needs Issues: write for {repo}"
               if c['comment'] and g.get('issues') is False else '')
     out['note'] = unsaid
-    red = []
+    red, running = [], 0
     if st in ('unstable', 'blocked'):
-        try: red = [f['name'] or '?' for f in github.checks(tok, repo, p['sha'])['failed']]
+        try: ran = ran or github.checks(tok, repo, p['sha']); red, running = [f['name'] or '?' for f in ran['failed']], int(ran.get('pending') or 0)
         except Exception: red = []
     rerun = ['rerun'] if c['rerun'] and red and g.get('actions') is not False else []
     if st == 'dirty':
@@ -100,15 +114,18 @@ def assess(store, repo: str, number: int, pr: dict = None) -> dict:
         return {**out, 'reason': f"it is behind {base}, and this repository requires it to be up to date"
                 + ('' if can or not c['update'] else " - its author has not allowed maintainers to update it"),
                 'offers': ['update'] if c['update'] and can else []}
-    if st == 'blocked':
-        why = f"its required checks are failing ({', '.join(red)})" if red else "a rule of this repository blocks it (a required review or check)"
-        return {**out, 'reason': why, 'offers': rerun + (['anyway'] if c['anyway'] and admin else [])}
+    if st == 'blocked' and red:
+        return {**out, 'reason': f"its required checks are failing ({', '.join(red)})", 'offers': rerun + (['anyway'] if c['anyway'] and admin else [])}
+    if st == 'blocked' and running:
+        return {**out, 'reason': f"GitHub still reads it as blocked while {running} check{'s' if running > 1 else ''} run{'' if running > 1 else 's'} - "
+                                 "press again once they finish"}
     if st == 'unstable' and red:
         if c['red'] == 'ask':
             return {**out, 'reason': f"checks this repository does not require are failing ({', '.join(red)})", 'offers': rerun + ['anyway']}
         return {**out, 'ok': True, 'note': '; '.join(x for x in (f"checks this repository does not require are failing ({', '.join(red)})", unsaid) if x),
                 'offers': rerun}
-    # clean, has_hooks, draft (marked ready first), unknown: GitHub decides at the merge and its refusal is shown
+    # clean, has_hooks, draft (marked ready first), unknown, and blocked with no check failing or running - a required review, or a rule an
+    # admin passes: GitHub decides at the merge, and its own refusal is what the card says
     return {**out, 'ok': True}
 
 

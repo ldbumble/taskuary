@@ -1500,7 +1500,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         c = ci._conn(store, repo)
         # GITHUB'S STATE DECIDES, the same reading that drew the card (ghcloseout.assess): what this repo's rules say about
         # this pull request, never our guess at them. "Close out anyway" passes only what the card offered it for.
-        seen = ghcloseout.assess(store, repo, num)
+        seen = ghcloseout.assess(store, repo, num, reads=ghcloseout.READS)
         cur = seen['pr']
         if seen['state'] == 'merged': out = {'merged': f'{repo}#{num}', 'already': True}
         elif seen['state'] == 'closed': raise RuntimeError(f'#{num} was closed on GitHub without merging - nothing to merge')

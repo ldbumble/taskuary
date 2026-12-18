@@ -384,9 +384,9 @@ class OnePressTests(unittest.TestCase):
 class GithubStateTests(unittest.TestCase):
     """THE CARD'S BUTTONS COME FROM GITHUB'S READING of this pull request under this repository's rules (the owner,
     2026-09-28: "the close out should use api to get the state of the pr and have the correct buttons")."""
-    def _seen(self, s, **pr):
+    def _seen(self, s, checks=RED, **pr):
         from taskuary import ghcloseout
-        with mock.patch.object(github, 'pr', return_value={**OPEN, **pr}), mock.patch.object(github, 'checks', return_value=RED):
+        with mock.patch.object(github, 'pr', return_value={**OPEN, **pr}), mock.patch.object(github, 'checks', return_value=checks):
             return ghcloseout.assess(s, 'northwind/ledger', 7)
 
     def test_red_checks_the_repo_does_not_require_merge_with_a_note_by_default(self):
@@ -400,6 +400,37 @@ class GithubStateTests(unittest.TestCase):
         self.assertEqual(self._seen(s, mergeable_state='blocked')['offers'], ['rerun'])            # not an admin here
         with mock.patch.object(github, 'repo_info', return_value={**REPO, 'permissions': {'admin': True}}):
             self.assertEqual(self._seen(s, mergeable_state='blocked')['offers'], ['rerun', 'anyway'])
+
+    def test_a_state_github_is_still_working_out_is_read_again_before_the_merge_and_never_refused_on(self):
+        """The owner's report, 2026-12-18, as its shape: the agent's pull request was mergeable and its checks had passed, yet the press read
+        GitHub once while it was still catching up - `unknown`, then `blocked` with the last check still running - and refused the merge on
+        Taskuary's own reading. The press reads a pending state again and merges on what GitHub settles on."""
+        from taskuary import ghcloseout
+        s = armed(MemoryStore()); tid = with_pr(s); finish(s, tid)
+        running = {'state': 'pending', 'total': 2, 'pending': 1, 'failed': []}
+        reads = [{**OPEN, 'mergeable_state': 'unknown'}, {**OPEN, 'mergeable_state': 'blocked'}, {**OPEN, 'mergeable_state': 'clean'}]
+        with mock.patch.object(github, 'pr', side_effect=reads + [reads[-1]] * 5), mock.patch.object(github, 'checks', return_value=running), \
+             mock.patch('time.sleep') as slept, mock.patch.object(github, 'merge_pr', return_value='feed1234') as merge:
+            out = verdicts.decide(s, card.pending(s, tid, 'closeout'), 'approve')
+        merge.assert_called_once(); self.assertTrue(out['ok'], out)
+        self.assertEqual(slept.call_count, 2, 'read again while GitHub worked it out, then merged')
+        # ...and one still running after every read is said as that, never as a rule that blocks it
+        with mock.patch.object(github, 'pr', return_value={**OPEN, 'mergeable_state': 'blocked'}), mock.patch.object(github, 'checks', return_value=running), \
+             mock.patch('time.sleep'):
+            seen = ghcloseout.assess(s, 'northwind/ledger', 7, reads=ghcloseout.READS)
+        self.assertFalse(seen['ok']); self.assertIn('1 check runs', seen['reason']); self.assertNotIn('rule', seen['reason'])
+
+    def test_blocked_with_every_check_green_is_githubs_to_decide_and_its_refusal_is_what_the_card_says(self):
+        """Blocked with nothing failing and nothing running is a rule GitHub weighs at the merge - a required review, or one his admin
+        role passes. Taskuary's reading never refuses it in GitHub's place: the merge is asked, and GitHub's own no is the reason."""
+        s = armed(MemoryStore()); tid = with_pr(s); finish(s, tid)
+        self.assertTrue(self._seen(s, mergeable_state='blocked', checks=GREEN)['ok'])
+        no = github.Refused('GitHub refused to merge #7: At least 1 approving review is required by reviewers with write access.', 405)
+        with mock.patch.object(github, 'pr', return_value={**OPEN, 'mergeable_state': 'blocked'}), mock.patch.object(github, 'checks', return_value=GREEN), \
+             mock.patch.object(github, 'merge_pr', side_effect=no) as merge:
+            out = verdicts.decide(s, card.pending(s, tid, 'closeout'), 'approve')
+        merge.assert_called_once()
+        self.assertIn('approving review is required', json.dumps(out))
 
     def test_behind_offers_update_branch_only_when_the_author_allows_it(self):
         s = armed(MemoryStore())

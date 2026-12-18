@@ -2,6 +2,15 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.29 - 2026-12-18
+
+- A question holds its call like every card: nothing runs or is drawn under it until his answer
+- His typed answer to a held question is that call's answer, whole; a question is drawn and said as every card is
+- Two agents on a task answer each other until one records that it agrees; each hand-off asks for an adversarial review
+- Locked rule 4: a question holds its call like every card (the owner's written OK, 2026-12-18: "Question holds like a card"); the contract tests pin it again, and two agents stop when one records it agrees
+- The day screen has no Back before a walk starts, and no Idle - Phone controls chip (Resume on WhatsApp is the door; its controls are in Settings)
+- Debate says what it does now: an adversarial review until one agrees; tests read a question's raise as part of the turn's history
+
 ## 0.5.0.28 - 2026-12-18
 
 - Two agents on one task hear each other as events, and stop when the job is ticked

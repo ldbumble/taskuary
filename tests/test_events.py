@@ -61,6 +61,25 @@ class Events(unittest.TestCase):
         ses.send_prompt(line)
         return self.brain.turn
 
+    def test_failed_wake_read_leaves_the_approval_for_one_retry(self):
+        s = store(); tid = task(s)
+        rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Pilot plan'})
+        events.commit(s, tid, events.top(s, tid))
+        s.decide_review(rid, 'approved', 'Pilot plan', 'owner')
+        ses = general.start_session(s, tid)
+        self.addCleanup(general.drop_session, tid)
+        self.addCleanup(ses.close, learn=False, report=False)
+        with mock.patch.object(events, 'take', side_effect=RuntimeError('read failed')):
+            with self.assertRaisesRegex(RuntimeError, 'read failed'):
+                ses.send_prompt('', as_owner=False)
+        self.assertFalse(ses._lock.locked())
+        self.assertFalse(ses.busy)
+        self.assertFalse(self.brain.calls)
+        ses.send_prompt('', as_owner=False)
+        ses.send_prompt('', as_owner=False)
+        self.assertEqual(len(self.brain.calls), 1)
+        self.assertEqual(self.brain.turn.count(f'Card rv{rid}'), 1)
+
     def test_a_turn_after_a_press_gets_exactly_that_event_once(self):
         s = store(); tid = task(s)
         rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Hi Gail - the plan is attached.'})
@@ -333,6 +352,31 @@ def test_a_settled_failed_action_keeps_its_actor_in_the_turn_and_on_reread():
         for words in (turn, events.stands(s, [rid])):
             assert 'Site refused the post' in words
             assert ('by his press' in words) == (by == 'owner')
+
+
+def test_failed_post_preserves_the_pressed_edit_for_recovery():
+    s = store(); tid = task(s)
+    post = json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'Doors open at nine.'})
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': post})
+    edit = 'Doors open at ten.'
+    final = proposals.left(s.get_review(rid), edit, None)
+    s.review_act_failed(rid, 'Site refused the post', 'owner')
+    s.decide_review(rid, 'superseded', final, 'owner', proposals.FAILED_NOTE)
+    assert json.loads(s.get_review(rid)['FinalText'])['text'] == edit
+    turn, upto = events.take(s, tid)
+    events.commit(s, tid, upto)
+    for words in (turn, events.stands(s, [rid])):
+        assert words.count(edit) == 1 and 'What went' not in words
+    events.card(s, s.get_review(rid))
+    assert events.card_heard(s, tid, rid)
+    # Simulate an already-heard failure written before the edit was included.
+    old = s._one("SELECT Id, Body FROM event WHERE TaskId=? AND Kind='card' ORDER BY Id DESC LIMIT 1", (tid,))
+    body = json.loads(old['Body'])
+    assert body['state'] == 'failed' and body['final'] == edit
+    s._exec("UPDATE event SET Body=? WHERE Id=?", (json.dumps({**body, 'final': ''}), old['Id']))
+    events.card(s, s.get_review(rid))
+    assert events.card_heard(s, tid, rid)
+    assert edit in events.stands(s, [rid])
 
 
 def test_an_unchanged_card_read_again_writes_no_event_and_stays_heard():

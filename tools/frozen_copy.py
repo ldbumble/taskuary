@@ -19,10 +19,11 @@ def _big(d, names):
     return [n for n in names if n in ('.git', 'node_modules', '.venv') or os.path.isfile(p(n)) and (os.path.getsize(p(n)) > BIG or 'outputs' in d and not DRAWN.search(n))]                             # days: only the folders of tasks worked lately (the whole is gigabytes)
 
 
-def scrub(o):
+def scrub(o, sensitive=False):
     "A config with every value under a secret-looking key blanked, whatever its depth."
-    if isinstance(o, dict): return {k: ('' if SECRET.search(str(k)) and isinstance(v, (str, int, float)) else scrub(v)) for k, v in o.items()}
-    return [scrub(v) for v in o] if isinstance(o, list) else o
+    if isinstance(o, dict): return {k: scrub(v, sensitive or bool(SECRET.search(str(k)))) for k, v in o.items()}
+    if isinstance(o, list): return [scrub(v, sensitive) for v in o]
+    return '' if sensitive and o is not None else o
 
 
 def _json_cols(cx, table, key, col):

@@ -2838,33 +2838,38 @@ class GeneralSession(Session):
             if not self.alive: raise Ended(waiting)
             if mine: self.store.drop_comment(waiting)
             raise RuntimeError('the assistant was still answering the previous question when this one was cancelled - send it again.')
-        # ...it idled out while this waited for the lock (idle_out), or the turn ahead failed and its session is closing: the caller's road
-        # starts it again
-        if not self.alive or getattr(self, 'ending', False): self._lock.release(); raise Ended(waiting)
-        # ...AND NEWS A TURN HAS OVERTAKEN IS NOT A TURN OF ITS OWN (the browser audit, 2026-11-15): he typed a line while the saved sign-in was
-        # going in, his line's turn worked the signed-in page, and the "Signed in - continue" queued behind it made the agent answer twice
-        if since and not as_owner and not self.busy and (self.last or 0) > since: self._lock.release(); return ''
-        # ...and A WAKE WITH NO WORDS WHOSE EVENTS A TURN TOOK ALREADY has nothing to say: two presses, one turn
-        from . import events
-        if not text and not as_owner and not events.take(self.store, self.task_id)[0] and not waiting_lines(self.store, self.task_id): self._lock.release(); return ''
-        # ONE HAND-OVER TAKES EVERYTHING THAT WAITS (the owner, 2026-11-11: "if the agent hears 40 of them at what time, it shows up there"):
-        # whoever gets the turn - his line, a message passed in, Taskuary's own wake - takes every line kept for the agent with it, each with
-        # the files sent with it, filed as his at the time it was typed; the turn's start hears what came in and was pressed since (hear).
-        # So a flood costs a turn or two, never one per input: a turn that finds its own input already taken ends here, quietly - the turn
-        # that took it answers for it
-        from . import conversation
-        lines, waits = [text], bool(waiting_lines(self.store, self.task_id))
-        if (mine and not waits) or (not waits and mails and conversation.heard(self.store, self.task_id, 'mail', mails)): self._lock.release(); return ''
-        # ...ITS TRACE IS THIS TURN'S FROM THE MOMENT IT IS BUSY (the walks, 2026-11-17): the turn read at work over the last turn's trace -
-        # "Thinking..." with that turn's prompt in it - and stepped back to "opening" when its CLI's start said so (conversation.items)
-        # ...so the trace is reset BEFORE it reads busy (the walks, 2026-11-17): set busy first, the reads of the task row in between (keep,
-        # cold) let a poll pair busy with the last turn's trace - the previous turn drawn again under his new line for ~200 ms
-        # ...AND BUSY BEFORE IT TAKES WHAT WAITS (Windows CI, 2026-11-21): taken first, the lines were off the box while the session still read
-        # at rest - the turn before let go of their start (answered: nothing left waiting), and for that beat nothing was at work under them
-        from . import clipool; self.warm_ = clipool.is_live(self.keep())      # its CLI was already open at the start of this turn: the audit says so
-        was = self.trace, self.trace_revision, self.last
-        t0 = time.time(); self._turn_trace(t0)
-        self.busy, self.last = True, t0
+        started = False
+        try:
+            # ...it idled out while this waited for the lock (idle_out), or the turn ahead failed and its session is closing: the caller's road
+            # starts it again
+            if not self.alive or getattr(self, 'ending', False): raise Ended(waiting)
+            # ...AND NEWS A TURN HAS OVERTAKEN IS NOT A TURN OF ITS OWN (the browser audit, 2026-11-15): he typed a line while the saved sign-in was
+            # going in, his line's turn worked the signed-in page, and the "Signed in - continue" queued behind it made the agent answer twice
+            if since and not as_owner and not self.busy and (self.last or 0) > since: return ''
+            # ...and A WAKE WITH NO WORDS WHOSE EVENTS A TURN TOOK ALREADY has nothing to say: two presses, one turn
+            from . import events
+            if not text and not as_owner and not events.take(self.store, self.task_id)[0] and not waiting_lines(self.store, self.task_id): return ''
+            # ONE HAND-OVER TAKES EVERYTHING THAT WAITS (the owner, 2026-11-11: "if the agent hears 40 of them at what time, it shows up there"):
+            # whoever gets the turn - his line, a message passed in, Taskuary's own wake - takes every line kept for the agent with it, each with
+            # the files sent with it, filed as his at the time it was typed; the turn's start hears what came in and was pressed since (hear).
+            # So a flood costs a turn or two, never one per input: a turn that finds its own input already taken ends here, quietly - the turn
+            # that took it answers for it
+            from . import conversation
+            lines, waits = [text], bool(waiting_lines(self.store, self.task_id))
+            if (mine and not waits) or (not waits and mails and conversation.heard(self.store, self.task_id, 'mail', mails)): return ''
+            # ...ITS TRACE IS THIS TURN'S FROM THE MOMENT IT IS BUSY (the walks, 2026-11-17): the turn read at work over the last turn's trace -
+            # "Thinking..." with that turn's prompt in it - and stepped back to "opening" when its CLI's start said so (conversation.items)
+            # ...so the trace is reset BEFORE it reads busy (the walks, 2026-11-17): set busy first, the reads of the task row in between (keep,
+            # cold) let a poll pair busy with the last turn's trace - the previous turn drawn again under his new line for ~200 ms
+            # ...AND BUSY BEFORE IT TAKES WHAT WAITS (Windows CI, 2026-11-21): taken first, the lines were off the box while the session still read
+            # at rest - the turn before let go of their start (answered: nothing left waiting), and for that beat nothing was at work under them
+            from . import clipool; self.warm_ = clipool.is_live(self.keep())      # its CLI was already open at the start of this turn: the audit says so
+            was = self.trace, self.trace_revision, self.last
+            t0 = time.time(); self._turn_trace(t0)
+            self.busy, self.last = True, t0
+            started = True
+        finally:
+            if not started: self._lock.release()
         try: carried_on(self.store, self.task_id)
         except Exception as e: logger.debug(f'task {self.task_id}: its cut turn still says type - {e}')
         # ...ONE hand-over, written once (take_kept -> conversation.hear): his lines, what came in and was pressed since the last turn, and the

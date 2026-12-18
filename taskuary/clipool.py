@@ -241,10 +241,12 @@ def steer(key: str, said) -> bool:
     # ...WORDS THAT DID NOT GO IN ARE NOT HEARD (the agent audit, 2026-11-22: a turn that ended between the look and the request answered
     # "promptRequired", and his line stood heard with nothing answering it): False, and they stay his waiting lines - the next turn's
     try: got = lv.client.steer(text)
-    except Exception as e: got = str(e)
-    if got != 'injected':
-        logger.warning(f'clipool: {key} - words for the turn at work did not go in ({got or "no answer"}): {text[:200]}'); return False
-    _took(said); return True
+    except Exception as e: reason = type(e).__name__
+    else:
+        if got == 'injected':
+            _took(said); return True
+        reason = got if got in ('promptRequired', 'failed') else 'unexpected response' if got else 'no answer'
+    logger.warning(f'clipool: {key} - words for the turn at work did not go in ({reason})'); return False
 
 
 def _looks(said) -> bool:

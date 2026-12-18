@@ -2075,7 +2075,11 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
             # he stopped (a call the gate allows on its own runs) and only its answer was thrown away. Nothing was asked: the conversation is sound
             if cancel is not None and cancel.is_set(): stop, ok = 'cancelled', True; raise Cancelled(client.session_id)
             since = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            stop, said = client.prompt(prompt, sent=asked.set)
+            try: stop, said = client.prompt(prompt, sent=asked.set)
+            except acp_mod.ACPAgentError:
+                # prompt clears last_turn on entry. A cancellation or trailing adapter error can still carry usage.
+                if client.last_turn: aiusage.note_turn(aiusage.acp(client.last_turn))
+                raise
             conv.turns += 1; conv.used = time.time()
         ok = True
         # WHAT THE TURN USED, onto its route row (aiusage.Metered's meter): the adapter's count, else the CLI's own log (aiusage.acp_turn)

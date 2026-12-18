@@ -9,7 +9,7 @@ Build it as a native view with Taskuary’s `show` tool: it draws in the convers
 
 ## Establish the numbers
 
-Identify the source, reporting window, timezone, row grain and refresh time. Check completeness, duplicates, units and denominators. Distinguish missing data from zero and a partial period from a completed one. Compare equivalent windows. Surface exclusions where they affect a decision. Use only authorized data and minimize identifiable details.
+Identify the source, reporting window, timezone, row grain and refresh time. Check completeness, duplicates, units and denominators. Tell missing data from zero, a partial period from a complete one. Compare equivalent windows. Use only authorized data and minimize identifiable details.
 
 ## Compose one view
 
@@ -19,7 +19,7 @@ Identify the source, reporting window, timezone, row grain and refresh time. Che
 
 ## Show it, and revise it in place
 
-The view carries the numbers; your reply under it says only what they mean, in a sentence or two, never the figures again.
+The view carries the numbers; your reply says what they mean, never the figures again.
 
 Pass the view to `show` as arguments, with an `id`. Controls set `state`; a `$expr` in a stat, a table cell or a chart point reads it, so filters and toggles are native. A chart of several series is a `plot`: a Vega-Lite spec whose own selections highlight and filter, so its legend can hide a series. The `show` guide lists every element. A fictional example:
 

@@ -91,7 +91,7 @@ test("only a dashboard can fill the chat beyond the shared frame width", async (
   assert.match(css, /\.tq-turn-frame\.tq-turn-frame\s*\{\s*max-width: var\(--tq-turn-item\)/);
   assert.match(css, /\.tq-turn-frame\.tq-turn-wide\.tq-dash-canvas\s*\{\s*max-width: 100%/);
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (selector.includes(".tq-turn-wide") && /max-width:\s*100%/.test(body)) assert.match(selector, /\.tq-dash-canvas/);
+    if (selector.includes(".tq-turn-wide") && /max-width:\s*100%/.test(body)) assert.match(selector, /\.tq-dash-canvas|\.tq-turn-dash/); // ...a native dashboard or an agent's dashboard page
   }
 });
 

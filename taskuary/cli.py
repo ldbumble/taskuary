@@ -324,6 +324,7 @@ def main():
     ap.add_argument('--hand-over', metavar='WHAT', help="a step on your browser's page only the owner can do (a sign-in, a code, a robot check, "
                                                       "paying): Taskuary does it itself where it can, else hands him one card; go on with the job")
     ap.add_argument('--site', default='', help="with --hand-over: the site's domain, for a sign-in")
+    ap.add_argument('--account', default='', help="with --hand-over: the saved account to sign in with, by its user name, where the site keeps several")
     ap.add_argument('--follow-up', action='store_true',
                     help='with --reply: the owner asked you for ANOTHER message after your reply already went - it is saved as a '
                          'follow-up to it. Without this, a second reply to a message already answered (nothing new from them) is refused.')
@@ -492,7 +493,7 @@ def main():
         import os
         tid = os.environ.get('TASKUARY_TASK')
         if not str(tid).isdigit(): print('not in a Taskuary session - TASKUARY_TASK is not set, so there is no page to hand over'); return
-        got = _post('/api/agent/hand-over', {'task_id': int(tid), 'what': args.hand_over, 'site': args.site}, agent)
+        got = _post('/api/agent/hand-over', {'task_id': int(tid), 'what': args.hand_over, 'site': args.site, 'account': args.account}, agent)
         if not got: return
         r, out = got
         print(out.get('says') if out.get('ok') else f"not handed over: {out.get('why') or out.get('detail') or r.text[:200]}")

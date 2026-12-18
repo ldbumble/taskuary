@@ -980,6 +980,18 @@ def signin_link(task_id: int, request: Request, open: int = 0):
     return {'opened': True, 'site': out['site'], 'minutes': out['minutes']}
 
 
+class SigninUseBody(BaseModel): account: str
+
+
+# HIS PICK AMONG A SITE'S SAVED ACCOUNTS, on the sign-in's card (signin.use): typed into the page that waits, by the road a saved sign-in takes
+@app.post('/api/tasks/{task_id}/signin/use')
+def signin_use(task_id: int, body: SigninUseBody, request: Request):
+    from . import signin
+    _owner_only(request, "signing in is the owner's")
+    try: return signin.use(store, task_id, body.account)
+    except LookupError as e: raise HTTPException(404, str(e))
+
+
 @app.get('/api/signins')
 def signins(request: Request):
     from . import signin
@@ -1016,11 +1028,12 @@ def set_signup_as(body: SignupAsBody, request: Request):
     return {'data': now}
 
 
+# ...`user`: which account of the site, where it keeps several (the row's own user name, as /api/signins lists it) - on each route below
 @app.delete('/api/signins/{site}')
-def signin_remove(site: str, request: Request):
+def signin_remove(site: str, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    out = signin.remove(store, site, ACTOR)
+    out = signin.remove(store, site, ACTOR, user=user)
     if not out: raise HTTPException(404, 'nothing is saved for that site')
     return {'ok': True, **out}                           # ...`deleted`: what the page's Undo line names (/api/deleted/{did}/restore)
 
@@ -1055,19 +1068,19 @@ def signin_add(body: SigninAddBody, request: Request):
 # A SAVED PASSWORD SHOWN TO HIM ON HIS PRESS (the owner, 2026-11-23: an inbox an agent made was his to open, and its password was nowhere he
 # could read it): the owner's token alone - the guard denies /api/signins to every session
 @app.get('/api/signins/{site}/password')
-def signin_password(site: str, request: Request):
+def signin_password(site: str, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    if (pw := signin.reveal(store, site)) is None: raise HTTPException(404, 'nothing is saved for that site')
+    if (pw := signin.reveal(store, site, user)) is None: raise HTTPException(404, 'nothing is saved for that site')
     return {'site': site.lower(), 'password': pw}
 
 
 # A SAVED SIGN-IN'S AUTHENTICATOR KEY (2026-10-25): kept, or (empty) dropped. Write-only: no route ever reads a key back
 @app.post('/api/signins/{site}/code')
-def signin_code(site: str, body: SigninKeyBody, request: Request):
+def signin_code(site: str, body: SigninKeyBody, request: Request, user: str | None = None):
     from . import signin
     _owner_only(request, "the saved sign-ins are the owner's")
-    try: ok = signin.set_key(store, site, body.key.strip(), ACTOR)
+    try: ok = signin.set_key(store, site, body.key.strip(), ACTOR, user=user)
     except ValueError as e: raise HTTPException(400, str(e))
     if not ok: raise HTTPException(404, 'nothing is saved for that site')
     return {'ok': True, 'code': bool(body.key.strip())}
@@ -6708,7 +6721,7 @@ def agent_withdraw_draft(body: AgentWithdrawBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     return verdicts.withdraw(store, body.task_id, body.why, body.agent, body.which, keep=body.keep)
 
-class AgentHandOverBody(BaseModel): task_id: int; what: str; site: str = ''
+class AgentHandOverBody(BaseModel): task_id: int; what: str; site: str = ''; account: str = ''
 
 @app.post('/api/agent/hand-over')
 def agent_hand_over(body: AgentHandOverBody, request: Request):
@@ -6717,7 +6730,7 @@ def agent_hand_over(body: AgentHandOverBody, request: Request):
     from . import browserview
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
-    return browserview.hand_over(store, body.task_id, body.what, body.site)
+    return browserview.hand_over(store, body.task_id, body.what, body.site, account=body.account)
 
 class AgentCheckBackBody(BaseModel): task_id: int; when: str; what: str; agent: str = 'agent'
 

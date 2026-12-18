@@ -657,7 +657,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
           : proposal?.kind === "questions" ? null : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
-            {proposal.page ? <PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} /> : proposal.leadWhy}</Typography>
+            {proposal.page ? <><PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} />
+              {proposal.accounts?.length > 1 && <AccountPick accounts={proposal.accounts} tid={r.TaskId} still={past || r.Status !== "pending"} />}</> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
         {meta.kind === "zoho_invoice" && <InvoiceLine meta={meta} />}
@@ -774,6 +775,24 @@ export function FillLink({ tid }) {
   return <>or <a href="#" onClick={go} data-tq-signin-link="" style={{ color: "var(--tq-link, #41525f)", textDecoration: "underline", textUnderlineOffset: 2 }}
     title="A one-time page to type the sign-in - Taskuary types it into the browser and the agent never sees it">fill it in securely</a>
     {err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}> - {err}</span>}</>;
+}
+
+// HIS PICK AMONG A SITE'S SAVED ACCOUNTS, ON THE SIGN-IN'S OWN CARD (pagestep `accounts`; the owner, 2026-12-17: every sign-in is kept, each
+// account its own - where its agent named none, which one goes in is his): a press on a name and Taskuary types that account into the page
+// (signin.use), the card settling as any sign-in's does. The same words in the same room pressed, working and settled: only its look changes
+export function AccountPick({ accounts, tid, still = false }) {
+  const [going, setGoing] = useState(""), [err, setErr] = useState("");
+  const go = async (e, a) => {
+    e?.preventDefault?.(); if (going) return;
+    setGoing(a); setErr("");
+    try { await api.post(`/api/tasks/${tid}/signin/use`, { account: a }); }
+    catch (x) { setGoing(""); setErr(x?.response?.data?.detail || x?.message || "That sign-in was not typed - try again"); }
+  };
+  return <span data-tq-signin-accounts="" style={{ display: "block" }}>{accounts.map((a, i) => <React.Fragment key={a}>{i ? " · " : ""}
+    {still ? <span>Sign in as {a}</span> : <a href="#" onClick={(e) => go(e, a)} data-tq-signin-as={a} aria-busy={going === a || undefined} aria-disabled={!!going || undefined}
+      style={{ color: "var(--tq-link, #41525f)", textDecoration: "underline", textUnderlineOffset: 2, opacity: going && going !== a ? 0.5 : 1 }}
+      title="Taskuary types this saved sign-in into the page - the agent never sees it">Sign in as {a}</a>}</React.Fragment>)}
+    {going && !still && <span role="status"> - signing in…</span>}{err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}> - {err}</span>}</span>;
 }
 
 // AN ACT A CONNECTOR DECLARES (the owner, 2026-11-05: "each connector should have settings what the action view looks like no?"): a post with its

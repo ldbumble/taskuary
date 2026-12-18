@@ -276,7 +276,8 @@ TOOLS = {
                     'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
     'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code, an \"I'm not a robot\" check, a payment, a "
                          "fact only he knows. Taskuary signs in itself where it keeps what is needed, else hands him ONE card on that page.",
-                  _S({'what': {**_STR, 'description': 'the step, as the page shows it'}, 'site': {**_STR, 'description': 'its domain, for a sign-in'}},
+                  _S({'what': {**_STR, 'description': 'the step, as the page shows it'}, 'site': {**_STR, 'description': 'its domain, for a sign-in'},
+                      'account': {**_STR, 'description': 'the saved account to sign in with, by its user name, where the site keeps several'}},
                      ('what',)), ('POST', '/api/agent/hand-over')),
     # THE FORM A MAIL BRINGS (the owner, 2026-11-04: a permission slip to sign for their kid - "the agent should sign it and say 'do you
     # want me to send it out'"): signed with the picture the owner saved, which the agent never sees (handsign)
@@ -2021,7 +2022,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import browserview
         if browserview.disabled(store.get_task(tid)): raise ValueError(browserview.OFF_MESSAGE)
         was = set(_waiting(store, tid))
-        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''))
+        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''), account=str(a.get('account') or ''))
         return raised_says(store, out, [r for r in _waiting(store, tid) if r not in was])
     if name == 'sign_form':
         out = doors['sign'](tid, a)

@@ -1115,6 +1115,7 @@ HAND_LINE = ("hand_over (`what`: the step in a few words, as the page shows it; 
 HANDED = 'Handed to the owner as one card: "{what}". That tab is his until he presses I\'m done.'
 SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab.'
 TYPED = 'Taskuary typed the sign-in it keeps for {site} in that tab; the page shows what came of it.'
+SEVERAL = ' Sign-ins for {site} are saved as {names}: which one is his pick on that card.'
 TYPED_FOR = 60.0               # ...seconds a hand_over call waits for the saved sign-in it started to end (a fill is seconds)
 def handing(store, tid: int) -> dict | None:
     "The step task `tid` has handed its owner on a page that he has not answered yet - a sign-in or a your-turn - or None."
@@ -1159,11 +1160,12 @@ def signin_url(sid) -> tuple:
     return url, (w if _site(w := page_url(sid)) == _site(url) else url) if shared_signin(url) else url
 
 
-def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, watch=..., sign_in: bool = False, ended: bool = False) -> dict:
+def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, watch=..., sign_in: bool = False, ended: bool = False, account: str = '') -> dict:
     """Hand task `tid`'s owner the step `what` on its browser's page - done by Taskuary itself where it can (a saved sign-in), else one card.
     `site`: the domain the agent names for a sign-in. `sign_in`: a sign-in that names no
     site - a turn that ended on a login form - read off the page (signin.needs). `ended`: the agent's turn ended on it,
-    so its answer only handed the step over; called mid-turn (the tool), the turn goes on and its answer is its own. -> {ok, says} or {ok: False, why}."""
+    so its answer only handed the step over; called mid-turn (the tool), the turn goes on and its answer is its own. `account`: which of the site's
+    saved accounts a sign-in types, by its user name, where it keeps several. -> {ok, says} or {ok: False, why}."""
     from . import signin, workerstate as ws
     what, site = ' '.join(str(what or '').split()), ' '.join(str(site or '').split())
     sid = sid or getattr(ws._live(int(tid)), 'sid', None)
@@ -1193,7 +1195,12 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...AND ONLY A PAGE THAT SHOWS A PASSWORD OR A CODE BOX (walk 11, 2026-11-23: a post's submit page, its title box read as a user name and an
     # unreadable page taken on the agent's word, took the saved sign-in's road - the user name went into the title and the post was sent). A
     # page that cannot be read is never a sign-in: it is his turn, and nothing is typed
-    got = signin.needs(store, tid, sid, site, what=what, watch=watch) if sign_in or (site and signin.shows_signin(sid)) else your_turn(store, tid, sid, what, watch=watch, ended=ended)
+    got = signin.needs(store, tid, sid, site, what=what, watch=watch, account=account) if sign_in or (site and signin.shows_signin(sid)) else your_turn(store, tid, sid, what, watch=watch, ended=ended)
+    # ...SEVERAL ACCOUNTS ON ONE SITE (the owner, 2026-12-17: "then agent can look up logins and choose the right one"): a name the site keeps none
+    # under raised nothing, and is answered with the names it keeps; with none named the pick is his, on the card, and the answer says which there are
+    kept = isinstance(got, dict) and got.get('accounts') or []
+    if kept and got.get('unknown'):
+        return {'ok': False, 'why': f'nothing was handed to him - no sign-in for {got["site"]} is saved as "{got["unknown"]}"; saved: {", ".join(kept)}'}
     # ...A SAVED SIGN-IN TYPED FOR THIS CALL IS THIS CALL'S OWN WORK (docs/design/loop-truth.md, item 10): answered "signing in" at once, a fill
     # the site turned away raised his sign-in card on a thread no call waited on - his Dismiss reached nobody, and its agent tried Sign in
     # there. Waited for here, the step it hands him is this call's card, and the call is held at it (locked rule 3)
@@ -1206,7 +1213,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     pagestep.sync(store, tid)
     from . import cardrow
     if presswait.raised(cid := pagestep.card_id(store, tid, h['RequestId'])): cardrow.raised(store, tid, cid)     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
-    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page')}
+    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page') + (SEVERAL.format(site=got['site'], names=', '.join(kept)) if kept else '')}
 
 
 def page_url(sid: str) -> str:

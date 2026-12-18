@@ -161,7 +161,7 @@ def remove_signin(store, row: dict) -> dict:
     user name, the password, the authenticator key and the other boxes; what the browser was signed in with is not kept (signin.remove
     ends that at once), so the next visit types the saved sign-in again."""
     did = keep(store, 'signin', row['Site'], {'row': dict(row)})
-    store._exec('DELETE FROM signin_vault WHERE Site=?', (row['Site'],))
+    store._exec('DELETE FROM signin_vault WHERE Site=? AND Acct=?', (row['Site'], row.get('Acct') or ''))
     return {'deleted': did, 'title': row['Site'], 'kind': 'signin'}
 
 
@@ -228,7 +228,8 @@ def restore(store, cfg: dict, did: int) -> dict:
     if kind == 'signin':
         from . import signin
         # a sign-in saved for the site since (typed on the page, or added again) is the one that stands: the old one is not laid over it
-        if signin.saved(store, d['row']['Site']): raise Taken(f"a sign-in for {d['row']['Site']} is saved again already")
+        # ...for that account: another account of the site kept since is its own row, and this one comes back beside it
+        if any(r['Acct'] == (d['row'].get('Acct') or '') for r in signin.accounts(store, d['row']['Site'])): raise Taken(f"a sign-in for {d['row']['Site']} is saved again already")
     store.drop_deleted(r['DeletedId'])
     if kind in ('report', 'workflow', 'dashboard', 'source'): store.put_back('source', d['row'], 'SourceId')
     elif kind == 'rule':
@@ -246,7 +247,9 @@ def restore(store, cfg: dict, did: int) -> dict:
         if not store.lore_get(d['lid']): raise Gone('that Hub post is no longer on the Hub')
         store.lore_restore(d['lid'])
     elif kind == 'task': return {'kind': kind, 'title': r['Title'], 'task_id': _restore_task(store, d)}
-    elif kind == 'signin': store.put_back('signin_vault', d['row'], 'Site')
+    elif kind == 'signin':
+        from . import signin
+        signin.put_back(store, d['row'])
     elif kind in SHORT:
         row = d.get('row') or {}
         # a card taken off the list comes back whole, under its own id (its sources still name it)

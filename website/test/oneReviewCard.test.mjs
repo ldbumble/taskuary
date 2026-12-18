@@ -406,6 +406,20 @@ test("a step on a page, dismissed, keeps its line of what to do where it stood -
   assert.doesNotMatch(line.slice(0, line.indexOf("</span></span>")), /<a |role="button"|tabindex="0"/, "nothing in it to press");
 });
 
+// ...AND WHERE THE SITE KEEPS SEVERAL SAVED ACCOUNTS, HIS PICK IS ON THAT CARD (the owner, 2026-12-17: each account is kept; where its agent named
+// none, which goes in is his): a press for each by its user name, and settled the same words where they stood, nothing in them to press
+test("a sign-in card of a site with several saved accounts offers each by name, and settled keeps the words with nothing to press", async () => {
+  const { card } = await P, names = ["alex@northwind.example", "billing@northwind.example"];
+  const step = { action: "page_step", what: "Sign in to bank.example to continue", site: "bank.example", fill: true, accounts: names };
+  const row = (more) => ({ ReviewId: 62, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify(step), CreatedAt: "2026-12-18 09:00:00", ...more });
+  const waiting = card(row()), done = card(row({ Status: "approved", DecidedBy: "taskuary", DecidedAt: "2026-12-18 09:05:00" }));
+  for (const n of names) assert.match(waiting, new RegExp(`<a [^>]*data-tq-signin-as="${n}"`), `${n} is his to press`);
+  const text = (html) => html.slice(html.indexOf("data-tq-signin-accounts")).split("</span></span>")[0].replace(/<[^>]+>/g, "");
+  assert.doesNotMatch(done.slice(done.indexOf("data-tq-signin-accounts")).split("</span></span>")[0], /<a |role="button"/, "settled: nothing to press");
+  for (const n of names) assert.ok(text(done).includes(`Sign in as ${n}`) && text(waiting).includes(`Sign in as ${n}`), "the same words, waiting and settled");
+  assert.doesNotMatch(card(row({ DraftText: JSON.stringify({ ...step, accounts: [] }) })), /data-tq-signin-accounts/, "one account or none: no pick is drawn");
+});
+
 // ...A FIELD'S `over` IS TWO THINGS (the card design pass, 2026-12-12): true, the card settled - its box greyed; words, a post past its network's
 // count - said under the box, and the box still his to shorten (disabled by those words, he could not type back under the limit)
 test("words over a post's count are said under its box, and the box stays his to type in", async () => {

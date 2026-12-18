@@ -141,7 +141,7 @@
 .tq-dash-plot { display: flex; gap: 6px; min-width: 0; }
 .tq-dash-plotbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .tq-dash-yax { position: relative; width: 38px; height: 150px; flex: none; font-size: 11px; color: var(--d-muted); font-variant-numeric: tabular-nums; }
-.tq-dash-yax span { position: absolute; right: 0; transform: translateY(-50%); }
+.tq-dash-yax span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
 .tq-dash-cols { display: flex; align-items: flex-end; gap: 6px; height: 150px; border-bottom: 1px solid var(--d-axis);
   background-image: linear-gradient(var(--d-grid) 1px, transparent 1px); background-size: 100% 75px; }
 .tq-dash-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; align-items: center; cursor: pointer;

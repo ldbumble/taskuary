@@ -231,7 +231,8 @@ export function Stacked({ c, st: all, slots, onDrill, stale, top = null, tall = 
         <button type="button" key={s} aria-pressed={!off.has(s)} onClick={() => flip(s)} title={off.has(s) ? DASH.show_series : DASH.hide_series}>
           <i style={{ background: color(s) }} />{label(s)}</button>))}</div>}
       {!st.keys.length || !st.series.length ? <div className="tq-dash-none">{DASH.no_rows}</div> : (<div className="tq-dash-plot">
-        <div className="tq-dash-yax" aria-hidden="true">{[1, 0.5, 0].map((q) => <span key={q} style={{ top: `${(1 - q) * 100}%` }}>{f(max * q)}</span>)}</div>
+        {/* ...its axis as wide as its longest tick (lineMargins): in a fixed gutter "$50,000.00" broke over two lines */}
+        <div className="tq-dash-yax" aria-hidden="true" style={{ width: lineMargins([1, 0.5, 0].map((q) => f(max * q))).L - 4 }}>{[1, 0.5, 0].map((q) => <span key={q} style={{ top: `${(1 - q) * 100}%` }}>{f(max * q)}</span>)}</div>
         <div className="tq-dash-plotbody">
         <div className={`tq-dash-cols${hi ? " hi" : ""}`}>
           {st.keys.map((k) => (

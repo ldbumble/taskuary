@@ -2126,9 +2126,14 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     turns, said = [], [{**c, 'Body': brief_now(store, tid, c.get('Body'))} if is_brief(c) else c for c in chat_rows(store, tid, run=True)]
     from . import continuity       # ...a brief's news of mail SOURCE MATERIAL holds says it there once (continuity.unquoted)
     line = lambda c: continuity.unquoted(prompt_line(c)) if sources and is_brief(c) else prompt_line(c)
+    # ...each agent of a shared task under the name the chat draws it under: said afresh, neither reads the other's words as its own
+    who = {}
+    if task.get('AgentPair'):
+        from .debate import speakers
+        who = speakers(store, tid)
     for c in said[-TURNS:]:
-        role = 'ASSISTANT' if c.get('ActorType') == ASSISTANT_TYPE else 'USER'
-        turns.append(f"{role}: {_cut(c.get('Body') if role == 'ASSISTANT' else line(c), TURN_CHARS)}")
+        role = who.get(c.get('CommentId'), 'ASSISTANT') if c.get('ActorType') == ASSISTANT_TYPE else 'USER'
+        turns.append(f"{role}: {_cut(line(c) if role == 'USER' else c.get('Body'), TURN_CHARS)}")
     # ...a SECOND agent (new_run) has a conversation of its own, and is told where the earlier one got to: its last answer, not its chat
     # ...and a routine's run of its own (anew) is told nothing of the runs before it: its brief and this run's material are the job
     before = None if fresh_run else next((c for c in reversed(_split(store, tid)[0]) if c.get('ActorType') == ASSISTANT_TYPE), None)

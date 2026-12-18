@@ -1,4 +1,5 @@
 """Two ordinary agents share a task. Only one holds the task turn at a time."""
+import json
 from . import brainroute, card, chatlog, clipool, continuity, demo, origin, terminal, turnend
 
 LIMIT = 6
@@ -49,6 +50,12 @@ def select(session, turn, pick, model):
         session._remember_session()
     turn['next'] = b if target == a else a
     turn['speaker'] = f'{session.provider} / {session.model}'
+
+
+def speakers(store, tid) -> dict:
+    "{comment id: the agent that said it} for the answers of a shared task, as its chat names them (stamp)."
+    bodies = (json.loads(r['Body'] or '{}') for r in store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn'", (int(tid),)))
+    return {int(b['answer'].rpartition('-')[2]): b['speaker'] for b in bodies if b.get('speaker') and str(b.get('answer') or '').startswith('comment-')}
 
 
 def stamp(session, turn):

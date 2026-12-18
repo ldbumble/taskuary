@@ -231,6 +231,15 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertEqual([m for m, _ in w.calls], ['left'])
 
 
+    def test_a_conversation_said_afresh_names_who_said_what(self):
+        "An agent whose conversation is said afresh reads each answer under the name the chat draws it under, never the other's words as its own."
+        with self.shared(native=False) as w:
+            told = w.calls[2][1]
+            self.assertIn('Claude Code / left: reply 1', told)
+            self.assertIn('Codex / right: reply 2', told)
+            self.assertNotIn('ASSISTANT: reply', told)
+
+
     def test_a_weekly_summary_with_a_csv_is_a_task_with_his_words_and_his_file_its_agent_at_work(self):
         ask = 'Send me the vendor spend summary from this every Monday morning'
         r = self.start(ask, images=[str(self.up)])

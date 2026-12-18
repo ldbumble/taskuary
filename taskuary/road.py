@@ -11,6 +11,11 @@ SCROLLBACK = 200_000        # chars kept for late joiners / reconnects
 
 class Session:
     cwd, dirty0, _files = '', None, ([], 0.)        # the checkout it works in and what was dirty there as it began: none, for one that edits no checkout
+    def speaker(self) -> dict:
+        "Who runs this session's turns, as each turn row records it (turnend.who_): its CLI's own name and its model - {} where it names none."
+        from .clis import name_of
+        label, model = name_of(getattr(self, 'cli', '') or '') or getattr(self, 'label', ''), getattr(self, 'model', '') or ''
+        return {'speaker': f'{label} / {model}' if model else label} if label else {}
     def _stream(self): self.buf, self.n, self.subs, self.taps = deque(), 0, [], []
     def _append(self, s):
         if not s: return

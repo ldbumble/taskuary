@@ -168,9 +168,10 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertEqual([r.get('speaker') for r in turns], (['Claude Code / left', 'Claude Code / right'] * 3)[:count])
 
     @contextlib.contextmanager
-    def shared(self, native=True, hook=None, ticks=4):
+    def shared(self, native=True, hook=None, ticks=4, solo=False):
         """Two agents on one task, each brain a stand-in that answers 'reply N': `calls` (model, what it was told), `resumes` (model, the id
-        it resumed). `hook`: called with the world inside each answer, before it is given. `ticks`: the answer whose agent records that it agrees."""
+        it resumed). `hook`: called with the world inside each answer, before it is given. `ticks`: the answer whose agent records that it agrees.
+        `solo`: the same world with one agent, started the same way."""
         from types import SimpleNamespace
         from taskuary import agents, browserview, llm, brainroute, continuity
         w = SimpleNamespace(calls=[], resumes=[], off={}, options=[
@@ -181,6 +182,7 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             return w.session
         general.start_session.side_effect = opened
         def model(store, pick, chosen, *args, **kwargs):
+            chosen = chosen or w.session.model        # ...one agent: its AI's own model
             w.resumes.append((chosen, args[2] if len(args) > 2 else kwargs.get('resume')))
             def answer(system, user, **kw):
                 w.calls.append((chosen, str(user)))
@@ -202,10 +204,118 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
              mock.patch.object(llm, '_build_llm', side_effect=model), mock.patch.object(brainroute, 'choose', side_effect=route), \
              mock.patch.object(brainroute, 'off', side_effect=lambda store, pick, *a, **k: w.off.get(pick, '')), \
              mock.patch('taskuary.concierge.threading', mock.Mock(Thread=Now)):
-            r = self.start('Build a timer', pick='cli:claude', model='left', partner=dict(pick='cli:codex', model='right'))
+            r = self.start('Build a timer', pick='cli:claude', model='left', **({} if solo else {'partner': dict(pick='cli:codex', model='right')}))
             self.assertEqual(r.status_code, 200, r.text)
             w.tid = r.json()['taskId']
             yield w
+
+    def turn_rows(self, tid):
+        "The rows of task `tid`'s turns an agent worked or stands to work: one put up for a start and ended with nothing in it was nobody's."
+        rows = [(r['State'], json.loads(r['Body'])) for r in self.s._rows("SELECT State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))]
+        return [b for st, b in rows if st in ('starting', 'working') or b.get('sid') or b.get('text') or b.get('answer')]
+
+    def test_one_agents_agree_ends_the_exchange_and_the_chat_says_who_agreed(self):
+        """Design invariant 2 (the owner, 2026-12-18: "they stop when the agent says i agree"): the agent that calls `agree` in its turn wakes
+        nobody with that turn's answer, and the chat says who agreed - by the tool's own record, no reading of anyone's words."""
+        from taskuary import agenttools, sessionrecord
+        said = []
+        def agrees(w):
+            if len(w.calls) == 2: said.append(agenttools.call(self.s, w.session.task_id, 'agree', {}, {}))
+        with self.shared(ticks=0, hook=agrees) as w:
+            self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
+            self.assertIn('Recorded', said[0])
+            notes = [c['Body'] for c in self.s.list_comments(w.tid, internal=True) if c.get('Actor') == sessionrecord.NOTE_ACTOR]
+            self.assertEqual([n for n in notes if 'agrees' in n], ['Codex \u00b7 right agrees.'])
+
+    def test_every_turn_row_records_the_agent_that_ran_it_as_the_row_is_written(self):
+        """Design invariant 4: who ran a turn is one fact, on every row of it, written with the row - its AI's label and model, and on a shared
+        task which of the two it is (the pill's tint). The live shape: his line replaced a started turn, the turn that answered it went on
+        in a row of its own (`cont`), and that row named nobody - so the chat drew one agent's answer under the other's name."""
+        import time
+        from taskuary import chatlog, turnend
+        with self.shared(ticks=3) as w:
+            got = self.turn_rows(w.tid)
+            self.assertEqual([(b.get('speaker'), b.get('seat')) for b in got if b.get('answer')],
+                             [('Claude Code / left', 1), ('Codex / right', 2), ('Claude Code / left', 1)])
+            self.assertFalse([b for b in got if not b.get('speaker')], 'a row of a turn names nobody')
+            turnend.floor(self.s, w.tid, w.session.speaker()); self.addCleanup(turnend.floor, self.s, w.tid)      # ...its agent takes a turn
+            chatlog.step(self.s, w.tid, w.session.sid, 'a', {'k': 'said', 'text': 'Reading the totals.'})
+            chatlog.put(self.s, w.tid, 'line', 'l:late', {'at': time.time(), 'text': 'And the totals?'})         # ...his line, while it works
+            chatlog.step(self.s, w.tid, w.session.sid, 'b', {'k': 'said', 'text': 'They add up.'})
+            new = self.turn_rows(w.tid)[len(got):]
+            self.assertTrue([b for b in new if b.get('cont')], 'the turn went on in a row under his line')
+            self.assertEqual({(b.get('speaker'), b.get('seat')) for b in new}, {('Claude Code / left', 1)})
+
+    def test_after_a_restart_between_one_agents_answer_and_the_others_turn_the_other_runs_once_in_its_own_conversation(self):
+        """Design invariant 5: the app closes as one agent answers, before the other's turn begins. After the restart the other agent runs
+        once, in the conversation it had - never afresh, never the first one's - and is told the answer it had not heard, once."""
+        from taskuary import terminal
+        self.addCleanup(terminal.CLOSING.clear)
+        def closes(w):
+            if len(w.calls) == 3: terminal.CLOSING.set()
+        with self.shared(ticks=5, hook=closes) as w:
+            terminal.CLOSING.clear()
+            self.assertEqual([m for m, _ in w.calls], ['left', 'right', 'left'], "the other agent's turn never began")
+            w.resumes.clear()
+            general.GeneralSession(self.s, w.tid).send_prompt('Carry on')
+            self.assertEqual([m for m, _ in w.calls[3:]], ['left', 'right'])
+            self.assertEqual(w.resumes, [('left', 'left-session'), ('right', 'right-session')])
+            told = w.calls[4][1]
+            self.assertEqual(told.count('reply 3'), 1); self.assertIn('reply 4', told); self.assertIn('Carry on', told)
+            self.assertNotIn('reply 2', told, 'its own words, read back as news')
+
+    def test_a_task_with_one_agent_gets_no_hand_off_no_agree_and_no_seat(self):
+        """Design invariant 6: one agent on a task is the plain road - its answer wakes nobody, it is never asked to review anyone, `agree`
+        records nothing, and its turn rows name its AI with no seat (the chat tints no pill)."""
+        from taskuary import agenttools, debate, terminal
+        said = []
+        with self.shared(solo=True, hook=lambda w: said.append(agenttools.call(self.s, w.session.task_id, 'agree', {}, {}))) as w, \
+             mock.patch.dict(terminal.SESSIONS, {w.session.sid: w.session}):
+            w.session.send_prompt('Add a pause button')
+            self.assertEqual([m for m, _ in w.calls], ['left', 'left'])
+            self.assertFalse([told for _, told in w.calls if debate.HAND_OFF in told])
+            self.assertIn('one agent', said[0])
+            self.assertFalse(self.s._rows("SELECT 1 AS x FROM event WHERE TaskId=? AND Kind IN ('agent', 'rest')", (w.tid,)))
+            got = self.turn_rows(w.tid)
+            self.assertTrue(got); self.assertEqual({(b.get('speaker'), b.get('seat')) for b in got}, {('Claude Code / left', None)})
+
+    def test_one_agents_question_holds_both_agents_then_his_answer_is_its_calls_answer_and_the_other_is_woken(self):
+        """Design invariant 3, two agents: while one agent's call waits at its question no turn of either starts and nothing is written under
+        it; his answer is that call's answer, the same turn carries on, and only at its end is the other agent woken."""
+        import threading, time
+        from taskuary import guard, presswait, server, terminal as term
+        out, got, let_go = {}, {}, threading.Event()
+        def asks(w):
+            if len(w.calls) != 1: return
+            cfg, tid = server.cfg['server'], w.session.task_id
+            term.SESSIONS[w.session.sid] = w.session; self.addCleanup(term.SESSIONS.pop, w.session.sid, None)
+            r = self.c.post(f'/api/mcp?task={tid}', headers={'X-Taskuary-Token': cfg['agent_token'], guard.TASK_HDR: guard.task_proof(cfg, tid)},
+                            json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'ask_owner', 'arguments': {
+                                'questions': [{'question': 'Should the timer count up or down?', 'choices': ['Up', 'Down']}]}}})
+            out['said'] = r.json()['result']['content'][0]['text']
+        def world():
+            with mock.patch.object(general, 'waits', lambda st, sess: False), self.shared(hook=asks, ticks=2) as w:
+                got['w'] = w; let_go.wait(20)
+        waiting = lambda: self.s._one("SELECT ReviewId, TaskId, DraftText FROM review WHERE Status='pending' ORDER BY ReviewId DESC LIMIT 1")
+        th = threading.Thread(target=world, daemon=True); th.start()
+        end = time.time() + 15
+        while time.time() < end and not ((r := waiting()) and presswait.holding(r['ReviewId'])): time.sleep(.02)
+        self.assertTrue(r and presswait.holding(r['ReviewId']), f'no call waits at a question: {out}')
+        rows = lambda: [x['Kind'] for x in self.s._rows('SELECT Kind FROM chatlog WHERE TaskId=? ORDER BY Id', (r['TaskId'],))]
+        before = rows()
+        time.sleep(.3)
+        self.assertEqual(before[-1], 'card'); self.assertEqual(rows(), before)            # ...nothing under the question that waits
+        self.assertNotIn('said', out)                                                       # ...its call still held, and no turn of either agent begun
+        pressed = self.c.post(f"/api/reviews/{r['ReviewId']}/decide", headers={'X-Taskuary-Token': 'pytest-owner-token'},
+                              json={'verb': 'approve', 'shown': json.loads(r['DraftText']), 'fields': {'answers': ['Down']}})
+        self.assertLess(pressed.status_code, 300, pressed.text)
+        end = time.time() + 15
+        while time.time() < end and 'w' not in got: time.sleep(.02)
+        let_go.set(); th.join(10)
+        w = got['w']
+        self.assertIn('Down', out['said'])                                                  # ...his answer was that call's answer
+        self.assertEqual([m for m, _ in w.calls], ['left', 'right'])                        # ...and only then the other agent, told the first one's answer
+        self.assertIn('Claude Code / left: reply 1', w.calls[1][1])
 
     def test_an_agent_that_cannot_run_keeps_his_line_from_nobody(self):
         "One agent signed out mid-exchange: its failure is said under its name, and his next line is the other agent's to answer."

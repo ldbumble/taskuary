@@ -2650,6 +2650,14 @@ class GeneralSession(Session):
     def waiting(self): return self.alive and not self.busy and not turnend.starting(self.store, self.task_id)
     # ...a turn he STOPPED that has not let go yet (its CLI takes seconds to end): busy, but no longer at work for him (take_line)
     def letting_go(self): return self.busy and self._cancel is not None and self._cancel.is_set()
+    def speaker(self, target=None) -> dict:
+        """Who runs this session's turn, as its rows record it (turnend.who_): its AI's label and model, the words the task's header shows -
+        on a shared task the agent that has the floor (`target`: the one whose turn begins) and which of the two it is (seat)."""
+        pick, model = target or (self.pick, self.model)
+        if [pick, model] in self.pair:
+            from . import debate
+            return debate.named(self.store, self.pair, [pick, model], self.provider if pick == self.pick else '')
+        return {'speaker': f'{self.provider} / {model}' if model else self.provider} if pick and self.provider else {}
     def ran(self) -> str:
         "The model this agent ran on, by its run's own record (aiusage.ran_model) - its pick's model before any run."
         from . import aiusage
@@ -2889,6 +2897,10 @@ class GeneralSession(Session):
             from . import clipool; self.warm_ = clipool.is_live(self.keep())      # its CLI was already open at the start of this turn: the audit says so
             was = self.trace, self.trace_revision, self.last
             t0 = time.time(); self._turn_trace(t0)
+            # ...AND WHO RUNS IT IS SAID AS IT TAKES THE TURN (turnend.floor): every row of the turn, from its first, is written under its agent -
+            # on a shared task the one whose turn it is, before its conversation is put back (debate.select)
+            if exchange: from . import debate
+            turnend.floor(self.store, self.task_id, self.speaker(debate.due(self.store, self.pair, [self.pick, self.model], exchange, pick, model) if exchange else None))
             self.busy, self.last = True, t0
             started = True
         finally:
@@ -2900,7 +2912,7 @@ class GeneralSession(Session):
         try: took, err = [{**r, **line_said(r)} for r in take_kept(self.store, self.task_id, turn=True, sid=self.sid, own=(as_owner and not brief) or pressed)], None
         except Exception as e: took, err = None, e
         if err or (mine and not took):          # ...taken back in that instant (a cancelled wait drops its line): nothing to say
-            self.busy, (self.trace, self.trace_revision, self.last) = False, was; self._lock.release()
+            self.busy, (self.trace, self.trace_revision, self.last) = False, was; turnend.floor(self.store, self.task_id); self._lock.release()
             if err: raise err
             return ''
         if took: attachments = list(dict.fromkeys([*(() if mine else attachments or ()), *(p for r in took for p in r['files'])]))
@@ -2927,6 +2939,7 @@ class GeneralSession(Session):
                 debate.select(self, exchange, pick, model)
             elif connector_id is not None or model or pick:
                 self.select_provider(connector_id, model, pick)
+            turnend.floor(self.store, self.task_id, self.speaker())         # ...its AI is picked: what the turn's rows say from here
             if self.cli_sid:
                 from . import continuity
                 saved = self.store.saved_session(self.task_id) or {}
@@ -2962,8 +2975,6 @@ class GeneralSession(Session):
             # ...and a run under way is not a session saved: a mark left on the task spoke over this run's own ending (2026-11-04)
             from . import terminal
             self.store.tag_task(self.task_id, terminal.SAVED, False, 'assistant')
-            if exchange:
-                debate.stamp(self, exchange)
             self._turn_trace(t0)                 # ...again, now its provider is picked: the start names it
             # ...ON DISK FROM ITS START: kept only from its first step, a turn the restart cut while its CLI was still coming up left his line
             # heard with nothing under it and nothing running (the recorded restart, 2026-11-11) - a turn cut at any point says it was cut.
@@ -3317,6 +3328,7 @@ class GeneralSession(Session):
             raise
         finally:
             self.busy, self.last, self.spoke = False, time.time(), True
+            turnend.floor(self.store, self.task_id)
             if exchange: exchange['at'] = self.last
             self._cancel = None
             from . import clipool, terminal

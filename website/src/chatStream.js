@@ -285,15 +285,18 @@ export const runFold = (items) => {
 // (runFold) - nothing above it is its head. A ROW RIGHT AFTER A TURN THAT DID NOT FAIL IS UNDER ITS HEAD TOO - the work going on (a second turn
 // of its session, its answer filed after) - and BY ITS PLACE ALONE, NEVER BY WHETHER IT IS AT WORK (the owner, 2026-12-09: "Make up your
 // mind... you can't have both" - a turn drew its own head while it worked, and lost it to the head above the moment his line closed its row)
+// ON A TASK TWO AGENTS SHARE (`shared`) A HEAD IS ONE AGENT'S: a row is under the head above only where the same agent ran both, by what each
+// row records of itself (`speaker`, turnend.who_) - never by the turn before it (the owner's live app, 2026-12-18: one agent's answer to his line,
+// in a row that said nobody, stood under the other's name)
 const LIVE_ROW = (x) => x?.state === "working" || x?.state === "starting";
 const blank = (x) => !LIVE_ROW(x) && !x?.steps?.length && !String(x?.text || x?.answer || "").trim() && !x?.cards?.length && !x?.fail;
-export const turnHeads = (items, at = null) => {
+export const turnHeads = (items, at = null, shared = false) => {
   const out = [], of = new Map();
   (items || []).forEach((x, i) => {
     if (i === at) of.clear();
     if (x?.kind !== "turn") return;
-    const prev = i !== at && items[i - 1];
-    const up = x.speaker ? i : x.cont != null && of.has(x.cont) ? of.get(x.cont) : prev?.kind === "turn" && prev.state !== "failed" ? out[i - 1].head : i;
+    const prev = i !== at && items[i - 1], same = (j) => !shared || (items[j].speaker || "") === (x.speaker || "");
+    const up = x.cont != null && of.has(x.cont) && same(of.get(x.cont)) ? of.get(x.cont) : prev?.kind === "turn" && prev.state !== "failed" && same(i - 1) ? out[i - 1].head : i;
     // ...a head over nothing is drawn by no row (ConvTurn's `quiet`): the first row of the turn that has something carries it
     const head = up !== i && blank(items[up]) ? i : up;
     if (head !== up) for (const [k, v] of of) if (v === up) of.set(k, head);
@@ -302,6 +305,16 @@ export const turnHeads = (items, at = null) => {
     out[head].ran += Number(x.ran) || 0; if (LIVE_ROW(x)) out[head].live = x;
   });
   return out;
+};
+// WHO ANSWERED, AS A PILL (the owner, 2026-12-18: "i can't see easily that a new agent joined the chat. Use pills"): on a task two agents share,
+// each turn's head names the agent its row records - its AI's label and model, the task header's words - in that agent's own steady tint (`seat`:
+// Agent 1 or 2, as its row says). A row written before rows said their seat takes the one its agent has on a row that does, else the first free
+// one in the order they answered (Agent 1 takes the first turn). A task with one agent has none: its look is as it was.
+// -> Map(turn row id -> {seat, text}), the same thing while the list is
+export const agentPills = (items, shared = false) => {
+  const turns = shared ? (items || []).filter((x) => x?.kind === "turn" && x.speaker) : [], of = new Map(turns.filter((x) => x.seat).map((x) => [x.speaker, x.seat]));
+  for (const x of turns) if (!of.has(x.speaker)) of.set(x.speaker, [1, 2].find((n) => ![...of.values()].includes(n)) || 0);
+  return new Map(turns.map((x) => [x.id, { seat: x.seat || of.get(x.speaker), text: String(x.speaker).split(" / ").join(" \u00b7 ") }]));
 };
 // ...a helper's own steps among them (walk 5: "4 steps" stood five minutes while the helper under one of them did all the work)
 const withKids = (ss) => ss.filter(isWork).flatMap((s) => [s, ...withKids(s.kids || [])]);

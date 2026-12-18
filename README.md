@@ -38,8 +38,8 @@ You can let agents investigate routine requests while keeping code changes for m
 With auto-start enabled for these requests, agents gather the files, investigate the gap and draft a reply. You review each proposed send and can edit or dismiss it before anything goes out.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="docs/readme/triage-mobile.png">
-  <img src="docs/readme/triage.png" alt="Three emails become one audit task. Agents prepare the audit files, explain a 4,180 gap and draft a WhatsApp reply to Sam. You decide which to send. A Teams thank-you goes to FYI.">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage-mobile.png">
+  <img src="https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage.png" alt="Three emails become one audit task. Agents prepare the audit files, explain a 4,180 gap and draft a WhatsApp reply to Sam. You decide which to send. A Teams thank-you goes to FYI.">
 </picture>
 
 ## What do you come back to?

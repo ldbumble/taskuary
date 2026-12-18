@@ -2739,7 +2739,7 @@ def thread_moved(store, tid, msg: dict, mid, follow: dict | None, actor: str, ow
     store.audit('task', tid, 'thread_moved', actor, 'agent', {'message_id': mid, 'own': own})
     chatlog.came_in(store, tid)                # ...the message stands in the chat, its turn starting under it
     # ...a chat's turn reads the events past its cursor, this message among them; a coding session is typed its words by the waiting room
-    return bool(general.event_in(store, tid, '' if general.handles(t) else replan_turn(msg, follow, own)))
+    return bool(general.event_in(store, tid, '' if general.handles(t) else replan_turn(msg, follow, own), drawn=True))
 
 
 # A FOLD IS NEW INPUT, ONE TURN FOR ALL OF IT (the owner, 2026-11-09): folding TQ-A into TQ-B moved A's mail and appended its ask, and B's

@@ -42,10 +42,15 @@ test("a head is its row's own agent: nothing is read off the turn before", () =>
   assert.equal(pills.has("c"), false, "and wears no pill");
 });
 
-test("a task with one agent has no pill and no second tint, and its heads are as they were", () => {
-  const items = ["a", "b"].map((id, i) => ({ id, kind: "turn", state: "done", text: "Result", speaker: i ? "Claude Code / opus" : "Claude Code / fable" }));
-  assert.deepEqual(turnHeads(items).map((h) => h.head), [0, 0]);
-  assert.equal(agentPills(items).size, 0);
+// THE OWNER'S LIVE TASK, 2026-12-18: its agent came back by itself and the head over its answer said "Agent" - "the pill should say here ... the
+// agent name". A task with one agent wears the same pill, in the one quiet tint; a row that names nobody keeps the head above
+test("a task with one agent names it on every head, in the one quiet tint", () => {
+  const t = (id, speaker) => ({ id, kind: "turn", state: "done", text: "Result", ...(speaker ? { speaker } : {}) });
+  const items = [t("a", "Claude Code / fable"), t("b", "Claude Code / fable"), t("c", ""), t("d", "Claude Code / opus")];
+  assert.deepEqual(turnHeads(items).map((h) => h.head), [0, 0, 0, 3], "one head while one agent works; another model's turn draws its own");
+  const pills = agentPills(items);
+  assert.deepEqual(["a", "d"].map((id) => pills.get(id)), [{ seat: 0, text: "Claude Code \u00b7 fable" }, { seat: 0, text: "Claude Code \u00b7 opus" }]);
+  assert.equal(pills.has("c"), false, "a row that names nobody wears none");
 });
 
 test("rows written before rows said their seat keep each agent one steady tint", () => {

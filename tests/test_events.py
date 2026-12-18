@@ -45,6 +45,35 @@ def task(s):
     return tid
 
 
+def test_steer_acknowledges_only_the_mail_it_sent():
+    from types import SimpleNamespace
+    from taskuary import clipool, conversation
+    s = store()
+    tid = task(s)
+    ses = SimpleNamespace(store=s, task_id=tid, upto=events.top(s, tid), sid='test', trace=[],
+                          can_steer=lambda: True, keep=lambda: 'test')
+    first = mail(s, tid, 2, 'First update.')
+    sent, later = [], []
+
+    def adapter(key, lines):
+        sent.append(clipool._look(lines))
+        if not later:
+            later.append(mail(s, tid, 3, 'Second update.'))
+        clipool._took(lines)
+        return True
+
+    with mock.patch.object(clipool, 'steer', adapter):
+        assert general.GeneralSession.steer(ses)
+        assert 'First update.' in sent[0] and 'Second update.' not in sent[0]
+        assert [e['mid'] for e in events.pending(s, tid)] == later
+        assert conversation.heard(s, tid, 'mail', [first])
+        assert not conversation.heard(s, tid, 'mail', later)
+        assert general.GeneralSession.steer(ses)
+        assert 'Second update.' in sent[1] and 'First update.' not in sent[1]
+        assert conversation.heard(s, tid, 'mail', later)
+        assert not events.pending(s, tid)
+
+
 class Events(unittest.TestCase):
     def setUp(self):
         self.brain = Brain()

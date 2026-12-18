@@ -247,7 +247,9 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
                  if x['T'] >= since or f"m:{x['MessageId']}" not in drawn]
         # ...a press stands where he made it (his stop is drawn the moment it is pressed): the lines that waited enter under it
         refs += [((0, ep(p[1]), i), 'press', str(p[0])) for i, p in enumerate(general.presses(store, tid)) if ep(p[1]) >= since]
-    if mails: refs += [((0, x['T'], x['MessageId']), 'mail', str(x['MessageId'])) for x in _mail(store, tid) if x['MessageId'] in {int(m) for m in mails}]
+    if mails:
+        mail_ids = {int(m) for m in mails}
+        refs += [((0, x['T'], x['MessageId']), 'mail', str(x['MessageId'])) for x in _mail(store, tid) if x['MessageId'] in mail_ids]
     refs += [((1, *came(x)), 'line', str(x.get('LineId') or '')) if isinstance(x, dict) else ((2, i), 'line', str(x))
              for i, x in enumerate(lines) if x]
     refs = [(k, r) for _, k, r in sorted(refs, key=lambda x: x[0]) if r]

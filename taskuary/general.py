@@ -1171,7 +1171,9 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         if event and getattr(sess, 'busy', False) is True:
             # ...into the turn at work where its road takes words mid-turn (steer), as his own line goes; else owed to it, stored. WHAT CAME IN
             # UNDER A CARD IS ITS NEXT TURN'S (rules 3, 10): steered into the turn his press let go on, the card it raised stood in that turn
-            if not events.came_under(store, tid) and sess.steer() and not brief and not _unheard(store, tid): return 'told'
+            # The active turn's input remains pending until it succeeds. Only later mail needs another turn.
+            upto = getattr(sess, 'upto', 0) or 0
+            if not events.came_under(store, tid) and sess.steer() and not brief and not _unheard(store, tid, after=upto): return 'told'
             if not _owe(store, tid, brief=brief): return ''
             # ...A TURN THAT ENDED BETWEEN THE LOOK AT IT AND THE ROW drained a queue the row was not in yet (the review, 2026-12-10): its end
             # is past, so the row is run as that end would have run it
@@ -1252,10 +1254,10 @@ def run_owed(store, tid: int) -> str:
         if not q.get('Turn') or q['Turn'] == SETUP_TURN: return ''        # ...a row an older build queued (`replan`) is owed the same way
         if (how := ingest.queued_turn(store, tid, q.get('Brief') or '')) not in ('queued', 'failed'): store.clear_dispatch(tid)      # ...failed: its row says so, Start lit
         return how
-def _unheard(store, tid: int) -> bool:
+def _unheard(store, tid: int, after: int = 0) -> bool:
     "Is a message on the task still handed to no turn (past the cursor, not told to the turn at work)?"
     from . import events
-    return any(e['kind'] == 'message' for e in events.pending(store, tid))
+    return any(e['kind'] == 'message' and e['id'] > after for e in events.pending(store, tid))
 def _asking(store, sess) -> bool:
     """Is this live run waiting on an answer of its own (an open request)? Its answer is the waiting room's to bind (waitroom._deliver). A step
     handed to the owner on its page is not one: Taskuary's words go in as its next turn and the step stays his (workerstate.page_step)."""
@@ -2687,26 +2689,31 @@ class GeneralSession(Session):
         # answered "promptRequired", and nothing ever answered it - a dead end): `lines(take=False)` makes the words from what waits, untaken;
         # the road that sent them takes exactly those (`lines(take=True)`) once the agent has them (clipool._took). Called with no look first
         # it takes and says them in one go
-        peeked, looked = [], []
+        peeked, shown = [], None
         def lines(take=True):
+            nonlocal shown
             # ...THE EVENTS NOT YET TOLD, the messages and his lines among them (events.py), in the one shape every turn reads them in -
             # kept as told once they went in, so the turn after says none of them again
             from . import events, sessionrecord
             from .conversation import unheard
-            came = unheard(self.store, self.task_id)
             new = lambda: [e for e in events.pending(self.store, self.task_id) if e['kind'] in ('message', 'said') and e['id'] > (self.upto or 0)]   # ...past what the turn at work was handed
             if take:
                 # ...the trace marked where they go in, before they are heard: the turn under them is what it does from here (since_heard)
                 self.trace.append(mark := sessionrecord.heard_mark())
                 # ...one hand-over, in the order it came: what stood unheard (the mail) is heard with his lines (standing), before them
                 # ...or a message alone (to_agent): a colleague's new ask on a busy task waited for a turn that never ended (walk 14)
-                got = take_kept(self.store, self.task_id, ids=peeked if looked else None, sid=self.sid, standing=bool(came))
-                if not (rows := new()) and not got: self.trace = [e for e in self.trace if e is not mark]; return ''
+                # Mail arriving during the adapter request belongs to the next delivery, in both the chat and the event cursor.
+                handover = dict(mails=shown.values()) if shown is not None else dict(standing=bool(unheard(self.store, self.task_id)))
+                got = take_kept(self.store, self.task_id, ids=peeked if shown is not None else None, sid=self.sid, **handover)
+                rows = [e for e in new() if shown is None or e['kind'] == 'said' or e['id'] in shown]
+                if not rows and not got: self.trace = [e for e in self.trace if e is not mark]; return ''
                 events.commit(self.store, self.task_id, ids=[e['id'] for e in rows])
             else:
                 waiting = [r for r in self.store.list_comments(self.task_id, internal=True) if r.get('ActorType') == WAITING_TYPE]
-                peeked[:], looked[:] = [r['CommentId'] for r in waiting], [True]
-                rows = [e for e in new() if e['kind'] == 'message'] + [{'kind': 'said', 'at': time.time(), **line_said(r)} for r in waiting]
+                peeked[:] = [r['CommentId'] for r in waiting]
+                rows = [e for e in new() if e['kind'] == 'message']
+                shown = {e['id']: e['mid'] for e in rows}
+                rows += [{'kind': 'said', 'at': time.time(), **line_said(r)} for r in waiting]
                 if not rows: return ''
             return events.render(rows, fresh=True)
         return clipool.steer(self.keep(), lines if said is None else said)

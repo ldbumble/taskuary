@@ -182,11 +182,13 @@ class TheList(unittest.TestCase):
         with mock.patch.object(clipool, 'steerable', return_value=True), \
              mock.patch.object(clipool, 'steer', lambda key, said: steered.append(clipool._look(said)) or clipool._took(said) or True):
             # ...by the one road into its agent (general.to_agent): told, into the turn at work
-            go = threading.Thread(target=lambda: self.assertEqual(general.to_agent(self.s, self.tid, '', 'router', event=True), 'told'), daemon=True); go.start()
+            results = []
+            go = threading.Thread(target=lambda: results.append(general.to_agent(self.s, self.tid, '', 'router', event=True)), daemon=True); go.start()
             self.assertTrue(until(lambda: steered and conversation.heard(self.s, self.tid, 'mail', [mid]), 10), 'his message went into the turn at work')
             self.assertIn('refund or credit?', steered[0]); self.assertIn('Omar Keller', steered[0])
             self.assertTrue(getattr(general.session_for(self.tid), 'busy', False), 'heard while the turn still works, not after it')
             go.join(10); self.assertFalse(go.is_alive(), 'nothing waits behind the turn for it')
+            self.assertEqual(results, ['told'])
             self.assertFalse([e for e in events.pending(self.s, self.tid) if e['kind'] == 'message' and e.get('mid') == mid], 'told once: no turn after says it again')
         self.brain.delay = 0; self.rest()
 

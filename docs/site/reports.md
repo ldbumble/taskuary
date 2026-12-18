@@ -337,10 +337,19 @@ wording untouched; the old folder (`~/.taskuary/playbooks`) is still there as a 
 
 - **New skill** builds one with AI from a past email or your own words - the draft appears in
   the conversation with its **Approve** - or opens the editor to write it by hand.
-- The work keeps them: once a task is over, what you corrected on it rewrites the skill it used,
-  and a kind of job that will come again gets a new skill - no card, no task reopened. A quiet
-  line at the foot of that task's chat says so, with **See the change** (or **See it**) and
-  **Undo**, which puts the old words back or removes the new skill.
+- **Agent maintained** marks procedures that Taskuary can improve automatically. The row shows the latest change and time.
+  When you or an agent finishes a task with browser work, one background AI pass can select a repeatable navigation path.
+  The saved skill records page routes and the quoted names of clicked controls. The AI choosing the path sees routes and roles only.
+  Only real time on a big site of yours counts: at least eight distinct pages and five minutes of work (a pause counts for up to a minute),
+  on a site you keep a sign-in for or have connected. A quick lookup saves nothing.
+  Paths for the same site and profile are kept together. A different button or detour adds a path and leaves the old one intact.
+  A saved path is taken out only once the site changed: its button was gone from its page and the agent went on by another one.
+  The browser reports the matching skill name when it opens that site again. The skill's name is never built from the website's words;
+  its description names the site and the pages its paths reach, quoted as data, so you can tell one site's skill from another's.
+  Page paths and clicked labels can contain private information. Check them before exporting a skill.
+  In the task, **See the change** compares versions and **Undo** restores the earlier one or removes a new skill.
+- A skill you write, import or edit stays protected. An agent's proposed edit appears on a review card.
+  Existing skills without a maintenance record also require your approval.
 - **Export** on a skill's row saves its folder as one zip - the file to send someone. It drops into
   Claude Code's or another agent's skills folder as it is.
 - **Import** takes a zip, a folder or a single `SKILL.md`. You see the whole text first, and one

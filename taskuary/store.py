@@ -771,6 +771,7 @@ CREATE TRIGGER IF NOT EXISTS system_close AFTER UPDATE OF Status ON task WHEN NE
 BEGIN DELETE FROM system_life WHERE TaskId=NEW.TaskId; END;
 CREATE TRIGGER IF NOT EXISTS system_delete AFTER DELETE ON task
 BEGIN DELETE FROM system_life WHERE TaskId=OLD.TaskId; END;
+CREATE TABLE IF NOT EXISTS skill_work (TaskId INTEGER PRIMARY KEY, Actions TEXT NOT NULL, CloseId INTEGER, Claimed INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS audit (Id INTEGER PRIMARY KEY, EntityType TEXT, EntityId INTEGER,
   Action TEXT, Actor TEXT, ActorType TEXT, RunId INTEGER, Detail TEXT, PrevHash TEXT, RowHash TEXT, CreatedAt TEXT);
 CREATE TABLE IF NOT EXISTS agent (AgentId INTEGER PRIMARY KEY, Name TEXT UNIQUE, Kind TEXT,
@@ -2985,7 +2986,10 @@ class SQLiteStore:
                 facts['who'] = was_row['Assignee'][7:].lower(); facts['due'] = was_row.get('DueAt')
                 try: facts['late_days'] = max(0, (datetime.now().date() - datetime.strptime(str(was_row.get('DueAt') or '')[:10], '%Y-%m-%d').date()).days)
                 except ValueError: pass
-            outcomes.record(self, 'task.closed', 'task', task_id, actor, facts=facts)
+            close_id = outcomes.record(self, 'task.closed', 'task', task_id, actor, facts=facts)
+            if close_id and fields['Status'] == 'done':
+                from . import skill_learn
+                skill_learn.closed(self, task_id, close_id)
         self._bump_snapshots()
         # Timeline rows carry task/review state too, so a task transition changes both views.
         self._poke('feed-changed', 'task-changed', task_id=task_id)

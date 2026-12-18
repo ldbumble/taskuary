@@ -383,10 +383,9 @@ Two levels, and the difference is worth holding onto:
 - A **skill** is a job — what it is, when to use it, and how it is done here, in your words.
   It is a `SKILL.md` in a folder of its own, the format Claude Code and other agents use.
 
-A recurring kind of job gets its own skill when the agent that did it offers one: a card after
-its send goes, asking whether to make a skill of this kind of job, with the skill it drafted.
-Approve it, and the next message like it is matched to that skill by triage, and every agent
-sees it by name and reads it when it fits.
+When a task that spent real time on a big site of yours is finished, Taskuary can save its navigation path, or add another beside the ones that site's skill has.
+Editing the skill yourself protects it from further automatic changes. The task shows what changed and offers Undo.
+See [Skills](reports#skills) for the review controls.
 
 Each connector card lists the skills that name it, and the words themselves are edited on
 **Reports → Skills**, where each has an on/off switch.

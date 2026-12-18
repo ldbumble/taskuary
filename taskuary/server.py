@@ -12373,6 +12373,8 @@ def catch_up_on_startup():
     service - it is a window you open. So opening it reaches back past the watermark - but only
     as far as the app was actually closed, with `startup_sync_days` (default 3) as the ceiling.
     0 turns the startup MAIL poll off; the reports owed at app start still run."""
+    from . import skill_learn
+    skill_learn.resume(store)
     try: days = int(store.get_setting('startup_sync_days') or 0)
     except ValueError: days = 0
     if days <= 0:

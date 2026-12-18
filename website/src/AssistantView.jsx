@@ -3387,8 +3387,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   }, [active]);
   // ...and on a desk Back is ALWAYS on the bar, greyed where there is nowhere to go back to (the owner, 2026-10-29: the bar is Back and Next)
   useVerbs("nav", [{ id: BACK, group: "back", label: backNav.label || btn("back"),
-    title: backNav.kind === "row" ? btnHint("back") : backNav.label || backNav.why, disabled: backNav.disabled || moving, why: moving ? "" : backNav.why,
-    run: goBack }], !browsing && !backNav.disabled && (!!current || !!walk));      // ...none on the day before a walk (the owner, 2026-12-18)
+    title: backNav.kind === "row" ? btnHint("back") : backNav.label || backNav.why, disabled: backNav.disabled || moving || (!current && !walk), why: moving ? "" : backNav.why,
+    run: goBack }], !browsing);      // ...greyed on the day before a walk, never gone: the bar keeps its two buttons (the owner, 2026-12-18)
   const atEnd = !!current && table.speaks && onWalk && !walkNow.below;
   useEffect(() => { navEnd(atEnd); }, [atEnd]);
   useEffect(() => () => navEnd(false), []);

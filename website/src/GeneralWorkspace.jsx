@@ -502,7 +502,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, ask = 
   if (dots && unborn({ drawn, marks, ask, asked, t })) return <Unborn data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>{dots}</Unborn>;
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
-    {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}{t.debatePaused && " · Debate paused after six replies"}</div>}
+    {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div className="tq-aui-agent-body">
       <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing

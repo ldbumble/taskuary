@@ -5,7 +5,9 @@ same way: the turn takes what is past its cursor (`take`), `render` says each in
 them (`commit`). Nothing is rebuilt from the stores each turn, so nothing is said twice, and nothing stale is said at all: a fact that
 changed is a new event, never an old block read again.
 
-One agent per task, so one cursor per task. A conversation said afresh is told the task in full by its brief - the messages and lines are
+One agent has the floor of a task, so one cursor per task: where two agents share it (debate.py) the cursor is the one's whose turn it is, the
+other's kept with its conversation until its turn (`swap`) - so each hears his lines, the mail and the other's answers once, as events.
+A conversation said afresh is told the task in full by its brief - the messages and lines are
 in it - and the rest of what is past the cursor (cards, presses, notes) with it.
 
 A card is the answer to the call that raised it: the call's own result says it is up, so a conversation that made the call hears only what
@@ -14,8 +16,8 @@ import json, logging, threading, time
 
 logger = logging.getLogger(__name__)
 
-KINDS = ('message', 'said', 'card', 'press', 'note', 'stopped')
-IN_BRIEF = ('message', 'said')        # ...what a fresh conversation's brief already carries in full (general.prompt_parts)
+KINDS = ('message', 'said', 'agent', 'card', 'press', 'note', 'stopped')
+IN_BRIEF = ('message', 'said', 'agent')        # ...what a fresh conversation's brief already carries in full (general.prompt_parts)
 HEAD = 'NEW ON THIS TASK, OLDEST FIRST:'
 
 
@@ -89,6 +91,15 @@ def commit(store, tid: int, upto: int = None, ids=()) -> None:
         store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=MAX(Upto, excluded.Upto), Told=excluded.Told',
                          (int(tid), at, json.dumps(sorted(told))))
         store.cx.commit()
+
+
+def swap(store, tid: int, to=(0, ())) -> tuple:
+    "The floor of a shared task passes: its cursor becomes the next agent's own (`to`, as this gave it back) -> the one that had it, to keep."
+    with store.lock:
+        at, told = _cursor(store, tid)
+        store.cx.execute('INSERT OR REPLACE INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?)', (int(tid), to[0], json.dumps(sorted(to[1]))))
+        store.cx.commit()
+    return at, sorted(told)
 
 
 def card_heard(store, tid: int, rid: int) -> bool:
@@ -206,6 +217,7 @@ def _one(e) -> str:
     if k == 'card' and e.get('ask'): return _ask(e['ask'])
     if k == 'message': return _message(e)
     if k == 'said': return f"The owner wrote in this chat:\n{e.get('text') or ''}" + _files(e.get('files'))
+    if k == 'agent': return f"{e.get('who')} wrote in this chat:\n{__import__('taskuary.terminal', fromlist=['fence']).fence(e.get('text') or '')}"
     if k == 'card': return _card(e)
     if k == 'press': return f"The owner {e.get('what') or 'pressed a button'}."
     if k == 'stopped':
@@ -269,6 +281,12 @@ def said(store, tid: int, lines) -> None:
             if add(store, tid, 'said', f"said:{x.get('id') or x.get('CommentId') or _ns()}", text=str(x.get('text') or ''), files=list(x.get('files') or [])):
                 from . import presswait
                 presswait.moved(store, tid)
+
+
+@_safe
+def answered(store, tid: int, who: str, text: str) -> None:
+    "An agent of a shared task answered in its chat (general._file): one event, the other agent's to hear - the one that said it has it."
+    if text.strip() and (i := add(store, tid, 'agent', who=who, text=text.strip())): commit(store, tid, ids=[i])
 
 
 @_safe

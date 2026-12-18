@@ -2794,7 +2794,7 @@ class GeneralSession(Session):
         if not getattr(self, 'pair', None):
             return self._send_prompt(text, *args, **kw)
         from . import debate
-        exchange = {'number': 1, 'sessions': {}}
+        exchange = {'next': None}
         try:
             return debate.exchange(self, exchange, text, *args, **kw)
         finally:
@@ -2848,7 +2848,8 @@ class GeneralSession(Session):
             if since and not as_owner and not self.busy and (self.last or 0) > since: return ''
             # ...and A WAKE WITH NO WORDS WHOSE EVENTS A TURN TOOK ALREADY has nothing to say: two presses, one turn
             from . import events
-            if not text and not as_owner and not events.take(self.store, self.task_id)[0] and not waiting_lines(self.store, self.task_id): return ''
+            # ...but the other agent's answer on a shared task is its to hear: its own cursor is put back with its turn (debate.select)
+            if not text and not as_owner and not exchange and not events.take(self.store, self.task_id)[0] and not waiting_lines(self.store, self.task_id): return ''
             # ONE HAND-OVER TAKES EVERYTHING THAT WAITS (the owner, 2026-11-11: "if the agent hears 40 of them at what time, it shows up there"):
             # whoever gets the turn - his line, a message passed in, Taskuary's own wake - takes every line kept for the agent with it, each with
             # the files sent with it, filed as his at the time it was typed; the turn's start hears what came in and was pressed since (hear).
@@ -3354,8 +3355,10 @@ class GeneralSession(Session):
                     self.store.tag_task(self.task_id, browserview.WANTS, actor='assistant'); self.browser_wanted = True
             except Exception as e: logger.debug(f'could not keep the page of task {self.task_id}: {e}')
         got = turnend.file(self.store, self.task_id, self.sid, 'api', reply, self.trace, none_said=none_said, answer=True, t0=t0, wire=self.wire())
-        if exchange and got['end'] == 'done' and got['filed']:
-            exchange['reply'] = reply.strip()
+        if exchange and got['filed']:
+            from . import events
+            events.answered(self.store, self.task_id, exchange['speaker'], reply)
+            if got['end'] == 'done': exchange['reply'] = reply.strip()
         reply = got['reply']
         self.store.audit('task', self.task_id, 'assistant_reply', 'assistant', 'agent',
                          {'provider': self.provider, 'model': self.ran(), 'chars': len(reply), 'took': round(time.time() - t0), 'warm': bool(getattr(self, 'warm_', False))})

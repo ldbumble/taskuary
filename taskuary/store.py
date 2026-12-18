@@ -1613,6 +1613,9 @@ class SQLiteStore:
             # ...and the AI it stands in for, where one ran in another's place: a stand-in kept as the conversation's own AI ran its task on it for good
             if 'StoodFor' not in {r[1] for r in self.cx.execute('PRAGMA table_info(session_resume)')}:
                 self.cx.execute('ALTER TABLE session_resume ADD COLUMN StoodFor TEXT')
+            # ...and, on a task two agents share, the conversation and the place in its events of the one whose turn it is not (debate.select)
+            if 'Parked' not in {r[1] for r in self.cx.execute('PRAGMA table_info(session_resume)')}:
+                self.cx.execute('ALTER TABLE session_resume ADD COLUMN Parked TEXT')
             routecols = {r[1] for r in self.cx.execute('PRAGMA table_info(route)')}
             if 'RawOutput' not in routecols:
                 self.cx.execute('ALTER TABLE route ADD COLUMN RawOutput TEXT')
@@ -5613,6 +5616,10 @@ class SQLiteStore:
     def save_frozen(self, task_id, frozen: str):
         "What the task's kept conversation was told - its instructions and the late lines it has heard (general.freeze)."
         self._exec('UPDATE session_resume SET Frozen=? WHERE TaskId=?', (frozen, task_id))
+
+    def save_parked(self, task_id, parked: str):
+        "A shared task's agents that do not have the floor, each with its own conversation and cursor (debate.select)."
+        self._exec('UPDATE session_resume SET Parked=? WHERE TaskId=?', (parked, task_id))
 
     def previous_work(self):
         """Existing work records for the welcome card; no summaries or new AI jobs."""

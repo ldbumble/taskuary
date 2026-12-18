@@ -182,23 +182,20 @@ def test_the_state_is_read_from_facts_at_every_step(road, tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize('road', ROADS)
-def test_a_question_ends_the_turn_is_on_him_and_his_answer_starts_the_next_in_his_words(road, tmp_path, monkeypatch):
-    """A question ends the turn, as the plain CLI's does (the owner, 2026-12-11): its call is answered at once, the task reads on him, and what
-    he picked starts the next turn as his own line - never the card's id or its state."""
+def test_a_question_holds_its_call_is_on_him_and_his_answer_is_that_calls_answer_in_his_words(road, tmp_path, monkeypatch):
+    """A question holds like a card (the owner, 2026-12-18): its call waits at it, the task reads on him, and what he picked is that call's
+    answer, in his words (the owner, 2026-12-11) - never the card's id or its state - the same turn going on, no turn of its own."""
     with world(road, tmp_path, monkeypatch) as r:
         begin(r)
-        said = r.tool('ask_owner', questions=[{'question': 'Which day did it move to?', 'choices': ['Friday', 'Monday']}])
-        assert 'his next message' in said and 'rv' not in said, said
-        r.answer('I asked you which day.')
-        [rid] = ids(r, 'pending')
-        assert state(r) == 'on_him', state(r)
+        c = Call(r, 'ask_owner', questions=[{'question': 'Which day did it move to?', 'choices': ['Friday', 'Monday']}])
+        rid = c.card()
+        assert rid and c.blocked() and state(r) == 'on_him', state(r)
         out = r.c.post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'shown': json.loads(r.s.get_review(rid)['DraftText']),
                                                            'fields': {'answers': [{'question': 'Which day did it move to?', 'answer': 'Friday'}]}})
         assert out.status_code < 300, out.text[:300]
-        prompt = r.at_work()
-        # ...his pick only, never the choice he passed over (the prompt's own date line may well name a Monday)
-        heard = prompt[prompt.index('answered your question'):] if 'answered your question' in prompt else prompt
-        assert 'answered your question "Which day did it move to?": Friday' in prompt and 'Monday' not in heard and 'Card rv' not in prompt, prompt[-600:]
+        heard = c.answer().get('done') or ''
+        # ...his pick only, never the choice he passed over
+        assert 'answered your question "Which day did it move to?": Friday' in heard and 'Monday' not in heard and 'Card rv' not in heard, heard
         r.answer('Friday it is.')
         assert no_turn_starts(r) and state(r) == 'done', state(r)
 

@@ -12,7 +12,8 @@ Its wire, by how it was launched:
 Each session lists its tools ONCE, as it opens, and never again - Codex's flaw 14 shape: a tool find_tools names is reachable only through
 find_tools' own `run`, or by its name once a new session lists it.
 
-FAKE_ROAD_SCRIPT=<file>: [[step, ...] per turn], a step {"call": tool, "args": {...}} or {"say": words}. The turn is the count of turns
+FAKE_ROAD_SCRIPT=<file>: [[step, ...] per turn], a step {"call": tool, "args": {...}} or {"say": words} - said where it stands in the turn,
+as a model streams its words between its calls. The turn is the count of turns
 already in the log, so a resumed session (a new process) goes on with the next turn's script.
 FAKE_ROAD_LOG=<file>: one JSON line per event - {"ev": "listed", "names": [...]}, {"ev": "turn"}, {"ev": "call", "name", "answer", "error"}."""
 import json, os, re, sys, threading, urllib.request
@@ -93,13 +94,13 @@ def claude_turn(srv, n):
     if n == 1: out({'type': 'system', 'subtype': 'init', 'session_id': SID, 'tools': [], 'mcp_servers': [{'name': 'taskuary', 'status': 'connected' if srv else 'failed'}]})
     said = ''
     for i, st in enumerate(steps_of_turn()):
-        if 'say' in st: said = st['say']; continue
+        if 'say' in st:
+            said = st['say']; out({'type': 'assistant', 'session_id': SID, 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': said}]}}); continue
         if not srv: log(ev='no_server', name=st['call']); continue
         tid = f'toolu_{os.getpid()}_{n}_{i}'
         out({'type': 'assistant', 'session_id': SID, 'message': {'role': 'assistant', 'content': [{'type': 'tool_use', 'id': tid, 'name': f"mcp__taskuary__{st['call']}", 'input': st.get('args') or {}}]}})
         text, err = srv.call(st['call'], st.get('args') or {})
         out({'type': 'user', 'session_id': SID, 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': tid, 'is_error': err, 'content': text}]}})
-    if said: out({'type': 'assistant', 'session_id': SID, 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': said}]}})
     out({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': said, 'session_id': SID, 'num_turns': n, 'queued_turn_count': 0})
 
 
@@ -165,7 +166,8 @@ class Acp:
     def turn(self, mid):
         said, n = '', sum(1 for e in logged() if e['ev'] == 'turn')
         for i, st in enumerate(steps_of_turn()):
-            if 'say' in st: said = st['say']; continue
+            if 'say' in st:
+                said = st['say']; update(self.sid, sessionUpdate='agent_message_chunk', messageId=f'm{n}_{i}', content={'type': 'text', 'text': said}); continue
             if not self.srv: log(ev='no_server', name=st['call']); continue
             name, a, cid = st['call'], st.get('args') or {}, f'call_{n}_{i}'
             tc = ({'toolCallId': cid, 'title': f'mcp.taskuary.{name}', 'kind': 'fetch', 'rawInput': {'server': 'taskuary', 'tool': name, 'arguments': a}}
@@ -176,7 +178,6 @@ class Acp:
             text, err = self.srv.call(name, a)
             update(self.sid, sessionUpdate='tool_call_update', toolCallId=cid, status='failed' if err else 'completed',
                    content=[{'type': 'content', 'content': {'type': 'text', 'text': text}}])
-        if said: update(self.sid, sessionUpdate='agent_message_chunk', messageId=f'm{n}', content={'type': 'text', 'text': said})
         reply(mid, {'stopReason': 'end_turn'})
 
     def run(self):

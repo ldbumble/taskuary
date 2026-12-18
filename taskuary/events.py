@@ -205,8 +205,9 @@ def _card(e) -> str:
 
 
 def _ask(a: dict) -> str:
-    """HIS ANSWER TO THE AGENT'S QUESTION IS HIS NEXT LINE, IN HIS WORDS (the owner, 2026-12-11: a question ends the turn like the plain CLI; his
-    answer starts the next one): what he picked or wrote on the card, each question by its words - never the card's id or its state."""
+    """HIS ANSWER TO THE AGENT'S QUESTION, IN HIS WORDS (the owner, 2026-12-11) - the answer of the call that waits at its card (agenttools.came;
+    the owner, 2026-12-18: questions hold like a card), or his next line where no call waits any more: what he picked or wrote on the card,
+    each question by its words - never the card's id or its state."""
     rows = [f'"{_flat(q)}": {x or "(left empty)"}' for q, x in a['asked']]
     said = f"{a['who']} answered your question {rows[0]}" if len(rows) == 1 else f"{a['who']} answered your questions:\n" + '\n'.join(rows)
     return said + (f"\nWith his answer he attached: {', '.join(map(str, a['files']))}" if a.get('files') else '')

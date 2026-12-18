@@ -200,8 +200,9 @@ restart, bulk, every write waits, cards stay, and his edit is what goes. In shor
 - **His edit is what goes.** Nothing ever writes over what he typed.
 - **Nothing in the chat disappears, hides or moves by itself.** Nothing of the agent's is drawn after a card that waits.
 - **One thing is asked at a time.** Every action card holds the agent at the call that raised it (2026-12-01), so nothing is
-  raised under a card that waits. A question - one or six, one questions card - ends the agent's turn, as the plain CLI's does
-  (2026-12-11): its call is answered at once, and his answer, pressed or typed, starts the next turn as his own line, once.
+  raised under a card that waits. A question - one or six, one questions card - holds its call the same way (2026-12-18:
+  questions hold like a card): his answer, pressed or typed, is that call's answer, in his words, and the turn goes on; where no
+  call waits any more it starts the next turn as his own line, once.
 - **A card the chat has moved past is over.** Greyed where it stood, never lit or posted again by any road; what still
   applies is the agent's new card, at the bottom.
 - **A failed press stays on its card** with the way past it; the call at the card is answered with what failed, and where none
@@ -347,9 +348,10 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
 
 - "for 3 it should never happen. Card should not wait while you have question. It should be question card no?" (an agent
   raised an email card and then, in the same turn, asked him a question - both stood at once)
-  - The question card ends the agent's turn (2026-12-11, his written OK to change locked rule 4: "a question to the owner ENDS the
-    agent's turn, as in the plain Claude/Codex CLI"), so nothing is raised under it - a fact of the agent's state, no rule. His answer,
-    pressed or typed, is his next line to it, in his words (events._ask); an action card still holds its call (2026-12-01).
+  - The question card holds its call as every card does (2026-12-18, his written OK to change locked rule 4: questions hold like a
+    card - an agent whose question was answered at once went on, and its closing words stood under the waiting question), so nothing
+    runs, is drawn or is raised under it. His answer, pressed or typed, is that call's answer, in his words (events._ask, 2026-12-11);
+    with no call left waiting it is his next line.
 
 ### Once the chat moves on, a card is over (2026-11-30, his written OK to change locked rules 4 and 10)
 

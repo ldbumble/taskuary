@@ -86,6 +86,8 @@ const NOT_BUTTONS = {
   "BugReportDialog.jsx": ["Send"], "GeneralWorkspace.jsx": ["Send"], "ui.jsx": ["Send"],
   // ...the name a log gives an ACP read (chatStream.js) - a tool, not a label (2026-11-06)
   "chatStream.js": ["Read"],
+  // ...and the fold's short line for that read, "Read report.csv" (agentSteps.activityLabel, 2026-12-18)
+  "agentSteps.js": ["Read"],
   // ...and a connector card's AI setup walk: words sent to the agent walking the card (2026-10-21)
   "ConnectorsView.jsx": ["Send"],
   // a report's setup wizard steps forward with its own Continue - not the agent's (2026-10-18, when continue's label became "Continue")

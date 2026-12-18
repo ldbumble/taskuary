@@ -10,7 +10,9 @@ export default function DebatePicker({ choices, pair, change, busy, primary }) {
   if (!second && !pair) return null;
   return <Box data-tq-debate="" sx={{ mt: 1, fontSize: 12, color: DIM }}>
     <Box role="group" aria-label="Work mode" sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
-      {["Solo", "Debate"].map((text, i) => <Button key={text} type="button" disabled={busy}
+      {["Solo", "Debate"].map((text, i) => <Button key={text} type="button" disabled={busy} title={i
+          ? "Two agents on one task: each reads the other's answers and replies, until the job is done or one has nothing more. Both can raise cards; you press as usual."
+          : "One agent works the task, as usual."}
         aria-pressed={!!pair === !!i} onClick={() => change(i ? pair || { first, partner: second } : null)}
         sx={{ color: INK, textTransform: "none", fontSize: 12, minHeight: 26, py: 0, px: 1.5, borderRadius: 1.5,
           '&[aria-pressed="true"]': { color: "var(--tq-panel, white)", bgcolor: INK } }}>{text}</Button>)}

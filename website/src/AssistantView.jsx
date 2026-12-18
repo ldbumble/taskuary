@@ -1160,10 +1160,11 @@ export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = 
     </div></Transient>}</>;
 }
 
-// The day card can remain in the transcript after the first item opens.
+// The day card can remain in the transcript after the first item opens. Its Walk stays under the day (the owner, 2026-12-18: "It used to be
+// under the dashboard so it's obvious what to do"), and the rail's Next slot starts the same walk.
 export function WelcomeWalk({ rail, children, disabled, title, onClick }) {
   useVerbs("welcome", [{ id: "welcome:walk", group: "decide", label: children, tone: "p", disabled, title, run: onClick }], rail);
-  return rail ? null : <button type="button" className="tq-chip primary" disabled={disabled} onClick={onClick} title={title}>{children}</button>;
+  return <button type="button" className="tq-chip primary" disabled={disabled} onClick={onClick} title={title}>{children}</button>;
 }
 
 export default function AssistantView({ onOpenTask, onNavigate, active = true, request = null, onSetupVisible }) {

@@ -6400,10 +6400,11 @@ class SQLiteStore:
                       PlanHash=fingerprint, SystemLife=grant['life'], GrantId=grant['id'], GrantReview=grant['review'],
                       DraftText=json.dumps(p), FinalText=json.dumps({**p, 'result': {'execution': 'queued'}}),
                       Kind='action', Status='approved', Origin='system_access', DecidedBy='agent',
-                      CreatedAt=_now(), DecidedAt=_now(), RunState='running' if not pos else None)
-        return self._insert('review', fields, tuple(fields))
+                      DecidedAt=_now(), RunState='running' if not pos else None)
+        return self.add_review(fields, activity=True)
 
-    def add_review(self, fields):
+    def add_review(self, fields, activity=False):
+        # `activity`: a command run under his yes for a system (add_automatic) - a row of what was done, never a card: no chat row, nobody held
         # A review that NEEDS a task says so, by naming it. Three callers file one that nothing
         # else owns - a setting proposed in chat, a Zoho invoice, an outbound report - and once
         # the task page is gone those have no page to be answered on, so they ask for a task here.
@@ -6421,7 +6422,8 @@ class SQLiteStore:
         # agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row written by that
         # call - it waits at it from now on
         with self.one_write():
-            rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
+            rid = self._insert('review', fields, tuple(fields) if activity else REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
+            if activity: return rid
             if (tid := fields.get('TaskId')):
                 if (held := bool(presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or ''))): turnend.raising(self, tid)
                 chatlog.raise_card(self, tid, rid, held=held)

@@ -1,6 +1,7 @@
 // A SYSTEM HE APPROVES FOR A TASK (taskuary/systemaccess.py; the owner, 2026-12-18): what the card says of it before his press - which
 // computer and account, and exactly what his yes covers. Plain data in, words out: SystemAccess.jsx draws it, on a command card and a list of them.
 import { proposalFrom } from "./reviewProposal.js";
+import { label as verbLabel } from "./buttons.js";
 
 // ...his rule in his words: reading there, for this task - never a write, never a secret
 export const GRANT_SAID = "Approving the system lets the agent read there as you for the rest of this task without asking again - listings, "
@@ -24,7 +25,8 @@ export function disclosure(rows, selected) {
     systems.get(offer.scope).rows.push(index + 1);
   });
   const all = [...systems.values()], fresh = all.filter((s) => !s.existing);
-  const label = fresh.length === 1 ? "Approve " + fresh[0].system + " and run" : fresh.length ? "Approve " + fresh.length + " systems and run" : "";
+  const label = fresh.length === 1 ? verbLabel("approve", "system").replace("{system}", fresh[0].system)
+    : fresh.length ? verbLabel("approve", "systems").replace("{n}", fresh.length) : "";
   const once = selected.length > 0 && selected.length === Object.keys(shown).length && Object.values(shown).every((p) => p.system_offer);
   return { all, shown, label: once ? label : "", once };
 }

@@ -69,6 +69,6 @@ test("nothing on the open's road queues it, and two moves out at once each fill 
 
 test("a row triage is still reading opens at its click: the arrival is there to read", () => {
   const row = between('<div className="card" role="option"', "</div>");
-  assert.match(row, /onClick=\{\(\) => \(isCur \? onCurrent\?\.\(\) : onPull\(i\.key\)\)\}/);
+  assert.match(row, /if \(!isCur\) return onPull\(i\.key\);\s*onCurrent\?\.\(\);/);   // ...its activity line may also jump, once it is the row on the table
   assert.doesNotMatch(row, /aria-disabled/);
 });

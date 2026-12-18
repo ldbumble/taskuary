@@ -1056,7 +1056,6 @@ def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = 
     if current != auth: return finish(1, 'The Git connection changed during approval. Review the command again.')
     env, why = his_git(shlex.join(run), cwd, current | ({} if push else {'protocol.file.allow': 'never', 'fetch.recurseSubmodules': 'false'}))
     if why: return finish(1, answer(not_done=f'nothing was run: {why}', next=CLEAN.split('Next: ', 1)[-1]))
-    if push and out: _approved_github(store, tid, url, env)
     try: r = spawn.run(run, cwd=cwd or None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired: return finish(124, 'Git timed out. Check the remote before retrying.', unknown=True)
     except OSError as e: return finish(1, redact.secrets(str(e)))
@@ -1095,44 +1094,6 @@ def sign_in(store, tid, url: str, card: dict = None) -> dict:
     c = next((x for x in (store.get_connector(c['ConnectorId'], with_secret=True) for c in got) if x and x.get('Secret')), None)
     return {f'http.https://{host}/.extraHeader': 'Authorization: Basic ' + base64.b64encode(f"x-access-token:{c['Secret']}".encode()).decode(),
             'credential.helper': ''} if c else {}
-
-
-def _approved_github(store, tid, url, env):
-    """Only after a press, for a watched repo the connected user owns. Check GitHub's push
-    advertisement without sending any updates. Never replay a command on a failed push."""
-    import requests
-    if not env or not re.fullmatch(r'https://github\.com/[\w-]+/[\w.-]+/?', url, re.ASCII): return
-    host, repo = host_repo(url)
-    from . import githubroute
-    if githubroute.resolve(store, repo).explicit: return   # never replace a selected token with the local gh login
-    card = repo_card(store, repo, host)
-    if not card or card['ConnectorId'] not in {c['ConnectorId'] for c in hosts(store, tid)}: return
-    try: login = json.loads(card.get('ConfigJson') or '{}').get('login')
-    except (ValueError, TypeError, AttributeError): return
-    if not isinstance(login, str) or repo.split('/')[0].lower() != login.lower() or not (gh := shutil.which('gh')): return
-    if not any(s['ConnectorId'] == card['ConnectorId'] and str(s.get('Address')).lower() == repo.lower()
-               for s in store.list_sources(active_only=True)): return
-    token = (store.get_connector(card['ConnectorId'], with_secret=True) or {}).get('Secret')
-    if not token: return
-    try:
-        with requests.get(url.rstrip('/') + '/info/refs?service=git-receive-pack',
-                          auth=('x-access-token', token), allow_redirects=False, stream=True, timeout=5) as r:
-            if r.status_code != 403: return
-        from . import spawn
-        clean = {k: v for k, v in os.environ.items() if k.upper() not in ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_CONFIG_DIR', 'GH_HOST')}
-        user = spawn.run([gh, 'api', '--hostname', host, 'user', '--jq', '.login'], env=clean,
-                         capture_output=True, text=True, timeout=8, stdin=subprocess.DEVNULL)
-        if user.returncode or user.stdout.strip().lower() != login.lower(): return
-    except (OSError, subprocess.SubprocessError, requests.RequestException): return
-    # A following gh pr view puts the connector token in GH_TOKEN for the entire script.
-    # Clear it only inside Git's helper. Keep gh itself and other destinations unchanged.
-    helper = '!unset GH_TOKEN GITHUB_TOKEN GH_CONFIG_DIR GH_HOST; ' + shlex.quote(Path(gh).as_posix()) + ' auth git-credential'
-    i = int(env.get('GIT_CONFIG_COUNT') or 0)
-    target = url.rstrip('/')
-    for k, v in [(f'http.{target}.extraHeader', ''), (f'credential.{target}.helper', ''), (f'credential.{target}.helper', helper)]:
-        env[f'GIT_CONFIG_KEY_{i}'], env[f'GIT_CONFIG_VALUE_{i}'] = k, v
-        i += 1
-    env['GIT_CONFIG_COUNT'] = str(i)
 
 
 def _reach(p: str) -> bool:
@@ -1364,13 +1325,6 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         return {'performed': p.get('what') or 'a read', 'said': ''}
     if not cmd: raise RuntimeError('this held step names no command')
     if cwd and not os.path.isdir(cwd): raise RuntimeError(f'the folder it was held in is gone ({cwd}) - nothing was done')
-    if env and 'push' in cmd:
-        from .gate import verb_at
-        for c in sp.walk(shell_text(cmd)):
-            a = list(map(str, c))
-            if a and _name(a[0]) == 'git' and a[verb_at(a):][:1] == ['push'] and _plain(a):
-                _approved_github(store, tid, _where(a, cwd)[1], env)
-                break
     gate.remember(store, tid, p.get('keys'))       # his yes to this exact step (a push: to this repo and branch) stands for the task
     # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
     rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd, env=env) if run is None else (*run(replay(p), cwd), None)

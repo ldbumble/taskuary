@@ -46,7 +46,6 @@ def test_waiting_git_gets_one_durable_result(held, monkeypatch, exit_code):
     started, finish = threading.Event(), threading.Event()
     monkeypatch.setattr(gate, 'check', lambda *a, **kw: out)
     monkeypatch.setattr(shellgate, 'his_git', lambda *a: ({}, ''))
-    monkeypatch.setattr(shellgate, '_approved_github', lambda *a: None)
     monkeypatch.setattr(shellgate, 'sign_in', lambda *a: {})
     def run(args, **kw):
         started.set()

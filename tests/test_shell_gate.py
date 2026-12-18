@@ -1853,8 +1853,11 @@ def test_a_walled_git_read_that_runs_a_program_or_writes_out_of_reach_runs_nothi
         assert r['rc'] == 1 and r['err'] and not ran, (a, r)
 
 
-@pytest.mark.parametrize('status,user,use_local', [(403, 'Northwind', True), (403, 'another', False), (200, '', False), (500, '', False)])
-def test_approved_github_push_with_a_followup_gh_read(tmp_path, status, user, use_local):
+def test_a_pressed_push_to_his_own_repo_goes_with_the_connected_cards_sign_in_alone(tmp_path):
+    """ONE GITHUB CREDENTIAL ROAD (the owner's report, 2026-12-18, as its shape: his own `gh` merged where Taskuary's GitHub card was refused -
+    a push his press ran took his machine's `gh` login where the card's token was refused, while a merge took the card's, so two acts on one
+    repo ran as two credentials). Every GitHub act goes with the card Connections shows for that repo: no probe of the card's token, no
+    local `gh` login swapped in - a refusal is the card's, said with that card's name."""
     s = MemoryStore()
     tid = Factory(s).task('Land the reviewed fix')
     cid = _github(s)
@@ -1865,19 +1868,13 @@ def test_approved_github_push_with_a_followup_gh_read(tmp_path, status, user, us
     with mock.patch.object(sg, 'as_him', return_value=(env, '')), mock.patch.object(sg.shutil, 'which', return_value='/tools/gh'), \
          mock.patch('requests.get') as probe, mock.patch('taskuary.spawn.run') as cli, \
          mock.patch('taskuary.serve.run', return_value=(0, 'done', None)) as run:
-        probe.return_value.__enter__.return_value.status_code = status
-        cli.return_value = SimpleNamespace(returncode=0, stdout=user)
+        probe.return_value.__enter__.return_value.status_code = 403
+        cli.return_value = SimpleNamespace(returncode=0, stdout='northwind')
         sg.perform(s, tid, {'command': cmd, 'cwd': str(tmp_path), 'what': 'push the fix', 'shell': 'PowerShell'})
-    probe.assert_called_once()
-    assert probe.call_args.args[0] == url + '/info/refs?service=git-receive-pack'
-    assert cli.call_count == int(status == 403)
-    run.assert_called_once()
+    probe.assert_not_called(); cli.assert_not_called()
     vehicle = run.call_args.kwargs['env']
-    assert vehicle['GH_TOKEN'] == KEY
-    if use_local:
-        assert vehicle['GIT_CONFIG_KEY_2'] == f'credential.{url}.helper'
-        assert 'unset GH_TOKEN' in vehicle['GIT_CONFIG_VALUE_2'] and KEY not in vehicle['GIT_CONFIG_VALUE_2']
-    else: assert vehicle['GIT_CONFIG_COUNT'] == '0'
+    assert vehicle['GH_TOKEN'] == KEY and vehicle['GIT_CONFIG_COUNT'] == '0', vehicle
+    assert not any('credential' in str(v) for v in vehicle.values()), 'never his local gh login'
 
 
 def test_a_walled_push_his_press_runs_goes_with_the_connected_cards_sign_in(walled_repo):

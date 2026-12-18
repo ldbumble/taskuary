@@ -68,8 +68,6 @@ def test_owner_choice_routes_api_git_cli_and_trust(cards, tmp_path):
     with patch.object(shellgate, 'his_git', return_value=({}, '')) as run:
         shellgate.as_him(s, 1, PUSH, str(tmp_path))
         assert expected in str(run.call_args)
-    with patch('requests.get', side_effect=AssertionError('no fallback')):
-        shellgate._approved_github(s, None, URL, {'test': '1'})
     rows = s.list_sources()
     githubroute.annotate(s, rows)
     assert all(r['GitHubRoute']['selected'] == second for r in rows if r['Address'] == REPO)

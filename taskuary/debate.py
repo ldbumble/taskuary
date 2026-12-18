@@ -89,8 +89,9 @@ def exchange(session, turn, text, *args, **kw):
         turn = {'number': turn['number'] + 1, 'next': turn['next'], 'sessions': turn['sessions']}
         token = origin.OWNER_SPEAKS.set(False)
         try:
-            answer = session._send_prompt(message, as_owner=False, echo=False, since=since,
-                                          cancel=cancel, exchange=turn) or answer
+            with origin.one_reading(anew=True):      # ...each turn reads whose task it is afresh, as every turn does
+                answer = session._send_prompt(message, as_owner=False, echo=False, since=since,
+                                              cancel=cancel, exchange=turn) or answer
         finally:
             origin.OWNER_SPEAKS.reset(token)
     return answer

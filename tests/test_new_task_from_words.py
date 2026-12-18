@@ -221,6 +221,16 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertFalse([c['Body'] for c in self.s.list_comments(w.tid) if 'Choose two' in str(c.get('Body'))])
 
 
+    def test_each_agents_turn_reads_whose_task_it_is_afresh(self):
+        "A stranger's line that joins while the first agent works: the second agent's turn reads the task as it is now, not as the exchange began."
+        from taskuary import origin
+        whose = ['owner']
+        def joins(w): whose[0] = 'stranger'
+        with mock.patch.object(origin, '_of_task', side_effect=lambda *a, **k: (whose[0], '')), \
+             mock.patch.object(origin, 'teammate_bound', return_value='a teammate chat is bound to it'), self.shared(hook=joins) as w:
+            self.assertEqual([m for m, _ in w.calls], ['left'])
+
+
     def test_a_weekly_summary_with_a_csv_is_a_task_with_his_words_and_his_file_its_agent_at_work(self):
         ask = 'Send me the vendor spend summary from this every Monday morning'
         r = self.start(ask, images=[str(self.up)])

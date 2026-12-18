@@ -7,7 +7,7 @@ import { View, parse, loader as vegaLoader } from "vega";
 import { compile } from "vega-lite";
 import { expressionInterpreter } from "vega-interpreter";
 import { Handler } from "vega-tooltip";
-import { plotBinds, plotBox } from "./viewSpec.js";
+import { plotBinds, plotBox, plotFills as fills, plotStacked as stacked } from "./viewSpec.js";
 
 const refuse = () => Promise.reject(new Error("a plot loads nothing"));
 const LOADER = { ...vegaLoader(), load: refuse, sanitize: refuse, http: refuse, file: refuse };
@@ -37,8 +37,6 @@ function configOf(el) {
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const said = (v) => (v && typeof v === "object" ? `<table>${Object.entries(v).filter(([k]) => k !== "image").map(([k, x]) => `<tr><td class="key">${esc(k)}</td><td class="value">${esc(x && typeof x === "object" ? JSON.stringify(x) : x)}</td></tr>`).join("")}</table>` : esc(v));
 const dark = () => document.documentElement.dataset.theme === "dark";
-// ...as wide as its card, where the spec gives no width of its own and one width can fill it
-const fills = (s) => s.width == null && !["hconcat", "vconcat", "concat", "facet", "repeat"].some((k) => k in s);
 
 export default function PlotView({ spec }) {
   const ref = useRef(null), [err, setErr] = useState(""), [theme, setTheme] = useState(0);
@@ -53,7 +51,7 @@ export default function PlotView({ spec }) {
       const fitHeight = Number.isFinite(spec.height) && !spec.encoding?.row && !spec.encoding?.column;
       const fit = { width: "container", ...(fitHeight ? { height: plotBox(spec) - plotBinds(spec) } : {}),
         autosize: { type: fitHeight ? "fit" : "fit-x", contains: "padding", resize: true } };
-      const vl = { ...spec, ...(fills(spec) ? fit : {}), config: { ...configOf(el), ...(spec.config || {}) } };
+      const vl = { ...stacked(spec, el.clientWidth), ...(fills(spec) ? fit : {}), config: { ...configOf(el), ...(spec.config || {}) } };
       const vg = compile(vl).spec;
       view = new View(parse(vg, null, { ast: true }), { expr: expressionInterpreter, loader: LOADER, renderer: "svg", container: el, hover: true,
         tooltip: new Handler({ theme: dark() ? "dark" : "light", formatTooltip: said }).call, logLevel: 0 });

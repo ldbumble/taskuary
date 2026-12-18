@@ -19,6 +19,8 @@ Identify the source, reporting window, timezone, row grain and refresh time. Che
 
 ## Show it, and revise it in place
 
+The view carries the numbers; your reply under it says only what they mean, in a sentence or two, never the figures again.
+
 Pass the view to `show` as arguments, with an `id`. Controls set `state`; a `$expr` in a stat, a table cell or a chart point reads it, so filters and toggles are native. A chart of several series is a `plot`: a Vega-Lite spec whose own selections highlight and filter, so its legend can hide a series. The `show` guide lists every element. A fictional example:
 
 ```json

@@ -351,3 +351,9 @@ export function viewOf(e, result) {
   const spec = normalise(raw);
   return spec ? { type: "view", spec, raw } : null;
 }
+
+// A plot is as wide as its card wherever one width can fill it - a fixed width the agent guessed (560) left the card half empty;
+// a stack of views: each one as wide as the card, less its axis gutter
+export const plotFills = (s) => !['hconcat', 'vconcat', 'concat', 'facet', 'repeat'].some((k) => k in s) && !s.encoding?.column;
+export const plotStacked = (s, w) => (Array.isArray(s.vconcat) && w > 0
+  ? { ...s, vconcat: s.vconcat.map((c) => (plotFills(c) ? { ...c, width: Math.max(120, w - 90) } : c)) } : s);

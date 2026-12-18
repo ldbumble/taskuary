@@ -168,6 +168,59 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertEqual([r.get('speaker') for r in turns], (['Claude Code / left', 'Claude Code / right'] * 3)[:count])
             self.assertEqual(bool(turns[-1].get('debatePaused')), count == 6)
 
+    @contextlib.contextmanager
+    def shared(self, native=True, hook=None):
+        """Two agents on one task, each brain a stand-in that answers 'reply N': `calls` (model, what it was told), `resumes` (model, the id
+        it resumed). `hook`: called with the world inside each answer, before it is given."""
+        from types import SimpleNamespace
+        from taskuary import agents, browserview, llm, brainroute, continuity
+        w = SimpleNamespace(calls=[], resumes=[], off={}, options=[
+            {'pick': 'cli:claude', 'type': 'cli', 'model': 'left', 'models': ['left'], 'label': 'Claude Code'},
+            {'pick': 'cli:codex', 'type': 'cli', 'model': 'right', 'models': ['right'], 'label': 'Codex'}])
+        def opened(store, tid, connector_id=None, model=None, actor='owner', pick=None):
+            w.session = general.GeneralSession(store, tid, connector_id, model, pick)
+            return w.session
+        general.start_session.side_effect = opened
+        def model(store, pick, chosen, *args, **kwargs):
+            w.resumes.append((chosen, args[2] if len(args) > 2 else kwargs.get('resume')))
+            def answer(system, user, **kw):
+                w.calls.append((chosen, str(user)))
+                if hook: hook(w)
+                return f'reply {len(w.calls)}'
+            if native: answer.session_id = chosen + '-session'
+            return answer
+        def route(store, job, task=None, want_pick='cli:claude', want_model='left', gear='main', **kw):
+            return brainroute.Route(job, 'standard', want_pick, want_model, gear, [], 'fixed', '')
+        class Now:
+            def __init__(self, target, **kw): self.target = target
+            def start(self): self.target()
+        with mock.patch.object(agents, 'heal_brains'), mock.patch.object(agents, 'record_cli_test'), \
+             mock.patch.object(continuity, 'can_resume', return_value=True), \
+             mock.patch.object(general, 'provider_options', side_effect=lambda *a, **k: w.options), \
+             mock.patch.object(general, 'brain_options', side_effect=lambda *a, **k: w.options), \
+             mock.patch.object(browserview, 'installed', return_value=False), mock.patch.object(browserview, 'can_set_up', return_value=False), \
+             mock.patch.object(llm, '_build_llm', side_effect=model), mock.patch.object(brainroute, 'choose', side_effect=route), \
+             mock.patch.object(brainroute, 'off', side_effect=lambda store, pick, *a, **k: w.off.get(pick, '')), \
+             mock.patch('taskuary.concierge.threading', mock.Mock(Thread=Now)):
+            r = self.start('Build a timer', pick='cli:claude', model='left', partner=dict(pick='cli:codex', model='right'))
+            self.assertEqual(r.status_code, 200, r.text)
+            w.tid = r.json()['taskId']
+            yield w
+
+    def test_an_agent_that_cannot_run_keeps_his_line_from_nobody(self):
+        "One agent signed out mid-exchange: its failure is said under its name, and his next line is the other agent's to answer."
+        import time
+        def signed_out(w):
+            if w.calls[-1][0] == 'right': w.off['cli:codex'] = 'failed its last test'; raise RuntimeError('not logged in, run codex login')
+        with self.shared(hook=signed_out) as w:
+            self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
+            time.sleep(0.3)                             # ...the failed turn's session ends a tenth of a second on (_end_soon)
+            general.start_session(self.s, w.tid).send_prompt('Carry on without it')
+            self.assertEqual([m for m, _ in w.calls[2:]], ['left'])          # ...and no turn is started on the one signed out, only to fail again
+            self.assertIn('Carry on without it', w.calls[2][1])
+            self.assertFalse([c['Body'] for c in self.s.list_comments(w.tid) if 'Choose two' in str(c.get('Body'))])
+
+
     def test_a_weekly_summary_with_a_csv_is_a_task_with_his_words_and_his_file_its_agent_at_work(self):
         ask = 'Send me the vendor spend summary from this every Monday morning'
         r = self.start(ask, images=[str(self.up)])

@@ -21,19 +21,19 @@ def select(session, turn, pick, model):
     store, tid = session.store, session.task_id
     a, b = session.pair
     options = brain_options(store)
-    pair(*a, *b, options)
     target = turn.get('next')
     if not target:
         requested = [pick or session.pick, model or session.model]
         target = requested if requested in session.pair else a
+        # An agent that cannot take a call now never keeps a new input from the other. Its own
+        # turn says why it cannot run, under its own name (llm.build_llm, its CLI's own words).
+        other = b if target == a else a
+        if not pick and brainroute.off(store, target[0]) and not brainroute.off(store, other[0]):
+            target = other
     if pick and pick != target[0]:
         raise ValueError('This AI is outside the selected pair.')
     if origin.stranger(store, tid):
         raise ValueError('Debate is paused pending trust.')
-    for provider, name in session.pair:
-        r = brainroute.choose(store, 'general', task=tid, want_pick=provider, want_model=name, gear='main')
-        if r.pick != provider or r.tier == 'held' or r.off or brainroute.off(store, provider):
-            raise ValueError(f'{name} is unavailable or restricted for this task.')
     if target != [session.pick, session.model]:
         clipool.close(session.keep())
         # One live CLI slot for the task. Resume only this participant's own conversation
@@ -45,7 +45,7 @@ def select(session, turn, pick, model):
         sid, frozen, key = sessions.get(tuple(target), ('', None, None))
         session.cli_sid, session.frozen = (sid, frozen) if key and key == continuity.context_key(store, *target) else ('', None)
         session.pick, session.model = target
-        session.provider = next(o.get('label') or o['pick'] for o in options if o['pick'] == session.pick)
+        session.provider = next((o.get('label') or o['pick'] for o in options if o['pick'] == session.pick), session.pick)
         session._remember_session()
     turn['next'] = b if target == a else a
     turn['speaker'] = f'{session.provider} / {session.model}'
@@ -71,6 +71,7 @@ def exchange(session, turn, text, *args, **kw):
         if (turn['cancel'].is_set() or not session.alive or getattr(session, 'ending', False) or session.busy
                 or session.last != turn['at'] or session.waiting_turns or waiting_lines(store, tid)
                 or terminal.CLOSING.is_set() or card.front(store, tid) or browserview.handing(store, tid)
+                or brainroute.off(store, turn['next'][0])       # ...its failure said why once: no turn is started only to fail again
                 or (store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress')):
             break
         # Once the checklist is complete, allow one final response to the completed work.

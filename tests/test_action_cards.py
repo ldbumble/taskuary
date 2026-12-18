@@ -320,6 +320,19 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         self.assertEqual(self.asked, ['Sign in to Reddit'])
         self.assertEqual((self.view()['state'], page.clicked, self.woken), ('done', 1, ['']), 'posted after his sign-in, its agent told once that it went')
 
+    def test_no_browser_and_no_agent_does_not_offer_a_missing_retry(self):
+        from taskuary import card, general, sitepost
+        with mock.patch.object(sitepost, 'can', return_value=False), mock.patch.object(general, 'to_agent', return_value='') as tell:
+            proposals.via_browser(self.s, self.rid, 'Edited words')
+            self.assertTrue(proposals.via_browser(self.s, self.rid, 'Repeated press')['already'])
+        tell.assert_called_once()
+        row = self.s.get_review(self.rid)
+        self.assertEqual(self.view()['state'], 'failed')
+        self.assertEqual(json.loads(row['FinalText'])['text'], 'Edited words')
+        self.assertFalse(card.post(self.s, row)['ActRetry'])
+        self.assertIn('no agent could take it', row['ActError'])
+        self.assertNotIn('Try again', row['ActError'])
+
     def test_a_composer_with_no_form_is_sent_by_the_control_its_words_turned_on(self):
         """The code judge, 2026-12-02: X's composer has no <form>, and its post fell through to the agent typed and unsent. On a page with no
         form the send is the one control the words turned on - read before the words and after, never by its label."""

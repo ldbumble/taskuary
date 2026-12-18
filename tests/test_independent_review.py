@@ -89,3 +89,15 @@ def test_review_route(task):
         assert (r.pick, r.model) == ('cli:claude', '')
     with patch.object(brainroute, 'choose', return_value=route._replace(off='cli:other')):
         assert review._route(store, store.get_task(tid))[0].pick == 'cli:codex'
+
+
+def test_on_a_task_of_two_agents_the_review_is_the_other_agents_and_no_third_model_is_called(task):
+    store, tid = task
+    door = {'request_review': lambda *a: pytest.fail('a third review was started')}
+    store._exec('UPDATE task SET AgentPair=? WHERE TaskId=?', (json.dumps([['claude', 'opus'], ['codex', 'gpt-5']]), tid))
+    with patch('taskuary.llm._build_llm', side_effect=AssertionError('a model was called')):
+        got = agenttools.call(store, tid, 'request_review', {'question': 'Any issues?', 'context': 'the draft'}, door)
+    assert "This task's other agent reviews each of your answers; no third review is started." in got
+    store._exec('UPDATE task SET AgentPair=NULL WHERE TaskId=?', (tid,))
+    door = {'request_review': lambda *a: {'ok': True, 'review': 'Check the expiry date.'}}
+    assert 'Check the expiry date.' in agenttools.call(store, tid, 'request_review', {'question': 'Any issues?'}, door), 'one agent still gets its review'

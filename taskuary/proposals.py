@@ -274,7 +274,7 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     store.review_result(int(rid), json.dumps(p), cardqueue.HANDING if rv.get('Post') == cardqueue.POSTING else None)
     told = general.to_agent(store, tid, said, actor, start=True, heard=mark, pressed=True)        # ...his press handed it over: it starts
     if not told:                                          # ...no agent took it: nothing runs - said on its card
-        store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)
+        store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then ask it to check the site before preparing a new card', NO_AGENT)
     return told
 NO_AGENT = 'handed to no agent'
 
@@ -1469,12 +1469,12 @@ def go_on(store, rv: dict, out: dict) -> None:
         store.after_write(lambda: workflows._spawn(lambda: flow.resume(store, p['flow_run'], out if a == 'run_tool' else None)))
 
 
-def _keep_skill(store, p: dict, actor: str = 'owner', tid=None) -> dict:
+def _keep_skill(store, p: dict, actor: str = 'owner', tid=None, *, agent_change='') -> dict:
     """The skill `p` carries, saved as shown (his edit of its words in their place) and audited - a RuntimeError saying what was not saved.
     The one save of an agent's skill: a card's press (`actor` 'owner') - a routine's, or a change to one of his - or add_skill's call at once for
     a new one (the agent's, on its task `tid`)."""
     from . import skillshare
-    try: k = skillshare.keep(p[ADDS], p.get('skill_edit'))
+    try: k = skillshare.keep(p[ADDS], p.get('skill_edit'), agent_change=agent_change if actor == 'agent' else '')
     except (skillshare.Refused, ValueError, OSError) as e: raise RuntimeError(f'the skill {p[ADDS].get("slug")!r} was not saved: {e} - nothing was saved')
     store.audit('skill', 0, 'saved', actor, actor_type='agent' if actor == 'agent' else 'human',
                 detail={'slug': k['slug'], 'from': 'agent', **({'task': int(tid)} if tid else {})})

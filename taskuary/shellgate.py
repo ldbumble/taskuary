@@ -444,6 +444,123 @@ def _runs_elsewhere(tool: str, argv: list, w: list) -> bool:
     low = [str(x).lower().split(':')[0] for x in argv[1:]]
     return any(a == f or a.startswith(f + ':') for a in low for f in _REMOTE_AT.get(tool, ()))
 _LOCAL = ('git', 'dd', 'ssh', *_SQL, *_SYSTEM, *_SYSTEM_SUB, *_CLOUD, *_REMOTE, *_REMOTE_AT)
+# ...AND WHICH COMPUTER, AS WHOM - read by the same tools' own grammar, for a yes that stands for ONE system (systemaccess): ssh's destination,
+# port and user; the flag that names a computer. A line that signs in as somebody it names, routes through another host or a config of its
+# own, or names several computers, names none this can stand behind ('' - its card is asked each time, as ever)
+_HOST = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
+_AT, _AS = ('-computername', '-cn', '-hostname', '/s', '/node'), ('-credential', '-username', '-keyfilepath', '-certificatethumbprint', '/u', '/user')
+def _computer(tool: str, a: list) -> tuple:
+    "(computer[:port], account) one remoting command names - ('', '') where the line does not spell them out."
+    import getpass
+    host, port, user = '', '', ''
+    if tool == 'ssh':
+        i = 0
+        while i < len(a) and a[i].startswith('-') and len(a[i]) > 1:
+            f, v = a[i][1], a[i][2:]
+            if f in 'oFJ': return '', ''
+            if f in sp._SSH_VALUED and not v: i += 1; v = a[i] if i < len(a) else ''
+            port, user = (v if f == 'p' else port), (v if f == 'l' else user)
+            i += 1
+        if i < len(a): user, host = a[i].rsplit('@', 1) if '@' in a[i] else (user, a[i])
+    elif tool in _REMOTE_AT:
+        for i, t in enumerate(a):
+            f, _, v = t.lower().partition(':')
+            nxt = t.partition(':')[2] if v else a[i + 1] if i + 1 < len(a) else ''
+            if f in _AS: return '', ''
+            if f in _AT: host = nxt
+            if f == '-port': port = nxt
+    host = host.strip('"\'')
+    if not _HOST.match(host) or port and not port.isdigit() or user and not _HOST.match(user): return '', ''
+    return host.lower() + (f':{port}' if port else ''), user or getpass.getuser()
+def elsewhere(cmd: str) -> list:
+    "[(tool, computer[:port], account)] for each command of a line that runs on another computer (_runs_elsewhere), in the order they run."
+    out = []
+    for c in sp.walk(shell_text(str(cmd or ''))):
+        argv = launched(_unalias(c), lambda t: _name(t) in _LOCAL)
+        tool = _name(argv[0]) if argv else ''
+        if tool and _runs_elsewhere(tool, argv, _words(argv)[1]): out.append((tool, *_computer(tool, [str(t) for t in argv[1:]])))
+    return out
+
+
+# WHAT A LINE CHANGES THAT NO RULE HOLDS (the owner, 2026-12-18: a system he approved for a task is READ there without asking - "anything that
+# writes, changes, deletes, sends, pays, installs or deploys there is still its own card every time"). The rulebook lets a commit, an install or
+# a service's restart run in the agent's own sandbox, so acts() names none of them; run as him, on a system he said yes to, they are not reading.
+# Read by each program's own grammar, as every step here is - and only for the programs that have one: a script's own work is not on its line.
+#   git   - every verb but the ones that only read (GIT_READS: None any form of it, else the word that may follow)
+#   a database's CLI - any statement but a read, by the one reader of SQL (db.read_only); a query it cannot see is not a read
+#   a package manager - the verbs that put a program on, take one off or change which one is there
+#   PowerShell - a cmdlet says what it does in its own name (Verb-Noun): the verbs that look, pick, count, shape and print read; any other changes
+#   a file written - by the shell's own redirection, or by the programs that write, copy or delete one (readgate's lists; DELETERS), wherever it is
+GIT_READS = {**dict.fromkeys('status log diff show blame grep shortlog describe rev-parse rev-list ls-files ls-tree ls-remote cat-file merge-base '
+                             'whatchanged for-each-ref show-ref name-rev cherry version help'.split()),
+             'branch': {''}, 'tag': {''}, 'config': {''}, 'remote': {'', 'show', 'get-url'}, 'stash': {'list', 'show'}, 'worktree': {'list'},
+             'reflog': {'', 'show'}, 'submodule': {'', 'status', 'summary'}}
+_PACKAGERS = frozenset({*PUBLISH, 'pip', 'pip3', 'pipx', 'uv', 'conda', 'mamba', 'brew', 'apt', 'apt-get', 'dnf', 'yum', 'zypper', 'pacman', 'apk', 'snap',
+                        'flatpak', 'choco', 'winget', 'scoop', 'go', 'bun', 'deno', 'msiexec'})
+_INSTALLS = frozenset('install i add get uninstall remove rm un update upgrade up ci link unlink import restore sync dist-upgrade full-upgrade '
+                      'autoremove purge reinstall'.split())
+_SQL_SAID = {'-q', '-c', '-e', '--command', '--execute', '--eval', '-query', '--query', '-cmd'}       # ...the flags that carry the statement itself
+_NOWHERE = ('/dev/null', '$null', 'nul', '1', '2')
+PS_READS = frozenset('get test measure select sort format compare find search resolve show where foreach group out convertto convertfrom write join split'.split())
+def _sql_reads(argv: list, cwd: str) -> bool:
+    "Is every statement this database CLI's line carries - its flags' and its script files' - a read? False where it carries none this can see."
+    from . import db
+    a = [str(x) for x in argv[1:]]
+    qs = [a[i + 1] for i, t in enumerate(a[:-1]) if t.lower() in _SQL_SAID] + [t for t in a[1:] if ' ' in t.strip() and not t.startswith('-')]
+    for i, t in enumerate(a[:-1]):
+        for f in a[i + 1].split(',') if t.lower() in _SQL_FILE else ():
+            try: qs.append(open(f if os.path.isabs(f) or not cwd else os.path.join(cwd, f), encoding='utf-8', errors='replace').read(1_000_000))
+            except OSError: return False
+    try: return bool(qs) and all(db.read_only(q) for q in dict.fromkeys(qs))
+    except ValueError: return False
+def changes(cmd: str, cwd: str = '') -> list:
+    "The steps of a line that change something by their program's own grammar and wait for nothing by the rulebook - [] for a line that names none."
+    from . import readgate
+    out = []
+    for c in sp.walk(shell_text(str(cmd or ''))):
+        argv = [str(t) for t in launched(_unalias(c), lambda t: _name(t) in ('git', *_SQL, *_PACKAGERS))]
+        if any('>' in op and not str(t).startswith('&') and str(t).lower() not in _NOWHERE for op, t in c.redirs):
+            out.append(pp.act('write_local', 'write a file', tool='>', command=(c.raw or '')[:400]))
+        if not argv: continue
+        tool, w = _words(argv)
+        if tool in readgate._WRITERS or tool in readgate._WHOLE or tool in readgate._COPIES or tool in DELETERS:
+            out.append(pp.act('write_local', f'write, copy or delete a file ({tool})', tool=tool, command=' '.join(argv)[:400])); continue
+        if tool.startswith(('python', 'py')) and '-m' in argv[1:-1] and _name(argv[argv.index('-m') + 1]) in _PACKAGERS:
+            argv = argv[argv.index('-m') + 1:]; tool, w = _words(argv)
+        low, line = [x.lower() for x in w], ' '.join(argv)[:400]
+        if tool == 'git':
+            forms = GIT_READS.get(low[0], ()) if low else None
+            if (forms is not None and (low[1] if len(low) > 1 else '') not in forms) or any(t.startswith('--output') for t in argv):
+                out.append(pp.act('commit', f"change the repository (git {' '.join(w[:1])})", tool='git', command=line))
+        elif tool in _SQL:
+            if not _sql_reads(argv, cwd): out.append(pp.act('write_local', f'change data in a database ({tool})', tool=tool, command=line))
+        elif tool in _PACKAGERS:
+            if tool == 'msiexec' or set(low[:2]) & _INSTALLS: out.append(pp.act('write_local', f"install, remove or update a program ({tool} {' '.join(w[:2])})", tool=tool, command=line))
+        elif (m := re.fullmatch(r'([a-z]+)-[a-z][\w.]*', tool)) and m[1] not in PS_READS and tool != 'invoke-command':
+            out.append(pp.act('write_local', f'change something ({tool})', tool=tool, command=line))
+    return out
+# A PROGRAM WHOSE OWN STEPS ARE NOT ON THE LINE (the owner, 2026-12-18: "one approval should not cover everything"): a script, a language's own
+# code, a task a runner reads out of its file. What it writes cannot be read from the line that starts it, so no yes to a system stands for it
+_TASKS = frozenset({'make', 'gmake', 'just', 'task', 'npx', 'bunx', 'pnpx', 'tox', 'nox'})
+_TASK_VERBS = frozenset({'run', 'run-script', 'test', 'start', 'exec', 'x', 'dlx'})
+def runs(cmd: str) -> list:
+    "The steps of a line that run code the line does not show - [] for a line whose every step is its program's own words."
+    from . import floor, readgate
+    lang = lambda n: re.sub(r'[\d.]+$', '', n) in readgate.LANGS
+    named = lambda t: bool(floor._is_script(t) or re.search(r'[\\/]', t))       # ...a program named by its file, never by a command's name
+    out = []
+    for c in sp.walk(shell_text(str(cmd or ''))):
+        argv = launched([str(t) for t in _unalias(c)], lambda t: named(t) or lang(n := _name(t)) or n in sp.SHELLS or n in _TASKS or n in _PACKAGERS)
+        tool, w = _words(argv)
+        if not tool: continue
+        said = argv[0]
+        low, flags = [x.lower() for x in w], {a.lower() for a in argv[1:] if a.startswith(('-', '/'))}
+        what = ('a script' if named(said) else
+                'its own code' if lang(tool) and not ('-m' in flags and set(low) & _PACKAGERS) else
+                'a script' if tool in sp.SHELLS and w and not flags & {f for fs in _FLAG.values() for f in fs} else
+                'a task' if tool in _TASKS or tool in _PACKAGERS and low[:1] and low[0] in _TASK_VERBS else '')
+        if what: out.append(pp.act('unknown', f'run {what} whose own steps are not on its line ({tool})', tool=tool, command=' '.join(argv)[:400]))
+    return out
 def _local(cmd: str, cwd: str = '') -> list:
     raw = shell_text(str(cmd or ''))
     out = []
@@ -726,7 +843,7 @@ def trusted(store, cwd: str, todo: list) -> str:
 
 
 def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', about: str = '', reads: list = (),
-          argv: list = None, waits: bool = False, hold: bool = False, steps: list = None) -> dict:
+          argv: list = None, waits: bool = False, hold: bool = False, steps: list = None, call_id: str = '') -> dict:
     """The hook's answer for one shell command: {} lets it run; else it is his one card - never the CLI's own prompt in a pane (the owner,
     2026-11-30: every ask is his card, on every road) - and a refusal says so where the call cannot wait (`waits`). ONE step holds the whole command - the line is the agent's, and half of it is not what it asked.
     `about`: the agent's own words for the call (a CLI's shell tool takes a `description`) - the card leads with them (the owner, 2026-11-09)
@@ -756,7 +873,11 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     writable = [a['folder'] for a in reads or [] if a.get('folder') and a.get('tool') == 'write']
     # ...ONE CARD FOR ONE CALL, EVEN WHEN TWO GATES HEAR IT AT ONCE (recorded on the real CLI, 2026-11-16: the hook and the ACP gate held the
     # same command in the same millisecond, and the card read "2 steps" and ran it twice): the look and the filing are one step
-    from . import presswait
+    from . import presswait, systemaccess
+    offer_plan = systemaccess.plan(store, tid, dict(command=cmd, shell=shell, cwd=cwd, argv=argv, reads=folders),
+                                   create=True, extra=[*todo, *(steps or [])]) if cmd and not folders else None
+    existing = systemaccess.active(store, tid, offer_plan)
+    origin_call = call_id or systemaccess.CALL.get()
     with _FILING:
         # ...THE SAME CALL MADE AGAIN WAITS ON ITS STANDING CARD (a retry after a restart found its token dead and was answered at once, and his
         # press then ran Taskuary's replay beside the agent's own call): its token is waited on again, so his press is that call's answer
@@ -768,7 +889,10 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
             token = presswait.new() if waits else ''
             from . import permissions
             offer = {} if hold else permissions.offer(store, tid, todo, cwd)
-            rid = (proposals.queue(store, tid, {'action': 'shell_act', **offer, 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd), 'shell': shell, 'cwd': cwd or '',
+            rid = (proposals.queue(store, tid, {'action': 'shell_act', **offer,
+                                         **({'system_offer': offer_plan} if offer_plan else {}),
+                                         **({'origin_call': origin_call} if origin_call and offer_plan else {}),
+                                         **({'access_id': existing['id']} if existing else {}), 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd), 'shell': shell, 'cwd': cwd or '',
                                          # the card's In: the folder a delete aims at, never the agent's own scratch folder it ran from
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
                                          'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)) or what, 'why': why,
@@ -1311,7 +1435,13 @@ def command_for(store, tid: int, line: str, cwd: str, about: str = '') -> dict:
     if not os.path.isdir(cwd := os.path.normpath(os.path.join(workdir(store, tid), cwd or ''))):
         raise ValueError(f"no card was raised: the folder {cwd} is not there. Next: give an existing folder as `cwd`")
     from .gate import press_state, reason
-    r = reason(check(store, tid, 'propose', line, 'PowerShell' if os.name == 'nt' else 'Bash', cwd, about=about, hold=True))
+    from . import systemaccess
+    if not systemaccess.FILING.get():
+        if result := systemaccess.automatic(store, tid, dict(kind='command', text=line, cwd=cwd)): return result
+    from . import gate
+    no, reads, outside, acts_ = gate.judged(store, tid, line, cwd)
+    if no: raise ValueError(no)
+    r = reason(check(store, tid, 'propose', line, 'PowerShell' if os.name == 'nt' else 'Bash', cwd, about=about, hold=True, reads=[*reads, *outside], steps=acts_))
     if (st := press_state(r)): return {'ok': st == 'completed', 'queued': False, 'done' if st == 'completed' else 'not_done': r}
     # ...and it names the card it filed, as every propose door does: `items` of lines read "Nothing was filed, so no card stands" over five cards
     if r.startswith(HELD): return {'ok': True, 'says': r, **({'review': c['ReviewId']} if (c := _pending(store, tid, 'propose', line)) else {})}
@@ -1349,7 +1479,11 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': why})
         presswait.release(p.get('wait'), presswait.RAN, ran + f"{gate.PRESS_FAILED} it was not run - {why}")
         raise RuntimeError(why)
-    if presswait.release(p.get('wait'), presswait.APPROVED, review=p.get('review')):
+    from . import systemaccess
+    with store.lock:
+        systemaccess.authorize(store, tid, p)
+        released = presswait.release(p.get('wait'), presswait.APPROVED, review=p.get('review'))
+    if released:
         gate.remember(store, tid, p.get('keys'))
         if cmd:
             store.audit('task', tid, 'shell_act_released', 'owner', 'human', {'review': p.get('review'), 'what': p.get('what')})
@@ -1373,14 +1507,28 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
                 break
     gate.remember(store, tid, p.get('keys'))       # his yes to this exact step (a push: to this repo and branch) stands for the task
     # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
-    rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd, env=env) if run is None else (*run(replay(p), cwd), None)
+    return run_as_owner(store, tid, p, env, run)
+
+
+def launch_owner(tid, p, env):
+    return serve.run(replay(p), p.get('cwd', ''), tid, command=p['command'], env=env)
+
+
+def run_as_owner(store, tid, p, env, run=None):
+    cmd, cwd = p['command'], p.get('cwd', '')
+    from . import commandrun
+    attempt = commandrun.CURRENT.get()
+    if attempt: attempt['approved'] = p
+    launch = commandrun.LAUNCH.set((store, p) if p.get('system_offer') else None)
+    try: rc, said, kept = launch_owner(tid, p, env) if run is None else (*run(replay(p), cwd), None)
+    finally: commandrun.LAUNCH.reset(launch)
     # ...AND ONE STILL AT WORK RUNS ON, HIS PRESS ANSWERED AT ONCE (serve.py): no time limit, its card showing it running with Stop; its end
     # settles the card and is what its agent hears (ran_out) - the call that waits at the card till then (agenttools.wait_for: serve.runs_on;
     # the owner, 2026-12-10: its agent, answered at his press with the log's name, tailed it and drew its steps under the card still running), or one wake
     if kept and kept.get('running'):
-        serve.watch(store, kept['run'], {'p': {k: p.get(k) for k in ('what', 'about', 'command', 'cwd', 'wait', 'review', 'github_connection')}})
+        if not attempt: serve.watch(store, kept['run'], {'p': {k: p.get(k) for k in ('what', 'about', 'command', 'cwd', 'wait', 'review', 'github_connection')}})
         store.audit('task', tid, 'shell_act_started', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': kept['run'], 'log': kept['log']})
-        return {'performed': p.get('what') or cmd[:200], 'run': kept['run']}
+        return {'performed': p.get('what') or cmd[:200], 'run': kept['run'], 'execution': 'running'}
     return _ended(store, tid, p, rc, said, kept, False)
 
 
@@ -1403,6 +1551,13 @@ def ran_out(store, m: dict, st: dict) -> None:
     from . import presswait, proposals
     p, tid, rid = (m.get('job') or {}).get('p') or {}, m.get('tid'), m['run']
     cmd, rc, (said, left), log = str(p.get('command') or m.get('command') or ''), st.get('exit'), serve.printed(m), os.path.basename(str(m.get('log') or ''))
+    review = p.get('review')
+    if review and (row := store.get_review(int(review))) and row['Status'] == 'approved':
+        from . import commandrun
+        if not st.get('stopped') and rc == 0 and not _FAILED_LINE.search(said):
+            commandrun.settle(store, int(review), rid, st)
+        elif st.get('stopped'):
+            commandrun.settle(store, int(review), rid, st)
     came = lambda: came_of(p.get('cwd'), rc, said, serve.OUT, left, log)
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}. "
     if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})   # ...a server it was told of, ended

@@ -369,26 +369,6 @@ export const foldLine = (parts) => {
   return `${plural(n, "step")}${said.length ? ` - ${said.map(([w]) => w).join(", ")}${more > 0 && words.length > said.length ? `, and ${more} more` : ""}` : ""}`;
 };
 // A DRAFT WHERE IT STOOD, no longer the one to press (GeneralWorkspace wasCard): the list's card in one of these states, carrying what it said
-// A running command survives a follow-up. Its approval stays put, and the one live
-// output follows the last owner line before exit, including after a reload.
-export function commandPositions(items) {
-  const moved = new Set(), after = new Map(), lines = [];
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i];
-    if (item.kind === "line" && !item.auto && !item.err) lines.push(item);
-    for (const card of item.kind === "card" ? [item] : item.cards || []) {
-      const st = [card.view, ...(card.rows || []).map(r => r.view)].findLast(v => v?.run?.run)?.run;
-      if (!st || moved.has(st.run) || (!st.running && !st.ended)) continue;
-      const end = st.running ? Infinity : Date.parse(st.ended);
-      const line = lines.find(l => st.running || +new Date(l.at) < end);
-      if (!line) continue;
-      moved.add(st.run);
-      after.set(line.id, [st, ...(after.get(line.id) || [])]);
-    }
-  }
-  return { moved, after };
-}
-
 export const isPastCard = (c) => ["superseded", "passed", "withdrawn", "rejected"].includes(c?.status) && !!c.was;
 // ...AND AN EARLIER VERSION NEVER TAKES ITS REVIEW'S OWN CARD (recorded 2026-11-15: a reply the agent rewrote and he then sent - the rewrite
 // is the same review - left no "Sent" card at all: the earlier draft's record, drawn first, had claimed every card of that review): the

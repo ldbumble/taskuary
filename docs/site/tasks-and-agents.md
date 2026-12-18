@@ -222,6 +222,27 @@ agent shows it again, and it is drawn once, under the newest line, as it now is:
 thread finding a time, that is the availability view under the newest reply, its bars and count filled in. With
 "reduce motion" on, it is drawn without moving.
 
+### Approving a system for one task
+
+A command an agent asks to run as you shows the computer and account it runs on. **Run once** runs
+only what is on the card. **Approve *system* and run** also lets the agent *read* on that computer,
+as that account, for the rest of this task without asking again: listings, status, logs, queries,
+`git status` or `git log`.
+
+Everything else there still asks every time: anything that writes, changes, deletes, sends, pays,
+installs or deploys. So do your secrets, always - key files, `.env` files, saved sign-ins, the
+environment and the clipboard. A different task, account or computer needs its own approval, and
+closing the task ends it, even if you reopen the task later.
+
+Taskuary reads what a command does from the command itself. What a script does inside is not on
+its line, so a script is never covered: `python build.py`, `node sync.js`, `./deploy.sh`,
+`powershell -File`, `npm run` and the like ask each time, on this computer or another.
+
+While another card of the task waits for you, nothing runs - an approved read waits too. On a
+list, uncheck a row to leave it out; each command finishes before the next starts. The card you
+pressed shows progress and what ran later under your approval. **Stop run** stops the queue, and
+**End access**, under that card, takes the approval back; a command already running can finish.
+
 ### When the agent opens a browser
 
 With the optional `agent-browser` tool installed, the page the agent is on appears live beside
@@ -363,10 +384,9 @@ Two levels, and the difference is worth holding onto:
 - A **skill** is a job — what it is, when to use it, and how it is done here, in your words.
   It is a `SKILL.md` in a folder of its own, the format Claude Code and other agents use.
 
-A recurring kind of job gets its own skill when the agent that did it offers one: a card after
-its send goes, asking whether to make a skill of this kind of job, with the skill it drafted.
-Approve it, and the next message like it is matched to that skill by triage, and every agent
-sees it by name and reads it when it fits.
+When a task that spent real time on a big site of yours is finished, Taskuary can save its navigation path, or add another beside the ones that site's skill has.
+Editing the skill yourself protects it from further automatic changes. The task shows what changed and offers Undo.
+See [Skills](reports#skills) for the review controls.
 
 Each connector card lists the skills that name it, and the words themselves are edited on
 **Reports → Skills**, where each has an on/off switch.

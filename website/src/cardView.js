@@ -142,6 +142,8 @@ export const stepState = (r) => { const v = viewOf(r);
 export const running = (run) => ["running", "cancelling"].includes(run?.state);
 export const rowState = (r, run) => {
   const v = viewOf(r), said = r.Went, open = ["pending", "pressed"].includes(v.state);
+  if (["running", "queued", "released"].includes(v.execution)) return { working: true };
+  if (v.execution === "unknown") return { failed: "Outcome unknown" };
   if (said === "ok" || ["approved", "handed"].includes(v.mark)) return { done: true };
   if (said === "left") return { left: true };
   // ...a send that did not go still waits on the card (bulkcard.summary): once the run is over, ticked for the next press, its error beside it

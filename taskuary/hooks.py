@@ -785,7 +785,7 @@ def behind(payload: dict, sid: str = '', task: str = '', own: bool = False, was=
 def _call(payload: dict, t) -> tuple:
     "This hook's call as the ACP road's toolCall and its context - so both roads take one decision and one wait (gate.decided, gate.waited)."
     inp = payload.get('tool_input') if isinstance(payload.get('tool_input'), dict) else {}
-    return ({'name': str(payload.get('tool_name') or ''), 'rawInput': inp},
+    return ({'name': str(payload.get('tool_name') or ''), 'rawInput': inp, 'toolCallId': payload.get('tool_use_id')},
             {'store': getattr(t, 'store', None), 'task_id': getattr(t, 'task_id', None), 'sid': getattr(t, 'sid', ''), 'cli': 'claude',
              'cwd': str(payload.get('cwd') or getattr(t, 'cwd', '') or ''), 'waits': True})
 def _browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:

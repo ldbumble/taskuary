@@ -1,3 +1,4 @@
+import { taskActivity, showActivity } from "./taskActivity.js";
 import ReviewExchange from "./ReviewExchange.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -23,8 +24,8 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
-import HeldSteps, { CommandRun } from "./HeldSteps.jsx";
-import { agentPills, commandPositions, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
+import HeldSteps from "./HeldSteps.jsx";
+import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { activityLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -610,9 +611,9 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
   // ...every review the list places, in whatever state: a card is drawn where the list has it and nowhere else
   // ...and what a card it draws carries - a post's picture, an email's attachment - is that card's alone, never a file of a turn again (carried)
   // ...ALL OF IT READ ONCE A LIST, never once a draw: what a row is handed stays the same thing while the list does, so the row is not drawn again
-  const { stands, commands, owned: files, runs, heads, pills, first, last } = useMemo(() => { const runs = runFold(items), turn = (x) => x.kind === "turn";
+  const { stands, owned: files, runs, heads, pills, first, last } = useMemo(() => { const runs = runFold(items), turn = (x) => x.kind === "turn";
     const listed = items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []));
-    return { stands: standing(items), commands: commandPositions(items), runs, heads: turnHeads(items, runs?.at, shared), pills: agentPills(items, shared), first: items.findIndex(turn), last: items.findLastIndex(turn),
+    return { stands: standing(items), runs, heads: turnHeads(items, runs?.at, shared), pills: agentPills(items, shared), first: items.findIndex(turn), last: items.findLastIndex(turn),
       owned: carried(listed.flatMap((c) => [...(c.row ? [c.row] : []), ...(c.rows || []), ...(c.post ? [c.post] : [])])) }; }, [items, shared]);
   // ...the same set while it names the same files: every turn is handed it
   const slot = React.useContext(DotsSlot), kept = useRef(files); if (kept.current !== files && (kept.current.size !== files.size || [...files].some((f) => !kept.current.has(f)))) kept.current = files;
@@ -632,7 +633,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     // ...a card moved past is its own card with `past`: greyed in its place, nothing to press
     if (grey && !got.length && !c.post) return c.was ? [wasCard(c, c.row)] : [];
     // ...and a set carries the step held on one of its tabs to that tab (`steps`: BulkCard), as a card of one carries its own
-    const mine = (n) => ({ ...(n.node?.type === HeldSteps ? { movedRuns: commands.moved } : {}), ...(grey ? { past: true } : {}), ...(n.steps && c.step ? { step: c.step } : {}) });
+    const mine = (n) => ({ ...(grey ? { past: true } : {}), ...(n.steps && c.step ? { step: c.step } : {}) });
     return c.post ? [<ActReview key={`post:${c.review}`} row={postOf(c)} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />]
       : got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>);
   };
@@ -651,11 +652,8 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
     if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} pill={pills.get(x.id) || null} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
       onAnswer={asked?.[x.id] ? onAnswer : null} skip={owned} later={first < i} newest={last <= i} />;
-    const ran = commands.after.get(x.id), before = x.kind === "line" && items[i + 1]?.kind === "line" && i + 1 !== runs?.at;
-    if (x.kind === "line") return <React.Fragment key={x.id}><ConvLine x={x} more={prev?.kind === "line"} before={before && !ran?.length} />
-      {ran?.map((st, j) => <div key={st.run} className={`tq-aui-message tq-aui-agent${before && j === ran.length - 1 ? " tq-aui-before-more" : ""}`}>
-        <div className="tq-aui-agent-body"><CommandRun tid={tid} run={st.run} at={st} /></div>
-      </div>)}</React.Fragment>;
+    if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"}
+      before={items[i + 1]?.kind === "line" && i + 1 !== runs?.at} />;
     if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} />;
     // ...and his press that began a turn (`woke`, chatlog.read) is that turn's input, where every input stands
     if (x.woke) return <ArrivalRow key={x.id} x={wokeBy(x)} prev={null} tid={tid} onChanged={onChanged} />;
@@ -726,6 +724,24 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // paint and where the page is laid out already (read after every draw, the page was laid out again at each) - and the rest a few at a time
   // while the page has nothing else to do
   const [late, setLate] = useState(null), itemsNow = useRef(merged.items), lateNow = useRef(late); itemsNow.current = merged.items; lateNow.current = late;
+  const activity = useMemo(() => taskActivity(task, merged.items), [task, merged.items]);
+  const previewLine = activity?.text, target = activity?.id, review = activity?.review;
+  React.useLayoutEffect(() => {
+    if (!list || !task.TaskId) return;
+    const jump = target ? () => {
+      stick.current = false;
+      setLate((l) => drawn(l, [String(target)]));
+      requestAnimationFrame(() => {
+        const row = [...(inner.current?.children || [])].find((el) => el.dataset.tqItem === String(target));
+        const node = (review && row?.querySelector(`[data-tq-review-card="${review}"]`)) || row;
+        if (!node) return;
+        node.scrollIntoView({ block: "center" });
+        node.animate?.([{ backgroundColor: "var(--tk-ok-bg)" }, { backgroundColor: "transparent" }], 1600);
+      });
+    } : null;
+    showActivity(task.TaskId, { goal: task.Goal, text: previewLine, jump });
+    return () => showActivity(task.TaskId, null);
+  }, [!!list, task.TaskId, task.Goal, previewLine, target, review]);
   if (!!list && !late) setLate(lateRows(merged.items, runFold(merged.items)?.at || 0));
   // ...`now`: at his scroll or a change of size the draw is done before this frame is painted, never a frame after it
   // ...`fresh`: rows were drawn and the chat has not been placed round them yet (until the next frame's own work): his scroll in that beat

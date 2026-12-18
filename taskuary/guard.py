@@ -69,6 +69,7 @@ DENIED = (
     # a vendor's push (pushin.py) proves itself by its signature; a session that posted one would be writing its own next prompt
     (r'POST', r'^/api/inbound/', "a vendor's push is the vendor's - an agent never puts a message in the inbox"),
     (r'GET', r'^/api/send-targets$', 'the address book of everywhere this install can send'),
+    (r'GET', r'^/api/reviews/systems/\d+$', 'which systems he approved for a task, and every command run under his yes - his to read, under his card'),
     (r'POST|DELETE', r'^/api/shares(/\d+)?$', 'sharing a result puts it in front of someone else - a draft, a link, an upload (sharing.py)'),
     # a sign-in is typed by the server and only on the owner's say-so: no session mints a fill page, reads which sites are kept, removes
     # one, or opens a fill page it was never shown (signin.py) - reading the list alone would tell a session where the owner banks
@@ -192,6 +193,8 @@ OWNER_ONLY = (
     (r'POST', r'^/api/start$', "a new task from the owner's own words is the owner's - an agent's is new_task"),
     # a bulk card's press does every act on it, its Stop ends the rest, its Dismiss says no to all (bulkcard.py): his alone, as each act's own press is
     (r'POST', r'^/api/reviews/batch/[0-9a-f]+/(run|cancel|dismiss)$', "a bulk card's press does every act on it - that is the owner's"),
+    (r'POST', r'^/api/reviews/systems/\d+/[0-9a-f]+/end$', "End access under a card that approved a system - his yes is his to take back, never an agent's"),
+    (r'POST', r'^/api/reviews/activity/[0-9a-f]+/[0-9a-f]+/stop$', "Stop on the commands run under his yes for a system - his press, never an agent's"),
     # the first thing a cornered model would do is mark the send tool it was denied as one that does not send (sendfilter)
     (r'POST', r'^/api/sendfilter/(correct|scan)$', "which of the owner's own MCP tools count as sends is the owner's word"),
     # the router's rules, a judgement's correction and a step up to the strong model are the owner's (the router, 2026-10-25)

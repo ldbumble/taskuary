@@ -1,3 +1,4 @@
+import { AccessHistory, disclosure, SystemScope } from "./SystemAccess.jsx";
 import { busyButton } from "./busyButton.js";
 // ONE CARD FOR A TURN'S HELD STEPS (the owner, 2026-11-09: "this should be one action button and one card. make it smaller and more
 // combined, an action card if you can"): the steps the agent's turn had held, as one act - its title, why it waits once, the folder once, the
@@ -18,7 +19,7 @@ import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, tookOf } from "./PassedCard.jsx";
 import { fmtDateTime } from "./dates.js";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import { BusyLabel, FoldPress, Result, ReviewCard, stampFor, Ticket, linkWords } from "./Artifact.jsx";
+import { BusyLabel, FoldPress, Result, stampFor, Ticket, linkWords } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
@@ -27,16 +28,19 @@ import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 const MARK = { ran: "✓", dismissed: "✗", failed: "Failed", waiting: "", released: "Approved", running: "Running", unknown: "Not confirmed" };
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
 // ...drawn again only when a step of it changed, or a newer word on a card landed: its steps are grouped anew at each draw of its page
-export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChanged, toRow = false, past = false, movedRuns }) {
+export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChanged, toRow = false, past = false }) {
   useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
   // ...WHAT IT RUNS IS ALWAYS ON THE CARD (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
   // command he could not see; the owner, 2026-12-01: two cards, one title, each command folded under it - "same approval twice?")
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [whole, setWhole] = useState(false);
   const runs = c.steps.filter((s) => s.command).length ? c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n") : "", fold = folds(runs) && !whole;
-  const go = async (verb) => {
+  const scope = disclosure(reviews, c.waiting);
+  const go = async (verb, reusable = false) => {
     setBusy(verb); setErr("");
-    const o = await pressSteps(api, c.waiting, verb), data = o.data;
+    const o = await pressSteps(api, c.waiting, verb, scope.once && verb === "approve" ? {
+      shown: scope.shown[c.waiting[0]], shown_steps: scope.shown, approve_system: reusable
+    } : {}), data = o.data;
     if (data?.failed) setErr(`Step ${c.steps.findIndex((s) => s.id === data.failed.review) + 1} failed: ${data.failed.error}${data.left?.length ? ` - ${data.left.length === 1 ? "the step after it was" : "the steps after it were"} not run` : ""}`);
     else if (data?.busy) setErr(data.busy);             // the agent is mid-turn in that folder: nothing ran (shellgate.mid_turn)
     else if (!data) setErr(failLine(o, "run"));        // no answer in time is "no answer yet", never "nothing was run" nor "still going" (press.js); one answered `working` is drawn from its steps' own rows
@@ -50,11 +54,11 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
   // waiting until its step had run): here (`busy`) or as the server says a step's act runs (heldCard's `going`) - the one card state, as every card's
   const going = live && (!!busy || c.going), running = going && busy !== "reject";
   useVerbs(`held:${c.steps[0]?.id}`, live && !past ? [
-    { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
+    ...(scope.label ? [{ id: id("system"), group: "decide", tone: "p", label: scope.label, disabled: going, run: () => go("approve", true), card: true }] : []),
+    { id: id("approve"), group: "decide", tone: "p", label: scope.once ? (scope.label ? "Run once" : "Approve once") : btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
-  const continued = movedRuns?.has(c.run);
   const approvedWord = c.run ? "Started" : c.said === READ_ALLOWED ? "Allowed" : "Ran";
-  return (<><MovedPast on={past || continued}>
+  return (<><MovedPast on={past}>
     {/* ...A TICKET (docs/card-design-d): its kind and where it runs on the stub, its title and what it runs on the right, its bar under both -
         pressed, Approve itself reads what came of it, the stub stamped */}
     <Ticket data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} word={n > 1 ? `${n} steps` : "Command"}
@@ -65,9 +69,10 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
         <Box data-tq-held-row="" className="tq-tk-row">
         {live ? <>
           {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}
-          <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}
+          {scope.label && <Button size="small" disabled={going} onClick={() => go("approve")}>Run once</Button>}
+          <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve", !!scope.label)}
             {...busyButton(running, "Running command")}>
-            {running ? <BusyLabel>Running…</BusyLabel> : btn("approve", "action")}</Button>
+            {running ? <BusyLabel>Running…</BusyLabel> : scope.label || (scope.once ? "Approve once" : btn("approve", "action"))}</Button>
           {/* ...while Approve runs it is the row: Dismiss steps out of it, unseen in its place (card-design-2), so nothing moves */}
           <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" {...busyButton(busy === "reject", "Dismissing")} onClick={() => go("reject")} {...(running ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}>Dismiss</Button>
         </> : <>
@@ -102,17 +107,15 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
       {!!runs && <><Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
         sx={{ m: 0, p: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: "8px", fontSize: 12, lineHeight: 1.4, color: INK, ...(fold ? FOLDED : {}) }}>{runs}</Box>
         {folds(runs) && <FoldPress open={whole} set={setWhole} />}</>}
+      {live && <SystemScope scope={scope} />}
+      {!!c.run && <CommandRun tid={c.tid} run={c.run} at={c.runAt} />}
+      <AccessHistory rows={reviews} />
     </Ticket>
-</MovedPast>
-    {!!c.run && !continued && <CommandRun tid={c.tid} run={c.run} at={c.runAt} />}</>
+</MovedPast></>
   );
 }, sameRows);
 
-// A COMMAND HIS PRESS STARTED THAT RUNS ON (serve.py: a long job - serve.watch - or a server) IS A CARD OF ITS OWN under the card he pressed, in
-// its task (the owner, 2026-12-09: "a new card not on the approval card of course showing what's happening") - the bulk card with its bar
-// (BulkCard.jsx processBar): what runs, how far and how long, its last lines, its link if it listens, Stop - then how it ended. Read off its one
-// record (serve.state): the pressed card's view carries it (card.run_of), so it is drawn whole at once, and read again every beat while it runs
-const EVERY = 2000;
+// Keep the process and its controls inside the original ticket.
 const useRun = (tid, run, at) => {
   const [st, setSt] = useState(at && at.run === run ? at : null), [read, setRead] = useState(() => Date.now()), [now, setNow] = useState(() => Date.now());
   const [offline, setOffline] = useState(false);
@@ -166,10 +169,12 @@ export function CommandRun({ tid, run, at }) {
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [tid, run, log, expanded, live, st?.tail]);
-  return <ReviewCard kind="bulk" id={`run:${run}`} state={live ? "going" : "done"} data-tq-kept-run={run} data-tq-run-state={st ? runPhase(st) : "reading"}
-    label={String(st?.command || "…").slice(0, 200)} before={processBar(commandBar(st, more))} settled={!!st && !live}
-    press={[{ id: "stop", label: stopping ? "Stopping…" : "Stop", tone: "s", disabled: stopping, attrs: { "data-tq-run-stop": "" },
-      run: async () => { setStopping(true); try { await stop(); } finally { setStopping(false); } } }]}>
+  return <Box data-tq-kept-run={run} data-tq-run-state={st ? runPhase(st) : "reading"} sx={{ mt: 1, minWidth: 0 }}>
+    {processBar(commandBar(st, more))}
+    {live && <Button size="small" data-tq-run-stop="" disabled={stopping} onClick={async () => {
+      setStopping(true);
+      try { await stop(); } catch { setStopping(false); }
+    }}>{stopping ? "Stopping..." : "Stop run"}</Button>}
     {offline && <div role="status">Status unavailable. Retrying...</div>}
     {live && links && createPortal(<Button size="small" title={st.command} onClick={() =>
       output.current?.closest("[data-tq-kept-run]")?.scrollIntoView({ block: "center" })}>
@@ -184,5 +189,5 @@ export function CommandRun({ tid, run, at }) {
       <Box sx={{ flex: 1 }} />
       {!!log && <FoldPress log open={expanded} set={(next) => { follow.current = true; setFull(null); expand(next); }} />}
     </Box>
-  </ReviewCard>;
+  </Box>;
 }

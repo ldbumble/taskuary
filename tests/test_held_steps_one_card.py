@@ -483,7 +483,7 @@ def test_steps_approved_together_go_on_after_a_long_one_with_no_second_press(tmp
         argv = [sys.executable, '-I', str(two)]
         sg.check(s, tid, 'run1', ' '.join(argv), 'Bash', str(two.parent), hold=True)       # ...its second step, held in the same turn
         r2 = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (tid,))[-1]
-        s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', (json.dumps({**json.loads(r2['DraftText']), 'argv': argv}), r2['ReviewId']))
+        s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', (json.dumps({**json.loads(r2['DraftText']), 'argv': argv, 'system_offer': None}), r2['ReviewId']))   # ...a card of argv offers no system (systemaccess.plan)
         rids = [r['ReviewId'] for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (tid,))]
         assert len(rids) == 2 and rids[0] == rv['ReviewId'], [(r, s.get_review(r)['Status']) for r in rids]
         told = []
@@ -518,7 +518,7 @@ sys.exit(int(flag.read_text() or 0))
 
 
 @pytest.mark.timeout(90)
-def test_a_long_run_makes_no_task_its_pressed_card_stays_as_pressed_and_its_run_card_reads_its_progress_then_its_end(tmp_path):
+def test_a_long_run_makes_no_task_and_its_pressed_card_shows_progress_then_the_exit(tmp_path):
     from taskuary import taskstate
     for code in (0, 2):
         s, tid, rv, flag = _long_card(tmp_path / str(code))
@@ -533,8 +533,8 @@ def test_a_long_run_makes_no_task_its_pressed_card_stays_as_pressed_and_its_run_
                 assert 'task' not in serve._meta(res['run']) and 'task' not in serve.state(res['run']), 'its record links no task'
                 r_ = s.get_review(rv['ReviewId'])
                 v = card.view(s, r_, set())
-                # ...the card he pressed: approved, settled at his press, its words his press's - the run is its own card's
-                assert v['state'] == 'done' and v['mark'] == 'approved' and 'Running' not in v['words'] and card.final(s, [r_]), v
+                # Owner ruling, TQ-1633, December 18: progress belongs inside the approval.
+                assert v['execution'] == 'running' and 'Running' in v['words'] and not card.final(s, [r_]), v
                 assert v['run']['phase'] == 'running' and v['run']['progress']['text'] == 'batch 3/5' and v['run']['said'].startswith('Running · batch 3/5 · '), v
                 assert v['run']['command'] and 'TQ-' not in v['run']['said'], v['run']
                 st = taskstate.status(s, s.get_task(tid))
@@ -545,8 +545,7 @@ def test_a_long_run_makes_no_task_its_pressed_card_stays_as_pressed_and_its_run_
                 flag.write_text(str(code)); _over(res['run'], flag); _until(lambda: told)
                 r_ = s.get_review(rv['ReviewId'])
                 v = card.view(s, r_, set())
-                # ...the card he pressed is not redrawn by the run - only a press that failed says so on it (locked rule 2)
-                assert (v['words'] == words and v['mark'] == 'approved') if code == 0 else card.failed(r_), v
+                assert (v['words'] != words and v['mark'] == 'approved') if code == 0 else card.failed(r_), v
                 assert (v['run']['phase'], v['run']['exit']) == (('finished', 0) if code == 0 else ('failed', 2)), v['run']
                 assert v['run']['said'].startswith('Finished · exit 0 · ' if code == 0 else 'Failed · exit 2 · ') and 'upload: done' in v['run']['tail'], v['run']
                 assert taskstate.status(s, s.get_task(tid))['word'] != taskstate.RUNNING, 'the task no longer reads running'

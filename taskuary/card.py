@@ -97,7 +97,7 @@ def execution(r: dict) -> str:
             and isinstance(result, dict) and set(result) == {'performed', 'said'} and result['said'] == ''):
         return 'unknown'
     phase = result.get('execution') if isinstance(result, dict) else None
-    return phase if phase in ('released', 'running', 'unknown') else ''
+    return phase if phase in ('released', 'running', 'unknown', 'queued', 'skipped') else ''
 
 
 def uncertain(r: dict) -> bool:

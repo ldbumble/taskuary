@@ -1,3 +1,4 @@
+import { currentActivity, watchActivity } from "./taskActivity.js";
 // The Assistant page IS the Timeline now. The RAIL on the left is the Timeline's own rail (FeedView),
 // with the PIPE at its top: what has not been looked at yet, ranked (funnel.py), next-out FIRST -
 // triage moves the important things to the top, new things fall in and slide to their slot, and the
@@ -298,6 +299,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   // a row draws again when a read says its task's one status anew (railStatus.statusOf, newest by its rev)
   const [, reread] = useState(0);
   useEffect(() => watchReads(() => reread((n) => n + 1)), []);
+  useLayoutEffect(() => watchActivity(() => reread((n) => n + 1)), []);
   // the plain FYI the page has not asked for whole yet (funnel.page_fyi): counted with their band, drawn when it is opened
   const tail = fyiTail(pile).length;
   // A full account can return dozens of canonical rows together. Painting that entire stack in
@@ -736,6 +738,9 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                 // URGENT IS A QUIET SHADE ON THE ROW, IN ITS PLACE (the owner, 2026-10-22: "remove the urgent section and just add quiet
                 // shading around it") - no heading of its own, no icon, no word; Next walks it in its place
                 const goal = String(i.kind || "").startsWith("goal");
+                const taskRow = i.tid && !goal && !i.moved && i.lane !== "fyi" && !["meeting", "idea", "report"].includes(i.kind);
+                const activity = isCur && taskRow && !inBatch ? currentActivity(i.tid) : null;
+                const title = (taskRow && (activity?.goal?.trim() || i.task_goal)) || i.title;
                 const why = rowWhy(i);
                 const st = i.settling || goal || i.kind === "meeting" ? null : railStatus(i, !canSend(sendCaps, i.channel));
                 const hot = !i.settling && isUrgent(i);
@@ -790,10 +795,14 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                         QUIETLY, as a search hit is: a 'Show me "..."' bubble per click was free text saying what the click did (2026-10-22) */}
                     <div className="card" role="option" aria-selected={isCur}
                       tabIndex={i.key === tabKey && !twin(i) ? 0 : -1} onFocus={() => setKbdKey(i.key)}
-                      onClick={() => (isCur ? onCurrent?.() : onPull(i.key))}
+                      onClick={(e) => {
+                        if (!isCur) return onPull(i.key);
+                        onCurrent?.();
+                        if (activity?.jump && !batchNo[i.key]?.line && (!e.detail || e.target.closest(".sub"))) activity.jump();
+                      }}
                       onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}
                       onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}   /* a touch has no hover: read at the press - ahead too: the open is the walk's move (surface) */
-                      aria-label={urgentDot ? `${i.title} - urgent` : imp ? `${i.title} - important` : undefined}
+                      aria-label={urgentDot ? `${title} - urgent` : imp ? `${title} - important` : undefined}
                       title={[i.who, st?.word || meta.word, i.ref, i.profile, i.moved ? `moved to Tasks as ${i.moved.ref}` : "", imp ? "important" : "", i.promoted ? 'moved up - it looked urgent' : '', dangerLine(i.danger, i.danger_aim), why].filter(Boolean).join(" · ")}>
                       <div className="t">
                         {/* AN AGENT AT WORK is a ring spinning round the row's icon (the owner, 2026-10-21) - it stops when the agent
@@ -805,7 +814,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                         {/* what triage read the words as trying to make an AI do (message.Danger): its mark leads the title, its line on hover
                             and on the card (B3, 2026-10-29) - a warning in the row's own height, never a gate */}
                         {!!i.danger && <span className="tq-pile-danger" data-tq-danger="" style={{ color: "var(--tq-danger, #8a3646)" }} aria-label={dangerLine(i.danger, i.danger_aim)}>⚠</span>}
-                        <b className={goal ? "goal-t" : undefined}>{i.title}</b>
+                        <b className={goal ? "goal-t" : undefined}>{title}</b>
                         {/* NO CHIP ON THE RAIL (the owner, 2026-11-08: "little card taskuary AI .... on rail. hate that"): with two profiles a row says
                             which in a quiet word where it has the room, whole - and where it has none, nothing: never a title's room, never a
                             cut word (.tq-pile-profile, 2026-11-26). With one profile it is not drawn at all */}
@@ -835,9 +844,9 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                             {!goal && <i>{meta.mark}</i>}<span className="w">{word}</span></span>
                         )}
                       </div>
-                      {/* the line under the title is the NEWEST message once there is more than one (the owner, 2026-10-23) */}
-                      {/* ...and its age is the gutter's, said once (funnelPile.subLine) */}
-                      {isCur && <div className="sub">{batchNo[i.key]?.line || subLine(i, why)}</div>}
+                      {isCur && <div className="sub" title={activity?.text || undefined}
+                        data-tq-activity={activity?.jump && !batchNo[i.key]?.line ? "" : undefined}>
+                        {batchNo[i.key]?.line || activity?.text || subLine(i, why)}</div>}
                     </div>
                     {/* no "ON THE TABLE" under the ringed row (audit, 2026-11-05): the ring and its highlight say it */}
                   </div>

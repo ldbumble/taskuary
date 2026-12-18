@@ -18,6 +18,8 @@ export const rowOf = (r) => {
     return { id: r.ReviewId, target, line: e.subject || one(r.DraftText), flags: (e.guessed || []).some((g) => to.includes(g)) ? ["address guessed"] : [] };
   }
   const p = proposalFrom(r) || {};
+  if (p.action === "shell_act" && p.command) return { id: r.ReviewId,
+    target: p.system_offer?.system || p.shell || "Command", line: one(p.command), flags: [] };
   const target = [p.repo && (p.number != null ? `${p.repo}#${p.number}` : p.repo), p.to, p.target].filter(Boolean).join(" · ");
   // ...an act that names nobody goes to its system, by the name its card has (a post: "LinkedIn") - never the tool's own id
   return { id: r.ReviewId, target: target || actionFor(p.type)?.title || p.type || p.action || "", line: one(p.title || p.comment || p.body || p.text || p.what || r.Reason), flags: [] };

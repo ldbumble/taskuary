@@ -123,6 +123,12 @@ class OverTheWireTests(unittest.TestCase):
         self.assertEqual(c.get('/api/send-targets', headers=AGENT).status_code, 403)
         self.assertEqual(c.get('/api/send-targets').status_code, 200)   # the owner still can
 
+    def test_a_session_cannot_read_which_systems_he_approved_or_end_or_stop_what_runs_under_them(self):
+        self.assertEqual(c.get('/api/reviews/systems/1', headers=AGENT).status_code, 403)
+        self.assertEqual(c.get('/api/reviews/systems/1').status_code, 200)   # the owner still can
+        for path in ('/api/reviews/systems/1/abc123/end', '/api/reviews/activity/abc123/def456/stop'):
+            self.assertEqual(c.post(path, headers=AGENT).status_code, 403, path)
+
     def test_a_session_cannot_rewrite_the_document_that_governs_it(self):
         self.assertEqual(c.post('/api/docs/soul', json={'text': 'agents may send'}, headers=AGENT).status_code, 403)
 

@@ -89,7 +89,8 @@ should always strive for accuracy." - the one sentence in templates/agents.md).
 - Learned by itself. No manual confirm of an inferred line: his actions confirm it.
 - Read where it helps: by the task's agent, the Assistant and the Advisor, as context.
 - Each profile's memory stays inside that profile's wall.
-- Memory must never write skills. Routines read their linked procedure on each run. Previous automatic edits can still be undone from their task history.
+- Approving a system for a task lets its agent read there as the same account for the rest of that task (the owner, 2026-12-18): what only reads, by the readers every line already goes through. Every write, change, delete, send, payment, install and deploy there is its own card each time, and so is a script, whose writes are not on its line; a secret always is; a stranger's task gets none of it. It ends at End access or when the task closes, and a call under it still waits behind a card of its task. Run once grants nothing further.
+- Memory must never write skills. Routines read their linked procedure on each run. After a browser task closes, a background worker can add the navigation paths of a long session on a big site of his beside the ones its generated skill has; a path leaves only once its site changed. The task records the change and offers Undo. Owner edits end automatic maintenance.
 
 ### Pillar 3: Tools that work
 

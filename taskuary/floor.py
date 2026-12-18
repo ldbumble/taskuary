@@ -68,6 +68,34 @@ def signin(path) -> bool:
     "Is `path` in a place sign-ins are kept (_CREDS) - the one list the shell's gate, the read gate and every card that opens a local file read?"
     return _under(_norm(path), [_norm(os.path.join('~', c), real=rl) for c in _CREDS for rl in (True, False)])
 
+# A SECRET IS NEVER A STANDING YES'S (the owner, 2026-12-18, of a system approved for a task: "secrets: always a card" - secret files, the
+# environment and the clipboard are never covered). Read off the line by structure, wherever it runs - on another computer too, where no path
+# of it can be resolved here: a place sign-ins are kept by its name (_CREDS), a key or credential file by its own name, the environment (one
+# variable of it or all), and the programs that hand over the clipboard or a stored sign-in.
+_KEY_FILE = re.compile(r'(?:^|/)(?:[^/]*\.env(?:\.[\w-]+)*|id_(?:rsa|dsa|ecdsa|ed25519)[\w.-]*|[^/]*\.(?:pem|key|pfx|p12|ppk|kdbx|jks|keystore|ovpn|tfvars)'
+                       r'|\.?(?:git-)?credentials?(?:\.\w+)?|\.pgpass|\.htpasswd|shadow|sudoers)$')
+_ENV_READ = re.compile(r'(?<![\w$])env:|\$\{?env:|\[(?:system\.)?environment\]::|\bos\.(?:environ|getenv)|\bprocess\.env\b|/proc/[^/\s]+/environ', re.I)
+_SHELL_VAR = re.compile(r'\$\{?[A-Za-z_]')
+_ENV_ALL = frozenset('env set export declare typeset'.split())          # ...with no program after them they print all of it
+_HANDS = frozenset('printenv get-clipboard gcb pbpaste xclip xsel wl-paste cmdkey vaultcmd secret-tool security keyring get-storedcredential get-secret'.split())
+_SIGNS = {'gh': {'auth'}, 'glab': {'auth'}, 'gcloud': {'auth'}, 'aws': {'configure'}, 'git': {'credential', 'credential-manager'}}
+def secret(cmd, cwd: str = '', shell: str = '') -> str:
+    "What of his secrets a shell line reads, in a few words - '' for a line that names none."
+    text = str(cmd or '')
+    if cwd and (signin(cwd) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', _cf(cwd)) for s in _names())): return 'it runs where sign-ins are kept'
+    if (m := _ENV_READ.search(text)): return f'it reads the environment ({m[0]})'
+    ps = shell.lower() in ('powershell', 'pwsh')              # ...whose own `$name` is a variable of the line, never the environment's
+    for c in sp.walk(text):
+        ws = _words(list(c))
+        p, rest = (_prog(ws[0]), [w for w in ws[1:] if not w.startswith('-') and not re.fullmatch(r'[A-Za-z_]\w*=.*', w)]) if ws else ('', [])
+        if p in _HANDS or p in _ENV_ALL and not rest and (p != 'set' or len(ws) == 1) or p in _SIGNS and rest[:1] and rest[0].lower() in _SIGNS[p]: return f'it reads what {p} hands over'
+        raw = c.raw or ' '.join(c)
+        if (not ps or c.via in (*sp.POSIX_SHELLS, 'ssh', 'su')) and _SHELL_VAR.search(raw) or c.via == 'cmd' and re.search(r'%[A-Za-z_]\w*%', raw):
+            return 'it reads a variable of the environment'
+    for tok in filter(None, _SPLIT.split(_cf(text).replace('"', '').replace("'", ''))):
+        if _KEY_FILE.search(tok) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', tok) for s in _names()): return f'it names {tok}'
+    return ''
+
 def kept_secret() -> list:
     "The same places as real paths, the ones that exist: a CLI's own deny list is written from them (reports.web_reads)."
     from pathlib import Path

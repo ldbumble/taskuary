@@ -769,6 +769,8 @@ class AssistantMessageBody(AssistantSessionBody):
     line_id: str | None = None       # the page's own name for this line (general.wait_line): echoed on the kept line and on its turn
     picked: list[dict] = []          # the things he picked in the box ({kind, id, label}): facts under his words (suggest.facts)
 class DecideBody(BaseModel):
+    approve_system: bool = False
+    shown_steps: dict = {}
     verb: str; final_text: str | None = None; note: str | None = None
     cc: list[str] | None = None      # loop somebody in on this answer (email only)
     reply_text: str | None = None    # on a close-out: the task's pending reply, sent once the merge/close succeeded
@@ -6016,6 +6018,19 @@ def press_review(st, rid: int, body: DecideBody):
     if (changed := unlike_shown(rv, body.shown, body.verb, st)): return changed
     # ...ONE PRESS ROAD FOR EVERY CARD (walk 8, 2026-11-20): a turn's held steps are one card whose press runs each step through this same door,
     # in order, stopping at the first that fails - never a road of its own (it was /api/reviews/steps)
+    if body.approve_system:
+        if body.verb != 'approve' or body.always or not body.shown or body.fields or body.final_text or demo.enabled():
+            raise HTTPException(409, 'Show the current system and command before approving')
+        from . import systemaccess
+        selected = {rid: body.shown}
+        for step in body.steps or []:
+            if step == rid: continue
+            drawn = body.shown_steps.get(str(step))
+            if not drawn or unlike_shown(st.get_review(step), drawn, 'approve', st):
+                raise HTTPException(409, 'One of the steps changed')
+            selected[step] = drawn
+        with systemaccess.choice(selected):
+            return press_review(st, rid, body.model_copy(update={'approve_system': False}))
     if body.steps:
         from . import shellgate
         if body.verb not in ('approve', 'reject'): raise HTTPException(422, 'held steps are approved or dismissed')
@@ -6053,13 +6068,36 @@ def press_review(st, rid: int, body: DecideBody):
 
 # A BULK CARD (bulkcard.py): one press does every act on it, by each act's own road, in the background - its progress read here, drawn as a bar.
 # The owner's alone: no agent door (guard.AGENT_WRITES) lists it
-class BatchRunBody(BaseModel): skip: list[int] = []; shown: dict = {}      # shown: {row id: what the card drew of it} (bulkcard.unlike_drawn)
+class BatchRunBody(BaseModel):
+    approve_system: bool = False
+    skip: list[int] = []
+    shown: dict = {}      # shown: {row id: what the card drew of it} (bulkcard.unlike_drawn)
 
 @app.post('/api/reviews/batch/{key}/run')
 def batch_run(key: str, body: BatchRunBody):
     from . import bulkcard
-    try: return bulkcard.run(store, key, body.skip, ACTOR, drawn=body.shown)
+    if body.approve_system and (not body.shown or demo.enabled()): raise HTTPException(409, 'Show the selected commands first')
+    try: return bulkcard.run(store, key, body.skip, ACTOR, drawn=body.shown, approve_system=body.approve_system)
     except ValueError as e: raise HTTPException(409, str(e))
+
+@app.get('/api/reviews/systems/{tid}')
+def system_activity(tid: int):
+    from . import systemaccess
+    return systemaccess.history(store, tid)
+
+
+@app.post('/api/reviews/systems/{tid}/{decision}/end')
+def end_system_access(tid: int, decision: str):
+    from . import systemaccess
+    return {'ended': systemaccess.end(store, tid, decision)}
+
+
+@app.post('/api/reviews/activity/{key}/{attempt}/stop')
+def stop_activity(key: str, attempt: str):
+    from . import commandrun
+    commandrun.stop(store, key, attempt)
+    return {'ok': True}
+
 
 @app.get('/api/reviews/batch/{key}')
 def batch_state(key: str):
@@ -7311,7 +7349,14 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
         def shut(*a, **k): raise HTTPException(403, guard.STRANGER_WHY)
         doors = {**{k: v if k in guard.STRANGER_DOORS else shut for k, v in doors.items()}, 'own_roots': agenttools.own_roots}   # ...its show, this task's files alone
     told = []
-    def one(m): return agenttools.rpc(m, run, skip, task, told, store) if isinstance(m, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
+    def one(m):
+        if not isinstance(m, dict): return {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
+        from . import systemaccess
+        meta = (m.get('params') or {}).get('_meta') or {}
+        source = meta.get(agenttools.CALL_ID) if isinstance(meta, dict) else None
+        token = systemaccess.CALL.set(systemaccess.digest(source) if source else '')
+        try: return agenttools.rpc(m, run, skip, task, told, store)
+        finally: systemaccess.CALL.reset(token)
     if via:
         from . import remotemcp
         if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER:
@@ -10088,7 +10133,15 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # The token decides who spoke. A tool payload cannot claim to be the owner or
         # another agent, even though the executor accepts an author for internal calls.
         if author: tool_cfg['author'] = actor
-        head, out = pair(system_ran(t, resolve_cfg(store, tool_cfg)))
+        from . import databases
+        import time as clock
+        started = clock.monotonic()
+        report = system_ran(t, resolve_cfg(store, tool_cfg))
+        head, out = pair(report)
+        meta = {}
+        if t in ('database', 'mssql', *databases.ENGINES) and not tool_cfg['_write']:
+            meta = {'completeness': 'unknown', 'delivered': None, **getattr(report, 'metadata', {}),
+                    'elapsed_ms': round(1000 * (clock.monotonic() - started), 2)}
     except Exception as e:
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"
         from .agenttools import failed
@@ -10099,7 +10152,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
     # ...whole: cut here at 20,000 with nothing said, the agent's own cap (agenttools._out) then said "of 20,000" for an answer of 50,000
-    return {'ok': True, 'headline': head, 'output': out or ''}
+    return {'ok': True, 'headline': head, 'output': out or '', **({'query_result': meta} if meta else {})}
 
 def proposals_words(t: str, conn: dict, body: dict) -> str:
     "An agent's connector call in the words its card would say it (proposals.tool_words) - the `then` of the card that stands in its way."
@@ -12333,6 +12386,8 @@ def catch_up_on_startup():
     service - it is a window you open. So opening it reaches back past the watermark - but only
     as far as the app was actually closed, with `startup_sync_days` (default 3) as the ceiling.
     0 turns the startup MAIL poll off; the reports owed at app start still run."""
+    from . import skill_learn
+    skill_learn.resume(store)
     try: days = int(store.get_setting('startup_sync_days') or 0)
     except ValueError: days = 0
     if days <= 0:

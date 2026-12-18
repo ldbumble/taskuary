@@ -754,6 +754,11 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...and a name that is no tool is answered so at once (no_tool), never behind a card
         with in_line(store, tid, None if takes_back or n not in TOOLS else turn(store, tid), me, files=kind != 'read', kept=takes_back or kind == 'propose' or n == 'tick' or n not in TOOLS) as no:
             if no: return no.card if kind == 'propose' or carded(n, a) else no              # ...a card call answers one object, as when it raises one
+            # ...A COMMAND THAT ONLY READS A SYSTEM HE APPROVED FOR THIS TASK RUNS WITH NO CARD (systemaccess) - its place in the line taken first,
+            # as the CLI's own shell call takes it (gate.answerer): while a card of its task waits, it waits (locked rule 3)
+            if n == 'propose' and isinstance(a, dict) and a.get('kind') == 'command' and n not in skip:
+                from . import systemaccess
+                if result := systemaccess.automatic(store, tid, a): return _out(_j(result), fence_it=True)
             return _in_line(store, tid, n, a, doors, skip, holder(store, tid, n))
 def _in_line(store, tid, n, a, doors, skip, holds) -> str:
     "call's own work, its place in its task's line taken (in_line): `holds`, its turn at work - it waits at a card it raises."
@@ -1417,6 +1422,13 @@ def _take_back(store, tid: int, doors: dict, old, stand: list) -> None:
     hit = [r['rid'] for r in verdicts.unsent(store, tid) if r['rid'] not in stand and _names(old, r)]
     if len(hit) == 1: doors['withdraw'](tid, 'a new proposal takes its place', str(hit[0]))
 def _many(store, tid: int, name: str, args: dict, doors: dict, *, networks=False) -> str:
+    from . import systemaccess
+    token = systemaccess.FILING.set(True)
+    try: return _file_many(store, tid, name, args, doors, networks=networks)
+    finally: systemaccess.FILING.reset(token)
+
+
+def _file_many(store, tid: int, name: str, args: dict, doors: dict, *, networks=False) -> str:
     from . import bulkcard, cardrow
     base, items = {k: v for k, v in args.items() if k not in ('items', 'replaces')}, [x for x in args['items'] if isinstance(x, dict)]
     if not items: raise ValueError('`items` holds no objects - give each item its own fields')
@@ -1657,6 +1669,34 @@ def _searched(one, q: str) -> tuple:
     except Exception as e: return '', one_line(getattr(e, 'detail', None) or e)
 
 
+def _database_answer(r, typed):
+    # Fit whole rows to the actual tool budget, including JSON formatting.
+    from .redact import scrub
+    meta = dict(r['query_result'])
+    rows = r.get('rows', [])
+    if 'rows' not in r and r.get('output') and meta.get('delivered') is not None:
+        # SQL JSON lines may also contain nested JSON columns.
+        rows = [json.loads(line) for line in r['output'].splitlines()]
+        r = {**r, 'rows': rows}
+    def encode(n):
+        if n < len(rows): meta['completeness'] = 'truncated'
+        meta['delivered'] = n
+        data = {'query_result': meta, 'count': n, 'rows': rows[:n]}
+        if typed: data["answered"] = came_back(r) if n == len(rows) else f"{n} rows delivered (truncated)"
+        else: data.update(ok=True, headline=r['headline'])
+        if 'rows' not in r and r.get('output'): data['output'] = r['output']
+        return scrub(_j(data))
+    lo, hi = 0, len(rows)
+    if len(encode(hi)) <= CAP: lo = hi
+    else:
+        meta['completeness'] = 'truncated'
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if len(encode(mid)) <= CAP: lo = mid
+            else: hi = mid - 1
+    return _out(encode(lo), fence_it=True)
+
+
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
     # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
@@ -1684,6 +1724,7 @@ def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     if not (isinstance(r, dict) and 'headline' in r): return _out(_j(r), fence_it=True)
     # ...AND A SYSTEM'S OWN TOOL ANSWERS ITS DATA, ONE SHAPE (the owner, 2026-12-09): what came back in a line, then the rows, or what it
     # holds read as the JSON it is - never prose round it
+    if r.get('query_result'): return _database_answer(r, typed)
     if typed:
         try: data = {'data': json.loads(r['output'])} if 'rows' not in r and str(r.get('output') or '').strip()[:1] in ('{', '[') else {}
         except ValueError: data = {}
@@ -1997,6 +2038,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(workflows.lookup(store, str(a.get('routine') or '')))
     if name == 'remember': return doors['remember'](tid, str(a.get('note') or ''), str(a.get('subject') or ''), str(a.get('about') or ''), bool(a.get('signature')))['says']
     if name == 'request_review':
+        # ...ON A TASK OF TWO AGENTS THE REVIEW IS THE OTHER AGENT'S (a real two-agent run, 2026-12-18: each asked four times for a third model's
+        # review of work the other was about to review): answered with that fact, by the task's own stored pair, and no model is called
+        if (store.get_task(int(tid)) or {}).get('AgentPair'):
+            return answer(not_done="This task's other agent reviews each of your answers; no third review is started.", next='go on')
         out = doors[name](tid, str(a.get('question') or ''), str(a.get('context') or ''), a.get('files') or [])
         if not out.get('ok'): raise ValueError(out['says'])
         return _j(out)

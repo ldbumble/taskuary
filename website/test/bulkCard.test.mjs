@@ -86,7 +86,7 @@ const build = async () => {
   const { build: esb } = await import("esbuild");
   const stub = { "react": "export const { useState, useRef, useCallback, useMemo, useEffect } = globalThis.__R; export default globalThis.__R;",
     "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;",
-    "@mui/material": "const C = (n) => n; export const Box = C('Box'), LinearProgress = C('LinearProgress'), Typography = C('Typography');",
+    "@mui/material": "const C = (n) => n; export const Button = C('Button'), Box = C('Box'), LinearProgress = C('LinearProgress'), Typography = C('Typography');",
     "./api": "export default { post: (...args) => globalThis.__api.post(...args), get: (...args) => globalThis.__api.get(...args) };", "./live.js": "export const onLive = (k, fn) => { globalThis.__live = fn; return () => {}; };", "./theme.jsx": "export const DIM = '', FAINT = '';",
     "./ReviewDecision.jsx": "export default 'ReviewDecision'; export const ActReview = 'ActReview'; export const useNewestViews = () => 0;", "./Artifact.jsx": "export const ReviewCard = 'ReviewCard', CardLine = 'CardLine', CardWhy = 'CardWhy', InBulk = { Provider: 'InBulk' }, workWord = () => 'Sending…';",
     "./PassedCard.jsx": "export const MovedPast = ({ children }) => children;" };

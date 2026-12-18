@@ -62,7 +62,7 @@ test("a held step that failed says the line of what went wrong, never a tracebac
 // HIS LIVE TASK, 2026-12-08: an hour-long job pressed from a chat read "approved" and nothing else - "not sure what it's doing??". The owner,
 // 2026-12-09: never a task of its own - "a new card not on the approval card of course showing what's happening", "a bulk card for any purpose",
 // "never take up the whole screen.. all cards are the same left side". The card he pressed stays as he pressed it; under it, the run is the
-// one process card (BulkCard.jsx ProcessCard, the bulk card's), the card's width, the same rows running and ended. Rendered, no browser.
+// Progress, output and Stop share the approval card. Rendered without a browser.
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
   b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: "const a = { get: async () => ({ data: {} }), post: async () => ({ data: {} }), interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a }; export default a;" })); } };
 const drawHeld = async () => {
@@ -75,7 +75,7 @@ const drawHeld = async () => {
   const f = join((await import("../browser/tempdirs.mjs")).ownTemp("tq-runcard-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
   return (await import(pathToFileURL(f).href)).held;
 };
-test("a long run his press started is its own process card under the card he pressed - never a task, the same box running and ended", async () => {
+test("TQ-1633 December 18 ruling keeps progress and Stop inside the pressed card", async () => {
   const { JSDOM } = await import("jsdom"), held = await drawHeld();
   const tail = Array.from({ length: 30 }, (_, i) => `FULL: batch ${Math.min(5, 1 + (i >> 3))}/5 row ${i}`).join("\n");
   const running = { run: "7-a", phase: "running", running: true, secs: 720, command: "py full_once.py", log: "C:/out/TQ-0007/run-7-a.log", tail,
@@ -89,18 +89,18 @@ test("a long run his press started is its own process card under the card he pre
   const look = (run) => {
     const d = new JSDOM(`<body>${held([pressed(run)])}</body>`).window.document;
     const cards = [...d.querySelectorAll(".tq-turn-frame")].filter((e) => !e.parentElement.closest(".tq-turn-frame"));
-    const [mine, proc] = cards, body = proc?.querySelector("[data-tq-card-body]");
+    const [mine] = cards, proc = mine.querySelector("[data-tq-kept-run]"), body = proc;
     return { n: cards.length, mine: mine.outerHTML, proc, rows: body ? [...body.children].map((e) => [...e.attributes].map((a) => a.name).find((x) => x.startsWith("data-tq-")) || e.tagName) : [],
       said: proc?.querySelector("[data-tq-bulk-progress] > :last-child")?.textContent || "", tail: proc?.querySelector("[data-tq-run-tail]") };
   };
   const a = look(running), b = look(ended);
-  assert.equal(a.n, 2, "the card he pressed, and the run's own card under it");
-  assert.equal(a.mine, b.mine, "the card he pressed stays as he pressed it, however the run goes");
-  assert.doesNotMatch(a.mine, /data-tq-kept-run|batch 3\/5|Running/, "nothing of the run on the card he pressed");
-  assert.equal(a.proc.getAttribute("data-tq-review-kind"), "bulk", "the run is the bulk card, made general");
+  assert.equal(a.n, 1);
+  assert.equal(b.n, 1);
+  assert.match(a.mine, /data-tq-kept-run/);
+  assert.equal(a.proc.getAttribute("data-tq-run-state"), "running");
   assert.match(a.said, /^Running · batch 3\/5 · 12 min$/); assert.match(b.said, /^Finished · exit 0 · 47 min$/);
   assert.doesNotMatch(a.proc.outerHTML + b.proc.outerHTML, /TQ-\d|#task=/, "it never names or links a task of its own");
-  assert.deepEqual(a.rows, b.rows, "the same rows running and ended: its box never changes size");
+  assert.ok(a.tail && b.tail, "progress and final output share the same region");
   // ...the card's width, the left side, like every card: no width of its own, and its output a few lines in a box of their height - never a scroller
   for (const x of [a, b]) {
     assert.doesNotMatch(x.proc.getAttribute("class"), /tq-turn-wide/); assert.doesNotMatch(x.proc.getAttribute("style") || "", /width/);
@@ -108,7 +108,7 @@ test("a long run his press started is its own process card under the card he pre
     assert.doesNotMatch(x.proc.innerHTML, /overflow(-y)?:\s*(auto|scroll)/, "no scroller inside the card");
   }
   assert.match(b.tail.textContent, /upload: done$/);
-  assert.ok(a.proc.querySelector("[data-tq-run-stop]") && b.proc.querySelector("[data-tq-kept-press]"), "Stop while it runs, greyed once it ended");
+  assert.ok(a.proc.querySelector("[data-tq-run-stop]") && !b.proc.querySelector("[data-tq-run-stop]"), "Stop only while it runs");
   assert.ok(a.proc.querySelector("[data-tq-run-log]") && b.proc.querySelector("[data-tq-run-log]"), "its whole log a click away");
 });
 

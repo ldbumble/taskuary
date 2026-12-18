@@ -241,9 +241,15 @@ def cut_acts(store) -> list:
     "A restart cannot tell whether an interrupted write reached its destination."
     from . import card, general
     out = []
+    from . import commandrun
+    commandrun.reconcile_claims(store)
     for row in store._rows("""SELECT * FROM review WHERE Kind='action' AND Status='approved'
                               AND FinalText LIKE '%"execution":%'"""):
-        if card.execution(row) in ('running', 'released') and store.review_execution(row, {'execution': 'unknown'}):
+        if row.get('OriginCall') and card.execution(row) == 'queued':
+            commandrun.skip(store, row, 'interrupted')
+            continue
+        if card.execution(row) == 'running' and commandrun.recover(store, row): continue
+        if card.execution(row) in ('running', 'released') and store.review_execution(row, {**json.loads(row['FinalText'])['result'], 'execution': 'unknown'}):
             out.append(row['ReviewId'])
     for r in store._rows("SELECT ReviewId FROM review WHERE Kind='action' AND Status IN ('pending','held')"):
         last = store._one("SELECT Action, Actor FROM audit WHERE EntityType='review' AND EntityId=? AND Action IN (?,?) ORDER BY Id DESC LIMIT 1",
@@ -1205,7 +1211,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                 if not store.decide_review(rid, VERB2STATUS['approve'], proposals.receipt(rv, final, out, fields), actor, note): return _delivery_busy(store, rid)
                 from . import ledger
                 try:
-                    if out.get('execution') != 'released': ledger.went(store, rid, out)
+                    if not out.get('execution'): ledger.went(store, rid, out)
                 except Exception as e: logger.warning(f'review {rid}: the act ran, and was not written to the ledger - {e}')
                 proposals.settle(store, rv, 'approve' if verb == 'merge_anyway' else verb, actor)   # runs only the act: the task stays open
                 proposals.go_on(store, rv, out)                         # ...and a routine's run that stopped for this yes goes on, now that it is recorded

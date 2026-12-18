@@ -200,10 +200,6 @@
 .tq-rail-walk .tq-cl-next .tq-cl-b { width: 100%; display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 6px; }
 .tq-rail-walk .tq-cl-next .tq-ab { height: 26px; min-height: 26px; font-size: 12px; padding-inline: 6px; border-radius: 7px; }
 .tq-rail-walk .tq-ab[data-tq-next]:only-child { grid-column: 1 / -1; }
-/* ...and the rest of the row beside them on the rail (the owner, 2026-12-17: no button in the chat's head): one line, as wide as the rail */
-.tq-rail-walk .tq-arow { width: 100%; padding: 0; margin: 0; background: transparent; border: 0; }
-.tq-rail-walk .tq-arow-verbs { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
-.tq-rail-walk .tq-arow-verbs > .tq-cl-next { flex: 1 0 100%; }
 .tq-head-actions { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
 .tq-chat-head .tq-head-actions .tq-arow { margin: 0; width: 100%; }
 .tq-chat-head .tq-head-actions .tq-arow-verbs { justify-content: flex-end; width: 100%; }

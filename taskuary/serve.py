@@ -67,10 +67,32 @@ def _read(path: str, last: int = 0) -> str:
     except OSError: return ''
 
 
-def listening(said: str) -> str:
+def owned_listener(url, pid):
+    """A printed address is ready only when this process tree owns the socket."""
+    from . import spawn
+    u = urlsplit(url)
+    try:
+        port = u.port or (443 if u.scheme == 'https' else 80)
+        with socket.create_connection(('127.0.0.1', port), timeout=.5) as sock:
+            owners = spawn.holders(port, sock.getsockname()[1]) or []
+            if not owners: return False
+            parents = spawn._parents()
+            for owner in owners:
+                seen = set()
+                while owner and owner not in seen:
+                    if owner == pid: return True
+                    seen.add(owner)
+                    owner = parents.get(owner)
+    except (OSError, ValueError): pass
+    return False
+
+
+def listening(said: str, pid=None) -> str:
     "The first local address in what it printed that takes a connection - '' while none does."
     for m in dict.fromkeys(LOCAL_URL.findall(said or '')):
-        if answers(u := link(m)): return u
+        try: u = link(m)
+        except ValueError: continue
+        if (owned_listener(u, pid) if pid else answers(u)): return u
     return ''
 
 
@@ -143,16 +165,31 @@ def run(argv: list, cwd: str = '', tid=None, command: str = '', env: dict = None
     """(exit code, what it printed, run). `run` None for one that ended within GRACE; {'run', 'url'} for one that listens; {'run', 'running':
     True, 'log', 'since'} for one still at work - kept running, followed by `watch`. Never ended for running long."""
     from . import outputs
-    rid = f'{int(tid or 0)}-{uuid.uuid4().hex[:10]}'
+    from . import commandrun
+    attempt = commandrun.CURRENT.get()
+    rid = (attempt or {}).get('run') or f'{int(tid or 0)}-{uuid.uuid4().hex[:10]}'
     (d := outputs.folder(int(tid)) if tid else _dir()).mkdir(parents=True, exist_ok=True)
     log, ex = str(d / f'run-{rid}.log'), str(_dir() / f'{rid}.exit')
     open(log, 'wb').close()
     from . import spawn
-    p = _start(argv, cwd, log, ex, env)
+    import contextlib
+    owner = commandrun.LAUNCH.get()
+    store = owner[0] if owner else (attempt or {}).get('store')
+    with store.lock if store else contextlib.nullcontext():
+        if attempt and attempt['cancelled'](): raise RuntimeError('Not run - stopped')
+        if store:
+            from . import systemaccess
+            systemaccess.recheck(store, tid, owner[1] if owner else attempt.get('approved') or {})
+            if attempt:
+                store._exec('UPDATE review SET AttemptId=?, ProcessKey=? WHERE ReviewId=?', (attempt['attempt'], rid, attempt['review']))
+        p = _start(argv, cwd, log, ex, env)
     m = {'run': rid, 'tid': tid, 'pid': p.pid, 'stamp': spawn._stamp(p.pid), 'log': log, 'command': command or ' '.join(map(str, argv))[:300],
          'cwd': cwd, 'since': datetime.now().isoformat(timespec='seconds'), 'url': '', 'stopped': False}
+    if attempt: m.update(review=attempt['review'], attempt=attempt['attempt'], managed=True)
     with _LOCK: RUNS[rid] = p
     _save(m)
+    if attempt:
+        return None, '', {'run': rid, 'running': True, 'log': log, 'since': m['since']}
     end = time.monotonic() + GRACE
     while True:
         said = _read(log)
@@ -160,7 +197,7 @@ def run(argv: list, cwd: str = '', tid=None, command: str = '', env: dict = None
             rc = _code(m); said = _read(log)
             _drop(m)
             return (p.returncode if rc is None else rc), said, None
-        if (url := listening(said)):
+        if (url := listening(said, p.pid)):
             _save({**m, 'url': url})
             logger.info(f'serve: {command[:80] or argv[0]} listens at {url} for task {tid} (run {rid})')
             return 0, said, {'run': rid, 'url': url}
@@ -170,6 +207,11 @@ def run(argv: list, cwd: str = '', tid=None, command: str = '', env: dict = None
         time.sleep(POLL)
 
 
+def finite(m: dict) -> bool:
+    "Is run `m` one command of a list, settled by the list's own run (commandrun) - never a server kept up, which is one by what it does: its own process listens (listening)?"
+    return bool(m.get('managed')) and not m.get('url')
+
+
 def state(rid: str) -> dict:
     """What a kept run is now: running, since when, its link, the tail of what it printed, its exit code once it ended - and, said once for
     the card, the pill and its agent alike, its `phase` (running | finished | failed | stopped | gone), `secs` it ran or has run, `ended` when."""
@@ -177,7 +219,7 @@ def state(rid: str) -> dict:
     if not m: return {'run': str(rid), 'running': False, 'url': '', 'tail': '', 'gone': True, 'phase': 'gone', 'secs': None, 'ended': None}
     rc = _code(m)
     running, tail = rc is None and _alive(m), _read(m.get('log') or '', 4 * TAIL)
-    if running and not m.get('url') and (url := listening(tail)): _save(m := {**m, 'url': url})
+    if running and not m.get('url') and (url := listening(tail, m.get('pid'))): _save(m := {**m, 'url': url})
     end = None if running else _ended_at(m)
     try: secs = max(0, int(((end or datetime.now()) - datetime.fromisoformat(m['since'])).total_seconds()))
     except (KeyError, TypeError, ValueError): secs = None
@@ -292,6 +334,14 @@ def then(rid: str, nxt: dict) -> bool:
 
 def _follow(store, rid: str, gen: int):
     try:
+        # A fast exit can win the race with the approval receipt. Do not
+        # deliver the result until that press has recorded its decision.
+        review = ((_meta(rid).get('job') or {}).get('p') or {}).get('review')
+        if review and store:
+            from . import verdicts
+            while verdicts.pressing(review) and (store.get_review(review) or {}).get('Status') == 'pending':
+                if gen != _GEN[0]: return
+                time.sleep(.05)
         while (st := state(rid))['running']:
             if gen != _GEN[0]: return
             # ...a server slower to come up than GRACE: its agent hears where it listens once it does, as one up at the press would
@@ -310,14 +360,17 @@ def ended(store, rid: str) -> bool:
     "Run `rid` is over: its card settled and its agent told, once - the record keeps that it was (`done`), then that it was told (`told`). False where it was already."
     with _LOCK:
         m = _meta(rid)
-        if not m or m.get('done') or state(rid)['running']: return False
+        if not m or m.get('done') or finite(m) or state(rid)['running']: return False
         _save({**m, 'done': True})
     RUNS.pop(rid, None)
     try:
         if m.get('job'):
             from . import shellgate
             shellgate.ran_out(store, m, state(rid))
-    finally: _save({**_meta(rid), 'told': True})
+    except Exception:
+        _save({**_meta(rid), 'done': False})
+        raise
+    _save({**_meta(rid), 'told': True})
     # ...its cards are drawn again with how it ended, and its task's status moves off "running a command"
     if m.get('tid') and store is not None:
         from . import chatlog
@@ -347,7 +400,8 @@ def resume(store) -> int:
     task's server up, followed again (review 2, 2026-12-10)."""
     n = 0
     for m in _all():
-        if m.get('done'): continue
+        if finite(m) or m.get('told'): continue
+        if m.get('done'): _save({**m, 'done': False})
         if m.get('tid') and (store.get_task(int(m['tid'])) or {}).get('Status') in ('done', 'dropped'): stop(m['run'])
         elif m.get('job'): watch(store, m['run']); n += 1
     return n

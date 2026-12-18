@@ -222,6 +222,26 @@ agent shows it again, and it is drawn once, under the newest line, as it now is:
 thread finding a time, that is the availability view under the newest reply, its bars and count filled in. With
 "reduce motion" on, it is drawn without moving.
 
+### Approving a system for one task
+
+A command an agent asks to run as you shows the computer and account it runs on. **Run once** runs
+only what is on the card. **Approve *system* and run** also lets the agent *read* on that computer,
+as that account, for the rest of this task without asking again: listings, status, logs, queries,
+`git status` or `git log`, a script that only looks.
+
+Everything else there still asks every time: anything that writes, changes, deletes, sends, pays,
+installs or deploys. So do your secrets, always - key files, `.env` files, saved sign-ins, the
+environment and the clipboard. A different task, account or computer needs its own approval, and
+closing the task ends it, even if you reopen the task later.
+
+Taskuary reads what a command does from the command itself. What a script does inside is not on
+its line, so approve a system only for a task you would let the agent run its scripts on.
+
+While another card of the task waits for you, nothing runs - an approved read waits too. On a
+list, uncheck a row to leave it out; each command finishes before the next starts. The card you
+pressed shows progress and what ran later under your approval. **Stop run** stops the queue, and
+**End access**, under that card, takes the approval back; a command already running can finish.
+
 ### When the agent opens a browser
 
 With the optional `agent-browser` tool installed, the page the agent is on appears live beside

@@ -641,16 +641,16 @@ export const heldCard = (reviews) => {
   const steps = rs.map((r, i) => {
     const result = resultOf(r);
     return { id: r.ReviewId, text: lead(ps[i]), command: String(ps[i].command || ""),
-      state: result?.execution || stepState(r), result, error: viewOf(r).error };
+      state: result?.execution === "finished" ? "ran" : result?.execution || stepState(r), result, error: viewOf(r).error };
   });
-  const outstanding = steps.find(s => s.state === "unknown") || steps.find(s => s.result?.execution);
+  const outstanding = steps.find(s => s.state === "unknown") || steps.find(s => ["running","released","queued"].includes(s.state));
   const waiting = steps.filter((s) => s.state === "waiting"), ran = steps.filter((s) => s.state === "ran");
   // ...the step a press failed on, in one sentence: the card's own "Step 2 failed:" leads it, never a second "The held step failed:" after it
   // ...the agent's retry after it is a card of its own (heldGroups), saying its own outcome (walk 21: one card read "Failed" over a post that went)
   const bad = steps.find((s) => s.state === "failed") || waiting.find((s) => s.error), k = steps.indexOf(bad) + 1;
   // ...the one line that says what went wrong (stepWhy.whyFailed), never a program's traceback (the walk, 2026-11-22: "It failed: Read tq3 in Temp
   // failed: Traceback (most recent call last):") - its agent hears the whole of it (verdicts.told)
-  const why = bad ? whyFailed(bad.error.replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";
+  const why = bad ? whyFailed((bad.error || bad.result?.said || "").replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";
   const pressed = waiting.length ? null : bad ? "failed" : outstanding ? "handed" : ran.length ? "approved" : "dismissed";
   return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: `Held before it ran - ${whys.join("; ")}.`,
     folder: folderSaid(ps[0]), place: ps[0].where || ps[0].cwd || "", steps, waiting: waiting.map((s) => s.id), pressed,

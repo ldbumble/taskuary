@@ -10,7 +10,7 @@ progress kept and drawn as a bar in the card, cancel stopping the rest. The agen
 why, and how many he left out."""
 import contextlib, threading, uuid
 from loguru import logger
-from . import cardrow
+from . import cardrow, commandrun
 
 YES = 'approve'
 OK, OUT = 'ok', 'left'        # what the run did with a row, on the row (review.Went): done, left out by him - else why it did not go
@@ -69,7 +69,7 @@ def unlike_drawn(store, r: dict, drawn: dict) -> bool:
     return r.get('Kind') != 'action' and 'text' in drawn and str(r.get('DraftText') or '') != str(drawn['text'] or '')
 
 
-def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, drawn: dict = None) -> dict:
+def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, drawn: dict = None, approve_system=False) -> dict:
     """His one press: every waiting row of bulk card `key` done by its own road, in order, in the background (`wait`: here, for a test);
     the rows in `skip` closed as left out. `drawn`: {row id: what his card drew of it} - a row unlike it waits as changed (red team round 7:
     a row rewritten by `replaces` after it was drawn went at his press). A SECOND PRESS CARRIES ON: what went before stays counted, and only
@@ -109,19 +109,40 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
     def live():        # ...where this very run stands: '' once it is no longer this process's (a restart cut it)
         now = cardrow.run(store, tid, first)
         return now['state'] if now.get('id') == mine else ''
+    selection = {r['ReviewId']: (drawn or {}).get(str(r['ReviewId']), {}).get('card')
+                 for r in todo if r['ReviewId'] not in stale | skip} if approve_system else {}
     def go():
         tok, sent = verdicts.QUIET.set(True), []
         try:
             for r in todo:
-                if tid and live() != cardrow.RUNNING: break      # ...stopped by him, or cut by a restart: nothing after the row at work starts
+                if tid and live() != cardrow.RUNNING:
+                    if live() != cardrow.CANCELLING or proposals._action(r) != 'shell_act': break
+                    rid = r['ReviewId']
+                    store.decide_review(rid, 'superseded', None, actor, 'Not run - stopped')
+                    store._exec("UPDATE review SET Went='Not run - stopped' WHERE ReviewId=?", (rid,))
+                    st['rows'][str(rid)] = 'Not run - stopped'
+                    st['failed'] += 1
+                    continue      # ...stopped by him, or cut by a restart: nothing after the row at work starts
                 rid = r['ReviewId']
                 try:
                     if rid in skip:
                         store.decide_review(rid, 'closed_unsent' if r['Kind'] != 'action' else 'rejected', r.get('DraftText'), actor, LEFT); why = OUT
                     else:
                         now = store.get_review(rid) or r         # ...as it stands (its delivery state too), and only if it is what he pressed
-                        out = {} if rid in stale or pressed(now) != shown[rid] else verdicts.decide(store, now, YES, actor=actor)
+                        def stopped():
+                            return tid and live() != cardrow.RUNNING
+                        token = commandrun.CURRENT.set({'review': rid, 'attempt': mine, 'cancelled': stopped, 'store': store})
+                        try:
+                            from . import systemaccess
+                            with systemaccess.choice(selection):
+                                out = {} if rid in stale or pressed(now) != shown[rid] else verdicts.decide(store, now, YES, actor=actor)
+                        finally: commandrun.CURRENT.reset(token)
+                        result = out.get('result') or {}
                         why = (_went(out) if out else CHANGED) or OK
+                        if result.get('execution') == 'running':
+                            why = commandrun.wait(store, rid, result['run'], stopped)
+                        elif result.get('execution') == 'released':
+                            why = 'Released - outcome unconfirmed'
                         if why == OK and now.get('Kind') != 'action': sent.append(now)
                 except Exception as e:
                     logger.warning(f'batch {key}: rv{rid} - {e}'); why = str(e)[:300] or 'it did not go'

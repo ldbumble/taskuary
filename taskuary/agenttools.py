@@ -749,6 +749,11 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...and a name that is no tool is answered so at once (no_tool), never behind a card
         with in_line(store, tid, None if takes_back or n not in TOOLS else turn(store, tid), me, files=kind != 'read', kept=takes_back or kind == 'propose' or n == 'tick' or n not in TOOLS) as no:
             if no: return no.card if kind == 'propose' or carded(n, a) else no              # ...a card call answers one object, as when it raises one
+            # ...A COMMAND THAT ONLY READS A SYSTEM HE APPROVED FOR THIS TASK RUNS WITH NO CARD (systemaccess) - its place in the line taken first,
+            # as the CLI's own shell call takes it (gate.answerer): while a card of its task waits, it waits (locked rule 3)
+            if n == 'propose' and isinstance(a, dict) and a.get('kind') == 'command' and n not in skip:
+                from . import systemaccess
+                if result := systemaccess.automatic(store, tid, a): return _out(_j(result), fence_it=True)
             return _in_line(store, tid, n, a, doors, skip, holder(store, tid, n))
 def _in_line(store, tid, n, a, doors, skip, holds) -> str:
     "call's own work, its place in its task's line taken (in_line): `holds`, its turn at work - it waits at a card it raises."
@@ -1412,6 +1417,13 @@ def _take_back(store, tid: int, doors: dict, old, stand: list) -> None:
     hit = [r['rid'] for r in verdicts.unsent(store, tid) if r['rid'] not in stand and _names(old, r)]
     if len(hit) == 1: doors['withdraw'](tid, 'a new proposal takes its place', str(hit[0]))
 def _many(store, tid: int, name: str, args: dict, doors: dict, *, networks=False) -> str:
+    from . import systemaccess
+    token = systemaccess.FILING.set(True)
+    try: return _file_many(store, tid, name, args, doors, networks=networks)
+    finally: systemaccess.FILING.reset(token)
+
+
+def _file_many(store, tid: int, name: str, args: dict, doors: dict, *, networks=False) -> str:
     from . import bulkcard, cardrow
     base, items = {k: v for k, v in args.items() if k not in ('items', 'replaces')}, [x for x in args['items'] if isinstance(x, dict)]
     if not items: raise ValueError('`items` holds no objects - give each item its own fields')

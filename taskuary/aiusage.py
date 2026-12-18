@@ -208,6 +208,20 @@ def codex_turn(u: dict) -> None:
 # the model in _meta.quota.model_usage. Their usage_update notifications are the context window's fill, not a count: not read here.
 # A turn whose answer carries none (codex-acp when Codex reported nothing, a native ACP CLI) is read from the CLI's own log by the ACP
 # session id - the CLI's own conversation id - counting only lines from the turn's start (sessionrecord.cli_usage).
+def acp_response(previous, current):
+    """Keep the latest reply, adding per-prompt counts across a refusal and its continuation.
+    Remember gaps so acp_turn can recover the whole interval in either reply order."""
+    before, after = previous.get('usage'), current.get('usage')
+    if 'in' not in acp(current):
+        return {**current, 'usage': before, '_usage_gap': True}
+    if previous.get('_usage_gap'): current = {**current, '_usage_gap': True}
+    if not isinstance(before, dict): return current
+    counts = {k: _n(before, k) + _n(after, k) for k in
+              ('inputTokens', 'cachedReadTokens', 'cachedWriteTokens', 'outputTokens', 'totalTokens', 'thoughtTokens')
+              if k in before or k in after}
+    return {**current, 'usage': {**after, **counts}}
+
+
 def acp(r) -> dict:
     "{'model', 'in', 'cached', 'out'} from one ACP PromptResponse - only the keys it carries."
     if not isinstance(r, dict): return {}
@@ -223,10 +237,13 @@ def acp(r) -> dict:
 def acp_turn(cli: str, r, sid: str, since: str) -> dict:
     "What one ACP turn used: the adapter's own count, else the CLI's log for session `sid` from `since` (local 'YYYY-MM-DD HH:MM:SS')."
     got = acp(r)
-    if 'in' in got or not (sid and since): return got
+    if not (sid and since) or ('in' in got and not r.get('_usage_gap')): return got
     from .sessionrecord import cli_usage
     use = cli_usage(cli, sid, since)
-    return {**got, **{k: use[k] for k in ('in', 'cached', 'out') if k in use}}
+    keys = ('in', 'cached', 'out')
+    # A whole interval must include every count already reported by its replies.
+    if any(use.get(k, 0) < got.get(k, 0) for k in keys): return got
+    return {**got, **{k: use[k] for k in keys if k in use}}
 
 
 def note_turn(use: dict) -> None: note(use.get('model') or '', use.get('in'), use.get('cached'), use.get('out'))

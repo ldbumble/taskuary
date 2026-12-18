@@ -4161,6 +4161,12 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
     leave a reply waiting for a yes), its live agent stopped, then the task itself - `status` done, or dropped for a put-down
     (Let it go, a batch folded away); `note` is the door's own line on the task. False when already closed with no draft.
     `save`: kept for its callers - nothing is written up at a close any more."""
+    # Every caller must persist the close and its owed stop together, including outside a press.
+    with store.one_write():
+        return _close_task(store, tid, actor, status, note, press)
+
+
+def _close_task(store, tid, actor, status, note, press):
     # THE ROW IS CLOSED FIRST, THE AGENT'S STOP BEHIND IT (the owner, 2026-12-10: "hitting done should be instant as well, basically like
     # hitting next.."): every write of the close is made here, and what takes seconds - a write-up still running, the agent's process let go
     # of (2-7 s), a kept server ended - runs on a thread of its own (_stop_behind). Done inside the press, under the walk's one lock, a 3 s
@@ -4225,7 +4231,12 @@ def _stop_behind(store, tid: int, actor: str):
     with _STOP_LOCK:
         if tid in _STOPPING or not (sid or serve.of_task(tid)): return       # ...a stop of it is on its way, or nothing of it runs
         _STOPPING.add(tid)
-    store._exec('INSERT OR REPLACE INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (int(tid), sid, actor))
+    try:
+        store._exec('INSERT OR REPLACE INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (int(tid), sid, actor))
+    except Exception:
+        # No worker will release this claim if the write rolls back.
+        with _STOP_LOCK: _STOPPING.discard(tid)
+        raise
     waits = bool(sid) and not writeup.in_job() and writeup.running(tid)
     if sid and not waits: terminal.close(sid, behind=True)
     def rest():
@@ -4266,9 +4277,11 @@ def stop_owed(store, tid: int, mine: bool = False) -> bool:
             if writeup.running(tid): return False
             terminal.close(sid)
         if sid in terminal.UNCLOSED: terminal.close(sid)
-        if sid and sid not in terminal.SESSIONS: store.add_comment(tid, o['Actor'] or 'owner', 'human', 'Stopped the agent - the task was closed from the chat.')
         if closed: serve.stop_task(tid)
-        store._exec('DELETE FROM owed_stop WHERE TaskId=?', (int(tid),))
+        # A retry must never find both the stop and its completion note.
+        with store.one_write():
+            if sid and sid not in terminal.SESSIONS: store.add_comment(tid, o['Actor'] or 'owner', 'human', 'Stopped the agent - the task was closed from the chat.')
+            store._exec('DELETE FROM owed_stop WHERE TaskId=?', (int(tid),))
         return True
     except Exception as e: logger.warning(f'concierge: the stop {task_ref(tid)} is owed is kept for the next look - {e}'); return False
     finally:

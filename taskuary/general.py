@@ -280,7 +280,8 @@ def retry_turn(store, tid: int) -> bool:
     from . import blackboard
     with store.one_write():
         q, t = store.get_dispatch(tid) or {}, store.get_task(tid) or {}
-        if q.get('Turn') != SETUP_TURN or not blackboard._due(q, datetime.now().isoformat(sep=' ', timespec='seconds')): return False
+        if q.get('Turn') != SETUP_TURN or q.get('State') == 'failed': return False
+        if not blackboard._due(q, datetime.now().isoformat(sep=' ', timespec='seconds')): return False
         if not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting'): store.clear_dispatch(tid); return False
         if at_work(store, tid): return False
         turnend.start(store, tid)
@@ -290,7 +291,13 @@ def retry_turn(store, tid: int) -> bool:
             from . import blackboard
             blackboard.record_failure(store, tid, e, 'assistant')
         finally: turnend.unstart(store, tid)
-    threading.Thread(target=go, daemon=True, name=f'setup-start-{tid}').start()
+    try:
+        threading.Thread(target=go, daemon=True, name=f'setup-start-{tid}').start()
+    except Exception as e:
+        # No worker ran to settle the claimed turn.
+        try: blackboard.record_failure(store, tid, e, 'assistant')
+        finally: turnend.unstart(store, tid)
+        return False
     return True
 def let_go_retry(store, tid: int) -> None:
     "A turn answered, or failed some other way: the queued start is no longer owed."
@@ -1953,15 +1960,23 @@ def freeze(s, head: str, late, kept: bool, by_line: bool = False) -> tuple[str, 
         s.frozen = (s.frozen[0], s.frozen[1], s.frozen[2] | set(now))
         return system, '\n\n'.join(x for x in (news, *now) if x)
     if kept and s.frozen:
+        # A restored fact must be heard again, and a later Forget must still reach this conversation.
+        previous = s.frozen[2]
+        if by_line and any(x.startswith(UNLEARNED) for x in previous):
+            withdrawn = {l for x in previous if x.startswith(UNLEARNED) for l in x.splitlines()[1:]}
+            restored = withdrawn.intersection(l for x in late if x.startswith(LEARNED_HEAD) for l in x.splitlines()[1:])
+            if restored:
+                previous = {'\n'.join(l for l in x.splitlines() if l not in restored)
+                            if x.startswith((LEARNED_HEAD, UNLEARNED)) else x for x in previous}
         heard = {}                           # a block's first line -> the lines the conversation has read under it
-        for x in s.frozen[2] if by_line else ():
+        for x in previous if by_line else ():
             heard.setdefault(x.split('\n', 1)[0], set()).update(x.splitlines()[1:])
         def fresh(x):
             ls = x.splitlines()
             if len(ls) < 2 or ls[0] not in heard: return x
             return '\n'.join([ls[0], *more]) if (more := [l for l in ls[1:] if l not in heard[ls[0]]]) else ''
-        new = [n for x in late if x not in s.frozen[2] and (n := fresh(x))]
-        s.frozen = (head, s.frozen[1], s.frozen[2] | set(late)) if s.frozen[0] == head else (head, with_late(head, late), set(late) | s.frozen[2])
+        new = [n for x in late if x not in previous and (n := fresh(x))]
+        s.frozen = (head, s.frozen[1] if s.frozen[0] == head else with_late(head, late), previous | set(late))
         return s.frozen[1], '\n\n'.join([UPDATED, *new]) if new else ''
     s.frozen = (head, with_late(head, late), set(late))
     # ...and A KEPT CONVERSATION WITH NO RECORD of what it was told (one begun before the record was kept, or whose record was lost) is

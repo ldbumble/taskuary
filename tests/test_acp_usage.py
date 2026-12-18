@@ -50,6 +50,35 @@ def test_a_cut_short_turn_keeps_its_reported_usage_once():
         assert (row['Calls'], row['TokensIn'], row['Cached'], row['TokensOut']) == (1, 3412, 3000, 250)
 
 
+@pytest.mark.parametrize('failed', [True, False])
+def test_continuation_keeps_each_completed_response_usage(failed):
+    s = MemoryStore(); tid = _task(s)
+    prof = {'cmd': FAKE[0], 'args': [], 'acp': FAKE[1:], 'acp_ok': True, 'cwd': HERE}
+    request = acp.ACPClient.request
+    prompts = []
+    def adapter_request(client, method, *args, **kwargs):
+        if method != 'session/prompt': return request(client, method, *args, **kwargs)
+        prompts.append(method)
+        if len(prompts) > 1:
+            if failed: raise acp.ACPAgentError('continuation failed')
+            return request(client, method, *args, **kwargs)
+        client.carry.append('Synthetic refusal')
+        return {'stopReason': 'cancelled', 'usage': {'inputTokens': 10, 'cachedReadTokens': 2, 'outputTokens': 4}}
+    with mock.patch.object(acp.ACPClient, 'request', adapter_request):
+        if failed:
+            with pytest.raises(acp.ACPAgentError, match='continuation failed'):
+                _metered_turn(s, tid, prof)
+        else:
+            out, _ = _metered_turn(s, tid, prof, {'FAKE_ACP_USAGE': '1'})
+            assert out.startswith('granted')
+    assert len(prompts) == 2
+    for _ in range(2):
+        row = s.brain_routes(tid, limit=1)[0]
+        expected = (1, 12, 2, 4) if failed else (1, 3424, 3002, 254)
+        assert (row['Calls'], row['TokensIn'], row['Cached'], row['TokensOut']) == expected
+        assert aiusage.row(s, row)['tokens'] == (14 if failed else 676)
+
+
 def test_an_adapter_error_after_a_counted_response_keeps_usage(tmp_path):
     s = MemoryStore(); tid = _task(s)
     prof = {'cmd': FAKE[0], 'args': [], 'acp': FAKE[1:], 'acp_ok': True, 'cwd': HERE}
@@ -72,6 +101,22 @@ def test_the_shape_of_both_adapters_prompt_response():
     assert aiusage.acp(claude) == {'model': 'claude-opus-5-5', 'in': 125, 'cached': 100, 'out': 7}       # the model that did the most
     assert aiusage.acp({'stopReason': 'end_turn', 'usage': None, '_meta': {'quota': {'token_count': None, 'model_usage': []}}}) == {}
     assert aiusage.acp({'stopReason': 'end_turn'}) == {}
+
+
+@pytest.mark.parametrize('missing', [0, 1])
+@pytest.mark.parametrize('recovered, complete', [
+    ({}, False),
+    ({'in': 5, 'cached': 1, 'out': 2}, False),
+    ({'in': 32, 'cached': 2, 'out': 3}, False),
+    ({'in': 32, 'cached': 2, 'out': 9}, True),
+])
+def test_partial_continuation_uses_the_whole_interval_once(missing, recovered, complete):
+    replies = [{'stopReason': 'cancelled'}, {'stopReason': 'end_turn'}]
+    replies[1 - missing]['usage'] = {'inputTokens': 12, 'outputTokens': 4}
+    turn = aiusage.acp_response(aiusage.acp_response({}, replies[0]), replies[1])
+    with mock.patch.object(sessionrecord, 'cli_usage', return_value=recovered) as read:
+        assert aiusage.acp_turn('claude', turn, 'fake', 'start') == (recovered if complete else {'in': 12, 'cached': 0, 'out': 4})
+        read.assert_called_once_with('claude', 'fake', 'start')
 
 
 def test_a_turn_with_no_count_is_read_from_the_cli_s_own_log_from_the_turn_s_start(tmp_path):

@@ -25,7 +25,7 @@ stays its fallback). See docs/acp-transport.md.
 import json, os, queue, subprocess, threading, time
 from loguru import logger
 
-from . import spawn
+from . import aiusage, spawn
 from .clipool import MID_TURN, PartWay, ended_early
 
 VERSION = 1
@@ -389,6 +389,7 @@ class ACPClient:
         def turn(content, sent=None) -> dict:
             self._turn = True
             r = self.request('session/prompt', {'sessionId': self.session_id, 'prompt': content}, sent=sent) or {}
+            self.last_turn = aiusage.acp_response(self.last_turn, r)
             while self.joins:               # ...the words that joined it (steer) are this turn's: answered when it ends, read to their end
                 with self._idlock:
                     if not self._joined: self._turn = False; break
@@ -409,7 +410,6 @@ class ACPClient:
                 r = turn(blocks(words, getattr(self, '_caps', None)))
         finally:
             self._turn, self.on_update = False, outer
-        self.last_turn = r              # ...the whole PromptResponse: its `usage` and _meta are what the turn used (aiusage.acp)
         if own and r.get('stopReason') != 'cancelled' and (tail or not ''.join(x for x in said if x).strip()): raise ACPAgentError(''.join(tail or own).strip())
         # ...CANCELLED BY NOBODY HERE (no cancel() this turn: never his Stop) is its adapter's own end at our no - stopped part-way at that step
         if r.get('stopReason') == 'cancelled' and self.cancels == n0:

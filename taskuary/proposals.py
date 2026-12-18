@@ -1397,10 +1397,14 @@ def close_pr(store, rv: dict, actor='owner') -> dict:
     from . import ci, github
     repo, num = p['repo'], int(p['number'])
     c = ci._conn(store, repo)
-    cur = github.pr(c['Secret'], repo, num)
-    if cur.get('merged'): raise RuntimeError(f'#{num} is already merged on GitHub - nothing to close')
-    if cur.get('state') != 'closed': github.close_pr(c['Secret'], repo, num)
-    if ci.pr_of(store, rv['TaskId']): ci._save_pr(store, rv['TaskId'], {**ci.pr_of(store, rv['TaskId']), 'state': 'closed', 'merged': False}, actor)
+    with store.outside():
+        cur = github.pr(c['Secret'], repo, num)
+        if cur.get('merged'): raise RuntimeError(f'#{num} is already merged on GitHub - nothing to close')
+        if cur.get('state') != 'closed': github.close_pr(c['Secret'], repo, num)
+    # The task may have moved to another pull request while GitHub answered.
+    saved = ci.pr_of(store, rv['TaskId']) or {}
+    if str(saved.get('repo')).lower() == repo.lower() and str(saved.get('number')) == str(num):
+        ci._save_pr(store, rv['TaskId'], {**saved, 'state': 'closed', 'merged': False}, actor)
     out = {'closed': f'{repo}#{num}', 'merged': False}
     store.add_comment(rv['TaskId'], actor, 'human', f'Closed pull request {repo}#{num} without merging it.')
     store.audit('review', rv['ReviewId'], 'pr_closed_unmerged', actor, detail=out)

@@ -239,6 +239,40 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         self.assertNotIn('demand', line); self.assertFalse(taskstate.retrying(s, tid))
 
 
+def test_queued_worker_launch_failure_releases_the_slot_and_drains_the_next_task():
+    from taskuary import blackboard
+    s = MemoryStore()
+    tids = [Factory(s).task(title=title, kind='general', status='open') for title in ('Book a room', 'Plan lunch')]
+    for tid in tids:
+        s.enqueue_dispatch(tid, None, 'assistant', 'waiting for room')
+    with mock.patch.object(blackboard, '_STARTING', set()), mock.patch.object(blackboard.threading, 'Thread') as worker:
+        worker.return_value.start.side_effect = RuntimeError('cannot launch worker')
+        blackboard.drain(s)
+        blackboard.drain(s)
+        assert worker.return_value.start.call_count == 2
+        assert blackboard.starting_count() == 0
+        for tid in tids:
+            row = s.get_dispatch(tid)
+            assert row['State'] == 'failed'
+            assert blackboard.dispatch_wait(s, row) != 'starting'
+
+
+def test_setup_worker_that_cannot_launch_leaves_one_failed_turn():
+    from taskuary import chatlog
+    s = MemoryStore()
+    tid = Factory(s).task(title='Book a room', kind='general', status='in_progress')
+    s.enqueue_dispatch(tid, None, 'assistant', 'waiting for setup', turn=general.SETUP_TURN)
+    with mock.patch.object(general.threading, 'Thread') as worker:
+        worker.return_value.start.side_effect = RuntimeError('cannot launch worker')
+        assert not general.retry_turn(s, tid)
+        assert not general.at_work(s, tid)
+        assert s.get_dispatch(tid)['State'] == 'failed'
+        assert not general.retry_turn(s, tid)
+        worker.return_value.start.assert_called_once()
+    [row] = [x for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn']
+    assert row['state'] == 'failed' and 'cannot launch worker' in row['fail']
+
+
 def test_a_queued_start_that_fails_fails_its_own_row_where_it_stands():
     """The queued-start road (retry_turn -> record_failure -> unstart): its row read `starting`, the failure came as a separate line, then the
     row was closed empty and dropped - a bubble that came and went. It fails in place now, its line on it, as the chat road's failed try does;

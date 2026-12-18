@@ -2,6 +2,17 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.30 - 2026-12-18
+
+- Every turn row records the agent that ran it, as the row is written
+- On a task two agents share, each answer wears its agent's pill
+- A dashboard is built with the native view first, drawn at the chat's width, and a sign-in card's fill link follows the page
+- The dashboard skill names the plot for a chart of several series
+- A chart of columns gives its axis its labels' room too
+- A plot of several charts holds all of them
+- A plot fills its card's width, each view of a stack included; the dashboard skill says the reply gives what the view means, never its figures again
+- A dashboard page may fill the chat like a native dashboard; the dashboard skill stays under its length
+
 ## 0.5.0.29 - 2026-12-18
 
 - A question holds its call like every card: nothing runs or is drawn under it until his answer

@@ -7,7 +7,7 @@ import { View, parse, loader as vegaLoader } from "vega";
 import { compile } from "vega-lite";
 import { expressionInterpreter } from "vega-interpreter";
 import { Handler } from "vega-tooltip";
-import { plotBox } from "./viewSpec.js";
+import { plotBinds, plotBox } from "./viewSpec.js";
 
 const refuse = () => Promise.reject(new Error("a plot loads nothing"));
 const LOADER = { ...vegaLoader(), load: refuse, sanitize: refuse, http: refuse, file: refuse };
@@ -51,7 +51,7 @@ export default function PlotView({ spec }) {
     try {
       // Include the axes and legend inside the reserved height. Otherwise the last labels sit below a scrollbar.
       const fitHeight = Number.isFinite(spec.height) && !spec.encoding?.row && !spec.encoding?.column;
-      const fit = { width: "container", ...(fitHeight ? { height: plotBox(spec) } : {}),
+      const fit = { width: "container", ...(fitHeight ? { height: plotBox(spec) - plotBinds(spec) } : {}),
         autosize: { type: fitHeight ? "fit" : "fit-x", contains: "padding", resize: true } };
       const vl = { ...spec, ...(fills(spec) ? fit : {}), config: { ...configOf(el), ...(spec.config || {}) } };
       const vg = compile(vl).spec;

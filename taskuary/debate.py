@@ -1,8 +1,6 @@
 """Two ordinary agents share a task. Only one holds the task turn at a time."""
 import json
-from . import brainroute, card, chatlog, clipool, continuity, demo, origin, terminal, turnend
-
-LIMIT = 6
+from . import brainroute, card, chatlog, clipool, continuity, demo, events, origin, terminal, turnend
 
 
 def pair(pick, model, other, other_model, options):
@@ -37,17 +35,21 @@ def select(session, turn, pick, model):
         raise ValueError('Debate is paused pending trust.')
     if target != [session.pick, session.model]:
         clipool.close(session.keep())
-        # One live CLI slot for the task. Resume only this participant's own conversation
-        # within the exchange. After a restart the task's chat supplies the history.
-        sessions = turn['sessions']
-        if session.cli_sid:
-            sessions[(session.pick, session.model)] = (session.cli_sid, session.frozen,
-                continuity.context_key(store, session.pick, session.model))
-        sid, frozen, key = sessions.get(tuple(target), ('', None, None))
-        session.cli_sid, session.frozen = (sid, frozen) if key and key == continuity.context_key(store, *target) else ('', None)
+        # One live CLI slot for the task. Each agent keeps its own conversation and its own place in
+        # the task's events while the other has the floor, through a restart too (session_resume.Parked).
+        parked = json.loads((store.saved_session(tid) or {}).get('Parked') or '{}')
+        mine = parked.pop('|'.join(target), {})
+        f = session.frozen
+        parked[f'{session.pick}|{session.model}'] = {
+            'sid': session.cli_sid, 'frozen': f and [f[0], f[1], sorted(f[2])], 'at': events.swap(store, tid, mine.get('at') or (0, ())),
+            'key': continuity.context_key(store, session.pick, session.model) if session.pick else ''}
+        kept = mine.get('sid') and mine.get('key') == continuity.context_key(store, *target)
+        f = kept and mine.get('frozen')
+        session.cli_sid, session.frozen = (mine['sid'] if kept else ''), ((f[0], f[1], set(f[2])) if f else None)
         session.pick, session.model = target
         session.provider = next((o.get('label') or o['pick'] for o in options if o['pick'] == session.pick), session.pick)
         session._remember_session()
+        store.save_parked(tid, json.dumps(parked))
     turn['next'] = b if target == a else a
     turn['speaker'] = f'{session.provider} / {session.model}'
 
@@ -68,36 +70,27 @@ def stamp(session, turn):
 
 
 def exchange(session, turn, text, *args, **kw):
-    """Only a filed answer can pass the floor. Owner input already waiting takes precedence."""
+    """An agent's answer is an event of the task (events.answered), and while a to-do of it is open the other agent's turn hears it, as a
+    turn hears mail. Owner input already waiting takes precedence."""
     from .general import waiting_lines
     from . import browserview
     store, tid = session.store, session.task_id
-    completed = False
     answer = session._send_prompt(text, *args, exchange=turn, **kw)
     while turn.get('reply') and turn.get('key'):
         if (turn['cancel'].is_set() or not session.alive or getattr(session, 'ending', False) or session.busy
                 or session.last != turn['at'] or session.waiting_turns or waiting_lines(store, tid)
                 or terminal.CLOSING.is_set() or card.front(store, tid) or browserview.handing(store, tid)
                 or brainroute.off(store, turn['next'][0])       # ...its failure said why once: no turn is started only to fail again
-                or (store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress')):
+                or (store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress')
+                or all(i.get('done') for i in store.task_checklist(tid))):       # ...the job is done: every to-do ticked, by the agents' own ticks
             break
-        # Once the checklist is complete, allow one final response to the completed work.
-        items = store.task_checklist(tid)
-        done = bool(items) and all(i.get('done') for i in items)
-        if completed and done: break
-        completed = done
-        if turn['number'] >= LIMIT:
-            chatlog.update(store, tid, turn['key'], debatePaused=True)
-            break
-        # The answer is already on the left in the transcript. This wake is never an owner line.
-        message = f"Message from {turn['speaker']} in this task\n" + terminal.fence(turn['reply'])
         since, cancel = turn['at'], turn['cancel']
         if cancel.is_set(): break
-        turn = {'number': turn['number'] + 1, 'next': turn['next'], 'sessions': turn['sessions']}
+        turn = {'next': turn['next']}
         token = origin.OWNER_SPEAKS.set(False)
         try:
             with origin.one_reading(anew=True):      # ...each turn reads whose task it is afresh, as every turn does
-                answer = session._send_prompt(message, as_owner=False, echo=False, since=since,
+                answer = session._send_prompt('', as_owner=False, echo=False, since=since,
                                               cancel=cancel, exchange=turn) or answer
         finally:
             origin.OWNER_SPEAKS.reset(token)

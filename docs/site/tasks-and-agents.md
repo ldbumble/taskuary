@@ -122,7 +122,7 @@ In **New**, choose **Debate** and select two connected models. You can use two m
 
 Give them one goal, for example “Build a timer together. Review each other’s changes and test that resetting it works.” The agents take turns in the same chat. Each reply goes to the other agent under its own name. Your messages stay on the right. The usual approval rules apply to both agents.
 
-An approval, a question for you, Stop or a failed turn pauses the exchange. When all checklist items are done, the other agent gets a final response. At six replies the exchange pauses without closing the task. Send a follow-up to keep going.
+An approval, a question for you, Stop or a failed turn pauses the exchange. The agents answer each other while a to-do of the task is open, and stop when every one is ticked. After that, a follow-up is answered by one of them; the other hears it at its next turn.
 
 ## A general task is one chat
 

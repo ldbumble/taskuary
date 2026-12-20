@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.33 - 2026-12-19
+
+- One judge per gh/glab call: a walled script's gh steps are judged by their launcher, not guessed from the script
+- One connector, every way in: one Authority rules its API, MCP and CLI
+
 ## 0.5.0.32 - 2026-12-19
 
 - The README film tells the bakery story: a supplier's butter price rise becomes a cost analysis and a draft reply

@@ -189,7 +189,7 @@ def resume(store) -> int:
         if record.get('harvest'):
             try:
                 with open(record['harvest'], encoding='utf-8') as f: harvest = json.load(f)
-            except OSError: harvest = None
+            except (OSError, ValueError): harvest = None
         with _LOCK: done = _JOBS[tid] = threading.Event()
         job = _begin(tid, 'report' if harvest else 'closing', record.get('close'))
         def run(tid=tid, record=record, harvest=harvest, done=done, job=job):
@@ -198,7 +198,8 @@ def resume(store) -> int:
                 else:
                     _HERE.on = True
                     actor = record.get('actor') or 'owner'
-                    why = 'Taskuary restarted before the session was read'
+                    why = ('Taskuary could not read the saved session after restart' if record.get('harvest')
+                           else 'Taskuary restarted before the session was read')
                     store.add_comment(tid, actor, 'human', f'{FAILED}: {why}' + (f' - {KEPT}.' if record.get('close') else ''))
                     store.set_setting(PREFIX + str(tid), '', actor)
                     _set(tid, job, running=False, stage='failed', error=why)

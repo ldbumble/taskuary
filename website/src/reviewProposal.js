@@ -629,7 +629,8 @@ export function githubAccessHelp(command, error) {
   const repos = new Set(Array.from(command.matchAll(/(?:^|\s)(?:--repo(?:=|\s+)|-R\s+)["']?([\w.-]+\/[\w.-]+)(?=["'\s]|$)/g), m => m[1]));
   const repo = repos.size === 1 ? repos.values().next().value : undefined;
   if (/\bstatusCheckRollup\b/i.test(error)) return { repo, checks: true };
-  const create = /\(createPullRequest\)/i.test(error) || /^gh\s+pr\s+create\b/i.test(command);
+  const create = /\(createPullRequest\)/i.test(error) ||
+    (!/\(mergePullRequest\)/i.test(error) && /^gh\s+pr\s+create\b[^\r\n;&|]*$/i.test(command.trim()));
   return create ? { repo, permission: "Pull requests", access: "Read and write" } : { repo };
 }
 const runOf = (r) => { try { return String(JSON.parse(r.FinalText || "{}")?.result?.run || ""); } catch { return ""; } };

@@ -40,6 +40,9 @@ test("a merge his press ran and GitHub refused never reads held before it ran, a
   assert.doesNotMatch(`${c.why} ${c.said} ${c.error}`, /held before/i);
   assert.match(c.error, /mergePullRequest/); assert.match(c.error, /Personal/);
   assert.deepEqual(c.accessHelp, { repo: "northwind/portal" });
+  const script = "gh pr create --repo northwind/portal\ngh pr merge 12 --repo northwind/portal";
+  const saved = step(33, script, "Open and merge", "superseded", { view: { state: "failed", mark: "failed", error } });
+  assert.deepEqual(heldCard([JSON.parse(JSON.stringify(saved))]).accessHelp, c.accessHelp);
   // ...while it waits, why it waits is still said
   assert.match(heldCard([step(32, "gh pr merge 12 --repo northwind/portal", "Merge the pull request")]).why, /^Held before it ran/);
 });

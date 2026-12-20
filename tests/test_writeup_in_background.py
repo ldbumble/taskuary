@@ -129,6 +129,27 @@ def test_a_write_up_that_fails_keeps_the_task_open_and_says_why_on_it(world):
     wrapup.forget(tid)
 
 
+def test_truncated_session_does_not_block_the_next_writeup(world, tmp_path):
+    make, _ = world
+    s, tid = make()
+    other = s.create_task({'Title': 'Second task', 'Status': 'in_progress'}, 'owner')
+    broken = tmp_path / 'partial.json'
+    broken.write_bytes(b'{"session":')
+    writeup._save(s, tid, {'close': True, 'harvest': str(broken)})
+    writeup._save(s, other, {'close': False}, {'session': 'second'})
+    keys = [writeup.PREFIX + str(i) for i in (tid, other)]
+    with mock.patch.object(s, 'settings_like', create=True, side_effect=lambda _: [(k, s.get_setting(k)) for k in keys]), \
+            mock.patch.object(wrapup, 'wrap') as wrap:
+        assert writeup.resume(s) == 2
+        assert all(writeup.wait_for(i, 10) for i in (tid, other))
+        assert writeup.resume(s) == 0
+    wrap.assert_called_once()
+    assert wrap.call_args.args[1] == other and wrap.call_args.kwargs['harvested'] == {'session': 'second'}
+    assert s.get_task(tid)['Status'] == 'in_progress' and not writeup.closing(tid)
+    assert writeup.state(tid)['stage'] == 'failed'
+    assert any('could not read' in c['Body'] and writeup.KEPT in c['Body'] for c in s.list_comments(tid))
+
+
 def test_failed_resume_does_not_hide_an_open_task_or_lose_its_record(world):
     make, _ = world
     s, tid = make()

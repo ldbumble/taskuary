@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taskuary"
-version = "0.5.0.31"
+version = "0.5.0.32"
 description = "Taskuary is a local-first AI work partner that groups email, chats and tickets into tasks. Delegate work to agents and review their drafts on your computer."
 readme = "README.md"
 license = { text = "MIT" }

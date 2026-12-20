@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.32 - 2026-12-19
+
+- The README film tells the bakery story: a supplier's butter price rise becomes a cost analysis and a draft reply
+- Codex: a refused merge never offers the create-PR help, a saved session unreadable after a restart says so, CI and project badges on the README
+- A trusted repo's steps go through from the agent's own folder: trust goes by the repo each step reaches
+
 ## 0.5.0.31 - 2026-12-18
 
 - What wakes an agent is an input in its chat: a check-back come due and a fold stand before the turn they begin; Try again is a press like every other

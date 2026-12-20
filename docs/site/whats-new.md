@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.39 - 2026-12-20
+
+- A file named by a loop, in a folder the line spells out, is written there
+- Run without asking, one task; a task two agents share says Dual mode
+- New's start keeps its picked things last, after his Run without asking
+
 ## 0.5.0.38 - 2026-12-20
 
 - Agents' shells find the gate's launchers again; text a script writes is no delete

@@ -68,14 +68,17 @@ const HEREDOC = /<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n
 const HERESTRING = /@(['"])\r?\n[\s\S]*?\r?\n\1@/g, FED = "__script__";
 const segments = (cmd) => {
   const out = []; let cur = "", q = null, piped = false;
-  const push = (nextPiped) => { if (cur.trim()) out.push({ text: cur.trim(), piped }); cur = ""; piped = nextPiped; };
+  const push = (nextPiped, conditionalNext = false) => {
+    if (cur.trim()) out.push({ text: cur.trim(), piped, conditionalNext });
+    cur = ""; piped = nextPiped;
+  };
   const s = String(cmd || "").replace(HEREDOC, `$3 ${FED}`).replace(HERESTRING, FED);
   for (let i = 0; i < s.length; i += 1) {
     const c = s[i];
     if (q) { if (c === q) q = null; else if (c === "\\" && q === '"') { cur += c + (s[i + 1] || ""); i += 1; continue; } cur += c; continue; }
     if (c === '"' || c === "'") { q = c; cur += c; continue; }
     if (c === "\\" && s[i + 1] === "\n") { i += 1; continue; }
-    if ((c === "&" || c === "|") && s[i + 1] === c) { push(false); i += 1; continue; }
+    if ((c === "&" || c === "|") && s[i + 1] === c) { push(false, true); i += 1; continue; }
     if (c === ";" || c === "\n") { push(false); continue; }
     if (c === "|") { push(true); continue; }
     // ...and a block's braces (`foreach (...) { agent-browser tab $t }`, `function X { ... }`, `if (...) { ... }`): the commands inside are steps of
@@ -516,7 +519,9 @@ const sourceName = (arg) => {
 const commandActivity = (code) => {
   const reads = new Set(), searches = new Set(), actions = new Set();
   let searchedFiles = false;
-  for (const { text, piped } of segments(code)) {
+  for (const { text, piped, conditionalNext } of segments(code)) {
+    // The result covers the whole chain. It cannot tell us which branches ran - but a step into a folder before && only decides where the rest runs
+    if (conditionalNext && !/^(cd|pushd|set-location|sl)(\s|$)/i.test(text.trim())) return [];
     if (piped) continue;
     const tokens = words(text);
     while (/^[a-z_]\w*=/i.test(tokens[0])) tokens.shift();
@@ -525,6 +530,13 @@ const commandActivity = (code) => {
     const python = /^(python[23]?|py)$/.test(p);
     const [task, sub] = args;
     if (p === "pytest" || (python && task === "-m" && ["pytest", "unittest"].includes(sub))) {
+      const runner = python ? sub : p;
+      const options = args.slice(0, args.includes("--") ? args.indexOf("--") : args.length);
+      if (options.some(a => ["-h", "--help", "--version"].includes(a) ||
+          (runner === "pytest" && ["--collect-only", "--collectonly", "--co", "--fixtures", "--fixtures-per-test", "--setup-plan", "-V"].includes(a)))) {
+        actions.add("Ran " + runner);
+        continue;
+      }
       const files = [...new Set(args.map(sourceName).filter(f => f.endsWith(".py")))];
       if (files.length && files.every(f => /^test_\w+\.py$/.test(f))) {
         const subjects = files.slice(0, 2).map(f => f.slice(5, -3).replaceAll("_", " "));
@@ -543,7 +555,7 @@ const commandActivity = (code) => {
       const op = task === "-C" ? args[2] : task;
       const git = { status: "Checked repository status", log: "Read commit history", diff: "Checked code changes",
         describe: "Checked the Git version tag", grep: "Searched repository files", archive: "Created a Git archive",
-        show: "Read Git object details", fetch: "Fetched Git updates", push: "Pushed Git changes" };
+        show: "Read Git object details", fetch: "Fetched Git updates", push: "Ran git push" };
       actions.add(Object.hasOwn(git, op) ? git[op] : "Ran Git");
     } else if (["npm", "pnpm", "yarn"].includes(p)) {
       const script = task === "run" ? sub : task;
@@ -739,7 +751,9 @@ export function stepsOf(trace, { keepStart = true } = {}) {
   // A RETRY THAT WORKED IS NO FAILURE (the stress test, 2026-11-02): the agent's own retried steps wore red "failed" though it recovered.
   // A failed call the same step later did without error is `recovered` - a quiet word; red stays for a failure nothing made good
   steps.forEach((s, i) => { if (s.status === "error" && "raw" in s
-    && steps.slice(i + 1).some((x) => "raw" in x && x.kind === s.kind && (x.did || x.summary) === (s.did || s.summary) && x.status === "done")) { s.status = "recovered"; s.summary = s.did || s.summary; } });
+    && steps.slice(i + 1).some((x) => x.status === "done" && x.kind === s.kind && x.tool === s.tool
+      // File labels omit the folder. A successful call on a namesake cannot repair this failure.
+      && (s.kind === "read" || s.kind === "edit" ? x.raw === s.raw : "raw" in x && (x.did || x.summary) === (s.did || s.summary)))) { s.status = "recovered"; s.summary = s.did || s.summary; } });
   // ...and a call STILL AT WORK while a later one already finished runs ALONGSIDE them - in parallel, said so; steps stay in the order they began
   steps.forEach((s, i) => { if (s.status === "running" && "raw" in s && steps.slice(i + 1).some((x) => "raw" in x && x.status !== "running")) s.alongside = true; });
   // ...and WHAT IT SAID STAYS WHERE IT SAID IT, at work and filed alike: the answer's own repeat of it is the server's to leave out (chatlog `tail`)

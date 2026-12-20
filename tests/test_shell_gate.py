@@ -1755,6 +1755,76 @@ def test_a_pressed_command_holds_its_call_at_the_card_until_its_run_ends_then_an
     assert ('done' in got) == (code == 0) and ('not_done' in got) == (code != 0), got
 
 
+def test_resume_continues_after_one_watcher_fails():
+    serve = sg.serve
+    store = mock.Mock()
+    store.get_task.return_value = {'Status': 'done'}
+    records = [{'run': rid, 'job': {'p': {}}} for rid in ('first', 'second')]
+    records.append({'run': 'closed', 'tid': 3})
+    with mock.patch.object(serve, '_all', return_value=records), mock.patch.object(serve, 'stop') as stop, \
+         mock.patch.object(serve, '_WATCHED', set()), mock.patch.object(serve, 'threading') as threads:
+        threads.Thread.return_value.start.side_effect = [RuntimeError('no thread'), None, None]
+        with pytest.raises(RuntimeError, match='no thread'):
+            serve.resume(store)
+        assert serve._WATCHED == {'second'}
+        stop.assert_called_once_with('closed')
+        serve.resume(store)
+        assert [call.kwargs['args'][1] for call in threads.Thread.call_args_list] == ['first', 'second', 'first']
+
+
+def test_link_discovery_preserves_steps_approved_during_the_probe(tmp_path):
+    serve = sg.serve
+    nxt = {'rids': [2], 'steps': ['sheet two']}
+
+    def discover(*args):
+        assert serve.then('sheet', nxt)
+        return 'http://localhost:1234/'
+
+    with mock.patch.object(serve, '_dir', return_value=tmp_path), mock.patch.object(serve, '_alive', return_value=True), \
+         mock.patch.object(serve, '_read', return_value=''), mock.patch.object(serve, 'listening', side_effect=discover):
+        serve._save({'run': 'sheet'})
+        assert serve.state('sheet')['url'] == 'http://localhost:1234/'
+        assert serve._meta('sheet')['next'] == nxt
+        assert serve.state('sheet')['url'] == 'http://localhost:1234/'
+        assert serve._meta('sheet')['next'] == nxt
+
+
+def test_failed_link_announcement_does_not_abandon_the_run(tmp_path):
+    serve = sg.serve
+    s = MemoryStore()
+    rid = 'late-link'
+    live = {'running': True, 'url': 'http://localhost:1234'}
+    with mock.patch.object(serve, '_dir', return_value=tmp_path), mock.patch.object(serve, '_WATCHED', {rid}), \
+         mock.patch.object(serve, 'state', side_effect=[live, live] + [{'running': False}] * 3), \
+         mock.patch.object(serve.time, 'sleep'), mock.patch.object(sg, 'ran_out') as settle, \
+         mock.patch.object(sg, 'listens', side_effect=RuntimeError('announcement failed')) as announce:
+        serve._save({'run': rid, 'job': {'p': {'command': 'sheet one'}}})
+        serve._follow(s, rid, serve._GEN[0])
+        announce.assert_called_once()
+        settle.assert_called_once()
+        assert serve._meta(rid)['told'] and serve.resume(s) == 0
+
+
+def test_saved_run_can_be_followed_after_watcher_start_fails(tmp_path):
+    serve = sg.serve
+    s = MemoryStore()
+    rid = 'watch-retry'
+    with mock.patch.object(serve, '_dir', return_value=tmp_path), mock.patch.object(serve, '_WATCHED', set()), \
+         mock.patch.object(serve, 'threading') as threads, mock.patch.object(sg, 'ran_out') as settle, \
+         mock.patch.object(serve, 'state', return_value={'running': False}):
+        serve._save({'run': rid, 'job': {'p': {'command': 'sheet one'}}})
+        threads.Thread.return_value.start.side_effect = [RuntimeError('no thread'), None]
+        with pytest.raises(RuntimeError, match='no thread'):
+            serve.resume(s)
+        serve.resume(s)
+        serve.resume(s)
+        assert threads.Thread.return_value.start.call_count == 2
+        worker = threads.Thread.call_args.kwargs
+        worker['target'](*worker['args'])
+        settle.assert_called_once()
+        assert serve._meta(rid)['told'] and serve.resume(s) == 0
+
+
 @pytest.mark.parametrize('heard', [False, True])
 def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_path):
     s = MemoryStore()

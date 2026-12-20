@@ -294,6 +294,27 @@ def test_failed_stop_insert_allows_retry_after_rollback(monkeypatch, route):
     assert not concierge.close_task(s, tid) and concierge.stops_owed(s) == 0 and stopped == [tid]
 
 
+def test_failed_run_stop_does_not_block_other_runs_of_the_closed_task(monkeypatch):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, 'previous-session', 'owner'))
+    runs = [{'tid': tid, 'run': 'first'}, {'tid': tid + 1, 'run': 'other'}, {'tid': tid, 'run': 'second'}]
+    monkeypatch.setattr(serve, '_all', lambda: runs)
+    active = {'first', 'second', 'other'}
+    def stop(rid):
+        if rid == 'first' and 'second' in active: raise OSError('busy')
+        if rid not in active: return False
+        active.remove(rid)
+        return True
+    monkeypatch.setattr(serve, 'stop', stop)
+    assert concierge.stops_owed(s) == 0 and s._one('SELECT 1 FROM owed_stop')
+    assert active == {'first', 'other'}
+    assert concierge.stops_owed(s) == 1 and active == {'other'}
+    assert concierge.stops_owed(s) == 0
+    assert len([c for c in s.list_comments(tid) if 'Stopped the agent' in c['Body']]) == 1
+
+
 def test_retry_after_failed_stop_delete_records_one_comment(monkeypatch):
     from taskuary.store import MemoryStore
     s = MemoryStore()

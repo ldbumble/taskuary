@@ -219,7 +219,12 @@ def state(rid: str) -> dict:
     if not m: return {'run': str(rid), 'running': False, 'url': '', 'tail': '', 'gone': True, 'phase': 'gone', 'secs': None, 'ended': None}
     rc = _code(m)
     running, tail = rc is None and _alive(m), _read(m.get('log') or '', 4 * TAIL)
-    if running and not m.get('url') and (url := listening(tail, m.get('pid'))): _save(m := {**m, 'url': url})
+    if running and not m.get('url') and (url := listening(tail, m.get('pid'))):
+        # The approval may have attached the next steps while the probe was running.
+        with _LOCK:
+            if fresh := _meta(rid):
+                m = fresh
+                if not m.get('url'): _save(m := {**m, 'url': url})
     end = None if running else _ended_at(m)
     try: secs = max(0, int(((end or datetime.now()) - datetime.fromisoformat(m['since'])).total_seconds()))
     except (KeyError, TypeError, ValueError): secs = None
@@ -292,7 +297,15 @@ def stop(rid: str) -> bool:
 
 def stop_task(tid) -> int:
     "Ends every run its task kept - the task closed. How many were running."
-    return sum(stop(m['run']) for m in _all() if str(m.get('tid')) == str(tid))
+    ended, first_error = 0, None
+    for m in _all():
+        if str(m.get('tid')) != str(tid): continue
+        try: ended += stop(m['run'])
+        except Exception as exc:
+            # Let the other runs stop, then keep this task on the existing retry path.
+            if first_error is None: first_error = exc
+    if first_error is not None: raise first_error
+    return ended
 
 
 def of_task(tid) -> list:
@@ -307,7 +320,12 @@ def watch(store, rid: str, job: dict = None):
     with _LOCK:
         if rid in _WATCHED: return
         _WATCHED.add(rid)
-    threading.Thread(target=_follow, args=(store, rid, _GEN[0]), daemon=True, name=f'run-{rid}').start()
+    try:
+        threading.Thread(target=_follow, args=(store, rid, _GEN[0]), daemon=True, name=f'run-{rid}').start()
+    except Exception:
+        # No worker reached _follow's finally. Leave the saved run available for recovery.
+        with _LOCK: _WATCHED.discard(rid)
+        raise
 
 
 def runs_on(rid) -> bool:
@@ -345,10 +363,16 @@ def _follow(store, rid: str, gen: int):
         while (st := state(rid))['running']:
             if gen != _GEN[0]: return
             # ...a server slower to come up than GRACE: its agent hears where it listens once it does, as one up at the press would
-            if st['url'] and (m := _meta(rid)).get('job') and not m.get('heard'):
-                _save({**m, 'heard': st['url']})
-                from . import shellgate
-                shellgate.listens(store, m, st['url'])
+            if st['url']:
+                with _LOCK:
+                    m = _meta(rid)
+                    announce = m.get('job') and not m.get('heard')
+                    if announce: _save({**m, 'heard': st['url']})
+                if announce:
+                    from . import shellgate
+                    # The announcement may already have reached the agent. Keep following the exit without sending it twice.
+                    try: shellgate.listens(store, m, st['url'])
+                    except Exception as exc: logger.warning(f'serve: run {rid} - link announcement failed - {exc}')
             time.sleep(EVERY)
         if gen == _GEN[0]: ended(store, rid)
     except Exception as e: logger.warning(f'serve: run {rid} - its end was not handed on - {e}')
@@ -399,11 +423,17 @@ def resume(store) -> int:
     One whose task is closed is ended instead, as its close would have (stop_task): a quit between Done and the stop behind it left a closed
     task's server up, followed again (review 2, 2026-12-10)."""
     n = 0
+    first_error = None
     for m in _all():
-        if finite(m) or m.get('told'): continue
-        if m.get('done'): _save({**m, 'done': False})
-        if m.get('tid') and (store.get_task(int(m['tid'])) or {}).get('Status') in ('done', 'dropped'): stop(m['run'])
-        elif m.get('job'): watch(store, m['run']); n += 1
+        try:
+            if finite(m) or m.get('told'): continue
+            if m.get('done'): _save({**m, 'done': False})
+            if m.get('tid') and (store.get_task(int(m['tid'])) or {}).get('Status') in ('done', 'dropped'): stop(m['run'])
+            elif m.get('job'): watch(store, m['run']); n += 1
+        except Exception as exc:
+            # Keep the startup warning, but give every other saved run its turn first.
+            if first_error is None: first_error = exc
+    if first_error is not None: raise first_error
     return n
 
 

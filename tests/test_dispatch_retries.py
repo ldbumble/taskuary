@@ -144,6 +144,22 @@ class OwnerControlsTests(Base):
         self.timer.assert_not_called()
         bb.drain(self.s); ses.send_prompt.assert_called_once()                    # ...and the next pass runs nothing again
 
+    def test_duplicate_retry_while_full_only_announces_one_cycle(self):
+        tid = self.task()
+        self.s.enqueue_dispatch(tid, None, 'coding', 'capacity')
+        url = f'/api/tasks/{tid}/dispatch/retry'
+        with mock.patch.object(ingest, 'has_room', return_value=False), \
+             mock.patch.object(bb, 'drain', wraps=bb.drain) as drain, \
+             mock.patch.object(term, 'start_on_task') as launch:
+            for cycle in (1, 2):
+                self.s.dispatch_failed(tid, 'worker unavailable', max_attempts=1)
+                for _ in range(2):
+                    self.assertEqual(self.c.post(url).json()['queued']['state'], 'waiting')
+                self.assertEqual(self.row(tid)['State'], 'waiting')
+                self.assertEqual(sum(c.startswith('Retrying the start') for c in self.comments(tid)), cycle)
+                self.assertEqual(drain.call_count, cycle)
+            launch.assert_not_called()
+
     def test_his_start_tries_again(self):
         tid = self.exhausted()
         with mock.patch.object(term, 'start_on_task', return_value={'sid': 's1'}) as start:

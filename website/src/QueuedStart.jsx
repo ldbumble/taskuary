@@ -52,6 +52,7 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
         {failed ? `I couldn't start - ${why || "I ran out of tries"}. Type below and I'll try again.`
           : onSetup ? SETUP_WAIT
           : fix ? queued.lastError
+          : queued.waitingForSetup ? "I couldn't start yet. I'm waiting for setup."
           : retrying ? `I couldn't start yet - I'll try again${at ? ` at ${at}` : " shortly"}.`
           : waiting}</Typography>
       {onSetup && <SetupMove />}
@@ -64,7 +65,7 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
     <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 0.75, px: 1.1, py: 0.8, bgcolor: c.bg, border: `1px solid ${c.bd}55`,
       borderLeft: `3px solid ${c.bd}`, borderRadius: 1.25 }}>
       <Typography variant="caption" sx={{ color: c.ink, fontWeight: 600, display: "block", fontSize: compact ? 10 : 11.5, lineHeight: 1.4 }}>
-        {failed ? "⏳ Couldn't start" : onSetup ? "⏳ Waiting for Setup" : retrying ? `⏳ Couldn't start yet - trying again${at ? ` at ${at}` : " shortly"}` : queued.wait === "starting" ? "Starting" : queued.behind ? `⏳ Waiting on ${queued.behind}`
+        {failed ? "⏳ Couldn't start" : onSetup || queued.waitingForSetup ? "⏳ Waiting for Setup" : retrying ? `⏳ Couldn't start yet - trying again${at ? ` at ${at}` : " shortly"}` : queued.wait === "starting" ? "Starting" : queued.behind ? `⏳ Waiting on ${queued.behind}`
           : "⏳ Waiting its turn"}
         {!failed && queued.behindTitle ? ` — “${queued.behindTitle}”` : ""}
       </Typography>
@@ -73,6 +74,7 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
           : onSetup ? SETUP_WAIT
           : failed ? `${why || "It ran out of tries"}. It won't try again by itself - Start now tries once more, Cancel takes it off the queue.`
           : fix ? queued.lastError
+          : queued.waitingForSetup ? why || "Automatic retries have paused."
           : retrying ? `${why ? `${why}. ` : ""}Nothing to do yet - Cancel if you'd rather it didn't.`
           : waiting}
       </Typography>

@@ -1,11 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activityLabel, describeCall } from "../src/agentSteps.js";
+import { activityLabel, describeCall, stepsOf } from "../src/agentSteps.js";
 import { activityHeading } from "../src/chatStream.js";
 
 const file = String.raw`C:\Users\Example\Project files\design.md`;
 const read = { kind: "read", summary: "Read " + file, status: "done", titled: true };
 const heading = (...steps) => activityHeading([{ type: "work", steps }]);
+
+test("a successful write to a namesake leaves the original failure visible", () => {
+  const replay = folder => stepsOf(["one", folder].flatMap((dir, i) => [
+    { type: "tool_call", name: "Write", detail: { tool_call_id: String(i), args: { file_path: `/${dir}/a.md`, content: "x" } } },
+    { type: "tool_result", name: String(i), detail: { tool_call_id: String(i), is_error: !i, result: i ? "ok" : "access denied" } },
+  ]), { keepStart: false });
+  assert.match(heading(...replay("two")).action, /^Failed/);
+  assert.match(heading(...replay("one")).action, /^Retried successfully/);
+});
 
 test("one activity, with the full call count, preserves the original for details", () => {
   const search = { kind: "search", summary: "Find C:/Project files **/design.md", status: "done" };
@@ -41,6 +50,49 @@ test("describe the work after PowerShell setup, even when the trace ends mid-com
   assert.equal(activityLabel(check), "Read ci.yml · Searched test_backups.py");
   assert.equal(heading(step, check).action, "Ran tests · Read ci.yml · Searched test_backups.py");
   assert.equal(heading({ ...step, status: "error" }, check).action, "Failed · Ran tests for backups and restore");
+});
+
+test("a completed chain does not prove its conditional action ran", () => {
+  for (const command of ["true || git push", "true || npm run build", "false && npm test || true"]) {
+    const step = { ...describeCall("Bash", { command }), status: "done" };
+    assert.equal(activityLabel(step), "Ran a command");
+    assert.equal(heading(step).action, "Ran a command");
+    assert.equal(heading({ ...step, status: "held" }).action, "Awaiting approval · Run a command");
+    assert.equal(heading({ ...step, status: "refused" }).action, "Not run");
+    assert.equal(step.code, command);
+  }
+  assert.equal(activityLabel(describeCall("Bash", { command: 'npm run build -- "a || b"' })), "Ran the project build");
+  assert.equal(activityLabel(describeCall("Bash", { command: "cd repo && pytest test_sample.py" })), "Ran tests for sample");
+});
+
+test("runner help and collection do not claim tests ran", () => {
+  for (const [command, runner] of [
+    ["pytest --collect-only test_sample.py", "pytest"],
+    ["python -m pytest --co test_sample.py", "pytest"],
+    ["pytest --help", "pytest"],
+    ["python -m unittest -h", "unittest"],
+  ]) {
+    const step = { ...describeCall("Bash", { command }), status: "done" };
+    assert.equal(activityLabel(step), "Ran " + runner);
+    assert.equal(heading(step).action, "Ran " + runner);
+    assert.equal(heading({ ...step, status: "held" }).action, "Awaiting approval · Run " + runner);
+    assert.equal(step.code, command);
+  }
+  assert.equal(activityLabel(describeCall("Bash", { command: "pytest test_sample.py" })), "Ran tests for sample");
+});
+
+test("a successful push invocation does not prove the remote changed", () => {
+  for (const command of ["git push --dry-run", "git push -n", "git push -h", "git push"]) {
+    const [step] = stepsOf(JSON.parse(JSON.stringify([
+      { type: "tool_call", name: "Bash", detail: { tool_call_id: "1", args: { command } } },
+      { type: "tool_result", name: "1", detail: { tool_call_id: "1", is_error: false, result: "ok" } },
+    ])), { keepStart: false });
+    assert.equal(activityLabel(step), "Ran git push");
+    assert.equal(heading(step).action, "Ran git push");
+    assert.equal(heading({ ...step, status: "held" }).action, "Awaiting approval · Run git push");
+    assert.equal(heading({ ...step, status: "refused" }).action, "Not run");
+    assert.equal(step.code, command);
+  }
 });
 
 test("short command labels leave arguments in the disclosure", () => {

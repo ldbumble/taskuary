@@ -1457,12 +1457,14 @@ def _queued_info(q):
     if not q: return None
     from . import blackboard, general, sandboxsetup
     b = q.get('BehindTaskId')
+    waiting_for_setup = q.get('NextAt') == general.NO_CLOCK
     return {'wait': blackboard.dispatch_wait(store, q), 'behind': task_ref(b) if b else None, 'value': q.get('Value'), 'why': q.get('Why'),
             'behindTitle': (store.get_task(b) or {}).get('Title') if b else None,
             'reason': q.get('Reason'), 'since': q.get('CreatedAt'),
             # the retry budget (PW-085..087): waiting | retrying | failed, how many tries, the last error and the next one
             # ...its last error in his words (say.plain): the raw text stays on the queue row, where the start and its retries read it
-            'state': q.get('State') or 'waiting', 'attempts': int(q.get('Attempts') or 0), 'lastError': _sayer().plain(q.get('LastError'), 'start'), 'nextAt': q.get('NextAt'),
+            'state': q.get('State') or 'waiting', 'attempts': int(q.get('Attempts') or 0), 'lastError': _sayer().plain(q.get('LastError'), 'start'),
+            'waitingForSetup': waiting_for_setup, 'nextAt': None if waiting_for_setup else q.get('NextAt'),
             # ...and every start here waits on Setup's Agent sandbox step while the wall is not up: the page lights the move to that step
             'setup': sandboxsetup.waits(),
             # ...and a start that waits on his AI (its connector, its sign-in, its card): the press that clears it, lit beside its line
@@ -7655,10 +7657,16 @@ def funnel_later(tid: int):
 def dispatch_retry(tid: int):
     """The owner's Retry after a start failed or ran out of attempts: a new bounded cycle, tried now (PW-087)."""
     if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    if not store.dispatch_retry(tid): raise HTTPException(404, 'that task has no queued start')
-    store.add_comment(tid, ACTOR, 'human', 'Retrying the start - a fresh set of attempts.')
-    store.audit('task', tid, 'dispatch_retry', ACTOR)
-    blackboard.drain(store)
+    with store.one_write():
+        q = store.get_dispatch(tid)
+        if not q: raise HTTPException(404, 'that task has no queued start')
+        # Retry retains the last error while waiting for capacity. A fresh capacity wait has none.
+        pending = q.get('State') == 'waiting' and q.get('LastError') is not None
+        if not pending:
+            if not store.dispatch_retry(tid): raise HTTPException(404, 'that task has no queued start')
+            store.add_comment(tid, ACTOR, 'human', 'Retrying the start - a fresh set of attempts.')
+            store.audit('task', tid, 'dispatch_retry', ACTOR)
+    if not pending: blackboard.drain(store)
     return {'ok': True, 'queued': _queued_info(store.get_dispatch(tid))}
 
 @app.delete('/api/tasks/{tid}/dispatch')

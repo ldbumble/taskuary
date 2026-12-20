@@ -306,12 +306,22 @@ def test_a_start_waiting_on_setup_is_said_once_and_its_clock_stops_after_the_las
     s = MemoryStore(); tid = Factory(s).task(title='Answer Erin about the portal', kind='general', status='in_progress')
     e = harness.NotReady('The card is not ready', 7)
     with mock.patch('taskuary.blackboard.drain_later'):
-        said = [general.queue_retry(s, tid, e, 'The card is not ready', turn=general.SETUP_TURN) for _ in range(len(general.RETRY_WAITS) + 2)]
+        from taskuary import server
+        said = []
+        for attempt in range(len(general.RETRY_WAITS) + 2):
+            said.append(general.queue_retry(s, tid, e, 'The card is not ready', turn=general.SETUP_TURN))
+            row = s.get_dispatch(tid)
+            view = server._queued_info(row)
+            assert view['nextAt'] == (row['NextAt'] if attempt < len(general.RETRY_WAITS) else None)
+            assert view['waitingForSetup'] == (attempt >= len(general.RETRY_WAITS))
+            assert view['fix']['href'] == '#connector=7'
         assert said[0].startswith('The card is not ready - trying again at') and said[1:] == [''] * (len(said) - 1), said
         q = s.get_dispatch(tid)
         assert q['State'] == 'retrying' and not blackboard._due(q, now()), 'no try on the clock after its last wait'
         assert blackboard.schedule_due(s) is None, 'and nothing armed for it'
         general.setup_ready(s, lambda on: on == 7)
+        resumed = server._queued_info(s.get_dispatch(tid))
+        assert not resumed['waitingForSetup'] and resumed['nextAt'] == s.get_dispatch(tid)['NextAt']
     assert blackboard._due(s.get_dispatch(tid), now()), 'what it waits on came up: due at once'
 
 

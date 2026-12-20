@@ -953,6 +953,23 @@ def test_stop_during_failed_start_is_cancelled(stop_on):
     assert got.value.session_id == 'prior'
 
 
+def test_setup_ready_only_wakes_the_dependency_it_checked():
+    s = MemoryStore()
+    s._exec("INSERT INTO dispatchq (TaskId, State, WaitsOn, NextAt) VALUES (1, 'retrying', ?, ?)",
+            ('"claude"', general.NO_CLOCK))
+
+    def installed(on):
+        # A later start now needs a different connector.
+        s._exec("UPDATE dispatchq SET WaitsOn=? WHERE TaskId=1", ('"codex"',))
+        return on == 'claude'
+
+    with mock.patch('taskuary.blackboard.drain_later'):
+        general.setup_ready(s, installed)
+        assert s.get_dispatch(1)['NextAt'] == general.NO_CLOCK
+        general.setup_ready(s, lambda on: on == 'codex')
+        assert s.get_dispatch(1)['NextAt'] < general.NO_CLOCK
+
+
 def test_missing_connector_on_second_start_keeps_its_install_action():
     from taskuary import acp, failures, harness
     missing = agents.AdapterMissing('Connector unavailable', 'codex', 'Codex', 'missing connector',

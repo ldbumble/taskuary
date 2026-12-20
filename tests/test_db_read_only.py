@@ -145,14 +145,15 @@ def test_a_read_is_the_databases_own_word_duckdb_reaches_no_file_and_mysql_reads
 @pytest.mark.parametrize('q', ['SHOW TABLES', 'show create table invoices', 'SHOW GRANTS', 'DESCRIBE invoices', 'desc invoices',
                                'EXPLAIN SELECT * FROM invoices WHERE id = 4', 'EXPLAIN ANALYZE select 1', 'PRAGMA table_info(invoices)',
                                "pragma main.index_list('invoices')", "EXEC sp_help 'dbo.invoices'", "exec sys.sp_columns @table_name = N'invoices'",
-                               "EXECUTE sp_helptext 'dbo.totals'"])
+                               "EXECUTE sp_helptext 'dbo.totals'",
+                               "EXEC master.dbo.xp_readerrorlog 0, 1, NULL, NULL, N'2026-12-11 01:59', N'2026-12-11 02:28', N'asc'"])
 def test_a_look_at_the_catalogue_reads(q):
     from taskuary import databases, scopes
     assert db.read_only(q) == q and databases.kind({'query': q}) == 'read' and not scopes.reaches('postgresql', {'query': q})
 
 @pytest.mark.parametrize('q', ['EXPLAIN ANALYZE DELETE FROM invoices', 'DESCRIBE ANALYZE update t set a=1', 'PRAGMA journal_mode=DELETE', 'PRAGMA user_version = 4',
                                'PRAGMA writable_schema(1)', 'PRAGMA journal_mode(wal)', "EXEC sp_configure 'xp_cmdshell', 1", 'EXEC sp_help; drop table t',
-                               "exec sp_executesql N'drop table t'", 'EXEC sp_help @x = (select 1 into t2)', 'show tables; drop table t',
+                               "exec sp_executesql N'drop table t'", 'EXEC sp_help @x = (select 1 into t2)', 'show tables; drop table t', "EXEC xp_readerrorlog 0; EXEC xp_cmdshell 'dir'", 'EXEC xp_cmdshell 0',
                                'SHOW TABLES ->> DELETE FROM t'])
 def test_a_catalogue_statement_that_sets_or_runs_a_write_is_refused(q):
     with pytest.raises(ValueError): db.read_only(q)

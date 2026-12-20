@@ -35,7 +35,8 @@ _ACTS = re.compile(r'\b(insert|update|delete|merge|drop|alter|create|truncate|ex
 
 _LEADS = re.compile(r'show(\s+create)?\b|(select|with|describe|desc|explain)\b|pragma\s+(\w+\.)?(\w+_(info|xinfo|list|check)|compile_options)\b(?!\s*=)'
                     r'|exec(ute)?\s+(\w+\.){0,2}sp_(help\w*|columns|tables|pkeys|fkeys|statistics|databases|stored_procedures|sproc_columns|special_columns|'
-                    r'table_privileges|column_privileges|server_info|datatype_info)\b(?!\s*\()', re.I)
+                    r'table_privileges|column_privileges|server_info|datatype_info)\b(?!\s*\()'
+                    r'|exec(ute)?\s+(\w+\.){0,2}xp_readerrorlog\b(?!\s*\()', re.I)    # ...and the server's own log, read (an agent tracing a failed night job)
 
 # ...AND A BATCH OF READS IS A READ (the owner's live app, 2026-12-08: "the agent is still asking me every time it runs a sql query"): two SELECTs
 # in one call, or a USE of a database before one, were "not provably a read", so each was a card for his press. Each statement is checked on

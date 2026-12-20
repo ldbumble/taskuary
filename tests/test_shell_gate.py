@@ -852,6 +852,19 @@ class ReadingOutside(unittest.TestCase):
         [a], _ = rg_every(self.s, self.tid, [os.path.join(self.docs, 'conftest.py')], self.work)
         self.assertEqual((a['kind'], pp.outcome(a['kind'])), ('read', pp.RUN))
 
+    def test_a_file_named_by_a_loop_in_its_own_folder_is_its_own(self):
+        """His live task, 2026-12-20: `$tmp = "<its task folder>\\new-src"; foreach ($f in 'a.py','b.py') { git show "HEAD:$f" > "$tmp\\$f" }`
+        was held as "write files at a path it builds from a variable". Only the file's name is unread: the folder it goes to is spelled out,
+        and it is the task's own. A variable that stands for the folder itself stays unread."""
+        from taskuary import readgate as rg
+        tmp = os.path.join(self.work, 'new-src'); os.makedirs(tmp, exist_ok=True)
+        line = f'$tmp = "{tmp}"; Set-Location "{self.docs}"; foreach ($f in \'a.py\',\'b.py\') {{ git show "HEAD:$f" > "$tmp\\$f" }}'
+        writes = []; rg.command_paths(line, self.work, rg.env_for(self.s, self.tid, self.work), writes=writes)
+        self.assertEqual([os.path.normcase(w) for w in writes], [os.path.normcase(rg.resolved(tmp))])
+        self.assertEqual(sg.check(self.s, self.tid, 's', line, 'PowerShell', self.work), {})
+        self.assertEqual(self.pending(), [])
+        self.assertIn(None, rg.command_paths('git show HEAD:a.py > "$dir\\a.py"', self.work, rg.env_for(self.s, self.tid, self.work)))
+
     def test_codexs_powershell_call_is_read_run_and_approved_as_the_script_it_is(self):
         """The HIPAA walk, 2026-11-21: Codex reports each call as its argv joined by POSIX quoting, the script's quoting switching mid-word.
         Cut at the `;` inside its quotes, `$outDir = "<its outputs folder>"; New-Item $outDir` was held as "a path it builds from a variable"

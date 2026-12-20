@@ -520,6 +520,7 @@ def _forms(x: str, env: dict, deep: int = 0) -> list:
 # WHAT A LINE WRITES, BY ITS GRAMMAR (red team F2): a redirect's target, and the file a writing program is named on - its destination for a copy
 # or a move. Judged as writes (judge, write=True), never as reads: a program's own folder is free to read and never free to write
 _REDIRECT = re.compile(r'^\d?>>?&?$|^&>$')
+_LAST = re.compile(r'(.+[\\/])\$(?:\w+|\{\w+\})[\w.-]*')         # `<folder>\$f` - a path whose one unread part is its last name
 _WRITERS = {'tee', 'out-file', 'set-content', 'add-content', 'new-item', 'ni', 'sc', 'ac', 'touch', 'mkdir', 'md', 'truncate', 'clear-content', 'clc'}
 _WHOLE = {'tee', 'tee-object', 'out-file', 'set-content', 'sc', 'truncate', 'clear-content', 'clc'}      # ...the ones that write a file whole
 _COPIES = {'cp', 'mv', 'copy', 'move', 'copy-item', 'move-item', 'cpi', 'mi', 'xcopy', 'robocopy', 'rsync', 'install', 'ln'}
@@ -637,6 +638,11 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             # of its own API was held as "a path it builds from a variable", a card each time the agent looked (the roads audit, 2026-11-19)
             if not x or '://' in x or _OWN.match(x) or re.match(r'^/\w$', x) or re.match(r'^(/dev/|\d$)', x) or not (near or _pathish(x) or tool not in _PRINTS and _filled(x, here, env)): continue
             e = sp.expand(x, env)
+            # ...AND A PATH WHOSE ONLY UNREAD PART IS ITS LAST NAME IS IN THE FOLDER BEFORE IT (his live task, 2026-12-20: `$tmp = "<its task
+            # folder>\new-src"; foreach ($f in ...) { git show ... > "$tmp\$f" }` was "write files at a path it builds from a variable" - a card
+            # for a write into its own folder): that folder is where it goes, read as ever; a variable standing for a folder stays unread
+            if e is None and (m := _LAST.fullmatch(x)) and (pre := sp.expand(m[1], env)) is not None and os.path.isabs(pre) and os.path.isdir(pre):
+                e = pre.rstrip('\\/')
             if e is not None: e = at(re.sub(r'^/([A-Za-z])(?=/|$)', r'\1:', e) if os.name == 'nt' else e, here)
             # ...and a relative one with no folder to read it in is as unknown as a variable nobody can read (at): a write there waits
             if e is None:

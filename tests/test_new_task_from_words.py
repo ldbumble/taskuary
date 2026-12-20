@@ -381,20 +381,21 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
 
 
     def test_each_agent_hears_his_line_and_the_others_answer_in_its_own_conversation(self):
-        """His next line, after a restart: the agent whose turn it is not is picked back up in its own conversation - never started afresh, never
-        in the other's - and is told his line and the other's answer once, as events, and nothing it said itself."""
+        """His next line, after a restart: it goes to the agent he started the task with, picked back up in its own conversation - never started
+        afresh, never in the other's - told his line and the other's answer once, as events, and nothing it said itself; the other then reviews."""
         from taskuary import events
         with self.shared(ticks=2, hook=lambda w: len(w.calls) == 4 and events.rested(self.s, w.tid, 'Claude Code / left')) as w:
             self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
             w.resumes.clear()
             general.GeneralSession(self.s, w.tid).send_prompt('Add a pause button')
-            self.assertEqual(w.resumes, [('right', 'right-session'), ('left', 'left-session')])
-            told = w.calls[3][1]
+            self.assertEqual(w.resumes, [('left', 'left-session'), ('right', 'right-session')], 'his line goes to the agent he started it with')
+            told = w.calls[2][1]
             self.assertIn('The owner wrote in this chat:\nAdd a pause button', told)
             self.assertIn('Codex / right wrote in this chat:', told)
-            self.assertIn('reply 3', told)
+            self.assertIn('reply 2', told)
             self.assertNotIn('reply 1', told)
-            self.assertNotIn('reply 3', w.calls[2][1] + (w.calls[4][1] if len(w.calls) > 4 else ''))
+            self.assertNotIn('reply 2', w.calls[3][1])
+            self.assertIn('reply 3', w.calls[3][1])
 
 
     def test_the_agents_answer_each_other_until_one_agrees_whatever_its_to_dos_say_each_asked_to_review_the_other(self):
@@ -579,3 +580,17 @@ class SameWorkIsTriagesDecisionTests(unittest.TestCase):
         with mock.patch('taskuary.llm.build_llm', return_value=None):
             self.assertIsNone(ingest.same_work(s, 'Fix the ledger rounding'), 'no triage brain: new work')
 
+
+
+def test_his_line_on_a_shared_task_goes_to_the_agent_he_started_it_with():
+    """The owner, 2026-12-20: after a run of turns he wrote, and the second agent - the one that spoke last - answered. His line is his own
+    agent's (the first of the pair); only an answer's hand-off wakes the other, and an AI he named still takes it."""
+    from unittest import mock
+    from taskuary import brainroute, debate
+    a, b = ['cli:claude', 'opus'], ['cli:codex', 'astra']
+    with mock.patch.object(brainroute, 'off', return_value=False):
+        assert debate.due(None, [a, b], b) == a, 'the last speaker does not keep his line'
+        assert debate.due(None, [a, b], b, {'next': b}) == b, "an answer's hand-off still wakes the other"
+        assert debate.due(None, [a, b], a, pick='cli:codex', model='astra') == b, 'an AI he named takes it'
+    with mock.patch.object(brainroute, 'off', side_effect=lambda s, p: p == 'cli:claude'):
+        assert debate.due(None, [a, b], b) == b, 'his agent off: the other one answers rather than nobody'

@@ -104,7 +104,9 @@ class AnotherAgentsAnswerWakesTests(unittest.TestCase):
 
     def test_his_follow_up_wakes_both_agents_until_one_records_it_agrees(self):
         """One agreed, then his follow-up: the two answer each other again, and what ends it is the fact one of them records with its `agree`
-        tool (the owner, 2026-12-18: "they stop when the agent says i agree") - the other is not woken by that turn's answer, and is told of it."""
+        tool (the owner, 2026-12-18: "they stop when the agent says i agree") - the other is not woken by that turn's answer, and is told of it.
+        His line at rest goes to the agent he started the task with, never to whichever spoke last (the owner, 2026-12-20: "If it's end of
+        turn it goes to the original first ai"); a line typed mid-turn goes into that turn (steer)."""
         from taskuary import guard, server, terminal as term
         out = {}
         def rests(w):
@@ -116,8 +118,8 @@ class AnotherAgentsAnswerWakesTests(unittest.TestCase):
         with self.shared(ticks=2, hook=rests) as w, mock.patch.dict(term.SESSIONS, {w.session.sid: w.session}):
             self.assertEqual([m for m, _ in w.calls], ['left', 'right'])
             w.session.send_prompt('Now make it count down')
-            self.assertEqual([m for m, _ in w.calls[2:]], ['right', 'left', 'right'])
+            self.assertEqual([m for m, _ in w.calls[2:]], ['left', 'right', 'left'])
             self.assertIn('Recorded', out['said'])
             w.session.send_prompt('Thanks')
-            self.assertEqual([m for m, _ in w.calls[5:]], ['right', 'left'])
-            self.assertIn('Codex / right agrees.', w.calls[6][1])
+            self.assertEqual([m for m, _ in w.calls[5:]], ['left', 'right'])
+            self.assertIn('Claude Code / left agrees.', w.calls[6][1])

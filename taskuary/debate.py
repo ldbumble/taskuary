@@ -16,10 +16,11 @@ def pair(pick, model, other, other_model, options):
 
 def due(store, pair, now, turn=None, pick=None, model=None) -> list:
     """Which of a shared task's two agents runs the turn that begins: the one the answer before it woke (`turn` next), else the one asked
-    for (`pick`, `model`) or that has the floor (`now`) - and never one that cannot take a call while the other can."""
+    for (`pick`, `model`), else the agent he started it with - his line goes to his own agent, never to whichever spoke last (the owner,
+    2026-12-20: "shouldn't it be the original model that started it") - and never one that cannot take a call while the other can."""
     a, b = pair
     if (target := (turn or {}).get('next')): return target
-    requested = [pick or now[0], model or now[1]]
+    requested = [pick, model or now[1]] if pick else a
     target = requested if requested in pair else a
     # An agent that cannot take a call now never keeps a new input from the other. Its own
     # turn says why it cannot run, under its own name (llm.build_llm, its CLI's own words).

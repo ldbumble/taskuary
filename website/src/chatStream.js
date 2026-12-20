@@ -346,7 +346,13 @@ export function activityHeading(parts) {
     || rows.findLast(r => ["held", "error", "refused", "notdone"].includes(r.status))
     || rows.find(r => r.kind === LEADS) || rows.at(-1);
   const state = { held: "Awaiting approval", error: "Failed", refused: "Not run", notdone: "Incomplete", none: "No results", recovered: "Retried successfully" }[row.status];
-  const action = row.status === "refused" ? "" : activityLabel(row);
+  let action = row.status === "refused" ? "" : activityLabel(row);
+  // A batch of shell calls can finish with a routine file check after a test
+  // run. Keep both visible without displacing active work or a failure.
+  if (!state && row.status === "done" && row.code && !row.titled && rows.length > 1) {
+    const tests = rows.findLast(r => r.status === "done" && r.code && !r.titled && /^Ran (?:Python |project )?tests\b/.test(activityLabel(r)));
+    if (tests && tests !== row && !action.startsWith("Ran tests")) action = "Ran tests · " + action;
+  }
   return { count, action: [state, action].filter(Boolean).join(" · ") };
 }
 

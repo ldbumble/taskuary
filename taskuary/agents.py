@@ -2173,12 +2173,14 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
             # ...A START THAT FAILED IS TRIED AGAIN ONCE BEFORE HE HEARS OF IT (the owner's live app, 2026-11-22: "session/new: Internal error" after
             # 40 s, in the minute triage and another task's start were busy; both his cards started in 0.9 s a moment later): nothing ran, so a
             # second try costs nothing - and only a start that fails twice is his to see
-            e = first
-            if not (cancel is not None and getattr(cancel, 'is_set', lambda: False)()):
-                logger.info(f'acp: {profile.get("cmd")} did not start ({str(first)[:160]}) - trying once more')
-                try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
-                except AdapterMissing: raise
-                except acp_mod.ACPStartError as again: e = again
+            stopped = getattr(cancel, 'is_set', lambda: False)
+            if stopped(): raise Cancelled(resume) from first
+            logger.info(f'acp: {profile.get("cmd")} did not start ({str(first)[:160]}) - trying once more')
+            try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
+            except AdapterMissing: raise
+            except acp_mod.ACPStartError as again:
+                if stopped(): raise Cancelled(resume) from again
+                e = again
             logger.warning(f"acp: {profile.get('cmd')} did not start twice - {str(e)[:300]}")
             raise start_failed(str(profile.get('cmd') or ''), str(e), profile.get('card')) from e
     profile = with_cmd(profile, store); name = profile['cmd']

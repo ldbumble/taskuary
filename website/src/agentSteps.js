@@ -497,23 +497,79 @@ const ING = { Read: "Reading", Searched: "Searching", Wrote: "Writing", Edited: 
   Unticked: "Unticking", Chose: "Choosing", Uploaded: "Uploading", Saved: "Saving", Started: "Starting", Drafted: "Drafting", Marked: "Marking",
   Filled: "Filling", Asked: "Asking", Showed: "Showing", Deleted: "Deleting", Moved: "Moving", Renamed: "Renaming", Copied: "Copying",
   Thought: "Thinking", Laid: "Laying", Kept: "Keeping", Took: "Taking", Brought: "Bringing", Set: "Setting", Left: "Leaving", Told: "Telling",
-  Signed: "Signing", Sent: "Sending", Drew: "Drawing", Added: "Adding" };
+  Signed: "Signing", Sent: "Sending", Drew: "Drawing", Added: "Adding", Fetched: "Fetching", Pushed: "Pushing", Created: "Creating" };
 export const present = (s) => { const t = String(s || ""), m = /^([A-Z][a-z]+)\b/.exec(t); return m && ING[m[1]] ? ING[m[1]] + t.slice(m[1].length) : t; };
 // the row's words: what it is doing while it runs, what it did once done
 export const stepLabel = (s) => (s?.status === "running" ? s.doing || present(s.summary) : s?.summary || "");
 
 // ── THE AGENT'S OWN WORDS FOR A CALL (the owner, 2026-11-23: adopt the open-source model) ───────────────────────────────────────────
 
-// Keep the provider's full title in the disclosure. Shorten only a file action
-// with a path as its target, never URLs, messages or command arguments.
+// Shell calls often start with a working directory and environment variables.
+// Describe recognized actions only. Never lift a regex, inline script, variable
+// value or unfinished argument from a truncated command into the short label.
+const sourceName = (arg) => {
+  const file = arg?.split("::")[0];
+  if (!file || /[$%?=…\s]/.test(file) || file.startsWith("-")) return "";
+  const name = baseName(file);
+  return /^[\w.-]{1,60}\.(py|[cm]?[jt]sx?|ya?ml|toml|md|css|html|rs|go|ps1|sh)$/i.test(name) ? name : "";
+};
+const commandActivity = (code) => {
+  const reads = new Set(), searches = new Set(), actions = new Set();
+  let searchedFiles = false;
+  for (const { text, piped } of segments(code)) {
+    if (piped) continue;
+    const tokens = words(text);
+    while (/^[a-z_]\w*=/i.test(tokens[0])) tokens.shift();
+    const [exe, ...args] = tokens, p = prog(exe).replace(/^\(+/, "");
+    if (!p || ["set-location", "cd", "push-location", "export", "set"].includes(p) || p.startsWith("$")) continue;
+    const python = /^(python[23]?|py)$/.test(p);
+    const [task, sub] = args;
+    if (p === "pytest" || (python && task === "-m" && ["pytest", "unittest"].includes(sub))) {
+      const files = [...new Set(args.map(sourceName).filter(f => f.endsWith(".py")))];
+      if (files.length && files.every(f => /^test_\w+\.py$/.test(f))) {
+        const subjects = files.slice(0, 2).map(f => f.slice(5, -3).replaceAll("_", " "));
+        actions.add("Ran tests for " + (files.length > 2 ? subjects.join(", ") + " and more" : subjects.join(" and ")));
+      } else actions.add(files.length ? "Ran tests in " + andList(files) : "Ran Python tests");
+    } else if (READERS.has(p)) {
+      const file = sourceName(args.find(a => !a.startsWith("-") && !/^\d+$/.test(a)));
+      if (file) reads.add(file);
+      else if (!text.endsWith("…")) actions.add("Read a file");
+    } else if (GREPS.has(p)) {
+      searchedFiles = true;
+      const operands = args.filter(a => !a.startsWith("-"));
+      for (const file of operands.slice(1).map(sourceName).filter(Boolean)) searches.add(file);
+    } else if (LISTS.has(p)) actions.add("Listed files");
+    else if (p === "git") {
+      const op = task === "-C" ? args[2] : task;
+      const git = { status: "Checked repository status", log: "Read commit history", diff: "Checked code changes",
+        describe: "Checked the Git version tag", grep: "Searched repository files", archive: "Created a Git archive",
+        show: "Read Git object details", fetch: "Fetched Git updates", push: "Pushed Git changes" };
+      actions.add(Object.hasOwn(git, op) ? git[op] : "Ran Git");
+    } else if (["npm", "pnpm", "yarn"].includes(p)) {
+      const script = task === "run" ? sub : task;
+      actions.add(script === "test" ? "Ran project tests" : script === "build" ? "Ran the project build"
+        : script === "lint" ? "Checked code style" : "Ran " + p);
+    } else if (python || p === "node") {
+      const script = sourceName(task);
+      actions.add(script ? "Ran " + script : python ? "Ran Python" : "Ran Node.js");
+    }
+  }
+  if (reads.size) actions.add("Read " + andList([...reads]));
+  if (searchedFiles) actions.add(searches.size ? "Searched " + andList([...searches]) : "Searched files");
+  return [...actions].slice(0, 2);
+};
+
+// Keep the provider's full title in the disclosure.
 export function activityLabel(step) {
   const text = stepLabel(step);
   const running = step.status === "running";
   if (step.status === "refused") return text;
   if (step.code && !step.titled) {
-    const tool = /^(git (?:status|log|diff|fetch|push)|npm test|pytest|rg)\b/i.exec(step.code)?.[1];
-    if (["held", "notdone"].includes(step.status)) return tool || "Command";
-    return (running ? "Running " : "Ran ") + (tool || "a command");
+    const actions = commandActivity(step.code);
+    if (!actions.length) actions.push("Ran a command");
+    if (["held", "notdone"].includes(step.status)) return actions.map(a => a.replace(/^\w+/, v =>
+      ({ Ran: "Run", Checked: "Check", Searched: "Search", Listed: "List", Fetched: "Fetch", Pushed: "Push", Created: "Create" })[v] || v)).join(" · ");
+    return actions.map(a => running ? present(a) : a).join(" · ");
   }
   const match = /^(read|reading|find|finding|search|searching|edit|editing|edited|write|writing|wrote|open|opening|opened|list|listing|listed)\s+["']?((?:[A-Za-z]:[\\/]|\\\\|\/|~\/).+?)["']?$/i.exec(text);
   if (!match) return text;

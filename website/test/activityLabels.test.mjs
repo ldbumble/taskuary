@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activityLabel } from "../src/agentSteps.js";
+import { activityLabel, describeCall } from "../src/agentSteps.js";
 import { activityHeading } from "../src/chatStream.js";
 
 const file = String.raw`C:\Users\Example\Project files\design.md`;
@@ -27,5 +27,26 @@ test("keep natural tool titles and URLs, leave raw command arguments behind disc
   const summary = "Show recent commits and branch status";
   assert.equal(activityLabel({ summary, code: summary, titled: true }), summary);
   assert.equal(activityLabel({ summary: "Read https://example.test/a/b" }), "Read https://example.test/a/b");
-  assert.equal(activityLabel({ summary: "Ran git log --stat", code: "git log --stat" }), "Ran git log");
+  assert.equal(activityLabel({ summary: "Ran git log --stat", code: "git log --stat" }), "Read commit history");
+});
+
+test("describe the work after PowerShell setup, even when the trace ends mid-command", () => {
+  const command = "Set-Location review34; $env:TOKEN='secret'; & 'C:/venv/python.exe' -m pytest -q tests/test_backups.py tests/test_restore.py::test_a…";
+  const step = { ...describeCall("Bash", { command }), status: "done" };
+  assert.equal(activityLabel(step), "Ran tests for backups and restore");
+  assert.equal(activityLabel({ ...step, status: "running" }), "Running tests for backups and restore");
+  assert.equal(activityLabel({ ...step, status: "held" }), "Run tests for backups and restore");
+  assert.equal(step.code, command);
+  const check = { ...describeCall("Bash", { command: "Set-Location review34; Get-Content .github/workflows/ci.yml | Select-Object -First 20; rg -n 'private' tests/test_backups.py; rg…" }), status: "done" };
+  assert.equal(activityLabel(check), "Read ci.yml · Searched test_backups.py");
+  assert.equal(heading(step, check).action, "Ran tests · Read ci.yml · Searched test_backups.py");
+  assert.equal(heading({ ...step, status: "error" }, check).action, "Failed · Ran tests for backups and restore");
+});
+
+test("short command labels leave arguments in the disclosure", () => {
+  const label = command => activityLabel(describeCall("Bash", { command }));
+  assert.equal(label("git -C $repo archive -o private.zip HEAD"), "Created a Git archive");
+  assert.equal(label("npm run build"), "Ran the project build");
+  assert.equal(label('python -c "print(123)"'), "Ran Python");
+  assert.equal(label("unrecognized --secret private"), "Ran a command");
 });

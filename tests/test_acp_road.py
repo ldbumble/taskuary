@@ -937,6 +937,22 @@ def test_a_codex_session_is_named_by_taskuary_so_the_adapter_asks_no_model_of_it
     finally: c.close()
 
 
+@pytest.mark.parametrize('stop_on', [1, 2])
+def test_stop_during_failed_start_is_cancelled(stop_on):
+    import threading
+    from taskuary import acp, clipool
+    cancel = threading.Event()
+    def fail(*args, **kwargs):
+        if start.call_count == stop_on: cancel.set()
+        raise acp.ACPStartError('temporary failure')
+    with mock.patch.object(agents, '_acp_road', return_value=True), mock.patch.object(
+            agents, 'run_acp', side_effect=fail) as start:
+        with pytest.raises(clipool.Cancelled) as got:
+            agents.run_cli({'cmd': 'codex'}, 'draw it', lambda *a, **k: None, resume='prior', cancel=cancel)
+    assert start.call_count == stop_on
+    assert got.value.session_id == 'prior'
+
+
 def test_missing_connector_on_second_start_keeps_its_install_action():
     from taskuary import acp, failures, harness
     missing = agents.AdapterMissing('Connector unavailable', 'codex', 'Codex', 'missing connector',

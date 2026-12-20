@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.34 - 2026-12-19
+
+- Every card whose system has a CLI drives it on the card's own sign-in: aws, stripe, heroku, doctl, databricks
+- az, gcloud and kubectl sign in with their cards too, kept in Taskuary's home
+
 ## 0.5.0.33 - 2026-12-19
 
 - One judge per gh/glab call: a walled script's gh steps are judged by their launcher, not guessed from the script

@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.36 - 2026-12-20
+
+- Stop during a failed start is a stop; a shell call's row says what it did, not the command's first words
+- Debate: his line goes to the agent he started the task with, not to whichever spoke last
+
 ## 0.5.0.35 - 2026-12-20
 
 - Stop on a held step settles the steps after it; a write-up's stale record is always cleared; a missing adapter is not retried

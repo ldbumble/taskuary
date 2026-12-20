@@ -1657,6 +1657,21 @@ def _statements(spec: dict, a: list) -> list | None:
     return out or None
 
 
+# WHAT A CLOUD'S OWN TOOL ONLY LOOKS AT, by its subcommand's grammar (`aws ec2 describe-instances`, `heroku apps:info`, `doctl compute droplet list`,
+# `stripe get /v1/charges`, `databricks jobs list`): a look verb among its first words, and nothing that changes; help and version anywhere. Any
+# other line is a change - a verb this list never heard of is held, never run
+_LOOKS = {'get', 'describe', 'list', 'ls', 'show', 'view', 'info', 'status', 'logs', 'log', 'tail', 'whoami', 'inspect', 'search', 'history',
+          'help', 'version', 'events', 'wait', 'lookup', 'query', 'head', 'read', 'cat'}
+_CHANGES = _DESTROY | _SEND | _APPLY | {'create', 'update', 'set', 'unset', 'put', 'post', 'patch', 'add', 'modify', 'run', 'start', 'stop',
+           'restart', 'reboot', 'cancel', 'refund', 'pay', 'invoke', 'copy', 'cp', 'mv', 'sync', 'import', 'attach', 'detach', 'enable',
+           'disable', 'login', 'logout', 'configure', 'init', 'promote', 'scale', 'resize', 'tag', 'untag', 'reset', 'rotate', 'trigger'}
+def looks(a: list) -> bool:
+    "Does a cloud CLI's line (its words after the tool) only look - a look verb among its subcommand words and no change verb there?"
+    if any(t in ('-h', '--help', 'help', '--version', 'version') for t in a): return True
+    ws = [p for t in [t for t in a if not t.startswith('-')][:4] if re.fullmatch(r'[A-Za-z][\w:-]*', t) for p in re.split(r'[:_-]', t.lower())]
+    return bool(set(ws) & _LOOKS) and not set(ws) & _CHANGES
+
+
 def _fill(t: str, f: dict) -> str:
     "A card's CLI template filled from its fields - a line naming one it lacks is left out."
     f, out = {k: v for k, v in f.items() if v not in (None, '')}, []
@@ -1707,13 +1722,18 @@ def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
                                        next=f'run `{tool}` itself - Taskuary runs it with that sign-in')}
     try: env, key = host_env(store, tid, cmd, cwd)
     except PermissionError as e: return {'rc': 1, 'err': answer(not_done=f'nothing was run: {e}', next=CLEAN.split('Next: ', 1)[-1])}
-    if not env and spec.get('sql'): return {'own': True}
+    if not env and (spec.get('sql') or spec.get('own')): return {'own': True}
     if not env:
         return {'rc': 1, 'err': answer(not_done=f'{name} is not connected in Taskuary, so `{tool}` has no sign-in here - nothing was run',
                                        next=f"its card connects it (Connections -> {name}); or propose kind command and his press runs it as him")}
     qs = _statements(spec, a) if spec.get('sql') else None
     if qs and (k := 'send_connector' if any(_CLIENT.search(q) for q in qs) else kind({'query': '; '.join(qs)})) != 'read' and \
             (out := check(store, tid, sid, cmd, cwd=cwd, reads=[pp.act(k, f'change data in {name} ({tool})', tool=tool, command=cmd)])):
+        return {'rc': 1, 'err': gate.reason(out)}
+    # ...AND A CLOUD'S OWN TOOL ON HIS CARD'S SIGN-IN IS THAT CARD (locked rule 9: every write on a connector waits for his press): a look runs,
+    # anything else is his card - the same as the same act through the card's API tool
+    if spec.get('own') and not looks(a) and \
+            (out := check(store, tid, sid, cmd, cwd=cwd, reads=[pp.act('send_connector', f'change {name} ({tool})', tool=tool, command=cmd)])):
         return {'rc': 1, 'err': gate.reason(out)}
     if not (exe := shutil.which(tool)): return {'rc': 127, 'err': answer(not_done=f'`{tool}` is not installed on this computer - nothing was run')}
     from . import spawn

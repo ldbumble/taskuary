@@ -1927,3 +1927,27 @@ def test_a_property_named_like_a_system_command_runs_nothing():
     line = "$o = [PSCustomObject]@{ Name = $f.Name; Format = [Text.Encoding]::ASCII.GetString($h, 8, 4) }"
     assert not [a for a in shellgate.acts(line, 'C:/work') if a['kind'] == 'dangerous_system']
     assert [a['kind'] for a in shellgate.acts('format D: /q', 'C:/work')] == ['dangerous_system']
+
+
+def test_a_cloud_cli_on_his_cards_sign_in_runs_its_looks_and_holds_its_changes(tmp_path):
+    """ONE CONNECTOR, EVERY WAY IN (the owner, 2026-12-19: "now do all of them"): `aws` run by a walled agent is the AWS card - its key, never his
+    own profile's, and every write a card as through the card's own tool (locked rule 9). Not connected, it is his own `aws`, judged as before."""
+    from taskuary import spawn
+    s = MemoryStore(); tid = Factory(s).task('Check the export bucket')
+    ran, real = [], spawn.run
+    def spy(argv, *a, **k):
+        if str(argv[0]) != 'aws.exe': return real(argv, *a, **k)
+        ran.append(([str(x) for x in argv], dict(k.get('env') or {}))); return SimpleNamespace(returncode=0, stdout=b'ok', stderr=b'')
+    with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch.object(spawn, 'run', side_effect=spy), \
+         mock.patch('shutil.which', return_value='aws.exe'):
+        assert sg.host_run(s, tid, 'run1', ['aws', 's3', 'ls', 's3://exports'], str(tmp_path)) == {'own': True}, 'no card: his own aws'
+        cid = s.save_connector({'Type': 'aws', 'Name': 'AWS', 'Active': 1, 'ConfigJson': json.dumps({'access_key_id': 'AKIDEXAMPLE', 'region': 'us-east-1'})}, 't')
+        s.save_connector({'ConnectorId': cid, 'Secret': KEY}, 't')
+        r = sg.host_run(s, tid, 'run1', ['aws', 's3', 'ls', 's3://exports'], str(tmp_path))
+        assert r['rc'] == 0 and r['out'] == 'ok', r
+        [(argv, env)] = ran
+        assert argv[1:] == ['s3', 'ls', 's3://exports'] and env['AWS_SECRET_ACCESS_KEY'] == KEY and env['AWS_ACCESS_KEY_ID'] == 'AKIDEXAMPLE', env
+        assert not s._rows("SELECT * FROM review WHERE TaskId=?", (tid,)), 'a look is no card'
+        r = sg.host_run(s, tid, 'run1', ['aws', 's3', 'cp', 'report.csv', 's3://exports/'], str(tmp_path))
+        assert r['rc'] == 1 and len(ran) == 1, 'a change never ran unpressed'
+        assert s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'it is his card'

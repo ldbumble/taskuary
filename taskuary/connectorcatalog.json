@@ -663,6 +663,7 @@
     },
     {
       "type": "aws",
+      "cli": {"name": "aws", "token": "AWS_SECRET_ACCESS_KEY", "env": {"AWS_ACCESS_KEY_ID": "{access_key_id}", "AWS_DEFAULT_REGION": "{region}"}, "own": true},
       "title": "Amazon Web Services",
       "group": "Cloud & infrastructure",
       "planned": false,
@@ -1198,6 +1199,7 @@
     },
     {
       "type": "stripe",
+      "cli": {"name": "stripe", "token": "STRIPE_API_KEY", "own": true},
       "title": "Stripe",
       "group": "Corporate systems",
       "planned": false,
@@ -2724,6 +2726,7 @@
     },
     {
       "type": "digitalocean",
+      "cli": {"name": "doctl", "token": "DIGITALOCEAN_ACCESS_TOKEN", "own": true},
       "lists": {"word": "droplet", "tool": "digitalocean_read", "with": {"path": "/droplets"}, "rows": "droplets", "name": "name"},
       "title": "DigitalOcean",
       "group": "Cloud & infrastructure",
@@ -2763,6 +2766,7 @@
     },
     {
       "type": "heroku",
+      "cli": {"name": "heroku", "token": "HEROKU_API_KEY", "own": true},
       "lists": {"word": "app", "tool": "heroku_read", "with": {"path": "/apps"}, "name": "name"},
       "title": "Heroku",
       "group": "Cloud & infrastructure",
@@ -5142,6 +5146,7 @@
     },
     {
       "type": "databricks",
+      "cli": {"name": "databricks", "token": "DATABRICKS_TOKEN", "env": {"DATABRICKS_HOST": "{host}"}, "own": true},
       "title": "Databricks",
       "group": "Databases",
       "planned": false,

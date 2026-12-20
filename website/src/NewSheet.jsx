@@ -362,7 +362,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
         if (!aiRef.current) { setErr("Choose two different available models."); setBusy(false); return; }
         const things = boxPicks.list;
         setSentLine(about); setText("");          // ...his words move from the box to his line; a start that fails puts them back
-        const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(things.length ? { picked: things } : {}), ...(yoloRef.current ? { yolo: true } : {}) })
+        const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(yoloRef.current ? { yolo: true } : {}), ...(things.length ? { picked: things } : {}) })
           .catch((e) => { setText(about); throw e; }).finally(() => setSentLine(""));
         setPair(null); setText(""); pics.clear(); setOk(`${data.ref} — ${data.joined ? "already that work: its agent was told." : "an agent is on it."}`);
         onDone?.(); openIt(data.taskId);

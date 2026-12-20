@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.38 - 2026-12-20
+
+- Agents' shells find the gate's launchers again; text a script writes is no delete
+
 ## 0.5.0.37 - 2026-12-20
 
 - Debate: his line at rest goes to the agent he started the task with

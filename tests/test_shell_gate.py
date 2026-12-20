@@ -1951,3 +1951,36 @@ def test_a_cloud_cli_on_his_cards_sign_in_runs_its_looks_and_holds_its_changes(t
         r = sg.host_run(s, tid, 'run1', ['aws', 's3', 'cp', 'report.csv', 's3://exports/'], str(tmp_path))
         assert r['rc'] == 1 and len(ran) == 1, 'a change never ran unpressed'
         assert s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'it is his card'
+
+
+def test_az_gcloud_and_kubectl_sign_in_with_their_cards_in_taskuarys_home(tmp_path):
+    """...and the three whose CLI takes no bare key: kubectl reads a kubeconfig, gcloud a token Taskuary swapped the card's key for, az its own
+    sign-in made once with the card's app - each kept in Taskuary's home (no walled agent reads it), never his own config."""
+    from taskuary import apireads, config, spawn
+    s = MemoryStore(); tid = Factory(s).task('Look at the cluster'); ran, real = [], spawn.run
+    def spy(argv, *a, **k):
+        if not str(argv[0]).endswith('.exe'): return real(argv, *a, **k)
+        ran.append(([str(x) for x in argv], dict(k.get('env') or {}))); return SimpleNamespace(returncode=0, stdout=b'ok', stderr=b'')
+    def card(t, cfg):
+        cid = s.save_connector({'Type': t, 'Name': t, 'Active': 1, 'ConfigJson': json.dumps(cfg)}, 't'); s.save_connector({'ConnectorId': cid, 'Secret': KEY}, 't')
+    card('kubernetes', {'host': 'https://k8s.northwind.example:6443'})
+    card('azure', {'tenant_id': 'tenant-1', 'client_id': 'app-1'})
+    s.save_connector({'Type': 'gcp', 'Name': 'gcp', 'Active': 1}, 't')
+    s.save_connector({'ConnectorId': s.get_connector_by_type('gcp')['ConnectorId'], 'Secret': json.dumps({'project_id': 'ledger-prod'})}, 't')
+    with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch.object(spawn, 'run', side_effect=spy), \
+         mock.patch('shutil.which', side_effect=lambda n, *a, **k: f'{n}.exe'), mock.patch.object(apireads, '_swap', return_value='ya29.minted'):
+        assert sg.host_run(s, tid, 'run1', ['kubectl', 'get', 'pods', '-n', 'web'], str(tmp_path))['rc'] == 0
+        env = ran[-1][1]; kube = Path(env['KUBECONFIG']).read_text()
+        assert 'server: https://k8s.northwind.example:6443' in kube and f'token: {KEY}' in kube and Path(env['KUBECONFIG']).parent.parent.parent == config.home()
+        assert sg.host_run(s, tid, 'run1', ['gcloud', 'run', 'services', 'list'], str(tmp_path))['rc'] == 0
+        env = ran[-1][1]
+        assert Path(env['CLOUDSDK_AUTH_ACCESS_TOKEN_FILE']).read_text() == 'ya29.minted' and env['CLOUDSDK_CORE_PROJECT'] == 'ledger-prod'
+        assert KEY not in json.dumps(env), 'the key file itself never rides along'
+        ran.clear()
+        assert sg.host_run(s, tid, 'run1', ['az', 'vm', 'list'], str(tmp_path))['rc'] == 0
+        assert sg.host_run(s, tid, 'run1', ['az', 'group', 'list'], str(tmp_path))['rc'] == 0
+        logins = [a for a, _ in ran if a[1] == 'login']
+        assert len(logins) == 1 and '--username=app-1' in logins[0] and '--tenant=tenant-1' in logins[0], ran
+        assert all(e['AZURE_CONFIG_DIR'].startswith(str(config.home()).replace('\\', '/')) for _, e in ran)
+        n = len(ran)
+        assert sg.host_run(s, tid, 'run1', ['kubectl', 'delete', 'pod', 'web-1'], str(tmp_path))['rc'] == 1 and len(ran) == n, 'a change waits'

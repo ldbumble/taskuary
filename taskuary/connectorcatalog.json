@@ -663,7 +663,7 @@
     },
     {
       "type": "aws",
-      "cli": {"name": "aws", "token": "AWS_SECRET_ACCESS_KEY", "env": {"AWS_ACCESS_KEY_ID": "{access_key_id}", "AWS_DEFAULT_REGION": "{region}"}, "own": true},
+      "cli": {"name": "aws", "nouns": 1, "token": "AWS_SECRET_ACCESS_KEY", "env": {"AWS_ACCESS_KEY_ID": "{access_key_id}", "AWS_DEFAULT_REGION": "{region}"}, "own": true},
       "title": "Amazon Web Services",
       "group": "Cloud & infrastructure",
       "planned": false,
@@ -678,6 +678,7 @@
     },
     {
       "type": "azure",
+      "cli": {"name": "az", "env": {"AZURE_CONFIG_DIR": "{dir}", "AZURE_CORE_COLLECT_TELEMETRY": "no"}, "login": ["login", "--service-principal", "--username={client_id}", "--password={password}", "--tenant={tenant_id}", "--output", "none"], "own": true},
       "title": "Microsoft Azure",
       "group": "Cloud & infrastructure",
       "planned": false,
@@ -2688,6 +2689,7 @@
     },
     {
       "type": "gcp",
+      "cli": {"name": "gcloud", "nouns": 1, "mint": true, "files": {"token": "{token}"}, "env": {"CLOUDSDK_CONFIG": "{dir}", "CLOUDSDK_AUTH_ACCESS_TOKEN_FILE": "{dir}/token", "CLOUDSDK_CORE_PROJECT": "{project_id}"}, "own": true},
       "title": "Google Cloud",
       "group": "Cloud & infrastructure",
       "planned": false,
@@ -2701,6 +2703,7 @@
     },
     {
       "type": "kubernetes",
+      "cli": {"name": "kubectl", "files": {"config": "apiVersion: v1\nkind: Config\nclusters:\n- name: card\n  cluster:\n    server: {host}\nusers:\n- name: card\n  user:\n    token: {password}\ncontexts:\n- name: card\n  context:\n    cluster: card\n    user: card\ncurrent-context: card"}, "env": {"KUBECONFIG": "{dir}/config"}, "own": true},
       "lists": {"word": "namespace", "tool": "kubernetes_read", "with": {"path": "/api/v1/namespaces"}, "rows": "items", "name": "metadata.name"},
       "title": "Kubernetes",
       "group": "Cloud & infrastructure",

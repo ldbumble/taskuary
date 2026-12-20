@@ -1665,10 +1665,11 @@ _LOOKS = {'get', 'describe', 'list', 'ls', 'show', 'view', 'info', 'status', 'lo
 _CHANGES = _DESTROY | _SEND | _APPLY | {'create', 'update', 'set', 'unset', 'put', 'post', 'patch', 'add', 'modify', 'run', 'start', 'stop',
            'restart', 'reboot', 'cancel', 'refund', 'pay', 'invoke', 'copy', 'cp', 'mv', 'sync', 'import', 'attach', 'detach', 'enable',
            'disable', 'login', 'logout', 'configure', 'init', 'promote', 'scale', 'resize', 'tag', 'untag', 'reset', 'rotate', 'trigger'}
-def looks(a: list) -> bool:
-    "Does a cloud CLI's line (its words after the tool) only look - a look verb among its subcommand words and no change verb there?"
+def looks(a: list, nouns: int = 0) -> bool:
+    """Does a cloud CLI's line (its words after the tool) only look - a look verb among its subcommand words and no change verb there? `nouns`:
+    how many words lead naming a service, never an act (its card's `cli`: `aws deploy list-applications`, `gcloud run services list`)."""
     if any(t in ('-h', '--help', 'help', '--version', 'version') for t in a): return True
-    ws = [p for t in [t for t in a if not t.startswith('-')][:4] if re.fullmatch(r'[A-Za-z][\w:-]*', t) for p in re.split(r'[:_-]', t.lower())]
+    ws = [p for t in [t for t in a if not t.startswith('-')][nouns:4] if re.fullmatch(r'[A-Za-z][\w:-]*', t) for p in re.split(r'[:_-]', t.lower())]
     return bool(set(ws) & _LOOKS) and not set(ws) & _CHANGES
 
 
@@ -1696,13 +1697,38 @@ def host_env(store, tid, cmd: str, cwd: str = '', *, connection=None) -> tuple:
     env, why = his_git(cmd, cwd)
     if why: raise PermissionError(why)
     (own := config.home() / 'cli' / tool).mkdir(parents=True, exist_ok=True)       # ...his own config's aliases and extensions never run here
-    for n, t in (spec.get('files') or {}).items(): (own / n).write_text(_fill(t, f), encoding='utf-8')       # ...where it connects - its key never
+    # ...in Taskuary's home, which no walled agent reads (sandbox.denied): a sign-in a CLI takes only from a file or its own login - a kubeconfig,
+    # a token gcloud reads, az's own sign-in - is kept there, never where the agent's line can reach it
+    f = {**f, 'dir': str(own).replace('\\', '/')}
+    f = {**f, **_minted(spec, c, f, own, env)}
+    for n, t in (spec.get('files') or {}).items(): (own / n).write_text(_fill(t, f), encoding='utf-8')
     if tool == 'gh' and connection is not None and key:
         # Capture the actual selection while injecting the credential. Never store the token.
         connection.update(id=c['ConnectorId'], name=' '.join(str(c.get('Name') or 'GitHub').split())[:60])
-    return {**env, **({spec['token']: key} if key else {}), **({spec['config']: str(own)} if spec.get('config') else {}), 'GH_PROMPT_DISABLED': '1',
+    return {**env, **({spec['token']: key} if key and spec.get('token') else {}), **({spec['config']: str(own)} if spec.get('config') else {}), 'GH_PROMPT_DISABLED': '1',
             'NO_COLOR': '1', **({spec['host']: card_host(c)} if spec.get('host') else {}),
             **{k: v for k, t in (spec.get('env') or {}).items() if (v := _fill(t, f))}}, key
+
+
+def _minted(spec: dict, c: dict, f: dict, own, env: dict) -> dict:
+    """What a CLI's sign-in needs beyond the card's fields: `mint` - the access token Taskuary already swaps the card's key for (apireads), and
+    the key file's project; `login` - the CLI's own sign-in, run once into its folder here for this key (again only when the key changes)."""
+    from . import spawn
+    key, out = f.get('password') or '', {}
+    if spec.get('mint'):
+        from .apireads import _swap, table
+        try: out['token'] = _swap(c['Type'], table()[c['Type']], {k: v for k, v in f.items() if k != 'password'}, key)
+        except Exception as e: raise PermissionError(f"the {c.get('Name') or c['Type']} card's key was not taken for a sign-in ({e})") from None
+        try: out['project_id'] = json.loads(key).get('project_id') or ''
+        except (ValueError, AttributeError): pass
+    if (login := spec.get('login')) and (exe := shutil.which(spec['name'])):
+        mark, sig = own / '.signed-in', hashlib.sha256(json.dumps([login, f], sort_keys=True, default=str).encode()).hexdigest()
+        if not mark.exists() or mark.read_text(encoding='utf-8') != sig:
+            r = spawn.run([exe, *[_fill(t, f) for t in login]], env={**env, **{k: _fill(t, f) for k, t in (spec.get('env') or {}).items()}},
+                          capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+            if r.returncode: raise PermissionError(f"`{spec['name']}` could not sign in with the {c.get('Name') or c['Type']} card - check its keys there")
+            mark.write_text(sig, encoding='utf-8')
+    return out
 
 
 def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
@@ -1732,7 +1758,7 @@ def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
         return {'rc': 1, 'err': gate.reason(out)}
     # ...AND A CLOUD'S OWN TOOL ON HIS CARD'S SIGN-IN IS THAT CARD (locked rule 9: every write on a connector waits for his press): a look runs,
     # anything else is his card - the same as the same act through the card's API tool
-    if spec.get('own') and not looks(a) and \
+    if spec.get('own') and not looks(a, spec.get('nouns', 0)) and \
             (out := check(store, tid, sid, cmd, cwd=cwd, reads=[pp.act('send_connector', f'change {name} ({tool})', tool=tool, command=cmd)])):
         return {'rc': 1, 'err': gate.reason(out)}
     if not (exe := shutil.which(tool)): return {'rc': 127, 'err': answer(not_done=f'`{tool}` is not installed on this computer - nothing was run')}

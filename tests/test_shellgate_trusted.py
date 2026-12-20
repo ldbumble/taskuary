@@ -469,3 +469,23 @@ def test_a_write_whose_repo_is_built_as_it_runs_says_to_name_it():
     with mock.patch('taskuary.spawn.run', return_value=mock.Mock(stdout='')), mock.patch('taskuary.githubroute.multiple', return_value=True), \
             pytest.raises(PermissionError, match='Name the repository on the line'):
         shellgate.host_card(s, tid, 'gh', 'C:/scratch', ['gh', 'api', '-X', 'PUT', '($e+"/merge")'])
+
+
+def test_a_walled_scripts_gh_steps_are_judged_once_by_their_launcher():
+    """ONE JUDGE PER ACT (his live task, 2026-12-19): a walled agent's script called `gh api -X PUT repos/<repo>/pulls/N/merge` on a repo he
+    trusts, from its own folder - and the script's text was judged before it ran, so it was a card, though the gh launcher judges that same
+    call as it runs on its real words and folder. The script's `gh` and `glab` are left to the launcher; the launcher's own call decides:
+    the trusted repo's merge runs with the card's key, another repo's is his card. A gh by its full path skips the launcher: still read here."""
+    from taskuary import gate, sandbox
+    s, tid = _connected('admin')
+    script = "$sha = 'abc'\n$m = gh api -X PUT repos/{repo}/pulls/12/merge -f \"sha=$sha\"\nif ($LASTEXITCODE) {{ throw 'no' }}"
+    away = lambda argv, **k: mock.Mock(stdout='', returncode=0)                 # ...the agent's own folder is no checkout
+    with mock.patch.object(sandbox, 'on', return_value=True), mock.patch('taskuary.spawn.run', side_effect=away):
+        for repo in ('northwind/ledger', 'someone/else'):
+            assert gate.check(s, tid, 's1', script.format(repo=repo), cwd='C:/scratch/TQ-7', shell='PowerShell') == {}, repo
+        assert gate.check(s, tid, 's1', "& 'C:/tools/gh.exe' api -X PUT repos/someone/else/pulls/12/merge", cwd='C:/scratch/TQ-7', shell='PowerShell')
+    assert len(_cards(s, tid)) == 1
+    out, ran = _run(s, tid, 'gh api -X PUT repos/northwind/ledger/pulls/12/merge -f sha=abc', cwd='C:/scratch/TQ-7')
+    assert out['rc'] == 0 and len(ran) == 1 and ran[0][1]['GH_TOKEN'] == KEY
+    out, ran = _run(s, tid, 'gh api -X PUT repos/someone/else/pulls/12/merge -f sha=abc', cwd='C:/scratch/TQ-7')
+    assert out['rc'] == 1 and 'Taskuary held this' in out['err'] and ran == [] and len(_cards(s, tid)) == 2

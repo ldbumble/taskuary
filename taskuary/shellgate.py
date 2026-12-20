@@ -311,15 +311,19 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
 def acts(cmd: str, cwd: str = '', since=None, gated: bool = False) -> list:
     """Every step in a shell command that waits for the owner: one that goes out (_outward), and a delete outside the agent's own folder
     (deletes; `since` when its task began - began()), and one that reads what another program holds or stops Taskuary (_kept) -
-    [{'tool', 'what', 'why', 'command'}]. `gated`: a walled agent's line, whose `git` is the gate's launcher - a push whose repo the line
-    cannot name (a cd or a variable before it, a repo not made yet) is judged where it runs, by its one call (git_run), never guessed here."""
+    [{'tool', 'what', 'why', 'command'}]. `gated`: a walled agent's line, whose `git`, `gh` and `glab` are the gate's launchers - their steps
+    are judged where they run, each on its real words and folder (git_run, host_run), never guessed here from the script around them."""
     return [_push(a, cwd) for a in _outward(cmd) if not (gated and _there(a, cwd))] + deletes(cmd, cwd, since=since) + _kept(cmd) + _local(cmd, cwd)
 
 
 def _there(a: dict, cwd: str) -> bool:
+    "Is step `a` judged by its launcher where it runs (a walled agent's line, acts)? A card's CLI called by its name - a full path skips the launcher."
     from . import spawn
-    return a.get('refs') is not None and str(a.get('command') or '').split(' ', 1)[0] == 'git' and \
-        bool(a.get('moved') or not spawn.git_top(folder(cwd, a.get('to') or '')))
+    first = str(a.get('command') or '').split(' ', 1)[0]
+    # ...ONE JUDGE PER ACT (his live task, 2026-12-19: a script's `gh api ... merge` on a repo he trusts was a card - read here from the script's
+    # text - though its launcher judges that same call as it runs, on its real repo and folder, and runs it with the card's sign-in)
+    if first in ('gh', 'glab'): return True
+    return a.get('refs') is not None and first == 'git' and bool(a.get('moved') or not spawn.git_top(folder(cwd, a.get('to') or '')))
 
 
 # A PUSH IS AS ITS GRAMMAR AND ITS BRANCH SAY (the owner, 2026-11-30: "create a new branch i don't care about" - and #2, a push to the default
@@ -1175,7 +1179,7 @@ def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = 
         return {'rc': 1, 'err': answer(not_done=f'{dest or f} is outside the folders you work in, so nothing was run', next="run it from the task's own folder")}
     run = [*a[:i], 'fetch', *[t for t in a[i + 1:] if t not in _PULL_ONLY]] if a[i] == 'pull' else a
     row = None
-    if (out := gate.check(store, tid, sid, shlex.join(run), cwd, waits=waits, git=True)):
+    if (out := gate.check(store, tid, sid, shlex.join(run), cwd, waits=waits, launched=True)):
         approval = []
         got, said = presswait.wait(out['wait'], WAIT, approval=approval) if out.get('wait') else (None, '')
         if got != presswait.APPROVED: return {'rc': 1, 'err': said or gate.reason(out)}
@@ -1696,7 +1700,7 @@ def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
     if tool == 'git': return git_run(store, tid, sid, argv, cwd)
     if not (spec := cat.clis().get(tool)): return {'rc': 127, 'err': f'{tool or "that"} is not a command Taskuary runs for an agent'}
     cmd = ' '.join(shlex.quote(t) for t in [tool, *a])
-    if (out := gate.check(store, tid, sid, cmd, cwd)): return {'rc': 1, 'err': gate.reason(out)}
+    if (out := gate.check(store, tid, sid, cmd, cwd, launched=True)): return {'rc': 1, 'err': gate.reason(out)}
     name = (cat.by_type(spec['type']) or {}).get('title') or tool
     if a[:1] == ['auth'] and a[1:2] != ['status']:
         return {'rc': 1, 'err': answer(not_done=f"`{tool} auth {' '.join(a[1:2])}` was not run: its sign-in is the {name} card's, kept by Taskuary",

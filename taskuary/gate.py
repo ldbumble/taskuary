@@ -68,23 +68,24 @@ def press_state(text) -> str | None:
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
 def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', about: str = '', argv: list = None,
           paths: list = None, run: bool = False, brain=None, write: bool = False, replaces: bool = False, waits: bool = False, steps: tuple = None,
-          git: bool = False, call_id: str = '') -> dict:
+          launched: bool = False, call_id: str = '') -> dict:
     """{} lets the call run; else it is held (its card filed on the task) or refused, said in permissionDecisionReason. Every road calls this:
       - before a shell line runs (a hook, ACP, the API agent): what it does by the shell's grammar - a step out of this computer, a delete
         outside its folder - and what it reads outside the task's folders (`paths`: a file tool's own paths instead of a line);
       - `run`: where an `agent-browser` / `agent-desktop` command runs (the launcher, the API agent's browser): its press, judged on the page
         or the app it lands on - never before, when the line's earlier commands have not yet moved the page.
-    `steps`: the call as a road already read it (judged) - never read twice. `git`: one call of git's own, from the launcher (shellgate.git_run)."""
+    `steps`: the call as a road already read it (judged) - never read twice. `launched`: one call its launcher makes as it runs (shellgate.git_run,
+    host_run) - judged here, on its real words, and never deferred again."""
     from . import agentdesktop, browsergate, shellgate
     if run:
         if browsergate.names(cmd, agentdesktop.EXE): return agentdesktop.check(store, tid, sid, cmd, brain)
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
-    no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces, git)
+    no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces, launched)
     if no: return deny(no)
     return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits, steps=acts, call_id=call_id)
 
 
-def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False, git: bool = False) -> tuple:
+def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False, launched: bool = False) -> tuple:
     """THE GATE'S SEQUENCE, WRITTEN ONCE - every road's call is read by it, once: (no, reads, outside, acts). `no`: why it never runs (the
     browser's own debugging door, a path behind the wall) - else what it reads outside the task's folders, what it asks to run outside its
     sandbox, and its steps by the shell's grammar. Whether those wait for his press is presspolicy's to say (check; the ACP answer)."""
@@ -92,7 +93,7 @@ def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: 
     if cmd and (no := browsergate.devtools(cmd)): return no, [], [], []
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return wall(never, instead(never)), [], [], []
-    return '', reads, outside(tid, cmd, cwd), shellgate.acts(cmd, cwd, shellgate.began(store, tid), gated=not git and sandbox.on()) if cmd else []
+    return '', reads, outside(tid, cmd, cwd), shellgate.acts(cmd, cwd, shellgate.began(store, tid), gated=not launched and sandbox.on()) if cmd else []
 
 
 # ── A COMMAND ITS SANDBOX REFUSED (agents.sandbox_fact: no network, no port, none of his sign-in - read off the sandbox's own error codes) is

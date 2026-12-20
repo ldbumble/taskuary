@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.35 - 2026-12-20
+
+- Stop on a held step settles the steps after it; a write-up's stale record is always cleared; a missing adapter is not retried
+
 ## 0.5.0.34 - 2026-12-19
 
 - Every card whose system has a CLI drives it on the card's own sign-in: aws, stripe, heroku, doctl, databricks

@@ -10,7 +10,7 @@
 
 Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息归入同一任务，普通通知放进 FYI，你授权的工作由 AI 智能体先做起来。
 
-[![Taskuary 找出了造成 4,180 美元差额的四笔转账，并起草回复供你审核。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4)
+[![供应商通知黄油涨价 9%。Taskuary 算出整个冬季将多花 540 美元，并起草一封请求锁定价格的邮件，由你决定是否发送。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4)
 
 **[引导体验](https://taskuary.com/demo/?demo=guided)** · [▶ 观看有声视频 · 18 秒](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4) · [下载 Windows 安装包](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) · [在本机运行](#在本机运行) · [英文文档](https://taskuary.com/docs/) · [English](https://github.com/ldbumble/taskuary/blob/master/README.md)
 

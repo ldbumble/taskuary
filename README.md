@@ -4,13 +4,13 @@
 
 **[Try the demo](https://taskuary.com/demo/?demo=guided)** · [Download Taskuary](#run-locally)
 
-[![Taskuary traces a $4,180 gap to four transfers and drafts a reply for review. Play the 18-second demo with sound.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4 "Watch with sound (18 seconds)")
+[![Taskuary turns a supplier email into a cost analysis and a draft reply. Play the 18-second demo with sound.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4 "Watch with sound (18 seconds)")
 
 ## How it works
 
-Marcus asks why the August numbers are off by $4,180. In this animated demo, Taskuary compares the bank feed with the accounting export and finds four transfers the export left out. You check the draft and choose whether to send it.
+A supplier emails your bakery about a 9% increase in butter prices. Taskuary adds the email to your bakery task. The agent uses your current order volume to calculate the extra $540 you'll pay over winter and drafts a request for a fixed price.
 
-In the [sample inbox](https://taskuary.com/demo/), you can review a draft and simulate sending it. The demo uses fictional data and needs no sign-in or AI key.
+Open **Bakery - how did the autumn quarter go?** in the [sample inbox](https://taskuary.com/demo/) to review the draft and simulate sending it. The demo uses fictional data and needs no sign-in or AI key.
 
 ### Who decides what goes to an agent?
 

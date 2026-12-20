@@ -1559,3 +1559,21 @@ def test_a_start_ahead_waits_for_the_wall_going_on_his_folders():
         time.sleep(1.0); assert not seen, 'nothing starts while the wall goes on'
     finally: sandbox.BUILD.update(left=0, of=0)
     assert ready.wait(5) and seen == [''], 'it starts once the wall is on'
+
+
+def test_an_agents_shell_finds_the_gates_launchers_before_its_connectors_node(tmp_path):
+    """His live task (2026-12-20): the connector's PATH - its Node first (acp_launch) - stood for the session's whole PATH, so the gate's
+    folder the session put in front was gone and `gh` in the agent's shell was the real gh.exe with no sign-in: every GitHub look and push a card.
+    The session's own folders stay first, the connector's Node next, then the rest."""
+    gate_dir, node_dir = str(tmp_path / 'gate'), str(tmp_path / 'node')
+    seen, real = {}, agents.acp_launch
+    def launch(prof):
+        got = real(prof)
+        return {**got, 'env': {**got['env'], 'PATH': node_dir + os.pathsep + os.environ.get('PATH', '')}}
+    class Seen(Exception): pass
+    def client(cmd, args, cwd=None, env=None, **kw): seen.update(env or {}); raise Seen()
+    with mock.patch.object(agents, 'acp_launch', side_effect=launch), mock.patch.object(agents.acp_mod, 'ACPClient', side_effect=client), \
+         pytest.raises(Exception):
+        run(profile(), env={'PATH': gate_dir + os.pathsep + os.environ.get('PATH', '')}, store=MemoryStore())
+    dirs = seen['PATH'].split(os.pathsep)
+    assert dirs[:2] == [gate_dir, node_dir], dirs[:3]

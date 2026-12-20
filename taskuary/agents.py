@@ -1731,6 +1731,18 @@ def said_afresh(store, task_id, line: str = GONE_LINE) -> None:
 # own environment with the session (clis.ADAPTERS `session_env`: where it rides in session/new's _meta) carries nothing of any task in its
 # process: one is started and initialised ahead and kept while the app runs (clipool.ahead), the next task's session - new, or back after its
 # own idled out - opens on it, and the next is started behind it. One per launch, never shared, on every road that opens a session (_acp_open).
+def _over(env: dict, own: dict) -> dict:
+    """A session's environment with its connector's own over it - the connector's PATH (its Node first, acp_launch) AFTER the folders the session
+    put in front (terminal.env: the gate's launchers, `taskuary`), never in their place (his live task, 2026-12-20: with the connector's PATH
+    standing for the session's, `gh` in an agent's shell was the real gh.exe with no sign-in, never the launcher that runs it on his card's -
+    every GitHub look and push became a card for his press)."""
+    out = {**env, **own}
+    if own.get('PATH') and env.get('PATH'):
+        mine, theirs = set(os.environ.get('PATH', '').split(os.pathsep)), set(own['PATH'].split(os.pathsep))
+        out['PATH'] = os.pathsep.join([*(d for d in env['PATH'].split(os.pathsep) if d and d not in mine and d not in theirs), own['PATH']])
+    return out
+
+
 def _spare_key(cmd, env: dict) -> str:
     # ...by what the process IS - its command and its environment - never how long its caller will wait on it, which is set as it is taken
     return 'acp:' + hashlib.sha1(json.dumps([list(cmd), sorted(env.items())]).encode('utf-8')).hexdigest()[:16]
@@ -1992,7 +2004,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     spawn.agent_ready()                  # ...a start that cannot be walled now says so before its adapter is fetched (sandbox.must)
     profile = with_cmd(profile, store); name = profile['cmd']
     launch, cwd, keep = acp_launch(profile), _long(profile.get('cwd')), profile.get('keep_alive')
-    env, base = {**spawn_env(profile, extra_env), **launch['env']}, {**spawn_env(profile), **launch['env']}
+    env, base = _over(spawn_env(profile, extra_env), launch['env']), _over(spawn_env(profile), launch['env'])
     from . import clipool, gate as gate_
     sig = _acp_sig(launch, cwd, env)
     opener = lambda: acp_mod.Conversation(_acp_open(name, launch, cwd, env, resume, profile.get('timeout'), trace, fresh_if_gone=True, base=base), sig)
@@ -2534,7 +2546,7 @@ def _warm_acp(profile: dict, resume, extra_env, store, swap: bool) -> bool:
     from . import clipool
     try:
         name, launch, cwd = profile['cmd'], acp_launch(profile), _long(profile.get('cwd'))
-        env, base = {**spawn_env(profile, extra_env), **launch['env']}, {**spawn_env(profile), **launch['env']}
+        env, base = _over(spawn_env(profile, extra_env), launch['env']), _over(spawn_env(profile), launch['env'])
         sig = _acp_sig(launch, cwd, env)
         return clipool.warm_with(profile['keep_alive'], sig, lambda: acp_mod.Conversation(
             _acp_open(name, launch, cwd, env, resume, profile.get('timeout'), lambda *a: None, fresh_if_gone=True, base=base), sig), resume, swap=swap)

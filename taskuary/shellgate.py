@@ -138,6 +138,7 @@ UNDONE = pp.why('delete_outside')          # said as the one rulebook says it (p
 # the calls that delete from a snippet or a PowerShell line, whatever runs them: .NET, Python, Node
 _API_DEL = re.compile(r'\[(?:system\.)?io\.(?:file|directory)\]::delete\b|shutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b'
                       r'|\bfs\.(?:rm|rmdir|unlink)(?:sync)?\b|\.delete\(\s*(?:\$true)?\s*\)|\.unlink\(\s*(?:missing_ok\s*=\s*true)?\s*\)', re.I)
+_TRIPLE = re.compile(r"'''[\s\S]*?'''|\"\"\"[\s\S]*?\"\"\"")
 _DEL_WORDS = ('rm', 'del', 'erase', 'remove', 'unlink', 'shred', 'rd', 'rmtree', 'robocopy', 'rsync')
 _VALUED_DEL = frozenset('-erroraction -ea -filter -include -exclude -depth -credential -stream -warningaction -wa'.split())
 
@@ -301,7 +302,9 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
             tools.append(tool)
             if said: named.append(said); places.append(place); paths.append(_real(os.path.join(place, os.path.basename(os.path.normpath(_path(j or _x(a, c.env)))))))
             else: blind = True
-    if _API_DEL.search(raw): blind = True; tools.append('snippet')
+    # ...never one a snippet only WRITES, as text in a triple-quoted string (his live task, 2026-12-20: a script splicing source code with
+    # `.unlink(` in it into a file was "delete files on this computer")
+    if _API_DEL.search(_TRIPLE.sub("''", raw)): blind = True; tools.append('snippet')
     # VisualBasic's FileSystem.DeleteDirectory/DeleteFile: to the Recycle Bin it can be undone (the agent's own pick, 2026-11-03), else it can't
     low = raw.lower()
     if re.search(r'filesystem\]::delete(?:directory|file)\b', low) and 'sendtorecyclebin' not in low: blind = True; tools.append('snippet')

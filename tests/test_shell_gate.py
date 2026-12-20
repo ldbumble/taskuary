@@ -2079,3 +2079,13 @@ def test_az_gcloud_and_kubectl_sign_in_with_their_cards_in_taskuarys_home(tmp_pa
         assert all(e['AZURE_CONFIG_DIR'].startswith(str(config.home()).replace('\\', '/')) for _, e in ran)
         n = len(ran)
         assert sg.host_run(s, tid, 'run1', ['kubectl', 'delete', 'pod', 'web-1'], str(tmp_path))['rc'] == 1 and len(ran) == n, 'a change waits'
+
+
+def test_a_delete_a_snippet_only_writes_as_text_is_no_delete(tmp_path):
+    """His live task (2026-12-20): a script splicing source code into a file - `.unlink(` inside a triple-quoted string it writes - was held as
+    "delete files on this computer". Text a snippet writes is data; a delete it calls is still a delete."""
+    writes = ("@'\nfrom pathlib import Path\np=Path('app/backups.py')\ns=p.read_text()\n"
+              "s=s.replace('x', '''def prune(p):\n    p.unlink()\n    tmp.unlink(missing_ok=True)\n''')\np.write_text(s)\n'@ | python -")
+    assert sg.deletes(writes, str(tmp_path)) == []
+    calls = "@'\nfrom pathlib import Path\nPath('C:/elsewhere/report.db').unlink()\n'@ | python -"
+    assert sg.deletes(calls, str(tmp_path))

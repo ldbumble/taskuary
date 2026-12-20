@@ -45,6 +45,10 @@ def own_groups() -> tuple:
 @lru_cache(maxsize=1)
 def _types() -> dict: return {c['type']: c for c in reversed(cards())}         # ...an index: every find and listing asks it hundreds of times
 def by_type(t: str) -> dict | None: return _types().get(t)
+# ONE SYSTEM, MANY DOORS (the owner, 2026-12-19: "one connector you can connect in multiple ways"): a card that names its `system` - a vendor's
+# MCP server, an Atlassian door into Jira - is a way into that system, as its CLI is. Every door of a system is ruled by one Authority (store
+# keeps it so), and the agent and his Connections page see the system once
+def system_of(t: str) -> str: return str((by_type(t) or {}).get('system') or t or '')
 
 
 # WHAT A CARD'S SIGN-IN IS TO THE CLI A WALLED AGENT RUNS FOR IT (the owner, 2026-12-08: "fix all connected cards get through sandbox"): a card

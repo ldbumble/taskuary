@@ -387,6 +387,9 @@ async def _lifespan(_app):
     try:                           # ...and a title from before titles were said without a password (walk 19)
         if (n := store.scrub_titles()): logger.info(f'{n} task title(s) no longer carry a password')
     except Exception as e: logger.warning(f'titles not scrubbed: {e}')
+    try:                           # ...and one Authority per system: doors set apart before it are brought to the strictest of them (2026-12-19)
+        for sys_, to in store.align_system_scopes(): logger.info(f'{sys_}: every way in now at {to} Authority - the strictest its cards had')
+    except Exception as e: logger.warning(f'Authority not aligned across a system\'s cards: {e}')
     try:                           # ...and the old four priorities as the new three, once (2026-10-25)
         if (moved := store.migrate_priorities()): logger.info(f'priorities renamed to regular / important / urgent: {moved}')
         from . import dashboards                                   # ...and a saved dashboard's cuts on them

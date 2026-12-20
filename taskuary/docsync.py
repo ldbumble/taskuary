@@ -197,7 +197,14 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     from .agenttools import stands
     from .dependents import picks
     srcs, got = store.list_sources() if hasattr(store, 'list_sources') else (), picks(store)
-    lines = [f"- {card_head(c)} - now: {stands(c, srcs, got)} - tools: {', '.join(k)}"
+    # ...EVERY WAY INTO ONE SYSTEM SAID AS ITS (the owner, 2026-12-19: "one connector you can connect in multiple ways"): its vendor's MCP server
+    # names the system it is a way into, and a card whose system has a command-line tool says it - every way in under the one Authority
+    from .connectorcatalog import by_type, system_of
+    def way(c):
+        cat = by_type(c['Type']) or {}
+        if cat.get('mcp') and system_of(c['Type']) != c['Type']: return f" - a way into {(by_type(system_of(c['Type'])) or {}).get('title') or system_of(c['Type'])}"
+        return f" - `{cat['cli']['name']}` in your shell runs signed in with it" if cat.get('cli') else ''
+    lines = [f"- {card_head(c)}{way(c)} - now: {stands(c, srcs, got)} - tools: {', '.join(k)}"
              + (f"; its mail itself, any folder and dates: {TOOL}" if c['ConnectorId'] in reads else '') for c, k in tools]
     # ...BY THE ONE ROAD THE SESSION HAS (the recorded walk, 2026-11-12: a session with Taskuary's tools read "Call one: curl ..." too, ran the
     # curl, and the shell gate held it as data sent to a web address - an Approve card for a read of the owner's own database)

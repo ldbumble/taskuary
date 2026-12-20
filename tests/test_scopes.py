@@ -65,3 +65,31 @@ class ScopePersistenceTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_one_authority_rules_every_door_of_a_system():
+    """ONE CONNECTOR, MANY WAYS IN (the owner, 2026-12-19): a merge trusted through the GitHub card and a card through its MCP server was two
+    judges of one act. Every door of a system - its accounts, its vendor's MCP server - stands at the one Authority, whichever is set."""
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    api = s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1}, 't')
+    mcp = s.save_connector({'Type': 'github_mcp', 'Name': 'GitHub MCP', 'Active': 1}, 't')
+    other = s.save_connector({'Type': 'jira', 'Name': 'Jira', 'Active': 1, 'Scope': 'admin'}, 't')
+    s.save_connector({'ConnectorId': mcp, 'Scope': 'read'}, 't')                      # ...set on one door
+    assert [scopes.scope_of(s.get_connector(i)) for i in (api, mcp, other)] == ['read', 'read', 'admin']
+    s.save_connector({'ConnectorId': api, 'Scope': 'write'}, 't')
+    acct = s.save_connector({'Type': 'github', 'Name': 'Second account', 'Active': 1}, 't')   # ...a new way in joins at the system's
+    assert {scopes.scope_of(s.get_connector(i)) for i in (api, mcp, acct)} == {'write'}
+    s.reset_connector(mcp)                                                                   # ...and one removed keeps it
+    assert scopes.scope_of(s.get_connector(mcp)) == 'write'
+
+
+def test_doors_set_apart_before_are_brought_to_the_strictest_once():
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    api = s.save_connector({'Type': 'jira', 'Name': 'Jira', 'Active': 1}, 't')
+    mcp = s.save_connector({'Type': 'atlassian', 'Name': 'Atlassian', 'Active': 1}, 't')
+    s._exec('UPDATE connector SET Scope=? WHERE ConnectorId=?', ('admin', api)); s._exec('UPDATE connector SET Scope=? WHERE ConnectorId=?', ('read', mcp))
+    assert s.align_system_scopes() == [('jira', 'read')]
+    assert {scopes.scope_of(s.get_connector(i)) for i in (api, mcp)} == {'read'}
+    assert s.align_system_scopes() == []

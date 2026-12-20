@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { NOT_SET_UP, WAY_NAMES, WAYS, wayState } from "./connectorCatalog.js";
 import "./connectionTabs.css";
 
@@ -61,16 +61,18 @@ function RepoChoice({ repo, route, options, onRoute }) {
 
 export default function ConnectionTabs({ conn, ways, connectors, sources, onSelect, onRoute, children }) {
   const uid = useId(), previous = useRef(new Map());
+  const [cli, setCli] = useState(false);
+  useEffect(() => setCli(false), [conn?.ConnectorId]);
   if (!conn) return children;
   const accounts = connectors.filter(c => c.Type === conn.Type);
-  const multiple = accounts.length > 1;
-  const method = ways?.MCP === conn ? "MCP" : "API";
+  const multiple = accounts.length > 1 && !cli;
+  const method = cli && ways?.CLI ? "CLI" : ways?.MCP === conn ? "MCP" : "API";
   const target = (way) => {
     const fallback = ways[way];
     const id = previous.current.get(fallback.Type);
     return connectors.find(c => c.Type === fallback.Type && c.ConnectorId === id) || fallback;
   };
-  const methods = ways && WAY_NAMES.map(way => {
+  const methods = ways && WAY_NAMES.filter(way => ways[way]).map(way => {
     const state = wayState(way, target(way));
     return { id: way, name: way, state, connected: state !== NOT_SET_UP };
   });
@@ -100,11 +102,20 @@ export default function ConnectionTabs({ conn, ways, connectors, sources, onSele
     {ways && <div className="ct-switch ct-method" data-tq-ways={method}>
       <div className="ct-label">Connection method</div>
       <TabRow label="Connection method" items={methods} selected={method} panel={methodPanel} choose={way => {
+        if (way === "CLI") return setCli(true);
+        setCli(false);
         previous.current.set(conn.Type, conn.ConnectorId);
-        onSelect(target(way).ConnectorId);
+        if (target(way).ConnectorId !== conn.ConnectorId) onSelect(target(way).ConnectorId);
       }} />
-      <span className="ct-hint">{WAYS[method]}</span>
+      <span className="ct-hint">{WAYS[method]} Every way in follows this card's one Authority.</span>
     </div>}
+    {method === "CLI" ? <div role="tabpanel" id={methodPanel} aria-labelledby={methodPanel + "-CLI"} className="ct-cli" data-tq-cli={ways.CLI.cli}>
+      <p>An agent that runs <code>{ways.CLI.cli}</code> in its shell runs it here, signed in with this card{ways.CLI.row?.Name ? " (" + displayName(ways.CLI.row) + ")" : ""}.
+        It never holds the key, and it cannot sign in with one of its own.</p>
+      <p>Each command is judged as it runs, on its real words: what only reads runs; a write runs where this card's Authority and your trust
+        cover it, and otherwise waits as a card for your press - the same as the same act through the API or MCP.</p>
+      {wayState("CLI", ways.CLI) === NOT_SET_UP && <p role="status">Set up the API tab first: <code>{ways.CLI.cli}</code> uses its sign-in.</p>}
+    </div> :
     <div {...(ways && { role: "tabpanel", id: methodPanel, "aria-labelledby": methodPanel + "-" + method })}>
       {multiple && <div className="ct-switch ct-accounts" data-tq-conn-tabs={items.length}>
         <div className="ct-label">{ways ? method + " connections" : "Connections"} <span>{items.length}</span></div>
@@ -123,6 +134,6 @@ export default function ConnectionTabs({ conn, ways, connectors, sources, onSele
       <div {...(multiple && { role: "tabpanel", id: accountPanel, "aria-labelledby": accountPanel + "-" + conn.ConnectorId })}>
         {children}
       </div>
-    </div>
+    </div>}
   </>;
 }

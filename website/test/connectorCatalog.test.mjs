@@ -82,3 +82,18 @@ test("one system connected twice is one card saying how many, and a link to eith
   assert.ok(sql.haystack.includes("portal"), "searching the second connection's name finds the card");
   assert.equal(oneCardPerType([{ title: "x", cards: [g.cards[1]] }])[0].cards[0], g.cards[1], "a system connected once is untouched");
 });
+
+test("one card, every way in: API, its vendor's MCP server and its command-line tool are tabs of the one card", async () => {
+  const { waysOf, wayState } = await import("../src/connectorCatalog.js");
+  const api = { ConnectorId: 3, Type: "github", Name: "GitHub", Active: 1 }, mcp = { ConnectorId: 9, Type: "github_mcp", Active: 0 };
+  const all = waysOf(api, { github: api, github_mcp: mcp });
+  assert.deepEqual(Object.keys(all), ["API", "MCP", "CLI"]);
+  assert.equal(all.CLI.cli, "gh"); assert.equal(all.CLI.row, api);
+  assert.deepEqual(Object.keys(waysOf(mcp, { github: api, github_mcp: mcp })), ["API", "MCP", "CLI"]);     // ...opened from its MCP door too
+  assert.deepEqual(Object.keys(waysOf(api, { github: api })), ["API", "CLI"]);                             // ...no MCP set up: still its CLI
+  assert.equal(wayState("CLI", all.CLI), "set up");
+  assert.notEqual(wayState("CLI", { cli: "gh", row: { Active: 0 } }), "set up");                       // ...its sign-in is the API card's
+  const jira = { ConnectorId: 16, Type: "jira" };
+  assert.deepEqual(Object.keys(waysOf(jira, { jira, atlassian: { ConnectorId: 194, Type: "atlassian" } })), ["API", "MCP"]);
+  assert.equal(waysOf({ ConnectorId: 5, Type: "notion" }, {}), null);                                    // ...one way in: no tabs
+});

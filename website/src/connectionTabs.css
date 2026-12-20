@@ -45,3 +45,8 @@
   .ct-method [role=tab] { flex: 1 1 0; padding: 7px 4px; }
   .ct-accounts [role=tab] { flex-basis: 100%; }
 }
+.ct-cli { max-width: 980px; margin: 0 auto 20px; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--tq-border, #e1dcd5); border-radius: 10px;
+  color: var(--tq-text, #262521); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.ct-cli p { margin: 0 0 8px; }
+.ct-cli p:last-child { margin-bottom: 0; }
+.ct-cli code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--tq-link, #50687f) 9%, var(--tq-panel, #fffdfb)); }

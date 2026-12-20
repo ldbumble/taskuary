@@ -111,16 +111,24 @@ export const oneCardPerType = (groups) => {
 // ...and ON THAT ONE CARD'S PAGE, ITS TWO WAYS IN as two equal choices (the owner, 2026-11-10: "it's mcp vs api for cards. there should be 2
 // options.. yes"): the system's own connector and its vendor's MCP server, each row as it is - `byType` the page's pick of a row per type.
 // Null where the system has one way: no choice is drawn. Either way can be open; either or both set up
-export const WAY_NAMES = ["API", "MCP"];
+export const WAY_NAMES = ["API", "MCP", "CLI"];
 // ...each said so a person who has never heard of MCP knows what it gives (the owner, 2026-11-10: "yes simplify")
 export const WAYS = { API: "Taskuary reads this system for you: its items reach your rail, reports and agents.",
-  MCP: "Your agents use this system's own tools directly." };
+  MCP: "Your agents use this system's own tools directly.",
+  CLI: "Your agents run its command-line tool, signed in with this card - no sign-in of its own." };
+// ...AND ITS COMMAND-LINE TOOL IS A THIRD WAY IN (the owner, 2026-12-19: "one connector you can connect in multiple ways"): a card whose catalogue
+// entry names its `cli` (gh, glab, sqlcmd, psql, mysql) is driven from an agent's shell too, on the API card's own sign-in - nothing of its own to
+// set up. Every way in is ruled by the one Authority (store.system_scope). Null where the system has one way: no choice is drawn
 export const waysOf = (conn, byType, cards = CATALOGUE) => {
   const cat = conn && cards.find((c) => c.type === conn.Type);
-  const twin = cat && (cat.mcp ? cat.system : cards.find((c) => c.mcp && c.system === cat.type)?.type), row = twin && byType[twin];
-  return row ? (cat.mcp ? { API: row, MCP: conn } : { API: conn, MCP: row }) : null;
+  if (!cat) return null;
+  const home = cat.mcp && cat.system ? cards.find((c) => c.type === cat.system) : cat;
+  const api = cat.mcp ? byType[cat.system] : conn, twin = cards.find((c) => c.mcp && c.system === home?.type)?.type;
+  const mcp = cat.mcp ? conn : twin && byType[twin];
+  const ways = { ...(api && { API: api }), ...(mcp && { MCP: mcp }), ...(api && home?.cli && { CLI: { cli: home.cli.name, row: api } }) };
+  return Object.keys(ways).length > 1 ? ways : null;
 };
-export const wayState = (w, c) => ((w === "MCP" ? c?.Active : c?.Active || c?.LastSyncAt) ? "set up" : NOT_SET_UP);
+export const wayState = (w, c) => (w === "CLI" ? wayState("API", c?.row) : (w === "MCP" ? c?.Active : c?.Active || c?.LastSyncAt) ? "set up" : NOT_SET_UP);
 // ONE CARD PER SYSTEM: a planned card is dropped where a card for the same type is already on the page - a live one anywhere, or
 // the same planned type earlier. The server's planned list (reports.PLANNED) and this catalogue are kept apart, and PointClickCare
 // drew twice: once by its catalogue name under Corporate systems, once as a bare "pointclickcare" under Everything else (2026-10-19 UI walk)

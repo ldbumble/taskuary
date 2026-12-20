@@ -1755,6 +1755,31 @@ def test_a_pressed_command_holds_its_call_at_the_card_until_its_run_ends_then_an
     assert ('done' in got) == (code == 0) and ('not_done' in got) == (code != 0), got
 
 
+@pytest.mark.parametrize('heard', [False, True])
+def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_path):
+    s = MemoryStore()
+    f = Factory(s)
+    tid = f.task(title='Prepare two sheets')
+    first = f.review(tid, kind='action', status='approved', final=json.dumps({'result': {'run': 'sheet', 'execution': 'running'}}))
+    second = f.review(tid, kind='action', draft=json.dumps({'action': 'shell_act'}))
+    m = {'tid': tid, 'run': 'sheet', 'heard': heard, 'job': {'p': {'review': first, 'command': 'sheet one'}},
+         'next': {'rids': [second], 'steps': ['sheet two']}}
+    with mock.patch.object(sg.serve, '_dir', return_value=tmp_path), mock.patch.object(sg.serve, 'printed', return_value=('', 0)), \
+         mock.patch.object(sg.serve, 'watch', side_effect=sg.serve.ended), mock.patch('taskuary.chatlog.advance_soon'), \
+         mock.patch.object(sg, '_tell') as tell, mock.patch.object(sg, 'approve_steps') as onward:
+        # Interrupted after claiming the end, before settling the cards.
+        sg.serve._save({**m, 'stopped': True, 'done': True})
+        assert sg.serve.resume(s) == 1
+        assert sg.serve.state('sheet')['phase'] == 'stopped'
+        assert sg.serve._meta('sheet')['told']
+        assert not sg.serve.ended(s, 'sheet') and sg.serve.resume(s) == 0
+    row = s.get_review(second)
+    assert (row['Status'], row['DecideNote']) == ('superseded', 'not run - you stopped a step before it')
+    assert not s.decide_review(second, 'approved', None, 'owner')
+    assert not onward.called and not any(call.kwargs.get('wake') for call in tell.call_args_list)
+    assert s.get_review(first)['ActError'] == 'Stopped'
+
+
 @pytest.mark.timeout(90)
 def test_stop_on_a_running_commands_card_answers_its_call_stopped_by_him(report_task, tmp_path, monkeypatch):
     from tests.contract.test_five_deletes_are_one_card_one_press_contract import OWNER, c

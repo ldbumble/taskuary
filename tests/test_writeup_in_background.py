@@ -129,6 +129,26 @@ def test_a_write_up_that_fails_keeps_the_task_open_and_says_why_on_it(world):
     wrapup.forget(tid)
 
 
+def test_finished_writeup_survives_a_failed_record_clear(world):
+    make, _ = world
+    s, tid = make()
+    key = writeup.PREFIX + str(tid)
+    save = s.set_setting
+    def fail_clear(name, value, *args, **kwargs):
+        if name == key and value == '': raise OSError('clear failed')
+        return save(name, value, *args, **kwargs)
+    with mock.patch.object(s, 'set_setting', side_effect=fail_clear):
+        writeup.start(s, tid, close=False, no_reply=True)
+        assert writeup.wait_for(tid, 10)
+    detail = server._writeup_state(tid)
+    assert s.get_setting(key)
+    wrapup.forget(tid)
+    assert writeup.resume(s) == 1 and writeup.wait_for(tid, 10)
+    assert writeup.resume(s) == 0
+    assert sum(c['Body'].startswith(wrapup.REPORT) for c in s.list_comments(tid)) == 1
+    assert detail['stage'] == 'done' and not detail['running']
+
+
 def test_truncated_session_does_not_block_the_next_writeup(world, tmp_path):
     make, _ = world
     s, tid = make()

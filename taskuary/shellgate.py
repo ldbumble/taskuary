@@ -1540,7 +1540,6 @@ def ran_out(store, m: dict, st: dict) -> None:
             commandrun.settle(store, int(review), rid, st)
     came = lambda: came_of(p.get('cwd'), rc, said, serve.OUT, left, log)
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}. "
-    if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})   # ...a server it was told of, ended
     nxt = m.get('next') or {}
     if nxt.get('rids') and rc == 0 and not st.get('stopped') and not _FAILED_LINE.search(said):
         from .verdicts import decide
@@ -1548,10 +1547,12 @@ def ran_out(store, m: dict, st: dict) -> None:
         try: _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), on=(left, log))
         finally: _batch.reset(tok)
         approve_steps(store, nxt['rids'], decide, nxt.get('actor') or 'owner', before=pre); return
-    if nxt.get('rids'):
-        # ...and one that failed or was stopped stops them: the card says which failed and what never ran, the agent is told once
-        for r in nxt['rids']: store.decide_review(r, 'superseded', None, 'taskuary', NOT_RUN)
-        why = 'he pressed Stop on it' if st.get('stopped') else failed(said, rc if rc is not None else -1, p.get('what'))
+    # Settle the remaining steps even when the agent already heard about the server. Stop uses the single-step reply below.
+    for r in nxt.get('rids') or []:
+        store.decide_review(r, 'superseded', None, 'taskuary', 'not run - you stopped a step before it' if st.get('stopped') else NOT_RUN)
+    if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})
+    if nxt.get('rids') and not st.get('stopped'):
+        why = failed(said, rc if rc is not None else -1, p.get('what'))
         if str(p.get('review') or '').isdigit(): store.review_unhanded(int(p['review']), 'superseded', why[:300], proposals.FAILED_NOTE)
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': said[-1500:], 'run': rid})
         not_run = '; '.join(f'`{c[:300]}`' for c in nxt.get('steps') or [])

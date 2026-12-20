@@ -91,6 +91,12 @@ def _save(store, tid, record: dict, harvest: dict | None = None):
     return record
 
 
+def _clear_record(store, tid, actor):
+    # A stale restart record must not leave a finished worker running in task detail.
+    try: store.set_setting(PREFIX + str(int(tid)), '', actor)
+    except Exception as exc: logger.warning(f'could not clear write-up record for task {tid}: {exc}')
+
+
 def _failed_start(tid, job, done, exc):
     done.set()
     _set(tid, job, running=False, stage='failed', error=str(exc) or type(exc).__name__)
@@ -117,8 +123,7 @@ def start(store, tid: int, *, close: bool, actor: str = 'owner', no_reply: bool 
         threading.Thread(target=run, name=f'writeup-{tid}', daemon=True).start()
     except Exception as exc:
         # No worker owns this job. Clear its restart record before allowing a retry.
-        if record is not None:
-            with contextlib.suppress(Exception): store.set_setting(PREFIX + str(tid), '', actor)
+        if record is not None: _clear_record(store, tid, actor)
         _failed_start(tid, job, done, exc)
         raise
     harvested.wait(30)                  # the press returns once the session is harvested and saved - seconds before any AI answers
@@ -152,7 +157,7 @@ def _run(store, tid, record, harvested: dict = None, harvest_done=None, job: str
             if failed: store.add_comment(tid, actor, 'human', failed)
         elif failed: store.add_comment(tid, actor, 'human', f'{FAILED}: {failed}' + (f' - {KEPT}.' if close else ''))
     finally:
-        store.set_setting(PREFIX + str(int(tid)), '', actor)
+        _clear_record(store, tid, actor)
         if job: _set(tid, job, running=False, stage='failed' if failed else 'done', error=failed)
         _HERE.tid = _HERE.job = None
         try: live.emit(live.TASK, task_id=int(tid))        # the page that left the task, or stayed on it, reads it again
@@ -201,7 +206,7 @@ def resume(store) -> int:
                     why = ('Taskuary could not read the saved session after restart' if record.get('harvest')
                            else 'Taskuary restarted before the session was read')
                     store.add_comment(tid, actor, 'human', f'{FAILED}: {why}' + (f' - {KEPT}.' if record.get('close') else ''))
-                    store.set_setting(PREFIX + str(tid), '', actor)
+                    _clear_record(store, tid, actor)
                     _set(tid, job, running=False, stage='failed', error=why)
             finally: done.set()
         try:

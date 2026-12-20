@@ -2177,6 +2177,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
             if not (cancel is not None and getattr(cancel, 'is_set', lambda: False)()):
                 logger.info(f'acp: {profile.get("cmd")} did not start ({str(first)[:160]}) - trying once more')
                 try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
+                except AdapterMissing: raise
                 except acp_mod.ACPStartError as again: e = again
             logger.warning(f"acp: {profile.get('cmd')} did not start twice - {str(e)[:300]}")
             raise start_failed(str(profile.get('cmd') or ''), str(e), profile.get('card')) from e

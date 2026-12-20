@@ -937,6 +937,18 @@ def test_a_codex_session_is_named_by_taskuary_so_the_adapter_asks_no_model_of_it
     finally: c.close()
 
 
+def test_missing_connector_on_second_start_keeps_its_install_action():
+    from taskuary import acp, failures, harness
+    missing = agents.AdapterMissing('Connector unavailable', 'codex', 'Codex', 'missing connector',
+                                    failures._fix('Install the connector', 'ai_apps'))
+    with mock.patch.object(agents, '_acp_road', return_value=True), mock.patch.object(
+            agents, 'run_acp', side_effect=[acp.ACPStartError('temporary failure'), missing]) as start:
+        with pytest.raises(harness.NotReady) as got:
+            agents.run_cli({'cmd': 'codex'}, 'draw it', lambda *a, **k: None)
+    assert start.call_count == 2
+    assert got.value.fix['label'] == 'Install the connector'
+
+
 def test_a_start_that_fails_once_is_tried_again_before_he_hears_of_it():
     """The owner's live app, 2026-11-22: "Codex did not start ... (session/new: Internal error)" after 40 s, at a busy minute; both his cards
     started in 0.9 s a moment later. Nothing ran on a failed start, so it is tried once more; only a second failure is his to see."""

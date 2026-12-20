@@ -425,3 +425,25 @@ def test_a_code_host_steps_kind_is_its_keys_line_never_the_words_he_is_shown(mon
     for key, said in (('github_pr_merge', 'land a pull request'), ('github_issue_delete', 'remove an issue for good')):
         monkeypatch.setitem(scopes.CODE_HOST, key, (said, *scopes.CODE_HOST[key][1:]))
     assert kinds('gh pr merge 12') == [('ship', 'github_pr_merge')] and kinds('gh issue delete 3 --yes') == [('destroy_repo', 'github_issue_delete')]
+
+
+def _away(s, tid, cmd):
+    "From the agent's own folder, not a checkout: only `git -C` into the trusted checkout finds an origin."
+    run = lambda argv, **k: mock.Mock(stdout='https://github.com/northwind/ledger.git' if any('ledger' in str(t) for t in argv) else '')
+    with mock.patch('taskuary.spawn.run', side_effect=run):
+        return shellgate.check(s, tid, 's1', cmd, cwd='C:/scratch/TQ-7')
+
+
+def test_a_trusted_repos_steps_go_through_from_the_agents_own_folder():
+    """His live task, 2026-12-19: the agent worked from its own folder, so the merge it named on a repo he trusts (`gh api ... repos/<it>/...`)
+    and the deploy push into its checkout by a variable the script set were each a card - three presses in a row for what he had trusted."""
+    s, tid = _world('admin')
+    deny = lambda r: r.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
+    for cmd in ("$sha = 'abc'\n$r = gh api --method PUT repos/northwind/ledger/pulls/12/merge -f \"sha=$sha\" -f merge_method=squash",
+                'gh pr merge 12 --squash -R northwind/ledger', "$r = 'C:/work/ledger'\n& git -C $r push origin HEAD:deploy"):
+        assert _away(s, tid, cmd) == {}, cmd
+    # ...and what it does not name, names elsewhere, or names by a value only the run gives, still asks
+    for cmd in ('gh api -X PUT repos/someone/else/pulls/3/merge', 'gh pr merge 12', 'git push origin HEAD:deploy',
+                'gh api --hostname git.example -X PUT repos/northwind/ledger/pulls/12/merge', "$env:GH_HOST = 'git.example'\ngh pr merge 12 -R northwind/ledger",
+                'git -C "$(Get-Location)" push', 'gh pr merge 12 -R northwind/ledger\ngh api -X PUT repos/someone/else/pulls/3/merge'):
+        assert deny(_away(s, tid, cmd)), cmd

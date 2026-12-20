@@ -703,12 +703,14 @@ def _to(tool: str, argv: list, w: list) -> str:
         if any(t in ('--git-dir', '--work-tree') or t.startswith(('--git-dir=', '--work-tree=', '--repo', '--receive-pack', '--exec')) for t in a): return '?'
         # ...`git -C <folder>` runs in that folder: '@<folder>', its own origin read where it is checked (trusted) - a worktree of the same repo
         # is the same repo (the owner's live task, 2026-11-19: every push from the agent's worktree was a card on a repo he trusts)
-        at = [a[i + 1] for i, t in enumerate(a[:-1]) if t == '-C']
-        if len(at) > 1 or (at and re.search(r'[$`(%]', at[0])): return '?'
+        # ...a folder the script set in its own variable first (`$r = 'C:/src/app'; git -C $r push`) is that folder; one only a run gives is '?'
+        at = [sp.expand(a[i + 1], getattr(argv, 'env', None)) for i, t in enumerate(a[:-1]) if t == '-C']
+        if len(at) > 1 or (at and (at[0] is None or sp.UNREAD in at[0] or re.search(r'[$`(%]', at[0]))): return '?'
         remote = w[1] if len(w) > 1 else ''
         if remote in ('', 'origin'): return '@' + at[0] if at else ''
         h, r = host_repo(remote) if re.match(r'^([a-z][a-z0-9+.-]*://|[^@/\s]+@)', remote, re.I) else ('', '')
         return r if h in HOSTS and r else '?'
+    if tool == 'gh' and ('gh_host' in getattr(argv, 'env', {}) or any(t.split('=', 1)[0] == '--hostname' for t in a)): return '?'   # ...another host
     named = [a[i + 1] for i, t in enumerate(a[:-1]) if t in ('-R', '--repo')] + [t.split('=', 1)[1] for t in a if t.startswith('--repo=')]
     named += [t[2:] for t in a if t.startswith('-R') and len(t) > 2]
     if w[:1] == ['api']:
@@ -829,17 +831,23 @@ def trusted(store, cwd: str, todo: list) -> str:
     # ...asked of git only when some code-host card trusts its repos at all: a command on a machine with none never runs `git remote`
     if not any(_level(store.get_connector(s['ConnectorId'])) >= 1 for s in _srcs(store)): return ''
     if any(a.get('kind') not in ('ship', 'post') for a in todo): return ''        # ...a repo's trust covers what ships or speaks there, never a delete
-    # ...WHERE A PUSH GOES, not what the fetch URL says: origin's push URLs, every one of them on the card's own host. An origin that only
-    # mentions a code host (`https://evil.example/github/northwind/ledger.git`) or a pushurl set apart from it is not that repository
-    got = set(_remote(cwd, push=True))
-    if len(got) != 1: return ''
-    host, repo = got.pop()
+    # ...WHERE EACH STEP GOES, not what the fetch URL says: a checkout's origin push URLs, every one on the card's own host (an origin that only
+    # mentions a code host, `https://evil.example/github/northwind/ledger.git`, or a pushurl set apart from it is not that repository) - or the
+    # repo a `gh`/`glab` line names itself, from any folder (his live task, 2026-12-19: a merge on a repo he trusts, run from the agent's own
+    # folder, was a card). Every step must reach the one same repo.
+    def at(a) -> frozenset:
+        to = str(a.get('to') if a.get('to') is not None else '?')
+        if to == '?': return frozenset()
+        got = frozenset((h, r.lower()) for h, r in _remote(folder(cwd, to), push=True))
+        if to == '' or to.startswith('@'): return got
+        mine = got if {r for _, r in got} == {to.lower()} else frozenset()        # ...in a checkout of the repo it names: that checkout's host
+        if mine or a.get('tool') == 'git': return mine
+        return frozenset({('github.com' if a.get('tool') == 'gh' else 'gitlab.com', to.lower())})
+    got = {at(a) for a in todo}
+    if len(got) != 1 or len(one := next(iter(got))) != 1: return ''
+    host, repo = next(iter(one))
     if not (card := repo_card(store, repo, host)): return ''
-    def same(to):
-        to = str(to if to is not None else '?')
-        if to.startswith('@'): return set(_remote(folder(cwd, to), push=True)) == {(host, repo)}
-        return to.lower() in ('', repo.lower())
-    return repo if all(may(card, a.get('host_act')) and same(a.get('to', '?')) for a in todo) else ''
+    return repo if all(may(card, a.get('host_act')) for a in todo) else ''
 
 
 def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', about: str = '', reads: list = (),

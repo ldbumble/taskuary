@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.37 - 2026-12-20
+
+- Debate: his line at rest goes to the agent he started the task with
+- Harden saved runs, queued starts and step labels
+
 ## 0.5.0.36 - 2026-12-20
 
 - Stop during a failed start is a stop; a shell call's row says what it did, not the command's first words

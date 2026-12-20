@@ -23,6 +23,7 @@ import { ChannelIcon, MicButton, useAgents, usePeopleSearch } from "./ui.jsx";
 import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
 import DebatePicker from "./DebatePicker.jsx";
+import YoloSwitch from "./YoloSwitch.jsx";
 import { debateChoices, debateBody } from "./debate.js";
 import { NO_REPO, REPEATS, hasWords, planTask, withDesktop } from "./newTask.js";
 import { AttachImage, ImageTray, usePromptImages } from "./promptImages.jsx";
@@ -230,6 +231,8 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const { agentsRead, codingReady, devMode, generalBrains, generalRuns } = useAgents();
   const [ai, setAi] = useState({ pick: "", model: "" }), aiRef = useRef(ai);
   const [pair, setPair] = useState(null);
+  const [yolo, setYolo] = useState(false), yoloRef = useRef(false);
+  yoloRef.current = yolo;
   const choices = debateChoices(generalBrains);
   const debating = kind === "chat" && !!pair;
   const selectedPair = debating && debateBody(choices, pair);
@@ -359,7 +362,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
         if (!aiRef.current) { setErr("Choose two different available models."); setBusy(false); return; }
         const things = boxPicks.list;
         setSentLine(about); setText("");          // ...his words move from the box to his line; a start that fails puts them back
-        const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(things.length ? { picked: things } : {}) })
+        const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(things.length ? { picked: things } : {}), ...(yoloRef.current ? { yolo: true } : {}) })
           .catch((e) => { setText(about); throw e; }).finally(() => setSentLine(""));
         setPair(null); setText(""); pics.clear(); setOk(`${data.ref} — ${data.joined ? "already that work: its agent was told." : "an agent is on it."}`);
         onDone?.(); openIt(data.taskId);
@@ -494,6 +497,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
             sendOff={noAi || (debating && !selectedPair)} extra={!debating && !noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
           {kind === "chat" && !noAi && <DebatePicker choices={choices} pair={pair} change={setPair} busy={busy} primary={ai} />}
+          {kind === "chat" && !noAi && <Box sx={{ mt: 1 }}><YoloSwitch on={yolo} onChange={setYolo} busy={busy} /></Box>}
           {!!sentLine && <SentLine text={sentLine} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}

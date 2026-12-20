@@ -108,6 +108,9 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
     # ...and A ROW PUT AGAIN AS IT STANDS WAKES NOBODY (the frozen-copy walk, 2026-12-08): the chat at rest (rest) puts its note again on every read
     # of the task, and each wake-up had the page read the task and the rail again - and that read put it again, twice a second, for good
     if moved: _poke(store, tid)
+    if moved and kind == 'card' and state == 'pending':
+        from . import yolo
+        yolo.soon(store, tid)            # ...a task he set to run without asking: pressed for him as it stands (yolo.py)
     return n
 
 

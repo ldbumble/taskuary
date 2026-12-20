@@ -1611,6 +1611,7 @@ class StartBody(BaseModel):
     pick: str = ''                   # ...and the AI he chose on its chooser (SwitchAi), '' for Auto: `cli:<key>` / `connector:<id>`
     model: str = ''
     picked: list[dict] = []          # the things he picked in the box: facts under his words for its agent (suggest.facts)
+    yolo: bool = False               # ...his "Run without asking" (yolo.py): every card of the task pressed for him but what sends or pays
 
 @app.post('/api/start')
 def start_from_words(body: StartBody):
@@ -1631,9 +1632,20 @@ def start_from_words(body: StartBody):
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
     if body.pick: _ready_ai(body.pick)
     try: made = concierge.handoff_task(store, general.with_picked(words, _picked(body)), 'general', ACTOR, said=words, files=prompt_images(body.images), door='New',
-                                       pick=body.pick or None, model=body.model or None, **debate)
+                                       pick=body.pick or None, model=body.model or None, yolo=body.yolo, **debate)
     except ValueError as e: _start_refused(None, None, e)
     return {'taskId': made['taskId'], 'ref': made['ref'], 'started': bool(made.get('started')), 'joined': bool(made.get('joined'))}
+
+
+class YoloBody(BaseModel): on: bool
+
+
+@app.post('/api/tasks/{tid}/yolo')
+def task_yolo(tid: int, body: YoloBody):
+    "His \"Run without asking\" on one task (yolo.py) - his alone: no agent door lists it (guard.AGENT_WRITES)."
+    if not store.get_task(tid): raise HTTPException(404, 'task not found')
+    from . import yolo
+    return {'yolo': yolo.turn(store, tid, body.on, ACTOR)}
 
 
 @app.post('/api/assistant/dock')

@@ -8,6 +8,8 @@ import { outputRefs } from "./taskOutputs.js";
 import { usePromptImages } from "./promptImages.jsx";
 import CheckBackChip from "./CheckBackChip.jsx";
 import SwitchAi from "./SwitchAi.jsx";
+import YoloSwitch from "./YoloSwitch.jsx";
+import { DualPill } from "./DebatePicker.jsx";
 import { switchChoices } from "./brainOptions.js";
 import QueuedStart from "./QueuedStart.jsx";
 import { dangerAimOf, dangerLine, dangerOf, strangerLine, trustInBox } from "./strangerLine.js";
@@ -2544,7 +2546,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                     logo={<ChannelIcon channel={rail?.channel || t.Source || "email"} sx={{ fontSize: 13 }} />} />
                   {/* ...and the AI that works it, a press away from another (SwitchAi) - on every open task, at work or at rest */}
                   {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
-                  {notDone && aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} />}
+                  {notDone && (t.AgentPair ? <DualPill pair={t.AgentPair} />
+                    : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} />)}
+                  {/* ...and whether its cards are pressed for him (YoloSwitch) - his alone to turn */}
+                  {notDone && <YoloSwitch on={!!t.Yolo} onChange={async (on) => { try { await api.post(`/api/tasks/${t.TaskId}/yolo`, { on }); } finally { loadDetail(t.TaskId); onChanged?.(); } }} />}
                   {/* ...what AI the task used, and - a coding task in Developer mode - the chats its agent can be talked to from: quiet corner
                       buttons, each its popover (the owner, 2026-11-06: never at the bottom of the chat) */}
                   <HeadPop id="ai-used" title="AI used" icon={<TokenOutlinedIcon sx={{ fontSize: 16 }} />}><AiUsed taskId={t.TaskId} pop /></HeadPop>

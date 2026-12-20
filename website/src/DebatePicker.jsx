@@ -1,8 +1,20 @@
 import React from "react";
-import { Box, Button } from "@mui/material";
+import { Box, Button, Tooltip } from "@mui/material";
+import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import { BORDER, DIM, INK } from "./theme.jsx";
 
 import { debateBody, same } from "./debate.js";
+
+// A TASK TWO AGENTS SHARE SAYS SO ON ITS HEAD (the owner, 2026-12-20: "this should say dual mode not name of one of the models?"): one pill,
+// both agents on its hover - never the name of whichever spoke last
+export function DualPill({ pair }) {
+  let agents = [];
+  try { agents = typeof pair === "string" ? JSON.parse(pair) : pair || []; } catch { agents = []; }
+  const tip = agents.map(([pick, model], i) => `Agent ${i + 1}: ${model || String(pick || "").replace(/^(cli|connector):/, "")}`).join(" · ");
+  return <Tooltip title={tip ? `Dual mode - ${tip}` : "Dual mode"}><Box component="span" data-tq-dual="" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5,
+    fontSize: 11.5, fontWeight: 600, height: 26, px: 1.25, borderRadius: 13, border: "1px solid " + BORDER, color: INK, bgcolor: "var(--tq-panel, #f4f1ec)",
+    whiteSpace: "nowrap", flexShrink: 0 }}><PeopleAltOutlinedIcon sx={{ fontSize: 14, color: "var(--tq-link, #55697a)" }} />Dual mode</Box></Tooltip>;
+}
 
 export default function DebatePicker({ choices, pair, change, busy, primary }) {
   const first = choices.find(c => same(c, primary)) || choices.find(c => c.pick === primary.pick) || choices[0];
@@ -10,7 +22,7 @@ export default function DebatePicker({ choices, pair, change, busy, primary }) {
   if (!second && !pair) return null;
   return <Box data-tq-debate="" sx={{ mt: 1, fontSize: 12, color: DIM }}>
     <Box role="group" aria-label="Work mode" sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
-      {["Solo", "Debate"].map((text, i) => <Button key={text} type="button" disabled={busy} title={i
+      {["Solo", "Dual"].map((text, i) => <Button key={text} type="button" disabled={busy} title={i
           ? "Two agents on one task: each reviews the other's work adversarially and fixes what is wrong, as long as it takes, until one agrees. Both can raise cards; you press as usual."
           : "One agent works the task, as usual."}
         aria-pressed={!!pair === !!i} onClick={() => change(i ? pair || { first, partner: second } : null)}

@@ -295,7 +295,10 @@ product: fix the code, never the test.
    sends on any connector is a card, at any Authority, unless he turned on a standing yes for it: a
    routine step's "Always approve this step", or a trusted repo's GitHub/GitLab trust for its own
    issue and push acts (the owner, 2026-12-02: "github on trusted repo should just run ... make it a
-   setting like everything else"); nothing else runs before his press. What is a
+   setting like everything else"), or his "Run without asking" on one task, set in New or on its head: every
+   card of that task is pressed for him as it stands, except what sends to people or pays (the owner,
+   2026-12-20: "on the new tab where you start a task it should have yolo mode but yes sending things, paying
+   money need approval. so this is only for that task"); nothing else runs before his press. What is a
    write is the executor's line in `scopes.ACTIONS` - one not listed is a write; a read (a query, a
    search, a report pulling data) runs with no card. Only Taskuary's own store is written unpressed.
    A post card pressed for the browser is that press: the site's own Post of exactly its words goes

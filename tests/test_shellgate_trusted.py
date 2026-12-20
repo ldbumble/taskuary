@@ -1,7 +1,7 @@
 """A trusted repo's own steps go through (the owner, 2026-11-05: "i thought for trusted things we don't need this??"): the GitHub card that
 reaches the repo the command runs in grants what its Authority covers; a repo no card reaches, a read card, and the never-trusted steps still
 ask. Invented repos only."""
-import json
+import json, pytest
 from unittest import mock
 from taskuary import shellgate
 from taskuary.store import MemoryStore
@@ -447,3 +447,25 @@ def test_a_trusted_repos_steps_go_through_from_the_agents_own_folder():
                 'gh api --hostname git.example -X PUT repos/northwind/ledger/pulls/12/merge', "$env:GH_HOST = 'git.example'\ngh pr merge 12 -R northwind/ledger",
                 'git -C "$(Get-Location)" push', 'gh pr merge 12 -R northwind/ledger\ngh api -X PUT repos/someone/else/pulls/3/merge'):
         assert deny(_away(s, tid, cmd)), cmd
+
+
+def test_a_cd_into_the_trusted_checkout_is_that_checkout():
+    """His live tasks, 2026-12-19: the agent moved into the checkout first (`Set-Location -LiteralPath '<checkout>'`), then merged or pushed -
+    any move made the step's place unreadable, so each was a card on a repo he trusts. A folder the line spells is that folder; a move only
+    the run can give is still the run's."""
+    s, tid = _world('admin')
+    deny = lambda r: r.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
+    for cmd in ("Set-Location -LiteralPath 'C:/work/ledger'\ngh pr merge 12 --squash", "$d = 'C:/work/ledger'; cd $d; git push origin HEAD:deploy",
+                'cd C:/work/ledger && git push'):
+        assert _away(s, tid, cmd) == {}, cmd
+    for cmd in ('cd $(Get-Location); git push', 'popd; git push', "cd 'C:/work/other'; gh pr merge 12", 'cd C:/work/ledger; cd $env:X; git push'):
+        assert deny(_away(s, tid, cmd)), cmd
+
+
+def test_a_write_whose_repo_is_built_as_it_runs_says_to_name_it():
+    "With two GitHub connections, a write to a repo the line builds as it runs is refused with the way on - name it - never 'list it in Connections'."
+    s, tid = _world('admin')
+    s.save_connector({'Type': 'github', 'Name': 'GitHub 2', 'Active': 1, 'Scope': 'admin', 'Secret': 'x'}, 't')
+    with mock.patch('taskuary.spawn.run', return_value=mock.Mock(stdout='')), mock.patch('taskuary.githubroute.multiple', return_value=True), \
+            pytest.raises(PermissionError, match='Name the repository on the line'):
+        shellgate.host_card(s, tid, 'gh', 'C:/scratch', ['gh', 'api', '-X', 'PUT', '($e+"/merge")'])

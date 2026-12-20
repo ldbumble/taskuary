@@ -1918,3 +1918,12 @@ def test_large_workspace_does_not_block_a_single_github_push(walled_repo, monkey
     with pytest.raises(RuntimeError, match='fsmonitor'):
         sg.perform(s, tid, card, run=lambda *a: pytest.fail('repository must be checked again'))
     assert not calls
+
+
+def test_a_property_named_like_a_system_command_runs_nothing():
+    """His live task, 2026-12-19: a script that read a WAV header built `[PSCustomObject]@{ Name = ...; Format = ... }` - the property list's
+    `Format = ...` was read as the disk's format, a card for his press. The command itself still waits."""
+    from taskuary import shellgate
+    line = "$o = [PSCustomObject]@{ Name = $f.Name; Format = [Text.Encoding]::ASCII.GetString($h, 8, 4) }"
+    assert not [a for a in shellgate.acts(line, 'C:/work') if a['kind'] == 'dangerous_system']
+    assert [a['kind'] for a in shellgate.acts('format D: /q', 'C:/work')] == ['dangerous_system']

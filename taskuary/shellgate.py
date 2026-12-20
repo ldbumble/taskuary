@@ -584,7 +584,9 @@ def _local(cmd: str, cwd: str = '') -> list:
             out.append(pp.act('ship', f"change what is running through {tool} ({' '.join(w[:3])})", tool=tool, command=line))
         elif _system_write(tool, argv, c.redirs):
             out.append(pp.act('dangerous_system', f'change the system ({tool})', tool=tool, command=line))
-        elif tool in _SYSTEM and not (tool == 'crontab' and flags[:1] == ['-l']) and not (tool == 'format' and not w):
+        # ...`Format = ...` in a PowerShell property list (`@{ Name = ...; Format = ... }`) names a property, never runs format (his live task,
+        # 2026-12-19: a script reading a WAV header was a card) - none of these takes a bare `=` as its first word
+        elif tool in _SYSTEM and not (tool == 'crontab' and flags[:1] == ['-l']) and not (tool == 'format' and not w) and argv[1:2] != ['=']:
             out.append(pp.act('dangerous_system', f'change the system ({tool})', tool=tool, command=line))
         elif tool in _SYSTEM_SUB and (_SYSTEM_SUB[tool] is None or {str(x) if tool in ('chmod', 'chown') else str(x).lower() for x in argv[1:]} & _SYSTEM_SUB[tool]):
             if tool in ('chmod', 'chown') and not any(t.rstrip('/\\') in ('', '~', '/etc', '/usr', '/bin', 'C:') for t in w[1:]): continue
@@ -658,11 +660,17 @@ def _outward(cmd: str, comments: bool = True) -> list:
     raw = shell_text(str(cmd or ''))
     if not any(w in joined(raw) for w in ('git', 'gh', 'glab', 'publish', 'push', 'upload', 'mail', 'mutt', 'msmtp', 'swaks', 'blat', 'smtp', 'http',
                                           'powershell', 'pwsh')): return []      # the cheap test first
-    out, moved = [], False
+    out, moved, here = [], False, ''        # here: the folder a `cd` moved the line to - '' none, None one only the run can give
     for c in sp.walk(raw, comments):
         whole, argv = c, launched(_unalias(c), lambda t: _name(t) in _TOOLS | _HTTP)   # `timeout 60 git push` is git's push - its env still aims it
         tool, w = _words(argv)
-        if tool in MOVES: moved = True
+        if tool in MOVES:
+            # ...A `cd` INTO A CHECKOUT IS THAT CHECKOUT (his live tasks, 2026-12-19: `Set-Location -LiteralPath '<checkout>'; gh pr merge ...` was a
+            # card on a repo he trusts): a folder the line spells, or set in its own variable, is read through; any other move is the run's
+            moved, to = True, next((x for x in w if not re.match(r'^/\w$', x)), None)
+            to = None if tool in ('popd', 'pop-location') or to is None else sp.expand(to, c.env)
+            here = None if here is None or to is None or sp.UNREAD in to or re.search(r'[$`(%]', to) or to.startswith('~') \
+                else os.path.normpath(os.path.join(here, _path(to)))           # ...a relative one is read against the folder the step runs in (folder)
         push = tool == 'git' and w[:1] in (['push'], ['send-pack'])
         key = 'git_push' if push else _host_key(tool, argv, w) if tool in HOST_READS else ''
         pub = (tool in PUBLISH and w[:1] in (['publish'], ['push'])) or (tool == 'twine' and w[:1] == ['upload']) or (tool == 'docker' and w[:1] == ['push'])
@@ -671,11 +679,17 @@ def _outward(cmd: str, comments: bool = True) -> list:
         k = ('destroy_repo' if key == 'code_host_api' and (_api_writes(argv) == 'delete' or w[1:2] in (['delete'], ['remove'], ['rm'])) else
              CODE_HOST[key][2] if key else 'ship' if pub else 'post') if what else ''
         if not what and tool in _HTTP and (h := _http(tool, argv))[0]: what, k, key = h
-        if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if moved or tool in _HTTP else _to(tool, whole, w),
+        if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if tool in _HTTP else _moved(_to(tool, whole, w), here),
                                    **({'host_act': key} if key else {}),
                                    **({'refs': w[2:], 'flags': [str(t) for t in argv if str(t).startswith('-')]} if push else {}),
                                    **({'moved': True} if push and (moved or re.search(r'(^|\s)-C\s+\S*[$`(%]', ' '.join(map(str, argv)))) else {})))
     return out
+
+
+def _moved(to: str, here) -> str:
+    "Where a step goes once the line moved to `here` (_outward): its own target read from there - '?' where the move is the run's."
+    if not here: return '?' if here is None and (to == '' or to.startswith('@')) else to
+    return '@' + here if to == '' else '@' + os.path.normpath(os.path.join(here, _path(to[1:]))) if to.startswith('@') else to
 
 
 # WHERE A STEP GOES, as its tool's own grammar names it (trusted): '' the checkout's own origin, else the owner/name it names, '?' when the
@@ -1613,6 +1627,10 @@ def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | N
         if route.selected and not any(c['ConnectorId'] == route.selected for c in got):
             raise PermissionError(f'The GitHub connection for {repo} is unavailable to this task.')
         if argv and _host_key(tool, argv, _words(list(argv))[1]):
+            # ...a write whose repository the line spells only as the run builds it: which of his connections signs it cannot be read
+            if to == '?' and githubroute.multiple(store):
+                raise PermissionError('Which repository this writes to is built as it runs, so which GitHub connection signs it cannot be read. '
+                                      'Name the repository on the line - --repo owner/name, or repos/owner/name in the path.')
             githubroute.write_target(store, '' if to == '?' else repo)
     own = repo_card(store, repo, 'github.com' if tool == 'gh' else '') if got and repo else None
     c = next((c for c in got if own and c['ConnectorId'] == own['ConnectorId']), got[0] if got else None)

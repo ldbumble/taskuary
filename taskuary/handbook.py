@@ -96,7 +96,8 @@ def scope(store, tid):
     from . import workstreams
     from .general import is_dock
     try:
-        if is_dock(store.get_task(int(tid))): return None
+        # ...one profile is no wall (workstreams.sees): the app reads as it did before there were two
+        if not workstreams.shown(store) or is_dock(store.get_task(int(tid))): return None
         return workstreams.of_task(store, int(tid)) or ''
     except Exception as e: logger.debug(f'hub: no profile read for task {tid} - {e}'); return ''
 

@@ -57,8 +57,19 @@ def _page(store, p: dict) -> str:
             + (p['Body'] or '').strip() + '\n' + (f'\n{SAID}\n' + '\n'.join(said) + '\n' if said else ''))
 
 
-def private(text):
-    return redact.scrub(text) != text or bool(re.search(r'(?i)(?:\b[A-Z]:[\\/]|\\\\[^\\\s]+\\|/(?:home|Users)/[^/\s]+/|\bTQ-\d+\b)', text))
+_LOCAL = re.compile(r'(?i)(?:\b[A-Z]:[\\/]|\\\\[^\\\s]+\\|/(?:home|Users)/[^/\s]+/)')          # a drive, a share, a home folder: structure
+_TASK = re.compile(r'\bTQ-\d+\b')
+
+
+def withheld(text) -> str:
+    "Why `text` stays on this computer, in his words - '' where nothing in it says it should."
+    if redact.scrub(text) != text: return 'reads as holding a credential or a personal identifier'
+    if _LOCAL.search(text): return 'names a folder or a share on this computer or its network'
+    if _TASK.search(text): return 'names a task by its number, which means nothing on another install'
+    return ''
+
+
+def private(text): return bool(withheld(text))
 
 
 def plan(store, workstream: str = '', ids=None) -> dict:
@@ -71,7 +82,7 @@ def plan(store, workstream: str = '', ids=None) -> dict:
         text = _page(store, r)
         row = {'id': r['LoreId'], 'title': r['Title'], 'topic': r['Topic'], 'kind': r['Kind'], 'standing': handbook.standing(r), 'workstream': r.get('Workstream') or ''}
         if workstream and r.get('Workstream') != workstream: continue
-        if private(text): held.append({**row, 'why': 'holds what reads as a credential or a personal identifier'})
+        if (why := withheld(text)): held.append({**row, 'why': why})
         else: pages.append({**row, 'preview': text, 'hash': _sha(text.encode()), '_row': r, '_text': text})
     return {'pages': pages, 'withheld': held,
             'skills': [{'slug': b['slug'], 'workstream': b.get('profile') or '', 'description': b.get('description') or ''} for b in skills.offered(profile=workstream or None)]}

@@ -6446,7 +6446,7 @@ def hub_list(request: Request, topic: str = None, q: str = None, kind: str = Non
     status=removed lists what the vote or the owner took off - readable, restorable."""
     ws = _hub_reader(request)
     posts = store.lore_posts(topic or None, q or None, max(1, min(limit, 200)), sort,
-                             'live' if status == 'live' else 'removed', kind or None, workstream=ws, words=True)
+                             'live' if status == 'live' else 'removed', kind or None, workstream=ws, words=ws is not None)       # his own search box finds literally, as it did
     # the owner's own vote rides on each row so the arrow can show which way they leaned
     for p in posts: p['MyVote'] = next((v['Delta'] for v in store.lore_votes(p['LoreId']) if v['Actor'] == ACTOR), 0)
     if ws is not None:

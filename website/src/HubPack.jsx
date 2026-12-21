@@ -92,8 +92,8 @@ export default function HubPack({ onDone }) {
             </Box>)}
           </Box>
           {!!plan.withheld.length && <>
-            <Head>Left out: {plural(plan.withheld.length, "entry", "entries")} that read as holding a credential or a personal identifier</Head>
-            {plan.withheld.map((w) => <Typography key={w.id} sx={{ fontSize: 12.5, color: INK }}>#{w.id} {w.title}</Typography>)}
+            <Head>Left out: {plural(plan.withheld.length, "entry", "entries")}</Head>
+            {plan.withheld.map((w) => <Typography key={w.id} data-tq-hub-pack-withheld={w.id} sx={{ fontSize: 12.5, color: INK }}>#{w.id} {w.title} <span style={{ color: FAINT }}>- {w.why}</span></Typography>)}
           </>}
           {!!plan.skills.length && <>
             <Head>Skills to send with it</Head>

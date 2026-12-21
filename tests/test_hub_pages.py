@@ -260,3 +260,24 @@ def test_import_rolls_back_replacement_and_history_on_failure():
     with pytest.raises(hubpack.Refused, match='failed comment'):
         hubpack.save(b, data, seen['shown'], [seen['pages'][0]['id']])
     assert b.lore_get(mine['LoreId'])['Body'] == 'keep me' and b.lore_revs(mine['LoreId']) == []
+
+
+def test_what_a_pack_leaves_out_says_why_in_its_own_words():
+    """An entry citing a task number or a folder was listed as holding a credential: he could not tell what to fix."""
+    s = MemoryStore()
+    handbook.post(s, 'The gateway login', 'password: hunter2-very-secret', 'payworth', 'howto', 'owner')
+    handbook.post(s, 'Where the export lands', 'It is written to C:\\exports\\nightly each night.', 'payworth', 'howto', 'owner')
+    handbook.post(s, 'Why refunds post late', 'Worked out on TQ-0182.', 'payworth', 'howto', 'owner')
+    why = {w['title']: w['why'] for w in hubpack.plan(s)['withheld']}
+    assert 'credential' in why['The gateway login'] and 'folder' in why['Where the export lands'] and 'task' in why['Why refunds post late']
+
+
+def test_one_profile_is_no_wall_on_the_hub():
+    """With a single profile nothing is filed apart (workstreams.sees): a task under none still reads an entry carrying one."""
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'a question', 'Kind': 'general', 'Source': 'manual', 'OriginBase': 'owner'}, 'owner')
+    p = handbook.post(s, 'Close calendar', 'The first Wednesday.', 'finance', 'decision', 'owner')
+    s._exec("UPDATE lore SET Workstream='day-job' WHERE LoreId=?", (p['LoreId'],))
+    assert handbook.scope(s, tid) is None
+    with fake_embed.no_embedder():
+        assert [h['LoreId'] for h in handbook.search(s, 'close calendar', 4, workstream=handbook.scope(s, tid))] == [p['LoreId']]

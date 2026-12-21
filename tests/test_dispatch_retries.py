@@ -247,6 +247,18 @@ class FreedSlotTests(Base):
         bb.schedule_due(self.s, startup=True)
         self.timer.assert_called_once()
 
+    def test_slot_release_leaves_setup_waits_to_their_clock_or_repair(self):
+        tid = self.task('setup', 'general')
+        self.s.enqueue_dispatch(tid, None, 'assistant', 'setup', turn=general.SETUP_TURN)
+        for deadline in ((datetime.now() + timedelta(minutes=5)).isoformat(sep=' '), general.NO_CLOCK):
+            self.s._exec("UPDATE dispatchq SET State='retrying', NextAt=? WHERE TaskId=?", (deadline, tid))
+            bb.freed(self.s, tid)
+            self.timer.assert_not_called()
+            self.assertEqual(self.row(tid)['NextAt'], deadline)
+        self.due(tid)
+        bb.freed(self.s, tid)
+        self.timer.assert_called_once()
+
     def test_a_restart_runs_what_waited_for_a_slot(self):
         tid = self.task('waits', 'general'); self.s.enqueue_dispatch(tid, None, 'assistant', 'slot', brief='THE THREAD CHANGED', turn='replan')
         bb.schedule_due(self.s, startup=True)                                     # what the lifespan does on restart

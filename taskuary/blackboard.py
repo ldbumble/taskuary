@@ -438,7 +438,9 @@ def freed(store, tid: int = None):
     """A slot came free - an assistant's turn ended or it idled out: what waits in the queue starts now (the stress round, 2026-11-10: a turn
     queued behind a full house of assistants waited for a coding session to end), never on the freeing session's own thread. `tid`: the task
     whose turn just ended - the turn owed to its own agent for what came in meanwhile (general.to_agent) goes to it now, waiting for no slot."""
-    qs = [q for q in store.queued_dispatches() if q.get('State') != 'failed']
+    from datetime import datetime
+    now = datetime.now().isoformat(sep=' ', timespec='seconds')
+    qs = [q for q in store.queued_dispatches() if q.get('State') != 'failed' and _due(q, now)]
     if not qs: return
     from . import general
     if tid and any(q['TaskId'] == tid and q.get('Turn') == general.TURN_OWED for q in qs):

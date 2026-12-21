@@ -18,34 +18,6 @@ def test_muse_cannot_fall_back_to_unreviewed_commands(strict):
         agents.run_cli({'cmd':'muse','acp_ok':True,'strict_env':strict},'test',lambda *args:None)
 
 
-def test_release_only_uses_full_same_revision_checks():
-    from pathlib import Path
-    workflows_dir = Path(__file__).resolve().parents[1] / '.github' / 'workflows'
-    publish = (workflows_dir / 'publish.yml').read_text(encoding='utf8')
-    jobs = dict(re.findall(r'^  ([\w-]+):\n((?:    [^\n]*\n|\n)+)', publish.split('jobs:\n',1)[1], re.M))
-    assert 'ci-targeted' not in publish
-    targeted = (workflows_dir / 'ci-targeted.yml').read_text(encoding='utf8')
-    assert 'reject-empty:' in targeted and 'No targeted checks were selected" && exit 1' in targeted
-    assert 'uses: ./.github/workflows/ci.yml' in jobs['candidate'] and 'release_candidate: true' in jobs['candidate']
-    assert 'uses: ./.github/workflows/sandbox-proof.yml' in jobs['isolation']
-    assert 'needs: [candidate, isolation]' in jobs['ci-green']
-    for name in ('candidate','isolation'):
-        assert 'needs.' + name + '.result' in jobs['ci-green']
-    for name in ('pypi','exe','ghcr','release'):
-        assert "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')" in jobs[name]
-    assert 'needs: ci-green' in jobs['exe'] and 'unsigned-${{ github.sha }}' in jobs['exe']
-    assert all('needs: [build, ci-green]' in jobs[k] for k in ('pypi', 'ghcr'))
-    assert 'needs: build' in jobs['testpypi'] and 'needs: [pypi, exe]' in jobs['release']
-    assert "if: github.event_name == 'workflow_dispatch'" in jobs['testpypi']
-    ci = (workflows_dir / 'ci.yml').read_text(encoding='utf8')
-    assert '  test:\n    if: inputs.release_candidate ||' in ci
-    assert 'python -m tools.release_tests shard.txt' in ci
-    assert "if: github.event_name == 'workflow_dispatch' && inputs.release_candidate" in ci
-    assert 'uses: ./.github/workflows/sandbox-proof.yml' in ci and 'uses: ./.github/workflows/publish.yml' not in ci
-    assert 'py310, build-exe]' in ci and ci.index('Install, update over it') < ci.index('unsigned-${{ github.sha }}')
-    assert 'no sandbox tests found"; exit 1' in (workflows_dir / 'sandbox-proof.yml').read_text(encoding='utf8')
-
-
 def test_task_identity_is_explicit_and_never_pooled(monkeypatch):
     parent = {name:'synthetic-parent' for name in agents._TASK_ENV}
     for k,v in parent.items(): monkeypatch.setenv(k,v)

@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.45 - 2026-12-21
+
+- An agent runs on the model it was asked for; Codex's cost and stop fixes
+
 ## 0.5.0.44 - 2026-12-21
 
 - Maintenance only: nothing you would notice.

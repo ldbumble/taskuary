@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.54 - 2026-12-21
+
+- The install takes seconds and shows what it does: his profile's grant goes behind, and the bar moves with the wall
+
 ## 0.5.0.53 - 2026-12-21
 
 - Vercel connects with its token and its own CLI, and its deploys are acts the gate reads

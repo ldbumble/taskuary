@@ -3,8 +3,9 @@
 ;        iscc /DAppVersion=X.Y.Z.W installer\taskuary.iss   ->  dist\TaskuarySetup.exe
 ;
 ; For this user by default, in %LOCALAPPDATA%\Programs - no admin rights, no IT ticket. The first page offers "for all users" as
-; well, and only that asks Windows for the admin yes, like any installer. The data folder (~\.taskuary) is never the installer's:
-; uninstalling leaves every connection, task and setting where it is. Updates run this same file quietly (taskuary/update.py).
+; well, and only that asks Windows for the admin yes, like any installer. Uninstalling takes back what Taskuary put outside its folder (the
+; agents' wall, its hooks in his CLIs, its PATH entry - taskuary/uninstall.py) and asks whether his data (~\.taskuary) goes too; a quiet
+; uninstall keeps it. Updates run this same file quietly (taskuary/update.py) and never reach the uninstaller.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0.0"
@@ -38,6 +39,11 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
+
+[Messages]
+; Inno's own words said "completely remove Taskuary and all of its components" - the data question that follows is the truth of it
+ConfirmUninstall=Remove %1 from this computer?%n%nNext you choose whether your data - tasks, connections, sign-ins and settings - is deleted too.
+UninstalledAll=%1 is removed from this computer.
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -155,4 +161,34 @@ end;
 function GetCustomSetupExitCode: Integer;
 begin
   if SwapError <> '' then Result := 9 else Result := 0;
+end;
+
+{ UNINSTALL SAYS WHAT IT DID (a fresh-machine walk, 2026-12-21: it said every component was removed and left ~\.taskuary, the agents' Windows
+  user and its ACEs, and hooks in his Claude that then blocked its Bash, Read and Write). Before the files go, the build still here takes back
+  what it put outside its folder (taskuary/uninstall.py - the wall through one admin prompt); then his data goes only on his yes. }
+var
+  DataGone: Boolean;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
+  Home: String;
+begin
+  Home := ExpandConstant('{%USERPROFILE}');
+  if CurUninstallStep = usUninstall then begin
+    if Exec(ExpandConstant('{app}\Taskuary.exe'), '-m taskuary.uninstall', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+      Log('Taskuary: hooks, PATH and the agents'' wall taken back (' + IntToStr(Code) + ')')
+    else Log('Taskuary: the clean-up did not start - ' + SysErrorMessage(Code));
+    DataGone := (not UninstallSilent) and DirExists(Home + '\.taskuary') and
+      (MsgBox('Also delete your Taskuary data - tasks, connections, sign-ins and settings - in ' + Home + '\.taskuary?' + #13#10#13#10 +
+              'Choose No to keep it for a later install.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
+  end;
+  if CurUninstallStep = usPostUninstall then begin
+    if DataGone then begin
+      DelTree(Home + '\.taskuary', True, True, True);
+      DelTree(Home + '\.taskuary-agent', True, True, True);
+    end;
+    if DataGone and DirExists(Home + '\.taskuary') and not UninstallSilent then
+      MsgBox('Some of your data could not be deleted - a program still holds it: ' + Home + '\.taskuary', mbInformation, MB_OK);
+  end;
 end;

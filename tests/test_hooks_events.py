@@ -335,6 +335,21 @@ class InstallTests(unittest.TestCase):
             self.assertTrue(any(h['command'] == 'say done' for g in cur['hooks']['Stop'] for h in g['hooks']))   # theirs kept
             self.assertFalse(hooks.install_user('claude', base='http://127.0.0.1:1', token='t', home=home))     # idempotent
 
+    def test_uninstall_takes_every_hook_of_ours_back_and_keeps_theirs(self):
+        """A fresh-machine walk, 2026-12-21: uninstalled, Taskuary left its hooks in his CLIs - Claude's browser gate blocks on failure, and its
+        fallback lived in the folder just deleted. Every entry of ours goes from each CLI's file; his own entries and settings stay."""
+        with tempfile.TemporaryDirectory() as home:
+            p = os.path.join(home, '.claude', 'settings.json')
+            os.makedirs(os.path.dirname(p)); json.dump({'theme': 'dark', 'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'say done'}]}]}}, open(p, 'w'))
+            for cli in ('claude', 'codex', 'copilot'): self.assertTrue(hooks.install_user(cli, base='http://127.0.0.1:1', token='t', home=home))
+            with mock.patch.dict(os.environ, {'APPDATA': ''}): self.assertTrue(hooks.install_user('devin', base='http://127.0.0.1:1', token='t', home=home))
+            self.assertEqual(len(hooks.remove_user(home)), 4)
+            cur = json.load(open(p, encoding='utf-8'))
+            self.assertEqual(cur, {'theme': 'dark', 'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'say done'}]}]}})
+            self.assertNotIn('hooks', json.load(open(os.path.join(home, '.codex', 'hooks.json'), encoding='utf-8')))
+            self.assertFalse(os.path.exists(os.path.join(home, '.copilot', 'hooks', 'taskuary.json')))
+            self.assertEqual(hooks.remove_user(home), [])                                     # nothing of ours left
+
     def test_a_project_install_retires_our_old_entries_so_nothing_fires_twice(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertTrue(hooks.install(d, base='http://127.0.0.1:1'))                     # the legacy per-checkout file
@@ -397,3 +412,19 @@ def test_an_idle_notice_the_hook_wrote_long_ago_never_draws_as_a_question(tmp_pa
         assert not [e for e in ws.events(s, tid) if e['Text'] == IDLE_NOTICE]
         assert not chatlog.asked_in(s, tid, [{'id': 't1'}])
     finally: s.close()
+
+
+@unittest.skipIf(os.name != 'nt', 'the user PATH in the registry')
+def test_uninstall_takes_its_bin_folder_off_his_path_and_nothing_else():
+    import winreg
+    from taskuary import uninstall
+    from taskuary.cliinstall import bin_dir
+    store = {'Path': (r'C:\Tools;' + str(bin_dir()) + r';%USERPROFILE%\bin', winreg.REG_EXPAND_SZ)}
+    class Key:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    with mock.patch.object(winreg, 'OpenKey', lambda *a: Key()), \
+         mock.patch.object(winreg, 'QueryValueEx', lambda k, n: store[n]), \
+         mock.patch.object(winreg, 'SetValueEx', lambda k, n, r, kind, v: store.__setitem__(n, (v, kind))):
+        assert uninstall.path() == ''
+    assert store['Path'] == (r'C:\Tools;%USERPROFILE%\bin', winreg.REG_EXPAND_SZ)

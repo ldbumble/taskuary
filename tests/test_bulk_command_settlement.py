@@ -76,9 +76,14 @@ def test_restart_uses_exact_saved_exit_once(tmp_path):
     s.decide_review(rid, 'approved', final, 'owner')
     s._exec("UPDATE review SET AttemptId='a' WHERE ReviewId=?", (rid,))
     meta = {'tid': row['TaskId'], 'review': rid, 'run': 'test', 'attempt': 'a'}
-    with patch.object(serve, '_meta', return_value=meta), patch.object(serve, 'state', return_value={'running': False, 'exit': 0}), \
+    # The process record can disappear after recovery observes its exit.
+    states = iter([{'running': False, 'exit': 0}])
+    def state(_): return next(states, {'running': False, 'gone': True})
+    with patch.object(serve, '_meta', return_value=meta), patch.object(serve, 'state', state), \
          patch.object(serve, 'printed', return_value=('done', 0)), patch.object(serve, 'run') as launch:
         assert not verdicts.cut_acts(s)
         assert s.get_review(rid)['Went'] == 'ok'
+        assert not verdicts.cut_acts(s)
+        assert json.loads(s.get_review(rid)['FinalText'])['result']['exit'] == 0
         assert not commandrun.settle(s, rid, 'test', {'exit': 1})
         launch.assert_not_called()

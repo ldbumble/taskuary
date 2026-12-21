@@ -3315,6 +3315,9 @@ def read_op(store, kind: str, params: dict) -> str:
         why = f"That CALL did not run - {p['why']}. Here is the tool; CALL it again with what it needs.{NEWLINE}" if p.get('why') else ''
         return why + toolcatalog.describe(str(p.get('kind') or '').strip(), store)
     if kind == 'knowledge.search': return know(store, str(p.get('query') or ''))
+    if kind == 'chat.history':
+        from . import chatread
+        return chatread.owner_read(store, p)
     if kind == 'mailbox.read':
         from . import mailboxread
         try: return mailboxread.says(mailboxread.read(store, **{k: str(p.get(k) or '') for k in ('folder', 'since', 'until', 'who', 'words', 'page', 'box')}))
@@ -4281,6 +4284,8 @@ def stop_owed(store, tid: int, mine: bool = False) -> bool:
             # A failed worker start may have left the original session awaiting its write-up.
             from . import writeup
             if writeup.running(tid): return False
+            # The task can reopen while we check the write-up. Keep its attached session.
+            attached = _closed(store, tid)
         try:
             if mine and sid in terminal.UNCLOSED: return False  # The clock retries the session.
             if attached or sid in terminal.UNCLOSED: terminal.close(sid)

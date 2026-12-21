@@ -294,6 +294,26 @@ def test_failed_stop_insert_allows_retry_after_rollback(monkeypatch, route):
     assert not concierge.close_task(s, tid) and concierge.stops_owed(s) == 0 and stopped == [tid]
 
 
+def test_reopen_during_writeup_check_keeps_the_attached_session(monkeypatch):
+    from taskuary import writeup
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    sid = 'attached-session'
+    s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, sid, 'owner'))
+    monkeypatch.setattr(terminal, 'SESSIONS', {sid: object()})
+    monkeypatch.setattr(terminal, 'close', terminal.SESSIONS.pop)
+    monkeypatch.setattr(serve, '_all', lambda: [])
+    def finished(t):
+        general.reopen(s, t)
+        return False
+    monkeypatch.setattr(writeup, 'running', finished)
+    assert concierge.stops_owed(s) == 1
+    assert s.get_task(tid)['Status'] == 'open' and sid in terminal.SESSIONS
+    assert concierge.stops_owed(s) == 0
+    assert not any('Stopped the agent' in c['Body'] for c in s.list_comments(tid))
+
+
 def test_reopen_during_session_retry_protects_the_new_run(monkeypatch):
     from taskuary.store import MemoryStore
     s = MemoryStore()

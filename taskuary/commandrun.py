@@ -69,8 +69,11 @@ def recover(store, row):
         else: wait(store, rid, run)
         return True
     if m.get('review') != rid or m.get('attempt') != row.get('AttemptId'): return False
-    if serve.state(run).get('running'):
+    state = serve.state(run)
+    if state.get('running'):
         threading.Thread(target=wait, args=(store, rid, run), daemon=True).start()
+    elif state.get('exit') is not None:
+        settle(store, rid, run, state)
     else: wait(store, rid, run)
     return True
 

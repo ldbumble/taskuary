@@ -1129,6 +1129,7 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             'handbook_vote': _lazy('handbook', 'run_handbook_vote'),
             'hub_search': _lazy('hub', 'run_hub_search'), 'hub_write': _lazy('hub', 'run_hub_write'),
             'hub_vote': _lazy('hub', 'run_hub_vote'), 'hub_comment': _lazy('hub', 'run_hub_comment'),
+            'hub_page': _lazy('hub', 'run_hub_page'), 'hub_verify': _lazy('hub', 'run_hub_verify'),
             # the trackers (trackers.py): an item read, and the write-back - comment, move, assign, close - each reaching people, so an agent's
             # waits for a press
             **{f'{t}_{v}': _lazy_tracker(f'{t}_{v}') for t in TRACKERS for v in TRACKER_VERBS},
@@ -1175,7 +1176,7 @@ CARD_OF = {'s3_object': 'aws', 'cloudwatch_logs': 'aws', **{t: 'azure' for t in 
            'fx_rates': 'frankfurter', 'edgar_filings': 'sec_edgar', 'edgar_facts': 'sec_edgar', 'td_quotes': 'twelvedata', 'td_indicator': 'twelvedata',
            'av_quotes': 'alphavantage', 'markets_screen': 'screen', 'kb_search': 'knowledge', 'kb_reindex': 'knowledge', 'kb_add': 'knowledge',
            'runway_video': 'runway_image',     # Runway's video spends the same key as its pictures
-           **{t: 'handbook' for t in ('hub_search', 'hub_write', 'hub_vote', 'hub_comment')}}
+           **{t: 'handbook' for t in ('hub_search', 'hub_write', 'hub_vote', 'hub_comment', 'hub_page', 'hub_verify')}}
 
 @functools.cache
 def _card_types() -> frozenset:
@@ -1493,7 +1494,7 @@ CONNECTION_OF = {**{t: _zoho_connection for t in ('zoho_monthly_invoices', 'zoho
 OWN_RECORDS = ('metric', 'metric_check')
 STORE_BACKED = ('onedrive_save', 'taskuary', 'taskuary_data', 'dashboard', 'digest', 'evening_inbox', 'automate', 'assistant', 'agent', 'calendar', 'kb_search', 'kb_reindex', 'kb_add',
                 'metric', 'metric_check', 'handbook_search', 'handbook_write', 'handbook_vote',
-                'hub_search', 'hub_write', 'hub_vote', 'hub_comment', 'image_generate',
+                'hub_search', 'hub_write', 'hub_vote', 'hub_comment', 'hub_page', 'hub_verify', 'image_generate',
                 # Google Drive and OneDrive read with the app's own sign-ins, which the store holds (apireads._token)
                 'google_drive_read', 'onedrive_read', 'office365_files_read')
 

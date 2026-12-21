@@ -33,6 +33,7 @@ import { useSaveNote } from "./SaveNote.jsx";
 import { TaskuaryMark } from "./ui.jsx";
 import { label as btnLabel } from "./buttons.js";
 import { RecentlyDeleted } from "./Removed.jsx";
+import HubPack from "./HubPack.jsx";
 import {
   ACCENT, ACCENT2, ALERT_INK, BORDER, DIM, FAINT, GRADIENT, INK, PANEL, PANEL2, ROLES, mono,
 } from "./theme.jsx";
@@ -47,7 +48,11 @@ const KINDS = {
   decision: { mark: "⚖️", label: "decision",     role: "done" },
   system:   { mark: "🗄️", label: "system",       role: "working" },
   people:   { mark: "👤", label: "who to ask",   role: "muted" },
+  // how one system, process, vendor or decision works, whole (handbook.PAGE): Markdown under headings, its revisions kept
+  page:     { mark: "📄", label: "page",         role: "done" },
 };
+const NOTE_MAX = 700, PAGE_MAX = 20000;
+const bodyMax = (kind) => (kind === "page" ? PAGE_MAX : NOTE_MAX);
 const kindOf = (k) => KINDS[k] || KINDS.howto;
 
 const Label = ({ children }) => (
@@ -59,8 +64,11 @@ const Label = ({ children }) => (
 // ...by the author the server stores for the owner's own hand (hub.post's actor) - never a person's name: the demo owner's stood here
 const byOwner = (author) => /^(owner|you)$/i.test(String(author || "").trim());
 // onOpen (the assistant canvas): its thread opens as the one card on the canvas instead of inline; defaultOpen draws it open
-const Post = ({ p, onChanged, onOpenTask, onRemoved, onOpen = null, defaultOpen = false }) => {
+const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = null, defaultOpen = false }) => {
   const [open, setOpen] = useState(defaultOpen);
+  // checked against what (handbook.verify): his words, kept on the entry until its own words change
+  const [evidence, setEvidence] = useState("");
+  const [was, setWas] = useState(null);            // the earlier revision being read, by its number
   // a press that did not land says so on the post it was pressed on - they all used to fail in silence
   const [err, setErr] = useState("");
   const [full, setFull] = useState(null);
@@ -90,7 +98,14 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onOpen = null, defaultOpen 
   // removing takes the post out of this list at once, so the notice lives on the page
   const retire = () => act("retire", "Couldn't remove it", () => onRemoved?.(p));
   const restore = () => act("restore", "Couldn't put it back");
-  const comments = full?.comments || [];
+  const verify = async () => {
+    setBusy(true); setErr("");
+    try { await api.post(`/api/hub/${p.LoreId}/verify`, { evidence: evidence.trim() }); setEvidence(""); await load(); onChanged?.(); }
+    catch (e) { setErr(`It was not marked verified — ${plainError(e, "try again.")}`); }
+    setBusy(false);
+  };
+  const comments = full?.comments || [], revisions = full?.revisions || [];
+  const at = full || p, verified = !!at.VerifiedAt;
   const removed = p.Status && p.Status !== "live";
   const score = p.Score || 0, mine = p.MyVote || 0;
   const commentCount = p.Comments || 0;
@@ -112,6 +127,10 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onOpen = null, defaultOpen 
             <Chip size="small" label={k.label} sx={{ height: 18, fontSize: 10,
               bgcolor: ROLES[k.role].tint, color: ROLES[k.role].ink }} />
             <Chip size="small" label={p.Topic} sx={{ height: 18, fontSize: 10, bgcolor: PANEL2, color: DIM }} />
+            {/* whether anybody CHECKED it: agreed with and used are not that (the vote says those) */}
+            <Chip size="small" data-tq-hub-standing={verified ? "verified" : "observed"} label={verified ? `verified ${ago(at.VerifiedAt)}` : "observed"}
+              title={verified ? `checked by ${at.VerifiedBy === "owner" ? "you" : "an agent"} against: ${at.Evidence || ""}` : "a lead: nobody has recorded checking it"}
+              sx={{ height: 18, fontSize: 10, bgcolor: verified ? ROLES.done.tint : PANEL2, color: verified ? ROLES.done.ink : FAINT }} />
           </Box>
           {/* a body written as markdown - a table, a list - is drawn as one: industry reference ran together as a single
               paragraph (the owner, 2026-10-16: "it's hard to read now"); a plain sentence stays a sentence */}
@@ -188,6 +207,27 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onOpen = null, defaultOpen 
             </Box>
           ))}
           {!comments.length && !full && <CircularProgress size={14} />}
+          {full && !removed && (
+            <Box data-tq-hub-page-tools="" sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1 }}>
+              <Typography variant="caption" sx={{ color: FAINT }}>revision {at.Rev || 1}</Typography>
+              {revisions.map((r) => (
+                <Button key={r.Rev} size="small" onClick={() => setWas(was === r.Rev ? null : r.Rev)} aria-label={`Read revision ${r.Rev} of ${named}`}
+                  sx={{ fontSize: 11, minWidth: 0, color: was === r.Rev ? INK : DIM }}>rev {r.Rev} · {ago(r.At)}</Button>))}
+              <Box sx={{ flex: 1 }} />
+              {onEdit && p.Kind === "page" && <Button size="small" onClick={() => onEdit(at)} aria-label={`Edit ${named}`} sx={{ fontSize: 11, minWidth: 0, color: DIM }}>edit</Button>}
+            </Box>)}
+          {was != null && revisions.filter((r) => r.Rev === was).map((r) => (
+            <Box key={r.Rev} data-tq-hub-revision={r.Rev} sx={{ mb: 1, p: 1, border: `1px dashed ${BORDER}`, borderRadius: 1.5, fontSize: 12.5, color: DIM, maxHeight: "40vh", overflowY: "auto" }}>
+              <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 0.5 }}>as it read at revision {r.Rev}: {r.Title}</Typography>
+              {looksMd(r.Body) ? <Md text={r.Body} /> : <Typography sx={{ fontSize: 12.5, whiteSpace: "pre-line" }}>{r.Body}</Typography>}
+            </Box>))}
+          {full && !removed && !verified && (
+            <Box sx={{ display: "flex", gap: 1, mb: 1 }}>
+              <TextField fullWidth size="small" value={evidence} onChange={(e) => setEvidence(e.target.value)}
+                placeholder="checked it? say against what - the system, the record, the date"
+                inputProps={{ "aria-label": `What ${named} was checked against` }} sx={{ "& .MuiInputBase-root": { fontSize: 12.5, bgcolor: PANEL } }} />
+              <Button size="small" variant="outlined" disabled={busy || evidence.trim().length < 20} onClick={verify} sx={{ fontSize: 12, flexShrink: 0 }}>Mark verified</Button>
+            </Box>)}
           <Box sx={{ display: "flex", gap: 1, mt: comments.length ? 1 : 0 }}>
             <TextField fullWidth size="small" multiline maxRows={4} value={draft} placeholder="correct it, add to it, or say where it bit you"
               onChange={(e) => setDraft(e.target.value)}
@@ -268,13 +308,20 @@ const bySystem = (posts, topics, onTopic, render) => {
 };
 
 /* ── write one yourself ─────────────────────────────────────────────────────── */
-const NewEntry = ({ open, onClose, onDone, topics }) => {
+// `edit`: a page being edited - its words in the boxes, its title and topic fixed (they are which page it is), saved as its next revision
+const NewEntry = ({ open, onClose, onDone, topics, edit = null }) => {
   const [title, setTitle] = useState(""); const [body, setBody] = useState("");
   const [topic, setTopic] = useState(""); const [kind, setKind] = useState("new_idea");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  useEffect(() => {
+    if (edit) { setTitle(edit.Title || ""); setBody(edit.Body || ""); setTopic(edit.Topic || ""); setKind("page"); }
+    else { setTitle(""); setBody(""); setTopic(""); setKind("new_idea"); }
+    setErr("");
+  }, [edit]);
+  const most = bodyMax(kind);
   const save = async () => {
     setBusy(true); setErr("");
-    try { await api.post("/api/hub", { title: title.trim(), body: body.trim(), topic: topic.trim(), kind });
+    try { await api.post("/api/hub", { title: title.trim(), body: body.trim(), topic: topic.trim(), kind, ...(edit ? { rev: edit.Rev || 1 } : {}) });
       setTitle(""); setBody(""); onDone?.(); onClose?.(); }
     catch (e) { setErr(e?.response?.data?.detail || "That did not save"); }
     setBusy(false);
@@ -284,13 +331,13 @@ const NewEntry = ({ open, onClose, onDone, topics }) => {
     // others read the Hub, so Post it is the owner's press - lit, never pressed (data-tq-send, as concierge's hub.publish says)
     <Dialog open={!!open} onClose={onClose} fullWidth maxWidth="sm" data-tq-view="hub_write" data-tq-view-label="Write one - a new Hub post">
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 0.5 }}>
-        <Box sx={{ flex: 1 }}>Write it down</Box>
+        <Box sx={{ flex: 1 }}>{edit ? "Edit the page" : "Write it down"}</Box>
         <IconButton aria-label="Close Hub entry" size="small" onClick={onClose}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>
       </DialogTitle>
       <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 2 }}>
         <Box>
           <Label>What is true</Label>
-          <TextField fullWidth size="small" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} inputProps={{ "data-tq-field": "title", "aria-label": "Title - what is true" }}
+          <TextField fullWidth size="small" value={title} autoFocus disabled={!!edit} onChange={(e) => setTitle(e.target.value)} inputProps={{ "data-tq-field": "title", "aria-label": "Title - what is true" }}
             placeholder="Adjustment rows take the first line's date, not the batch date"
             error={title.length > 140} helperText={title.length > 100 ? `${title.length}/140` : " "}
             sx={{ "& .MuiInputBase-root": { fontSize: 13.5 }, "& .MuiFormHelperText-root": { textAlign: "right", m: 0, mt: 0.25 } }} />
@@ -302,12 +349,12 @@ const NewEntry = ({ open, onClose, onDone, topics }) => {
         <Box sx={{ display: "flex", gap: 1.25 }}>
           <Box sx={{ flex: 1 }}>
             <Label>Topic</Label>
-            <TextField fullWidth size="small" value={topic} onChange={(e) => setTopic(e.target.value)} inputProps={{ "data-tq-field": "topic", "aria-label": "Topic" }}
+            <TextField fullWidth size="small" value={topic} disabled={!!edit} onChange={(e) => setTopic(e.target.value)} inputProps={{ "data-tq-field": "topic", "aria-label": "Topic" }}
               placeholder={topics[0]?.Topic || "payroll"} sx={{ "& .MuiInputBase-root": { fontSize: 13 } }} />
           </Box>
           <Box sx={{ width: 180 }}>
             <Label>Kind</Label>
-            <Select size="small" fullWidth value={kind} onChange={(e) => setKind(e.target.value)} SelectDisplayProps={{ "aria-label": "Kind", "data-tq-field": "kind" }} sx={{ fontSize: 13 }}>
+            <Select size="small" fullWidth value={kind} disabled={!!edit} onChange={(e) => setKind(e.target.value)} SelectDisplayProps={{ "aria-label": "Kind", "data-tq-field": "kind" }} sx={{ fontSize: 13 }}>
               {Object.entries(KINDS).map(([k, v]) => (
                 <MenuItem key={k} value={k} sx={{ fontSize: 12.5 }}>{v.mark} {v.label}</MenuItem>
               ))}
@@ -316,15 +363,16 @@ const NewEntry = ({ open, onClose, onDone, topics }) => {
         </Box>
         <Box>
           <Label>Why, and what to do about it</Label>
-          <TextField fullWidth multiline minRows={3} value={body} onChange={(e) => setBody(e.target.value)} inputProps={{ "data-tq-field": "body", "aria-label": "Body - why, and what to do about it" }}
-            placeholder="Two or three sentences. Name the file, the system, the id, the person."
-            error={body.length > 700} helperText={body.length > 500 ? `${body.length}/700` : " "}
+          <TextField fullWidth multiline minRows={kind === "page" ? 10 : 3} maxRows={22} value={body} onChange={(e) => setBody(e.target.value)} inputProps={{ "data-tq-field": "body", "aria-label": "Body - why, and what to do about it" }}
+            placeholder={kind === "page" ? "How it works, whole. Markdown: a ## heading per part, [[Another page's title]] to link one."
+              : "Two or three sentences. Name the file, the system, the id, the person."}
+            error={body.length > most} helperText={body.length > most * 0.7 ? `${body.length}/${most}` : " "}
             sx={{ "& .MuiInputBase-root": { fontSize: 13 }, "& .MuiFormHelperText-root": { textAlign: "right", m: 0, mt: 0.25 } }} />
         </Box>
         {err && <Alert severity="error" sx={{ py: 0.25, fontSize: 12.5 }}>{err}</Alert>}
       </DialogContent>
       <ButtonBar>
-        <Button size="small" variant="contained" disableElevation data-tq-send="" disabled={busy || !title.trim() || title.length > 140 || body.length > 700} onClick={save}>Post it</Button>
+        <Button size="small" variant="contained" disableElevation data-tq-send="" disabled={busy || !title.trim() || title.length > 140 || body.length > most} onClick={save}>{edit ? "Save the revision" : "Post it"}</Button>
         <Button size="small" onClick={onClose}>Cancel</Button>
       </ButtonBar>
     </Dialog>
@@ -344,6 +392,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
   const [sort, setSort] = useState("top");
   const [removed, setRemoved] = useState(false);   // the shelf the vote (or you) took things off
   const [newOpen, setNewOpen] = useState(false);
+  const [editing, setEditing] = useState(null);     // the page whose words are in the dialog
   // A HUB THAT DID NOT LOAD IS NOT AN EMPTY HUB. Catching into an empty list told the owner nothing
   // had ever been posted; what is already on screen stays, and the failure is said above it.
   const [loadErr, setLoadErr] = useState("");
@@ -377,7 +426,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
   useEffect(() => { if (browse) setTopic(browseState.section ?? ""); }, [browse, browseState.section]);
   if (browse) {
     const one = posts.find((x) => x.LoreId === browseState.open);
-    const card = (x) => <Post key={x.LoreId} p={x} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved}
+    const card = (x) => <Post key={x.LoreId} p={x} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing}
       onOpen={() => onBrowseState?.({ ...browseState, open: x.LoreId })} />;
     return browse({
       title: "Hub", wide: true,
@@ -393,7 +442,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
       ),
       cards: [...(grouped ? [{ key: "about", node: <About /> }, ...bySystem(posts, topics, (t) => onBrowseState?.({ section: t, open: null }), card)]
         : posts.map((x) => ({ key: String(x.LoreId), node: card(x) }))), ...(posts.length ? [{ key: "recently-deleted", node: shelf }] : [])],
-      detail: one ? <Post key={`open-${one.LoreId}`} p={one} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} defaultOpen /> : null,
+      detail: one ? <Post key={`open-${one.LoreId}`} p={one} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} defaultOpen /> : null,
       openLabel: one ? `the Hub post "${one.Title}" (${one.Topic || "Hub"})` : "",
       query: q, searched: "the Hub", empty: removed ? "Nothing has been voted off." : "Nothing posted yet.",
       // the tab's own controls: which order, which tag, the shelf the vote took things off, and writing one
@@ -414,10 +463,11 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
           </Select>
           <Button size="small" onClick={() => setRemoved((v) => !v)} sx={{ fontSize: 11.5, color: removed ? INK : FAINT, minWidth: 0 }}
             title="what the vote took off, or you did - never deleted">{removed ? "back to Hub" : "removed"}</Button>
+          <HubPack onDone={load} />
           <Box sx={{ flex: 1 }} />
           <Button size="small" variant="contained" disableElevation startIcon={<AddIcon sx={{ fontSize: 16 }} />}
             onClick={() => setNewOpen(true)} sx={{ color: "#fff", background: GRADIENT, fontSize: 12.5 }}>Write one</Button>
-          <NewEntry open={newOpen} onClose={() => setNewOpen(false)} onDone={load} topics={topics} />
+          <NewEntry open={newOpen || !!editing} edit={editing} onClose={() => { setNewOpen(false); setEditing(null); }} onDone={changed} topics={topics} />
         </Box>
       ),
     });
@@ -483,6 +533,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
           </Select>
           <Button size="small" onClick={() => setRemoved((v) => !v)} sx={{ fontSize: 11.5, color: removed ? INK : FAINT, minWidth: 0 }}
             title="what the vote took off, or you did - never deleted">{removed ? "back to Hub" : "removed"}</Button>
+          <HubPack onDone={load} />
           <Button size="small" variant="contained" disableElevation startIcon={<AddIcon sx={{ fontSize: 16 }} />}
             onClick={() => setNewOpen(true)} sx={{ color: "#fff", background: GRADIENT, fontSize: 12.5 }}>Write one</Button>
         </Box>
@@ -491,8 +542,8 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
         {grouped && <About />}
         {!d ? (loadErr ? null : <CircularProgress size={22} sx={{ m: 4 }} />)
           : posts.length && grouped ? bySystem(posts, topics, setTopic,
-              (p) => <Post key={p.LoreId} p={p} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} />).map((g) => g.node)
-          : posts.length ? posts.map((p) => <Post key={p.LoreId} p={p} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} />)
+              (p) => <Post key={p.LoreId} p={p} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} />).map((g) => g.node)
+          : posts.length ? posts.map((p) => <Post key={p.LoreId} p={p} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} />)
           : (
             <Box sx={{ border: `1px dashed ${BORDER}`, borderRadius: 2, p: 4, textAlign: "center" }}>
               <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: DIM, mb: 0.75 }}>
@@ -501,14 +552,14 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
               <Typography variant="caption" sx={{ color: FAINT, lineHeight: 1.7, display: "block", maxWidth: 460, mx: "auto" }}>
                 {removed ? "A post whose score falls below zero lands here, and so does anything you remove. Restore puts it back."
                   : topic ? "Clear the topic to see every post." : q ? null
-                  : "People and agents post only hard-earned discoveries or developed company ideas—not routine task output or raw brainstorming. Anyone can comment, upvote what held up, and downvote what did not. Every agent starts with the best-matching, top-voted Hub posts."}
+                  : "People and agents post only hard-earned discoveries or developed company ideas—not routine task output or raw brainstorming. Anyone can comment, upvote what held up, and downvote what did not. An agent searches the Hub when its work needs it."}
               </Typography>
             </Box>
           )}
         {shelf}
       </Box>
 
-      <NewEntry open={newOpen} onClose={() => setNewOpen(false)} onDone={load} topics={topics} />
+      <NewEntry open={newOpen || !!editing} edit={editing} onClose={() => { setNewOpen(false); setEditing(null); }} onDone={changed} topics={topics} />
       {note}
     </Box>
   );

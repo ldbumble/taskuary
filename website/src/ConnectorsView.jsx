@@ -1736,7 +1736,7 @@ const DATA_META = {
   // /api/tools/run enforces Active + role + Authority - but only `if conn`, and no card meant no
   // connector, so all three were inert. An entry is read into every later agent's seed prompt, so
   // "who may put a fact in front of every future agent" needs an answer that is not "anyone".
-  handbook: { title: "Company Hub", types: ["hub_search", "hub_write", "hub_vote", "hub_comment"], noSecret: true,
+  handbook: { title: "Company Hub", types: ["hub_search", "hub_page", "hub_write", "hub_vote", "hub_comment", "hub_verify"], noSecret: true,
     fields: [],
     desc: "Hard-earned discoveries and developed company ideas, written by people and agents, discussed and voted on. Turn the card off to stop agent publishing; set Authority to read to let agents search without writing.",
     howto: ["It is on by default and needs no setup — an agent files an entry with `taskuary --learned \"...\"`, or is asked once when a session closes whether it learned anything that stays true.",

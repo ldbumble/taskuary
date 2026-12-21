@@ -440,23 +440,25 @@ def _query(text: str, most: int = 40) -> str:
         if len(words) >= most: break
     return ' OR '.join(f'"{w}"' for w in words)
 
-def search(store, text: str, limit: int = 8, connector_id=None, hub: bool = False, said: list = None) -> list:
+def search(store, text: str, limit: int = 8, connector_id=None, hub: bool = False, said: list = None, tid=None) -> list:
     """Ranked passages for a question or a thread: [{'name','path','source','modified','snippet','score'}] - `hub`: the Company Hub's
     entries that bear on it after them, as hits of the same shape (a search, not a prompt: the Hub has its own block). `said` hears what
     could not be searched (an embedder or a store that did not answer) - the hits are what still could."""
     q = _query(text)
     hits = kbstores.hybrid(store, text, store.kb_search(q, limit, connector_id) if q else [], limit, connector_id, said)
     out = [{**h, 'snippet': passage(h.pop('text', '') or '', h.get('snippet') or '')} for h in hits]
-    return out + (_hub(store, text, limit) if hub and not connector_id else [])
+    return out + (_hub(store, text, limit, tid) if hub and not connector_id else [])
 
-def _hub(store, text: str, limit: int) -> list:
+def _hub(store, text: str, limit: int, tid=None) -> list:
     """THE HUB IS ONE SHELF OF WHAT IS KNOWN, NOT A SECOND SEARCH (the owner, 2026-12-13): its live entries - notes people and agents
-    wrote and voted on - by the Hub's own ranking (store.lore_posts), each naming its shelf as its source."""
+    wrote and voted on - by the Hub's own search (handbook.search), each naming its shelf as its source and saying the passage that answered."""
     if not str(text or '').strip(): return []
-    try: rows = store.lore_posts(q=text, limit=limit)
+    from . import handbook
+    if not handbook.readable(store, tid): return []
+    try: rows = handbook.search(store, text, limit, workstream=handbook.scope(store, tid))
     except Exception as e: logger.debug(f'knowledge: the Hub was not searched - {e}'); return []
     return [{'name': r['Title'], 'path': f"#{r['LoreId']}", 'source': f"hub:{r['Topic']}", 'modified': str(r.get('UpdatedAt') or '')[:19],
-             'snippet': ' '.join(str(r.get('Body') or r['Title']).split())[:HIT_CHARS * 2]} for r in rows]
+             'snippet': ' '.join(str(handbook.says(r) or r['Title']).split())[:HIT_CHARS * 2]} for r in rows]
 
 def offered(store) -> list:
     """His document connections a source can come from, each as it stands: connected (with the folders or pages it lists through its own
@@ -524,7 +526,7 @@ def run_kb_search(cfg):
     lim, mine = row_limit(cfg)
     try: top = max(1, min(50, int(cfg.get('top') or 8)))
     except (TypeError, ValueError): top = 8
-    hits = search(store, q, top + 1, cfg.get('connector_id'), hub=True)
+    hits = search(store, q, top + 1, cfg.get('connector_id'), hub=True, tid=cfg.get('_task'))
     rows = [{'name': h['name'], 'path': h['path'], 'source': h['source'], 'modified': h['modified'], 'passage': h['snippet']} for h in hits]
     head, body = rows_out(rows, min(lim, top), unit=f'passages for "{q[:60]}"', mine=mine)
     n = store.kb_count(cfg.get('connector_id'))

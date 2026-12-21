@@ -176,6 +176,8 @@ OWNER_ONLY = (
     # his presses on a turn and a post card (2026-11-22): Try again under a turn that stopped, and a post put up through the agent's browser
     (r'POST', r'^/api/tasks/\d+/again$', "Try again under a turn - his press, never an agent's"),
     (r'POST', r'^/api/github/route$', "Which GitHub connection a repository uses (Connections) - his choice, never an agent's"),
+    (r'POST', r'^/api/hub/\d+/verify$', "Mark verified on the Hub tab - his own check; an agent records one through its tools (hub_verify)"),
+    (r'POST', r'^/api/hub/pack$', "A Hub pack brought in from another Taskuary (hubpack.py) - shown to him, saved by his press, never an agent's"),
     (r'POST', r'^/api/owed/\d+/not-owed$', "Not owed on the opening page (owed.not_owed) - his word that nobody is owed, never an agent's"),
     (r'POST', r'^/api/tasks/\d+/skill-learned/undo$', "Undo on a skill the work taught (skill_learn.undo) - his press, never an agent's"),
     (r'POST', r'^/api/tasks/\d+/page/open$', "Open the page on a page step's card - his press brings back the step's run and browser, never an agent's"),

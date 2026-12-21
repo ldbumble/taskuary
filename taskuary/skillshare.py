@@ -56,11 +56,13 @@ def _safe(name: str) -> str:
     return '/'.join(parts)
 
 
-def _unzip(data: bytes) -> dict:
+def _unzip(data: bytes, files: int = None, total_max: int = None, what: str = 'a skill') -> dict:
+    "{path: bytes} of a zip, by every limit - a skill's, or a job pack's (hubpack.py) by its own."
+    files, total_max = files or MAX_FILES, total_max or MAX_TOTAL
     try: z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile: raise Refused('that file is not a zip Taskuary can open')
     infos = [i for i in z.infolist() if not i.is_dir()]
-    if len(infos) > MAX_FILES: raise Refused(f'that zip holds {len(infos)} files - a skill is at most {MAX_FILES}')
+    if len(infos) > files: raise Refused(f'that zip holds {len(infos)} files - {what} is at most {files}')
     out, total = {}, 0
     for i in infos:
         if stat.S_ISLNK(i.external_attr >> 16): raise Refused(f'{i.filename!r} is a link, not a file - nothing was imported')
@@ -69,7 +71,8 @@ def _unzip(data: bytes) -> dict:
         if i.file_size > MAX_FILE: raise Refused(f'{name} is over {MAX_FILE // 1000:,} KB - nothing was imported')
         with z.open(i) as f: got = f.read(MAX_FILE + 1)
         total += len(got)
-        if len(got) > MAX_FILE or total > MAX_TOTAL: raise Refused(f'that zip unpacks to more than a skill may hold ({MAX_TOTAL // 1_000_000} MB) - nothing was imported')
+        if len(got) > MAX_FILE or total > total_max: raise Refused(f'that zip unpacks to more than {what} may hold ({total_max // 1_000_000} MB) - nothing was imported')
+        if name in out: raise Refused(f'duplicate file {name!r}')
         out[name] = got
     return out
 

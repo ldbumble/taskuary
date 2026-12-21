@@ -113,7 +113,7 @@ ACTIONS = {
     # machine) but because an entry is a claim the next agent is handed as fact, and "who may put
     # a fact in front of every future agent" is exactly the question this ladder exists to ask.
     'handbook_search': 'read', 'handbook_write': 'write', 'handbook_vote': 'write',
-    'hub_search': 'read', 'hub_write': 'write', 'hub_vote': 'write', 'hub_comment': 'write',
+    'hub_search': 'read', 'hub_write': 'write', 'hub_vote': 'write', 'hub_comment': 'write', 'hub_page': 'read', 'hub_verify': 'write',
     'aws': 'read', 's3_object': 'read', 'cloudwatch_logs': 'read',     # aws: its Describe/List/Get operations; any other is his press (reaches)
     'azure': 'read', 'azure_blob': 'read', 'azure_logs': 'read',       # azure: its GETs; any other method is his press (reaches)
     'entra_users': 'read', 'entra_groups': 'read', 'entra_signins': 'read', 'entra_licenses': 'read',
@@ -218,7 +218,7 @@ BY_CALL = {'aws': 'runs an AWS operation that is not a read - it may send, chang
 # their own rules? ... to write to the systems or any connector should require approval mechanically"). What an executor IS is its line in
 # ACTIONS above - a read runs, anything else (an unclassified one included) is a card - so there is no list of quiet writes to keep. The one
 # exception is Taskuary's OWN store: an agent's Hub entry, a vote, the knowledge base re-read, another agent run - nothing leaves the machine.
-OWN_STORE = frozenset({'handbook_write', 'handbook_vote', 'hub_write', 'hub_vote', 'hub_comment', 'kb_reindex', 'kb_add', 'agent'})
+OWN_STORE = frozenset({'handbook_write', 'handbook_vote', 'hub_write', 'hub_vote', 'hub_comment', 'hub_verify', 'kb_reindex', 'kb_add', 'agent'})
 # ...and what NO agent's call reaches at all, its press included: code on THIS machine. A script is the owner's, saved by him into a report or a
 # routine (flow_run marks a routine's own step); an agent's proposal of one would put arbitrary code behind a card's words (red team F1)
 NEVER_AGENT = frozenset({'python_script'})

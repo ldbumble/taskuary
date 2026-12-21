@@ -203,10 +203,22 @@ def test_set_up_writes_no_switch_and_starts_what_waited_after_the_one_admin_prom
 
 
 def test_the_installers_step_is_the_same_set_up_and_asks_nothing_where_the_wall_is_up(his, monkeypatch):
+    """...and it puts the wall on his folders before it ends (2026-12-21: left to the first launch, a fresh install's Sign in to Claude met
+    it "0 of 24 done"): the installer waits for it, so the app opens on a wall that is up."""
+    import threading, time
+    from taskuary import sandbox_win
+    ended = []
+    def build():
+        sandbox_win._BUILD.acquire()
+        def go(): time.sleep(0.6); ended.append(time.monotonic()); sandbox_win._BUILD.release()
+        threading.Thread(target=go, daemon=True).start(); return True
     with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=''), \
+         mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(sandbox_win, 'build', side_effect=build) as walls, \
          mock.patch.object(sandboxsetup, 'set_up') as up:
         assert sandboxsetup.main() == 0
-    up.assert_not_called()
+        back = time.monotonic()
+    up.assert_not_called(); walls.assert_called_once_with()
+    assert ended and back >= ended[0], 'the installer step ends only once the wall is on his folders'
     with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=NOT_UP), \
          mock.patch.object(sandboxsetup, 'set_up', return_value={'error': 'the admin prompt was declined'}) as up:
         assert sandboxsetup.main() == 0                    # ...declined: the install still finishes, the app asks at the first start

@@ -289,7 +289,7 @@ def card() -> dict:
     if not sandbox.platform(): return {'walled': False, 'line': sandbox.why_not(), 'press': ''}
     if (why := sandbox.why_not()) is None: return {'walled': False, 'line': 'looking at the wall agents run in', 'press': ''}
     if why: return {'walled': False, 'line': why, 'press': 'Set up'}
-    if (b := sandbox.building()): return {'walled': False, 'line': b, 'press': ''}
+    if (b := sandbox.building()): return {'walled': False, 'line': b, 'press': '', 'building': True}
     b = broken()
     return {'walled': True, 'press': '', 'broken': b,
             'line': 'agents are walled in' + (f" - these MCP servers of yours may not work inside it: {', '.join(b)}" if b else '')}
@@ -338,6 +338,12 @@ def main() -> int:
     """`Taskuary.exe -m taskuary.sandboxsetup`: the installer's last step (installer/taskuary.iss) - Set up, where the wall is not up yet. Always
     0: a declined admin prompt leaves the install whole, and the app asks again at the first agent start."""
     if sandbox.platform() == 'win' and sandbox.why_not(fresh=True): print(set_up().get('error') or 'agents are walled in')
+    # ...AND THE WALL ON HIS FOLDERS NOW, while the installer waits (the owner, 2026-12-21: "if you need something to be done put in the
+    # startup. never ever kill the most basic functionality"): left to the first launch, a fresh install's Sign in to Claude met it 0 of 24 done
+    if _acl():
+        from . import sandbox_win
+        if sandbox_win.build():
+            while sandbox_win._BUILD.locked(): time.sleep(0.5)
     return 0
 
 # --- the folders he let agents into, for good

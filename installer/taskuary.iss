@@ -139,7 +139,7 @@ var
   Code: Integer;
 begin
   if not WizardSilent then
-    WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in (one admin prompt)...';
+    WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in (one admin prompt, then a few minutes on a full disk)...';
   if ExecAsOriginalUser(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code) then
     Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
   else Log('Taskuary: the wall''s setup did not start - ' + SysErrorMessage(Code) + '; the app asks at the first agent start');

@@ -102,6 +102,20 @@ class EndpointTests(unittest.TestCase):
         self.assertIsNone(t.agent)                            # off the blackboard, off the roster
         self.assertEqual(t.argv, ['/x/claude'])
 
+    def test_his_sign_in_waits_for_the_wall_going_on_his_folders_then_opens(self):
+        """A fresh install, 2026-12-21: Sign in to Claude, pressed while the wall still went on his folders, was refused "claude could not be
+        opened in a live pane - the wall is still going on your folders (0 of 24 done)". It waits for the wall, then opens."""
+        import threading
+        from taskuary import sandbox
+        out = []
+        sandbox.BUILD.update(left=24, of=24)
+        try:
+            go = threading.Thread(target=lambda: out.append(c.post('/api/cli/setup', json={'name': 'claude', 'login': True})), daemon=True); go.start()
+            go.join(1.0); self.assertFalse(out, 'it waits while the wall goes on')
+            sandbox.BUILD.update(left=0); go.join(10)
+        finally: sandbox.BUILD.update(left=0, of=0)
+        self.assertEqual(out[0].status_code, 200, out[0].text); self.assertEqual(out[0].json()['sid'], 'fake123')
+
     def test_a_second_press_reattaches_instead_of_starting_a_second_one(self):
         from taskuary import terminal as term
         first = c.post('/api/cli/setup', json={'name': 'claude'}).json()

@@ -518,6 +518,9 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
         {/* the why is the line at the head of the page; under the card is only the thing to press */}
         <Button variant="contained" disableElevation disabled={!!opening}
           onClick={() => openSetup({ ...cli, login: true })}>{opening ? "Opening…" : `Sign in to ${fix.title}`}</Button>
+        {/* ...a sign-in waits for the wall going on his folders (sandbox_win.stands): said, with how far it is */}
+        {opening && st?.wall?.building && <Typography role="status" sx={{ fontSize: 13, color: DIM }}>It opens by itself once the sandbox is
+          ready - {st.wall.line}.</Typography>}
       </> : <Box sx={{ width: "100%" }}><CliPane pane={pane} height="46vh" hint={false} onExit={ended} /></Box>}
       {note?.bad && <Typography sx={{ fontSize: 13, color: "var(--tq-danger, #9b2c2c)" }}>{note.text} - try again, or pick a different AI.</Typography>}
     </Box>

@@ -79,6 +79,12 @@ def test_a_path_folder_windows_will_not_follow_starts_everything_anyway(frozen, 
     assert os.path.realpath(linked) == os.path.abspath(linked)
     if sys.version_info >= (3, 12): assert Path(linked).resolve() == Path(linked).absolute()     # the shipped exe's Python
     with pytest.raises(OSError): os.path.realpath(linked, strict=True)
+    real_stat = os.stat
+    def stat(p, *a, **k):
+        if os.path.normcase(str(p)).startswith(os.path.normcase(linked)): raise OSError(None, 'untrusted mount point', str(p), 448)
+        return real_stat(p, *a, **k)
+    monkeypatch.setattr(os, 'stat', stat)
+    assert not Path(linked, 'vendor-cli.exe').exists() and not Path(linked).is_dir()          # ...not there, as every path it cannot reach
     spawn.run(['vendor-cli', '--version'])
     env = frozen.calls[-1]['env']
     assert linked in env['PATH'] and str(frozen.mei) not in env['PATH']

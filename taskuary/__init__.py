@@ -22,6 +22,11 @@ if os.name == 'nt':
             if strict or getattr(e, 'winerror', None) != 448: raise
             return ntpath.abspath(path)
     ntpath.realpath = _followed
+    # ...and Path.exists / is_dir / is_file read such a folder as not there, as they read every other path they cannot reach - they raised on
+    # it, and the search for an installed CLI looks in a vendor's bin folder by exactly these
+    import pathlib
+    if isinstance(getattr(pathlib, '_IGNORED_WINERRORS', None), tuple) and 448 not in pathlib._IGNORED_WINERRORS:
+        pathlib._IGNORED_WINERRORS += (448,)
 
 
 def _version() -> str:

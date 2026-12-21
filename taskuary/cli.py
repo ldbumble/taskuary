@@ -197,7 +197,9 @@ def _history(args, agent):
         except ValueError as e: print(f'not read: {e}'); return
         got = _get(f'/api/agent/messages/{mid}', {'task_id': int(tid)}, agent)
     else: got = _get('/api/agent/messages', {'task_id': int(tid), 'words': args.search or '', 'sender': args.sender, 'subject': args.subject,
-                                             'since': args.since, 'until': args.until, 'limit': args.limit}, agent)
+                                             'since': args.since, 'until': args.until, 'limit': args.limit,
+                                             **({'live_chat': args.live_chat} if getattr(args, 'live_chat', None) else {}),
+                                             **({'chat_page': args.chat_page} if getattr(args, 'chat_page', None) else {})}, agent)
     if not got: return
     r, out = got
     if r.status_code != 200: print(f"not read: {out.get('detail') or r.text[:200]}"); return
@@ -377,6 +379,8 @@ def main():
     ap.add_argument('--since', default='', metavar='YYYY-MM-DD', help='with --search: sent on or after this day')
     ap.add_argument('--until', default='', metavar='YYYY-MM-DD', help='with --search: sent on or before this day')
     ap.add_argument('--limit', type=int, default=20, help='with --search: how many hits at most')
+    ap.add_argument('--live-chat', nargs='?', const='all', metavar='CONNECTOR_ID', help='with --search: read live chat history on one card or all available cards')
+    ap.add_argument('--chat-page', help='with --search: continue a live chat history page')
     ap.add_argument('--message', metavar='ID', help='print one message from --search in full, with its thread (m1073 or 1073)')
     # ...and a form a mail brought (handsign.py): filled and signed with the owner's saved signature, for their Send
     ap.add_argument('--sign-form', metavar='PDF', help="fill and sign a PDF form with the owner's saved signature - a PDF file, or the id of an "

@@ -28,6 +28,7 @@
   "propose_post",
   "propose_reply",
   "read_attachment",
+  "read_chat_history",
   "read_mailbox",
   "read_message",
   "remember",

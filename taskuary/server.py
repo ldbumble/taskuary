@@ -6626,15 +6626,22 @@ def _owner_history(request: Request, tid: int):
 
 @app.get('/api/agent/messages')
 def agent_messages(request: Request, task_id: int, sender: str = '', subject: str = '', words: str = '', since: str = '', until: str = '',
-                   limit: int = 20):
+                   limit: int = 20, live_chat: str = '', chat_page: str = ''):
     """`taskuary --search` from an agent's own shell: the owner's mail and messages by sender, subject, words and date (mailsearch)."""
-    from . import mailsearch, search
+    from . import agenttools, chatread, mailsearch, search
     _owner_history(request, task_id)
-    try: hits = mailsearch.search(store, sender, subject, words, since, until, limit, tid=task_id)
+    try:
+        if live_chat or chat_page:
+            live = chatread.read(store, task_id, words, sender, subject, since, until,
+                                 None if live_chat == 'all' else live_chat, chat_page, limit)
+            return {'data': [], 'says': agenttools._out(live or 'No enabled chat history source for this task.', fence_it=True)}
+        hits = mailsearch.search(store, sender, subject, words, since, until, limit, tid=task_id)
+        live = chatread.supplement(store, task_id, hits, words, sender, subject, since, until, limit)
     except ValueError as e: raise HTTPException(422, str(e))
     # ...and what earlier tasks settled on those words (search.outcomes): the CLI's one search reads both, so it asks the owner neither
     done = search.outcomes(store, f'{subject} {words}', skip=task_id) if (words or subject).strip() else []
-    return {'data': hits, 'outcomes': done, 'says': mailsearch.says(hits, store) + (f'\n\n{search.says_outcomes(done)}' if done else '')}
+    saved = mailsearch.says(hits, store, task_id) + (f'\n\n{search.says_outcomes(done)}' if done else '')
+    return {'data': hits, 'outcomes': done, 'says': (agenttools._out(live, fence_it=True) + '\n\n' if live else '') + saved}
 
 @app.get('/api/agent/messages/{mid}')
 def agent_message(mid: str, request: Request, task_id: int):

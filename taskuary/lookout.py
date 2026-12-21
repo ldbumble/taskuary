@@ -99,6 +99,7 @@ READS = {'search_mail': 'search_mail {q, sent, days}: messages in and out whose 
          'repeats': 'repeats {days}: what happens again and again, counted by code - what the owner sends by hand on a cadence, what keeps arriving '
                     'from one sender (a failure, a complaint, a question), the threads that drag (default 60 days)',
          'memory': "memory {q}: the lines of the owner's memory and JOB.md that hold any word of q",
+         'chat_history': "chat_history {q, name, days, page}: live Teams chats and watched rooms. Cite as chat_history.",
          'mailbox': "mailbox {name, q, sent, days}: the connected mailbox itself, asked directly - mail Taskuary never stored (sent outside "
                     "its sync, older than its first sync): name is the other side (an address or a name), q words in it, sent true "
                     "for the Sent folder, false for the Inbox, null both; days back (default 30). Cite it as mailbox"}
@@ -806,6 +807,12 @@ def read(store, r: dict, seen: dict, counts: dict) -> str:
         text = '\n'.join(ls) or 'nothing'
         if ls: seen['memory'] = seen.get('memory', '') + text + '\n'
         return f'memory "{_one(r.get("q"), 60)}" (cite it as memory):\n{text}'
+    if t == 'chat_history':
+        from . import chatread
+        if not (r.get('q') or r.get('name') or r.get('page')): return 'chat_history needs words, a sender or a page'
+        said = chatread.owner_read(store, {'query': r.get('q'), 'sender': r.get('name'), 'since': _back(_days(r.get('days'))), 'page': r.get('page')})
+        seen['chat_history'] = seen.get('chat_history', '') + said + '\n'
+        return 'chat_history (cite as chat_history)\n' + said
     if t == 'mailbox':
         # ...BY THE ONE READ EVERY ROAD TAKES (mailboxread.read, said by mailboxread.says): a task agent's read_mailbox, the Assistant's too
         from . import mailboxread
@@ -958,6 +965,7 @@ def ref_line(store, ref: str) -> str:
     """What one cited id is, for the card: a message's day, sender and subject, a task's title."""
     if ref == 'memory': return "the owner's memory"
     if ref == 'mailbox': return 'the connected mailbox, asked directly'
+    if ref == 'chat_history': return 'connected chat history'
     k, n = _ID.match(ref).groups()
     if k == 'att': return f"{(store.get_attachment(int(n)) or {}).get('Name') or 'an attachment'} on {ref_line(store, _owner_ref(store, ref))}"
     if k == 'msg':

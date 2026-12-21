@@ -194,7 +194,11 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     try: kept = ledger.accounts(store)
     except Exception: kept = ''
     from .workstreams import elsewhere
-    mail = '\n'.join(x for x in (mail, kept, act_cards(store, tid), elsewhere(store, tid)) if x)
+    from . import chatread
+    chats = {k[0]: c for k, c in chatread.sources(store, tid).items()}
+    history = '\n'.join(f"- {card_head(c)} - tools: " + (f"{chatread.TOOL} (live chat history)" if tooled else
+                        f"taskuary --search WORDS --live-chat {cid}") for cid, c in chats.items())
+    mail = '\n'.join(x for x in (mail, history, kept, act_cards(store, tid), elsewhere(store, tid)) if x)
     if not tools: return mail
     # ...each as it stands now (agenttools.stands: its state, last error and read, what is set on it) - one answer for whether it works
     from .agenttools import stands

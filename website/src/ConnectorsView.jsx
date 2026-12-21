@@ -4500,11 +4500,16 @@ const AuthorityRow = ({ conn, reload }) => {
 const RoleStep = ({ conn, reload, only }) => {
   const [roles, toggle] = useRoles(conn, reload);
   const keys = only || Object.keys(ROLE_META);
+  const history = CATALOGUE.find((card) => card.type === conn.Type)?.history_tool;
   return (
     <Box sx={{ mt: 1, maxWidth: 620 }}>
       {keys.map((key) => (
         <RoleRow key={key} on={roles.has(key)} onToggle={() => toggle(key)}
-          label={ROLE_META[key][0]} desc={ROLE_META[key][1]} />
+          label={ROLE_META[key][0]} desc={key === "tool" && history
+            ? (conn.Type === "teams" && parse(conn.ConfigJson).account_type === "personal"
+              ? "Personal Teams accounts support saved messages only."
+              : <>Agents can search older messages in {conn.Type === "teams" ? "this account’s chats" : "watched rooms"} with <code>{history}</code> without importing them or marking them read.</>)
+            : ROLE_META[key][1]} />
       ))}
       {keys.includes("tool") && <AuthorityRow conn={conn} reload={reload} />}
     </Box>

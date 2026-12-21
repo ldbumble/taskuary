@@ -333,6 +333,8 @@ const OWN = {
     doing: `Searching your mail${asking(a.words || a.subject || a.sender)}`, q: a.words || a.subject || a.sender || "" }),
   readmailbox: (a) => ({ kind: "mail", stem: "Read your mailbox", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`,
     doing: `Reading your mailbox${asking(a.words || a.who || a.folder)}`, q: a.words || a.who || "" }),
+  readchathistory: (a) => ({ kind: "mail", stem: "Searched chat history", summary: `Searched chat history${asked(a.query || a.subject || a.sender)}`,
+    doing: `Searching chat history${asking(a.query || a.subject || a.sender)}`, q: a.query || a.subject || a.sender || "" }),
   readmessage: () => ({ kind: "mail", summary: "Read a message" }),
   readattachment: () => ({ kind: "read", summary: "Read an attachment" }),
   searchtasks: (a) => ({ kind: "task", summary: `Searched your tasks${asked(a.words)}`, doing: `Searching your tasks${asking(a.words)}` }),

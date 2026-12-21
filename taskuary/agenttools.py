@@ -54,10 +54,16 @@ SHOW_EXAMPLE = ('{"title":"Expense tools for 40 people","elements":{"top":{"type
              '"rows":[["Spendly Free",0,0],["Payworth Basic",200,5],["Payworth Pro",540,13.5]]}},"todo":{"type":"checklist","props":{"title":"Rollout",'
              '"items":[{"text":"Pick the plan","done":true},{"text":"Invite the team","done":false}]}}}}')
 TOOLS = {
-    'search_messages': ('read', "His saved mail and chats by words, sender, subject and dates (YYYY-MM-DD), best match first, with how far "
-                                "the saved copy reaches. Read-only.",
+    'search_messages': ('read', "Saved mail and chats by words, sender, subject and dates (YYYY-MM-DD); on a miss, a partial match or a date filter it also "
+                                "reads connected live chat history (more pages: read_chat_history; older email: read_mailbox). Read-only.",
                         _S({'query': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR, 'limit': _INT}),
                         ('GET', '/api/agent/messages')),
+    'read_chat_history': ('read', "Search live Microsoft Teams work or school chats and watched Slack, Discord, Google Chat, Matrix, "
+                                  "Mattermost and Rocket.Chat rooms. Read-only. Filter by connector_id, sender (sometimes a user ID), "
+                                  "subject (room or chat title), query words and inclusive YYYY-MM-DD dates. To continue pass page alone, "
+                                  "even after an empty page. A narrow date range returns the conversation around a match.",
+                          _S({'connector_id': _INT, 'query': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR,
+                              'page': _STR, 'limit': _INT}), ('GET', '/api/agent/messages')),
     # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
     # one read the Advisor and the Assistant take too (mailboxread)
     'read_mailbox': ('read', "Read the owner's connected mailboxes themselves (Outlook, Gmail, IMAP) - not Taskuary's saved copy: any folder, "
@@ -482,6 +488,9 @@ def connected_now(store, tid=None) -> str:
     try:
         cards = [(c, by_type(c['Type']) or {}) for c in connected(store, failing=True) if may_use(store, tid, c['ConnectorId'])]
         ops = {c['ConnectorId']: names([(c, k)]) for c, k in tool_cards(store, tid)}
+        from . import chatread
+        for cid in {k[0] for k in chatread.sources(store, tid)}:
+            ops[cid] = [*ops.get(cid, ()), chatread.TOOL]
     except Exception as e: logger.debug(f'tools: the connected services were not read - {e}'); return ''
     # ...EACH WITH WHERE IT POINTS (docsync.reaches; the owner, 2026-12-14: "Microsoft SQL Server (mssql, connector_id 8)" read as SQL connected,
     # and a database on another server was reached by a script of the agent's own) - a server, database or account it does not name is not it
@@ -544,6 +553,8 @@ def other_cards(store, tid, named=None) -> list:
     from .docsync import tool_cards, way_in
     from .workstreams import may_use
     tooled, srcs, got = {c['ConnectorId'] for c, _ in tool_cards(store, tid)}, store.list_sources(), picks(store)
+    from . import chatread
+    tooled.update(k[0] for k in chatread.sources(store, tid))
     his = lambda c: c.get('Active') or c.get('HasSecret') or c.get('LastSyncAt') or c.get('LastError') or got.get(f"connector:{c['ConnectorId']}")
     return [f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" + (f' - {w}' if (w := way_in(c['Type'])) else '') for c in store.list_connectors()
             if c['ConnectorId'] not in tooled and his(c) and (named is None or c['ConnectorId'] in named) and may_use(store, tid, c['ConnectorId'])]
@@ -599,9 +610,12 @@ def find(store, tid, query, skip=()) -> str:
                 his = lambda c: c.get('Active') or c.get('HasSecret') or c.get('LastSyncAt') or c.get('LastError') or got.get(f"connector:{c['ConnectorId']}")
                 cat = lambda c: (__import__('taskuary.connectorcatalog', fromlist=['by_type']).by_type(c['Type']) or {}).get('title') or c['Type']
                 named = systemtools.names([(c, k) for c, k in hit if k])
+                from . import chatread
+                history = {k[0] for k in chatread.sources(store, tid)} if chatread.TOOL in own else set()
                 heads = [f'{card_head(c)} - now: {stands(c, srcs, got)}' if k else f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" if his(c)
                          else f"- {cat(c)}: not connected - the browser reaches its site, or its Connect card connects it" for c, k in hit]
-                heads = [h + (f' - {w}' if not k and (w := way_in(c['Type'])) else '') for h, (c, k) in zip(heads, hit)]
+                heads = [h + (f' - live chat history: {chatread.TOOL}' if c['ConnectorId'] in history else
+                              f' - {w}' if not k and (w := way_in(c['Type'])) else '') for h, (c, k) in zip(heads, hit)]
             own.update({n: f"{systemtools.spec(n)[0]} {systemtools.on(n, cards)}" for n in systemtools.names(cards)})
             # ...and what is connected under his other profile is found where it is said (workstreams.elsewhere: list_systems names it)
             if 'list_systems' in own: own['list_systems'] += ' ' + __import__('taskuary.workstreams', fromlist=['elsewhere']).elsewhere(store, tid)
@@ -677,6 +691,9 @@ def listing(skip=(), tid=None, store=None) -> list:
     from .debate import shared
     have = ({*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ()), *(('agree',) if store is not None and shared(store, tid) else ())}
             - {'run_system'} if 'find_tools' not in skip else set(TOOLS))
+    if store is not None and 'find_tools' not in skip and 'search_messages' not in skip:
+        from . import chatread
+        if chatread.sources(store, tid): have.add(chatread.TOOL)
     # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a find_tools that changed mid-session was sent beside the old one on a
     # tools/list_changed, and Gemini refused every first turn, "Duplicate function declaration"
     q = lambda e: {**e['inputSchema'], 'properties': {**e['inputSchema']['properties'], 'query': {**e['inputSchema']['properties']['query'], 'description': roster(store, tid, skip)}}}
@@ -1753,10 +1770,18 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     are the ones that hold. Raises ValueError for a call the model can correct; the answer is text the model reads."""
     from . import mailsearch
     a = fit(name, args)
+    if name in ('read_chat_history', 'search_messages'):
+        from . import chatread
+        filters = {k: a[k] for k in TOOLS[name][2]['properties'] if a.get(k) is not None}
+    if name == 'read_chat_history':
+        return _out(chatread.read(store, tid, **filters)
+                    or 'No enabled chat history source for this task. Search saved messages instead.', fence_it=True)
     if name == 'search_messages':
         hits = mailsearch.search(store, a.get('sender', ''), a.get('subject', ''), a.get('query', ''), a.get('since', ''), a.get('until', ''),
                                  a.get('limit') or 20, tid=tid)
-        return _out(mailsearch.says(hits, store, tid), fence_it=bool(hits))
+        live = chatread.supplement(store, tid, hits, **filters) if chatread.TOOL not in skip else ''
+        saved = mailsearch.says(hits, store, tid)
+        return _out(live + '\n\n' + saved if live else saved, fence_it=bool(hits or live))
     if name == 'read_mailbox':
         from . import mailboxread
         r = mailboxread.read(store, **{k: a.get(k) or '' for k in ('folder', 'since', 'until', 'who', 'page', 'box')}, words=a.get('query') or '',

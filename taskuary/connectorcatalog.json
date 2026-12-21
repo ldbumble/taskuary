@@ -90,6 +90,7 @@
     },
     {
       "type": "teams",
+      "history_tool": "read_chat_history",
       "title": "Microsoft Teams",
       "group": "Messaging",
       "planned": false,
@@ -144,6 +145,7 @@
     },
     {
       "type": "slack",
+      "history_tool": "read_chat_history",
       "title": "Slack",
       "group": "Messaging",
       "planned": false,
@@ -968,6 +970,7 @@
     },
     {
       "type": "discord",
+      "history_tool": "read_chat_history",
       "title": "Discord",
       "group": "Messaging",
       "planned": false,
@@ -2085,6 +2088,7 @@
     },
     {
       "type": "google_chat",
+      "history_tool": "read_chat_history",
       "title": "Google Chat",
       "group": "Messaging",
       "planned": false,
@@ -2100,6 +2104,7 @@
     },
     {
       "type": "mattermost",
+      "history_tool": "read_chat_history",
       "title": "Mattermost",
       "group": "Messaging",
       "planned": false,
@@ -2110,6 +2115,7 @@
     },
     {
       "type": "matrix",
+      "history_tool": "read_chat_history",
       "title": "Matrix",
       "group": "Messaging",
       "planned": false,
@@ -2173,6 +2179,7 @@
     },
     {
       "type": "rocketchat",
+      "history_tool": "read_chat_history",
       "title": "Rocket.Chat",
       "group": "Messaging",
       "planned": false,

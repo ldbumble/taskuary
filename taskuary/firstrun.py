@@ -555,7 +555,13 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
     except Exception as e:
         logger.info(f'first run: {name} did not answer - {e}')
         agents.record_cli_test(store, key, False)          # connected, but never a brain nobody chose (agents.ready_brains)
-        from . import clisetup
+        from . import cliinstall, clisetup, say
+        # ...ONE THAT DOES NOT EVEN START IS NOT ONE THAT NEEDS A SIGN-IN (a fresh install, 2026-12-21: Windows refused to start Claude, and the
+        # card said "installed but needs you to sign in once" - its Sign in then failed the same way): asked to start, it says why not
+        if (why := cliinstall.broken(name, cliinstall.find(name) or name)):
+            return failed({'ok': False, 'fix': 'install' if k.get('installable') else 'retry', 'detail': why[:400],
+                'why': f"{label} is on this computer but doesn't start - {say.plain(why, 'any').rstrip('.')}."
+                       + (f' Press Install {label} to put it in again, or pick another AI.' if k.get('installable') else ' Pick another AI.')})
         if clisetup.signed_in(name):
             # signed in and still failing: the sign-in is not what is wrong, so it is never the move (clisetup.STATUS)
             return failed({'ok': False, 'fix': 'update' if k.get('installable') else 'retry',

@@ -23,7 +23,8 @@ class ChooseAiTests(unittest.TestCase):
         self.p = [mock.patch('taskuary.config.save'), mock.patch('taskuary.cli_connections.sync'),
                   mock.patch.object(agents, 'cli_agent_options', return_value=[]),
                   mock.patch('taskuary.clisetup.signed_in', return_value=False),
-                  mock.patch.object(firstrun, '_prove', return_value='')]        # ProvenOnMailTests proves the proof
+                  mock.patch.object(firstrun, '_prove', return_value=''),        # ProvenOnMailTests proves the proof
+                  mock.patch('taskuary.cliinstall.broken', return_value='')]     # ...and one that starts; never the real CLI asked
         for p in self.p: p.start()
 
     def tearDown(self):
@@ -42,6 +43,16 @@ class ChooseAiTests(unittest.TestCase):
         self.assertIn('needs you to sign in once', out['why']); self.assertIn('Press Sign in to Codex', out['why'], 'the button by the label the setup screen draws')
         self.assertNotIn('below', out['why'], 'the cards are above the line that names them')
         self.assertEqual(self.s.get_setting('triage_ai') or '', '', 'a brain that does not answer is never made the brain')
+
+    def test_one_that_does_not_start_says_why_and_never_asks_for_a_sign_in(self):
+        """A fresh install, 2026-12-21: Windows refused to start Claude ([WinError 448], an untrusted mount point), the card said "installed
+        but needs you to sign in once", and its Sign in failed the same way. Asked to start, the CLI says why it cannot - that is the line."""
+        why = 'claude.exe could not be started: [WinError 448] The path cannot be traversed because it contains an untrusted mount point'
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=OSError(why)), mock.patch('taskuary.cliinstall.broken', return_value=why):
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((out['ok'], out['fix']), (False, 'install'))
+        self.assertNotIn('sign in', out['why'].lower()); self.assertIn("doesn't start", out['why']); self.assertIn('untrusted mount point', out['why'])
+        self.assertNotIn('WinError', out['why'])
 
     def test_signed_in_but_failing_never_sends_you_back_to_sign_in(self):
         """The sign-in said "Successfully logged in", the check failed for another reason, and the card asked to sign in again - a loop

@@ -34,6 +34,7 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_STOP=<reason> every turn ends with that stopReason (refusal, max_tokens, max_turn_requests), as an adapter's PromptResponse says it
   FAKE_ACP_USAGE=1       each turn's answer carries its usage and _meta.quota, as both adapters' PromptResponses do
   FAKE_ACP_MODELS=<a,b>  the model values it offers (default opus,sonnet)
+  FAKE_ACP_RESOLVES=<id:row,...>  a model id it does not list, and the row that runs it (claude-agent-acp's resolvedModel); any other unlisted id is refused
   FAKE_ACP_LOG=<file>    each session/new, as a line: the env its _meta handed it, and its own process's TQ_ variables
   FAKE_ACP_DUMP=<file>   each session it opens or reopens, as a line: the request as it came (method, params) and its process's whole environment
   FAKE_ACP_PROMPTS=<file> each session/prompt's content blocks as they came, as a line: what the agent was handed (test_acp_inputs)
@@ -183,7 +184,14 @@ for line in sys.stdin:
         RESUMED = str(msg['params'].get('sessionId') or '')
         reply(mid, {'configOptions': options()})
     elif method == 'session/set_config_option':
-        SET[msg['params']['configId']] = msg['params']['value']
+        cid, val = msg['params']['configId'], msg['params']['value']
+        if cid == 'model':
+            listed = (os.environ.get('FAKE_ACP_MODELS') or 'opus,sonnet').split(',')
+            rows = dict(x.split(':', 1) for x in (os.environ.get('FAKE_ACP_RESOLVES') or '').split(',') if ':' in x)
+            if val not in listed and val not in rows:
+                send({'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32602, 'message': f'Invalid value for config option model: {val}'}}); continue
+            val = rows.get(val, val)
+        SET[cid] = val
         reply(mid, {'configOptions': options()})
     elif method == 'session/prompt' and os.environ.get('FAKE_ACP_GONE') == 'prompt' and RESUMED:
         send({'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32603, 'message': f'Internal error - thread not found: {RESUMED}'}})

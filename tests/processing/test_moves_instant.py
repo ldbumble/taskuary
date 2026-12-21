@@ -100,7 +100,7 @@ def test_done_on_a_task_whose_agent_will_not_stop_answers_at_once_and_so_does_th
     slow = lambda what: (let_go.wait(60), stopped.append(what))
     agent = SimpleNamespace(sid='slow-stop', task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=lambda: slow('agent'))
     monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent)
-    monkeypatch.setattr(serve, 'stop_task', lambda t: slow('served') and 0)
+    monkeypatch.setattr(serve, 'stop_task', lambda t, *, still_closed: slow('served') and 0 if still_closed() else 0)
     _press('open', key=key)
     out = _press('leave', key=key, how='done')
     assert out['item'] and out['item']['key'] != key, 'Done answered the next row'
@@ -210,7 +210,7 @@ def test_done_keeps_a_failed_stop_worker_retryable(desk, monkeypatch):
     key, tid = _open_keys(s, 4)[1]
     stopped = []
     monkeypatch.setattr(serve, 'of_task', lambda t: ['synthetic'] if t == tid else [])
-    monkeypatch.setattr(serve, 'stop_task', lambda t: stopped.append(t) or 1)
+    monkeypatch.setattr(serve, 'stop_task', lambda t, *, still_closed: stopped.append(t) or 1 if still_closed() else 0)
     start = threading.Thread.start
     def fail_close(worker):
         if worker.name == f'close-behind-{tid}': raise RuntimeError('synthetic thread failure')
@@ -268,7 +268,7 @@ def test_failed_stop_insert_allows_retry_after_rollback(monkeypatch, route):
     stopped = []
     monkeypatch.setattr(terminal, 'session_for', lambda *a: None)
     monkeypatch.setattr(serve, 'of_task', lambda t: ['synthetic'])
-    monkeypatch.setattr(serve, 'stop_task', lambda t: stopped.append(t) or 1)
+    monkeypatch.setattr(serve, 'stop_task', lambda t, *, still_closed: stopped.append(t) or 1 if still_closed() else 0)
     monkeypatch.setattr(concierge, '_STOPPING', set())
     start = threading.Thread.start
     monkeypatch.setattr(threading.Thread, 'start', lambda w: w.run() if w.name == f'close-behind-{tid}' else start(w))
@@ -313,6 +313,46 @@ def test_reopen_during_session_retry_protects_the_new_run(monkeypatch):
     assert s.get_task(tid)['Status'] == 'open' and runs
     assert concierge.stops_owed(s) == 0
     assert stopped == []
+
+
+@pytest.mark.parametrize('sid', ['', 'previous-session'])
+def test_reopen_during_run_lookup_protects_the_new_run(monkeypatch, sid):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, sid, 'owner'))
+    stopped = []
+    def snapshot():
+        general.reopen(s, tid)
+        return [{'tid': tid, 'run': 'replacement'}]
+    monkeypatch.setattr(serve, '_all', snapshot)
+    monkeypatch.setattr(serve, 'stop', lambda rid: stopped.append(rid) or False)
+    assert concierge.stops_owed(s) == 1
+    assert s.get_task(tid)['Status'] == 'open'
+    assert concierge.stops_owed(s) == 0
+    assert stopped == []
+
+
+@pytest.mark.parametrize('mine', [False, True])
+def test_failed_session_retry_does_not_block_kept_run_stop(monkeypatch, mine):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    sid = 'detached'
+    s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, sid, 'owner'))
+    tries, stopped = [], []
+    def close():
+        tries.append(sid)
+        if not mine and len(tries) == 1: raise OSError('busy')
+    monkeypatch.setattr(terminal, 'UNCLOSED', {sid: SimpleNamespace(close=close)})
+    monkeypatch.setattr(serve, '_all', lambda: [] if stopped else [{'tid': tid, 'run': 'preview'}])
+    monkeypatch.setattr(serve, 'stop', lambda rid: stopped.append(rid) or True)
+    monkeypatch.setattr(serve, '_alive', lambda m: False)
+    said = lambda: [c for c in s.list_comments(tid) if 'Stopped the agent' in c['Body']]
+    assert not concierge.stop_owed(s, tid, mine=mine) and s._one('SELECT 1 FROM owed_stop') and not said()
+    assert stopped == ['preview'] and sid in terminal.UNCLOSED
+    assert concierge.stops_owed(s) == 1 and concierge.stops_owed(s) == 0
+    assert tries == ([sid] if mine else [sid, sid]) and stopped == ['preview'] and len(said()) == 1
 
 
 def test_failed_run_stop_does_not_block_other_runs_of_the_closed_task(monkeypatch):
@@ -360,7 +400,7 @@ def test_retry_after_failed_stop_delete_records_one_comment(monkeypatch):
     from taskuary.store import MemoryStore
     s = MemoryStore()
     tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
-    monkeypatch.setattr(serve, 'stop_task', lambda t: 0)
+    monkeypatch.setattr(serve, 'stop_task', lambda t, *, still_closed: 0)
     s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, 'previous-session', 'owner'))
     s._exec("CREATE TEMP TRIGGER fail_delete BEFORE DELETE ON owed_stop BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
     def notes():
@@ -378,7 +418,7 @@ def test_a_start_finishes_the_stop_a_quit_left_owed_and_ends_nothing_of_a_task_o
     s, *_ = desk
     (_, shut), (_, opened) = _open_keys(s, 4)[1:3]
     ended = []
-    monkeypatch.setattr(serve, 'stop_task', lambda t: ended.append(int(t)) or 1)
+    monkeypatch.setattr(serve, 'stop_task', lambda t, *, still_closed: ended.append(int(t)) or 1 if still_closed() else 0)
     s.update_task(shut, {'Status': 'done'}, 'owner')
     for tid in (shut, opened): s._exec('INSERT OR REPLACE INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, 'of-the-last-run', 'owner'))
     said = lambda tid: [c for c in s.list_comments(tid) if 'Stopped the agent' in (c.get('Body') or '')]

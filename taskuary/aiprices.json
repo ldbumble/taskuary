@@ -1,7 +1,9 @@
 {
   "_": "What a million tokens cost in US dollars on each model this app routes to: [input, output, cached input read], from LiteLLM's model_prices_and_context_window.json (https://github.com/BerriAI/litellm, MIT licence, Copyright (c) 2023 Berri AI), taken 2026-11-24 and cut to the Anthropic, OpenAI and Gemini chat models. A provider's own reported cost wins over it (aiusage.cost); a model not here has no price, never a guessed one.",
   "taken": "2026-11-24",
+  "_astra": "Standard short-context text rates from https://developers.openai.com/api/docs/models/gpt-6.3-astra, 2026-12-21. A turn can span many requests.",
   "per_million_usd": {
+    "gpt-6.3-astra": [8.0, 40.0, 0.4],
     "claude-fable-5": [10.0, 50.0, 1.0],
     "claude-fable-5-1": [10.0, 50.0, 0.25],
     "claude-fable-5-2": [8.0, 40.0, 0.2],

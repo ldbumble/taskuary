@@ -168,3 +168,24 @@ def test_today_counts_missing_usage_and_prices_separately():
     d = since.live(s, NOW)
     assert d['plan_unknown'] == d['unknown'] == 2
     assert d['plan_equivalent'] == d['spend'] == {}
+
+
+def test_pricing_includes_cache_retention_and_exposes_actual_model_and_unpriced_tokens():
+    s = MemoryStore()
+    at = '2026-10-07 09:00:00'
+    rid = s.add_brain_route(dict(At=at, Job='general', Pick='cli:claude', Model='claude-fable-5-2'))
+    s.add_brain_usage(rid, 100, {'model': 'claude-fable-5', 'in': 49584000, 'cached': 48582739,
+                                 'write': 1000777, 'write1h': 1000777, 'out': 252862})
+    s.add_brain_route(dict(At=at, Pick='cli:codex', Job='general', Ran='unlisted', TokensIn=777, TokensOut=11))
+    s.add_brain_route(dict(At=at, Pick='cli:codex', Job='general', Ran='gpt-6.3-astra',
+                           TokensIn=1000000, Cached=900000, TokensOut=10000))
+    d = since.live(s, NOW)
+    models = {m['model']: m for m in d['usage_models']}
+    assert models['claude-fable-5']['amount'] == 81.246219
+    assert models['claude-fable-5']['requested'] == 'claude-fable-5-2'
+    assert models['gpt-6.3-astra']['amount'] == 1.56
+    assert not d['spend'] and d['plan_unknown'] == 1
+    assert models['unlisted']['input'] == 777 and models['unlisted']['output'] == 11
+    assert len(d['tokens_by_start_hour']) == 24
+    assert d['tokens_by_start_hour'][9] == 49584000 + 252862 + 1000000 + 10000 + 777 + 11
+    assert sum(d['tokens_by_start_hour']) == d['tokens_by_start_hour'][9]

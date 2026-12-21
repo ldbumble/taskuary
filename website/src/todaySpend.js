@@ -9,11 +9,13 @@ function breakdown(label, costs, missing) {
 }
 
 export function todaySpend({ spend = {}, plan_equivalent: plan = {}, unknown = 0, plan_unknown: missing = 0, estimated } = {}) {
-  const combined = { ...spend };
-  for (const [who, amount] of Object.entries(plan)) combined[who] = (combined[who] || 0) + amount;
   return {
-    all: breakdown("Combined", combined, unknown + missing),
     api: breakdown(estimated ? "API estimate" : "API spend", spend, unknown),
-    plan: breakdown("CLI / plan equivalent", plan, missing),
+    plan: breakdown("Plan at API rates", plan, missing),
   };
+}
+
+export function tokenSummary(rows) {
+  const sum = key => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
+  return { input: sum("input"), output: sum("output"), cached: sum("cached"), writes: sum("writes"), missing: sum("missing") };
 }

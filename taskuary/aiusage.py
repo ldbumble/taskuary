@@ -132,12 +132,12 @@ def fell_from(store, mine: dict) -> str:
     return took_line(usual, ran)
 
 
-def note(model: str = '', i=None, cached=None, o=None, cost=None) -> None:
+def note(model: str = '', i=None, cached=None, o=None, cost=None, *, write=None, write1h=None) -> None:
     "What one answer used, into the call's meter - nothing when no meter is open (a call made outside build_llm). `cost`: dollars, as the provider said."
     m = _METER.get()
     if m is None: return
     if isinstance(model, str) and model: m['model'] = model
-    for k, v in (('in', i), ('cached', cached), ('out', o)):
+    for k, v in (('in', i), ('cached', cached), ('out', o), ('write', write), ('write1h', write1h)):
         if v is not None: m[k] = m.get(k, 0) + int(v)
     if cost is not None: m['cost'] = round(m.get('cost', 0) + cost, 6)
 
@@ -157,8 +157,10 @@ def anthropic(r) -> None:
     u = r.get('usage') if isinstance(r, dict) else getattr(r, 'usage', None)
     if not u: return
     hit = _n(u, 'cache_read_input_tokens')
+    creation = u.get('cache_creation') if isinstance(u, dict) else getattr(u, 'cache_creation', None)
     note(r.get('model') if isinstance(r, dict) else getattr(r, 'model', ''),
-         _n(u, 'input_tokens') + _n(u, 'cache_creation_input_tokens') + hit, hit, _n(u, 'output_tokens'))
+         _n(u, 'input_tokens') + _n(u, 'cache_creation_input_tokens') + hit, hit, _n(u, 'output_tokens'),
+         write=_n(u, 'cache_creation_input_tokens') or None, write1h=_n(creation, 'ephemeral_1h_input_tokens') or None)
 
 
 def _usd(v):
@@ -231,22 +233,32 @@ def acp(r) -> dict:
     u = r.get('usage')
     if not isinstance(u, dict) or not any(_n(u, k) for k in ('inputTokens', 'cachedReadTokens', 'cachedWriteTokens', 'outputTokens')): return out
     hit = _n(u, 'cachedReadTokens')
+    if writes := _n(u, 'cachedWriteTokens'): out['write'] = writes
     return {**out, 'in': _n(u, 'inputTokens') + _n(u, 'cachedWriteTokens') + hit, 'cached': hit, 'out': _n(u, 'outputTokens')}
 
 
 def acp_turn(cli: str, r, sid: str, since: str) -> dict:
     "What one ACP turn used: the adapter's own count, else the CLI's log for session `sid` from `since` (local 'YYYY-MM-DD HH:MM:SS')."
     got = acp(r)
-    if not (sid and since) or ('in' in got and not r.get('_usage_gap')): return got
+    if not (sid and since): return got
+    complete = 'in' in got and not r.get('_usage_gap')
+    if complete and not (cli == 'claude' and got.get('write')): return got
     from .sessionrecord import cli_usage
     use = cli_usage(cli, sid, since)
     keys = ('in', 'cached', 'out')
+    if complete:
+        # ACP doesn't give retention. Only enrich a matching turn, never add its totals twice.
+        if use.get('write1h') and all(use.get(k) == got.get(k) for k in (*keys, 'write')):
+            got['write1h'] = use['write1h']
+        return got
     # A whole interval must include every count already reported by its replies.
     if any(use.get(k, 0) < got.get(k, 0) for k in keys): return got
-    return {**got, **{k: use[k] for k in keys if k in use}}
+    return {**got, **{k: use[k] for k in (*keys, 'write', 'write1h') if k in use}}
 
 
-def note_turn(use: dict) -> None: note(use.get('model') or '', use.get('in'), use.get('cached'), use.get('out'))
+def note_turn(use: dict) -> None:
+    note(use.get('model') or '', use.get('in'), use.get('cached'), use.get('out'),
+         write=use.get('write'), write1h=use.get('write1h'))
 
 
 def record(store, rid, ms: int, use: dict) -> None:
@@ -320,7 +332,8 @@ def session(store, tid, sid: str, cli: str, started: str, rec: dict, model: str 
     """A coding pane's run onto the route row the router logged when it opened (brainroute.for_session), else a row of its own: the
     real model, the CLI's token count and how long it worked. Saved on exit AND on close, so it is written once per session (Sid)."""
     use, took = rec.get('usage') or {}, rec.get('took')
-    fields = {'Ran': model or None, 'TokensIn': use.get('in'), 'Cached': use.get('cached'), 'TokensOut': use.get('out'),
+    fields = {'CacheWrite': use.get('write'), 'CacheWrite1h': use.get('write1h'),
+              'Ran': model or None, 'TokensIn': use.get('in'), 'Cached': use.get('cached'), 'TokensOut': use.get('out'),
               'Ms': int(took * 1000) if isinstance(took, (int, float)) else None, 'Calls': 1, 'Sid': str(sid)}
     try:
         if (row := _session_row(store, tid, sid, started)): store.set_brain_route(row['Id'], **{k: v for k, v in fields.items() if v is not None}); return row['Id']
@@ -407,7 +420,14 @@ def list_cost(r: dict) -> tuple:
     p, i, c, o = price_of(r.get('Ran') or r.get('Model')), r.get('TokensIn'), r.get('Cached') or 0, r.get('TokensOut')
     if not p or (i is None and o is None): return None, 'unknown'
     hit = min(c, i or 0)
-    return round(((max(0, (i or 0) - hit)) * p[0] + hit * (p[2] if len(p) > 2 else p[0]) + (o or 0) * p[1]) / 1e6, 6), 'priced'
+    fresh = max(0, (i or 0) - hit)
+    writes = min(fresh, r.get('CacheWrite') or 0)
+    long = min(writes, r.get('CacheWrite1h') or 0)
+    # Anthropic 5m / 1h writes cost 1.25x / 2x. Use the short rate for unspecified retention.
+    model = str(r.get('Ran') or r.get('Model')).lower().rsplit('/', 1)[-1]
+    premium = (writes - long) * .25 + long if model.startswith('claude-') else 0
+    usd = (fresh + premium) * p[0] + hit * (p[2] if len(p) > 2 else p[0]) + (o or 0) * p[1]
+    return round(usd / 1e6, 6), 'priced'
 
 
 # ── what was used, as rows: the task's fold and the dashboard's dataset ───────────────────────────────────────────────────────────

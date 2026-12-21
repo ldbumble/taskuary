@@ -1537,9 +1537,7 @@ def ran_out(store, m: dict, st: dict) -> None:
     review = p.get('review')
     if review and (row := store.get_review(int(review))) and row['Status'] == 'approved':
         from . import commandrun
-        if not st.get('stopped') and rc == 0 and not _FAILED_LINE.search(said):
-            commandrun.settle(store, int(review), rid, st)
-        elif st.get('stopped') or (m.get('heard') and rc is None):
+        if st.get('stopped') or rc is None or (rc == 0 and not _FAILED_LINE.search(said)):
             commandrun.settle(store, int(review), rid, st)
     came = lambda: came_of(p.get('cwd'), rc, said, serve.OUT, left, log)
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}. "
@@ -1551,9 +1549,19 @@ def ran_out(store, m: dict, st: dict) -> None:
         finally: _batch.reset(tok)
         approve_steps(store, nxt['rids'], decide, nxt.get('actor') or 'owner', before=pre); return
     # Settle the remaining steps even when the agent already heard about the server. Stop uses the single-step reply below.
+    reason = ('not run - you stopped a step before it' if st.get('stopped') else
+              'not run - the outcome of an earlier step is unknown' if rc is None else NOT_RUN)
     for r in nxt.get('rids') or []:
-        store.decide_review(r, 'superseded', None, 'taskuary', 'not run - you stopped a step before it' if st.get('stopped') else NOT_RUN)
+        store.decide_review(r, 'superseded', None, 'taskuary', reason)
     if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})
+    if rc is None and not st.get('stopped'):
+        store.audit('task', tid, 'shell_act_unconfirmed', 'owner', 'human', {'run': rid, 'review': review})
+        note = f"Outcome unknown for `{cmd[:300]}`. No exit code was recorded. Check what happened before retrying."
+        if nxt.get('steps'):
+            note += ' NOT run after it: ' + '; '.join(f'`{c[:300]}`' for c in nxt['steps'])
+        if not presswait.release(p.get('wait'), presswait.RAN, ran + note):
+            _tell(store, tid, note, wake=True)
+        return
     if nxt.get('rids') and not st.get('stopped'):
         why = failed(said, rc if rc is not None else -1, p.get('what'))
         if str(p.get('review') or '').isdigit(): store.review_unhanded(int(p['review']), 'superseded', why[:300], proposals.FAILED_NOTE)
@@ -1568,7 +1576,6 @@ def ran_out(store, m: dict, st: dict) -> None:
         said_ = f"The owner pressed Stop on `{cmd[:300]}` before it ended: {came()}"
         if not presswait.release(p.get('wait'), presswait.RAN, ran + said_): _tell(store, tid, said_)
         return
-    if rc is None: said += f"\n{p.get('what') or 'the step'} ended without an exit code - it was ended outside Taskuary"
     if rc is not None and rc == 0 and not _FAILED_LINE.search(said):
         _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), on=(left, log)); return
     store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': said[-1500:], 'run': rid,

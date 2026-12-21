@@ -56,30 +56,51 @@ def live(store, now=None):
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     mail, reports, closed = _counts(store, start)
     costs, equivalent, memo = {}, {}, {}
+    # Group by both IDs so historical substitutions remain visible. Unpriced rows still have tokens.
+    models = {}
+    hourly = [0] * 24
     unknown, plan_unknown, estimated = 0, 0, False
     for r in store.brain_routes_since(start.isoformat(sep=' ')):
         if r.get('Pick') == 'demo' and r.get('TokensIn') is None: continue
         amount, billing = aiusage.cost(store, r, memo)
         # Provider-reported amounts (including zero) win. Only unbilled plan rows
         # receive an equivalent, so a metered API behind cli:card-* is counted once.
+        basis = billing if billing in ('plan', 'local') else 'api'
+        hour = str(r.get('At') or '')[11:13]
+        if hour.isdigit() and int(hour) < 24:
+            hourly[int(hour)] += (r.get('TokensIn') or 0) + (r.get('TokensOut') or 0)
+        asked = (r.get('Model') or '').split('@')[0]
+        ran = r.get('Ran') or ''
+        # An inferred route and an explicit selection of the same model share a line.
+        requested = asked if asked != ran else ''
+        key = (basis, requested, ran)
+        group = models.setdefault(key, dict(basis=basis, requested=requested, model=ran, input=0, output=0,
+                                            cached=0, writes=0, missing=0, unpriced=0, amount=0))
+        for field, col in [('input', 'TokensIn'), ('output', 'TokensOut'), ('cached', 'Cached'), ('writes', 'CacheWrite')]:
+            group[field] += r.get(col) or 0
+        if r.get('TokensIn') is None and r.get('TokensOut') is None: group['missing'] += 1
         if billing == 'local': continue
         if billing == 'plan':
             amount, _ = aiusage.list_cost(r)
             if amount is None:
+                group['unpriced'] += 1
                 plan_unknown += 1
                 continue
             bucket = equivalent
         else:
             if amount is None:
+                group['unpriced'] += 1
                 unknown += 1
                 continue
             estimated |= billing == 'priced'
             bucket = costs
+        group['amount'] = round(group['amount'] + amount, 6)
         who = aiusage.who(r.get('Job'), r.get('Caller'))
         bucket[who] = round(bucket.get(who, 0) + amount, 6)
     return {'reading': welcome.mail_reading(), 'mail': mail, 'reports': reports, 'closed': closed,
             'spend': costs, 'estimated': estimated, 'unknown': unknown,
-            'plan_equivalent': equivalent, 'plan_unknown': plan_unknown}
+            'plan_equivalent': equivalent, 'plan_unknown': plan_unknown, 'usage_models': sorted(models.values(), key=lambda m: -m['amount']),
+            'tokens_by_start_hour': hourly}
 
 
 def overnight(store, now: datetime = None) -> dict:

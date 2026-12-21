@@ -1,0 +1,34 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The release desk · A Taskuary tour</title>
+<meta name="description" content="Follow two AI agents through one real release review in a scrollable 3D studio.">
+<link rel="icon" href="../icon.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101725;color:#fffaf0;font:16px system-ui;height:640vh}
+main{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}a,button{color:inherit;font:inherit;cursor:pointer}a{text-decoration:none}
+header,footer{position:absolute;left:5%;right:5%;display:flex;align-items:center;gap:14px}header{top:5%}footer{bottom:5%}
+header a:first-child{font-size:23px;font-weight:650;letter-spacing:-1px;display:flex;align-items:center;gap:10px}
+header img{width:29px;border-radius:7px}header a:last-child{margin-left:auto;background:#151a22a1;border:1px solid #ffffff66;border-radius:40px;padding:11px 19px;font-size:14px}
+button{border:0;background:none;padding:0}#play{border-radius:50%;width:46px;height:46px;border:1px solid #ffffff80;background:#151a2280;flex:none}
+nav{display:flex;gap:7px;flex:1}nav button{flex:1;height:40px;position:relative;font:12px system-ui;text-align:left;padding-top:10px;text-shadow:0 1px 3px #000}nav button:before,nav button:after{content:'';position:absolute;top:5px;left:0;width:100%;height:3px;background:#ffffff55;border-radius:8px}nav button:after{width:var(--progress,0);background:#ffe0a2}
+nav [aria-current=true]{color:#ffe0a2}small{font-size:12px}#error{position:absolute;inset:35% 10%;text-align:center}#error a{text-decoration:underline}
+#read{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+:focus-visible{outline:3px solid #ffe0a2;outline-offset:4px}
+@media(max-width:800px){small{display:none}nav button{font-size:0}nav button:before,nav button:after{top:20px}header a:first-child{font-size:19px} header a:last-child{padding:9px 13px}}
+#sound{font-size:13px;white-space:nowrap;min-width:70px;padding:12px 0}
+#sound[aria-pressed=true]{color:#ffdda4}
+@media(max-width:800px){header,footer{gap:9px}#sound{font-size:12px}#play{width:40px;height:40px}}
+</style>
+<main>
+<canvas aria-hidden="true"></canvas>
+<header><a href="../"><img src="../icon.png" alt="">Taskuary</a><a href="../demo/">Try the inbox ↗</a></header>
+<div id="read" aria-live="polite"></div>
+<div id="error">Opening the studio…<br><a href="../demo/">Skip to the sample inbox</a></div>
+<audio preload="none" src="score.mp3"></audio>
+<footer><button id="play" aria-label="Play tour">▶</button><nav aria-label="Chapters"></nav><small>Scroll to explore ↓</small><button id="sound" aria-pressed="false">Sound off</button></footer>
+</main>
+<script type="importmap">{"imports":{"three":"../workspace/vendor/three.module.min.js"}}</script>
+<script type="module" src="./tour.js"></script>
+</html>

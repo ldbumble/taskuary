@@ -10,6 +10,12 @@ Use [the guided request](https://taskuary.com/demo/?demo=guided) to walk through
 Run `npm --prefix website run build:docs` to regenerate the docs and sitemap after changing the page manifest.
 The landing page's optional Studio starts collapsed.
 
+## The Release Desk
+
+`/tour/` is a standalone, scroll-controlled 3D dramatization of a Taskuary Debate review. It uses the Three.js modules under `workspace/vendor/` and an original instrumental cue (`tour/score.mp3`). Serve `site/` as the web root. Scroll, use the arrow keys or chapter buttons, or press Play. Audio is opt-in. The sample inbox stays at `/demo/`.
+
+For a deterministic film render, open `/tour/?render` at 1920 by 1080 and device scale 1. Call `window.drawTour(seconds)` for each frame from 0 to just before 28 seconds. It returns a base64 JPEG with the film titles and no player controls. Encode the sequence at the sampling rate and add the score from time zero.
+
 ## Deploy (Cloudflare Workers)
 
 The existing `taskuary` Workers project deploys both the static site and its two tiny analytics

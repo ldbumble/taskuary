@@ -1997,6 +1997,7 @@ class SQLiteStore:
             # ...and which function asked (aiusage.asking, 2026-11-11): a row from before it has none, and reads as a call nobody named
             for c, t in (('Ran', 'TEXT'), ('TokensIn', 'INTEGER'), ('Cached', 'INTEGER'), ('TokensOut', 'INTEGER'), ('Calls', 'INTEGER'), ('Sid', 'TEXT'),
                          ('Caller', 'TEXT'), ('FellFrom', 'TEXT'),       # ...and the model asked for, where another answered (llm.fell_back)
+                         ('CacheWrite', 'INTEGER'), ('CacheWrite1h', 'INTEGER'),
                          ('Cost', 'REAL')):      # ...and what the provider said the call cost, in dollars, where it says (aiusage.cost, 2026-11-24)
                 if c not in brcols: self.cx.execute(f'ALTER TABLE brainroute ADD COLUMN {c} {t}')
             # after the widen above, which rebuilds the table without it
@@ -5428,7 +5429,7 @@ class SQLiteStore:
     # A route row is on no screen's road but the log's own, so it does not move this connection's write counter: the display
     # caches are keyed on it (feed_tag, PROCESSING_DIRTY_TABLES), and every AI call writes one - the rail would rebuild for nothing.
     BRAIN_ROUTE_COLS = ('At', 'Job', 'TaskId', 'MessageId', 'Pick', 'Model', 'Tier', 'Rule', 'Why', 'Difficulty', 'DataClass',
-                        'EscalatedFrom', 'Outcome', 'Ms', 'Ran', 'TokensIn', 'Cached', 'TokensOut', 'Calls', 'Sid', 'Caller', 'Cost')
+                        'EscalatedFrom', 'Outcome', 'Ms', 'Ran', 'TokensIn', 'Cached', 'TokensOut', 'Calls', 'Sid', 'Caller', 'Cost', 'CacheWrite', 'CacheWrite1h')
     def add_brain_route(self, rec: dict) -> int:
         cols = [c for c in self.BRAIN_ROUTE_COLS if rec.get(c) is not None]
         with self.lock, self._undone():
@@ -5462,8 +5463,10 @@ class SQLiteStore:
         self._exec_unseen('''UPDATE brainroute SET Calls=COALESCE(Calls,0)+1, Ms=CASE WHEN ? IS NULL THEN Ms ELSE COALESCE(Ms,0)+? END,
             TokensIn=CASE WHEN ? IS NULL THEN TokensIn ELSE COALESCE(TokensIn,0)+? END, Cached=CASE WHEN ? IS NULL THEN Cached ELSE COALESCE(Cached,0)+? END,
             TokensOut=CASE WHEN ? IS NULL THEN TokensOut ELSE COALESCE(TokensOut,0)+? END, Cost=CASE WHEN ? IS NULL THEN Cost ELSE COALESCE(Cost,0)+? END,
+            CacheWrite=COALESCE(CacheWrite,0)+?, CacheWrite1h=COALESCE(CacheWrite1h,0)+?,
             Ran=COALESCE(?, Ran), FellFrom=COALESCE(?, FellFrom) WHERE Id=?''',
-            (ms, ms, tok('in'), tok('in'), tok('cached'), tok('cached'), tok('out'), tok('out'), u.get('cost'), u.get('cost'), u.get('model') or None,
+            (ms, ms, tok('in'), tok('in'), tok('cached'), tok('cached'), tok('out'), tok('out'), u.get('cost'), u.get('cost'),
+             tok('write') or 0, tok('write1h') or 0, u.get('model') or None,
              u.get('fell_from') or None, int(rid)))
     def brain_routes_since(self, since: str, task_id: int = None, limit: int = 20000) -> list:
         q, p = 'SELECT * FROM brainroute WHERE At>=?', [since]
@@ -6336,6 +6339,13 @@ class SQLiteStore:
         self._exec('UPDATE dispatchq SET Value=?, Why=COALESCE(?, Why), Floor=COALESCE(?, Floor) WHERE TaskId=?', (value, why, floor_, task_id))
     def clear_dispatch(self, task_id): self._exec('DELETE FROM dispatchq WHERE TaskId=?', (task_id,))
     def get_dispatch(self, task_id): return self._one('SELECT * FROM dispatchq WHERE TaskId=?', (task_id,))
+    def wake_dispatch(self, q, now) -> bool:
+        """Manual Retry may reuse the attempt number with a new deadline during the setup check."""
+        with self.lock, self._undone():
+            cur = self.cx.execute("UPDATE dispatchq SET NextAt=? WHERE QId=? AND TaskId=? AND WaitsOn=? AND Attempts IS ? AND NextAt IS ?",
+                                  (now, q['QId'], q['TaskId'], q['WaitsOn'], q.get('Attempts'), q.get('NextAt')))
+            self.cx.commit(); self._writes += 1
+            return cur.rowcount == 1
     def dispatch_failed(self, task_id, error: str, permanent: bool = False, backoff=(30, 120), max_attempts: int = 3) -> dict:
         """One failed start attempt on the queue row (PW-085/086): the count, the error and the next try are
         persisted, so a restart cannot reset the budget. A permanent failure, or the last allowed attempt,

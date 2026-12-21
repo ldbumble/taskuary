@@ -78,7 +78,7 @@ const segments = (cmd) => {
     if (q) { if (c === q) q = null; else if (c === "\\" && q === '"') { cur += c + (s[i + 1] || ""); i += 1; continue; } cur += c; continue; }
     if (c === '"' || c === "'") { q = c; cur += c; continue; }
     if (c === "\\" && s[i + 1] === "\n") { i += 1; continue; }
-    if ((c === "&" || c === "|") && s[i + 1] === c) { push(false, true); i += 1; continue; }
+    if ((c === "&" || c === "|") && s[i + 1] === c) { push(false, c + c); i += 1; continue; }
     if (c === ";" || c === "\n") { push(false); continue; }
     if (c === "|") { push(true); continue; }
     // ...and a block's braces (`foreach (...) { agent-browser tab $t }`, `function X { ... }`, `if (...) { ... }`): the commands inside are steps of
@@ -519,9 +519,11 @@ const sourceName = (arg) => {
 const commandActivity = (code) => {
   const reads = new Set(), searches = new Set(), actions = new Set();
   let searchedFiles = false;
-  for (const { text, piped, conditionalNext } of segments(code)) {
-    // The result covers the whole chain. It cannot tell us which branches ran - but a step into a folder before && only decides where the rest runs
-    if (conditionalNext && !/^(cd|pushd|set-location|sl)(\s|$)/i.test(text.trim())) return [];
+  const parts = segments(code);
+  for (const [index, { text, piped, conditionalNext }] of parts.entries()) {
+    // Only a final "cd folder && action" leaves no later command to mask a failed directory change.
+    if (conditionalNext && (conditionalNext !== "&&" || index !== parts.length - 2 ||
+        !/^(cd|pushd|set-location|sl)(\s|$)/i.test(text))) return [];
     if (piped) continue;
     const tokens = words(text);
     while (/^[a-z_]\w*=/i.test(tokens[0])) tokens.shift();

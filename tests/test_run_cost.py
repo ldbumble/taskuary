@@ -44,7 +44,7 @@ def claude_log(home, ext):
 def test_claude_counts_from_the_runs_start_once_per_message(home):
     claude_log(home, 'c1')
     use = sessionrecord.cli_usage('claude', 'c1', '2026-10-22 09:00:00')
-    assert use == {'in': 100 + 200 + 9000 + 10 + 9500, 'cached': 18500, 'out': 100, 'cost': 0.25}
+    assert use == {'in': 100 + 200 + 9000 + 10 + 9500, 'cached': 18500, 'out': 100, 'write': 200, 'cost': 0.25}
     assert sessionrecord.cli_usage('claude', 'c1')['in'] > use['in']            # the whole log holds the earlier run too
 
 

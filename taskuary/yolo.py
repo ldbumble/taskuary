@@ -90,7 +90,12 @@ def soon(store, tid) -> None:
     with _LOCK:
         if int(tid) in _BUSY: return _AGAIN.add(int(tid))     # ...raised while one is being pressed: looked at again once that press is done
         _BUSY.add(int(tid))
-    threading.Thread(target=_press, args=(store, int(tid)), daemon=True, name=f'yolo-{tid}').start()
+    try:
+        threading.Thread(target=_press, args=(store, int(tid)), daemon=True, name=f'yolo-{tid}').start()
+    except Exception:
+        # No worker reached _press to release the task for a later retry.
+        with _LOCK: _BUSY.discard(int(tid)); _AGAIN.discard(int(tid))
+        raise
 
 
 def _press(store, tid: int) -> None:
@@ -105,6 +110,8 @@ def _press(store, tid: int) -> None:
             if not rvs or not all(goes(store, rv) for rv in rvs): return
             if any(rv.get('Auto') for rv in rvs): return                  # ...looked at already, and held: his
             said = check(store, tid, rvs)
+            # He may have switched it off or answered the card while the model was thinking.
+            if not on(store, tid) or (cardrow.waiting(store, tid) or {}).get('Id') != w['Id']: return
             stamp(store, rids, said)
             store.audit('task', tid, 'yolo_pressed' if said['yes'] else 'yolo_held', 'taskuary', 'system', {'reviews': rids, **said})
             if not said['yes']: return

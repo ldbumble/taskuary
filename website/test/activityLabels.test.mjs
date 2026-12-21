@@ -53,7 +53,9 @@ test("describe the work after PowerShell setup, even when the trace ends mid-com
 });
 
 test("a completed chain does not prove its conditional action ran", () => {
-  for (const command of ["true || git push", "true || npm run build", "false && npm test || true"]) {
+  for (const command of ["true || git push", "true || npm run build", "false && npm test || true",
+    "cd . || npm run build", "Set-Location . || npm test",
+    "cd missing && npm run build; true", "cd missing && npm test; echo done"]) {
     const step = { ...describeCall("Bash", { command }), status: "done" };
     assert.equal(activityLabel(step), "Ran a command");
     assert.equal(heading(step).action, "Ran a command");

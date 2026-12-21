@@ -23,7 +23,7 @@ test("the subject is said once a run, never over a chat line, the owner's own, o
 // THE LINE A MESSAGE QUOTES IS READ IN FULL THE SAME WAY (the real-data audit, 2026-12-08: a quoted email stood clamped at two lines in the chat,
 // nothing to press for the rest): cut, it carries the one toggle its words do, and the toggle opens it where it stands. Drawn through the real
 // component in a page whose boxes say the quote runs past its clamp. Invented people.
-test("a quoted line cut at its clamp has Show all, and Show all opens it", async () => {
+test("a quoted line cut at its clamp has Show all, and Show all opens it", async (t) => {
   const { JSDOM, VirtualConsole } = await import("jsdom");
   const { window } = new JSDOM("<!doctype html><html><body></body></html>", { pretendToBeVisual: true, url: "http://localhost/", virtualConsole: new VirtualConsole() });
   for (const k of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "matchMedia"]) {
@@ -42,9 +42,15 @@ test("a quoted line cut at its clamp has Show all, and Show all opens it", async
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { flushSync } from "react-dom"; import { createRoot } from "react-dom/client";
-      import { ArrivedWords } from "./src/GeneralWorkspace.jsx";
+      import { ArrivedWords, Arrived } from "./src/GeneralWorkspace.jsx";
+      export const preview = el => {
+        const root = createRoot(el);
+        return mail => flushSync(() => root.render(<Arrived mail={mail} />));
+      };
       export const draw = (el, props) => { const r = createRoot(el); flushSync(() => r.render(<ArrivedWords {...props} />)); return r; };` },
-      bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
+      bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS, {
+        name: "preview", setup(b) { b.onLoad({ filter: /GeneralWorkspace\.jsx$/ }, () => ({ contents: ws + "\nexport { Arrived };", loader: "jsx" })); }
+      }], define: { "process.env.NODE_ENV": '"production"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
     const { writeFileSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
     const f = join((await import("../browser/tempdirs.mjs")).ownTemp("tq-arrived-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
@@ -59,6 +65,36 @@ test("a quoted line cut at its clamp has Show all, and Show all opens it", async
   more.click(); await new Promise((ok) => setTimeout(ok, 20));
   assert.match(el.querySelector("[data-tq-arrived-reply]").className, /tq-aui-arrived-open/, "Show all opens it where it stands");
   assert.equal(el.querySelector("[data-tq-arrived-expand]").textContent, "Show less");
+
+  const panel = document.createElement("div"), preview = k.preview(panel);
+  const arrivals = ["one", "two"].map(id => ({ id, who: "Sender", words: id.repeat(100) }));
+  preview(arrivals);
+  panel.querySelector("[data-tq-arrived-expand]").click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(panel.querySelector(".tq-aui-arrived-open"));
+  preview(arrivals.slice(1));
+  assert.equal(panel.querySelector(".tq-aui-arrived-words").textContent, arrivals[1].words);
+  assert.equal(panel.querySelector("[data-tq-arrived-expand]").getAttribute("aria-expanded"), "false",
+    "a remaining arrival does not inherit the removed one's Show all");
+
+  // A pending preview rerenders after midnight. Only the quote heading grows, inside the same two lines.
+  const noon = new Date(2026, 5, 10, 12).getTime();
+  const pending = [{ id: "quote", reply: { at: new Date(noon).toISOString(), text: "Same quote" } }];
+  t.mock.timers.enable({ apis: ["Date"], now: noon });
+  try {
+    Object.defineProperty(window.HTMLElement.prototype, "scrollHeight", { configurable: true,
+      get() { return this.textContent.includes("Yesterday") ? 70 : 35; } });
+    preview(pending);
+    const line = panel.querySelector("[data-tq-arrived-reply]");
+    assert.equal(panel.querySelector("[data-tq-arrived-expand]"), null);
+    t.mock.timers.setTime(noon + 86400000);
+    preview(pending);
+    assert.match(line.textContent, /Yesterday/);
+    assert.equal(panel.querySelector("[data-tq-arrived-expand]")?.textContent, "Show all");
+  } finally {
+    t.mock.timers.reset();
+    Object.defineProperty(window.HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return 87; } });
+  }
 
   // A skipped body gets its first measurement later. Exercise the observer path as well as the fallback above.
   const watched = new Map();

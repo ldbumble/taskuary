@@ -470,15 +470,20 @@ def test_the_run_s_model_and_effort_are_set_as_session_options_and_a_missing_one
     """The adapters list their models and efforts as config options (claude: opus, sonnet...; codex: gpt-6.1-sol...) - set there, not
     as a --model flag the adapter has no use for. One the agent has nothing near is said in plain words, never sent to fail the session."""
     for pick, said, note in (('sonnet@low', 'model=sonnet effort=low', None),
-                             ('gpt-9@low', 'model=opus effort=low', 'gpt-9 is not available on this claude sign-in, so this ran on opus')):
+                             ('gpt-9@low', None, 'Cannot select gpt-9')):
         ev, c = [], acp.ACPClient(FAKE[0], FAKE[1:], timeout=30)
         try:
             c.connect(); c.new_session(HERE)
+            if note:
+                with pytest.raises(acp.ACPAgentError, match=note):
+                    agents._acp_gears(c, {'model': pick}, 'claude', lambda *args: ev.append(args))
+                assert note in ev[0][2]
+                continue
             agents._acp_gears(c, {'model': pick}, 'claude', lambda k, n, d=None: ev.append((k, n, d)))
             _stop, out = c.prompt('go')
         finally: c.close()
         assert said in out
-        assert any(note in str(d) for _k, _n, d in ev) if note else not ev
+        assert not ev
 
 
 def test_resume_takes_session_resume_where_offered_and_a_replay_is_never_traced_as_this_turn():
@@ -953,6 +958,22 @@ def test_stop_during_failed_start_is_cancelled(stop_on):
     assert got.value.session_id == 'prior'
 
 
+def test_setup_ready_schedules_one_drain_only_for_matching_starts():
+    s = MemoryStore()
+    with mock.patch('taskuary.blackboard.drain_later') as drain:
+        general.setup_ready(s, lambda on: True)
+        drain.assert_not_called()
+        for tid in (1, 2):
+            s._exec("INSERT INTO dispatchq (TaskId, State, WaitsOn, NextAt) VALUES (?, 'retrying', ?, ?)",
+                    (tid, '"codex"', general.NO_CLOCK))
+        general.setup_ready(s, lambda on: on == 'claude')
+        drain.assert_not_called()
+        assert all(s.get_dispatch(tid)['NextAt'] == general.NO_CLOCK for tid in (1, 2))
+        general.setup_ready(s, lambda on: on == 'codex')
+        drain.assert_called_once()
+        assert all(s.get_dispatch(tid)['NextAt'] < general.NO_CLOCK for tid in (1, 2))
+
+
 def test_setup_ready_only_wakes_the_dependency_it_checked():
     s = MemoryStore()
     s._exec("INSERT INTO dispatchq (TaskId, State, WaitsOn, NextAt) VALUES (1, 'retrying', ?, ?)",
@@ -968,6 +989,46 @@ def test_setup_ready_only_wakes_the_dependency_it_checked():
         assert s.get_dispatch(1)['NextAt'] == general.NO_CLOCK
         general.setup_ready(s, lambda on: on == 'codex')
         assert s.get_dispatch(1)['NextAt'] < general.NO_CLOCK
+
+
+def test_setup_ready_cannot_wake_a_later_failure_on_the_same_card():
+    from taskuary import harness
+    s = MemoryStore()
+    s._exec("INSERT INTO dispatchq (TaskId, State, WaitsOn, Attempts, NextAt) VALUES (1, 'retrying', '7', ?, ?)",
+            (len(general.RETRY_WAITS), '2000-01-01 00:00:00'))
+
+    def installed(on):
+        general.queue_retry(s, 1, harness.NotReady('Unavailable', 7), 'Unavailable')
+        return on == 7
+
+    with mock.patch('taskuary.blackboard.drain_later'):
+        general.setup_ready(s, installed)
+        assert s.get_dispatch(1)['NextAt'] == general.NO_CLOCK
+        general.setup_ready(s, lambda on: on == 7)
+        assert s.get_dispatch(1)['NextAt'] < general.NO_CLOCK
+
+
+def test_setup_ready_preserves_backoff_after_manual_retry_reuses_attempt_number():
+    from taskuary import harness
+    s = MemoryStore()
+    s._exec("INSERT INTO dispatchq (TaskId, State, WaitsOn, Attempts, NextAt) VALUES (1, 'retrying', '7', 1, '2000-01-01 00:00:00')")
+    deadlines = []
+
+    def installed(on):
+        assert s.dispatch_retry(1)
+        general.queue_retry(s, 1, harness.NotReady('Unavailable', 7), 'Unavailable')
+        deadlines.append(s.get_dispatch(1)['NextAt'])
+        return on == 7
+
+    with mock.patch('taskuary.blackboard.drain_later') as drain:
+        general.setup_ready(s, installed)
+        assert s.get_dispatch(1)['Attempts'] == 1
+        assert s.get_dispatch(1)['NextAt'] == deadlines[0]
+        drain.assert_called_once_with(s, general.RETRY_WAITS[0] + 0.5)
+        drain.reset_mock()
+        general.setup_ready(s, lambda on: on == 7)
+        assert s.get_dispatch(1)['NextAt'] < deadlines[0]
+        drain.assert_called_once_with(s, 0.5)
 
 
 def test_missing_connector_on_second_start_keeps_its_install_action():

@@ -98,7 +98,7 @@ def test_the_shape_of_both_adapters_prompt_response():
     claude = {'stopReason': 'end_turn', 'usage': {'inputTokens': 5, 'cachedReadTokens': 100, 'cachedWriteTokens': 20, 'outputTokens': 7, 'totalTokens': 132},
               '_meta': {'quota': {'model_usage': [{'model': 'claude-haiku-5', 'token_count': {'outputTokens': 1}},
                                                   {'model': 'claude-opus-5-5', 'token_count': {'outputTokens': 6}}]}}}
-    assert aiusage.acp(claude) == {'model': 'claude-opus-5-5', 'in': 125, 'cached': 100, 'out': 7}       # the model that did the most
+    assert aiusage.acp(claude) == {'model': 'claude-opus-5-5', 'in': 125, 'cached': 100, 'write': 20, 'out': 7}       # the model that did the most
     assert aiusage.acp({'stopReason': 'end_turn', 'usage': None, '_meta': {'quota': {'token_count': None, 'model_usage': []}}}) == {}
     assert aiusage.acp({'stopReason': 'end_turn'}) == {}
 
@@ -157,11 +157,11 @@ CLAUDE = ['default', 'opus', 'opus[1m]', 'sonnet', 'sonnet[1m]', 'haiku']
 
 
 @pytest.mark.parametrize('want,offered,to', [
-    ('claude-opus-5-5', CLAUDE, 'opus'), ('claude-sonnet-5-5', CLAUDE, 'sonnet'), ('claude-haiku-5', CLAUDE, 'haiku'), ('opus', CLAUDE, 'opus'),
-    ('claude-opus-5-5', ['claude-opus-5-5-20261001', 'claude-sonnet-5-5-20261001'], 'claude-opus-5-5-20261001'),
+    ('claude-opus-5-5', CLAUDE, ''), ('claude-sonnet-5-5', CLAUDE, ''), ('claude-haiku-5', CLAUDE, ''), ('opus', CLAUDE, 'opus'),
+    ('claude-opus-5-5', ['claude-opus-5-5-20261001', 'claude-sonnet-5-5-20261001'], ''),
     ('claude-opus-5-5', ['claude-opus-5-5[1m]', 'claude-opus-5-5'], 'claude-opus-5-5'),
     ('gpt-5.5-codex', ['gpt-5.5', 'gpt-5.5-codex', 'gpt-5.4-codex'], 'gpt-5.5-codex'), ('GPT-5.5', ['gpt-5.5', 'gpt-5.5-codex'], 'gpt-5.5'),
-    ('gpt-5.5-codex', ['gpt-5.5', 'gpt-5.4'], 'gpt-5.5'), ('gpt-9', ['opus', 'sonnet'], ''), ('claude-opus-5-5', ['sonnet', 'haiku'], '')])
+    ('gpt-5.5-codex', ['gpt-5.5', 'gpt-5.4'], ''), ('gpt-9', ['opus', 'sonnet'], ''), ('claude-opus-5-5', ['sonnet', 'haiku'], '')])
 def test_our_model_id_is_matched_to_what_the_agent_offers(want, offered, to):
     assert agents.offered_model(want, offered) == to
 
@@ -170,8 +170,8 @@ def test_effort_goes_to_the_nearest_offered():
     assert [agents.offered_effort(w, ['low', 'medium', 'high']) for w in ('max', 'xhigh', 'minimal', 'medium', 'odd')] == ['high', 'high', 'low', 'medium', '']
 
 
-@pytest.mark.parametrize('pick,models,said', [('claude-opus-5-5@max', 'default,opus,sonnet,haiku', 'model=opus effort=high'),
-                                              ('claude-haiku-5', 'default,opus,sonnet,haiku', 'model=haiku'),
+@pytest.mark.parametrize('pick,models,said', [('claude-opus-5-5@max', 'default,claude-opus-5-5,sonnet,haiku', 'model=claude-opus-5-5 effort=high'),
+                                              ('haiku', 'default,opus,sonnet,haiku', 'model=haiku'),
                                               ('gpt-5.5-codex@low', 'gpt-5.5,gpt-5.5-codex', 'model=gpt-5.5-codex effort=low')])
 def test_a_matched_model_is_set_quietly_and_nothing_reaches_the_chat(monkeypatch, pick, models, said):
     monkeypatch.setenv('FAKE_ACP_MODELS', models)
@@ -189,6 +189,50 @@ def test_a_model_this_sign_in_cannot_run_is_said_in_plain_words(monkeypatch):
     ev, c = [], acp.ACPClient(FAKE[0], FAKE[1:], timeout=30)
     try:
         c.connect(); c.new_session(HERE)
-        agents._acp_gears(c, {'model': 'claude-opus-5-5'}, 'C:/tools/claude.exe', lambda k, n, d=None: ev.append((k, n, d)))
+        with pytest.raises(acp.ACPAgentError, match='Cannot select'):
+            agents._acp_gears(c, {'model': 'claude-opus-5-5'}, 'C:/tools/claude.exe', lambda k, n, d=None: ev.append((k, n, d)))
     finally: c.close()
-    assert [d for _k, _n, d in ev] == ['claude-opus-5-5 is not available on this claude sign-in, so this ran on opus']
+    assert 'Available models: sonnet, haiku' in ev[0][2]
+
+
+def test_a_versioned_model_runs_on_the_row_the_adapter_says_runs_it_never_a_sibling(monkeypatch):
+    """The live shape: claude-fable-5-2 was asked, and claude-fable-5 - the sibling whose name it begins - ran, 40 times in a week, at its
+    price. The adapter knows which of its rows runs an id it does not list; that row is set, and an id it cannot run is said, nothing run."""
+    monkeypatch.setenv('FAKE_ACP_MODELS', 'default,claude-fable-5,sonnet')
+    monkeypatch.setenv('FAKE_ACP_RESOLVES', 'claude-fable-5-2:default')
+    c = acp.ACPClient(FAKE[0], FAKE[1:], timeout=30)
+    try:
+        c.connect(); c.new_session(HERE)
+        agents._acp_gears(c, {'model': 'claude-fable-5-2'}, 'claude', mock.Mock())
+        assert c.option('model')['currentValue'] == 'default'
+    finally: c.close()
+    monkeypatch.setenv('FAKE_ACP_MODELS', 'claude-fable-5,sonnet'); monkeypatch.delenv('FAKE_ACP_RESOLVES')
+    c = acp.ACPClient(FAKE[0], FAKE[1:], timeout=30)
+    try:
+        c.connect()
+        c.new_session(HERE)
+        with pytest.raises(acp.ACPAgentError, match='Cannot select claude-fable-5-2'):
+            agents._acp_gears(c, {'model': 'claude-fable-5-2'}, 'claude', mock.Mock())
+        assert c.option('model')['currentValue'] != 'claude-fable-5'
+        agents._acp_gears(c, {'model': 'claude-fable-5'}, 'claude', mock.Mock())
+        c.option('model')['currentValue'] = 'sonnet'
+        with mock.patch.object(c, 'request') as request:
+            with pytest.raises(acp.ACPAgentError, match='Prompt withheld'):
+                c.prompt('go')
+            request.assert_not_called()
+    finally: c.close()
+
+
+def test_acp_retention_only_enriches_matching_usage(tmp_path, monkeypatch):
+    monkeypatch.setenv('TASKUARY_AGENT_HOME', str(tmp_path))
+    root = tmp_path / 'claude/projects/test'
+    root.mkdir(parents=True)
+    usage = dict(input_tokens=3, cache_read_input_tokens=100, cache_creation_input_tokens=7,
+                 output_tokens=2, cache_creation={'ephemeral_1h_input_tokens': 6})
+    msg = dict(type='assistant', timestamp='2026-12-20 12:00:10', message=dict(id='m', usage=usage))
+    (root / 'pricing-test.jsonl').write_text(json.dumps(msg))
+    turn = dict(usage=dict(inputTokens=3, cachedReadTokens=100, cachedWriteTokens=7, outputTokens=2))
+    read = lambda: aiusage.acp_turn('claude', turn, 'pricing-test', '2026-12-20 12:00:00')
+    assert read() == {'in': 110, 'cached': 100, 'write': 7, 'write1h': 6, 'out': 2}
+    turn['usage']['outputTokens'] = 3
+    assert 'write1h' not in read()

@@ -281,11 +281,11 @@ def setup_ready(store, fits) -> None:
     "WHAT STARTS WAITED ON IS THERE (the wall up; a CLI installed, updated, signed in): each queued start `fits(on)` says yes to is due now, by the queue's one drain."
     from . import blackboard
     now = datetime.now().isoformat(sep=' ', timespec='seconds')
+    matched = False
     for q in store.queued_dispatches():
-        if (on := waits_on(q)) is not None and fits(on):
-            # A later start may already be waiting on a different dependency.
-            store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=? AND WaitsOn=?", (now, q['TaskId'], q['WaitsOn']))
-    blackboard.drain_later(store, 0.5)
+        if (on := waits_on(q)) is not None and fits(on) and store.wake_dispatch(q, now):
+            matched = True
+    if matched: blackboard.drain_later(store, 0.5)
 def retry_turn(store, tid: int) -> bool:
     """A chat's queued start (queue_retry), run now: his ask carried out, told as the fact it is (SETUP_FACT) - never as a press of his. Its row
     goes when a turn answers (_file); a start refused now is the queue's failed start, said in one line with Start lit (blackboard.record_failure)."""

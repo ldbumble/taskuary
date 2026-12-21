@@ -15,15 +15,28 @@ test("the arrival quote and body each need their own expansion control", () => {
     el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 160, height: 54 });
     Object.defineProperties(el, { clientHeight: { value: 54 }, scrollHeight: { value: 180 } });
   }
+  window.HTMLButtonElement.prototype.getBoundingClientRect = function () {
+    return { left: 0, top: 54, width: 80, height: this.hidden ? 0 : 20 };
+  };
   for (const b of document.querySelectorAll("button")) b.innerText = b.textContent;
   const fit = new Function("document", "getComputedStyle", `return (${source}\n)`)(
-    document, () => ({ webkitLineClamp: "3" }));
+    document, el => ({ webkitLineClamp: "3", visibility: el.style.visibility }));
   const flagged = () => fit({ root: "main" }).map(x => x.el);
   const toggle = document.querySelector("[data-tq-arrived-expand]");
   assert.deepEqual(flagged(), ["span.tq-aui-arrived-words"]);
   document.querySelector(".tq-aui-arrived-words").after(toggle);
   assert.deepEqual(flagged(), ["span.tq-aui-arrived-reply"]);
   document.querySelector(".tq-aui-arrived-reply").after(toggle.cloneNode(true));
+  assert.deepEqual(flagged(), []);
+  toggle.hidden = true;
+  assert.deepEqual(flagged(), ["span.tq-aui-arrived-words"]);
+  toggle.hidden = false;
+  toggle.style.visibility = "hidden";
+  assert.deepEqual(flagged(), ["span.tq-aui-arrived-words"]);
+  toggle.style.visibility = "";
+  toggle.disabled = true;
+  assert.deepEqual(flagged(), ["span.tq-aui-arrived-words"]);
+  toggle.disabled = false;
   assert.deepEqual(flagged(), []);
   window.close();
 });

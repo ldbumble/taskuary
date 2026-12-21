@@ -12,8 +12,12 @@ import { currentActivity, watchActivity } from "./taskActivity.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 import { workingLine } from "./agentWork.js";
-import { dollars, todaySpend } from "./todaySpend.js";
+import { dollars, todaySpend, tokenSummary } from "./todaySpend.js";
 import { Box, CircularProgress, IconButton, Menu, MenuItem, Popover, Tooltip, Typography, useMediaQuery } from "@mui/material";
+import MailOutlineRounded from "@mui/icons-material/MailOutlineRounded";
+import TaskAltRounded from "@mui/icons-material/TaskAltRounded";
+import AssessmentOutlined from "@mui/icons-material/AssessmentOutlined";
+import TollRounded from "@mui/icons-material/TollRounded";
 import HistoryIcon from "@mui/icons-material/History";
 import EditNoteIcon from "@mui/icons-material/EditNote";
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
@@ -222,7 +226,7 @@ function DayHold({ loading, children }) {
 // An assistant that has just woken up says hello like one (the owner, 2026-09-04: "it should be
 // good morning/afternoon or whatever it is and should say how can i help").
 function TodayActivity({ onReading }) {
-  const [basis, setBasis] = useState("all");
+  const [basis, setBasis] = useState("api");
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -256,14 +260,47 @@ function TodayActivity({ onReading }) {
   const usage = todaySpend(data || {});
   // A running server may still be serving the API-only response after a UI update.
   const supportsPlan = data?.plan_equivalent != null;
+  const models = data?.usage_models;
+  const counts = models && tokenSummary(models);
+  const num = n => n.toLocaleString("en-US");
+  const hours = data?.tokens_by_start_hour || [];
+  const peak = Math.max(1, ...hours);
+  const icons = [MailOutlineRounded, TaskAltRounded, AssessmentOutlined, TollRounded];
   const { parts, total, missing } = supportsPlan ? usage[basis] : usage.api;
   return <section className="tq-day-pane tq-activity" aria-label="Today's activity" data-tq-activity="">
     <div className="tq-day-h">Today so far</div>
     <div className="tq-totals">
       {[["Messages in", data?.mail], ["Tasks closed", data?.closed], ["Reports run", data?.reports],
-        [data && !supportsPlan ? usage.api.label : "AI usage estimate", data ? usage.all.display : null]].map(([label, value]) =>
-        <div key={label}><span>{label}</span><b>{value ?? "…"}</b></div>)}
+        [usage.api.label, data ? usage.api.display : null]].map(([label, value], i) => {
+        const Icon = icons[i];
+        return <div key={label}><Icon aria-hidden="true" /><span>{label}</span><b>{value ?? "..."}</b></div>;
+      })}
     </div>
+    {counts && <details className="tq-token-detail">
+      <summary>
+        <span>Input tokens<b>{num(counts.input)}</b></span>
+        <span>Output tokens<b>{num(counts.output)}</b></span>
+        <span>Cached input<b>{counts.input ? (100 * counts.cached / counts.input).toFixed(1) + "%" : "n/a"}</b></span>
+        {!!hours.length && <span className="tq-hourly" aria-label="Tokens by run start hour">
+          {hours.map((n, hour) => <i key={hour} title={`${hour}:00 / ${num(n)} tokens`}
+            style={{ height: Math.max(2, 34 * n / peak), opacity: n ? 1 : 0.24 }} />)}
+        </span>}
+        <span className="tq-token-toggle">By model</span>
+      </summary>
+      <small>Input includes {num(counts.cached)} cache reads{counts.writes > 0 && ` and ${num(counts.writes)} recorded cache writes`}.
+        {counts.missing > 0 && ` Usage unavailable for ${num(counts.missing)} records.`}</small>
+      {hours.length > 0 && <small> Bars group input and output by run start hour, midnight to 11 PM.</small>}
+      {models.map((row, i) => <div className="tq-token-model" key={i}>
+        <div><strong>{row.model || row.requested || "Unknown model"}</strong>
+          {row.requested && !row.model && " (requested only)"}
+          {row.requested && row.model && row.model !== row.requested && <strong> (requested {row.requested})</strong>}
+          {" "}&middot; {{ api: "API", plan: "Plan value", local: "Local" }[row.basis]}
+          {row.basis !== "local" && " " + (row.unpriced && !row.amount ? "Unknown" : dollars(row.amount))}
+        </div>
+        <span>{num(row.input)} in &middot; {num(row.output)} out &middot; {num(row.cached)} cached
+          {!!row.unpriced && ` / ${row.unpriced} excluded from price`}</span>
+      </div>)}
+    </details>}
     {supportsPlan && <div className="tq-spend-options" role="group" aria-label="Break down AI usage">
       {Object.entries(usage).map(([key, item]) =>
         <button type="button" key={key} aria-pressed={basis === key} onClick={() => setBasis(key)}>
@@ -279,8 +316,9 @@ function TodayActivity({ onReading }) {
     {data && <small aria-live="polite">
       {missing > 0 && <strong>{missing} {missing === 1 ? "record excluded" : "records excluded"} for missing usage or prices. </strong>}
       {!supportsPlan ? "Restart Taskuary to include CLI and plan usage."
-        : basis === "api" ? "Provider charges where reported, otherwise estimated at list prices."
-        : "CLI and plan usage is valued at API list prices. Subscription fees are excluded."}
+        : basis === "api" ? "Plan value is a comparison only."
+        : "Plan value excludes subscription fees and is not a charge."}
+      {supportsPlan && " Standard rates assume short cache retention when unspecified."}
     </small>}
   </section>;
 }

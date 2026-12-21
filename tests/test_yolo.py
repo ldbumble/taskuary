@@ -52,9 +52,39 @@ class Yolo(unittest.TestCase):
         yolo.turn(self.s, self.tid, True); self.settle()
         self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
 
+    def test_failed_worker_start_allows_a_retry_on_the_waiting_card(self):
+        rv = self.hold('git reset --hard HEAD~1')
+        with mock.patch.object(threading.Thread, 'start', side_effect=RuntimeError('no worker')):
+            with self.assertRaisesRegex(RuntimeError, 'no worker'):
+                yolo.turn(self.s, self.tid, True)
+        self.assertTrue(yolo.on(self.s, self.tid))
+        self.assertIsNotNone(cardrow.waiting(self.s, self.tid))
+        self.assertEqual(self.ran, [])
+        yolo.turn(self.s, self.tid, False)
+        with mock.patch.object(yolo, 'check', return_value={'yes': True, 'why': 'Requested'}):
+            yolo.turn(self.s, self.tid, True)
+            self.settle()
+        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+        self.assertEqual(self.ran, ['git reset --hard HEAD~1'])
+        self.assertIsNone(cardrow.waiting(self.s, self.tid))
+
     def test_turned_off_it_asks_again(self):
         yolo.turn(self.s, self.tid, True); yolo.turn(self.s, self.tid, False)
         self.assertEqual(self.hold('git reset --hard HEAD~1')['Status'], 'pending')
+
+    def test_turned_off_during_the_second_look_leaves_the_card_for_him(self):
+        rv = self.hold('git reset --hard HEAD~1')
+        def check(store, tid, rvs):
+            yolo.turn(store, tid, False)
+            return {'yes': True, 'why': 'Part of the task'}
+        with mock.patch.object(yolo, 'check', side_effect=check) as judge:
+            yolo.turn(self.s, self.tid, True)
+            self.settle()
+        judge.assert_called_once()
+        self.assertFalse(yolo.on(self.s, self.tid))
+        current = self.s.get_review(rv['ReviewId'])
+        self.assertEqual((current['Status'], current['Auto'], self.ran), ('pending', None, []))
+        self.assertIsNotNone(cardrow.waiting(self.s, self.tid))
 
     def test_a_connection_that_reaches_people_or_money_waits_and_a_database_write_goes(self):
         def card(t, **p): return {'Kind': 'action', 'Status': 'pending', 'TaskId': self.tid, 'DraftText': json.dumps({'action': 'run_tool', 'type': t, **p})}

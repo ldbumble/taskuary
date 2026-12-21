@@ -4275,15 +4275,18 @@ def stop_owed(store, tid: int, mine: bool = False) -> bool:
     try:
         if not (o := store._one('SELECT Sid, Actor FROM owed_stop WHERE TaskId=?', (int(tid),))): return True
         sid, closed = o['Sid'], _closed(store, tid)
-        if sid in terminal.LEAVING or (mine and sid in terminal.UNCLOSED): return False        # ...its close is still at it, or raised a moment ago: the clock's to try again
-        if not mine and closed and sid and sid in terminal.SESSIONS:
+        if sid in terminal.LEAVING: return False
+        attached = not mine and closed and sid and sid in terminal.SESSIONS
+        if attached:
             # A failed worker start may have left the original session awaiting its write-up.
             from . import writeup
             if writeup.running(tid): return False
-            terminal.close(sid)
-        if sid in terminal.UNCLOSED: terminal.close(sid)
-        # Closing the old session can block while the owner reopens and starts a new run.
-        if closed and (not sid or _closed(store, tid)): serve.stop_task(tid)
+        try:
+            if mine and sid in terminal.UNCLOSED: return False  # The clock retries the session.
+            if attached or sid in terminal.UNCLOSED: terminal.close(sid)
+        finally:
+            # Independent runs can stop even if the session failed. It may also have blocked across a reopen.
+            if closed: serve.stop_task(tid, still_closed=lambda: _closed(store, tid))
         # A retry must never find both the stop and its completion note.
         with store.one_write():
             if sid and sid not in terminal.SESSIONS: store.add_comment(tid, o['Actor'] or 'owner', 'human', 'Stopped the agent - the task was closed from the chat.')

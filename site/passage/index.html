@@ -1,0 +1,23 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taskuary — Before opening time</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#17130e;color:#fffaf1;font:14px 'Segoe UI',system-ui;height:550vh}main{position:fixed;inset:0}canvas{width:100%;height:100%;display:block}
+button,a{cursor:pointer;color:inherit;text-decoration:none;font:inherit;background:none;border:none;padding:10px 0}button:hover,a:hover{color:#ffdd9e}
+header,footer{position:absolute;left:5%;right:5%;display:flex;align-items:center;gap:24px}header{top:4%}footer{bottom:4%}
+header a:first-child{font-size:24px;font-weight:600;letter-spacing:-1px;margin-right:auto}header a:last-child,#approve{border:1px solid #fff8;border-radius:60px;padding:12px 22px;backdrop-filter:blur(14px);background:#140e0729}
+nav{display:flex;flex:1;gap:16px}nav button{flex:1;position:relative;text-align:left;color:#fff9}
+nav button:before,nav button:after{content:'';position:absolute;inset:auto 0 0;height:1px;background:#fff4}nav button:after{background:#ffdfa7;width:var(--p,0%)}nav [aria-current=true]{color:#fff}
+#play{border-radius:50%;border:1px solid #fff8;width:46px;height:46px}
+#approve{position:absolute;left:7%;top:71%;background:#fff6e3;color:#201c17;font-weight:600}
+#live{position:absolute;clip-path:inset(100%)}#error{position:absolute;left:7%;top:40%}
+@media(max-width:700px){header,footer,nav{gap:10px}header a:first-child{font-size:20px}header a:last-child{padding:9px 12px}header,footer{font-size:12px}small{display:none}#play{width:36px;height:36px}#approve{top:78%}}
+</style>
+<main><canvas aria-hidden="true"></canvas>
+<header><a href="../">Taskuary</a><button id="sound" aria-pressed="false">Sound off</button><a href="../demo/">Open demo ↗</a></header>
+<div id="live" aria-live="polite"></div><div id="error">Opening the bakery…</div>
+<button id="approve" hidden>Approve demo reply ↗</button>
+<footer><button id="play" aria-label="Play tour">▶</button><nav aria-label="Chapters"></nav><small>Scroll to explore ↓</small></footer>
+<audio src="../tour/score.mp3" preload="none"></audio></main>
+<script src="journey.js"></script></html>

@@ -290,6 +290,7 @@ class ACPClient:
     def steer(self, text, timeout: float = 60) -> str:
         "'injected' when the words joined the running turn; else what the adapter said ('promptRequired': no turn runs; 'failed'), or ''."
         from .redact import scrub
+        self.verify_model()
         if self.joins and not ((self._meta or {}).get('steering') or {}).get('supported'):
             with self._idlock:
                 if not self._turn or not self._alive: return 'promptRequired'
@@ -344,11 +345,24 @@ class ACPClient:
         """session/set_config_option. False, and nothing sent, when the agent has no such option or not that value - a model
         it does not list is said, never sent to fail the session. Both adapters list their models and efforts here."""
         o = self.option(want)
-        if not o or value in (None, '') or (o.get('options') and value not in self.values(want)): return False
+        # ...a model id the agent does not list as such is still asked: an adapter resolves it to the row that runs it (claude-agent-acp),
+        # and its no is a False here
+        model = want == 'model'
+        if not o or value in (None, '') or (o.get('options') and not model and value not in self.values(want)): return False
         if o.get('currentValue') == value: return True
-        r = self.request('session/set_config_option', {'sessionId': self.session_id, 'configId': o['id'], 'value': value}, timeout=60)
+        try: r = self.request('session/set_config_option', {'sessionId': self.session_id, 'configId': o['id'], 'value': value}, timeout=60)
+        except ACPAgentError:
+            if model and getattr(self, '_alive', True): return False
+            raise
         self.options = (r or {}).get('configOptions') or self.options
         return True
+
+    def verify_model(self):
+        want = getattr(self, 'required_model', '')
+        if not want: return
+        active = self.option('model').get('currentValue')
+        if active != want:
+            raise ACPAgentError(f"Requested {want}, but the adapter reports {active or 'no active model'}. Prompt withheld.")
 
     def prompt(self, text, sent=None) -> tuple:
         """(stopReason, what the agent answered). Text is collected from the same agent_message_chunk updates that stream to the
@@ -388,6 +402,7 @@ class ACPClient:
         self.on_update = collect
         def turn(content, sent=None) -> dict:
             self._turn = True
+            self.verify_model()
             r = self.request('session/prompt', {'sessionId': self.session_id, 'prompt': content}, sent=sent) or {}
             self.last_turn = aiusage.acp_response(self.last_turn, r)
             while self.joins:               # ...the words that joined it (steer) are this turn's: answered when it ends, read to their end

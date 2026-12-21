@@ -173,8 +173,8 @@ export const ArrivedWords = ({ words, head = null, className = "tq-aui-arrived-w
   const el = useRef(null), [open, setOpen] = useState(false), [cut, setCut] = useState(false);
   // ...read again whenever its box changes size: read once, a card first drawn before its width settled read "not cut" for good, and
   // its words stood clipped with no way to read them (the owner, 2026-12-07: "where is read more on email input prompt???")
-  React.useLayoutEffect(() => { const e = el.current; return !e || open ? undefined : watchCut(e, setCut); }, [words, open]);
-  return <><span ref={el} className={`${className}${open ? " tq-aui-arrived-open" : ""}`} dir="auto" {...rest}>{head}{head && " "}{words}</span>
+  React.useLayoutEffect(() => { const e = el.current; return !e || open ? undefined : watchCut(e, setCut); }, [words, head, open]);
+  return <><span ref={el} className={`${className}${open ? " tq-aui-arrived-open" : ""}`} dir="auto" {...rest}>{head && <span className="tq-aui-arrived-reply-head">{head}</span>}{head && " "}{words}</span>
     {(cut || open) && <button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-expand="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Show less" : "Show all"}</button>}</>;
 };
 // ...AND A LINE KEPT FROM THE AGENT CARRIES ITS WAY ON (walk 8, 2026-12-03: "Not passed to the agent - sender not verified" with nothing to
@@ -188,7 +188,7 @@ const KeptTrust = ({ tid, label, onChanged }) => {
 const Arrived = ({ mail, prev = null, tid = null, onChanged = null }) => mail.map((x, i0, list) => {
   const all = prev ? [prev, ...list] : list, i = i0 + (prev ? 1 : 0);
   const more = sameAs(all[i - 1], x), stamp = x.at ? when(x.at) : "", again = more && stamp === (all[i - 1].at ? when(all[i - 1].at) : "");
-  return <div key={i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""}>
+  return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""}>
     {!again && <span className="tq-aui-arrived-head">{more ? stamp : <><ChannelMark channel={x.channel} />
       {[...headOf(x), stamp].filter(Boolean).join(" · ")}</>}</span>}
     {/* ...a mail's subject over its words, once a run (the owner, 2026-11-09: "you can't see anything about the email") - the words are the
@@ -197,7 +197,7 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null }) => mail.ma
     {/* ...and the line it answers or quotes, over its words (the owner, 2026-11-25: a Teams quote came in as a bare "follow up regarding this
         issue") - who, when and their words, clamped with the rest a press away; the server keeps it on the arrival (ingest.with_parent, general.replied) */}
     {!!x.reply?.text && <ArrivedWords className="tq-aui-arrived-reply" data-tq-arrived-reply="" words={x.reply.text}
-      head={<span className="tq-aui-arrived-reply-head">{[x.reply.who || "Earlier message", x.reply.at ? when(x.reply.at) : ""].filter(Boolean).join(" · ")}</span>} />}
+      head={[x.reply.who || "Earlier message", x.reply.at ? when(x.reply.at) : ""].filter(Boolean).join(" · ")} />}
     {!!mailWords(x) && <ArrivedWords words={mailWords(x)} />}
     <CameWith x={x} />
     {!!x.earlier?.length && <Earlier mail={x.earlier} />}
@@ -811,7 +811,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const chipsWaiting = waitingChips(merged.pending, came?.label || "");
   const [preview, setPreview] = useState(null);
   const pendingChip = preview?.tid === task.TaskId && chipsWaiting.find((c) => c.key === preview.key);
-  const pendingMail = pendingChip ? merged.pending.filter((x) => pendingChip.ids.includes(x.id)) : [];
+  const pendingIds = pendingChip && new Set(pendingChip.ids);
+  const pendingMail = pendingIds ? merged.pending.filter((x) => pendingIds.has(x.id)) : [];
   const previewProps = (chip) => ({
     component: "button", type: "button", "aria-haspopup": "dialog", title: `Preview ${chip.label}`,
     onClick: (e) => setPreview({ anchor: e.currentTarget, key: chip.key, tid: task.TaskId }),

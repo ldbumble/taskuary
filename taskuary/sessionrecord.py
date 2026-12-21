@@ -423,7 +423,10 @@ def _claude_usage(path: Path, since: str) -> dict:
     if not msgs: return {}
     n = lambda k: sum(int(u.get(k) or 0) for u in msgs.values())
     cached = n('cache_read_input_tokens')
-    return {'in': n('input_tokens') + n('cache_creation_input_tokens') + cached, 'cached': cached, 'out': n('output_tokens'),
+    writes = n('cache_creation_input_tokens')
+    long = sum(int((u.get('cache_creation') or {}).get('ephemeral_1h_input_tokens') or 0) for u in msgs.values())
+    return {'in': n('input_tokens') + writes + cached, 'cached': cached, 'out': n('output_tokens'),
+            **({'write': writes} if writes else {}), **({'write1h': long} if long else {}),
             **({'cost': round(cost, 4)} if cost else {})}
 
 
@@ -459,7 +462,14 @@ def cli_usage(cli: str, ext: str, since: str = '') -> dict:
     name = str(cli or '').split('/')[-1].removesuffix('.exe')
     if not (ext and name in USAGE): return {}
     try:
-        f = READERS[name][0](str(ext))
+        if not re.fullmatch(r'[a-zA-Z0-9_.-]+', str(ext)): return {}
+        # ACP adapters run with their own config roots. Look up only this session.
+        from .sandbox import agent_home
+        root = agent_home()
+        f = None
+        if name == 'claude': f = _newest(root / 'claude/projects', f'*/{ext}.jsonl')
+        if name == 'codex': f = _newest(root / 'codex/sessions', f'**/rollout-*{ext}.jsonl')
+        if not f: f = READERS[name][0](str(ext))
         return USAGE[name](f, since) if f else {}
     except Exception as e:
         logger.debug(f'session record: {cli} usage for {ext} unreadable - {e}'); return {}

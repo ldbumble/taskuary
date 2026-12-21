@@ -1873,27 +1873,47 @@ def test_saved_run_can_be_followed_after_watcher_start_fails(tmp_path):
         assert serve._meta(rid)['told'] and serve.resume(s) == 0
 
 
-def test_announced_run_that_disappears_settles_as_unknown(tmp_path):
+@pytest.mark.parametrize('chained, announced', [(False, True), (True, True), (True, False), (False, False)])
+def test_announced_run_that_disappears_settles_as_unknown(tmp_path, chained, announced):
+    from taskuary import card
     s = MemoryStore()
     f = Factory(s)
     tid = f.task(title='Prepare a sheet')
-    url = 'http://localhost:1234/'
+    url = 'http://localhost:1234/' if announced else ''
     rid = f.review(tid, kind='action', status='approved', final=json.dumps({
         'result': {'run': 'sheet', 'execution': 'running', 'url': url}}))
     with mock.patch.object(sg.serve, '_dir', return_value=tmp_path), mock.patch.object(sg.serve, 'printed', return_value=('', 0)), \
          mock.patch.object(sg.serve, 'watch', side_effect=sg.serve.ended), mock.patch('taskuary.chatlog.advance_soon'), \
          mock.patch.object(sg, '_tell') as tell:
-        sg.serve._save({'tid': tid, 'run': 'sheet', 'heard': url, 'url': url, 'job': {'p': {'review': rid}}})
+        m = {'tid': tid, 'run': 'sheet', 'heard': url, 'url': url, 'job': {'p': {'review': rid}}}
+        if chained:
+            second = f.review(tid, kind='action', draft=json.dumps({'action': 'shell_act'}))
+            m['next'] = {'rids': [second], 'steps': ['sheet two']}
+        sg.serve._save(m)
         assert sg.serve.state('sheet')['phase'] == 'gone'
         assert sg.serve.resume(s) == 1
         assert sg.serve._meta('sheet')['told'] and sg.serve.resume(s) == 0
-        tell.assert_not_called()
-    assert json.loads(s.get_review(rid)['FinalText'])['result']['execution'] == 'unknown'
+        row = s.get_review(rid)
+        assert card.result_state(row) == 'unconfirmed'
+        assert json.loads(row['FinalText'])['result']['execution'] == 'unknown'
+        if announced:
+            tell.assert_not_called()
+        else:
+            tell.assert_called_once()
+            assert tell.call_args.kwargs['wake']
+            assert 'outcome unknown' in tell.call_args.args[2].lower()
+            if chained: assert 'sheet two' in tell.call_args.args[2]
+    if chained:
+        row = s.get_review(second)
+        assert card.state_of(row) == 'withdrawn'
+        assert row['DecideNote'] == 'not run - the outcome of an earlier step is unknown'
+        assert not s.decide_review(second, 'approved', None, 'owner')
 
 
-@pytest.mark.parametrize('status', ['open', 'done', 'dropped'])
+@pytest.mark.parametrize('status, already_stopped', [('open', True), ('done', True), ('dropped', True),
+                                                     ('done', False), ('dropped', False)])
 @pytest.mark.parametrize('heard', [False, True])
-def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_path, status):
+def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_path, status, already_stopped):
     s = MemoryStore()
     f = Factory(s)
     tid = f.task(title='Prepare two sheets', status=status)
@@ -1904,10 +1924,18 @@ def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_p
     with mock.patch.object(sg.serve, '_dir', return_value=tmp_path), mock.patch.object(sg.serve, 'printed', return_value=('', 0)), \
          mock.patch.object(sg.serve, 'watch', side_effect=sg.serve.ended), mock.patch('taskuary.chatlog.advance_soon'), \
          mock.patch.object(sg, '_tell') as tell, mock.patch.object(sg, 'approve_steps') as onward:
-        # Interrupted after claiming the end, before settling the cards.
-        sg.serve._save({**m, 'stopped': True, 'done': True})
-        verdicts.cut_acts(s)  # The first startup watcher can finish before resume clears done.
-        resumed = sg.serve.resume(s)
+        if already_stopped:
+            # Interrupted after claiming the end, before settling the cards.
+            sg.serve._save({**m, 'stopped': True, 'done': True})
+            verdicts.cut_acts(s)  # The first startup watcher can finish before resume clears done.
+            resumed = sg.serve.resume(s)
+        else:
+            # The task closed just before shutdown. This startup issues Stop itself.
+            sg.serve._save({**m, 'pid': 123})
+            with mock.patch.object(sg.serve, '_alive', side_effect=lambda record: not record.get('stopped')), \
+                 mock.patch.object(sg.serve, 'listening', return_value=None), mock.patch('taskuary.spawn.end') as end:
+                resumed = sg.serve.resume(s)
+                end.assert_called_once_with(123)
         assert s.get_review(first)['ActError'] == 'Stopped'
         assert resumed == 1
         assert sg.serve.state('sheet')['phase'] == 'stopped'

@@ -60,7 +60,7 @@ def test_a_strong_model_he_saved_on_a_brain_moves_to_the_hard_row_once():
         s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1,
                           'ConfigJson': json.dumps({'model': 'x-core', 'strong_model': m})}, 'owner')
     cfg = {'cli_connections': {'claude': {'cmd': 'claude', 'strong_model': 'z-deep'}}}
-    with mock.patch.object(brainroute, 'choose', return_value=mock.Mock(pick=f'connector:{b}')), \
+    with mock.patch('taskuary.agents.resolve_brain', return_value=f'connector:{b}'), \
          mock.patch.object(config, 'save'), mock.patch.object(cli_connections, 'sync'):
         assert firstrun.strong_to_hard(s, cfg) == {'pick': f'connector:{b}', 'model': 'y-deep'}
     assert brainroute.by_level(s)['hard'] == {'pick': f'connector:{b}', 'model': 'y-deep'}
@@ -107,3 +107,19 @@ def test_an_api_card_s_light_gear_thinks_little():
     with mock.patch.object(llm, 'make_llm', lambda t, conf, key: seen.append(conf['model']) or (lambda *a, **k: 'ok')):
         llm.build_llm(s, pick=f'connector:{cid}', gear='light', job='triage')
     assert seen == ['claude-haiku-5@low']
+
+
+def test_migration_never_selects_an_unrelated_connector_or_overwrites_owner_defaults():
+    from taskuary import firstrun
+    for owner in (True, False):
+        s = MemoryStore()
+        cid = s.get_connector_by_type('openai')['ConnectorId']
+        s.save_connector({'ConnectorId': cid, 'Secret': 'test', 'Active': 1,
+                          'ConfigJson': json.dumps({'strong_model': 'unrelated'})}, 'owner')
+        if owner:
+            brainroute.save_by_level(s, {'hard': {'backups': ['cli:claude']}})
+        pick = f'connector:{cid}' if owner else 'cli:codex'
+        with mock.patch('taskuary.agents.resolve_brain', return_value=pick):
+            assert firstrun.strong_to_hard(s, {}) == {}
+        assert brainroute.by_level(s) == {}
+        if owner: assert brainroute._levels(s)['hard']['backups'] == ['cli:claude']

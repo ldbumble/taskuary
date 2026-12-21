@@ -4673,6 +4673,20 @@
       ]
     },
     {
+      "type": "strava",
+      "title": "Strava",
+      "group": "Social",
+      "planned": false,
+      "desc": "Sign in to review your activities, fitness trends and training load through Strava's official MCP server. Requires a Strava subscription.",
+      "match": [
+        "strava"
+      ],
+      "mcp": {
+        "url": "https://mcp.strava.com/mcp",
+        "docs": "https://support.strava.com/en-us/articles/15401531-how-do-i-connect-strava-to-an-ai-assistant"
+      }
+    },
+    {
       "type": "threads",
       "title": "Threads",
       "group": "Social",

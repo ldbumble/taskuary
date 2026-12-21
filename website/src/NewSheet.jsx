@@ -496,8 +496,8 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
             sendOff={noAi || (debating && !selectedPair)} extra={!debating && !noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
-          {kind === "chat" && !noAi && <DebatePicker choices={choices} pair={pair} change={setPair} busy={busy} primary={ai} />}
-          {kind === "chat" && !noAi && <Box sx={{ mt: 1 }}><YoloSwitch on={yolo} onChange={setYolo} busy={busy} /></Box>}
+          {kind === "chat" && !noAi && <DebatePicker choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
+            beside={<YoloSwitch on={yolo} onChange={setYolo} busy={busy} />} />}
           {!!sentLine && <SentLine text={sentLine} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}

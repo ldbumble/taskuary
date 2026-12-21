@@ -271,7 +271,17 @@ def brain(store, cfg: dict, task: dict = None) -> dict:
     conf, cfg = config.load(), cfg or {}
     t = task or {'Tags': browserview.WANTS if cfg.get('browser') else ''}
     base = general._selected(store)
-    want = general.default_pick(store, t)     # a browser run needs a CLI's hands (walk_pick), as its session would
+    # A saved model belongs to the provider shown in the routine editor. Resolving
+    # the task's difficulty first would send that ID to an unrelated connector.
+    if str(cfg.get('model') or '').strip():
+        want = hub.resolve_brain(store, 'general')
+        if not want or want != base[0]:
+            reason = f"The routine's selected provider {want or '(none)'} is unavailable. Check General agent settings."
+            # A missing provider must not prevent opening the task or editing the routine.
+            return dict(pick=want, model=cfg['model'], key='', cli='', tool='', base=cfg['model'],
+                        effort='', dropped='', said=reason, unavailable=reason)
+    else:
+        want = general.default_pick(store, t)
     pick, label, dflt = base if not want or want == base[0] else general._selected(store, pick=want)
     if runs_on(cfg) == 'coding' and not pick.startswith('cli:'):
         # ...a coding run needs a terminal, which an API brain has not: the coding CLI, on its own main model
@@ -298,7 +308,10 @@ def brain(store, cfg: dict, task: dict = None) -> dict:
 def brain_of_task(store, task) -> dict | None:
     """The brain a run task's session starts on - read when it starts, by whichever road starts it (the worker, a queue drain)."""
     src = source_of(store, task)
-    return brain(store, cfg_of(src), task) if src else None
+    if not src: return None
+    b = brain(store, cfg_of(src), task)
+    if b.get('unavailable'): raise ValueError(b['unavailable'])
+    return b
 
 
 def brain_options(store) -> dict:

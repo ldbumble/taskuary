@@ -16,18 +16,28 @@ export function DualPill({ pair }) {
     whiteSpace: "nowrap", flexShrink: 0 }}><PeopleAltOutlinedIcon sx={{ fontSize: 14, color: "var(--tq-link, #55697a)" }} />Dual mode</Box></Tooltip>;
 }
 
-export default function DebatePicker({ choices, pair, change, busy, primary }) {
+// ONE TOGGLE LOOK (the owner, 2026-12-21: "it should not be under the solo/dual but next to it with same toggle"): Solo/Dual and Asks first/
+// Runs without asking are the same two-way control, side by side
+export function Toggle({ label, items, busy, testid }) {
+  return <Box role="group" aria-label={label} data-tq-toggle={testid} sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
+    {items.map(({ text, title, on, press }) => <Button key={text} type="button" disabled={busy} title={title} aria-pressed={!!on} onClick={press}
+      sx={{ color: INK, textTransform: "none", fontSize: 12, minHeight: 26, py: 0, px: 1.5, borderRadius: 1.5, whiteSpace: "nowrap",
+        '&[aria-pressed="true"]': { color: "var(--tq-panel, white)", bgcolor: INK } }}>{text}</Button>)}
+  </Box>;
+}
+
+export default function DebatePicker({ choices, pair, change, busy, primary, beside = null }) {
   const first = choices.find(c => same(c, primary)) || choices.find(c => c.pick === primary.pick) || choices[0];
   const second = choices.find(c => c.pick !== first?.pick) || choices.find(c => !same(c, first));
-  if (!second && !pair) return null;
+  const picks = !!(second || pair);
+  if (!picks && !beside) return null;
   return <Box data-tq-debate="" sx={{ mt: 1, fontSize: 12, color: DIM }}>
-    <Box role="group" aria-label="Work mode" sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
-      {["Solo", "Dual"].map((text, i) => <Button key={text} type="button" disabled={busy} title={i
-          ? "Two agents on one task: each reviews the other's work adversarially and fixes what is wrong, as long as it takes, until one agrees. Both can raise cards; you press as usual."
-          : "One agent works the task, as usual."}
-        aria-pressed={!!pair === !!i} onClick={() => change(i ? pair || { first, partner: second } : null)}
-        sx={{ color: INK, textTransform: "none", fontSize: 12, minHeight: 26, py: 0, px: 1.5, borderRadius: 1.5,
-          '&[aria-pressed="true"]': { color: "var(--tq-panel, white)", bgcolor: INK } }}>{text}</Button>)}
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+      {picks && <Toggle label="Work mode" busy={busy} items={["Solo", "Dual"].map((text, i) => ({ text, on: !!pair === !!i,
+        press: () => change(i ? pair || { first, partner: second } : null),
+        title: i ? "Two agents on one task: each reviews the other's work adversarially and fixes what is wrong, as long as it takes, until one agrees. Both can raise cards; you press as usual."
+                 : "One agent works the task, as usual." }))} />}
+      {beside}
     </Box>
     {pair && <Box sx={{ mt: 1, border: "1px solid " + BORDER, borderRadius: 2, p: 1.5 }}>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 1.5, mb: 1 }}>

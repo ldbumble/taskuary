@@ -156,6 +156,53 @@ class RoadTests(Base):
         self.run_now(sid)
         self.assertEqual([(m['pick'], m['model']) for m in self.made], [('cli:claude', 'claude-opus-5-5')])
 
+    def test_routine_model_stays_on_general_provider_across_schedule_and_retry(self):
+        from taskuary import brainroute
+        s = self.s
+        s.set_setting('assistant_ai', 'cli:codex', 'owner')
+        sid = workflow(s, model='gpt-6.3-astra', effort='high')
+        tid = self.run_now(sid)['task_id']
+        s.save_session(tid, 'cli:claude', 'opus', 'old', 'old')
+        s.update_task(tid, {'Status': 'done'}, 'owner')
+        terminal.SESSIONS.clear()
+        with mock.patch.object(brainroute, 'level_pick', return_value=('connector:111', 'gemini-4-neon', '')):
+            self.tick(sid)
+            self.assertEqual(self.made[-1], {'tid': tid, 'pick': 'cli:codex', 'model': 'gpt-6.3-astra@high'})
+            self.assertEqual(general.opening(s, s.get_task(tid))[:2], ('cli:codex', 'gpt-6.3-astra@high'))
+            session = RealSession(s, tid)
+            self.assertTrue(session.workflow_pin)
+            self.assertEqual((session.pick, session.model), ('cli:codex', 'gpt-6.3-astra@high'))
+            session._remember_session()
+            retry = RealSession(s, tid)
+            self.assertEqual((retry.pick, retry.model), ('cli:codex', 'gpt-6.3-astra@high'))
+
+    def test_pinned_routine_refuses_a_substitute_and_logs_the_real_route(self):
+        from taskuary import brainroute, llm
+        s = self.s
+        sid = workflow(s, model='opus', effort='high')
+        tid = self.run_now(sid)['task_id']
+        args = dict(task_id=tid, job='general', pick='cli:claude', model='opus@high', pinned=True)
+        route = brainroute.choose(s, 'general', task=tid, want_pick='cli:claude', want_model='opus@high')
+        with mock.patch.object(llm, '_build_llm', return_value=lambda *a, **kw: 'ok') as build:
+            with mock.patch.object(brainroute, 'choose', return_value=route._replace(pick='connector:111')):
+                with self.assertRaisesRegex(ValueError, 'unavailable'):
+                    llm.build_llm(s, **args)
+                build.assert_not_called()
+            with mock.patch.object(brainroute, 'choose', return_value=route._replace(chain=['connector:111'])):
+                llm.build_llm(s, **args)('system', 'task')
+            self.assertEqual(build.call_args.kwargs['backups'], [])
+        row = s.brain_routes(tid)[0]
+        self.assertEqual((row['Pick'], row['Model'], row['Rule']), ('cli:claude', 'opus@high', 'routine'))
+
+    def test_unavailable_provider_cannot_receive_or_redirect_a_routine_model(self):
+        s = self.s
+        with mock.patch.object(general, '_selected', return_value=('connector:111', 'Other', 'other')):
+            sid = workflow(s, model='gpt-6.3-astra')
+            b = workflows.brain(s, {'model': 'gpt-6.3-astra'})
+            self.assertIn('unavailable', b['said'])
+            with self.assertRaisesRegex(ValueError, 'unavailable'):
+                workflows.brain_of_task(s, {'Source': 'workflow', 'SourceRef': f'workflow:{sid}'})
+
     def test_repeat_run_uses_edited_workflow_even_with_previous_session_saved(self):
         sid = workflow(self.s, model='haiku')
         tid = self.run_now(sid)['task_id']

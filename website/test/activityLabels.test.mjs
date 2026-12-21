@@ -75,6 +75,9 @@ test("help, collection and optional scripts do not claim work ran", () => {
     ["npm test --help", "npm"],
     ["npm run build -h", "npm"],
     ["npm run lint --help", "npm"],
+    ["npm test --version", "npm"],
+    ["npm run build -v", "npm"],
+    ["npm run lint --versions", "npm"],
     ["npm run build --if-present", "npm"],
     ["npm run lint --if-present=true", "npm"],
     ["python -m unittest -h", "unittest"],
@@ -86,6 +89,7 @@ test("help, collection and optional scripts do not claim work ran", () => {
     assert.equal(step.code, command);
   }
   assert.equal(activityLabel(describeCall("Bash", { command: "pytest test_sample.py" })), "Ran tests for sample");
+  assert.equal(activityLabel(describeCall("Bash", { command: "npm test -- -v" })), "Ran project tests");
 });
 
 test("Git previews and informational calls do not claim changes", () => {

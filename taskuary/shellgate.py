@@ -1538,7 +1538,7 @@ def ran_out(store, m: dict, st: dict) -> None:
     if review and (row := store.get_review(int(review))) and row['Status'] == 'approved':
         from . import commandrun
         if st.get('stopped') or rc is None or (rc == 0 and not _FAILED_LINE.search(said)):
-            commandrun.settle(store, int(review), rid, st)
+            commandrun.settle(store, int(review), rid, st, output=(said, left))
     came = lambda: came_of(p.get('cwd'), rc, said, serve.OUT, left, log)
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}. "
     nxt = m.get('next') or {}

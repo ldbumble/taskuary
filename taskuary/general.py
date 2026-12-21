@@ -785,6 +785,13 @@ def opening(store, task: dict = None, level: bool = True) -> tuple:
     from . import brainroute
     if (p := saved.get('StoodFor') or saved.get('Pick')) and not _unset_gateway(store, p) and not _failed(store, p) and not brainroute.down(store, p):
         if any(o['pick'] == p for o in provider_options(store)): return p, (saved.get('Model') if p == saved.get('Pick') else None) or None, 'saved'
+    # The header and the worker must agree even before a scheduled run starts.
+    if (task or {}).get('Source') == 'workflow':
+        from . import workflows
+        cfg = workflows.cfg_of(workflows.source_of(store, task))
+        if str(cfg.get('model') or '').strip():
+            b = workflows.brain(store, cfg, task)
+            return b['pick'], b['model'], 'workflow'
     # ...and the same is true of any task with a BROWSER, whoever opened it. A workflow's repeat run
     # carried its browser and its brief and answered "opening the secure area cannot be done from
     # here", because the quick API brain this falls back to has no shell to run agent-browser in
@@ -2512,6 +2519,11 @@ class GeneralSession(Session):
         task = store.get_task(task_id) or {}
         self.pair = json.loads(task.get('AgentPair') or '[]')
         saved, why = store.saved_session(task_id) or {}, ''
+        self.workflow_pin = False
+        if task.get('Source') == 'workflow':
+            from . import workflows
+            cfg = workflows.cfg_of(workflows.source_of(store, task))
+            self.workflow_pin = bool(str(cfg.get('model') or '').strip())
         # A fresh workflow's model comes from its definition. It is not the
         # chat picker echoing the last turn's model, even when the IDs match.
         if task.get('Source') != 'workflow' or saved.get('Pick'):
@@ -2523,9 +2535,17 @@ class GeneralSession(Session):
             p, _m, why = opening(store, store.get_task(task_id), level=model is None)
             # ...the card's own AI is left for _selected to read, with the card's model
             if why != 'card': pick = p
+            if self.workflow_pin and why == 'workflow':
+                if not p or (saved.get('Pick') and saved['Pick'] != p):
+                    raise ValueError("The routine's previous provider is unavailable. Choose a provider before retrying.")
+                if model is None: model = _m
         if model is None and (pick or (f'connector:{connector_id}' if connector_id else '')) == saved.get('Pick'):
-            model = his_model(store, task_id, saved.get('Model'), saved=True)
+            model = saved.get('Model') if self.workflow_pin else his_model(store, task_id, saved.get('Model'), saved=True)
         self.pick, self.provider, self.model = _selected(store, connector_id, model, pick)
+        if self.workflow_pin:
+            expected = pick or (f'connector:{connector_id}' if connector_id else '')
+            if (expected and self.pick != expected) or (model and self.model != model):
+                raise ValueError(f"Cannot run {model or 'the selected model'} on {expected}. Check the routine's model and provider.")
         # ...its conversation's AI is off, so another stands in (opening): it takes the turns back once it is on (_steer)
         from . import brainroute
         back = saved.get('StoodFor') or saved.get('Pick') or (why[4:] if why.startswith('off:') else '')
@@ -2603,7 +2623,7 @@ class GeneralSession(Session):
         try:
             hub_agents.record_cli_test(self.store, self.pick[4:], False)
             hub_agents.heal_brains(self.store, probe=False)
-            if getattr(self, 'pair', None) or hub_agents.owners_pick(self.store, self.pick): return
+            if self.workflow_pin or getattr(self, 'pair', None) or hub_agents.owners_pick(self.store, self.pick): return
             chosen = _selected(self.store)
             if chosen[0] and chosen[0] != self.pick:
                 self.pick, self.provider, self.model = chosen
@@ -3005,7 +3025,7 @@ class GeneralSession(Session):
             # lost under "Started the selected agent" and a `working` record for an agent that never could start (2026-10-22 walk)
             if as_owner and not kept:
                 for w in lines: self.store.add_comment(self.task_id, BRIEF_ACTOR if brief else "owner", USER_TYPE, w)   # `kept`: the door, or the take, wrote them
-            if not exchange: self._steer()
+            if not exchange and not self.workflow_pin: self._steer()
             if not self.pick:
                 self.trace = []; self.trace_revision += 1
                 # ...in plain words: the AI CLI agents page's own name read "CLI agent" on the failed card (the 2026-10-21 audit, R2)
@@ -3198,7 +3218,7 @@ class GeneralSession(Session):
             # gear it shares with triage (aidefaults). See the 2026-09-16 spec.
             build_args['gear'] = 'light' if is_dock(self.store.get_task(self.task_id)) else 'main'
             # ...ONE AGENT, its gear the router's (brainroute): the task's level - his correction, else triage's - picks his AI for it
-            if exchange:
+            if exchange or self.workflow_pin:
                 build_args.update(model=self.model, pinned=True)
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')

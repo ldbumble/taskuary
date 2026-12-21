@@ -10,20 +10,22 @@ LAUNCH = contextvars.ContextVar('owner_launch', default=None)
 CURRENT = contextvars.ContextVar('command_attempt', default=None)
 
 
-def outcome(run, state):
+def outcome(run, state, *, output=None):
     from . import shellgate
     rc = state.get('exit')
     m = serve._meta(run)
-    said, left = serve.printed(m) if m else (state.get('tail', ''), 0)
+    if output is None:
+        output = serve.printed(m) if m else (state.get('tail', ''), 0)
+    said, left = output
     why = ('Stopped' if state.get('stopped') else 'Outcome unknown' if rc is None else
            shellgate.failed(said, rc, '') if rc or shellgate._FAILED_LINE.search(said) else '')
     return {'run': run, 'exit': rc, 'secs': state.get('secs'), 'said': said, **({'left': left, 'log': os.path.basename(str(m.get('log') or ''))} if left else {}),
             'execution': 'unknown' if rc is None and not state.get('stopped') else 'failed' if why else 'finished'}, why
 
 
-def settle(store, rid, run, state):
+def settle(store, rid, run, state, *, output=None):
     from . import ledger
-    result, why = outcome(run, state)
+    result, why = outcome(run, state, output=output)
     with store.one_write():
         row = store.get_review(rid)
         old = json.loads(row.get('FinalText') or '{}').get('result') or {}

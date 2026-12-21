@@ -775,6 +775,9 @@ def build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=None
         if not pick or not model or r.pick != pick or r.tier == 'held' or r.off:
             raise ValueError('The selected agent is unavailable or restricted for this task.')
         r = r._replace(model=model, chain=[], escalate='')
+        if job == 'general' and task_id and (store.get_task(task_id) or {}).get('Source') == 'workflow':
+            r = r._replace(rule='routine', tier='fixed', gear='main', level='',
+                           why=f"Routine run on {brainroute._said(store, pick)}, {brainroute.spell(model)}. Provider and model locked for this run.")
     # the demo answers from a script: no key, no CLI, no request leaving the machine - and its route is logged, so its reason shows
     if demo.enabled(): return aiusage.metered(store, brainroute.Lazy(store, r, task_id, pick='demo'), demo.brain())
     rid = brainroute.Lazy(store, r, task_id)          # written on the brain's first call, or by a build that ends here refused (outcome)

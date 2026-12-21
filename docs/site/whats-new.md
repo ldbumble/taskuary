@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.49 - 2026-12-21
+
+- A watcher that cannot start at restart leaves that card running and settles the rest
+- A PATH folder Windows will not follow no longer stops every program Taskuary starts
+
 ## 0.5.0.48 - 2026-12-21
 
 - A watcher that cannot start at restart leaves that card running and settles the rest

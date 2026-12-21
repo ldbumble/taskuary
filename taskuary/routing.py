@@ -24,6 +24,14 @@ def norm_subject(s): return bare_subject(s).lower()
 # the words a typed SEARCH is matched by, literally - no stopword list, and never how alike two texts are (that is textsim's)
 def tokens(s): return _TOKEN.findall((s or '').lower())
 
+
+def carrying(query, items) -> list:
+    "The keys of [(key, text)] that carry `query`'s words - two of them, or its one - the most first: a literal find, a word at a time."
+    ws = [w for w in dict.fromkeys(tokens(query)) if len(w) > 2]
+    need = min(2, len(ws))
+    have = sorted(((n, i, key) for i, (key, text) in enumerate(items) if (n := sum(w in str(text).lower() for w in ws)) >= need > 0), key=lambda x: (-x[0], x[1]))
+    return [key for _, _, key in have]
+
 # The STANDING part of a subject line. "Resident Refund Request - Doe, Jane" is one
 # recurring topic and one resident: the trailing " - <somebody>" changes with every mail, so it
 # is not what the mail is ABOUT. Keeping it makes the name half the words - which puts a topic

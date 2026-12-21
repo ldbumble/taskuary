@@ -451,12 +451,13 @@ def search(store, text: str, limit: int = 8, connector_id=None, hub: bool = Fals
 
 def _hub(store, text: str, limit: int) -> list:
     """THE HUB IS ONE SHELF OF WHAT IS KNOWN, NOT A SECOND SEARCH (the owner, 2026-12-13): its live entries - notes people and agents
-    wrote and voted on - by the Hub's own ranking (store.lore_posts), each naming its shelf as its source."""
+    wrote and voted on - by the Hub's own search (handbook.search), each naming its shelf as its source and saying the passage that answered."""
     if not str(text or '').strip(): return []
-    try: rows = store.lore_posts(q=text, limit=limit)
+    from . import handbook
+    try: rows = handbook.search(store, text, limit)
     except Exception as e: logger.debug(f'knowledge: the Hub was not searched - {e}'); return []
     return [{'name': r['Title'], 'path': f"#{r['LoreId']}", 'source': f"hub:{r['Topic']}", 'modified': str(r.get('UpdatedAt') or '')[:19],
-             'snippet': ' '.join(str(r.get('Body') or r['Title']).split())[:HIT_CHARS * 2]} for r in rows]
+             'snippet': ' '.join(str(handbook.says(r) or r['Title']).split())[:HIT_CHARS * 2]} for r in rows]
 
 def offered(store) -> list:
     """His document connections a source can come from, each as it stands: connected (with the folders or pages it lists through its own

@@ -6400,7 +6400,10 @@ async def cli_hook(cli: str, request: Request):
 # ── the handbook (handbook.py): what the agents worked out, by topic, open to comment ──────
 class HubPostBody(BaseModel):
     title: str; body: str = ''; topic: str = ''; kind: str = 'howto'; author: str | None = None
-    why_earned: str | None = None
+    why_earned: str | None = None; rev: int | None = None
+class HubVerifyBody(BaseModel): evidence: str = ''
+class HubPackFile(BaseModel): name: str = ''; data: str = ''         # data: base64, or the data: URL the page's file reader hands over
+class HubPackBody(BaseModel): file: HubPackFile; save: bool = False; shown: str = ''; take: list[str] = []; workstream: str = ''
 class HubCommentBody(BaseModel): body: str; author: str | None = None
 
 def _hub_actor(request: Request, claimed: str | None = None) -> str:
@@ -6433,6 +6436,33 @@ def hub_list(topic: str = None, q: str = None, kind: str = None, sort: str = 'ne
     for p in posts: p['MyVote'] = next((v['Delta'] for v in store.lore_votes(p['LoreId']) if v['Actor'] == ACTOR), 0)
     return {'topics': store.lore_topics(), 'data': posts, 'count': store.lore_count()}
 
+# ── A JOB OUT TO ANOTHER TASKUARY, AND ONE IN (hubpack.py): the Hub's entries and the skills picked, as one zip that is also an Obsidian
+# vault. Out is his own download; in is shown first (`save` false) and saved by his press on exactly that. Never an agent's call: a pack
+# carries how the company works off this computer.
+@app.get('/api/hub/pack')
+def hub_pack(request: Request, workstream: str = '', skills: str = '', ids: str = '', plan: bool = False):
+    from . import hubpack
+    _owner_only(request, "a Hub pack is the owner's to make")
+    only = [int(i) for i in ids.split(',') if i.strip().isdigit()] if ids.strip() else None
+    if plan:
+        got = hubpack.plan(store, workstream, only)
+        return {**got, 'pages': [{k: v for k, v in p.items() if not k.startswith('_')} for p in got['pages']]}
+    out = hubpack.export(store, workstream, only, [s for s in skills.split(',') if s.strip()])
+    store.audit('hub', 0, 'exported', ACTOR, detail={'pages': out['pages'], 'skills': len(out['skills']), 'withheld': len(out['withheld'])})
+    return Response(out['data'], media_type='application/zip', headers={'Content-Disposition': f'attachment; filename="{out["name"]}"'})
+
+@app.post('/api/hub/pack')
+def hub_pack_in(body: HubPackBody, request: Request):
+    import base64, binascii
+    from . import hubpack
+    _owner_only(request, "a Hub pack is the owner's to bring in")
+    try: data = base64.b64decode(re.sub(r'^data:[^,]*,', '', body.file.data.strip()), validate=True)
+    except (binascii.Error, ValueError): raise HTTPException(422, 'the picked file was not valid base64')
+    try:
+        if not body.save: return hubpack.shown(hubpack.read_in(store, data))
+        return {'ok': True, **hubpack.save(store, data, body.shown, body.take, body.workstream)}
+    except (hubpack.Refused, OSError) as e: raise HTTPException(400, str(e))
+
 @app.get('/api/hub/about')
 def hub_about():
     "The company (JOB.md) and its people (LEARNED.md) the Hub page shows above the systems - read-only, kept where they are written."
@@ -6444,7 +6474,15 @@ def hub_about():
 def hub_one(lid: int):
     p = store.lore_get(lid)
     if not p: raise HTTPException(404, 'no such entry')
-    return {**p, 'comments': store.lore_comments(lid), 'votes': store.lore_votes(lid)}
+    return {**p, 'comments': store.lore_comments(lid), 'votes': store.lore_votes(lid), 'revisions': store.lore_revs(lid)}
+
+@app.post('/api/hub/{lid}/verify')
+def hub_verify(lid: int, body: HubVerifyBody, request: Request):
+    "Checked against evidence, now: it reads as verified until its words change (handbook.verify)."
+    from . import handbook as hub
+    _require_hub_write(request)
+    try: return hub.verify(store, lid, _hub_actor(request), body.evidence)
+    except ValueError as e: raise HTTPException(422 if store.lore_get(lid) else 404, str(e))
 
 @app.post('/api/hub')
 @app.post('/api/handbook')
@@ -6463,7 +6501,7 @@ def hub_post(body: HubPostBody, request: Request):
     if guard.scope_of(cfg['server'], request.headers) == guard.AGENT and len((body.why_earned or '').strip()) < 20:
         raise HTTPException(422, 'agent Hub posts need why_earned: the concrete investigation or reasoning that earned the post')
     try: return hub.post(store, body.title, body.body, body.topic, body.kind,
-                         _hub_actor(request, body.author), why_earned=body.why_earned or '')
+                         _hub_actor(request, body.author), why_earned=body.why_earned or '', rev=body.rev)
     except ValueError as e: raise HTTPException(422, str(e))
 
 @app.post('/api/hub/{lid}/restore')
@@ -10102,7 +10140,7 @@ def tool_run(body: dict, request: Request):
     if 'tool' not in store_mod.roles_of(conn) and guard.scope_of(cfg['server'], request.headers) != guard.AGENT:
         raise HTTPException(403, f'the {t} connection is not marked as an agent tool ({words.card(t)} → Role)')
     hub_tools = {'handbook_search', 'handbook_write', 'handbook_vote',
-                 'hub_search', 'hub_write', 'hub_vote', 'hub_comment'}
+                 'hub_search', 'hub_write', 'hub_vote', 'hub_comment', 'hub_page', 'hub_verify'}
     actor = _hub_actor(request, (body or {}).get('author')) if t in hub_tools else ACTOR
     standing = False
     # A send needs an owner approval or a saved permission matching the connection and action (the owner, 2026-10-25): a post, an invoice sent, an order, an MCP tool its server does not call
@@ -10157,6 +10195,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # ...and the card checked above is the card that runs: query_only drops connector_id, which fell back to the first of the type
         tool_cfg = {**query_only(body), 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {})}
         if t == 'calendar': tool_cfg['_task'] = wtid           # ...whose call: an agent's reads its own profile's calendars (calendar.agenda)
+        if author: tool_cfg['_task'] = wtid                    # ...and its own profile's Hub, an entry it writes filed under its task
         # Only the owner or a matching saved permission can commit at write authority.
         tool_cfg['_write'] = ((standing or guard.scope_of(cfg['server'], request.headers) != guard.AGENT) and scopes.kind_of(t, tool_cfg) != 'read'
                               and scopes.rank(scopes.scope_of(conn or {})) >= scopes.rank('write'))

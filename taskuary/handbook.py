@@ -51,18 +51,54 @@ BLOCK_BUDGET, BLOCK_POSTS = 1600, 4
 # task, so a long entry is paid for by every session forever - and a fact that needs 700
 # characters is usually three facts. The owner (2026-09-01): "short and clear/concise".
 TITLE_MAX, BODY_MAX = 140, 700
+# ...AND A PAGE IS THE EXPLANATION those lines add up to (the owner, 2026-12-21: "a full knowledge base of how everything works"): how one
+# system, process, vendor or decision works, whole, under its own headings. It is never handed to a session unasked - a search answers with
+# the passage that bears on the question, and the page is read on purpose (hub_page) - so its length is paid for by the one who opens it.
+PAGE, PAGE_MAX, PASSAGE = 'page', 20_000, 1_500
 # The vote is the moderation. An entry the room has voted below zero leaves the tab and the
 # agents' seed prompt, kept as 'downvoted' so it can be read back or restored - never deleted.
 RETIRE_BELOW = 0
 # the activity box reads an audit row as "<entity> <action>": 'lore' showed "lore post" - the table's old name, not the tab's (U19)
 AUDIT = 'hub'
-KINDS = ('new_idea', 'technical_solve', 'howto', 'gotcha', 'decision', 'system', 'people')
+KINDS = ('new_idea', 'technical_solve', 'howto', 'gotcha', 'decision', 'system', 'people', PAGE)
 KIND_HINT = {'new_idea': 'a developed new idea for the company and why it is promising',
              'technical_solve': 'a difficult technical problem and the reusable solution',
              'howto': 'how a thing is done here', 'gotcha': 'the trap, and how to not fall in it',
              'decision': 'what was decided and why it stays decided', 'system': 'what a system is and who owns it',
-             'people': 'who to ask, who owns what'}
+             'people': 'who to ask, who owns what',
+             PAGE: 'how one system, process, vendor or decision works, whole - Markdown under headings'}
 _SLUG = re.compile(r'[^a-z0-9]+')
+_HEAD = re.compile(r'(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$')          # a Markdown heading: structure, never meaning
+
+
+def passages(body) -> list:
+    """[(heading, text)] - an entry's words a passage at a time: each heading's own, and a long one in pieces. A note is one passage.
+    What a search reads and answers with, so a fact under a page's last heading is found as one under its first."""
+    body = str(body or '').strip()
+    cuts = [(m.start(), m.end(), m.group(1).strip()) for m in _HEAD.finditer(body)]
+    parts = [('', body[:cuts[0][0]] if cuts else body)] + [(h, body[end:(cuts[i + 1][0] if i + 1 < len(cuts) else len(body))]) for i, (_, end, h) in enumerate(cuts)]
+    out = [(h, t[i:i + PASSAGE]) for h, t in ((h, t.strip()) for h, t in parts) if t for i in range(0, len(t), PASSAGE)]
+    return out or [('', '')]
+
+
+def headings(body) -> list: return [m.group(1).strip() for m in _HEAD.finditer(str(body or ''))]
+def says(p: dict) -> str: return p.get('Passage') or p.get('Body') or ''          # the passage that answered a search, else the entry
+
+
+def standing(p: dict) -> str:
+    "'verified 2026-12-01' while its words are the ones somebody checked against evidence, else 'observed': a lead, not yet established."
+    return f"verified {str(p['VerifiedAt'])[:10]}" if p.get('VerifiedAt') else 'observed'
+
+
+def scope(store, tid):
+    "The profile a task's agent reads the Hub under - its own entries and the ones under none - or None: no task, no profiles, the dock."
+    if not tid: return None
+    from . import workstreams
+    from .general import is_dock
+    try:
+        if not workstreams.shown(store) or is_dock(store.get_task(int(tid))): return None
+        return workstreams.of_task(store, int(tid)) or None
+    except Exception as e: logger.debug(f'hub: no profile read for task {tid} - {e}'); return None
 
 
 def topic_of(raw: str, cwd: str = '', task_repo: str = '') -> str:
@@ -113,7 +149,7 @@ def from_stranger(store, task_id) -> bool:
     except Exception: return True
 
 def post(store, title: str, body: str = '', topic: str = '', kind: str = 'howto', author: str = 'agent',
-         task_id=None, cwd: str = '', repo: str = '', clip: bool = False, why_earned: str = '', same_as=None) -> dict:
+         task_id=None, cwd: str = '', repo: str = '', clip: bool = False, why_earned: str = '', same_as=None, rev=None) -> dict:
     """One entry. Everything but the title is optional: an agent that knows only what it wants to
     say still gets to say it, and the topic falls back to the checkout it is standing in.
 
@@ -124,6 +160,9 @@ def post(store, title: str, body: str = '', topic: str = '', kind: str = 'howto'
 
     `same_as` is the writer's own answer to "is this entry N said again?" - honoured when N is a live entry.
 
+    A PAGE said again with other words is an EDIT: a new revision, the one before kept (store.lore_rev) and what was checked no longer
+    checked. An agent edits the revision it read (`rev`), and never the owner's own words or ones somebody verified - those it comments on.
+
     Every road into the Hub ends here - the API, `--learned`, the on-close learner, the assistant's envelope - so this is
     where an entry from a stranger's task is refused (wave B), before it can be filed OR counted as agreeing."""
     if from_stranger(store, task_id): raise ValueError(STRANGER_WHY)
@@ -132,18 +171,34 @@ def post(store, title: str, body: str = '', topic: str = '', kind: str = 'howto'
     # only runs of spaces and of blank lines close up
     body = re.sub(r'\n{3,}', '\n\n', '\n'.join(' '.join(l.split()) for l in str(body or '').strip().splitlines())).strip()
     if not title: raise ValueError('a Hub entry needs a title - one line saying what is true')
-    if clip: title, body = title[:TITLE_MAX], body[:BODY_MAX]
-    if len(title) > TITLE_MAX:
-        raise ValueError(f'the title is {len(title)} characters; keep it under {TITLE_MAX} - one line saying what is true. The detail goes in --body')
-    if len(body) > BODY_MAX:
-        raise ValueError(f'the body is {len(body)} characters; keep it under {BODY_MAX}. A Hub entry is read by every later agent - '
-                         'the fact, why it is so, what to do about it. If it needs more, it is two entries')
     kind = str(kind or 'howto').lower().strip()
     if kind not in KINDS: kind = 'howto'
+    most = PAGE_MAX if kind == PAGE else BODY_MAX
+    if clip: title, body = title[:TITLE_MAX], body[:most]
+    if len(title) > TITLE_MAX:
+        raise ValueError(f'the title is {len(title)} characters; keep it under {TITLE_MAX} - one line saying what is true. The detail goes in --body')
+    if len(body) > most:
+        raise ValueError(f'the body is {len(body)} characters; keep it under {most}. ' + (
+            'A page past that is two pages, each linking the other' if kind == PAGE else
+            'A Hub entry is read by every later agent - the fact, why it is so, what to do about it. If it needs more, it is two entries, '
+            f'or one page (kind "{PAGE}", up to {PAGE_MAX:,})'))
     tp = topic_of(topic, cwd, repo)
     try: said = store.lore_get(int(same_as)) if same_as not in (None, '', False) else None
     except (TypeError, ValueError): said = None
     have = (dict(said) if said and said['Status'] == 'live' else None) or same_post(store, tp, title)
+    if have and kind == PAGE and body and body != (have.get('Body') or ''):
+        n, by_owner = int(have.get('Rev') or 1), author == 'owner'
+        if not by_owner and (have.get('Author') == 'owner' or have.get('VerifiedAt')):
+            raise ValueError(f"Hub page #{have['LoreId']} is {'verified' if have.get('VerifiedAt') else 'in the owner’s own words'} - an agent does not "
+                             'write over it. Say what changed, and on what evidence, as a comment on it (hub_comment); he edits it on the Hub')
+        if rev in (None, '') and not by_owner:
+            raise ValueError(f"Hub page #{have['LoreId']} is already there, at revision {n} - read it (hub_page) and send your edit with \"rev\": {n}")
+        if rev not in (None, '') and str(rev).strip() != str(n):
+            raise ValueError(f"Hub page #{have['LoreId']} is at revision {n} now, not {rev} - read it again (hub_page) and edit that")
+        lid = store.lore_put({'Topic': have['Topic'], 'Title': have['Title'], 'Body': body, 'Kind': PAGE, 'TaskId': task_id or have.get('TaskId'),
+                              'Cwd': cwd or have.get('Cwd') or '', 'Sig': have['Sig']}, author)
+        store.audit(AUDIT, lid, 'edit', author, 'agent', {'topic': have['Topic'], 'rev': n + 1, 'why_earned': str(why_earned or '')[:500]})
+        return {**dict(store.lore_get(lid)), 'merged': False, 'edited': True}
     if have:
         vote(store, have['LoreId'], 1, author)
         if body and body != (have.get('Body') or '') and body not in (have.get('Body') or ''):
@@ -158,7 +213,7 @@ def post(store, title: str, body: str = '', topic: str = '', kind: str = 'howto'
         raise ValueError(f"Hub entry #{gone['LoreId']} with this title was {gone['Status']} - it is not posted again; "
                          'the owner can restore it on the Hub if it is true again')
     lid = store.lore_put({'Topic': tp, 'Title': title, 'Body': body, 'Kind': kind, 'TaskId': task_id,
-                          'Cwd': cwd or '', 'Sig': sig_of(tp, title)}, author)
+                          'Cwd': cwd or '', 'Sig': sig_of(tp, title), 'Workstream': scope(store, task_id) or ''}, author)
     if gone: store.lore_restore(lid)
     store.audit(AUDIT, lid, 'post', author, 'agent',
                 {'topic': tp, 'kind': kind, 'why_earned': str(why_earned or '')[:500]})
@@ -180,22 +235,40 @@ def vote(store, lid: int, delta: int, actor: str = 'owner') -> dict:
     return dict(store.lore_get(lid))
 
 
+EVIDENCE_MIN = 20
+def verify(store, lid: int, by: str = 'owner', evidence: str = '') -> dict:
+    """Checked: these words, against `evidence`, now. It is what lets an entry be read as established rather than as a lead, and it lasts
+    until the words change (store.lore_put). Being used, agreed with or carried in from another install never checks anything."""
+    p = store.lore_get(lid)
+    if not p: raise ValueError(f'no Hub entry #{lid}')
+    evidence = ' '.join(str(evidence or '').split())[:BODY_MAX]
+    if len(evidence) < EVIDENCE_MIN:
+        raise ValueError('verifying a Hub entry needs evidence: what it was checked against (the system, the record, the file, the date)')
+    store.lore_verify(lid, by, evidence)
+    store.audit(AUDIT, lid, 'verify', by, 'agent', {'rev': p.get('Rev') or 1, 'evidence': evidence[:500]})
+    return dict(store.lore_get(lid))
+
+
 # ── what an agent is given before it starts ─────────────────────────────────────────────
 HUB_LIST = 'notes from earlier work: how a system works, where its data and code live, what went wrong before'
-def entry_line(p: dict) -> str: return f"[{p.get('Topic') or ''}] {p.get('Title') or ''}"
-def search(store, text: str, limit: int = BLOCK_POSTS, topic: str = None, judge: bool = False) -> list:
-    """The posts alike in meaning to a piece of work (embeddings) - and with no embedder, the best-scored ones within the cap for
-    the model to judge, never a guess by shared words. `judge`: with no embedder a light model reads every title and picks (textsim.pick)
-    - the agent's own hub_search, which otherwise found only a post carrying its whole query word for word."""
+def entry_line(p: dict) -> str:
+    "An entry as a model picking from a list reads it: its shelf and title, and a page's headings."
+    hs = headings(p.get('Body')) if p.get('Kind') == PAGE else []
+    return f"[{p.get('Topic') or ''}] {p.get('Title') or ''}" + (f" ({'; '.join(hs)})" if hs else '')
+def search(store, text: str, limit: int = BLOCK_POSTS, topic: str = None, judge: bool = False, workstream: str = None) -> list:
+    """THE HUB'S ONE SEARCH - hub_search, search_knowledge's shelf, past_work and the dock's block all read this: the entries alike in
+    meaning to a piece of work (embeddings), then the ones carrying its words, each with the `Passage` that answered. `judge`: with no
+    embedder a light model reads every title and picks first (textsim.pick) - the agent's own hub_search, never a prompt's.
+    Nothing bears on it: nothing. The best-voted entries on other things are not an answer (they were handed back on a miss, 2026-12-21)."""
     from . import textsim
-    if judge and str(text or '').strip():
-        pool = store.lore_posts(topic=topic, limit=store.LORE_POOL, sort='top')
-        got = textsim.pick(store, text, {'hub': [(f"lore:{p['LoreId']}", entry_line(p)) for p in pool]}, limit, about={'hub': HUB_LIST})
-        if got is not None:
-            by = {f"lore:{p['LoreId']}": p for p in pool}
-            return [by[k] for k in got['hub'] if k in by]
-    hits = store.lore_posts(topic=topic, q=text, limit=limit, sort='top')
-    return hits if hits or textsim.available(store) else store.lore_posts(topic=topic, limit=limit, sort='top')
+    if not str(text or '').strip(): return []
+    hits = store.lore_posts(topic=topic, q=text, limit=limit, sort='top', workstream=workstream, words=True)
+    if not judge or textsim.available(store): return hits
+    pool = store.lore_posts(topic=topic, limit=store.LORE_POOL, sort='top', workstream=workstream)
+    got = textsim.pick(store, text, {'hub': [(f"lore:{p['LoreId']}", entry_line(p)) for p in pool]}, limit, about={'hub': HUB_LIST})
+    by, found = {f"lore:{p['LoreId']}": p for p in pool}, {h['LoreId']: h for h in hits}
+    picked = [found.get(by[k]['LoreId'], by[k]) for k in (got or {}).get('hub') or [] if k in by]
+    return list({p['LoreId']: p for p in picked + hits}.values())[:int(limit)]
 
 
 def block(store, text: str, budget: int = BLOCK_BUDGET, limit: int = BLOCK_POSTS, topic: str = None) -> str:
@@ -212,7 +285,7 @@ def block(store, text: str, budget: int = BLOCK_BUDGET, limit: int = BLOCK_POSTS
     lines, used = [], 0
     for h in hits:
         sc = int(h.get('Score') or 0)
-        line = f"- #{h['LoreId']} [{h['Topic']}] ({'+' if sc >= 0 else ''}{sc}) {h['Title']}" + (f" - {h['Body'][:400]}" if h.get('Body') else '')
+        line = f"- #{h['LoreId']} [{h['Topic']}] ({'+' if sc >= 0 else ''}{sc}) {h['Title']}" + (f" - {says(h)[:400]}" if says(h) else '')
         if used + len(line) > budget: break
         lines.append(line); used += len(line)
     if not lines: return ''
@@ -335,8 +408,16 @@ def run_handbook_search(cfg):
     lim, mine = row_limit(cfg)
     try: top = max(1, min(50, int(cfg.get('top') or 6)))
     except (TypeError, ValueError): top = 6
-    hits = search(store, q, top, cfg.get('topic'), judge=True) if q else store.lore_posts(topic=cfg.get('topic'), limit=top, sort='top')
-    rows = [{'id': h['LoreId'], 'topic': h['Topic'], 'kind': h['Kind'], 'title': h['Title'], 'says': h['Body'],
+    ws = scope(store, cfg.get('_task'))
+    hits = (search(store, q, top, cfg.get('topic'), judge=True, workstream=ws) if q
+            else store.lore_posts(topic=cfg.get('topic'), limit=top, sort='top', workstream=ws))
+    # a note is said whole; a page by the passage that answered (or its start), with what else it holds and how to read it
+    def more(h):
+        if h['Kind'] != PAGE or len(h['Body'] or '') <= len(says(h) if q else (h['Body'] or '')[:PASSAGE]): return {}
+        return {'more': f"a page of {len(h['Body']):,} characters" + (f" under: {'; '.join(headings(h['Body']))}" if headings(h['Body']) else '')
+                        + f" - hub_page {{\"id\": {h['LoreId']}}} reads it"}
+    rows = [{'id': h['LoreId'], 'topic': h['Topic'], 'kind': h['Kind'], 'title': h['Title'],
+             'says': says(h) if q or h['Kind'] != PAGE else (h['Body'] or '')[:PASSAGE], **more(h), 'standing': standing(h),
              'by': h['Author'], 'updated': (h['UpdatedAt'] or '')[:16]} for h in hits]
     head, body = rows_out(rows, min(lim, top), unit=f'Hub posts for "{q[:60]}"' if q else 'Hub posts', mine=mine)
     n = store.lore_count()
@@ -360,16 +441,20 @@ def run_handbook_vote(cfg):
 def run_handbook_write(cfg):
     """{"title": "Adjustment rows take the first line's date", "topic": "payroll", "body": "...",
     "kind": "gotcha", "same_as": 12} - write one entry into the company Hub. For an agent that has worked
-    something out and wants the next one to know; `same_as` names an entry that already says it (an upvote then)."""
+    something out and wants the next one to know; `same_as` names an entry that already says it (an upvote then).
+    "kind": "page" is how one system, process, vendor or decision works, whole: Markdown under headings, [[Another page's title]] links it.
+    A page already there is edited by sending it again with "rev", the revision read."""
     why = ' '.join(str(cfg.get('why_earned') or '').split())
     if len(why) < 20:
         raise ValueError('Hub writes need why_earned: the concrete investigation, tests, or reasoning that earned this post')
     store = cfg['store']
     p = post(store, cfg.get('title') or '', cfg.get('body') or '', cfg.get('topic') or '',
-             cfg.get('kind') or 'howto', cfg.get('author') or 'agent', why_earned=why, same_as=cfg.get('same_as'))
+             cfg.get('kind') or 'howto', cfg.get('author') or 'agent', task_id=cfg.get('_task'), why_earned=why,
+             same_as=cfg.get('same_as'), rev=cfg.get('rev'))
     head = (f"already in the Hub as #{p['LoreId']} - upvoted, now {p['Score']:+d}" if p.get('merged')
+            else f"page #{p['LoreId']} is at revision {p['Rev']} now; the one before is kept" if p.get('edited')
             else f"filed under {p['Topic']}: {p['Title']}")
-    return head, json.dumps({k: p[k] for k in ('LoreId', 'Topic', 'Kind', 'Title', 'Score')}, indent=1)
+    return head, json.dumps({k: p[k] for k in ('LoreId', 'Topic', 'Kind', 'Title', 'Score', 'Rev')}, indent=1)
 
 
 def run_hub_search(cfg): return run_handbook_search(cfg)
@@ -392,6 +477,42 @@ def run_hub_comment(cfg):
 
 
 def run_hub_write(cfg): return run_handbook_write(cfg)
+
+
+def page_of(store, cfg) -> dict:
+    "The live entry a call names - by `id`, or by its `title` as a [[link]] writes it. ValueError says there is none."
+    try: lid = int(cfg.get('id') or cfg.get('lore_id') or 0)
+    except (TypeError, ValueError): lid = 0
+    want = _norm(cfg.get('title'))
+    p = store.lore_get(lid) if lid else next((r for r in store.lore_posts(limit=store.LORE_POOL, sort='top', workstream=scope(store, cfg.get('_task')))
+                                              if want and _norm(r['Title']) == want), None)
+    if not p or p['Status'] != 'live': raise ValueError(f"no Hub entry {'#' + str(lid) if lid else repr(str(cfg.get('title') or ''))} - hub_search finds what is there")
+    return dict(p)
+
+
+def run_hub_page(cfg):
+    """{"id": 12} or {"title": "Payroll export"} - one Hub entry whole: its words, the revision it is at, whether and against what it
+    was verified, and what was said under it. "section": "Gotchas" reads the words under that one heading."""
+    store = cfg['store']
+    p = page_of(store, cfg)
+    body, want = p['Body'] or '', _norm(cfg.get('section'))
+    if want:
+        got = [t for h, t in passages(body) if _norm(h) == want]
+        if not got: raise ValueError(f"#{p['LoreId']} has no heading {cfg.get('section')!r} - it has: {'; '.join(headings(body)) or 'none'}")
+        body = '\n'.join(got)
+    said = [f"- {c['Author']} ({str(c['CreatedAt'])[:10]}): {c['Body']}" for c in store.lore_comments(p['LoreId'])]
+    head = f"#{p['LoreId']} [{p['Topic']}] {p['Title']} - revision {p.get('Rev') or 1}, {standing(p)}"
+    return head, '\n\n'.join(x for x in (
+        body, f"Verified by {p.get('VerifiedBy')} against: {p.get('Evidence')}" if p.get('VerifiedAt') else '',
+        'Said under it:\n' + '\n'.join(said) if said else '') if x)
+
+
+def run_hub_verify(cfg):
+    """{"id": 12, "evidence": "ran the export on 2026-12-01 against the ledger: the dates matched"} - record that one Hub entry's words
+    were checked, and against what. It reads as verified until its words change."""
+    store = cfg['store']
+    p = verify(store, page_of(store, cfg)['LoreId'], cfg.get('author') or 'agent', cfg.get('evidence') or '')
+    return f"#{p['LoreId']} is {standing(p)}, revision {p.get('Rev') or 1}", json.dumps({k: p[k] for k in ('LoreId', 'Title', 'Rev', 'VerifiedAt', 'VerifiedBy')}, indent=1)
 # ...THE CANONICAL NAMES SAY WHAT THEIR ROAD TAKES (find_tools reads an executor's docstring as its manual: docsync.tool_fields) - the Hub's
 # search, vote and write are the handbook's, so their words are too
 run_hub_search.__doc__, run_hub_vote.__doc__ = run_handbook_search.__doc__, run_handbook_vote.__doc__

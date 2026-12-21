@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from loguru import logger
 
 from . import textsim
+from .routing import carrying
 from .store import task_ref
 from .wrapup import is_report, report_body
 
@@ -130,19 +131,11 @@ def brief_messages(store, tid: int) -> list:
     return [m for m in heard(store, tid) if m.get('Status') != 'context']     # ...never a line held for his Trust
 
 
-def _word_matches(query, items):
-    from .routing import tokens
-    ws = [w for w in dict.fromkeys(tokens(query)) if len(w) > 2]
-    need = min(2, len(ws))
-    have = sorted(((n, i, key) for i, (key, text) in enumerate(items) if (n := sum(w in str(text).lower() for w in ws)) >= need > 0), key=lambda x: (-x[0], x[1]))
-    return [key for _, _, key in have]
-
-
 def _found(store, query: str, items: list, k: int = FOUND) -> list:
     """The keys of [(key, text)] that bear on `query`, best first: alike in meaning (textsim), then those carrying most of its words - the
     store's own literal search, a word at a time."""
     near = [key for key, _ in textsim.rank(store, query, items, k) or []]
-    return list(dict.fromkeys(near + _word_matches(query, items)))[:k]
+    return list(dict.fromkeys(near + carrying(query, items)))[:k]
 
 
 def _visible_tasks(store, tid):
@@ -163,7 +156,7 @@ def _mode(task):
 def _task_matches(store, query, tasks, *, semantic):
     # How it was worked is a fact of the task, read by the same search as its words.
     items = [(k, task_text(t) + (' (Debate: Dual mode, two agents)' if _mode(t) else '')) for k, t in tasks.items()]
-    return (_found(store, query, items) if semantic else _word_matches(query, items))[:FOUND]
+    return (_found(store, query, items) if semantic else carrying(query, items))[:FOUND]
 
 
 def related_tasks(store, tid, query):
@@ -180,8 +173,7 @@ def search_past(store, tid: int, query: str) -> dict:
     with how each ended and where it was worked, and his repositories - of `tid`'s profile alone (workstreams.sees)."""
     from . import handbook, taskstate
     from .repochoice import known
-    hub = store.lore_posts(limit=store.LORE_POOL, sort='top') if handbook.enabled(store) else []
-    by_hub = {f"lore:{p['LoreId']}": p for p in hub}
+    hub = handbook.search(store, query, FOUND, workstream=handbook.scope(store, tid)) if handbook.enabled(store) else []
     by_task = _visible_tasks(store, tid)
     try: repos = known(store)
     except Exception as e: logger.debug(f'context: no repositories to search - {e}'); repos = []
@@ -192,8 +184,7 @@ def search_past(store, tid: int, query: str) -> dict:
                 'when': str(t.get('ClosedAt') or t.get('UpdatedAt') or '')[:10], **({'worked_in': worked.group(1)} if worked else {}),
                 **_mode(t),
                 **({'ended': _short(e, FOUND_CHARS)} if (e := _report(store, t['TaskId'])) else {})}
-    return {'hub': [{'id': p['LoreId'], 'topic': p.get('Topic') or '', 'title': p.get('Title') or '', 'says': p.get('Body') or ''}
-                    for k in _found(store, query, [(k, f"{p.get('Topic') or ''} {p.get('Title') or ''}\n{p.get('Body') or ''}") for k, p in by_hub.items()]) for p in [by_hub[k]]],
+    return {'hub': [{'id': p['LoreId'], 'topic': p.get('Topic') or '', 'title': p.get('Title') or '', 'says': handbook.says(p)} for p in hub],
             'tasks': [task(by_task[k]) for k in _task_matches(store, query, by_task, semantic=True)],
             'repos': [{'repo': r['repo'], **({'checkout': r['path']} if r['path'] else {}), **({'is': _short(r['about'], 200)} if r['about'] else {})}
                       for k in _found(store, query, [(k, f"{r['repo']}: {r['about']}") for k, r in by_repo.items()]) for r in [by_repo[k]]]}

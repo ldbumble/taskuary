@@ -1564,6 +1564,15 @@ class SQLiteStore:
             self.cx.executescript(SCHEMA)
             # columns added after a release: CREATE TABLE IF NOT EXISTS never reaches an
             # existing db, so widen it here (cheap, idempotent)
+            # A HUB ENTRY CAN BE A PAGE (handbook.py, the owner 2026-12-21: "a full knowledge base of how everything works ... export it,
+            # send it to another"): which profile it is under, the revision it is at (lore_rev keeps the ones before), who checked it
+            # against what and when, an id that is the same on every install it is carried to, and where it came in from
+            lcols = {r[1] for r in self.cx.execute('PRAGMA table_info(lore)')}
+            for col, kind in (('Workstream', 'TEXT'), ('Rev', 'INTEGER DEFAULT 1'), ('VerifiedAt', 'TEXT'), ('VerifiedBy', 'TEXT'),
+                              ('Evidence', 'TEXT'), ('Uid', 'TEXT'), ('Origin', 'TEXT')):
+                if col not in lcols: self.cx.execute(f'ALTER TABLE lore ADD COLUMN {col} {kind}')
+            self.cx.execute('CREATE TABLE IF NOT EXISTS lore_rev (LoreId INTEGER, Rev INTEGER, Title TEXT, Body TEXT, Author TEXT, At TEXT, '
+                            'PRIMARY KEY (LoreId, Rev))')
             # Work can now leave as well as arrive, so a row has to say which way it went. A
             # timeline that shows only inbound is a half-picture the moment a report is sent
             # to somebody - and 'sent to Dana' looks exactly like 'received from Dana' without
@@ -1881,6 +1890,11 @@ class SQLiteStore:
             for t in ('task', 'message', 'idea', 'learned_line', 'connector', 'source'):
                 if 'Workstream' not in {r[1] for r in self.cx.execute(f'PRAGMA table_info({t})')}:
                     self.cx.execute(f'ALTER TABLE {t} ADD COLUMN Workstream TEXT')
+            # ...a Hub entry is under its task's profile; one written by hand is under none, and every profile reads it
+            self.cx.execute("UPDATE lore SET Workstream=IFNULL((SELECT t.Workstream FROM task t WHERE t.TaskId=lore.TaskId), '') "
+                            'WHERE Workstream IS NULL')
+            for r in self.cx.execute("SELECT LoreId FROM lore WHERE IFNULL(Uid,'')=''").fetchall():
+                self.cx.execute('UPDATE lore SET Uid=? WHERE LoreId=?', (uuid.uuid4().hex, r[0]))
             # a verified 'this mailbox wrote to them' hit, remembered so the mail server is asked once per address (PW-080)
             self.cx.execute('CREATE TABLE IF NOT EXISTS sender_trust (Mailbox TEXT, Address TEXT, Reason TEXT, CheckedAt TEXT, '
                             'PRIMARY KEY (Mailbox, Address))')
@@ -8317,30 +8331,49 @@ class SQLiteStore:
     def lore_put(self, p: dict, actor: str = 'agent') -> int:
         """Write a post, or UPDATE the one that already says this. `Sig` is what makes a fact
         durable rather than repeated: the same agent working the same ground twice writes the
-        same signature, and the second run refreshes the post instead of adding a duplicate."""
+        same signature, and the second run refreshes the post instead of adding a duplicate.
+        Words that change are a new REVISION: the ones before are kept (lore_rev), and what was checked no longer is."""
         sig = (p.get('Sig') or '').strip()
-        have = self._one('SELECT LoreId FROM lore WHERE Sig=? AND Sig<>""', (sig,)) if sig else None
+        have = self._one('SELECT * FROM lore WHERE Sig=? AND Sig<>""', (sig,)) if sig else None
         if have:
-            self._exec('UPDATE lore SET Topic=?, Title=?, Body=?, Author=?, Kind=?, TaskId=?, Cwd=?, UpdatedAt=? WHERE LoreId=?',
-                       (p.get('Topic'), p.get('Title'), p.get('Body'), p.get('Author') or actor, p.get('Kind') or 'howto',
-                        p.get('TaskId'), p.get('Cwd'), _now(), have['LoreId']))
+            changed = (have.get('Title') or '', have.get('Body') or '') != (p.get('Title') or '', p.get('Body') or '')
+            with self.lock:
+                if changed:
+                    self.cx.execute('INSERT OR REPLACE INTO lore_rev (LoreId, Rev, Title, Body, Author, At) VALUES (?,?,?,?,?,?)',
+                                    (have['LoreId'], have.get('Rev') or 1, have.get('Title'), have.get('Body'), have.get('Author'), have.get('UpdatedAt')))
+                self.cx.execute('UPDATE lore SET Topic=?, Title=?, Body=?, Author=?, Kind=?, TaskId=?, Cwd=?, UpdatedAt=?'
+                                + (', Rev=IFNULL(Rev,1)+1, VerifiedAt=NULL, VerifiedBy=NULL, Evidence=NULL' if changed else '') + ' WHERE LoreId=?',
+                                (p.get('Topic'), p.get('Title'), p.get('Body'), p.get('Author') or actor, p.get('Kind') or 'howto',
+                                 p.get('TaskId'), p.get('Cwd'), _now(), have['LoreId']))
+                self.cx.commit(); self._writes += 1
             return have['LoreId']
-        return self._insert('lore', {**p, 'Author': p.get('Author') or actor, 'Sig': sig},
-                            ('Topic', 'Title', 'Body', 'Author', 'Kind', 'TaskId', 'Cwd', 'Score', 'Status', 'Sig'),
+        return self._insert('lore', {**p, 'Author': p.get('Author') or actor, 'Sig': sig, 'Uid': p.get('Uid') or uuid.uuid4().hex},
+                            ('Topic', 'Title', 'Body', 'Author', 'Kind', 'TaskId', 'Cwd', 'Score', 'Status', 'Sig', 'Workstream', 'Uid', 'Origin'),
                             {'CreatedAt': _now(), 'UpdatedAt': _now()})
+    def lore_revs(self, lid) -> list:
+        "The revisions before the one it is at, newest first."
+        return self._rows('SELECT Rev, Title, Body, Author, At FROM lore_rev WHERE LoreId=? ORDER BY Rev DESC', (lid,))
+    def lore_verify(self, lid, by: str, evidence: str):
+        "Checked against `evidence` now, by `by` - until its words change (lore_put)."
+        self._exec('UPDATE lore SET VerifiedAt=?, VerifiedBy=?, Evidence=? WHERE LoreId=?', (_now(), str(by or 'owner'), str(evidence or ''), lid))
+    def lore_by_uid(self, uid: str): return self._one('SELECT * FROM lore WHERE Uid=?', (str(uid or ''),)) if uid else None
     def lore_get(self, lid): return self._one('SELECT * FROM lore WHERE LoreId=?', (lid,))
     def lore_topics(self) -> list:
         return self._rows("SELECT Topic, COUNT(*) n, MAX(UpdatedAt) last FROM lore WHERE Status='live' "
                           'AND IFNULL(Topic,"")<>"" GROUP BY Topic ORDER BY n DESC, Topic')
     LORE_POOL = 500         # the posts a query is ranked among: the best-scored and newest
 
-    def lore_posts(self, topic=None, q=None, limit=50, sort='new', status='live', kind=None) -> list:
-        """The posts, filtered by status, topic and kind. With `q`, the ones that MEAN what it is about, best first - ranked by
-        embeddings (textsim), `Hits` their similarity. A stopword list and a count of shared words ranked them once (the owner,
-        2026-10-28: no hard-coded words). With no embedder a query is FOUND, literally: posts that carry it whole."""
+    def lore_posts(self, topic=None, q=None, limit=50, sort='new', status='live', kind=None, workstream=None, words=False) -> list:
+        """The posts, filtered by status, topic, kind and profile (`workstream`: its own and the ones under none). With `q`, the ones that
+        MEAN what it is about, best first - ranked by embeddings (textsim), `Hits` their similarity. A stopword list and a count of shared
+        words ranked them once (the owner, 2026-10-28: no hard-coded words). With no embedder a query is FOUND, literally: posts that
+        carry it whole - or, for an agent's own search (`words`, handbook.search), then the ones carrying its words, as a past-work read
+        finds a task (routing.carrying). A long entry is read a PASSAGE at a time (handbook.passages), so a fact under its last heading
+        is found as its first is, and `Passage` is the one that answered."""
         w = ((["l.Status='live'"] if status == 'live' else ["l.Status<>'live'"])
-             + (['l.Topic=?'] if topic else []) + (['l.Kind=?'] if kind else []))
-        p = ([topic] if topic else []) + ([kind] if kind else [])
+             + (['l.Topic=?'] if topic else []) + (['l.Kind=?'] if kind else [])
+             + (["(IFNULL(l.Workstream,'')='' OR l.Workstream=?)"] if workstream else []))
+        p = ([topic] if topic else []) + ([kind] if kind else []) + ([workstream] if workstream else [])
         # Agreement is the strongest value signal; discussion breaks ties. The same ordering
         # feeds the Hub tab and handbook.block(), so validated entries reach later agents first.
         order = 'l.Score DESC, Comments DESC, l.UpdatedAt DESC' if sort == 'top' or q else 'l.UpdatedAt DESC'
@@ -8349,11 +8382,24 @@ class SQLiteStore:
         q = ' '.join(str(q or '').split())
         if not q: return rows
         from . import textsim
-        text = lambda r: f"{r.get('Title') or ''}\n{r.get('Topic') or ''}\n{str(r.get('Body') or '')[:1500]}"
-        got = textsim.rank(self, q, [(f"lore:{r['LoreId']}", text(r)) for r in rows], int(limit))
-        if got is None: return [r for r in rows if q.lower() in ' '.join(text(r).split()).lower()][:int(limit)]
-        by = {f"lore:{r['LoreId']}": r for r in rows}
-        return [{**by[k], 'Hits': round(sim, 4)} for k, sim in got]
+        from .handbook import passages
+        from .routing import carrying
+        items, at = [], {}
+        for r in rows:
+            for n, (head, text) in enumerate(passages(r.get('Body'))):
+                key = f"lore:{r['LoreId']}" + (f'#{n}' if n else '')
+                items.append((key, f"{r.get('Title') or ''}\n{r.get('Topic') or ''}\n{head}\n{text}"))
+                at[key] = (r, (f'## {head}\n' if head else '') + text)
+        got = textsim.rank(self, q, items, int(limit) * 3)
+        near = dict(got or [])
+        found = carrying(q, items) if words else [k for k, t in items if q.lower() in ' '.join(t.split()).lower()] if got is None else []
+        out, seen = [], set()
+        for key in [*near, *found]:
+            r, passage = at[key]
+            if r['LoreId'] in seen: continue
+            seen.add(r['LoreId'])
+            out.append({**r, 'Hits': round(near.get(key, 0), 4), 'Passage': passage})
+        return out[:int(limit)]
     def lore_vote(self, lid, delta: int, actor: str = 'owner') -> int:
         """One vote per voter, forum-style: voting again REPLACES your vote rather than stacking it,
         so an agent that meets the same entry in ten sessions moves it one step, not ten. The Score

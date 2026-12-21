@@ -248,7 +248,13 @@ def cut_acts(store) -> list:
         if row.get('OriginCall') and card.execution(row) == 'queued':
             commandrun.skip(store, row, 'interrupted')
             continue
-        if card.execution(row) == 'running' and commandrun.recover(store, row): continue
+        if card.execution(row) == 'running':
+            try:
+                if commandrun.recover(store, row): continue
+            except (RuntimeError, OSError) as exc:
+                # A failed watcher start says nothing about the process. Keep it recoverable.
+                logger.warning(f"Could not recover review {row['ReviewId']} on startup: {exc}")
+                continue
         if card.execution(row) in ('running', 'released') and store.review_execution(row, {**json.loads(row['FinalText'])['result'], 'execution': 'unknown'}):
             out.append(row['ReviewId'])
     for r in store._rows("SELECT ReviewId FROM review WHERE Kind='action' AND Status IN ('pending','held')"):

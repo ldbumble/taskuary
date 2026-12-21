@@ -87,3 +87,38 @@ def test_restart_uses_exact_saved_exit_once(tmp_path):
         assert json.loads(s.get_review(rid)['FinalText'])['result']['exit'] == 0
         assert not commandrun.settle(s, rid, 'test', {'exit': 1})
         launch.assert_not_called()
+
+
+def test_restart_watcher_failure_does_not_skip_other_cards(tmp_path):
+    import json
+    from taskuary import terminal, card
+    s, key = commands(tmp_path)
+    first = bulkcard.rows(s, key)[0]
+    agenttools._many(s, first['TaskId'], 'propose', {'kind': 'command', 'cwd': str(tmp_path),
+                     'items': [{'text': 'Write-Output third'}, {'text': 'Write-Output fourth'}]}, {})
+    second = s._one("SELECT * FROM review WHERE Batch<>? ORDER BY ReviewId LIMIT 1", (key,))
+    meta = {}
+    for run, row in [('live', first), ('ended', second)]:
+        rid = row['ReviewId']
+        final = json.dumps({**json.loads(row['DraftText']), 'result': {'execution': 'running', 'run': run}})
+        s.decide_review(rid, 'approved', final, 'owner')
+        s._exec("UPDATE review SET AttemptId='a' WHERE ReviewId=?", (rid,))
+        meta[run] = {'tid': row['TaskId'], 'review': rid, 'run': run, 'attempt': 'a', 'managed': True}
+    with patch.object(serve, '_meta', side_effect=meta.get), patch.object(serve, '_save'), \
+         patch.object(serve, 'state', side_effect=lambda run: {'running': True} if run == 'live' else {'running': False, 'exit': 0}), \
+         patch.object(serve, 'printed', return_value=('done', 0)), patch.object(serve, 'run') as launch, \
+         patch.object(threading.Thread, 'start', side_effect=RuntimeError('no worker')) as start, \
+         patch.object(bulkcard, 'cut', wraps=bulkcard.cut) as cut:
+        terminal.recover_after_restart(s)
+        start.assert_called_once()
+        launch.assert_not_called()
+        assert card.execution(s.get_review(first['ReviewId'])) == 'running'
+        assert (s.get_review(second['ReviewId'])['Went'], cut.call_count) == ('ok', 1)
+        with patch.object(serve, 'state', return_value={'running': False, 'exit': 0}) as state:
+            terminal.recover_after_restart(s)
+            assert s.get_review(first['ReviewId'])['Went'] == 'ok'
+            state.reset_mock()
+            terminal.recover_after_restart(s)
+            state.assert_not_called()
+        assert s.get_review(first['ReviewId'])['Went'] == 'ok'
+        launch.assert_not_called()

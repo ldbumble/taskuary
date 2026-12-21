@@ -336,12 +336,18 @@ def grant_home(home, s, mask):
                 folder = e.is_dir(follow_symlinks=False)
                 # ...a folder with an ACE of ours of its own (a denied place, one he let agents into) is Windows' to carry down: what it hands
                 # down besides - a deny - must reach every file under it with the grant, never the grant alone
-                if folder and (not depth or _own(e.path, s) or not _branches(e.path)): leaves.append(e.path); continue
-                try: _hand_down(e.path, s, mask, folder)
+                # ...A FOLDER WINDOWS WILL NOT SHOW US IS LEFT AS IT IS, never the whole grant (his live app, 2026-12-21: an admin-only folder under
+                # AppData - its ACL "Access is denied" - stopped his profile's grant, and every start after it): it keeps his ACEs, so stays shut
+                try:
+                    if folder and (not depth or _own(e.path, s) or not _branches(e.path)): leaves.append(e.path); continue
+                    _hand_down(e.path, s, mask, folder)
                 except OSError as x: _log(f'the wall did not reach {e.path} - {x}'); continue
                 if folder: nxt.append(e.path)
         level = nxt
-    def carry(p): sandbox.BUILD['at'] = p; _carry_down(p)
+    def carry(p):
+        sandbox.BUILD['at'] = p
+        try: _carry_down(p)
+        except OSError as x: _log(f'the wall did not reach under {p} - {x}')
     # ...a folder right under the profile takes what the profile hands down, so it is carried once the profile carries its ACE
     top = [p for p in leaves if os.path.normcase(os.path.dirname(p)) == os.path.normcase(home)]
     with ThreadPoolExecutor(FAN_WORKERS) as ex: list(ex.map(carry, [p for p in leaves if p not in top]))
@@ -350,9 +356,16 @@ def grant_home(home, s, mask):
 
 def mend(policy: dict, s=None) -> list:
     """Put on each ACE the wall is missing on a place that exists now - at Set up, and at every start for what was made since (never one build()
-    is still mending in an older shape that already serves: it is on it). Returns what went on."""
-    s, skip = s or sid(), set(GOING)
-    return [p for p, mode, mask in places(policy) if p not in skip and os.path.lexists(p) and not has(p, s, aces(p, mode, mask)) and mend_one(p, s, mode, mask)]
+    is still mending in an older shape that already serves: it is on it). Returns what went on. HIS PROFILE'S GRANT IS NEVER A START'S: it is
+    reach, not the wall, and a walk of his files - where it is missing, build() is set going behind (his live app, 2026-12-21: each start ran
+    it itself, and failed on it)."""
+    s, skip, home = s or sid(), set(GOING), os.path.normcase(str(Path.home()))
+    out = []
+    for p, mode, mask in places(policy):
+        if p in skip or not os.path.lexists(p) or has(p, s, aces(p, mode, mask)): continue
+        if os.path.normcase(p) == home: build(policy); continue
+        if mend_one(p, s, mode, mask): out.append(p)
+    return out
 
 _BUILD, GOING = threading.Lock(), set()       # GOING: the places build() is still mending in an older shape that already serves - a start leaves them to it
 

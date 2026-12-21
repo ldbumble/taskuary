@@ -124,10 +124,11 @@ def test_a_second_start_mends_nothing_two_at_once_mend_a_place_once_and_a_broken
     real, wrote, gate = sw.set_ace, [], threading.Barrier(2)
     def spy(p, *a, **k): wrote.append(os.path.basename(p)); return real(p, *a, **k)
     monkeypatch.setattr(sw.Path, 'home', lambda: tmp_path); monkeypatch.setattr(sw, 'set_ace', spy); monkeypatch.setattr(sw, 'sid', lambda name=None: s)
+    real(tmp_path, s, sw.GRANT, sw.MODIFY)                                  # ...his profile's grant, build()'s behind - never a start's
     try:
         def start(): gate.wait(5); sw.stands(pol, s)
         ts = [threading.Thread(target=start) for _ in range(2)]; [t.start() for t in ts]; [t.join(60) for t in ts]
-        assert sorted(wrote) == sorted({*wrote}) and len(wrote) == 5, f'each place walled once between the two: {wrote}'
+        assert sorted(wrote) == sorted({*wrote}) and len(wrote) == 4, f'each place walled once between the two: {wrote}'
         wrote.clear(); sw.stands(pol, s)
         assert sw.LAST['mended'] == [] and wrote == [], 'a second start writes no ACL'
         real(home / 'node', s, sw.REVOKE)                                   # ...a wall broken since
@@ -153,8 +154,8 @@ def test_a_part_allowed_back_resolves_through_its_denied_folder_and_its_siblings
     for d in (home / 'connectors' / 'claude', home / 'scratch', agent, ssh): d.mkdir(parents=True)
     (home / 'config.toml').write_text('owner token'); (ssh / 'id_ed25519').write_text('key')
     pol = {'deny': [str(home), str(ssh)],'back': [(str(home / 'connectors'), False), (str(home / 'scratch'), True)], 'home': str(agent)}
-    put = {}
-    with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k=0: put.setdefault(os.path.normcase(p), sw.aces(p, m, k))), \
+    put = {os.path.normcase(str(tmp_path)): sw.aces(tmp_path, sw.GRANT, sw.MODIFY)}        # his profile's grant, as build() puts it behind
+    with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), mock.patch.object(sw, 'build'), mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k=0: put.setdefault(os.path.normcase(p), sw.aces(p, m, k))), \
          mock.patch.object(sw, 'grant_home', side_effect=lambda p, s, k: put.setdefault(os.path.normcase(p), sw.aces(p, sw.GRANT, k))):
         sw.mend(pol, s=object())
     def allowed(path, bit) -> bool:
@@ -445,3 +446,36 @@ def test_his_profiles_grant_goes_on_fast_and_lands_exactly_as_windows_own_walk(t
     assert any('(M)' in g for g in guests(fast / r'Documents\ledger\src\deep\a.py'))
     assert sw.has(fast, s, sw.aces(fast, sw.GRANT, sw.MODIFY)), 'the profile carries its own ACE last'
     for root in (fast, slow): sw.set_ace(root, s, sw.REVOKE)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
+def test_a_folder_windows_will_not_show_stops_nothing_and_a_start_never_walks_his_profile(tmp_path, monkeypatch):
+    """His live app, 2026-12-21, on 0.5.0.55: "claude could not be opened in a live pane - the wall could not be checked: reading the ACL of
+    ElevatedDiagnostics: Access is denied." An admin-only folder under AppData stopped his profile's grant, and every start after it ran that
+    grant itself and failed on the same folder. The folder is left as it is (it keeps his ACEs, so stays shut), the grant goes on, and a
+    start that finds his profile ungranted never walks it: build() is set going behind, and the start goes on."""
+    import threading
+    s = ctypes.c_void_p()
+    assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
+    home = tmp_path / 'alex'
+    for f in (r'AppData\Local\ElevatedDiagnostics\x\log.txt', r'AppData\Local\Programs\node\node.exe', r'AppData\Roaming\Code\a.json',
+              r'Documents\ledger\src\a.py', r'Documents\notes\b.md'):
+        (home / f).parent.mkdir(parents=True, exist_ok=True); (home / f).write_text('x')
+    shut, real = os.path.normcase(str(home / 'AppData' / 'Local' / 'ElevatedDiagnostics')), sw._dacl
+    def dacl(p):
+        if os.path.normcase(str(p)).startswith(shut): raise OSError(5, f'reading the ACL of {p}: Access is denied.')
+        return real(p)
+    monkeypatch.setattr(sw, '_dacl', dacl); monkeypatch.setattr(sw.Path, 'home', lambda: home)
+    try:
+        sw.grant_home(home, s, sw.MODIFY)
+        assert sw.has(home, s, sw.aces(home, sw.GRANT, sw.MODIFY)), 'his profile carries its grant'
+        assert sw.inherits(home / 'Documents' / 'ledger' / 'src' / 'a.py', s), 'the rest of his folders were reached'
+        sw.set_ace(home, s, sw.REVOKE, walk=False)                          # ...his profile ungranted again: what a start meets
+        went, walked = threading.Event(), []
+        monkeypatch.setattr(sw, 'grant_home', lambda *a: walked.append(a))
+        monkeypatch.setattr(sw, 'build', lambda policy=None, **k: went.set() or True)
+        pol = {'deny': [], 'back': [], 'home': str(tmp_path / 'agent')}
+        sw.stands(pol, s)
+        assert went.is_set() and walked == [], 'the start set the grant going behind and walked nothing'
+    finally:
+        monkeypatch.setattr(sw, '_dacl', real); sw.set_ace(home, s, sw.REVOKE)

@@ -398,3 +398,19 @@ def test_own_temp_goes_at_exit_and_what_a_held_file_keeps_is_marked_for_the_next
     finally: held.close()
     spawn.drop_temp(str(d))
     assert not d.exists()
+
+
+def test_a_taskuary_exe_started_from_the_packaged_app_or_its_installer_draws_no_splash(monkeypatch):
+    """The owner, 2026-12-21: "when you install and unisntall it flickers the app blue screen". Every background `Taskuary.exe -m ...` - the
+    wall's setup, the uninstall's steps, a hook, a held command's wrapper - had its bootloader put the app's splash up before any of our code
+    ran. A child of the packaged app is told to draw none, and so is every Taskuary.exe the installer's wall step and the uninstall start."""
+    import re
+    from taskuary import spawn
+    monkeypatch.setattr(spawn, 'meipass', lambda: r'C:\Users\alex\AppData\Local\Temp\_MEI1234')
+    assert spawn.env_for({'PATH': r'C:\Windows'})['PYINSTALLER_SUPPRESS_SPLASH_SCREEN'] == '1'
+    iss = (Path(__file__).resolve().parents[1] / 'installer' / 'taskuary.iss').read_text(encoding='utf-8')
+    un = iss[iss.index('function InitializeUninstall'):]; un = un[:un.index('end;')]
+    assert "SetEnvironmentVariable('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1')" in un, 'the whole uninstall'
+    wall = iss[iss.index("SetEnvironmentVariable('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1');\n  if IsAdminInstallMode"):]
+    assert re.search(r"-m taskuary\.sandboxsetup.*\n.*-m taskuary\.sandboxsetup.*\n\s*DropEnvironmentVariable\('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', 0\);", wall), \
+        'the wall step only - the app the install opens at its end keeps its splash'

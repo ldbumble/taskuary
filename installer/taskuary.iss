@@ -79,6 +79,19 @@ Filename: "{app}\Taskuary.exe"; Description: "{cm:LaunchProgram,Taskuary}"; Flag
 var
   SwapError: String;
 
+{ EVERY Taskuary.exe THIS RUNS DRAWS NO SPLASH (the owner, 2026-12-21: "when you install and unisntall it flickers the app blue screen"): the
+  wall's setup and the uninstall's steps are `Taskuary.exe -m ...`, and its bootloader puts its splash up before any of our code runs. Set in
+  this process, every Exec and ShellExec after it inherits it - the wall's step only at the install, so the app it opens at its end has its
+  splash; the whole uninstall. }
+function SetEnvironmentVariable(Name, Value: String): Boolean; external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+function DropEnvironmentVariable(Name: String; NoValue: Cardinal): Boolean; external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+function InitializeUninstall(): Boolean;
+begin
+  SetEnvironmentVariable('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1');
+  Result := True;
+end;
+
 { '' when the build in Dir can start: its Taskuary.exe, its Python DLL, and every file its list (installer/bundle_files.py) names. }
 function BundleMissing(Dir: String): String;
 var
@@ -175,8 +188,10 @@ begin
   end;
   { as him: a per-user install runs as him already, and there his own lines can be read; an install for all users runs it as the user who
     started Setup, without its lines }
+  SetEnvironmentVariable('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1');
   if IsAdminInstallMode then Ok := ExecAsOriginalUser(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code)
   else Ok := ExecAndLogOutput(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code, @WallSaid);
+  DropEnvironmentVariable('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', 0);
   if Ok then Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
   else Log('Taskuary: the wall''s setup did not start - ' + SysErrorMessage(Code) + '; the app asks at the first agent start');
   if not WizardSilent then WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Max;

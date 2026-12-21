@@ -535,8 +535,12 @@ def install(name: str, has_npm: bool = None, system: str = None, runner=None) ->
                 if rc != 0:
                     last = (f'{r["how"]} exited {rc}. See the installation terminal for full output.' if runner
                             else out or f'{r["how"]} exited {rc}')
-                    logger.warning(f'{name}: {r["how"]} failed - {last[-200:]}'); continue
-                last = out
+                    # ...a vendor's script that fails only at its end - the sign-in it starts, with nobody at a keyboard (devin's: "Login
+                    # canceled") - left the CLI it installed: as with its timeout below, a binary that starts is the install done
+                    pathcache.forget()
+                    if not (r['how'] == 'script' and find(name)): logger.warning(f'{name}: {r["how"]} failed - {last[-200:]}'); continue
+                    last = 'the installer finished but its sign-in needs you - Sign in does it'
+                else: last = out
         except Exception as e:
             pathcache.forget()
             last = str(e); logger.warning(f'{name}: {r["how"]} raised - {e}')

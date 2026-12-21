@@ -138,6 +138,16 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(out['phase'], 'done')
         self.assertEqual(out['path'], '/tmp/codex')
 
+    def test_a_vendor_script_that_fails_only_at_its_sign_in_installed_the_cli(self):
+        """The every-card proof on a clean Mac, 2026-12-21: devin's script wrote devin, then started its own sign-in with nobody at a keyboard -
+        "Error: Login canceled", exit 1 - and the card said NOT INSTALLED over a CLI that starts. A binary that starts is the install done."""
+        seen = {'ran': False}
+        def run(cmd, **kw): seen['ran'] = True; return (1, 'Downloading devin 100.0%\nError: Login canceled')
+        with mock.patch.object(cliinstall, '_run', side_effect=run), \
+                mock.patch.object(cliinstall, 'find', side_effect=lambda name: '/Users/alex/.local/bin/devin' if seen['ran'] else ''):
+            out = cliinstall.install('devin')
+        self.assertEqual((out['phase'], out['path']), ('done', '/Users/alex/.local/bin/devin'))
+
     def test_an_install_that_leaves_nothing_runnable_is_a_failure_not_a_success(self):
         """rc 0 and no binary is the failure that made "installed" mean nothing: the wizard would
         go straight on to Test and hand the owner a CLI error instead of an install error."""

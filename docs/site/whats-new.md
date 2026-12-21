@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.47 - 2026-12-21
+
+- A mail read from the mailbox is read to its end; a start past the end says where it ends
+- AI usage counts tokens by how they are billed: subscription, API, HIPAA AI
+- read_message reads from the words asked for: find
+
 ## 0.5.0.46 - 2026-12-21
 
 - Asks first / Runs without asking sits beside Solo / Dual as the same toggle; routines run on their own model

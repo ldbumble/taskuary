@@ -86,11 +86,19 @@ def policy() -> dict:
     "The one policy both walls are built from."
     return {'deny': denied(), 'back': back(), 'home': str(agent_home())}
 
-BUILD = {'left': 0, 'of': 0, 'at': ''}           # the wall going on his places in the background (sandbox_win.build): how many left, of how many
+BUILD = {'left': 0, 'of': 0, 'at': '', 'behind': 0, 'behind_of': 0}           # the wall going on his places in the background (sandbox_win.build): how many left, of how many
 
 def building() -> str:
     "'' unless the wall is still going on his folders - then that fact in one line (a start waits for it, the card says it)."
     return f"the wall is still going on your folders ({BUILD['of'] - BUILD['left']} of {BUILD['of']} done)" if BUILD['left'] else ''
+
+def opening() -> str:
+    """'' unless his folders are still being opened to the agents behind the wall (sandbox_win.build's `behind`: his profile's grant, mends of an
+    older shape) - then that, with how far it is, in one line. Nothing waits on it (the owner, 2026-12-21: "tell the user we will keep working
+    in the background")."""
+    if BUILD['left'] or not BUILD.get('behind'): return ''
+    done, of, at = BUILD['behind_of'] - BUILD['behind'], BUILD['behind_of'], os.path.basename(str(BUILD.get('at') or '').rstrip('\\/'))
+    return f"opening your folders to the agents in the background ({done} of {of}{': ' + at if at else ''}) - you can carry on"
 
 SEEN = {}       # the wall's last look: it starts a process (sandbox_mac) or signs a user in (sandbox_win), so a page reads it kept
 

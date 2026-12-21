@@ -292,7 +292,8 @@ def card() -> dict:
     if (b := sandbox.building()): return {'walled': False, 'line': b, 'press': '', 'building': True}
     b = broken()
     return {'walled': True, 'press': '', 'broken': b,
-            'line': 'agents are walled in' + (f" - these MCP servers of yours may not work inside it: {', '.join(b)}" if b else '')}
+            'line': 'agents are walled in' + (f' - {o}' if (o := sandbox.opening()) else '')
+                    + (f" - these MCP servers of yours may not work inside it: {', '.join(b)}" if b else '')}
 
 def _elevate(args) -> str:
     "Taskuary itself, run with `args` elevated through the one admin prompt, waited for -> '' when it went, else why not."

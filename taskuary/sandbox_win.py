@@ -275,7 +275,9 @@ def build(policy: dict = None, then=None, background: bool = True, rest: bool = 
             home = os.path.normcase(str(Path.home()))
             wait = [x for x in todo if os.path.normcase(x[0]) != home and not serves(x[0], s, aces(*x))]
             BUILD.update(of=len(wait), left=len(wait)); GOING.update(x[0] for x in todo if x not in wait)
-            for x in wait + ([x for x in todo if x not in wait] if rest else []):
+            behind = [x for x in todo if x not in wait] if rest else []
+            BUILD.update(behind=len(behind), behind_of=len(behind))
+            for x in wait + behind:
                 # ...WHAT A START WAITS ON GOES AT FULL SPEED (the owner, 2026-12-21: "it's taking forever ... any way to speed up"): Windows'
                 # background disk priority made the walk he sat waiting on many times slower; only the mends behind it go low
                 if background and not low and x not in wait: k.SetThreadPriority(me, 0x00010000); low = True     # THREAD_MODE_BACKGROUND_BEGIN
@@ -283,11 +285,12 @@ def build(policy: dict = None, then=None, background: bool = True, rest: bool = 
                 try: mend_one(x[0], s, *x[1:])
                 except OSError as e: _log(f'the wall could not go on {x[0]} - {e}; the next start tries it again')
                 if x in wait: BUILD['left'] -= 1
+                else: BUILD['behind'] -= 1
                 GOING.discard(x[0])
             if then: then()
         except Exception as e: _log(f'the wall was not put on: {e}')
         finally:
-            BUILD.update(left=0, at=''); GOING.clear(); _BUILD.release()
+            BUILD.update(left=0, at='', behind=0, behind_of=0); GOING.clear(); _BUILD.release()
             if low: k.SetThreadPriority(me, 0x00020000)                              # THREAD_MODE_BACKGROUND_END
     threading.Thread(target=go, daemon=True, name='wall-build').start()
     return True

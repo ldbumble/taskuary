@@ -5,7 +5,23 @@ and nothing goes out until you approve. Free, open source, runs on your computer
 # banner, the API and the header pill all reported it, and the header's own tooltip told the
 # owner to restart - which could never have helped, because restarting reloads the same
 # hardcoded string.
+import os
 from pathlib import Path
+
+# A FOLDER WINDOWS WILL NOT FOLLOW IS READ AS WRITTEN (a fresh install, 2026-12-21): a vendor's bin on PATH was a junction
+# Windows refuses to traverse (WinError 448, an untrusted mount point), realpath raised on it where it raises on nothing
+# else it cannot follow, and every child Taskuary starts - an install, a sign-in, an agent - looks at PATH first: nothing
+# started. Non-strict realpath (and Path.resolve, which calls it) gives the path back as written there, as it does for a
+# folder that is not there; strict still raises.
+if os.name == 'nt':
+    import ntpath
+    _realpath = ntpath.realpath
+    def _followed(path, *, strict=False):
+        try: return _realpath(path, strict=strict)
+        except OSError as e:
+            if strict or getattr(e, 'winerror', None) != 448: raise
+            return ntpath.abspath(path)
+    ntpath.realpath = _followed
 
 
 def _version() -> str:

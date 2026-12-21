@@ -63,6 +63,27 @@ def clear_of(f, kw):
 
 
 # ── the rule itself ────────────────────────────────────────────────────────────────────────
+@pytest.mark.skipif(os.name != 'nt', reason='a Windows mount point')
+def test_a_path_folder_windows_will_not_follow_starts_everything_anyway(frozen, tmp_path, monkeypatch):
+    """A fresh install, 2026-12-21: the Codex app's bin folder on PATH was a junction Windows refuses to traverse
+    (WinError 448, an untrusted mount point). Every child's PATH is looked at before it starts, realpath raised on that
+    folder, and nothing started - the Codex install, Sign in to Claude, every agent. That folder is read as written."""
+    import ntpath
+    linked = str(tmp_path / 'Programs' / 'Vendor' / 'bin')
+    monkeypatch.setenv('PATH', os.pathsep.join([str(frozen.mei), linked, str(tmp_path / 'bin')]))
+    real = ntpath._getfinalpathname
+    def final(p):
+        if os.path.normcase(str(p)).startswith(os.path.normcase(linked)): raise OSError(None, 'untrusted mount point', str(p), 448)
+        return real(p)
+    monkeypatch.setattr(ntpath, '_getfinalpathname', final)
+    assert os.path.realpath(linked) == os.path.abspath(linked)
+    if sys.version_info >= (3, 12): assert Path(linked).resolve() == Path(linked).absolute()     # the shipped exe's Python
+    with pytest.raises(OSError): os.path.realpath(linked, strict=True)
+    spawn.run(['vendor-cli', '--version'])
+    env = frozen.calls[-1]['env']
+    assert linked in env['PATH'] and str(frozen.mei) not in env['PATH']
+
+
 def test_an_ordinary_install_spawns_exactly_as_asked(monkeypatch):
     monkeypatch.setattr(sys, 'frozen', False, raising=False)
     kw = {'cwd': None, 'stdout': subprocess.PIPE}

@@ -806,6 +806,12 @@ def settle(store, rid, status, final, by, note=None, **kw) -> bool:
 QUIET = contextvars.ContextVar('verdicts_quiet', default=False)
 
 
+def yolo_pressed(rv: dict) -> bool:
+    "Was card `rv` pressed by Run without asking, not by him - what he did not press says nothing about him (learning)."
+    try: return bool((json.loads(rv.get('Auto') or 'null') or {}).get('yes'))
+    except (ValueError, AttributeError): return False
+
+
 def decide(store, rv: dict, verb_in: str, *a, **kw) -> dict:
     """_pressed, and a press that failed keeps its claim (pressing) until its agent's wake is decided (told): its card settles once,
     whole, with whether its agent was told (the code judge, 2026-12-03: kept before the wake, it lacked it for good)."""
@@ -871,7 +877,7 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         if now and (now.get('Status') not in ('pending', 'held') or card.press_failed(now)): cardrow.answer(store, tid, rid, crow)
     # ...and what his edit or his no on words in his voice says about him is learned, as every verdict of his is (learning.from_card) - read once
     # his press is in
-    if out.get('ok') and verb_in in ('approve', 'edit', 'reject') and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner' and rv.get('ReviewId'):
+    if out.get('ok') and verb_in in ('approve', 'edit', 'reject') and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner' and rv.get('ReviewId') and not yolo_pressed(rv):
         from . import learning
         learning.from_card(store, rv['ReviewId'])
     # ...THE ONE RULE OF A PRESS AND ITS AGENT (the owner, 2026-12-09; told): a card a call of its agent waits on is that call's answer

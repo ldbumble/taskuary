@@ -63,7 +63,7 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
         pressed, Approve itself reads what came of it, the stub stamped */}
     <Ticket data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} word={n > 1 ? `${n} steps` : "Command"}
       stamp={pressed === "handed" ? { tone: "no", word: c.stamp } : stampFor(pressed, pressed === "approved" ? approvedWord : pressed === "failed" ? "Failed" : "")} title={c.title}
-      facts={[{ label: "In", value: c.folder, title: c.place || c.folder }, c.why ? { label: "Why held", value: c.why.replace(/\.$/, "") } : null]}
+      facts={[{ label: "In", value: c.folder, title: c.place || c.folder }, c.why ? { label: "Why held", value: c.why.replace(/\.$/, "") } : null, viewOf(reviews[0]).auto ? { label: "Who", value: viewOf(reviews[0]).auto } : null]}
       bar={<Box className="tq-tk-bar">
         {!live && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true">{((k) => <KeptPresses shown asWaited press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}</Box>}
         <Box data-tq-held-row="" className="tq-tk-row">

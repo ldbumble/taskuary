@@ -1937,6 +1937,8 @@ class SQLiteStore:
             rcols = {r[1] for r in self.cx.execute('PRAGMA table_info(review)')}
             if 'Deliver' not in rcols:
                 self.cx.execute('ALTER TABLE review ADD COLUMN Deliver TEXT')
+            # ...who pressed it when he did not: Run without asking, and its second look's answer (yolo.stamp)
+            if 'Auto' not in rcols: self.cx.execute('ALTER TABLE review ADD COLUMN Auto TEXT')
             icols = {r[1] for r in self.cx.execute('PRAGMA table_info(invoice_item)')}
             if 'TemplateInvoiceId' not in icols:
                 self.cx.execute('ALTER TABLE invoice_item ADD COLUMN TemplateInvoiceId TEXT')

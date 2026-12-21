@@ -298,7 +298,10 @@ product: fix the code, never the test.
    setting like everything else"), or his "Run without asking" on one task, set in New or on its head: every
    card of that task is pressed for him as it stands, except what sends to people or pays (the owner,
    2026-12-20: "on the new tab where you start a task it should have yolo mode but yes sending things, paying
-   money need approval. so this is only for that task"); nothing else runs before his press. What is a
+   money need approval. so this is only for that task"), and only where a decision model, asked whether he
+   would approve it, does not say no - its no holds the card for his press with its reason; no model is the
+   yes, said as not checked; every card says who pressed it (the owner, 2026-12-20: "would human approve
+   this? a second pair of eyes no?" ... "and we keep track of who clicked it."); nothing else runs before his press. What is a
    write is the executor's line in `scopes.ACTIONS` - one not listed is a write; a read (a query, a
    search, a report pulling data) runs with no card. Only Taskuary's own store is written unpressed.
    A post card pressed for the browser is that press: the site's own Post of exactly its words goes

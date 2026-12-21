@@ -66,5 +66,38 @@ class Yolo(unittest.TestCase):
         self.assertFalse(yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'questions'})}))
         self.assertFalse(yolo.goes(self.s, {'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Dear Erin'}))
 
+    def judged(self, approve, why):
+        return mock.patch('taskuary.llm.build_llm', return_value=object()), \
+            mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'approve': approve, 'why': why}))
+
+    def test_the_second_look_holds_what_he_would_not_approve_and_says_why_on_the_card(self):
+        from taskuary import card
+        yolo.turn(self.s, self.tid, True)
+        a, b = self.judged(False, 'It throws away commits the task did not make.')
+        with a, b: rv = self.hold('git reset --hard HEAD~1')
+        self.assertEqual(rv['Status'], 'pending'); self.assertEqual(self.ran, [])
+        self.assertEqual(card.view(self.s, rv)['auto'], 'Run without asking held it for you: It throws away commits the task did not make')
+        with a, b: yolo.soon(self.s, self.tid); self.settle()                      # ...asked once: the held card stays his
+        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending')
+
+    def test_what_it_would_approve_is_pressed_and_the_card_says_who_pressed_it(self):
+        from taskuary import card
+        yolo.turn(self.s, self.tid, True)
+        a, b = self.judged(True, 'Resets the task branch it is working on.')
+        with a, b: rv = self.hold('git reset --hard HEAD~1')
+        self.assertEqual(rv['Status'], 'approved'); self.assertEqual(self.ran, ['git reset --hard HEAD~1'])
+        self.assertEqual(card.view(self.s, rv)['auto'], 'Approved by Run without asking: Resets the task branch it is working on')
+
+    def test_no_decision_model_is_the_codes_yes_said_as_not_checked(self):
+        from taskuary import card
+        yolo.turn(self.s, self.tid, True)
+        with mock.patch('taskuary.llm.build_llm', return_value=None): rv = self.hold('git reset --hard HEAD~1')
+        self.assertEqual(rv['Status'], 'approved')
+        self.assertIn(yolo.NOT_CHECKED, card.view(self.s, rv)['auto'])
+
+    def test_his_own_press_says_nothing_of_run_without_asking(self):
+        from taskuary import card
+        self.assertEqual(card.view(self.s, self.hold('git reset --hard HEAD~1'))['auto'], '')
+
 
 if __name__ == '__main__': unittest.main()

@@ -949,7 +949,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
       // name, when and who sees it, then the words and the picture
       facts={post ? [{ label: "On", node: <span className="tq-tk-val tq-tk-on">{hasLogo(act.card) ? <ChannelIcon channel={act.card} sx={{ fontSize: 18 }} />
         : <i className="tq-tk-face" aria-hidden="true">{String(row?.network || "?")[0]}</i>}{row?.network}</span> },
-        { label: "As", value: row?.as || `Your ${row?.network || ""} account`.replace("  ", " ") }, ...(pic ? [{ label: "With", last: true, value: `1 ${pic.preview === "video" ? "video" : "image"} · ${pic.name}` }] : [])] : null}
+        { label: "As", value: row?.as || `Your ${row?.network || ""} account`.replace("  ", " ") }, ...(pic ? [{ label: "With", last: true, value: `1 ${pic.preview === "video" ? "video" : "image"} · ${pic.name}` }] : [])] : viewOf(row).auto ? [{ label: "Who", value: viewOf(row).auto }] : null}
       poster={post ? { face: faceOf(row), name: row?.as || `Your ${row?.network || ""} account`.replace("  ", " "),
         // ...once it went, when it went in place of when it would (D: "10:44 AM · Anyone")
         line: gone && (done?.DecidedAt || row?.DecidedAt) ? [fmtDateTime(done?.DecidedAt || row?.DecidedAt), ...fields.filter((f) => f.type === "choice" && f.key !== "publish").map((f) => choiceOf(f, f.value)?.label).filter(Boolean)].join(" · ")

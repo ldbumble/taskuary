@@ -462,7 +462,7 @@ def view(store, r: dict, off=None) -> dict:
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             **({'execution': phase} if (phase := execution(r)) else {}),
-            'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
+            'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark), 'auto': auto(r),
             'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **unbacked(r), **({'run': run} if (run := run_of(r)) else {})}
 
 
@@ -659,6 +659,16 @@ def views(store, rows: list, past=(), q: dict = None) -> list:
 def _url(r: dict) -> str:
     got = cq._pressed(r).get('result')
     return str(got.get('url') or '') if isinstance(got, dict) else ''
+
+
+def auto(r: dict) -> str:
+    "Who pressed card `r` when he did not, and why - Run without asking's record (yolo.stamp); '' for his own press."
+    try: a = json.loads(r.get('Auto') or 'null')
+    except ValueError: return ''
+    if not isinstance(a, dict): return ''
+    why = str(a.get('why') or '').strip().rstrip('.')
+    if a.get('yes') is False: return f"Run without asking held it for you: {why}" if why else "Run without asking held it for you"
+    return f"Approved by Run without asking: {why}" if why else "Approved by Run without asking"
 
 
 REPLACED_SAID = "Replaced by the agent's later reply"      # ...a draft a later turn's reply took the place of (wrapup.REPLACED)

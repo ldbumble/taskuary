@@ -31,6 +31,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -73,6 +74,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": true,
     "send": "sending",
     "post": ""
@@ -105,6 +107,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv3",
@@ -147,6 +150,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv4",
@@ -189,6 +193,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "the site refused it",
     "id": "rv5",
@@ -231,6 +236,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv6",
@@ -273,6 +279,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv7",
@@ -315,6 +322,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv8",
@@ -369,6 +377,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -397,6 +406,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv10",
@@ -435,6 +445,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv11",
@@ -473,6 +484,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "the site refused it",
     "id": "rv12",
@@ -511,6 +523,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv13",
@@ -549,6 +562,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv14",
@@ -587,6 +601,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv15",
@@ -639,6 +654,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -682,6 +698,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": true,
     "send": "sending",
     "post": ""
@@ -715,6 +732,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv18",
@@ -758,6 +776,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv19",
@@ -801,6 +820,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "the site refused it",
     "id": "rv20",
@@ -844,6 +864,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv21",
@@ -887,6 +908,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv22",
@@ -930,6 +952,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv23",
@@ -985,6 +1008,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -1013,6 +1037,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv25",
@@ -1051,6 +1076,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv26",
@@ -1089,6 +1115,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "the site refused it",
     "id": "rv27",
@@ -1127,6 +1154,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv28",
@@ -1165,6 +1193,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv29",
@@ -1203,6 +1232,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv30",
@@ -1253,6 +1283,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -1281,6 +1312,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv32",
@@ -1319,6 +1351,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv33",
@@ -1357,6 +1390,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "the site refused it",
     "id": "rv34",
@@ -1395,6 +1429,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv35",
@@ -1433,6 +1468,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv36",
@@ -1471,6 +1507,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv37",
@@ -1521,6 +1558,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -1559,6 +1597,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": true,
     "send": "sending",
     "post": ""
@@ -1587,6 +1626,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv40",
@@ -1625,6 +1665,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv41",
@@ -1663,6 +1704,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "the site refused it",
     "id": "rv42",
@@ -1701,6 +1743,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv43",
@@ -1739,6 +1782,7 @@
    "DeliveryState": null,
    "view": {
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "error": "",
     "id": "rv44",
@@ -1776,20 +1820,21 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "aside": "Set aside - the task was closed with it waiting",
-    "doubt": false,
-    "error": "",
     "id": "rv45",
-    "lit": false,
-    "mark": "aside",
-    "post": "",
-    "presses": [],
-    "send": "",
     "state": "set_aside",
-    "url": "",
     "verb": null,
+    "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went.",
+    "mark": "aside",
+    "error": "",
+    "url": "",
+    "presses": [],
     "waits": false,
-    "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went."
+    "lit": false,
+    "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
+    "doubt": false,
+    "send": "",
+    "post": ""
    },
    "CanSend": true,
    "Connect": null
@@ -1829,6 +1874,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -1861,20 +1907,21 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "aside": "",
-    "doubt": false,
-    "error": "",
     "id": "rv47",
-    "lit": false,
-    "mark": "approved",
-    "post": "",
-    "presses": [],
-    "send": "",
     "state": "done",
-    "url": "",
     "verb": "yes",
+    "words": "Approved do it.",
+    "mark": "approved",
+    "error": "",
+    "url": "",
+    "presses": [],
     "waits": false,
-    "words": "Approved do it."
+    "lit": false,
+    "aside": "",
+    "auto": "",
+    "doubt": false,
+    "send": "",
+    "post": ""
    },
    "CanSend": false,
    "Connect": {
@@ -1904,20 +1951,21 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "aside": "",
-    "doubt": false,
-    "error": "",
     "id": "rv48",
-    "lit": false,
-    "mark": "dismissed",
-    "post": "",
-    "presses": [],
-    "send": "",
     "state": "done",
-    "url": "",
     "verb": "no",
+    "words": "Dismissed: do it - nothing ran.",
+    "mark": "dismissed",
+    "error": "",
+    "url": "",
+    "presses": [],
     "waits": false,
-    "words": "Dismissed: do it - nothing ran."
+    "lit": false,
+    "aside": "",
+    "auto": "",
+    "doubt": false,
+    "send": "",
+    "post": ""
    },
    "CanSend": false,
    "Connect": {
@@ -1947,20 +1995,21 @@
    "ActError": "the site refused it",
    "DeliveryState": null,
    "view": {
-    "aside": "",
-    "doubt": false,
-    "error": "the site refused it",
     "id": "rv49",
-    "lit": false,
-    "mark": "failed",
-    "post": "",
-    "presses": [],
-    "send": "",
     "state": "failed",
-    "url": "",
     "verb": null,
+    "words": "The press failed - the site refused it; his X (Twitter) connection: Not set up (Reconnect on its card in Connections).",
+    "mark": "failed",
+    "error": "the site refused it",
+    "url": "",
+    "presses": [],
     "waits": false,
-    "words": "The press failed - the site refused it; his X (Twitter) connection: Not set up (Reconnect on its card in Connections)."
+    "lit": false,
+    "aside": "",
+    "auto": "",
+    "doubt": false,
+    "send": "",
+    "post": ""
    },
    "CanSend": false,
    "Connect": {
@@ -1990,20 +2039,21 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "aside": "",
-    "doubt": false,
-    "error": "",
     "id": "rv50",
-    "lit": false,
-    "mark": "withdrawn",
-    "post": "",
-    "presses": [],
-    "send": "",
     "state": "withdrawn",
-    "url": "",
     "verb": null,
+    "words": "Taken back - do it will not go.",
+    "mark": "withdrawn",
+    "error": "",
+    "url": "",
+    "presses": [],
     "waits": false,
-    "words": "Taken back - do it will not go."
+    "lit": false,
+    "aside": "",
+    "auto": "",
+    "doubt": false,
+    "send": "",
+    "post": ""
    },
    "CanSend": false,
    "Connect": {
@@ -2044,6 +2094,7 @@
     "waits": false,
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2087,6 +2138,7 @@
     "waits": false,
     "lit": false,
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2132,6 +2184,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2170,6 +2223,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": true,
     "send": "sending",
     "post": ""
@@ -2208,6 +2262,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2246,6 +2301,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2284,6 +2340,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2322,6 +2379,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2360,6 +2418,7 @@
     "waits": false,
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2398,6 +2457,7 @@
     "waits": false,
     "lit": false,
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2438,6 +2498,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2476,6 +2537,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": true,
     "send": "sending",
     "post": ""
@@ -2514,6 +2576,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2552,6 +2615,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2590,6 +2654,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2628,6 +2693,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2666,6 +2732,7 @@
     "waits": false,
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2704,6 +2771,7 @@
     "waits": false,
     "lit": false,
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2744,6 +2812,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2782,6 +2851,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2820,6 +2890,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2858,6 +2929,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2896,6 +2968,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2934,6 +3007,7 @@
     "waits": false,
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -2972,6 +3046,7 @@
     "waits": false,
     "lit": false,
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3013,6 +3088,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3056,6 +3132,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3099,6 +3176,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3142,6 +3220,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3185,6 +3264,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3228,6 +3308,7 @@
     "waits": false,
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3271,6 +3352,7 @@
     "waits": false,
     "lit": false,
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3316,6 +3398,7 @@
     "waits": true,
     "lit": true,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3360,6 +3443,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3404,6 +3488,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3448,6 +3533,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3492,6 +3578,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3536,6 +3623,7 @@
     "waits": false,
     "lit": false,
     "aside": "Not sent - set aside when the chat moved on",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3580,6 +3668,7 @@
     "waits": false,
     "lit": false,
     "aside": "Set aside - the task was closed with it waiting",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": ""
@@ -3624,6 +3713,7 @@
     "waits": false,
     "lit": false,
     "aside": "",
+    "auto": "",
     "doubt": false,
     "send": "",
     "post": "handed"

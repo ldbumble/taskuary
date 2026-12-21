@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.48 - 2026-12-21
+
+- A watcher that cannot start at restart leaves that card running and settles the rest
+
 ## 0.5.0.47 - 2026-12-21
 
 - A mail read from the mailbox is read to its end; a start past the end says where it ends

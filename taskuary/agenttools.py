@@ -79,7 +79,9 @@ TOOLS = {
     'read_message': ('read', "One message in full - body, recipients, a saved one's thread and attachments' ids. `id`: m1073 or 1073, or "
                              "the id read_mailbox lists a mail of the mailbox by. Read-only.",
                      _S({'id': {'type': 'string', 'description': 'the message id - m1073 or 1073, or b3fa91c2b'},
-                         'start': {'type': 'integer', 'description': "where to go on reading a long body - the answer's body_goes_on says it"}},
+                         'start': {'type': 'integer', 'description': "where to go on reading a long body - the answer's body_goes_on says it"},
+                         'find': {'type': 'string', 'description': "words in the body: it is read from just before their first place at or after "
+                                                                   "`start`, the answer saying where they are and where the next one is"}},
                         ('id',)), ('GET', '/api/agent/messages/1')),
     'read_attachment': ('read', "The text of one file of a saved message (PDF, Word, Excel, PowerPoint, text) - one it carries (`id`), or a "
                                 "document its words link to (`document`), read through the card that reaches it. Read-only.",
@@ -728,11 +730,25 @@ def _out(text, fence_it: bool = False) -> str:
 def _j(o) -> str: return json.dumps(o, indent=1, default=str, ensure_ascii=False)
 
 
-def _fitted(m: dict, start=0) -> str:
+def _found(body: str, start, find: str) -> tuple:
+    """(where to read from, what is said of `find`): its first place at or after `start`, words matched whatever space is between them."""
+    try: start = max(0, int(start or 0))
+    except (TypeError, ValueError): raise ValueError(f'start {echo(start, 20)!r} is not a number - the answer says where to go on') from None
+    if not (ws := str(find or '').split()): return start, {}
+    hit = (rx := re.compile(r'\s+'.join(map(re.escape, ws)), re.I)).search(body, start)
+    if not hit: return len(body), {'found': f'{" ".join(ws)!r} is not in the body after character {start:,} (of {len(body):,})'}
+    nxt = rx.search(body, hit.end())
+    return max(hit.start() - 300, 0), {'found': f'at character {hit.start():,}' + (f'; the next at {nxt.start():,} - read_message with find and start={hit.end()}'
+                                                                                 if nxt else '; no other place after it')}
+
+
+def _fitted(m: dict, start=0, find='') -> str:
     """One message as read_message answers it, inside CAP: everything but the body first - its attachments' ids above all - then as much
-    of the body as fits from `start`, saying where to go on. Cut whole at CAP, a long mail lost its attachments and the rest of its body
+    of the body as fits from `start` (or from just before `find`'s words, said where they are), saying where to go on. Cut whole at CAP, a long mail lost its attachments and the rest of its body
     behind "narrow the search" (a mail is kept to 20,000 characters, an answer to 12,000)."""
     body, head = str(m.get('body') or ''), {k: v for k, v in m.items() if k != 'body'}
+    start, said = _found(body, start, find)
+    head.update(said)
     while len(_j(head)) > CAP // 2 and len(head.get('messages') or []) > 1:        # ...a long thread gives way first, oldest first
         head['messages'] = head['messages'][1:]
         head['thread_cut'] = 'older messages on this thread are not shown - read_message opens each by its id (search_messages lists them)'
@@ -1791,11 +1807,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'read_message':
         from . import mailboxread
         # ...a mail the mailbox itself listed (read_mailbox), by the id its page gave: read whole from there, by this one read of a message
-        if mailboxread.listed(a.get('id')): return _out(_fitted(mailboxread.message(store, a['id'], tid), a.get('start')), fence_it=True)
+        if mailboxread.listed(a.get('id')): return _out(_fitted(mailboxread.message(store, a['id'], tid), a.get('start'), a.get('find')), fence_it=True)
         mid = mailsearch.message_id(a.get('id'))
         m = mailsearch.message(store, mid, tid)
         if not m: raise ValueError(no_message(mid))
-        return _out(_fitted(m, a.get('start')), fence_it=True)
+        return _out(_fitted(m, a.get('start'), a.get('find')), fence_it=True)
     if name == 'read_attachment':
         from pathlib import Path
         from . import attachtext

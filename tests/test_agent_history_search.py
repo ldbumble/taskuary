@@ -415,6 +415,16 @@ class TheMailboxReadTests(unittest.TestCase):
             self.assertGreater(len(log), 60000); self.assertIn('Account 20300 is not valid', seen)
             past = agenttools.call(s, tid, 'read_message', {'id': mid, 'start': len(log) + 500}, {})
             self.assertIn(f'{len(log):,}', past)
+            # ...and the words it was found by are read at once, wherever they sit, with where the next one is
+            one = agenttools.call(s, tid, 'read_message', {'id': mid, 'find': 'gxd   REJECTED'}, {})
+            self.assertIn('Account 20300 is not valid', one); self.assertIn(f"at character {log.index('GXD'):,}", one)
+            self.assertIn('no other place after it', one)
+            two = agenttools.call(s, tid, 'read_message', {'id': mid, 'find': 'Row 2999'}, {})
+            self.assertIn('Row 2999: Account', two); self.assertIn('no other place', two); self.assertNotIn('Row 100:', two)
+            again = agenttools.call(s, tid, 'read_message', {'id': mid, 'find': 'Row 29'}, {})
+            self.assertIn('Row 29: Account', again); self.assertIn('the next at', again)
+            none = agenttools.call(s, tid, 'read_message', {'id': mid, 'find': 'Gail Moreno'}, {})
+            self.assertIn("'Gail Moreno' is not in the body", none)
 
     def test_a_page_token_it_never_gave_and_a_mailbox_not_connected_are_said(self):
         from taskuary import mailboxread

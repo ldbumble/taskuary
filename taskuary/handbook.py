@@ -96,9 +96,17 @@ def scope(store, tid):
     from . import workstreams
     from .general import is_dock
     try:
-        if not workstreams.shown(store) or is_dock(store.get_task(int(tid))): return None
-        return workstreams.of_task(store, int(tid)) or None
-    except Exception as e: logger.debug(f'hub: no profile read for task {tid} - {e}'); return None
+        if is_dock(store.get_task(int(tid))): return None
+        return workstreams.of_task(store, int(tid)) or ''
+    except Exception as e: logger.debug(f'hub: no profile read for task {tid} - {e}'); return ''
+
+
+def readable(store, tid):
+    return enabled(store) and not from_stranger(store, tid)
+
+
+def visible(p, ws):
+    return ws is None or not p.get('Workstream') or p['Workstream'] == ws
 
 
 def topic_of(raw: str, cwd: str = '', task_repo: str = '') -> str:
@@ -131,9 +139,9 @@ def same_post(store, topic: str, title: str):
     return next((dict(p) for p in store.lore_posts(topic=topic, limit=500) if _norm(p['Title']) == want), None)
 
 
-def entries_for_writer(store, limit: int = 60) -> str:
+def entries_for_writer(store, limit: int = 60, workstream=None) -> str:
     """The live entries a writer is shown so it can say `same_as` - by id, shelf and title. Top-ranked, no word filter."""
-    rows = store.lore_posts(limit=limit, sort='top')
+    rows = store.lore_posts(limit=limit, sort='top', workstream=workstream)
     return '\n'.join(f"#{r['LoreId']} [{r['Topic']}] {r['Title']}" for r in rows)
 
 
@@ -169,10 +177,12 @@ def post(store, title: str, body: str = '', topic: str = '', kind: str = 'howto'
     title = ' '.join(str(title or '').split())
     # the body keeps its lines - a table or a list ran together as one paragraph (the owner, 2026-10-16: "it's hard to read now");
     # only runs of spaces and of blank lines close up
+    original = str(body or '').strip('\r\n')
     body = re.sub(r'\n{3,}', '\n\n', '\n'.join(' '.join(l.split()) for l in str(body or '').strip().splitlines())).strip()
     if not title: raise ValueError('a Hub entry needs a title - one line saying what is true')
     kind = str(kind or 'howto').lower().strip()
     if kind not in KINDS: kind = 'howto'
+    if kind == PAGE: body = original
     most = PAGE_MAX if kind == PAGE else BODY_MAX
     if clip: title, body = title[:TITLE_MAX], body[:most]
     if len(title) > TITLE_MAX:
@@ -186,6 +196,8 @@ def post(store, title: str, body: str = '', topic: str = '', kind: str = 'howto'
     try: said = store.lore_get(int(same_as)) if same_as not in (None, '', False) else None
     except (TypeError, ValueError): said = None
     have = (dict(said) if said and said['Status'] == 'live' else None) or same_post(store, tp, title)
+    if have and not visible(have, scope(store, task_id)):
+        raise ValueError('Choose a different Hub title for this workstream')
     if have and kind == PAGE and body and body != (have.get('Body') or ''):
         n, by_owner = int(have.get('Rev') or 1), author == 'owner'
         if not by_owner and (have.get('Author') == 'owner' or have.get('VerifiedAt')):
@@ -326,7 +338,7 @@ def learn_from_session(store, task_id: int, transcript: str, agent: str = 'agent
         llm = llm or build_llm(store, job='memory')
         if not llm: return []
         topics = ', '.join(t['Topic'] for t in (existing if existing is not None else store.lore_topics())[:30])
-        have = entries_for_writer(store)
+        have = entries_for_writer(store, workstream=scope(store, task_id))
         user = (f'Topics already in the handbook (reuse one where it fits): {topics or "(none yet - you are first)"}\n\n'
                 f'ENTRIES ALREADY IN THE HUB:\n{have or "(none yet)"}\n\n'
                 f"Task: {(store.get_task(task_id) or {}).get('Title') or ''}\n\nTranscript:\n{transcript[-12000:]}")
@@ -408,6 +420,7 @@ def run_handbook_search(cfg):
     lim, mine = row_limit(cfg)
     try: top = max(1, min(50, int(cfg.get('top') or 6)))
     except (TypeError, ValueError): top = 6
+    if not readable(store, cfg.get('_task')): return 'Hub unavailable', ''
     ws = scope(store, cfg.get('_task'))
     hits = (search(store, q, top, cfg.get('topic'), judge=True, workstream=ws) if q
             else store.lore_posts(topic=cfg.get('topic'), limit=top, sort='top', workstream=ws))
@@ -431,6 +444,7 @@ def run_handbook_vote(cfg):
     store = cfg['store']
     try: lid = int(cfg.get('id') or cfg.get('lore_id') or 0)
     except (TypeError, ValueError): lid = 0
+    if cfg.get('_task'): page_of(store, cfg)
     up = str(cfg.get('up', True)).lower() not in ('0', 'false', 'no', 'down')
     p = vote(store, lid, 1 if up else -1, cfg.get('author') or 'agent')
     if cfg.get('why'): store.lore_comment(lid, str(cfg['why'])[:BODY_MAX], cfg.get('author') or 'agent')
@@ -468,7 +482,7 @@ def run_hub_comment(cfg):
     store = cfg['store']
     try: lid = int(cfg.get('id') or cfg.get('lore_id') or 0)
     except (TypeError, ValueError): lid = 0
-    if not store.lore_get(lid): raise ValueError(f'no Hub entry #{lid}')
+    page_of(store, cfg)
     body = ' '.join(str(cfg.get('body') or cfg.get('comment') or '').split())[:4000]
     if not body: raise ValueError('a Hub comment needs body text')
     author = str(cfg.get('author') or 'agent')[:60]
@@ -483,10 +497,12 @@ def page_of(store, cfg) -> dict:
     "The live entry a call names - by `id`, or by its `title` as a [[link]] writes it. ValueError says there is none."
     try: lid = int(cfg.get('id') or cfg.get('lore_id') or 0)
     except (TypeError, ValueError): lid = 0
+    if not readable(store, cfg.get('_task')): raise ValueError('Hub unavailable')
+    ws = scope(store, cfg.get('_task'))
     want = _norm(cfg.get('title'))
     p = store.lore_get(lid) if lid else next((r for r in store.lore_posts(limit=store.LORE_POOL, sort='top', workstream=scope(store, cfg.get('_task')))
                                               if want and _norm(r['Title']) == want), None)
-    if not p or p['Status'] != 'live': raise ValueError(f"no Hub entry {'#' + str(lid) if lid else repr(str(cfg.get('title') or ''))} - hub_search finds what is there")
+    if not p or not visible(p, ws) or p['Status'] != 'live': raise ValueError(f"no Hub entry {'#' + str(lid) if lid else repr(str(cfg.get('title') or ''))} - hub_search finds what is there")
     return dict(p)
 
 

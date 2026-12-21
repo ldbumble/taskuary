@@ -72,6 +72,7 @@ def _unzip(data: bytes, files: int = None, total_max: int = None, what: str = 'a
         with z.open(i) as f: got = f.read(MAX_FILE + 1)
         total += len(got)
         if len(got) > MAX_FILE or total > total_max: raise Refused(f'that zip unpacks to more than {what} may hold ({total_max // 1_000_000} MB) - nothing was imported')
+        if name in out: raise Refused(f'duplicate file {name!r}')
         out[name] = got
     return out
 

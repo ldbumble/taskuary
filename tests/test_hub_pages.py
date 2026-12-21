@@ -209,3 +209,54 @@ def test_the_pack_is_his_own_download_and_his_own_press():
     assert any(p['title'] == 'Spendly cards' and p['state'] == 'same' for p in seen['pages'])
     assert c.post('/api/hub/pack', json={'file': file, 'save': True, 'shown': seen['shown']}).json()['added'] == 0
     assert c.post('/api/hub/pack', json={'file': file, 'save': True, 'shown': 'x'}).status_code == 400
+
+
+def test_hub_task_boundaries_cover_direct_and_search_reads(monkeypatch):
+    s = MemoryStore(); p = _page(s)
+    s._exec('UPDATE lore SET Workstream=? WHERE LoreId=?', ('payroll', p['LoreId']))
+    monkeypatch.setattr(handbook, 'scope', lambda store, tid: 'other')
+    monkeypatch.setattr(handbook, 'from_stranger', lambda store, tid: False)
+    cfg = {'store': s, '_task': 10, 'id': p['LoreId']}
+    with pytest.raises(ValueError): handbook.run_hub_page(cfg)
+    with pytest.raises(ValueError): handbook.run_hub_comment({**cfg, 'body': 'oops'})
+    assert not knowledge._hub(s, 'refunds', 4, tid=10)
+    monkeypatch.setattr(handbook, 'scope', lambda store, tid: 'payroll')
+    assert DEEP in handbook.run_hub_page(cfg)[1]
+    monkeypatch.setattr(handbook, 'from_stranger', lambda store, tid: True)
+    with pytest.raises(ValueError): handbook.run_hub_page(cfg)
+    assert not knowledge._hub(s, 'refunds', 4, tid=10)
+    assert not handbook.run_hub_search({**cfg, 'query': 'refunds'})[1]
+
+
+def test_pack_preview_expires_on_local_edit_and_preserves_markdown():
+    a, b = MemoryStore(), MemoryStore(); _page(a)
+    body = '## Script\n```\n    keep    spacing\n```'
+    mine = handbook.post(b, 'Payworth export', body, 'payworth', 'page', 'owner')
+    assert mine['Body'] == body
+    data = hubpack.export(a)['data']; seen = hubpack.read_in(b, data)
+    assert seen['pages'][0]['local'] == body and DEEP in seen['pages'][0]['preview']
+    handbook.post(b, 'Payworth export', 'new correction', 'payworth', 'page', 'owner')
+    with pytest.raises(hubpack.Refused, match='not what was shown'):
+        hubpack.save(b, data, seen['shown'], [seen['pages'][0]['id']])
+    assert b.lore_get(mine['LoreId'])['Body'] == 'new correction'
+
+
+def test_skill_reimport_and_private_supporting_file():
+    a, b = MemoryStore(), MemoryStore(); slug = _skill('repeatable-transfer')
+    data = hubpack.export(a, ids=[], skill_names=[slug])['data']
+    for count in (1, 0):
+        got = hubpack.read_in(b, data)
+        assert len(hubpack.save(b, data, got['shown'])['skills']) == count
+    (skills.path_of(slug).parent / 'example.txt').write_text('C:/Users/example/private.txt')
+    with pytest.raises(hubpack.Refused, match='private'): hubpack.export(a, skill_names=[slug])
+
+
+def test_import_rolls_back_replacement_and_history_on_failure():
+    a, b = MemoryStore(), MemoryStore(); p = _page(a)
+    a.lore_comment(p['LoreId'], 'one more observation', 'owner')
+    mine = handbook.post(b, 'Payworth export', 'keep me', 'payworth', 'page', 'owner')
+    data = hubpack.export(a)['data']; seen = hubpack.read_in(b, data)
+    b._exec("CREATE TRIGGER stop_import BEFORE INSERT ON lore_comment BEGIN SELECT RAISE(ABORT, 'failed comment'); END")
+    with pytest.raises(hubpack.Refused, match='failed comment'):
+        hubpack.save(b, data, seen['shown'], [seen['pages'][0]['id']])
+    assert b.lore_get(mine['LoreId'])['Body'] == 'keep me' and b.lore_revs(mine['LoreId']) == []

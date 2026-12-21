@@ -8372,8 +8372,8 @@ class SQLiteStore:
         is found as its first is, and `Passage` is the one that answered."""
         w = ((["l.Status='live'"] if status == 'live' else ["l.Status<>'live'"])
              + (['l.Topic=?'] if topic else []) + (['l.Kind=?'] if kind else [])
-             + (["(IFNULL(l.Workstream,'')='' OR l.Workstream=?)"] if workstream else []))
-        p = ([topic] if topic else []) + ([kind] if kind else []) + ([workstream] if workstream else [])
+             + (["(IFNULL(l.Workstream,'')='' OR l.Workstream=?)"] if workstream is not None else []))
+        p = ([topic] if topic else []) + ([kind] if kind else []) + ([workstream] if workstream is not None else [])
         # Agreement is the strongest value signal; discussion breaks ties. The same ordering
         # feeds the Hub tab and handbook.block(), so validated entries reach later agents first.
         order = 'l.Score DESC, Comments DESC, l.UpdatedAt DESC' if sort == 'top' or q else 'l.UpdatedAt DESC'

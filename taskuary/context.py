@@ -173,7 +173,7 @@ def search_past(store, tid: int, query: str) -> dict:
     with how each ended and where it was worked, and his repositories - of `tid`'s profile alone (workstreams.sees)."""
     from . import handbook, taskstate
     from .repochoice import known
-    hub = handbook.search(store, query, FOUND, workstream=handbook.scope(store, tid)) if handbook.enabled(store) else []
+    hub = handbook.search(store, query, FOUND, workstream=handbook.scope(store, tid)) if handbook.readable(store, tid) else []
     by_task = _visible_tasks(store, tid)
     try: repos = known(store)
     except Exception as e: logger.debug(f'context: no repositories to search - {e}'); repos = []

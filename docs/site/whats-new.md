@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.52 - 2026-12-21
+
+- Dual mode and Run without asking can be said in words: the Assistant and his own phone chat start a task with them
+- His sign-in never waits on the wall: the installer puts it on his folders, and a sign-in pressed while it still goes on waits for it
+
 ## 0.5.0.51 - 2026-12-21
 
 - A vendor's PowerShell installer served as bytes is run as its text

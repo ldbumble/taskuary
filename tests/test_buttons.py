@@ -253,6 +253,13 @@ class AVerbOnlyWhereItBelongs(unittest.TestCase):
         for mid in (p, n): s.add_route(mid, None, 'file', None, 'for your information', [], 'triage')
         items = {i.get('mid'): i for i in funnel.build(s)['items']}
         self.assertEqual((items[p].get('replies'), items[n].get('replies')), (True, False))
+        # ...and the card the table draws keeps it - an FYI batch's line, a WhatsApp one too: its Reply beside Send to agent
+        wa = s.add_message({'Channel': 'whatsapp', 'ExternalId': 'wa1', 'FromEmail': '+15550100', 'Subject': 'Saw the home page', 'SentAt': '2026-11-10 09:00:00',
+                            'BodyText': 'Saw the home page.', 'Status': 'routed', 'SenderClass': 'person'})
+        s.add_route(wa, None, 'file', None, 'for your information', [], 'triage'); funnel.invalidate()
+        items = {i.get('mid'): i for i in funnel.build(s)['items']}
+        _, _, batch = concierge._fyi_card({}, [items[p], items[n], items[wa]], {})
+        self.assertEqual([i.get('replies') for i in batch['items']], [True, False, True])
 
     def test_an_idea_verb_never_on_an_fyi_batch(self):
         """The owner, 2026-11-10, over an FYI batch whose bar read "No more ideas like this": an idea's own put-down belongs to an idea."""

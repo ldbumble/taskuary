@@ -4466,6 +4466,8 @@ def card_for(item: dict) -> dict:
                                        'unsub',
                                        # ...and what triage read the words as trying to make an AI do, beside the mail's own subject (B3)
                                        'danger', 'danger_aim', 'subject',
+                                       # ...and whether anybody reads a reply to it: an FYI's own Reply stands only then (wrapup.reads_reply_row)
+                                       'replies',
                                        'presentation_revision', 'order_band', 'processing_id', 'member_ids', 'members', 'aliases', 'unread', 'deferred', 'watching', 'actionable', 'paused', 'closed',
                                        # ...and an FYI row speaking for its email thread: the mails it opens on (processing_unread.fold_fyi_threads)
                                        'brief_today', 'thread', 'thread_n', 'thread_items',

@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.41 - 2026-12-20
+
+- A freed slot starts only queued starts that are due
+
 ## 0.5.0.40 - 2026-12-20
 
 - Keep Stop's receipts across a restart; search names a two-agent task; failed starts stay failed

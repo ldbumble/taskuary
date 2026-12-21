@@ -201,7 +201,12 @@ def test_the_pack_is_his_own_download_and_his_own_press():
     assert c.get('/api/hub/pack', headers=agent).status_code == 403
     plan = c.get('/api/hub/pack', params={'plan': True}).json()
     assert any(p['title'] == 'Spendly cards' for p in plan['pages']) and all(not k.startswith('_') for p in plan['pages'] for k in p)
-    r = c.get('/api/hub/pack')
+    assert c.get('/api/hub/pack').status_code == 400
+    page = next(p for p in plan['pages'] if p['title'] == 'Spendly cards')
+    selected = {'ids': str(page['id']), 'reviewed': page['hash']}
+    assert c.get('/api/hub/pack', params={**selected, 'reviewed': 'stale'}).status_code == 409
+    r = c.get('/api/hub/pack', params=selected)
+    assert len(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) == 3
     assert r.status_code == 200 and r.headers['content-type'] == 'application/zip'
     file = {'name': 'pack.zip', 'data': base64.b64encode(r.content).decode()}
     assert c.post('/api/hub/pack', json={'file': file}, headers=agent).status_code == 403
@@ -281,3 +286,13 @@ def test_one_profile_is_no_wall_on_the_hub():
     assert handbook.scope(s, tid) is None
     with fake_embed.no_embedder():
         assert [h['LoreId'] for h in handbook.search(s, 'close calendar', 4, workstream=handbook.scope(s, tid))] == [p['LoreId']]
+
+
+def test_unassigned_selection_cannot_export_a_named_workstream():
+    s = MemoryStore(); p = _page(s)
+    s._exec("UPDATE lore SET Workstream='day-job' WHERE LoreId=?", (p['LoreId'],))
+    shared = handbook.post(s, 'Shared calendar', 'Every Friday.', 'calendar', 'decision', 'owner')
+    with pytest.raises(hubpack.Refused, match='workstream'):
+        hubpack.export(s, ids=[p['LoreId'], shared['LoreId']])
+    assert hubpack.export(s, ids=[shared['LoreId']])['pages'] == 1
+    assert hubpack.export(s, workstream='day-job', ids=[p['LoreId']])['pages'] == 1

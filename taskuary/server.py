@@ -6466,9 +6466,11 @@ def hub_pack(request: Request, workstream: str = '', skills: str = '', ids: str 
     if plan:
         got = hubpack.plan(store, workstream, only)
         return {**got, 'pages': [{k: v for k, v in p.items() if not k.startswith('_')} for p in got['pages']]}
+    if only is None or (not only and ids != 'none'):
+        raise HTTPException(400, 'Select the entries to export, or choose a skills-only pack.')
     try: out = hubpack.export(store, workstream, only, [s for s in skills.split(',') if s.strip()])
     except hubpack.Refused as e: raise HTTPException(400, str(e))
-    if ids and sorted(filter(None, reviewed.split(','))) != sorted(out['hashes']): raise HTTPException(409, 'Selection changed. Review the pack again.')
+    if len(set(only)) != out['pages'] or sorted(filter(None, reviewed.split(','))) != sorted(out['hashes']): raise HTTPException(409, 'Selection changed. Review the pack again.')
     store.audit('hub', 0, 'exported', ACTOR, detail={'pages': out['pages'], 'skills': len(out['skills']), 'withheld': len(out['withheld'])})
     return Response(out['data'], media_type='application/zip', headers={'Content-Disposition': f'attachment; filename="{out["name"]}"'})
 

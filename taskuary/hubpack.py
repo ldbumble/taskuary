@@ -92,6 +92,8 @@ def export(store, workstream: str = '', ids=None, skill_names=(), overview: str 
     """{'name', 'data': the zip, 'pages': n, 'skills': [names], 'withheld': [...]} - plan()'s pages and the skills named, as one pack.
     `overview`: his own words on the job, when he wrote some for it."""
     got = plan(store, workstream, ids)
+    if ids is not None and any(p['workstream'] != workstream for p in got['pages']):
+        raise Refused('Choose one matching workstream for the selected entries')
     buf, listed, taken, by_topic = io.BytesIO(), [], set(), {}
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         for pg in got['pages']:

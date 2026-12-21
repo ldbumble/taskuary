@@ -594,3 +594,37 @@ def test_his_line_on_a_shared_task_goes_to_the_agent_he_started_it_with():
         assert debate.due(None, [a, b], a, pick='cli:codex', model='astra') == b, 'an AI he named takes it'
     with mock.patch.object(brainroute, 'off', side_effect=lambda s, p: p == 'cli:claude'):
         assert debate.due(None, [a, b], b) == b, 'his agent off: the other one answers rather than nobody'
+
+
+class DualAndYoloInWordsTests(unittest.TestCase):
+    """The owner, 2026-12-21: "so i can voice note in dual mode and tell it to do it without approval and build it" - New's two switches, Dual
+    and Run without asking, said in words to the Assistant or his own phone chat. Its start carried neither: the task ran Solo and asked."""
+    def setUp(self):
+        self.s = MemoryStore()
+        self.dock = general.dock_task(self.s)[0]['TaskId']
+        self.opts = [{'pick': 'cli:claude', 'models': ['claude-opus-5-5'], 'ready': True}, {'pick': 'cli:codex', 'models': ['gpt-5.5'], 'ready': True}]
+
+    def test_said_on_the_phone_the_task_starts_dual_and_runs_without_asking(self):
+        from taskuary import server
+        p = concierge.propose_for(self.s, self.dock, {'verb': 'regular_agent', 'text': 'Build the vendor onboarding checklist', 'dual': True, 'yolo': True},
+                                  None, 'build the vendor onboarding checklist, dual mode, no approvals')
+        self.assertEqual(p['kind'], 'task.create_from_text')
+        self.assertEqual((p['params'].get('dual'), p['params'].get('yolo')), (True, True))
+        self.assertIn('Dual mode', p['label']); self.assertIn('runs without asking', p['label'])
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(general, 'start_session'), \
+             mock.patch.object(general, 'brain_options', return_value=self.opts), mock.patch.object(general, 'opening', return_value=('cli:codex', None, 'level')), \
+             mock.patch.object(concierge, '_handoff_brief', return_value='Build the vendor onboarding checklist'), mock.patch.object(concierge, 'start_refusal', return_value=''):
+            made = server._run_kind({'kind': 'task.create_from_text', 'target': 0, 'params': p['params']}, server.BackgroundTasks())
+        t = self.s.get_task(made['taskId'])
+        self.assertTrue(t['Yolo'], 'Run without asking is on')
+        self.assertEqual(json.loads(t['AgentPair']), [['cli:codex', 'gpt-5.5'], ['cli:claude', 'claude-opus-5-5']], 'the AI it opens on, then the other')
+
+    def test_unsaid_it_starts_solo_and_asks_first(self):
+        p = concierge.propose_for(self.s, self.dock, {'verb': 'regular_agent', 'text': 'Build the checklist'}, None, 'build the checklist')
+        self.assertNotIn('dual', p['params']); self.assertNotIn('yolo', p['params'])
+
+    def test_dual_with_one_ai_says_so_and_makes_nothing(self):
+        from taskuary import debate
+        with mock.patch.object(general, 'opening', return_value=('cli:claude', None, 'level')):
+            with self.assertRaisesRegex(ValueError, 'connect a second AI'): debate.auto(self.s, self.opts[:1])
+            self.assertEqual(debate.auto(self.s, [{'pick': 'cli:claude', 'models': ['opus', 'sonnet']}]), [['cli:claude', 'opus'], ['cli:claude', 'sonnet']])

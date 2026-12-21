@@ -3471,7 +3471,8 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
     if kind == 'task.create_from_text' and str(params.get('kind') or '') in task_kinds.AGENT:
         verb = 'coding_agent' if params['kind'] == 'coding' else 'regular_agent'
         dec = {'verb': verb, 'text': str(params.get('text') or text or '').strip(),
-               'as': str(params.get('repo') or params.get('agent') or params.get('as') or '').strip()}
+               'as': str(params.get('repo') or params.get('agent') or params.get('as') or '').strip(),
+               **{k: True for k in ('dual', 'yolo') if verb == 'regular_agent' and _yes(params.get(k))}}
         # TYPED WORDS START IT (the owner, 2026-11-02, superseding 2026-10-01's "never"): on a phone the yes is the words - only a coding job
         # whose checkout is still to pick waits for that pick
         prop = propose_for(store, tid, dec, None, text, actor)
@@ -4902,6 +4903,12 @@ def _brief_from_item(store, item: dict) -> str:
     return f"Take this on and report back what you find: {_where(item) or 'the item below'}.\n\n{facts(store, item, whole=True)}".strip()
 
 
+def switches(p: dict) -> str:
+    "New's two switches a start in words carries, said on its button: ' (Dual mode, runs without asking)', or ''."
+    on = [w for k, w in (('dual', 'Dual mode'), ('yolo', 'runs without asking')) if (p or {}).get(k)]
+    return f" ({', '.join(on)})" if on else ''
+
+
 def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: str, actor: str = 'owner',
                 elsewhere: bool = False, table: dict | None = None) -> dict:
     """The owner's decision as a proposal row (operations.propose): the exact target and parameters, a label
@@ -4942,7 +4949,8 @@ def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: s
             # - only for a press ON the item (propose_direct): typed words naming a new job are that job alone (test_new_task_from_words)
             job = f"{said_}\n\n{_brief_from_item(store, it)}" if said_ and decision.get('on_item') else said_ or _brief_from_item(store, it)
             title = _handoff_title(store, dock_tid, job) if (d_text or text or '').strip() else (it.get('title') or 'Look into this')
-            kind, target, params = 'task.create_from_text', 0, {'kind': want, 'text': job, 'title': title, **({'files': picked['files']} if picked.get('files') else {})}
+            kind, target, params = 'task.create_from_text', 0, {'kind': want, 'text': job, 'title': title, **({'files': picked['files']} if picked.get('files') else {}),
+                                                                **{k: True for k in ('dual', 'yolo') if want == 'general' and decision.get(k)}}
             # a coding job names its checkout on the card, and the one confirmed is the one it opens in
             if want == 'coding':
                 from . import terminal as term
@@ -4963,7 +4971,7 @@ def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: s
             else:
                 # ...and a general one runs on the assistant: a general agent working a TASK walks the owner through their work (2026-11-04)
                 clear = True
-                label = buttons.label('regular_agent')
+                label = buttons.label('regular_agent') + switches(params)
     elif verb == 'not_ours': target, params = it.get('mid'), {'learn': False}
     elif verb in ('not_ours_remember', 'not_ours_sender'): target, params = it.get('mid'), {'scope': 'subject' if verb == 'not_ours_remember' else 'sender'}
     elif verb == 'block_sender': target = it.get('mid')      # the rule is keyed on the sender of THIS message
@@ -5422,7 +5430,7 @@ def op_label(kind: str, p: dict) -> str:
     L = buttons.label        # a label that names a button is the button's own name (buttons.json), never a second wording
     hand = {'coding': L('coding_agent'), 'general': L('regular_agent'), 'task': L('mine')}
     if kind == 'task.create_from_message': label = hand.get(str(p.get('kind')), L('mine'))
-    if kind == 'task.create_from_text': label = hand.get(str(p.get('kind')), L('regular_agent'))
+    if kind == 'task.create_from_text': label = hand.get(str(p.get('kind')), L('regular_agent')) + switches(p)
     if kind == 'preference.exclude_sender': label = L('not_ours_sender') if p.get('scope') == 'sender' else PROPOSALS['not_ours_remember'][1]
     if kind == 'item.settle': label = L('close') if p.get('tid') else L('next')
     if kind == 'task.complete' and str(p.get('note') or '').strip(): label = L('close_note')     # the badge names the button that did it

@@ -14,6 +14,21 @@ def pair(pick, model, other, other_model, options):
     return agents
 
 
+def auto(store, options=None) -> list:
+    """Dual asked for in words, with no chooser (a phone, the Assistant): the AI his task would open on, and another - a different AI where
+    there is one, else another model of the same - each on its first model, as New's chooser offers them. ValueError when there are not two."""
+    from . import general
+    options = general.brain_options(store) if options is None else options
+    ready = [(o['pick'], m if isinstance(m, str) else m['id']) for o in options if o.get('ready', True) and not o.get('signed_out')
+             for m in (o.get('models') or [o.get('model')]) if m]
+    if not ready: raise ValueError('Dual mode needs two connected models, and none is connected.')
+    want = general.opening(store)[0]
+    first = next((r for r in ready if r[0] == want), ready[0])
+    other = next((r for r in ready if r[0] != first[0]), None) or next((r for r in ready if r != first), None)
+    if not other: raise ValueError('Dual mode needs two connected models - connect a second AI, or start it Solo.')
+    return pair(*first, *other, options)
+
+
 def due(store, pair, now, turn=None, pick=None, model=None) -> list:
     """Which of a shared task's two agents runs the turn that begins: the one the answer before it woke (`turn` next), else the one asked
     for (`pick`, `model`), else the agent he started it with - his line goes to his own agent, never to whichever spoke last (the owner,

@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.50 - 2026-12-21
+
+- Uninstall takes back what Taskuary put outside its folder, and asks before deleting the data
+- A failure the operating system explained is said in its own words, never as an AI's HTTP error
+- Path.exists and its kin read a folder Windows will not follow as not there
+- An AI card whose CLI does not start says why, never that it needs a sign-in
+
 ## 0.5.0.49 - 2026-12-21
 
 - A watcher that cannot start at restart leaves that card running and settles the rest

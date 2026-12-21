@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.40 - 2026-12-20
+
+- Keep Stop's receipts across a restart; search names a two-agent task; failed starts stay failed
+
 ## 0.5.0.39 - 2026-12-20
 
 - A file named by a loop, in a folder the line spells out, is written there

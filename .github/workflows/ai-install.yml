@@ -37,6 +37,8 @@ jobs:
         if: matrix.node == 'no-node'
         shell: pwsh
         run: |
+          # ...gone from the disk too, or the card finds it where a Node install puts it and never installs one
+          foreach ($d in @("$env:ProgramFiles\nodejs", "$env:APPDATA\npm", 'C:\npm')) { if (Test-Path $d) { Rename-Item $d "$d.gone" } }
           $kept = ($env:PATH -split ';') | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'node.exe')) -and $_ -notmatch '\\npm\b|nodejs' }
           "PATH=$($kept -join ';')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Install every AI card's CLI

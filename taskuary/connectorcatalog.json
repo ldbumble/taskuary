@@ -2747,7 +2747,18 @@
       ]
     },
     {
+      "type": "vercel_api",
+      "title": "Vercel",
+      "group": "Cloud & infrastructure",
+      "planned": false,
+      "cli": {"name": "vercel", "token": "VERCEL_TOKEN", "own": true},
+      "lists": {"word": "project", "tool": "vercel_api_read", "with": {"path": "/v9/projects"}, "rows": "projects", "name": "name"},
+      "desc": "Read Vercel projects and deployments or use the Vercel CLI with this card's access token.",
+      "match": ["vercel", "vercel cli", "vercel api"]
+    },
+    {
       "type": "vercel",
+      "system": "vercel_api",
       "title": "Vercel",
       "group": "Cloud & infrastructure",
       "planned": false,

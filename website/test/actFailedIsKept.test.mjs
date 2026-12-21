@@ -10,10 +10,16 @@ import { savedSendFailure } from "../src/cardView.js";
 
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const WHY = "GitHub refused it: the token may not comment on northwind/ledger";
-test("a denied check lookup inside a merge script asks for read access, not PR creation", () => {
+test("a denied check lookup inside a merge script links to the checks without guessing a token permission", () => {
   const cmd = '$pr = gh pr view 31 -R team/project --json statusCheckRollup\ngh pr merge 31 -R team/project';
   const error = "GraphQL: Resource not accessible by personal access token (repository.pullRequest.statusCheckRollup.nodes.0.commit.statusCheckRollup)";
-  assert.deepEqual(githubAccessHelp(cmd, error), { repo: "team/project", checks: true });
+  const expected = { repo: "team/project", checks: true, checksUrl: "https://github.com/team/project/pull/31/checks" };
+  assert.deepEqual(githubAccessHelp(cmd, error), expected);
+  const lookup = "gh pr checks 31 --repo team/project --json name,workflow,bucket";
+  const denied = "GraphQL: Resource not accessible by personal access token (node.statusCheckRollup.nodes.0.commit.statusCheckRollup.contexts.nodes.0)";
+  assert.deepEqual(githubAccessHelp(lookup, denied), expected);
+  assert.equal(githubAccessHelp(lookup + "\ngh pr checks 32 -R team/project", denied).checksUrl, undefined);
+  assert.doesNotMatch(read("HeldSteps.jsx"), /Commit statuses/);
   assert.deepEqual(githubAccessHelp("gh repo view --repo=team/other\n" + cmd, error),
     { repo: undefined, checks: true });
   assert.equal(githubAccessHelp(cmd, "Required check failed"), null);

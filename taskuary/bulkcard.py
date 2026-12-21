@@ -30,8 +30,11 @@ def state(store, key: str, rs: list = None) -> dict:
     rs = rows(store, key) if rs is None else rs
     went = {str(r['ReviewId']): r['Went'] for r in rs if r.get('Went')}
     tid = rs[0]['TaskId'] if rs else None; now = cardrow.run(store, tid, rs[0]['ReviewId']) if tid else {}
+    # A command is approved before its exit is known. Keep it in the total until Went lands.
+    from . import card
+    total = sum(1 for r in rs if r.get('Went') or r['Status'] == 'pending' or card.execution(r) == 'running')
     return {'key': key, 'tid': tid, 'state': now.get('state') or 'idle', 'id': now.get('id'),       # ...`id`: which press's run this is (the page: newest)
-            'total': sum(1 for r in rs if r.get('Went') or r['Status'] == 'pending'), 'done': sum(1 for x in went.values() if x == OK),
+            'total': total, 'done': sum(1 for x in went.values() if x == OK),
             'failed': sum(1 for x in went.values() if x not in (OK, OUT)), 'left': sum(1 for x in went.values() if x == OUT), 'rows': went}
 
 

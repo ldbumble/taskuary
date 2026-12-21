@@ -7,7 +7,8 @@ from taskuary import apireads, channels, connectorcatalog, devtools, inboxes, re
 from taskuary.store import MemoryStore
 
 # the probe's answer, shaped as each vendor documents it (not live captures)
-DOC = {'digitalocean': {'account': {'email': 'alex@northwind.example', 'status': 'active'}},
+DOC = {'vercel_api': {'projects': [{'id': 'prj_example', 'name': 'northwind'}]},
+       'digitalocean': {'account': {'email': 'alex@northwind.example', 'status': 'active'}},
        'terraform_cloud': {'data': {'id': 'user-1', 'type': 'users', 'attributes': {'username': 'alex'}}},
        'better_stack': {'data': [{'id': '1', 'type': 'monitor', 'attributes': {'url': 'https://northwind.example'}}], 'pagination': {'next': None}},
        'circleci': {'id': 'u1', 'login': 'alex', 'name': 'Alex Doyle'},

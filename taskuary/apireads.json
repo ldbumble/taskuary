@@ -1,6 +1,9 @@
 {
   "_": "A vendor's REST API, read with a key (apireads.py): each row is the base (or the card's own address for a self-hosted one), how the key rides (bearer / header+format / query / basic, or google / graph: the app's own sign-ins), the cheap GET the card's Test makes, and the vendor's page it was read off (2026-11-08). The Connections page reads the same rows.",
   "services": {
+    "vercel_api": {"title": "Vercel", "base": "https://api.vercel.com", "auth": "bearer", "probe": "/v9/projects",
+      "docs": "https://vercel.com/docs/rest-api", "key": "access token", "key_page": "Vercel account settings, Tokens (https://vercel.com/account/tokens)",
+      "desc": "Read projects and deployments with GET /v9/projects and GET /v6/deployments. The Vercel CLI uses the same token."},
     "digitalocean": {"title": "DigitalOcean", "base": "https://api.digitalocean.com/v2", "auth": "bearer", "probe": "/account",
       "docs": "https://docs.digitalocean.com/reference/api/digitalocean/", "key": "personal access token", "key_page": "cloud.digitalocean.com → API → Tokens (read scope)",
       "desc": "Droplets, apps, databases, domains and billing as reports and an agent tool - GET /v2/droplets, /v2/apps, /v2/customers/my/balance."},

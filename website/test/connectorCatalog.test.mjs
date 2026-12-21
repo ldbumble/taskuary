@@ -97,3 +97,20 @@ test("one card, every way in: API, its vendor's MCP server and its command-line 
   assert.deepEqual(Object.keys(waysOf(jira, { jira, atlassian: { ConnectorId: 194, Type: "atlassian" } })), ["API", "MCP"]);
   assert.equal(waysOf({ ConnectorId: 5, Type: "notion" }, {}), null);                                    // ...one way in: no tabs
 });
+
+test("Vercel keeps its existing MCP connection and uses the API token for CLI on one card", async () => {
+  const { waysOf, wayState, oneCardPerSystem } = await import("../src/connectorCatalog.js");
+  const api = { ConnectorId: 201, Type: "vercel_api", Active: 0 };
+  const mcp = { ConnectorId: 198, Type: "vercel", Active: 1 };
+  const byType = { vercel_api: api, vercel: mcp };
+  for (const row of [mcp, api]) {
+    const ways = waysOf(row, byType);
+    assert.deepEqual(ways, { API: api, MCP: mcp, CLI: { cli: "vercel", row: api } });
+    assert.notEqual(wayState("CLI", ways.CLI), "set up");
+  }
+  const [group] = oneCardPerSystem([{ cards: [{ channel: api.Type }, { channel: mcp.Type, state: "on" }] }]);
+  assert.equal(group.cards.length, 1);
+  assert.equal(group.cards[0].state, "on");
+  api.Active = 1;
+  assert.equal(wayState("CLI", waysOf(mcp, byType).CLI), "set up");
+});

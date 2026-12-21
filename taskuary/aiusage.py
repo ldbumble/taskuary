@@ -242,18 +242,20 @@ def acp_turn(cli: str, r, sid: str, since: str) -> dict:
     got = acp(r)
     if not (sid and since): return got
     complete = 'in' in got and not r.get('_usage_gap')
-    if complete and not (cli == 'claude' and got.get('write')): return got
+    if complete and cli != 'claude': return got
     from .sessionrecord import cli_usage
     use = cli_usage(cli, sid, since)
     keys = ('in', 'cached', 'out')
     if complete:
-        # ACP doesn't give retention. Only enrich a matching turn, never add its totals twice.
-        if use.get('write1h') and all(use.get(k) == got.get(k) for k in (*keys, 'write')):
-            got['write1h'] = use['write1h']
+        # The quota bucket can name Opus for a Fable turn. Trust the assistant messages
+        # only when they agree on one model and account for this exact turn.
+        if all(use.get(k) == got.get(k) for k in (*keys, 'write')):
+            if use.get('model'): got['model'] = use['model']
+            if use.get('write1h'): got['write1h'] = use['write1h']
         return got
     # A whole interval must include every count already reported by its replies.
     if any(use.get(k, 0) < got.get(k, 0) for k in keys): return got
-    return {**got, **{k: use[k] for k in (*keys, 'write', 'write1h') if k in use}}
+    return {**got, **{k: use[k] for k in (*keys, 'write', 'write1h', 'model') if k in use}}
 
 
 def note_turn(use: dict) -> None:

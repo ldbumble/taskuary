@@ -403,6 +403,28 @@ def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
     assert sum(proposals.passed(r) for r in bulkcard.rows(s, out['batch'])) == 5, 'it stays greyed where it stood'
 
 
+def test_failed_bulk_retry_preserves_previous_results():
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+        with mock.patch.object(outbound, 'send_block', return_value=''), \
+             mock.patch.object(outbound, 'send_out', side_effect=[{'channel': 'email'}, RuntimeError('quota')]):
+            before, _ = press(s, key)
+        assert (before['done'], before['failed']) == (1, 1)
+        with mock.patch.object(bulkcard, 'threading') as threads, mock.patch.object(s, '_poke', wraps=s._poke) as poke:
+            threads.Thread.return_value.start.side_effect = RuntimeError('cannot start worker')
+            for _ in range(2):
+                assert c.post(f'/api/reviews/batch/{key}/run', json={'skip': []}).status_code == 409
+                fresh = bulkcard.state(s, key)
+                assert fresh['state'] == 'stopped'
+                assert fresh['rows'] == before['rows']
+                assert [p.kwargs['batch']['failed'] for p in poke.call_args_list if p.kwargs.get('batch')][-1] == 1
+    with mock.patch.object(outbound, 'send_block', return_value=''), \
+         mock.patch.object(outbound, 'send_out', return_value={'channel': 'email'}) as send:
+        after, _ = press(s, key)
+    assert (after['done'], after['failed'], send.call_count) == (2, 0, 1)
+
+
 def test_failed_bulk_start_leaves_the_card_ready_for_another_press():
     s, tid = world()
     with mock.patch.object(server, 'store', s):

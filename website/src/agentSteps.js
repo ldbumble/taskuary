@@ -537,7 +537,8 @@ const commandActivity = (code) => {
       const runner = python ? sub : p;
       const options = args.slice(0, args.includes("--") ? args.indexOf("--") : args.length);
       if (options.some(a => ["-h", "--help", "--version"].includes(a) ||
-          (runner === "pytest" && ["--collect-only", "--collectonly", "--co", "--fixtures", "--fixtures-per-test", "--setup-plan", "-V"].includes(a)))) {
+          (runner === "pytest" && ["--collect-only", "--collectonly", "--co", "--fixtures", "--fixtures-per-test",
+            "--setup-plan", "--setupplan", "--setup-only", "--setuponly", "-V"].includes(a)))) {
         actions.add("Ran " + runner);
         continue;
       }

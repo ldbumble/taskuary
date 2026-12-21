@@ -102,9 +102,6 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
             from . import chatlog
             chatlog.advance(store, tid); mine = cardrow.run_set(store, tid, first, cardrow.RUNNING)
             if not mine: raise ValueError('this card is not on your screen yet - the one before it waits first')
-        # ...a row an earlier press could not do is tried again: its old word goes as this press takes it up, the rest stay counted
-        if again := [r['ReviewId'] for r in todo if r.get('Went')]:
-            store._exec(f"UPDATE review SET Went=NULL WHERE ReviewId IN ({','.join('?' * len(again))})", again)
         st = state(store, key, [{**r, 'Went': None} if r['Status'] == 'pending' else r for r in rs]); _push(store, st)
     # ...whether a call of its agent waits at this card, read as the run begins: by its end the rows are settled and that call may be gone on
     from . import presswait
@@ -117,6 +114,10 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
     def go():
         tok, sent = verdicts.QUIET.set(True), []
         try:
+            # Keep the previous results until the retry worker actually starts.
+            if again := [r['ReviewId'] for r in todo if r.get('Went')]:
+                if tid and not live(): return
+                store._exec(f"UPDATE review SET Went=NULL WHERE ReviewId IN ({','.join('?' * len(again))})", again)
             for r in todo:
                 if tid and live() != cardrow.RUNNING:
                     if live() != cardrow.CANCELLING or proposals._action(r) != 'shell_act': break
@@ -176,7 +177,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
             # No worker will reach go's finally. Release only this press and update the live card too.
             with _CLAIM:
                 if tid and cardrow.run_set(store, tid, first, cardrow.STOPPED, mine):
-                    _push(store, {**st, 'state': cardrow.STOPPED})
+                    _push(store, state(store, key))
             raise ValueError('It did not start - try again') from exc
     return st
 

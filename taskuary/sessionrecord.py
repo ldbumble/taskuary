@@ -412,20 +412,24 @@ def _after(at, since) -> bool: return not since or _local(at) >= since
 
 
 def _claude_usage(path: Path, since: str) -> dict:
-    msgs, cost = {}, 0.0
+    msgs, models, cost = {}, set(), 0.0
     for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         try: j = json.loads(line)
         except ValueError: continue
         if j.get('type') != 'assistant' or j.get('isSidechain') or not _after(j.get('timestamp'), since): continue
         m = j.get('message') or {}
-        if isinstance(m.get('usage'), dict): msgs[m.get('id') or len(msgs)] = m['usage']    # one message spans lines, each with its usage
+        if isinstance(m.get('usage'), dict):
+            msgs[m.get('id') or len(msgs)] = m['usage']    # one message spans lines, each with its usage
+            models.add(m.get('model') or '')
         if isinstance(j.get('costUSD'), (int, float)): cost += j['costUSD']
     if not msgs: return {}
+    model = models.pop() if len(models) == 1 else ''
     n = lambda k: sum(int(u.get(k) or 0) for u in msgs.values())
     cached = n('cache_read_input_tokens')
     writes = n('cache_creation_input_tokens')
     long = sum(int((u.get('cache_creation') or {}).get('ephemeral_1h_input_tokens') or 0) for u in msgs.values())
     return {'in': n('input_tokens') + writes + cached, 'cached': cached, 'out': n('output_tokens'),
+            **({'model': model} if isinstance(model, str) and model.startswith('claude-') else {}),
             **({'write': writes} if writes else {}), **({'write1h': long} if long else {}),
             **({'cost': round(cost, 4)} if cost else {})}
 

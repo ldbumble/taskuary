@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.56 - 2026-12-21
+
+- The Hub holds pages, searches them a passage at a time, and a job can be carried to another Taskuary (#287)
+- A Taskuary.exe started in the background draws no splash: the install, the uninstall and the app's own children stopped flashing it
+- A vendor's install script that fails only at its sign-in installed the CLI: a binary that starts is the install done
+- A folder Windows will not show stops nothing, and an agent's start never walks his profile itself
+
 ## 0.5.0.55 - 2026-12-21
 
 - The sandbox step says his folders open to the agents in the background, how far, and that he can carry on

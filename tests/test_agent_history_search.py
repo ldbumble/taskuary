@@ -390,6 +390,32 @@ class TheMailboxReadTests(unittest.TestCase):
             with mock.patch('taskuary.mailboxread.boxes', lambda store, tid=None: []), self.assertRaises(ValueError):
                 agenttools.call(s, tid, 'read_message', {'id': mid}, {})
 
+    def test_a_long_log_mail_is_read_to_its_end_and_past_the_end_is_said(self):
+        """A task, 2026-12-21: read_mailbox found an import log by words deep in it, read_message stopped at 20,000 characters with nothing
+        said, a start past that came back empty - and the agent opened the mailbox in the browser to find the line. The mailbox's own
+        read pages the whole body, and a start past its end says where it ends."""
+        from taskuary import agenttools
+        s, tid, cid = outlook_world()
+        log = ''.join(f'Row {i}: Account 1200 posted. ' for i in range(3000)) + 'GXD rejected: Account 20300 is not valid. End of log.'
+        inbox = [{'id': 'AAMk-log-0001=', 'subject': 'Import log', 'from': {'emailAddress': {'address': 'logs@northwind.example'}},
+                  'toRecipients': [{'emailAddress': {'address': ME}}], 'sentDateTime': '2026-12-17T21:40:00Z', 'receivedDateTime': '2026-12-17T21:40:00Z',
+                  'conversationId': 'c-log', 'bodyPreview': log[:120], 'body': {'contentType': 'text', 'content': log}}]
+        g = Graph([], inbox)
+        def get(url, headers=None, params=None, timeout=None):
+            if '/messages/AAMk-log-0001' not in url: return g.get(url, headers, params, timeout)
+            return mock.Mock(raise_for_status=lambda: None, json=lambda: inbox[0])
+        with mock.patch('requests.get', get):
+            mid = agenttools.call(s, tid, 'read_mailbox', {'folder': 'inbox'}, {}).split('- mailbox [')[1].split(']')[0]
+            start, seen = 0, ''
+            for _ in range(20):
+                one = agenttools.call(s, tid, 'read_message', {'id': mid, 'start': start}, {})
+                seen += one
+                if 'start=' not in one: break
+                start = int(one.split('start=')[1].split('"')[0].split(' ')[0])
+            self.assertGreater(len(log), 60000); self.assertIn('Account 20300 is not valid', seen)
+            past = agenttools.call(s, tid, 'read_message', {'id': mid, 'start': len(log) + 500}, {})
+            self.assertIn(f'{len(log):,}', past)
+
     def test_a_page_token_it_never_gave_and_a_mailbox_not_connected_are_said(self):
         from taskuary import mailboxread
         s, tid, _ = outlook_world()

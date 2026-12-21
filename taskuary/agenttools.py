@@ -752,6 +752,7 @@ def _part(text: str, start, room: int, whole: int, tool: str) -> tuple:
     part = text[start:start + max(room, 0)]
     end = start + len(part)
     more = f'{len(text) - end:,} more characters - {tool} again with start={end}' if end < len(text) else ''
+    if start >= len(text) > 0: more = f'the text ends at {len(text):,} characters - nothing from start={start}'
     if whole > len(text) and end >= len(text):
         more = f'Taskuary keeps the first {len(text):,} of its {whole:,} characters - the rest is in the original, opened from the mail'
     elif whole > len(text): more += f' (Taskuary keeps the first {len(text):,} of its {whole:,} characters)'

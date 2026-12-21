@@ -110,8 +110,8 @@ def listed(x) -> str:
 
 
 def message(store, mid, tid=None) -> dict:
-    """ONE MAIL OF THE MAILBOX IN FULL, by the id its page gave (`_hit`): {id, when, box, folder, from, to, subject, thread, body} - the body as
-    saved mail keeps one (channels._body). Read-only, of a mailbox the agent on task `tid` may use (boxes). An id no page of this run gave,
+    """ONE MAIL OF THE MAILBOX IN FULL, by the id its page gave (`_hit`): {id, when, box, folder, from, to, subject, thread, body} - the whole
+    body, read_message pages it (a log mail cut at the saved copy's 20,000 sent its agent to the mailbox's site for the line it searched by). Read-only, of a mailbox the agent on task `tid` may use (boxes). An id no page of this run gave,
     or of a mailbox not its to read, is a ValueError that says so."""
     from .agenttools import refusal
     box, folder, key = LISTED.get(listed(mid)) or ('', '', '')
@@ -119,7 +119,7 @@ def message(store, mid, tid=None) -> dict:
     if not c: raise ValueError(refusal(f'{_clean(mid, 40)!r} is no mail a page of {TOOL} listed since Taskuary started', f'{TOOL} lists the mailbox again, each mail with its id'))
     if c['Type'] == 'outlook':
         import requests
-        from .channels import GRAPH, _body, _local, graph_creds, graph_token
+        from .channels import GRAPH, _clean as _html, _local, graph_creds, graph_token
         cfg, sec, _ = graph_creds(store, c)
         r = requests.get(f'{GRAPH}/users/{quote(box)}/messages/{quote(key, safe="")}', headers={'Authorization': f'Bearer {graph_token(cfg, sec)}'},
                          params={'$select': SELECT.replace('bodyPreview', 'body,ccRecipients')}, timeout=30)
@@ -128,7 +128,8 @@ def message(store, mid, tid=None) -> dict:
         who = lambda k: [(x.get('emailAddress') or {}).get('address') or '' for x in m.get(k) or []]
         return {'id': listed(mid), 'when': str(_local(m.get('sentDateTime') or m.get('receivedDateTime') or ''))[:19], 'box': box, 'folder': folder,
                 'from': ((m.get('from') or {}).get('emailAddress') or {}).get('address') or '', 'to': who('toRecipients'), 'cc': who('ccRecipients'),
-                'subject': str(m.get('subject') or ''), 'thread': str(m.get('conversationId') or ''), 'body': _body(m)}
+                'subject': str(m.get('subject') or ''), 'thread': str(m.get('conversationId') or ''),
+                'body': _html((m.get('body') or {}).get('content')) or m.get('bodyPreview') or ''}
     from .imapmail import FETCH_BODY, _body_and_attachments, _dec, _hdr_addrs, _login, _quoted, thread_key
     M, _user = _login(c)
     try:
@@ -137,7 +138,7 @@ def message(store, mid, tid=None) -> dict:
         if typ != 'OK' or not parts or not isinstance(parts[0], (tuple, list)): raise ValueError(f'the mailbox no longer has that mail in {folder}')
         msg = email.message_from_bytes(bytes(parts[0][1]))
         return {'id': listed(mid), 'when': _when(msg), 'box': box, 'folder': folder, 'from': (_hdr_addrs(msg, 'From') or [''])[0], 'to': _hdr_addrs(msg, 'To'),
-                'cc': _hdr_addrs(msg, 'Cc'), 'subject': _dec(msg.get('Subject')), 'thread': str(thread_key(msg) or ''), 'body': str(_body_and_attachments(msg)[0] or '')[:20000]}
+                'cc': _hdr_addrs(msg, 'Cc'), 'subject': _dec(msg.get('Subject')), 'thread': str(thread_key(msg) or ''), 'body': str(_body_and_attachments(msg)[0] or '')}
     finally:
         try: M.logout()
         except Exception: pass

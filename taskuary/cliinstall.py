@@ -43,6 +43,9 @@ def powershell_installer(url):
     quoted = "'" + url.replace("'", "''") + "'"
     return ("$ErrorActionPreference = 'Stop'; "
             "$taskuaryInstallerText = (Invoke-WebRequest -UseBasicParsing -Uri " + quoted + ").Content; "
+            # ...a host that serves the script as octet-stream hands back bytes, which parsed as numbers ("Unexpected token '101'" - qwen's
+            # installer on a clean runner, 2026-12-21): read as the UTF-8 text it is
+            "if ($taskuaryInstallerText -is [byte[]]) { $taskuaryInstallerText = [System.Text.Encoding]::UTF8.GetString($taskuaryInstallerText).TrimStart([char]0xFEFF) }; "
             "if ([string]::IsNullOrWhiteSpace($taskuaryInstallerText)) { throw 'The vendor returned an empty installer' }; "
             "$taskuaryInstallerTokens = $null; $taskuaryInstallerErrors = $null; "
             "[System.Management.Automation.Language.Parser]::ParseInput($taskuaryInstallerText, "
